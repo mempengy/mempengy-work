@@ -12,7 +12,7 @@ function createChat(context: TestContext) {
   let contentHeight = VIEW_HEIGHT;
   let frames: (() => void)[] = [];
   const replies: { id: number; top: number; height: number }[] = [];
-  const view = { heldId: null as number | null, newestId: 1 };
+  const view = { heldId: null as number | null, newestId: 1, coverHeight: 0 };
 
   Object.assign(globalThis, {
     matchMedia: () => ({ matches: false }),
@@ -35,6 +35,7 @@ function createChat(context: TestContext) {
     },
     scrollTo: ({ top }: { top: number }) => (scrollTop = clamp(top)),
     getBoundingClientRect: () => ({ top: 0 }),
+    querySelector: () => ({ offsetHeight: view.coverHeight }),
     querySelectorAll: () =>
       replies.map((reply) => ({
         getAttribute: () => String(reply.id),
@@ -109,6 +110,13 @@ test('holds at the first line of a long reply, through what comes after it', (co
 
   chat.add(300);
   assertNear(chat.el.scrollTop, top - 16);
+});
+
+test('holds a reply under what covers the top of the view', (context) => {
+  const chat = createChat(context);
+  chat.view.coverHeight = 100;
+  const top = chat.add(900, true);
+  assertNear(chat.el.scrollTop, top - 116);
 });
 
 test('stays held on the scroll event of its own last step, even near the bottom', (context) => {

@@ -1,5 +1,5 @@
 import { Square } from 'lucide-preact';
-import type { RefObject } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { isFeatureLive } from '@/chat-slots';
 import { workingTabs } from '@/browser';
@@ -23,6 +23,8 @@ interface TranscriptProps {
   calmSeq: number;
   onRewind: (idx: number) => void;
   onFork: (idx: number, text: string) => void;
+  /** Stays at the top of the view, with the messages scrolling behind it. */
+  header?: ComponentChildren;
 }
 
 /** Folded while something below it wants the room: a live window or tab, or a card waiting on the user. */
@@ -33,7 +35,7 @@ function LiveTodos({ id, st, todos }: { id: string | null; st: TState; todos: To
 }
 
 /** The scrolling list of messages, with what the run is doing under them. */
-export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork }: TranscriptProps) {
+export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork, header }: TranscriptProps) {
   const isRunning = st.status === 'running';
   const hasOwnStatus = isFeatureLive();
   const { history, todos, tail } = useMemo(() => {
@@ -46,6 +48,10 @@ export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork }: Tran
 
   return (
     <div ref={scroller} class="scroll-y flex-1">
+      {/* The follower leaves this much room above a reply it holds; see `data-scroll-cover`. */}
+      <div class="sticky top-0 z-10" data-scroll-cover>
+        {header}
+      </div>
       <Calm.Provider value={isRunning ? calmSeq : Infinity}>
         <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 pt-6 pb-[10vh]">
           <Blocks

@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
 import { activeId, createdThreadId, draftText, setDraftText, threads } from '@/state';
@@ -119,6 +119,19 @@ function ChatFooter({ threadId, atBottom, jumpLabel, jump, pendingAsk, children 
   );
 }
 
+/** Puts a suggested message in the box, ready to edit. */
+function suggestDraft(text: string, setDraft: (value: string) => void, input: RefObject<HTMLTextAreaElement | null>) {
+  setDraft(text);
+  focusFitted(input);
+}
+
+/** What a feature shows at the top of the chat. */
+function renderStrip(threadId: string | null, isRunning: boolean) {
+  const { ChatStrip } = chatSlots;
+
+  return ChatStrip && <ChatStrip threadId={threadId} isRunning={isRunning} />;
+}
+
 /** Summarizes the open chat's earlier messages, unless its agent is working. */
 function compact(status: TState['status'], follow: () => void) {
   const id = activeId.value;
@@ -139,7 +152,6 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const input = useRef<HTMLTextAreaElement>(null);
   const curThread = threads.value.find((thread) => thread.id === id);
   const running = st.status === 'running';
-  const { ChatStrip } = chatSlots;
   const { hasAssistant, pendingAsk } = useMemo(() => scanBlocks(st.blocks), [st.blocks]);
   const compactNow = () => compact(st.status, follow);
   // A chat whose messages are still on their way is not a new one: it keeps the chat's layout until they arrive.
@@ -150,10 +162,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   useFollowOnSend(id, follow);
   const { rewindPreview, chooseRewind, handleRewind, handleFork } = useHistoryActions({ id, input, setDraft, setThreadDraft });
 
-  const suggest = (text: string) => {
-    setDraft(text);
-    focusFitted(input);
-  };
+  const strip = renderStrip(id, running);
 
   const composer = (
     <Composer
@@ -185,16 +194,18 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         onCompact={compactNow}
       />
       <ComputerBanner threadId={id} />
-      {ChatStrip && <ChatStrip threadId={id} isRunning={running} />}
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
       {isNewChatView ? (
-        <EmptyChat id={id} scroller={scroller} onSuggestion={suggest}>
-          {composer}
-        </EmptyChat>
+        <>
+          {strip}
+          <EmptyChat id={id} scroller={scroller} onSuggestion={(text) => suggestDraft(text, setDraft, input)}>
+            {composer}
+          </EmptyChat>
+        </>
       ) : (
         <>
-          <Transcript id={id} st={st} scroller={scroller} calmSeq={calmSeq} onRewind={handleRewind} onFork={handleFork} />
+          <Transcript id={id} st={st} scroller={scroller} calmSeq={calmSeq} onRewind={handleRewind} onFork={handleFork} header={strip} />
 
           <ChatFooter
             threadId={id}

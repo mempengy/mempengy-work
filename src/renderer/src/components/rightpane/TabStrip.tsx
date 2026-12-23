@@ -6,6 +6,7 @@ import { isFileEdit } from '@/tool-kinds';
 import { cn } from '@/lib/utils';
 import { labelOf, tabBusy } from './tab-labels';
 import { TabChip, type TabDrag } from './TabChip';
+import { useEdgeFade } from '@/components/ui/use-edge-fade';
 
 type Layout = ReturnType<typeof layoutOf>;
 
@@ -58,9 +59,22 @@ export function TabStrip({ id, layout, width, onClose }: TabStripProps) {
   const [drag, setDrag] = useState<TabDrag>({ key: '', over: undefined });
   const isBusy = useTabBusy(id);
   const { strip, ind } = useTabIndicator(layout, width);
+  const { hasMoreBefore, hasMoreAfter, measure } = useEdgeFade(strip);
 
   return (
-    <div ref={strip} role="tablist" class="no-scrollbar relative flex min-w-0 items-center gap-1 overflow-x-auto">
+    // The scroll padding keeps the tab scrolled into view clear of the fade.
+    <div
+      ref={strip}
+      role="tablist"
+      class={cn(
+        'no-scrollbar edge-fade relative flex min-w-0 scroll-px-6 items-center gap-1 overflow-x-auto',
+        hasMoreBefore && 'edge-fade-start',
+        hasMoreAfter && 'edge-fade-end'
+      )}
+      onScroll={measure}
+      // The highlight can widen what there is to scroll while it slides.
+      onTransitionEnd={measure}
+    >
       <div
         class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
         style={{ width: ind.w, transform: `translateX(${ind.x}px)` }}

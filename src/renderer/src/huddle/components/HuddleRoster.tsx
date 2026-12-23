@@ -6,6 +6,8 @@ import { colorOf } from '../../actors/colors';
 import { notice, personaName } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { Button } from '../../components/ui/button';
+import { useEdgeFade } from '@/components/ui/use-edge-fade';
+import { cn } from '@/lib/utils';
 import { MemberAvatar } from '../../actors/MemberAvatar';
 import { PERSONA_COLOR } from '../../actors/looks';
 import { ModeratorAvatar } from './huddle-messages';
@@ -109,12 +111,24 @@ export function HuddleRoster({
   const [menu, setMenu] = useState<string | null>(null);
   const members = huddleInfo.members.filter((member) => member.status !== 'removed');
   const activity = useActivity(members, working);
+  const avatarRow = useRef<HTMLDivElement>(null);
+  const { hasMoreBefore, hasMoreAfter, measure } = useEdgeFade(avatarRow);
 
   return (
-    <div class="px-3 pb-1 pt-2.5">
-      <div class="rounded-2xl border bg-card shadow-sm">
+    <div class="relative px-3 pb-1 pt-2.5">
+      {/* Fades out what scrolls past above the card. */}
+      <div class="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-background to-transparent" />
+      <div class="relative rounded-2xl border bg-card shadow-sm">
         <div class="flex items-center gap-4 px-4 pt-2.5">
-          <div class="no-scrollbar -my-2 flex min-w-0 items-center gap-3 overflow-x-auto px-1.5 py-3">
+          <div
+            ref={avatarRow}
+            class={cn(
+              'no-scrollbar edge-fade -my-2 flex min-w-0 items-center gap-3 overflow-x-auto px-1.5 py-3',
+              hasMoreBefore && 'edge-fade-start',
+              hasMoreAfter && 'edge-fade-end'
+            )}
+            onScroll={measure}
+          >
             <span class="relative flex shrink-0" title={`${personaName()}: ${working ? copy.huddle.status.thinkingLower : copy.huddle.status.moderatingLower}`}>
               <ModeratorAvatar size={34} working={working} />
               <span class="pointer-events-none absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-card bg-muted-foreground/50" />

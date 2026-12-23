@@ -34,8 +34,10 @@ function createReplyHold(el: HTMLElement, { getNewestId, setHeldId }: FollowerOp
   setHeldId(null);
 
   const findReplies = () => Array.from(el.querySelectorAll<HTMLElement>('[data-reply]'), (reply) => ({ reply, id: Number(reply.getAttribute('data-reply')) }));
-  /** The scroll position that puts a reply's first line at the top of the view. */
-  const topOf = (reply: HTMLElement) => el.scrollTop + reply.getBoundingClientRect().top - el.getBoundingClientRect().top - HOLD_MARGIN;
+  /** The height of what stays over the top of the view, marked `data-scroll-cover`. */
+  const findCoverHeight = () => el.querySelector<HTMLElement>('[data-scroll-cover]')?.offsetHeight ?? 0;
+  /** The scroll position that puts a reply's first line at the top of what can be seen. */
+  const topOf = (reply: HTMLElement) => el.scrollTop + reply.getBoundingClientRect().top - el.getBoundingClientRect().top - findCoverHeight() - HOLD_MARGIN;
 
   return {
     topOf,

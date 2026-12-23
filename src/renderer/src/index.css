@@ -344,6 +344,11 @@ button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
+/* Softens the side of a sideways scroller that has more to scroll to. */
+.edge-fade { mask-image: linear-gradient(to right, transparent, var(--foreground) var(--fade-start, 0px), var(--foreground) calc(100% - var(--fade-end, 0px)), transparent); }
+.edge-fade-start { --fade-start: 24px; }
+.edge-fade-end { --fade-end: 24px; }
+
 /* Outline-first writing: a section the agent has not written yet is covered by a quiet placeholder, and new blocks fade in. */
 .pengy-editor .fresh-block { animation: fade-up 0.6s var(--ease) both; }
 .pengy-editor .tok-in { animation: tok-in 0.5s var(--ease, ease-out) both; }
