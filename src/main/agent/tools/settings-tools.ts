@@ -3,6 +3,7 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import type { PluginManager } from '../../plugins';
 import type { SkillStore } from '../../skills';
+import type { McpServerInfo } from '../../../shared/ipc';
 import type { McpManager } from '../mcp';
 import { maskSecrets } from '../../../shared/mask-secrets';
 import { safe, threadOf, workspaceOf, type ToolConfig } from './tool-helpers';
@@ -28,6 +29,22 @@ type Guard = <TArgs>(run: (args: TArgs, cfg: SubagentConfig) => unknown) => (arg
 
 /** The chat's folder; null, not the folder open in the window, when the chat has none. */
 const folderOf = (cfg: ToolConfig) => workspaceOf(cfg) || null;
+
+/** Where the user finds connectors in the app. The model has no other way to know, so say it rather than let it guess. */
+const CONNECTORS_PLACE = 'Plugins in the sidebar, then Connectors';
+
+/** What the model is told after adding a connector: the chat shows the user a button under the call, for whatever is left to do. */
+function addedNote(server: McpServerInfo | undefined): string {
+  if (server?.needsSignIn) {
+    return 'It needs the user to sign in. A Sign in button is shown to them under this call: do not give directions. Its tools are available from your next reply after they have signed in.';
+  }
+
+  if (server?.ok) {
+    return NEXT_REPLY;
+  }
+
+  return `It was saved but could not connect. A button under this call opens the user's connectors (${CONNECTORS_PLACE}). If the server needs a key or token, the user removes the connector there and adds it again with the key; you cannot do that. Do not describe other menus.`;
+}
 
 const marketplacesOf = (plugins: PluginManager) =>
   plugins.snapshot().marketplaces.map((marketplace) => ({ ...marketplace, source: maskSecrets(marketplace.source) }));
@@ -269,17 +286,18 @@ function connectorTools(inChat: Guard, { mcp }: SettingsToolDeps) {
     tool(
       inChat(async ({ name, target }: { name: string; target: string }) => {
         if (maskSecrets(target) !== target) {
-          throw new Error('The address or command holds a password, key or token. Ask the user to add this connector in Settings.');
+          throw new Error(`The address or command holds a password, key or token. Ask the user to add this connector themselves: ${CONNECTORS_PLACE}.`);
         }
 
         await mcp.save(name, { target, secrets: [] });
         const added = connectorsOf(mcp).find((server) => server.name === name);
 
-        return `${asData(added)}\n${NEXT_REPLY} If it needs a key or a sign-in, the user sets that up in Settings.`;
+        return `${asData(added)}\n${addedNote(added)}`;
       }),
       {
         name: 'connector_add',
-        description: 'Add an MCP connector. It takes no keys or tokens: when the server needs one, the user adds the connector or the key in Settings.',
+        description:
+          'Add an MCP connector. It takes no keys or tokens. When the server needs a sign-in or a key, the user is shown a button for it under the call.',
         schema: z.object({
           name: z.string().min(1).describe('Letters, numbers and hyphens, up to 32.'),
           target: z.string().min(1).describe('The server address (https://…) or the command line that starts it.')

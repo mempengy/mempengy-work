@@ -13,6 +13,7 @@ import { AnimatedCheck, Collapse } from '../ui/motion';
 import { useCanAnimate } from './enter';
 import { CardedShots } from './carded-shots';
 import { FeatureToolView } from './FeatureToolView';
+import { AddedConnectorCard } from './AddedConnectorCard';
 import { copy } from '../../../../themes/active';
 import { toolMeta, toolInput } from './tool-words';
 
@@ -216,6 +217,7 @@ function ToolRow({ b, threadId }: { b: ToolBlock; threadId?: string }) {
         )}
       </button>
       <ArtifactCards b={b} />
+      <AddedConnectorCard b={b} />
       <FeatureToolView b={b} threadId={threadId ?? activeId.value} />
       {b.image && !cardedShots.has(b.id) && <Screenshot src={b.image} label={meta.label} />}
       <Collapse open={open && hasBody}>

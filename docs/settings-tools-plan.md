@@ -74,6 +74,7 @@ A tool has exactly one effect, so actions with different permissions are separat
 - **Reload during a run.** Adding or removing a connector, or changing a plugin, calls `mcp.reload()`, which closes every client, including ones the current run is using. A run now holds the connections, and replaced ones close when no run holds any. This applies to changes made in Settings too.
 - **Staged previews expire** after 15 minutes and do not survive a restart. A late approval fails with "review again", and the model inspects again.
 - **Untrusted text.** Catalog and skill descriptions come from strangers. Tool results label them as data.
+- **Sign-in.** A server address that turns the app away and offers a browser sign-in is saved as OAuth. A card under `connector_add` carries the Sign in button, or opens Connectors when the server needs a key.
 - **Plugin connectors** can't be removed one by one. `connector_remove` returns the existing error, which names the plugin.
 
 ## Tests

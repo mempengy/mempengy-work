@@ -262,6 +262,14 @@ export default {
     signIn: ' Sign in',
     signOut: ' Sign out',
     secretsSet: (join: string | number | null | undefined) => `Secrets set: ${join} (values hidden)`,
+    card: {
+      needsSignIn: (name: string) => `${name} needs you to sign in`,
+      ready: (name: string, count: number) => `${name} is connected with ${count} ${count === 1 ? 'tool' : 'tools'}`,
+      fromNext: 'Its tools are there from your next message.',
+      failed: (name: string) => `${name} could not connect`,
+      needsKey: 'If it needs a key or token, remove it in Connectors and add it again with the key.',
+      open: 'Open Connectors'
+    },
     signInHint: 'This server needs you to sign in. A browser window opens; come back here when you are done.',
     emptyDetail: (name: string | number | null | undefined) =>
       `Connectors give ${name} new tools, like search, databases or other apps. Each one asks before it runs.`

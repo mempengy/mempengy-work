@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import {
   auth,
+  discoverOAuthServerInfo,
   extractWWWAuthenticateParams,
   OAuthError,
   OAuthErrorCode,
@@ -25,6 +26,8 @@ export type McpAuth =
 
 /** Fixed, so the redirect address a server registered earlier stays valid between runs. */
 export const OAUTH_PORT = 47617;
+
+const DISCOVERY_TIMEOUT = 10_000;
 
 /** What we keep per server after sign-in: the client the server registered for us, and its tokens. */
 interface Record_ {
@@ -307,4 +310,22 @@ export function listenForCallback(port: number, expectedState: () => string, tim
   };
 
   return { ready, result, close, cancel };
+}
+
+/**
+ * Whether a server can be signed in to from the browser with nothing set up first: it names an authorization server that
+ * registers apps by itself. A server that does not needs a token, or a client of the user's own.
+ */
+export async function offersSignIn(serverUrl: string): Promise<boolean> {
+  try {
+    const found = await Promise.race([
+      discoverOAuthServerInfo(serverUrl),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timed out.')), DISCOVERY_TIMEOUT).unref())
+    ]);
+    const metadata = found.authorizationServerMetadata as { registration_endpoint?: string; client_id_metadata_document_supported?: boolean } | undefined;
+
+    return !!(metadata?.registration_endpoint || metadata?.client_id_metadata_document_supported);
+  } catch {
+    return false;
+  }
 }

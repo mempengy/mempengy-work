@@ -6,7 +6,7 @@ import { MultiServerMCPClient, type Connection } from '@langchain/mcp-adapters';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { McpServerInfo, McpServerInput } from '../../shared/ipc';
 import type { Cipher } from '../settings';
-import { listenForCallback, OAUTH_PORT, OAuthStore, PengyOAuthProvider } from './mcp-auth';
+import { listenForCallback, offersSignIn, OAUTH_PORT, OAuthStore, PengyOAuthProvider } from './mcp-auth';
 import { newServer, parseMcpConfig, type McpServerConfig } from './mcp-config';
 import { writeJson } from '../json-file';
 import { copy } from '../../themes/active';
@@ -259,8 +259,28 @@ export class McpManager {
 
     this.write(servers);
     await this.reload();
+    await this.useSignIn(name);
 
     return this.list();
+  }
+
+  /** An address added with no key that turns us away, and offers a browser sign-in, is saved as one that signs in. */
+  private async useSignIn(name: string) {
+    const servers = this.fileConfig();
+    const server = servers[name];
+    if (!server || !('url' in server) || server.auth || Object.keys(server.headers ?? {}).length) {
+      return;
+    }
+
+    await this.tools();
+    const error = this.status.find((entry) => entry.server === name)?.error;
+    if (!error || !/\b40[13]\b|unauthori[sz]ed|forbidden|refused access/i.test(error) || !(await offersSignIn(server.url))) {
+      return;
+    }
+
+    servers[name] = { ...server, auth: { type: 'oauth' } };
+    this.write(servers);
+    await this.reload();
   }
 
   async remove(name: string): Promise<McpServerInfo[]> {

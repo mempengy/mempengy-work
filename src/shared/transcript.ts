@@ -77,6 +77,8 @@ export const emptyState = (): TState => ({ blocks: [], status: 'idle', seq: 0 })
 export const STANDALONE_TOOLS = new Set([
   'task',
   'artifact_create',
+  // Carries the button to sign in with.
+  'connector_add',
   ...manifests.flatMap((manifest) => Object.entries(manifest.tools ?? {}).flatMap(([name, tool]) => (tool.view ? [name] : [])))
 ]);
 

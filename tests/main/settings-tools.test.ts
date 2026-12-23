@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { interruptFor } from '../../src/main/agent/permissions';
 import { McpManager } from '../../src/main/agent/mcp';
 import { settingsTools } from '../../src/main/agent/tools/settings-tools';
@@ -117,4 +119,60 @@ test('a reload during a run leaves its connections open until the run lets go', 
   assert.deepEqual(closed, []);
   second();
   assert.deepEqual(closed, ['old']);
+});
+
+/** An MCP server that turns everyone away, and says where to sign in. With no registration, only a token would do. */
+async function lockedServer({ registersApps }: { registersApps: boolean }) {
+  const server = createServer((request, response) => {
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const send = (status: number, body: object) => {
+      response.writeHead(status, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(body));
+    };
+
+    if (request.url?.startsWith('/.well-known/oauth-protected-resource')) {
+      return send(200, { resource: `${base}/mcp`, authorization_servers: [base] });
+    }
+
+    if (request.url?.startsWith('/.well-known/oauth-authorization-server')) {
+      return send(200, {
+        issuer: base,
+        authorization_endpoint: `${base}/authorize`,
+        token_endpoint: `${base}/token`,
+        response_types_supported: ['code'],
+        code_challenge_methods_supported: ['S256'],
+        ...(registersApps ? { registration_endpoint: `${base}/register` } : {})
+      });
+    }
+
+    if (request.url === '/register') {
+      return send(201, { client_id: 'app', redirect_uris: ['http://127.0.0.1:47617/callback'] });
+    }
+
+    return send(401, { error: 'unauthorized' });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`, close: () => server.close() };
+}
+
+test('a server that offers a sign-in is saved as one that signs in, and the model is told there is a button', async () => {
+  const locked = await lockedServer({ registersApps: true });
+  const { mcp, call } = setup();
+  const told = await call('connector_add', { name: 'tracker', target: locked.url });
+  assert.match(told, /Sign in button is shown/);
+  const [added] = mcp.configured();
+  assert.equal(added.auth, 'oauth');
+  assert.equal(added.needsSignIn, true);
+  await mcp.close();
+  locked.close();
+});
+
+test('a server that only takes a key is left as it is, and the model is told where connectors are', async () => {
+  const locked = await lockedServer({ registersApps: false });
+  const { mcp, call } = setup();
+  assert.match(await call('connector_add', { name: 'tracker', target: locked.url }), /Plugins in the sidebar, then Connectors/);
+  assert.equal(mcp.configured()[0].auth, 'none');
+  await mcp.close();
+  locked.close();
 });

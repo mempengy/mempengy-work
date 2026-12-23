@@ -332,6 +332,19 @@ const playDocument = (threadId: string): Steps =>
 const playInstall = (threadId: string): Steps =>
   playApproval(threadId, 'It brings two skills and a connector. ', { id: 'i1', name: 'plugin_add', args: { key: 'postgres@official', fingerprint: 'demo' } });
 
+/** A connector the agent added that waits for a sign-in: add one of that name in Plugins first to see its state. */
+function playConnector(threadId: string): Steps {
+  const call = { id: 'c1', name: 'connector_add', args: { name: 'atlassian', target: 'https://mcp.atlassian.com/v1/mcp' } };
+
+  return [
+    [200, { type: 'run_start', threadId }],
+    [200, { type: 'tool_start', ns: [], call }],
+    [200, { type: 'tool_end', ns: [], id: call.id, name: call.name, output: 'Added.' }],
+    ...stream('I added Atlassian. Sign in with the button above.'),
+    [50, { type: 'run_end', threadId, reason: 'done' }]
+  ];
+}
+
 /** A plan written in plan mode, waiting to be approved. */
 function playPlan(threadId: string): Steps {
   const question = {
@@ -366,7 +379,8 @@ const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bask me\b/i, playQuestions],
   [/\bmemory demo\b/i, playMemory],
   [/\bdocument demo\b/i, playDocument],
-  [/\binstall demo\b/i, playInstall]
+  [/\binstall demo\b/i, playInstall],
+  [/\bconnector demo\b/i, playConnector]
 ];
 
 export function demoSteps(threadId: string, text: string): Steps {
