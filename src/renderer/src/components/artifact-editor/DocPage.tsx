@@ -60,11 +60,11 @@ export function DocPage({ editor, layout, docId, dark, has, who, isRailShown, on
       class={cn('scroll-y @container h-full transition-opacity duration-300', !has && 'pointer-events-none opacity-0', isRailShown && 'pl-52')}
     >
       {has && (
-        <div class="mx-auto flex max-w-[660px] justify-end">
+        <div class="mx-auto flex max-w-[620px] justify-end">
           <ClaimNote artifactId={docId} />
         </div>
       )}
-      <div ref={body} class="relative mx-auto max-w-[660px] select-text py-8">
+      <div ref={body} class="relative mx-auto max-w-[620px] select-text py-8">
         {has && <ClaimGlow artifactId={docId} body={body} />}
         {has && <Byline byline={layout.byline} docId={docId} />}
         <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} className="pengy-editor" onChange={onChange} formattingToolbar={false} sideMenu={false}>

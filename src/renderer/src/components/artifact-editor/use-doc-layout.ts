@@ -110,6 +110,11 @@ export function useLayoutWatch(layout: DocLayout, id: string | null, docId: numb
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     const ro = new ResizeObserver(schedule);
     ro.observe(el);
+    // The side padding follows the pane's width, which can change while the column's stays the same.
+    if (scroller.current) {
+      ro.observe(scroller.current);
+    }
+
     measure();
 
     return () => {

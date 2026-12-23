@@ -227,20 +227,25 @@ button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus
 
 /* BlockNote: blend into the pane */
 .pengy-editor, .pengy-editor .bn-editor, .pengy-editor .bn-container { background: transparent !important; }
-/* Set for reading: the app's own text colour, and a line of about 70 characters at the widest (see the column in ArtifactEditor). */
+/* Set for reading: the app's own text colour, and a line of about 70 characters at the widest (see the column in DocPage). */
 .pengy-editor { --doc-pad: clamp(28px, 6cqw, 52px); }
-.pengy-editor .bn-editor { font-family: var(--font-sans); font-size: 16px; line-height: 1.65; color: var(--foreground); padding-inline: var(--doc-pad); }
-/* Room under a document's title for the line about its author, which is laid over it. */
-.pengy-editor .bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > .bn-block-content[data-content-type='heading']:not([data-level='2']):not([data-level='3']) { margin-bottom: 30px; }
-.pengy-editor .bn-block-outer { border-radius: var(--radius-sm); transition: background-color 0.2s; }
+.pengy-editor .bn-editor { font-family: var(--font-sans); font-size: 15px; color: var(--foreground); padding-inline: var(--doc-pad); }
+/* Room under a document's title for the line about its author, which is laid over it, and then for the body to start apart from both. */
+.pengy-editor .bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > .bn-block-content[data-content-type='heading']:not([data-level='2']):not([data-level='3']) { margin-bottom: 42px; }
+/* A heading right after the title brings its own space, so it gives back what the title's margin added. */
+.pengy-editor .bn-editor > .bn-block-group > .bn-block-outer:first-child:has(> .bn-block > .bn-block-content[data-content-type='heading']:not([data-level='2']):not([data-level='3'])) + .bn-block-outer > .bn-block > .bn-block-content[data-content-type='heading'] { margin-top: -12px; }
+/* Line height goes on the block: BlockNote sets its own there, which beats one set on the editor. */
+.pengy-editor .bn-block-outer { line-height: 1.65; border-radius: var(--radius-sm); transition: background-color 0.2s; }
+/* Enough between paragraphs that each reads as its own. */
+.pengy-editor .bn-block-content[data-content-type='paragraph'] { padding-block: 6px; }
 /* More room above a heading than below it, so sections stand apart. */
 .pengy-editor .bn-block-outer:not(:first-child) > .bn-block > .bn-block-content[data-content-type='heading'] { padding-top: 30px; }
 .pengy-editor .bn-block-outer:not(:first-child) > .bn-block > .bn-block-content[data-content-type='heading'][data-level='3'] { padding-top: 22px; }
 .pengy-editor [data-content-type='quote'], .pengy-editor [data-content-type='table'] { margin-block: 8px; }
 
-.pengy-editor h1.bn-inline-content { font-size: 28px !important; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
-.pengy-editor h2.bn-inline-content { font-size: 20px !important; line-height: 1.3; font-weight: 600; }
-.pengy-editor h3.bn-inline-content { font-size: 17px !important; line-height: 1.35; font-weight: 600; }
+.pengy-editor h1.bn-inline-content { font-size: 24px !important; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+.pengy-editor h2.bn-inline-content { font-size: 18px !important; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; }
+.pengy-editor h3.bn-inline-content { font-size: 15px !important; line-height: 1.4; font-weight: 600; letter-spacing: -0.005em; }
 
 /* Columns fit their content and wrap. BlockNote otherwise holds each one to 120px, which cuts tables off in a narrow pane. */
 .pengy-editor .bn-editor [data-content-type='table'] table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--border); border-radius: var(--radius-md); table-layout: auto; --default-cell-min-width: 56px !important; min-width: 0 !important; font-size: 14px; line-height: 1.5; word-break: normal; overflow-wrap: break-word; }
