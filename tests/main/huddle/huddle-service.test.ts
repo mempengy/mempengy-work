@@ -1131,3 +1131,39 @@ test('a reply in a member thread is shown with the message it answers', () => {
   assert.deepEqual(posts[1].quote, { messageId: question.id, name: 'Critic', text: 'Is the clause binding?' });
   assert.deepEqual(posts[2].quote, { messageId: posts[1].messageId, name: 'Legal', text: 'Yes, it is.' });
 });
+
+test('a member’s post says which user message it answers: the latest it was handed, once', () => {
+  const said: ThreadItem[] = [];
+  const { db, threads } = openStores();
+  const parent = threads.create(null, 'm', { title: 'Chat' });
+  const runs = new FakeRuns();
+  const events: { type: string; answers?: unknown }[] = [];
+  const huddles = new HuddleStore(db);
+  const service = new HuddleService({
+    huddles,
+    threads,
+    artifacts: { list: () => [] },
+    comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
+    runs,
+    usage: () => 0,
+    personaName: () => 'Pengy',
+    recordUser: (_, text) => void said.push({ kind: 'user', text, at: 0 }),
+    transcriptOf: () => said,
+    emit: (_, ev) => events.push(ev)
+  });
+  service.start(parent.id, 'Review the price', [PRESET_HATS.find((preset) => preset.id === 'critic')!.id]);
+  const critic = huddles.memberByName(huddles.active(parent.id)!.id, 'Critic')!.threadId;
+  service.onTurnEnd(critic);
+  runs.busy.add(critic);
+  service.say(parent.id, ['Critic'], '@Critic first');
+  service.say(parent.id, ['Critic'], '@Critic second');
+  service.inboxFor(critic);
+  service.post(critic, 'Both answered.');
+  service.post(critic, 'One more thing.');
+
+  const posts = events.filter((ev) => ev.type === 'huddle_post');
+  assert.deepEqual(
+    posts.map((ev) => ev.answers),
+    [1, undefined]
+  );
+});

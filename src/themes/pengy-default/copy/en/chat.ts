@@ -804,6 +804,7 @@ export default {
     duration: (time: string) => `Thought for ${time}`
   },
   user: {
+    you: 'You',
     replyTo: 'Reply to ',
     rewindEdit: 'Rewind & edit',
     rewindEditLabel: 'Rewind and edit',

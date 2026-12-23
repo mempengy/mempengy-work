@@ -17,6 +17,7 @@ import { drawHuddleRow, ModeratorFrame } from './components/transcript-rows';
 import { awaitedExperts, onEvent, onMoment, onStop } from './events';
 import { isHuddleLive, lookNamed, lookOf } from './members';
 import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
+import { findReplyQuotes } from './reply-quotes';
 import { createRowMarker } from './rows';
 import { hatList, huddle, loadHats, memberNames, replying } from './state';
 import { useMentionList } from './use-mention-list';
@@ -49,7 +50,7 @@ export function registerHuddle() {
       loadNames: loadHats,
       activityOf
     },
-    transcript: { createMarker: createRowMarker, drawRow: drawHuddleRow, TextFrame: ModeratorFrame, UserText: MentionText },
+    transcript: { createMarker: createRowMarker, findReplyQuotes, drawRow: drawHuddleRow, TextFrame: ModeratorFrame, UserText: MentionText },
     approvalCards: { huddle_start: HuddleSuggestion, huddle_add: HuddleSuggestion },
     ChatStrip: HuddleStrip,
     composerCard: { isShown: isBudgetCardShown, Component: BudgetCard },

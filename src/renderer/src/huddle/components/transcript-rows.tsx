@@ -8,7 +8,7 @@ import { HuddleMarker, HuddleMessage, HuddleRosterLine, MESSAGE_BODY, MODERATOR_
 /** The rows of a transcript that are the huddle's. */
 export function drawHuddleRow(block: Block, marks: RowMarks): ComponentChildren | undefined {
   if (block.kind === 'huddle_post') {
-    return <HuddleMessage b={block} continued={marks.isContinued} />;
+    return <HuddleMessage b={block} continued={marks.isContinued} replyQuote={marks.replyQuote} />;
   }
 
   if (block.kind === 'huddle_roster') {

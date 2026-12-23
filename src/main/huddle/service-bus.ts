@@ -10,6 +10,8 @@ import { type Draft } from './service-core';
 interface Delivery {
   quiet?: string[];
   beforeWaking?: () => void;
+  /** What the user wrote, when this message carries it to a member. */
+  asked?: string;
 }
 
 /** Delivery: storing a message, waking who it is for, and stopping them when the budget is spent. */
@@ -20,8 +22,8 @@ export abstract class HuddleBus extends HuddleCore {
   // Delivery
 
   /** Stores a message, queues it for each recipient and wakes them. `quiet` recipients get it without being woken; `beforeWaking` adds what should reach a recipient in the same turn. */
-  protected send(huddleId: string, draft: Draft, recipients: string[], { quiet = [], beforeWaking }: Delivery = {}): MessageRow {
-    const row = this.d.huddles.post({ ...draft, huddleId });
+  protected send(huddleId: string, draft: Draft, recipients: string[], { quiet = [], beforeWaking, asked }: Delivery = {}): MessageRow {
+    const row = this.store(huddleId, draft, asked);
     const huddle = this.d.huddles.get(huddleId)!;
     this.announce(huddle, row);
     if (draft.from === 'user') {
@@ -60,6 +62,15 @@ export abstract class HuddleBus extends HuddleCore {
     return row;
   }
 
+  private store(huddleId: string, draft: Draft, asked?: string): MessageRow {
+    const row = this.d.huddles.post({ ...draft, huddleId });
+    if (asked) {
+      this.askedBy.set(row.id, asked);
+    }
+
+    return row;
+  }
+
   /**
    * A member's message is shown in the chat as a huddle message. The facilitator's own lines are shown as they are, and the user's
    * is already in the chat as their own bubble.
@@ -83,8 +94,40 @@ export abstract class HuddleBus extends HuddleCore {
       text: draft.body,
       mentions: to ? [to] : [],
       messageId: draft.id,
-      quote: this.quoteFor(draft)
+      quote: this.quoteFor(draft),
+      answers: author && draft.to === null ? this.takeAnswered(huddle.threadId, author) : undefined
     });
+  }
+
+  /**
+   * Which of the user's messages a member's post answers, as its place among the chat's user messages. None when it was handed
+   * none, or the message is not in the chat yet because it waits for the facilitator to be free.
+   */
+  private takeAnswered(chatId: string, memberThreadId: string): number | undefined {
+    const asked = this.answering.get(memberThreadId);
+    if (asked === undefined) {
+      return undefined;
+    }
+
+    this.answering.delete(memberThreadId);
+    const said = (this.d.transcriptOf?.(chatId) ?? []).flatMap((item) => (item.kind === 'user' ? [item.text] : []));
+    const userIndex = said.lastIndexOf(asked);
+
+    return userIndex >= 0 ? userIndex : undefined;
+  }
+
+  /** A recipient takes its waiting messages. The latest of the user's among them is what it answers next. */
+  private takeMessages(recipient: string): MessageRow[] {
+    const messages = this.d.huddles.takeInbox(recipient);
+    for (const message of messages) {
+      const asked = this.askedBy.get(message.id);
+      if (asked !== undefined) {
+        this.answering.set(recipient, asked);
+        this.askedBy.delete(message.id);
+      }
+    }
+
+    return messages;
   }
 
   /** What a reply in a member thread answers: the latest message there from the member it is sent to. */
@@ -148,7 +191,7 @@ export abstract class HuddleBus extends HuddleCore {
       return;
     }
 
-    const msgs = this.d.huddles.takeInbox(recipient);
+    const msgs = this.takeMessages(recipient);
     if (!msgs.length) {
       return;
     }
@@ -175,7 +218,7 @@ export abstract class HuddleBus extends HuddleCore {
       return [];
     } // paused or ended: the messages wait
 
-    const msgs = this.d.huddles.takeInbox(threadId);
+    const msgs = this.takeMessages(threadId);
     if (msgs.length) {
       this.depthOf.set(threadId, Math.max(...msgs.map((message) => message.depth)));
     }

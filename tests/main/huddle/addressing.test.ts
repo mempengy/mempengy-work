@@ -15,6 +15,7 @@ function setup({ focusedHatId }: { focusedHatId?: string } = {}) {
       },
       start: (_threadId: string, _goal: string, hatIds: string[]) => void calls.push(`start ${hatIds.join()}`),
       clearFocus: () => void calls.push('clearFocus'),
+      expectAnswer: () => undefined,
       focusOf: () => (focusedHatId ? { hatId: focusedHatId, name: focusedHatId } : null)
     } as unknown as HuddleAddressingDeps['service'],
     huddles: { active: () => undefined, members: () => [] },

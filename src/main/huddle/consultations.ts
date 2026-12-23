@@ -9,6 +9,8 @@ export interface Question {
   text: string;
   recentChat: string;
   commentId?: number;
+  /** The message in the chat that asked it, which the answer quotes. */
+  asked?: string;
 }
 
 export interface ConsultationsDeps {
@@ -28,7 +30,8 @@ export interface ConsultationsDeps {
 
 const joinQuestions = (questions: Question[]): Question => ({
   text: questions.map((question) => question.text).join('\n\n'),
-  recentChat: questions.find((question) => question.recentChat)?.recentChat ?? ''
+  recentChat: questions.find((question) => question.recentChat)?.recentChat ?? '',
+  asked: questions.at(-1)?.asked
 });
 
 /** The user talking to one expert while no Huddle session runs, and an expert suggesting a session out of such a talk. */
@@ -104,7 +107,7 @@ export class Consultations {
     recordUser?.(chatId, question, isNamed ? undefined : member.name, member.hatId); // the hat is kept so a rewind can put the focus back
     huddles.setFocus(chatId, member.hatId);
     awaitReply(chatId, [member.threadId]);
-    this.hand(member.threadId, { text: question, recentChat });
+    this.hand(member.threadId, { text: question, recentChat, asked: question });
 
     return true;
   }

@@ -72,6 +72,7 @@ export function UserMsg({
 
   return (
     <div
+      data-block-id={id}
       data-side-chat-index={sideChatIndex}
       data-side-chat-label={`User message ${sideChatIndex + 1}`}
       class={cn(useEnter(id), 'group/msg ml-auto mt-8 flex max-w-[80%] flex-col items-end gap-1.5')}

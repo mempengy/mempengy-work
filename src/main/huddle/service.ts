@@ -237,6 +237,7 @@ export class HuddleService extends HuddleTalk {
    * waits for an approval has not ended, and does not come here.
    */
   onTurnEnd(threadId: string, outcome: TurnOutcome = 'done') {
+    this.answering.delete(threadId); // a message it did not answer is not quoted by what it says later
     if (this.startWaiting(threadId)) {
       return;
     }

@@ -24,7 +24,7 @@ export type Block =
       at?: number;
       /** Written during a huddle: the persona's words get its name and avatar. */ inHuddle?: boolean;
     }
-  | { id: number; kind: 'huddle_post'; from: Actor; name: string; text: string; mentions: string[]; messageId?: number; quote?: HuddleQuote }
+  | { id: number; kind: 'huddle_post'; from: Actor; name: string; text: string; mentions: string[]; messageId?: number; quote?: HuddleQuote; answers?: number }
   | { id: number; kind: 'huddle_roster'; change: 'joined' | 'left'; name: string }
   | { id: number; kind: 'huddle_stopped'; names: string[] }
   | { id: number; kind: 'huddle_marker'; at: 'start' | 'end'; huddleId: string; goal?: string; title?: string; ts?: number }

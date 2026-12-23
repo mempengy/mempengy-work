@@ -1,4 +1,4 @@
-import { chatSlots, type RowMarks } from '@/chat-slots';
+import { chatSlots, type ReplyQuoteInfo, type RowMarks } from '@/chat-slots';
 import { groupBlocks, type Item } from '@/groups';
 import type { Block } from '../../../../shared/transcript';
 import { tabOf } from '../../../../shared/browser';
@@ -119,7 +119,15 @@ function createTurnMarker(blocks: Block[]) {
   };
 }
 
-export function prepareRows(blocks: Block[], keepsLines: boolean) {
+/** What the feature says of a row, with the quote of its block. A group of tool calls has none. */
+function marksOf(item: Item, mark?: (item: Item) => RowMarks, quotes?: Map<number, ReplyQuoteInfo>): RowMarks {
+  const marks = mark?.(item) ?? {};
+  const replyQuote = item.kind === 'block' ? quotes?.get(item.b.id) : undefined;
+
+  return replyQuote ? { ...marks, replyQuote } : marks;
+}
+
+export function prepareRows(blocks: Block[], keepsLines: boolean, replyQuotes?: Map<number, ReplyQuoteInfo>) {
   const users = blocks.filter((block) => block.kind === 'user').length;
   const mark = chatSlots.transcript?.createMarker(keepsLines);
   const rows: PreparedRow[] = [];
@@ -143,7 +151,7 @@ export function prepareRows(blocks: Block[], keepsLines: boolean) {
       userIdx,
       sideChatIndex,
       sideChatLabel,
-      marks: mark?.(it) ?? {},
+      marks: marksOf(it, mark, replyQuotes),
       worked: workedOfRow(it, worked),
       isInLastTurn: markTurn(it)
     });

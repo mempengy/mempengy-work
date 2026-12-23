@@ -19,6 +19,7 @@ export type HuddleEvent =
       mentions: string[];
       /** The message's number in its huddle, so a later reply can point back to it. */ messageId?: number;
       /** What a reply in a member thread answers. */ quote?: HuddleQuote;
+      /** The user's message this answers, as its place among the chat's user messages. */ answers?: number;
     } // a message on the huddle floor or in a member thread (saved, so it stays in the transcript)
   // A member's message while it is still being written. It is shown in the chat the huddle works in. `done` clears it. Not persisted.
   | { type: 'huddle_replying'; names: string[] } // the experts the user asked who have not replied yet, in the order asked (not persisted)

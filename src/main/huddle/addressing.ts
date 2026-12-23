@@ -6,7 +6,10 @@ import type { HuddleService } from './service';
 import type { HuddleStore } from './store';
 
 export interface HuddleAddressingDeps {
-  service: Pick<HuddleService, 'say' | 'tell' | 'start' | 'addMember' | 'consult' | 'askInThread' | 'focusOf' | 'clearFocus' | 'mentionInComment'>;
+  service: Pick<
+    HuddleService,
+    'say' | 'tell' | 'expectAnswer' | 'start' | 'addMember' | 'consult' | 'askInThread' | 'focusOf' | 'clearFocus' | 'mentionInComment'
+  >;
   huddles: Pick<HuddleStore, 'active' | 'members'>;
   /** Every expert a chat can name: the presets, the user's own and those hatched in it. */
   hatsOf: (threadId: string) => Hat[];
@@ -88,6 +91,11 @@ export class HuddleAddressing {
         text,
         named.map((hat) => hat.id)
       );
+      service.expectAnswer(
+        threadId,
+        named.map((hat) => hat.name),
+        text
+      );
 
       return;
     }
@@ -98,6 +106,11 @@ export class HuddleAddressing {
       service.addMember(threadId, hat.id);
     }
 
+    service.expectAnswer(
+      threadId,
+      joining.map((hat) => hat.name),
+      text
+    );
     for (const member of members.filter((member) => named.some((hat) => hat.id === member.hatId))) {
       service.tell(threadId, member.name, text);
     }

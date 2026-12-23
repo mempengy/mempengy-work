@@ -17,7 +17,8 @@ import { UserMsg } from './UserMsg';
 import { CommentAskRow } from './CommentAskRow';
 import { askedComment } from '../../../../shared/comment-asks';
 import { TextBlock } from './TextBlock';
-import { chatSlots } from '../../chat-slots';
+import { chatSlots, type RowMarks } from '../../chat-slots';
+import { personaName } from '../../state';
 import { WakeNote } from './WakeNote';
 import { ModelChange } from './ModelChange';
 import { PlanCard } from './PlanCard';
@@ -49,12 +50,13 @@ interface BlockContentProps {
   sideChatIndex?: number;
   actions?: ResponseActions;
   isContinued?: boolean;
+  replyQuote?: RowMarks['replyQuote'];
 }
 
-function BlockContent({ b, status, livePlan, threadId, sideChatIndex, actions, isContinued }: BlockContentProps) {
+function BlockContent({ b, status, livePlan, threadId, sideChatIndex, actions, isContinued, replyQuote }: BlockContentProps) {
   switch (b.kind) {
     case 'text':
-      return <TextBlock b={b} sideChatIndex={sideChatIndex} actions={actions} isContinued={isContinued} />;
+      return <TextBlock b={b} sideChatIndex={sideChatIndex} actions={actions} isContinued={isContinued} replyQuote={replyQuote} />;
     case 'tool':
       return <ToolCard b={b} threadId={threadId} />;
     case 'plan':
@@ -245,6 +247,7 @@ function Row({ row, context }: { row: PreparedRow; context: RowContext }) {
       sideChatIndex={sideChatIndex}
       actions={responseActions(row, block, context)}
       isContinued={row.marks.isContinued}
+      replyQuote={row.marks.replyQuote}
     />
   );
 }
@@ -320,7 +323,7 @@ function VirtualRows({
   }, [rows, virtualizer]);
 
   return (
-    <div ref={list} class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+    <div ref={list} data-drawn-rows class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
       {virtualizer.getVirtualItems().map((virtualRow) => {
         const row = rows[virtualRow.index];
 
@@ -343,7 +346,13 @@ function VirtualRows({
 }
 
 export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId, scrollRef, keepsLines = false }: BlocksProps) {
-  const { lastPlanId, turnEnds, rows } = useMemo(() => prepareRows(st.blocks, keepsLines), [st.blocks, keepsLines]);
+  const persona = personaName();
+  const { lastPlanId, turnEnds, rows } = useMemo(() => {
+    // An agent's own chat has nothing to quote back: the user speaks in the main one.
+    const replyQuotes = keepsLines ? undefined : chatSlots.transcript?.findReplyQuotes?.(st.blocks, persona);
+
+    return prepareRows(st.blocks, keepsLines, replyQuotes);
+  }, [st.blocks, keepsLines, persona]);
   const isVirtual = !!scrollRef && rows.length >= VIRTUALIZE_THRESHOLD;
   // Hidden rows draw nothing, so they must not take a slot: each one would still add a gap.
   const shownRows = useMemo(() => (isVirtual ? rows.filter((row) => !row.marks.hidden) : rows), [rows, isVirtual]);

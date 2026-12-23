@@ -5,6 +5,8 @@ import { Markdown } from '../Markdown';
 import { Tip } from '../ui/tooltip';
 import { Button } from '../ui/button';
 import { useEnter } from './enter';
+import { ReplyQuote } from './ReplyQuote';
+import type { ReplyQuoteInfo } from '../../chat-slots';
 import { CopyButton, MsgTime } from './msg-actions';
 import { chatSlots } from '../../chat-slots';
 import { copy } from '../../../../themes/active';
@@ -23,13 +25,15 @@ export function TextBlock({
   b,
   sideChatIndex,
   actions,
-  isContinued = false
+  isContinued = false,
+  replyQuote
 }: {
   b: Extract<Block, { kind: 'text' }>;
   sideChatIndex?: number;
   actions?: ResponseActions;
   /** Its author is named on the row before it. */
   isContinued?: boolean;
+  replyQuote?: ReplyQuoteInfo;
 }) {
   const Frame = chatSlots.transcript?.TextFrame ?? Fragment;
 
@@ -42,6 +46,7 @@ export function TextBlock({
     >
       <div class={actions && !b.streaming ? 'group/resp' : undefined}>
         <Frame block={b} isContinued={isContinued}>
+          {replyQuote && <ReplyQuote quote={replyQuote} />}
           <Markdown text={b.text} streaming={b.streaming} />
         </Frame>
         {actions && !actions.busy && !b.streaming && (

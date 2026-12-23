@@ -1,3 +1,4 @@
+import { LET_GO } from '../chat/reveal-row';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useMemo, useRef, useState, useLayoutEffect } from 'preact/hooks';
 import { cn } from '@/lib/utils';
@@ -143,6 +144,7 @@ function watchScroller(el: HTMLElement, follower: ReturnType<typeof createFollow
   el.addEventListener('wheel', onWheel, { passive: true });
   el.addEventListener('touchmove', follower.release, { passive: true });
   el.addEventListener('keydown', onKey);
+  el.addEventListener(LET_GO, follower.release);
   // Content is swapped (empty state <-> messages), so watch the scroller and its children.
   const resizes = new ResizeObserver(() => {
     follower.syncNear();
@@ -167,6 +169,7 @@ function watchScroller(el: HTMLElement, follower: ReturnType<typeof createFollow
     el.removeEventListener('scroll', follower.onScroll);
     el.removeEventListener('wheel', onWheel);
     el.removeEventListener('touchmove', follower.release);
+    el.removeEventListener(LET_GO, follower.release);
     el.removeEventListener('keydown', onKey);
     resizes.disconnect();
     mutations.disconnect();

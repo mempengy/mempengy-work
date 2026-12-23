@@ -72,7 +72,7 @@ export class HuddleTalk extends HuddleEnding {
     }
 
     this.awaitReply(threadId, [member.threadId]);
-    this.send(huddle.id, { from: 'user', to: member.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [member.threadId]);
+    this.send(huddle.id, { from: 'user', to: member.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [member.threadId], { asked: body });
   }
 
   /**
@@ -106,7 +106,20 @@ export class HuddleTalk extends HuddleEnding {
     );
     for (const member of members) {
       const memberBody = sayWithContext(body, contexts.get(member.threadId));
-      this.send(huddle.id, { from: 'user', to: member.threadId, rootId: null, artifactId: null, quote: '', body: memberBody, depth: 0 }, [member.threadId]);
+      this.send(huddle.id, { from: 'user', to: member.threadId, rootId: null, artifactId: null, quote: '', body: memberBody, depth: 0 }, [member.threadId], {
+        asked: body
+      });
+    }
+  }
+
+  /** These experts were brought in by the user's message: what each posts next answers it. */
+  expectAnswer(threadId: string, names: string[], text: string): void {
+    const huddle = this.d.huddles.active(threadId);
+    for (const name of huddle ? names : []) {
+      const member = this.d.huddles.memberByName(huddle!.id, name);
+      if (member) {
+        this.answering.set(member.threadId, text.trim());
+      }
     }
   }
 

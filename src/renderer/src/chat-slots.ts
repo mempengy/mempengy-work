@@ -42,6 +42,12 @@ export interface MemberSource {
   activityOf: (name: string) => 'replying' | 'queued' | undefined;
 }
 
+/** The message of the user's that a reply answers, as it is shown above the reply. */
+export interface ReplyQuoteInfo {
+  blockId: number;
+  text: string;
+}
+
 /** What a feature says about a row of the transcript. */
 export interface RowMarks {
   /** Not drawn here. */
@@ -50,6 +56,8 @@ export interface RowMarks {
   isContinued?: boolean;
   /** For the feature's own `drawRow`. */
   note?: unknown;
+  /** The user's message the row answers, to show above its words. */
+  replyQuote?: ReplyQuoteInfo;
 }
 
 export interface TranscriptSlot {
@@ -58,6 +66,8 @@ export interface TranscriptSlot {
    * told it is shown as a message.
    */
   createMarker: (keepsLines: boolean) => (item: Item) => RowMarks;
+  /** The replies that quote a message of the user's, by block id. */
+  findReplyQuotes?: (blocks: Block[], personaName: string) => Map<number, ReplyQuoteInfo>;
   /** Draws a row that is the feature's; undefined leaves it to the transcript. */
   drawRow: (block: Block, marks: RowMarks, keepsLines: boolean) => ComponentChildren | undefined;
   /** Goes round the words of the chat's own agent. */

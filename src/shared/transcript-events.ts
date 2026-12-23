@@ -340,7 +340,8 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
       text: ev.text,
       mentions: ev.mentions,
       messageId: ev.messageId,
-      quote: ev.quote
+      quote: ev.quote,
+      answers: ev.answers
     });
   },
   huddle_roster: (state, ev, at) => {

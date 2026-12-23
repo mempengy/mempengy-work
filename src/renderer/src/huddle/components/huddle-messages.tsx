@@ -2,7 +2,8 @@ import type { Block } from '../../../../shared/transcript';
 import type { HuddleQuote } from '../../../../shared/huddle/events';
 import { addressedText } from '../../../../shared/huddle/lines';
 import { stateOf } from '../../agent';
-import { REVEAL_ROW } from '../../components/chat/reveal-row';
+import { QuoteButton, ReplyQuote, revealInTranscript } from '../../components/chat/ReplyQuote';
+import type { ReplyQuoteInfo } from '../../chat-slots';
 import type { HuddleInfo } from '../../../../shared/ipc';
 import type { Actor } from '../../../../shared/actor';
 import { memberIdOf } from '../../../../shared/actor';
@@ -78,44 +79,26 @@ export function HuddleRosterLine({ b }: { b: Extract<Block, { kind: 'huddle_rost
   return <div class={`py-1 text-center text-[13px] text-muted-foreground ${fade}`}>{copy.huddle.messages[b.change](b.name)}</div>;
 }
 
-/** Brings the quoted message into view. A long transcript draws only the rows near the view, so it is asked to draw that one. */
-function revealMessage(from: HTMLElement, messageId: number) {
-  const target = document.querySelector(`[data-huddle-message="${messageId}"]`);
-  if (target) {
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-
-    return;
-  }
-
-  const blocks = stateOf(activeId.value).blocks;
-  const block = blocks.find((other) => other.kind === 'huddle_post' && other.messageId === messageId);
-  if (block) {
-    from.dispatchEvent(new CustomEvent(REVEAL_ROW, { bubbles: true, detail: block.id }));
-  }
-}
-
-/** The message a reply answers, above the reply: who wrote it and its first line, in their colour. */
+/** The message a reply answers, above the reply, in its writer's colour. */
 function Quote({ quote }: { quote: HuddleQuote }) {
-  const color = mentionColors()[quote.name.toLowerCase()];
+  const jump = (from: HTMLElement) => {
+    const block = stateOf(activeId.value).blocks.find((other) => other.kind === 'huddle_post' && other.messageId === quote.messageId);
+    revealInTranscript(from, `[data-huddle-message="${quote.messageId}"]`, block?.id);
+  };
 
-  return (
-    <button
-      type="button"
-      class="my-1 block w-full border-l-[3px] bg-muted/60 px-2.5 py-1 text-left"
-      style={{ borderColor: color }}
-      title={copy.huddle.messages.jumpToQuoted}
-      onClick={(e) => revealMessage(e.currentTarget, quote.messageId)}
-    >
-      <span class="block text-xs font-medium" style={{ color }}>
-        {quote.name}
-      </span>
-      <span class="block truncate text-[13px] text-muted-foreground">{quote.text}</span>
-    </button>
-  );
+  return <QuoteButton name={quote.name} text={quote.text} color={mentionColors()[quote.name.toLowerCase()]} onClick={jump} />;
 }
 
 /** A message on the huddle floor or in a member's thread: the member's avatar and name, then its words in a bubble. A run of messages from one member shares the avatar and name. */
-export function HuddleMessage({ b, continued = false }: { b: Extract<Block, { kind: 'huddle_post' }>; continued?: boolean }) {
+export function HuddleMessage({
+  b,
+  continued = false,
+  replyQuote
+}: {
+  b: Extract<Block, { kind: 'huddle_post' }>;
+  continued?: boolean;
+  replyQuote?: ReplyQuoteInfo;
+}) {
   loadHats(); // the names it may mention include experts who are not in this huddle
   const look = memberLook(b.from);
   const enter = useEnter(b.id);
@@ -140,6 +123,7 @@ export function HuddleMessage({ b, continued = false }: { b: Extract<Block, { ki
           </div>
         )}
         {b.quote && <Quote quote={b.quote} />}
+        {replyQuote && <ReplyQuote quote={replyQuote} />}
         <div class={`${BODY} ${text}`}>
           <Markdown text={addressedText(b)} startAt={startAt} mentions={mentionColors()} />
         </div>

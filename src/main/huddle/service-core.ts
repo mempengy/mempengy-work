@@ -76,6 +76,12 @@ export class HuddleCore {
   /** Members whose latest message came from the user: what they post next is their answer to the user, not something for the facilitator to act on. */
   protected answeringUser = new Set<string>();
 
+  /** The user's words carried by a message that still waits in an inbox, by its number. */
+  protected askedBy = new Map<number, string>();
+
+  /** The user's words a member was handed and has not answered yet, by member thread: its next post quotes them. */
+  protected answering = new Map<string, string>();
+
   /** What a member that had reported was before a message woke it again: it is that again when the run ends. */
   protected finishedAs = new Map<string, 'done' | 'blocked'>();
 
@@ -141,8 +147,12 @@ export class HuddleCore {
     }
   }
 
-  private askConsulted(memberThreadId: string, { text, recentChat, commentId }: Question) {
+  private askConsulted(memberThreadId: string, { text, recentChat, commentId, asked }: Question) {
     this.answeringUser.add(memberThreadId);
+    if (asked) {
+      this.answering.set(memberThreadId, asked);
+    }
+
     this.depthOf.set(memberThreadId, 0);
     const request =
       commentId === undefined
@@ -331,6 +341,7 @@ export class HuddleCore {
   protected dropMemoryOf(threadId: string) {
     this.depthOf.delete(threadId);
     this.answeringUser.delete(threadId);
+    this.answering.delete(threadId);
     this.finishedAs.delete(threadId);
     this.replying.delete(threadId);
     this.summarizing.delete(threadId);
