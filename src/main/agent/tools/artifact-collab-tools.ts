@@ -19,6 +19,7 @@ function artifactClaimTool(session: ArtifactSession) {
         throw new Error('There is no artifact with that id in this chat.');
       }
 
+      session.assertNoOverlap(cfg, artifact, part.trim());
       const claimed = claims.store.claim(artifact.id, part.trim(), actorFor(cfg), CLAIM_TTL_MS);
       claims.changed(taskOf(cfg));
 
@@ -130,7 +131,7 @@ function artifactCommentAddTool(session: ArtifactSession) {
     {
       name: 'artifact_comment_add',
       description:
-        'Leave a comment on a passage of an artifact, for review feedback or a question for the user. quote is the exact passage as it appears in the text; for a spreadsheet it is the cell or range, like Sheet1!B2, and for a presentation the slide, like Slide 3.',
+        'Leave a comment on a passage of an artifact, for review feedback or a question for the user. quote is the exact passage as it appears in the text, long enough to stand in only one place; for a spreadsheet it is the cell or range, like Sheet1!B2, and for a presentation the slide, like Slide 3.',
       schema: z.object({ artifact_id: idArg, quote: z.string(), text: z.string() })
     }
   );

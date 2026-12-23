@@ -35,7 +35,7 @@ const norm = (text: string) =>
     .toLowerCase();
 
 /** Where a heading's section lies: from the heading line to the next heading of the same or a higher level. Ignores code fences. */
-function findSection(md: string, heading: string): Span | null {
+export function findSection(md: string, heading: string): Span | null {
   const lines = md.split('\n');
   let offset = 0;
   let fence = false;

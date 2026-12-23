@@ -167,6 +167,16 @@ function join(blocks: Block[]): string {
     .join('');
 }
 
+/** Whether both sides changed the same block, each in its own way. Additions at one place do not count: both are kept. */
+export function hasClash(base: string, mine: string, theirs: string): boolean {
+  const baseBlocks = splitBlocks(base);
+  const changesIn = (side: string) => perBlock(diffBlocks(baseBlocks, splitBlocks(side), (left, right) => loose(left.text) === loose(right.text)));
+  const textOf = (hunk: Hunk<Block>) => hunk.insert.map((block) => loose(block.text)).join('\n');
+  const others = changesIn(theirs);
+
+  return changesIn(mine).some((change) => others.some((other) => clash(change, other) && textOf(change) !== textOf(other)));
+}
+
 /**
  * Puts the user's changes (`base` → `mine`) and the other side's (`base` → `theirs`) together. Where both changed the same block,
  * the user's text stays. New blocks added by both at one place are both kept.

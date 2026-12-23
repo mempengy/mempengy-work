@@ -5,7 +5,7 @@ import { memberIdOf, type Actor } from '../shared/actor';
 import { mergeMarkdown } from '../shared/block-merge';
 import { copy } from '../themes/active';
 import { ArtifactReader } from './artifact-reads';
-import { checkBytes, headingOf, nameAfterEdit, type WriteOpts } from './artifact-rows';
+import { checkBytes, headingOf, mergeStaleWrite, nameAfterEdit, type WriteOpts } from './artifact-rows';
 
 export { headingOf, MAX_OFFICE_BYTES, type People, type WriteOpts } from './artifact-rows';
 /**
@@ -104,6 +104,7 @@ export class ArtifactStore extends ArtifactReader {
     }
 
     const text = opts.baseVersion === undefined ? markdown : this.reconcile(cur, opts.baseVersion, markdown);
+    opts.guard?.(cur.markdown, text);
     this.snapshot(cur);
     const nextKind = kind ?? cur.kind;
     const next = {
@@ -148,7 +149,7 @@ export class ArtifactStore extends ArtifactReader {
     }
 
     if (cur.kind === 'doc' && baseRow) {
-      return mergeMarkdown(baseRow.markdown, incoming, cur.markdown);
+      return mergeStaleWrite({ id: cur.id, base, current: cur.version }, baseRow.markdown, incoming, cur.markdown);
     }
 
     throw new Error(

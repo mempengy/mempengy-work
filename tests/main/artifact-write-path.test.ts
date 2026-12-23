@@ -31,6 +31,14 @@ test('a user edit saved after the agent read the text is kept by the agent write
   assert.equal(next.markdown, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma agent\n');
 });
 
+test('a write from an old version is refused when both changed the same paragraph', () => {
+  const store = setup();
+  const doc = store.create('t1', 'Plan', THREE);
+  store.save('t1', doc.id, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma\n');
+  assert.throws(() => store.write('t1', doc.id, { markdown: '# Plan\n\nAlpha agent\n\nBeta\n\nGamma\n', baseVersion: 1 }), /changed in the same place/);
+  assert.equal(store.get('t1', doc.id)!.markdown, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma\n');
+});
+
 test('a flow written from an old version is refused, and the message says to read again', () => {
   const store = setup();
   const flow = store.create('t1', 'Flow', '{"nodes":[]}', { kind: 'flow' });

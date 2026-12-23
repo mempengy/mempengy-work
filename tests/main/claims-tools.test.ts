@@ -68,3 +68,48 @@ test('without a huddle, a canvas is replaced without a claim, and the facilitato
   const canvas2 = s2.create('t1', 'Mockup', HTML, { kind: 'html' });
   assert.match(await c2('html_update', { artifact_id: canvas2.id, title: 'Mockup', html: HTML }, 't1'), /^Updated canvas/);
 });
+
+const BRIEF = '# Brief\n\n## Pricing\n\n[[pending: prices]]\n\n## Risks\n\n[[pending: risks]]\n';
+
+test('two members write their own sections of one document at the same time, and both land', async () => {
+  const { store, call } = setup(true);
+  const doc = store.create('t1', 'Brief', BRIEF);
+  await Promise.all([
+    call('artifact_claim', { artifact_id: doc.id, part: 'heading:Pricing' }, 'm1'),
+    call('artifact_claim', { artifact_id: doc.id, part: 'heading:Risks' }, 'm2')
+  ]);
+  await Promise.all([
+    call('artifact_section', { artifact_id: doc.id, heading: 'Pricing', markdown: 'Ten a seat.' }, 'm1'),
+    call('artifact_section', { artifact_id: doc.id, heading: 'Risks', markdown: 'Churn.' }, 'm2')
+  ]);
+  assert.match(store.get('t1', doc.id)!.markdown, /## Pricing\n\nTen a seat\.\n\n## Risks\n\nChurn\./);
+});
+
+test('a write to a section another member holds changes nothing', async () => {
+  const { store, call } = setup(true);
+  const doc = store.create('t1', 'Brief', '# Brief\n\n## Pricing\n\nTen.\n\n## Risks\n\nChurn.\n');
+  await call('artifact_claim', { artifact_id: doc.id, part: 'heading:Pricing' }, 'm1');
+  const before = store.get('t1', doc.id)!.markdown;
+  for (const [name, args] of [
+    ['artifact_edit', { artifact_id: doc.id, old_text: 'Ten.', new_text: 'Twelve.' }],
+    ['artifact_edit', { artifact_id: doc.id, old_text: '## Pricing', new_text: '## Cost' }],
+    ['artifact_create', { title: 'Brief', markdown: '# Brief\n\nRewritten.\n', replace: true }]
+  ] as const) {
+    assert.match(await call(name, args, 'm2'), /heading:Pricing of #\d+ is being edited by Critic until/);
+  }
+
+  assert.equal(store.get('t1', doc.id)!.markdown, before);
+  assert.match(await call('artifact_edit', { artifact_id: doc.id, old_text: 'Churn.', new_text: 'Churn and price.' }, 'm2'), /updated/);
+  assert.match(await call('artifact_edit', { artifact_id: doc.id, old_text: 'Ten.', new_text: 'Twelve.' }, 'm1'), /updated/);
+});
+
+test("a claim that overlaps another member's is refused, whether it is wider or spelled differently", async () => {
+  const { store, call } = setup(true);
+  const doc = store.create('t1', 'Brief', '# Brief\n\n## Pricing\n\n### Tiers\n\nTwo.\n\n## Risks\n\nChurn.\n');
+  await call('artifact_claim', { artifact_id: doc.id, part: 'heading:Tiers' }, 'm1');
+  for (const part of ['heading:Pricing', 'heading:tiers', 'page']) {
+    assert.match(await call('artifact_claim', { artifact_id: doc.id, part }, 'm2'), /it overlaps/);
+  }
+
+  assert.match(await call('artifact_claim', { artifact_id: doc.id, part: 'heading:Risks' }, 'm2'), /^Claimed/);
+});

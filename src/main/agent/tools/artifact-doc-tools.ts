@@ -9,7 +9,7 @@ import type { ArtifactSession } from './artifact-session';
 import { linkMarkerFor } from './artifact-session';
 
 function artifactCreateTool(session: ArtifactSession) {
-  const { store, taskOf, lintNote, guardReplace, creating } = session;
+  const { store, taskOf, lintNote, guardReplace, creating, claimGuard } = session;
 
   return tool(
     safe(async ({ title, markdown, outline, replace, base_version, author }, cfg) => {
@@ -21,7 +21,9 @@ function artifactCreateTool(session: ArtifactSession) {
       const taskId = taskOf(cfg);
       const fills = guardReplace(taskId, { title, kind: 'doc', replace, edit: 'artifact_edit or artifact_section' });
       const before = store.list(taskId).length;
-      const artifact = store.create(taskId, title, body, { kind: 'doc', ...creating(cfg, taskId, author, fills), baseVersion: base_version });
+      const same = store.list(taskId).find((other) => other.kind === 'doc' && other.title.toLowerCase() === title.trim().toLowerCase());
+      const guard = same && claimGuard(cfg, same.id);
+      const artifact = store.create(taskId, title, body, { kind: 'doc', ...creating(cfg, taskId, author, fills), baseVersion: base_version, guard });
       const made = store.list(taskId).length > before;
       const left = pendingCount(artifact.markdown);
 
@@ -53,7 +55,7 @@ function artifactCreateTool(session: ArtifactSession) {
 }
 
 function artifactSectionTool(session: ArtifactSession) {
-  const { store, taskOf, actorFor, lintNote } = session;
+  const { store, taskOf, actorFor, lintNote, claimGuard } = session;
 
   return tool(
     safe(async ({ artifact_id, heading, markdown }, cfg) => {
@@ -63,7 +65,8 @@ function artifactSectionTool(session: ArtifactSession) {
         throw new Error('There is no artifact yet.');
       }
 
-      const next = store.write(taskId, artifact.id, { markdown: fillSection(artifact.markdown, heading, markdown), actor: actorFor(cfg) });
+      const guard = claimGuard(cfg, artifact.id);
+      const next = store.write(taskId, artifact.id, { markdown: fillSection(artifact.markdown, heading, markdown), actor: actorFor(cfg), guard });
       const left = pendingCount(next.markdown);
 
       return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}). Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}${await lintNote(taskId, next)}`;
@@ -163,12 +166,14 @@ function artifactLintTool(session: ArtifactSession) {
 }
 
 function artifactEditTool(session: ArtifactSession) {
-  const { store, taskOf, actorFor, lintNote } = session;
+  const { store, taskOf, actorFor, lintNote, claimGuard } = session;
 
   return tool(
     safe(async ({ artifact_id, old_text, new_text }, cfg) => {
       const taskId = taskOf(cfg);
-      const artifact = store.edit(taskId, artifact_id, { oldText: old_text, newText: new_text, actor: actorFor(cfg) });
+      const target = store.resolve(taskId, artifact_id);
+      const guard = target ? claimGuard(cfg, target.id) : undefined;
+      const artifact = store.edit(taskId, artifact_id, { oldText: old_text, newText: new_text, actor: actorFor(cfg), guard });
       const link = linkMarkerFor(artifact);
 
       return `Artifact #${artifact.id} updated to version ${artifact.version}. Link it in chat with ${link} on its own line.${await lintNote(taskId, artifact)}`;

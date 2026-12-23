@@ -10,6 +10,7 @@ import { a2uiLinkMarker } from '../../../shared/a2ui';
 import { htmlLinkMarker } from '../../../shared/html';
 import { threadOf, type ToolConfig } from './tool-helpers';
 import { formatFindings, lintDoc } from '../office/doc-lint';
+import { changesPart, describeHeld, doPartsOverlap } from './claim-rules';
 
 export interface ClaimAccess {
   store: ClaimStore;
@@ -66,6 +67,26 @@ export class ArtifactSession {
     const actor = this.actorFor(cfg);
     if (!this.claims.store.holds(artifactId, 'page', actor)) {
       throw new Error('Claim this page first with artifact_claim part page.');
+    }
+  };
+
+  /** For a write's `guard`: refuses a change to a part another agent holds. The user's own edits never pass through here. */
+  readonly claimGuard = (cfg: ToolConfig, artifactId: number) => (before: string, after: string) => {
+    const actor = this.actorFor(cfg);
+    const held = this.claims?.store.list(artifactId).find((claim) => claim.actor !== actor && changesPart(claim.part, before, after));
+    if (held) {
+      throw new Error(
+        `${describeHeld(held, this.claimName(held.actor))}, so nothing was changed. Work on another part, leave a comment with the artifact_comment_add tool, or try again once it is released.`
+      );
+    }
+  };
+
+  /** Refuses a claim that covers some of what another agent already holds, under another heading. */
+  readonly assertNoOverlap = (cfg: ToolConfig, artifact: { id: number; markdown: string }, part: string) => {
+    const actor = this.actorFor(cfg);
+    const held = this.claims?.store.list(artifact.id).find((claim) => claim.actor !== actor && doPartsOverlap(part, claim.part, artifact.markdown));
+    if (held) {
+      throw new Error(`${describeHeld(held, this.claimName(held.actor))}, and it overlaps ${part}. Claim another part.`);
     }
   };
 

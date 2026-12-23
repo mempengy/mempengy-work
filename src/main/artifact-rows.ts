@@ -2,6 +2,7 @@ import { artifacts } from './schema';
 import type { Artifact, ArtifactKind, Authorship, OfficeFormat } from '../shared/ipc';
 import { toActor, type Actor } from '../shared/actor';
 import { splitTitle, toPlainTitle } from '../shared/doc-title';
+import { hasClash, mergeMarkdown } from '../shared/block-merge';
 import { copy } from '../themes/active';
 
 /** The columns of an artifact row and how they are read. */
@@ -16,6 +17,8 @@ export interface WriteOpts {
   baseVersion?: number;
   author?: Actor;
   reauthor?: boolean;
+  /** Sees the text before and after a rewrite, and throws to refuse it. */
+  guard?: (before: string, after: string) => void;
 }
 
 /** The people an artifact can be by, as the app knows them. */
@@ -119,4 +122,18 @@ export function checkBytes(bytes: Uint8Array) {
   if (bytes.byteLength > MAX_OFFICE_BYTES) {
     throw new Error(copy.system.files.tooLarge);
   }
+}
+
+/**
+ * An agent's text written from an older version, put together with what is stored now. Where both changed the same block neither may
+ * silently win, so it is refused and the agent reads again.
+ */
+export function mergeStaleWrite(versions: { id: number; base: number; current: number }, baseText: string, incoming: string, stored: string) {
+  if (hasClash(baseText, incoming, stored)) {
+    throw new Error(
+      `#${versions.id} changed in the same place since you read it (you read version ${versions.base}, it is now version ${versions.current}), so nothing was written. Call artifact_read and make your change again on the current text.`
+    );
+  }
+
+  return mergeMarkdown(baseText, incoming, stored);
 }
