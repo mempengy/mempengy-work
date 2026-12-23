@@ -369,7 +369,8 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
     computerAccess: blueprint.computerAccess,
     chat: mode,
     isPlanning: blueprint.isPlanning,
-    computer: hasComputer
+    computer: hasComputer,
+    isSureToFail: blueprint.extension?.isSureToFail
   });
   const agent = createDeepAgent({
     model,

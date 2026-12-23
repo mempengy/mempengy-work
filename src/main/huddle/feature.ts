@@ -116,7 +116,7 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
       service: () => service,
       addressing: () => addressing
     }),
-    agentExtension: huddleAgentExtension((id) => service?.overBudget(id) ?? false),
+    agentExtension: huddleAgentExtension(() => service),
     turnEnded: (id: string, text: string) => void lastSaid.set(id, text),
     threadHooks: huddleThreadHooks({
       huddles,

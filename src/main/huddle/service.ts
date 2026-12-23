@@ -51,6 +51,13 @@ export class HuddleService extends HuddleTalk {
     return this.d.huddles.get(huddle.id)!;
   }
 
+  /** Whether this expert is in the chat's running huddle now. */
+  hasExpert(threadId: string, hatId: string): boolean {
+    const huddle = this.d.huddles.active(threadId);
+
+    return !!huddle && this.d.huddles.members(huddle.id).some((member) => member.hatId === hatId);
+  }
+
   /** Adds an expert to the chat's running huddle, and says so in the chat. */
   addMember(threadId: string, hatId: string, onCall = false): MemberRow {
     const member = this.join(threadId, hatId, onCall);

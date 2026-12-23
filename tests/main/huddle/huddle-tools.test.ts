@@ -4,6 +4,8 @@ import { openStores } from '../../support/stores';
 import { HuddleStore } from '../../../src/main/huddle/store';
 import { HuddleService } from '../../../src/main/huddle/service';
 import { huddleTools } from '../../../src/main/huddle/tools';
+import { huddleAgentExtension } from '../../../src/main/huddle/agent-extension';
+import { interruptFor } from '../../../src/main/agent/permissions';
 import { MEMBER_TOOLS } from '../../../src/shared/huddle/hats';
 import { TOOLS, decide, type Context } from '../../../src/shared/policy';
 
@@ -85,4 +87,22 @@ test('a member posts to the floor, and a chat outside a huddle is told so', asyn
   await call('huddle_start', { goal: 'g', hats: ['critic', 'legal'], first_take: ['critic'] }, parent.id);
   const member = started[0];
   assert.match(await call('huddle_post', { text: 'My first take.' }, member), /^Posted to the floor \(message \d+\)\.$/);
+});
+
+test('no card is shown to add an expert who is already in the session', async () => {
+  const { parent, call, service } = setup();
+  await call('huddle_start', { goal: 'g', hats: ['critic', 'legal'], first_take: ['critic'] }, parent.id);
+  const extension = huddleAgentExtension(() => service);
+  const gate = interruptFor('auto', { chat: 'work', isSureToFail: extension.isSureToFail }).huddle_add;
+  const isAsking = (hat: string, ...otherCalls: string[]) =>
+    gate.when!({
+      toolCall: { name: 'huddle_add', args: { hat } as object },
+      state: { messages: [{ tool_calls: ['huddle_add', ...otherCalls].map((name) => ({ name })) }] },
+      runtime: { configurable: { thread_id: parent.id } }
+    });
+
+  assert.equal(isAsking('critic'), false);
+  assert.equal(isAsking('finance'), true);
+  assert.equal(isAsking('critic', 'huddle_remove'), true, 'removed first, so adding it again costs money');
+  assert.match(await call('huddle_add', { hat: 'critic' }, parent.id), /already in this Huddle session/);
 });

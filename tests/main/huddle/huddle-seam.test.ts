@@ -75,7 +75,7 @@ test('Huddle mode adds its note until a huddle starts', () => {
 });
 
 test('an agent hears of the huddle only when it has the tool to start one, and of the budget only when it is spent', () => {
-  const extension = huddleAgentExtension((threadId) => threadId === 'spent');
+  const extension = huddleAgentExtension(() => ({ overBudget: (threadId) => threadId === 'spent', hasExpert: () => false }));
   assert.equal(extension.promptNote?.(new Set(['web_search'])), '');
   assert.equal(extension.promptNote?.(new Set(['huddle_start'])), HUDDLE_NOTE);
   assert.ok((extension.promptNote?.(new Set(['huddle_start', 'huddle_hatch'])) ?? '').length > HUDDLE_NOTE.length);

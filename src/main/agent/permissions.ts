@@ -5,6 +5,7 @@ import { commandAllowed } from '../../shared/command-allow';
 import { destructiveCommand } from '../../shared/destructive';
 import { sensitivePath } from '../../shared/sensitive-paths';
 import { NetworkApprovals } from './network-approvals';
+import type { AgentExtension } from './extension';
 import { highRiskApps, isOffLimitsApp, LIST_GRANT, REQUEST_ACCESS } from '../../shared/computer';
 import type { ComputerAccess } from '../computer/access';
 import { granted } from '../computer/guard';
@@ -39,6 +40,7 @@ interface ShellRequest {
       high_risk_apps?: unknown;
     };
   };
+  state?: { messages?: unknown[] };
   runtime?: {
     configurable?: { thread_id?: unknown; ls_agent_type?: unknown };
     config?: { configurable?: { thread_id?: unknown; ls_agent_type?: unknown } };
@@ -73,6 +75,19 @@ function needsListenOk({ request, sandbox, networkApprovals }: CallToReview, thr
 /** Whether this call asks for the computer and the user has to answer. */
 function needsAccessOk({ tool, request, computerAccess }: CallToReview, threadId: string | undefined): boolean {
   return tool === REQUEST_ACCESS && !!computerAccess?.needsCard(threadId, request?.toolCall?.id, highRiskApps(request?.toolCall?.args?.high_risk_apps));
+}
+
+/** Whether the tool will turn this call down anyway, so a card would ask about nothing. */
+function isRefusedAnyway(tool: string, request: ShellRequest, isSureToFail: AgentExtension['isSureToFail']): boolean {
+  const threadId = threadOf(request);
+  if (!threadId || !isSureToFail) {
+    return false;
+  }
+
+  const lastMessage = request.state?.messages?.at(-1) as { tool_calls?: { name: string }[] } | undefined;
+  const stepToolNames = lastMessage?.tool_calls?.map((call) => call.name) ?? [tool];
+
+  return isSureToFail(threadId, { name: tool, args: request.toolCall?.args ?? {}, stepToolNames });
 }
 
 /** Whether a sub-agent made the call. */
@@ -125,7 +140,8 @@ export function interruptFor(
     isPlanning,
     computer = false,
     networkApprovals = new NetworkApprovals(),
-    computerAccess
+    computerAccess,
+    isSureToFail
   }: {
     external?: string[];
     sandbox?: SandboxConfig;
@@ -135,6 +151,7 @@ export function interruptFor(
     computer?: boolean;
     networkApprovals?: NetworkApprovals;
     computerAccess?: Pick<ComputerAccess, 'needsCard' | 'hold'>;
+    isSureToFail?: AgentExtension['isSureToFail'];
   } = {}
 ): Record<string, Review> {
   const planAware = chat === 'code' && !!isPlanning;
@@ -166,11 +183,16 @@ export function interruptFor(
     return alwaysAsks(effect, mode) && !planAware ? REVIEW : { ...REVIEW, when: asks };
   };
 
+  const skippingRefused = (tool: string, { when, ...rest }: Review): Review => ({
+    ...rest,
+    when: (request: ShellRequest) => !isRefusedAnyway(tool, request, isSureToFail) && (when?.(request) ?? true)
+  });
+
   const out: Record<string, Review> = {};
   for (const tool of listedTools(chat, computer)) {
     const effect = effectOf(tool);
     if (needs(effect)) {
-      out[tool] = review(tool, effect);
+      out[tool] = isSureToFail ? skippingRefused(tool, review(tool, effect)) : review(tool, effect);
     }
   }
 

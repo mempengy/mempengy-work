@@ -140,7 +140,7 @@ function createAgent({ threads, artifacts, comments, huddles, claims }: ReturnTy
     contextLimit: (id) => windowOf(id),
     spillDir: spill,
     // No budget: the eval's own time limit ends a huddle that goes on.
-    extension: huddleAgentExtension(() => false)
+    extension: huddleAgentExtension(() => undefined)
   });
 }
 

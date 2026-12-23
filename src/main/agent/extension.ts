@@ -1,3 +1,11 @@
+/** A tool call as it is judged before the user is asked about it. */
+export interface ProposedCall {
+  name: string;
+  args: Record<string, unknown>;
+  /** The names of all the tools the model called in the same step, this one included. */
+  stepToolNames: readonly string[];
+}
+
 /**
  * What a feature adds to every agent, so the agent need not know the feature. What sets one chat's agent apart (a role) comes with its
  * run instead: see `RunOptions.role`.
@@ -9,4 +17,6 @@ export interface AgentExtension {
   roleOnlyTools?: { names: readonly string[]; instead: string };
   /** Asked before every model call of a chat: why it may not go ahead, or undefined when it may. */
   refusalFor?: (threadId: string) => string | undefined;
+  /** Whether the tool is certain to refuse this call, so the user is not asked to approve it. */
+  isSureToFail?: (threadId: string, call: ProposedCall) => boolean;
 }
