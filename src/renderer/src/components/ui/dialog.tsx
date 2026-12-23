@@ -1,5 +1,5 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
-import { X } from 'lucide-preact';
+import { ChevronLeft, X } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { overlays } from '@/layout';
@@ -58,12 +58,15 @@ export function Modal({
   onOpenChange,
   title,
   description,
+  onBack,
   children
 }: {
   open: boolean;
   onOpenChange: (isOpen: boolean) => void;
   title: string;
   description?: string;
+  /** Shows a back arrow before the title. */
+  onBack?: () => void;
   children: ComponentChildren;
 }) {
   useEffect(() => {
@@ -80,6 +83,11 @@ export function Modal({
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <DialogFrame>
         <div class="flex items-start gap-3 border-b px-5 py-4">
+          {onBack && (
+            <Button variant="ghost" size="icon" aria-label={copy.common.back} onClick={onBack}>
+              <ChevronLeft size={15} />
+            </Button>
+          )}
           <div class="flex-1">
             <RadixDialog.Title class="text-[15px] font-semibold">{title}</RadixDialog.Title>
             {description && <RadixDialog.Description class="mt-0.5 text-[13px] text-muted-foreground">{description}</RadixDialog.Description>}

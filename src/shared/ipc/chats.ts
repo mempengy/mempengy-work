@@ -47,6 +47,19 @@ export interface ThreadEnvironment {
   isSandboxLocked: boolean;
 }
 
+/** An application that can open a folder. */
+export interface FolderApp {
+  id: string;
+  label: string;
+}
+
+/** What can be done with a chat's folder. */
+export interface FolderDetails {
+  /** The web page of the folder's git remote. */
+  repositoryUrl: string | null;
+  apps: FolderApp[];
+}
+
 export interface SideChatSource {
   type: 'chat' | 'doc' | 'general';
   label: string;

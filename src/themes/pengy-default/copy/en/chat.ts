@@ -676,14 +676,31 @@ export default {
     sandbox: 'Enable command sandbox',
     sandboxLocked: 'Locked while this chat is running.',
     sandboxUnavailable: 'No sandbox is available on this platform.',
-    reveal: 'Show the folder in Finder',
     noFolder: 'No folder',
     instructions: 'Instructions',
     memory: 'Memory',
     connectors: 'Connectors',
-    reconnect: (count: number) => `${count} to reconnect`,
+    connect: 'Connect',
+    failed: 'Failed',
+    noConnectors: 'No connectors yet',
     changes: 'Changes',
     noChanges: 'None'
+  },
+  folderMenu: {
+    reveal: 'Show in Finder',
+    openOnGitHub: 'Open repository on GitHub',
+    openRepository: 'Open repository in browser',
+    copyPath: 'Copy path',
+    change: 'Change project folder…',
+    add: 'Add folder…',
+    openIn: 'Open in'
+  },
+  connectorDialog: {
+    connected: (tools: number) => `Connected · ${tools} ${tools === 1 ? 'tool' : 'tools'}`,
+    authenticate: 'Authenticate',
+    reauthenticate: 'Re-authenticate',
+    clear: 'Clear authentication',
+    fromPlugin: (plugin: string) => `Provided by the ${plugin} plugin`
   },
   instructionsDialog: {
     title: (name: string) => `Instructions for ${name}`,

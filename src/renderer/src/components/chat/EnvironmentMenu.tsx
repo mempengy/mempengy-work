@@ -1,16 +1,19 @@
-import { Brain, Cable, Diff, FileText, Folder, GitBranch, List, Shield } from 'lucide-preact';
+import { Brain, Diff, FileText, Folder, GitBranch, List, Shield } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
 import { filesTick } from '@/agent';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
-import { activeProject, baseName, setThreadSandbox, settings, settingsOpen, settingsTab } from '@/state';
+import { activeProject, setThreadSandbox, settings, settingsOpen, settingsTab } from '@/state';
 import { Button } from '../ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Switch } from '../ui/switch';
 import { Delta, totalDelta } from '../rightpane/ChangeList';
 import { InstructionsDialog } from './InstructionsDialog';
+import { ConnectorRows } from './ConnectorRows';
+import { ConnectorDialog } from './ConnectorDialog';
+import { FolderMenu } from './FolderMenu';
 import { useGitState } from './GitBadge';
 import { useThreadEnvironment } from './use-thread-environment';
 import { copy } from '../../../../themes/active';
@@ -20,11 +23,10 @@ const ROW = 'flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text
 interface RowProps {
   icon: typeof Folder;
   onClick?: () => void;
-  title?: string;
   children: ComponentChildren;
 }
 
-function Row({ icon: Icon, onClick, title, children }: RowProps) {
+function Row({ icon: Icon, onClick, children }: RowProps) {
   const content = (
     <>
       <Icon size={15} class="shrink-0 text-muted-foreground" />
@@ -33,7 +35,7 @@ function Row({ icon: Icon, onClick, title, children }: RowProps) {
   );
 
   return onClick ? (
-    <button type="button" title={title} onClick={onClick} class={`${ROW} transition-colors hover:bg-accent`}>
+    <button type="button" onClick={onClick} class={`${ROW} transition-colors hover:bg-accent`}>
       {content}
     </button>
   ) : (
@@ -41,17 +43,12 @@ function Row({ icon: Icon, onClick, title, children }: RowProps) {
   );
 }
 
-/** How many connectors wait for a sign-in, and the added and removed lines in the folder. Read each time the menu opens. */
-function useCounts(threadId: string) {
-  const [reconnects, setReconnects] = useState(0);
+/** The added and removed lines in the folder. Read each time the menu opens. */
+function useLineCounts(threadId: string) {
   const [delta, setDelta] = useState<{ added: number; removed: number } | null>(null);
   const tick = filesTick.value;
   useEffect(() => {
     let isStale = false;
-    api.mcp.list().then(
-      (servers) => !isStale && setReconnects(servers.filter((server) => server.needsSignIn || (server.auth === 'oauth' && !server.ok)).length),
-      () => {}
-    );
     api.git.changes(threadId).then(
       (changes) => !isStale && setDelta(totalDelta(changes)),
       () => !isStale && setDelta(null)
@@ -60,7 +57,7 @@ function useCounts(threadId: string) {
     return () => void (isStale = true);
   }, [threadId, tick]);
 
-  return { reconnects, delta };
+  return delta;
 }
 
 interface SandboxRowProps {
@@ -91,18 +88,19 @@ interface MenuBodyProps {
   isRunning: boolean;
   onClose: () => void;
   onInstructions: () => void;
+  onConnector: (name: string) => void;
 }
 
 /** The rows of the menu. Mounted only while it is open, so everything is read afresh. */
-function MenuBody({ threadId, isRunning, onClose, onInstructions }: MenuBodyProps) {
+function MenuBody({ threadId, isRunning, onClose, onInstructions, onConnector }: MenuBodyProps) {
   const environment = useThreadEnvironment(threadId, isRunning);
   const git = useGitState(threadId);
-  const { reconnects, delta } = useCounts(threadId);
+  const delta = useLineCounts(threadId);
   const words = copy.chat.environment;
   const folder = environment?.folder ?? null;
-  const openSettings = (tab: 'memory' | 'connectors') => {
+  const openMemory = () => {
     onClose();
-    settingsTab.value = tab;
+    settingsTab.value = 'memory';
     settingsOpen.value = true;
   };
 
@@ -116,10 +114,7 @@ function MenuBody({ threadId, isRunning, onClose, onInstructions }: MenuBodyProp
     <>
       <div class="px-2 pb-1 pt-1.5 text-xs font-medium text-muted-foreground">{words.title}</div>
       <SandboxRow threadId={threadId} isRunning={isRunning} environment={environment} />
-      <Row icon={Folder} title={words.reveal} onClick={folder ? () => void api.files.reveal(folder, threadId) : undefined}>
-        <span class="max-w-[50%] shrink-0 truncate">{baseName(folder) ?? words.noFolder}</span>
-        {folder && <span class="min-w-0 flex-1 truncate text-muted-foreground">{folder}</span>}
-      </Row>
+      {folder ? <FolderMenu threadId={threadId} folder={folder} isRunning={isRunning} rowClass={ROW} /> : <Row icon={Folder}>{words.noFolder}</Row>}
       {git && (
         <Row icon={GitBranch}>
           <span class="truncate">{git.detached ? copy.chat.git.detached : (git.branch ?? copy.chat.git.noBranch)}</span>
@@ -128,15 +123,12 @@ function MenuBody({ threadId, isRunning, onClose, onInstructions }: MenuBodyProp
       <Row icon={FileText} onClick={onInstructions}>
         {words.instructions}
       </Row>
-      <Row icon={Brain} onClick={() => openSettings('memory')}>
+      <Row icon={Brain} onClick={openMemory}>
         {words.memory}
       </Row>
       <div class="my-1 border-t" />
-      <Row icon={Cable} onClick={() => openSettings('connectors')}>
-        <span class="flex-1">{words.connectors}</span>
-        {reconnects > 0 && <span class="text-xs text-muted-foreground">{words.reconnect(reconnects)}</span>}
-      </Row>
-      {delta && (
+      <ConnectorRows rowClass={ROW} onOpen={onConnector} />
+      {git && delta && (
         <>
           <div class="my-1 border-t" />
           <Row icon={Diff} onClick={openChanges}>
@@ -149,10 +141,24 @@ function MenuBody({ threadId, isRunning, onClose, onInstructions }: MenuBodyProp
   );
 }
 
+/** The folder's menu is portaled outside the popover: using it must not count as clicking away. */
+function keepForSubmenu(e: Event) {
+  const target = (e as CustomEvent<{ originalEvent?: Event }>).detail?.originalEvent?.target;
+  if (target instanceof Element && target.closest('[data-radix-popper-content-wrapper]')) {
+    e.preventDefault();
+  }
+}
+
 /** A code chat's surroundings: its sandbox switch, folder, branch, instructions, memory, connectors and changes. */
 export function EnvironmentMenu({ threadId, isRunning }: { threadId: string; isRunning: boolean }) {
   const [isOpen, setOpen] = useState(false);
   const [isEditing, setEditing] = useState(false);
+  const [connector, setConnector] = useState<string | null>(null);
+  const openConnector = (name: string) => {
+    setOpen(false);
+    setConnector(name);
+  };
+
   const editInstructions = () => {
     setOpen(false);
     setEditing(true);
@@ -166,10 +172,22 @@ export function EnvironmentMenu({ threadId, isRunning }: { threadId: string; isR
             <List size={15} />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" class="w-80">
-          {isOpen && <MenuBody threadId={threadId} isRunning={isRunning} onClose={() => setOpen(false)} onInstructions={editInstructions} />}
+        <PopoverContent align="end" class="w-80" onInteractOutside={keepForSubmenu}>
+          {isOpen && (
+            <MenuBody threadId={threadId} isRunning={isRunning} onClose={() => setOpen(false)} onInstructions={editInstructions} onConnector={openConnector} />
+          )}
         </PopoverContent>
       </Popover>
+      {connector && (
+        <ConnectorDialog
+          name={connector}
+          onClose={() => setConnector(null)}
+          onBack={() => {
+            setConnector(null);
+            setOpen(true);
+          }}
+        />
+      )}
       {isEditing && <InstructionsDialog threadId={threadId} project={activeProject()} onClose={() => setEditing(false)} />}
     </>
   );

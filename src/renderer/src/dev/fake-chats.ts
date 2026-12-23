@@ -198,11 +198,21 @@ export const chatAnswers: Answers = {
   'threads:setPermission': async (...args) => {
     fakeThreads = fakeThreads.map((thread) => (thread.id === args[0] ? { ...thread, permission: args[1] } : thread));
   },
+  'folder:details': async () => ({
+    repositoryUrl: 'https://github.com/you/app',
+    apps: [
+      { id: 'vscode', label: 'Visual Studio Code' },
+      { id: 'terminal', label: 'Terminal' }
+    ]
+  }),
+  'folder:reveal': async () => {},
+  'folder:openRepository': async () => {},
+  'folder:openIn': async () => {},
   'threads:setSandbox': async (...args) => {
     fakeThreads = fakeThreads.map((thread) => (thread.id === args[0] ? { ...thread, sandbox: !!args[1] } : thread));
   },
   'threads:environment': async (...args) => ({
-    folder: '/Users/you/code/app',
+    folder: '/Users/demo/pengy-harness',
     sandbox: fakeThreads.find((thread) => thread.id === args[0])?.sandbox ?? null,
     isSandboxLocked: false
   }),

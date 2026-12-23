@@ -3,7 +3,37 @@ import type { Deps, Handlers } from './types';
 import { blankOffice, textOf } from '../agent/office/office';
 import { blankDoc } from '../../shared/blank-doc';
 import { gitState } from '../git-state';
+import { installedApps, openInApp, repositoryUrl } from '../folder-actions';
 import { copy } from '../../themes/active';
+
+/** The channels for what can be done with the folder a chat works in. */
+const folderHandlers = ({ rootIfAny }: Deps) => {
+  const folderOf = (threadId: string) => {
+    const folder = rootIfAny(threadId);
+    if (!folder) {
+      throw new Error(copy.system.openFolderFirst);
+    }
+
+    return folder;
+  };
+
+  return {
+    'folder:details': async (_e, threadId) => ({ repositoryUrl: await repositoryUrl(folderOf(threadId)), apps: installedApps() }),
+    'folder:reveal': async (_e, threadId) => {
+      const failure = await shell.openPath(folderOf(threadId));
+      if (failure) {
+        throw new Error(failure);
+      }
+    },
+    'folder:openRepository': async (_e, threadId) => {
+      const url = await repositoryUrl(folderOf(threadId));
+      if (url) {
+        await shell.openExternal(url);
+      }
+    },
+    'folder:openIn': (_e, threadId, appId) => openInApp(folderOf(threadId), appId)
+  } satisfies Partial<Handlers>;
+};
 
 /** The channels for the files and repository a chat works in. */
 const workspaceHandlers = ({ threads, files, rootIfAny, tracker, workers, sessions }: Deps) =>
@@ -111,4 +141,4 @@ const documentHandlers = ({ artifacts, officeLive, comments, submission }: Deps)
   }) satisfies Partial<Handlers>;
 
 /** The `files` channels. */
-export const filesHandlers = (deps: Deps) => ({ ...workspaceHandlers(deps), ...documentHandlers(deps) }) satisfies Partial<Handlers>;
+export const filesHandlers = (deps: Deps) => ({ ...folderHandlers(deps), ...workspaceHandlers(deps), ...documentHandlers(deps) }) satisfies Partial<Handlers>;

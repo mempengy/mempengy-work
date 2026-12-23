@@ -18,7 +18,19 @@ import type {
   Profile,
   SettingsPatch
 } from './settings';
-import type { HatInput, ThreadEnvironment, ThreadRow, SideChatSource, ContentHit, SideChatInfo, ThreadItem, WorkerInfo, RewindPreview, JobInfo } from './chats';
+import type {
+  FolderDetails,
+  HatInput,
+  ThreadEnvironment,
+  ThreadRow,
+  SideChatSource,
+  ContentHit,
+  SideChatInfo,
+  ThreadItem,
+  WorkerInfo,
+  RewindPreview,
+  JobInfo
+} from './chats';
 import type { FileNode, GitState, FileChange, WorkspaceTree, ProjectPatch } from './projects';
 import type { NewArtifact, OfficeFormat, Artifact, ArtifactSummary, ArtifactVersion, Comment } from './artifacts';
 import type { BrowserTabInfo } from './browser';
@@ -139,6 +151,11 @@ export interface IpcInvoke {
   /** A file in the workspace, for previewing. Refuses anything outside it or over 30 MB. */
   'files:read': (path: string, threadId?: string) => { name: string; size: number; mtime: number; bytes: Uint8Array };
   'files:open': (path: string, threadId?: string) => void;
+  /** These act on the folder the chat works in, which the main process looks up itself. */
+  'folder:details': (threadId: string) => FolderDetails;
+  'folder:reveal': (threadId: string) => void;
+  'folder:openRepository': (threadId: string) => void;
+  'folder:openIn': (threadId: string, appId: string) => void;
   'files:reveal': (path: string, threadId?: string) => void;
   /** Permanently delete a file or folder inside the workspace. Refuses workspace roots and paths outside them. */
   'files:delete': (path: string, threadId?: string) => void;
