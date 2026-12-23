@@ -4,6 +4,7 @@ import {} from './state';
 import { setPane } from './layout';
 import { openTab } from './tabs';
 import { api } from './api';
+import { onSend } from './chat-sends';
 
 /** Background jobs by id, pushed from main. */
 export const jobs = signal<Record<string, JobInfo>>({});
@@ -36,3 +37,20 @@ export const clearFinishedJobs = (thread: string) => api.jobs.clear(thread);
 /** Ended jobs the user has opened: a failure among them is no longer news. */
 export const viewedJobs = signal<ReadonlySet<string>>(new Set());
 export const markJobViewed = (id: string) => (viewedJobs.value = new Set([...viewedJobs.value, id]));
+
+// Sending a message moves on from a failure: it has been in view above the box.
+onSend((thread) => {
+  const failed = jobsOf(thread).filter((job) => job.status === 'failed');
+  if (failed.length) {
+    viewedJobs.value = new Set([...viewedJobs.value, ...failed.map((job) => job.id)]);
+  }
+});
+
+/** A job the Background tasks tab has been asked to show. */
+export const requestedJobId = signal<string | null>(null);
+
+export function showJob(job: JobInfo) {
+  requestedJobId.value = job.id;
+  openTab(job.threadId, { kind: 'jobs' });
+  setPane(job.threadId, true);
+}

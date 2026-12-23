@@ -46,9 +46,17 @@ export default {
     placeholderWork: 'What shall we get done?',
     needFolderTitle: 'Choose a project folder to start a code chat',
     placeholderCode: 'Ask about this codebase, or describe what to build…',
+    placeholderJobs: 'Ask something else while this runs…',
     busy: (name: string) => `${name} is on it. Type to line up your next message.`,
     waitingApproval: 'Waiting on your call above. You can line up a message meanwhile.',
     waitingAnswer: 'Waiting on your answer above. You can line up a message meanwhile.'
+  },
+  background: {
+    passed: 'passed',
+    failed: 'failed',
+    several: (count: number) => `${count} running in background`,
+    view: (name: string) => `View the output of ${name}`,
+    stop: (name: string) => `Stop ${name}`
   },
   header: {
     forked: 'Forked',

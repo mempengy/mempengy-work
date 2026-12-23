@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { markJobViewed } from '@/jobs';
+import { markJobViewed, requestedJobId } from '@/jobs';
 import { isActive, type Delegation } from '@/background';
 import type { JobInfo } from '../../../../shared/ipc';
 import { groupJobs } from './job-groups';
@@ -42,6 +42,16 @@ export function useSelection(jobs: JobInfo[], agents: Delegation[]) {
     }
     // oxlint-disable-next-line react/exhaustive-deps -- the selection is rebuilt each render: its id says whether it changed
   }, [isThere, selection?.id]);
+
+  // Asked for from outside the tab, as by the line above the message box.
+  // It comes after the default above, so that on a newly opened tab the request is what stays.
+  const requested = requestedJobId.value;
+  useEffect(() => {
+    if (requested) {
+      setChosen({ kind: 'job', id: requested });
+      requestedJobId.value = null;
+    }
+  }, [requested]);
 
   // A failure that is on screen is no longer news.
   useEffect(() => {

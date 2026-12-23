@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isErrorLine, isWarningLine, toLines } from '../../src/shared/job-log';
 import { groupJobs, hasUnseenFailure } from '../../src/renderer/src/components/rightpane/job-groups';
+import { PASSED_SHOWN_MS, summarizeJobs } from '../../src/renderer/src/components/chat/job-summary';
 import type { JobInfo } from '../../src/shared/ipc';
 
 const job = (id: string, status: JobInfo['status'], startedAt: number, endedAt: number | null): JobInfo => ({
@@ -41,4 +42,18 @@ test('a failure stays news until it is looked at', () => {
 
   assert.ok(hasUnseenFailure(jobs, new Set()));
   assert.ok(!hasUnseenFailure(jobs, new Set(['broken'])));
+});
+
+test('the line above the message box says what runs, what failed unseen and what has just passed', () => {
+  const jobs = [job('live', 'running', 1, null), job('broken', 'failed', 1, 50), job('passed', 'exited', 1, 99_000), job('stopped', 'killed', 1, 99_000)];
+  const summary = summarizeJobs(jobs, new Set(), 100_000);
+
+  assert.deepEqual(idsOf(summary.running), ['live']);
+  assert.equal(summary.failed?.id, 'broken');
+  assert.equal(summary.passed?.id, 'passed');
+
+  const later = summarizeJobs(jobs, new Set(['broken']), 99_000 + PASSED_SHOWN_MS);
+
+  assert.equal(later.failed, undefined);
+  assert.equal(later.passed, undefined);
 });

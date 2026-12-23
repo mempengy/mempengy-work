@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { addFiles, pending } from '@/attachments';
 import { queueOf } from '@/agent';
+import { runningJobs } from '@/jobs';
 import { forChat } from '../../../../shared/queue';
 import { activeProject, appMode, draftFolderPath, draftPlan, notice, personaName, setPlanMode } from '@/state';
 import type { SkillInfo, ThreadRow } from '../../../../shared/ipc';
@@ -37,13 +38,24 @@ interface ComposerProps {
   onCompact: () => void;
 }
 
-function composerPlaceholder({ blocked, asking, running }: { blocked: boolean; asking: boolean; running: boolean }): string {
+interface PlaceholderState {
+  blocked: boolean;
+  asking: boolean;
+  running: boolean;
+  hasJobs: boolean;
+}
+
+function composerPlaceholder({ blocked, asking, running, hasJobs }: PlaceholderState): string {
   if (blocked) {
     return asking ? copy.chat.composer.waitingAnswer : copy.chat.composer.waitingApproval;
   }
 
   if (running) {
     return copy.chat.composer.busy(personaName());
+  }
+
+  if (hasJobs) {
+    return copy.chat.composer.placeholderJobs;
   }
 
   return appMode.value === 'code' ? copy.chat.composer.placeholderCode : copy.chat.composer.placeholderWork;
@@ -318,7 +330,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
         input={input}
         draft={draft}
         setDraft={setDraft}
-        placeholder={composerPlaceholder({ blocked, asking, running })}
+        placeholder={composerPlaceholder({ blocked, asking, running, hasJobs: runningJobs(id) > 0 })}
         setPick={setPick}
         onKeyDown={onKeyDown}
       />

@@ -12,6 +12,7 @@ import { AskPanel } from './chat/ask-panel';
 import { RewindDialog } from './chat/RewindDialog';
 import { chatSlots } from '../chat-slots';
 import { ChatHeader } from './chat/ChatHeader';
+import { BackgroundStatus } from './chat/BackgroundStatus';
 import { ComputerBanner } from './chat/ComputerBanner';
 import { Composer } from './chat/Composer';
 import { EmptyChat } from './chat/EmptyChat';
@@ -89,6 +90,7 @@ function useChatScroll(id: string | null, isLoaded: boolean, st: TState) {
 }
 
 interface ChatFooterProps {
+  threadId: string | null;
   atBottom: boolean;
   jumpLabel: string | undefined;
   jump: () => void;
@@ -97,7 +99,7 @@ interface ChatFooterProps {
 }
 
 /** The composer under the messages, with what waits for an answer above it: the agent's question, or else a feature's card. */
-function ChatFooter({ atBottom, jumpLabel, jump, pendingAsk, children }: ChatFooterProps) {
+function ChatFooter({ threadId, atBottom, jumpLabel, jump, pendingAsk, children }: ChatFooterProps) {
   const { ComposerNote, composerCard } = chatSlots;
   const FeatureCard = !pendingAsk && composerCard?.isShown() ? composerCard.Component : undefined;
 
@@ -107,7 +109,11 @@ function ChatFooter({ atBottom, jumpLabel, jump, pendingAsk, children }: ChatFoo
       <JumpToLatest atBottom={atBottom} label={jumpLabel} onJump={jump} />
       {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
       {FeatureCard && <FeatureCard />}
-      {ComposerNote && <ComposerNote />}
+      {/* One line for what is going on now: who is replying on the left, background jobs on the right. */}
+      <div class="@container mx-auto flex w-full max-w-3xl items-end gap-3">
+        <div class="min-w-0 flex-1">{ComposerNote && <ComposerNote />}</div>
+        {threadId && <BackgroundStatus key={threadId} threadId={threadId} />}
+      </div>
       <div class={cn((pendingAsk || FeatureCard) && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>{children}</div>
     </div>
   );
@@ -190,7 +196,13 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         <>
           <Transcript id={id} st={st} scroller={scroller} calmSeq={calmSeq} onRewind={handleRewind} onFork={handleFork} />
 
-          <ChatFooter atBottom={atBottom} jumpLabel={jumpLabel} jump={jump} pendingAsk={pendingAsk && !isPlanApproval(pendingAsk) ? pendingAsk : undefined}>
+          <ChatFooter
+            threadId={id}
+            atBottom={atBottom}
+            jumpLabel={jumpLabel}
+            jump={jump}
+            pendingAsk={pendingAsk && !isPlanApproval(pendingAsk) ? pendingAsk : undefined}
+          >
             {composer}
           </ChatFooter>
         </>
