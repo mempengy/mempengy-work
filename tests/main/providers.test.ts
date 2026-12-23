@@ -299,3 +299,35 @@ test('Haiku 5.x gets a real output cap instead of the 4,096 fallback; other mode
   assert.equal(await cap('claude-sonnet-5-5'), 16_384);
   assert.equal(await cap('claude-3-haiku-20240307'), 4096);
 });
+
+test('model names are read from each list shape and survive being saved', async () => {
+  const answer =
+    (body: unknown): typeof fetch =>
+    async () =>
+      jsonResponse(body);
+  const gemini = await new GoogleProvider().listModels({
+    apiKey: 'k',
+    fetch: answer({ models: [{ name: 'models/gemini-x', displayName: 'Gemini X', supportedGenerationMethods: ['generateContent'] }] })
+  });
+  assert.deepEqual([gemini[0].id, gemini[0].name], ['gemini-x', 'Gemini X']);
+
+  // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
+  const anthropic = await new AnthropicProvider().listModels({ apiKey: 'k', fetch: answer({ data: [{ id: 'claude-x', display_name: 'Claude X' }] }) });
+  assert.equal(anthropic[0].name, 'Claude X');
+
+  // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
+  const router = await new OpenRouterProvider().listModels({ apiKey: 'k', fetch: answer({ data: [{ id: 'v/m', name: 'Vendor: M' }] }) });
+  assert.equal(router[0].name, 'Vendor: M');
+
+  // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
+  const zen = await new OpenCodeProvider('opencode').listModels({ apiKey: 'k', fetch: answer({ data: [{ id: 'p', name: 'P' }, { id: 'q' }] }) });
+  assert.deepEqual(
+    zen.map((model) => model.name),
+    ['P', undefined]
+  );
+
+  const { settings } = makeSettings([]);
+  const acme = settings.addCustomProvider('Acme', 'https://acme.test/v1', 'key');
+  settings.setProviderModels(acme.id, zen);
+  assert.equal(settings.public().models[0].name, 'P');
+});

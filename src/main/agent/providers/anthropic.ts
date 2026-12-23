@@ -1,7 +1,16 @@
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { initChatModel } from 'langchain/chat_models/universal';
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc';
-import { clampPercent, createHeaderCapturingFetch, dedupeModels, defaultSupportsModality, fetchJson, parseContextWindow, parseResetTime } from './helpers';
+import {
+  clampPercent,
+  createHeaderCapturingFetch,
+  dedupeModels,
+  defaultSupportsModality,
+  fetchJson,
+  parseContextWindow,
+  parseModelName,
+  parseResetTime
+} from './helpers';
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types';
 import { copy } from '../../../themes/active';
 
@@ -80,9 +89,11 @@ export class AnthropicProvider implements ModelProvider {
     const { data: listed } = json as { data?: (NonNullable<Parameters<typeof parseContextWindow>[0]> & { id?: unknown })[] };
     const entries: ProviderModelEntry[] = (listed ?? []).map((model) => {
       const contextWindow = parseContextWindow(model);
+      const name = parseModelName(model);
 
       return {
         id: String(model.id ?? ''),
+        ...(name ? { name } : {}),
         modalities: { input: ['text', 'image', 'pdf'], output: ['text'] },
         vision: true,
         ...(contextWindow !== undefined ? { contextWindow } : {})

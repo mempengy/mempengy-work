@@ -7,6 +7,7 @@ import { copy } from '../../../themes/active';
 
 interface GeminiModel {
   name?: unknown;
+  displayName?: unknown;
   supportedGenerationMethods?: string[];
   inputTokenLimit?: unknown;
 }
@@ -27,6 +28,7 @@ export class GoogleProvider implements ModelProvider {
       .filter((model) => (model.supportedGenerationMethods ?? []).includes('generateContent'))
       .map((model) => ({
         id: String(model.name ?? '').replace(/^models\//, ''),
+        ...(typeof model.displayName === 'string' && model.displayName ? { name: model.displayName } : {}),
         modalities: { input: ['text', 'image', 'audio', 'video', 'pdf'], output: ['text'] },
         vision: true,
         ...(typeof model.inputTokenLimit === 'number' && model.inputTokenLimit > 0 ? { contextWindow: Math.round(model.inputTokenLimit) } : {})

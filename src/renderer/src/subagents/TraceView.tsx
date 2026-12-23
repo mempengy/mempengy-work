@@ -1,9 +1,9 @@
 import { AlertCircle, Check, Cpu, Loader2, Square, Users } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { stateOf, states } from '@/agent';
-import { activeId } from '@/state';
+import { activeId, settings } from '@/state';
 import { emptyState, findTask, type TState } from '../../../shared/transcript';
-import { parseModelRef } from '../../../shared/model-ref';
+import { modelLabel } from '../../../shared/model-ref';
 import { SubagentInput } from './SubagentInput';
 import { Blocks } from '../components/chat/Blocks';
 import { ReportCard, RunTrace } from '../components/chat/RunTrace';
@@ -61,7 +61,7 @@ function TraceHeader({ args, model, status }: { args: Record<string, unknown>; m
       {model && (
         <div class="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground" title={model}>
           <Cpu size={12} class="shrink-0" aria-label={copy.pane.subagents.model} />
-          <span class="truncate">{parseModelRef(model).id}</span>
+          <span class="truncate">{modelLabel(settings.value?.models ?? [], model)}</span>
         </div>
       )}
       {args.description != null && (

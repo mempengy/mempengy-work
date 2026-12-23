@@ -2,7 +2,16 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { initChatModel } from 'langchain/chat_models/universal';
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc';
 import type { PkceFlowConfig } from './auth/pkce';
-import { clampPercent, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseContextWindow, parseModelModalities } from './helpers';
+import {
+  clampPercent,
+  dedupeModels,
+  defaultContextWindow,
+  defaultSupportsModality,
+  fetchJson,
+  parseContextWindow,
+  parseModelName,
+  parseModelModalities
+} from './helpers';
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types';
 import { copy } from '../../../themes/active';
 
@@ -101,9 +110,11 @@ export class OpenRouterProvider implements ModelProvider {
     const entries: ProviderModelEntry[] = (models ?? []).map((model) => {
       const { modalities, vision } = parseModelModalities(model);
       const contextWindow = parseContextWindow(model);
+      const name = parseModelName(model);
 
       return {
         id: String(model.id ?? ''),
+        ...(name ? { name } : {}),
         ...(modalities ? { modalities } : {}),
         ...(vision !== undefined ? { vision } : {}),
         ...(contextWindow !== undefined ? { contextWindow } : {})

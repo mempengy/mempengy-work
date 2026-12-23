@@ -2,12 +2,12 @@ import { ChevronRight } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { TokenTotals, UsageReport } from '../../../../shared/ipc';
 import { api } from '@/api';
-import { providerLabel } from '@/state';
+import { providerLabel, settings } from '@/state';
 import { cn } from '@/lib/utils';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
 import { errText } from './shared';
 import { copy } from '../../../../themes/active';
-import { formatModelRef } from '../../../../shared/model-ref';
+import { formatModelRef, modelLabel } from '../../../../shared/model-ref';
 
 const RANGES = [7, 30, 90] as const;
 /** Bottom of the stack first. */
@@ -81,7 +81,7 @@ function UsageDetails({ report, sum }: { report: UsageReport; sum: TokenTotals }
         rows={report.models.map((model) => ({
           ...model,
           key: formatModelRef({ provider: model.provider, id: model.model }),
-          name: model.model,
+          name: modelLabel(settings.value?.models ?? [], formatModelRef({ provider: model.provider, id: model.model })),
           note: providerLabel(model.provider)
         }))}
       />

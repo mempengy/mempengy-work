@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findModel, formatModelRef, parseModelRef } from '../../src/shared/model-ref';
+import { findModel, formatModelRef, modelLabel, parseModelRef } from '../../src/shared/model-ref';
 
 test('a model reference splits at the first colon only, and goes back together', () => {
   for (const [ref, provider, id] of [
@@ -27,4 +27,25 @@ test('an entry is found by its whole reference', () => {
   assert.equal(findModel(models, 'b:m'), models[1]);
   assert.equal(findModel(models, 'm'), undefined);
   assert.equal(findModel(models, ''), undefined);
+});
+
+test('a model is called by its name, and by its id when it has none or is not listed', () => {
+  const models = [
+    { provider: 'a', id: 'm-1', name: 'Model One' },
+    { provider: 'a', id: 'm-2' }
+  ];
+  assert.equal(modelLabel(models, 'a:m-1'), 'Model One');
+  assert.equal(modelLabel(models, 'a:m-2'), 'm-2');
+  assert.equal(modelLabel(models, 'a:gone'), 'gone');
+  assert.equal(modelLabel(models, 'gone'), 'gone');
+});
+
+test('two models of one provider that share a name are told apart by id', () => {
+  const models = [
+    { provider: 'a', id: 'm', name: 'Model' },
+    { provider: 'a', id: 'm-0101', name: 'Model' },
+    { provider: 'b', id: 'm', name: 'Model' }
+  ];
+  assert.equal(modelLabel(models, 'a:m-0101'), 'Model (m-0101)');
+  assert.equal(modelLabel(models, 'b:m'), 'Model');
 });

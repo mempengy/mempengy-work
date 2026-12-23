@@ -52,6 +52,8 @@ export function sortVariants(variants: unknown): string[] | undefined {
 }
 
 interface ReportedModel {
+  name?: unknown;
+  display_name?: unknown;
   architecture?: { input_modalities?: unknown; output_modalities?: unknown };
   input_modalities?: unknown;
   output_modalities?: unknown;
@@ -130,6 +132,13 @@ export function parseContextWindow(model: ReportedModel): number | undefined {
 
 type OpenAIModelRow = ReportedModel & { id?: unknown; capabilities?: { reasoning?: { effort?: unknown } } };
 
+/** The display name an endpoint reports for a model, if it is one worth showing. */
+export function parseModelName(model: ReportedModel): string | undefined {
+  const reported = [model.display_name, model.name].find((candidate) => typeof candidate === 'string' && candidate.trim() !== '');
+
+  return typeof reported === 'string' ? reported.trim() : undefined;
+}
+
 /** Parses an OpenAI-shaped model list ({ data: [...] } or a bare array). */
 export function parseOpenAIModels(json: unknown): ProviderModelEntry[] {
   // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
@@ -142,9 +151,11 @@ export function parseOpenAIModels(json: unknown): ProviderModelEntry[] {
     const variants = sortVariants(((model.capabilities ?? {}).reasoning ?? {}).effort);
     const { modalities, vision } = parseModelModalities(model);
     const contextWindow = parseContextWindow(model);
+    const name = parseModelName(model);
 
     return {
       id,
+      ...(name ? { name } : {}),
       ...(variants?.length ? { variants } : {}),
       ...(modalities ? { modalities } : {}),
       ...(vision !== undefined ? { vision } : {}),
@@ -157,6 +168,7 @@ export function parseOpenAIModels(json: unknown): ProviderModelEntry[] {
 function mergeEntry(kept: ProviderModelEntry, extra: ProviderModelEntry): ProviderModelEntry {
   return {
     ...kept,
+    ...(!kept.name && extra.name ? { name: extra.name } : {}),
     ...(!kept.variants?.length && extra.variants?.length ? { variants: extra.variants } : {}),
     ...(!kept.modalities && extra.modalities ? { modalities: extra.modalities } : {}),
     ...(kept.vision === undefined && extra.vision !== undefined ? { vision: extra.vision } : {}),
@@ -168,6 +180,7 @@ function mergeEntry(kept: ProviderModelEntry, extra: ProviderModelEntry): Provid
 function withoutEmptyFields(entry: ProviderModelEntry): ProviderModelEntry {
   return {
     id: entry.id,
+    ...(entry.name ? { name: entry.name } : {}),
     ...(entry.variants?.length ? { variants: entry.variants } : {}),
     ...(entry.modalities ? { modalities: entry.modalities } : {}),
     ...(entry.vision !== undefined ? { vision: entry.vision } : {}),

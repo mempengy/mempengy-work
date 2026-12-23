@@ -6,7 +6,7 @@ import { Badge } from '../ui/badge';
 import { ModelSelect } from '../ModelSelect';
 import { tokens } from './advanced';
 import { copy } from '../../../../themes/active';
-import { formatModelRef } from '../../../../shared/model-ref';
+import { formatModelRef, modelLabel } from '../../../../shared/model-ref';
 
 const HELPERS: { role: HelperRole; label: string; set: string; empty: string }[] = [
   { role: 'explore', label: copy.settings.models.explore.title, set: copy.settings.models.explore.detail, empty: copy.settings.models.explore.fallback },
@@ -78,7 +78,7 @@ export function Models() {
 
                     return (
                       <div key={formatModelRef(model)} class="flex items-center gap-2 pr-2">
-                        <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-xs">{model.id}</div>
+                        <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 text-xs">{modelLabel(current.models, formatModelRef(model))}</div>
                         {model.contextWindow && <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">{tokens(model.contextWindow)}</span>}
                         {active && <Badge variant="primary">{copy.settings.models.defaultOption}</Badge>}
                       </div>

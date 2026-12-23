@@ -38,6 +38,8 @@ export interface SearchSettings {
 export interface ModelEntry {
   provider: ProviderId; // built-in id or "custom-<uid>" for user-added providers
   id: string;
+  /** Display name, when the provider reports one. */
+  name?: string;
   /** Selectable variants (reasoning effort etc.), provider-defined; absent when the provider reports none. */
   variants?: string[];
   /** Supported input/output modalities when the provider reports them. */

@@ -10,7 +10,7 @@ import { Dot } from './shared';
 import { CommandLineSection } from './command-line';
 import { errorMessage } from '../../../../shared/errors';
 import { copy } from '../../../../themes/active';
-import { findModel, parseModelRef } from '../../../../shared/model-ref';
+import { findModel, modelLabel } from '../../../../shared/model-ref';
 
 export const PRESETS = [32_000, 128_000, 200_000, 1_000_000];
 
@@ -218,7 +218,7 @@ function ContextSection() {
           <>
             <div class="mb-2.5 text-xs text-muted-foreground">
               {copy.settings.advanced.context.for}
-              <span class="font-mono text-foreground">{parseModelRef(model).id}</span>
+              <span class="text-foreground">{modelLabel(current.models, model)}</span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <button

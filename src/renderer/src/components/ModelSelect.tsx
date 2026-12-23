@@ -6,7 +6,7 @@ import { Button } from './ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from './ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { copy } from '../../../themes/active';
-import { findModel, formatModelRef } from '../../../shared/model-ref';
+import { findModel, formatModelRef, modelLabel } from '../../../shared/model-ref';
 
 type AppSettings = NonNullable<typeof settings.value>;
 type Model = AppSettings['models'][number];
@@ -24,6 +24,8 @@ function groupByProvider(models: Model[]) {
 
 interface ModelOptionProps {
   model: Model;
+  /** What the model is called on screen. */
+  title: string;
   current: string | null;
   activeVariants: Record<string, string> | undefined;
   /** Picks the model alone, with no variant. */
@@ -35,15 +37,15 @@ interface ModelOptionProps {
 }
 
 /** One model in the list; with variants it opens in place so each can be picked. */
-function ModelOption({ model, current, activeVariants, isPlain, isExpanded, onToggle, onPickPlain, onClose }: ModelOptionProps) {
+function ModelOption({ model, title, current, activeVariants, isPlain, isExpanded, onToggle, onPickPlain, onClose }: ModelOptionProps) {
   const key = formatModelRef(model);
   const selected = key === current;
   const activeVariant = activeVariants?.[key] ?? '';
-  const search = `${providerLabel(model.provider)} ${model.id}`;
+  const search = `${providerLabel(model.provider)} ${model.name ?? ''} ${model.id}`;
   if (isPlain || !model.variants?.length) {
     return (
       <CommandItem value={search} onSelect={() => onPickPlain(key)}>
-        <div class="min-w-0 flex-1 truncate text-xs">{model.id}</div>
+        <div class="min-w-0 flex-1 truncate text-xs">{title}</div>
         {selected && <Check size={13} class="text-primary" />}
       </CommandItem>
     );
@@ -58,7 +60,7 @@ function ModelOption({ model, current, activeVariants, isPlain, isExpanded, onTo
     <div>
       <CommandItem value={search} onSelect={() => onToggle(isExpanded ? null : key)} aria-expanded={isExpanded}>
         <span class="min-w-0 flex-1 truncate text-xs">
-          {model.id}
+          {title}
           <span class="text-muted-foreground"> {activeVariant || copy.model.default}</span>
         </span>
         {selected && <Check size={13} class="text-primary" />}
@@ -165,6 +167,7 @@ function ModelList(props: ModelListProps) {
             <ModelOption
               key={formatModelRef(model)}
               model={model}
+              title={modelLabel(appSettings.models, formatModelRef(model))}
               current={current}
               activeVariants={appSettings.activeVariants}
               isPlain={isPlain}
@@ -221,12 +224,18 @@ export function ModelSelect({
   const active = findModel(models, current);
   const label = (model: typeof active) => {
     if (!model) {
-      return plain ? current || emptyLabel : copy.model.choose;
+      if (!plain) {
+        return copy.model.choose;
+      }
+
+      return current ? modelLabel(models, current) : emptyLabel;
     }
 
     const variant = currentSettings.activeVariants?.[formatModelRef(model)] ?? '';
 
-    return model.variants?.length && !plain ? `${model.id} · ${variant || copy.model.default}` : model.id;
+    const title = modelLabel(models, formatModelRef(model));
+
+    return model.variants?.length && !plain ? `${title} · ${variant || copy.model.default}` : title;
   };
 
   const { pickPlain, clearModel } = createPickers({ helper, onChange, close: () => setOpen(false) });

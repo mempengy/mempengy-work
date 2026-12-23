@@ -1,7 +1,7 @@
 import { ArrowLeft, Copy, Lock } from 'lucide-preact';
 import type { Hat } from '../../../../shared/huddle/hats';
 import type { HatInput } from '../../../../shared/ipc';
-import { findModel } from '../../../../shared/model-ref';
+import { modelLabel } from '../../../../shared/model-ref';
 import { settings } from '@/state';
 import { cn } from '@/lib/utils';
 import { Button } from '../../components/ui/button';
@@ -17,7 +17,7 @@ import { copy } from '../../../../themes/active';
 
 export const NEW_LOOK = { headwear: 'none', outfit: 'none' };
 
-export const modelName = (model?: string | null) => (model ? (findModel(settings.value?.models ?? [], model)?.id ?? model) : copy.huddle.hats.chatModel);
+export const modelName = (model?: string | null) => (model ? modelLabel(settings.value?.models ?? [], model) : copy.huddle.hats.chatModel);
 
 /** A preset expert, read only. */
 export function HatView({ hat, onBack, onDuplicate }: { hat: Hat; onBack: () => void; onDuplicate: (hat: Hat) => void }) {

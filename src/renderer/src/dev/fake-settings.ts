@@ -88,6 +88,15 @@ const FAKE_MODELS: Partial<Record<ProviderId, string[]>> = {
   opencode: ['big-pickle']
 };
 
+/** Display names, as providers report them. A model missing here is shown by its id. */
+const FAKE_NAMES: Record<string, string> = {
+  'claude-opus-5-5': 'Claude Opus 5.5',
+  'claude-sonnet-5-5': 'Claude Sonnet 5.5',
+  'glm-5.3': 'GLM-5.3',
+  'deepseek-v4-pro': 'DeepSeek V4 Pro',
+  'big-pickle': 'Big Pickle'
+};
+
 const FAKE_VARIANTS: Record<string, string[]> = { 'glm-5.3': ['low', 'high', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high'] };
 
 export const settings = fakeSettings;
@@ -99,7 +108,12 @@ export const settingsAnswers: Answers = {
     settings.keys[provider] = true;
     settings.models = [
       ...settings.models.filter((model) => model.provider !== provider),
-      ...(FAKE_MODELS[provider] ?? ['demo-model']).map((id) => ({ provider, id, ...(FAKE_VARIANTS[id] ? { variants: FAKE_VARIANTS[id] } : {}) }))
+      ...(FAKE_MODELS[provider] ?? ['demo-model']).map((id) => ({
+        provider,
+        id,
+        ...(FAKE_NAMES[id] ? { name: FAKE_NAMES[id] } : {}),
+        ...(FAKE_VARIANTS[id] ? { variants: FAKE_VARIANTS[id] } : {})
+      }))
     ];
     if (!settings.activeModel) {
       settings.activeModel = formatModelRef(settings.models[0]);

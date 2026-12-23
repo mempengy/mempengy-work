@@ -128,6 +128,7 @@ export class ProviderCatalog {
       ...reported.map((entry) => ({
         provider,
         id: entry.id.trim(),
+        ...(entry.name ? { name: entry.name } : {}),
         ...(entry.variants?.length ? { variants: entry.variants } : {}),
         ...(entry.modalities ? { modalities: entry.modalities } : {}),
         ...(entry.vision !== undefined ? { vision: entry.vision } : {}),
