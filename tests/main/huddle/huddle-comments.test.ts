@@ -56,7 +56,7 @@ test('a user comment that mentions a member reaches it in the huddle, and the an
   const legal = memberOf('Legal');
   const comment = comments.add(parent.id, doc.id, { quote: 'The price is high.', body: 'Check the contract terms', author: 'user' });
   started.length = 0;
-  service.mentionInComment(parent.id, 'Legal', comment.id);
+  service.mentionInComment(parent.id, 'Legal', { commentId: comment.id, others: [] });
   assert.ok(
     started.some(
       ([startedId, text]) =>

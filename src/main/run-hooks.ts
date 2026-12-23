@@ -42,7 +42,9 @@ export interface RunHooks {
   /** A message is about to go to the chat's agent. Throwing refuses it. */
   beforeMessage?: (threadId: string, message: UserMessage) => void;
   /** The user wrote in the thread of a comment on one of the chat's documents. */
-  onComment?: (threadId: string, commentId: number, text: string) => void;
+  onComment?: (threadId: string, commentId: number, text: string) => string[] | void;
+  /** Throws when a comment with this text cannot be acted on. */
+  checkComment?: (threadId: string, text: string) => void;
 }
 
 const STRICTEST_FIRST: readonly PermissionMode[] = ['ask', 'edits', 'auto'];
@@ -88,6 +90,7 @@ export function composeHooks(hooks: readonly RunHooks[]): RunHooks {
     onTurnEnd: (id, outcome) => hooks.forEach((hooks) => hooks.onTurnEnd?.(id, outcome)),
     takeMessage: (id, message) => hooks.some((hooks) => hooks.takeMessage?.(id, message)),
     beforeMessage: (id, message) => hooks.forEach((hooks) => hooks.beforeMessage?.(id, message)),
-    onComment: (id, commentId, text) => hooks.forEach((hooks) => hooks.onComment?.(id, commentId, text))
+    onComment: (id, commentId, text) => hooks.flatMap((hooks) => hooks.onComment?.(id, commentId, text) ?? []),
+    checkComment: (id, text) => hooks.forEach((hooks) => hooks.checkComment?.(id, text))
   };
 }

@@ -1,16 +1,19 @@
 import { MAX_MEMBERS, type Hat } from '../../shared/huddle/hats';
 import { mentionedHats, mentionedMembers } from '../../shared/huddle/mentions';
+import { askMessage, withAlsoAsked } from '../../shared/comment-asks';
 import { copy } from '../../themes/active';
 import type { UserMessage } from '../run-hooks';
 import type { HuddleService } from './service';
 import type { HuddleStore } from './store';
 
 export interface HuddleAddressingDeps {
-  service: Pick<HuddleService, 'say' | 'tell' | 'start' | 'addMember' | 'consult' | 'focusOf' | 'clearFocus' | 'mentionInComment'>;
+  service: Pick<HuddleService, 'say' | 'tell' | 'start' | 'addMember' | 'consult' | 'askInThread' | 'focusOf' | 'clearFocus' | 'mentionInComment'>;
   huddles: Pick<HuddleStore, 'active' | 'members'>;
   /** Every expert a chat can name: the presets, the user's own and those hatched in it. */
   hatsOf: (threadId: string) => Hat[];
   personaName: () => string;
+  /** Whether the user has the huddle switched on. */
+  isEnabled: () => boolean;
 }
 
 /** Who a message from the user is for, by the names in it and by who the user is talking to. */
@@ -99,11 +102,73 @@ export class HuddleAddressing {
     }
   }
 
-  /** Each member a comment names hears it in the huddle, and answers in the comment's thread. */
-  onComment(threadId: string, commentId: number, text: string) {
-    const huddle = this.deps.huddles.active(threadId);
-    for (const member of huddle ? mentionedMembers(text, this.deps.huddles.members(huddle.id)) : []) {
-      this.deps.service.mentionInComment(threadId, member.name, commentId);
+  /** The experts a comment names, those in the huddle first by the name they have there. */
+  private askedIn(threadId: string, text: string): { hats: Hat[]; members: string[] } {
+    // Switched off, a comment offers no experts, so a name typed by hand asks none either.
+    if (!this.deps.isEnabled()) {
+      return { hats: [], members: [] };
     }
+
+    const huddle = this.deps.huddles.active(threadId);
+    const members = huddle ? this.deps.huddles.members(huddle.id) : [];
+    const inHuddle = mentionedMembers(text, members);
+    const hats = mentionedHats(text, this.deps.hatsOf(threadId)).filter((hat) => !members.some((member) => member.hatId === hat.id));
+
+    return { hats, members: inHuddle.map((member) => member.name) };
+  }
+
+  /** Throws when the experts a comment would bring into the huddle do not fit in it. */
+  checkComment(threadId: string, text: string) {
+    const huddle = this.deps.huddles.active(threadId);
+    const joining = this.askedIn(threadId, text).hats.length;
+    if ((huddle ? this.deps.huddles.members(huddle.id).length : 0) + joining > MAX_MEMBERS) {
+      throw new Error(copy.system.huddle.tooMany(MAX_MEMBERS));
+    }
+  }
+
+  /**
+   * Each expert a comment names hears it and answers in the comment's thread. In a huddle, one that is not a member joins it. Without
+   * one, each is asked alone, and a huddle starts only for one that cannot be. Returns the names asked.
+   */
+  onComment(threadId: string, commentId: number, text: string): string[] {
+    const { hats, members } = this.askedIn(threadId, text);
+    const names = [...members, ...hats.map((hat) => hat.name)];
+    if (this.deps.huddles.active(threadId)) {
+      for (const hat of hats) {
+        this.deps.service.addMember(threadId, hat.id);
+      }
+
+      for (const name of names) {
+        this.mention(threadId, name, { commentId, names });
+      }
+
+      return names;
+    }
+
+    for (const hat of hats) {
+      this.askAlone(threadId, hat, { commentId, text, names });
+    }
+
+    return names;
+  }
+
+  private mention(threadId: string, name: string, { commentId, names }: { commentId: number; names: string[] }) {
+    this.deps.service.mentionInComment(threadId, name, { commentId, others: names.filter((other) => other !== name) });
+  }
+
+  private askAlone(threadId: string, hat: Hat, { commentId, text, names }: { commentId: number; text: string; names: string[] }) {
+    const others = names.filter((other) => other !== hat.name);
+    if (this.deps.service.askInThread(threadId, hat.id, withAlsoAsked(text, others), commentId)) {
+      return;
+    }
+
+    // Another expert's question may have started a huddle already, or this one was removed and can only come back in one.
+    if (this.deps.huddles.active(threadId)) {
+      this.deps.service.addMember(threadId, hat.id);
+    } else {
+      this.deps.service.start(threadId, `@${hat.name} ${askMessage({ id: commentId, body: text })}`, [hat.id]);
+    }
+
+    this.mention(threadId, hat.name, { commentId, names });
   }
 }

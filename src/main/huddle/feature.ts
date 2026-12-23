@@ -141,7 +141,13 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
         emit: (id, ev) => deps.sessions.emit(id, ev)
       });
       service = started;
-      addressing = new HuddleAddressing({ service: started, huddles, hatsOf, personaName: () => settings.profile.personaName });
+      addressing = new HuddleAddressing({
+        service: started,
+        huddles,
+        hatsOf,
+        personaName: () => settings.profile.personaName,
+        isEnabled: () => settings.huddleEnabled
+      });
       started.recover();
 
       return huddleHandlers({ service: started, huddles, hatsOf, hats, chatHats, teams });

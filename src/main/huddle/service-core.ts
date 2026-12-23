@@ -8,10 +8,10 @@ import type { ThreadStore } from '../db';
 import type { ClaimStore } from '../claims';
 import { MemberActivity } from './activity';
 import type { ChatHatStore } from './hat-store';
-import { Consultations } from './consultations';
+import { Consultations, type Question } from './consultations';
 import { recentChatForExpert, recentChatForFacilitator } from './context';
 import { huddleInfo } from './info';
-import { consultRequest, facilitatorCatchUpNote } from './prompts';
+import { commentRequest, consultRequest, facilitatorCatchUpNote } from './prompts';
 import { newRuntime, type HuddleRuntime, type HuddleState } from './state';
 import type { HuddleRow, HuddleStore, MemberRow, NewMessage } from './store';
 import { copy } from '../../themes/active';
@@ -116,7 +116,7 @@ export class HuddleCore {
       recordUser: (...said) => this.d.recordUser?.(...said),
       hatById: (id, chatId) => this.hatById(id, chatId),
       recentChat: (chatId, member) => this.recentChatFor(chatId, member),
-      ask: (memberThreadId, question, recentChat) => this.askConsulted(memberThreadId, question, recentChat),
+      ask: (memberThreadId, question) => this.askConsulted(memberThreadId, question),
       awaitReply: (chatId, memberThreadIds) => this.awaitReply(chatId, memberThreadIds)
     });
   }
@@ -138,10 +138,14 @@ export class HuddleCore {
     }
   }
 
-  private askConsulted(memberThreadId: string, question: string, recentChat?: string) {
+  private askConsulted(memberThreadId: string, { text, recentChat, commentId }: Question) {
     this.answeringUser.add(memberThreadId);
     this.depthOf.set(memberThreadId, 0);
-    this.d.runs.start(memberThreadId, consultRequest(this.nameOf('user'), question, recentChat));
+    const request =
+      commentId === undefined
+        ? consultRequest(this.nameOf('user'), text, recentChat || undefined)
+        : commentRequest({ userName: this.nameOf('user'), personaName: this.nameOf('persona'), commentId, body: text });
+    this.d.runs.start(memberThreadId, request);
   }
 
   /** Recent visible chat turns this member missed since it last spoke in `chatId`. */

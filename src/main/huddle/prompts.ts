@@ -26,6 +26,14 @@ export function consultRequest(userName: string, body: string, recentChat?: stri
   return `[Huddle] The Huddle session is over and you are answering a follow-up on your own.${context}\n${body}\nAnswer by calling the huddle_post tool once (keep it short): plain text replies are not shown in the chat. This is a question, not a task: read the documents if you need to, but do not edit them, add comments or call the huddle_done tool. If your answer shows a document should change, name the changes in a line or two and say they can ask you to apply them. If the user asks for a Huddle session, or the answer needs other experts, you cannot start one yourself: call the huddle_suggest tool so the facilitator proposes it, and tell the user in one line with the huddle_post tool.`;
 }
 
+/**
+ * The user's comment to an expert outside a Huddle session. The answer belongs under the comment, where it was asked, so nothing goes to
+ * the chat.
+ */
+export function commentRequest({ userName, personaName, commentId, body }: { userName: string; personaName: string; commentId: number; body: string }): string {
+  return `[Huddle] ${userName} mentioned you in comment thread #${commentId} on a document:\n${body}\nRead the thread with the artifact_comments tool, then answer in it with the artifact_comment_reply tool, id ${commentId} (keep it short). Do not answer in the chat: do not call the huddle_post tool, and plain text replies are not shown. This is a question, not a task: read the documents if you need to, but do not edit them. If the comment asks for a change, say in your reply what you would change, and that ${userName} can ask ${personaName} to apply it.`;
+}
+
 /** Appends recent room context to a direct user message during a running huddle, when the expert missed other exchanges. */
 export function sayWithContext(body: string, recentChat?: string): string {
   if (!recentChat) {

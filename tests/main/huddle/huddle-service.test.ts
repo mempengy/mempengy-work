@@ -641,7 +641,7 @@ test('a question is not a consult when there is no such expert, or a huddle is r
 
 test('an expert answering a follow-up after its huddle closed can read and answer, and has no tool that changes a document', async () => {
   const { CONSULT_TOOLS } = await import('../../../src/shared/huddle/hats');
-  for (const toolName of ['artifact_read', 'artifact_comments', 'huddle_post', 'web_search', 'huddle_suggest']) {
+  for (const toolName of ['artifact_read', 'artifact_comments', 'artifact_comment_reply', 'huddle_post', 'web_search', 'huddle_suggest']) {
     assert.ok((CONSULT_TOOLS as readonly string[]).includes(toolName), toolName);
   }
 
@@ -649,7 +649,7 @@ test('an expert answering a follow-up after its huddle closed can read and answe
     'artifact_edit',
     'artifact_create',
     'artifact_comment_add',
-    'artifact_comment_reply',
+    'artifact_comment_resolve',
     'artifact_section',
     'flow_patch',
     'office_replace',

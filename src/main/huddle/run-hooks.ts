@@ -86,6 +86,7 @@ export function huddleRunHooks(deps: HuddleRunHooksDeps): RunHooks {
     onTurnEnd: (threadId) => deps.service()?.onTurnEnd(threadId),
     takeMessage: (threadId, message) => deps.addressing()?.takeMessage(threadId, message) ?? false,
     beforeMessage: (threadId, message) => deps.addressing()?.beforeMessage(threadId, message),
-    onComment: (threadId, commentId, text) => deps.addressing()?.onComment(threadId, commentId, text)
+    onComment: (threadId, commentId, text) => deps.addressing()?.onComment(threadId, commentId, text),
+    checkComment: (threadId, text) => deps.addressing()?.checkComment(threadId, text)
   };
 }

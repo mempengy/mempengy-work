@@ -1,6 +1,7 @@
 import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
 import { MENTION_DEPTH_LIMIT } from '../../shared/huddle/hats';
 import type { MessageRow } from './store';
+import { withAlsoAsked } from '../../shared/comment-asks';
 import { copy } from '../../themes/active';
 import { sayWithContext } from './prompts';
 import { HuddleEnding } from './service-ending';
@@ -98,6 +99,11 @@ export class HuddleTalk extends HuddleEnding {
   /** A question to one expert while no Huddle session runs: see `Consultations`. */
   consult(threadId: string, hatId: string, text: string): boolean {
     return this.consultations.consult(threadId, hatId, text);
+  }
+
+  /** A comment to one expert while no Huddle session runs: it answers under the comment. */
+  askInThread(threadId: string, hatId: string, text: string, commentId: number): boolean {
+    return this.consultations.askInThread(threadId, hatId, text, commentId);
   }
 
   suggest(memberThreadId: string, title: string, goal: string, experts: string[]) {
@@ -249,7 +255,7 @@ export class HuddleTalk extends HuddleEnding {
   }
 
   /** The user mentioned a member in a comment: the member hears it in the huddle and answers on that comment thread. */
-  mentionInComment(threadId: string, name: string, commentId: number): void {
+  mentionInComment(threadId: string, name: string, { commentId, others }: { commentId: number; others: string[] }): void {
     const huddle = this.d.huddles.active(threadId);
     if (!huddle) {
       return;
@@ -265,7 +271,10 @@ export class HuddleTalk extends HuddleEnding {
       throw new Error(`There is no comment #${commentId}.`);
     }
 
-    const body = `[Huddle] The user mentioned you in comment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}\nAnswer with the artifact_comment_reply tool, id ${commentId}.`;
+    const body = withAlsoAsked(
+      `[Huddle] The user mentioned you in comment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}\nAnswer with the artifact_comment_reply tool, id ${commentId}.`,
+      others
+    );
     this.send(huddle.id, { from: 'persona', to: member.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [member.threadId]);
   }
 }

@@ -32,7 +32,6 @@ function useCommentDraft({ id, doc, root, wrap }: Props) {
   const draftField = useRef<HTMLTextAreaElement>(null);
   const [composing, setComposing] = useState(false);
   const [text, setText] = useState('');
-  const [ask, setAsk] = useState(true); // on by default: Mempengy responds and adjusts the document
 
   const close = () => {
     setComposing(false);
@@ -73,10 +72,10 @@ function useCommentDraft({ id, doc, root, wrap }: Props) {
     }
 
     const anchor = root.current ? anchorOfRange(root.current, sel.range, sel.quote) : undefined;
-    await addComment({ id, doc, quote: sel.quote, anchor, body: text.trim(), isAsking: ask, onAdded: close });
+    await addComment({ id, doc, quote: sel.quote, anchor, body: text.trim(), onAdded: close });
   };
 
-  return { sel, setSel, held, setHeld, card, draftField, composing, setComposing, text, setText, ask, setAsk, close, add };
+  return { sel, setSel, held, setHeld, card, draftField, composing, setComposing, text, setText, close, add };
 }
 
 /** The bar on a text selection (formatting, then Comment, Quote and Side chat), a composer, and highlights for open threads. */
@@ -119,9 +118,7 @@ export function CommentsLayer(props: Props) {
               quote={shownSel.quote}
               text={draft.text}
               field={draft.draftField}
-              isAsking={draft.ask}
               onText={draft.setText}
-              onAsk={draft.setAsk}
               onCancel={draft.close}
               onAdd={() => void draft.add()}
             />

@@ -18,8 +18,18 @@ import { onEvent, onMoment, onStop } from './events';
 import { isHuddleLive, lookOf } from './members';
 import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
 import { createRowMarker } from './rows';
-import { huddle, memberNames } from './state';
+import { hatList, huddle, loadHats, memberNames, replying } from './state';
 import { useMentionList } from './use-mention-list';
+
+/** A member says for itself; an expert asked outside a huddle is in the list of those the user waits for. */
+function activityOf(name: string) {
+  const member = huddle.value?.members.find((other) => other.name === name && other.status !== 'removed');
+  if (member?.status === 'queued') {
+    return 'queued';
+  }
+
+  return member?.status === 'running' || replying.value.includes(name) ? 'replying' : undefined;
+}
 
 export function registerHuddle() {
   fillChatSlots({
@@ -29,7 +39,14 @@ export function registerHuddle() {
     onStop,
     onRewound: (threadId) => void loadHuddle(threadId), // who the chat is replying to goes back as it was
     onSubmitted: (threadId) => void loadFocus(threadId), // the message may have changed who the user is talking to
-    members: { nameOf: (memberId) => memberNames.value[memberId], lookOf, claims: () => huddle.value?.claims ?? [] },
+    members: {
+      nameOf: (memberId) => memberNames.value[memberId],
+      lookOf,
+      claims: () => huddle.value?.claims ?? [],
+      allNames: () => [...new Set([...Object.values(memberNames.value), ...hatList.value.map((hat) => hat.name)])],
+      loadNames: loadHats,
+      activityOf
+    },
     transcript: { createMarker: createRowMarker, drawRow: drawHuddleRow, TextFrame: ModeratorFrame, UserText: MentionText },
     approvalCards: { huddle_start: HuddleSuggestion, huddle_add: HuddleSuggestion },
     ChatStrip: HuddleStrip,

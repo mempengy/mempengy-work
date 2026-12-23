@@ -32,6 +32,12 @@ export interface MemberSource {
   nameOf: (memberId: string) => string | undefined;
   lookOf: (memberId: string) => Look;
   claims: () => readonly Claim[];
+  /** The names a message may call on: the members of this chat and those who could be brought in. */
+  allNames: () => string[];
+  /** Fetches the names that are not at hand yet. */
+  loadNames: () => void;
+  /** Whether the one with this name is at work for the user, or waiting to start. */
+  activityOf: (name: string) => 'replying' | 'queued' | undefined;
 }
 
 /** What a feature says about a row of the transcript. */

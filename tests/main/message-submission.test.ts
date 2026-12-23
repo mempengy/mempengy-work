@@ -6,6 +6,8 @@ import { CommentStore } from '../../src/main/comments';
 import { HuddleAddressing } from '../../src/main/huddle/addressing';
 import { HuddleService } from '../../src/main/huddle/service';
 import { HuddleStore } from '../../src/main/huddle/store';
+import { CommentAsks } from '../../src/main/comment-asks';
+import type { RunHooks } from '../../src/main/run-hooks';
 import { MessageSubmission } from '../../src/main/message-submission';
 import { SessionStore } from '../../src/main/sessions';
 import { MAX_MEMBERS, PRESET_HATS } from '../../src/shared/huddle/hats';
@@ -45,20 +47,34 @@ function setup() {
     personaName: () => 'Pengy',
     recordUser: (_id, text) => void said.push(text)
   });
-  const addressing = new HuddleAddressing({ service, huddles, hatsOf: () => PRESET_HATS, personaName: () => 'Pengy' });
-  const submission = new MessageSubmission({
-    runs,
-    sessions,
-    hooks: {
-      takeMessage: (id, message) => addressing.takeMessage(id, message),
-      beforeMessage: (id, message) => addressing.beforeMessage(id, message),
-      onComment: (id, commentId, text) => addressing.onComment(id, commentId, text)
-    }
-  });
+  const addressing = new HuddleAddressing({ service, huddles, hatsOf: () => PRESET_HATS, personaName: () => 'Pengy', isEnabled: () => true });
+  const hooks: RunHooks = {
+    takeMessage: (id, message) => addressing.takeMessage(id, message),
+    beforeMessage: (id, message) => addressing.beforeMessage(id, message),
+    onComment: (id, commentId, text) => addressing.onComment(id, commentId, text),
+    checkComment: (id, text) => addressing.checkComment(id, text)
+  };
+  const submission = new MessageSubmission({ runs, sessions, hooks });
+  const commentAsks = new CommentAsks({ comments, submission, hooks, personaName: () => 'Pengy' });
   const recipients = () => log.map((run) => run.to);
   const memberNames = () => huddles.members(huddles.active(chat)!.id).map((member) => member.name);
 
-  return { chat, submission, service, huddles, sessions, artifacts, comments, busy, log, said, recipients, memberNames, loseModel: () => (hasModel = false) };
+  return {
+    chat,
+    submission,
+    commentAsks,
+    service,
+    huddles,
+    sessions,
+    artifacts,
+    comments,
+    busy,
+    log,
+    said,
+    recipients,
+    memberNames,
+    loseModel: () => (hasModel = false)
+  };
 }
 
 const nameOf = (id: string) => PRESET_HATS.find((hat) => hat.id === id)!.name;
@@ -148,18 +164,90 @@ test('a message that names more experts than fit is refused whole: nobody joins 
   assert.equal(log.length, 0);
 });
 
-test('a comment that names a member reaches it; one in a chat with no huddle reaches nobody', () => {
-  const { chat, submission, service, artifacts, comments, log } = setup();
+/** Writes a comment with this text, as the user does. */
+function comment({ chat, commentAsks, artifacts }: ReturnType<typeof setup>, body: string) {
   const document = artifacts.create(chat, 'Brief', '# Pricing\n\nHigh.\n');
-  const comment = comments.add(chat, document.id, { quote: 'High.', body: `@${first} check`, author: 'user' });
-  submission.commentAdded(chat, comment.id, comment.body);
-  assert.equal(log.length, 0);
-  service.start(chat, 'Review', [PRESET_HATS[0].id, PRESET_HATS[1].id]);
-  log.length = 0;
-  submission.commentAdded(chat, comment.id, comment.body);
-  assert.deepEqual(
-    log.map((run) => run.to),
-    [first]
-  );
-  assert.match(log[0].text, new RegExp(`comment thread #${comment.id}`));
+
+  return commentAsks.add(chat, document.id, { quote: 'High.' }, body);
+}
+
+test('a comment that mentions nobody asks nobody', () => {
+  const world = setup();
+  comment(world, 'Check this before Friday.');
+  assert.equal(world.log.length, 0);
+});
+
+test('a comment that mentions the agent reaches only it, and waits when it is busy', () => {
+  const world = setup();
+  const added = comment(world, '@Pengy source?');
+  assert.deepEqual(world.recipients(), ['facilitator']);
+  assert.match(world.log[0].text, new RegExp(`comment #${added.id} on "High\\."`));
+
+  world.busy.add(world.chat);
+  comment(world, '@Pengy and this?');
+  assert.equal(world.log.length, 1);
+  assert.equal(world.sessions.snapshot(world.chat).state.queue?.items.length, 1);
+});
+
+test('with no huddle, one expert mentioned is asked alone, and the chat keeps replying to whom it did', () => {
+  const world = setup();
+  const added = comment(world, `@${first} check`);
+  assert.deepEqual(world.recipients(), [first]);
+  // It is told to answer under the comment, and the chat shows nothing.
+  assert.match(world.log[0].text, new RegExp(`artifact_comment_reply tool, id ${added.id}`));
+  assert.equal(world.said.length, 0);
+  assert.equal(world.service.focusOf(world.chat), null);
+  assert.equal(world.huddles.active(world.chat), undefined);
+});
+
+test('comments to an expert that is still answering wait, and each gets its own turn and thread', () => {
+  const world = setup();
+  comment(world, `@${first} one`);
+  const member = world.huddles.pastMember(world.chat, PRESET_HATS[0].id)!;
+  world.busy.add(member.threadId);
+  const second = comment(world, `@${first} two`);
+  const third = comment(world, `@${first} three`);
+  assert.equal(world.log.length, 1);
+
+  world.busy.clear();
+  world.service.onTurnEnd(member.threadId);
+  assert.match(world.log[1].text, new RegExp(`thread #${second.id} `));
+  assert.ok(!world.log[1].text.includes(`thread #${third.id} `));
+  world.service.onTurnEnd(member.threadId);
+  assert.match(world.log[2].text, new RegExp(`thread #${third.id} `));
+});
+
+test('several mentioned are each asked and told of the others, and the agent is not asked unless mentioned', () => {
+  const world = setup();
+  comment(world, `@${first} @${second} @Pengy compare`);
+  assert.deepEqual(world.recipients(), [first, second, 'facilitator']);
+  assert.match(world.log[0].text, new RegExp(`Also asked: ${second}`));
+  assert.match(world.log[2].text, new RegExp(`Also asked: ${first}, ${second}`));
+});
+
+test('in a huddle, a comment reaches the member it names and brings in the expert who is not one', () => {
+  const world = setup();
+  world.service.start(world.chat, 'Review', [PRESET_HATS[0].id, PRESET_HATS[1].id]);
+  world.log.length = 0;
+  const added = comment(world, `@${first} @${third} check`);
+  assert.ok(world.memberNames().includes(third));
+  assert.ok(world.log.some((run) => run.to === first && run.text.includes(`comment thread #${added.id}`)));
+});
+
+test('an expert that left the huddle joins it again when a comment mentions it', () => {
+  const world = setup();
+  world.service.start(world.chat, 'Review', [PRESET_HATS[0].id, PRESET_HATS[1].id]);
+  world.service.remove(world.chat, first);
+  assert.ok(!world.memberNames().includes(first));
+  comment(world, `@${first} still right?`);
+  assert.ok(world.memberNames().includes(first));
+});
+
+test('a comment that would bring in more experts than fit is refused before it is stored', () => {
+  const world = setup();
+  const everyone = PRESET_HATS.map((hat) => hat.id);
+  world.service.start(world.chat, 'Review', everyone.slice(0, MAX_MEMBERS - 1));
+  const newcomers = everyone.slice(MAX_MEMBERS - 1, MAX_MEMBERS + 1).map((id) => `@${nameOf(id)}`);
+  assert.throws(() => comment(world, newcomers.join(' ')));
+  assert.equal(world.comments.list(world.chat).length, 0);
 });

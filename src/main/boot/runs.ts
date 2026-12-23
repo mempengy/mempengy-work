@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { parseModelRef } from '../../shared/model-ref';
 import { ChangeTracker } from '../change-tracker';
 import { composeHooks } from '../run-hooks';
+import { CommentAsks } from '../comment-asks';
 import { MessageSubmission } from '../message-submission';
 import { RunCoordinator } from '../runs';
 import type { AppPaths } from '../paths';
@@ -76,7 +77,10 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
 
   services.jobs.onEnd((job) => runs.workFinished(job.threadId));
 
-  return { runs, submission: new MessageSubmission({ runs, sessions, hooks }), tracker, snapshots };
+  const submission = new MessageSubmission({ runs, sessions, hooks });
+  const commentAsks = new CommentAsks({ comments: stores.comments, submission, hooks, personaName: () => settings.profile.personaName });
+
+  return { runs, submission, commentAsks, tracker, snapshots };
 }
 
 export type Runs = ReturnType<typeof createRuns>;

@@ -4,6 +4,13 @@ import { copy } from '../../themes/active';
 import type { HuddleRunner, HuddleServiceDeps } from './service-core';
 import type { HuddleStore, MemberRow } from './store';
 
+/** Something the user asked an expert: in the chat, or in the comment thread `commentId`. */
+export interface Question {
+  text: string;
+  recentChat: string;
+  commentId?: number;
+}
+
 export interface ConsultationsDeps {
   huddles: HuddleStore;
   threads: HuddleServiceDeps['threads'];
@@ -13,16 +20,21 @@ export interface ConsultationsDeps {
   hatById: (id: string, chatId: string) => Hat;
   /** Recent visible chat turns this expert missed since it last spoke. */
   recentChat?: (chatId: string, member: MemberRow) => string;
-  /** Starts the expert's run with the user's question and optional missed room context. */
-  ask: (memberThreadId: string, question: string, recentChat?: string) => void;
+  /** Starts the expert's run on the question. */
+  ask: (memberThreadId: string, question: Question) => void;
   /** The user now waits for this expert to answer. */
   awaitReply: (chatId: string, memberThreadIds: string[]) => void;
 }
 
+const joinQuestions = (questions: Question[]): Question => ({
+  text: questions.map((question) => question.text).join('\n\n'),
+  recentChat: questions.find((question) => question.recentChat)?.recentChat ?? ''
+});
+
 /** The user talking to one expert while no Huddle session runs, and an expert suggesting a session out of such a talk. */
 export class Consultations {
   /** Questions to an expert that was still answering, in order, until its run ends. */
-  private questions = new Map<string, { text: string; recentChat: string }[]>();
+  private questions = new Map<string, Question[]>();
 
   /** Suggestions for a Huddle session, for a facilitator that was busy, by chat, until its run ends. */
   private suggestions = new Map<string, string[]>();
@@ -66,13 +78,13 @@ export class Consultations {
    * kept in a closed huddle that shows nothing, so it is the same expert at the next question. False when there is no such expert.
    */
   consult(chatId: string, hatId: string, text: string): boolean {
-    const { huddles, recordUser, runs, awaitReply, ask } = this.deps;
+    const { huddles, recordUser, awaitReply } = this.deps;
     if (huddles.active(chatId)) {
       return false;
     }
 
-    const member = huddles.pastMember(chatId, hatId) ?? this.seat(chatId, hatId);
-    if (!member || member.status === 'removed') {
+    const member = this.expertFor(chatId, hatId);
+    if (!member) {
       return false;
     }
 
@@ -87,12 +99,7 @@ export class Consultations {
     recordUser?.(chatId, question, isNamed ? undefined : member.name, member.hatId); // the hat is kept so a rewind can put the focus back
     huddles.setFocus(chatId, member.hatId);
     awaitReply(chatId, [member.threadId]);
-    // Still answering the last question: this one waits and goes in as soon as that answer is done.
-    if (runs.isBusy(member.threadId)) {
-      this.questions.set(member.threadId, [...(this.questions.get(member.threadId) ?? []), { text: question, recentChat }]);
-    } else {
-      ask(member.threadId, question, recentChat || undefined);
-    }
+    this.hand(member.threadId, { text: question, recentChat });
 
     return true;
   }
@@ -136,18 +143,62 @@ export class Consultations {
       return true;
     }
 
-    // Questions that came in while an expert was answering go in now, as one.
-    const questions = this.questions.get(threadId);
-    if (questions) {
-      this.questions.delete(threadId);
-      const recentChat = questions.find((entry) => entry.recentChat)?.recentChat;
-      this.deps.ask(threadId, questions.map((entry) => entry.text).join('\n\n'), recentChat || undefined);
+    return this.askWaiting(threadId);
+  }
+
+  /** Chat questions that came in while an expert was answering go in now, as one. Each comment is a turn of its own: its answer has its own place. */
+  private askWaiting(memberThreadId: string): boolean {
+    const waiting = this.questions.get(memberThreadId);
+    if (!waiting) {
+      return false;
     }
 
-    return !!questions;
+    const inChat = waiting.filter((question) => question.commentId === undefined);
+    const [next, ...later] = inChat.length ? [joinQuestions(inChat), ...waiting.filter((question) => question.commentId !== undefined)] : waiting;
+    if (later.length) {
+      this.questions.set(memberThreadId, later);
+    } else {
+      this.questions.delete(memberThreadId);
+    }
+
+    this.deps.ask(memberThreadId, next);
+
+    return true;
   }
 
   /** A thread for an expert the chat never had, kept in a huddle that is closed from the start: no marker, no roster, no brief. */
+  /**
+   * A comment to one expert while no Huddle session runs. It answers under the comment, so the chat shows nothing and whom the user is
+   * talking to stays as it was. False when there is no such expert, or a Huddle session runs.
+   */
+  askInThread(chatId: string, hatId: string, text: string, commentId: number): boolean {
+    const member = this.deps.huddles.active(chatId) ? undefined : this.expertFor(chatId, hatId);
+    if (!member) {
+      return false;
+    }
+
+    this.deps.awaitReply(chatId, [member.threadId]);
+    this.hand(member.threadId, { text, recentChat: '', commentId });
+
+    return true;
+  }
+
+  /** The member that is this expert in the chat, seated now if it never was. None for a removed one. */
+  private expertFor(chatId: string, hatId: string): MemberRow | undefined {
+    const member = this.deps.huddles.pastMember(chatId, hatId) ?? this.seat(chatId, hatId);
+
+    return member?.status === 'removed' ? undefined : member;
+  }
+
+  /** Asks now, or keeps the question until the expert's current answer is done. */
+  private hand(memberThreadId: string, question: Question) {
+    if (this.deps.runs.isBusy(memberThreadId)) {
+      this.questions.set(memberThreadId, [...(this.questions.get(memberThreadId) ?? []), question]);
+    } else {
+      this.deps.ask(memberThreadId, question);
+    }
+  }
+
   private seat(chatId: string, hatId: string): MemberRow | undefined {
     const { huddles, threads } = this.deps;
     let hat: Hat;

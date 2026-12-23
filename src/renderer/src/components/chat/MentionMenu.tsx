@@ -1,4 +1,5 @@
 import { Fragment } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import type { MentionEntry } from '@/chat-slots';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
@@ -8,18 +9,35 @@ export function MentionMenu({
   items,
   pick,
   onHover,
-  onPick
+  onPick,
+  isInline = false
 }: {
   items: MentionEntry[];
   pick: number;
   onHover: (i: number) => void;
   onPick: (item: MentionEntry) => void;
+  /** In the flow under its field, for a place where a menu floating above would be cut off. */
+  isInline?: boolean;
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  // The keys move the choice past what is in view, so the list follows it. The first choice also shows the heading over it.
+  useEffect(() => {
+    if (pick === 0) {
+      list.current?.scrollTo({ top: 0 });
+    } else {
+      list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [pick, items.length]);
+
   return (
     <div
+      ref={list}
       role="listbox"
       aria-label={copy.huddle.mention.title}
-      class="absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-popover"
+      class={cn(
+        'overflow-y-auto rounded-lg border bg-popover p-1.5',
+        isInline ? 'mt-1 max-h-48' : 'absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom shadow-popover'
+      )}
     >
       {items.map((item, i) => (
         <Fragment key={`${item.group}-${item.id}`}>

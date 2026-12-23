@@ -1,23 +1,19 @@
-import { sendMessage, stateOf } from '@/agent';
 import { api } from '@/api';
 import { notice } from '@/state';
-import { copy } from '../../../../themes/active';
-import { personaName } from '../../state';
 import type { QuoteAnchor } from '../../../../shared/quote-anchor';
 import { commentsOpen, focusedComment, loadComments } from './store';
 
-type NewComment = { id: string; doc: number; quote: string; anchor?: QuoteAnchor; body: string; isAsking: boolean; onAdded: () => void };
+type NewComment = { id: string; doc: number; quote: string; anchor?: QuoteAnchor; body: string; onAdded: () => void };
 
-/** Stores a comment, opens its thread and, when asked to, has the agent respond. */
-export async function addComment({ id, doc, quote, anchor, body, isAsking, onAdded }: NewComment) {
-  const comment = await api.comments.add(id, doc, { quote, anchor }, body);
-  await loadComments(id, doc);
-  commentsOpen.value = true;
-  focusedComment.value = comment.id;
-  onAdded();
-  if (isAsking && (stateOf(id).status === 'running' || stateOf(id).status === 'approval')) {
-    notice.value = copy.editor.comments.busy(personaName());
-  } else if (isAsking) {
-    void sendMessage(copy.editor.comments.ask(comment.id, quote.slice(0, 200), comment.body));
+/** Stores a comment and opens its thread. Whoever it mentions is asked by the app. A refusal is said, and keeps what was typed. */
+export async function addComment({ id, doc, quote, anchor, body, onAdded }: NewComment) {
+  try {
+    const comment = await api.comments.add(id, doc, { quote, anchor }, body);
+    await loadComments(id, doc);
+    commentsOpen.value = true;
+    focusedComment.value = comment.id;
+    onAdded();
+  } catch (e) {
+    notice.value = e instanceof Error ? e.message : String(e);
   }
 }

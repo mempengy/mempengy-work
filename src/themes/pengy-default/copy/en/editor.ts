@@ -140,18 +140,22 @@ export default {
     quote: ' Quote',
     commentInline: ' Comment',
     sideChat: ' Side chat',
-    askRespond: (name: string | number | null | undefined) => `Ask ${name} to respond`,
     sideTitle: 'Start a side chat from this passage',
     waitFirst: 'Wait for the main chat to finish first',
     readyForReview: 'Ready for review',
+    mentionHint: (name: string) => `Type @ to ask ${name} or an expert`,
+    mentionPersona: 'Main chat',
+    willAsk: (names: string) => `Will ask ${names}`,
+    replyAction: 'Reply',
+    replying: (name: string) => `${name} is replying…`,
+    queued: (name: string) => `Queued for ${name}`,
+    alsoAsked: (names: string) => `Also asked: ${names}. Do only your own part.`,
     selectHint: 'Select text in the document to leave a comment.',
-    busy: (name: string | number | null | undefined) => `Comment saved. ${name} is busy, so ask again when it finishes.`,
     resolvedToggle: (what: string | number | null | undefined, count: string | number | null | undefined) => `${what} ${count} resolved`,
-    ask: (id: string | number | null | undefined, quote: string | number | null | undefined, body: string | number | null | undefined) =>
-      `Please address my comment #${id} on "${quote}": ${body}\nReply in the thread with what you did, and leave it open for me to resolve.`,
-    selectFirst: 'Select something first',
-    askOn: (id: string | number | null | undefined, quote: string | number | null | undefined, body: string | number | null | undefined) =>
-      `Please address my comment #${id} on ${quote}: ${body}\nReply in the thread with what you did, and leave it open for me to resolve.`
+    askHead: (id: number) => `Please address my comment #${id}`,
+    askRest: (quote: string, body: string) =>
+      `${quote ? ` on "${quote}"` : ''}: ${body}\nReply in the thread with what you did, and leave it open for me to resolve.`,
+    selectFirst: 'Select something first'
   },
   export: {
     included: 'Included',

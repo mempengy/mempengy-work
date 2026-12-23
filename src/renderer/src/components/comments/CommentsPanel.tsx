@@ -18,7 +18,7 @@ function useCloseOnEscape() {
 
     const key = (e: KeyboardEvent) => {
       // A reply being typed keeps the panel.
-      if (e.key === 'Escape' && !(e.target as HTMLInputElement).value) {
+      if (e.key === 'Escape' && !(e.target as HTMLTextAreaElement).value) {
         commentsOpen.value = false;
       }
     };
@@ -70,7 +70,7 @@ export function CommentsPanel({
     <div
       data-state={presence.state}
       onAnimationEnd={presence.onAnimationEnd}
-      class="side-panel absolute inset-y-0 right-0 z-[45] flex w-72 flex-col border-l bg-popover shadow-popover"
+      class="side-panel absolute inset-y-0 right-0 z-[45] flex w-96 max-w-full flex-col border-l bg-popover shadow-popover"
     >
       <div class="flex h-10 shrink-0 items-center justify-between border-b px-3">
         <span class="text-xs font-medium">{copy.editor.comments.title}</span>
