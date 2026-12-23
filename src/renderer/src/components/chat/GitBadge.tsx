@@ -8,9 +8,12 @@ import type { GitState } from '../../../../shared/ipc';
 import { Tip } from '../ui/tooltip';
 import { copy } from '../../../../themes/active';
 
+/** What was last read for each chat, so that a view opened later has it in its first frame. */
+const lastGitStates = new Map<string, GitState | null>();
+
 /** The git state of a chat's project folder, refreshed when files change and when the window comes back into focus. */
 export function useGitState(threadId: string | null): GitState | null {
-  const [state, setState] = useState<GitState | null>(null);
+  const [state, setState] = useState<GitState | null>(() => (threadId && lastGitStates.get(threadId)) || null);
   const tick = filesTick.value;
   const [focus, setFocus] = useState(0);
   useEffect(() => {
@@ -25,10 +28,14 @@ export function useGitState(threadId: string | null): GitState | null {
       return setState(null);
     }
 
-    api.git.state(threadId).then(
-      (next) => !dead && setState(next),
-      () => !dead && setState(null)
-    );
+    const keep = (next: GitState | null) => {
+      if (!dead) {
+        lastGitStates.set(threadId, next);
+        setState(next);
+      }
+    };
+
+    api.git.state(threadId).then(keep, () => keep(null));
 
     return () => void (dead = true);
   }, [threadId, tick, focus]);

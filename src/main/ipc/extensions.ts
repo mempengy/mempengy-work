@@ -6,6 +6,7 @@ import { copy } from '../../themes/active';
 export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
   ({
     'mcp:list': () => mcp.list(),
+    'mcp:configured': () => mcp.configured(),
     'mcp:add': (_e, name, input) => mcp.save(name, input),
     'mcp:remove': (_e, name) => mcp.remove(name),
     'mcp:signin': (_e, name) => mcp.signIn(name),

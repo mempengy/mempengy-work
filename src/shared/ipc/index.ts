@@ -109,6 +109,7 @@ export interface IpcInvoke {
   'workspace:pick': () => PublicSettings;
   'workspace:set': (path: string) => PublicSettings;
   'mcp:list': () => McpServerInfo[];
+  'mcp:configured': () => McpServerInfo[];
   'mcp:add': (name: string, input: McpServerInput) => McpServerInfo[];
   'mcp:remove': (name: string) => McpServerInfo[];
   'mcp:reload': () => McpServerInfo[];

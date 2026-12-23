@@ -84,6 +84,7 @@ const unsupportedParts = (plugin: string): string[] => {
 
 export const extensionAnswers: Answers = {
   'mcp:list': async () => [...fakeMcp],
+  'mcp:configured': async () => [...fakeMcp],
   'mcp:reload': async () => [...fakeMcp],
   'mcp:add': async (...args) => {
     const [server, i] = args;

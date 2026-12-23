@@ -188,6 +188,11 @@ export class McpManager {
   async list(): Promise<McpServerInfo[]> {
     await this.tools();
 
+    return this.configured();
+  }
+
+  /** As `list`, without connecting to anything: a server not tried yet has no `ok`. */
+  configured(): McpServerInfo[] {
     return Object.entries(this.config()).map(([name, serverConfig]) => this.describe(name, serverConfig));
   }
 

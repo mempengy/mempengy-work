@@ -1,14 +1,39 @@
 import { ChevronDown } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { api } from '@/api';
 import { cn } from '@/lib/utils';
 import type { McpServerInfo } from '../../../../shared/ipc';
-import { useConnectorList } from '../settings/connector-list';
 import { copy } from '../../../../themes/active';
 
 /** Whether a connector waits for the user to sign in. */
 export const needsSignIn = (server: McpServerInfo) => !!server.needsSignIn || (server.auth === 'oauth' && !server.ok);
 
+/**
+ * The configured connectors: named at once, so that their rows are there when the menu opens. Whether each one works is asked only
+ * once it has, as that connects to them.
+ */
+export function useConnectors(isOpen: boolean) {
+  const [list, setList] = useState<McpServerInfo[] | null>(null);
+  useEffect(() => {
+    let isStale = false;
+    const keep = (next: McpServerInfo[]) => void (!isStale && setList(next));
+    void api.mcp.configured().then(keep, () => {});
+    if (isOpen) {
+      void api.mcp.list().then(keep, () => {});
+    }
+
+    return () => void (isStale = true);
+  }, [isOpen]);
+
+  return list;
+}
+
 function ConnectorStatus({ server }: { server: McpServerInfo }) {
+  // Not tried yet.
+  if (server.ok === undefined && !server.needsSignIn) {
+    return null;
+  }
+
   if (needsSignIn(server)) {
     return <span class="shrink-0 text-warning">{copy.chat.environment.connect}</span>;
   }
@@ -17,8 +42,7 @@ function ConnectorStatus({ server }: { server: McpServerInfo }) {
 }
 
 /** The connectors a chat can use, each opening its details. */
-export function ConnectorRows({ rowClass, onOpen }: { rowClass: string; onOpen: (name: string) => void }) {
-  const { list } = useConnectorList();
+export function ConnectorRows({ list, rowClass, onOpen }: { list: McpServerInfo[] | null; rowClass: string; onOpen: (name: string) => void }) {
   const [isOpen, setOpen] = useState(true);
   const words = copy.chat.environment;
 

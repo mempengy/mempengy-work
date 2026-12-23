@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Switch } from '../ui/switch';
 import { Delta, totalDelta } from '../rightpane/ChangeList';
 import { InstructionsDialog } from './InstructionsDialog';
-import { ConnectorRows } from './ConnectorRows';
+import { ConnectorRows, useConnectors } from './ConnectorRows';
 import { ConnectorDialog } from './ConnectorDialog';
 import { FolderMenu } from './FolderMenu';
 import { useGitState } from './GitBadge';
@@ -86,14 +86,15 @@ function SandboxRow({ threadId, isRunning, environment }: SandboxRowProps) {
 interface MenuBodyProps {
   threadId: string;
   isRunning: boolean;
+  environment: ReturnType<typeof useThreadEnvironment>;
+  connectors: ReturnType<typeof useConnectors>;
   onClose: () => void;
   onInstructions: () => void;
   onConnector: (name: string) => void;
 }
 
-/** The rows of the menu. Mounted only while it is open, so everything is read afresh. */
-function MenuBody({ threadId, isRunning, onClose, onInstructions, onConnector }: MenuBodyProps) {
-  const environment = useThreadEnvironment(threadId, isRunning);
+/** The rows of the menu. Mounted only while it is open, so what it reads itself is read afresh. */
+function MenuBody({ threadId, isRunning, environment, connectors, onClose, onInstructions, onConnector }: MenuBodyProps) {
   const git = useGitState(threadId);
   const delta = useLineCounts(threadId);
   const words = copy.chat.environment;
@@ -127,13 +128,13 @@ function MenuBody({ threadId, isRunning, onClose, onInstructions, onConnector }:
         {words.memory}
       </Row>
       <div class="my-1 border-t" />
-      <ConnectorRows rowClass={ROW} onOpen={onConnector} />
-      {git && delta && (
+      <ConnectorRows list={connectors} rowClass={ROW} onOpen={onConnector} />
+      {git && (
         <>
           <div class="my-1 border-t" />
           <Row icon={Diff} onClick={openChanges}>
             <span class="flex-1">{words.changes}</span>
-            {delta.added || delta.removed ? <Delta {...delta} /> : <span class="text-xs text-muted-foreground">{words.noChanges}</span>}
+            {delta && (delta.added || delta.removed ? <Delta {...delta} /> : <span class="text-xs text-muted-foreground">{words.noChanges}</span>)}
           </Row>
         </>
       )}
@@ -154,6 +155,9 @@ export function EnvironmentMenu({ threadId, isRunning }: { threadId: string; isR
   const [isOpen, setOpen] = useState(false);
   const [isEditing, setEditing] = useState(false);
   const [connector, setConnector] = useState<string | null>(null);
+  // Read before the menu opens, so that its rows do not change under the pointer, and again when it does.
+  const environment = useThreadEnvironment(threadId, `${isRunning} ${isOpen}`);
+  const connectors = useConnectors(isOpen);
   const openConnector = (name: string) => {
     setOpen(false);
     setConnector(name);
@@ -174,7 +178,15 @@ export function EnvironmentMenu({ threadId, isRunning }: { threadId: string; isR
         </PopoverTrigger>
         <PopoverContent align="end" class="w-80" onInteractOutside={keepForSubmenu}>
           {isOpen && (
-            <MenuBody threadId={threadId} isRunning={isRunning} onClose={() => setOpen(false)} onInstructions={editInstructions} onConnector={openConnector} />
+            <MenuBody
+              threadId={threadId}
+              isRunning={isRunning}
+              environment={environment}
+              connectors={connectors}
+              onClose={() => setOpen(false)}
+              onInstructions={editInstructions}
+              onConnector={openConnector}
+            />
           )}
         </PopoverContent>
       </Popover>
