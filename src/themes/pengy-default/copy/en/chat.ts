@@ -925,7 +925,8 @@ export default {
     start: 'Start Huddle',
     startLower: 'Start huddle',
     addTo: 'Add to Huddle',
-    addToLower: 'Add to huddle',
+    add: (name: string | undefined) => `Add ${name ?? 'expert'}`,
+    dontAdd: "Don't add",
     session: 'Huddle session',
     hideBrief: 'Hide full brief',
     showBrief: 'Show full brief',
@@ -937,7 +938,7 @@ export default {
     tell: (name: string) => `Tell ${name} what to change`,
     tellPlaceholder: (name: string) => `Tell ${name} what to change…`,
     pick: 'Pick who joins',
-    proposes: (name: string, adding: boolean) => `${name} proposes ${adding ? 'an addition to Huddle' : 'a Huddle session'}`
+    proposes: (name: string, adding: boolean) => `${name} ${adding ? 'wants to add an expert' : 'proposes a Huddle session'}`
   },
   ask: {
     q: 'Q',

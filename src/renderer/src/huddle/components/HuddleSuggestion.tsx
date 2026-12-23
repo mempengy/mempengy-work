@@ -51,7 +51,7 @@ function ProposalHeader({ args, adding }: { args: Record<string, unknown>; addin
   const { title, long: rest } = huddleHeading(goal, typeof args.title === 'string' ? args.title : undefined);
 
   return (
-    <div class="px-6 pb-1 pt-5">
+    <div class={cn('px-6 pt-5', !adding && 'pb-1')}>
       <div class="flex items-center gap-2 text-xs tracking-wide text-muted-foreground">
         <span>{copy.chat.huddle.proposes(personaName(), adding)}</span>
         <span class="ml-auto flex items-center gap-1.5">
@@ -59,22 +59,26 @@ function ProposalHeader({ args, adding }: { args: Record<string, unknown>; addin
           {copy.chat.status.waitingForYou}
         </span>
       </div>
-      <div role="heading" aria-level={3} class="mt-3 font-serif text-[21px] font-normal leading-snug tracking-normal">
-        {title || (adding ? copy.chat.huddle.addTo : copy.chat.huddle.start)}
-      </div>
-      {rest && (
+      {!adding && (
         <>
-          <Collapse open={open}>
-            <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{goal}</p>
-          </Collapse>
-          <button
-            type="button"
-            class="mt-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"
-            onClick={() => setOpen(!open)}
-          >
-            <ChevronDown class={cn('size-3.5 transition-transform', open && 'rotate-180')} />
-            {open ? copy.chat.huddle.hideBrief : copy.chat.huddle.showBrief}
-          </button>
+          <div role="heading" aria-level={3} class="mt-3 font-serif text-[21px] font-normal leading-snug tracking-normal">
+            {title || copy.chat.huddle.start}
+          </div>
+          {rest && (
+            <>
+              <Collapse open={open}>
+                <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{goal}</p>
+              </Collapse>
+              <button
+                type="button"
+                class="mt-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"
+                onClick={() => setOpen(!open)}
+              >
+                <ChevronDown class={cn('size-3.5 transition-transform', open && 'rotate-180')} />
+                {open ? copy.chat.huddle.hideBrief : copy.chat.huddle.showBrief}
+              </button>
+            </>
+          )}
         </>
       )}
     </div>
@@ -85,14 +89,15 @@ interface HatListProps {
   hats: Hat[];
   picked: string[];
   isEditing: boolean;
+  adding: boolean;
   firstTake: string[] | null;
   onToggle: (id: string) => void;
 }
 
-function HatList({ hats, picked, isEditing, firstTake, onToggle }: HatListProps) {
+function HatList({ hats, picked, isEditing, adding, firstTake, onToggle }: HatListProps) {
   return (
     <div class="px-6 pt-2">
-      <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">{isEditing ? copy.chat.huddle.pick : copy.chat.huddle.who}</div>
+      {!adding && <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">{isEditing ? copy.chat.huddle.pick : copy.chat.huddle.who}</div>}
       <ul class="divide-y">
         {hats.map((hat) => (
           <li key={hat.id} class="flex items-start gap-3 py-2.5">
@@ -170,8 +175,38 @@ function ChangeRequest({ adding, send }: { adding: boolean; send: (decisions: De
   );
 }
 
-interface ProposalActionsProps {
-  adding: boolean;
+interface AddActionsProps {
+  hatId: string;
+  hatName: string | undefined;
+  cost: number;
+  onAdd: () => void;
+  send: (decisions: Decision[]) => void;
+}
+
+/** Yes or no to one more expert. Saying no leaves the running Huddle as it is. */
+function AddActions({ hatId, hatName, cost, onAdd, send }: AddActionsProps) {
+  const decline = () =>
+    send([
+      {
+        type: 'reject',
+        message: `The user declined adding the expert ${hatName ?? hatId} (id ${hatId}). The Huddle session goes on with its current members. Do not propose this expert again unless the user asks.`
+      }
+    ]);
+
+  return (
+    <div class="flex flex-wrap items-center justify-end gap-1.5 px-6 pb-5 pt-4">
+      <span class="mr-auto text-xs text-muted-foreground">{copy.chat.huddle.cost(cost)}</span>
+      <Button variant="ghost" size="sm" onClick={decline}>
+        {copy.chat.huddle.dontAdd}
+      </Button>
+      <Button size="sm" disabled={!hatName} onClick={onAdd}>
+        {copy.chat.huddle.add(hatName)}
+      </Button>
+    </div>
+  );
+}
+
+interface StartActionsProps {
   isEditing: boolean;
   picked: string[];
   onToggleEditing: () => void;
@@ -179,7 +214,7 @@ interface ProposalActionsProps {
   send: (decisions: Decision[]) => void;
 }
 
-function ProposalActions({ adding, isEditing, picked, onToggleEditing, onStart, send }: ProposalActionsProps) {
+function StartActions({ isEditing, picked, onToggleEditing, onStart, send }: StartActionsProps) {
   return (
     <div class="flex items-center gap-1.5 px-6 pb-5 pt-4">
       <Button
@@ -191,13 +226,11 @@ function ProposalActions({ adding, isEditing, picked, onToggleEditing, onStart, 
         {copy.chat.huddle.solo(personaName())}
       </Button>
       <span class="flex-1" />
-      {!adding && (
-        <Button variant="outline" size="sm" onClick={onToggleEditing}>
-          {isEditing ? copy.common.done : copy.chat.huddle.editHats}
-        </Button>
-      )}
+      <Button variant="outline" size="sm" onClick={onToggleEditing}>
+        {isEditing ? copy.common.done : copy.chat.huddle.editHats}
+      </Button>
       <Button size="sm" disabled={picked.length === 0} onClick={onStart}>
-        {adding ? copy.chat.huddle.addToLower : copy.chat.huddle.startLower}
+        {copy.chat.huddle.startLower}
       </Button>
     </div>
   );
@@ -231,6 +264,7 @@ export function HuddleSuggestion({ threadId, call }: ApprovalSlotProps) {
   const firstTake = Array.isArray(call.args.first_take) && call.args.first_take.length ? (call.args.first_take as string[]) : null;
   const send = (decisions: Decision[]) => void (threadId ? decideThread(threadId, decisions) : decide(decisions));
   const adding = call.name !== 'huddle_start';
+  const cost = Math.max(picked.length, 1) + 1;
   const start = () =>
     send([
       changed
@@ -241,10 +275,14 @@ export function HuddleSuggestion({ threadId, call }: ApprovalSlotProps) {
   return (
     <div class="overflow-hidden rounded-2xl border bg-card">
       <ProposalHeader args={call.args} adding={adding} />
-      <HatList hats={shown} picked={picked} isEditing={editing} firstTake={firstTake} onToggle={toggle} />
-      <CostMeter cost={Math.max(picked.length, 1) + 1} />
+      <HatList hats={shown} picked={picked} isEditing={editing} adding={adding} firstTake={firstTake} onToggle={toggle} />
+      {!adding && <CostMeter cost={cost} />}
       <ChangeRequest adding={adding} send={send} />
-      <ProposalActions adding={adding} isEditing={editing} picked={picked} onToggleEditing={() => setEditing(!editing)} onStart={start} send={send} />
+      {adding ? (
+        <AddActions hatId={hatIds[0] ?? ''} hatName={shown[0]?.name} cost={cost} onAdd={start} send={send} />
+      ) : (
+        <StartActions isEditing={editing} picked={picked} onToggleEditing={() => setEditing(!editing)} onStart={start} send={send} />
+      )}
     </div>
   );
 }
