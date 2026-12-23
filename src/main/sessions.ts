@@ -1,5 +1,5 @@
 import type { Attachment } from '../shared/attachments';
-import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, take, type Queue, type Queued } from '../shared/queue';
+import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, release, resume, take, type Queue, type Queued } from '../shared/queue';
 import type { AgentEvent } from '../shared/events';
 import { foldItem, type ChatDelta, type ChatSnapshot, type LiveChat, type SessionItem } from '../shared/session';
 import { fromItems, type TState } from '../shared/transcript';
@@ -173,8 +173,8 @@ export class SessionStore {
   // ---- Messages typed while the agent is busy. They are kept here, so a reload cannot lose them or stall them. ----
 
   /** Returns false when the queue is full. */
-  enqueue(threadId: string, text: string, attachments: Attachment[]): boolean {
-    const queue = enqueue(this.queueOf(threadId), { id: randomUUID(), text: text.trim(), attachments });
+  enqueue(threadId: string, text: string, attachments: Attachment[], to?: string): boolean {
+    const queue = enqueue(this.queueOf(threadId), { id: randomUUID(), text: text.trim(), attachments, ...(to ? { to } : {}) });
     if (!queue) {
       return false;
     }
@@ -186,6 +186,11 @@ export class SessionStore {
 
   unqueue(threadId: string, id: string) {
     this.setQueue(threadId, dequeue(this.queueOf(threadId), id));
+  }
+
+  /** A message for a sub-agent becomes one for the chat's agent. */
+  release(threadId: string, id: string) {
+    this.setQueue(threadId, release(this.queueOf(threadId), id));
   }
 
   /** One waiting message, taken off the queue wherever it is in it. Null if it is gone. */

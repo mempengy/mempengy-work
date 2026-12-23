@@ -3,7 +3,8 @@ import type { Attachment } from '../shared/attachments';
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions, Steer } from '../shared/events';
 import { type RunOverrides, capped } from './run-hooks';
 import { splitQuotes } from '../shared/quotes';
-import { pendingApproval, pendingAsk } from '../shared/transcript';
+import { findTask, pendingApproval, pendingAsk } from '../shared/transcript';
+import { forChat } from '../shared/queue';
 import { errorMessage } from '../shared/errors';
 import { editedPath } from '../shared/policy';
 import { RunTurns, NO_MODEL, turnOutcome } from './run-turns';
@@ -148,6 +149,24 @@ export class RunCoordinator extends RunTurns {
     return this.preparing.has(threadId) || status === 'running' || status === 'approval';
   }
 
+  /** A message for a sub-agent that is at work. False when it is not, or the queue is full. */
+  messageSubagent(threadId: string, task: string, text: string): boolean {
+    const { sessions } = this.deps;
+    const state = findTask(sessions.snapshot(threadId).state, task)?.state;
+    const isWorking = this.isBusy(threadId) && (state === 'running' || state === 'waiting');
+
+    return isWorking && !!text.trim() && sessions.enqueue(threadId, text, [], task);
+  }
+
+  /** A message a sub-agent never got is for the chat's agent from now on: it waits its turn, or goes now if the agent is free. */
+  releaseToChat(threadId: string, id: string) {
+    this.deps.sessions.release(threadId, id);
+    const { status } = this.deps.sessions.snapshot(threadId).state;
+    if (!this.isBusy(threadId) && status !== 'approval') {
+      this.sendTaken(threadId, id);
+    }
+  }
+
   /** Stop what is running and send this waiting message now. The others stay as they were. */
   sendNow(threadId: string, id: string) {
     const st = this.deps.sessions.snapshot(threadId).state;
@@ -241,7 +260,7 @@ export class RunCoordinator extends RunTurns {
         instructions: projects.instructionsOf(threadId),
         sandbox: threadSandbox(settings, this.deps.threads)(threadId),
         mode,
-        steer: () => this.steer(threadId, folders)
+        steer: (task?: string) => (task ? this.steerSubagent(threadId, task) : this.steer(threadId, folders))
       };
     } catch (err) {
       this.fail(threadId, errorMessage(err));
@@ -258,7 +277,7 @@ export class RunCoordinator extends RunTurns {
     const { sessions, attachments, agent, projects } = this.deps;
     const queue = sessions.snapshot(threadId).state.queue;
     const paused = !queue || queue.paused || this.sendingNow.has(threadId);
-    const waiting = paused ? [] : queue.items.filter((i) => !this.handed.has(i.id));
+    const waiting = paused ? [] : forChat(queue).filter((i) => !this.handed.has(i.id));
     // Messages other chats sent to this one while it was running join it here, as the user's queued messages do.
     const inbox = this.deps.hooks?.inbox?.(threadId) ?? [];
     if (!waiting.length && !inbox.length) {
@@ -290,6 +309,33 @@ export class RunCoordinator extends RunTurns {
     const fromInbox: Steer[] = inbox.map((text) => ({ content: text, record: () => join(text, []) }));
 
     return [...fromUsers, ...fromInbox];
+  }
+
+  /**
+   * The waiting messages for one sub-agent. A paused queue does not hold them: the pause is about what the chat's agent is sent
+   * next. They go into the sub-agent's trace, not the transcript, so they are no point to rewind to.
+   */
+  private async steerSubagent(threadId: string, task: string): Promise<Steer[]> {
+    const { sessions } = this.deps;
+    const queue = sessions.snapshot(threadId).state.queue;
+    if (!queue || this.sendingNow.has(threadId)) {
+      return [];
+    }
+
+    const waiting = queue.items.filter((item) => item.to === task && !this.handed.has(item.id));
+
+    return waiting.map((item) => {
+      this.handed.add(item.id);
+
+      return {
+        content: item.text,
+        record: () => {
+          sessions.take(threadId, item.id);
+          this.handed.delete(item.id);
+          this.emitter(threadId)({ type: 'sub_message', task, text: item.text });
+        }
+      };
+    });
   }
 
   private emitter(threadId: string) {

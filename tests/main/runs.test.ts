@@ -529,3 +529,36 @@ test('every tool that edits a file has it remembered as it was', async () => {
   await tick();
   assert.deepEqual(snapshots, ['/a.txt', '/b.txt', 'c.txt']);
 });
+
+test('a message for a sub-agent waits for it alone, and can be sent to the chat if it never arrives', async () => {
+  const { runs, sessions, id, calls } = setup((turn, emit) => {
+    emit({ type: 'run_start', threadId: 't' });
+    if (turn === 1) {
+      emit({ type: 'tool_start', ns: [], call: { id: 'task-1', name: 'task', args: {} } });
+
+      return;
+    }
+
+    emit({ type: 'run_end', threadId: 't', reason: 'done' });
+  });
+  assert.equal(runs.messageSubagent(id, 'task-1', 'too early'), false);
+  runs.start(id, 'first', []);
+  await tick();
+  assert.equal(runs.messageSubagent(id, 'other', 'no such helper'), false);
+  assert.equal(runs.messageSubagent(id, 'task-1', 'look here'), true);
+
+  runs.stop(id);
+  sessions.emit(id, { type: 'run_end', threadId: id, reason: 'stopped' });
+  const held = sessions.snapshot(id).state.queue!;
+  assert.deepEqual(
+    held.items.map((item) => [item.text, item.to]),
+    [['look here', 'task-1']]
+  );
+  assert.equal(held.paused, false, 'it is not the chat that has something waiting');
+  assert.equal(runs.messageSubagent(id, 'task-1', 'too late'), false);
+
+  runs.releaseToChat(id, held.items[0].id);
+  await tick();
+  assert.deepEqual(calls, ['send:first', 'stop', 'send:look here']);
+  assert.equal(sessions.snapshot(id).state.queue?.items.length, 0);
+});

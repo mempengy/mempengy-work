@@ -291,6 +291,10 @@ export interface IpcInvoke {
   /** Stops the run under way, if any, and sends this waiting message. */
   'queue:sendNow': (threadId: string, id: string) => void;
   'queue:clear': (threadId: string) => void;
+  /** A message a sub-agent never got becomes one for the chat: it is sent now if the agent is free, and waits if not. */
+  'queue:release': (threadId: string, id: string) => void;
+  /** A message for the sub-agent of a `task` call. False when it is no longer working, or the queue is full. */
+  'subagent:steer': (threadId: string, task: string, text: string) => boolean;
   /** Lifts the pause a stop or error put on the queue, and sends the next message if the agent is free. */
   'queue:resume': (threadId: string) => void;
   'settings:setContextLimit': (model: string, tokens: number) => PublicSettings;

@@ -7,6 +7,8 @@ export interface Queued {
   id: string;
   text: string;
   attachments: Attachment[];
+  /** The `task` call of the sub-agent this is for. Without it, the message is for the chat's agent. */
+  to?: string;
 }
 /** `paused` holds the queue after a stop or an error, until the user resumes it or clears it. */
 export interface Queue {
@@ -32,18 +34,28 @@ export const dequeue = (queue: Queue, id: string): Queue => ({ ...queue, items: 
 /** Clearing also lifts a pause: nothing is left to hold. */
 export const clearQueue = (): Queue => emptyQueue();
 
+/** Make a sub-agent's message one for the chat's agent. */
+export const release = (queue: Queue, id: string): Queue => ({
+  ...queue,
+  items: queue.items.map((item) => (item.id === id ? { ...item, to: undefined } : item))
+});
+
 export const resume = (queue: Queue): Queue => ({ ...queue, paused: false });
+
+/** The messages for the chat's agent: one for a sub-agent is never sent as the chat's next message by itself. */
+export const forChat = (queue: Queue): Queued[] => queue.items.filter((item) => !item.to);
 
 /** What the run ending as `status` does to the queue: a stop or error pauses it, a clean finish leaves it to drain. */
 export function afterRun(queue: Queue, status: 'idle' | 'stopped' | 'error' | 'approval' | 'running'): Queue {
-  return queue.items.length && (status === 'stopped' || status === 'error') ? { ...queue, paused: true } : queue;
+  return forChat(queue).length && (status === 'stopped' || status === 'error') ? { ...queue, paused: true } : queue;
 }
 
 /** The message to send next, if the agent is free and the queue is not paused. */
 export function nextToSend(queue: Queue, status: string): { item: Queued; rest: Queue } | null {
-  if (queue.paused || status !== 'idle' || !queue.items.length) {
+  const [item] = forChat(queue);
+  if (queue.paused || status !== 'idle' || !item) {
     return null;
   }
 
-  return { item: queue.items[0], rest: { ...queue, items: queue.items.slice(1) } };
+  return { item, rest: dequeue(queue, item.id) };
 }

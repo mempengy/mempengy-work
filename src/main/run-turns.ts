@@ -20,7 +20,7 @@ export interface RunDeps extends TurnRecorderDeps {
   hooks?: RunHooks;
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>;
   threads: Pick<ThreadStore, 'get' | 'setModel' | 'canRetitle' | 'setGeneratedTitle' | 'resourceThreadId' | 'sandboxChoice'>;
-  sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext' | 'take'>;
+  sessions: Pick<SessionStore, 'emit' | 'enqueue' | 'release' | 'user' | 'snapshot' | 'takeNext' | 'take'>;
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>;
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>;
   networkApprovals: Pick<NetworkApprovals, 'allow'>;

@@ -22,7 +22,7 @@ import { EXPLORER, REVIEWER } from './subagents';
 import { onlyTools, READ_TOOLS, withoutTools } from './tool-filters';
 import { ignoredArguments } from './arg-check';
 import { runNotes } from './run-notes';
-import { steering } from './steering';
+import { steering, subagentSteering, withSubagentSteering } from './steering';
 import { clearOldResults, clearThreshold, KEEP_RECENT, STEP } from './clear-results';
 import { dedupeReads } from './read-dedup';
 import { loopGuard } from './loop-guard';
@@ -58,6 +58,8 @@ export interface AgentBlueprint {
   profile?: ModelProfile;
   /** Profiles of the helpers' own models. A missing one means the helper follows `profile`. */
   helperProfiles?: { explore?: ModelProfile; research?: ModelProfile };
+  /** The "provider:model" behind `model` and each helper that has its own, shown in a sub-agent's trace. */
+  modelIds?: { chat: string; explore?: string; research?: string };
   permission: PermissionMode;
   /** `code` drops the document and artifact tools and uses the coding prompt. Defaults to `work`. */
   mode?: ThreadMode;
@@ -90,6 +92,11 @@ export interface AgentBlueprint {
   /** Where user skills and plugins live, for the routes the agent reads them through. */
   userSkillsDir?: string;
   pluginsDir?: string;
+}
+
+/** The ids to show for the chat's model and for each helper that resolved to one of its own. */
+export function modelIdsFor(chat: string, chosen: { explore?: string; research?: string }, helpers: AgentBlueprint['helpers']) {
+  return { chat, explore: helpers?.explore ? chosen.explore : undefined, research: helpers?.research ? chosen.research : undefined };
 }
 
 export type BuiltAgent = { agent: ReturnType<typeof createDeepAgent>; limit: number };
@@ -280,19 +287,23 @@ function historyLimits({ blueprint, mode, tuning, model }: Build, backend: Retur
   const compaction = summarizationFor(blueprint.contextLimit, tuning.compactAt, blueprint.compactNow);
 
   return [
-    // Same name as the built-in one, so this replaces it with limits that fit the model.
-    withClearedResults(
-      createSummarizationMiddleware({
-        model: blueprint.helpers?.quick ? streamSummaries(blueprint.helpers.quick) : model,
-        backend,
-        trigger: compaction.trigger,
-        keep: compaction.keep,
-        truncateArgsSettings: compaction.truncateArgsSettings,
-        ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {})
-      }),
-      blueprint.contextLimit,
-      tuning,
-      blueprint.compactNow
+    // Same name as the built-in one, so this replaces it with limits that fit the model, here and in `general-purpose`, which
+    // also gets its steering this way.
+    withSubagentSteering(
+      withClearedResults(
+        createSummarizationMiddleware({
+          model: blueprint.helpers?.quick ? streamSummaries(blueprint.helpers.quick) : model,
+          backend,
+          trigger: compaction.trigger,
+          keep: compaction.keep,
+          truncateArgsSettings: compaction.truncateArgsSettings,
+          ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {})
+        }),
+        blueprint.contextLimit,
+        tuning,
+        blueprint.compactNow
+      ),
+      blueprint.modelIds?.chat
     ),
     // Screenshots are large and soon stale: only the newest few are sent.
     pruneScreenshots(),
@@ -316,7 +327,7 @@ function subagentsFor({ blueprint, mode, tuning }: Build, tools: StructuredTool[
           tools: tools.filter((tool) => RESEARCHER.tools.includes(tool.name)),
           ...(blueprint.helpers?.research ? { model: blueprint.helpers.research } : {}),
           // Reading only: the sub-agent would otherwise inherit the file-writing and shell tools.
-          middleware: [onlyTools([...RESEARCHER.tools, ...READ_TOOLS])],
+          middleware: [onlyTools([...RESEARCHER.tools, ...READ_TOOLS]), subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat)],
           interruptOn
         },
         // Code chats also get two helpers that only read: one to answer questions about the code, one to review a change.
@@ -327,7 +338,7 @@ function subagentsFor({ blueprint, mode, tuning }: Build, tools: StructuredTool[
               systemPrompt: withSuffix(subagent.systemPrompt, suffixFor(blueprint.helperProfiles?.explore)),
               tools: tools.filter((tool) => subagent.tools.includes(tool.name)),
               ...(blueprint.helpers?.explore ? { model: blueprint.helpers.explore } : {}),
-              middleware: [onlyTools(subagent.tools)],
+              middleware: [onlyTools(subagent.tools), subagentSteering(blueprint.modelIds?.explore ?? blueprint.modelIds?.chat)],
               interruptOn
             }))
           : [])

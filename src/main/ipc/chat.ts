@@ -25,6 +25,8 @@ export const chatHandlers = ({ jobs, sessions, runs, submission, sinkFor }: Deps
     'queue:remove': (_e, threadId, id) => sessions.unqueue(threadId, id),
     'queue:sendNow': (_e, threadId, id) => runs.sendNow(threadId, id),
     'queue:clear': (_e, threadId) => sessions.clearQueue(threadId),
+    'queue:release': (_e, threadId, id) => runs.releaseToChat(threadId, id),
+    'subagent:steer': (_e, threadId, task, text) => runs.messageSubagent(threadId, task, text),
     'queue:resume': (_e, threadId) => {
       sessions.resumeQueue(threadId);
       runs.resumeQueue(threadId);

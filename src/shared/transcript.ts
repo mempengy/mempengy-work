@@ -63,6 +63,8 @@ export interface TState {
   seq: number;
   /** A huddle started and has not ended yet: the persona's text is part of it. */
   inHuddle?: boolean;
+  /** In a sub-agent's trace: the "provider:model" it runs on. Traces from before this was recorded have none. */
+  model?: string;
   /** What each sub-agent did, keyed by the id of the `task` tool call that delegated the work. Read-only traces. */
   subs?: Record<string, TState>;
 }

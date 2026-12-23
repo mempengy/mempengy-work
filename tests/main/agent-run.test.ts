@@ -546,3 +546,92 @@ test('a saved Word file is named beside the reply, whatever is in its name', asy
   assert.match(refused.output, /^Error/);
   assert.equal(refused.files, undefined);
 });
+
+test('a message for a sub-agent reaches that one alone, even at its final answer, and the main agent is told', async () => {
+  const seen = new Map<string, string[]>();
+  const reports: string[] = [];
+  const delegate = (id: string, description: string, type: string, index: number) => ({
+    id,
+    name: 'task',
+    args: JSON.stringify({ description, subagent_type: type }),
+    index
+  });
+  const chat = harness(
+    new Scripted((messages) => {
+      const humans = messages.filter((message) => message.getType() === 'human').map((message) => message.text);
+      const results = messages.filter((message) => message.getType() === 'tool');
+      if (humans[0] === 'go') {
+        if (results.length) {
+          reports.push(...results.map((message) => message.text));
+
+          return [text('Done.')];
+        }
+
+        return [{ content: '', tool_call_chunks: [delegate('r1', 'Topic R', 'researcher', 0), delegate('g1', 'Topic G', 'general-purpose', 1)] }];
+      }
+
+      seen.set(humans[0], humans);
+      // The general-purpose one works with a tool first; the researcher answers at once.
+      if (humans[0] === 'Topic G' && !results.length) {
+        return [call('e1', 'echo', { word: 'hi' })];
+      }
+
+      return [text(`Report on ${humans.join(' + ')}`)];
+    }),
+    [echo]
+  );
+  const asked: Record<string, number> = {};
+  const steer = async (task?: string) => {
+    if (!task) {
+      return [];
+    }
+
+    // The second time each is asked: after the researcher's answer, and after the other's tool result.
+    asked[task] = (asked[task] ?? 0) + 1;
+
+    return asked[task] === 2 ? [{ content: `more for ${task}`, record: () => chat.events.push({ type: 'sub_message', task, text: `more for ${task}` }) }] : [];
+  };
+
+  await chat.svc.send({ ...chat.opts, steer }, 'go', chat.emit);
+
+  assert.deepEqual(seen.get('Topic R'), ['Topic R', 'more for r1']);
+  assert.deepEqual(seen.get('Topic G'), ['Topic G', 'more for g1']);
+  const sent = chat.events.filter((e) => e.type === 'sub_message') as EventOf<'sub_message'>[];
+  assert.deepEqual(sent.map((e) => e.task).sort(), ['g1', 'r1']);
+  const models = chat.events.filter((e) => e.type === 'sub_model') as EventOf<'sub_model'>[];
+  assert.deepEqual(models.map((e) => `${e.task}=${e.model}`).sort(), ['g1=x', 'r1=x'], 'each says once what it runs on');
+  assert.equal(reports.length, 2);
+  assert.match(reports[0], /^Report on Topic R \+ more for r1\n\nWhile this helper ran[\s\S]*- more for r1$/);
+  assert.match(reports[1], /- more for g1$/);
+});
+
+test('a helper with a model of its own says so, and one whose model cannot load names the chat model', async () => {
+  const delegation = {
+    content: '',
+    tool_call_chunks: [{ id: 'r1', name: 'task', args: JSON.stringify({ description: 'Topic', subagent_type: 'researcher' }), index: 0 }]
+  };
+  const workspace = mkdtempSync(join(tmpdir(), 'pengy-run-'));
+  for (const [isLoadable, expected] of [
+    [true, 'p:small'],
+    [false, 'x']
+  ] as const) {
+    const script = new Scripted((messages) => {
+      const first = messages.find((message) => message.getType() === 'human')?.text;
+
+      return first === 'go' && !messages.some((message) => message.getType() === 'tool') ? [delegation] : [text('Done.')];
+    });
+    const svc = new AgentService({
+      resolveModel: async (id) => {
+        if (id === 'p:small' && !isLoadable) {
+          throw new Error('no key');
+        }
+
+        return script;
+      },
+      helperModels: () => ({ research: 'p:small' })
+    });
+    const events: AgentEvent[] = [];
+    await svc.send({ threadId: `model-${isLoadable}`, workspace, model: 'x', permission: 'auto', steer: async () => [] }, 'go', (e) => events.push(e));
+    assert.equal((events.find((e) => e.type === 'sub_model') as EventOf<'sub_model'> | undefined)?.model, expected);
+  }
+});

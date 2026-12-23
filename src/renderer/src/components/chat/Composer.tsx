@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { addFiles, pending } from '@/attachments';
 import { queueOf } from '@/agent';
+import { forChat } from '../../../../shared/queue';
 import { activeProject, appMode, draftFolderPath, draftPlan, notice, personaName, setPlanMode } from '@/state';
 import type { SkillInfo, ThreadRow } from '../../../../shared/ipc';
 import { cn } from '@/lib/utils';
@@ -282,7 +283,9 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
   const blocked = st.status === 'approval';
   const isBusy = running || blocked;
   const asking = st.blocks.some((block) => block.kind === 'ask' && block.status === 'pending');
-  const queue = queueOf(id);
+  const wholeQueue = queueOf(id);
+  // Messages for a sub-agent are shown in its tab.
+  const queue = { ...wholeQueue, items: forChat(wholeQueue) };
   const modes = { hasFeatureMode: chatSlots.mode?.isOffered(thread) ?? false, canPlan: canUsePlan(thread) };
   const isUsable = (command: Command) => isCommandUsable(command, modes, isBusy);
   const runCommand = createCommandRunner({ thread, input, setDraft, onCompact });

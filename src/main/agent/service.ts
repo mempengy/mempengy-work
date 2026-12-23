@@ -12,7 +12,7 @@ import { pinnedRepoMap, promptContext } from './prompt-context';
 import { runInThread } from './providers/thread-context';
 import { type AgentDeps, HELPER_ROLES, type AgentParts, roleKey, type PassedThroughDeps } from './agent-deps';
 import { agentKey } from './agent-key';
-import { buildAgent, type AgentBlueprint, type BuiltAgent } from './agent-factory';
+import { buildAgent, modelIdsFor, type AgentBlueprint, type BuiltAgent } from './agent-factory';
 import { NetworkApprovals } from './network-approvals';
 import { SqliteSaver, type ThreadCheckpointer } from './checkpointer';
 import { seesImages, takesImagesInToolResults } from '../../shared/vision';
@@ -302,6 +302,7 @@ export class AgentService {
       // Which profile applies follows from the model and its window, both of which are in the key.
       profile: this.deps.profileFor(options.model, limit),
       helperProfiles: { explore: helperProfile('explore'), research: helperProfile('research') },
+      modelIds: modelIdsFor(options.model, chosen, helpers),
       images: { vision: this.deps.seesImages(options.model), inToolResults: this.deps.takesImagesInToolResults(options.model) },
       permission: parts.permission,
       mode: parts.mode,

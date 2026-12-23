@@ -33,6 +33,8 @@ interface Options {
   onCompacted?: (summary?: string) => void;
 }
 
+type CustomPayload = { steered?: () => void; subModel?: { task: string; model: string } };
+
 type PendingCall = {
   name: string;
   args: string;
@@ -52,7 +54,7 @@ const HEAD_CHARS = 400;
 
 /**
  * Turns LangGraph's streams (message chunks, state updates, task starts) into the AgentEvents the interface understands.
- * A `custom` chunk marks where a mid-run message joined.
+ * A `custom` chunk marks where a mid-run message joined, or names the model a sub-agent runs on.
  * One instance per run; what must outlive a run is kept in the chat's `ThreadStream`.
  */
 export class StreamNormalizer {
@@ -71,7 +73,7 @@ export class StreamNormalizer {
     }
 
     if (mode === 'custom') {
-      return (payload as { steered?: () => void } | undefined)?.steered?.();
+      return this.onCustom(payload as CustomPayload | undefined);
     }
 
     if (mode === 'messages') {
@@ -79,6 +81,14 @@ export class StreamNormalizer {
     }
 
     this.onUpdates(ns, payload as Record<string, NodeUpdate> | undefined);
+  }
+
+  /** A mid-run message joining, or a sub-agent saying what it runs on. */
+  private onCustom(payload: CustomPayload | undefined) {
+    payload?.steered?.();
+    if (payload?.subModel) {
+      this.options.emit({ type: 'sub_model', ...payload.subModel });
+    }
   }
 
   /** The sub-agent's events carry a namespace like "tools:<task id>"; the "tasks" stream says which tool call that task was for. */

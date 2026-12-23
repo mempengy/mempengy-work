@@ -210,6 +210,27 @@ const applyError: Handler<EventOf<'error'>> = (state, ev, at) => {
   state.status = 'error';
 };
 
+/** Change the trace of one sub-agent, on a copy of it. */
+const changeSub = (state: TState, task: string, change: (sub: TState) => void) => {
+  const previous: TState = state.subs?.[task] ?? { blocks: [], status: 'idle', seq: 0 };
+  const sub: TState = { ...previous, blocks: previous.blocks.map((block) => ({ ...block })) };
+  change(sub);
+  state.subs = { ...state.subs, [task]: sub };
+};
+
+const applySubMessage: Handler<EventOf<'sub_message'>> = (state, ev, at) => {
+  changeSub(state, ev.task, (sub) => {
+    closeText(sub, at);
+    sub.blocks.push({ id: addBlockId(sub), kind: 'user', text: ev.text, at });
+  });
+};
+
+const applySubModel: Handler<EventOf<'sub_model'>> = (state, ev) => {
+  changeSub(state, ev.task, (sub) => {
+    sub.model = ev.model;
+  });
+};
+
 /** Events that are shown somewhere else than in the transcript. */
 const ignore = () => {};
 
@@ -222,6 +243,8 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
     closeText(state, at);
     state.blocks.push({ id: addBlockId(state), kind: 'model_change', from: ev.from, to: ev.to });
   },
+  sub_message: applySubMessage,
+  sub_model: applySubModel,
   usage: (state, ev) => {
     state.usage = { input: ev.input, limit: ev.limit };
   },

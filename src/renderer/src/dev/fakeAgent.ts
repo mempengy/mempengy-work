@@ -2,7 +2,7 @@ import type { AgentEvent, AskAnswer, Decision } from '../../../shared/events';
 import type { ThreadItem } from '../../../shared/ipc';
 import type { SessionItem } from '../../../shared/session';
 import { fromItems } from '../../../shared/transcript';
-import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, take, type Queue } from '../../../shared/queue';
+import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, forChat, nextToSend, release, resume, take, type Queue } from '../../../shared/queue';
 import type { Attachment } from '../../../shared/attachments';
 import { onDelta, stateOf } from '../agent';
 import { computerWaiting, demoSteps, stream } from './fake-demos';
@@ -40,7 +40,7 @@ function emit(threadId: string, event: AgentEvent) {
   deliver(threadId, { kind: 'event', event });
   // As in the real app, waiting messages join a run once a tool call has finished.
   if (event.type === 'tool_end' && !event.ns?.length && !queueOf(threadId).paused) {
-    for (const message of queueOf(threadId).items) {
+    for (const message of forChat(queueOf(threadId))) {
       setQueue(threadId, dequeue(queueOf(threadId), message.id));
       deliver(threadId, { kind: 'user', text: message.text, attachments: message.attachments });
     }
@@ -125,6 +125,36 @@ export function fakeQueue(op: 'add' | 'remove' | 'clear' | 'resume' | 'sendNow',
   }
 
   return true;
+}
+
+/** How long a fake sub-agent takes to reach its next step. */
+const SUBAGENT_STEP_MS = 4000;
+
+export function fakeSteerSubagent(threadId: string, task: string, text: string): boolean {
+  const queue = enqueue(queueOf(threadId), { id: crypto.randomUUID(), text, attachments: [], to: task });
+  if (!queue) {
+    return false;
+  }
+
+  setQueue(threadId, queue);
+  const message = queue.items.at(-1)!;
+  setTimeout(() => {
+    const isWorking = stateOf(threadId).blocks.some((block) => block.kind === 'tool' && block.callId === task && block.state === 'running');
+    if (isWorking && queueOf(threadId).items.some((item) => item.id === message.id)) {
+      setQueue(threadId, dequeue(queueOf(threadId), message.id));
+      emit(threadId, { type: 'sub_message', task, text });
+    }
+  }, SUBAGENT_STEP_MS);
+
+  return true;
+}
+
+export function fakeRelease(threadId: string, id: string) {
+  setQueue(threadId, release(queueOf(threadId), id));
+  const { status } = stateOf(threadId);
+  if (status !== 'running' && status !== 'approval') {
+    sendTaken(threadId, id);
+  }
 }
 
 function script(threadId: string, steps: [number, AgentEvent][]) {

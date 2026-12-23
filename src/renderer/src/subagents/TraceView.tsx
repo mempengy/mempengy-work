@@ -1,8 +1,10 @@
-import { AlertCircle, Check, Loader2, Square, Users } from 'lucide-preact';
+import { AlertCircle, Check, Cpu, Loader2, Square, Users } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { stateOf, states } from '@/agent';
 import { activeId } from '@/state';
 import { emptyState, findTask, type TState } from '../../../shared/transcript';
+import { parseModelRef } from '../../../shared/model-ref';
+import { SubagentInput } from './SubagentInput';
 import { Blocks } from '../components/chat/Blocks';
 import { ReportCard, RunTrace } from '../components/chat/RunTrace';
 import { Badge } from '../components/ui/badge';
@@ -41,10 +43,11 @@ function statusOf(taskState: string, chatStatus: string) {
 function repeatsReport(sub: TState, output: string | undefined): boolean {
   const lastText = [...sub.blocks].reverse().find((block) => block.kind === 'text');
 
-  return lastText?.kind === 'text' && lastText.text.trim() === output?.trim();
+  // The report may go on, to tell the chat's agent what the user said to the sub-agent.
+  return lastText?.kind === 'text' && !!lastText.text.trim() && !!output?.trim().startsWith(lastText.text.trim());
 }
 
-function TraceHeader({ args, status }: { args: Record<string, unknown>; status: ReturnType<typeof statusOf> }) {
+function TraceHeader({ args, model, status }: { args: Record<string, unknown>; model?: string; status: ReturnType<typeof statusOf> }) {
   return (
     <div class="shrink-0 border-b px-6 py-4">
       <div class="flex items-center gap-2 text-[13px]">
@@ -55,6 +58,12 @@ function TraceHeader({ args, status }: { args: Record<string, unknown>; status: 
           {status.icon} {status.label}
         </span>
       </div>
+      {model && (
+        <div class="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground" title={model}>
+          <Cpu size={12} class="shrink-0" aria-label={copy.pane.subagents.model} />
+          <span class="truncate">{parseModelRef(model).id}</span>
+        </div>
+      )}
       {args.description != null && (
         <p class="mt-2 max-h-28 select-text overflow-auto whitespace-pre-wrap text-[13px] text-muted-foreground">{String(args.description)}</p>
       )}
@@ -62,7 +71,7 @@ function TraceHeader({ args, status }: { args: Record<string, unknown>; status: 
   );
 }
 
-/** What a sub-agent did, drawn like the conversation but read-only: nothing here can be answered, approved or edited. */
+/** What a sub-agent did, drawn like the conversation but with nothing to answer, approve or edit. While it works, it can be sent messages. */
 export function TraceView({ callId }: { callId: string }) {
   const id = activeId.value;
   const st = stateOf(id);
@@ -80,11 +89,11 @@ export function TraceView({ callId }: { callId: string }) {
     );
   }
 
-  const header = <TraceHeader args={task.args} status={statusOf(task.state, st.status)} />;
+  const header = <TraceHeader args={task.args} model={sub.model} status={statusOf(task.state, st.status)} />;
   const report = !running && task.output && !repeatsReport(sub, task.output) ? task.output : undefined;
 
   return (
-    <RunTrace header={header} calm={calmSeq} ready={isLoaded}>
+    <RunTrace header={header} calm={calmSeq} ready={isLoaded} bottom={id && <SubagentInput key={callId} threadId={id} callId={callId} isWorking={running} />}>
       {(ref) => (
         <>
           {sub.blocks.length === 0 && !running && <div class="text-xs text-muted-foreground">{copy.pane.subagents.noActivity}</div>}

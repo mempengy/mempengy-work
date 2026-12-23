@@ -207,3 +207,25 @@ test('a quiet user message (the user speaking to huddle experts) is in the chat 
   // And after a reload from saved items it still reads idle.
   assert.equal(fromItems([{ kind: 'user', text: '@Critic hi', quiet: true, at: 0 }]).status, 'idle');
 });
+
+test('what a sub-agent was told and what it runs on are kept in its own trace, and survive a reload', () => {
+  const events: AgentEvent[] = [
+    { type: 'tool_start', ns: [], call: { id: 'a', name: 'task', args: {} } },
+    { type: 'sub_model', task: 'a', model: 'p:small' },
+    { type: 'token', ns: ['tools:x'], task: 'a', text: 'Looking.' },
+    { type: 'sub_message', task: 'a', text: 'Skip the tests' },
+    { type: 'token', ns: ['tools:x'], task: 'a', text: 'Skipping.' }
+  ];
+  const state = fromItems(events.map((event) => ({ kind: 'event' as const, event, at: 1 })));
+
+  assert.deepEqual(state, fold(events, emptyState(), 1));
+  assert.equal(state.subs?.a.model, 'p:small');
+  assert.deepEqual(
+    state.subs?.a.blocks.map((block) => block.kind),
+    ['text', 'user', 'text']
+  );
+  assert.deepEqual(
+    state.blocks.map((block) => block.kind),
+    ['tool']
+  );
+});

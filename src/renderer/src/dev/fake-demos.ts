@@ -144,7 +144,7 @@ function playSummary(threadId: string): Steps {
   ];
 }
 
-function playDelegation(threadId: string): Steps {
+function playDelegation(threadId: string, message: string): Steps {
   const sub = (task: string, ns: string, topic: string): [number, AgentEvent][] => {
     const call = { id: `w-${task}`, name: 'web_search', args: { query: `${topic} pricing 2026` } };
 
@@ -180,9 +180,11 @@ function playDelegation(threadId: string): Steps {
     ...stream("I'll hand the research to two subagents. "),
     [200, { type: 'tool_start', ns: [], call: delegation('tA', 'Acme Calendar') }],
     [50, { type: 'tool_start', ns: [], call: delegation('tB', 'Cal Pro') }],
+    [50, { type: 'sub_model', task: 'tA', model: 'anthropic:claude-haiku-5-5' }],
+    [0, { type: 'sub_model', task: 'tB', model: 'anthropic:claude-haiku-5-5' }],
     ...sub('tA', 'tools:a', 'Acme Calendar'),
     ...sub('tB', 'tools:b', 'Cal Pro'),
-    [200, { type: 'tool_end', ns: [], id: 'tA', name: 'task', output: '- $18 per seat\n- Slack and Zoom\n- Email support' }],
+    [/slow/i.test(message) ? 60_000 : 200, { type: 'tool_end', ns: [], id: 'tA', name: 'task', output: '- $18 per seat\n- Slack and Zoom\n- Email support' }],
     [200, { type: 'tool_end', ns: [], id: 'tB', name: 'task', output: '- $22 per seat\n- Slack\n- 24/7 chat support' }],
     ...stream('Both are in. Acme is cheaper; Cal Pro has better support. '),
     [200, { type: 'run_end', threadId, reason: 'done' }]

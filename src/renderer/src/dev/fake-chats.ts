@@ -4,7 +4,7 @@ import { type PermissionMode, type ThreadMode } from '../../../shared/events';
 import { type ProjectInfo, type SideChatInfo, type ThreadRow, type WorkspaceTree } from '../../../shared/ipc';
 import { threads as mockThreads } from './mock';
 import { stateOf } from '../agent';
-import { fakeAnswer, fakeItems, fakeSnapshot, fakeQueue, fakeResume, fakeSend, fakeStop } from './fakeAgent';
+import { fakeAnswer, fakeItems, fakeSnapshot, fakeQueue, fakeRelease, fakeResume, fakeSend, fakeSteerSubagent, fakeStop } from './fakeAgent';
 import { fakeSettings, settings } from './fake-settings';
 import type { Answers } from './fake-answers';
 
@@ -356,6 +356,10 @@ export const chatAnswers: Answers = {
   'queue:sendNow': async (...args) => {
     fakeQueue('sendNow', args[0], args[1]);
   },
+  'queue:release': async (...args) => {
+    fakeRelease(args[0], args[1]);
+  },
+  'subagent:steer': async (...args) => fakeSteerSubagent(args[0], args[1], args[2]),
   'queue:clear': async (...args) => {
     fakeQueue('clear', args[0]);
   },

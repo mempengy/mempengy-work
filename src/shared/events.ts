@@ -29,6 +29,8 @@ export type AgentEvent =
   | { type: 'tool_draft'; name: string; chars: number; artifactId?: number } // a tool call the model is still writing: its name and how much of it so far (not persisted)
   | { type: 'artifact_changed'; artifactId: number; version: number; actor: Actor } // a document or file changed; the window refreshes (not persisted)
   | HuddleEvent
+  | { type: 'sub_message'; task: string; text: string } // the user's message reached the sub-agent of this `task` call
+  | { type: 'sub_model'; task: string; model: string } // the "provider:model" the sub-agent of this `task` call runs on
   | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
   | { type: 'title'; title: string } // the thread got a written title (not saved)
   | { type: 'thought'; ns: string[]; task?: string; text: string } // the model's reasoning, as it streams
@@ -157,6 +159,9 @@ export interface RunOptions {
   sandbox?: SandboxConfig;
   /** The chat's agent has a part to play in a feature, instead of being the app's own assistant. */
   role?: RunRole;
-  /** Messages the user sent since the run began, asked for after each round of tool calls. */
-  steer?: () => Promise<Steer[]>;
+  /**
+   * Messages the user sent since the run began, asked for after each round of tool calls. With `task`, those for the
+   * sub-agent of that `task` call.
+   */
+  steer?: (task?: string) => Promise<Steer[]>;
 }

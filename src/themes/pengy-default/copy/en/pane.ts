@@ -107,7 +107,14 @@ export default {
     one: 'Subagent',
     noActivity: 'No activity was recorded for this task.',
     gone: 'This task is no longer in the conversation',
-    named: (name: string) => `Subagent: ${name}`
+    named: (name: string) => `Subagent: ${name}`,
+    model: 'Model',
+    placeholder: 'Message this subagent',
+    send: 'Send',
+    waiting: 'Sends after this step',
+    notDelivered: 'Not delivered',
+    sendToChat: 'Send to chat',
+    refused: 'Not sent. The subagent has finished, or too many messages are waiting.'
   },
   workers: {
     title: 'Workers',
