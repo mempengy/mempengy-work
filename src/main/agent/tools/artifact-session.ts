@@ -37,6 +37,19 @@ interface Identity {
   actorOf: (threadId: string) => Actor;
 }
 
+/** Said to the model whenever a change to a title line has renamed the document, so that it does not report the old name. */
+export const renameNote = (before: string | undefined, after: string) =>
+  before !== undefined && before !== after ? ` This also renamed the document from "${before}" to "${after}".` : '';
+
+/** A create goes by name, so it cannot tell which of several with that name is meant. */
+export function refuseAmbiguous(named: { id: number; title: string }[], edit: string) {
+  if (named.length > 1) {
+    throw new Error(
+      `Several are called "${named[0].title}" (${named.map((each) => `#${each.id}`).join(', ')}), so nothing was changed. Change the one that is meant by its id with ${edit}; if the user did not say which, ask them. Or use another title for a separate one.`
+    );
+  }
+}
+
 /** What the artifact tools of a chat share: the stores, who is calling, and the rules every write keeps. */
 export class ArtifactSession {
   constructor(
@@ -109,7 +122,9 @@ export class ArtifactSession {
   /** A create with a title in use would swap out what the user may be editing, so it has to be asked for. An empty or untouched placeholder one can be filled. */
   readonly guardReplace = (taskId: string, request: { title: string; kind: ArtifactKind; replace: boolean | undefined; edit: string }) => {
     const { title, kind, replace, edit } = request;
-    const same = this.store.list(taskId).find((doc) => doc.kind === kind && doc.title.toLowerCase() === title.trim().toLowerCase());
+    const named = this.store.list(taskId).filter((doc) => doc.kind === kind && doc.title.toLowerCase() === title.trim().toLowerCase());
+    refuseAmbiguous(named, edit);
+    const same = named[0];
     const text = same ? this.store.get(taskId, same.id)?.markdown.trim() : '';
     const isPlaceholder = !!same && kind === 'doc' && text === BLANK_DOC.trim();
     if (!replace && same && text && !isPlaceholder) {

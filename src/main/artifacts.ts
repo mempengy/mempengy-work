@@ -248,8 +248,8 @@ export class ArtifactStore extends ArtifactReader {
   }
 
   /**
-   * The user renames an artifact. A name another artifact of the same kind already has is refused, since the agent's create replaces by
-   * name and the two would be mixed up. A Markdown document is named by its first heading, so that heading is renamed with it.
+   * The user renames an artifact. Names need not be unique: artifacts are told apart by id. A Markdown document is named by its title,
+   * so that line is renamed with it.
    */
   rename(threadId: string, docId: number, title: string, opts: WriteOpts = {}): Artifact {
     const cur = this.need(threadId, docId);
@@ -260,14 +260,6 @@ export class ArtifactStore extends ArtifactReader {
 
     if (name.length > 120) {
       throw new Error(copy.system.artifacts.nameTooLong);
-    }
-
-    const clash = this.list(threadId).find(
-      (document) =>
-        document.id !== cur.id && document.kind === cur.kind && document.format === cur.format && document.title.toLowerCase() === name.toLowerCase()
-    );
-    if (clash) {
-      throw new Error(copy.system.artifacts.nameTaken(clash.title));
     }
 
     const markdown = cur.kind === 'doc' ? retitle(cur.markdown, name) : cur.markdown;

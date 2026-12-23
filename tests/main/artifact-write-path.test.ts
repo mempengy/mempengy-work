@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore, headingOf } from '../../src/main/artifacts';
+import { refuseAmbiguous, renameNote } from '../../src/main/agent/tools/artifact-session';
 
 function setup() {
   const db = new DatabaseSync(':memory:');
@@ -119,4 +120,29 @@ test('renaming a document replaces a title that ends in #', () => {
   assert.equal(store.rename('t1', doc.id, 'Go').markdown, '# Go\n\nBody\n');
   const untitled = store.create('t1', 'Notes', '#\n\n# Section\n');
   assert.equal(store.rename('t1', untitled.id, 'Ideas').markdown, '# Ideas\n\n# Section\n', 'the title is named, not a heading in the body');
+});
+
+test('an agent write names a document by its first line only', () => {
+  const store = setup();
+  const doc = store.create('t1', 'Heklko', '# Heklko\n\nBody');
+  assert.equal(store.edit('t1', doc.id, { oldText: '# Heklko', newText: '# Hello' }).title, 'Hello');
+  assert.equal(store.write('t1', doc.id, { markdown: 'Body\n\n# Section' }).title, 'Hello', 'a heading further down does not name it');
+});
+
+test('a rename by editing is reported, and a shared name is not created over', () => {
+  assert.match(renameNote('Heklko', 'Hello'), /renamed the document from "Heklko" to "Hello"/);
+  assert.equal(renameNote('Hello', 'Hello'), '');
+  assert.equal(renameNote(undefined, 'Hello'), '');
+  assert.doesNotThrow(() => refuseAmbiguous([{ id: 1, title: 'Hello' }], 'artifact_edit'));
+  assert.throws(
+    () =>
+      refuseAmbiguous(
+        [
+          { id: 1, title: 'Hello' },
+          { id: 2, title: 'Hello' }
+        ],
+        'artifact_edit'
+      ),
+    /#1, #2.*ask them/
+  );
 });

@@ -2,6 +2,7 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import type { ArtifactStore } from '../../artifacts';
 import type { OfficeFormat } from '../../../shared/ipc';
+import { refuseAmbiguous } from './artifact-session';
 import { authorArg } from './artifact-tools';
 import type { Actor } from '../../../shared/actor';
 import { officeLinkMarker } from '../../../shared/office';
@@ -79,7 +80,9 @@ async function createFile(files: OfficeFiles, args: z.infer<typeof createSchema>
   try {
     const taskId = files.taskOf(cfg);
     // A title in use would swap out what the user may be editing. A file still blank (one the user just started) can be filled.
-    const same = store.list(taskId).find((doc) => doc.kind === 'office' && doc.format === format && doc.title.toLowerCase() === title.trim().toLowerCase());
+    const named = store.list(taskId).filter((doc) => doc.kind === 'office' && doc.format === format && doc.title.toLowerCase() === title.trim().toLowerCase());
+    refuseAmbiguous(named, format === 'xlsx' ? 'xlsx_write' : 'office_replace, pptx_edit or pptx_replace_slide');
+    const same = named[0];
     const blank = !!same && (await files.isBlankFile(taskId, same.id, format));
     if (same && !replace && !blank) {
       throw new Error(titleTaken(same, format));

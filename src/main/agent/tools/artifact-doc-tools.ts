@@ -6,7 +6,7 @@ import { safe } from './tool-helpers';
 import { formatFindings, lintDoc } from '../office/doc-lint';
 import { authorArg, replaceArg, baseVersionArg, idArg } from './artifact-args';
 import type { ArtifactSession } from './artifact-session';
-import { linkMarkerFor } from './artifact-session';
+import { linkMarkerFor, renameNote } from './artifact-session';
 
 function artifactCreateTool(session: ArtifactSession) {
   const { store, taskOf, lintNote, guardReplace, creating, claimGuard } = session;
@@ -69,7 +69,7 @@ function artifactSectionTool(session: ArtifactSession) {
       const next = store.write(taskId, artifact.id, { markdown: fillSection(artifact.markdown, heading, markdown), actor: actorFor(cfg), guard });
       const left = pendingCount(next.markdown);
 
-      return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}). Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}${await lintNote(taskId, next)}`;
+      return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}).${renameNote(artifact.title, next.title)} Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}${await lintNote(taskId, next)}`;
     }),
     {
       name: 'artifact_section',
@@ -129,7 +129,8 @@ function artifactReadTool(session: ArtifactSession) {
     }),
     {
       name: 'artifact_read',
-      description: 'Read an artifact, including any edits the user made. Do this before editing it.',
+      description:
+        "Read an artifact, including any edits the user made. Do this before editing it. A document's first # line is its name: there is no separate title.",
       schema: z.object({ artifact_id: idArg })
     }
   );
@@ -176,12 +177,12 @@ function artifactEditTool(session: ArtifactSession) {
       const artifact = store.edit(taskId, artifact_id, { oldText: old_text, newText: new_text, actor: actorFor(cfg), guard });
       const link = linkMarkerFor(artifact);
 
-      return `Artifact #${artifact.id} updated to version ${artifact.version}. Link it in chat with ${link} on its own line.${await lintNote(taskId, artifact)}`;
+      return `Artifact #${artifact.id} updated to version ${artifact.version}.${renameNote(target?.title, artifact.title)} Link it in chat with ${link} on its own line.${await lintNote(taskId, artifact)}`;
     }),
     {
       name: 'artifact_edit',
       description:
-        "Replace one exact piece of an artifact's text with new text. old_text must appear exactly once; include surrounding text if needed. To append, replace the last line with itself plus the new content. When linking the updated document in chat, use [[doc:<id>|<title>]] alone on a line.",
+        "Replace one exact piece of an artifact's text with new text. old_text must appear exactly once; include surrounding text if needed. To append, replace the last line with itself plus the new content. A document's first # line is its name: there is no separate title, so changing that line renames the artifact. When linking the updated document in chat, use [[doc:<id>|<title>]] alone on a line.",
       schema: z.object({ artifact_id: idArg, old_text: z.string(), new_text: z.string() })
     }
   );
@@ -205,7 +206,7 @@ function artifactRenameTool(session: ArtifactSession) {
     {
       name: 'artifact_rename',
       description:
-        "Rename an artifact of any kind (document, flow, visual, canvas, Excel, PowerPoint) without changing its content. Refused if another artifact of the same kind already has that name. A document's first heading is renamed with it.",
+        "Rename an artifact of any kind (document, flow, visual, canvas, Excel, PowerPoint) without changing its content. Names do not have to be unique. A document's first # line is renamed with it.",
       schema: z.object({ artifact_id: idArg, title: z.string().describe('The new name, up to 120 characters') })
     }
   );

@@ -123,11 +123,12 @@ test('the user can rename and delete artifacts', async () => {
   const artifact = store.createOffice('t1', 'Budget', { format: 'xlsx', bytes: new Uint8Array([1, 2, 3]), markdown: 'x' });
   const otherArtifact = store.createOffice('t1', 'Plan', { format: 'xlsx', bytes: new Uint8Array([4, 5, 6]), markdown: 'y' });
   assert.equal(store.rename('t1', artifact.id, '  Budget   2027 ').title, 'Budget 2027');
-  assert.throws(() => store.rename('t1', otherArtifact.id, 'budget 2027'), /already a file called/);
   assert.throws(() => store.rename('t1', otherArtifact.id, '   '), /Give it a name/);
   assert.equal(store.rename('t1', otherArtifact.id, 'Plan').title, 'Plan'); // keeping its own name is fine
   // the agent's create-by-name now finds the renamed file
   assert.equal(store.createOffice('t1', 'budget 2027', { format: 'xlsx', bytes: new Uint8Array([7]), markdown: 'z' }).id, artifact.id);
+  // names need not be unique
+  assert.equal(store.rename('t1', otherArtifact.id, 'Budget 2027').title, 'Budget 2027');
   // a Markdown document is named by its first heading, so the heading is renamed with it
   const document = store.create('t1', 'Notes', '# Notes\n\nBody');
   assert.equal(store.rename('t1', document.id, 'Meeting notes').markdown, '# Meeting notes\n\nBody');

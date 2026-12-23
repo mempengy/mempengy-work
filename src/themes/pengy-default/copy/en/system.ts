@@ -294,8 +294,7 @@ export default {
   artifacts: {
     untitled: 'Untitled',
     needName: 'Give it a name.',
-    nameTooLong: 'That name is longer than 120 characters.',
-    nameTaken: (title: string) => `There is already a file called "${title}".`
+    nameTooLong: 'That name is longer than 120 characters.'
   },
   huddle: {
     member: 'Member',

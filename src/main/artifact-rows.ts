@@ -1,7 +1,7 @@
 import { artifacts } from './schema';
 import type { Artifact, ArtifactKind, Authorship, OfficeFormat } from '../shared/ipc';
 import { toActor, type Actor } from '../shared/actor';
-import { splitTitle, toPlainTitle } from '../shared/doc-title';
+import { splitTitle } from '../shared/doc-title';
 import { hasClash, mergeMarkdown } from '../shared/block-merge';
 import { copy } from '../themes/active';
 
@@ -38,21 +38,15 @@ export const KEEP_OFFICE_VERSIONS = 15;
 /** Same ceiling as opening a file from the workspace. */
 export const MAX_OFFICE_BYTES = 30 * 1024 * 1024;
 
-/** The first level-1 heading, if any: the document's name follows it as the user or agent edits. */
-
-/** The name a document's first title heading gives it. A closing run of # counts as one only after a space, so "C#" keeps its own. */
-export const headingOf = (md: string) => {
-  const heading = md.match(/^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/m)?.[1];
-
-  return (heading && toPlainTitle(heading)) || undefined;
-};
+/** A document is named by its title, the level one heading on its first line. A heading further down does not name it. */
+export const headingOf = (markdown: string) => splitTitle(markdown).title.text || undefined;
 
 /**
  * A document's name once the user has edited it: its title. When the user takes the title away it is untitled, while a name that
  * never came from a title stays.
  */
 export function nameAfterEdit(before: { markdown: string; title: string }, markdown: string): string {
-  const title = splitTitle(markdown).title.text;
+  const title = headingOf(markdown);
   if (title) {
     return title;
   }
