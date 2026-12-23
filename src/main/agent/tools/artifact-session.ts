@@ -3,7 +3,7 @@ import type { ArtifactKind } from '../../../shared/ipc';
 import type { Actor } from '../../../shared/actor';
 import type { CommentStore } from '../../comments';
 import type { ClaimStore } from '../../claims';
-import { blankDoc } from '../../../shared/blank-doc';
+import { BLANK_DOC } from '../../../shared/blank-doc';
 import { docLinkMarker } from '../../../shared/doc-link';
 import { flowLinkMarker } from '../../../shared/flow';
 import { a2uiLinkMarker } from '../../../shared/a2ui';
@@ -111,7 +111,7 @@ export class ArtifactSession {
     const { title, kind, replace, edit } = request;
     const same = this.store.list(taskId).find((doc) => doc.kind === kind && doc.title.toLowerCase() === title.trim().toLowerCase());
     const text = same ? this.store.get(taskId, same.id)?.markdown.trim() : '';
-    const isPlaceholder = !!same && kind === 'doc' && text === blankDoc(same.title).trim();
+    const isPlaceholder = !!same && kind === 'doc' && text === BLANK_DOC.trim();
     if (!replace && same && text && !isPlaceholder) {
       throw new Error(
         `#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${edit}. Pass replace: true only if the user asked you to start it over, or use another title for a separate one.`

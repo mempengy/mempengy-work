@@ -1,7 +1,7 @@
 import { shell } from 'electron';
 import type { Deps, Handlers } from './types';
 import { blankOffice, textOf } from '../agent/office/office';
-import { blankDoc } from '../../shared/blank-doc';
+import { BLANK_DOC } from '../../shared/blank-doc';
 import { gitState } from '../git-state';
 import { installedApps, openInApp, repositoryUrl } from '../folder-actions';
 import { copy } from '../../themes/active';
@@ -85,7 +85,7 @@ const documentHandlers = ({ artifacts, officeLive, comments, submission }: Deps)
           ? (() => {
               const title = artifacts.freeTitle(id, copy.system.files.untitledDocument, 'doc');
 
-              return artifacts.create(id, title, blankDoc(title), { kind: 'doc', actor: 'user' });
+              return artifacts.create(id, title, BLANK_DOC, { kind: 'doc', actor: 'user' });
             })()
           : await (async () => {
               const base = { xlsx: copy.system.files.untitledSpreadsheet, pptx: copy.system.files.untitledPresentation }[what];

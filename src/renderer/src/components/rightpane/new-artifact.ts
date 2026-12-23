@@ -3,6 +3,7 @@ import { FilePlus, FileSpreadsheet, Presentation } from 'lucide-preact';
 import { api } from '@/api';
 import { docList, markSeen } from '@/docs';
 import { setPane } from '@/layout';
+import { titleToFocus } from '../editor-state';
 import { openTab } from '@/tabs';
 import type { NewArtifact } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
@@ -21,6 +22,10 @@ export const NEW_ITEMS: { what: NewArtifact; label: string; icon: typeof FileTex
 export async function createArtifact(threadId: string, what: NewArtifact) {
   const made = await api.artifacts.new(threadId, what);
   markSeen([made, ...docList.value.filter((doc) => doc.id !== made.id)]);
+  if (made.kind === 'doc') {
+    titleToFocus.value = made.id;
+  }
+
   openTab(threadId, { kind: made.kind, id: made.id });
   setPane(threadId, true);
 }

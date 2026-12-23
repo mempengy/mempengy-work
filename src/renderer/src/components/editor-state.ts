@@ -12,6 +12,8 @@ export const outlineRail = signal(false);
 /** Narrow pane: the list is open over the text. Wide pane: the user has put it away. */
 export const outlineOpen = signal(false);
 export const outlineHidden = signal(false);
+/** The document the user has just made: its title takes the cursor once it is on screen. */
+export const titleToFocus = signal<number | null>(null);
 /** Bumped when the agent may have changed an artifact. */
 export const artifactTick = signal(0);
 

@@ -8,6 +8,7 @@ import { currentDoc } from '../doc-comments';
 import { applyMarkdown, toMarkdown } from '../doc-editor/markdown';
 import type { schema } from '../doc-editor/schema';
 import { revealChanges } from './reveal-changes';
+import { titleToFocus } from '../editor-state';
 import { createSynced, hasUnsavedTyping, type Synced } from './synced';
 import type { DocLayout } from './use-doc-layout';
 
@@ -98,6 +99,11 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
       }
 
       layout.measure();
+      if (titleToFocus.value === artifact.id) {
+        titleToFocus.value = null;
+        layout.body.current?.querySelector<HTMLElement>('[data-doc-title]')?.focus();
+      }
+
       if (first || !changed.length) {
         return;
       }

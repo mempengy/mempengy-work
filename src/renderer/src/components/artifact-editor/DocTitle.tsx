@@ -99,7 +99,8 @@ export function DocTitle({ editor, field, value, onInput }: Props) {
   const readInput = (element: HTMLDivElement) => {
     // innerText, unlike textContent, keeps the line breaks that dropped text brings as elements.
     const typed = element.innerText;
-    const line = typed.replace(/[\r\n]+/g, ' ');
+    // An emptied element can hold a lone line break, which is no text at all and must not become a space.
+    const line = /^[\r\n]*$/.test(typed) ? '' : typed.replace(/[\r\n]+/g, ' ');
     // Emptied, the element can keep a line break of its own, which would hide the placeholder.
     if (element.childElementCount || line !== typed || !line) {
       element.textContent = line;
@@ -141,7 +142,7 @@ export function DocTitle({ editor, field, value, onInput }: Props) {
       data-doc-title
       data-placeholder={copy.editor.doc.addTitle}
       aria-label={copy.editor.doc.title}
-      class="select-text whitespace-pre-wrap break-words px-[clamp(28px,6cqw,52px)] text-[24px] font-semibold leading-[1.3] tracking-[-0.01em] outline-none empty:before:text-muted-foreground/40 empty:before:content-[attr(data-placeholder)]"
+      class="relative min-h-[1.3em] select-text whitespace-pre-wrap break-words px-[clamp(28px,6cqw,52px)] text-[24px] font-semibold leading-[1.3] tracking-[-0.01em] outline-none empty:before:pointer-events-none empty:before:absolute empty:before:text-muted-foreground/40 empty:before:content-[attr(data-placeholder)]"
       onInput={(e) => readInput(e.currentTarget as HTMLDivElement)}
       onKeyDown={onKeyDown}
       onPaste={onPaste}

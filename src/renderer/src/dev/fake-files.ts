@@ -1,7 +1,7 @@
 // Files, artifacts and their comments, the browser and background jobs. Part of the stand-in backend, see fakeBackend.
 import { mergeMarkdown } from '../../../shared/block-merge';
 import { retitle } from '../../../shared/doc-title';
-import { blankDoc } from '../../../shared/blank-doc';
+import { BLANK_DOC } from '../../../shared/blank-doc';
 import { FIXTURE_BLANK_PPTX, FIXTURE_XLSX } from './fixture-xlsx';
 import { type Artifact, type ArtifactSummary, type Comment } from '../../../shared/ipc';
 import type { Answers } from './fake-answers';
@@ -215,7 +215,7 @@ export const fileAnswers: Answers = {
       kind: what === 'doc' ? 'doc' : 'office',
       format: what === 'doc' ? undefined : what,
       title,
-      markdown: what === 'doc' ? blankDoc(title) : '',
+      markdown: what === 'doc' ? BLANK_DOC : '',
       version: 1,
       updatedAt: Date.now(),
       createdAt: Date.now(),
