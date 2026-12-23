@@ -3,6 +3,11 @@
  * and the body apart, so these take it apart and put it back.
  */
 
+import { decodeString } from 'micromark-util-decode-string';
+
+/** Turns HTML character references into the characters they stand for, as Markdown does: "&amp;" is "&". */
+export const decodeReferences = (text: string) => text.replace(/&(?:#\d{1,7}|#x[\da-f]{1,6}|[a-z][a-z\d]{1,30});/gi, (reference) => decodeString(reference));
+
 /** Stands for the backslash of an escape while formatting marks are taken out, so that escaped marks stay. */
 const ESCAPED = '\uE000';
 
@@ -14,11 +19,13 @@ export const toPlainTitle = (heading: string) =>
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|~~|`)(.+?)\1/g, '$2')
     .replace(/(?<![\w*_])([*_]{1,2})(?!\s)(.+?)(?<!\s)\1(?![\w*_])/g, '$2')
+    // Escaped marks are still set aside here, so an escaped "&" keeps its reference as written.
+    .replace(/&[#a-z\d]+;/gi, decodeReferences)
     .replace(new RegExp(`${ESCAPED}(\\d+);`, 'g'), (_, code: string) => String.fromCharCode(Number(code)))
     .trim();
 
 /** Plain words as they are written in a heading, so that toPlainTitle gives them back. */
-const escapeTitle = (title: string) => title.replace(/[\\`*_[\]<~]/g, '\\$&').replace(/(^|[ \t])(#+)$/, '$1\\$2');
+const escapeTitle = (title: string) => title.replace(/[\\`*_[\]<~]|&(?=#?[a-z\d]+;)/gi, '\\$&').replace(/(^|[ \t])(#+)$/, '$1\\$2');
 
 /** A first line that is a level one heading, with words or without. */
 const TITLE_LINE = /^#(?=[ \t\r\n]|$)[^\n]*/;

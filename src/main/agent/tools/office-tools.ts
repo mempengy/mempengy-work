@@ -4,6 +4,7 @@ import type { ArtifactStore } from '../../artifacts';
 import type { OfficeFormat } from '../../../shared/ipc';
 import { refuseAmbiguous } from './artifact-session';
 import { authorArg } from './artifact-tools';
+import { titleArg } from './artifact-args';
 import type { Actor } from '../../../shared/actor';
 import { officeLinkMarker } from '../../../shared/office';
 import type { OfficeLive } from '../../office-live';
@@ -38,7 +39,7 @@ const canSeeImages = (configurable: { model?: string; vision?: boolean } | undef
 
 const createSchema = z.object({
   format: z.enum(['xlsx', 'pptx']),
-  title: z.string().min(1).describe('The name shown on the tab, and the document title.'),
+  title: titleArg('The name shown on the tab, and the document title').min(1),
   theme: z
     .enum(Object.keys(THEMES) as [string, ...string[]])
     .optional()

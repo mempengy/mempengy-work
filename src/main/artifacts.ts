@@ -3,7 +3,7 @@ import { artifactVersions, artifacts, comments } from './schema';
 import type { Artifact, ArtifactKind, OfficeFormat } from '../shared/ipc';
 import { memberIdOf, type Actor } from '../shared/actor';
 import { mergeMarkdown } from '../shared/block-merge';
-import { retitle } from '../shared/doc-title';
+import { decodeReferences, retitle } from '../shared/doc-title';
 import { copy } from '../themes/active';
 import { ArtifactReader } from './artifact-reads';
 import { checkBytes, headingOf, mergeStaleWrite, nameAfterEdit, type WriteOpts } from './artifact-rows';
@@ -76,7 +76,7 @@ export class ArtifactStore extends ArtifactReader {
       throw new Error('Office files are made with createOffice.');
     }
 
-    const name = title.trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || copy.system.artifacts.untitled;
+    const name = decodeReferences(title).trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || copy.system.artifacts.untitled;
     const same = this.list(threadId).find((document) => document.kind === kind && document.title.toLowerCase() === name.toLowerCase());
     if (same) {
       return this.write(threadId, same.id, { title: same.title, markdown, kind, ...opts });
@@ -110,7 +110,7 @@ export class ArtifactStore extends ArtifactReader {
     const nextKind = kind ?? cur.kind;
     const next = {
       kind: nextKind,
-      title: title?.trim() || (nextKind === 'doc' ? headingOf(text) : undefined) || cur.title,
+      title: decodeReferences(title ?? '').trim() || (nextKind === 'doc' ? headingOf(text) : undefined) || cur.title,
       version: cur.version + 1,
       actor: opts.actor ?? 'persona'
     };
@@ -228,7 +228,7 @@ export class ArtifactStore extends ArtifactReader {
     { format, bytes, markdown, ...opts }: { format: OfficeFormat; bytes: Uint8Array; markdown: string } & WriteOpts
   ): Artifact {
     checkBytes(bytes);
-    const name = title.trim() || copy.system.artifacts.untitled;
+    const name = decodeReferences(title).trim() || copy.system.artifacts.untitled;
     const same = this.list(threadId).find(
       (document) => document.kind === 'office' && document.format === format && document.title.toLowerCase() === name.toLowerCase()
     );
@@ -295,7 +295,7 @@ export class ArtifactStore extends ArtifactReader {
     }
 
     this.snapshot(cur);
-    const next = { title: title?.trim() || cur.title, version: cur.version + 1, actor: opts.actor ?? 'persona' };
+    const next = { title: decodeReferences(title ?? '').trim() || cur.title, version: cur.version + 1, actor: opts.actor ?? 'persona' };
     this.orm
       .update(artifacts)
       .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown, bytes: Buffer.from(bytes), userEdited: 0 })

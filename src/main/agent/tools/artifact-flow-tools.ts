@@ -2,7 +2,7 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import { applyFlowOps, flowLinkMarker, parseFlow, serializeFlow, type FlowNodeData } from '../../../shared/flow';
 import { safe } from './tool-helpers';
-import { authorArg, replaceArg, baseVersionArg, idArg, flowNodeArg, flowEdgeArg, flowOpArg } from './artifact-args';
+import { titleArg, authorArg, replaceArg, baseVersionArg, idArg, flowNodeArg, flowEdgeArg, flowOpArg } from './artifact-args';
 import type { ArtifactSession } from './artifact-session';
 
 function flowCreateTool(session: ArtifactSession) {
@@ -24,7 +24,7 @@ function flowCreateTool(session: ArtifactSession) {
       description:
         'Create an interactive React Flow diagram artifact (nodes and edges with automatic layout). Users can pan, zoom, drag, add, and edit nodes and create or edit connections. You do not need to supply x/y coordinates. Link it in chat or in a doc by placing [[flow:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card.',
       schema: z.object({
-        title: z.string().describe('Short diagram title'),
+        title: titleArg('Short diagram title'),
         replace: replaceArg,
         author: authorArg,
         direction: z.enum(['LR', 'TB', 'RL', 'BT']).optional().describe('Layout direction (default LR)'),

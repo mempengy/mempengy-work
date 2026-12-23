@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { joinTitle, NO_TITLE, splitTitle } from '../../src/shared/doc-title';
+import { joinTitle, NO_TITLE, retitle, splitTitle, toPlainTitle } from '../../src/shared/doc-title';
 
 test('the first heading of a document is its title, and the rest its body', () => {
   const { title, body } = splitTitle('# Plan\n\nAlpha\n\n# Later\n');
@@ -32,4 +32,10 @@ test('a title whose words did not change keeps its formatting, and an emptied on
   assert.equal(joinTitle(title, ''), '# **Bold** plan\n');
   assert.equal(joinTitle({ ...title, text: 'Calm plan' }, ''), '# Calm plan\n');
   assert.equal(joinTitle({ ...title, text: '' }, 'Body\n'), '#\n\nBody\n');
+});
+
+test('a character reference in a heading is the character it stands for, and a title that spells one out stays as typed', () => {
+  assert.equal(toPlainTitle('Security &amp; Architecture &#8212; review'), 'Security & Architecture — review');
+  assert.equal(toPlainTitle('Writing \\&amp; in HTML'), 'Writing &amp; in HTML');
+  assert.equal(splitTitle(retitle('', 'Writing &amp; in HTML')).title.text, 'Writing &amp; in HTML');
 });

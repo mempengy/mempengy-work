@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI, type A2UISurface } from '../../../shared/a2ui';
 import { htmlLinkMarker, validateHtml } from '../../../shared/html';
 import { safe } from './tool-helpers';
-import { authorArg, replaceArg, baseVersionArg, idArg, a2uiComponentArg } from './artifact-args';
+import { titleArg, authorArg, replaceArg, baseVersionArg, idArg, a2uiComponentArg } from './artifact-args';
 import type { ArtifactSession } from './artifact-session';
 
 function a2uiCreateTool(session: ArtifactSession) {
@@ -25,7 +25,7 @@ function a2uiCreateTool(session: ArtifactSession) {
       name: 'a2ui_create',
       description: `Create a standalone structured visual artifact (wireframe, form, dashboard, settings screen, or interactive widget) that the user opens in its own tab, with version history. Uses only allowlisted native components styled with the app theme—no raw HTML/CSS/JS needed. Use it when the visual is the deliverable (the user asked for a UI/dashboard/form/screen/wireframe/mockup), when it is large (more than about a dozen components or has multiple tabs/sections), or when the user will likely iterate on it. For a quick, small contextual visual in chat, call a2ui_show instead. Link it in chat or inside a doc with [[a2ui:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card. For bespoke visual mockups (custom brand styling, landing pages, gradients, custom SVGs), use html_create instead. Component types: ${A2UI_COMPONENT_TYPES.join(', ')}. Surface shape: { root: "<id>", components: [{ id, type, children?, props?, action? }], data?: { ... } }.`,
       schema: z.object({
-        title: z.string().describe('Short UI title'),
+        title: titleArg('Short UI title'),
         replace: replaceArg,
         author: authorArg,
         root: z.string().describe('Id of the root component'),
@@ -125,7 +125,7 @@ function htmlCreateTool(session: ArtifactSession) {
       description:
         'Create a standalone Canvas rendered in a sandboxed iframe with a strict CSP (no network access, no external CDNs, no remote images/fonts). Use this for bespoke visual designs: custom landing pages, marketing heroes, brand explorations, custom CSS layouts, inline SVG art, and interactive prototypes with vanilla JS. Always inline all CSS (<style>), SVG icons, and JS (<script>); use system font stacks. For structured, theme-consistent product wireframes, forms, or dashboards—or UI embedded directly inside a doc or chat—prefer a2ui_create or fenced ```a2ui blocks instead. Link it in chat or inside a doc with [[html:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card.',
       schema: z.object({
-        title: z.string().describe('Short mockup title'),
+        title: titleArg('Short mockup title'),
         replace: replaceArg,
         author: authorArg,
         html: z.string().describe('Self-contained HTML document (or fragment) with inline CSS/SVG and optional vanilla JS. No external URLs or CDNs.')

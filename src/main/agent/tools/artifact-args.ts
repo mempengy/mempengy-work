@@ -11,6 +11,9 @@ export const authorArg = z
   );
 
 export const replaceArg = z.boolean().optional().describe('Only when the user asked to start over: replace the artifact that already has this title.');
+/** Titles are shown as written, so a tag or an escape in one would be read as such. */
+export const titleArg = (what: string) => z.string().describe(`${what}. Plain text: write characters such as "&" as they are, with no HTML tags or escapes.`);
+
 export const baseVersionArg = z
   .number()
   .int()
