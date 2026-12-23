@@ -67,7 +67,10 @@ test('they wait for approval in ask and edits mode, not auto, and only code chat
     }
   }
 
-  assert.deepEqual(interruptFor('auto'), {});
+  for (const toolName of ['git_add', 'git_commit', 'git_switch']) {
+    assert.equal(interruptFor('auto')[toolName], undefined, `auto ${toolName}`);
+  }
+
   const all = gitWriteTools();
   assert.equal(toolsForMode('code', all).length, 3);
   assert.equal(toolsForMode('work', all).length, 0);

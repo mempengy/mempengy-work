@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { toolsWithEffect } from '../../src/shared/policy';
 import { interruptFor } from '../../src/main/agent/permissions';
 import { NetworkApprovals } from '../../src/main/agent/network-approvals';
 
@@ -51,7 +52,7 @@ test('edits mode gates shell calls with a predicate; ask mode always asks; auto 
   assert.equal(edits.bash.when?.({ toolCall: { args: { unsandboxed: true } }, runtime: {} }), true);
   assert.equal(edits.bash_start.when?.({ toolCall: { args: {} }, runtime: { configurable: { thread_id: 'x' } } }), false);
   assert.equal(interruptFor('ask', { external: [], sandbox: on }).bash.when?.({ toolCall: { args: { command: 'ls' } }, runtime: {} }), true);
-  assert.deepEqual(interruptFor('auto', { external: [], sandbox: on }), {});
+  assert.deepEqual(Object.keys(interruptFor('auto', { external: [], sandbox: on })), toolsWithEffect('install'));
 });
 
 test('a call that plan mode refuses does not ask; MCP tools ask in plan mode even in auto', () => {
@@ -64,7 +65,7 @@ test('a call that plan mode refuses does not ask; MCP tools ask in plan mode eve
   assert.equal(ask.bash.when?.(req('p', { command: 'rm -rf x' })), false);
   assert.equal(ask.bash.when?.(req('p', { command: 'ls', unsandboxed: true })), false);
   const auto = interruptFor('auto', { external: ['slack_post'], sandbox: on, allowed: () => [], chat: 'code', isPlanning: planning });
-  assert.deepEqual(Object.keys(auto), ['slack_post']);
+  assert.deepEqual(Object.keys(auto), [...toolsWithEffect('install'), 'slack_post']);
   assert.equal(auto.slack_post.when?.(req('p', {})), true);
   assert.equal(auto.slack_post.when?.(req('q', {})), false);
 });

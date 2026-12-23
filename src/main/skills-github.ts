@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parseSkillMetadata } from 'deepagents';
@@ -181,6 +181,14 @@ export class GithubSkills extends SkillLibrary {
     } finally {
       rmSync(holder, { recursive: true, force: true });
     }
+  }
+
+  /** A previewed skill that waits to be installed, with its SKILL.md. */
+  stagedGithubSkill(key: string): { preview: GithubSkillPreview; text: string } | null {
+    this.cleanStagedGithub();
+    const staged = this.stagedGithub.get(key);
+
+    return staged ? { preview: staged.preview, text: readFileSync(join(staged.skillDir, 'SKILL.md'), 'utf8').slice(0, 20_000) } : null;
   }
 
   installGithub(key: string, expectedFingerprint: string) {

@@ -31,7 +31,7 @@ export interface AgentParts {
 }
 
 function createTools(parts: AgentParts, invalidateAgents: () => void) {
-  const { paths, models, stores, services } = parts;
+  const { paths, models, stores, services, extensions } = parts;
   const { threads, settings, sandbox } = models;
   const computer = createComputer({ settings, threads, workers: stores.workers, stopRun: parts.stopRun, shutdown: parts.shutdown });
   stores.artifacts.people = stores.huddle.people;
@@ -65,7 +65,8 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     rootOf: stores.rootOfThread,
     stopRun: parts.stopRun,
     canWake: parts.canWake,
-    startWorker: workerStarter(parts)
+    startWorker: workerStarter(parts),
+    extensions: { skills: extensions.skills, plugins: extensions.plugins, mcp: extensions.mcp }
   });
 
   return { features, appTools, computerLock: computer.lock, computerAccess: computer.access, computerView: computer.view };
@@ -88,6 +89,7 @@ export function createAgent(parts: AgentParts) {
     contextOverrides: () => settings.contextLimits,
     contextLimit: (model) => providers.contextLimit(model),
     externalTools: () => mcp.tools(),
+    holdExternalTools: () => mcp.hold(),
     personal: {
       instructions: () => settings.instructions,
       profile: () => settings.profile,

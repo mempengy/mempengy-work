@@ -91,7 +91,7 @@ function Connectors({ connectors }: { connectors: PluginPreview['connectors'] })
   );
 }
 
-function Contents({ preview }: { preview: PluginPreview }) {
+export function Contents({ preview }: { preview: PluginPreview }) {
   return (
     <>
       <div class="grid gap-4 rounded-lg border bg-card p-3.5">

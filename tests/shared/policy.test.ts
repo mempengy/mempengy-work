@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TOOLS, decide, summarize, describeMatrix, editedPath, effectOf, type Context } from '../../src/shared/policy';
+import { summarize } from '../../src/shared/policy-summary';
+import { TOOLS, decide, describeMatrix, editedPath, effectOf, type Context } from '../../src/shared/policy';
 
 const base: Context = {
   mode: 'ask',
@@ -36,6 +37,8 @@ test('the matrix, as one snapshot', () => {
       'process: allow/allow/allow plan deny',
       'repo-change: ask/ask/allow plan deny',
       'persist: ask/ask/allow plan -',
+      'customize: ask/ask/allow plan deny',
+      'install: ask/ask/ask plan deny',
       'external: ask/ask/allow plan ask',
       'spend: ask/ask/ask plan deny'
     ]
@@ -140,7 +143,8 @@ test('the picker summary follows the table', () => {
   assert.equal(by('edits')['Editing workspace files'], 'mixed');
   assert.equal(by('edits')['Running commands'], 'mixed');
   assert.equal(by('edits')['Clicking and typing on web pages'], 'runs');
-  assert.ok(Object.values(by('auto')).every((value) => value === 'runs'));
+  const asking = Object.entries(by('auto')).filter(([, value]) => value !== 'runs');
+  assert.deepEqual(asking, [['Installing and removing skills, plugins and connectors', 'asks']]);
 });
 
 test('the table says which argument names the file an edit changes', () => {
@@ -165,4 +169,18 @@ test('every tool named after a kind of artifact counts as one, and nothing else 
       .sort(),
     named.sort()
   );
+});
+
+test('skills, plugins and connectors: reading runs, switching asks except in auto, installing and removing always ask', () => {
+  assert.equal(decideFor('extensions_list', { mode: 'ask', planning: true }), 'allow');
+  for (const mode of ['ask', 'edits'] as const) {
+    assert.equal(decideFor('skill_create', { mode }), 'ask');
+  }
+
+  assert.equal(decideFor('skill_create', { mode: 'auto' }), 'allow');
+  for (const mode of ['ask', 'edits', 'auto'] as const) {
+    assert.equal(decideFor('plugin_add', { mode }, 'work'), 'ask');
+    assert.equal(decideFor('plugin_add', { mode, planning: true }), 'deny');
+    assert.equal(decideFor('plugin_set', { mode, planning: true }), 'deny');
+  }
 });

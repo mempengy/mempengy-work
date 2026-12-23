@@ -24,6 +24,7 @@ export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
     'plugins:inspect': (_e, key) => plugins.inspect(key),
     'plugins:install': (_e, key, fp) => plugins.install(key, fp),
     'plugins:discard': (_e, key) => plugins.discard(key),
+    'plugins:staged': (_e, key) => plugins.stagedPreview(key),
     'plugins:toggle': (_e, key, on) => plugins.toggle(key, on),
     'plugins:uninstall': (_e, key) => plugins.uninstall(key),
     'skills:list': (_e, threadId) => skills.list(rootIfAny(threadId)),
@@ -45,6 +46,7 @@ export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
     'skills:previewGithub': (_e, repo, ref, path) => skills.previewGithub(repo, ref, path),
     'skills:installGithub': (_e, key, fingerprint) => skills.installGithub(key, fingerprint),
     'skills:discardGithub': (_e, key) => skills.discardGithub(key),
+    'skills:stagedGithub': (_e, key) => skills.stagedGithubSkill(key),
     'skills:create': (_e, ...[name, description, body, where]) => skills.create(name, description, body, where),
     'skills:remove': (_e, id) => skills.remove(id),
     'skills:reveal': () => void shell.openPath(skills.userDir)

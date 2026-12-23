@@ -129,6 +129,7 @@ export interface IpcInvoke {
   'plugins:inspect': (key: string) => PluginPreview;
   'plugins:install': (key: string, fingerprint: string) => PluginsState;
   'plugins:discard': (key: string) => void;
+  'plugins:staged': (key: string) => PluginPreview | null;
   'plugins:toggle': (key: string, enabled: boolean) => PluginsState;
   'plugins:uninstall': (key: string) => PluginsState;
   /** The skills a chat can use, its folder's own included; without a chat, the open project's. */
@@ -139,6 +140,7 @@ export interface IpcInvoke {
   'skills:previewGithub': (repo: string, ref?: string, path?: string) => GithubSkillPreview;
   'skills:installGithub': (key: string, fingerprint: string) => SkillInfo[];
   'skills:discardGithub': (key: string) => void;
+  'skills:stagedGithub': (key: string) => { preview: GithubSkillPreview; text: string } | null;
   'skills:create': (name: string, description: string, body: string, where: 'user' | 'project') => SkillInfo[];
   'skills:remove': (id: string) => SkillInfo[];
   'skills:reveal': () => void;

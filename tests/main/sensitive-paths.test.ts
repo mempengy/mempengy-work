@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sensitivePath, inGitDir } from '../../src/shared/sensitive-paths';
+import { toolsWithEffect } from '../../src/shared/policy';
 import { interruptFor } from '../../src/main/agent/permissions';
 import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend';
 
@@ -41,7 +42,7 @@ test('in "edits" mode file edits ask only for sensitive paths; "ask" mode asks f
   assert.equal(edits.edit_file.when?.(req('/package.json')), true);
   assert.equal(edits.multi_edit.when?.({ toolCall: { args: { path: '.github/workflows/x.yml' } }, runtime: {} }), true);
   assert.equal(interruptFor('ask').write_file.when, undefined);
-  assert.deepEqual(interruptFor('auto'), {});
+  assert.deepEqual(Object.keys(interruptFor('auto')), toolsWithEffect('install'));
 });
 
 test('the file backend never writes inside .git, even in auto mode', async () => {

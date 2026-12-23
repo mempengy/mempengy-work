@@ -2,15 +2,13 @@ import type { StructuredTool, StructuredToolInterface } from '@langchain/core/to
 import { Command } from '@langchain/langgraph';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { initChatModel } from 'langchain/chat_models/universal';
-import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from '../migrations';
 import type { AskAnswer, Decision, RunOptions } from '../../shared/events';
 import { compactionNote } from './internal-messages';
 import { cleanTitle, titlePrompt } from '../../shared/title';
 import { profileBlock } from '../instructions';
 import { pinnedRepoMap, promptContext } from './prompt-context';
 import { runInThread } from './providers/thread-context';
-import { type AgentDeps, HELPER_ROLES, type AgentParts, roleKey, type PassedThroughDeps } from './agent-deps';
+import { type AgentDeps, HELPER_ROLES, type AgentParts, memoryDatabase, roleKey, type PassedThroughDeps } from './agent-deps';
 import { agentKey } from './agent-key';
 import { buildAgent, modelIdsFor, type AgentBlueprint, type BuiltAgent } from './agent-factory';
 import { NetworkApprovals } from './network-approvals';
@@ -30,14 +28,6 @@ export type { AgentDeps } from './agent-deps';
  * Owns one deep agent per set of inputs and runs chats on them. Building an agent is `agent-factory`'s job, turning its stream
  * into events is `StreamNormalizer`'s; this keeps the agents, the chats' saved state, and what is running.
  */
-/** A throwaway database with the app's tables, for runs that keep no history. */
-const memoryDatabase = () => {
-  const db = new DatabaseSync(':memory:');
-  migrateDatabase(db);
-
-  return db;
-};
-
 export class AgentService {
   private agents = new Map<string, BuiltAgent>();
   private streams = new Map<string, ThreadStream>();
@@ -76,6 +66,7 @@ export class AgentService {
       takesImagesInToolResults: deps.takesImagesInToolResults ?? ((model) => takesImagesInToolResults(model)),
       helperModels: deps.helperModels ?? (() => ({})),
       spillDir: deps.spillDir,
+      holdExternalTools: deps.holdExternalTools,
       allowedCommands: deps.allowedCommands,
       // Of its own when none is given, so that what it holds outlasts one build of an agent.
       networkApprovals: deps.networkApprovals ?? new NetworkApprovals(),
@@ -351,6 +342,7 @@ export class AgentService {
     const ac = new AbortController();
     this.aborts.set(options.threadId, ac);
     emit({ type: 'run_start', threadId: options.threadId });
+    const release = this.deps.holdExternalTools?.();
     try {
       const { agent, limit } = await this.agentFor(options, compactNow);
       const normalizer = new StreamNormalizer({
@@ -391,6 +383,7 @@ export class AgentService {
         emit({ type: 'error', message: errorMessage(e) });
       }
     } finally {
+      release?.();
       // A queued message can start the next run as this one ends: only clear our own controller.
       if (this.aborts.get(options.threadId) === ac) {
         this.aborts.delete(options.threadId);

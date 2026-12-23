@@ -102,7 +102,7 @@ export type Decision =
   /** `scope: 'chat'` also keeps network access on for the rest of this chat (shell commands only). */
   | { type: 'edit'; args: Record<string, unknown>; scope?: 'chat' };
 
-/** What each mode asks about is defined in policy.ts. ask: changes, commands, page actions and connectors wait. edits: workspace edits and sandboxed commands go through. auto: nothing asks. */
+/** What each mode asks about is defined in policy.ts. ask: changes, commands, page actions and connectors wait. edits: workspace edits and sandboxed commands go through. auto: only installing and removing skills, plugins and connectors asks. */
 export type PermissionMode = 'ask' | 'edits' | 'auto';
 export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: (name: string) => string }[] = [
   { id: 'ask', label: copy.common.permissions.ask.label, hint: (name) => copy.common.permissions.ask.hint(name) },

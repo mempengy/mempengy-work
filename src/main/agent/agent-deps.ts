@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../migrations';
 import type { ComputerAccess } from '../computer/access';
 import type { NetworkApprovals } from './network-approvals';
 import type { StructuredToolInterface } from '@langchain/core/tools';
@@ -18,6 +20,8 @@ export interface AgentDeps {
   tools?: () => StructuredToolInterface[];
   /** Tools from connected MCP servers. */
   externalTools?: () => Promise<StructuredToolInterface[]>;
+  /** Keeps those tools usable while a run has them; the result lets go. */
+  holdExternalTools?: () => () => void;
   /** Where each chat's saved graph state lives. In memory when not given. */
   checkpointer?: ThreadCheckpointer;
   /** Where summarized history and oversized tool results are kept: app data, never the user's workspace. */
@@ -80,5 +84,23 @@ export const roleKey = ({ role }: RunOptions) => (role ? JSON.stringify([role.id
 /** What the service hands on to each agent as it was given. */
 export type PassedThroughDeps = Pick<
   AgentDeps,
-  'spillDir' | 'personal' | 'allowedCommands' | 'networkApprovals' | 'computerAccess' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'extension' | 'callbacks'
+  | 'spillDir'
+  | 'holdExternalTools'
+  | 'personal'
+  | 'allowedCommands'
+  | 'networkApprovals'
+  | 'computerAccess'
+  | 'isPlanning'
+  | 'diagnostics'
+  | 'runBudget'
+  | 'extension'
+  | 'callbacks'
 >;
+
+/** A throwaway database with the app's tables, for runs that keep no history. */
+export const memoryDatabase = () => {
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+
+  return db;
+};

@@ -4,9 +4,12 @@ import { parseSkillMetadata } from 'deepagents';
 import { writeJson } from './json-file';
 import { copy, theme } from '../themes/active';
 import { GithubSkills } from './skills-github';
-import { PROJECT_SKILLS_DIR, MAX_BYTES, MAX_FILES, isSkillName, measure } from './skills-library';
+import { MAX_BYTES, MAX_FILES, isSkillName, measure } from './skills-library';
 
 export { BUILTIN_SKILLS_ROUTE, USER_SKILLS_ROUTE, PROJECT_SKILLS_DIR, isSkillName } from './skills-library';
+
+/** Where a new skill goes. A chat names its own folder; the plain 'project' is the one open in the window. */
+type SkillPlace = 'user' | 'project' | { folder: string | null };
 
 export class SkillStore extends GithubSkills {
   /** Copy a folder holding a SKILL.md into the user skills. The folder name becomes the skill's id. */
@@ -48,7 +51,7 @@ export class SkillStore extends GithubSkills {
     return this.list();
   }
 
-  create(name: string, description: string, body: string, where: 'user' | 'project' = 'user') {
+  create(name: string, description: string, body: string, place: SkillPlace = 'user') {
     const trimmedName = name.trim();
     if (!isSkillName(trimmedName)) {
       throw new Error(copy.system.skills.nameRule);
@@ -63,12 +66,13 @@ export class SkillStore extends GithubSkills {
       throw new Error(copy.system.skills.descriptionLimit);
     }
 
-    const ws = this.getWorkspace();
+    const where = place === 'user' ? 'user' : 'project';
+    const ws = typeof place === 'string' ? this.getWorkspace() : place.folder;
     if (where === 'project' && !ws) {
       throw new Error(copy.system.openFolderFirst);
     }
 
-    const dir = where === 'user' ? join(this.userDir, trimmedName) : join(ws!, PROJECT_SKILLS_DIR, trimmedName);
+    const dir = where === 'user' ? join(this.userDir, trimmedName) : join(this.projectSkillsDir(ws!), trimmedName);
     if (existsSync(dir)) {
       throw new Error(copy.system.skills.nameTaken(trimmedName));
     }
@@ -81,17 +85,17 @@ export class SkillStore extends GithubSkills {
     );
     this.changed.emit();
 
-    return this.list();
+    return this.list(ws);
   }
 
-  remove(id: string) {
+  remove(id: string, ws = this.getWorkspace()) {
     if (id.startsWith('builtin:')) {
       throw new Error(copy.system.skills.builtIn);
     }
 
-    const dir = this.pathOf(id);
+    const dir = this.pathOf(id, ws);
     if (!existsSync(dir)) {
-      return this.list();
+      return this.list(ws);
     }
 
     rmSync(dir, { recursive: true, force: true });
@@ -103,6 +107,6 @@ export class SkillStore extends GithubSkills {
     this.setDisabled(this.getDisabled().filter((disabledId) => disabledId !== id));
     this.changed.emit();
 
-    return this.list();
+    return this.list(ws);
   }
 }

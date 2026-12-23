@@ -220,6 +220,13 @@ export class PluginManager {
     return stagePlugin(this.net, marketplace, entry, join(this.mpDir, marketplaceName ?? '', 'repo'));
   }
 
+  /** What `inspect` showed, while it can still be installed. */
+  stagedPreview(key: string): PluginPreview | null {
+    this.sweep();
+
+    return this.staged.get(key)?.preview ?? null;
+  }
+
   /** Install exactly what `inspect` showed: if the files changed in between, the user must look again. */
   async install(key: string, fingerprint: string): Promise<PluginsState> {
     const staged = this.staged.get(key);

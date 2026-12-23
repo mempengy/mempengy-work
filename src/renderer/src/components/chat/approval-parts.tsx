@@ -10,6 +10,7 @@ import { Collapse } from '../ui/motion';
 import { copy } from '../../../../themes/active';
 import { toolInput } from './tool-words';
 import { RequestPreview } from './RequestPreview';
+import { StagedPreview } from './StagedPreview';
 import { type Preview } from './approval-words';
 
 const BOX = 'mt-2 max-h-48 overflow-auto rounded-md border border-border/70 bg-muted/50 px-3 py-2 text-[13px]';
@@ -47,6 +48,10 @@ function Sheets({ sheets }: { sheets: SheetsPreview['sheets'] }) {
 function PreviewBody({ preview }: { preview: Exclude<Preview, { kind: 'command' }> }) {
   if (preview.kind === 'text') {
     return <div class={cn(BOX, 'select-text whitespace-pre-wrap break-words')}>{preview.text}</div>;
+  }
+
+  if (preview.kind === 'staged') {
+    return <StagedPreview preview={preview} />;
   }
 
   if (preview.kind === 'sheets') {

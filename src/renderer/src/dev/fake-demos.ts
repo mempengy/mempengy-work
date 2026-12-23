@@ -329,6 +329,9 @@ const playDocument = (threadId: string): Steps =>
     args: { path: 'Q4 pricing brief.docx', markdown: '# Q4 pricing brief\n\n## Summary\n\nAcme is cheaper at **$18 per seat**. Cal Pro has better support.' }
   });
 
+const playInstall = (threadId: string): Steps =>
+  playApproval(threadId, 'It brings two skills and a connector. ', { id: 'i1', name: 'plugin_add', args: { key: 'postgres@official', fingerprint: 'demo' } });
+
 /** A plan written in plan mode, waiting to be approved. */
 function playPlan(threadId: string): Steps {
   const question = {
@@ -362,7 +365,8 @@ const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bbrowse demo\b/i, playBrowse],
   [/\bask me\b/i, playQuestions],
   [/\bmemory demo\b/i, playMemory],
-  [/\bdocument demo\b/i, playDocument]
+  [/\bdocument demo\b/i, playDocument],
+  [/\binstall demo\b/i, playInstall]
 ];
 
 export function demoSteps(threadId: string, text: string): Steps {

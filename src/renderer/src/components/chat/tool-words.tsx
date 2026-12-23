@@ -21,6 +21,22 @@ export const appName = (bundleId: string) => humanize(bundleId.split('.').pop() 
 
 /** [done, while running] wording per tool. {x} is a short, human subject (a file, a site, a title) when the call has one. */
 export const WORDS: Record<string, [string, string, ((arg: (key: string) => string) => string)?]> = {
+  extensions_list: [copy.chat.tools.extensions_list.done, copy.chat.tools.extensions_list.doing],
+  skill_read: [copy.chat.tools.skill_read.done, copy.chat.tools.skill_read.doing],
+  skill_preview: [copy.chat.tools.skill_preview.done, copy.chat.tools.skill_preview.doing],
+  skill_create: [copy.chat.tools.skill_create.done, copy.chat.tools.skill_create.doing, (arg) => arg('name')],
+  skill_install: [copy.chat.tools.skill_install.done, copy.chat.tools.skill_install.doing],
+  skill_set: [copy.chat.tools.skill_set.done, copy.chat.tools.skill_set.doing],
+  skill_remove: [copy.chat.tools.skill_remove.done, copy.chat.tools.skill_remove.doing],
+  plugin_inspect: [copy.chat.tools.plugin_inspect.done, copy.chat.tools.plugin_inspect.doing, (arg) => arg('key').split('@')[0]],
+  plugin_add: [copy.chat.tools.plugin_add.done, copy.chat.tools.plugin_add.doing, (arg) => arg('key').split('@')[0]],
+  plugin_set: [copy.chat.tools.plugin_set.done, copy.chat.tools.plugin_set.doing, (arg) => arg('key').split('@')[0]],
+  plugin_remove: [copy.chat.tools.plugin_remove.done, copy.chat.tools.plugin_remove.doing, (arg) => arg('key').split('@')[0]],
+  marketplace_add: [copy.chat.tools.marketplace_add.done, copy.chat.tools.marketplace_add.doing],
+  marketplace_refresh: [copy.chat.tools.marketplace_refresh.done, copy.chat.tools.marketplace_refresh.doing, (arg) => arg('name')],
+  marketplace_remove: [copy.chat.tools.marketplace_remove.done, copy.chat.tools.marketplace_remove.doing, (arg) => arg('name')],
+  connector_add: [copy.chat.tools.connector_add.done, copy.chat.tools.connector_add.doing, (arg) => arg('name')],
+  connector_remove: [copy.chat.tools.connector_remove.done, copy.chat.tools.connector_remove.doing, (arg) => arg('name')],
   memory_save: [copy.chat.tools.memory_save.done, copy.chat.tools.memory_save.doing],
   write_docx: [copy.chat.tools.write_docx.done, copy.chat.tools.write_docx.doing, (arg) => base(arg('path'))],
   write_xlsx: [copy.chat.tools.write_xlsx.done, copy.chat.tools.write_xlsx.doing, (arg) => base(arg('path'))],

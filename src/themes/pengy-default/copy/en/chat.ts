@@ -142,6 +142,70 @@ export default {
     talkingTo: (name: string) => `Talking to ${name}`
   },
   tools: {
+    extensions_list: {
+      done: 'Checked your skills and plugins',
+      doing: 'Checking your skills and plugins'
+    },
+    skill_read: {
+      done: 'Read a skill',
+      doing: 'Reading a skill'
+    },
+    skill_preview: {
+      done: 'Looked at a skill on GitHub',
+      doing: 'Looking at a skill on GitHub'
+    },
+    skill_create: {
+      done: 'Added the skill {x}',
+      doing: 'Adding the skill {x}'
+    },
+    skill_install: {
+      done: 'Installed a skill',
+      doing: 'Installing a skill'
+    },
+    skill_set: {
+      done: 'Switched a skill',
+      doing: 'Switching a skill'
+    },
+    skill_remove: {
+      done: 'Deleted a skill',
+      doing: 'Deleting a skill'
+    },
+    plugin_inspect: {
+      done: 'Looked at the plugin {x}',
+      doing: 'Looking at the plugin {x}'
+    },
+    plugin_add: {
+      done: 'Installed the plugin {x}',
+      doing: 'Installing the plugin {x}'
+    },
+    plugin_set: {
+      done: 'Switched the plugin {x}',
+      doing: 'Switching the plugin {x}'
+    },
+    plugin_remove: {
+      done: 'Removed the plugin {x}',
+      doing: 'Removing the plugin {x}'
+    },
+    marketplace_add: {
+      done: 'Added a marketplace',
+      doing: 'Adding a marketplace'
+    },
+    marketplace_refresh: {
+      done: 'Refreshed {x}',
+      doing: 'Refreshing {x}'
+    },
+    marketplace_remove: {
+      done: 'Removed the marketplace {x}',
+      doing: 'Removing the marketplace {x}'
+    },
+    connector_add: {
+      done: 'Added the connector {x}',
+      doing: 'Adding the connector {x}'
+    },
+    connector_remove: {
+      done: 'Removed the connector {x}',
+      doing: 'Removing the connector {x}'
+    },
     memory_save: {
       done: 'Saved to memory',
       doing: 'Saving to memory'
@@ -586,6 +650,35 @@ export default {
     instructionsHint: 'Future chats in this project will follow it.',
     instructionsApprove: 'Add it',
     instructionsDeny: "Don't add",
+    skillTitle: (name: string) => `Add the skill “${name}”?`,
+    skillForAll: 'Every chat can use it.',
+    skillForProject: 'Chats in this folder can use it.',
+    skillApprove: 'Add skill',
+    skillInstallTitle: 'Install this skill from GitHub?',
+    pluginTitle: (name: string) => `Install the plugin “${name}”?`,
+    installHint: 'Written by others. Install it only if you trust where it comes from.',
+    installApprove: 'Install',
+    turnTitle: (name: string, isOn: boolean) => `Turn ${isOn ? 'on' : 'off'} “${name}”?`,
+    turnApprove: (isOn: boolean) => (isOn ? 'Turn on' : 'Turn off'),
+    skillRemoveTitle: (name: string) => `Delete the skill “${name}”?`,
+    skillRemoveHint: 'Its files are deleted.',
+    deleteApprove: 'Delete',
+    pluginRemoveTitle: (name: string) => `Remove the plugin “${name}”?`,
+    pluginRemoveHint: 'Its skills and connectors go with it.',
+    removeApprove: 'Remove',
+    marketplaceTitle: 'Add this plugin marketplace?',
+    marketplaceApprove: 'Add marketplace',
+    marketplaceRefreshTitle: (name: string) => `Refresh the marketplace “${name}”?`,
+    marketplaceRefreshApprove: 'Refresh',
+    marketplaceRemoveTitle: (name: string) => `Remove the marketplace “${name}”?`,
+    connectorTitle: (name: string) => `Add the connector “${name}”?`,
+    connectorRuns: 'This runs a program on your computer, outside the sandbox.',
+    connectorReaches: 'Chats will be able to send data to this server.',
+    connectorApprove: 'Add connector',
+    connectorRemoveTitle: (name: string) => `Remove the connector “${name}”?`,
+    previewGone: 'This preview is no longer available, so installing it will fail.',
+    previewLoading: 'Loading what it contains…',
+    fromRepository: (repo: string, files: number) => `From ${repo}, ${files} ${files === 1 ? 'file' : 'files'}`,
     saveTitle: (file: string) => `Save “${file}”?`,
     saveApprove: 'Save file',
     replaces: 'If a file with this name exists, it is replaced.',

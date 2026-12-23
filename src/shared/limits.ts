@@ -161,7 +161,24 @@ const CORE: Record<string, Limits> = {
   exit_plan: free(),
   use_tools: once(),
   memory_save: free(),
-  memory_forget: free()
+  memory_forget: free(),
+  // Skills, plugins and connectors
+  extensions_list: reads(),
+  skill_read: reads(),
+  skill_preview: once(),
+  plugin_inspect: once(),
+  skill_create: edits(),
+  skill_set: edits(),
+  plugin_set: edits(),
+  marketplace_refresh: edits(),
+  skill_install: edits(),
+  skill_remove: edits(),
+  plugin_add: edits(),
+  plugin_remove: edits(),
+  marketplace_add: edits(),
+  marketplace_remove: edits(),
+  connector_add: edits(),
+  connector_remove: edits()
 };
 
 export const LIMITS: Record<string, Limits> = mergeUnique(

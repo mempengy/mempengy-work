@@ -165,6 +165,33 @@ export class McpManager {
   }
 
   private clients?: MultiServerMCPClient[];
+  /** Connections that a reload replaced while runs still had their tools. */
+  private retired: MultiServerMCPClient[] = [];
+  private holds = 0;
+
+  /** A run holds the connections while it lasts, so a change made meanwhile does not cut off its tools. Returns the release. */
+  hold(): () => void {
+    let isHeld = true;
+    this.holds++;
+
+    return () => {
+      if (!isHeld) {
+        return;
+      }
+
+      isHeld = false;
+      this.holds--;
+      if (!this.holds) {
+        void this.closeRetired();
+      }
+    };
+  }
+
+  private async closeRetired() {
+    const retired = this.retired;
+    this.retired = [];
+    await Promise.all(retired.map((client) => client.close().catch(() => {})));
+  }
 
   /** Only what the user added by hand: this is what gets written back to mcp.json. */
   private fileConfig(): Record<string, McpServerConfig> {
@@ -306,14 +333,19 @@ export class McpManager {
   /** Forget what was loaded; the next run reconnects (after editing mcp.json). */
   async reload() {
     this.loaded = undefined;
-    await this.close();
+    // Taken first, so a load that starts meanwhile keeps the clients it opens.
+    this.retired.push(...(this.clients ?? []));
+    this.clients = undefined;
+    if (!this.holds) {
+      await this.closeRetired();
+    }
+
     this.changed.emit();
   }
 
   async close() {
-    // Taken first, so a load that starts meanwhile keeps the clients it opens.
     const clients = this.clients ?? [];
     this.clients = undefined;
-    await Promise.all(clients.map((client) => client.close().catch(() => {})));
+    await Promise.all([this.closeRetired(), ...clients.map((client) => client.close().catch(() => {}))]);
   }
 }

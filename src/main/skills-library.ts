@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { Changed } from './changes';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { parseSkillMetadata } from 'deepagents';
 import type { GithubSkillPreview, SkillInfo } from '../shared/ipc';
@@ -247,7 +247,7 @@ export class SkillLibrary {
     ];
   }
 
-  toggle(id: string, enabled: boolean) {
+  toggle(id: string, enabled: boolean, ws = this.getWorkspace()) {
     const set = new Set(this.getDisabled());
     if (enabled) {
       set.delete(id);
@@ -258,16 +258,30 @@ export class SkillLibrary {
     this.setDisabled([...set]);
     this.changed.emit();
 
-    return this.list();
+    return this.list(ws);
   }
 
-  protected pathOf(id: string): string {
+  /** The folder a project keeps its skills in. A link that leads out of the project is refused, so nothing outside it is written or deleted. */
+  protected projectSkillsDir(ws: string): string {
+    const dir = join(ws, PROJECT_SKILLS_DIR);
+    let existing = dir;
+    while (!existsSync(existing) && existing !== dirname(existing)) {
+      existing = dirname(existing);
+    }
+
+    if (existsSync(ws) && !inside(realpathSync(ws), realpathSync(existing))) {
+      throw new Error(copy.system.skills.unknown);
+    }
+
+    return dir;
+  }
+
+  protected pathOf(id: string, ws = this.getWorkspace()): string {
     if (id.startsWith('plugin:')) {
       throw new Error(copy.system.skills.fromPlugin);
     }
 
     const [source, dir] = id.split(':');
-    const ws = this.getWorkspace();
     if (!['user', 'project', 'github', 'builtin'].includes(source) || !dir || !NAME.test(dir)) {
       throw new Error(copy.system.skills.unknown);
     }
@@ -288,17 +302,17 @@ export class SkillLibrary {
       return join(this.userDir, dir);
     }
 
-    return source === 'github' ? join(this.githubDir, dir) : join(ws!, PROJECT_SKILLS_DIR, dir);
+    return source === 'github' ? join(this.githubDir, dir) : join(this.projectSkillsDir(ws!), dir);
   }
 
-  read(id: string): string {
+  read(id: string, ws = this.getWorkspace()): string {
     if (id.startsWith('plugin:')) {
       const plugin = this.plugins().items.find((candidate) => `plugin:${candidate.folder}:${candidate.dir}` === id);
 
       return plugin && existsSync(plugin.file) ? readFileSync(plugin.file, 'utf8').slice(0, 20_000) : '';
     }
 
-    const skillFile = join(this.pathOf(id), 'SKILL.md');
+    const skillFile = join(this.pathOf(id, ws), 'SKILL.md');
 
     return existsSync(skillFile) ? readFileSync(skillFile, 'utf8').slice(0, 20_000) : '';
   }

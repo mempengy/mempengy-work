@@ -52,7 +52,7 @@ ok(
 );
 skills = store.create('tricky', 'Handles "quotes": colons, and #hashes', 'body');
 ok(skills.find((skill) => skill.dir === 'tricky')?.description === 'Handles "quotes": colons, and #hashes', 'awkward description survives YAML');
-skills = store.create('team-style', 'Use for this folder only', 'Project rules', { kind: 'project' });
+skills = store.create('team-style', 'Use for this folder only', 'Project rules', 'project');
 ok(
   skills.find((skill) => skill.source === 'project')?.dir === 'team-style' && existsSync(join(ws, '.pengy/skills/team-style/SKILL.md')),
   'create a project skill inside the folder'

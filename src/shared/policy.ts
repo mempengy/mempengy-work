@@ -11,6 +11,7 @@ import { manifests } from '../../contrib/shared';
 import { BROWSER_TOOL_EFFECTS } from './browser';
 import { COMPUTER_TOOL_EFFECTS } from './computer';
 import { mergeUnique } from './contrib';
+import { SETUP_TOOL_EFFECTS } from './setup-tools';
 import type { PermissionMode, ThreadMode } from './events';
 
 /** What a tool can do to the world. Every tool has exactly one. */
@@ -28,6 +29,8 @@ export type Effect =
   | 'process' // stops something that is already running
   | 'repo-change' // git writes, workers, project instructions
   | 'persist' // lasts beyond this chat (memory)
+  | 'customize' // changes how later chats behave with what is already there: writes a skill, turns things on or off
+  | 'install' // brings in or deletes skills, plugins, marketplaces and connectors: asks in every mode
   | 'external' // MCP tools and anything unclassified: the effects are unknown
   | 'spend'; // starts work that costs the user money: always asks, in every mode; plan mode refuses it
 
@@ -67,6 +70,7 @@ const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
 const entriesOf = (effects: Record<string, Entry['effect']>) => Object.fromEntries(Object.entries(effects).map(([name, effect]) => [name, entry(effect)]));
 const computerEntries = entriesOf(COMPUTER_TOOL_EFFECTS);
 const browserEntries = entriesOf(BROWSER_TOOL_EFFECTS);
+const setupEntries = entriesOf(SETUP_TOOL_EFFECTS);
 
 /** Every tool the app registers, from the framework's file tools to the browser's. */
 const CORE: Record<string, Entry> = {
@@ -178,7 +182,9 @@ const CORE: Record<string, Entry> = {
 
   // Kept across chats
   memory_save: entry('persist'),
-  memory_forget: entry('internal') // forgetting never asked; kept as it was
+  memory_forget: entry('internal'), // forgetting never asked; kept as it was,
+
+  ...setupEntries
 };
 
 export const TOOLS: Record<string, Entry> = mergeUnique('Tool', CORE, ...contributed);
@@ -229,6 +235,8 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   process: { ask: 'allow', edits: 'allow', auto: 'allow' },
   'repo-change': { ask: 'ask', edits: 'ask', auto: 'allow' },
   persist: { ask: 'ask', edits: 'ask', auto: 'allow' },
+  customize: { ask: 'ask', edits: 'ask', auto: 'allow' },
+  install: { ask: 'ask', edits: 'ask', auto: 'ask' },
   external: { ask: 'ask', edits: 'ask', auto: 'allow' },
   spend: { ask: 'ask', edits: 'ask', auto: 'ask' }
 };
@@ -244,6 +252,8 @@ const PLAN: Partial<Record<Effect, PlanCell>> = {
   shell: (context) => (context.readOnly && !context.unsandboxed ? 'pass' : 'deny'),
   process: 'deny',
   'repo-change': 'deny',
+  customize: 'deny',
+  install: 'deny',
   // The effects of an MCP tool are unknown, so it asks in every mode, auto included.
   external: 'ask',
   spend: 'deny'
@@ -363,34 +373,5 @@ export function describeMatrix(): { effect: Effect; ask: string; edits: string; 
     edits: show(MATRIX[effect].edits),
     auto: show(MATRIX[effect].auto),
     plan: PLAN[effect] ? show(PLAN[effect]!) : '-'
-  }));
-}
-
-/** Plain-language names for the effects that can ask. Reading, in-app work, the web and stopping tasks always run, so they are not listed. */
-const LABELS: Partial<Record<Effect, string>> = {
-  'workspace-write': 'Editing workspace files',
-  'document-write': 'Saving Word and Excel files',
-  shell: 'Running commands',
-  'browser-act': 'Clicking and typing on web pages',
-  'repo-change': 'Git changes and workers',
-  persist: 'Saving to memory',
-  external: 'Connector (MCP) tools'
-};
-
-/** What is left to the call, for the effects that sometimes ask. */
-const EXCEPT: Partial<Record<Effect, Partial<Record<PermissionMode, string>>>> = {
-  'workspace-write': { edits: 'asks only for config, CI and secret files' },
-  shell: { ask: 'runs commands on the project’s allowlist', edits: 'asks for network access, leaving the sandbox, or commands like git push' }
-};
-
-/** For an effect that can ask: every time, or only for some calls. */
-const askingStatus = (effect: Effect, mode: PermissionMode) => (alwaysAsks(effect, mode) ? 'asks' : 'mixed');
-
-/** For the permission picker: what runs by itself, what asks and what depends on the call, in this mode, from the same table the agent is held to. */
-export function summarize(mode: PermissionMode): { label: string; status: 'runs' | 'asks' | 'mixed'; except?: string }[] {
-  return (Object.keys(LABELS) as Effect[]).map((effect) => ({
-    label: LABELS[effect]!,
-    status: mayAsk(effect, mode) ? askingStatus(effect, mode) : 'runs',
-    except: EXCEPT[effect]?.[mode]
   }));
 }

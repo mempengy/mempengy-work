@@ -170,6 +170,17 @@ export const extensionAnswers: Answers = {
 
     return fakeSnap();
   },
+  'plugins:staged': (key) => ({
+    key,
+    name: String(key).split('@')[0],
+    description: 'Query and describe a Postgres database.',
+    skills: [{ name: 'postgres-guide', description: 'How to work with Postgres the way this team does it.' }],
+    connectors: [{ name: 'postgres', kind: 'command', target: 'npx -y @modelcontextprotocol/server-postgres' }],
+    unsupported: [],
+    warnings: [],
+    fingerprint: 'demo'
+  }),
+  'skills:stagedGithub': () => null,
   'plugins:inspect': async (...args) => {
     await new Promise((resolve) => setTimeout(resolve, 800));
     const plugin = String(args[0]).split('@')[0];

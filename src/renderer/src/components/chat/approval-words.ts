@@ -8,7 +8,9 @@ export type Preview =
   | { kind: 'text'; text: string }
   | { kind: 'changes'; changes: { before: string; after: string; isEverywhere: boolean }[] }
   | { kind: 'sheets'; sheets: { name: string; rows: string[][]; rowCount: number }[] }
-  | { kind: 'fields'; fields: { label: string; value: string }[] };
+  | { kind: 'fields'; fields: { label: string; value: string }[] }
+  /** What a preview fetched and holds, read from the app and not from the call. */
+  | { kind: 'staged'; source: 'plugin' | 'skill'; key: string; fingerprint: string };
 
 export interface RequestWords {
   title: string;
@@ -97,7 +99,56 @@ function commandWords(title: string): RequestWords {
   return { title, approve: copy.chat.approval.commandApprove, deny: copy.chat.approval.notNow, preview: { kind: 'command' } };
 }
 
+/** A question about one named thing, with nothing more to show. */
+function namedWords(title: string, approve: string, hint?: string, text?: string): RequestWords {
+  return { title, approve, hint, deny: copy.chat.approval.notNow, preview: text ? { kind: 'text', text } : { kind: 'fields', fields: [] } };
+}
+
+function stagedWords(source: 'plugin' | 'skill', title: string, args: Args): RequestWords {
+  return {
+    title,
+    hint: copy.chat.approval.installHint,
+    approve: copy.chat.approval.installApprove,
+    deny: copy.chat.approval.notNow,
+    preview: { kind: 'staged', source, key: textOf(args.key), fingerprint: textOf(args.fingerprint) }
+  };
+}
+
+function turnWords(name: string, isOn: boolean): RequestWords {
+  return namedWords(copy.chat.approval.turnTitle(name, isOn), copy.chat.approval.turnApprove(isOn));
+}
+
+/** Changes to skills, plugins, marketplaces and connectors. */
+const SETTINGS_DESCRIPTIONS: Record<string, Describe> = {
+  skill_create: (args) => {
+    const { approval } = copy.chat;
+    const hint = args.scope === 'project' ? approval.skillForProject : approval.skillForAll;
+
+    return namedWords(approval.skillTitle(textOf(args.name)), approval.skillApprove, hint, `${textOf(args.description)}\n\n${textOf(args.body)}`);
+  },
+  skill_install: (args) => stagedWords('skill', copy.chat.approval.skillInstallTitle, args),
+  skill_set: (args) => turnWords(textOf(args.id), args.enabled === true),
+  skill_remove: (args) =>
+    namedWords(copy.chat.approval.skillRemoveTitle(textOf(args.id)), copy.chat.approval.deleteApprove, copy.chat.approval.skillRemoveHint),
+  plugin_add: (args) => stagedWords('plugin', copy.chat.approval.pluginTitle(textOf(args.key).split('@')[0]), args),
+  plugin_set: (args) => turnWords(textOf(args.key), args.enabled === true),
+  plugin_remove: (args) =>
+    namedWords(copy.chat.approval.pluginRemoveTitle(textOf(args.key)), copy.chat.approval.removeApprove, copy.chat.approval.pluginRemoveHint),
+  marketplace_add: (args) =>
+    namedWords(copy.chat.approval.marketplaceTitle, copy.chat.approval.marketplaceApprove, copy.chat.approval.installHint, textOf(args.source)),
+  marketplace_refresh: (args) => namedWords(copy.chat.approval.marketplaceRefreshTitle(textOf(args.name)), copy.chat.approval.marketplaceRefreshApprove),
+  marketplace_remove: (args) => namedWords(copy.chat.approval.marketplaceRemoveTitle(textOf(args.name)), copy.chat.approval.removeApprove),
+  connector_add: (args) => {
+    const { approval } = copy.chat;
+    const hint = /^https?:\/\//.test(textOf(args.target).trim()) ? approval.connectorReaches : approval.connectorRuns;
+
+    return namedWords(approval.connectorTitle(textOf(args.name)), approval.connectorApprove, hint, textOf(args.target));
+  },
+  connector_remove: (args) => namedWords(copy.chat.approval.connectorRemoveTitle(textOf(args.name)), copy.chat.approval.removeApprove)
+};
+
 const DESCRIPTIONS: Record<string, Describe> = {
+  ...SETTINGS_DESCRIPTIONS,
   memory_save: (args) => ({
     title: copy.chat.approval.memoryTitle,
     hint: copy.chat.approval.memoryHint,

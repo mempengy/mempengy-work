@@ -15,6 +15,7 @@ import { editTools } from '../../src/main/agent/tools/edit-tools';
 import { documentTools } from '../../src/main/agent/tools/doc-tools';
 import { askTools } from '../../src/main/agent/tools/ask-tools';
 import { planTools } from '../../src/main/agent/plan-mode';
+import { toolGroupTools } from '../../src/main/agent/tool-groups';
 import type { AgentEvent, PermissionMode } from '../../src/shared/events';
 import type { ChatResult } from '@langchain/core/outputs';
 import type { BaseMessage } from '@langchain/core/messages';
@@ -635,3 +636,39 @@ test('a helper with a model of its own says so, and one whose model cannot load 
     assert.equal((events.find((e) => e.type === 'sub_model') as EventOf<'sub_model'> | undefined)?.model, expected);
   }
 });
+
+for (const caller of ['the chat', 'a sub-agent'] as const) {
+  test(`adding a connector from ${caller}: the chat waits for the user, a sub-agent is refused without a card`, async () => {
+    const added: string[] = [];
+    let refusals = 0;
+    const connectorAdd = tool(
+      async ({ name }: { name: string }, config: { configurable?: { ls_agent_type?: string } }) => {
+        if (config.configurable?.ls_agent_type === 'subagent') {
+          refusals++;
+
+          return 'refused';
+        }
+
+        added.push(name);
+
+        return 'added';
+      },
+      { name: 'connector_add', description: 'add', schema: z.object({ name: z.string() }) }
+    );
+    const add = call('c1', 'connector_add', { name: 'web' });
+    const delegate = call('d1', 'task', { description: 'add it', subagent_type: 'general-purpose' });
+    const load = call('u1', 'use_tools', { groups: ['settings'] });
+    const steps = caller === 'the chat' ? [[load], [add], [text('done')]] : [[load], [delegate], [add], [text('refused')], [text('done')]];
+    const chat = harness(new Scripted(steps), [...toolGroupTools(['settings']), connectorAdd]);
+    await chat.svc.send(chat.opts, 'hi', chat.emit);
+
+    const asked = chat.events.filter((event) => event.type === 'interrupt');
+    assert.equal(asked.length, caller === 'the chat' ? 1 : 0);
+    assert.equal(refusals, caller === 'the chat' ? 0 : 1);
+    assert.deepEqual(added, []);
+    if (caller === 'the chat') {
+      await chat.svc.resume(chat.opts, [{ type: 'approve' }], chat.emit);
+      assert.deepEqual(added, ['web']);
+    }
+  });
+}

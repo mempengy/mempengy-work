@@ -12,6 +12,8 @@ import { granted } from '../computer/guard';
 const COMPUTER_EFFECTS = ['screen-read', 'computer-act', 'computer-access'];
 
 const REVIEW = { allowedDecisions: ['approve', 'edit', 'reject'] as ('approve' | 'edit' | 'reject')[] };
+/** For changes to skills, plugins and connectors: what runs is exactly what was asked, so there is nothing to edit. */
+const ALLOW_OR_DENY = { allowedDecisions: ['approve', 'reject'] as ('approve' | 'edit' | 'reject')[] };
 
 /** The thread a tool call belongs to, as the middleware's runtime reports it. */
 function threadOf(request: ShellRequest): string | undefined {
@@ -28,7 +30,10 @@ interface ShellRequest {
     name?: string;
     args?: { command?: string; network?: boolean; unsandboxed?: boolean; file_path?: string; path?: string; app?: string; high_risk_apps?: unknown };
   };
-  runtime?: { configurable?: { thread_id?: unknown }; config?: { configurable?: { thread_id?: unknown } } };
+  runtime?: {
+    configurable?: { thread_id?: unknown; ls_agent_type?: unknown };
+    config?: { configurable?: { thread_id?: unknown; ls_agent_type?: unknown } };
+  };
 }
 
 type Review = typeof REVIEW & { when?: (request: ShellRequest) => boolean };
@@ -51,6 +56,10 @@ function needsNetworkOk({ request, sandbox, networkApprovals }: CallToReview, th
 function needsAccessOk({ tool, request, computerAccess }: CallToReview, threadId: string | undefined): boolean {
   return tool === REQUEST_ACCESS && !!computerAccess?.needsCard(threadId, request?.toolCall?.id, highRiskApps(request?.toolCall?.args?.high_risk_apps));
 }
+
+/** Whether a sub-agent made the call. */
+const fromSubagent = (request: ShellRequest) =>
+  (request.runtime?.configurable?.ls_agent_type ?? request.runtime?.config?.configurable?.ls_agent_type) === 'subagent';
 
 /** The facts the policy needs about one call, read from its arguments and the chat's settings. */
 function contextOf(call: CallToReview, allowed: (threadId: string | undefined) => string[], isPlanning?: (threadId: string) => boolean): Context {
@@ -128,6 +137,11 @@ export function interruptFor(
     // A call on an app that is off limits shows no card: the tool itself refuses it.
     if ((effect === 'screen-read' || effect === 'computer-act') && tool !== 'computer_list') {
       return { ...REVIEW, when: (request: ShellRequest) => !isOffLimitsApp(request.toolCall?.args?.app) && asks(request) };
+    }
+
+    // A sub-agent may not change these, and the tool refuses it, so it shows no card.
+    if (effect === 'customize' || effect === 'install') {
+      return { ...ALLOW_OR_DENY, when: (request: ShellRequest) => !fromSubagent(request) && asks(request) };
     }
 
     return alwaysAsks(effect, mode) && !planAware ? REVIEW : { ...REVIEW, when: asks };

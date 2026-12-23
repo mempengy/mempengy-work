@@ -13,6 +13,7 @@ import { lspTools } from './agent/tools/lsp-tools';
 import { officeTools } from './agent/tools/office-tools';
 import { planTools } from './agent/plan-mode';
 import { searchTools } from './agent/tools/search-tools';
+import { settingsTools, type SettingsToolDeps } from './agent/tools/settings-tools';
 import { shellTools } from './agent/tools/shell-tools';
 import { showTools } from './agent/tools/show-tools';
 import { toolGroupTools } from './agent/tool-groups';
@@ -57,6 +58,7 @@ export interface CoreToolDeps {
   stopRun: (threadId: string) => void;
   canWake: (threadId: string) => boolean;
   startWorker: Parameters<typeof workerTools>[0]['startChat'];
+  extensions: Omit<SettingsToolDeps, 'isWorker'>;
 }
 
 /** Read every time an agent is built, so a setting that switches tools on or off takes effect with the next run. */
@@ -82,6 +84,7 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...searchTools(deps.search),
     ...lspTools(deps.lsp, deps.search),
     ...instructionTools(),
+    ...settingsTools({ ...deps.extensions, isWorker: (id) => deps.workers.isWorker(id) }),
     ...editTools(),
     ...gitTools(),
     ...gitWriteTools(),

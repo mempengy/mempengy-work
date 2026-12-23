@@ -105,7 +105,7 @@ export default {
     },
     auto: {
       label: 'Auto-approve everything',
-      hint: (name: string) => `${name} won’t ask first. Commands run with your full permissions.`
+      hint: (name: string) => `${name} only asks before installing or removing skills, plugins and connectors. Commands run with your full permissions.`
     }
   },
   search: {
