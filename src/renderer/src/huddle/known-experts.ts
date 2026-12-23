@@ -1,4 +1,6 @@
 import { colorOf } from '../actors/colors';
+import { PERSONA_COLOR } from '../actors/looks';
+import { personaName } from '../state';
 import { hatList, huddle, memberNames } from './state';
 
 interface Known {
@@ -7,14 +9,16 @@ interface Known {
   threadId?: string;
 }
 
-/** Every expert a message may name, with its colour, and the thread to open when it has one in this chat. Members of the huddle come first, then those the chat had before, then the rest. */
-export function knownExperts(): Known[] {
+/** Everyone a message may name, with their colour, and the thread to open for an expert that has one in this chat. The chat's agent comes first, then members of the huddle, then those the chat had before, then the rest. */
+export function knownNames(): Known[] {
   const out = new Map<string, Known>();
   const add = (known: Known) => {
     if (!out.has(known.name.toLowerCase())) {
       out.set(known.name.toLowerCase(), known);
     }
   };
+
+  add({ name: personaName(), color: PERSONA_COLOR });
 
   for (const member of huddle.value?.members ?? []) {
     if (member.status !== 'removed') {

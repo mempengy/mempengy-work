@@ -8,7 +8,7 @@ import type { HuddleInfo } from '../../../../shared/ipc';
 import type { Actor } from '../../../../shared/actor';
 import { memberIdOf } from '../../../../shared/actor';
 import { hatList, huddle, loadHats, memberNames } from '../state';
-import { knownExperts } from '../known-experts';
+import { knownNames } from '../known-experts';
 import { memberLook, PERSONA_COLOR, personaLook } from '../../actors/looks';
 import type { HuddleStats } from '../rows';
 import { colorOf } from '../../actors/colors';
@@ -22,16 +22,16 @@ import { Markdown, revealed } from '../../components/Markdown';
 import { huddleHeading } from '../title';
 import { copy } from '../../../../themes/active';
 
-/** The colour of each expert's name, for the @mentions in a message. The same object until the experts change, so a message is not redrawn for nothing. */
+/** The colour of each name, for the @mentions in a message. The same object until the names change, so a message is not redrawn for nothing. */
 let colorsFor: { sources: unknown[]; colors: Record<string, string> } | null = null;
 
 function mentionColors(): Record<string, string> {
-  const sources = [huddle.value?.members, memberNames.value, hatList.value];
+  const sources = [personaName(), huddle.value?.members, memberNames.value, hatList.value];
   if (colorsFor && colorsFor.sources.every((source, i) => source === sources[i])) {
     return colorsFor.colors;
   }
 
-  const colors = Object.fromEntries(knownExperts().map((expert) => [expert.name.toLowerCase(), expert.color]));
+  const colors = Object.fromEntries(knownNames().map((expert) => [expert.name.toLowerCase(), expert.color]));
   colorsFor = { sources, colors };
 
   return colors;

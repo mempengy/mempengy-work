@@ -1,8 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { loadHats } from '../state';
-import { personaName } from '../../state';
-import { PERSONA_COLOR } from '../../actors/looks';
-import { knownExperts } from '../known-experts';
+import { knownNames } from '../known-experts';
 import { openTrace } from './huddle-messages';
 import { copy } from '../../../../themes/active';
 
@@ -14,8 +12,7 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 export function MentionText({ text }: { text: string }) {
   loadHats();
-  // The agent goes first, so its name finds it. It has no work log to open from here.
-  const experts = [{ name: personaName(), color: PERSONA_COLOR, threadId: undefined }, ...knownExperts()];
+  const experts = knownNames();
   if (!text.includes('@')) {
     return <>{text}</>;
   }
