@@ -482,6 +482,189 @@ export default {
       done: 'Checked the documents',
       doing: 'Checking the documents'
     },
+    read_document: {
+      done: 'Read {x}',
+      doing: 'Reading {x}',
+      unnamed: 'a document'
+    },
+    search: {
+      done: 'Searched the project',
+      doing: 'Searching the project'
+    },
+    find_files: {
+      done: 'Looked for files',
+      doing: 'Looking for files'
+    },
+    ast_search: {
+      done: 'Searched the code',
+      doing: 'Searching the code'
+    },
+    symbols: {
+      done: 'Looked through the code outline',
+      doing: 'Looking through the code outline'
+    },
+    definition: {
+      done: 'Found where {x} is defined',
+      doing: 'Finding where {x} is defined',
+      unnamed: 'a name'
+    },
+    references: {
+      done: 'Found where {x} is used',
+      doing: 'Finding where {x} is used',
+      unnamed: 'a name'
+    },
+    git_status: {
+      done: 'Checked for changed files',
+      doing: 'Checking for changed files'
+    },
+    git_diff: {
+      done: 'Looked at the changes',
+      doing: 'Looking at the changes'
+    },
+    git_log: {
+      done: 'Looked at the commit history',
+      doing: 'Looking at the commit history'
+    },
+    git_show: {
+      done: 'Looked at a commit',
+      doing: 'Looking at a commit'
+    },
+    git_blame: {
+      done: 'Checked who last changed {x}',
+      doing: 'Checking who last changed {x}',
+      unnamed: 'a file'
+    },
+    git_add: {
+      done: 'Staged changes',
+      doing: 'Staging changes'
+    },
+    git_commit: {
+      done: 'Committed changes',
+      doing: 'Committing changes'
+    },
+    git_switch: {
+      done: 'Switched to the branch {x}',
+      doing: 'Switching to the branch {x}'
+    },
+    spawn_worker: {
+      done: 'Started the worker {x}',
+      doing: 'Starting the worker {x}'
+    },
+    worker_status: {
+      done: 'Checked on the workers',
+      doing: 'Checking on the workers'
+    },
+    worker_merge: {
+      done: 'Merged the work of {x}',
+      doing: 'Merging the work of {x}',
+      unnamed: 'a worker'
+    },
+    worker_discard: {
+      done: 'Discarded the worker {x}',
+      doing: 'Discarding the worker {x}'
+    },
+    bash_start: {
+      done: 'Started a background command',
+      doing: 'Starting a background command'
+    },
+    bash_output: {
+      done: 'Read the output of a background command',
+      doing: 'Reading the output of a background command'
+    },
+    bash_status: {
+      done: 'Checked on background commands',
+      doing: 'Checking on background commands'
+    },
+    bash_kill: {
+      done: 'Stopped a background command',
+      doing: 'Stopping a background command'
+    },
+    run_checks: {
+      done: 'Ran the project checks',
+      doing: 'Running the project checks'
+    },
+    propose_instructions: {
+      done: 'Suggested a project instruction',
+      doing: 'Suggesting a project instruction'
+    },
+    write_todos: {
+      done: 'Updated the to-do list',
+      doing: 'Updating the to-do list'
+    },
+    ask_user: {
+      done: 'Asked you a question',
+      doing: 'Preparing a question for you'
+    },
+    exit_plan: {
+      done: 'Presented a plan',
+      doing: 'Writing a plan'
+    },
+    a2ui_show: {
+      done: 'Showed a visual',
+      doing: 'Preparing a visual'
+    },
+    flow_patch: {
+      done: 'Edited a flow',
+      doing: 'Editing a flow'
+    },
+    web_search: {
+      done: 'Searched {x}',
+      doing: 'Searching {x}',
+      query: (text: string) => `the web for “${text}”`,
+      unnamed: 'the web'
+    },
+    web_fetch: {
+      done: 'Read {x}',
+      doing: 'Reading {x}',
+      unnamed: 'a web page'
+    },
+    huddle_start: {
+      done: 'Started a Huddle',
+      doing: 'Starting a Huddle'
+    },
+    huddle_add: {
+      done: 'Added an expert to the Huddle',
+      doing: 'Adding an expert to the Huddle'
+    },
+    huddle_remove: {
+      done: 'Removed {x} from the Huddle',
+      doing: 'Removing {x} from the Huddle',
+      unnamed: 'an expert'
+    },
+    huddle_end: {
+      done: 'Ended the Huddle',
+      doing: 'Ending the Huddle'
+    },
+    huddle_tell: {
+      done: 'Sent a message to {x}',
+      doing: 'Writing a message to {x}',
+      unnamed: 'an expert'
+    },
+    huddle_post: {
+      done: 'Posted to the Huddle',
+      doing: 'Writing a post for the Huddle'
+    },
+    huddle_ask: {
+      done: 'Asked {x} a question',
+      doing: 'Asking {x} a question',
+      unnamed: 'an expert'
+    },
+    huddle_reply: {
+      done: 'Replied to a question',
+      doing: 'Replying to a question'
+    },
+    huddle_done: {
+      done: 'Reported back',
+      doing: 'Reporting back'
+    },
+    huddle_suggest: {
+      done: 'Suggested a Huddle',
+      doing: 'Suggesting a Huddle'
+    },
+    memory_forget: {
+      done: 'Forgot a note',
+      doing: 'Forgetting a note'
+    },
     artifact_claim: {
       done: 'Reserved {x}',
       doing: 'Reserving {x}',

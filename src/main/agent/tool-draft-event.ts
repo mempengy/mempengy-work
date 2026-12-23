@@ -2,7 +2,7 @@ import type { AgentEvent } from '../../shared/events';
 import { partialString } from '../../shared/partial';
 
 /** Arguments that name what a call is about, such as a file or a title. Reported once whole. */
-const SUBJECT_ARGS = ['name', 'title', 'heading', 'file_path', 'path', 'url', 'app', 'key'];
+const SUBJECT_ARGS = ['name', 'title', 'heading', 'file_path', 'path', 'url', 'app', 'key', 'member', 'query', 'part', 'symbol', 'branch'];
 
 /** The subject arguments a call has so far, from the start of its JSON. */
 function subjectOf(head: string): Record<string, string> {

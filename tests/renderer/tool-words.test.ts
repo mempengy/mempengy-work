@@ -1,7 +1,9 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toolMeta } from '../../src/renderer/src/components/chat/tool-words';
+import { TOOLS } from '../../src/shared/policy';
+import { featureToolWords } from '../../src/renderer/src/contrib-host/registry';
+import { toolMeta, WORDS } from '../../src/renderer/src/components/chat/tool-words';
 import { draftLabel } from '../../src/renderer/src/components/chat/draft-words';
 
 test('a call whose title is not known yet says what it makes, without empty quotes', () => {
@@ -25,4 +27,20 @@ test('reserving part of a document names the part when it has a name the user kn
   assert.equal(labelOf('node:n12'), 'Reserved a part to edit');
   assert.equal(labelOf(), 'Reserved a part to edit');
   assert.equal(toolMeta('artifact_release', { part: 'heading:Scope' }).label, 'Released “Scope”');
+});
+
+test('every tool has words of its own, so none shows its raw name', () => {
+  assert.deepEqual(
+    Object.keys(TOOLS).filter((name) => !WORDS[name] && !featureToolWords(name)),
+    []
+  );
+});
+
+test('a step says what it looked for or whom it wrote to, when that is known', () => {
+  assert.equal(toolMeta('web_search', { query: 'churn' }).label, 'Searched the web for “churn”');
+  assert.equal(toolMeta('web_search', {}, true).label, 'Searching the web');
+  assert.equal(toolMeta('web_fetch', { url: 'https://acme.com/pricing' }).label, 'Read acme.com');
+  assert.equal(toolMeta('web_fetch', {}, true).label, 'Reading a web page');
+  assert.equal(toolMeta('huddle_tell', { member: 'CFO' }).label, 'Sent a message to CFO');
+  assert.equal(toolMeta('git_switch', {}, true).label, 'Switching to the branch');
 });
