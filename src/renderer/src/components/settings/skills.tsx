@@ -128,7 +128,7 @@ function SkillGroup({ title, hint, source, skills }: { title: string; hint: stri
             k={skill}
             busy={skills.busy}
             onToggle={(on) => void skills.run(api.skills.toggle(skill.id, on))}
-            onRemove={skill.source === 'plugin' ? undefined : () => void skills.run(api.skills.remove(skill.id))}
+            onRemove={skill.source === 'plugin' || skill.source === 'builtin' ? undefined : () => void skills.run(api.skills.remove(skill.id))}
           />
         ))}
       </div>
@@ -176,6 +176,7 @@ export function Skills() {
       <SkillGroup title={copy.settings.skills.yours} hint={copy.settings.skills.anywhere} source="user" skills={skills} />
       <SkillGroup title={copy.settings.skills.github.source} hint={copy.settings.skills.github.installed} source="github" skills={skills} />
       <SkillGroup title={copy.settings.skills.plugins} hint={copy.settings.skills.pluginsHint} source="plugin" skills={skills} />
+      <SkillGroup title={copy.settings.skills.builtIn} hint={copy.settings.skills.builtInHint} source="builtin" skills={skills} />
       {!!list?.length && <p class="px-1 text-xs text-muted-foreground">{copy.settings.skills.offNote(personaName())}</p>}
     </div>
   );

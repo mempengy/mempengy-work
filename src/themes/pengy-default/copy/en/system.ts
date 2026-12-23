@@ -42,6 +42,7 @@ export default {
     },
     needsHeader: 'SKILL.md needs a name and a description at the top.',
     fromPlugin: 'This skill comes from a plugin. Manage it in Plugins.',
+    builtIn: 'This skill comes with the app and cannot be removed. You can switch it off.',
     folderLink: (name: string) => `The folder contains a link (${name}), which is not allowed.`,
     describe: `Describe when ${theme.brand.shortName} should use this skill.`,
     nameRule: 'Name: lowercase letters, digits and dashes, such as weekly-report.',

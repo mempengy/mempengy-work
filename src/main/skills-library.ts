@@ -14,6 +14,8 @@ import { isRecord } from '../shared/guards';
 /** Where the agent sees skills: user ones through a route into app data, project ones inside the workspace. */
 export const USER_SKILLS_ROUTE = '/skills/user/';
 export const PROJECT_SKILLS_DIR = '.pengy/skills';
+/** The skills that ship with the app. */
+export const BUILTIN_SKILLS_ROUTE = '/skills/builtin/';
 
 export const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const MAX_BYTES = 10 * 1024 * 1024;
@@ -117,6 +119,8 @@ export interface SkillHost {
   setDisabled: (ids: string[]) => void;
   /** Skills that installed plugins bring, and whether each plugin is on. */
   plugins?: () => { items: PluginSkill[]; enabled: (folder: string) => boolean };
+  /** The folder of skills that ship with the app. */
+  builtinDir?: string;
 }
 
 export class SkillLibrary {
@@ -139,15 +143,18 @@ export class SkillLibrary {
 
   private plugins: NonNullable<SkillHost['plugins']>;
 
+  readonly builtinDir: string | undefined;
+
   constructor(
     readonly userDir: string,
-    { getWorkspace, getDisabled, setDisabled, plugins = () => ({ items: [], enabled: () => false }) }: SkillHost,
+    { getWorkspace, getDisabled, setDisabled, plugins = () => ({ items: [], enabled: () => false }), builtinDir }: SkillHost,
     protected net: Net = realNet
   ) {
     this.getWorkspace = getWorkspace;
     this.getDisabled = getDisabled;
     this.setDisabled = setDisabled;
     this.plugins = plugins;
+    this.builtinDir = builtinDir;
     mkdirSync(userDir, { recursive: true });
     this.githubDir = join(userDir, 'github');
     this.githubFile = join(userDir, 'github-sources.json');
@@ -166,7 +173,7 @@ export class SkillLibrary {
     return `${from.repo}${from.ref ? `@${from.ref}` : ''}${from.path ? `/${from.path}` : ''}`;
   }
 
-  private scan(dir: string, source: 'user' | 'project' | 'github'): SkillInfo[] {
+  private scan(dir: string, source: 'user' | 'project' | 'github' | 'builtin'): SkillInfo[] {
     if (!existsSync(dir)) {
       return [];
     }
@@ -180,7 +187,7 @@ export class SkillLibrary {
       const md = join(dir, e.name, 'SKILL.md');
       const id = `${source}:${e.name}`;
       const disabled = this.getDisabled().includes(id);
-      const meta = headerOf(md, source === 'github' ? 'user' : source);
+      const meta = headerOf(md, source === 'project' ? 'project' : 'user');
 
       const common = {
         id,
@@ -220,7 +227,8 @@ export class SkillLibrary {
       ...(ws ? this.scan(join(ws, PROJECT_SKILLS_DIR), 'project') : []),
       ...this.scan(this.userDir, 'user'),
       ...this.scan(this.githubDir, 'github'),
-      ...this.pluginSkills()
+      ...this.pluginSkills(),
+      ...(this.builtinDir ? this.scan(this.builtinDir, 'builtin') : [])
     ];
   }
 
@@ -229,8 +237,9 @@ export class SkillLibrary {
     const on = this.list(workspace).filter((skill) => skill.enabled);
     const byId = new Map(this.plugins().items.map((plugin) => [`plugin:${plugin.folder}:${plugin.dir}`, plugin]));
 
-    // Later sources win on a name clash: plugins first, then yours, then the folder's.
+    // Later sources win on a name clash: the app's own first, then plugins, then yours, then the folder's.
     return [
+      ...on.filter((skill) => skill.source === 'builtin').map((skill) => `${BUILTIN_SKILLS_ROUTE}${skill.dir}/`),
       ...on.filter((skill) => skill.source === 'plugin').map((skill) => `${PLUGIN_SKILLS_ROUTE}${byId.get(skill.id)!.folder}/${byId.get(skill.id)!.rel}/`),
       ...on.filter((skill) => skill.source === 'github').map((skill) => `${USER_SKILLS_ROUTE}github/${skill.dir}/`),
       ...on.filter((skill) => skill.source === 'user').map((skill) => `${USER_SKILLS_ROUTE}${skill.dir}/`),
@@ -259,12 +268,20 @@ export class SkillLibrary {
 
     const [source, dir] = id.split(':');
     const ws = this.getWorkspace();
-    if (!['user', 'project', 'github'].includes(source) || !dir || !NAME.test(dir)) {
+    if (!['user', 'project', 'github', 'builtin'].includes(source) || !dir || !NAME.test(dir)) {
       throw new Error(copy.system.skills.unknown);
     }
 
     if (source === 'project' && !ws) {
       throw new Error(copy.system.openFolderFirst);
+    }
+
+    if (source === 'builtin') {
+      if (!this.builtinDir) {
+        throw new Error(copy.system.skills.unknown);
+      }
+
+      return join(this.builtinDir, dir);
     }
 
     if (source === 'user') {

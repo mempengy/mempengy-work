@@ -46,6 +46,14 @@ let fakeMcp: McpServerInfo[] = [];
 
 let fakeSkills: SkillInfo[] = [
   {
+    id: 'builtin:create-skill',
+    dir: 'create-skill',
+    name: 'create-skill',
+    description: 'Use when the user asks to create, change or improve a skill.',
+    source: 'builtin',
+    enabled: true
+  },
+  {
     id: 'user:weekly-report',
     dir: 'weekly-report',
     name: 'weekly-report',

@@ -14,7 +14,7 @@ export const COMMANDS: Command[] = [
   { group: copy.chat.commands.group, name: '/plan', hint: copy.chat.commands.plan }
 ];
 
-/** One entry per enabled skill name. The list puts the folder's first, then yours, then plugins', so the first of a name is the one the agent gets. */
+/** One entry per enabled skill name. The list puts the folder's first, then yours, then plugins', then the app's, so the first of a name is the one the agent gets. */
 export function skillCommands(skills: SkillInfo[]): Command[] {
   const byName = new Map<string, Command>();
   for (const skill of skills) {

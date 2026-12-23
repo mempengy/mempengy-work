@@ -90,7 +90,8 @@ export class AgentService {
   }
 
   send(options: RunOptions, userText: string | unknown[], emit: Emit) {
-    return this.run(options, { messages: [{ role: 'user', content: userText }] }, emit);
+    // `skillsMetadata: null` makes the library read the skills again: it otherwise keeps a chat's first list.
+    return this.run(options, { messages: [{ role: 'user', content: userText }], skillsMetadata: null }, emit);
   }
 
   /** Continue a run that stopped at ask_user, with the user's answers (null when skipped). */
@@ -322,8 +323,7 @@ export class AgentService {
       spillDir: this.deps.spillDir,
       runBudget: this.deps.runBudget,
       extension: this.deps.extension,
-      userSkillsDir: this.deps.personal?.userSkillsDir,
-      pluginsDir: this.deps.personal?.pluginsDir
+      skillDirs: this.deps.personal
     };
   }
 

@@ -6,7 +6,7 @@ import { copy, theme } from '../themes/active';
 import { GithubSkills } from './skills-github';
 import { PROJECT_SKILLS_DIR, MAX_BYTES, MAX_FILES, isSkillName, measure } from './skills-library';
 
-export { USER_SKILLS_ROUTE, PROJECT_SKILLS_DIR, isSkillName } from './skills-library';
+export { BUILTIN_SKILLS_ROUTE, USER_SKILLS_ROUTE, PROJECT_SKILLS_DIR, isSkillName } from './skills-library';
 
 export class SkillStore extends GithubSkills {
   /** Copy a folder holding a SKILL.md into the user skills. The folder name becomes the skill's id. */
@@ -85,6 +85,10 @@ export class SkillStore extends GithubSkills {
   }
 
   remove(id: string) {
+    if (id.startsWith('builtin:')) {
+      throw new Error(copy.system.skills.builtIn);
+    }
+
     const dir = this.pathOf(id);
     if (!existsSync(dir)) {
       return this.list();

@@ -485,6 +485,8 @@ export default {
     newSkillTitle: 'New skill',
     empty: 'No skills yet',
     plugins: 'From plugins',
+    builtIn: 'Built in',
+    builtInHint: 'comes with the app',
     use: (name: string | number | null | undefined) => `Use ${name}`,
     loading: 'Loading skills…',
     create: {

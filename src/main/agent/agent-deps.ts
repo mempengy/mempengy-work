@@ -36,6 +36,7 @@ export interface AgentDeps {
     skillSources: (workspace: string) => string[];
     userSkillsDir: string;
     pluginsDir?: string;
+    builtinSkillsDir?: string;
   };
   /** Sandbox access for checking edited files in code chats. */
   diagnostics?: AgentBlueprint['diagnostics'];

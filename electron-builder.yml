@@ -26,6 +26,9 @@ files:
 # the packages are found with require.resolve, which still answers with the app.asar path. Beside the archive, in
 # Resources/node_modules, Node's usual lookup finds them at their real path.
 extraResources:
+  # The built-in skills, outside app.asar so that they can be copied to where shell commands read them.
+  - from: skills
+    to: skills
   - from: node_modules/@betteroffice
     to: node_modules/@betteroffice
     filter:

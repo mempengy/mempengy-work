@@ -53,16 +53,18 @@ function hinterFor(error: string) {
 export class GuardedFilesystemBackend extends FilesystemBackend {
   private root: string;
   private readOnly: boolean;
+  private refusal: string;
 
-  constructor(opts: { rootDir: string; virtualMode?: boolean; readOnly?: boolean }) {
+  constructor(opts: { rootDir: string; virtualMode?: boolean; readOnly?: boolean; refusal?: string }) {
     super(opts);
     this.root = resolve(opts.rootDir);
     this.readOnly = !!opts.readOnly;
+    this.refusal = opts.refusal ?? READ_ONLY;
   }
 
   async delete(filePath: string) {
     if (this.readOnly) {
-      return { error: READ_ONLY };
+      return { error: this.refusal };
     }
 
     if (inGitDir(filePath)) {
@@ -94,7 +96,7 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
 
   async edit(filePath: string, oldString: string, newString: string, replaceAll?: boolean) {
     if (this.readOnly) {
-      return { error: READ_ONLY };
+      return { error: this.refusal };
     }
 
     if (inGitDir(filePath)) {
@@ -134,7 +136,7 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
 
   async write(filePath: string, content: string) {
     if (this.readOnly) {
-      return { error: READ_ONLY };
+      return { error: this.refusal };
     }
 
     if (inGitDir(filePath)) {

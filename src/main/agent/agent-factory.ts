@@ -9,7 +9,7 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { mkdirSync } from 'node:fs';
 import type { PermissionMode, RunOptions, SandboxConfig, ThreadMode } from '../../shared/events';
 import { PLUGIN_SKILLS_ROUTE } from '../plugins';
-import { USER_SKILLS_ROUTE } from '../skills';
+import { BUILTIN_SKILLS_ROUTE, USER_SKILLS_ROUTE } from '../skills';
 import { CODE_SUMMARY_PROMPT, summarizationFor } from './context';
 import { interruptFor } from './permissions';
 import { shellGuard } from '../computer/shell-guard';
@@ -89,9 +89,8 @@ export interface AgentBlueprint {
   runBudget?: number;
   /** What a feature adds to every agent. */
   extension?: AgentExtension;
-  /** Where user skills and plugins live, for the routes the agent reads them through. */
-  userSkillsDir?: string;
-  pluginsDir?: string;
+  /** Where the app's skills, the user's and the plugins' live, for the routes the agent reads them through. */
+  skillDirs?: { builtinSkillsDir?: string; userSkillsDir?: string; pluginsDir?: string };
 }
 
 /** The ids to show for the chat's model and for each helper that resolved to one of its own. */
@@ -100,6 +99,11 @@ export function modelIdsFor(chat: string, chosen: { explore?: string; research?:
 }
 
 export type BuiltAgent = { agent: ReturnType<typeof createDeepAgent>; limit: number };
+
+const SKILL_REFUSAL = 'Skill folders under /skills/ are read-only. To change a skill, write a copy in the working folder and tell the user.';
+
+/** Skills are read by every later chat, so the file tools must never write to them. */
+const skillBackend = (rootDir: string) => new GuardedFilesystemBackend({ rootDir, virtualMode: true, readOnly: true, refusal: SKILL_REFUSAL });
 
 /** Where the agent can read and write: the workspace, plus app-data folders it reaches through fixed routes, never by real path. */
 function backendFor(blueprint: AgentBlueprint) {
@@ -118,12 +122,15 @@ function backendFor(blueprint: AgentBlueprint) {
     routes['/large_tool_results/'] = spill;
   }
 
-  if (blueprint.userSkillsDir && blueprint.skillSources.some((source) => source.startsWith(USER_SKILLS_ROUTE))) {
-    routes[USER_SKILLS_ROUTE] = new FilesystemBackend({ rootDir: blueprint.userSkillsDir, virtualMode: true });
-  }
-
-  if (blueprint.pluginsDir && blueprint.skillSources.some((source) => source.startsWith(PLUGIN_SKILLS_ROUTE))) {
-    routes[PLUGIN_SKILLS_ROUTE] = new FilesystemBackend({ rootDir: blueprint.pluginsDir, virtualMode: true });
+  const skillRoutes: [route: string, dir: string | undefined][] = [
+    [BUILTIN_SKILLS_ROUTE, blueprint.skillDirs?.builtinSkillsDir],
+    [USER_SKILLS_ROUTE, blueprint.skillDirs?.userSkillsDir],
+    [PLUGIN_SKILLS_ROUTE, blueprint.skillDirs?.pluginsDir]
+  ];
+  for (const [route, dir] of skillRoutes) {
+    if (dir && blueprint.skillSources.some((source) => source.startsWith(route))) {
+      routes[route] = skillBackend(dir);
+    }
   }
 
   return Object.keys(routes).length ? new ProjectBackend(workspace, routes) : workspace;

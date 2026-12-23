@@ -3,7 +3,7 @@ type SkillCommon = { id: string; dir: string; name: string; description: string;
 
 export type SkillInfo = SkillCommon &
   (
-    | { source: 'user' | 'project' }
+    | { source: 'user' | 'project' | 'builtin' }
     | { source: 'plugin'; /** The plugin that brought it. */ plugin: string }
     | { source: 'github'; /** The repository and optional folder path it came from, when that is known. */ origin?: string }
   );

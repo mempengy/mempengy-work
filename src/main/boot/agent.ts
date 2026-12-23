@@ -94,7 +94,8 @@ export function createAgent(parts: AgentParts) {
       memory: () => stores.memory.block(),
       skillSources: extensions.skillSources,
       userSkillsDir: skills.userDir,
-      pluginsDir: plugins.installedRoot
+      pluginsDir: plugins.installedRoot,
+      builtinSkillsDir: skills.builtinDir
     },
     variantOf: (model) => settings.variantOf(model),
     seesImages: (model) => providers.seesImages(model),
