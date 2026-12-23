@@ -1,5 +1,3 @@
-import { toMarkdown } from '../doc-editor/markdown';
-
 /** What the editor and the store last agreed on, for the document on screen. */
 export interface Synced {
   /** The editor's markdown then. Empty before the first load. The user's changes are what differs from it. */
@@ -14,5 +12,4 @@ export interface Synced {
 export const createSynced = (): Synced => ({ text: '', stored: '', version: 0, saving: Promise.resolve() });
 
 /** The user has typed something the store does not have. */
-export const hasUnsavedTyping = async (editor: Parameters<typeof toMarkdown>[0], synced: Synced) =>
-  synced.text !== '' && (await toMarkdown(editor)) !== synced.text;
+export const hasUnsavedTyping = async (read: () => Promise<string>, synced: Synced) => synced.text !== '' && (await read()) !== synced.text;

@@ -2,7 +2,6 @@ import { api } from '@/api';
 import { markSeen } from '@/docs';
 import { ipcErrorMessage } from '@/lib/errors';
 import { activeId } from '@/state';
-import { toMarkdown } from '../doc-editor/markdown';
 import type { Synced } from './synced';
 import type { DocContent } from './use-doc-content';
 
@@ -44,13 +43,13 @@ async function writeText({ content, synced, text, id, docId }: SaveJob) {
 }
 
 /** Queues a save of what the editor holds now behind the ones already running. */
-export function queueSave(editor: Parameters<typeof toMarkdown>[0], content: DocContent, id: string | null, docId: number) {
+export function queueSave(content: DocContent, id: string | null, docId: number) {
   const synced = content.sync.current;
   if (!id || !content.has) {
     return synced.saving;
   }
 
-  const text = toMarkdown(editor); // read now: by the time it is this save's turn the editor may show another document
+  const text = content.read(); // read now: by the time it is this save's turn the editor may show another document
   synced.saving = synced.saving
     .then(() => writeText({ content, synced, text, id, docId }))
     .catch((e) => {

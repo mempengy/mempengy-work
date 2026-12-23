@@ -10,18 +10,12 @@ type Options = {
   isHeld: boolean;
 };
 
-/** The author line's height, which lies just under a document's title. */
-const BYLINE_HEIGHT = 26;
-
-/** Whether the passage is in the document's title. */
-const isInTitle = (range: Range) => !!range.startContainer.parentElement?.closest('.bn-block-group > .bn-block-outer:first-child h1');
-
 /** Where the bar goes inside the pane, from where its passage is and how big the bar is. */
-function placeBar(at: DOMRect, view: DOMRect, size: { w: number; h: number }, clear: number) {
+function placeBar(at: DOMRect, view: DOMRect, size: { w: number; h: number }) {
   const half = size.w / 2 + 4;
   const left = Math.min(Math.max(at.left + at.width / 2 - view.left, half), Math.max(view.width - half, half));
   // Under the passage, or over it when there is no room under.
-  const under = at.bottom - view.top + 8 + clear;
+  const under = at.bottom - view.top + 8;
   const below = under + size.h <= view.height - 8;
   const top = Math.min(Math.max(below ? under : at.top - view.top - size.h - 8, 8), Math.max(view.height - size.h - 8, 8));
   const side = below ? 'bottom' : 'top';
@@ -64,5 +58,5 @@ export function useBarPlacement({ card, wrap, range, isMounted, isComposing, isH
   // Scrolled out of sight, the bar goes too and comes back with its passage. A comment being written stays.
   const isGone = !isComposing && !isHeld && (at.bottom < view.top + 4 || at.top > view.bottom - 4);
 
-  return { ...placeBar(at, view, size, isInTitle(range) ? BYLINE_HEIGHT : 0), isGone };
+  return { ...placeBar(at, view, size), isGone };
 }

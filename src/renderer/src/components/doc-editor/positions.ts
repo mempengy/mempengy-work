@@ -84,30 +84,12 @@ export function findMarks(root: HTMLElement | null): Mark[] {
 /** The headings on screen, without the document's title. */
 export function findHeadings(root: HTMLElement | null): Heading[] {
   const all = [...(root?.querySelectorAll<HTMLElement>(".bn-block-content[data-content-type='heading']") ?? [])];
-  const first = root?.querySelector('.bn-block-content');
 
   return all.flatMap((el) => {
     const level = Number(el.dataset.level ?? 1);
     const id = el.closest<HTMLElement>('[data-id]')?.dataset.id;
     const text = el.textContent?.trim();
 
-    return id && text && !(el === first && level === 1) ? [{ id, level, text }] : [];
+    return id && text ? [{ id, level, text }] : [];
   });
-}
-
-/** Where the line about the author goes: under the title, or null when the document does not start with one. */
-export function findByline(root: HTMLElement | null): { top: number; left: number; width: number } | null {
-  const title = root?.querySelector<HTMLElement>(
-    ".bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > .bn-block-content[data-content-type='heading']:not([data-level='2']):not([data-level='3'])"
-  );
-  const text = title?.querySelector<HTMLElement>('.bn-inline-content');
-  if (!root || !title || !text) {
-    return null;
-  }
-
-  const base = root.getBoundingClientRect();
-  const box = title.getBoundingClientRect();
-  const rect = text.getBoundingClientRect();
-
-  return { top: Math.round(box.bottom - base.top) + 2, left: Math.round(rect.left - base.left), width: Math.round(box.right - rect.left) };
 }

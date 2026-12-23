@@ -37,7 +37,6 @@ interface Block {
 
 /** What the bar asks of the editor. The editor's own type depends on the whole block schema. */
 interface FormatEditor {
-  document: Block[];
   getSelection(): { blocks: Block[] } | undefined;
   getTextCursorPosition(): { block: Block };
   getActiveStyles(): object;
@@ -213,10 +212,6 @@ function BarRow({ editor, current, menu, onType, onLink, onStyle }: BarRowProps)
   );
 }
 
-/** The title names the document: selected alone, it takes no styles and stays a title. */
-const isTitleOnly = (editor: FormatEditor, blocks: Block[]) =>
-  blocks.length === 1 && blocks[0].id === editor.document[0]?.id && blocks[0].type === 'heading' && levelOf(blocks[0]) === 1;
-
 /** Where a menu of this height goes. Menus hang off the bar instead of growing it, so no button moves under the pointer. */
 function hangMenu(height: number, room: Room): Placement {
   const up = room.below < height && room.above > room.below;
@@ -242,10 +237,6 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
   }, [menu]);
   const blocks = editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block];
   useDismiss(menu === 'type', 'block-type', () => setMenu(null));
-  if (isTitleOnly(editor, blocks)) {
-    return null;
-  }
-
   // Code blocks and custom blocks take no styles.
   if (blocks.some((block) => block.type === 'codeBlock' || block.content === undefined)) {
     return null;

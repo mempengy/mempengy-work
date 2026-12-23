@@ -46,14 +46,14 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   useDraftSection({ editor, content, layout, id, docId });
   useDocLoad({ content, layout, id, docId, tick });
   useEffect(() => void loadComments(id, docId), [id, docId, tick]);
-  const onChange = useDocSave({ editor, content, id, docId });
+  const onChange = useDocSave({ content, id, docId });
   useLayoutWatch(layout, id, docId);
   const isRailShown = useOutlinePanels(layout, has, id, docId);
 
   return (
     <div ref={layout.wrap} class="relative h-full">
       <DocBanners has={has} saveError={content.saveError} pending={content.pending} isWriting={stateOf(id ?? '').status === 'running'} />
-      <DocPage editor={editor} layout={layout} docId={docId} dark={dark} has={has} who={who} isRailShown={isRailShown} onChange={onChange} />
+      <DocPage editor={editor} content={content} layout={layout} docId={docId} dark={dark} isRailShown={isRailShown} onChange={onChange} />
       {has && layout.away && <AwayButton away={layout.away} who={who} body={layout.body} />}
       {has && (
         <CommentsLayer

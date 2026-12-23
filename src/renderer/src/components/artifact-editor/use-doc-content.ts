@@ -3,6 +3,7 @@ import type { BlockNoteEditor } from '@blocknote/core';
 import type { Actor } from '../../../../shared/actor';
 import type { Artifact } from '../../../../shared/ipc';
 import { pendingCount } from '../../../../shared/outline';
+import { joinTitle, NO_TITLE, splitTitle, type Title } from '../../../../shared/doc-title';
 import { currentDoc } from '../doc-comments';
 import { applyMarkdown, toMarkdown } from '../doc-editor/markdown';
 import type { schema } from '../doc-editor/schema';
@@ -12,6 +13,27 @@ import type { DocLayout } from './use-doc-layout';
 
 export type DocEditor = BlockNoteEditor<typeof schema.blockSchema, typeof schema.inlineContentSchema, typeof schema.styleSchema>;
 export type DocContent = ReturnType<typeof useDocContent>;
+
+/** The title, held apart from the editor's body. It is in a ref, which a save reads at once, and drawn from state. */
+function useDocTitle(editor: DocEditor) {
+  const heading = useRef<Title>(NO_TITLE);
+  const [title, setTitleShown] = useState<Title>(NO_TITLE);
+
+  const setTitle = (next: Title) => {
+    heading.current = next;
+    setTitleShown(next);
+  };
+
+  /** The whole document as it stands, title and body as one text. Both are taken now, before any waiting. */
+  const read = () => {
+    const now = heading.current;
+
+    // Typed as a promise, but the editor can hand its markdown back at once.
+    return Promise.resolve(toMarkdown(editor)).then((body) => joinTitle(now, body));
+  };
+
+  return { title, setTitle, read };
+}
 
 /** The stored document as the editor shows it, and the way to bring the editor to a newer one. */
 export function useDocContent(editor: DocEditor, layout: DocLayout) {
@@ -24,6 +46,7 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
   const streaming = useRef(false); // a draft section has been laid over the document since the last real load
   const seq = useRef(0); // orders concurrent loads so an older one never lands after a newer one
   const [pending, setPending] = useState(0);
+  const { title, setTitle, read } = useDocTitle(editor);
 
   const show = async (artifact: Artifact | null) => {
     currentDoc.value = artifact?.id ?? null;
@@ -36,6 +59,7 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
     if (!artifact) {
       Object.assign(synced, { text: '', stored: '', version: 0 });
       editor.replaceBlocks(editor.document, [{ type: 'paragraph' }]);
+      setTitle(NO_TITLE);
 
       return;
     }
@@ -49,18 +73,20 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
     const wrote = !first && artifact.version > synced.version;
     const mine = ++seq.current;
     // Never laid over unsaved typing: the save that is due merges the two, then shows the result.
-    const changed = await applyMarkdown(editor, artifact.markdown, async () => mine !== seq.current || (await hasUnsavedTyping(editor, synced)));
+    const next = splitTitle(artifact.markdown);
+    const changed = await applyMarkdown(editor, next.body, async () => mine !== seq.current || (await hasUnsavedTyping(read, synced)));
     if (changed === null) {
       return;
     }
 
+    setTitle(next.title);
     const streamed = streaming.current;
     streaming.current = false;
     setPending(pendingCount(artifact.markdown));
     synced.stored = artifact.markdown;
     synced.version = artifact.version;
     // What the editor now holds counts as saved, so applying the agent's text never saves back over a newer write.
-    synced.text = await toMarkdown(editor);
+    synced.text = await read();
     requestAnimationFrame(() => {
       if (wrote) {
         layout.highlight(changed);
@@ -75,5 +101,5 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
     });
   };
 
-  return { has, who, sync, saveError, setSaveError, failed, streaming, seq, pending, show };
+  return { has, who, sync, saveError, setSaveError, failed, streaming, seq, pending, show, title, setTitle, read };
 }

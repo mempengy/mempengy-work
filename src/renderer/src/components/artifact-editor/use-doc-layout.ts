@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { findByline, findMarks, findSpots, type Mark, type Spot } from '../doc-editor/positions';
+import { findMarks, findSpots, type Mark, type Spot } from '../doc-editor/positions';
 import type { Changed } from '../doc-editor/markdown';
 import { MARK_MS } from '../office/types';
 import { useHeadingList } from './use-heading-list';
@@ -36,13 +36,10 @@ export function useDocLayout() {
   const [marks, setMarks] = useState<Mark[]>([]);
   const [spots, setSpots] = useState<Spot[]>([]);
   const [away, setAway] = useState<Away | null>(null); // a marked change that is off screen
-  const [byline, setByline] = useState<{ top: number; left: number; width: number } | null>(null);
   const outline = useHeadingList({ wrap, body, scroller, manual });
 
   const measure = () => {
     outline.measureHeadings();
-    const under = findByline(body.current);
-    setByline((cur) => (cur?.top === under?.top && cur?.left === under?.left && cur?.width === under?.width ? cur : under));
     const next = findMarks(body.current);
     setMarks((cur) => (marksEqual(cur, next) ? cur : next));
     const at = findSpots(body.current, fresh.current.keys());
@@ -73,7 +70,7 @@ export function useDocLayout() {
     setAway(null);
   };
 
-  return { scroller, wrap, body, manual, fresh, marks, spots, away, byline, outline, measure, highlight, clearChangeMarks };
+  return { scroller, wrap, body, manual, fresh, marks, spots, away, outline, measure, highlight, clearChangeMarks };
 }
 
 /** A new document starts at its top, and the positions are kept up to date while the editor redraws. */
@@ -110,11 +107,6 @@ export function useLayoutWatch(layout: DocLayout, id: string | null, docId: numb
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     const ro = new ResizeObserver(schedule);
     ro.observe(el);
-    // The side padding follows the pane's width, which can change while the column's stays the same.
-    if (scroller.current) {
-      ro.observe(scroller.current);
-    }
-
     measure();
 
     return () => {

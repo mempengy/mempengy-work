@@ -1,6 +1,7 @@
 import { artifacts } from './schema';
 import type { Artifact, ArtifactKind, Authorship, OfficeFormat } from '../shared/ipc';
 import { toActor, type Actor } from '../shared/actor';
+import { splitTitle, toPlainTitle } from '../shared/doc-title';
 import { copy } from '../themes/active';
 
 /** The columns of an artifact row and how they are read. */
@@ -36,39 +37,24 @@ export const MAX_OFFICE_BYTES = 30 * 1024 * 1024;
 
 /** The first level-1 heading, if any: the document's name follows it as the user or agent edits. */
 
-/** Stands for the backslash of an escape while formatting marks are taken out, so that escaped marks stay. */
-const ESCAPED = '\uE000';
-
-/** A heading's text as a plain name: without formatting marks, links or the escapes Markdown adds, and on one line. */
-const toName = (heading: string) =>
-  heading
-    .replace(/\\([!-/:-@[-`{-~])/g, (_, character: string) => `${ESCAPED}${character.charCodeAt(0)};`)
-    .replace(/\s*<br\s*\/?>\s*/gi, ' ')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/(\*\*|~~|`)(.+?)\1/g, '$2')
-    .replace(/(?<![\w*_])([*_]{1,2})(?!\s)(.+?)(?<!\s)\1(?![\w*_])/g, '$2')
-    .replace(new RegExp(`${ESCAPED}(\\d+);`, 'g'), (_, code: string) => String.fromCharCode(Number(code)))
-    .trim();
-
 /** The name a document's first title heading gives it. A closing run of # counts as one only after a space, so "C#" keeps its own. */
 export const headingOf = (md: string) => {
   const heading = md.match(/^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/m)?.[1];
 
-  return (heading && toName(heading)) || undefined;
+  return (heading && toPlainTitle(heading)) || undefined;
 };
 
 /**
- * A document's name once the user has edited it: its title heading. When the user takes the title away it is untitled, while a name
- * that never came from a heading stays.
+ * A document's name once the user has edited it: its title. When the user takes the title away it is untitled, while a name that
+ * never came from a title stays.
  */
 export function nameAfterEdit(before: { markdown: string; title: string }, markdown: string): string {
-  const isEmptied = /^#[ \t]*(\r?\n|$)/.test(markdown);
-  const heading = isEmptied ? undefined : headingOf(markdown);
-  if (heading) {
-    return heading;
+  const title = splitTitle(markdown).title.text;
+  if (title) {
+    return title;
   }
 
-  return isEmptied || headingOf(before.markdown) === before.title ? copy.system.artifacts.untitled : before.title;
+  return splitTitle(before.markdown).title.text === before.title ? copy.system.artifacts.untitled : before.title;
 }
 
 export const toKind = (kind: unknown): ArtifactKind => (kind === 'flow' || kind === 'a2ui' || kind === 'html' || kind === 'office' ? kind : 'doc');

@@ -4,6 +4,7 @@ export default {
   doc: {
     chart: 'Chart',
     addTitle: 'Add title',
+    title: 'Title',
     contents: 'Contents',
     below: 'below ↓',
     above: 'above ↑',

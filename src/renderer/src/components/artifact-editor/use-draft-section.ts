@@ -1,8 +1,9 @@
 import { useEffect } from 'preact/hooks';
 import { draft } from '@/agent';
 import { fillSection } from '../../../../shared/outline';
+import { splitTitle } from '../../../../shared/doc-title';
 import { fadeWords } from '../doc-editor/fade';
-import { applyMarkdown, toMarkdown } from '../doc-editor/markdown';
+import { applyMarkdown } from '../doc-editor/markdown';
 import { hasUnsavedTyping } from './synced';
 import type { DocContent, DocEditor } from './use-doc-content';
 import type { DocLayout } from './use-doc-layout';
@@ -40,13 +41,15 @@ export function useDraftSection({ editor, content, layout, id, docId }: Options)
     }
 
     const mine = ++content.seq.current;
-    void applyMarkdown(editor, md, async () => mine !== content.seq.current || (await hasUnsavedTyping(editor, synced))).then(async (changed) => {
+    const next = splitTitle(md);
+    void applyMarkdown(editor, next.body, async () => mine !== content.seq.current || (await hasUnsavedTyping(content.read, synced))).then(async (changed) => {
       if (changed === null) {
         return;
       }
 
       content.streaming.current = true;
-      synced.text = await toMarkdown(editor); // counts as saved, so it is never written back
+      content.setTitle(next.title);
+      synced.text = await content.read(); // counts as saved, so it is never written back
       requestAnimationFrame(() => {
         layout.highlight(changed);
         layout.measure();
