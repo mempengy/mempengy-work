@@ -26,6 +26,7 @@ export interface AgentParts {
   /** The run coordinator is made after the agent service; these are only called during a run. */
   startRun: (threadId: string, text: string) => void;
   stopRun: (threadId: string) => void;
+  canWake: (threadId: string) => boolean;
   shutdown: Shutdown;
 }
 
@@ -63,6 +64,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     jobs: services.jobs,
     rootOf: stores.rootOfThread,
     stopRun: parts.stopRun,
+    canWake: parts.canWake,
     startWorker: workerStarter(parts)
   });
 

@@ -16,6 +16,7 @@ import { ApprovalCard } from './ApprovalCard';
 import { UserMsg } from './UserMsg';
 import { TextBlock } from './TextBlock';
 import { chatSlots } from '../../chat-slots';
+import { WakeNote } from './WakeNote';
 import { ModelChange } from './ModelChange';
 import { PlanCard } from './PlanCard';
 import { ThoughtBlock } from './ThoughtBlock';
@@ -75,10 +76,12 @@ function LivePlan({ block, isLatest, status }: { block: Extract<Block, { kind: '
 }
 
 /** The blocks that need nothing but themselves. */
-function PlainContent({ b }: { b: Extract<Block, { kind: 'model_change' | 'thought' | 'a2ui' | 'show' | 'compacted' | 'error' }> }) {
+function PlainContent({ b }: { b: Extract<Block, { kind: 'model_change' | 'wake' | 'thought' | 'a2ui' | 'show' | 'compacted' | 'error' }> }) {
   switch (b.kind) {
     case 'model_change':
       return <ModelChange b={b} />;
+    case 'wake':
+      return <WakeNote b={b} />;
     case 'thought':
       return <ThoughtBlock b={b} />;
     case 'a2ui':
@@ -118,6 +121,7 @@ const ROW_HEIGHT: Record<Exclude<Block['kind'], 'text' | 'show'>, number> = {
   tool: 36,
   thought: 36,
   model_change: 36,
+  wake: 36,
   compacted: 36,
   huddle_marker: 36,
   huddle_post: 64,

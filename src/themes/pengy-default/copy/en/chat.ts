@@ -495,6 +495,10 @@ export default {
     connect: 'Connect a provider',
     needed: (name: string) => `${name} needs a model to think with. Connect a provider to start.`
   },
+  wake: {
+    job: (name: string, status: string) => `${name} ${status === 'exited' ? 'finished' : 'failed'}`,
+    worker: (name: string, status: string) => `Worker ${name} ${status === 'done' ? 'finished' : 'failed'}`
+  },
   plan: {
     title: 'Plan',
     stopped: 'Stopped',

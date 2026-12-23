@@ -49,6 +49,7 @@ export async function boot(paths: AppPaths): Promise<void> {
     services,
     startRun: (id, text) => runs!.runs.start(id, text),
     stopRun: (id) => runs!.runs.stop(id),
+    canWake: (id) => runs!.runs.canWake(id),
     shutdown
   });
   const sessions = createSessions({ models, stores, extensions, agent: agent.agent });

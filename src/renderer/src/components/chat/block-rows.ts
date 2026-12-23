@@ -37,7 +37,7 @@ function findTurnEnds(blocks: Block[]) {
   };
 
   for (const block of blocks) {
-    if (block.kind === 'user') {
+    if (block.kind === 'user' || block.kind === 'wake') {
       flush();
     } else if (block.kind === 'text') {
       texts.push(block);
@@ -84,7 +84,7 @@ function findWorked(blocks: Block[]) {
 
   for (const block of blocks) {
     const target = workedIn(block);
-    if (block.kind === 'user') {
+    if (block.kind === 'user' || block.kind === 'wake') {
       flush();
     } else if (target) {
       const earlier = turn.get(target.key);

@@ -272,6 +272,12 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
     closeText(state, at);
     state.blocks.push({ id: addBlockId(state), kind: 'model_change', from: ev.from, to: ev.to });
   },
+  wake: (state, ev, at) => {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'wake', finished: ev.finished });
+    state.status = 'running';
+    state.runStartedAt ??= at;
+  },
   sub_message: applySubMessage,
   sub_model: applySubModel,
   usage: (state, ev) => {

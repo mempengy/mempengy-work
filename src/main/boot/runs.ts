@@ -70,9 +70,11 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
         void providers.getUsageLimits(providerId, { force: true });
       }
 
-      void finishWorker(stores, id, outcome, text);
+      void finishWorker(stores, id, outcome, text).then((worker) => worker && runs.workFinished(worker.parentThreadId));
     }
   });
+
+  services.jobs.onEnd((job) => runs.workFinished(job.threadId));
 
   return { runs, submission: new MessageSubmission({ runs, sessions, hooks }), tracker, snapshots };
 }

@@ -4,7 +4,7 @@ import { MAX_RUNNING_WORKERS, type WorkerRow, type WorkerStore } from './store';
 import type { ToolConfig } from '../agent/tools/tool-helpers';
 
 export interface WorkerToolDeps {
-  workers: Pick<WorkerStore, 'isWorker' | 'running' | 'byName' | 'list' | 'createWorktree' | 'changes' | 'merge' | 'remove'>;
+  workers: Pick<WorkerStore, 'isWorker' | 'running' | 'byName' | 'list' | 'createWorktree' | 'changes' | 'merge' | 'remove' | 'markTold'>;
   rootOf: (threadId: string) => string | null;
   /** Creates the worker's chat in its worktree and starts it on the task. Returns the chat's id. */
   startChat: (parentThreadId: string, name: string, worktree: { branch: string; path: string; baseCommit: string; deps: boolean }, task: string) => string;
@@ -98,7 +98,7 @@ function spawnTool({ deps, guard }: WorkerContext) {
         throw e;
       }
 
-      return `Started worker "${i.name}" on branch ${wt.branch}, working from commit ${wt.baseCommit.slice(0, 7)}. It runs in the background: it only sees committed code (not your uncommitted edits)${wt.deps ? ', with the installed dependencies copied in' : ' and starts without installed dependencies'}. Carry on with other work, then check worker_status. Do not edit the files it was given.`;
+      return `Started worker "${i.name}" on branch ${wt.branch}, working from commit ${wt.baseCommit.slice(0, 7)}. It runs in the background: it only sees committed code (not your uncommitted edits)${wt.deps ? ', with the installed dependencies copied in' : ' and starts without installed dependencies'}. You are told when it finishes: carry on with other work, or end your turn if there is none. Do not edit the files it was given.`;
     }),
     {
       name: 'spawn_worker',
@@ -120,6 +120,7 @@ function statusTool({ deps, guard }: WorkerContext) {
         return 'No workers.';
       }
 
+      deps.workers.markTold(rows.filter((worker) => worker.status !== 'running').map((worker) => worker.threadId));
       const parts = await Promise.all(
         rows.map(async (worker) => {
           const head = `${worker.name}: ${worker.status} (branch ${worker.branch})`;

@@ -40,12 +40,18 @@ export interface JobStartOptions {
 export class JobManager {
   private jobs = new Map<string, Job>();
   private sandbox: SandboxManager;
+  private endListeners = new Set<(job: JobInfo) => void>();
 
   constructor(
     private emit: (e: JobEvent) => void = () => {},
     sandbox?: SandboxManager
   ) {
     this.sandbox = sandbox ?? new SandboxManager();
+  }
+
+  /** Hears of every job that ends by itself: not of one the user or the agent stopped. */
+  onEnd(listener: (job: JobInfo) => void) {
+    this.endListeners.add(listener);
   }
 
   start(threadId: string, cwd: string, command: string, { name, ...opts }: { name?: string } & JobStartOptions = {}): JobInfo {
@@ -99,6 +105,9 @@ export class JobManager {
       jobInfo.exitCode = code;
       jobInfo.endedAt = Date.now();
       this.emit({ type: 'changed', job: { ...jobInfo } });
+      if (jobInfo.status !== 'killed') {
+        this.endListeners.forEach((listener) => listener({ ...jobInfo }));
+      }
     };
 
     handle.onError((e) => {

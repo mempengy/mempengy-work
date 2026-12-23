@@ -55,6 +55,7 @@ export interface CoreToolDeps {
   computer: ReturnType<typeof computerTools>;
   rootOf: (threadId: string) => string | null;
   stopRun: (threadId: string) => void;
+  canWake: (threadId: string) => boolean;
   startWorker: Parameters<typeof workerTools>[0]['startChat'];
 }
 
@@ -88,6 +89,6 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...planTools({ isPlanning: (id) => !!threads.get(id)?.plan, setPlanning: (id, on) => threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
     ...memoryTools(deps.memory),
-    ...jobTools(deps.jobs, rootOf, { getSandboxSettings, networkApprovals })
+    ...jobTools(deps.jobs, rootOf, { getSandboxSettings, networkApprovals, canWake: deps.canWake })
   ];
 }

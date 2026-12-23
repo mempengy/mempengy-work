@@ -1,23 +1,49 @@
 import { recordAccessAnswers } from './computer/access';
 import type { Attachment } from '../shared/attachments';
-import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions, Steer } from '../shared/events';
+import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions } from '../shared/events';
 import { type RunOverrides, capped } from './run-hooks';
 import { splitQuotes } from '../shared/quotes';
 import { findTask, pendingApproval, pendingAsk } from '../shared/transcript';
-import { forChat } from '../shared/queue';
 import { errorMessage } from '../shared/errors';
 import { editedPath } from '../shared/policy';
-import { RunTurns, NO_MODEL, turnOutcome } from './run-turns';
+import { NO_MODEL, turnOutcome } from './run-turns';
+import { RunSteering } from './run-steering';
 import { threadSandbox } from './thread-sandbox';
+import { Wakes } from './run-wakes';
 
 export { type RunDeps } from './run-turns';
+export { MAX_WAKES } from './run-wakes';
 
 /**
  * Starts, continues and stops the agent's runs. Every event a run produces goes to the chat's session, which saves it and
  * shows it to the windows. Messages sent meanwhile join the run after its next tool calls; any still waiting when it ends
  * are sent next, one at a time.
  */
-export class RunCoordinator extends RunTurns {
+export class RunCoordinator extends RunSteering {
+  /** Which chats start a turn when their background work ends, and when. */
+  private wakes = new Wakes(this.deps, {
+    hasNews: (threadId) => this.finishedWork(threadId).news.length > 0,
+    wake: (threadId) => this.wake(threadId)
+  });
+
+  /**
+   * A background job or worker of this chat ended. A run under way hears of it after its next tool calls; an idle chat starts
+   * a turn for it.
+   */
+  workFinished(threadId: string) {
+    if (!this.isBusy(threadId)) {
+      this.wakes.schedule(threadId);
+    }
+  }
+
+  /** Whether finished background work starts a turn here. */
+  canWake(threadId: string): boolean {
+    return this.wakes.canWake(threadId);
+  }
+
+  /** Chats whose last run is still being recorded. */
+  private ending = new Set<string>();
+
   /** A message from the user starts a run. False when it cannot: the message is not in the chat then, which shows why. */
   start(threadId: string, text: string, atts: Attachment[] = []): boolean {
     const { settings, threads, sessions, agent, attachments } = this.deps;
@@ -27,6 +53,7 @@ export class RunCoordinator extends RunTurns {
       return false;
     }
 
+    this.wakes.reset(threadId);
     const opts = this.optionsFor(threadId);
     if (!opts) {
       return false;
@@ -100,6 +127,37 @@ export class RunCoordinator extends RunTurns {
     await this.deps.agent.send(opts, content, emit);
   }
 
+  /**
+   * Starts a turn with no message from the user, to tell the agent what finished. Never in a chat that was stopped or failed:
+   * that waits for the user.
+   */
+  private wake(threadId: string) {
+    const { settings, threads, sessions } = this.deps;
+    // The chat may have been deleted while the wake-up was waiting.
+    if (!threads.get(threadId)) {
+      return;
+    }
+
+    const { status, queue } = sessions.snapshot(threadId).state;
+    const isFree = !this.isBusy(threadId) && !this.ending.has(threadId) && status === 'idle' && !queue?.paused;
+    const { news } = this.finishedWork(threadId);
+    if (!isFree || !news.length || !settings.activeModel) {
+      return;
+    }
+
+    const opts = this.optionsFor(threadId);
+    if (!opts) {
+      return;
+    }
+
+    this.wakes.count(threadId);
+    const emit = this.emitter(threadId);
+    const prep = { cancelled: false };
+    this.preparing.set(threadId, prep);
+    emit({ type: 'wake', finished: news });
+    void this.prepareAndWake(opts, prep, emit);
+  }
+
   /** The user decided on a tool call the run was waiting on. */
   resume(threadId: string, decisions: Decision[]) {
     const opts = this.optionsFor(threadId);
@@ -139,6 +197,7 @@ export class RunCoordinator extends RunTurns {
   /** A run waiting on the user is paused, so it is let go first (the approval rejected, the question skipped), then stopped. */
   stop(threadId: string) {
     this.sendingNow.delete(threadId);
+    this.wakes.cancel(threadId);
     this.halt(threadId);
   }
 
@@ -269,75 +328,6 @@ export class RunCoordinator extends RunTurns {
     }
   }
 
-  /**
-   * The waiting messages, for a run that is between steps. None while the queue is paused or the run is about to be stopped.
-   * Each one's place in the transcript also marks the folders as they are now, so a rewind to it can put them back.
-   */
-  private async steer(threadId: string, folders: string[]): Promise<Steer[]> {
-    const { sessions, attachments, agent, projects } = this.deps;
-    const queue = sessions.snapshot(threadId).state.queue;
-    const paused = !queue || queue.paused || this.sendingNow.has(threadId);
-    const waiting = paused ? [] : forChat(queue).filter((i) => !this.handed.has(i.id));
-    // Messages other chats sent to this one while it was running join it here, as the user's queued messages do.
-    const inbox = this.deps.hooks?.inbox?.(threadId) ?? [];
-    if (!waiting.length && !inbox.length) {
-      return [];
-    }
-
-    for (const i of waiting) {
-      this.handed.add(i.id);
-    }
-
-    const captured = await this.recorder.capture(threadId, projects.rootOf(threadId), folders);
-    const checkpointId = agent.latestCheckpointId(threadId);
-    const join = (text: string, files: Attachment[]) =>
-      this.recorder.joinMessage(threadId, sessions.user(threadId, text, { attachments: files, checkpointId }), captured);
-    const fromUsers = await Promise.all(
-      waiting.map(async (waitingRun) => {
-        const files = attachments.resolve(waitingRun.attachments);
-
-        return {
-          content: await attachments.content(waitingRun.text, files),
-          record: () => {
-            sessions.take(threadId, waitingRun.id);
-            this.handed.delete(waitingRun.id);
-            join(waitingRun.text, files);
-          }
-        };
-      })
-    );
-    const fromInbox: Steer[] = inbox.map((text) => ({ content: text, record: () => join(text, []) }));
-
-    return [...fromUsers, ...fromInbox];
-  }
-
-  /**
-   * The waiting messages for one sub-agent. A paused queue does not hold them: the pause is about what the chat's agent is sent
-   * next. They go into the sub-agent's trace, not the transcript, so they are no point to rewind to.
-   */
-  private async steerSubagent(threadId: string, task: string): Promise<Steer[]> {
-    const { sessions } = this.deps;
-    const queue = sessions.snapshot(threadId).state.queue;
-    if (!queue || this.sendingNow.has(threadId)) {
-      return [];
-    }
-
-    const waiting = queue.items.filter((item) => item.to === task && !this.handed.has(item.id));
-
-    return waiting.map((item) => {
-      this.handed.add(item.id);
-
-      return {
-        content: item.text,
-        record: () => {
-          sessions.take(threadId, item.id);
-          this.handed.delete(item.id);
-          this.emitter(threadId)({ type: 'sub_message', task, text: item.text });
-        }
-      };
-    });
-  }
-
   private emitter(threadId: string) {
     return (ev: AgentEvent) => {
       const edited = ev.type === 'tool_start' && editedPath(ev.call.name, ev.call.args);
@@ -356,7 +346,11 @@ export class RunCoordinator extends RunTurns {
 
       if (ev.type === 'run_end' || ev.type === 'error') {
         // Before the next waiting message is sent, so the summary stays with its own turn.
-        void this.recorder.end(threadId, ev).finally(() => this.drain(threadId));
+        this.ending.add(threadId);
+        void this.recorder.end(threadId, ev).finally(() => {
+          this.ending.delete(threadId);
+          this.drain(threadId);
+        });
       }
     };
   }
@@ -392,6 +386,9 @@ export class RunCoordinator extends RunTurns {
     const next = this.deps.sessions.takeNext(threadId, resumed);
     if (next) {
       this.start(threadId, next.text, next.attachments);
+    } else {
+      // Something may have finished after the run last looked.
+      this.wakes.schedule(threadId);
     }
   }
 }

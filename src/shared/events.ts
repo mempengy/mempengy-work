@@ -47,7 +47,15 @@ export type AgentEvent =
   | { type: 'decision'; decisions: Decision[] }
   | { type: 'run_end'; threadId: string; reason: 'done' | 'interrupted' | 'stopped' }
   | { type: 'turn_changes'; changes: TurnChanges } // the files this turn changed in the workspace
+  | { type: 'wake'; finished: FinishedWork[] } // background work ended while the agent was not looking, and it was told
   | { type: 'error'; message: string };
+
+/** A background job or worker that ended, and how. */
+export interface FinishedWork {
+  kind: 'job' | 'worker';
+  name: string;
+  status: string;
+}
 
 /** One file a turn changed. Line counts are null for a binary file. */
 export interface ChangedFile {

@@ -22,10 +22,17 @@ export async function waitUntil(done: () => boolean, seconds: number | undefined
   }
 }
 
+/** A job the agent has seen end is not news to it any more. */
+function markSeen(jobs: JobManager, seen: { id: string; status: string }[]) {
+  jobs.markTold(seen.filter((job) => job.status !== 'running').map((job) => job.id));
+}
+
 const waitArg = z.number().min(1).max(MAX_WAIT_SEC).optional();
 
 export interface JobToolPolicy {
   getSandboxSettings?: (threadId?: string) => SandboxSettings;
+  /** Whether the chat gets a turn when one of its jobs ends. */
+  canWake?: (threadId: string) => boolean;
   networkApprovals?: Pick<NetworkApprovals, 'isAllowed'>;
 }
 
@@ -46,7 +53,9 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | n
         call: { network: args.network, unsandboxed: args.unsandboxed, folders: writableFoldersOf(cfg) }
       });
 
-      return `Started job ${j.id}. It keeps running while you work; read it with bash_output and check it with bash_status.`;
+      return policy.canWake?.(threadId)
+        ? `Started job ${j.id}. It keeps running while you work, and you are told when it ends: if you have nothing else to do until then, end your turn instead of polling. Read its output with bash_output.`
+        : `Started job ${j.id}. It keeps running while you work; read it with bash_output and check it with bash_status.`;
     }),
     {
       name: 'bash_start',
@@ -81,17 +90,19 @@ function jobStatusTool(jobs: JobManager) {
         }
 
         await waitUntil(() => j.status !== 'running', wait_seconds, cfg?.signal);
+        markSeen(jobs, [j]);
 
         return line(j);
       }
 
       const listed = jobs.list(threadId);
+      markSeen(jobs, listed);
 
       return listed.length ? listed.map(line).join('\n') : 'No background jobs in this chat.';
     }),
     {
       name: 'bash_status',
-      description: `Status of one background job, or of all this chat's jobs when job_id is left out. With job_id and wait_seconds (up to ${MAX_WAIT_SEC}) it waits for the job to finish and returns early when it does; use that instead of sleeping in bash.`,
+      description: `Status of one background job, or of all this chat's jobs when job_id is left out. With job_id and wait_seconds (up to ${MAX_WAIT_SEC}) it waits for the job to finish and returns early when it does; use that instead of sleeping in bash, and only when you need the result before you can go on.`,
       schema: z.object({ job_id: z.string().optional(), wait_seconds: waitArg.describe('Wait up to this long for the job to finish.') })
     }
   );
@@ -108,6 +119,7 @@ function jobOutputTool(jobs: JobManager) {
       // Nothing new yet: wait for output or for the job to end.
       await waitUntil(() => j.status !== 'running' || jobs.output(job_id, from ?? 0).text.length > 0, wait_seconds, cfg?.signal);
       const output = jobs.output(job_id, from ?? 0);
+      markSeen(jobs, [j]);
       const text = output.text.length > 20_000 ? `...${output.text.slice(-20_000)}` : output.text;
 
       return `${output.skipped ? `[${output.skipped} earlier bytes were dropped]\n` : ''}${text || '(no new output)'}\n[status: ${j.status}${j.exitCode !== null ? `, exit ${j.exitCode}` : ''}; next offset ${output.next}]`;

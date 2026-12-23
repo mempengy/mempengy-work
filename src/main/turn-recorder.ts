@@ -43,7 +43,7 @@ export class TurnRecorder {
    * The user messages of each chat's running turn: the one that started it, whose changes the turn shows, and the latest,
    * which the turn's end is saved with. They differ once a message has joined mid-run.
    */
-  private turns = new Map<string, { first: number; last: number }>();
+  private turns = new Map<string, { first: number; last: number; since?: TurnRecord }>();
 
   constructor(
     private deps: TurnRecorderDeps,
@@ -54,6 +54,21 @@ export class TurnRecorder {
   /** A message started a turn. */
   begin(threadId: string, itemId: number) {
     this.turns.set(threadId, { first: itemId, last: itemId });
+  }
+
+  /**
+   * A turn no message started. It is saved with the latest message, so a rewind to that one still covers it, and its changes are
+   * measured from now.
+   */
+  async beginUnprompted(threadId: string, { workspace, folders, readOnlyFolders }: Pick<RunOptions, 'workspace' | 'folders' | 'readOnlyFolders'>) {
+    const itemId = this.deps.transcripts.latestUserItem(threadId);
+    if (itemId == null) {
+      return;
+    }
+
+    const { root, tree, folders: trees } = await this.capture(threadId, workspace, readOnlyFolders ? [] : (folders ?? []));
+    const since = { start: tree, end: null, root, folders: mapValues(trees, (start) => ({ start, end: null })) };
+    this.turns.set(threadId, { first: itemId, last: itemId, since });
   }
 
   /** What the folders look like before the agent touches them. */
@@ -82,7 +97,7 @@ export class TurnRecorder {
   /** A message joined the turn mid-run, with the folders as they were then: what came before it ends there, and a rewind to it can go back there. */
   joinMessage(threadId: string, itemId: number, captured: FolderTrees) {
     const turn = this.turns.get(threadId);
-    this.turns.set(threadId, { first: turn?.first ?? itemId, last: itemId });
+    this.turns.set(threadId, { first: turn?.first ?? itemId, last: itemId, since: turn?.since });
     if (this.sharesFolder(threadId)) {
       return;
     }
@@ -173,7 +188,7 @@ export class TurnRecorder {
 
     this.turns.delete(threadId);
     // What the turn changed is measured from the message that started it.
-    const trees = (live && live.first !== itemId && this.deps.transcripts.turnOf(live.first)) || last;
+    const trees = live?.since ?? ((live && live.first !== itemId && this.deps.transcripts.turnOf(live.first)) || last);
 
     return { itemId, last, trees };
   }

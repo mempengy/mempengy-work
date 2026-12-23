@@ -1,6 +1,6 @@
 import { manifests } from '../../contrib/shared';
 import type { Attachment } from './attachments';
-import type { AskAnswer, AskQuestion, AgentEvent, Decision, TurnChanges } from './events';
+import type { AskAnswer, AskQuestion, AgentEvent, Decision, FinishedWork, TurnChanges } from './events';
 import type { Queue } from './queue';
 import type { Shown } from './shown';
 import type { ThreadItem } from './ipc';
@@ -45,6 +45,7 @@ export type Block =
   | { id: number; kind: 'show'; shown: Shown }
   | { id: number; kind: 'compacted'; summary?: string; streaming?: boolean; startedAt?: number }
   | ({ id: number; kind: 'changes' } & TurnChanges)
+  | { id: number; kind: 'wake'; finished: FinishedWork[] }
   | { id: number; kind: 'error'; message: string };
 
 export type Status = 'idle' | 'running' | 'approval' | 'stopped' | 'error';

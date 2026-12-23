@@ -43,6 +43,8 @@ export async function finishWorker({ workers }: Stores, threadId: string, outcom
   if (worker) {
     notifyWhenAway(() => copy.system.notifications.worker(outcome === 'done' ? 'finished' : outcome), worker.name);
   }
+
+  return worker;
 }
 
 export function workerThreadHooks({ workers, rootOfThread }: Stores): ThreadHooks {

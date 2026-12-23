@@ -103,7 +103,12 @@ test('a wait returns as soon as the condition holds, and never waits past the ca
 test('bash_status with wait_seconds waits for a running job to end; bash_output waits for new output', async () => {
   const job: Job = { id: 'j1', threadId: 'T', name: 'Build', status: 'running', exitCode: null, startedAt: Date.now(), endedAt: null };
   let out = '';
-  const jobs = { get: () => job, list: () => [job], output: (_id: string, from: number) => ({ text: out.slice(from), next: out.length, skipped: 0 }) };
+  const jobs = {
+    get: () => job,
+    list: () => [job],
+    markTold: () => {},
+    output: (_id: string, from: number) => ({ text: out.slice(from), next: out.length, skipped: 0 })
+  };
   const tools = jobTools(jobs as never, () => '/w');
   const status = tools.find((tool) => tool.name === 'bash_status') as unknown as Invokable;
   const output = tools.find((tool) => tool.name === 'bash_output') as unknown as Invokable;
