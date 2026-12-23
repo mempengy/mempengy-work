@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals';
 import { ChevronDown, Loader2, Sparkles, TriangleAlert, Wrench } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups';
@@ -228,12 +229,29 @@ function findPeekedShot(items: GroupItem[], isWorking: boolean, threadId: string
   return hasLiveCard ? undefined : shot;
 }
 
+/** The groups the user opened. Kept outside the component: a group under way is drawn elsewhere once it is done. */
+const openGroups = signal<ReadonlySet<string>>(new Set());
+
+function useGroupOpen(first: GroupItem) {
+  const key = first.kind === 'tool' ? first.callId : `thought:${first.startedAt}`;
+  const toggle = () => {
+    const next = new Set(openGroups.value);
+    if (!next.delete(key)) {
+      next.add(key);
+    }
+
+    openGroups.value = next;
+  };
+
+  return [openGroups.value.has(key), toggle] as const;
+}
+
 /** Uninterrupted thoughts and tool calls folded into one expandable line. Collapsed by default; user can toggle. */
 export function ActivityGroup({ items, active = false, threadId }: { items: GroupItem[]; active?: boolean; threadId?: string }) {
   const group = useMemo(() => readGroup(items), [items]);
   const isWorking = !!group.current || active;
   const latest = findPeekedShot(items, isWorking, threadId);
-  const [open, setOpen] = useState(false);
+  const [open, toggleOpen] = useGroupOpen(items[0]);
   const { listRef, fade, updateFade } = useListFade(open, items.length, isWorking);
   const { label, peek, elapsed } = useGroupLabels({ group, isWorking, isActive: active, threadId });
   const groupEnter = useEnter(items[0].id);
@@ -245,7 +263,7 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
         type="button"
         aria-expanded={open}
         class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
-        onClick={() => setOpen((isOpen) => !isOpen)}
+        onClick={toggleOpen}
       >
         <span class="activity-icon shrink-0 opacity-70">{groupIcon(isWorking, group.hasTools)}</span>
         <GroupLine label={label} peek={peek} summary={group.summary} summaryEnter={summaryEnter} />

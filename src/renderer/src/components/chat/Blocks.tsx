@@ -107,8 +107,6 @@ interface BlocksProps {
   scrollRef?: RefObject<HTMLElement | null>;
   /** An agent's own chat: what a feature told it is what it answers, so it is drawn as messages, not left out. */
   keepsLines?: boolean;
-  /** A block drawn by the caller, under the rows. */
-  omitId?: number;
 }
 
 const VIRTUALIZE_THRESHOLD = 40;
@@ -317,25 +315,8 @@ function VirtualRows({
   );
 }
 
-export const Blocks = memo(function Blocks({
-  st,
-  status,
-  onRewind,
-  onFork,
-  threadId,
-  actionsFor = threadId,
-  scrollRef,
-  keepsLines = false,
-  omitId
-}: BlocksProps) {
-  const { lastPlanId, turnEnds, rows } = useMemo(
-    () =>
-      prepareRows(
-        st.blocks.filter((block) => block.id !== omitId),
-        keepsLines
-      ),
-    [st.blocks, keepsLines, omitId]
-  );
+export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId, scrollRef, keepsLines = false }: BlocksProps) {
+  const { lastPlanId, turnEnds, rows } = useMemo(() => prepareRows(st.blocks, keepsLines), [st.blocks, keepsLines]);
   const isVirtual = !!scrollRef && rows.length >= VIRTUALIZE_THRESHOLD;
   // Hidden rows draw nothing, so they must not take a slot: each one would still add a gap.
   const shownRows = useMemo(() => (isVirtual ? rows.filter((row) => !row.marks.hidden) : rows), [rows, isVirtual]);

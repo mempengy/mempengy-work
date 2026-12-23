@@ -109,8 +109,8 @@ export default {
   },
   status: {
     working: 'Working on it',
+    writing: 'Writing',
     summarizing: 'Summarizing our conversation',
-    waiting: 'Waiting for your decision ',
     stopped: ' Stopped. Send a message to continue.',
     waitingForYou: 'Waiting for you',
     error: 'Error',
