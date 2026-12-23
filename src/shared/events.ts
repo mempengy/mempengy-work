@@ -73,6 +73,8 @@ export interface AskQuestion {
   options: { label: string; description?: string }[];
   multiSelect: boolean;
   placeholder?: string;
+  /** Asks to approve the plan written above, so it is drawn in the conversation under it. */
+  isPlanApproval?: boolean;
 }
 export interface AskAnswer {
   question: string;

@@ -11,7 +11,7 @@ import { ThinkingRow } from '../components/chat/ThinkingRow';
 import { AskPanel } from '../components/chat/ask-panel';
 import { useStickToBottom } from '../components/ui/motion';
 import { withQuotes } from '@/quotes';
-import { shouldShowInitialThinking, thinkingStartedAt, type Block, type TState } from '../../../shared/transcript';
+import { isPlanApproval, shouldShowInitialThinking, thinkingStartedAt, type Block, type TState } from '../../../shared/transcript';
 import { api } from '@/api';
 import { draftLabel } from '@/tool-drafts';
 import { copy } from '../../../themes/active';
@@ -109,7 +109,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
       <div ref={scrollRef} class="scroll-y min-h-0 flex-1">
         <SideChatLog threadId={threadId} st={st} calmSeq={calmSeq} />
       </div>
-      {pendingAsk && (
+      {pendingAsk && !isPlanApproval(pendingAsk) && (
         <div class="shrink-0 px-3">
           <AskPanel b={pendingAsk} threadId={threadId} />
         </div>

@@ -4,13 +4,14 @@ import { memo } from 'preact/compat';
 import { useMemo } from 'preact/hooks';
 import { isGroupable, isItemLive, type Item } from '@/groups';
 import { prepareRows, type PreparedRow, type TurnEnd, type Worked } from './block-rows';
-import type { Block, Status, TState } from '../../../../shared/transcript';
+import { isPlanApproval, type Block, type Status, type TState } from '../../../../shared/transcript';
 import { assertNever } from '../../../../shared/assert-never';
 import { A2UISurfaceView } from '../A2UISurfaceView';
 import { ShownBlock } from './ShownBlock';
 import { ActivityGroup } from './activity-group';
 import { ToolCard } from './tool-display';
 import { AskSummary } from './ask';
+import { PlanApprovalCard } from './PlanApprovalCard';
 import { ApprovalCard } from './ApprovalCard';
 import { UserMsg } from './UserMsg';
 import { TextBlock } from './TextBlock';
@@ -56,6 +57,8 @@ function BlockContent({ b, status, livePlan, threadId, sideChatIndex, actions, i
       return <LivePlan block={b} isLatest={livePlan} status={status} />;
     case 'approval':
       return <ApprovalCard b={b} threadId={threadId} />;
+    case 'ask':
+      return b.status === 'pending' && isPlanApproval(b) ? <PlanApprovalCard b={b} threadId={threadId} /> : <AskSummary b={b} />;
     case 'changes':
       return <ChangesCard b={b} threadId={threadId} />;
     default:
@@ -72,7 +75,7 @@ function LivePlan({ block, isLatest, status }: { block: Extract<Block, { kind: '
 }
 
 /** The blocks that need nothing but themselves. */
-function PlainContent({ b }: { b: Extract<Block, { kind: 'model_change' | 'thought' | 'a2ui' | 'show' | 'compacted' | 'ask' | 'error' }> }) {
+function PlainContent({ b }: { b: Extract<Block, { kind: 'model_change' | 'thought' | 'a2ui' | 'show' | 'compacted' | 'error' }> }) {
   switch (b.kind) {
     case 'model_change':
       return <ModelChange b={b} />;
@@ -84,8 +87,6 @@ function PlainContent({ b }: { b: Extract<Block, { kind: 'model_change' | 'thoug
       return <ShownBlock shown={b.shown} />;
     case 'compacted':
       return <CompactNote b={b} />;
-    case 'ask':
-      return <AskSummary b={b} />;
     case 'error':
       return <ErrorCard id={b.id} message={b.message} />;
     default:
@@ -106,6 +107,8 @@ interface BlocksProps {
   scrollRef?: RefObject<HTMLElement | null>;
   /** An agent's own chat: what a feature told it is what it answers, so it is drawn as messages, not left out. */
   keepsLines?: boolean;
+  /** A block drawn by the caller, under the rows. */
+  omitId?: number;
 }
 
 const VIRTUALIZE_THRESHOLD = 40;
@@ -314,8 +317,25 @@ function VirtualRows({
   );
 }
 
-export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId, scrollRef, keepsLines = false }: BlocksProps) {
-  const { lastPlanId, turnEnds, rows } = useMemo(() => prepareRows(st.blocks, keepsLines), [st.blocks, keepsLines]);
+export const Blocks = memo(function Blocks({
+  st,
+  status,
+  onRewind,
+  onFork,
+  threadId,
+  actionsFor = threadId,
+  scrollRef,
+  keepsLines = false,
+  omitId
+}: BlocksProps) {
+  const { lastPlanId, turnEnds, rows } = useMemo(
+    () =>
+      prepareRows(
+        st.blocks.filter((block) => block.id !== omitId),
+        keepsLines
+      ),
+    [st.blocks, keepsLines, omitId]
+  );
   const isVirtual = !!scrollRef && rows.length >= VIRTUALIZE_THRESHOLD;
   // Hidden rows draw nothing, so they must not take a slot: each one would still add a gap.
   const shownRows = useMemo(() => (isVirtual ? rows.filter((row) => !row.marks.hidden) : rows), [rows, isVirtual]);

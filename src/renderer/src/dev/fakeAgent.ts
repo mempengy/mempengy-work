@@ -211,6 +211,16 @@ function playComputerWork(threadId: string) {
   timers[`${threadId}:computer`] = [setTimeout(() => (computerSession.value = work('Clicking in Calculator')), 3000)];
   script(threadId, [
     [800, { type: 'tool_end', ns: [], id: 'c1', name: 'computer_request_access', output: 'Allowed.' }],
+    [
+      100,
+      {
+        type: 'todos',
+        todos: [
+          { content: 'Open Calculator', status: 'completed' },
+          { content: 'Add the totals', status: 'in_progress' }
+        ]
+      }
+    ],
     [300, { type: 'tool_start', ns: [], call: { id: 'c2', name: 'computer_look', args } }],
     [800, { type: 'tool_end', ns: [], id: 'c2', name: 'computer_look', output: 'Screenshot 230×300.', image }],
     ...stream('I can see the keypad. Adding the totals now. '),

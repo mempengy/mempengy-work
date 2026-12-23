@@ -329,6 +329,27 @@ const playDocument = (threadId: string): Steps =>
     args: { path: 'Q4 pricing brief.docx', markdown: '# Q4 pricing brief\n\n## Summary\n\nAcme is cheaper at **$18 per seat**. Cal Pro has better support.' }
   });
 
+/** A plan written in plan mode, waiting to be approved. */
+function playPlan(threadId: string): Steps {
+  const question = {
+    header: 'Plan',
+    question: 'Move the session check into one middleware and cover it with tests.',
+    options: [{ label: 'Approve' }, { label: 'Keep planning' }],
+    multiSelect: false,
+    isPlanApproval: true
+  };
+
+  return [
+    [200, { type: 'run_start', threadId }],
+    ...stream(
+      '## Plan\n\n1. Add `requireSession` in `middleware/auth.ts`.\n2. Replace the checks in each route with it.\n3. Test the expired and missing cases.\n'
+    ),
+    [300, { type: 'tool_start', ns: [], call: { id: 'p1', name: 'exit_plan', args: {} } }],
+    [100, { type: 'ask', callId: 'p1', questions: [question] }],
+    [50, { type: 'run_end', threadId, reason: 'interrupted' }]
+  ];
+}
+
 /** The demos a message can ask for. Any other message plays the research run. */
 const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bthink\b/i, playThinking],
@@ -337,6 +358,7 @@ const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bsummarize demo\b/i, playSummary],
   [/\bdelegate demo\b/i, playDelegation],
   [/\bcomputer demo\b/i, playComputer],
+  [/\bplan demo\b/i, playPlan],
   [/\bbrowse demo\b/i, playBrowse],
   [/\bask me\b/i, playQuestions],
   [/\bmemory demo\b/i, playMemory],

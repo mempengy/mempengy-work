@@ -35,29 +35,46 @@ function todoTextClass(status: string, isLive: boolean): string {
   return status === 'completed' ? 'text-muted-foreground/65' : 'text-muted-foreground';
 }
 
-/** `live`: the agent is still working on this plan. Otherwise nothing animates, and if the run was stopped the plan says so. */
-export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan' }>; live: boolean; stopped: boolean }) {
-  const done = b.todos.filter((todo) => todo.status === 'completed').length;
-  const allDone = b.todos.length > 0 && done === b.todos.length;
-  const halted = !live && done < b.todos.length;
-  const [open, setOpen] = useState(!allDone || live);
+interface PlanCardProps {
+  b: Extract<Block, { kind: 'plan' }>;
+  live: boolean;
+  stopped: boolean;
+  /** Folded to one line that names the step under way, to leave room for what is below it. */
+  isCompact?: boolean;
+}
+
+/** Open while the agent works on the plan and closed once it is all done, unless a compact card was asked for. */
+function usePlanOpen(isAllDone: boolean, live: boolean, isCompact: boolean) {
+  const [open, setOpen] = useState(!isCompact && (!isAllDone || live));
   useEffect(() => {
-    if (allDone && !live) {
+    if (isCompact || (isAllDone && !live)) {
       setOpen(false);
     } else if (live) {
       setOpen(true);
     }
-  }, [allDone, live]);
+  }, [isAllDone, live, isCompact]);
+
+  return [open, setOpen] as const;
+}
+
+/** `live`: the agent is still working on this plan. Otherwise nothing animates, and if the run was stopped the plan says so. */
+export function PlanCard({ b, live, stopped, isCompact = false }: PlanCardProps) {
+  const done = b.todos.filter((todo) => todo.status === 'completed').length;
+  const allDone = b.todos.length > 0 && done === b.todos.length;
+  const halted = !live && done < b.todos.length;
+  const [open, setOpen] = usePlanOpen(allDone, live, isCompact);
+  const current = isCompact && !open ? b.todos.find((todo) => todo.status === 'in_progress')?.content : undefined;
   const canAnimate = useCanAnimate(b.id);
 
   return (
     <div class={cn(useEnter(b.id), 'rounded-lg border bg-card p-3.5 shadow-card')}>
       <button type="button" onClick={() => setOpen((isOpen) => !isOpen)} class="flex w-full items-center gap-2 text-left">
         <ListChecks size={14} class={cn('shrink-0', allDone ? 'text-success' : 'text-primary')} />
-        <span class="font-medium">{copy.chat.plan.title}</span>
-        <span class="text-xs tabular-nums text-muted-foreground">{copy.chat.plan.progress(done, b.todos.length)}</span>
+        <span class="shrink-0 font-medium">{copy.chat.plan.title}</span>
+        <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{copy.chat.plan.progress(done, b.todos.length)}</span>
+        {current && <span class="min-w-0 truncate text-xs text-muted-foreground">{current}</span>}
         {stopped && halted && <Badge shape="pill">{copy.chat.plan.stopped}</Badge>}
-        <div class="relative ml-auto h-1.5 w-28 overflow-hidden rounded-full bg-muted">
+        <div class="relative ml-auto h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-muted">
           <div
             class={cn(
               'relative h-full overflow-hidden rounded-full transition-[width,background-color] duration-700 ease-[var(--ease)]',

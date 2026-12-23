@@ -89,9 +89,10 @@ const applyToken: Handler<EventOf<'token'>> = (state, ev, at) => {
 
 const applyToolStart: Handler<EventOf<'tool_start'>> = (state, ev, at) => {
   closeText(state, at);
-  if (ev.call.name === 'write_todos' || ev.call.name === 'ask_user' || ev.call.name === 'a2ui_show') {
+  // Shown as the Plan card, the question card, the plan approval card and the visual card.
+  if (['write_todos', 'ask_user', 'exit_plan', 'a2ui_show'].includes(ev.call.name)) {
     return;
-  } // shown as the Plan card / the question card / the visual card
+  }
 
   if (state.blocks.some((block) => block.kind === 'tool' && block.callId === ev.call.id)) {
     return;
@@ -115,11 +116,22 @@ const applyTodos: Handler<EventOf<'todos'>> = (state, ev, at) => {
   const plan = state.blocks.find((block) => block.kind === 'plan');
   if (plan?.kind === 'plan') {
     plan.todos = ev.todos;
+    plan.isCurrent = true;
   } else {
     closeText(state, at);
-    state.blocks.push({ id: addBlockId(state), kind: 'plan', todos: ev.todos });
+    state.blocks.push({ id: addBlockId(state), kind: 'plan', todos: ev.todos, isCurrent: true });
   }
 };
+
+/** Leaves the to-do list at the end of the turn that wrote it, not where it was first written. */
+function settleTodos(state: TState) {
+  const i = state.blocks.findIndex((block) => block.kind === 'plan' && block.isCurrent);
+  const plan = state.blocks[i];
+  if (plan?.kind === 'plan') {
+    state.blocks.splice(i, 1);
+    state.blocks.push({ ...plan, isCurrent: false });
+  }
+}
 
 const applyInterrupt: Handler<EventOf<'interrupt'>> = (state, ev, at) => {
   closeText(state, at);
@@ -201,11 +213,17 @@ const applyRunEnd: Handler<EventOf<'run_end'>> = (state, ev, at) => {
   if (ev.reason === 'stopped') {
     haltRunning(state, at);
   }
+
+  // A run that paused for the user goes on, and the list stays with it.
+  if (ev.reason !== 'interrupted') {
+    settleTodos(state);
+  }
 };
 
 const applyError: Handler<EventOf<'error'>> = (state, ev, at) => {
   endRun(state);
   haltRunning(state, at);
+  settleTodos(state);
   state.blocks.push({ id: addBlockId(state), kind: 'error', message: ev.message });
   state.status = 'error';
 };

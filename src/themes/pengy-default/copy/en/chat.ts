@@ -751,6 +751,11 @@ export default {
     shrink: 'Make the preview smaller',
     lastView: 'Last view'
   },
+  planApproval: {
+    title: 'Approve this plan?',
+    change: 'Or say what to change',
+    send: 'Send'
+  },
   screenshot: {
     larger: 'Make screenshot larger',
     smaller: 'Make screenshot smaller'

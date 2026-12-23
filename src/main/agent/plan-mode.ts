@@ -103,6 +103,7 @@ function askForApproval(summary: string, callId: string): AskAnswer | undefined 
     {
       question: summary,
       header: 'Plan',
+      isPlanApproval: true,
       options: [
         { label: APPROVE, description: 'Plan mode turns off and I start making the changes.' },
         { label: KEEP_PLANNING, description: 'Ask a question or change the plan.' }

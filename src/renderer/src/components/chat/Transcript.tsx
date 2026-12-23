@@ -3,11 +3,14 @@ import type { RefObject } from 'preact';
 import { isFeatureLive } from '@/chat-slots';
 import { draftLabel } from '@/tool-drafts';
 import { isGroupable } from '@/groups';
-import { shouldShowInitialThinking, thinkingStartedAt, pendingApproval, type TState } from '../../../../shared/transcript';
+import { workingTabs } from '@/browser';
+import { computerSession } from '@/state/computer';
+import { shouldShowInitialThinking, thinkingStartedAt, pendingApproval, type Block, type TState } from '../../../../shared/transcript';
 import { Caret } from '../ui/motion';
 import { Blocks } from './Blocks';
 import { ComputerCard } from './ComputerCard';
 import { BrowserCard } from './BrowserCard';
+import { PlanCard } from './PlanCard';
 import { Calm } from './enter';
 import { ThinkingRow } from './ThinkingRow';
 import { copy } from '../../../../themes/active';
@@ -42,9 +45,24 @@ interface TranscriptProps {
   onFork: (idx: number, text: string) => void;
 }
 
+/** The to-do list of the run under way, which is drawn under the messages so it stays in view. */
+function findLiveTodos(st: TState) {
+  const isUnderWay = st.status === 'running' || st.status === 'approval';
+
+  return isUnderWay ? st.blocks.find((block): block is Extract<Block, { kind: 'plan' }> => block.kind === 'plan' && !!block.isCurrent) : undefined;
+}
+
+/** Folded while something below it wants the room: a live window or tab, or a card waiting on the user. */
+function LiveTodos({ id, st, todos }: { id: string | null; st: TState; todos: Extract<Block, { kind: 'plan' }> }) {
+  const hasLiveCard = !!id && ((computerSession.value?.threadId === id && !!computerSession.value.window) || !!workingTabs.value[id]);
+
+  return <PlanCard b={todos} live stopped={false} isCompact={hasLiveCard || st.status === 'approval'} />;
+}
+
 /** The scrolling list of messages, with what the run is doing under them. */
 export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork }: TranscriptProps) {
   const isRunning = st.status === 'running';
+  const liveTodos = findLiveTodos(st);
 
   return (
     <div ref={scroller} class="scroll-y flex-1">
@@ -57,6 +75,7 @@ export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork }: Tran
             onRewind={id ? onRewind : undefined}
             onFork={id ? onFork : undefined}
             scrollRef={scroller}
+            omitId={liveTodos?.id}
           />
           {st.status === 'stopped' && (
             <div class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -71,6 +90,7 @@ export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork }: Tran
               <Caret />
             </p>
           )}
+          {liveTodos && <LiveTodos id={id} st={st} todos={liveTodos} />}
           {/* Last, so that messages and thinking lines appear above it. */}
           <ComputerCard threadId={id} blocks={st.blocks} />
           <BrowserCard threadId={id} blocks={st.blocks} />

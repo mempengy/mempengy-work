@@ -36,7 +36,8 @@ export type Block =
       image?: string;
       sub: boolean;
     }
-  | { id: number; kind: 'plan'; todos: Todo[] }
+  /** `isCurrent`: written by the run under way, which keeps it at the end of the conversation. */
+  | { id: number; kind: 'plan'; todos: Todo[]; isCurrent?: boolean }
   | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
   | { id: number; kind: 'ask'; callId: string; questions: AskQuestion[]; answers?: AskAnswer[] | null; status: 'pending' | 'answered' | 'skipped' }
   | { id: number; kind: 'thought'; text: string; streaming: boolean; startedAt: number; ms?: number }
@@ -224,6 +225,9 @@ export function findTask(state: TState, callId: string): Extract<Block, { kind: 
 
 export const pendingAsk = (state: TState) =>
   [...state.blocks].reverse().find((block) => block.kind === 'ask' && block.status === 'pending') as Extract<Block, { kind: 'ask' }> | undefined;
+
+/** A request to approve a plan is answered in the conversation; other questions dock above the message box. */
+export const isPlanApproval = (block: Extract<Block, { kind: 'ask' }>) => !!block.questions[0]?.isPlanApproval;
 
 export const pendingApproval = (state: TState) =>
   [...state.blocks].reverse().find((block) => block.kind === 'approval' && block.status === 'pending') as Extract<Block, { kind: 'approval' }> | undefined;

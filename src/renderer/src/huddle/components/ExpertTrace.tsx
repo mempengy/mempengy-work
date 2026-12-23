@@ -5,7 +5,7 @@ import { ensureLoaded, stateOf, stopThread, states } from '@/agent';
 import { activeId, personaName } from '@/state';
 import { memberActor } from '../../../../shared/actor';
 import { moderatorBlocks } from '../../../../shared/huddle/lines';
-import { shouldShowInitialThinking, thinkingStartedAt, type Status, type TState } from '../../../../shared/transcript';
+import { isPlanApproval, shouldShowInitialThinking, thinkingStartedAt, type Status, type TState } from '../../../../shared/transcript';
 import type { HuddleMemberInfo } from '../../../../shared/ipc';
 import { Queue, Waiting } from '../../../../themes/active-visuals';
 import { ThinkingRow } from '../../components/chat/ThinkingRow';
@@ -140,7 +140,7 @@ function LogFooter({ memberId, st, canStop, name }: { memberId: string | undefin
 
   return (
     <>
-      {pendingAsk?.kind === 'ask' && (
+      {pendingAsk?.kind === 'ask' && !isPlanApproval(pendingAsk) && (
         <div class="shrink-0 px-3">
           <AskPanel b={pendingAsk} threadId={memberId} />
         </div>

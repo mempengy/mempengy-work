@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
 import { activeId, createdThreadId, draftText, setDraftText, threads } from '@/state';
-import type { Block, TState } from '../../../shared/transcript';
+import { isPlanApproval, type Block, type TState } from '../../../shared/transcript';
 import { cn } from '@/lib/utils';
 import { useStickToBottom } from './ui/motion';
 import { api } from '@/api';
@@ -161,7 +161,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         <>
           <Transcript id={id} st={st} scroller={scroller} calmSeq={calmSeq} onRewind={handleRewind} onFork={handleFork} />
 
-          <ChatFooter atBottom={atBottom} follow={follow} pendingAsk={pendingAsk}>
+          <ChatFooter atBottom={atBottom} follow={follow} pendingAsk={pendingAsk && !isPlanApproval(pendingAsk) ? pendingAsk : undefined}>
             {composer}
           </ChatFooter>
         </>
