@@ -6,11 +6,13 @@ import {
   facilitatorMessage,
   formatMessage,
   HOW_TO_ANSWER,
+  HUDDLE_MODE_NOTE,
   HUDDLE_NOTE,
   MODERATOR_HINT,
   REPLY_FIRST,
   REPLY_IF_MISSED,
   RESUMED,
+  SCOPE_FIRST,
   WRAP_UP
 } from '../../../src/main/huddle/prompts';
 import type { MessageRow } from '../../../src/main/huddle/store';
@@ -57,4 +59,22 @@ test('the facilitator is told to reply to the user before it acts, and to stay q
 
   assert.match(REPLY_FIRST, /reply before you act/);
   assert.match(REPLY_IF_MISSED, /^Write no text about it/);
+});
+
+test('the facilitator settles the scope before it hatches experts or proposes a Huddle session, in Huddle mode too', () => {
+  for (const prompt of [HUDDLE_NOTE, HUDDLE_MODE_NOTE]) {
+    assert.ok(prompt.includes(SCOPE_FIRST));
+  }
+
+  assert.doesNotMatch(HUDDLE_MODE_NOTE, /first action/);
+  const [scope, hatch, start] = ['1. Scope first', '2. If you have the huddle_hatch tool', '3. Call the huddle_start tool'].map((step) =>
+    HUDDLE_MODE_NOTE.indexOf(step)
+  );
+  assert.ok(scope >= 0 && scope < hatch && hatch < start);
+});
+
+test('scoping asks once, stops when the user skips, and puts the answers in the goal', () => {
+  assert.match(SCOPE_FIRST, /ask_user tool once/);
+  assert.match(SCOPE_FIRST, /If the user skips the questions, go on/);
+  assert.match(SCOPE_FIRST, /into the goal argument of the huddle_start tool/);
 });

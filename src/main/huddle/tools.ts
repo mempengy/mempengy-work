@@ -146,7 +146,11 @@ function startTool(service: HuddleService) {
       description: `Start a Huddle session: two or more experts, five at most to begin with, join this chat and work on its documents together, at a cost in tokens; it is refused for a single expert, and it is not for a clarifying question about finished work. hats is a list of expert ids: ${hatIds}, or the id of an expert you hatched with the huddle_hatch tool. The user approves before anything starts. first_take is required: prioritize. List only the experts whose first take the goal needs right now, fewest first (usually one to three, in order of importance); every other expert stays on call, costs nothing until then, and you bring it in with the huddle_tell tool when its input is needed, for example an editor or a reviewer of a draft that does not exist yet, or a specialist whose question only arises once the first takes are in. Do not put everyone in first_take by default. Give it a short title; the user sees the title first and the goal as the full brief.`,
       schema: z.object({
         title: z.string().optional().describe('A short title for the Huddle session, 3 to 8 words, sentence case, no trailing period'),
-        goal: z.string().describe('What the Huddle session must settle or produce'),
+        goal: z
+          .string()
+          .describe(
+            'The full brief: what the Huddle session must settle or produce, what is in and out of scope, the fixed constraints, what the user already decided or answered, and any assumption you made. The experts see this and the documents, and nothing else from the chat.'
+          ),
         hats: z.array(z.string()).min(1).describe(`Expert ids: ${hatIds}`),
         first_take: z
           .array(z.string())
