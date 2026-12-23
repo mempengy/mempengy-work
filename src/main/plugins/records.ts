@@ -22,6 +22,8 @@ export interface InstalledRecord {
 export interface StateFile {
   marketplaces: MarketplaceRecord[];
   installed: InstalledRecord[];
+  /** The official marketplace has been added once, so a user who removes it does not get it back. */
+  hasAddedOfficial?: boolean;
 }
 
 export interface PluginSkill {

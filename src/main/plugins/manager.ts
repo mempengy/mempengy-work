@@ -29,6 +29,9 @@ export const PLUGIN_SKILLS_ROUTE = '/skills/plugins/';
 
 const MAX_MARKETPLACE = 120 * 1024 * 1024;
 
+/** The marketplace every user starts with. */
+export const OFFICIAL_MARKETPLACE = 'mempengy/mempengy-official-plugins';
+
 /**
  * Marketplaces (catalogs on GitHub or at a URL) and the plugins installed from them. A plugin can bring skills and
  * connectors; nothing from a plugin runs until the user has seen what it contains and installed it.
@@ -113,6 +116,21 @@ export class PluginManager {
     this.save();
 
     return this.snapshot();
+  }
+
+  /** Add the official marketplace the first time the app can reach it. A failure is left for the next launch. */
+  async addOfficialMarketplace(): Promise<void> {
+    if (this.state.hasAddedOfficial) {
+      return;
+    }
+
+    const isListed = this.state.marketplaces.some((marketplace) => marketplace.source.type === 'github' && marketplace.source.repo === OFFICIAL_MARKETPLACE);
+    if (!isListed) {
+      await this.addMarketplace(OFFICIAL_MARKETPLACE);
+    }
+
+    this.state.hasAddedOfficial = true;
+    this.save();
   }
 
   async refreshMarketplace(name: string): Promise<PluginsState> {
