@@ -118,7 +118,7 @@ export class Consultations {
       throw new Error('Give the goal and the experts to bring in.');
     }
 
-    const text = `[Huddle] ${member.name}, who the user is talking to, suggests a Huddle session. Title: ${title.trim() || 'untitled'}. Goal: ${goal.trim()}. Experts it wants: ${names.join(', ')}. Pick them from huddle_experts, and give ${member.name} a first take if it should join. If it fits what the user asked, start it with huddle_start (the user approves) and say nothing else; if two experts are not needed, do not start one.`;
+    const text = `[Huddle] ${member.name}, who the user is talking to, suggests a Huddle session. Title: ${title.trim() || 'untitled'}. Goal: ${goal.trim()}. Experts it wants: ${names.join(', ')}. Pick them from the list the huddle_experts tool gives, and give ${member.name} a first take if it should join. If it fits what the user asked, start it with the huddle_start tool (the user approves) and say nothing else; if two experts are not needed, do not start one.`;
     if (runs.isBusy(huddle.threadId)) {
       this.suggestions.set(huddle.threadId, [...(this.suggestions.get(huddle.threadId) ?? []), text]);
     } else {

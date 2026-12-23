@@ -294,7 +294,6 @@ export default {
   },
   huddle: {
     member: 'Member',
-    blocked: 'Blocked',
     theUser: 'The user',
     notNeeded: 'Was not needed.',
     stoppedByUser: 'Stopped by the user.',

@@ -63,7 +63,7 @@ test('an ask wakes an idle member with the question, formatted as a message from
   assert.equal(runs.starts[0][0], legal);
   assert.match(
     runs.starts[0][1],
-    /^\[Huddle\] Critic asks you in thread \d+:\nIs the clause binding\?\nIf the answer needs work, reply with huddle_reply at once/
+    /^\[Huddle\] Critic asks you in thread \d+:\nIs the clause binding\?\nIf the answer needs work, reply with the huddle_reply tool at once/
   );
   assert.equal(huddles.member(legal)!.status, 'running');
 });
@@ -206,6 +206,31 @@ test('ending waits for every member to report, then asks the facilitator for the
   assert.equal(huddles.get(huddleId)!.summary, '', 'not written yet');
   service.onTurnEnd(parent.id);
   assert.equal(huddles.get(huddleId)!.summary, summary.text);
+});
+
+test('a member finishing posts nothing to the chat, and only the facilitator is told', () => {
+  const { parent, runs, service, hat, memberOf, huddles, events } = setup();
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
+  const huddleId = huddles.active(parent.id)!.id;
+  const critic = memberOf('Critic');
+  const legal = memberOf('Legal');
+  runs.starts = [];
+  events.length = 0;
+  service.done(critic, 'The clause is missing.', 'blocked');
+  assert.ok(!events.some(({ ev }) => ev.type === 'huddle_post'), 'nothing is shown in the chat');
+  assert.ok(!runs.starts.some(([threadId]) => threadId === legal), 'the other member is not woken');
+  const told = (runs.starts as [string, string][]).find(([threadId]) => threadId === parent.id);
+  assert.match(told![1], /\[Huddle\] Critic is blocked \(not shown in the chat\): The clause is missing\./);
+  // A member who joins later reads the floor, which does not hold the notice.
+  service.addMember(parent.id, hat('designer'));
+  assert.ok(!runs.starts.some(([threadId, text]) => threadId === memberOf('Designer') && text.includes('The clause is missing.')));
+  // The last one to finish closes the huddle: its note reaches the facilitator in the summary request only.
+  service.done(memberOf('Designer'), 'Laid out.');
+  runs.starts = [];
+  service.done(legal, 'Checked.');
+  assert.equal(huddles.get(huddleId)!.status, 'ended');
+  assert.ok(!events.some(({ ev }) => ev.type === 'huddle_post'));
+  assert.ok(!runs.starts.some(([, text]) => text.includes('Legal has finished')));
 });
 
 test('a main chat that is still busy when the huddle closes is asked for the summary when its run ends', () => {

@@ -152,12 +152,12 @@ export class HuddleTalk extends HuddleEnding {
     }
 
     if (target.threadId === me.threadId) {
-      throw new Error('You cannot ask yourself. Ask another member, or post to the floor with huddle_post.');
+      throw new Error('You cannot ask yourself. Ask another member, or post to the floor with the huddle_post tool.');
     }
 
     const depth = (this.depthOf.get(me.threadId) ?? 0) + 1;
     if (depth > MENTION_DEPTH_LIMIT) {
-      throw new Error('This exchange has gone too deep. Post to the floor with huddle_post so the facilitator can decide.');
+      throw new Error('This exchange has gone too deep. Post to the floor with the huddle_post tool so the facilitator can decide.');
     }
 
     const body = question.trim();
@@ -199,7 +199,7 @@ export class HuddleTalk extends HuddleEnding {
     }
 
     if (this.d.huddles.threadLength(root.id) >= this.options.threadLimit) {
-      throw new Error(`Thread ${root.id} has reached its limit. If you still disagree, say so in one huddle_post to the facilitator.`);
+      throw new Error(`Thread ${root.id} has reached its limit. If you still disagree, say so in one message to the facilitator with the huddle_post tool.`);
     }
 
     const body = text.trim();
@@ -265,7 +265,7 @@ export class HuddleTalk extends HuddleEnding {
       throw new Error(`There is no comment #${commentId}.`);
     }
 
-    const body = `[Huddle] The user mentioned you in comment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}\nAnswer with artifact_comment_reply id ${commentId}.`;
+    const body = `[Huddle] The user mentioned you in comment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}\nAnswer with the artifact_comment_reply tool, id ${commentId}.`;
     this.send(huddle.id, { from: 'persona', to: member.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [member.threadId]);
   }
 }

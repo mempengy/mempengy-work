@@ -1,6 +1,6 @@
 import { memberActor } from '../../shared/actor';
 import { DEFAULT_HATCH_LIMIT, MAX_MEMBERS, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
-import { formatMessage } from './prompts';
+import { finishNotice, formatMessage } from './prompts';
 import type { HuddleRow, MemberRow } from './store';
 import { copy } from '../../themes/active';
 import { HuddleTalk } from './service-talk';
@@ -18,7 +18,7 @@ export class HuddleService extends HuddleTalk {
   /** Starts a huddle in a chat with the given experts. Each joins with its own thread and a brief. */
   start(threadId: string, goal: string, hatIds: string[], { title, firstTake }: { title?: string; firstTake?: string[] } = {}): HuddleRow {
     if (this.d.huddles.active(threadId)) {
-      throw new Error('This chat already has a Huddle session. Add experts to it with huddle_add.');
+      throw new Error('This chat already has a Huddle session. Add experts to it with the huddle_add tool.');
     }
 
     if (!hatIds.length) {
@@ -57,7 +57,7 @@ export class HuddleService extends HuddleTalk {
   addMember(threadId: string, hatId: string, onCall = false): MemberRow {
     const huddle = this.d.huddles.active(threadId);
     if (!huddle) {
-      throw new Error('This chat has no huddle. Start one with huddle_start.');
+      throw new Error('This chat has no huddle. Start one with the huddle_start tool.');
     }
 
     const hat = this.hatById(hatId, threadId);
@@ -103,6 +103,8 @@ export class HuddleService extends HuddleTalk {
       ? ''
       : this.d.huddles
           .floor(huddle.id)
+          // What the Huddle session told the facilitator alone is not for the other members.
+          .filter((message) => !(message.from === 'persona' && message.to === threadId))
           .map((message) => formatMessage(message, (actor) => this.nameOf(actor)))
           .join('\n\n');
     const ask = onCall
@@ -149,25 +151,22 @@ export class HuddleService extends HuddleTalk {
     );
   }
 
-  /** The member has finished its part (or is blocked), and says so to the facilitator. */
+  /**
+   * The member has finished its part (or is blocked). Nothing is shown in the chat: what the member wants said there it posts itself. The
+   * facilitator is told privately while the huddle goes on; once it closes, the note is in the summary request.
+   */
   done(threadId: string, note: string, status: 'done' | 'blocked' = 'done'): void {
     const me = this.requireMember(threadId);
     const huddle = this.d.huddles.get(me.huddleId)!;
     this.d.huddles.setMemberStatus(me.threadId, status, note);
-    this.send(
-      huddle.id,
-      {
-        from: memberActor(me.threadId),
-        to: null,
-        rootId: null,
-        artifactId: null,
-        quote: '',
-        body: `${status === 'blocked' ? copy.system.huddle.blocked : copy.common.done}. ${note}`,
-        depth: 0
-      },
-      [huddle.threadId]
-    );
     const isEveryoneDone = this.d.huddles.members(huddle.id).every((member) => member.status === 'done' || member.status === 'blocked');
+    if (huddle.status === 'running' && !isEveryoneDone) {
+      const body = finishNotice(me.name, status, note);
+      this.send(huddle.id, { from: 'persona', to: huddle.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [huddle.threadId]);
+    } else {
+      this.publish(huddle.id);
+    }
+
     this.dispatch(huddle.id, { type: huddle.status === 'running' && isEveryoneDone ? 'end' : 'settled' });
   }
 
