@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commentRequest, consultRequest, facilitatorMessage, formatMessage, HOW_TO_ANSWER, RESUMED, WRAP_UP } from '../../../src/main/huddle/prompts';
+import {
+  commentRequest,
+  consultRequest,
+  facilitatorMessage,
+  formatMessage,
+  HOW_TO_ANSWER,
+  HUDDLE_NOTE,
+  MODERATOR_HINT,
+  RESUMED,
+  WRAP_UP
+} from '../../../src/main/huddle/prompts';
 import type { MessageRow } from '../../../src/main/huddle/store';
 
 const message = (fields: Partial<MessageRow>) =>
@@ -29,4 +39,10 @@ test('the facilitator is not told how an expert answers', () => {
     formatMessage(message({}), () => 'Critic'),
     /How to answer/
   );
+});
+
+test('the facilitator is told to send its decisions to the experts, who do not see what it writes in the chat', () => {
+  for (const prompt of [MODERATOR_HINT, HUDDLE_NOTE]) {
+    assert.match(prompt, /write the decision.*send it to each expert it affects with the huddle_tell tool/);
+  }
 });
