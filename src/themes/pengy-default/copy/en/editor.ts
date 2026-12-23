@@ -142,7 +142,7 @@ export default {
     sideChat: ' Side chat',
     sideTitle: 'Start a side chat from this passage',
     waitFirst: 'Wait for the main chat to finish first',
-    mentionHint: (name: string) => `Type @ to ask ${name} or an expert`,
+    mentionHint: (name: string) => `Type @ to ask ${name}`,
     mentionPersona: 'Main chat',
     openInPane: 'Open in comments pane',
     previousThread: 'Previous comment',
