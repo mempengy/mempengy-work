@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { HuddleService } from './service';
 import { PRESET_HATS } from '../../shared/huddle/hats';
 import { FIELD_IDS, type FieldId } from '../../shared/huddle/looks';
+import { SILENT_MARKER } from '../agent/silent';
 import { safe, threadOf } from '../agent/tools/tool-helpers';
 
 const hatIds = PRESET_HATS.map((hat) => hat.id).join(', ');
@@ -91,16 +92,24 @@ function moderatorTools(service: HuddleService) {
       }
     ),
     tool(
-      safe<{ member: string; text: string }>(({ member, text }, cfg) => {
-        service.direct(threadOf(cfg), member, text);
+      safe<{ member: string; text: string; answer_in_chat: boolean }>(({ member, text, answer_in_chat }, cfg) => {
+        service.direct(threadOf(cfg), member, text, answer_in_chat);
 
-        return `Sent to ${member}. Routing is silent: write no text about it, not even a short confirmation. End your turn now; its answer reaches the chat on its own.`;
+        return `Sent to ${member}. Routing is silent: write no text about it, not even a short confirmation. End your turn now with ${SILENT_MARKER}${answer_in_chat ? '; its answer reaches the chat on its own' : '. It was told not to reply in the chat, so do not wait for a confirmation'}.`;
       }),
       {
         name: 'huddle_tell',
         description:
-          'Moderate: send a short message to one expert of the running huddle, in your own words, to route a question to the right one, settle a disagreement or unblock it. Use it only when it adds value; the expert answers in the chat itself.',
-        schema: z.object({ member: z.string().describe('The expert name, as the Huddle session lists it'), text: z.string().describe('One or two sentences') })
+          'Moderate: send a short private message to one expert of the running huddle, in your own words, to route a question to the right one, settle a disagreement or unblock it. The Huddle chat does not show it. Use it only when it adds value. Set answer_in_chat to say whether the expert answers in the chat.',
+        schema: z.object({
+          member: z.string().describe('The expert name, as the Huddle session lists it'),
+          text: z.string().describe('One or two sentences'),
+          answer_in_chat: z
+            .boolean()
+            .describe(
+              'true: you pass on a question from the user, or need an answer from the expert. false: you give an instruction, and the expert does it without replying.'
+            )
+        })
       }
     )
   ];
@@ -118,7 +127,7 @@ function startTool(service: HuddleService) {
       const huddle = service.start(threadOf(cfg), goal, hats, { title, firstTake: first_take });
       const late = service.onCallNames(threadOf(cfg));
 
-      return `Huddle started: ${huddle.goal}. ${service.members(threadOf(cfg))}${late.length ? ` On call, waiting for you: ${late.join(', ')}. Call each with the huddle_tell tool once the documents they work on exist.` : ''} Do not answer the question yourself and say nothing about the Huddle session: the experts do the work and their messages appear in the chat. End your turn now with no text, and wait for their [Huddle] messages.`;
+      return `Huddle started: ${huddle.goal}. ${service.members(threadOf(cfg))}${late.length ? ` On call, waiting for you: ${late.join(', ')}. Call each with the huddle_tell tool once the documents they work on exist.` : ''} Do not answer the question yourself and say nothing about the Huddle session: the experts do the work and their messages appear in the chat. End your turn now with ${SILENT_MARKER} and no other tool call: their [Huddle] messages wake you.`;
     }),
     {
       name: 'huddle_start',
@@ -169,7 +178,7 @@ function rosterTools(service: HuddleService) {
       safe((_input, cfg) => {
         service.endFor(threadOf(cfg));
 
-        return 'The Huddle session is wrapping up. End your turn now with no text, and do not wait: no sleep, no commands, no polling. Your turn ending is what lets the request to write the final report reach you once the members have reported; a run that goes on delays it. That request asks for a Docs artifact, with only a one-line pointer to it in this chat.';
+        return `The Huddle session is wrapping up. End your turn now with ${SILENT_MARKER}, and do not wait: no sleep, no commands, no polling. Your turn ending is what lets the request to write the final report reach you once the members have reported; a run that goes on delays it. That request asks for a Docs artifact, with only a one-line pointer to it in this chat.`;
       }),
       {
         name: 'huddle_end',

@@ -1,7 +1,7 @@
 import { memberActor } from '../../shared/actor';
 import { DEFAULT_HATCH_LIMIT, MAX_MEMBERS, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
 import { guessField, pickLook, type FieldId } from '../../shared/huddle/looks';
-import { finishNotice, formatMessage } from './prompts';
+import { finishNotice, formatMessage, HOW_TO_ANSWER } from './prompts';
 import type { HuddleRow, MemberRow } from './store';
 import { copy } from '../../themes/active';
 import { HuddleTalk } from './service-talk';
@@ -109,8 +109,8 @@ export class HuddleService extends HuddleTalk {
           .map((message) => formatMessage(message, (actor) => this.nameOf(actor)))
           .join('\n\n');
     const ask = onCall
-      ? 'You are on call: do not start yet and write nothing now. Your first message will come when someone needs you, with what they need; then read the documents and do it.'
-      : 'Start with your first take.';
+      ? `You are on call: do not start yet. Your first message will come when someone needs you, with what they need; then read the documents and do it.\n${HOW_TO_ANSWER.onCall}`
+      : `Start with your first take.\n${HOW_TO_ANSWER.firstTake}`;
     const brief = `[Huddle] Goal: ${huddle.goal}\nDocuments in this chat: ${docs}.${so ? `\nSo far:\n${so}` : ''}\n${ask}`;
     // An on-call member's brief waits in its inbox, without waking it, and reaches it together with the first call.
     this.send(

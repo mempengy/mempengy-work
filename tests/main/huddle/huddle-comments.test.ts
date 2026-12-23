@@ -62,7 +62,7 @@ test('a user comment that mentions a member reaches it in the huddle, and the an
       ([startedId, text]) =>
         startedId === legal &&
         text.includes(`[Huddle] The user mentioned you in comment thread #${comment.id} on "The price is high.": Check the contract terms`) &&
-        text.includes(`artifact_comment_reply tool, id ${comment.id}`)
+        text.includes(`artifact_comment_reply tool with id ${comment.id}`)
     )
   );
 });

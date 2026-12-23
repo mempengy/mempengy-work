@@ -135,7 +135,7 @@ export abstract class HuddleBus extends HuddleCore {
     this.depthOf.set(recipient, Math.max(0, ...msgs.map((message) => message.depth)));
     this.d.runs.start(
       recipient,
-      [...msgs.map((message) => formatMessage(message, (actor) => this.nameOf(actor))), ...(member ? [] : [MODERATOR_HINT])].join('\n\n')
+      [...msgs.map((message) => formatMessage(message, (actor) => this.nameOf(actor), !!member)), ...(member ? [] : [MODERATOR_HINT])].join('\n\n')
     );
   }
 
@@ -151,9 +151,8 @@ export abstract class HuddleBus extends HuddleCore {
       this.depthOf.set(threadId, Math.max(...msgs.map((message) => message.depth)));
     }
 
-    return [
-      ...msgs.map((message) => formatMessage(message, (actor) => this.nameOf(actor))),
-      ...(msgs.length && !this.member(threadId) ? [MODERATOR_HINT] : [])
-    ];
+    const isMember = !!this.member(threadId);
+
+    return [...msgs.map((message) => formatMessage(message, (actor) => this.nameOf(actor), isMember)), ...(msgs.length && !isMember ? [MODERATOR_HINT] : [])];
   }
 }

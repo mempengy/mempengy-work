@@ -2,6 +2,7 @@ import type { TaskPayload, MessagePayload, StateMessage, NodeUpdate, CompactionE
 import { partialString } from '../../shared/partial';
 import type { AgentEvent, RunRole, StreamedText, ToolCall } from '../../shared/events';
 import { messageKind, reasoningOf, textOf } from './messages';
+import { SilentFilter } from './silent';
 import { SUMMARY_TAG, summaryText } from './summaries';
 
 export type Emit = (e: AgentEvent) => void;
@@ -64,6 +65,8 @@ export class StreamNormalizer {
   private pending = new Map<number, PendingCall>();
   /** a2ui_show args by call id: when the call ends without error, the validated surface is shown in chat. */
   private visuals = new Map<string, VisualArgs>();
+  /** Keeps the marker for "nothing to say" out of the main agent's text. */
+  private silentFilter = new SilentFilter();
 
   constructor(private options: Options) {}
 
@@ -133,7 +136,8 @@ export class StreamNormalizer {
       this.options.emit({ type: 'thought', ns, ...this.origin(ns), text: thought });
     }
 
-    const text = textOf(msg.content);
+    const written = textOf(msg.content);
+    const text = ns.length ? written : this.silentFilter.push(written);
     if (text) {
       this.options.emit({ type: 'token', ns, ...this.origin(ns), text });
     }
@@ -142,6 +146,14 @@ export class StreamNormalizer {
       for (const chunk of (msg.tool_call_chunks ?? []) as { name?: string; args?: string; index?: number }[]) {
         this.onCallChunk(chunk);
       }
+    }
+  }
+
+  /** The main agent's message is complete, or cut off: pass on the text held back in case it was the silent marker. */
+  releaseText() {
+    const text = this.silentFilter.end();
+    if (text) {
+      this.options.emit({ type: 'token', ns: [], text });
     }
   }
 
@@ -297,6 +309,10 @@ export class StreamNormalizer {
 
   /** The model finished a message: report its size, and announce each tool call it made. */
   private onAiMessage(ns: string[], message: StateMessage) {
+    if (!ns.length) {
+      this.releaseText();
+    }
+
     const used = message.usage_metadata?.input_tokens;
     if (!ns.length && typeof used === 'number') {
       this.options.emit({ type: 'usage', input: used, limit: this.options.limit });

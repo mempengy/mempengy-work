@@ -194,7 +194,7 @@ test('with no huddle, one expert mentioned is asked alone, and the chat keeps re
   const added = comment(world, `@${first} check`);
   assert.deepEqual(world.recipients(), [first]);
   // It is told to answer under the comment, and the chat shows nothing.
-  assert.match(world.log[0].text, new RegExp(`artifact_comment_reply tool, id ${added.id}`));
+  assert.match(world.log[0].text, new RegExp(`artifact_comment_reply tool with id ${added.id}`));
   assert.equal(world.said.length, 0);
   assert.equal(world.service.focusOf(world.chat), null);
   assert.equal(world.huddles.active(world.chat), undefined);

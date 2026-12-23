@@ -1,12 +1,54 @@
 import type { Actor } from '../../shared/actor';
+import { SILENT_MARKER } from '../agent/silent';
 import type { MessageRow } from './store';
 
-/** Added after what the Huddle session sends the facilitator: it moderates, so most of the time the right answer is no text. */
-export const MODERATOR_HINT =
-  '[Huddle] You are the moderator. Speak only when you add new information or a decision. Never send status updates, "waiting" or "standing by" messages, acknowledgements, recaps or praise. If nothing needs saying, end your turn with no text at all.';
+/**
+ * Added after what the Huddle session sends the facilitator: it moderates, so most of the time it has nothing to say. Written for
+ * small models: an ordered list of cases with one action each, and no quoted examples of bad messages, which they tend to copy.
+ */
+export const MODERATOR_HINT = `[Huddle] You are the moderator. The [Huddle] messages above are updates for you, not requests for a reply. Your default reply is exactly ${SILENT_MARKER} and nothing else: the app hides it, so the chat stays quiet.
+Take the first case that fits:
+1. The user asked you something you have not answered: answer it, or send it to the right expert with the huddle_tell tool (answer_in_chat true) and reply ${SILENT_MARKER}.
+2. An expert is blocked, or needs something from another expert: call the huddle_tell tool (answer_in_chat false), then reply ${SILENT_MARKER}.
+3. Experts disagree and cannot settle it, or the work has left the goal: write the decision in one or two sentences.
+4. The goal is met and every expert has weighed in: call the huddle_end tool, then reply ${SILENT_MARKER}.
+5. Anything else, such as experts still working or one of several finishing: call no tool and reply ${SILENT_MARKER}.
+All text you write is posted in the chat. Write only a decision, an answer or a question the user must answer. If your text would say who is working, what happens next or what you are doing, reply ${SILENT_MARKER} instead.`;
 
-/** What the Huddle session says to a member or the facilitator in its own voice. */
-export const WRAP_UP = '[Huddle] Wrapping up. Finish the edit you are making, then call the huddle_done tool with a one-line note. Start nothing new.';
+/**
+ * The last line of every message an expert gets: which tool to answer with, or that no answer is wanted. An expert that is not told
+ * answers everything in the Huddle chat, also what the chat did not see.
+ */
+export const HOW_TO_ANSWER = {
+  firstTake: 'How to answer: read the documents, then call the huddle_post tool once with your first take, in one or two sentences.',
+  onCall: 'How to answer: do not answer. Call no tool and write nothing now.',
+  room: 'How to answer: this was posted in the Huddle chat, so answer with the huddle_post tool, in one or two sentences. If you have nothing new to add, do not answer.',
+  user: 'How to answer: call the huddle_post tool yourself (plain text replies are not shown in the chat); the facilitator is not part of this exchange. If it needs work, say so at once in one line, then do it and post the short result.',
+  followUp: 'How to answer: call the huddle_post tool once, and keep it short. Plain text replies are not shown in the chat.',
+  privateTask:
+    'How to answer: do not answer. This message is private: the Huddle chat did not see it. Do what it says and go on with your work. Do not call the huddle_post tool to reply to it or to confirm it. Call the huddle_post tool only if the message asks you to post, or later when you have a result the whole room needs.',
+  privateForChat:
+    'How to answer: call the huddle_post tool with your answer, because it belongs in the Huddle chat. Write the answer itself, and do not mention this message: the chat did not see it. If it needs work, say so at once in one line, then do it and post the short result.',
+  question: (threadId: number) =>
+    `How to answer: call the huddle_reply tool with thread_id ${threadId}, not the huddle_post tool. If the answer needs work, reply at once in one line, then again with the result.`,
+  threadReply: (threadId: number) =>
+    `How to answer: if something is still open, call the huddle_reply tool with thread_id ${threadId}, not the huddle_post tool. If it is settled, do not answer.`,
+  comment: (commentId: number) =>
+    `How to answer: call the artifact_comment_reply tool with id ${commentId} (at most three sentences, with no preamble), not the huddle_post tool.`,
+  resumed: 'How to answer: do not answer. Go on with your work, and do not call the huddle_post tool to say that you are back.',
+  wrapUp:
+    'How to answer: call the huddle_done tool. Call the huddle_post tool before it only if the others still need a link to your document or an open disagreement from you.'
+} as const;
+
+/** What the Huddle session says to a member in its own voice. */
+export const WRAP_UP = `[Huddle] Wrapping up. Finish the edit you are making, then call the huddle_done tool with a one-line note. Start nothing new.\n${HOW_TO_ANSWER.wrapUp}`;
+export const RESUMED = `[Huddle] Resumed. Continue where you stopped.\n${HOW_TO_ANSWER.resumed}`;
+
+/** The facilitator's own message to one expert. The chat does not show it; `isForChat` when the expert's answer belongs there. */
+export function facilitatorMessage(name: string, body: string, isForChat: boolean): string {
+  return `[Huddle] Private message from ${name}, the facilitator (not shown in the Huddle chat):\n${body}\n${isForChat ? HOW_TO_ANSWER.privateForChat : HOW_TO_ANSWER.privateTask}`;
+}
+
 /** What the facilitator alone is told when a member finishes while others are still working. */
 export function finishNotice(name: string, status: 'done' | 'blocked', note: string): string {
   const state = status === 'blocked' ? 'is blocked' : 'has finished';
@@ -23,7 +65,7 @@ export function consultRequest(userName: string, body: string, recentChat?: stri
     ? `\n\nRecent chat since you last spoke (for context — do not re-answer earlier questions):\n${recentChat}\n\n${userName} now says to you:`
     : ` ${userName} says to you:`;
 
-  return `[Huddle] The Huddle session is over and you are answering a follow-up on your own.${context}\n${body}\nAnswer by calling the huddle_post tool once (keep it short): plain text replies are not shown in the chat. This is a question, not a task: read the documents if you need to, but do not edit them, add comments or call the huddle_done tool. If your answer shows a document should change, name the changes in a line or two and say they can ask you to apply them. If the user asks for a Huddle session, or the answer needs other experts, you cannot start one yourself: call the huddle_suggest tool so the facilitator proposes it, and tell the user in one line with the huddle_post tool.`;
+  return `[Huddle] The Huddle session is over and you are answering a follow-up on your own.${context}\n${body}\nThis is a question, not a task: read the documents if you need to, but do not edit them, add comments or call the huddle_done tool. If your answer shows a document should change, name the changes in a line or two and say they can ask you to apply them. If the user asks for a Huddle session, or the answer needs other experts, you cannot start one yourself: call the huddle_suggest tool so the facilitator proposes it, and tell the user in one line with the huddle_post tool.\n${HOW_TO_ANSWER.followUp}`;
 }
 
 /**
@@ -31,7 +73,7 @@ export function consultRequest(userName: string, body: string, recentChat?: stri
  * the chat.
  */
 export function commentRequest({ userName, personaName, commentId, body }: { userName: string; personaName: string; commentId: number; body: string }): string {
-  return `[Huddle] ${userName} mentioned you in comment thread #${commentId} on a document:\n${body}\nRead the thread with the artifact_comments tool, then answer in it with the artifact_comment_reply tool, id ${commentId} (at most three sentences, with no preamble). Do not answer in the chat: do not call the huddle_post tool, and plain text replies are not shown. This is a question, not a task: read the documents if you need to, but do not edit them. If the comment asks for a change, say in your reply what you would change, and that ${userName} can ask ${personaName} to apply it.`;
+  return `[Huddle] ${userName} mentioned you in comment thread #${commentId} on a document:\n${body}\nRead the thread with the artifact_comments tool first. This is a question, not a task: read the documents if you need to, but do not edit them. If the comment asks for a change, say in your reply what you would change, and that ${userName} can ask ${personaName} to apply it.\n${HOW_TO_ANSWER.comment(commentId)}`;
 }
 
 /** Appends recent room context to a direct user message during a running huddle, when the expert missed other exchanges. */
@@ -67,32 +109,33 @@ export function summaryRequest(reports: { name: string; status: string; note: st
 
 /**
  * How a waiting message reads to its recipient. Messages the Huddle session wrote itself already start with [Huddle] and are sent as they are;
- * a member's or the user's words get a line saying who said them.
+ * a member's or the user's words get a line saying who said them, and an expert is told how to answer. `isForMember` is false for the
+ * facilitator, which gets its own reminder instead, and for messages quoted as background.
  */
-export function formatMessage(message: MessageRow, nameOf: (actor: Actor) => string): string {
+export function formatMessage(message: MessageRow, nameOf: (actor: Actor) => string, isForMember = false): string {
   if (message.from === 'persona') {
     return message.body;
   }
 
   const name = nameOf(message.from as Actor);
+  const ending = (howToAnswer: string) => (isForMember ? `\n${howToAnswer}` : '');
   if (message.from === 'user') {
-    return `[Huddle] ${name} says to you:\n${message.body}\nAnswer them yourself by calling the huddle_post tool (plain text replies are not shown in the chat): the facilitator is not part of this exchange. If it needs work, say so at once in one line, then do it and post the short result.`;
+    return `[Huddle] ${name} says to you:\n${message.body}${ending(HOW_TO_ANSWER.user)}`;
   }
 
   if (message.rootId !== null) {
-    return `[Huddle] ${name} replied in thread ${message.rootId}:\n${message.body}`;
+    return `[Huddle] ${name} replied in thread ${message.rootId}:\n${message.body}${ending(HOW_TO_ANSWER.threadReply(message.rootId))}`;
   }
 
   if (message.to !== null) {
-    return `[Huddle] ${name} asks you in thread ${message.id}${message.quote ? ` about "${message.quote}"` : ''}:\n${message.body}\nIf the answer needs work, reply with the huddle_reply tool at once in one line, then again with the result.`;
+    return `[Huddle] ${name} asks you in thread ${message.id}${message.quote ? ` about "${message.quote}"` : ''}:\n${message.body}${ending(HOW_TO_ANSWER.question(message.id))}`;
   }
 
-  return `[Huddle] ${name} posted:\n${message.body}`;
+  return `[Huddle] ${name} posted in the Huddle chat:\n${message.body}${ending(HOW_TO_ANSWER.room)}`;
 }
 
 /** In a work chat the persona can call a Huddle session: experts join the chat, work on its documents and report back. */
-export const HUDDLE_NOTE =
-  ' For a question that is best settled by several views (a decision, a review, a draft that needs checking from more than one side), you can start a Huddle session with the huddle_start tool: pick the experts, state the goal, and the user approves before anything starts. Start a Huddle session only when the user would gain from it: it costs tokens. Never start one for a clarifying or follow-up question about finished work, or for a single expert: a question to one expert is answered by that expert alone.\n\nWhile a Huddle session runs you moderate it; you are not a participant. Messages from it arrive as [Huddle] lines, and the experts\' own messages are already in the chat for the user, so never repeat, rephrase or acknowledge them. Speak only when it adds value: to settle a disagreement between experts; to triage (the user writes without naming an expert, or names one whose expertise does not fit: send it to the right expert with the huddle_tell tool, and say nothing else: routing is silent, so never write "Routed X to Y" or any report of what you did); to unblock an expert; or to step in when the Huddle session drifts or stalls. Never narrate or report your own actions, before or after a tool call ("Routed...", "Waiting on...", "The Huddle session is underway", "Standing by", "I will pull their findings together"), and do not announce a Huddle session you just started. When you have nothing to add, end your turn with no text at all. Experts that only work on something that exists already (an editor, a reviewer of a draft) go on call: leave them out of the first_take argument, and call each with the huddle_tell tool when the documents are ready. Once you have started a Huddle session, the experts answer, not you: do not answer the question yourself, and end your turn with no text until their messages arrive. Call the huddle_end tool only when the goal is met and every expert has weighed in; you then end your turn at once, with no text and no waiting (never sleep or run a command to wait): the request to write the final report reaches you when the experts have reported, and you then write it as a Docs artifact (not in the chat) from what each expert reported, and say only one short line with its link in the chat. For one document that several experts write together, first make it with an outline using the artifact_create tool, then say in the goal who writes which section.';
+export const HUDDLE_NOTE = ` For a question that is best settled by several views (a decision, a review, a draft that needs checking from more than one side), you can start a Huddle session with the huddle_start tool: pick the experts, state the goal, and the user approves before anything starts. Start a Huddle session only when the user would gain from it: it costs tokens. Never start one for a clarifying or follow-up question about finished work, or for a single expert: a question to one expert is answered by that expert alone.\n\nWhile a Huddle session runs you moderate it; you are not a participant. The experts answer the question, not you. Messages from the session arrive as [Huddle] lines. They are updates for you, not requests for a reply, and the user already sees the experts' own messages in the chat.\nYour default reply during a Huddle session is exactly ${SILENT_MARKER} and nothing else. The app hides it, so the chat stays quiet, and the next [Huddle] message wakes you by itself. All other text you write is posted in the chat, so write only in these cases, in one or two sentences:\n- you settle a disagreement between experts, or bring the session back to its goal: write the decision;\n- the user asked you something that no expert should answer: write the answer;\n- only the user can decide something the experts need: write the question.\nIn every other case, act with a tool or do nothing, write nothing before the tool call, and end your turn with ${SILENT_MARKER}:\n- the user writes without naming an expert, or names one whose expertise does not fit: send it to the right expert with the huddle_tell tool, with answer_in_chat true;\n- an expert is blocked: unblock it with the huddle_tell tool, with answer_in_chat false;\n- experts are still working, or one has finished: do nothing;\n- a tool call is refused: the reason is for you, so do not pass it on to the user.\n\nExperts that only work on something that exists already (an editor, a reviewer of a draft) go on call: leave them out of the first_take argument, and call each with the huddle_tell tool when the documents are ready. Right after the huddle_start tool succeeds, end your turn with ${SILENT_MARKER}. Call the huddle_end tool only when the goal is met and every expert has weighed in; you then end your turn at once with ${SILENT_MARKER} and no waiting (never sleep or run a command to wait): the request to write the final report reaches you when the experts have reported, and you then write it as a Docs artifact (not in the chat) from what each expert reported, and say only one short line with its link in the chat. For one document that several experts write together, first make it with an outline using the artifact_create tool, then say in the goal who writes which section.`;
 
 /** Added to the facilitator's prompt when it may hatch experts (the Hatch setting is on). */
 export const HATCH_NOTE =

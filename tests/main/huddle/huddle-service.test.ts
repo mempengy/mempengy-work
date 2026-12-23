@@ -63,7 +63,7 @@ test('an ask wakes an idle member with the question, formatted as a message from
   assert.equal(runs.starts[0][0], legal);
   assert.match(
     runs.starts[0][1],
-    /^\[Huddle\] Critic asks you in thread \d+:\nIs the clause binding\?\nIf the answer needs work, reply with the huddle_reply tool at once/
+    /^\[Huddle\] Critic asks you in thread \d+:\nIs the clause binding\?\nHow to answer: call the huddle_reply tool with thread_id \d+/
   );
   assert.equal(huddles.member(legal)!.status, 'running');
 });
@@ -514,7 +514,7 @@ test('the user speaking to an expert reaches that expert alone, and its answer g
     runs.starts.map(([threadId]) => threadId),
     [critic]
   );
-  assert.match(runs.starts[0][1], /says to you:\n@Critic is the price fair\?\nAnswer them yourself by calling the huddle_post tool/);
+  assert.match(runs.starts[0][1], /says to you:\n@Critic is the price fair\?\nHow to answer: call the huddle_post tool yourself/);
   runs.starts = [];
   events.length = 0;
   service.post(critic, 'Yes, it is fair.');
@@ -543,13 +543,19 @@ test('the moderator can route a message to one expert, and what reaches the mode
     (runs.starts as [string, string][]).map(([threadId]) => threadId),
     [legal]
   );
-  assert.match(runs.starts[0][1], /^\[Huddle\] Pengy, the facilitator, says to you:\nPlease check the clause/);
+  assert.match(runs.starts[0][1], /^\[Huddle\] Private message from Pengy, the facilitator \(not shown in the Huddle chat\):\nPlease check the clause/);
   assert.throws(() => service.direct(parent.id, 'Nobody', 'hi'), /no member named/);
   // A post to the floor wakes the moderator, with the reminder after it.
   runs.starts = [];
   service.post(critic, 'The price looks high.');
   const woke = (runs.starts as [string, string][]).find(([threadId]) => threadId === parent.id);
-  assert.ok(woke && woke[1].includes('Critic posted:') && woke[1].includes('You are the moderator. Speak only when you add new information or a decision'));
+  assert.ok(
+    woke &&
+      woke[1].includes('Critic posted in the Huddle chat:') &&
+      !woke[1].includes('How to answer:') &&
+      woke[1].includes('You are the moderator.') &&
+      woke[1].includes('Your default reply is exactly [silent]')
+  );
   assert.ok(huddles.active(parent.id));
 });
 

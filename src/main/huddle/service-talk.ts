@@ -3,13 +3,16 @@ import { MENTION_DEPTH_LIMIT } from '../../shared/huddle/hats';
 import type { MessageRow } from './store';
 import { withAlsoAsked } from '../../shared/comment-asks';
 import { copy } from '../../themes/active';
-import { sayWithContext } from './prompts';
+import { facilitatorMessage, HOW_TO_ANSWER, sayWithContext } from './prompts';
 import { HuddleEnding } from './service-ending';
 
 /** What members, the facilitator and the user say to each other. */
 export class HuddleTalk extends HuddleEnding {
-  /** The facilitator moderates: a short message of its own to one member, sent in its name. */
-  direct(threadId: string, name: string, text: string): void {
+  /**
+   * The facilitator moderates: a short message of its own to one member, sent in its name. The chat does not show it; `isForChat` when
+   * the member's answer belongs there, as when it passes on what the user asked.
+   */
+  direct(threadId: string, name: string, text: string, isForChat = false): void {
     const huddle = this.d.huddles.active(threadId);
     if (!huddle) {
       throw new Error(copy.system.huddle.none);
@@ -33,7 +36,7 @@ export class HuddleTalk extends HuddleEnding {
         rootId: null,
         artifactId: null,
         quote: '',
-        body: `[Huddle] ${this.d.personaName()}, the facilitator, says to you:\n${body}`,
+        body: facilitatorMessage(this.d.personaName(), body, isForChat),
         depth: 0
       },
       [member.threadId]
@@ -271,10 +274,11 @@ export class HuddleTalk extends HuddleEnding {
       throw new Error(`There is no comment #${commentId}.`);
     }
 
-    const body = withAlsoAsked(
-      `[Huddle] The user mentioned you in comment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}\nAnswer with the artifact_comment_reply tool, id ${commentId} (at most three sentences, with no preamble).`,
+    const mention = withAlsoAsked(
+      `[Huddle] The user mentioned you in comment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}`,
       others
     );
+    const body = `${mention}\n${HOW_TO_ANSWER.comment(commentId)}`;
     this.send(huddle.id, { from: 'persona', to: member.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [member.threadId]);
   }
 }

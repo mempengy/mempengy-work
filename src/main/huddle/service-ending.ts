@@ -1,7 +1,8 @@
 import { memberActor } from '../../shared/actor';
 import { BUDGET_STEP_TOKENS, UNLIMITED_BUDGET, WRAP_UP_TIMEOUT_MS } from '../../shared/huddle/hats';
 import { copy } from '../../themes/active';
-import { formatMessage, summaryRequest, WRAP_UP } from './prompts';
+import { SILENT_MARKER } from '../agent/silent';
+import { formatMessage, RESUMED, summaryRequest, WRAP_UP } from './prompts';
 import { HuddleBus } from './service-bus';
 import { transition, type HuddleEffect, type HuddleEvent, type StatusReason } from './state';
 import type { HuddleRow } from './store';
@@ -32,7 +33,7 @@ export class HuddleEnding extends HuddleBus {
     },
     dropInbox: (_, { threadId }) => void this.d.huddles.takeInbox(threadId),
     askToWrapUp: ({ id }, { threadId }) => this.tellMember(id, threadId, WRAP_UP),
-    askToContinue: ({ id }, { threadId }) => this.tellMember(id, threadId, '[Huddle] Resumed. Continue where you stopped.'),
+    askToContinue: ({ id }, { threadId }) => this.tellMember(id, threadId, RESUMED),
     wake: (_, { threadId }) => this.wake(threadId),
     wakeFacilitator: ({ threadId }) => this.wake(threadId),
     startTimer: ({ id }, { members }) => {
@@ -217,7 +218,7 @@ export class HuddleEnding extends HuddleBus {
       .filter((member) => !member.onCall && member.status !== 'done' && member.status !== 'blocked' && !spoke.has(memberActor(member.threadId)));
     if (silent.length) {
       throw new Error(
-        `The Huddle session cannot end yet: ${silent.map((member) => member.name).join(', ')} ${silent.length === 1 ? 'has' : 'have'} not weighed in. Do not answer the question yourself; wait for their [Huddle] messages, then end the huddle.`
+        `The Huddle session cannot end yet: ${silent.map((member) => member.name).join(', ')} ${silent.length === 1 ? 'has' : 'have'} not weighed in. This is not news for the user: do not mention it, do not answer the question yourself, and end your turn now with ${SILENT_MARKER}. Their [Huddle] messages wake you; call the huddle_end tool again once they have all weighed in.`
       );
     }
 

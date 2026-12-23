@@ -375,6 +375,8 @@ export class AgentService {
         normalizer.accept(chunk);
       }
 
+      normalizer.releaseText();
+
       emit({ type: 'run_end', threadId: options.threadId, reason: normalizer.interrupted ? 'interrupted' : 'done' });
     } catch (e) {
       if (ac.signal.aborted) {
