@@ -7,7 +7,9 @@ import { ClaimGlow } from '../../actors/ClaimGlow';
 import { ClaimNote } from '../../actors/ClaimNote';
 import { ArtifactMeta } from '../ArtifactMeta';
 import { DocSideMenu } from '../DocSideMenu';
+import { DocSlashMenu } from '../DocSlashMenu';
 import { FileToolbar } from '../DocFormatBar';
+import { blockTitleBreak, joinTitleLines } from '../doc-editor/title';
 import { ArtifactMentions } from '../doc-artifact-links';
 import { cn } from '@/lib/utils';
 import { ChangeMarks } from './ChangeMarks';
@@ -27,7 +29,8 @@ type Props = {
 
 /** Puts a title back at the top, named as the document is, ready to edit. */
 function addTitle(editor: DocEditor, docId: number) {
-  const name = docList.value.find((doc) => doc.id === docId)?.title ?? '';
+  const named = docList.value.find((doc) => doc.id === docId)?.title ?? '';
+  const name = named === copy.system.artifacts.untitled ? '' : named;
   const [title] = editor.insertBlocks([{ type: 'heading', props: { level: 1 }, content: name }], editor.document[0], 'before');
   editor.setTextCursorPosition(title, 'end');
   editor.focus();
@@ -44,7 +47,7 @@ function Byline({ byline, editor, docId }: { byline: DocLayout['byline']; editor
   }
 
   return (
-    <div class="mb-6 flex flex-col items-start gap-1.5 px-[clamp(28px,6cqw,52px)]">
+    <div class="mb-[42px] flex flex-col items-start gap-1.5 px-[clamp(28px,6cqw,52px)]">
       {/* Fades in late, so that it does not flash while a document that has a title is still being laid out. */}
       <button
         type="button"
@@ -73,6 +76,7 @@ export function DocPage({ editor, layout, docId, dark, has, who, isRailShown, on
       onWheel={takeOver}
       onTouchMove={takeOver}
       onKeyDown={takeOver}
+      onKeyDownCapture={(e) => blockTitleBreak(editor, e)}
       onPointerDown={() => (picked.current = false)}
       onScroll={() => (fresh.current.size ? layout.measure() : outline.follow(outline.headings))}
       class={cn('scroll-y @container h-full transition-opacity duration-300', !has && 'pointer-events-none opacity-0', isRailShown && 'pl-52')}
@@ -82,11 +86,23 @@ export function DocPage({ editor, layout, docId, dark, has, who, isRailShown, on
           <ClaimNote artifactId={docId} />
         </div>
       )}
-      <div ref={body} class="relative mx-auto max-w-[620px] select-text py-8">
+      <div ref={body} class="relative mx-auto max-w-[620px] select-text py-8" style={{ '--title-placeholder': JSON.stringify(copy.editor.doc.addTitle) }}>
         {has && <ClaimGlow artifactId={docId} body={body} />}
         {has && <Byline byline={layout.byline} editor={editor} docId={docId} />}
-        <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} className="pengy-editor" onChange={onChange} formattingToolbar={false} sideMenu={false}>
+        <BlockNoteView
+          editor={editor}
+          theme={dark ? 'dark' : 'light'}
+          className="pengy-editor"
+          onChange={() => {
+            joinTitleLines(editor);
+            onChange();
+          }}
+          formattingToolbar={false}
+          sideMenu={false}
+          slashMenu={false}
+        >
           <DocSideMenu />
+          <DocSlashMenu />
           <ArtifactMentions current={docId} />
           <FormattingToolbarController formattingToolbar={FileToolbar} />
         </BlockNoteView>

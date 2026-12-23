@@ -62,10 +62,23 @@ const LINK_BLOCKS = [
   { type: 'htmlLink', idProp: 'htmlId', parse: parseHtmlLink, marker: htmlLinkMarker }
 ];
 
+const EMPTY_HEADING = 'pengy-empty-heading';
+
+/**
+ * The editor's reader takes a heading with no words for the text "#". Each one outside fenced code is given a stand-in to be read
+ * with, which blocksIn takes out again.
+ */
+export const markEmptyHeadings = (markdown: string) =>
+  markdown.replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$|^(#{1,6})[ \t]*$/gm, (whole, _fence, marks?: string) => (marks ? `${marks} ${EMPTY_HEADING}` : whole));
+
 /** The custom block a parsed block stands for, or null when it is an ordinary one. */
 function toCustomBlock(block: DocBlock, children: DocBlock[] | undefined): DocBlock | null {
   if (block.type === 'codeBlock' && String(block.props?.language ?? '').toLowerCase() === 'mermaid') {
     return { type: 'mermaid', props: { code: textOf(block) ?? '' }, children };
+  }
+
+  if (block.type === 'heading' && textOf(block) === EMPTY_HEADING) {
+    return { ...block, content: [], children };
   }
 
   if (block.type !== 'paragraph') {
@@ -121,7 +134,7 @@ export function blocksOut(blocks: DocBlock[]): DocBlock[] {
 }
 
 const readMarkdown = async (editor: Pick<MarkdownEditor, 'tryParseMarkdownToBlocks'>, md: string) =>
-  blocksIn((await editor.tryParseMarkdownToBlocks(escapeMarkerPipes(md))) as DocBlock[]);
+  blocksIn((await editor.tryParseMarkdownToBlocks(escapeMarkerPipes(markEmptyHeadings(md)))) as DocBlock[]);
 
 export const toMarkdown = (editor: { readonly document: unknown[]; blocksToMarkdownLossy(blocks: never): string | Promise<string> }) =>
   editor.blocksToMarkdownLossy(blocksOut(editor.document as DocBlock[]) as never) as Promise<string>;

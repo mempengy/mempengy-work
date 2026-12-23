@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyMarkdown, blocksIn as readBlocks, blocksOut as writeBlocks, type DocBlock } from '../../src/renderer/src/components/doc-editor/markdown';
+import {
+  applyMarkdown,
+  blocksIn as readBlocks,
+  blocksOut as writeBlocks,
+  markEmptyHeadings,
+  type DocBlock
+} from '../../src/renderer/src/components/doc-editor/markdown';
 
 /** Every block converted here has inline text, and children where they are read. */
 type TextBlock = Omit<DocBlock, 'content' | 'children'> & { content: { type: string; text: string }[]; children: TextBlock[] };
@@ -103,4 +109,13 @@ test('nothing is touched when the document moved on meanwhile, or when only an e
   const typing = fakeEditor(['one', '']);
   assert.deepEqual(await applyMarkdown(typing, 'one', async () => false), []);
   assert.deepEqual(linesOf(typing), ['one', '']);
+});
+
+test('an empty heading is read as a heading, and code and a typed # are left alone', () => {
+  const marked = markEmptyHeadings('# \n\nBody\n\n\\#\n\n```sh\n#\n```\n');
+  assert.equal(marked, '# pengy-empty-heading\n\nBody\n\n\\#\n\n```sh\n#\n```\n');
+
+  const [heading] = blocksIn([{ type: 'heading', props: { level: 1 }, content: text('pengy-empty-heading'), children: [] }]);
+  assert.equal(heading.type, 'heading');
+  assert.deepEqual(heading.content, []);
 });

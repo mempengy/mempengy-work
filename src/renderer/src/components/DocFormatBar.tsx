@@ -37,6 +37,7 @@ interface Block {
 
 /** What the bar asks of the editor. The editor's own type depends on the whole block schema. */
 interface FormatEditor {
+  document: Block[];
   getSelection(): { blocks: Block[] } | undefined;
   getTextCursorPosition(): { block: Block };
   getActiveStyles(): object;
@@ -212,6 +213,21 @@ function BarRow({ editor, current, menu, onType, onLink, onStyle }: BarRowProps)
   );
 }
 
+/** The title names the document: selected alone, it takes no styles and stays a title. */
+const isTitleOnly = (editor: FormatEditor, blocks: Block[]) =>
+  blocks.length === 1 && blocks[0].id === editor.document[0]?.id && blocks[0].type === 'heading' && levelOf(blocks[0]) === 1;
+
+/** Where a menu of this height goes. Menus hang off the bar instead of growing it, so no button moves under the pointer. */
+function hangMenu(height: number, room: Room): Placement {
+  const up = room.below < height && room.above > room.below;
+
+  return {
+    class: cn('popover-motion absolute inset-x-0 rounded-lg border bg-popover p-1 shadow-popover', up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'),
+    'data-state': 'open',
+    'data-side': up ? 'top' : 'bottom'
+  };
+}
+
 /** The formatting row of the bar on a text selection. `hold` keeps the bar up while the link field has focus. */
 export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hold: (held: boolean) => void; room: Room }) {
   const [menu, setMenu] = useState<'type' | 'link' | null>(null);
@@ -226,23 +242,16 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
   }, [menu]);
   const blocks = editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block];
   useDismiss(menu === 'type', 'block-type', () => setMenu(null));
+  if (isTitleOnly(editor, blocks)) {
+    return null;
+  }
+
   // Code blocks and custom blocks take no styles.
   if (blocks.some((block) => block.type === 'codeBlock' || block.content === undefined)) {
     return null;
   }
 
   const current = TYPES.find((type) => type.type === blocks[0].type && (!type.props || type.props.level === levelOf(blocks[0])));
-  // Menus hang off the bar instead of growing it, so no button moves under the pointer.
-  const hang = (height: number) => {
-    const up = room.below < height && room.above > room.below;
-
-    return {
-      class: cn('popover-motion absolute inset-x-0 rounded-lg border bg-popover p-1 shadow-popover', up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'),
-      'data-state': 'open',
-      'data-side': up ? 'top' : 'bottom'
-    };
-  };
-
   const close = () => {
     setMenu(null);
     hold(false);
@@ -277,7 +286,7 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
       <BarRow editor={editor} current={current} menu={menu} onType={openType} onLink={openLink} onStyle={() => redraw((count) => count + 1)} />
       {menu === 'type' && (
         <TypeMenu
-          placement={hang(160)}
+          placement={hangMenu(160, room)}
           current={current}
           onPick={(type) => {
             for (const block of blocks) {
@@ -288,7 +297,9 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
           }}
         />
       )}
-      {menu === 'link' && <LinkField placement={hang(52)} editor={editor} url={url} field={field} onUrl={setUrl} onClose={close} onDone={leaveLink} />}
+      {menu === 'link' && (
+        <LinkField placement={hangMenu(52, room)} editor={editor} url={url} field={field} onUrl={setUrl} onClose={close} onDone={leaveLink} />
+      )}
     </div>
   );
 }

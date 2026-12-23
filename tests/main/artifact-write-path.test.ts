@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
-import { ArtifactStore } from '../../src/main/artifacts';
+import { ArtifactStore, headingOf } from '../../src/main/artifacts';
 
 function setup() {
   const db = new DatabaseSync(':memory:');
@@ -66,4 +66,47 @@ test("the user's save of a flow based on an older text is not written, and retur
   assert.equal(store.save('t1', flow.id, '{"nodes":[2]}', '{"nodes":[]}')!.markdown, '{"nodes":[1]}');
   assert.equal(store.get('t1', flow.id)!.markdown, '{"nodes":[1]}');
   assert.equal(store.save('t1', flow.id, '{"nodes":[2]}', '{"nodes":[1]}')!.markdown, '{"nodes":[2]}');
+});
+
+test('an emptied title does not take the next line as the name of the document', () => {
+  assert.equal(headingOf('# \n\nFirst paragraph'), undefined);
+  assert.equal(headingOf('#\n\nFirst paragraph'), undefined);
+  assert.equal(headingOf('# Plan #\n\nFirst paragraph'), 'Plan');
+});
+
+test('a line break in a title does not reach the name of the document', () => {
+  assert.equal(headingOf('# Plan<br>for spring\n\nBody'), 'Plan for spring');
+  assert.equal(headingOf('# <br>\n\nBody'), undefined);
+});
+
+test('the name of a document is the text of its title, without the escapes Markdown adds', () => {
+  assert.equal(headingOf('# ASS Wipe \\<br>cdd\n\nBody'), 'ASS Wipe <br>cdd');
+  assert.equal(headingOf('# 2 \\* 3 \\_ \\[draft]\n\nBody'), '2 * 3 _ [draft]');
+});
+
+test('a document whose title the user removes is untitled', () => {
+  for (const edited of ['Alpha\n', '# \n\nAlpha\n']) {
+    const store = setup();
+    const doc = store.create('t1', 'Plan', THREE);
+    assert.equal(store.save('t1', doc.id, edited, doc.markdown)?.title, 'Untitled');
+  }
+});
+
+test('editing a document that never had a title heading keeps its name', () => {
+  const store = setup();
+  const doc = store.create('t1', 'Notes', 'Alpha\n');
+  assert.equal(store.save('t1', doc.id, 'Beta\n', doc.markdown)?.title, 'Notes');
+});
+
+test('a # or a formatting mark in a title is handled as Markdown means it', () => {
+  assert.equal(headingOf('# C#'), 'C#');
+  assert.equal(headingOf('# Issue \\#'), 'Issue #');
+  assert.equal(headingOf('# **Bold** *plan* ~~old~~ `code` [site](https://example.com)'), 'Bold plan old code site');
+  assert.equal(headingOf('# snake_case_name, 2 * 3 * 4'), 'snake_case_name, 2 * 3 * 4');
+});
+
+test('renaming a document replaces a title that ends in #', () => {
+  const store = setup();
+  const doc = store.create('t1', 'C#', '# C#\n\nBody\n');
+  assert.equal(store.rename('t1', doc.id, 'Go').markdown, '# Go\n\nBody\n');
 });

@@ -5,7 +5,7 @@ import { memberIdOf, type Actor } from '../shared/actor';
 import { mergeMarkdown } from '../shared/block-merge';
 import { copy } from '../themes/active';
 import { ArtifactReader } from './artifact-reads';
-import { checkBytes, headingOf, type WriteOpts } from './artifact-rows';
+import { checkBytes, headingOf, nameAfterEdit, type WriteOpts } from './artifact-rows';
 
 export { headingOf, MAX_OFFICE_BYTES, type People, type WriteOpts } from './artifact-rows';
 /**
@@ -205,10 +205,10 @@ export class ArtifactStore extends ArtifactReader {
       this.snapshot(cur);
     }
 
-    const heading = cur.kind === 'doc' ? headingOf(markdown) : undefined;
+    const title = cur.kind === 'doc' ? nameAfterEdit(cur, markdown) : cur.title;
     this.orm
       .update(artifacts)
-      .set({ markdown, title: heading ?? cur.title, ...this.edited('user'), userEdited: 1, actor: 'user' })
+      .set({ markdown, title, ...this.edited('user'), userEdited: 1, actor: 'user' })
       .where(eq(artifacts.id, cur.id))
       .run();
     this.changed(threadId, cur.id, cur.version, 'user');
@@ -270,7 +270,10 @@ export class ArtifactStore extends ArtifactReader {
 
     const heading = cur.kind === 'doc' ? headingOf(cur.markdown) : undefined;
     const markdown = heading
-      ? cur.markdown.replace(/^(#\s+).+?(\s*#*\s*)$/m, (_m, headingMarker: string, closingMarker: string) => `${headingMarker}${name}${closingMarker}`)
+      ? cur.markdown.replace(
+          /^(#[ \t]+).+?((?:[ \t]+#+)?[ \t]*)$/m,
+          (_m, headingMarker: string, closingMarker: string) => `${headingMarker}${name}${closingMarker}`
+        )
       : cur.markdown;
     this.orm
       .update(artifacts)
