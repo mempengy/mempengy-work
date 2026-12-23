@@ -2,21 +2,11 @@ import type { Block } from '../transcript';
 
 /**
  * The huddle talks to the facilitator through its chat: a member's post arrives as a "user" message that starts with [Huddle].
- * Those lines are not the user's words, so the chat must not draw them as the user's bubbles or count them as the user's messages.
+ * Those lines are not the user's words, nor meant for the user, so the chat does not draw them or count them as the user's messages.
  */
 const PREFIX = '[Huddle] ';
 
 export const isHuddleLine = (text: string): boolean => text.startsWith(PREFIX);
-
-/**
- * Lines the chat does not draw: a member's post, question or reply (the floor already shows it as that member's message) and the
- * huddle's instructions to the facilitator (write the summary, a wrap-up, a resume), which are not for the user. Only a thread that
- * filled up is worth a note.
- */
-export const isHuddleEcho = (text: string): boolean => isHuddleLine(text) && !/^\[Huddle\] Thread \d+ [^\n]*is full/.test(text);
-
-/** What a line from the huddle says, for a quiet note in the chat: its first line, without the tag. */
-export const huddleNoteText = (text: string): string => text.slice(PREFIX.length).split('\n')[0].trim();
 
 /**
  * Everything in the facilitator's mind around a Huddle, as an expert's trace shows its own: what it was told, thought, asked, did and
@@ -58,4 +48,32 @@ export function moderatorBlocks(blocks: Block[]): Block[] {
   flush();
 
   return out;
+}
+
+/** Markdown that must start its own line: a heading, quote, table, list or code fence. */
+const STARTS_BLOCK = /^(#|>|\||```|[-*+] |\d+\. )/;
+
+/**
+ * A member's message as the chat shows it: one sent to a member who is not named in it begins with their @name. A reply that quotes
+ * what it answers already says who it is for.
+ */
+export function addressedText({ text, mentions, quote }: { text: string; mentions: string[]; quote?: unknown }): string {
+  const [recipient] = mentions;
+  if (quote || !recipient || text.toLowerCase().includes(`@${recipient.toLowerCase()}`)) {
+    return text;
+  }
+
+  return `@${recipient}${STARTS_BLOCK.test(text) ? '\n\n' : ' '}${text}`;
+}
+
+const QUOTE_LENGTH = 200;
+
+/** A message cut to what a quote shows: one line, with document links written as their titles. */
+export function quotedText(body: string): string {
+  const plain = body
+    .replace(/\[\[doc:\d+\|([^\]]*)\]\]/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return plain.length > QUOTE_LENGTH ? `${plain.slice(0, QUOTE_LENGTH).trimEnd()}…` : plain;
 }

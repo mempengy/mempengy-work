@@ -1,13 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import type { Block } from '../../../../shared/transcript';
-import { huddleNoteText, isHuddleLine } from '../../../../shared/huddle/lines';
 import { copy } from '../../../../themes/active';
 import type { RowMarks } from '../../chat-slots';
 import type { HuddleStats } from '../rows';
-import { HuddleMarker, HuddleMessage, HuddleNote, HuddleRosterLine, MESSAGE_BODY, MODERATOR_ROW, ModeratorAvatar, ModeratorName } from './huddle-messages';
+import { HuddleMarker, HuddleMessage, HuddleRosterLine, MESSAGE_BODY, MODERATOR_ROW, ModeratorAvatar, ModeratorName } from './huddle-messages';
 
 /** The rows of a transcript that are the huddle's. */
-export function drawHuddleRow(block: Block, marks: RowMarks, keepsLines: boolean): ComponentChildren | undefined {
+export function drawHuddleRow(block: Block, marks: RowMarks): ComponentChildren | undefined {
   if (block.kind === 'huddle_post') {
     return <HuddleMessage b={block} continued={marks.isContinued} />;
   }
@@ -22,11 +21,6 @@ export function drawHuddleRow(block: Block, marks: RowMarks, keepsLines: boolean
 
   if (block.kind === 'huddle_marker') {
     return <HuddleMarker b={block} stats={marks.note as HuddleStats | undefined} />;
-  }
-
-  // An expert's own trace is its whole conversation: the huddle's messages to it are what it answers, so they stay messages.
-  if (block.kind === 'user' && !keepsLines && isHuddleLine(block.text)) {
-    return <HuddleNote text={huddleNoteText(block.text)} />;
   }
 
   return undefined;

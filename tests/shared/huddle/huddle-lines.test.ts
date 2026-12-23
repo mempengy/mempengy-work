@@ -1,19 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { huddleNoteText, isHuddleEcho, isHuddleLine } from '../../../src/shared/huddle/lines';
+import { addressedText, isHuddleLine } from '../../../src/shared/huddle/lines';
 
-test("lines the huddle sends to the facilitator are not the user's messages", () => {
-  assert.ok(isHuddleEcho('[Huddle] Critic posted:\nthe churn figure is thin'));
-  assert.ok(isHuddleEcho('[Huddle] CFO asks you in thread 4 about "12%":\nwhy?'));
-  assert.ok(isHuddleEcho('[Huddle] CFO replied in thread 4:\nbecause'));
-  assert.ok(!isHuddleEcho('[Huddle] Thread 4 between A and B is full. Last two messages:\nx'), 'a full thread is worth a note');
-  assert.ok(
-    isHuddleEcho('[Huddle] The huddle has ended. Write the summary for the user with three headings. Do not call any tools.'),
-    'instructions to the facilitator are not shown'
-  );
-  assert.ok(isHuddleEcho('[Huddle] Resumed. Continue where you stopped.'));
-  assert.ok(isHuddleLine('[Huddle] Wrapping up. Finish.') && !isHuddleLine('Huddle with me'));
-  assert.equal(huddleNoteText('[Huddle] Wrapping up.\nmore'), 'Wrapping up.');
+test("a line the huddle sends to the facilitator is told apart from the user's message", () => {
+  assert.ok(isHuddleLine('[Huddle] Wrapping up. Finish.'));
+  assert.ok(!isHuddleLine('Huddle with me'));
 });
 
 test("the moderator trace holds its whole mind around a huddle, without the band's own lines", async () => {
@@ -42,4 +33,12 @@ test("the moderator trace holds its whole mind around a huddle, without the band
     block('text')
   ];
   assert.deepEqual(kinds(moderatorBlocks(blocks)), ['user', 'thought', 'tool', 'thought', 'tool', 'text', 'user', 'thought', 'user', 'tool', 'text']);
+});
+
+test('a message sent to a member it does not name begins with their @name', () => {
+  assert.equal(addressedText({ text: 'Is it binding?', mentions: ['CFO'] }), '@CFO Is it binding?');
+  assert.equal(addressedText({ text: '- one\n- two', mentions: ['CFO'] }), '@CFO\n\n- one\n- two');
+  assert.equal(addressedText({ text: 'Ask @cfo again', mentions: ['CFO'] }), 'Ask @cfo again');
+  assert.equal(addressedText({ text: 'Fair hit.', mentions: ['CFO'], quote: {} }), 'Fair hit.');
+  assert.equal(addressedText({ text: 'To the room.', mentions: [] }), 'To the room.');
 });

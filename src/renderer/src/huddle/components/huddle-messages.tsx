@@ -1,4 +1,8 @@
 import type { Block } from '../../../../shared/transcript';
+import type { HuddleQuote } from '../../../../shared/huddle/events';
+import { addressedText } from '../../../../shared/huddle/lines';
+import { stateOf } from '../../agent';
+import { REVEAL_ROW } from '../../components/chat/reveal-row';
 import type { HuddleInfo } from '../../../../shared/ipc';
 import type { Actor } from '../../../../shared/actor';
 import { memberIdOf } from '../../../../shared/actor';
@@ -67,16 +71,47 @@ function TraceAvatar({ actor, look, working }: { actor: Actor; look: ReturnType<
   );
 }
 
-/** A line the huddle sent to the facilitator that the floor does not already show (a wrap-up, a full thread): a quiet note, not the user's bubble. */
-export function HuddleNote({ text }: { text: string }) {
-  return <div class="px-1 text-xs text-muted-foreground">{copy.huddle.messages.tag(text)}</div>;
-}
-
 /** A quiet line where an expert joined or left a huddle that had begun. */
 export function HuddleRosterLine({ b }: { b: Extract<Block, { kind: 'huddle_roster' }> }) {
   const fade = useEnter(b.id, 'enter-soft');
 
   return <div class={`py-1 text-center text-[13px] text-muted-foreground ${fade}`}>{copy.huddle.messages[b.change](b.name)}</div>;
+}
+
+/** Brings the quoted message into view. A long transcript draws only the rows near the view, so it is asked to draw that one. */
+function revealMessage(from: HTMLElement, messageId: number) {
+  const target = document.querySelector(`[data-huddle-message="${messageId}"]`);
+  if (target) {
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+
+    return;
+  }
+
+  const blocks = stateOf(activeId.value).blocks;
+  const block = blocks.find((other) => other.kind === 'huddle_post' && other.messageId === messageId);
+  if (block) {
+    from.dispatchEvent(new CustomEvent(REVEAL_ROW, { bubbles: true, detail: block.id }));
+  }
+}
+
+/** The message a reply answers, above the reply: who wrote it and its first line, in their colour. */
+function Quote({ quote }: { quote: HuddleQuote }) {
+  const color = mentionColors()[quote.name.toLowerCase()];
+
+  return (
+    <button
+      type="button"
+      class="my-1 block w-full border-l-[3px] bg-muted/60 px-2.5 py-1 text-left"
+      style={{ borderColor: color }}
+      title={copy.huddle.messages.jumpToQuoted}
+      onClick={(e) => revealMessage(e.currentTarget, quote.messageId)}
+    >
+      <span class="block text-xs font-medium" style={{ color }}>
+        {quote.name}
+      </span>
+      <span class="block truncate text-[13px] text-muted-foreground">{quote.text}</span>
+    </button>
+  );
 }
 
 /** A message on the huddle floor or in a member's thread: the member's avatar and name, then its words in a bubble. A run of messages from one member shares the avatar and name. */
@@ -95,7 +130,7 @@ export function HuddleMessage({ b, continued = false }: { b: Extract<Block, { ki
   });
 
   return (
-    <div class={`${ROW} ${continued ? '-mt-1' : ''} ${enter}`}>
+    <div class={`${ROW} ${continued ? '-mt-1' : ''} ${enter}`} data-huddle-message={b.messageId}>
       {continued ? <span class="w-8 shrink-0" /> : <TraceAvatar actor={b.from} look={look} />}
       <div class="min-w-0 flex-1">
         {!continued && (
@@ -104,8 +139,9 @@ export function HuddleMessage({ b, continued = false }: { b: Extract<Block, { ki
             <ExpertTag />
           </div>
         )}
+        {b.quote && <Quote quote={b.quote} />}
         <div class={`${BODY} ${text}`}>
-          <Markdown text={b.text} startAt={startAt} mentions={mentionColors()} />
+          <Markdown text={addressedText(b)} startAt={startAt} mentions={mentionColors()} />
         </div>
       </div>
     </div>

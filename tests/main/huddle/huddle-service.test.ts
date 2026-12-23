@@ -1114,3 +1114,20 @@ test('stopping a follow-up does nothing while a Huddle session runs', () => {
   service.stopFollowUp(parent.id);
   assert.deepEqual(runs.stops, []);
 });
+
+test('a reply in a member thread is shown with the message it answers', () => {
+  const { parent, service, hat, memberOf, events } = setup();
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
+  const critic = memberOf('Critic');
+  const legal = memberOf('Legal');
+
+  const question = service.ask(critic, 'Legal', 'Is [[doc:3|the clause]]\nbinding?');
+  service.reply(legal, question.id, 'Yes, it is.');
+  service.reply(critic, question.id, 'Then we keep it.');
+
+  const posts = events.filter((event) => event.ev.type === 'huddle_post').map((event) => event.ev);
+  assert.equal(posts[0].quote, undefined, 'a question answers nothing');
+  assert.deepEqual(posts[0].mentions, ['Legal']);
+  assert.deepEqual(posts[1].quote, { messageId: question.id, name: 'Critic', text: 'Is the clause binding?' });
+  assert.deepEqual(posts[2].quote, { messageId: posts[1].messageId, name: 'Legal', text: 'Yes, it is.' });
+});

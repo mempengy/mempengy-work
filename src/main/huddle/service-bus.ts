@@ -1,4 +1,6 @@
-import { memberIdOf, type Actor } from '../../shared/actor';
+import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
+import type { HuddleQuote } from '../../shared/huddle/events';
+import { quotedText } from '../../shared/huddle/lines';
 import { formatMessage, MODERATOR_HINT } from './prompts';
 import type { HuddleEvent } from './state';
 import type { HuddleRow, MessageRow } from './store';
@@ -21,7 +23,7 @@ export abstract class HuddleBus extends HuddleCore {
   protected send(huddleId: string, draft: Draft, recipients: string[], { quiet = [], beforeWaking }: Delivery = {}): MessageRow {
     const row = this.d.huddles.post({ ...draft, huddleId });
     const huddle = this.d.huddles.get(huddleId)!;
-    this.announce(huddle, draft);
+    this.announce(huddle, row);
     if (draft.from === 'user') {
       for (const recipient of recipients) {
         if (this.member(recipient)) {
@@ -62,7 +64,7 @@ export abstract class HuddleBus extends HuddleCore {
    * A member's message is shown in the chat as a huddle message. The facilitator's own lines are shown as they are, and the user's
    * is already in the chat as their own bubble.
    */
-  private announce(huddle: HuddleRow, draft: Draft) {
+  private announce(huddle: HuddleRow, draft: MessageRow) {
     if (draft.from === 'persona' || draft.from === 'user') {
       return;
     }
@@ -79,8 +81,24 @@ export abstract class HuddleBus extends HuddleCore {
       from: draft.from as Actor,
       name: this.nameOf(draft.from as Actor),
       text: draft.body,
-      mentions: to ? [to] : []
+      mentions: to ? [to] : [],
+      messageId: draft.id,
+      quote: this.quoteFor(draft)
     });
+  }
+
+  /** What a reply in a member thread answers: the latest message there from the member it is sent to. */
+  private quoteFor({ id, rootId, to }: MessageRow): HuddleQuote | undefined {
+    if (rootId === null || !to) {
+      return undefined;
+    }
+
+    const answered = this.d.huddles
+      .thread(rootId)
+      .filter((message) => message.id < id && message.from === memberActor(to))
+      .at(-1);
+
+    return answered && { messageId: answered.id, name: this.nameOf(answered.from as Actor), text: quotedText(answered.body) };
   }
 
   /** Whether the state of the huddle and of the member lets a message start a run. */

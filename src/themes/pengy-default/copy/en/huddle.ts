@@ -131,9 +131,9 @@ export default {
   messages: {
     minutes: (minutes: string | number | null | undefined) => `${minutes} min`,
     viewLog: 'View work log',
+    jumpToQuoted: 'Go to the quoted message',
     joined: (name: string) => `${name} joined the Huddle`,
     left: (name: string) => `${name} left the Huddle`,
-    tag: (text: string | number | null | undefined) => `Huddle · ${text}`,
     underMinute: 'under a minute',
     ended: (parts: string | number | null | undefined) => `Huddle ended · ${parts}`,
     hours: (hours: number, minutes: number) => `${hours} h ${minutes} min`,

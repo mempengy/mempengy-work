@@ -1,5 +1,5 @@
 import type { Block } from '../../../shared/transcript';
-import { isHuddleEcho, isHuddleLine } from '../../../shared/huddle/lines';
+import { isHuddleLine } from '../../../shared/huddle/lines';
 import type { RowMarks } from '../chat-slots';
 import { isGroupable, type Item } from '../groups';
 
@@ -61,7 +61,7 @@ class RowMarker {
     }
 
     if (block?.kind === 'user' && isHuddleLine(block.text)) {
-      return { hidden: !this.keepsLines && isHuddleEcho(block.text) };
+      return { hidden: !this.keepsLines };
     }
 
     return this.group(block);

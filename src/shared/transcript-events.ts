@@ -332,7 +332,16 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
   run_end: applyRunEnd,
   huddle_post: (state, ev, at) => {
     closeText(state, at);
-    state.blocks.push({ id: addBlockId(state), kind: 'huddle_post', from: ev.from, name: ev.name, text: ev.text, mentions: ev.mentions });
+    state.blocks.push({
+      id: addBlockId(state),
+      kind: 'huddle_post',
+      from: ev.from,
+      name: ev.name,
+      text: ev.text,
+      mentions: ev.mentions,
+      messageId: ev.messageId,
+      quote: ev.quote
+    });
   },
   huddle_roster: (state, ev, at) => {
     closeText(state, at);

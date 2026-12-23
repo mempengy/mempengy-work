@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { ComponentChildren, RefObject } from 'preact';
 import { memo } from 'preact/compat';
-import { useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { isGroupable, isItemLive, type Item } from '@/groups';
 import { prepareRows, type PreparedRow, type TurnEnd, type Worked } from './block-rows';
 import { isPlanApproval, type Block, type Status, type TState } from '../../../../shared/transcript';
@@ -28,6 +28,7 @@ import { ChangesCard } from './ChangesCard';
 import { LastWindowCard } from './ComputerCard';
 import { LastTabCard } from './BrowserCard';
 import { CardedShots } from './carded-shots';
+import { REVEAL_ROW } from './reveal-row';
 import { appName } from './tool-words';
 import { computerSession } from '@/state/computer';
 import { workingTabs } from '@/browser';
@@ -303,9 +304,23 @@ function VirtualRows({
     gap: ITEM_GAP,
     overscan: 8
   });
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = list.current;
+    const reveal = (e: Event) => {
+      const index = rows.findIndex((row) => row.it.kind === 'block' && row.it.b.id === (e as CustomEvent<number>).detail);
+      if (index >= 0) {
+        virtualizer.scrollToIndex(index, { align: 'center' });
+      }
+    };
+
+    element?.addEventListener(REVEAL_ROW, reveal);
+
+    return () => element?.removeEventListener(REVEAL_ROW, reveal);
+  }, [rows, virtualizer]);
 
   return (
-    <div class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+    <div ref={list} class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
       {virtualizer.getVirtualItems().map((virtualRow) => {
         const row = rows[virtualRow.index];
 
