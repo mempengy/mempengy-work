@@ -6,14 +6,16 @@ import { normalizeLook, type AvatarLook, type EyewearId, type HeadwearId, type O
  * of every member that wears it.
  */
 const draw = (...pieces: string[]) => pieces.join('');
-const line = (path: string) => `<path fill="none" d="${path}"/>`;
-const shape = (path: string) => `<path d="${path}"/>`;
-const dot = (centerX: number, centerY: number, radius = 0.75) =>
+
+export const line = (path: string) => `<path fill="none" d="${path}"/>`;
+export const shape = (path: string) => `<path d="${path}"/>`;
+export const dot = (centerX: number, centerY: number, radius = 0.75) =>
   `<circle fill="var(--foreground)" stroke="none" cx="${centerX}" cy="${centerY}" r="${radius}"/>`;
 const ring = (centerX: number, centerY: number, radius: number) => `<circle cx="${centerX}" cy="${centerY}" r="${radius}"/>`;
 
-const BODY = 'M9.5 26.2C6.5 23.2 6.8 16.2 9.8 11.6C11.8 8.4 14.2 5.6 17.8 5.6C21 5.6 22.8 7.6 22.8 10.2C22.8 12 22 13 23.2 15.2C25.2 18.8 25.2 23.2 22.4 26.2';
-const WING = 'M13.5 14.5C11.2 17.2 11.6 21.2 14.8 23';
+export const BODY =
+  'M9.5 26.2C6.5 23.2 6.8 16.2 9.8 11.6C11.8 8.4 14.2 5.6 17.8 5.6C21 5.6 22.8 7.6 22.8 10.2C22.8 12 22 13 23.2 15.2C25.2 18.8 25.2 23.2 22.4 26.2';
+export const WING = 'M13.5 14.5C11.2 17.2 11.6 21.2 14.8 23';
 
 export const HEADWEAR: Record<HeadwearId, string> = {
   none: '',
@@ -147,7 +149,7 @@ export const PROPS: Record<PropId, string> = {
 /** Below this size the avatar shows the head only, with thicker lines and no prop. */
 const BUST_BELOW = 24;
 
-const partOf = <Id extends string>(parts: Record<Id, string>, id: string): string => parts[id as Id] ?? '';
+export const partOf = <Id extends string>(parts: Record<Id, string>, id: string): string => parts[id as Id] ?? '';
 
 /** Smaller penguins get heavier lines, so they stay visible. */
 function strokeWidthAt(size: number): number {
