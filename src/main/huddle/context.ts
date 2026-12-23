@@ -1,4 +1,5 @@
 import { memberActor, type Actor } from '../../shared/actor';
+import { isHuddleLine } from '../../shared/huddle/lines';
 import { mentionedMembers } from '../../shared/huddle/mentions';
 import type { ThreadItem } from '../../shared/ipc';
 
@@ -36,7 +37,8 @@ function extractTurns(items: readonly ThreadItem[]): Turn[] {
   for (const item of items) {
     if (item.kind === 'user') {
       const text = item.text.trim();
-      if (text) {
+      // What the huddle tells the facilitator is saved as a user message, but the user did not write it and the chat does not show it.
+      if (text && !isHuddleLine(text)) {
         turns.push({ kind: 'user', text, quiet: !!item.quiet, replyTo: item.replyTo });
       }
 

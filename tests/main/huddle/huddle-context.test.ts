@@ -125,6 +125,22 @@ test('active huddle catch-up respects blindRound until the expert has posted its
   );
 });
 
+test('the [Huddle] lines that wake the facilitator are not quoted as the words of the user', () => {
+  const notice = [
+    '[Huddle] Organisation & Adoption Lead has finished (not shown in the chat): Organisation & Adoption stress test finished.',
+    '[Huddle] You are the moderator. The [Huddle] messages above are updates for you, not requests for a reply.'
+  ].join('\n\n');
+  const items: ThreadItem[] = [
+    marker('start', 'h1'),
+    post('m-legal', 'Regulation Counsel', 'The ruling changes the rollout.'),
+    post('m-org', 'Adoption Lead', 'Stress test is in the doc.'),
+    user(notice)
+  ];
+
+  const recent = recentChatForExpert(items, { memberThreadId: 'm-legal', memberName: 'Regulation Counsel', activeHuddleId: 'h1' }, names);
+  assert.equal(recent, '- Adoption Lead: Stress test is in the doc.');
+});
+
 test('facilitator catch-up collects quiet expert exchanges and skips the incoming user message', () => {
   const items: ThreadItem[] = [
     marker('end', 'h1'),
