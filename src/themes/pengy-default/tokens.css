@@ -38,6 +38,8 @@
   --series-1: #257de0;
   --series-2: #f47230;
   --series-3: #00b894;
+  /* How much of a member's color fills the disc behind its penguin. */
+  --avatar-tint: 22%;
   --danger: oklch(0.58 0.19 25);
   --destructive: oklch(0.58 0.19 25);
 
@@ -129,6 +131,7 @@
   --series-1: #338ced;
   --series-2: #e76624;
   --series-3: #00a888;
+  --avatar-tint: 50%;
   --danger: oklch(0.7 0.17 25);
   --ring: oklch(1 0 0 / 0.18);
   --popover: oklch(0.225 0.007 60);

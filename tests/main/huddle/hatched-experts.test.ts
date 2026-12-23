@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { z } from 'zod';
 import { openStores } from '../../support/stores';
 import { HuddleStore } from '../../../src/main/huddle/store';
 import { HuddleService } from '../../../src/main/huddle/service';
@@ -113,4 +114,16 @@ test('a hatched expert always gives a first take, even when the facilitator leav
   const huddle = service.start(chat.id, 'Check', ['critic', hat.id], { firstTake: ['critic'] });
   assert.equal(huddles.memberByName(huddle.id, 'Security Reviewer')!.onCall, false);
   assert.equal(huddles.memberByName(huddle.id, 'Critic')!.onCall, false);
+});
+
+test('a hatched expert is dressed for its field, told or guessed, and an unknown field does not stop the hatch', async () => {
+  const { chat, service, chatHats } = setup();
+  const told = service.hatch(chat.id, { ...spec, name: 'Akuntan Pajak', field: 'finance' });
+  assert.ok(['coin', 'chart'].includes(told.avatar!.prop!));
+  assert.equal(service.hatch(chat.id, { ...spec, name: 'Pastry Chef' }).avatar!.headwear, 'chef-hat');
+
+  const hatch = huddleTools(service, { hatch: true }).find((tool) => tool.name === 'huddle_hatch')!;
+  await hatch.invoke({ name: 'Night Gardener', prompt: 'You are the gardener.', field: 'horticulture' as never }, { configurable: { thread_id: chat.id } });
+  assert.equal(chatHats.list(chat.id).find((hat) => hat.name === 'Night Gardener')?.avatar?.headwear, 'sun-hat');
+  assert.match(JSON.stringify(z.toJSONSchema(hatch.schema as z.ZodType, { io: 'input' })), /"enum":\["engineering"/);
 });

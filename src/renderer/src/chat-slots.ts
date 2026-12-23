@@ -10,13 +10,14 @@ import type { ThreadRow } from '../../shared/ipc';
 import type { Block } from '../../shared/transcript';
 import type { Item } from './groups';
 import type { CoreTab } from './tabs';
+import type { AvatarLook } from '../../themes/avatar-ids';
 
 /** How an agent beside the persona is shown. */
 export interface Look {
   name: string;
   initials: string;
   color: string;
-  avatar?: { headwear: string; outfit: string };
+  avatar?: AvatarLook;
 }
 
 /** A part of a document an agent works on now. */

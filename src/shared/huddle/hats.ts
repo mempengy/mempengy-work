@@ -1,4 +1,5 @@
 import { copy } from '../../themes/active';
+import type { AvatarLook } from '../../themes/avatar-ids';
 
 /**
  * Huddles: a hat is the expertise a member brings. The preset hats, the tools a member may use and the rules every member gets live
@@ -16,7 +17,7 @@ export interface Hat {
   /** The model this expert runs on. Null, or absent, is the chat's own model. Custom hats only. */
   model?: string | null;
   /** The penguin's dress: a headwear and an outfit id (see penguin-parts). Absent, the member shows its initials. */
-  avatar?: { headwear: string; outfit: string };
+  avatar?: AvatarLook;
   /** Hatched by the facilitator for one chat: it lives and dies with that chat until the user makes it permanent. */
   hatched?: boolean;
 }
@@ -74,7 +75,7 @@ export const PRESET_HATS: Hat[] = [
     name: copy.huddle.presets.critic.name,
     initials: 'Cr',
     color: 2,
-    avatar: { headwear: 'glasses', outfit: 'scarf' },
+    avatar: { headwear: 'none', eyewear: 'glasses', outfit: 'scarf', prop: 'magnifier' },
     short: copy.huddle.presets.critic.short,
     prompt:
       'You are the Critic. Find the weakest assumptions, missing evidence and risks in the work. Say what would make each point fail and what evidence would settle it. Do not soften a problem to be agreeable.'
@@ -84,7 +85,7 @@ export const PRESET_HATS: Hat[] = [
     name: copy.huddle.presets.finance.name,
     initials: 'CF',
     color: 3,
-    avatar: { headwear: 'none', outfit: 'suit-tie' },
+    avatar: { headwear: 'none', outfit: 'suit-tie', prop: 'coin' },
     short: copy.huddle.presets.finance.short,
     prompt:
       'You are the CFO. Check every number, cost, price and margin. Recompute what can be recomputed and show your arithmetic. Flag any figure without a source.'
@@ -94,7 +95,7 @@ export const PRESET_HATS: Hat[] = [
     name: copy.huddle.presets.legal.name,
     initials: 'L',
     color: 4,
-    avatar: { headwear: 'glasses', outfit: 'suit-tie' },
+    avatar: { headwear: 'none', eyewear: 'glasses', outfit: 'gown', prop: 'scales' },
     short: copy.huddle.presets.legal.short,
     prompt:
       'You are Legal. Find contract, compliance, privacy and liability risks. Quote the exact words that cause each risk and suggest safer wording. Say when a question needs a real lawyer.'
@@ -104,7 +105,7 @@ export const PRESET_HATS: Hat[] = [
     name: copy.huddle.presets.researcher.name,
     initials: 'R',
     color: 5,
-    avatar: { headwear: 'glasses', outfit: 'lab-coat' },
+    avatar: { headwear: 'none', eyewear: 'glasses', outfit: 'lab-coat', prop: 'book' },
     short: copy.huddle.presets.researcher.short,
     prompt:
       'You are the Researcher. Find sources for claims, check them with the web_search and web_fetch tools, and add citations. Say plainly when a claim has no good source.'
@@ -114,7 +115,7 @@ export const PRESET_HATS: Hat[] = [
     name: copy.huddle.presets.editor.name,
     initials: 'E',
     color: 6,
-    avatar: { headwear: 'beret', outfit: 'none' },
+    avatar: { headwear: 'fedora', outfit: 'turtleneck', prop: 'pencil' },
     short: copy.huddle.presets.editor.short,
     prompt:
       'You are the Editor. Make the writing clear, short and consistent. Fix structure before wording. Never change a fact or a number; ask its author instead.'
@@ -124,7 +125,7 @@ export const PRESET_HATS: Hat[] = [
     name: copy.huddle.presets.designer.name,
     initials: 'D',
     color: 7,
-    avatar: { headwear: 'beret', outfit: 'apron' },
+    avatar: { headwear: 'beret', outfit: 'apron', prop: 'palette' },
     short: copy.huddle.presets.designer.short,
     prompt:
       'You are the Designer. Improve how the work is laid out and shown: headings, tables, diagrams and pages. Propose a visual when it says something better than text.'

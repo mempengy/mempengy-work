@@ -1,5 +1,6 @@
 import { memberActor } from '../../shared/actor';
 import { DEFAULT_HATCH_LIMIT, MAX_MEMBERS, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
+import { guessField, pickLook, type FieldId } from '../../shared/huddle/looks';
 import { finishNotice, formatMessage } from './prompts';
 import type { HuddleRow, MemberRow } from './store';
 import { copy } from '../../themes/active';
@@ -131,12 +132,13 @@ export class HuddleService extends HuddleTalk {
   }
 
   /** The facilitator hatches an expert for this chat: it can join any huddle here, now or later, until the chat is deleted. */
-  hatch(threadId: string, input: { name: string; short?: string; prompt: string; color?: number; initials?: string }): Hat {
+  hatch(threadId: string, input: { name: string; short?: string; prompt: string; color?: number; initials?: string; field?: FieldId }): Hat {
     if (!this.d.chatHats || this.d.hatchEnabled?.() === false) {
       throw new Error('Hatching experts is switched off in Settings. Use the experts that exist.');
     }
 
-    const used = this.d.chatHats.list(threadId).map((hat) => hat.color);
+    const hatched = this.d.chatHats.list(threadId);
+    const used = hatched.map((hat) => hat.color);
     // Without a colour given, the least used one: hatched experts then look different from each other.
     const color =
       input.color ??
@@ -144,9 +146,13 @@ export class HuddleService extends HuddleTalk {
         used.filter((used) => used === color).length < used.filter((used) => used === best).length ? color : best
       );
 
+    const short = input.short ?? '';
+    const taken = [...PRESET_HATS, ...hatched].flatMap((hat) => hat.avatar ?? []);
+    const avatar = pickLook(input.field ?? guessField(input.name, short), input.name.trim(), taken);
+
     return this.d.chatHats.create(
       threadId,
-      { name: input.name, initials: input.initials, color, short: input.short ?? '', prompt: input.prompt },
+      { name: input.name, initials: input.initials, color, short, prompt: input.prompt, avatar },
       this.d.hatchLimit?.() ?? DEFAULT_HATCH_LIMIT
     );
   }

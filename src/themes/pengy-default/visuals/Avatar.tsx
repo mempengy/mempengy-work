@@ -1,16 +1,20 @@
+import type { AvatarLook } from '../../avatar-ids';
 import { penguinSvg } from './avatar-parts';
 
-/** A member drawn as a penguin dressed for its expert. Plain SVG built from the fixed parts, so the markup is trusted. */
-export function Avatar({ color, headwear, outfit, size = 28 }: { color: string; headwear: string; outfit: string; size?: number }) {
+/** A member drawn as a penguin dressed for its expert, on a disc of its color. Plain SVG built from fixed parts, so the markup is trusted. */
+export function Avatar({ color, look, size = 28 }: { color: string; look: AvatarLook; size?: number }) {
+  const { viewBox, markup } = penguinSvg(color, look, size);
+
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 64 64"
-      class="shrink-0"
+      viewBox={viewBox}
+      class="shrink-0 overflow-hidden rounded-full"
+      style={{ background: `color-mix(in srgb, ${color} var(--avatar-tint), var(--background))` }}
       role="img"
       aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: penguinSvg(color, headwear, outfit) }}
+      dangerouslySetInnerHTML={{ __html: markup }}
     />
   );
 }

@@ -2,6 +2,7 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import type { HuddleService } from './service';
 import { PRESET_HATS } from '../../shared/huddle/hats';
+import { FIELD_IDS, type FieldId } from '../../shared/huddle/looks';
 import { safe, threadOf } from '../agent/tools/tool-helpers';
 
 const hatIds = PRESET_HATS.map((hat) => hat.id).join(', ');
@@ -200,8 +201,8 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
  */
 function hatchTool(service: HuddleService) {
   return tool(
-    safe<{ name: string; short?: string; prompt: string; color?: number }>(({ name, short, prompt, color }, cfg) => {
-      const hat = service.hatch(threadOf(cfg), { name, short, prompt, color });
+    safe<{ name: string; short?: string; prompt: string; color?: number; field?: FieldId }>(({ name, short, prompt, color, field }, cfg) => {
+      const hat = service.hatch(threadOf(cfg), { name, short, prompt, color, field });
 
       return `Hatched ${hat.name} (id ${hat.id}). It is not in the Huddle session yet: put its id in both the hats and first_take arguments of the huddle_start tool so it gives its expert take at once (or add it with the huddle_add tool to a running Huddle session). It stays in this chat, so you can bring it in again later.`;
     }),
@@ -212,7 +213,13 @@ function hatchTool(service: HuddleService) {
         name: z.string().describe('A short role name, at most 40 characters, such as "Security Reviewer". It must be unique.'),
         short: z.string().optional().describe('One line, at most 80 characters, on what it does'),
         prompt: z.string().describe("The expert's instructions: its role, what it checks, how it reports"),
-        color: z.number().int().min(2).max(8).optional().describe('Optional colour, 2 to 8; one is picked if left out')
+        color: z.number().int().min(2).max(8).optional().describe('Optional colour, 2 to 8; one is picked if left out'),
+        field: z
+          .enum(FIELD_IDS)
+          .optional()
+          // A made-up value must not block the hatch: the field is then read from the name.
+          .catch(undefined)
+          .describe("The field closest to its job. It decides how the expert's avatar is dressed. Use general if none fits.")
       })
     }
   );

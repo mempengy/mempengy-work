@@ -1,6 +1,7 @@
 import { Check, Loader2, X } from 'lucide-preact';
 import { MemberAvatar } from '../../actors/MemberAvatar';
 import { copy } from '../../../../themes/active';
+import type { AvatarLook } from '../../../../themes/avatar-ids';
 
 export type WorkLogState = 'working' | 'idle' | 'done' | 'blocked';
 
@@ -18,7 +19,7 @@ export function WorkLogHeader({
   line,
   state
 }: {
-  look: { initials: string; color: string; name: string; avatar?: { headwear: string; outfit: string } };
+  look: { initials: string; color: string; name: string; avatar?: AvatarLook };
   role: 'Moderator' | 'Expert';
   line: string;
   state: WorkLogState;

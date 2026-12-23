@@ -32,7 +32,7 @@ const fakeCfo = (doing: string) => ({
   color: 1,
   status: 'running',
   doing,
-  avatar: { headwear: 'none', outfit: 'none' }
+  avatar: { headwear: 'none', outfit: 'suit-tie', prop: 'coin' }
 });
 
 function playHuddle(threadId: string): Steps {
@@ -44,7 +44,7 @@ function playHuddle(threadId: string): Steps {
     color: 0,
     status,
     doing,
-    avatar: { headwear: 'none', outfit: 'none' }
+    avatar: { headwear: 'none', eyewear: 'glasses', outfit: 'scarf', prop: 'magnifier' }
   });
   const state = (activity: string, phase: string, used: number): AgentEvent => ({
     type: 'huddle_state',

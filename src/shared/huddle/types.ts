@@ -1,4 +1,5 @@
 import type { Actor } from '../actor';
+import type { AvatarLook } from '../../themes/avatar-ids';
 
 /** A saved set of experts. */
 export interface HuddleTeam {
@@ -13,7 +14,7 @@ export interface HuddleMemberInfo {
   name: string;
   initials: string;
   color: number;
-  /** The penguin's dress, when the expert has one. */ avatar?: { headwear: string; outfit: string };
+  /** The penguin's dress, when the expert has one. */ avatar?: AvatarLook;
   status: 'idle' | 'running' | 'queued' | 'done' | 'blocked' | 'removed';
   note: string;
   doing: string;

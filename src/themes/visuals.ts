@@ -1,4 +1,5 @@
 import type { ComponentType } from 'preact';
+import type { AvatarLook } from './avatar-ids';
 
 export type OnboardingStep = 'hello' | 'model' | 'ready';
 
@@ -16,6 +17,6 @@ export interface Visuals {
   /** Next in line behind someone working. */
   Queue: ComponentType<{ size?: number }>;
   OnboardingArt: ComponentType<{ step: OnboardingStep; name: string }>;
-  /** A huddle member. `headwear` and `outfit` are ids from avatar-ids; anything else draws as none. */
-  Avatar: ComponentType<{ color: string; headwear: string; outfit: string; size?: number }>;
+  /** A huddle member. The look holds ids from avatar-ids; anything else draws as none. */
+  Avatar: ComponentType<{ color: string; look: AvatarLook; size?: number }>;
 }

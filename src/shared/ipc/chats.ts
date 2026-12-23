@@ -1,5 +1,6 @@
 import type { AgentEvent, PermissionMode, ThreadMode } from '../events';
 import type { Attachment } from '../attachments';
+import type { AvatarLook } from '../../themes/avatar-ids';
 
 /** What the settings page sends for an expert. */
 export type HatInput = {
@@ -9,7 +10,7 @@ export type HatInput = {
   color: number;
   short: string;
   prompt: string;
-  avatar?: { headwear: string; outfit: string } | null;
+  avatar?: AvatarLook | null;
   model?: string | null;
 };
 

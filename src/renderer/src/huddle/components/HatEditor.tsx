@@ -7,11 +7,11 @@ import { cn } from '@/lib/utils';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
-import { Select } from '../../components/ui/select';
 import { ModelSelect } from '../../components/ModelSelect';
 import { HAT_COLORS, colorOf } from '../../actors/colors';
 import { Avatar } from '../../../../themes/active-visuals';
-import { HEADWEAR_IDS, OUTFIT_IDS } from '../../../../themes/avatar-ids';
+import { normalizeLook } from '../../../../themes/avatar-ids';
+import { LookPicker } from './LookPicker';
 import { MemberAvatar } from '../../actors/MemberAvatar';
 import { copy } from '../../../../themes/active';
 
@@ -21,7 +21,7 @@ export const modelName = (model?: string | null) => (model ? modelLabel(settings
 
 /** A preset expert, read only. */
 export function HatView({ hat, onBack, onDuplicate }: { hat: Hat; onBack: () => void; onDuplicate: (hat: Hat) => void }) {
-  const look = hat.avatar ?? NEW_LOOK;
+  const look = normalizeLook(hat.avatar ?? NEW_LOOK);
 
   return (
     <div>
@@ -57,7 +57,11 @@ export function HatView({ hat, onBack, onDuplicate }: { hat: Hat; onBack: () => 
             <div class="rounded-md border px-3 py-2 text-[13px] leading-relaxed text-muted-foreground">
               {copy.huddle.hats.headwearIs(look.headwear)}
               <br />
+              {copy.huddle.hats.eyewearIs(look.eyewear)}
+              <br />
               {copy.huddle.hats.outfitIs(look.outfit)}
+              <br />
+              {copy.huddle.hats.propIs(look.prop)}
             </div>
           </div>
         </div>
@@ -117,7 +121,7 @@ function HatText({ editing, onChange }: EditorProps) {
   return (
     <div class="min-w-0 space-y-4">
       <div class="flex items-center gap-4">
-        <Avatar color={colorOf(editing.color)} headwear={avatar.headwear} outfit={avatar.outfit} size={72} />
+        <Avatar color={colorOf(editing.color)} look={avatar} size={72} />
         <div class="min-w-0">
           <div class="font-serif text-2xl leading-tight">{editing.name || copy.huddle.hats.newExpertTitle}</div>
           <div class="mt-0.5 text-[13px] text-muted-foreground">{editing.short || copy.huddle.hats.addRole}</div>
@@ -141,8 +145,6 @@ function HatText({ editing, onChange }: EditorProps) {
 
 /** The expert's model, colour and what its penguin wears. */
 function HatLook({ editing, onChange }: EditorProps) {
-  const avatar = editing.avatar ?? NEW_LOOK;
-
   return (
     <div class="space-y-4 text-sm">
       <div>
@@ -165,29 +167,7 @@ function HatLook({ editing, onChange }: EditorProps) {
           ))}
         </div>
       </div>
-      <label class="block">
-        <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.headwear}</span>
-        <Select
-          value={avatar.headwear}
-          onChange={(e) => onChange({ ...editing, avatar: { ...avatar, headwear: (e.currentTarget as HTMLSelectElement).value } })}
-        >
-          {HEADWEAR_IDS.map((choice) => (
-            <option key={choice} value={choice}>
-              {choice}
-            </option>
-          ))}
-        </Select>
-      </label>
-      <label class="block">
-        <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.outfit}</span>
-        <Select value={avatar.outfit} onChange={(e) => onChange({ ...editing, avatar: { ...avatar, outfit: (e.currentTarget as HTMLSelectElement).value } })}>
-          {OUTFIT_IDS.map((choice) => (
-            <option key={choice} value={choice}>
-              {choice}
-            </option>
-          ))}
-        </Select>
-      </label>
+      <LookPicker editing={editing} onChange={onChange} />
     </div>
   );
 }

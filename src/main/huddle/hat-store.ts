@@ -4,6 +4,8 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { orm } from '../migrations';
 import { chatHats, hats, huddleMembers, huddles, huddleTeams } from '../schema';
 import { PRESET_HATS, type Hat } from '../../shared/huddle/hats';
+import { guessField, pickLook } from '../../shared/huddle/looks';
+import type { AvatarLook } from '../../themes/avatar-ids';
 import type { HatInput, HuddleTeam } from '../../shared/ipc';
 import { copy } from '../../themes/active';
 
@@ -95,6 +97,11 @@ function cleanHat(input: HatInput) {
   return { name, initials, color: input.color, short: input.short.trim().slice(0, 80), prompt, avatar: input.avatar ? JSON.stringify(input.avatar) : null };
 }
 
+/** The saved look. An expert saved without one gets a look from its name, the same every time it is read. */
+function lookOf(row: { name: string; short: string; avatar: string | null }): AvatarLook {
+  return row.avatar ? (JSON.parse(row.avatar) as AvatarLook) : pickLook(guessField(row.name, row.short), row.name);
+}
+
 function toHat(row: typeof hats.$inferSelect): Hat {
   return {
     id: row.id,
@@ -104,7 +111,7 @@ function toHat(row: typeof hats.$inferSelect): Hat {
     short: row.short,
     prompt: row.prompt,
     model: row.model,
-    avatar: row.avatar ? (JSON.parse(row.avatar) as { headwear: string; outfit: string }) : undefined
+    avatar: lookOf(row)
   };
 }
 
@@ -221,7 +228,7 @@ function toChatHat(row: typeof chatHats.$inferSelect): Hat {
     short: row.short,
     prompt: row.prompt,
     hatched: true,
-    avatar: row.avatar ? (JSON.parse(row.avatar) as { headwear: string; outfit: string }) : undefined
+    avatar: lookOf(row)
   };
 }
 
