@@ -84,7 +84,7 @@ export interface ModeSlot {
   Toggle: ComponentType;
 }
 
-/** A right-pane tab of the feature's own, listed in the + menu and the empty pane while it is offered. */
+/** A right-pane tab of the feature's own, listed in the … menu and the empty pane while it is offered. */
 export interface PaneTabSlot {
   kind: Extract<CoreTab['kind'], 'experts'>;
   isOffered: (thread: ThreadRow | undefined) => boolean;

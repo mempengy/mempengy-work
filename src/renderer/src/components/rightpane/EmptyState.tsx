@@ -8,7 +8,7 @@ import { menuTabs } from '@/contrib-host/registry';
 import { Badge } from '../ui/badge';
 import { copy } from '../../../../themes/active';
 
-/** The empty pane: the tabs you can open, mirroring the + menu. */
+/** The empty pane: the tabs you can open, mirroring the … menu. */
 export function EmptyState({ id }: { id: string }) {
   const closed = layoutOf(id).closed.filter((tab) => isTabOffered(tab.kind, activeThread()));
   // The tab of a feature that plugs into the chat, then those from `contrib/`.

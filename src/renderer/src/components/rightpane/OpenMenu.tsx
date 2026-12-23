@@ -1,4 +1,4 @@
-import { Files, GitCompareArrows, Globe, Plus, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
+import { Files, GitCompareArrows, Globe, MoreHorizontal, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { overlays } from '@/layout';
 import { api } from '@/api';
@@ -145,7 +145,7 @@ function RecentlyClosed({ id }: { id: string }) {
   );
 }
 
-/** The + menu: everything that exists (open or not) and what was closed recently. */
+/** The … menu: everything that exists (open or not) and what was closed recently. */
 export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: string }) {
   const { open, onOpenChange, release } = useMenuOverBrowser(browserTabId);
 
@@ -153,7 +153,7 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
     <Menu open={open} onOpenChange={onOpenChange}>
       <MenuTrigger asChild>
         <Button variant="ghost" size="icon" class="no-drag shrink-0" title={copy.pane.tabs.open}>
-          <Plus size={14} />
+          <MoreHorizontal size={14} />
         </Button>
       </MenuTrigger>
       <MenuContent align="end" class="w-72" onExited={release}>

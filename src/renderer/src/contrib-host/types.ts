@@ -12,7 +12,7 @@ export interface FeatureTab extends TabInfo<ContribTab> {
   load: () => Promise<{ default: ComponentType<BodyProps<ContribTab>> }>;
   /** Buttons at the right of the pane's header while this tab is showing. */
   Actions?: ComponentType<{ tab: ContribTab; threadId: string | null }>;
-  /** Present when the tab is offered in the + menu and the empty pane; return false to leave it out. */
+  /** Present when the tab is offered in the … menu and the empty pane; return false to leave it out. */
   inMenu?: () => boolean;
   onClose?: (tab: ContribTab) => void;
 }
