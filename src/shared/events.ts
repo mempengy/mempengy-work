@@ -26,7 +26,7 @@ export type AgentEvent =
     }
   | { type: 'message_draft'; text: string; to?: string } // a message being written in a tool call of a chat with a role (see `RunRole.streamedText`); not persisted
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
-  | { type: 'tool_draft'; name: string; chars: number; artifactId?: number; subject?: Record<string, string> } // a tool call the model is still writing: its name, how much of it so far, and the short arguments that say what it is about (not persisted)
+  | { type: 'tool_draft'; index: number; name: string; chars: number; artifactId?: number; subject?: Record<string, string> } // a tool call the model is still writing: its place in the message, its name, how much of it so far, and the short arguments that say what it is about (not persisted)
   | { type: 'artifact_changed'; artifactId: number; version: number; actor: Actor } // a document or file changed; the window refreshes (not persisted)
   | HuddleEvent
   | { type: 'sub_message'; task: string; text: string } // the user's message reached the sub-agent of this `task` call

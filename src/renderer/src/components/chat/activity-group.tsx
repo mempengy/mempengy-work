@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import { ChevronDown, Loader2, Sparkles, TriangleAlert, Wrench } from 'lucide-preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { STANDALONE_TOOLS } from '../../../../shared/transcript';
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups';
 import { activeId } from '@/state';
@@ -10,9 +10,10 @@ import type { ToolDraft } from '@/tool-drafts';
 import { cn } from '@/lib/utils';
 import { Collapse } from '../ui/motion';
 import { ThoughtBlock } from './ThoughtBlock';
-import { draftLabel, draftOf } from './draft-words';
+import { draftLabel, draftsOf } from './draft-words';
 import { ElapsedTime } from './ElapsedTime';
 import { GroupLine } from './GroupLine';
+import { StepSpinner } from './StepSpinner';
 import { useEnter } from './enter';
 import { copy } from '../../../../themes/active';
 import { toolIcon, toolMeta } from './tool-words';
@@ -130,13 +131,15 @@ function useGroupPeek(group: ReturnType<typeof readGroup>, isWorking: boolean, d
   return useSettledText(draft ? draftLabel(draft) : step);
 }
 
-/** The call the model is writing, where its own row will be once it starts. */
+/** A call the model is writing or has written, where its own row will be once it starts. */
 function DraftRow({ draft }: { draft: ToolDraft }) {
   return (
     <div class="activity-row flex w-full items-center gap-2 px-1 py-1 text-muted-foreground">
       <span class="activity-icon shrink-0 opacity-70">{toolIcon(draft.name)}</span>
       <span class="min-w-0 flex-1 truncate">{draftLabel(draft)}</span>
-      <Loader2 size={13} class="shrink-0 animate-spin text-primary" />
+      <StepSpinner />
+      {/* As wide as the arrow the row gets once it starts, so the spinner does not move. */}
+      <span class="w-3 shrink-0" />
     </div>
   );
 }
@@ -176,25 +179,44 @@ function useGroupOpen(first: GroupItem) {
   return [openGroups.value.has(key), toggle] as const;
 }
 
+/** Tells which steps take the place of a call's row that was already on screen, by their place in the list. */
+function useTakenOver(itemCount: number, draftCount: number) {
+  const before = useRef({ itemCount, draftCount });
+  useLayoutEffect(() => {
+    before.current = { itemCount, draftCount };
+  }, [itemCount, draftCount]);
+
+  return (i: number) => i >= before.current.itemCount && i < before.current.itemCount + before.current.draftCount;
+}
+
 interface GroupStepsProps {
   items: GroupItem[];
-  draft?: ToolDraft;
+  drafts: ToolDraft[];
   threadId?: string;
   isOpen: boolean;
   isWorking: boolean;
 }
 
-/** The steps of an open group, and the call being written after them. */
-function GroupSteps({ items, draft, threadId, isOpen, isWorking }: GroupStepsProps) {
+/** The steps of an open group, and after them the calls that are written but have not started. */
+function GroupSteps({ items, drafts, threadId, isOpen, isWorking }: GroupStepsProps) {
   // A standalone call gets its row outside the group.
-  const draftRow = draft && !STANDALONE_TOOLS.has(draft.name) ? draft : undefined;
-  const { listRef, fade, updateFade } = useListFade(isOpen, items.length + (draftRow ? 1 : 0), isWorking);
+  const draftRows = drafts.filter((draft) => !STANDALONE_TOOLS.has(draft.name));
+  const isTakingOver = useTakenOver(items.length, draftRows.length);
+  const { listRef, fade, updateFade } = useListFade(isOpen, items.length + draftRows.length, isWorking);
 
   return (
     <div class="relative ml-[11px] mt-0.5 border-l">
       <div ref={listRef} onScroll={updateFade} class="activity-nested scroll-y flex max-h-96 flex-col pl-2">
-        {items.map((item) => (item.kind === 'thought' ? <ThoughtBlock key={item.id} b={item} /> : <ToolCard key={item.id} b={item} threadId={threadId} />))}
-        {draftRow && <DraftRow draft={draftRow} />}
+        {items.map((item, i) =>
+          item.kind === 'thought' ? (
+            <ThoughtBlock key={item.id} b={item} />
+          ) : (
+            <ToolCard key={item.id} b={item} threadId={threadId} isTakingOver={isTakingOver(i)} />
+          )
+        )}
+        {draftRows.map((draft) => (
+          <DraftRow key={draft.index} draft={draft} />
+        ))}
       </div>
       {fade.top && <div class="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-background to-transparent" />}
       {fade.bottom && <div class="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-background to-transparent" />}
@@ -216,8 +238,8 @@ export function ActivityGroup({ items, active = false, threadId, runStartedAt }:
   const isWorking = !!group.current || active;
   const latest = findPeekedShot(items, isWorking, threadId);
   const [open, toggleOpen] = useGroupOpen(items[0]);
-  const draft = active ? draftOf(threadId) : undefined;
-  const peek = useGroupPeek(group, isWorking, draft);
+  const drafts = draftsOf(active ? threadId : undefined);
+  const peek = useGroupPeek(group, isWorking, drafts.at(-1));
   const groupEnter = useEnter(items[0].id);
   const summaryEnter = useEnter(items[0].id, 'ticker-in');
 
@@ -237,7 +259,7 @@ export function ActivityGroup({ items, active = false, threadId, runStartedAt }:
       </button>
       {!open && latest?.kind === 'tool' && latest.image && <Screenshot src={latest.image} label={toolMeta(latest.name, latest.args).label} />}
       <Collapse open={open}>
-        <GroupSteps items={items} draft={draft} threadId={threadId} isOpen={open} isWorking={isWorking} />
+        <GroupSteps items={items} drafts={drafts} threadId={threadId} isOpen={open} isWorking={isWorking} />
       </Collapse>
     </div>
   );

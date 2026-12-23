@@ -1,30 +1,46 @@
 import { signal } from '@preact/signals';
 
-/** `subject`: the arguments that say what the call is about, such as a file or a title, once they are whole. */
+/** A call the model is writing, or has written and not run yet. */
 export interface ToolDraft {
+  /** Its place in the model's message. */
+  index: number;
   name: string;
   chars: number;
+  /** The arguments that say what the call is about, such as a file or a title, once they are whole. */
   subject?: Record<string, string>;
 }
 
-/** The tool call each chat's model is writing right now, before it starts. A long one takes minutes and has no block until it is whole. */
-export const toolDrafts = signal<Record<string, ToolDraft>>({});
+/** The tool calls of the message each chat's model is writing. None of them runs, or has a block, until the message is whole. */
+export const toolDrafts = signal<Record<string, ToolDraft[]>>({});
 
-export function setToolDraft(threadId: string, draft: ToolDraft | null) {
-  const cur = toolDrafts.value;
-  if (!draft && !(threadId in cur)) {
-    return;
+function setDrafts(threadId: string, drafts: ToolDraft[]) {
+  const { [threadId]: current, ...others } = toolDrafts.value;
+  if (current || drafts.length) {
+    toolDrafts.value = drafts.length ? { ...others, [threadId]: drafts } : others;
   }
-
-  const next = { ...cur };
-  if (draft) {
-    next[threadId] = draft;
-  } else {
-    delete next[threadId];
-  }
-
-  toolDrafts.value = next;
 }
+
+/** A call has just begun or has grown. One that begins takes the place of any at or after it, left by a message that was cut off. */
+export function updateToolDraft(threadId: string, draft: ToolDraft) {
+  const drafts = toolDrafts.value[threadId] ?? [];
+  const isKept = (other: ToolDraft) => (draft.chars === 0 ? other.index < draft.index : other.index !== draft.index);
+  setDrafts(
+    threadId,
+    [...drafts.filter(isKept), draft].sort((left, right) => left.index - right.index)
+  );
+}
+
+/** A call has started, so its block stands for it now. */
+export function startDraftedCall(threadId: string, name: string) {
+  const drafts = toolDrafts.value[threadId] ?? [];
+  const started = drafts.find((draft) => draft.name === name);
+  setDrafts(
+    threadId,
+    drafts.filter((draft) => draft !== started)
+  );
+}
+
+export const clearToolDrafts = (threadId: string) => setDrafts(threadId, []);
 
 /** Where each chat's current model call is, from the provider layer. Tells a slow first token from a retry or an error. */
 export type ModelStatus = { phase: 'sent' | 'streaming' | 'retry' | 'failed' | 'done'; detail?: string; at: number };

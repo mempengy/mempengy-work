@@ -2,6 +2,7 @@ import type { TaskPayload, MessagePayload, StateMessage, NodeUpdate, CompactionE
 import { partialString } from '../../shared/partial';
 import type { AgentEvent, RunRole, StreamedText, ToolCall } from '../../shared/events';
 import { messageKind, reasoningOf, textOf } from './messages';
+import { toolDraftEvent } from './tool-draft-event';
 import { SilentFilter } from './silent';
 import { SUMMARY_TAG, summaryText } from './summaries';
 
@@ -37,6 +38,7 @@ interface Options {
 type CustomPayload = { steered?: () => void; subModel?: { task: string; model: string } };
 
 type PendingCall = {
+  index: number;
   name: string;
   args: string;
   at: number;
@@ -52,15 +54,6 @@ const DRAFT_EVERY_MS = 120;
 /** How often the size of any tool call being written is reported. */
 const TOOL_DRAFT_EVERY_MS = 500;
 const HEAD_CHARS = 400;
-/** Arguments that name what a call is about, such as a file or a title. Reported once whole. */
-const SUBJECT_ARGS = ['name', 'title', 'heading', 'file_path', 'path', 'url', 'app', 'key'];
-
-/** The subject arguments a call has so far, from the start of its JSON. */
-function subjectOf(head: string): Record<string, string> {
-  const found = SUBJECT_ARGS.map((key) => [key, partialString(head, key)] as const);
-
-  return Object.fromEntries(found.flatMap(([key, field]) => (field?.closed && field.value ? [[key, field.value]] : [])));
-}
 
 /**
  * Turns LangGraph's streams (message chunks, state updates, task starts) into the AgentEvents the interface understands.
@@ -72,6 +65,8 @@ export class StreamNormalizer {
   interrupted = false;
   /** Tool-call arguments arrive in pieces. For artifact_section, the section text is forwarded as it grows. */
   private pending = new Map<number, PendingCall>();
+  /** The call last reported as being written, until its message is complete. */
+  private drafting?: PendingCall;
   /** a2ui_show args by call id: when the call ends without error, the validated surface is shown in chat. */
   private visuals = new Map<string, VisualArgs>();
   /** The agents (by namespace) whose latest words are a thought. */
@@ -203,13 +198,22 @@ export class StreamNormalizer {
   }
 
   private startCall(callIndex: number, name: string) {
-    const call: PendingCall = { name, args: '', at: 0, chars: 0, head: '', sentAt: 0 };
+    this.finishDraft();
+    const call: PendingCall = { index: callIndex, name, args: '', at: 0, chars: 0, head: '', sentAt: 0 };
     this.pending.set(callIndex, call);
     // Whoever shows the message can say it is being typed before the first word.
     if (this.options.streamedText?.[name]) {
       this.options.emit({ type: 'message_draft', text: '' });
     } else {
       this.draftTool(call, true);
+    }
+  }
+
+  /** The call before this one is whole, and stays in view until it runs: say what it is about if that came since the last report. */
+  private finishDraft() {
+    if (this.drafting) {
+      this.draftTool(this.drafting, true);
+      this.drafting = undefined;
     }
   }
 
@@ -238,15 +242,8 @@ export class StreamNormalizer {
     }
 
     cur.sentAt = now;
-    const id = /"artifact_id"\s*:\s*(\d+)/.exec(cur.head);
-    const subject = subjectOf(cur.head);
-    this.options.emit({
-      type: 'tool_draft',
-      name: cur.name,
-      chars: cur.chars,
-      ...(id ? { artifactId: Number(id[1]) } : {}),
-      ...(Object.keys(subject).length ? { subject } : {})
-    });
+    this.drafting = cur;
+    this.options.emit(toolDraftEvent(cur));
   }
 
   /** The words of a message grow as the model writes them; report them as they come, a little at a time. */
@@ -333,6 +330,7 @@ export class StreamNormalizer {
   /** The model finished a message: report its size, and announce each tool call it made. */
   private onAiMessage(ns: string[], message: StateMessage) {
     if (!ns.length) {
+      this.drafting = undefined;
       this.releaseText();
     }
 

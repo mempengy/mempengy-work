@@ -297,6 +297,25 @@ test('a thought ends once when the model starts to write a call, and the draft s
   assert.equal(order.filter((type) => type === 'thought_end').length, 1);
 });
 
+test('each call of one message is drafted under its own place, and a short one still says what it is about', async () => {
+  const hatch = tool(async () => 'ok', { name: 'huddle_hatch', description: 'h', schema: z.object({ name: z.string() }) });
+  const chunks: Chunk[] = ['Counsel', 'Analyst'].flatMap((name, index) => [
+    { content: '', tool_call_chunks: [{ id: `h${index}`, name: 'huddle_hatch', args: '', index }] },
+    { content: '', tool_call_chunks: [{ args: JSON.stringify({ name }), index }] }
+  ]);
+  const chat = harness(new Scripted([chunks, [text('Done.')]]), [hatch]);
+  await chat.svc.send(chat.opts, 'hatch', chat.emit);
+  const drafts = chat.events.filter((e) => e.type === 'tool_draft') as EventOf<'tool_draft'>[];
+  assert.deepEqual(
+    drafts.map((draft) => [draft.index, draft.subject?.name]),
+    [
+      [0, undefined],
+      [0, 'Counsel'],
+      [1, undefined]
+    ]
+  );
+});
+
 test('a model that fails ends the run with its message', async () => {
   const bad = new Scripted([[]]);
   bad._streamResponseChunks = async function* () {

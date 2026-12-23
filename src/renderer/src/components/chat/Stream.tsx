@@ -1,9 +1,10 @@
-import { Loader2, Sparkles } from 'lucide-preact';
+import { Sparkles } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { FadeText } from '../Markdown';
 import { Caret, Collapse } from '../ui/motion';
 import { RowArrow } from './RowArrow';
+import { StepSpinner } from './StepSpinner';
 import { useEnter } from './enter';
 
 /** Streaming text, folded away unless the user opens it. The words fade in as they arrive. */
@@ -52,7 +53,7 @@ export function Stream({
         </span>
         <span class="min-w-0 flex-1 truncate">{streaming ? label : doneLabel}</span>
         {meta}
-        {streaming && <Loader2 size={13} class="shrink-0 animate-spin text-primary" />}
+        {streaming && <StepSpinner />}
         <RowArrow open={open} />
       </button>
       <Collapse open={open}>

@@ -16,7 +16,7 @@ import { categoryOf } from '../../shared/policy';
 import { emptyQueue, type Queue } from '../../shared/queue';
 import { api } from './api';
 import { announceSend } from './chat-sends';
-import { setModelStatus, setToolDraft } from './tool-drafts';
+import { clearToolDrafts, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../themes/active';
 
@@ -116,10 +116,13 @@ function showTransient(delta: ChatDelta) {
   chatSlots.onMoment?.(delta.threadId, ev);
   if (ev.type === 'model_status') {
     setModelStatus(delta.threadId, ev);
+    if (ev.phase === 'sent' || ev.phase === 'retry') {
+      clearToolDrafts(delta.threadId);
+    }
   }
 
   if (ev.type === 'tool_draft') {
-    setToolDraft(delta.threadId, { name: ev.name, chars: ev.chars, subject: ev.subject });
+    updateToolDraft(delta.threadId, { index: ev.index, name: ev.name, chars: ev.chars, subject: ev.subject });
   }
 
   if (ev.type === 'artifact_draft') {
@@ -130,8 +133,12 @@ function showTransient(delta: ChatDelta) {
 /** Drops the lines that describe a call or a model request once it is over. */
 function clearProgress(id: string, ev: AgentEvent) {
   const isRunOver = ev.type === 'run_end' || ev.type === 'error';
-  if (ev.type === 'tool_start' || ev.type === 'tool_end' || isRunOver) {
-    setToolDraft(id, null);
+  if (ev.type === 'tool_start' && !ev.ns.length) {
+    startDraftedCall(id, ev.call.name);
+  }
+
+  if (ev.type === 'tool_end' || isRunOver) {
+    clearToolDrafts(id);
   }
 
   if (isRunOver) {

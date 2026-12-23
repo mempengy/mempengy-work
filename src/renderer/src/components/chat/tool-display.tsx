@@ -1,4 +1,4 @@
-import { Loader2, PanelRight, Square, TriangleAlert, Users } from 'lucide-preact';
+import { PanelRight, Square, TriangleAlert, Users } from 'lucide-preact';
 import { useContext, useMemo, useState } from 'preact/hooks';
 import { activeId } from '@/state';
 import { isShellTool } from '@/tool-kinds';
@@ -19,6 +19,7 @@ import { toolMeta, toolInput } from './tool-words';
 import { toolMs } from '@/groups';
 import { ElapsedTime, StepTime } from './ElapsedTime';
 import { RowArrow } from './RowArrow';
+import { StepSpinner } from './StepSpinner';
 import { SLOW_STEP_SECONDS } from './step-time';
 
 /** Long output is cut: a shell's from the start (the end is what matters), anything else from the end. */
@@ -106,12 +107,19 @@ const FLOW_TOOLS = ['flow_create', 'flow_update'];
 const A2UI_TOOLS = ['a2ui_create', 'a2ui_update'];
 const HTML_TOOLS = ['html_create', 'html_update'];
 
-export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadId?: string }) {
+interface ToolCardProps {
+  b: Extract<Block, { kind: 'tool' }>;
+  threadId?: string;
+  /** Its row was on screen while the call was written, so it does not enter again. */
+  isTakingOver?: boolean;
+}
+
+export function ToolCard({ b, threadId, isTakingOver }: ToolCardProps) {
   if (b.name === 'task') {
     return <DelegationRow b={b} threadId={threadId} />;
   }
 
-  return <ToolRow b={b} threadId={threadId} />;
+  return <ToolRow b={b} threadId={threadId} isTakingOver={isTakingOver} />;
 }
 
 type ToolBlock = Extract<Block, { kind: 'tool' }>;
@@ -164,7 +172,7 @@ function CallState({ state }: { state: ToolBlock['state'] }) {
     <>
       {state === 'error' && <TriangleAlert size={13} role="img" aria-label={copy.common.failed} class="shrink-0 text-danger" />}
       {state === 'stopped' && <Square size={11} role="img" aria-label={copy.common.stopped} class="shrink-0 opacity-60" />}
-      {state === 'running' && <Loader2 size={13} class="shrink-0 animate-spin text-primary" />}
+      {state === 'running' && <StepSpinner />}
       {state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
     </>
   );
@@ -204,17 +212,18 @@ function CallBody({ input, output, isShell }: { input: string; output: string; i
   );
 }
 
-function ToolRow({ b, threadId }: { b: ToolBlock; threadId?: string }) {
+function ToolRow({ b, threadId, isTakingOver = false }: ToolCardProps) {
   const running = b.state === 'running' || b.state === 'waiting';
   const meta = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running]);
   const [open, setOpen] = useState(false);
   const { input, output, shell } = useToolBody(b);
   const hasBody = !!(input || output);
   const canAnimate = useCanAnimate(b.id);
+  const [isEntering] = useState(canAnimate && !isTakingOver);
   const cardedShots = useContext(CardedShots);
 
   return (
-    <div class={cn(canAnimate && 'enter', b.sub && 'ml-5')}>
+    <div class={cn(isEntering && 'enter', b.sub && 'ml-5')}>
       <button
         class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
         aria-expanded={hasBody ? open : undefined}
