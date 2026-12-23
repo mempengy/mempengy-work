@@ -4,7 +4,8 @@ import type { MessageRow } from './store';
 import { mentionedMembers } from '../../shared/huddle/mentions';
 import { withAlsoAsked } from '../../shared/comment-asks';
 import { copy } from '../../themes/active';
-import { facilitatorMessage, FIRST_TAKES_IN, HOW_TO_ANSWER, sayWithContext } from './prompts';
+import { commentMention, facilitatorMessage, FIRST_TAKES_IN, HOW_TO_ANSWER, sayWithContext } from './prompts';
+import type { AgentEvent } from '../../shared/events';
 import { HuddleEnding } from './service-ending';
 
 /** What members, the facilitator and the user say to each other. */
@@ -13,7 +14,7 @@ export class HuddleTalk extends HuddleEnding {
    * The facilitator moderates: a short message of its own to one member, sent in its name. The chat does not show it; `isForChat` when
    * the member's answer belongs there, as when it passes on what the user asked.
    */
-  direct(threadId: string, name: string, text: string, isForChat = false): void {
+  direct(threadId: string, name: string, text: string, { isForChat = false, commentId }: { isForChat?: boolean; commentId?: number } = {}): void {
     const huddle = this.d.huddles.active(threadId);
     if (!huddle) {
       throw new Error(copy.system.huddle.none);
@@ -24,9 +25,18 @@ export class HuddleTalk extends HuddleEnding {
       throw new Error(`There is no member named "${name}". Members: ${this.names(huddle.id)}.`);
     }
 
-    const body = text.trim();
+    let body = text.trim();
     if (!body) {
       throw new Error('A message needs some text.');
+    }
+
+    if (commentId !== undefined) {
+      const comment = this.d.comments.list(threadId).find((candidate) => candidate.id === commentId && candidate.parentId === null);
+      if (!comment) {
+        throw new Error(`There is no comment thread #${commentId}.`);
+      }
+
+      body = `${body}\nComment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}`;
     }
 
     this.send(
@@ -37,7 +47,7 @@ export class HuddleTalk extends HuddleEnding {
         rootId: null,
         artifactId: null,
         quote: '',
-        body: facilitatorMessage(this.d.personaName(), body, isForChat),
+        body: facilitatorMessage(this.d.personaName(), body, isForChat, commentId),
         depth: 0
       },
       [member.threadId]
@@ -97,6 +107,58 @@ export class HuddleTalk extends HuddleEnding {
     for (const member of members) {
       const memberBody = sayWithContext(body, contexts.get(member.threadId));
       this.send(huddle.id, { from: 'user', to: member.threadId, rootId: null, artifactId: null, quote: '', body: memberBody, depth: 0 }, [member.threadId]);
+    }
+  }
+
+  /** The text of each comment a member is writing now, by tool call. */
+  private commentsBeingWritten = new Map<string, string>();
+
+  /** The comments already passed on to whoever they name. */
+  private heardComments = new Set<number>();
+
+  /** Also hears what members write on documents: a comment is routed once its tool call is over. */
+  override onEvent(threadId: string, ev: AgentEvent) {
+    super.onEvent(threadId, ev);
+    if (ev.type === 'tool_start' && (ev.call.name === 'artifact_comment_add' || ev.call.name === 'artifact_comment_reply')) {
+      this.commentsBeingWritten.set(ev.call.id, String((ev.call.args as { text?: unknown }).text ?? '').trim());
+    } else if (ev.type === 'tool_end') {
+      const written = this.commentsBeingWritten.get(ev.id);
+      this.commentsBeingWritten.delete(ev.id);
+      if (written) {
+        this.passOnComment(threadId, written);
+      }
+    }
+  }
+
+  /**
+   * A member named others with @ in a comment: each is woken to answer in that thread. This counts in the chain of mentions, like a
+   * post. A call that was refused stored nothing, so there is nothing to find.
+   */
+  private passOnComment(threadId: string, body: string) {
+    const me = this.member(threadId);
+    const huddle = me && this.d.huddles.get(me.huddleId);
+    if (!me || huddle?.status !== 'running') {
+      return;
+    }
+
+    const comments = this.d.comments.list(huddle.threadId);
+    const written = comments.filter((comment) => comment.author === memberActor(threadId) && comment.body === body).at(-1);
+    if (!written || this.heardComments.has(written.id)) {
+      return;
+    }
+
+    this.heardComments.add(written.id);
+    const depth = (this.depthOf.get(threadId) ?? 0) + 1;
+    const named = mentionedMembers(body, this.d.huddles.members(huddle.id)).filter((member) => member.threadId !== threadId);
+    if (depth > MENTION_DEPTH_LIMIT) {
+      return;
+    }
+
+    const commentId = written.parentId ?? written.id;
+    const quote = comments.find((comment) => comment.id === commentId)?.quote ?? '';
+    for (const member of named) {
+      const notice = commentMention({ name: me.name, commentId, quote, body });
+      this.send(huddle.id, { from: 'persona', to: member.threadId, rootId: null, artifactId: null, quote: '', body: notice, depth }, [member.threadId]);
     }
   }
 

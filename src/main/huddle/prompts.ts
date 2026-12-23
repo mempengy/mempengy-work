@@ -44,9 +44,27 @@ export const HOW_TO_ANSWER = {
 export const WRAP_UP = `[Huddle] Wrapping up. Finish the edit you are making, then call the huddle_done tool with a one-line note. Start nothing new.\n${HOW_TO_ANSWER.wrapUp}`;
 export const RESUMED = `[Huddle] Resumed. Continue where you stopped.\n${HOW_TO_ANSWER.resumed}`;
 
-/** The facilitator's own message to one expert. The chat does not show it; `isForChat` when the expert's answer belongs there. */
-export function facilitatorMessage(name: string, body: string, isForChat: boolean): string {
-  return `[Huddle] Private message from ${name}, the facilitator (not shown in the Huddle chat):\n${body}\n${isForChat ? HOW_TO_ANSWER.privateForChat : HOW_TO_ANSWER.privateTask}`;
+/**
+ * The facilitator's own message to one expert. The chat does not show it; `isForChat` when the expert's answer belongs there, and
+ * `commentId` when it belongs in that comment thread.
+ */
+export function facilitatorMessage(name: string, body: string, isForChat: boolean, commentId?: number): string {
+  const privately = isForChat ? HOW_TO_ANSWER.privateForChat : HOW_TO_ANSWER.privateTask;
+
+  return `[Huddle] Private message from ${name}, the facilitator (not shown in the Huddle chat):\n${body}\n${commentId === undefined ? privately : HOW_TO_ANSWER.comment(commentId)}`;
+}
+
+/** What a member is told when another one names it in a comment thread. */
+export function commentMention({ name, commentId, quote, body }: { name: string; commentId: number; quote: string; body: string }): string {
+  return `[Huddle] ${name} mentioned you in comment thread #${commentId} on "${quote.slice(0, 200)}": ${body}\n${HOW_TO_ANSWER.comment(commentId)}`;
+}
+
+/** Marks the list of open comments, which the facilitator gets once in a Huddle session. */
+export const OPEN_COMMENTS_HEADING = 'Open comments the experts started';
+
+/** The open comments, after the last report: the facilitator decides which of them another expert should still answer. */
+export function openCommentsNote(lines: string[]): string {
+  return `${OPEN_COMMENTS_HEADING} (this list comes once):\n${lines.join('\n')}\nLeaving a comment open is normal: it goes into the final report as still open. Send one on only if another expert's answer could change the verdict or a decision, with the huddle_tell tool and its comment_id, so that the expert replies in that thread.`;
 }
 
 /** What the facilitator alone is told when a member finishes while others are still working. */
@@ -109,7 +127,7 @@ export function summaryRequest(reports: { name: string; status: string; note: st
     '[Huddle] The Huddle session has ended and the experts have left. The result goes to the user as a final report in a document, not in the chat.',
     unread.length ? `Messages from the floor you had not read yet:\n${unread.join('\n\n')}` : '',
     `What each expert reported at the end:\n${lines.join('\n') || '- nobody'}`,
-    'Write the summary as a Docs artifact: read the Huddle session\'s documents and comments with the artifact_list, artifact_read and artifact_comments tools, then make the report with the artifact_create tool (a new title, for example the Huddle session\'s goal in a few words, followed by "final report"). Give it three headings: Decided, Still open (each disagreement, with who holds which view and why), Next. Add a short section per expert only if it holds something the headings do not, and link the documents the experts wrote with [[doc:<id>|<title>]]. Then reply in the chat with one short sentence and the link to the report as [[doc:<id>|<title>]] on its own line. Do not restate the report in the chat, and use no tools beyond those named here.'
+    'Write the summary as a Docs artifact: read the Huddle session\'s documents and comments with the artifact_list, artifact_read and artifact_comments tools, then make the report with the artifact_create tool (a new title, for example the Huddle session\'s goal in a few words, followed by "final report"). Give it three headings: Decided, Still open (each disagreement, with who holds which view and why, and each comment left open that matters), Next. Add a short section per expert only if it holds something the headings do not, and link the documents the experts wrote with [[doc:<id>|<title>]]. Then reply in the chat with one short sentence and the link to the report as [[doc:<id>|<title>]] on its own line. Do not restate the report in the chat, and use no tools beyond those named here.'
   ]
     .filter(Boolean)
     .join('\n\n');

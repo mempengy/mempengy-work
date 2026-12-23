@@ -4,6 +4,7 @@ import { openStores } from '../../support/stores';
 import { HuddleStore } from '../../../src/main/huddle/store';
 import { HuddleService } from '../../../src/main/huddle/service';
 import { PRESET_HATS } from '../../../src/shared/huddle/hats';
+import { memberActor } from '../../../src/shared/actor';
 import type { ThreadItem } from '../../../src/shared/ipc';
 
 /** Records what the service starts and stops. A thread is busy only when a test says so. */
@@ -994,4 +995,66 @@ test('the facilitator is told once when the last first take is posted, in the sa
 test('an expert whose first run ends without a post does not hold up the first-take notice', () => {
   const { huddles, huddleId } = quietHuddle();
   assert.equal(firstTakeNotices(huddles, huddleId), 1);
+});
+
+/** A quiet huddle whose comments are stored for real, so that they can be routed and listed. */
+function commentedHuddle() {
+  const context = quietHuddle();
+  const { service, parent } = context;
+  const stored: { id: number; parentId: number | null; quote: string; body: string; author: string; resolved: boolean; createdAt: number }[] = [];
+  (service as unknown as { d: { comments: { list: () => typeof stored } } }).d.comments.list = () => stored;
+  const comment = (author: string, body: string, parentId: number | null = null, resolved = false) => {
+    stored.push({ id: stored.length + 1, parentId, quote: parentId ? '' : 'the clause', body, author, resolved, createdAt: Date.now() });
+
+    return stored.length;
+  };
+
+  /** The member writes a comment with its tool, as its run reports it. */
+  const write = (member: string, text: string, parentId: number | null = null) => {
+    const name = parentId ? 'artifact_comment_reply' : 'artifact_comment_add';
+    service.onEvent(member, { type: 'tool_start', ns: [], call: { id: 'call', name, args: { text } } } as never);
+    const id = comment(memberActor(member), text, parentId);
+    service.onEvent(member, { type: 'tool_end', ns: [], id: 'call', name, output: '', error: false } as never);
+
+    return id;
+  };
+
+  return { ...context, parentId: parent.id, comment, write };
+}
+
+test('an expert named with @ in a comment or a reply is woken to answer in that thread', () => {
+  const { runs, service, critic, legal, write } = commentedHuddle();
+  const root = write(critic, '@Legal is this binding?');
+  assert.match(startsOf(runs, legal)[0], /Critic mentioned you in comment thread #1 on "the clause"[^]*artifact_comment_reply tool with id 1/);
+
+  service.onTurnEnd(legal);
+  service.onTurnEnd(critic);
+  runs.starts = [];
+  write(legal, '@Critic only if signed.', root);
+  assert.match(startsOf(runs, critic)[0], /comment thread #1 /);
+});
+
+test('a comment that names nobody wakes nobody', () => {
+  const { runs, critic, write } = commentedHuddle();
+  write(critic, 'This looks thin.');
+  assert.deepEqual(runs.starts, []);
+});
+
+test('the last report lists the open comments the experts started, once', () => {
+  const { parent, runs, service, critic, legal, comment } = commentedHuddle();
+  comment(memberActor(critic), 'Is the price fair?');
+  comment(memberActor(critic), 'Settled already.', null, true);
+  comment('user', 'My own question.');
+  service.done(critic, 'Checked.');
+  service.done(legal, 'Checked too.');
+  const [turn] = startsOf(runs, parent.id).filter((text) => text.includes('Every expert has now finished'));
+  assert.match(turn, /- #1 on "the clause"\. Critic: Is the price fair\?/);
+  assert.doesNotMatch(turn, /Settled already|My own question/);
+
+  service.inboxFor(parent.id);
+  service.direct(parent.id, 'Legal', 'Can you answer this?', { commentId: 1 });
+  assert.match(startsOf(runs, legal)[0], /Is the price fair\?\nHow to answer: call the artifact_comment_reply tool with id 1/);
+  runs.starts = [];
+  service.done(legal, 'Answered.');
+  assert.ok(!startsOf(runs, parent.id).some((text) => text.includes('Open comments')));
 });

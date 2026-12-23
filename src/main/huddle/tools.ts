@@ -96,8 +96,11 @@ function moderatorTools(service: HuddleService) {
       }
     ),
     tool(
-      safe<{ member: string; text: string; answer_in_chat: boolean }>(({ member, text, answer_in_chat }, cfg) => {
-        service.direct(threadOf(cfg), member, text, answer_in_chat);
+      safe<{ member: string; text: string; answer_in_chat: boolean; comment_id?: number }>(({ member, text, answer_in_chat, comment_id }, cfg) => {
+        service.direct(threadOf(cfg), member, text, { isForChat: answer_in_chat, commentId: comment_id });
+        if (comment_id !== undefined) {
+          return `Sent to ${member}, who replies in comment thread #${comment_id}. Routing is silent: write no text about it. End your turn now with ${SILENT_MARKER} once you have sent everything.`;
+        }
 
         return `Sent to ${member}. Routing is silent: write no text about it, not even a short confirmation. End your turn now with ${SILENT_MARKER}${answer_in_chat ? '; its answer reaches the chat on its own' : '. It was told not to reply in the chat, so do not wait for a confirmation'}.`;
       }),
@@ -112,7 +115,11 @@ function moderatorTools(service: HuddleService) {
             .boolean()
             .describe(
               'true: you pass on a question from the user, or need an answer from the expert. false: you give an instruction, and the expert does it without replying.'
-            )
+            ),
+          comment_id: z
+            .number()
+            .optional()
+            .describe('A comment thread the expert should answer in. The expert then replies there, whatever answer_in_chat says.')
         })
       }
     )

@@ -1,7 +1,7 @@
 import { memberActor } from '../../shared/actor';
 import { DEFAULT_HATCH_LIMIT, MAX_MEMBERS, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
 import { guessField, pickLook, type FieldId } from '../../shared/huddle/looks';
-import { allFinishedNotice, finishNotice, formatMessage, HOW_TO_ANSWER } from './prompts';
+import { allFinishedNotice, finishNotice, formatMessage, HOW_TO_ANSWER, OPEN_COMMENTS_HEADING, openCommentsNote } from './prompts';
 import type { TurnOutcome } from '../run-hooks';
 import type { HuddleRow, MemberRow } from './store';
 import { copy } from '../../themes/active';
@@ -184,10 +184,32 @@ export class HuddleService extends HuddleTalk {
   /** Tells the facilitator, privately, that a member has finished, and whether it was the last one. */
   private reportFinished(huddle: HuddleRow, name: string, status: 'done' | 'blocked', note: string) {
     const notice = this.isEveryoneFinished(huddle.id) ? allFinishedNotice : finishNotice;
-    const body = notice(name, status, note);
+    const openComments = notice === allFinishedNotice ? this.openCommentsFor(huddle) : '';
+    const body = [notice(name, status, note), openComments].filter(Boolean).join('\n');
     this.send(huddle.id, { from: 'persona', to: huddle.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [huddle.threadId], {
       beforeWaking: () => this.announceFirstTakes(huddle.id)
     });
+  }
+
+  /** The threads the experts opened in this Huddle session and nobody resolved. Empty once the facilitator has had the list. */
+  private openCommentsFor(huddle: HuddleRow): string {
+    const isListed = this.d.huddles.floor(huddle.id).some((message) => message.from === 'persona' && message.body.includes(OPEN_COMMENTS_HEADING));
+    if (isListed) {
+      return '';
+    }
+
+    const comments = this.d.comments.list(huddle.threadId);
+    const open = comments.filter(
+      (comment) => comment.parentId === null && !comment.resolved && comment.author.startsWith('member:') && comment.createdAt >= huddle.startedAt
+    );
+    const say = ({ author, body }: (typeof comments)[number]) => `${this.nameOf(author)}: ${body.slice(0, 300)}`;
+    const lines = open.map((thread) => {
+      const last = comments.filter((comment) => comment.parentId === thread.id).at(-1);
+
+      return `- #${thread.id} on "${thread.quote.slice(0, 100)}". ${say(thread)}${last ? ` | last reply, ${say(last)}` : ''}`;
+    });
+
+    return lines.length ? openCommentsNote(lines) : '';
   }
 
   /**
