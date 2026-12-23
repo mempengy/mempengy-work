@@ -109,5 +109,5 @@ export function findByline(root: HTMLElement | null): { top: number; left: numbe
   const box = title.getBoundingClientRect();
   const rect = text.getBoundingClientRect();
 
-  return { top: Math.round(box.bottom - base.top) + 2, left: Math.round(rect.left - base.left), width: Math.round(rect.width) };
+  return { top: Math.round(box.bottom - base.top) + 2, left: Math.round(rect.left - base.left), width: Math.round(box.right - rect.left) };
 }

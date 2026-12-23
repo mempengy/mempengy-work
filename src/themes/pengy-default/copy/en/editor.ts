@@ -3,6 +3,7 @@ import { theme } from '../../theme';
 export default {
   doc: {
     chart: 'Chart',
+    addTitle: 'Add title',
     contents: 'Contents',
     below: 'below ↓',
     above: 'above ↑',

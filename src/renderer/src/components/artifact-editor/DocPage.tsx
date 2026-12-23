@@ -1,6 +1,8 @@
 import { FormattingToolbarController } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/shadcn';
 import type { Actor } from '../../../../shared/actor';
+import { copy } from '../../../../themes/active';
+import { docList } from '../../docs';
 import { ClaimGlow } from '../../actors/ClaimGlow';
 import { ClaimNote } from '../../actors/ClaimNote';
 import { ArtifactMeta } from '../ArtifactMeta';
@@ -23,8 +25,16 @@ type Props = {
   onChange: () => void;
 };
 
-/** The author line, under the title when the document starts with one. */
-function Byline({ byline, docId }: { byline: DocLayout['byline']; docId: number }) {
+/** Puts a title back at the top, named as the document is, ready to edit. */
+function addTitle(editor: DocEditor, docId: number) {
+  const name = docList.value.find((doc) => doc.id === docId)?.title ?? '';
+  const [title] = editor.insertBlocks([{ type: 'heading', props: { level: 1 }, content: name }], editor.document[0], 'before');
+  editor.setTextCursorPosition(title, 'end');
+  editor.focus();
+}
+
+/** The author line, under the title when the document starts with one, or else under the offer to add one. */
+function Byline({ byline, editor, docId }: { byline: DocLayout['byline']; editor: DocEditor; docId: number }) {
   if (byline) {
     return (
       <div class="absolute z-[1] flex select-none" style={{ top: byline.top, left: byline.left, width: byline.width }}>
@@ -34,7 +44,15 @@ function Byline({ byline, docId }: { byline: DocLayout['byline']; docId: number 
   }
 
   return (
-    <div class="mb-2 flex px-[clamp(28px,6cqw,52px)]">
+    <div class="mb-6 flex flex-col items-start gap-1.5 px-[clamp(28px,6cqw,52px)]">
+      {/* Fades in late, so that it does not flash while a document that has a title is still being laid out. */}
+      <button
+        type="button"
+        class="select-none text-[24px] font-semibold leading-tight text-muted-foreground/40 transition-colors hover:text-muted-foreground [animation:fade-in_0.2s_0.3s_both]"
+        onClick={() => addTitle(editor, docId)}
+      >
+        {copy.editor.doc.addTitle}
+      </button>
       <ArtifactMeta docId={docId} />
     </div>
   );
@@ -66,7 +84,7 @@ export function DocPage({ editor, layout, docId, dark, has, who, isRailShown, on
       )}
       <div ref={body} class="relative mx-auto max-w-[620px] select-text py-8">
         {has && <ClaimGlow artifactId={docId} body={body} />}
-        {has && <Byline byline={layout.byline} docId={docId} />}
+        {has && <Byline byline={layout.byline} editor={editor} docId={docId} />}
         <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} className="pengy-editor" onChange={onChange} formattingToolbar={false} sideMenu={false}>
           <DocSideMenu />
           <ArtifactMentions current={docId} />
