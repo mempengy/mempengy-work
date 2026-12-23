@@ -55,6 +55,20 @@ export * from './plugins';
 export * from './data';
 export * from './events';
 
+/** A folder to open in Code mode, and the code projects already on it. */
+export interface OpenRequest {
+  folder: string;
+  projectIds: string[];
+}
+
+/** The `mempengy` shell command: whether it is installed, and why it cannot be. */
+export interface CliStatus {
+  /** `elsewhere`: a link to something else holds its place. `blocked`: a file does, which is never overwritten. */
+  state: 'installed' | 'missing' | 'elsewhere' | 'blocked' | 'unavailable' | 'unsupported';
+  /** Where the command goes. */
+  path: string;
+}
+
 /** A provider that was connected. `warning` says what did not work although it was saved. */
 export interface Connected {
   settings: PublicSettings;
@@ -63,6 +77,11 @@ export interface Connected {
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {
+  /** The folder waiting to be opened, once; null when there is none. */
+  'app:takeOpenRequest': () => OpenRequest | null;
+  'cli:status': () => CliStatus;
+  'cli:install': () => CliStatus;
+  'cli:uninstall': () => CliStatus;
   'settings:get': () => PublicSettings;
   /** Throws only when the key was not saved. */
   'settings:setKey': (provider: ProviderId, key: string) => Connected;

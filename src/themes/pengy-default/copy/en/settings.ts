@@ -132,6 +132,18 @@ export default {
     sections: 'Settings sections'
   },
   advanced: {
+    cli: {
+      title: 'Command line',
+      detail: (name: string) => `Type mempengy in a terminal to open a folder in ${name}, in Code mode.`,
+      install: 'Install command',
+      replace: 'Replace',
+      remove: 'Remove',
+      installed: (path: string) => `Installed at ${path}`,
+      missing: 'Not installed. macOS may ask for your password.',
+      elsewhere: (path: string) => `${path} points somewhere else.`,
+      blocked: (path: string) => `A file is already at ${path}. Move it to install the command.`,
+      unavailable: 'Move the app to your Applications folder and open it from there to install the command.'
+    },
     context: {
       custom: 'Custom',
       automatic: 'Automatic',

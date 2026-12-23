@@ -12,6 +12,7 @@ import {
   connectProviderUsage,
   goBack,
   goForward,
+  connectOpenRequests,
   initState,
   newThread,
   notice,
@@ -90,9 +91,10 @@ function onMouseUp(e: MouseEvent) {
 /** Start-up, the app's live connections and its window-wide shortcuts. */
 function useAppConnections() {
   useEffect(() => {
-    void initState()
+    const started = initState()
       .catch((e) => (notice.value = ipcErrorMessage(e)))
       .finally(() => finishSplash(() => composerFocusTick.value++)); // the composer could not take focus under the splash
+    const offOpen = connectOpenRequests(started);
     const off = connectAgent();
     const offUsage = connectProviderUsage();
     const offAuth = connectProviderAuthState();
@@ -102,6 +104,7 @@ function useAppConnections() {
     return () => {
       removeEventListener('keydown', onKey);
       removeEventListener('mouseup', onMouseUp);
+      offOpen?.();
       off?.();
       offUsage?.();
       offAuth?.();

@@ -1,9 +1,11 @@
 /** Moving between chats, new-chat drafts, modes and pages, with back and forward. */
 import { signal } from '@preact/signals';
 import type { ThreadMode } from '../../../shared/events';
+import type { OpenRequest } from '../../../shared/ipc';
 import { store } from '@/lib/store';
 import { recordNav, stepNav, type NavEntry } from '../history';
 import { composerFocusTick, draftFolderPath, draftProjectId, setDraftProject } from './drafts';
+import { settingsOpen } from './settings';
 import {
   activeId,
   activeThread,
@@ -11,6 +13,7 @@ import {
   appMode,
   projectById,
   rawThreads,
+  rawTree,
   setActiveThread,
   setActiveWorkspace,
   setAppModeSilently,
@@ -126,5 +129,20 @@ export async function newThread(projectId?: string | null, record = true) {
   const project = projectById(pid);
   if (project && project.workspaceId !== activeWorkspaceId.value) {
     setActiveWorkspace(project.workspaceId);
+  }
+}
+
+/** A folder opened from outside the window (the command line, the Dock, Finder): a new code chat on it. */
+export async function openCodeFolder({ folder, projectIds }: OpenRequest) {
+  setAppModeSilently('code');
+  settingsOpen.value = false;
+  searchOpen.value = false;
+  const matches = rawTree.projects.filter((project) => projectIds.includes(project.id));
+  const existing = matches.find((project) => project.workspaceId === activeWorkspaceId.value) ?? matches[0];
+  await newThread(existing?.id ?? null);
+  if (!existing) {
+    // The project is made with the first message, as for a folder picked on the new-chat page.
+    draftFolderPath.value = folder;
+    store.set('pengy.draftFolderPath', folder);
   }
 }

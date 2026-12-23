@@ -8,6 +8,8 @@ import type { JobEvent } from './chats';
 import type { DataProgress } from './data';
 
 export interface IpcEvents {
+  /** A folder is waiting: take it with `app:takeOpenRequest`. */
+  'app:openRequested': null;
   /** Changes to any chat, in order. Call `chat:attach` once listening. */
   'chat:delta': ChatDelta;
   /** Browser tab changes, including tabs the agent opens or closes. */

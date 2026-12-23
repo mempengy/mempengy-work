@@ -4,6 +4,7 @@ import { app, ipcMain, type BrowserWindow } from 'electron';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { listenForOpenFolder } from './open-folder';
 import { APP_ID, appPaths } from './paths';
 import { applyPendingReset } from './stored-data';
 import { createWindow, mainWindow } from './window';
@@ -31,6 +32,7 @@ if (isFirstInstance) {
 }
 
 registerFrameScheme();
+listenForOpenFolder();
 
 /**
  * This file stays small so the window can open before the rest of the main process is loaded: the agent, providers, stores

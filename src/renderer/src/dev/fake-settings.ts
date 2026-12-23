@@ -275,6 +275,10 @@ export const settingsAnswers: Answers = {
 
     return Object.fromEntries(Object.entries(sample).filter(([provider]) => settings.keys[provider]));
   },
+  'app:takeOpenRequest': async () => null,
+  'cli:status': async () => ({ state: 'missing', path: '/usr/local/bin/mempengy' }),
+  'cli:install': async () => ({ state: 'installed', path: '/usr/local/bin/mempengy' }),
+  'cli:uninstall': async () => ({ state: 'missing', path: '/usr/local/bin/mempengy' }),
   'computer:status': async () => ({ supported: true, accessibility: true, screen: false }),
   'computer:openPermission': async () => ({ supported: true, accessibility: true, screen: true }),
   'settings:update': async (...args) => {

@@ -1,0 +1,43 @@
+#!/bin/sh
+# Opens a folder in Mempengy Work, in Code mode. It lives inside the app; the one on the PATH is a link to it.
+set -eu
+
+usage() {
+  echo 'Usage: mempengy [folder]'
+  echo 'Opens a folder in Mempengy Work, in Code mode. The folder defaults to the current one.'
+}
+
+fail() {
+  echo "mempengy: $1" >&2
+  exit 1
+}
+
+case "${1:-}" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  -*) fail "unknown option $1 (see mempengy --help)" ;;
+esac
+
+[ "$#" -le 1 ] || fail 'give one folder at a time'
+
+target=${1:-.}
+[ -e "$target" ] || fail "no such folder: $target"
+[ -d "$target" ] || fail "not a folder: $target"
+folder=$(CDPATH= cd -- "$target" && pwd -P)
+
+# Follow the links back to this file, to find the app it belongs to.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname -- "$self")/$link ;;
+  esac
+done
+
+# <app>/Contents/Resources/bin/mempengy
+bundle=$(CDPATH= cd -- "$(dirname -- "$self")/../../.." && pwd -P)
+
+exec open -a "$bundle" "$folder"

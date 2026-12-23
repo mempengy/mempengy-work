@@ -9,6 +9,7 @@ import { extensionsHandlers } from './extensions';
 import { filesHandlers } from './files';
 import type { HuddleHandlers } from '../huddle/ipc';
 import { settingsHandlers } from './settings';
+import { shellHandlers } from './shell';
 import { threadsHandlers } from './threads';
 import type { Deps, Handlers } from './types';
 
@@ -25,6 +26,7 @@ export function registerIpc(base: IpcDeps, huddle: HuddleHandlers) {
   const handlers: Handlers = {
     ...chatHandlers(deps),
     ...settingsHandlers(deps),
+    ...shellHandlers(deps),
     ...dataHandlers(deps),
     ...extensionsHandlers(deps),
     ...filesHandlers(deps),

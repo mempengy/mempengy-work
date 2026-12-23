@@ -82,6 +82,17 @@ Download the latest `.dmg` from [Releases](https://github.com/mempengy/mempengy-
 
 Mempengy Work supports macOS. The build config has Windows and Linux targets, but they are not tested or released.
 
+### Open a folder from the terminal
+
+In the installed app, choose **Install command** under **Settings → Advanced → Command line**. Then, in a terminal:
+
+```bash
+mempengy            # the current folder
+mempengy ~/code/app # another folder
+```
+
+The folder opens in Code mode, in a new chat. You can also drop a folder onto the Dock icon.
+
 ### Start over or uninstall
 
 To start as a new install, choose **Reset app** in the data settings. It deletes your chats, settings, API keys, memory, skills, plugins and the files in the app's workspaces. Folders you linked are not touched.

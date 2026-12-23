@@ -47,6 +47,18 @@ mac:
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
+  # The `mempengy` shell command, which Settings links into the PATH.
+  extraResources:
+    - from: build/bin
+      to: bin
+  # Lets a folder be dropped on the Dock icon, or opened with the app from Finder. `Alternate` leaves Finder the default.
+  extendInfo:
+    CFBundleDocumentTypes:
+      - CFBundleTypeName: Folder
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Alternate
+        LSItemContentTypes:
+          - public.folder
   target:
     - dmg
     - zip

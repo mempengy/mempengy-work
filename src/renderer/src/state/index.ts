@@ -71,5 +71,5 @@ export {
   setPlanMode,
   setThreadPermission
 } from './chats';
-export { initState } from './start';
+export { connectOpenRequests, initState } from './start';
 export { ago } from './time';

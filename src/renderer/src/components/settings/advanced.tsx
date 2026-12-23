@@ -7,6 +7,7 @@ import { api } from '@/api';
 import { Input } from '../ui/input';
 import { Switch } from '../ui/switch';
 import { Dot } from './shared';
+import { CommandLineSection } from './command-line';
 import { errorMessage } from '../../../../shared/errors';
 import { copy } from '../../../../themes/active';
 import { findModel, parseModelRef } from '../../../../shared/model-ref';
@@ -266,6 +267,7 @@ export function Advanced() {
       <SandboxSection />
       <WebSearchSettings />
       <ContextSection />
+      <CommandLineSection />
     </div>
   );
 }

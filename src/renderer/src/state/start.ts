@@ -4,7 +4,8 @@ import { store } from '@/lib/store';
 import { resetNav } from '../history';
 import { draftFolderPath, draftProjectId, setDraftProject } from './drafts';
 import { appMode, rawThreads, refreshThreads, setActiveThread, setAppModeSilently, setOpenProject, threads } from './library';
-import { newThread, selectThread } from './navigation';
+import { newThread, openCodeFolder, selectThread } from './navigation';
+import { guarded } from './notice';
 import { refreshWorkspaces } from './projects';
 import { refreshProviderUsage } from './providers';
 import { settings } from './settings';
@@ -55,4 +56,22 @@ export async function initState() {
     await selectThread(first.id, false);
     resetNav({ kind: 'thread', threadId: first.id, mode: first.mode });
   }
+}
+
+/** Opens the folders asked for from outside the window, once `started` (the start-up state) is in place. Returns an unsubscribe function. */
+export function connectOpenRequests(started: Promise<unknown>) {
+  let queue = started;
+  // One at a time: a second request must not overtake the first.
+  const take = () => {
+    queue = queue.then(async () => {
+      const request = await guarded(api.app.takeOpenRequest());
+      if (request) {
+        await openCodeFolder(request);
+      }
+    });
+  };
+
+  take();
+
+  return window.pengy?.on('app:openRequested', take);
 }
