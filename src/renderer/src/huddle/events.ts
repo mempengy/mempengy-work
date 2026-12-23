@@ -1,5 +1,6 @@
 import type { AgentEvent } from '../../../shared/events';
 import type { HuddleInfo } from '../../../shared/ipc';
+import { copy } from '../../../themes/active';
 import { api } from '../api';
 import { setPane } from '../layout';
 import { activeId, refreshThreads } from '../state';
@@ -34,9 +35,25 @@ export function onEvent(threadId: string, ev: AgentEvent) {
   }
 }
 
-/** While a huddle runs, stopping the chat pauses the members too. */
+/** While a huddle runs, stopping the chat pauses the members too. Without one, it stops the experts answering a follow-up. */
 export function onStop(threadId: string) {
   if (huddle.value?.status === 'running') {
     void api.huddle.stop(threadId);
+  } else if (!huddle.value && replying.value.length) {
+    void api.huddle.stopFollowUp(threadId);
   }
+}
+
+/** The experts answering a follow-up, which the message box can stop. A huddle has its own controls. */
+export function awaitedExperts() {
+  const threadId = activeId.value;
+  const [first, ...others] = replying.value;
+  if (!threadId || huddle.value || !first) {
+    return null;
+  }
+
+  return {
+    stopLabel: others.length ? copy.huddle.replying.stopMany(others.length + 1) : copy.huddle.trace.stopNamed(first),
+    stop: () => void api.huddle.stopFollowUp(threadId)
+  };
 }

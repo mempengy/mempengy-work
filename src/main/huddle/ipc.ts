@@ -58,6 +58,7 @@ export function huddleHandlers({
     'huddle:focus': (_e, threadId) => service.focusOf(threadId),
     'huddle:clearFocus': (_e, threadId) => service.clearFocus(threadId),
     'huddle:replying': (_e, threadId) => service.replyingNames(threadId),
+    'huddle:stopFollowUp': (_e, threadId, memberThreadId) => service.stopFollowUp(threadId, memberThreadId),
     'huddle:end': onActive((huddleId) => service.end(huddleId)),
     'huddle:stop': onActive((huddleId) => service.stopAll(huddleId)),
     'huddle:resume': onActive((huddleId) => service.resume(huddleId)),

@@ -9,6 +9,7 @@ export type HuddleEvent =
   | { type: 'huddle_replying'; names: string[] } // the experts the user asked who have not replied yet, in the order asked (not persisted)
   | { type: 'huddle_draft'; from: Actor; name: string; text: string; to?: string; done?: boolean }
   | { type: 'huddle_roster'; change: 'joined' | 'left'; name: string } // an expert joined or left a huddle that had begun (saved)
+  | { type: 'huddle_stopped'; names: string[] } // the user stopped these experts before they answered a follow-up (saved)
   | {
       type: 'huddle_marker';
       at: 'start' | 'end';

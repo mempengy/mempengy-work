@@ -14,7 +14,7 @@ import { HuddleToggle } from './components/HuddleToggle';
 import { MentionText } from './components/MentionText';
 import { ReplyingLine } from './components/ReplyingLine';
 import { drawHuddleRow, ModeratorFrame } from './components/transcript-rows';
-import { onEvent, onMoment, onStop } from './events';
+import { awaitedExperts, onEvent, onMoment, onStop } from './events';
 import { isHuddleLive, lookNamed, lookOf } from './members';
 import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
 import { createRowMarker } from './rows';
@@ -37,6 +37,7 @@ export function registerHuddle() {
     onMoment,
     onEvent,
     onStop,
+    awaited: awaitedExperts,
     onRewound: (threadId) => void loadHuddle(threadId), // who the chat is replying to goes back as it was
     onSubmitted: (threadId) => void loadFocus(threadId), // the message may have changed who the user is talking to
     members: {

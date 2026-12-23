@@ -3,6 +3,7 @@ import { Square } from 'lucide-preact';
 import { huddle, memberNames } from '../state';
 import { ensureLoaded, stateOf, stopThread, states } from '@/agent';
 import { activeId, personaName } from '@/state';
+import { api } from '@/api';
 import { memberActor } from '../../../../shared/actor';
 import { moderatorBlocks } from '../../../../shared/huddle/lines';
 import { isPlanApproval, shouldShowInitialThinking, thinkingStartedAt, type Status, type TState } from '../../../../shared/transcript';
@@ -116,7 +117,7 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
       }
       calm={calm}
       ready={!!states.value[threadId ?? '']}
-      bottom={<LogFooter memberId={memberId} st={st} canStop={!!member && running} name={name} />}
+      bottom={<LogFooter memberId={memberId} st={st} canStop={running} name={name} />}
     >
       {(ref) => (
         <>
@@ -147,17 +148,24 @@ function LogFooter({ memberId, st, canStop, name }: { memberId: string | undefin
           <AskPanel b={pendingAsk} threadId={memberId} />
         </div>
       )}
-      {canStop && <StopBar memberId={memberId} name={name} />}
+      {canStop && memberId && <StopBar memberId={memberId} name={name} />}
     </>
   );
 }
 
-/** Stops a running expert. There is no box to tell it something: the user steers a huddle from the floor. */
+/**
+ * Stops a running expert. There is no box to tell it something: the user steers a huddle from the floor. With no huddle, the expert
+ * answers a follow-up, and the chat's huddle service stops it, so that its queued questions do not start.
+ */
 function StopBar({ memberId, name }: { memberId: string; name: string }) {
+  const threadId = activeId.value;
+  const isFollowUp = !huddle.value;
+  const stop = () => void (isFollowUp && threadId ? api.huddle.stopFollowUp(threadId, memberId) : stopThread(memberId));
+
   return (
     <div class="flex shrink-0 items-center justify-between border-t px-4 py-2">
-      <span class="text-[11px] text-muted-foreground">{copy.huddle.trace.working(name)}</span>
-      <Button size="sm" variant="outline" title={copy.huddle.trace.stopNamed(name)} onClick={() => void stopThread(memberId)}>
+      <span class="text-[11px] text-muted-foreground">{isFollowUp ? copy.huddle.trace.answering(name) : copy.huddle.trace.working(name)}</span>
+      <Button size="sm" variant="outline" title={copy.huddle.trace.stopNamed(name)} onClick={stop}>
         <Square size={12} />
         {copy.common.stopInline}
       </Button>

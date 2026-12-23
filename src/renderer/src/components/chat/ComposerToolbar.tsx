@@ -17,6 +17,17 @@ function sendTitle(needsFolder: boolean, hasContent: boolean): string | undefine
   return hasContent ? undefined : copy.chat.composer.emptyTitle;
 }
 
+/** What the send button stops instead of sending: the run, or else the agents the user waits for while there is nothing to send. */
+function stopButtonOf(isBusy: boolean, hasContent: boolean) {
+  if (isBusy) {
+    return { label: copy.chat.composer.stop, title: copy.chat.composer.stopTitle, run: () => void stopRun() };
+  }
+
+  const awaited = hasContent ? null : (chatSlots.awaited?.() ?? null);
+
+  return awaited && { label: awaited.stopLabel, title: awaited.stopLabel, run: awaited.stop };
+}
+
 interface ComposerToolbarProps {
   draft: string;
   /** The agent is working, or waits on the user. */
@@ -30,6 +41,8 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, onSubmit }: Compos
   const picker = useRef<HTMLInputElement>(null);
   const FeatureToggle = chatSlots.mode?.Toggle;
   const hasContent = !!(draft.trim() || pending.value.length);
+  // With nothing to send, the button stops whoever the user waits for.
+  const stop = stopButtonOf(isBusy, hasContent);
 
   return (
     <div class="mt-3 flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
@@ -60,15 +73,8 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, onSubmit }: Compos
             <ListPlus size={15} />
           </Button>
         )}
-        {isBusy ? (
-          <Button
-            size="icon"
-            variant="outline"
-            class="pop size-8 rounded-full"
-            onClick={() => void stopRun()}
-            aria-label={copy.chat.composer.stop}
-            title={copy.chat.composer.stopTitle}
-          >
+        {stop ? (
+          <Button size="icon" variant="outline" class="pop size-8 rounded-full" onClick={stop.run} aria-label={stop.label} title={stop.title}>
             <Square size={11} fill="currentColor" />
           </Button>
         ) : (

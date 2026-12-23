@@ -80,7 +80,7 @@ export class HuddleCore {
   protected finishedAs = new Map<string, 'done' | 'blocked'>();
 
   /** The experts the user asked in each chat that have not replied yet (member thread ids, in the order asked). */
-  private replying = new Map<string, Set<string>>();
+  protected replying = new Map<string, Set<string>>();
 
   /** What each huddle that has not ended is in the middle of, beyond what is stored. */
   private runtimes = new Map<string, HuddleRuntime>();

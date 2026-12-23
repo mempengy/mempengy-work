@@ -12,6 +12,7 @@ export default {
     stopNamed: (name: string | number | null | undefined) => `Stop ${name}`,
     waiting: (name: string | number | null | undefined) => `${name} is waiting for a message`,
     label: 'Thinking and tool calls during Huddle',
+    answering: (name: string | number | null | undefined) => `${name} is answering your question.`,
     working: (name: string | number | null | undefined) => `${name} is working. You can steer Huddle from the chat.`,
     failed: (detail?: string) => `The model call failed${detail ? `: ${detail}` : ''}`,
     retry: (detail?: string) => `The provider asked for a retry${detail ? `: ${detail}` : ''}`,
@@ -165,6 +166,8 @@ export default {
     hint: 'Enter to add. The member joins this chat and works on its documents.'
   },
   replying: {
+    stopMany: (count: number) => `Stop ${count} experts`,
+    stopped: (names: string[]) => `You stopped ${names.join(', ')}`,
     one: 'is replying',
     two: (second: string | number | null | undefined) => `and ${second} are replying`,
     more: (count: string | number | null | undefined) => `and ${count} others are replying`

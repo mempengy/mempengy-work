@@ -67,6 +67,11 @@ export class Consultations {
     this.deps.huddles.setFocus(chatId, null);
   }
 
+  /** The user stopped this expert: what waited for its current answer is not asked. */
+  dropQuestions(memberThreadId: string) {
+    this.questions.delete(memberThreadId);
+  }
+
   /** Whether the user asked this expert something that waits for its current answer. */
   hasQuestionFor(memberThreadId: string): boolean {
     return this.questions.has(memberThreadId);

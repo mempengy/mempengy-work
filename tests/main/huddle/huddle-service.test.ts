@@ -1071,3 +1071,46 @@ test('the chat hears of each expert who joins or leaves after the start, and the
   assert.deepEqual(rosterLines(events), ['Designer joined', 'Legal left']);
   assert.equal(huddles.members(huddles.active(parent.id)!.id).length, 5);
 });
+
+test('stopping a follow-up stops the expert, drops its queued questions and says so in the chat', () => {
+  const { parent, runs, service, hat, events } = setup();
+  service.consult(parent.id, hat('legal'), 'First?');
+  const legal = runs.starts[0][0];
+  runs.busy.add(legal);
+  service.consult(parent.id, hat('legal'), 'Second?');
+
+  service.stopFollowUp(parent.id);
+  assert.deepEqual(runs.stops, [legal]);
+  assert.deepEqual(service.replyingNames(parent.id), []);
+  assert.deepEqual(
+    events.filter((event) => event.ev.type === 'huddle_stopped').map((event) => event.ev.names),
+    [['Legal']]
+  );
+
+  runs.busy.delete(legal);
+  service.onTurnEnd(legal);
+  assert.equal(runs.starts.length, 1, 'the queued question is not asked');
+});
+
+test('one expert of several can be stopped, and only from the chat it answers', () => {
+  const { parent, threads, runs, service, hat } = setup();
+  service.consult(parent.id, hat('legal'), 'First?');
+  service.consult(parent.id, hat('critic'), 'And you?');
+  const [legal, critic] = runs.starts.map(([threadId]) => threadId);
+  const other = threads.create(null, 'm', { title: 'Other' });
+
+  service.stopFollowUp(other.id, legal);
+  assert.deepEqual(runs.stops, []);
+
+  service.stopFollowUp(parent.id, critic);
+  assert.deepEqual(runs.stops, [critic]);
+  assert.deepEqual(service.replyingNames(parent.id), ['Legal']);
+});
+
+test('stopping a follow-up does nothing while a Huddle session runs', () => {
+  const { parent, runs, service, hat } = setup();
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
+
+  service.stopFollowUp(parent.id);
+  assert.deepEqual(runs.stops, []);
+});

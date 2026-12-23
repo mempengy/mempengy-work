@@ -122,6 +122,38 @@ export class HuddleEnding extends HuddleBus {
     this.dispatch(huddleId, { type: 'pause' });
   }
 
+  /**
+   * The user stops experts that answer a follow-up: one, or all the chat waits for. Their queued questions are dropped, so that no
+   * other run starts, and the chat says who was stopped before answering. A running Huddle session has its own stop.
+   */
+  stopFollowUp(chatId: string, memberThreadId?: string) {
+    if (this.d.huddles.active(chatId)) {
+      return;
+    }
+
+    const awaited = [...(this.replying.get(chatId) ?? [])];
+    const targets = memberThreadId === undefined ? awaited : [memberThreadId];
+    const names: string[] = [];
+    for (const target of targets) {
+      const member = this.d.huddles.member(target);
+      if (!member || this.d.huddles.get(member.huddleId)?.threadId !== chatId) {
+        continue;
+      }
+
+      if (awaited.includes(target)) {
+        names.push(member.name);
+      }
+
+      this.consultations.dropQuestions(target);
+      this.stopAwaiting(chatId, target);
+      this.d.runs.stop(target);
+    }
+
+    if (names.length) {
+      this.d.emit?.(chatId, { type: 'huddle_stopped', names });
+    }
+  }
+
   /** Carries on after a pause: members that were stopped are told to continue where they stopped. */
   resume(huddleId: string) {
     this.dispatch(huddleId, { type: 'resume' });

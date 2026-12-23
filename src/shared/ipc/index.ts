@@ -194,6 +194,8 @@ export interface IpcInvoke {
   'huddle:clearFocus': (threadId: string) => void;
   /** The experts the user asked who have not replied yet, in the order asked. */
   'huddle:replying': (threadId: string) => string[];
+  /** Stops the experts answering a follow-up: the one given, or every one the chat waits for. */
+  'huddle:stopFollowUp': (threadId: string, memberThreadId?: string) => void;
   'huddle:end': (threadId: string) => void;
   'huddle:stop': (threadId: string) => void;
   'huddle:resume': (threadId: string) => void;

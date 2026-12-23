@@ -115,6 +115,8 @@ export interface ChatSlots {
   /** The user stops the open chat's run. */
   onStop?: (threadId: string) => void;
   onRewound?: (threadId: string) => void;
+  /** Agents beside the persona that the user waits for, and a way to stop them; null when none. Reads signals. */
+  awaited?: () => { stopLabel: string; stop: () => void } | null;
   /** The main process answered a message the user sent. */
   onSubmitted?: (threadId: string) => void;
   members?: MemberSource;
