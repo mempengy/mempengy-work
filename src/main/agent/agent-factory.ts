@@ -17,7 +17,7 @@ import type { ComputerAccess } from '../computer/access';
 import { REQUEST_ACCESS } from '../../shared/computer';
 import { toolsForMode } from './modes';
 import { planGuard } from './plan-mode';
-import { toolNudges } from './nudges';
+import { describeBash, toolNudges } from './nudges';
 import { EXPLORER, REVIEWER } from './subagents';
 import { onlyTools, READ_TOOLS, withoutTools } from './tool-filters';
 import { ignoredArguments } from './arg-check';
@@ -253,8 +253,8 @@ function runGuards({ blueprint, mode, tuning }: Build) {
   const ceiling = blueprint.runBudget ?? tuning.runBudget ?? RUN_LIMITS[mode].tokens;
 
   return [
-    // A short tip when bash is used for something a dedicated tool does better (git reads, finding code). Outside the plan guard, so a refusal carries it too.
-    ...(mode === 'code' ? [toolNudges()] : []),
+    // A short tip when bash is used for something a dedicated tool does better (reading files, git reads, finding code). Outside the plan guard, so a refusal carries it too.
+    toolNudges(mode),
     // Deduplicate identical read_file calls when the earlier read is still in recent history and unchanged on disk.
     dedupeReads(),
     // Notes on the result of a call: ran unsandboxed, changed code not yet reviewed, too many lookups in a row.
@@ -356,7 +356,7 @@ function subagentsFor({ blueprint, mode, tuning }: Build, tools: StructuredTool[
 export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const backend = backendFor(blueprint);
   const mode = blueprint.mode ?? 'work';
-  const tools = withOptionalGroups(toolsForMode(mode, blueprint.tools), !!blueprint.images?.vision);
+  const tools = describeBash(mode, withOptionalGroups(toolsForMode(mode, blueprint.tools), !!blueprint.images?.vision));
   const tuning = (blueprint.profile ?? base).settings;
   const model = streamSummaries(blueprint.model);
   const hasComputer = tools.some((tool) => tool.name === REQUEST_ACCESS);

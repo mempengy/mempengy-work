@@ -64,8 +64,14 @@ const INSTEAD: Record<string, string> = {
   find: 'Use find_files.'
 };
 
+export interface SimpleCommand {
+  words: string[];
+  /** It reads the output of the command before it. */
+  isPiped: boolean;
+}
+
 /** Splits a command into simple commands, each as its words. Null when it holds anything that is not a plain command line. */
-function simpleCommands(command: string): string[][] | null {
+export function simpleCommands(command: string): SimpleCommand[] | null {
   // Quiet output and merged error output are not writes to a file.
   const text = command.replace(/\s2>&1(?=\s|$|[;&|])/g, ' ').replace(/\s(&>|2>|1>|>)\s?\/dev\/null(?=\s|$|[;&|])/g, ' ');
   if (/`|\$\(|\$\{|<\(|>\(/.test(text)) {
@@ -108,7 +114,8 @@ function simpleCommands(command: string): string[][] | null {
 
 /** Gathers characters into words, and words into commands, as the line is read. */
 class CommandList {
-  readonly commands: string[][] = [];
+  readonly commands: SimpleCommand[] = [];
+  private isNextPiped = false;
   private words: string[] = [];
   private word = '';
   private hasWord = false;
@@ -128,6 +135,10 @@ class CommandList {
     this.hasWord = false;
   }
 
+  pipeNext(): void {
+    this.isNextPiped = true;
+  }
+
   /** False when there was no command to end. */
   endCommand(): boolean {
     this.endWord();
@@ -135,8 +146,9 @@ class CommandList {
       return false;
     }
 
-    this.commands.push(this.words);
+    this.commands.push({ words: this.words, isPiped: this.isNextPiped });
     this.words = [];
+    this.isNextPiped = false;
 
     return true;
   }
@@ -158,7 +170,13 @@ function readPlain(list: CommandList, char: string, next: string | undefined): n
       return null;
     }
 
-    return next === '|' ? 1 : 0;
+    if (next === '|') {
+      return 1;
+    }
+
+    list.pipeNext();
+
+    return 0;
   }
 
   if (char === ';' || char === '\n') {
@@ -227,7 +245,7 @@ export function readOnlyCommand(command: string): ReadOnly {
     return { ok: false, reason: 'it has a redirect, a background job or a substitution (backticks, $(...)), which can write or run something' };
   }
 
-  for (const words of commands) {
+  for (const { words } of commands) {
     const problem = readerProblem(words);
     if (problem) {
       return { ok: false, reason: problem, use: INSTEAD[words[0]] };
