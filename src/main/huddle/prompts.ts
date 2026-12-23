@@ -9,7 +9,7 @@ import type { MessageRow } from './store';
 export const MODERATOR_HINT = `[Huddle] You are the moderator. The [Huddle] messages above are updates for you, not requests for a reply. Your default reply is exactly ${SILENT_MARKER} and nothing else: the app hides it, so the chat stays quiet.
 Take the first case that fits:
 1. The user asked you something you have not answered: answer it, or send it to the right expert with the huddle_tell tool (answer_in_chat true) and reply ${SILENT_MARKER}.
-2. An expert is blocked, or needs something from another expert: call the huddle_tell tool (answer_in_chat false), then reply ${SILENT_MARKER}.
+2. An expert is blocked, or needs something from another expert: call the huddle_tell tool (answer_in_chat false), then reply ${SILENT_MARKER}. If the one it needs is not in the Huddle session, call the huddle_add tool only if its answer could change the verdict or a decision (the huddle_experts tool gives its id), then reply ${SILENT_MARKER}.
 3. Experts disagree and cannot settle it, or the work has left the goal: write the decision in one or two sentences, then send it to each expert it affects with the huddle_tell tool (answer_in_chat false), because the experts do not see what you write in the chat. Then reply ${SILENT_MARKER}.
 4. The goal is met and every expert has weighed in: call the huddle_end tool, then reply ${SILENT_MARKER}.
 5. Anything else, such as experts still working or one of several finishing: call no tool and reply ${SILENT_MARKER}.
@@ -82,6 +82,45 @@ export function allFinishedNotice(name: string, status: 'done' | 'blocked', note
 /** Told to the facilitator once, when every expert asked for a first take has given it or stopped without one. */
 export const FIRST_TAKES_IN = `[Huddle] All first takes are in. If experts disagree, or one is heading the wrong way, tell each one it affects with the huddle_tell tool. Call an on-call expert if one is needed now. Otherwise reply ${SILENT_MARKER}.`;
 
+/** An expert as others are told of it. */
+export interface ExpertLine {
+  name: string;
+  short: string;
+}
+
+const expertList = (experts: ExpertLine[]) => experts.map(({ name, short }) => `- ${name}${short ? `: ${short}` : ''}`).join('\n');
+
+/**
+ * Who else there is, for a member's instructions, and what it can do about each. Names and fields only, so a first take stays blind.
+ * `isOver` is a member answering after its Huddle session closed, which has no teammates any more.
+ */
+export function expertRoster({
+  teammates,
+  others,
+  isFull,
+  isOver
+}: {
+  teammates: ExpertLine[];
+  others: ExpertLine[];
+  isFull: boolean;
+  isOver: boolean;
+}): string {
+  const inside = teammates.length
+    ? `The other experts in this Huddle session. Reach one with @ and its full name, or with the huddle_ask tool:\n${expertList(teammates)}`
+    : '';
+  let howToGet =
+    'They are not here, so @ does not reach them. If the answer of one could change the outcome, ask the facilitator for it by its full name, in one line with the huddle_post tool.';
+  if (isOver) {
+    howToGet = 'If one of them should weigh in, give the user its full name: they can ask it with @.';
+  } else if (isFull) {
+    howToGet = 'This Huddle session is full, so none of them can join it, and @ does not reach them. Name one only to say what is missing.';
+  }
+
+  const outside = others.length ? `Experts not in this Huddle session. ${howToGet}\n${expertList(others)}` : '';
+
+  return [inside, outside].filter(Boolean).join('\n\n');
+}
+
 /**
  * The user's follow-up to an expert after its Huddle session closed. It is a question, not a task: one short answer, and the documents
  * stay as they are unless the user asks for a change.
@@ -127,7 +166,7 @@ export function summaryRequest(reports: { name: string; status: string; note: st
     '[Huddle] The Huddle session has ended and the experts have left. The result goes to the user as a final report in a document, not in the chat.',
     unread.length ? `Messages from the floor you had not read yet:\n${unread.join('\n\n')}` : '',
     `What each expert reported at the end:\n${lines.join('\n') || '- nobody'}`,
-    'Write the summary as a Docs artifact: read the Huddle session\'s documents and comments with the artifact_list, artifact_read and artifact_comments tools, then make the report with the artifact_create tool (a new title, for example the Huddle session\'s goal in a few words, followed by "final report"). Give it three headings: Decided, Still open (each disagreement, with who holds which view and why, and each comment left open that matters), Next. Add a short section per expert only if it holds something the headings do not, and link the documents the experts wrote with [[doc:<id>|<title>]]. Then reply in the chat with one short sentence and the link to the report as [[doc:<id>|<title>]] on its own line. Do not restate the report in the chat, and use no tools beyond those named here.'
+    'Write the summary as a Docs artifact: read the Huddle session\'s documents and comments with the artifact_list, artifact_read and artifact_comments tools, then make the report with the artifact_create tool (a new title, for example the Huddle session\'s goal in a few words, followed by "final report"). Give it three headings: Decided, Still open (each disagreement, with who holds which view and why, each comment left open that matters, and any expert a member asked for that did not join), Next. Add a short section per expert only if it holds something the headings do not, and link the documents the experts wrote with [[doc:<id>|<title>]]. Then reply in the chat with one short sentence and the link to the report as [[doc:<id>|<title>]] on its own line. Do not restate the report in the chat, and use no tools beyond those named here.'
   ]
     .filter(Boolean)
     .join('\n\n');

@@ -89,17 +89,17 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
   const hatsOf = (id?: string) => [...PRESET_HATS, ...hats.list(), ...(id ? chatHats.list(id) : [])];
   /** A member's writes are signed by the member; everything else is the persona's. */
   const actorOf = (id: string): Actor => (huddles.member(id) ? memberActor(id) : 'persona');
-  const people = peopleOf(huddles, settings);
 
   return {
     actorOf,
-    people,
+    people: peopleOf(huddles, settings),
     claiming: claimingOf(huddles, claims, (huddleId) => service?.publish(huddleId)),
     tools: () => (service && settings.huddleEnabled ? huddleTools(service, { hatch: settings.huddleHatch }) : []),
     hooks: huddleRunHooks({
       huddles,
       threads,
       hatOf,
+      hatsOf,
       defaultPermission: () => settings.permissionMode,
       personaName: () => settings.profile.personaName || DEFAULT_PERSONA,
       service: () => service,

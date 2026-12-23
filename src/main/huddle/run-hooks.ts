@@ -1,17 +1,19 @@
-import { CONSULT_TOOLS, MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
+import { CONSULT_TOOLS, MAX_MEMBERS, MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
 import type { PermissionMode, RunRole } from '../../shared/events';
 import type { RunHooks } from '../run-hooks';
 import type { ThreadStore } from '../db';
 import type { HuddleAddressing } from './addressing';
-import { HUDDLE_MODE_NOTE } from './prompts';
+import { expertRoster, HUDDLE_MODE_NOTE } from './prompts';
 import type { HuddleService } from './service';
-import type { HuddleStore } from './store';
+import type { HuddleRow, HuddleStore, MemberRow } from './store';
 
 export interface HuddleRunHooksDeps {
-  huddles: Pick<HuddleStore, 'member' | 'get'>;
+  huddles: Pick<HuddleStore, 'member' | 'members' | 'get'>;
   threads: Pick<ThreadStore, 'get'>;
   /** Finds an expert by id: a preset, or one the user made. */
   hatOf: (id: string, chatId?: string) => Hat | undefined;
+  /** Every expert a chat can use: the presets, the user's own, and those hatched in it. */
+  hatsOf: (chatId: string) => Hat[];
   /** The permission a chat falls back to. */
   defaultPermission: () => PermissionMode;
   personaName: () => string;
@@ -27,11 +29,27 @@ const MESSAGE_TOOLS: RunRole['streamedText'] = {
   huddle_reply: { text: 'text' }
 };
 
-/** What a member is told and may use: the rules every member gets, then its hat. */
-function memberRole(hat: Hat, { rules, personaName, isReadOnly }: { rules: string; personaName: string; isReadOnly: boolean }): RunRole {
+/** The other experts, as a member's instructions list them. Read at each run, so it follows who joins and leaves. */
+function rosterFor(deps: HuddleRunHooksDeps, member: MemberRow, huddle: HuddleRow): string {
+  const isOver = huddle.status === 'ended';
+  const members = isOver ? [member] : deps.huddles.members(huddle.id);
+  const known = deps.hatsOf(huddle.threadId);
+  const isMember = (hat: Hat) => members.some((other) => other.hatId === hat.id || other.name.toLowerCase() === hat.name.toLowerCase());
+  const teammates = members
+    .filter((other) => other.threadId !== member.threadId)
+    .map((other) => ({ name: other.name, short: known.find((hat) => hat.id === other.hatId)?.short ?? '' }));
+
+  return expertRoster({ teammates, others: known.filter((hat) => !isMember(hat)), isFull: members.length >= MAX_MEMBERS, isOver });
+}
+
+/** What a member is told and may use: the rules every member gets, then its hat, then who else there is. */
+function memberRole(
+  hat: Hat,
+  { rules, personaName, isReadOnly, roster }: { rules: string; personaName: string; isReadOnly: boolean; roster: string }
+): RunRole {
   return {
     id: hat.id,
-    prompt: `${rules.replace('{persona}', personaName)}\n\n${hat.prompt}`,
+    prompt: [rules.replace('{persona}', personaName), hat.prompt, roster].filter(Boolean).join('\n\n'),
     tools: isReadOnly ? CONSULT_TOOLS : MEMBER_TOOLS,
     streamedText: MESSAGE_TOOLS
   };
@@ -59,7 +77,8 @@ export function huddleRunHooks(deps: HuddleRunHooksDeps): RunHooks {
           rules: deps.service()?.blindRound() === false ? MEMBER_RULES_OPEN : MEMBER_RULES,
           personaName: deps.personaName(),
           // A member of a closed huddle only answers a follow-up: it reads, and changes nothing.
-          isReadOnly: huddle.status === 'ended'
+          isReadOnly: huddle.status === 'ended',
+          roster: rosterFor(deps, member, huddle)
         }),
         model: preset.model || undefined,
         // Under the permission of the chat the huddle works in.
