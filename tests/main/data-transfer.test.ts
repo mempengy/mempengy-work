@@ -65,3 +65,16 @@ test('a file that is not an export is refused, and is not remembered', async () 
   await assert.rejects(transfer.import());
   assert.equal(transfer.busy, false);
 });
+
+test('a sandbox choice stays on the machine it was made on', async () => {
+  const from = library();
+  const chat = from.threads.create(null, 'm');
+  from.threads.setSandbox(chat.id, false);
+  const out = join(from.top, 'out.zip');
+  await from.transfer.export(out);
+
+  const to = library();
+  await to.transfer.preview(out);
+  await to.transfer.import();
+  assert.equal(to.threads.get(chat.id)?.sandbox, null);
+});

@@ -55,6 +55,7 @@ let fakeThreads: ThreadRow[] = mockThreads.map((thread, i) => ({
   plan: false,
   huddle: false,
   permission: null,
+  sandbox: null,
   updatedAt: Date.now() - i * 3_600_000
 }));
 
@@ -93,6 +94,7 @@ export const chatAnswers: Answers = {
       plan: false,
       huddle: false,
       permission: (args[5] as PermissionMode | undefined) ?? settings.permissionMode,
+      sandbox: null,
       updatedAt: Date.now()
     };
     fakeThreads = [thread, ...fakeThreads];
@@ -196,6 +198,14 @@ export const chatAnswers: Answers = {
   'threads:setPermission': async (...args) => {
     fakeThreads = fakeThreads.map((thread) => (thread.id === args[0] ? { ...thread, permission: args[1] } : thread));
   },
+  'threads:setSandbox': async (...args) => {
+    fakeThreads = fakeThreads.map((thread) => (thread.id === args[0] ? { ...thread, sandbox: !!args[1] } : thread));
+  },
+  'threads:environment': async (...args) => ({
+    folder: '/Users/you/code/app',
+    sandbox: fakeThreads.find((thread) => thread.id === args[0])?.sandbox ?? null,
+    isSandboxLocked: false
+  }),
   'threads:setHuddleMode': async (...args) => {
     fakeThreads = fakeThreads.map((thread) => (thread.id === args[0] ? { ...thread, huddle: !!args[1] } : thread));
   },

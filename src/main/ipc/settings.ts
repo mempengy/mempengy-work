@@ -1,7 +1,7 @@
 import { BrowserWindow, desktopCapturer, dialog, shell, systemPreferences } from 'electron';
 import type { Deps, Handlers } from './types';
-import type { ComputerStatus } from '../../shared/ipc';
-import { readProject, saveProject } from '../instructions';
+import type { ComputerStatus, InstructionScope } from '../../shared/ipc';
+import { readProject, saveProject, draftPrompt, MAX_INSTRUCTIONS } from '../instructions';
 import { copy } from '../../themes/active';
 
 function computerStatus(): ComputerStatus {
@@ -14,8 +14,22 @@ function computerStatus(): ComputerStatus {
   };
 }
 
+/** A suggestion for a chat's folder, written by the model in Settings. */
+async function draftInstructions({ settings, agent }: Pick<Deps, 'settings' | 'agent'>, threadId: string, folder: string | null, scope: InstructionScope) {
+  if (!folder) {
+    throw new Error(copy.system.openFolderFirst);
+  }
+
+  const draft = await agent.complete(threadId, settings.activeModel, draftPrompt(folder, scope), 90_000);
+  if (!draft) {
+    throw new Error(copy.system.instructions.draftFailed);
+  }
+
+  return draft.slice(0, MAX_INSTRUCTIONS);
+}
+
 /** The `settings` channels. */
-export const settingsHandlers = ({ settings, connections, providers, providerAuth, memory, usage }: Deps) =>
+export const settingsHandlers = ({ settings, connections, providers, providerAuth, memory, usage, agent, rootIfAny }: Deps) =>
   ({
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days),
@@ -60,12 +74,14 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
     'settings:finishOnboarding': () => settings.finishOnboarding(),
     'settings:restartOnboarding': () => settings.restartOnboarding(),
     'instructions:setGlobal': (_e, text) => settings.setInstructions(text),
-    'instructions:project': () => readProject(settings.workspace),
-    'instructions:saveProject': (_e, content) => {
-      saveProject(settings.workspace, content);
+    'instructions:project': (_e, threadId) => readProject(threadId ? rootIfAny(threadId) : settings.workspace),
+    'instructions:saveProject': (_e, content, threadId) => {
+      const folder = threadId ? rootIfAny(threadId) : settings.workspace;
+      saveProject(folder, content);
 
-      return readProject(settings.workspace);
+      return readProject(folder);
     },
+    'instructions:draft': (_e, threadId, scope) => draftInstructions({ settings, agent }, threadId, rootIfAny(threadId), scope),
     'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
     'settings:setVariant': (_e, model, variant) => settings.setVariant(model, variant),
     'settings:selectModelVariant': (_e, model, variant) => settings.selectModelVariant(model, variant),

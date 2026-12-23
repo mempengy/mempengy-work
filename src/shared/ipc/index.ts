@@ -14,10 +14,11 @@ import type {
   PublicSettings,
   MemoryNote,
   ProjectInstructions,
+  InstructionScope,
   Profile,
   SettingsPatch
 } from './settings';
-import type { HatInput, ThreadRow, SideChatSource, ContentHit, SideChatInfo, ThreadItem, WorkerInfo, RewindPreview, JobInfo } from './chats';
+import type { HatInput, ThreadEnvironment, ThreadRow, SideChatSource, ContentHit, SideChatInfo, ThreadItem, WorkerInfo, RewindPreview, JobInfo } from './chats';
 import type { FileNode, GitState, FileChange, WorkspaceTree, ProjectPatch } from './projects';
 import type { NewArtifact, OfficeFormat, Artifact, ArtifactSummary, ArtifactVersion, Comment } from './artifacts';
 import type { BrowserTabInfo } from './browser';
@@ -129,8 +130,11 @@ export interface IpcInvoke {
   'settings:finishOnboarding': () => PublicSettings;
   'settings:restartOnboarding': () => PublicSettings;
   'instructions:setGlobal': (text: string) => PublicSettings;
-  'instructions:project': () => ProjectInstructions | null;
-  'instructions:saveProject': (content: string) => ProjectInstructions | null;
+  /** The instructions file of a chat's folder, or of the open folder when no chat is given. */
+  'instructions:project': (threadId?: string) => ProjectInstructions | null;
+  'instructions:saveProject': (content: string, threadId?: string) => ProjectInstructions | null;
+  /** A suggestion written by the model from the chat's folder; nothing is saved. */
+  'instructions:draft': (threadId: string, scope: InstructionScope) => string;
   'files:tree': (threadId?: string) => FileNode[];
   /** A file in the workspace, for previewing. Refuses anything outside it or over 30 MB. */
   'files:read': (path: string, threadId?: string) => { name: string; size: number; mtime: number; bytes: Uint8Array };
@@ -213,6 +217,9 @@ export interface IpcInvoke {
   'threads:setPlan': (id: string, on: boolean) => void;
   'threads:setHuddleMode': (id: string, on: boolean) => void;
   'threads:setPermission': (id: string, permission: PermissionMode) => void;
+  /** Refused while the chat, or one that follows its choice, is running. */
+  'threads:setSandbox': (id: string, isEnabled: boolean) => void;
+  'threads:environment': (id: string) => ThreadEnvironment;
   'threads:move': (id: string, projectId: string | null) => void;
   'threads:moveWorkspace': (id: string, workspaceId: string | null) => void;
   'workspaces:list': () => WorkspaceTree;

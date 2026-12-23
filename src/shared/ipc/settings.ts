@@ -138,6 +138,9 @@ export interface MemoryNote {
   at: number;
 }
 
+/** Instructions everyone on the project gets (its file), or the user's own for it (kept in the app). */
+export type InstructionScope = 'shared' | 'personal';
+
 export interface ProjectInstructions {
   path: string;
   exists: boolean;

@@ -32,7 +32,19 @@ export interface ThreadRow {
   huddle: boolean;
   /** What the agent may do without asking in this chat; null follows the default in settings. */
   permission: PermissionMode | null;
+  /** Whether this chat's commands run in the sandbox; null follows its parent chat, else the setting. */
+  sandbox: boolean | null;
   updatedAt: number;
+}
+
+/** Where a chat works and how its commands are confined. */
+export interface ThreadEnvironment {
+  /** Null when the chat has no folder, or it is gone. */
+  folder: string | null;
+  /** The sandbox choice that applies, inherited or its own; null follows the setting. */
+  sandbox: boolean | null;
+  /** The chat, or one that follows its choice, is running or waiting for approval. */
+  isSandboxLocked: boolean;
 }
 
 export interface SideChatSource {

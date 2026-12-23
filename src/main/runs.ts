@@ -7,6 +7,7 @@ import { pendingApproval, pendingAsk } from '../shared/transcript';
 import { errorMessage } from '../shared/errors';
 import { editedPath } from '../shared/policy';
 import { RunTurns, NO_MODEL, turnOutcome } from './run-turns';
+import { threadSandbox } from './thread-sandbox';
 
 export { type RunDeps } from './run-turns';
 
@@ -238,7 +239,7 @@ export class RunCoordinator extends RunTurns {
         readOnlyFolders: added.readOnly,
         missingFolders: added.missing,
         instructions: projects.instructionsOf(threadId),
-        sandbox: settings.sandbox,
+        sandbox: threadSandbox(settings, this.deps.threads)(threadId),
         mode,
         steer: () => this.steer(threadId, folders)
       };

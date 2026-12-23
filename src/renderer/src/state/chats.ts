@@ -29,6 +29,12 @@ export async function setThreadPermission(id: string, permission: PermissionMode
   await refreshThreads();
 }
 
+/** Switches the command sandbox on or off for one chat. */
+export async function setThreadSandbox(id: string, isEnabled: boolean) {
+  await guarded(api.threads.setSandbox(id, isEnabled));
+  await refreshThreads();
+}
+
 /** The code project for a newly picked folder: the one that has it, else a new one. */
 async function projectForFolder(folder: string, wid: string | null | undefined) {
   const existing = workspaceTree.value.projects.find((project) => project.mode === 'code' && project.folderPath === folder && project.workspaceId === wid);

@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import type { PermissionMode, ThreadMode } from '../shared/events';
 import type { Queue } from '../shared/queue';
 import type { SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
-import { and, desc, eq, isNotNull, notExists, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, notExists, sql, type SQLWrapper } from 'drizzle-orm';
 import { ownerChatOf } from './chat-owner';
 import { orm } from './migrations';
-import { huddleMembers, sideChats, threadMeta, threads, type ThreadKind, type TitleSource } from './schema';
+import { huddleMembers, huddles, sideChats, threadMeta, threads, workers, type ThreadKind, type TitleSource } from './schema';
 import { copy } from '../themes/active';
 
 /** What a chat list row carries. */
@@ -22,6 +22,7 @@ export const threadRow = {
   plan: threads.plan,
   huddle: threads.huddle,
   permission: threads.permission,
+  sandbox: threads.sandbox,
   updatedAt: threads.updatedAt
 };
 
@@ -53,7 +54,8 @@ export class ThreadStore {
       parentId = null,
       workspaceId = null,
       mode = 'work',
-      permission = null
+      permission = null,
+      sandbox = null
     }: {
       title?: string;
       /** A given title counts as chosen unless this says otherwise. */
@@ -63,6 +65,7 @@ export class ThreadStore {
       workspaceId?: string | null;
       mode?: ThreadMode;
       permission?: PermissionMode | null;
+      sandbox?: boolean | null;
     } = {}
   ): ThreadRow {
     const now = Date.now();
@@ -82,12 +85,13 @@ export class ThreadStore {
         model,
         mode,
         permission,
+        sandbox,
         createdAt: now,
         updatedAt: now
       })
       .run();
 
-    return { id, title: shownTitle, workspace, workspaceId, projectId, parentId, model, mode, plan: false, huddle: false, permission, updatedAt: now };
+    return { id, title: shownTitle, workspace, workspaceId, projectId, parentId, model, mode, plan: false, huddle: false, permission, sandbox, updatedAt: now };
   }
 
   /** What a chat remembers beside its transcript: messages waiting to be sent, and the last context usage. */
@@ -193,6 +197,63 @@ export class ThreadStore {
     this.orm.update(threads).set({ permission }).where(eq(threads.id, id)).run();
   }
 
+  setSandbox(id: string, isEnabled: boolean) {
+    this.orm.update(threads).set({ sandbox: isEnabled }).where(eq(threads.id, id)).run();
+  }
+
+  /**
+   * The sandbox choice that applies to a chat: its own, else that of the chat it works for (a side chat's or huddle member's owner,
+   * a worker's parent). Null when none of them chose, so the setting applies.
+   */
+  sandboxChoice(id: string): boolean | null {
+    const seen = new Set<string>();
+    let current: string | undefined = ownerChatOf(this.orm, id);
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      const row = this.orm.select({ sandbox: threads.sandbox }).from(threads).where(eq(threads.id, current)).get();
+      if (row && row.sandbox !== null) {
+        return row.sandbox;
+      }
+
+      const parent: string | undefined = this.orm.select({ id: workers.parentThreadId }).from(workers).where(eq(workers.threadId, current)).get()?.id;
+      current = parent && ownerChatOf(this.orm, parent);
+    }
+
+    return null;
+  }
+
+  /** The chat and every chat whose sandbox follows its choice: none of them may be running when it changes. */
+  sandboxFollowers(id: string): string[] {
+    const found = new Set([id]);
+    for (const current of found) {
+      const sides = this.orm
+        .select({ id: sideChats.threadId })
+        .from(sideChats)
+        .innerJoin(threads, eq(threads.id, sideChats.threadId))
+        .where(eq(threads.parentThreadId, current))
+        .all();
+      const members = this.orm
+        .select({ id: huddleMembers.threadId })
+        .from(huddleMembers)
+        .innerJoin(huddles, eq(huddles.id, huddleMembers.huddleId))
+        .where(eq(huddles.threadId, current))
+        .all();
+      const helpers = this.orm
+        .select({ id: workers.threadId })
+        .from(workers)
+        .innerJoin(threads, eq(threads.id, workers.threadId))
+        .where(and(eq(workers.parentThreadId, current), isNull(threads.sandbox)))
+        .all();
+      for (const follower of [...sides, ...members, ...helpers]) {
+        if (follower.id) {
+          found.add(follower.id);
+        }
+      }
+    }
+
+    return [...found];
+  }
+
   setModel(id: string, model: string) {
     this.orm.update(threads).set({ model }).where(eq(threads.id, id)).run();
   }
@@ -263,7 +324,8 @@ export class ThreadStore {
       parentId,
       workspaceId: source.workspaceId,
       mode: source.mode,
-      permission: source.permission
+      permission: source.permission,
+      sandbox: source.sandbox
     });
   }
 

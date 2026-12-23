@@ -8,7 +8,7 @@ import { copy } from '../../themes/active';
 const PERMISSIONS: string[] = PERMISSION_MODES.map((mode) => mode.id);
 
 /** The channels for creating a chat and changing how it is set up. */
-const setupHandlers = ({ settings, threads, transcripts, projects }: Deps) =>
+const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfAny }: Deps) =>
   ({
     'threads:list': () => threads.list(),
     'threads:search': (_e, query) => transcripts.search(query),
@@ -39,6 +39,18 @@ const setupHandlers = ({ settings, threads, transcripts, projects }: Deps) =>
 
       threads.setPermission(id, permission);
     },
+    'threads:setSandbox': (_e, id, isEnabled) => {
+      if (threads.sandboxFollowers(id).some((follower) => runs.isBusy(follower))) {
+        throw new Error(copy.system.chats.sandboxLocked);
+      }
+
+      threads.setSandbox(id, !!isEnabled);
+    },
+    'threads:environment': (_e, id) => ({
+      folder: rootIfAny(id),
+      sandbox: threads.sandboxChoice(id),
+      isSandboxLocked: threads.sandboxFollowers(id).some((follower) => runs.isBusy(follower))
+    }),
     'threads:move': (_e, id, projectId) => {
       const to = projectId ? projects.getProject(projectId) : undefined;
       const from = threads.get(id)?.mode;

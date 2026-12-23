@@ -2,6 +2,7 @@ import { forkThread } from '@/agent';
 import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout';
 import { cn } from '@/lib/utils';
 import { GitBadge } from './GitBadge';
+import { EnvironmentMenu } from './EnvironmentMenu';
 import { ChatTitle } from './ChatTitle';
 import { ForkOrigin, StatusBadge } from './header-badges';
 import { WorkersWaiting } from '../../workers/WorkersSection';
@@ -80,6 +81,7 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, sidebarOpen, 
       {thread?.parentId && <ForkOrigin parentId={thread.parentId} />}
       {chip && <StatusBadge key={chip} chip={chip} isRunning={running} follow={follow} />}
       <HeaderMeters id={id} st={st} onCompact={onCompact} />
+      {codeThreadId && <EnvironmentMenu key={`e-${codeThreadId}`} threadId={codeThreadId} isRunning={running || st.status === 'approval'} />}
     </header>
   );
 }

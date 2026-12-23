@@ -86,6 +86,7 @@ export default {
     exportTitle: 'Export chat',
     notFound: 'Chat not found.',
     unknownMode: 'Unknown permission mode.',
+    sandboxLocked: 'Wait for this chat and its helpers to finish before changing the sandbox.',
     addFolder: 'Add a folder to this project',
     wrongProject: (mode: string | number | null | undefined, from: string | number | null | undefined) => `A ${mode} project cannot hold a ${from} chat.`,
     needProject: 'A code chat needs a project with a linked folder.',
@@ -186,6 +187,7 @@ export default {
     noteLimit: (max: string | number | null | undefined) => `Keep a note under ${max} characters; split it into smaller facts.`
   },
   instructions: {
+    draftFailed: 'No draft came back. Check the model in Settings and try again.',
     emptyNote: 'The note is empty.',
     noteLimit: 'Keep a note under 400 characters.',
     limit: (max: string | number | null | undefined) => `Keep it under ${max} characters.`,

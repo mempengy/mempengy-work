@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { type Decision } from '../../../../shared/events';
 import { allowKey } from '../../../../shared/command-allow';
 import { decide, decideThread } from '@/agent';
-import { activeProject, settings, personaName } from '@/state';
+import { activeProject, personaName } from '@/state';
 import { type Block, type Request } from '../../../../shared/transcript';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
@@ -22,11 +22,13 @@ import { chatSlots } from '../../chat-slots';
 import { ComputerAccessCard } from './ComputerAccessCard';
 import { REQUEST_ACCESS } from '../../../../shared/computer';
 import { customDescription } from './RequestPreview';
+import { useApprovalSandbox, type useThreadSandbox } from './use-thread-environment';
 
 type ApprovalBlock = Extract<Block, { kind: 'approval' }>;
 
-export function sandboxBadge(args: Record<string, unknown>) {
-  const sb = settings.value?.sandbox ?? { enabled: true, network: true };
+type Sandbox = ReturnType<typeof useThreadSandbox>;
+
+function sandboxBadge(args: Record<string, unknown>, sb: Sandbox) {
   if (!sb.enabled || args.unsandboxed === true) {
     return { label: copy.chat.approval.unsandboxed, cls: 'bg-danger/15 text-danger' };
   }
@@ -36,10 +38,6 @@ export function sandboxBadge(args: Record<string, unknown>) {
   }
 
   return { label: copy.chat.approval.offline, cls: 'bg-muted text-muted-foreground' };
-}
-
-function sandboxSettings() {
-  return settings.value?.sandbox ?? { enabled: true, network: true };
 }
 
 /** The edit box of a one-request card, with its network and sandbox choices. */
@@ -61,8 +59,7 @@ function asksForNetwork(approval: ApprovalBlock) {
 }
 
 /** What can be done with the request besides plain Allow and Deny. */
-function approvalOptions(approval: ApprovalBlock, single: Request | null) {
-  const sandbox = sandboxSettings();
+function approvalOptions(approval: ApprovalBlock, single: Request | null, sandbox: Sandbox) {
   const isSingleShell = !!single && isShellTool(single.call.name);
   const canEdit = !!single && single.allowed.includes('edit');
   const canChangeSandbox = isSingleShell && canEdit && sandbox.enabled;
@@ -126,10 +123,11 @@ interface RequestItemProps {
   isSingle: boolean;
   isSingleShell: boolean;
   editor: RequestEdit;
+  sandbox: Sandbox;
 }
 
-function RequestItem({ request, isSingle, isSingleShell, editor }: RequestItemProps) {
-  const rb = !isSingle && isShellTool(request.call.name) ? sandboxBadge(request.call.args) : null;
+function RequestItem({ request, isSingle, isSingleShell, editor, sandbox }: RequestItemProps) {
+  const rb = !isSingle && isShellTool(request.call.name) ? sandboxBadge(request.call.args, sandbox) : null;
   const desc = customDescription(request.description);
   const words = describeRequest(request.call.name, request.call.args, personaName());
 
@@ -275,13 +273,14 @@ function approvalWith(request: Request, extra: Record<string, unknown>, scope?: 
 function ApprovalCardDefault({ b, threadId }: { b: ApprovalBlock; threadId?: string }) {
   const single = b.requests.length === 1 ? b.requests[0] : null;
   const editor = useRequestEdit(single);
-  const options = approvalOptions(b, single);
+  const sandbox = useApprovalSandbox(threadId);
+  const options = approvalOptions(b, single, sandbox);
   const { isSingleShell } = options;
   const { editing, setEditing, draft, netOpt, unsandboxedOpt } = editor;
   const send = (decisions: Decision[]) => void (threadId ? decideThread(threadId, decisions) : decide(decisions));
   const canAnimate = useCanAnimate(b.id);
   const enter = canAnimate ? 'enter' : '';
-  const singleBadge = isSingleShell ? sandboxBadge(single!.call.args) : null;
+  const singleBadge = isSingleShell ? sandboxBadge(single!.call.args, sandbox) : null;
   const usesComputer = b.requests.some((request) => request.call.name.startsWith('computer_'));
   const words = single ? describeRequest(single.call.name, single.call.args, personaName()) : null;
   if (b.status !== 'pending') {
@@ -324,7 +323,7 @@ function ApprovalCardDefault({ b, threadId }: { b: ApprovalBlock; threadId?: str
       <Collapse open>
         <div class={cn('space-y-2 pt-2', b.requests.length > 1 && 'max-h-[50vh] overflow-y-auto pr-1')}>
           {b.requests.map((request: Request) => (
-            <RequestItem key={request.call.id} request={request} isSingle={!!single} isSingleShell={isSingleShell} editor={editor} />
+            <RequestItem sandbox={sandbox} key={request.call.id} request={request} isSingle={!!single} isSingleShell={isSingleShell} editor={editor} />
           ))}
         </div>
         {usesComputer && <p class="mt-2 text-xs text-muted-foreground">{copy.chat.approval.otherApp(personaName())}</p>}

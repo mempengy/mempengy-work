@@ -61,7 +61,7 @@ export const MAX_TIMEOUT_SEC = 600;
 export interface ShellToolDeps {
   networkApprovals: Pick<NetworkApprovals, 'isAllowed'>;
   sandboxManager: SandboxManager;
-  getSandboxSettings: () => SandboxSettings;
+  getSandboxSettings: (threadId?: string) => SandboxSettings;
   rootOf: (threadId: string) => string | null;
 }
 
@@ -83,8 +83,9 @@ export function shellTools(deps: ShellToolDeps) {
           return 'Error: Command must be a non-empty string.';
         }
 
-        const sandbox = deps.getSandboxSettings();
-        const args = withChatNetwork(deps.networkApprovals.isAllowed(threadId ? String(threadId) : undefined), sandbox, input);
+        const chatId = threadId ? String(threadId) : undefined;
+        const sandbox = deps.getSandboxSettings(chatId);
+        const args = withChatNetwork(deps.networkApprovals.isAllowed(chatId), sandbox, input);
 
         const result = await deps.sandboxManager.execute(
           {

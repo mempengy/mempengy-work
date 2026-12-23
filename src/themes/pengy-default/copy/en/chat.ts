@@ -670,11 +670,40 @@ export default {
     on: 'Plan mode is on: nothing changes until you approve the plan',
     off: 'Turn on plan mode: explore and propose a plan before changing anything'
   },
+  environment: {
+    title: 'Environment',
+    open: 'Show environment',
+    sandbox: 'Enable command sandbox',
+    sandboxLocked: 'Locked while this chat is running.',
+    sandboxUnavailable: 'No sandbox is available on this platform.',
+    reveal: 'Show the folder in Finder',
+    noFolder: 'No folder',
+    instructions: 'Instructions',
+    memory: 'Memory',
+    connectors: 'Connectors',
+    reconnect: (count: number) => `${count} to reconnect`,
+    changes: 'Changes',
+    noChanges: 'None'
+  },
+  instructionsDialog: {
+    title: (name: string) => `Instructions for ${name}`,
+    shared: 'Everyone on this project',
+    personal: 'Only me',
+    sharedDetail: 'Saved in the project folder, so it can be committed.',
+    personalDetail: 'Stays on this computer, for this project.',
+    sharedExample: 'What should anyone working here know?',
+    personalExample: (name: string) => `How should ${name} work with you here?`,
+    personalLocation: 'Stays in the app, not in your folder',
+    createdOnSave: 'Created when you save',
+    draft: 'Draft for me',
+    drafting: 'Drafting…',
+    allProjects: 'Personal instructions'
+  },
   permissions: {
     thisChat: 'Permissions in this chat',
     label: (mode: string) => `Permissions: ${mode}`,
     newChats: 'Permissions for new chats',
-    sandboxOff: 'Sandbox is off. Turn it on in Settings → Advanced.'
+    sandboxOff: 'The command sandbox is off for this chat.'
   },
   usage: {
     limits: (name: string) => `${name} usage limits`

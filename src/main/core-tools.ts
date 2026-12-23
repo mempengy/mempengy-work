@@ -35,6 +35,7 @@ import type { WorkerStore } from './workers/store';
 import { workerTools } from './workers/tools';
 import { thumbnail } from './thumbnail';
 import { getBrowser } from './window';
+import { threadSandbox } from './thread-sandbox';
 
 export interface CoreToolDeps {
   settings: Settings;
@@ -61,7 +62,8 @@ export interface CoreToolDeps {
 export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
   const { settings, threads, artifacts, huddle, networkApprovals, rootOf } = deps;
   const resourceOf = (id: string) => threads.resourceThreadId(id) ?? id;
-  const sandboxed = { sandboxManager: deps.sandbox, getSandboxSettings: () => settings.sandbox, rootOf };
+  const getSandboxSettings = threadSandbox(settings, threads);
+  const sandboxed = { sandboxManager: deps.sandbox, getSandboxSettings, rootOf };
   const webSearch = () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl });
 
   return () => [
@@ -86,6 +88,6 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...planTools({ isPlanning: (id) => !!threads.get(id)?.plan, setPlanning: (id, on) => threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
     ...memoryTools(deps.memory),
-    ...jobTools(deps.jobs, rootOf, { getSandboxSettings: () => settings.sandbox, networkApprovals })
+    ...jobTools(deps.jobs, rootOf, { getSandboxSettings, networkApprovals })
   ];
 }

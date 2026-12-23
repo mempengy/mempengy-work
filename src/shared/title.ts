@@ -30,3 +30,7 @@ export function cleanTitle(raw: string): string | null {
 
   return title.length > 60 ? `${title.slice(0, 57).trimEnd()}…` : title;
 }
+
+/** What the model is asked, to name a conversation from its first message. */
+export const titlePrompt = (user: string) =>
+  `Write a title for this conversation based on the user's first message: 3 to 6 words, plain text, no quotes, no trailing punctuation. Reply with the title only.\n\nUser: ${user.slice(0, 600)}`;

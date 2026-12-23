@@ -24,7 +24,7 @@ export interface CheckToolDeps {
       call?: object
     ): Promise<ExecResult>;
   };
-  getSandboxSettings: () => SandboxSettings;
+  getSandboxSettings: (threadId?: string) => SandboxSettings;
   rootOf: (threadId: string) => string | null;
 }
 
@@ -63,14 +63,14 @@ export async function runCheck(
   deps: CheckToolDeps,
   check: Check,
   cwd: string,
-  folders: string[] = []
+  { folders = [], threadId }: { folders?: string[]; threadId?: string } = {}
 ): Promise<{ ok: boolean; summary: string; detail: string }> {
   const started = Date.now();
   const run = withCheckEnv(check, cwd);
   const result = await deps.sandboxManager.execute(
     { command: run.command, cwd, env: scrubbedEnv(), timeoutSec: CHECK_TIMEOUT_SEC },
     cwd,
-    deps.getSandboxSettings(),
+    deps.getSandboxSettings(threadId),
     { folders }
   );
   const took = seconds(Date.now() - started);
@@ -95,13 +95,17 @@ export async function runCheck(
 type Outcome = { ok: boolean; summary: string; detail: string };
 
 /** Runs the checks by name. Tests are not worth running on code that does not compile, unless they were asked for. */
-async function runAll(deps: CheckToolDeps, checks: Check[], options: { cwd: string; folders: string[]; skipsTests: boolean }): Promise<Map<string, Outcome>> {
-  const { cwd, folders, skipsTests } = options;
+async function runAll(
+  deps: CheckToolDeps,
+  checks: Check[],
+  options: { cwd: string; folders: string[]; skipsTests: boolean; threadId?: string }
+): Promise<Map<string, Outcome>> {
+  const { cwd, folders, skipsTests, threadId } = options;
   const staticChecks = checks.filter((check) => STATIC_CHECK.test(check.name));
   const otherChecks = checks.filter((check) => !STATIC_CHECK.test(check.name));
   const byName = new Map<string, Outcome>();
   // Run independent static checks (e.g. typecheck + lint) in parallel.
-  const staticResults = await Promise.all(staticChecks.map(async (check) => [check.name, await runCheck(deps, check, cwd, folders)] as const));
+  const staticResults = await Promise.all(staticChecks.map(async (check) => [check.name, await runCheck(deps, check, cwd, { folders, threadId })] as const));
   for (const [name, result] of staticResults) {
     byName.set(name, result);
   }
@@ -111,7 +115,7 @@ async function runAll(deps: CheckToolDeps, checks: Check[], options: { cwd: stri
     if (failedCompile && TEST_CHECK.test(check.name) && skipsTests) {
       byName.set(check.name, { ok: true, summary: `⊘ ${check.name} (skipped: ${failedCompile.name} failed)`, detail: '' });
     } else {
-      byName.set(check.name, await runCheck(deps, check, cwd, folders));
+      byName.set(check.name, await runCheck(deps, check, cwd, { folders, threadId }));
     }
   }
 
@@ -156,7 +160,12 @@ export function checkTools(deps: CheckToolDeps) {
           return `No check named ${input.only?.join(', ')}. Available: ${all.map((check) => check.name).join(', ')}.`;
         }
 
-        const byName = await runAll(deps, checks, { cwd, folders: writableFoldersOf(cfg), skipsTests: !wanted });
+        const byName = await runAll(deps, checks, {
+          cwd,
+          folders: writableFoldersOf(cfg),
+          skipsTests: !wanted,
+          threadId: cfg?.configurable?.thread_id ? String(cfg.configurable.thread_id) : undefined
+        });
 
         const results = checks.map((check) => byName.get(check.name)!);
         const failed = results.filter((result) => !result.ok);

@@ -66,9 +66,10 @@ interface RowReference {
  * - `path`: a place on the other machine, which may be under its workspace folder
  * - `links`: text that can name documents as `[[doc:12|Title]]`
  * - `transcript`: JSON that can name them that way and as `"artifactId":12`
+ * - `local`: a safety choice made on the other machine, left behind so that the default applies here
  * - `same`: an id that means the same everywhere (or LangGraph's own `path`, which is a step in its graph and not a file)
  */
-export type ColumnRule = RowReference | 'new-id' | 'path' | 'links' | 'transcript' | 'same';
+export type ColumnRule = RowReference | 'new-id' | 'local' | 'path' | 'links' | 'transcript' | 'same';
 
 const PART_OF_CHAT = { row: 'threads', isPartOf: 'always' } as const;
 
@@ -80,7 +81,8 @@ export const COLUMN_RULES: Partial<Record<TableName, Record<string, ColumnRule>>
     parent_thread_id: { row: 'threads' },
     workspace_id: { row: 'workspaces' },
     focus_hat_id: 'same',
-    workspace: 'path'
+    workspace: 'path',
+    sandbox: 'local'
   },
   items: { id: 'new-id', thread_id: PART_OF_CHAT, json: 'transcript' },
   thread_meta: { thread_id: PART_OF_CHAT },

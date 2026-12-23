@@ -15,6 +15,7 @@ import type { Models } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
 import { workerStarter } from './workers';
+import { threadSandbox } from '../thread-sandbox';
 
 export interface AgentParts {
   paths: AppPaths;
@@ -100,7 +101,7 @@ export function createAgent(parts: AgentParts) {
     computerAccess,
     allowedCommands: (id) => stores.projects.allowedCommandsOf(id),
     isPlanning: (id) => !!threads.get(id)?.plan,
-    diagnostics: { sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox }
+    diagnostics: { sandboxManager: sandbox, getSandboxSettings: threadSandbox(settings, threads) }
   });
 
   return { agent, features, computerLock, computerAccess };

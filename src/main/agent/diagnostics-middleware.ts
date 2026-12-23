@@ -18,7 +18,7 @@ export interface DiagnosticsDeps {
       call?: object
     ): Promise<ExecResult>;
   };
-  getSandboxSettings: () => SandboxSettings;
+  getSandboxSettings: (threadId?: string) => SandboxSettings;
   /** Whether this chat may run project commands without asking, so a check never runs behind the user's back. */
   allowed: (threadId: string | undefined) => boolean;
 }
@@ -82,7 +82,7 @@ export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
       return null;
     }
 
-    const settings = deps.getSandboxSettings();
+    const settings = deps.getSandboxSettings(cfg.thread_id ? String(cfg.thread_id) : undefined);
     if (!settings.enabled) {
       return null;
     }

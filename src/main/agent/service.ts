@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../migrations';
 import type { AskAnswer, Decision, RunOptions } from '../../shared/events';
 import { compactionNote } from './internal-messages';
-import { cleanTitle } from '../../shared/title';
+import { cleanTitle, titlePrompt } from '../../shared/title';
 import { profileBlock } from '../instructions';
 import { pinnedRepoMap, promptContext } from './prompt-context';
 import { runInThread } from './providers/thread-context';
@@ -141,12 +141,16 @@ export class AgentService {
 
   /** A short title for a conversation, from its first message. Null if the model gives nothing usable or takes too long. */
   async title(threadId: string, model: string, user: string): Promise<string | null> {
+    return cleanTitle((await this.complete(threadId, model, titlePrompt(user), 20_000)) ?? '');
+  }
+
+  /** One reply to a prompt, outside the chat's history. Null if the model gives nothing or takes too long. */
+  async complete(threadId: string, model: string, prompt: string, timeoutMs: number): Promise<string | null> {
     try {
       const resolved = await this.deps.resolveModel(model, '');
-      const prompt = `Write a title for this conversation based on the user's first message: 3 to 6 words, plain text, no quotes, no trailing punctuation. Reply with the title only.\n\nUser: ${user.slice(0, 600)}`;
-      const out = await runInThread(threadId, () => resolved.invoke(prompt, { tags: ['nostream'], signal: AbortSignal.timeout(20_000) }));
+      const out = await runInThread(threadId, () => resolved.invoke(prompt, { tags: ['nostream'], signal: AbortSignal.timeout(timeoutMs) }));
 
-      return cleanTitle(textOf((out as { content?: unknown }).content));
+      return textOf((out as { content?: unknown }).content).trim() || null;
     } catch {
       return null;
     }

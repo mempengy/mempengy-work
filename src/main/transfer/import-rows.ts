@@ -116,7 +116,7 @@ function importRow(run: RowImport, table: TableName, row: Row): boolean {
 
   const moved = { ...row };
   for (const [column, rule] of rules) {
-    if (rule === 'new-id') {
+    if (rule === 'new-id' || rule === 'local') {
       delete moved[column];
     } else if (column in moved) {
       moved[column] = valueHere(run, rule, row[column]);

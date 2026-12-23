@@ -1,3 +1,4 @@
+import { MAX_INSTRUCTIONS } from './instructions';
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, realpathSync, rmSync, statSync } from 'node:fs';
@@ -53,6 +54,12 @@ const isFolder = (path: string) => {
 };
 
 const firstWorkspaceFirst = [asc(workspaces.createdAt), asc(sql`rowid`)];
+
+function assertFits(instructions: string | undefined) {
+  if (instructions !== undefined && instructions.length > MAX_INSTRUCTIONS) {
+    throw new Error(copy.system.instructions.limit(MAX_INSTRUCTIONS.toLocaleString()));
+  }
+}
 
 /**
  * Workspaces hold projects; projects hold chats. A project needs no folder: its files live in app-managed workspace storage
@@ -281,6 +288,7 @@ export class ProjectStore {
       throw new Error(CODE_NEEDS_FOLDER);
     }
 
+    assertFits(patch.instructions);
     const main = patch.folderPath !== undefined ? patch.folderPath || null : project.folderPath;
     const extra =
       patch.folderPath !== undefined || patch.extraFolders

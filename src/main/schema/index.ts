@@ -58,6 +58,8 @@ export const threads = sqliteTable('threads', {
   focusHatId: text('focus_hat_id'),
   /** What the agent may do without asking, for this chat. Null (chats from before this existed) follows the default in settings. */
   permission: text().$type<PermissionMode>(),
+  /** Whether this chat's commands run in the sandbox. Null follows its parent chat, else the setting. */
+  sandbox: integer({ mode: 'boolean' }),
   /** The user let this chat use the computer ("Allow in this chat" on the access card). */
   computerAccess: integer('computer_access', { mode: 'boolean' }).notNull().default(false),
   /** The high-risk apps the user allowed for this chat, by bundle id. */

@@ -1,4 +1,5 @@
 import { Check, ChevronDown, ClipboardList, GitFork, Info, Shield, TriangleAlert } from 'lucide-preact';
+import { useThreadSandbox } from './use-thread-environment';
 import { useRef, useState } from 'preact/hooks';
 import { PERMISSION_MODES, type PermissionMode } from '../../../../shared/events';
 import {
@@ -220,6 +221,7 @@ export function PlanToggle() {
 
 export function PermissionPicker() {
   const currentSettings = settings.value;
+  const sandbox = useThreadSandbox(activeThread()?.id);
   if (!currentSettings) {
     return null;
   }
@@ -261,7 +263,7 @@ export function PermissionPicker() {
             </Tip>
           </MenuItem>
         ))}
-        {!currentSettings.sandbox.enabled && current === 'auto' && (
+        {!sandbox.enabled && current === 'auto' && (
           <>
             <MenuSeparator />
             <div class="px-2 py-1.5 text-xs text-warning">{copy.chat.permissions.sandboxOff}</div>

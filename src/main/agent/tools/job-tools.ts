@@ -25,7 +25,7 @@ export async function waitUntil(done: () => boolean, seconds: number | undefined
 const waitArg = z.number().min(1).max(MAX_WAIT_SEC).optional();
 
 export interface JobToolPolicy {
-  getSandboxSettings?: () => SandboxSettings;
+  getSandboxSettings?: (threadId?: string) => SandboxSettings;
   networkApprovals?: Pick<NetworkApprovals, 'isAllowed'>;
 }
 
@@ -38,7 +38,7 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | n
         throw new Error('This chat has no working folder.');
       }
 
-      const sandbox = policy.getSandboxSettings?.() ?? DEFAULT_SANDBOX_SETTINGS;
+      const sandbox = policy.getSandboxSettings?.(threadId) ?? DEFAULT_SANDBOX_SETTINGS;
       const args = withChatNetwork(!!policy.networkApprovals?.isAllowed(threadId), sandbox, input);
       const j = jobs.start(threadId, cwd, args.command, {
         name: args.name,

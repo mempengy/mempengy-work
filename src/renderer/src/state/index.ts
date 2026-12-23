@@ -69,7 +69,8 @@ export {
   renameThread,
   setHuddleMode,
   setPlanMode,
-  setThreadPermission
+  setThreadPermission,
+  setThreadSandbox
 } from './chats';
 export { connectOpenRequests, initState } from './start';
 export { ago } from './time';

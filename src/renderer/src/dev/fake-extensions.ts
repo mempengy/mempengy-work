@@ -273,6 +273,7 @@ export const extensionAnswers: Answers = {
 
     return { ...settings };
   },
+  'instructions:draft': async () => '- Run the tests before you say a change is done.',
   'instructions:project': async () => ({ ...fakeProjectMd }),
   'instructions:saveProject': async (...args) => {
     fakeProjectMd = { ...fakeProjectMd, exists: true, content: args[0] };
