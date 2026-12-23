@@ -1,6 +1,7 @@
 import { chatSlots, type RowMarks } from '@/chat-slots';
 import { groupBlocks, type Item } from '@/groups';
 import type { Block } from '../../../../shared/transcript';
+import { tabOf } from '../../../../shared/browser';
 import { copy } from '../../../../themes/active';
 
 /** Turns a transcript's blocks into the rows that are drawn. */
@@ -12,7 +13,7 @@ export interface PreparedRow {
   sideChatIndex: number | undefined;
   sideChatLabel: string;
   marks: RowMarks;
-  windows: WorkedWindow[];
+  worked: Worked[];
   /** The row is part of the turn that is under way, or the latest one. */
   isInLastTurn: boolean;
 }
@@ -48,32 +49,47 @@ function findTurnEnds(blocks: Block[]) {
   return ends;
 }
 
-export interface WorkedWindow {
-  windowId: number;
-  bundleId: string;
-  image?: string;
+/** What a turn's agent worked in: an app's window, or a browser tab. */
+export type Worked = { key: string; image?: string; imageBlockId?: number } & (
+  { kind: 'window'; windowId: number; bundleId: string } | { kind: 'tab'; tabId: string }
+);
+
+/** What a tool call worked in, when it did. */
+function workedIn(block: Block): Worked | undefined {
+  if (block.kind !== 'tool') {
+    return undefined;
+  }
+
+  const { window: windowId, app } = block.args;
+  if (block.name.startsWith('computer_') && typeof windowId === 'number' && typeof app === 'string') {
+    return { kind: 'window', key: `window:${windowId}`, windowId, bundleId: app, image: block.image };
+  }
+
+  const tabId = block.name.startsWith('browser_') ? tabOf(block.output) : undefined;
+
+  return tabId ? { kind: 'tab', key: `tab:${tabId}`, tabId, image: block.image } : undefined;
 }
 
-/** The windows each turn worked in, keyed by the id of the last call in it, with the newest screenshot of each. */
-function findWorkedWindows(blocks: Block[]) {
-  const worked = new Map<number, WorkedWindow>();
-  let turn = new Map<number, WorkedWindow & { blockId: number }>();
+/** What each turn worked in, keyed by the id of the last call for it, with the newest screenshot of each. */
+function findWorked(blocks: Block[]) {
+  const worked = new Map<number, Worked>();
+  let turn = new Map<string, Worked & { blockId: number }>();
   const flush = () => {
-    for (const { blockId, ...window } of turn.values()) {
-      worked.set(blockId, window);
+    for (const { blockId, ...target } of turn.values()) {
+      worked.set(blockId, target);
     }
 
     turn = new Map();
   };
 
   for (const block of blocks) {
+    const target = workedIn(block);
     if (block.kind === 'user') {
       flush();
-    } else if (block.kind === 'tool' && block.name.startsWith('computer_')) {
-      const { window: windowId, app } = block.args;
-      if (typeof windowId === 'number' && typeof app === 'string') {
-        turn.set(windowId, { windowId, bundleId: app, image: block.image ?? turn.get(windowId)?.image, blockId: block.id });
-      }
+    } else if (target) {
+      const earlier = turn.get(target.key);
+      const shot = target.image ? { image: target.image, imageBlockId: block.id } : { image: earlier?.image, imageBlockId: earlier?.imageBlockId };
+      turn.set(target.key, { ...target, ...shot, blockId: block.id });
     }
   }
 
@@ -82,8 +98,8 @@ function findWorkedWindows(blocks: Block[]) {
   return worked;
 }
 
-/** The windows a row's turn worked in, when the row holds the last call for them. */
-function windowsOfRow(item: Item, worked: Map<number, WorkedWindow>): WorkedWindow[] {
+/** What a row's turn worked in, when the row holds the last call for it. */
+function workedOfRow(item: Item, worked: Map<number, Worked>): Worked[] {
   const blocks = item.kind === 'group' ? item.items : [item.b];
 
   return blocks.flatMap((block) => worked.get(block.id) ?? []);
@@ -107,7 +123,7 @@ export function prepareRows(blocks: Block[], keepsLines: boolean) {
   const users = blocks.filter((block) => block.kind === 'user').length;
   const mark = chatSlots.transcript?.createMarker(keepsLines);
   const rows: PreparedRow[] = [];
-  const worked = findWorkedWindows(blocks);
+  const worked = findWorked(blocks);
   const markTurn = createTurnMarker(blocks);
   let userIdx = -1;
   for (const it of groupBlocks(blocks)) {
@@ -128,7 +144,7 @@ export function prepareRows(blocks: Block[], keepsLines: boolean) {
       sideChatIndex,
       sideChatLabel,
       marks: mark?.(it) ?? {},
-      windows: windowsOfRow(it, worked),
+      worked: workedOfRow(it, worked),
       isInLastTurn: markTurn(it)
     });
   }

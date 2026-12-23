@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups';
 import { activeId } from '@/state';
 import { computerSession } from '@/state/computer';
+import { workingTabs } from '@/browser';
 import { draftLabel } from '@/tool-drafts';
 import { cn } from '@/lib/utils';
 import { Collapse } from '../ui/motion';
@@ -210,13 +211,21 @@ export function GroupLine({ label, peek, summary, summaryEnter }: { label?: stri
 }
 
 /**
- * While a tool that takes screenshots is at work, the newest one stays in view even with the list closed. A chat that holds the
- * computer shows the window itself, so it needs no copy here.
+ * While a tool that takes screenshots is at work, the newest one stays in view even with the list closed. Where a live card shows
+ * the window or tab itself, it needs no copy here.
  */
 function findPeekedShot(items: GroupItem[], isWorking: boolean, threadId: string | undefined) {
-  const hasLiveCard = !threadId && computerSession.value?.threadId === activeId.value && !!computerSession.value?.window;
+  const shot = isWorking ? [...items].reverse().find((item) => item.kind === 'tool' && !!item.image) : undefined;
+  const chat = threadId ?? activeId.value;
+  if (shot?.kind !== 'tool' || !chat) {
+    return shot;
+  }
 
-  return isWorking && !hasLiveCard ? [...items].reverse().find((item) => item.kind === 'tool' && !!item.image) : undefined;
+  const hasLiveCard = shot.name.startsWith('computer_')
+    ? computerSession.value?.threadId === chat && !!computerSession.value.window
+    : !!workingTabs.value[chat];
+
+  return hasLiveCard ? undefined : shot;
 }
 
 /** Uninterrupted thoughts and tool calls folded into one expandable line. Collapsed by default; user can toggle. */

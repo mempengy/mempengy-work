@@ -2,7 +2,7 @@ import type { Deps, Handlers } from './types';
 import { copy } from '../../themes/active';
 
 /** The `browser` channels. */
-export const browserHandlers = ({ getBrowser }: Deps) =>
+export const browserHandlers = ({ getBrowser, capture }: Deps) =>
   ({
     'browser:open': (_e, threadId, tabId, url) => {
       const manager = getBrowser();
@@ -22,6 +22,8 @@ export const browserHandlers = ({ getBrowser }: Deps) =>
 
       return svc?.wc.getURL();
     },
+    'browser:working': () => getBrowser()?.workingTabs() ?? [],
+    'capture:choose': (_e, source) => capture.choose(source),
     'browser:control': (_e, tabId, on) => getBrowser()?.control(tabId, on),
     'browser:nav': (_e, tabId, action) => getBrowser()?.service(tabId)?.nav(action)
   }) satisfies Partial<Handlers>;

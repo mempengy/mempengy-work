@@ -1,6 +1,7 @@
 /** The tools that look at a tab and act on it. An action returns the page as it is afterwards. */
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
+import { tag } from '../../shared/browser';
 import { errorMessage } from '../../shared/errors';
 import { seesImages } from '../../shared/vision';
 import { safe, threadOf, type ToolConfig } from '../agent/tools/tool-helpers';
@@ -15,7 +16,7 @@ export const tabArg = z
 
 export type Manager = () => BrowserManager;
 
-export const tag = (id: string, body: string) => `[tab ${id}]\n${body}`;
+export { tag };
 
 /** A small copy of a screenshot for the transcript. */
 export type Thumbnail = (base64: string) => string | undefined;

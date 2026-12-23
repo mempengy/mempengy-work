@@ -5,6 +5,7 @@ import { fromItems } from '../../../shared/transcript';
 import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, forChat, nextToSend, release, resume, take, type Queue } from '../../../shared/queue';
 import type { Attachment } from '../../../shared/attachments';
 import { onDelta, stateOf } from '../agent';
+import { onBrowserEvent, workingTabs } from '@/browser';
 import { computerSession } from '@/state/computer';
 import { computerWaiting, demoSteps, stream } from './fake-demos';
 
@@ -37,7 +38,29 @@ function deliver(threadId: string, item: Exclude<SessionItem, { kind: 'reset' }>
 
 const sendingNow: Record<string, string> = {};
 
+/** As the browser would say: a tab is worked in from its first call until the run ends. */
+function followBrowser(threadId: string, event: AgentEvent) {
+  const isStart = event.type === 'tool_start' && event.call.name === 'browser_navigate';
+  if (!isStart && !(event.type === 'run_end' && workingTabs.value[threadId])) {
+    return;
+  }
+
+  onBrowserEvent({
+    type: isStart ? 'working' : 'idle',
+    id: 'demo',
+    threadId,
+    url: 'https://acme.com/pricing',
+    title: 'Acme pricing',
+    loading: false,
+    canBack: false,
+    canForward: false,
+    busy: isStart,
+    controlled: false
+  });
+}
+
 function emit(threadId: string, event: AgentEvent) {
+  followBrowser(threadId, event);
   deliver(threadId, { kind: 'event', event });
   // As in the real app, waiting messages join a run once a tool call has finished.
   if (event.type === 'tool_end' && !event.ns?.length && !queueOf(threadId).paused) {

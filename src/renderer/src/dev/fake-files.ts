@@ -321,6 +321,8 @@ export const fileAnswers: Answers = {
     controlled: false
   }),
   'browser:control': () => undefined,
+  'browser:working': () => [],
+  'capture:choose': () => undefined,
   'browser:close': () => undefined,
   'browser:bounds': () => undefined,
   'browser:nav': () => undefined,

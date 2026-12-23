@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process';
 import { globalShortcut } from 'electron';
 import { ComputerAccess } from '../computer/access';
-import { serveWindowCapture } from '../computer/capture';
 import { cuaDriver } from '../computer/driver';
 import { ControlLock } from '../computer/guard';
 import { LiveComputer } from '../computer/live';
@@ -14,7 +13,6 @@ import type { Shutdown } from '../shutdown';
 import type { WorkerStore } from '../workers/store';
 import { thumbnail } from '../thumbnail';
 import { broadcast } from '../push';
-import { mainWindow } from '../window';
 
 const STOP_COMPUTER = 'Control+Alt+Command+Escape';
 
@@ -51,13 +49,6 @@ export function createComputer({ settings, threads, workers, stopRun, shutdown }
     driver ? () => driver.windows() : undefined
   );
   const live = driver ? new LiveComputer(driver, (state) => broadcast('computer:session', state)) : null;
-  if (live) {
-    serveWindowCapture(
-      () => mainWindow()?.webContents.mainFrame,
-      () => live.state?.window?.windowId
-    );
-  }
-
   const lock = new ControlLock((holder) => {
     live?.hold(holder);
     // While a chat holds the computer, the pill's button and one shortcut stop it from whatever app is in front.

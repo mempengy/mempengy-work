@@ -3,6 +3,7 @@ import type { AskAnswer, Decision, PermissionMode, ThreadMode } from '../events'
 import type { Hat } from '../huddle/hats';
 import type { HuddleInfo, HuddleTeam } from '../huddle/types';
 import type { Attachment } from '../attachments';
+import type { CaptureSource } from '../capture';
 import type { ComputerSessionState } from '../computer';
 import type { ChatSnapshot, LiveChat } from '../session';
 import type { ProviderAuthState, ProviderUsage } from '../provider';
@@ -348,6 +349,10 @@ export interface IpcInvoke {
   'browser:still': (tabId: string, size?: { width: number; height: number }) => string;
   'browser:navigate': (tabId: string, url: string) => string | undefined;
   'browser:control': (tabId: string, on: boolean) => void;
+  /** The tabs agents are working in now; changes arrive as `browser:event`. */
+  'browser:working': () => BrowserTabInfo[];
+  /** Says what the page is about to stream with `getDisplayMedia`. */
+  'capture:choose': (source: CaptureSource) => void;
   'browser:nav': (tabId: string, action: 'back' | 'forward' | 'reload' | 'stop') => void;
 }
 

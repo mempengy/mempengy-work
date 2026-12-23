@@ -1,5 +1,5 @@
 import { ChevronDown, Loader2, PanelRight, TriangleAlert, Users } from 'lucide-preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useContext, useMemo, useState } from 'preact/hooks';
 import { activeId } from '@/state';
 import { isShellTool } from '@/tool-kinds';
 import type { Block } from '../../../../shared/transcript';
@@ -11,6 +11,7 @@ import { A2UILinkCard } from '../A2UILinkCard';
 import { HtmlLinkCard } from '../HtmlLinkCard';
 import { AnimatedCheck, Collapse } from '../ui/motion';
 import { useCanAnimate } from './enter';
+import { CardedShots } from './carded-shots';
 import { FeatureToolView } from './FeatureToolView';
 import { copy } from '../../../../themes/active';
 import { toolMeta, toolInput } from './tool-words';
@@ -196,6 +197,7 @@ function ToolRow({ b, threadId }: { b: ToolBlock; threadId?: string }) {
   const { input, output, shell } = useToolBody(b);
   const hasBody = !!(input || output);
   const canAnimate = useCanAnimate(b.id);
+  const cardedShots = useContext(CardedShots);
 
   return (
     <div class={cn(canAnimate && 'enter', b.sub && 'ml-5')}>
@@ -215,7 +217,7 @@ function ToolRow({ b, threadId }: { b: ToolBlock; threadId?: string }) {
       </button>
       <ArtifactCards b={b} />
       <FeatureToolView b={b} threadId={threadId ?? activeId.value} />
-      {b.image && <Screenshot src={b.image} label={meta.label} />}
+      {b.image && !cardedShots.has(b.id) && <Screenshot src={b.image} label={meta.label} />}
       <Collapse open={open && hasBody}>
         <CallBody input={input} output={output} isShell={shell} />
       </Collapse>

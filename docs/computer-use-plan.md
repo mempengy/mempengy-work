@@ -152,7 +152,7 @@ While a chat holds the computer:
 - A card in the conversation names the app and streams its window. It stays the last item in the scrolling conversation, so new messages and thinking lines appear above it. It is not docked above the composer.
 - After the turn, the card shows the last screenshot.
 
-Parts: a `computer:session` event (`computer/live.ts`, fed by the control lock and each step shown), `computer/capture.ts` with `setDisplayMediaRequestHandler`, `ComputerBanner.tsx`, `ComputerCard.tsx`, and no separate screenshot in the activity group while the card is live.
+Parts: a `computer:session` event (`computer/live.ts`, fed by the control lock and each step shown), `capture.ts` with `setDisplayMediaRequestHandler`, `ComputerBanner.tsx`, `ComputerCard.tsx`, and no separate screenshot in the activity group while the card is live.
 
 Capture test on the dev Electron 45.8.2, macOS, Screen Recording already granted, against a window of another process:
 
@@ -165,6 +165,8 @@ Capture test on the dev Electron 45.8.2, macOS, Screen Recording already granted
 Not tested: a real model run in the app, a signed packaged build, another Space, full-screen apps. Not built: the agent cursor drawn over the stream.
 
 The handler must grant only the window being worked in, and only to the app's main frame.
+
+**Browser tabs, 23 Dec 2026.** The same card streams the tab a chat's agent is working in (`browser/working.ts`), with no banner. The page says what it is about to stream (`capture:choose`), and main allows only the live window or a working tab. In a test on the dev Electron, a hidden tab streamed once it had been drawn, and with a 960 px limit the page's size and pixel ratio did not change. Without the limit the pixel ratio went from 2 to 2.5. Not tested: a real model run, or a Mac without Screen Recording.
 
 ### 3. Later
 

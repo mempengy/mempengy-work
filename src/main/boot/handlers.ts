@@ -1,4 +1,5 @@
 import { app, ipcMain } from 'electron';
+import { serveCapture } from '../capture';
 import { registerIpc } from '../ipc';
 import type { AppPaths } from '../paths';
 import { ProviderConnections } from '../provider-connections';
@@ -6,7 +7,7 @@ import { broadcast } from '../push';
 import type { SessionStore } from '../sessions';
 import { ThreadService } from '../thread-service';
 import { DataTransfer } from '../transfer/service';
-import { getBrowser } from '../window';
+import { getBrowser, mainWindow } from '../window';
 import { WorkspaceFiles } from '../workspace-files';
 import type { Agent } from './agent';
 import type { Extensions } from './extensions';
@@ -99,6 +100,10 @@ export function registerHandlers(parts: HandlerParts) {
       artifacts,
       officeLive: services.officeLive,
       computerView,
+      capture: serveCapture(() => mainWindow()?.webContents.mainFrame, {
+        windowId: () => computerView.session()?.window?.windowId,
+        tabFrame: (tabId) => getBrowser()?.workingFrame(tabId)
+      }),
       comments,
       attachments,
       agent,

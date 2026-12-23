@@ -738,10 +738,17 @@ export default {
     inUse: (name: string) => `${name} is using your computer`,
     stop: 'Stop',
     showApp: 'Show the app window',
+    preview: (app: string) => `The ${app} window`,
+    notOnScreen: 'Minimized or hidden'
+  },
+  browser: {
+    openTab: 'Open the tab',
+    preview: (title: string) => `The page ${title}`,
+    takenOver: 'You have this tab'
+  },
+  preview: {
     enlarge: 'Make the preview larger',
     shrink: 'Make the preview smaller',
-    preview: (app: string) => `The ${app} window`,
-    notOnScreen: 'Minimized or hidden',
     lastView: 'Last view'
   },
   screenshot: {

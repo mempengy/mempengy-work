@@ -208,6 +208,35 @@ function playComputer(threadId: string, message: string): Steps {
   ];
 }
 
+/** The agent reads a page and takes a screenshot of it, slowly enough to watch the live card. */
+function playBrowse(threadId: string): Steps {
+  const page =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#fff"/><text x="20" y="40" font-size="24" fill="#222">Pricing</text><rect x="20" y="60" width="200" height="10" fill="#ddd"/><rect x="20" y="80" width="260" height="10" fill="#ddd"/></svg>';
+  const args = { url: 'https://acme.com/pricing' };
+
+  return [
+    [200, { type: 'run_start', threadId }],
+    ...stream("I'll open the pricing page. "),
+    [300, { type: 'tool_start', ns: [], call: { id: 'b1', name: 'browser_navigate', args } }],
+    [3000, { type: 'tool_end', ns: [], id: 'b1', name: 'browser_navigate', output: '[tab demo]\nNavigated.' }],
+    ...stream('The page is up. Taking a picture of it. '),
+    [300, { type: 'tool_start', ns: [], call: { id: 'b2', name: 'browser_screenshot', args: {} } }],
+    [
+      4000,
+      {
+        type: 'tool_end',
+        ns: [],
+        id: 'b2',
+        name: 'browser_screenshot',
+        output: '[tab demo]\nScreenshot.',
+        image: `data:image/svg+xml,${encodeURIComponent(page)}`
+      }
+    ],
+    ...stream('Acme charges $18 per seat.'),
+    [200, { type: 'run_end', threadId, reason: 'done' }]
+  ];
+}
+
 function playQuestions(threadId: string): Steps {
   return [
     [200, { type: 'run_start', threadId }],
@@ -308,6 +337,7 @@ const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bsummarize demo\b/i, playSummary],
   [/\bdelegate demo\b/i, playDelegation],
   [/\bcomputer demo\b/i, playComputer],
+  [/\bbrowse demo\b/i, playBrowse],
   [/\bask me\b/i, playQuestions],
   [/\bmemory demo\b/i, playMemory],
   [/\bdocument demo\b/i, playDocument]

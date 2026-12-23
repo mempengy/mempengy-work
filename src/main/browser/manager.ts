@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { BrowserWindow, Rectangle } from 'electron';
 import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc';
 import { BrowserService, type BrowserOptions } from './service';
+import { WorkingTabs } from './working';
 
 export const MAX_TABS_PER_TASK = 8;
 
@@ -27,6 +28,8 @@ export class BrowserManager {
   private busyN = new Map<string, number>(); // tab -> agent calls in flight
   private controlled = new Set<string>(); // tabs the user has taken over
   private turns = new Map<string, Promise<unknown>>(); // tab -> the last agent call queued on it
+
+  private working = new WorkingTabs((id, isWorking) => this.emit({ type: isWorking ? 'working' : 'idle', ...this.describeTab(id) }));
 
   constructor(
     private win: BrowserWindow,
@@ -79,6 +82,7 @@ export class BrowserManager {
       return;
     }
 
+    this.working.drop(id);
     const tabInfo = this.describeTab(id);
     this.tabs.delete(id);
     this.busyN.delete(id);
@@ -131,8 +135,19 @@ export class BrowserManager {
     return this.controlled.has(id);
   }
 
-  /** A chat's turn is over: its cursors go. */
+  /** The page of a tab an agent is working in, for the live card to stream. */
+  workingFrame(id: string) {
+    return this.working.has(id) ? this.tabs.get(id)?.svc.wc.mainFrame : undefined;
+  }
+
+  /** The tabs agents are working in, for a window that has just loaded. */
+  workingTabs(): BrowserTabInfo[] {
+    return this.working.list().map((id) => this.describeTab(id));
+  }
+
+  /** A chat's turn is over: its cursors and live card go. */
   endTurn(threadId: string) {
+    this.working.end(threadId);
     for (const tab of this.tabs.values()) {
       if (tab.threadId === threadId) {
         void tab.svc.cursor.remove();
@@ -157,6 +172,7 @@ export class BrowserManager {
       }
 
       this.emit({ type: 'state', ...this.describeTab(tab.id) });
+      this.working.use(threadId, tab.id);
 
       return tab.svc.onStage(() => action({ ...tab, isLast: () => (this.busyN.get(tab.id) ?? 1) <= 1 }));
     };

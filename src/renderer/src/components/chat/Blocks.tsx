@@ -3,7 +3,7 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { memo } from 'preact/compat';
 import { useMemo } from 'preact/hooks';
 import { isGroupable, isItemLive, type Item } from '@/groups';
-import { prepareRows, type PreparedRow, type TurnEnd } from './block-rows';
+import { prepareRows, type PreparedRow, type TurnEnd, type Worked } from './block-rows';
 import type { Block, Status, TState } from '../../../../shared/transcript';
 import { assertNever } from '../../../../shared/assert-never';
 import { A2UISurfaceView } from '../A2UISurfaceView';
@@ -21,9 +21,12 @@ import { ThoughtBlock } from './ThoughtBlock';
 import { CompactNote } from './CompactNote';
 import { ErrorCard } from './ErrorCard';
 import { ChangesCard } from './ChangesCard';
-import { LastViewCard } from './ComputerCard';
+import { LastWindowCard } from './ComputerCard';
+import { LastTabCard } from './BrowserCard';
+import { CardedShots } from './carded-shots';
 import { appName } from './tool-words';
 import { computerSession } from '@/state/computer';
+import { workingTabs } from '@/browser';
 import { createSideChat, forkThread } from '@/agent';
 import type { ResponseActions } from './TextBlock';
 import { copy } from '../../../../themes/active';
@@ -232,23 +235,39 @@ function Row({ row, context }: { row: PreparedRow; context: RowContext }) {
   );
 }
 
+/** Whether the live card stands for this, so it needs no card for its last view yet. */
+function isLive(target: Worked, threadId: string): boolean {
+  return target.kind === 'window' ? computerSession.value?.threadId === threadId : workingTabs.value[threadId] === target.tabId;
+}
+
+function LastView({ target, threadId }: { target: Worked; threadId: string }) {
+  return target.kind === 'window' ? (
+    <LastWindowCard threadId={threadId} appName={appName(target.bundleId)} windowId={target.windowId} image={target.image} />
+  ) : (
+    <LastTabCard threadId={threadId} tabId={target.tabId} image={target.image} />
+  );
+}
+
+/** What a row's "Last view" cards are for. */
+function lastViews(row: PreparedRow, actionsFor: string | undefined): Worked[] {
+  if (!actionsFor || row.marks.hidden) {
+    return [];
+  }
+
+  return row.worked.filter((target) => !(row.isInLastTurn && isLive(target, actionsFor)));
+}
+
 /**
- * A row, followed by the last view of each window its turn worked in. The turn under way has the live card instead. Only the
- * conversation itself has them: a sub-agent cannot use the computer.
+ * A row, followed by the last view of what its turn worked in. What the turn under way works in has the live card instead. Only
+ * the conversation itself has them: a sub-agent's trace does not.
  */
 function RowWithViews({ row, context }: { row: PreparedRow; context: RowContext }) {
   const { actionsFor } = context;
-  const isLive = row.isInLastTurn && !!actionsFor && computerSession.value?.threadId === actionsFor;
 
   return (
     <>
       <Row row={row} context={context} />
-      {actionsFor &&
-        !isLive &&
-        !row.marks.hidden &&
-        row.windows.map((window) => (
-          <LastViewCard key={window.windowId} threadId={actionsFor} appName={appName(window.bundleId)} windowId={window.windowId} image={window.image} />
-        ))}
+      {actionsFor && lastViews(row, actionsFor).map((target) => <LastView key={target.key} target={target} threadId={actionsFor} />)}
     </>
   );
 }
@@ -308,12 +327,18 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
     return <RowWithViews key={row.key} row={row} context={context} />;
   };
 
+  const cardedShots = new Set(rows.flatMap((row) => lastViews(row, actionsFor)).flatMap((target) => target.imageBlockId ?? []));
+
   if (isVirtual) {
-    return <VirtualRows rows={shownRows} scrollRef={scrollRef} renderRow={renderRow} />;
+    return (
+      <CardedShots.Provider value={cardedShots}>
+        <VirtualRows rows={shownRows} scrollRef={scrollRef} renderRow={renderRow} />
+      </CardedShots.Provider>
+    );
   }
 
   return (
-    <>
+    <CardedShots.Provider value={cardedShots}>
       {rows.map((row) =>
         row.it.kind === 'block' && row.it.b.kind === 'user' ? (
           renderRow(row)
@@ -323,6 +348,6 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
           </div>
         )
       )}
-    </>
+    </CardedShots.Provider>
   );
 });

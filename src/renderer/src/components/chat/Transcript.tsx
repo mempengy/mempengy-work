@@ -7,6 +7,7 @@ import { shouldShowInitialThinking, thinkingStartedAt, pendingApproval, type TSt
 import { Caret } from '../ui/motion';
 import { Blocks } from './Blocks';
 import { ComputerCard } from './ComputerCard';
+import { BrowserCard } from './BrowserCard';
 import { Calm } from './enter';
 import { ThinkingRow } from './ThinkingRow';
 import { copy } from '../../../../themes/active';
@@ -72,6 +73,7 @@ export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork }: Tran
           )}
           {/* Last, so that messages and thinking lines appear above it. */}
           <ComputerCard threadId={id} blocks={st.blocks} />
+          <BrowserCard threadId={id} blocks={st.blocks} />
         </div>
       </Calm.Provider>
     </div>

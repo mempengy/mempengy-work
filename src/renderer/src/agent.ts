@@ -7,7 +7,7 @@ import { foldItem, type ChatDelta } from '../../shared/session';
 import { activeId, notice, refreshThreads, selectThread } from './state';
 import { artifactTick, flushEditors } from './components/editor-state';
 import { chatSlots } from './chat-slots';
-import { onBrowserEvent } from './browser';
+import { onBrowserEvent, loadWorkingTabs } from './browser';
 import { loadJobs, onJobEvent } from './jobs';
 import { openTab } from './tabs';
 import { setPane } from './layout';
@@ -189,6 +189,7 @@ export function connectAgent() {
   const offBrowser = window.pengy?.on('browser:event', onBrowserEvent);
   const offJobs = window.pengy?.on('jobs:event', onJobEvent);
   const offComputer = connectComputer();
+  loadWorkingTabs();
   // Listening first, then attaching: runs already under way (the page was reloaded) are loaded and carry on live.
   void api.chat.attach().then((live) => live.forEach((chat) => void ensureLoaded(chat.threadId)));
 
