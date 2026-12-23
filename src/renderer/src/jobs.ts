@@ -16,10 +16,9 @@ export const runningJobs = (thread: string | null) => jobsOf(thread).filter((j) 
 
 export function onJobEvent(e: JobEvent) {
   jobs.value = { ...jobs.value, [e.job.id]: e.job };
-  // The first job a task starts opens the tab, without taking focus from what the user is reading.
+  // The first job a task starts adds the tab, without opening the pane: the line above the message box already shows it.
   if (e.type === 'started') {
     openTab(e.job.threadId, { kind: 'jobs' }, false);
-    setPane(e.job.threadId, true);
   }
 }
 
