@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { addFiles, pending } from '@/attachments';
 import { queueOf } from '@/agent';
 import { forChat } from '../../../../shared/queue';
@@ -109,7 +109,6 @@ function createCommandRunner({ thread, input, setDraft, onCompact }: CommandRunn
     }
 
     setDraft('');
-    clearHeight(input);
     if (command.name === '/compact') {
       onCompact();
     } else if (command.name === chatSlots.mode?.command) {
@@ -191,12 +190,6 @@ function togglePlan(thread: ThreadRow | undefined) {
   } // no chat yet: applied when the first message creates it
 }
 
-function clearHeight(input: RefObject<HTMLTextAreaElement | null>) {
-  if (input.current) {
-    input.current.style.height = '';
-  }
-}
-
 interface MessageBoxProps {
   input: RefObject<HTMLTextAreaElement | null>;
   draft: string;
@@ -207,6 +200,13 @@ interface MessageBoxProps {
 }
 
 function MessageBox({ input, draft, setDraft, placeholder, setPick, onKeyDown }: MessageBoxProps) {
+  // The text is also set from outside, as by a rewind, and the box can be a new element: fit it on every change.
+  useLayoutEffect(() => {
+    if (input.current) {
+      fitHeight(input.current);
+    }
+  }, [input, draft]);
+
   return (
     <textarea
       ref={input}
@@ -227,7 +227,6 @@ function MessageBox({ input, draft, setDraft, placeholder, setPick, onKeyDown }:
         const textarea = e.target as HTMLTextAreaElement;
         setDraft(textarea.value);
         setPick(0);
-        fitHeight(textarea);
       }}
       onKeyDown={onKeyDown}
     />

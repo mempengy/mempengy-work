@@ -103,7 +103,8 @@ export function useHistoryActions({ id, input, setDraft, setThreadDraft }: Histo
 
         const { question } = splitQuotes(outcome.text);
         setDraft(question || outcome.text);
-        input.current?.focus();
+        // A rewind to the first message moves the box to the new-chat layout: focus it once that has rendered.
+        focusFitted(input);
       }),
     // oxlint-disable-next-line react/exhaustive-deps -- `setDraft` writes to the chat named by `id`, so `id` is the dependency that matters
     [id]
