@@ -1,4 +1,4 @@
-import { Check, Clock, LoaderCircle, MoreHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-preact';
+import { Check, MoreHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { api } from '@/api';
@@ -12,7 +12,8 @@ import { Button } from '../ui/button';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
 import { CommentBody } from './CommentBody';
 import { MentionField } from './MentionField';
-import { askStatuses, type AskStatus } from './ask-status';
+import { ThreadActivity } from './ThreadActivity';
+import { askStatuses } from './ask-status';
 import { useMentionNames } from './use-mentions';
 import type { QuoteContext } from './ranges';
 import { focusedComment } from './store';
@@ -22,11 +23,10 @@ const when = (time: number) => new Date(time).toLocaleString([], { month: 'short
 type EntryProps = {
   comment: Comment;
   names: string[];
-  statuses: AskStatus[];
 };
 
-/** One comment or reply: who wrote it, its words with the mentions marked, and what those it asked are doing. */
-function CommentEntry({ comment, names, statuses }: EntryProps) {
+/** One comment or reply: who wrote it, its words with the mentions marked. */
+function CommentEntry({ comment, names }: EntryProps) {
   return (
     <div class="mb-4">
       <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -48,12 +48,6 @@ function CommentEntry({ comment, names, statuses }: EntryProps) {
         <span>{when(comment.createdAt)}</span>
       </div>
       <CommentBody body={comment.body} names={names} isMarkdown={comment.author !== 'user'} />
-      {statuses.map((status) => (
-        <div key={status.text} class="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground" aria-live="polite">
-          {status.isQueued ? <Clock size={11} aria-hidden /> : <LoaderCircle size={11} class="animate-spin" aria-hidden />}
-          {status.text}
-        </div>
-      ))}
     </div>
   );
 }
@@ -196,8 +190,9 @@ export function CommentThread({ id, thread, replies, isFound, context, card, onJ
         {card?.trail}
       </div>
       {[thread, ...replies].map((comment) => (
-        <CommentEntry key={comment.id} comment={comment} names={names} statuses={statuses.get(comment.id) ?? []} />
+        <CommentEntry key={comment.id} comment={comment} names={names} />
       ))}
+      <ThreadActivity statuses={statuses} />
       <ReplyBox id={id} parent={thread.id} onSent={onChange} />
     </div>
   );

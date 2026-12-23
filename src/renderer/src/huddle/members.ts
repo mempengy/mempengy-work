@@ -16,4 +16,13 @@ export function lookOf(memberId: string): Look {
     : { name, initials: initialsOf(name), color: colorOf(2) };
 }
 
+/** The same for a member known only by name, as one who has been asked and has not answered is. */
+export function lookNamed(name: string): Look {
+  const shown = hatList.value.find((candidate) => candidate.name === name) ?? huddle.value?.members.find((candidate) => candidate.name === name);
+
+  return shown
+    ? { name, initials: shown.initials, color: colorOf(shown.color), avatar: shown.avatar }
+    : { name, initials: initialsOf(name), color: colorOf(2) };
+}
+
 export const isHuddleLive = (): boolean => !!huddle.value && huddle.value.status !== 'ended';

@@ -31,6 +31,7 @@ export interface MemberSource {
   /** Undefined for a member this chat does not have. */
   nameOf: (memberId: string) => string | undefined;
   lookOf: (memberId: string) => Look;
+  lookNamed: (name: string) => Look;
   claims: () => readonly Claim[];
   /** The names a message may call on: the members of this chat and those who could be brought in. */
   allNames: () => string[];

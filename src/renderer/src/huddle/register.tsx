@@ -15,7 +15,7 @@ import { MentionText } from './components/MentionText';
 import { ReplyingLine } from './components/ReplyingLine';
 import { drawHuddleRow, ModeratorFrame } from './components/transcript-rows';
 import { onEvent, onMoment, onStop } from './events';
-import { isHuddleLive, lookOf } from './members';
+import { isHuddleLive, lookNamed, lookOf } from './members';
 import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
 import { createRowMarker } from './rows';
 import { hatList, huddle, loadHats, memberNames, replying } from './state';
@@ -42,6 +42,7 @@ export function registerHuddle() {
     members: {
       nameOf: (memberId) => memberNames.value[memberId],
       lookOf,
+      lookNamed,
       claims: () => huddle.value?.claims ?? [],
       allNames: () => [...new Set([...Object.values(memberNames.value), ...hatList.value.map((hat) => hat.name)])],
       loadNames: loadHats,

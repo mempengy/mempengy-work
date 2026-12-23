@@ -154,7 +154,6 @@ export default {
     delete: 'Delete thread',
     showMore: 'Show more',
     showLess: 'Show less',
-    replying: (name: string) => `${name} is replying…`,
     queued: (name: string) => `Queued for ${name}`,
     alsoAsked: (names: string) => `Also asked: ${names}. Do only your own part.`,
     selectHint: 'Select text in the document to leave a comment.',
