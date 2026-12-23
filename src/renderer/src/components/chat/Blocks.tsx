@@ -14,6 +14,8 @@ import { AskSummary } from './ask';
 import { PlanApprovalCard } from './PlanApprovalCard';
 import { ApprovalCard } from './ApprovalCard';
 import { UserMsg } from './UserMsg';
+import { CommentAskRow } from './CommentAskRow';
+import { askedComment } from '../../../../shared/comment-asks';
 import { TextBlock } from './TextBlock';
 import { chatSlots } from '../../chat-slots';
 import { WakeNote } from './WakeNote';
@@ -162,6 +164,10 @@ const isBusy = (status: Status) => status === 'running' || status === 'approval'
 
 function UserRow({ block, userIdx, context }: { block: Extract<Block, { kind: 'user' }>; userIdx: number; context: RowContext }) {
   const { onRewind, onFork } = context;
+  const commentId = askedComment(block.text);
+  if (commentId !== null) {
+    return <CommentAskRow messageId={block.id} commentId={commentId} />;
+  }
 
   return (
     <UserMsg

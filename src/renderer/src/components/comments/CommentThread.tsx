@@ -192,7 +192,7 @@ export function CommentThread({ id, thread, replies, isFound, context, card, onJ
       {[thread, ...replies].map((comment) => (
         <CommentEntry key={comment.id} comment={comment} names={names} />
       ))}
-      <ThreadActivity statuses={statuses} />
+      <ThreadActivity threadId={id} commentId={thread.id} statuses={statuses} />
       <ReplyBox id={id} parent={thread.id} onSent={onChange} />
     </div>
   );

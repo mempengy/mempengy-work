@@ -1,3 +1,4 @@
+import { askedComment } from '../../../../shared/comment-asks';
 import { X } from 'lucide-preact';
 import { clearQueued, resumeQueue, sendNow, unqueue } from '@/agent';
 import { Button } from '../ui/button';
@@ -24,7 +25,11 @@ export function QueuedMessages({ queue, busy }: { queue: Queue; busy: boolean })
       {queue.items.map((queued, i) => (
         <div key={queued.id} class="enter-soft flex items-center gap-2 rounded-md bg-muted/60 py-1 pl-2.5 pr-1 text-xs">
           <span class="w-3 shrink-0 text-muted-foreground">{i + 1}</span>
-          <span class="min-w-0 flex-1 truncate">{queued.text || queued.attachments.map((attachment) => attachment.name).join(', ')}</span>
+          <span class="min-w-0 flex-1 truncate">
+            {askedComment(queued.text) !== null
+              ? copy.editor.comments.chatLabel('')
+              : queued.text || queued.attachments.map((attachment) => attachment.name).join(', ')}
+          </span>
           {queued.attachments.length > 0 && queued.text && (
             <span class="shrink-0 text-muted-foreground">{copy.chat.queue.files(queued.attachments.length)}</span>
           )}

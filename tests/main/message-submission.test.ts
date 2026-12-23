@@ -55,7 +55,7 @@ function setup() {
     checkComment: (id, text) => addressing.checkComment(id, text)
   };
   const submission = new MessageSubmission({ runs, sessions, hooks });
-  const commentAsks = new CommentAsks({ comments, submission, hooks, personaName: () => 'Pengy' });
+  const commentAsks = new CommentAsks({ comments, submission, hooks, personaName: () => 'Pengy', blocks: () => [] });
   const recipients = () => log.map((run) => run.to);
   const memberNames = () => huddles.members(huddles.active(chat)!.id).map((member) => member.name);
 

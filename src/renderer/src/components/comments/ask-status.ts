@@ -7,21 +7,25 @@ import { actorName, personaName } from '../../state';
 
 export interface AskStatus {
   name: string;
-  isQueued: boolean;
+  state: 'replying' | 'queued' | 'waiting' | 'stopped';
 }
 
-/** Whether the chat's agent has this request in hand: waiting in the queue, or being answered now. */
+/** What the chat's agent is doing about this request: in the queue, at work, waiting on the user, or stopped short of an answer. */
 function personaStatus(threadId: string, rootId: number): AskStatus | null {
   const name = personaName();
   if (queueOf(threadId).items.some((item) => isAskFor(item.text, rootId))) {
-    return { name, isQueued: true };
+    return { name, state: 'queued' };
   }
 
   const { status, blocks } = stateOf(threadId);
   const latest = [...blocks].reverse().find((block) => block.kind === 'user');
-  const isAnswering = (status === 'running' || status === 'approval') && latest?.kind === 'user' && isAskFor(latest.text, rootId);
+  if (latest?.kind !== 'user' || !isAskFor(latest.text, rootId) || status === 'idle') {
+    return null;
+  }
 
-  return isAnswering ? { name, isQueued: false } : null;
+  const states = { running: 'replying', approval: 'waiting', stopped: 'stopped', error: 'stopped' } as const;
+
+  return { name, state: states[status] };
 }
 
 function expertStatus(name: string): AskStatus | null {
@@ -30,7 +34,7 @@ function expertStatus(name: string): AskStatus | null {
     return null;
   }
 
-  return { name, isQueued: activity === 'queued' };
+  return { name, state: activity };
 }
 
 /** Who was asked in this thread and is at work on it or waiting to be. Nobody who has answered. */

@@ -228,6 +228,8 @@ export interface IpcInvoke {
   'comments:reply': (threadId: string, parentId: number, body: string) => Comment;
   'comments:resolve': (threadId: string, id: number, resolved: boolean) => void;
   'comments:delete': (threadId: string, id: number) => void;
+  /** Asks the chat's agent about a thread again. */
+  'comments:ask': (threadId: string, id: number) => void;
   'threads:list': () => ThreadRow[];
   'threads:search': (query: string) => ContentHit[];
   // oxlint-disable-next-line max-params -- IPC contract shared with the main process

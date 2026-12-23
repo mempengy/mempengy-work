@@ -128,7 +128,8 @@ const documentHandlers = ({ artifacts, officeLive, comments, commentAsks }: Deps
     'comments:reply': (_e, id, parent, body) => commentAsks.reply(id, parent, body),
     'comments:resolve': (_e, id, commentId, isResolved) => comments.resolve(id, commentId, isResolved),
     'comments:anchor': (_e, id, commentId, anchor) => comments.setAnchor(id, commentId, anchor),
-    'comments:delete': (_e, id, commentId) => comments.delete(id, commentId)
+    'comments:delete': (_e, id, commentId) => comments.delete(id, commentId),
+    'comments:ask': (_e, id, commentId) => commentAsks.retry(id, commentId)
   }) satisfies Partial<Handlers>;
 
 /** The `files` channels. */

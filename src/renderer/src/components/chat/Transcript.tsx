@@ -12,6 +12,7 @@ import { PlanCard } from './PlanCard';
 import { Calm } from './enter';
 import { splitTranscript, type TodoBlock } from './split-transcript';
 import { TailRow } from './TailRow';
+import { quietCommentTurns } from './comment-turns';
 import { copy } from '../../../../themes/active';
 
 interface TranscriptProps {
@@ -35,7 +36,12 @@ function LiveTodos({ id, st, todos }: { id: string | null; st: TState; todos: To
 export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork }: TranscriptProps) {
   const isRunning = st.status === 'running';
   const hasOwnStatus = isFeatureLive();
-  const { history, todos, tail } = useMemo(() => splitTranscript(st.blocks, st.status, hasOwnStatus), [st.blocks, st.status, hasOwnStatus]);
+  const { history, todos, tail } = useMemo(() => {
+    const { blocks, isAnsweringComment } = quietCommentTurns(st.blocks);
+
+    // The row for the comment says the agent is at work.
+    return splitTranscript(blocks, st.status, hasOwnStatus || isAnsweringComment);
+  }, [st.blocks, st.status, hasOwnStatus]);
   const historyState = useMemo(() => ({ ...st, blocks: history }), [st, history]);
 
   return (

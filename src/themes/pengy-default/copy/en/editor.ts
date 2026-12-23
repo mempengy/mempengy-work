@@ -160,8 +160,18 @@ export default {
     resolvedToggle: (what: string | number | null | undefined, count: string | number | null | undefined) => `${what} ${count} resolved`,
     askHead: (id: number) => `Please address my comment #${id}`,
     askRest: (quote: string, body: string) =>
-      `${quote ? ` on "${quote}"` : ''}: ${body}\nReply in the thread with what you did, and leave it open for me to resolve. Keep that reply to at most three sentences, with no preamble.`,
-    selectFirst: 'Select something first'
+      `${quote ? ` on "${quote}"` : ''}: ${body}\nAnswer with the artifact_comment_reply tool in that thread, not in the chat: say what you did or answer the question, and leave the thread open for me to resolve. Keep that reply to at most three sentences, with no preamble.`,
+    selectFirst: 'Select something first',
+    chatLabel: (quote: string) => (quote ? `Comment on “${quote}”` : 'Comment'),
+    chatWorking: (name: string) => `${name} is working…`,
+    chatAnswered: 'Answered in the thread',
+    chatEdited: 'Edited the document and answered in the thread',
+    chatUnfinished: (name: string) => `${name} did not finish`,
+    view: 'View',
+    waitingPermission: (name: string) => `${name} is waiting for your permission`,
+    goToChat: 'Go to chat',
+    unfinished: (name: string) => `${name} didn’t finish`,
+    retry: 'Retry'
   },
   export: {
     included: 'Included',

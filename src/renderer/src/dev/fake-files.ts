@@ -285,7 +285,8 @@ export const fileAnswers: Answers = {
   },
   'artifacts:versions': async () => [{ id: 1, version: 1, title: 'Competitor pricing brief', at: Date.now() - 3_600_000, actor: 'persona' }],
   'artifacts:restore': async () => null,
-  'comments:list': async (...args) => fakeComments.filter((comment) => comment.docId === args[1]),
+  'comments:list': async (...args) => fakeComments.filter((comment) => !args[1] || comment.docId === args[1]),
+  'comments:ask': async () => {},
   'comments:add': async (...args) => {
     const comment = {
       id: ++fakeCid,

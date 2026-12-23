@@ -5,6 +5,14 @@ export function askMessage({ id, quote, body }: { id: number; quote?: string; bo
   return `${copy.editor.comments.askHead(id)}${copy.editor.comments.askRest(quote?.slice(0, 200) ?? '', body)}`;
 }
 
+/** The thread a message asks about, or null when it is not such a message. */
+export function askedComment(message: string): number | null {
+  const prefix = copy.editor.comments.askHead(0).slice(0, -1);
+  const id = message.startsWith(prefix) ? Number.parseInt(message.slice(prefix.length), 10) : Number.NaN;
+
+  return Number.isNaN(id) ? null : id;
+}
+
 /** Whether this message is the one asking about the thread `id`. */
 export function isAskFor(message: string, id: number): boolean {
   const head = copy.editor.comments.askHead(id);

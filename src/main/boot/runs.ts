@@ -65,6 +65,7 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
       computerAccess.endTurn(id);
       getBrowser()?.endTurn(id);
       huddle.turnEnded(id, text);
+      commentAsks.turnEnded(id, outcome);
       const model = threads.get(id)?.model || settings.activeModel;
       const providerId = model ? parseModelRef(model).provider : '';
       if (providerId) {
@@ -78,7 +79,13 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
   services.jobs.onEnd((job) => runs.workFinished(job.threadId));
 
   const submission = new MessageSubmission({ runs, sessions, hooks });
-  const commentAsks = new CommentAsks({ comments: stores.comments, submission, hooks, personaName: () => settings.profile.personaName });
+  const commentAsks = new CommentAsks({
+    comments: stores.comments,
+    submission,
+    hooks,
+    personaName: () => settings.profile.personaName,
+    blocks: (id) => sessions.snapshot(id).state.blocks
+  });
 
   return { runs, submission, commentAsks, tracker, snapshots };
 }

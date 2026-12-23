@@ -1,3 +1,4 @@
+import { askedComment } from '../../shared/comment-asks';
 import { randomUUID } from 'node:crypto';
 import { createMiddleware, tool, ToolMessage } from 'langchain';
 import { z } from 'zod';
@@ -156,7 +157,14 @@ export function loadedGroups(messages: readonly unknown[] | undefined): Set<stri
     return Array.isArray(calls) ? calls.flatMap(groupsAskedFor) : [];
   });
 
-  return new Set(named);
+  return new Set((messages ?? []).some(isCommentAsk) ? [...named, 'documents'] : named);
+}
+
+/** A request to answer a comment brings the tool that answers it, so the answer does not end up in the chat. */
+function isCommentAsk(message: unknown): boolean {
+  const { type, content } = (message ?? {}) as { type?: string; content?: unknown };
+
+  return type === 'human' && typeof content === 'string' && askedComment(content) !== null;
 }
 
 /** The valid groups a `use_tools` call names. */
