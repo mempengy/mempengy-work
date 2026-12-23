@@ -897,7 +897,6 @@ export default {
   },
   drafts: {
     plan: 'Drafting a Huddle plan',
-    command: 'Writing a command',
-    words: (count: number) => `about ${count.toLocaleString('en-US')} words`
+    command: 'Writing a command'
   }
 };

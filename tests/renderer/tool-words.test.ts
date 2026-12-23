@@ -11,8 +11,8 @@ test('a call whose title is not known yet says what it makes, without empty quot
   assert.equal(toolMeta('huddle_hatch', {}, true).label, 'Hatching an expert');
 });
 
-test('a draft names its subject, and counts words only for a long document', () => {
-  assert.equal(draftLabel({ name: 'artifact_create', chars: 11_400 }), 'Creating a document · about 1,900 words');
-  assert.equal(draftLabel({ name: 'huddle_hatch', chars: 5000, subject: { name: 'CFO' } }), 'Hatching CFO');
-  assert.equal(draftLabel({ name: 'bash', chars: 20 }), 'Writing a command');
+test('a draft names its subject, and says nothing of its size', () => {
+  assert.equal(draftLabel({ name: 'artifact_create' }), 'Creating a document');
+  assert.equal(draftLabel({ name: 'huddle_hatch', subject: { name: 'CFO' } }), 'Hatching CFO');
+  assert.equal(draftLabel({ name: 'bash' }), 'Writing a command');
 });
