@@ -1,3 +1,4 @@
+import type { QuoteAnchor } from '../quote-anchor';
 import type { Actor } from '../actor';
 
 export type ArtifactKind = 'doc' | 'flow' | 'a2ui' | 'html' | 'office';
@@ -45,6 +46,8 @@ export interface Comment {
   docId: number;
   parentId: number | null;
   quote: string;
+  /** What surrounds the quote. Null when it was never seen in a document. */
+  anchor: QuoteAnchor | null;
   body: string;
   author: Actor;
   resolved: boolean;

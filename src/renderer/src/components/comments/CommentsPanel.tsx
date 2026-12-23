@@ -55,7 +55,7 @@ export function CommentsPanel({
     }
 
     const el = root?.current;
-    const range = el && rangesFor(el, comment.quote)[0];
+    const range = el && rangesFor(el, comment)[0];
     (range?.startContainer.parentElement as HTMLElement | undefined)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
 

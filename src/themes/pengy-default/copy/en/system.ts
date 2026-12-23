@@ -196,6 +196,7 @@ export default {
   comments: {
     emptyReply: 'A reply needs some text.',
     emptyComment: 'A comment needs some text.',
+    ambiguousQuote: (places: number) => `The quote stands in ${places} places. Include more of the text around it so that it is unique.`,
     noThread: (id: string | number | null | undefined) => `There is no comment thread #${id}.`
   },
   import: {

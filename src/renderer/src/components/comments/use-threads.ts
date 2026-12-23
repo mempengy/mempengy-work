@@ -37,7 +37,7 @@ export function useThreads(showResolved: boolean, root: RefObject<HTMLElement | 
 
     const el = root.current;
     for (const thread of threads) {
-      map.set(thread.id, !!el && rangesFor(el, thread.quote).length > 0);
+      map.set(thread.id, !!el && rangesFor(el, thread).length > 0);
     }
 
     return map;

@@ -287,7 +287,8 @@ export const fileAnswers: Answers = {
       id: ++fakeCid,
       docId: args[1],
       parentId: null,
-      quote: args[2],
+      quote: args[2].quote,
+      anchor: args[2].anchor ?? null,
       body: args[3],
       author: 'user' as const,
       resolved: false,
@@ -297,8 +298,24 @@ export const fileAnswers: Answers = {
 
     return comment;
   },
+  'comments:anchor': async (...args) => {
+    const comment = fakeComments.find((candidate) => candidate.id === args[1]);
+    if (comment) {
+      comment.anchor = args[2];
+    }
+  },
   'comments:reply': async (...args) => {
-    const comment = { id: ++fakeCid, docId: 1, parentId: args[1], quote: '', body: args[2], author: 'user' as const, resolved: false, createdAt: Date.now() };
+    const comment = {
+      id: ++fakeCid,
+      docId: 1,
+      parentId: args[1],
+      quote: '',
+      anchor: null,
+      body: args[2],
+      author: 'user' as const,
+      resolved: false,
+      createdAt: Date.now()
+    };
     fakeComments.push(comment);
 
     return comment;

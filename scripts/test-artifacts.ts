@@ -96,7 +96,7 @@ assert.ok(sideRead.includes('Brief'));
 assert.match(await sideTools.artifact_create.invoke({ title: 'From side chat', markdown: '# From side chat\n\nShared.' }, sideCfg), /Created artifact/);
 assert.ok(store.list(thread.id).some((artifact) => artifact.title === 'From side chat'));
 assert.equal(store.list(side.id).length, 0, 'side chat creates into the parent artifact collection');
-assert.match(await sideTools.artifact_comment_add.invoke({ artifact_id: brief.id, quote: 'Hello', text: 'Side-chat comment' }, sideCfg), /Added comment/);
+assert.match(await sideTools.artifact_comment_add.invoke({ artifact_id: brief.id, quote: 'Hello world', text: 'Side-chat comment' }, sideCfg), /Added comment/);
 assert.equal(cs.list(thread.id, brief.id).length, 1, 'side-chat comments are attached to the shared parent artifact');
 assert.equal(cs.list(side.id).length, 0);
 

@@ -3,7 +3,8 @@ import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { Comment } from '../shared/ipc';
 import { toActor, type Actor } from '../shared/actor';
 import { orm } from './migrations';
-import { comments } from './schema';
+import { artifacts, comments } from './schema';
+import { anchorAt, matchQuote, type QuoteAnchor } from '../shared/quote-anchor';
 import { copy as catalog } from '../themes/active';
 
 /** The model reads an author as user or agent; the persona and huddle members are both the agent. */
@@ -21,6 +22,7 @@ export class CommentStore {
     docId: row.docId,
     parentId: row.parentId,
     quote: row.quote,
+    anchor: row.anchor ? (JSON.parse(row.anchor) as QuoteAnchor) : null,
     body: row.body,
     author: toActor(row.author),
     resolved: !!row.resolved,
@@ -34,19 +36,55 @@ export class CommentStore {
     return this.orm.select().from(comments).where(where).orderBy(asc(comments.id)).all().map(this.row);
   }
 
-  add(threadId: string, docId: number, { quote, body, author }: { quote: string; body: string; author: Actor }): Comment {
+  /**
+   * The anchor of a quote that came without one, as an agent's does: read from the document. Words that stand in several places are
+   * refused, since nothing says which was meant.
+   */
+  private anchorInDocument(threadId: string, docId: number, quote: string): QuoteAnchor | undefined {
+    const document = this.orm
+      .select({ markdown: artifacts.markdown, kind: artifacts.kind })
+      .from(artifacts)
+      .where(and(eq(artifacts.id, docId), eq(artifacts.threadId, threadId)))
+      .get();
+    if (document?.kind !== 'doc' || !quote) {
+      return;
+    }
+
+    const places = matchQuote(document.markdown, quote);
+    if (places.length > 1) {
+      throw new Error(catalog.system.comments.ambiguousQuote(places.length));
+    }
+
+    const spans = places[0];
+
+    return spans && anchorAt(document.markdown, [spans[0][0], spans[spans.length - 1][1]], quote);
+  }
+
+  add(threadId: string, docId: number, { quote, body, author, anchor }: { quote: string; body: string; author: Actor; anchor?: QuoteAnchor }): Comment {
     const text = body.trim();
     if (!text) {
       throw new Error(catalog.system.comments.emptyComment);
     }
 
+    const kept = quote.trim().slice(0, 2000);
+    const found = anchor ?? this.anchorInDocument(threadId, docId, kept);
+
     const row = this.orm
       .insert(comments)
-      .values({ threadId, docId, parentId: null, quote: quote.trim().slice(0, 2000), body: text, author, createdAt: Date.now() })
+      .values({ threadId, docId, parentId: null, quote: kept, anchor: found && JSON.stringify(found), body: text, author, createdAt: Date.now() })
       .returning()
       .get();
 
     return this.row(row);
+  }
+
+  /** Keeps a comment's anchor in step with the text around its quote. */
+  setAnchor(threadId: string, id: number, anchor: QuoteAnchor) {
+    this.orm
+      .update(comments)
+      .set({ anchor: JSON.stringify(anchor) })
+      .where(and(eq(comments.id, id), eq(comments.threadId, threadId)))
+      .run();
   }
 
   reply(threadId: string, parentId: number, body: string, author: Actor): Comment {
@@ -109,6 +147,7 @@ export class CommentStore {
             docId: row.docId ? (docMap.get(row.docId) ?? 0) : 0,
             parentId,
             quote: row.quote,
+            anchor: row.anchor,
             body: row.body,
             author: row.author,
             resolved: row.resolved,

@@ -1,4 +1,5 @@
 /** The channels between the window and the main process. The types they carry are in the files beside this one, and can be imported from here. */
+import type { QuoteAnchor } from '../quote-anchor';
 import type { AskAnswer, Decision, PermissionMode, ThreadMode } from '../events';
 import type { Hat } from '../huddle/hats';
 import type { HuddleInfo, HuddleTeam } from '../huddle/types';
@@ -222,7 +223,8 @@ export interface IpcInvoke {
   'artifacts:versions': (threadId: string, docId: number) => ArtifactVersion[];
   'artifacts:restore': (threadId: string, docId: number, versionId: number) => Artifact | null;
   'comments:list': (threadId: string, docId: number) => Comment[];
-  'comments:add': (threadId: string, docId: number, quote: string, body: string) => Comment;
+  'comments:add': (threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor }, body: string) => Comment;
+  'comments:anchor': (threadId: string, id: number, anchor: QuoteAnchor) => void;
   'comments:reply': (threadId: string, parentId: number, body: string) => Comment;
   'comments:resolve': (threadId: string, id: number, resolved: boolean) => void;
   'comments:delete': (threadId: string, id: number) => void;

@@ -3,13 +3,14 @@ import { api } from '@/api';
 import { notice } from '@/state';
 import { copy } from '../../../../themes/active';
 import { personaName } from '../../state';
+import type { QuoteAnchor } from '../../../../shared/quote-anchor';
 import { commentsOpen, focusedComment, loadComments } from './store';
 
-type NewComment = { id: string; doc: number; quote: string; body: string; isAsking: boolean; onAdded: () => void };
+type NewComment = { id: string; doc: number; quote: string; anchor?: QuoteAnchor; body: string; isAsking: boolean; onAdded: () => void };
 
 /** Stores a comment, opens its thread and, when asked to, has the agent respond. */
-export async function addComment({ id, doc, quote, body, isAsking, onAdded }: NewComment) {
-  const comment = await api.comments.add(id, doc, quote, body);
+export async function addComment({ id, doc, quote, anchor, body, isAsking, onAdded }: NewComment) {
+  const comment = await api.comments.add(id, doc, { quote, anchor }, body);
   await loadComments(id, doc);
   commentsOpen.value = true;
   focusedComment.value = comment.id;

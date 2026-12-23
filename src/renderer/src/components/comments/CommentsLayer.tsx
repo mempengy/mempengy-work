@@ -5,7 +5,8 @@ import { useAnimatedPresence } from '../ui/motion';
 import { CommentDraft } from './CommentDraft';
 import { SelectionActions } from './SelectionActions';
 import { addComment } from './add-comment';
-import { useBarPlacement } from './use-bar-placement';
+import { anchorOfRange } from './ranges';
+import { isInTitle, useBarPlacement } from './use-bar-placement';
 import { useCommentHighlights } from './use-comment-highlights';
 import { useFollowPassage, useSelectionTracking, type Picked } from './use-selection-tracking';
 
@@ -71,7 +72,8 @@ function useCommentDraft({ id, doc, root, wrap }: Props) {
       return;
     }
 
-    await addComment({ id, doc, quote: sel.quote, body: text.trim(), isAsking: ask, onAdded: close });
+    const anchor = root.current ? anchorOfRange(root.current, sel.range, sel.quote) : undefined;
+    await addComment({ id, doc, quote: sel.quote, anchor, body: text.trim(), isAsking: ask, onAdded: close });
   };
 
   return { sel, setSel, held, setHeld, card, draftField, composing, setComposing, text, setText, ask, setAsk, close, add };
@@ -125,7 +127,8 @@ export function CommentsLayer(props: Props) {
             />
           ) : (
             <>
-              {format?.(draft.setHeld, room)}
+              {/* The title takes no styles. */}
+              {!isInTitle(shownSel.range) && format?.(draft.setHeld, room)}
               <SelectionActions id={id} doc={doc} quote={shownSel.quote} onComment={() => draft.setComposing(true)} onDone={() => draft.setSel(null)} />
             </>
           )}

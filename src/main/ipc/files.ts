@@ -124,8 +124,8 @@ const documentHandlers = ({ artifacts, officeLive, comments, submission }: Deps)
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
     'artifacts:restore': (_e, id, doc, version) => artifacts.restore(id, doc, version, { actor: 'user' }),
     'comments:list': (_e, id, doc) => comments.list(id, doc),
-    'comments:add': (_e, ...[id, doc, quote, body]) => {
-      const comment = comments.add(id, doc, { quote, body, author: 'user' });
+    'comments:add': (_e, ...[id, doc, passage, body]) => {
+      const comment = comments.add(id, doc, { ...passage, body, author: 'user' });
       submission.commentAdded(id, comment.id, body);
 
       return comment;
@@ -137,6 +137,7 @@ const documentHandlers = ({ artifacts, officeLive, comments, submission }: Deps)
       return reply;
     },
     'comments:resolve': (_e, id, commentId, isResolved) => comments.resolve(id, commentId, isResolved),
+    'comments:anchor': (_e, id, commentId, anchor) => comments.setAnchor(id, commentId, anchor),
     'comments:delete': (_e, id, commentId) => comments.delete(id, commentId)
   }) satisfies Partial<Handlers>;
 

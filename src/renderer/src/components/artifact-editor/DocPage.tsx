@@ -27,7 +27,7 @@ type Props = {
 /** The scrolling page: the editor and what is drawn over its text. */
 export function DocPage({ editor, content, layout, docId, dark, isRailShown, onChange }: Props) {
   const { has, who } = content;
-  const titleField = useRef<HTMLTextAreaElement>(null);
+  const titleField = useRef<HTMLDivElement>(null);
   const { scroller, body, manual, fresh, outline } = layout;
   const { picked } = outline;
   const takeOver = () => {
@@ -63,7 +63,7 @@ export function DocPage({ editor, content, layout, docId, dark, isRailShown, onC
                 onChange();
               }}
             />
-            <div class="mb-6 mt-0.5 flex px-[clamp(28px,6cqw,52px)]">
+            <div data-unquotable class="mb-6 mt-0.5 flex px-[clamp(28px,6cqw,52px)]">
               <ArtifactMeta docId={docId} />
             </div>
           </>

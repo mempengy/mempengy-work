@@ -1,14 +1,15 @@
 /**
  * The document's title: one line of plain words over the body. The keys that would cross a line in one text carry the cursor between
- * the two.
+ * the two. It is an editable element, not a form field, so that its words can be selected, commented on and highlighted.
  */
 import type { RefObject } from 'preact';
+import { useLayoutEffect } from 'preact/hooks';
 import { copy } from '../../../../themes/active';
 import type { DocEditor } from './use-doc-content';
 
 type Props = {
   editor: DocEditor;
-  field: RefObject<HTMLTextAreaElement | null>;
+  field: RefObject<HTMLDivElement | null>;
   value: string;
   onInput: (value: string) => void;
 };
@@ -45,8 +46,29 @@ function isAtBodyStart(editor: DocEditor) {
   return empty && $from.parentOffset === 0 && editor.getTextCursorPosition().block.id === editor.document[0].id;
 }
 
+function focusEnd(field: HTMLElement) {
+  field.focus();
+  const selection = window.getSelection();
+  selection?.selectAllChildren(field);
+  selection?.collapseToEnd();
+}
+
+/** The cursor, with nothing selected, after the last character of the title. */
+function isCaretAtEnd(field: HTMLElement) {
+  const selection = window.getSelection();
+  if (!selection?.anchorNode || !selection.isCollapsed) {
+    return false;
+  }
+
+  const rest = document.createRange();
+  rest.selectNodeContents(field);
+  rest.setStart(selection.anchorNode, selection.anchorOffset);
+
+  return !rest.toString();
+}
+
 /** Backspace, Up and Left at the very start of the body go to the end of the title. */
-export function leaveBodyUpwards(editor: DocEditor, field: HTMLTextAreaElement | null, e: KeyboardEvent) {
+export function leaveBodyUpwards(editor: DocEditor, field: HTMLDivElement | null, e: KeyboardEvent) {
   if (!field || !isUpwardKey(e) || !isAtBodyStart(editor)) {
     return;
   }
@@ -63,37 +85,66 @@ export function leaveBodyUpwards(editor: DocEditor, field: HTMLTextAreaElement |
     editor.removeBlocks([block]);
   }
 
-  field.focus();
-  field.setSelectionRange(field.value.length, field.value.length);
+  focusEnd(field);
 }
 
 export function DocTitle({ editor, field, value, onInput }: Props) {
+  // The element holds the text while it is typed in: writing it again would move the cursor and lose the undo history.
+  useLayoutEffect(() => {
+    if (field.current && field.current.textContent !== value) {
+      field.current.textContent = value;
+    }
+  }, [field, value]);
+
+  const readInput = (element: HTMLDivElement) => {
+    // innerText, unlike textContent, keeps the line breaks that dropped text brings as elements.
+    const typed = element.innerText;
+    const line = typed.replace(/[\r\n]+/g, ' ');
+    // Emptied, the element can keep a line break of its own, which would hide the placeholder.
+    if (element.childElementCount || line !== typed || !line) {
+      element.textContent = line;
+      if (line) {
+        focusEnd(element);
+      }
+    }
+
+    onInput(line);
+  };
+
+  // Pasted lines are joined before they go in, so the cursor stays where the text landed.
+  const onPaste = (e: ClipboardEvent) => {
+    e.preventDefault();
+    const pasted = e.clipboardData?.getData('text/plain') ?? '';
+    document.execCommand('insertText', false, pasted.replace(/\s*[\r\n]+\s*/g, ' '));
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.isComposing) {
       return;
     }
 
-    const input = e.currentTarget as HTMLTextAreaElement;
-    const isAtEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
     if (e.key === 'Enter') {
       e.preventDefault();
       startLine(editor);
-    } else if (isAtEnd && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowRight')) {
+    } else if (!e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowRight') && isCaretAtEnd(e.currentTarget as HTMLElement)) {
       e.preventDefault();
       focusBody(editor);
     }
   };
 
   return (
-    <textarea
+    <div
       ref={field}
-      rows={1}
-      value={value}
-      placeholder={copy.editor.doc.addTitle}
+      contentEditable="plaintext-only"
+      role="textbox"
+      tabIndex={0}
+      data-doc-title
+      data-placeholder={copy.editor.doc.addTitle}
       aria-label={copy.editor.doc.title}
-      class="block w-full resize-none select-text overflow-hidden bg-transparent px-[clamp(28px,6cqw,52px)] text-[24px] font-semibold leading-[1.3] tracking-[-0.01em] outline-none [field-sizing:content] placeholder:text-muted-foreground/40"
-      onInput={(e) => onInput((e.target as HTMLTextAreaElement).value.replace(/[\r\n]+/g, ' '))}
+      class="select-text whitespace-pre-wrap break-words px-[clamp(28px,6cqw,52px)] text-[24px] font-semibold leading-[1.3] tracking-[-0.01em] outline-none empty:before:text-muted-foreground/40 empty:before:content-[attr(data-placeholder)]"
+      onInput={(e) => readInput(e.currentTarget as HTMLDivElement)}
       onKeyDown={onKeyDown}
+      onPaste={onPaste}
     />
   );
 }

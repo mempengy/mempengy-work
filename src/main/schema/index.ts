@@ -244,6 +244,8 @@ export const comments = sqliteTable(
       .references(() => threads.id, { onDelete: 'cascade' }),
     parentId: integer('parent_id').references((): AnySQLiteColumn => comments.id, { onDelete: 'cascade' }),
     quote: text().notNull().default(''),
+    /** A QuoteAnchor as JSON: what surrounds the quote. */
+    anchor: text(),
     body: text().notNull(),
     author: text().notNull(),
     resolved: integer().notNull().default(0),

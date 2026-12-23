@@ -80,6 +80,11 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
     }
 
     setTitle(next.title);
+    // Comments only move their anchors against their own document.
+    if (layout.body.current) {
+      layout.body.current.dataset.shownDoc = String(artifact.id);
+    }
+
     const streamed = streaming.current;
     streaming.current = false;
     setPending(pendingCount(artifact.markdown));

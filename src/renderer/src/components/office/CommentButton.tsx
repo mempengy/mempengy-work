@@ -17,7 +17,7 @@ type CommentTarget = NonNullable<PaneProps['comment']>;
 
 /** Saves the comment, opens the thread beside the file, and asks the agent to respond when wanted. */
 async function postComment(target: CommentTarget, { quote, body, shouldAsk }: { quote: string; body: string; shouldAsk: boolean }) {
-  const created = await api.comments.add(target.threadId, target.docId, quote, body);
+  const created = await api.comments.add(target.threadId, target.docId, { quote }, body);
   await loadComments(target.threadId, target.docId);
   commentsOpen.value = true;
   focusedComment.value = created.id;
