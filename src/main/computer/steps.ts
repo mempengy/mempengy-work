@@ -26,7 +26,8 @@ export const stepSchema = z.object({
   value: z.string().optional().describe('For set_value.'),
   key: z.string().optional(),
   modifiers: z.array(z.enum(['cmd', 'shift', 'option', 'ctrl', 'fn'])).optional(),
-  direction: z.enum(['up', 'down', 'left', 'right']).optional()
+  direction: z.enum(['up', 'down', 'left', 'right']).optional(),
+  isHarmless: z.boolean().optional().describe('For an Enter key, or typed text with a line break: true when it cannot send, pay or delete.')
 });
 
 export type PlanStep = z.infer<typeof stepSchema>;
@@ -165,8 +166,8 @@ async function expectText(plan: Plan, text: string): Promise<void> {
 }
 
 /**
- * Refuses a step that may send, pay or delete. A window does not say what Enter will do there, and in a chat it sends with no
- * button to go by, so a plan never presses it, neither as a key nor as a line break in typed text.
+ * Refuses a step that may send, pay or delete. A window does not say what Enter will do there, so a plan presses it, as a key
+ * or a line break in typed text, only when the model has marked the step harmless.
  */
 function checkConsequential(step: PlanStep, item: Item | undefined): void {
   if (step.action === 'click' && isConsequential(`${item?.words} ${step.label ?? ''}`)) {
@@ -175,9 +176,9 @@ function checkConsequential(step: PlanStep, item: Item | undefined): void {
 
   const isEnterKey = step.action === 'key' && isEnter(step.key!);
   const hasLineBreak = step.action === 'type' && /[\r\n]/.test(step.text!);
-  if (isEnterKey || hasLineBreak) {
+  if ((isEnterKey || hasLineBreak) && !step.isHarmless) {
     const alone = isEnterKey ? 'computer_key' : 'computer_type';
-    throw new Error(`Enter may send, pay or delete. Use ${alone} for this on its own, asking the user first if it would.`);
+    throw new Error(`Enter may send, pay or delete. If this one cannot, mark the step isHarmless. If it might, ask the user, then use ${alone} on it alone.`);
   }
 }
 

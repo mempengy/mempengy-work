@@ -120,7 +120,7 @@ test('a control that may delete is left for the user to agree to', async () => {
   assert.equal(done().length, 0);
 });
 
-test('Enter is left out of a plan, as a key or as a line break in typed text', async () => {
+test('an Enter not marked harmless is left out of a plan, as a key or a line break', async () => {
   const { run, done } = form();
   await run('computer_look', {});
   for (const step of [
@@ -132,6 +132,23 @@ test('Enter is left out of a plan, as a key or as a line break in typed text', a
   }
 
   assert.equal(done().length, 0);
+});
+
+test('an Enter marked harmless is pressed and the plan goes on', async () => {
+  const { run, done } = form();
+  await run('computer_look', {});
+  const result = await run('computer_do', {
+    steps: [
+      { action: 'type', text: 'milk\neggs', isHarmless: true },
+      { action: 'key', key: 'return', isHarmless: true },
+      { action: 'key', key: 'tab' }
+    ]
+  });
+  assert.match(result, /Did all 3 steps/);
+  assert.deepEqual(
+    done().map((call) => call.name),
+    ['type_text', 'press_key', 'press_key']
+  );
 });
 
 test('another window stops the steps', async () => {
