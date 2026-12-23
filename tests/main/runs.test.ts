@@ -48,7 +48,7 @@ function setup(
     transcripts,
     sessions,
     agent: agent as unknown as RunDeps['agent'],
-    networkApprovals: { allow: (chatId) => void calls.push(`network:${chatId}`) },
+    networkApprovals: { allow: (chatId) => void calls.push(`network:${chatId}`), allowListening: (chatId) => void calls.push(`listen:${chatId}`) },
     attachments: { resolve: (attachments) => attachments, content: async (content) => content },
     jobs: { finished: () => [], markTold: () => {} },
     projects: {

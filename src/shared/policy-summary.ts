@@ -18,7 +18,10 @@ const LABELS: Partial<Record<Effect, string>> = {
 /** What is left to the call, for the effects that sometimes ask. */
 const EXCEPT: Partial<Record<Effect, Partial<Record<PermissionMode, string>>>> = {
   'workspace-write': { edits: 'asks only for config, CI and secret files' },
-  shell: { ask: 'runs commands on the project’s allowlist', edits: 'asks for network access, leaving the sandbox, or commands like git push' }
+  shell: {
+    ask: 'runs commands on the project’s allowlist',
+    edits: 'asks for network access, starting a server, leaving the sandbox, or commands like git push'
+  }
 };
 
 /** For an effect that can ask: every time, or only for some calls. */

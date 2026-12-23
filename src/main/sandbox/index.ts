@@ -42,6 +42,7 @@ export function defaultDenyReadPaths(extra: string[] = []): string[] {
 export interface SandboxCallOptions {
   /** Override settings for this call (e.g. one-shot approved escalation). */
   network?: boolean;
+  listen?: boolean;
   unsandboxed?: boolean;
   /** Added project folders the command may also write to. */
   folders?: string[];
@@ -83,6 +84,11 @@ export class SandboxManager {
     return this.findSandboxProvider(engine) !== null;
   }
 
+  /** The paths no sandboxed command may read. */
+  get deniedPaths(): readonly string[] {
+    return this.denyReadPaths;
+  }
+
   availableLabel(engine: SandboxEngineId = 'auto'): string | null {
     return this.findSandboxProvider(engine)?.label ?? null;
   }
@@ -108,6 +114,7 @@ export class SandboxManager {
       workspace,
       ...(call.folders?.length ? { folders: call.folders } : {}),
       network,
+      ...(!network && call.listen ? { listen: true } : {}),
       ...(!network && settings.registries && this.proxyPort ? { registryPort: this.proxyPort } : {}),
       denyReadPaths: this.denyReadPaths
     };

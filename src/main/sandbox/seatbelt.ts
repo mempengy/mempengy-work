@@ -58,7 +58,12 @@ export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: strin
   // Network is denied by default; allow only when explicitly enabled or approved for this command.
   if (!policy.network) {
     lines.push('(deny network*)');
-    // The one exception: this machine's registry proxy, which decides which hosts may be reached.
+    // Seatbelt's "localhost" matches any address of this machine, so a listener can also be reached from the local network.
+    if (policy.listen) {
+      lines.push('(allow network-bind (local ip "localhost:*"))', '(allow network-inbound (local ip "localhost:*"))');
+    }
+
+    // The one way out: this machine's registry proxy, which decides which hosts may be reached.
     if (policy.registryPort) {
       lines.push(`(allow network-outbound (remote ip "localhost:${policy.registryPort}"))`);
     }

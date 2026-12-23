@@ -691,6 +691,8 @@ export default {
     commandTitle: 'Run this on your Mac?',
     backgroundTitle: 'Start this in the background?',
     commandApprove: 'Run it',
+    listenHint: 'This lets the server accept connections. Devices on your local network may be able to reach it.',
+    allowListenChat: 'Allow servers for this conversation',
     externalTitle: (action: string) => `Allow “${action}”?`,
     externalHint: 'This uses a connected service, and may not be possible to undo.',
     appTitle: (name: string, action: string) => `Let ${name} ${action}?`,

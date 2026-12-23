@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { createAgent } from './boot/agent';
 import { createExtensions, type Extensions } from './boot/extensions';
 import { registerHandlers } from './boot/handlers';
+import { browserAccess } from './boot/browser';
+import { setBrowserAccess } from './window';
 import { createModels, type Models } from './boot/models';
 import { createRuns, createSessions, type Runs } from './boot/runs';
 import { createServices } from './boot/services';
@@ -39,6 +41,7 @@ export async function boot(paths: AppPaths): Promise<void> {
   const stores = createStores(paths, models);
   const extensions = createExtensions(paths, models, shutdown);
   const services = createServices(models, shutdown);
+  setBrowserAccess(browserAccess(models, stores, services));
   // oxlint-disable-next-line prefer-const -- the agent's callbacks name the run coordinator before it is made
   let runs: Runs | undefined;
   const agent = createAgent({

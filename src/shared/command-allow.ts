@@ -33,8 +33,8 @@ function isAllowableCommand(command: string, args: Record<string, unknown> | und
     return false;
   }
 
-  // Network and unsandboxed runs are one-off decisions; they are never allowed for good.
-  if (args?.network || args?.unsandboxed) {
+  // Network, listening and unsandboxed runs are one-off decisions; they are never allowed for good.
+  if (args?.network || args?.listen || args?.unsandboxed) {
     return false;
   }
 
@@ -69,7 +69,7 @@ export function commandAllowed(tool: string, args: Record<string, unknown> | und
     return false;
   }
 
-  if (args?.network || args?.unsandboxed) {
+  if (args?.network || args?.listen || args?.unsandboxed) {
     return false;
   }
 

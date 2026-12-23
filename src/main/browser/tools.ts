@@ -24,7 +24,7 @@ function pageTools(mgr: Manager) {
       {
         name: 'browser_navigate',
         description:
-          'Go to a URL (http/https) in a browser tab, and get the page back. By default this reuses the tab you used last, so prefer it over browser_open_tab.',
+          "Go to a URL (http/https) or open a file of this chat's folders (by its path) in a browser tab, and get the page back. A server is at http://localhost only when a job of this chat listens there (bash_start with listen: true). By default this reuses the tab you used last, so prefer it over browser_open_tab.",
         schema: z.object({ url: z.string(), tab: tabArg })
       }
     ),
@@ -90,7 +90,7 @@ function openTabTool(mgr: Manager) {
     {
       name: 'browser_open_tab',
       description:
-        'Open a NEW browser tab, optionally at a URL. Only use this when you need a page to stay open alongside another (for example comparing two sites). To visit another page, use browser_navigate, which reuses your current tab. A blank tab, or a tab already showing the same page, is reused instead of creating another. Set show to true only if the user needs to see it right away.',
+        'Open a NEW browser tab, optionally at a URL or file path as browser_navigate takes them. Only use this when you need a page to stay open alongside another (for example comparing two sites). To visit another page, use browser_navigate, which reuses your current tab. A blank tab, or a tab already showing the same page, is reused instead of creating another. Set show to true only if the user needs to see it right away.',
       schema: z.object({ url: z.string().optional(), show: z.boolean().optional() })
     }
   );

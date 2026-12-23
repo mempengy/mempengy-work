@@ -24,7 +24,7 @@ export interface RunDeps extends TurnRecorderDeps {
   sessions: Pick<SessionStore, 'emit' | 'enqueue' | 'release' | 'user' | 'snapshot' | 'takeNext' | 'take'>;
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>;
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>;
-  networkApprovals: Pick<NetworkApprovals, 'allow'>;
+  networkApprovals: Pick<NetworkApprovals, 'allow' | 'allowListening'>;
   computerAccess?: Pick<ComputerAccess, 'hold' | 'allow' | 'deny'>;
   jobs: Pick<JobManager, 'finished' | 'markTold'>;
   projects: Pick<ProjectStore, 'foldersOf' | 'rootOf' | 'instructionsOf' | 'allowCommand' | 'projectOf'>;

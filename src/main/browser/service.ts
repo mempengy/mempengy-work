@@ -1,6 +1,6 @@
 import { type BrowserWindow, WebContentsView, type Rectangle } from 'electron';
 import { copy } from '../../themes/active';
-import { checkAddress } from './address';
+import { openGate, TabGuard, type TabGate } from './gate';
 import { wait, waitForText } from './wait';
 import { PageCursor } from './cursor';
 import {
@@ -21,8 +21,10 @@ import { boxOf, takeShot, type Shot } from './shot';
 import { PageTree, type AccessibilityNode, type PageRead } from './tree';
 
 export interface BrowserOptions {
-  /** Permit localhost / private-network targets (off by default; on for tests). */
+  /** Permit any localhost / private-network target and put no guard on requests (off by default; on for tests). */
   allowLocal?: boolean;
+  /** How the tab reaches this machine, given by the manager that knows the tab's chat. Without it, nothing local is reachable. */
+  gate?: TabGate;
   partition?: string;
   /** Called whenever the page's URL, title or loading state changes. */
   onChange?: () => void;
@@ -43,6 +45,7 @@ export class BrowserService {
   private isInPane = false;
   private attached = false;
   controlling = false;
+  readonly gate: TabGuard;
 
   constructor(
     private win: BrowserWindow,
@@ -64,12 +67,7 @@ export class BrowserService {
     });
     wc.on('did-finish-load', () => void this.cursor.restore());
 
-    // Popups open in this tab rather than spawning windows.
-    this.view.webContents.setWindowOpenHandler(({ url }) => {
-      void this.navigate(url).catch(() => {});
-
-      return { action: 'deny' };
-    });
+    this.gate = new TabGuard(wc, opts.gate ?? openGate(opts.allowLocal), (url) => this.navigate(url));
   }
 
   get wc() {
@@ -80,7 +78,13 @@ export class BrowserService {
   state() {
     const history = this.wc.navigationHistory;
 
-    return { url: this.wc.getURL(), title: this.wc.getTitle(), loading: this.wc.isLoading(), canBack: history.canGoBack(), canForward: history.canGoForward() };
+    return {
+      url: this.gate.address(),
+      title: this.wc.getTitle(),
+      loading: this.wc.isLoading(),
+      canBack: history.canGoBack(),
+      canForward: history.canGoForward()
+    };
   }
 
   nav(action: 'back' | 'forward' | 'reload' | 'stop') {
@@ -158,16 +162,12 @@ export class BrowserService {
   }
 
   async navigate(raw: string) {
-    const url = checkAddress(raw, this.opts.allowLocal);
+    const url = await this.gate.resolve(raw);
     const done = this.loaded();
-    await this.wc.loadURL(url.toString()).catch((e) => {
-      if (!String(e?.message).includes('ERR_ABORTED')) {
-        throw e;
-      }
-    });
+    await this.wc.loadURL(url.toString()).catch((e) => this.gate.checkLoadError(e, url.host));
     await done;
 
-    return this.wrap(`Navigated to ${this.wc.getURL()} — "${this.wc.getTitle()}"`);
+    return this.wrap(`Navigated to ${this.gate.address()} — "${this.wc.getTitle()}"${this.gate.tellBlocked()}`);
   }
 
   private loaded(): Promise<void> {
@@ -219,7 +219,7 @@ export class BrowserService {
   }
 
   private describePage(text: string): string {
-    return this.wrap(`URL: ${this.wc.getURL()}\nTitle: ${this.wc.getTitle()}\n${text}`);
+    return this.wrap(`URL: ${this.gate.address()}\nTitle: ${this.wc.getTitle()}${this.gate.tellBlocked()}\n${text}`);
   }
 
   async snapshot() {
@@ -347,7 +347,7 @@ export class BrowserService {
     this.wc.navigationHistory.goBack();
     await done;
 
-    return `Went back to ${this.wc.getURL()}`;
+    return `Went back to ${this.gate.address()}`;
   }
 
   waitFor(text: string, seconds: number, signal?: AbortSignal): Promise<boolean> {

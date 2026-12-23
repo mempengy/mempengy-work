@@ -58,20 +58,33 @@ function asksForNetwork(approval: ApprovalBlock) {
   return approval.requests.some((request) => isShellTool(request.call.name) && !!request.call.args.network && !request.call.args.unsandboxed);
 }
 
+/** A command asks only to accept connections: offer to stop asking for that, without giving network access. */
+function asksToListen(approval: ApprovalBlock) {
+  return approval.requests.some((request) => isShellTool(request.call.name) && !!request.call.args.listen && !request.call.args.unsandboxed);
+}
+
+/** What the calls ask of the sandbox that could be allowed for the rest of the chat: the network first, else only servers. */
+function sandboxAsks(approval: ApprovalBlock, sandbox: Sandbox) {
+  const isClosed = sandbox.enabled && !sandbox.network;
+  const wantsNet = isClosed && asksForNetwork(approval);
+
+  return { wantsNet, wantsListen: isClosed && !wantsNet && asksToListen(approval) };
+}
+
 /** What can be done with the request besides plain Allow and Deny. */
 function approvalOptions(approval: ApprovalBlock, single: Request | null, sandbox: Sandbox) {
   const isSingleShell = !!single && isShellTool(single.call.name);
   const canEdit = !!single && single.allowed.includes('edit');
   const canChangeSandbox = isSingleShell && canEdit && sandbox.enabled;
   const canNet = canChangeSandbox && !sandbox.network && !single!.call.args.network && !single!.call.args.unsandboxed;
-  const wantsNet = sandbox.enabled && !sandbox.network && asksForNetwork(approval);
+  const { wantsNet, wantsListen } = sandboxAsks(approval, sandbox);
   const canUnsandbox = canChangeSandbox && !single!.call.args.unsandboxed;
   // "Always allow" is remembered for the chat's project, so it needs one, and a call that can be allowed for good (not a network or unsandboxed run).
   const always = single && canEdit ? allowKey(single.call.name, single.call.args) : null;
   const project = activeProject();
   const canAlways = !!always && !!project;
 
-  return { isSingleShell, canEdit, canNet, wantsNet, canUnsandbox, always, project, canAlways };
+  return { isSingleShell, canEdit, canNet, wantsNet, wantsListen, canUnsandbox, always, project, canAlways };
 }
 
 type ApprovalOptions = ReturnType<typeof approvalOptions>;
@@ -232,7 +245,7 @@ function MoreActions({ options, send, onEdit, approveWith }: Omit<ActionProps, '
 
 function DecisionButtons(props: ActionProps) {
   const { b, words, options, send, onEdit } = props;
-  const { wantsNet, canEdit, canNet, canUnsandbox, canAlways } = options;
+  const { wantsNet, wantsListen, canEdit, canNet, canUnsandbox, canAlways } = options;
   // An edit button on the card is not repeated in the menu.
   const hasEditButton = !!words?.hasVisibleEdit && canEdit;
   const hasMenu = (canEdit && !hasEditButton) || canNet || canUnsandbox || canAlways;
@@ -242,9 +255,9 @@ function DecisionButtons(props: ActionProps) {
       <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>
         {words ? words.approve : copy.chat.approval.allowAll(b.requests.length)}
       </Button>
-      {wantsNet && (
+      {(wantsNet || wantsListen) && (
         <Button size="sm" variant="outline" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const, scope: 'chat' as const })))}>
-          {copy.chat.approval.allowNetworkChat}
+          {wantsNet ? copy.chat.approval.allowNetworkChat : copy.chat.approval.allowListenChat}
         </Button>
       )}
       <Button

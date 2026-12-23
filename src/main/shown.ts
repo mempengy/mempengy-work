@@ -11,7 +11,8 @@ import { FRAME_SCHEME, type Shown } from '../shared/shown';
 export const MAX_SHOWN_BYTES = 25 * 1024 * 1024;
 
 const ID = /^[0-9a-f-]{36}$/;
-const TYPES: Record<string, string> = {
+
+export const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.htm': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
@@ -125,7 +126,7 @@ export class ShownStore {
 
     return new Response(new Uint8Array(body), {
       headers: {
-        'content-type': TYPES[ext] ?? 'application/octet-stream',
+        'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream',
         'content-security-policy': frameCsp(id),
         // A sandboxed frame has no origin of its own, so loading its own files is a cross-origin request.
         'access-control-allow-origin': '*',

@@ -40,6 +40,8 @@ const isNetworkDenial = (lower: string): boolean =>
   (lower.includes('socket') && lower.includes('not permitted')) ||
   (lower.includes('connect') && lower.includes('operation not permitted'));
 
+const isListenDenial = (lower: string): boolean => /\b(listen|bind)\b/.test(lower) && /\beperm\b|operation not permitted/.test(lower);
+
 /** Detect common sandbox-denial signatures so the agent gets an actionable hint. */
 export function detectBlockedHint(output: string, exitCode: number | null, policy: SandboxPolicy): BlockedHint | undefined {
   if (exitCode === 0) {
@@ -47,6 +49,11 @@ export function detectBlockedHint(output: string, exitCode: number | null, polic
   }
 
   const lower = output.toLowerCase();
+  // Asked first: the trace of a refused `bind` also reads like a refused connection.
+  if (!policy.network && !policy.listen && isListenDenial(lower)) {
+    return 'listen';
+  }
+
   if (!policy.network && isNetworkDenial(lower)) {
     return 'network';
   }
@@ -132,6 +139,7 @@ export function spawnShellHandle({ file, args, req, sandboxed, policy, onCleanup
 
   return {
     sandboxed,
+    pid: proc.pid,
     onOutput: (cb) => outputCbs.push(cb),
     onStdout: (cb) => stdoutCbs.push(cb),
     write: (input) => void proc.stdin?.write(input),

@@ -107,6 +107,7 @@ test('bash_status with wait_seconds waits for a running job to end; bash_output 
     get: () => job,
     list: () => [job],
     markTold: () => {},
+    isListenBlocked: () => false,
     output: (_id: string, from: number) => ({ text: out.slice(from), next: out.length, skipped: 0 })
   };
   const tools = jobTools(jobs as never, () => '/w');

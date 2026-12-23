@@ -35,6 +35,10 @@ export function withChatNetwork<TArgs extends ShellCommandArgs>(isAllowed: boole
 }
 
 export function blockedHintMessage(hint: BlockedHint | undefined, explained = false): string {
+  if (hint === 'listen') {
+    return '\n[Blocked by sandbox: this command may not accept connections. To run a server, start it with the bash_start tool and listen: true (the user may be asked to approve it).]';
+  }
+
   if (hint === 'network') {
     return '\n[Blocked by sandbox: network access is disabled. If this command needs network access, retry with network: true (the user may be asked to approve it).]';
   }

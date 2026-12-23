@@ -1,12 +1,29 @@
 import { BrowserWindow, screen, shell } from 'electron';
 import { join } from 'node:path';
 import * as dev from './dev';
+import { NO_ACCESS, type BrowserAccess } from './browser/access';
 import { BrowserManager } from './browser/manager';
 import { isOverlay } from './computer/floating';
 import { push } from './push';
 import { theme } from '../themes/active';
 
 let browser: BrowserManager | undefined;
+let browserAccess: BrowserAccess | undefined;
+
+/** The window opens before the rest of the app is built; until this is called, nothing local is reachable. */
+export const setBrowserAccess = (access: BrowserAccess) => {
+  browserAccess = access;
+};
+
+const accessNow = () => browserAccess ?? NO_ACCESS;
+const laterAccess: BrowserAccess = {
+  listeningPorts: (threadId) => accessNow().listeningPorts(threadId),
+  isOffline: (threadId) => accessNow().isOffline(threadId),
+  rootsOf: (threadId) => accessNow().rootsOf(threadId),
+  get deniedPaths() {
+    return accessNow().deniedPaths;
+  }
+};
 
 /** The window's browser tabs, once a window exists. */
 export const getBrowser = () => browser;
@@ -39,7 +56,7 @@ export function createWindow(): void {
   });
 
   browser?.destroy();
-  browser = new BrowserManager(win, (e) => push(win.webContents, 'browser:event', e));
+  browser = new BrowserManager(win, (e) => push(win.webContents, 'browser:event', e), { access: laterAccess });
   dev.attachToWindow(win);
   win.on('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => {

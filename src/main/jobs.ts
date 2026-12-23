@@ -1,12 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import type { JobEvent, JobInfo } from '../shared/ipc';
 import { isErrorLine, toLines } from '../shared/job-log';
+import { listTcpListeners, portsOwnedBy, type Listener } from './listening-ports';
 import { withPipefail } from './sandbox/pipefail';
-import { DEFAULT_SANDBOX_SETTINGS, SandboxManager, scrubbedEnv, type SandboxCallOptions, type SandboxHandle, type SandboxSettings } from './sandbox';
+import {
+  DEFAULT_SANDBOX_SETTINGS,
+  SandboxManager,
+  detectBlockedHint,
+  scrubbedEnv,
+  type SandboxCallOptions,
+  type SandboxHandle,
+  type SandboxSettings
+} from './sandbox';
 
 const KEEP = 1024 * 1024; // output kept per job: the last 1 MB
 const PROGRESS_INTERVAL = 500; // how often a job that is printing says so
 const LINE_SHOWN = 300;
+/** How long one look at the machine's listeners answers for: a page asks for many files at once. */
+const LISTENERS_KEPT_MS = 1000;
 
 /** A port a dev server announces: "http://localhost:5173", "Listening on 0.0.0.0:8080", "listening on port 3000". The first one wins. */
 export function detectPort(text: string): number | undefined {
@@ -29,6 +40,8 @@ interface Job {
   dropped: number; // bytes that fell off the front of the buffer
   reported: boolean; // the agent has been told it ended
   killRequested?: boolean;
+  /** The sandbox does not let this job accept connections. */
+  canNotListen: boolean;
 }
 
 export interface JobStartOptions {
@@ -43,6 +56,7 @@ export interface JobStartOptions {
 export class JobManager {
   private jobs = new Map<string, Job>();
   private sandbox: SandboxManager;
+  private listeners: { found: Promise<Listener[]>; at: number } | null = null;
   private endListeners = new Set<(job: JobInfo) => void>();
 
   constructor(
@@ -82,8 +96,9 @@ export class JobManager {
       bytes: 0,
       sandboxed: handle.sandboxed
     };
+    const canNotListen = handle.sandboxed && !sandboxSettings.network && !opts.call?.network && !opts.call?.listen;
     // oxlint-disable-next-line id-denylist -- the job record's property name
-    const job: Job = { info: jobInfo, handle, buf: Buffer.alloc(0), dropped: 0, reported: false };
+    const job: Job = { info: jobInfo, handle, buf: Buffer.alloc(0), dropped: 0, reported: false, canNotListen };
     this.jobs.set(id, job);
     const progress = this.progressOf(job);
     const add = (chunk: Buffer) => {
@@ -111,6 +126,7 @@ export class JobManager {
         return;
       }
 
+      this.listeners = null; // the job's ports are free for another program to take
       jobInfo.status = job.killRequested ? 'killed' : status;
       jobInfo.exitCode = code;
       jobInfo.endedAt = Date.now();
@@ -177,6 +193,38 @@ export class JobManager {
     const text = j.buf.subarray(start - j.dropped).toString('utf8');
 
     return { text, next: j.dropped + j.buf.length, skipped: Math.max(0, j.dropped - from) };
+  }
+
+  /**
+   * The ports that only this chat's running jobs listen on, asked of the system. Not read from what a job prints (as `detectPort`
+   * does), which could name any port of the machine.
+   */
+  async listeningPorts(threadId: string): Promise<Set<number>> {
+    const groups = new Set<number>();
+    for (const job of this.jobs.values()) {
+      if (job.info.threadId === threadId && job.info.status === 'running' && job.handle.pid) {
+        groups.add(job.handle.pid);
+      }
+    }
+
+    if (!groups.size) {
+      return new Set();
+    }
+
+    if (!this.listeners || Date.now() - this.listeners.at > LISTENERS_KEPT_MS) {
+      this.listeners = { found: listTcpListeners(), at: Date.now() };
+    }
+
+    return portsOwnedBy(await this.listeners.found, groups);
+  }
+
+  /** Whether the job printed a refusal to accept connections that the `listen` flag would lift. */
+  isListenBlocked(id: string): boolean {
+    const job = this.jobs.get(id);
+
+    return (
+      !!job?.canNotListen && detectBlockedHint(job.buf.subarray(-8192).toString('utf8'), 1, { workspace: '', network: false, denyReadPaths: [] }) === 'listen'
+    );
   }
 
   /** Takes the ended jobs off the user's list. Their output stays for the agent. */

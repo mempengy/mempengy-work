@@ -44,7 +44,7 @@ function setup({ hold = false, isWorker = false } = {}) {
     transcripts,
     sessions,
     agent: agent as unknown as RunDeps['agent'],
-    networkApprovals: { allow: () => {} },
+    networkApprovals: { allow: () => {}, allowListening: () => {} },
     attachments: { resolve: (attachments) => attachments, content: async (content) => content },
     jobs: { finished: () => finished as never, markTold: (ids) => void (finished = finished.filter((job) => !ids.includes(job.id))) },
     workers: { finished: () => [], markTold: () => {}, isWorker: () => isWorker },

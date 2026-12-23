@@ -28,7 +28,16 @@ interface ShellRequest {
   toolCall?: {
     id?: string;
     name?: string;
-    args?: { command?: string; network?: boolean; unsandboxed?: boolean; file_path?: string; path?: string; app?: string; high_risk_apps?: unknown };
+    args?: {
+      command?: string;
+      network?: boolean;
+      listen?: boolean;
+      unsandboxed?: boolean;
+      file_path?: string;
+      path?: string;
+      app?: string;
+      high_risk_apps?: unknown;
+    };
   };
   runtime?: {
     configurable?: { thread_id?: unknown; ls_agent_type?: unknown };
@@ -52,6 +61,15 @@ function needsNetworkOk({ request, sandbox, networkApprovals }: CallToReview, th
   return !!request?.toolCall?.args?.network && !sandbox.network && networkApprovals.needsApproval(threadId, request?.toolCall?.id);
 }
 
+/** Whether the call asks to accept connections the sandbox would refuse, and nobody has said yes yet. */
+function needsListenOk({ request, sandbox, networkApprovals }: CallToReview, threadId: string | undefined): boolean {
+  const args = request?.toolCall?.args;
+  // Only `bash_start` takes the flag, and network or no sandbox already includes it.
+  const isAsking = !!args?.listen && !args.network && !args.unsandboxed && sandbox.enabled && !sandbox.network;
+
+  return isAsking && networkApprovals.needsListenApproval(threadId, request?.toolCall?.id);
+}
+
 /** Whether this call asks for the computer and the user has to answer. */
 function needsAccessOk({ tool, request, computerAccess }: CallToReview, threadId: string | undefined): boolean {
   return tool === REQUEST_ACCESS && !!computerAccess?.needsCard(threadId, request?.toolCall?.id, highRiskApps(request?.toolCall?.args?.high_risk_apps));
@@ -73,6 +91,7 @@ function contextOf(call: CallToReview, allowed: (threadId: string | undefined) =
     planning: !!threadId && !!isPlanning?.(threadId),
     sandboxOn: sandbox.enabled,
     network: needsNetworkOk(call, threadId),
+    listen: tool === 'bash_start' && needsListenOk(call, threadId),
     unsandboxed: !!args.unsandboxed,
     sensitivePath: sensitivePath(args.file_path ?? args.path),
     readOnly: tool === 'bash' && readOnlyCommand(command).ok,
@@ -127,7 +146,7 @@ export function interruptFor(
         computerAccess?.hold(threadOf(request), request.toolCall?.id);
       }
 
-      if (context.network) {
+      if (context.network || context.listen) {
         networkApprovals.hold(threadOf(request), request.toolCall?.id);
       }
 

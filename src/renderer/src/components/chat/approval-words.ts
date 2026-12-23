@@ -172,7 +172,10 @@ const DESCRIPTIONS: Record<string, Describe> = {
   multi_edit: (args) => changeWords(textOf(args.path), Array.isArray(args.edits) ? args.edits : []),
   bash: () => commandWords(copy.chat.approval.commandTitle),
   execute: () => commandWords(copy.chat.approval.commandTitle),
-  bash_start: () => commandWords(copy.chat.approval.backgroundTitle)
+  bash_start: (args) => ({
+    ...commandWords(copy.chat.approval.backgroundTitle),
+    ...(args.listen === true && args.network !== true && args.unsandboxed !== true ? { hint: copy.chat.approval.listenHint } : {})
+  })
 };
 
 /** A call with no words of its own: a connector's tool, another app, or one of the less common tools. */

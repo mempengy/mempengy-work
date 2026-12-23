@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { JobManager } from '../../jobs';
 import { DEFAULT_SANDBOX_SETTINGS, type SandboxSettings } from '../../sandbox';
 import type { NetworkApprovals } from '../network-approvals';
-import { withChatNetwork } from './shell-tools';
+import { blockedHintMessage, withChatNetwork } from './shell-tools';
 import { safe, threadOf } from './tool-helpers';
 import { writableFoldersOf } from '../roots';
 
@@ -38,7 +38,7 @@ export interface JobToolPolicy {
 
 function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | null, policy: JobToolPolicy) {
   return tool(
-    safe(async (input: { command: string; name?: string; network?: boolean; unsandboxed?: boolean }, cfg) => {
+    safe(async (input: { command: string; name?: string; network?: boolean; listen?: boolean; unsandboxed?: boolean }, cfg) => {
       const threadId = threadOf(cfg);
       const cwd = rootOf(threadId);
       if (!cwd) {
@@ -50,7 +50,7 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | n
       const j = jobs.start(threadId, cwd, args.command, {
         name: args.name,
         sandbox,
-        call: { network: args.network, unsandboxed: args.unsandboxed, folders: writableFoldersOf(cfg) }
+        call: { network: args.network, listen: args.listen, unsandboxed: args.unsandboxed, folders: writableFoldersOf(cfg) }
       });
 
       return policy.canWake?.(threadId)
@@ -60,7 +60,7 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | n
     {
       name: 'bash_start',
       description:
-        'Start a shell command in the background and return at once with a job id. Use it for anything that takes more than about a minute or never ends (builds, test suites, dev servers, watchers). Runs in the workspace sandbox with network access disabled by default. Set network: true or unsandboxed: true only when needed (the user may be asked to approve it). The user sees it under Background tasks. For quick commands use bash instead.',
+        'Start a shell command in the background and return at once with a job id. Use it for anything that takes more than about a minute or never ends (builds, test suites, dev servers, watchers). Runs in the workspace sandbox with network access disabled by default. A server needs listen: true to accept connections; open it afterwards at http://localhost with the browser_navigate tool. Set network: true or unsandboxed: true only when needed (the user may be asked to approve any of these). The user sees it under Background tasks. For quick commands use bash instead.',
       schema: z.object({
         command: z.string().describe('The shell command'),
         name: z.string().optional().describe('A short label for the user, such as "Build" or "Dev server"'),
@@ -68,6 +68,12 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | n
           .boolean()
           .optional()
           .describe('Request network access for this background job (default false). The user may be asked to approve it when network is disabled.'),
+        listen: z
+          .boolean()
+          .optional()
+          .describe(
+            'Let this job accept connections, such as a dev server (default false). It cannot make connections with this alone. Devices on the local network may be able to reach it. The user may be asked to approve it.'
+          ),
         unsandboxed: z
           .boolean()
           .optional()
@@ -121,8 +127,9 @@ function jobOutputTool(jobs: JobManager) {
       const output = jobs.output(job_id, from ?? 0);
       markSeen(jobs, [j]);
       const text = output.text.length > 20_000 ? `...${output.text.slice(-20_000)}` : output.text;
+      const hint = jobs.isListenBlocked(job_id) ? blockedHintMessage('listen') : '';
 
-      return `${output.skipped ? `[${output.skipped} earlier bytes were dropped]\n` : ''}${text || '(no new output)'}\n[status: ${j.status}${j.exitCode !== null ? `, exit ${j.exitCode}` : ''}; next offset ${output.next}]`;
+      return `${output.skipped ? `[${output.skipped} earlier bytes were dropped]\n` : ''}${text || '(no new output)'}\n[status: ${j.status}${j.exitCode !== null ? `, exit ${j.exitCode}` : ''}; next offset ${output.next}]${hint}`;
     }),
     {
       name: 'bash_output',

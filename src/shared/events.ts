@@ -94,12 +94,12 @@ export interface AskAnswer {
 export type Decision =
   /**
    * `alwaysAllow`: also remember this command prefix (or `run_checks`) for the chat's project, so it stops asking.
-   * `scope: 'chat'`: also keep network access on for the rest of this chat (shell commands only).
+   * `scope: 'chat'`: also keep what the call asked for, network access or accepting connections, on for the rest of this chat (shell commands only).
    */
   /** `computer`: how long a request for computer access is allowed for; this turn when left out. */
   | { type: 'approve'; alwaysAllow?: string; scope?: 'chat'; computer?: AccessScope }
   | { type: 'reject'; message?: string }
-  /** `scope: 'chat'` also keeps network access on for the rest of this chat (shell commands only). */
+  /** `scope: 'chat'` as for `approve`. */
   | { type: 'edit'; args: Record<string, unknown>; scope?: 'chat' };
 
 /** What each mode asks about is defined in policy.ts. ask: changes, commands, page actions and connectors wait. edits: workspace edits and sandboxed commands go through. auto: only installing and removing skills, plugins and connectors asks. */

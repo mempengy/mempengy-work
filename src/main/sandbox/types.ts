@@ -24,6 +24,8 @@ export interface SandboxPolicy {
   /** Added project folders: writable like the workspace, with their git data protected the same way. */
   folders?: string[];
   network: boolean;
+  /** With `network` off: the command may still accept connections, though it cannot make them. */
+  listen?: boolean;
   /** With `network` off: the port of the local proxy that is the only thing commands may connect to. */
   registryPort?: number;
   denyReadPaths: string[];
@@ -40,7 +42,7 @@ export interface ExecRequest {
   interactive?: boolean;
 }
 
-export type BlockedHint = 'network' | 'filesystem' | 'sandbox';
+export type BlockedHint = 'network' | 'listen' | 'filesystem' | 'sandbox';
 
 export interface ExecResult {
   output: string;
@@ -53,6 +55,8 @@ export interface ExecResult {
 /** Provider-agnostic streaming process handle (works for local processes, containers, or cloud sandboxes). */
 export interface SandboxHandle {
   readonly sandboxed: boolean;
+  /** The process group of a local process, which its children share. */
+  readonly pid?: number;
   onOutput(cb: (chunk: Buffer) => void): void;
   /** Interactive processes only: stdout on its own, and a way to write to stdin. */
   onStdout?(cb: (chunk: Buffer) => void): void;

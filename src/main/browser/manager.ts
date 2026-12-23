@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import type { BrowserWindow, Rectangle } from 'electron';
+import { session, type BrowserWindow, type Rectangle } from 'electron';
 import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc';
 import { BrowserService, type BrowserOptions } from './service';
+import type { TabGate } from './gate';
+import { NO_ACCESS, type BrowserAccess } from './access';
+import { isLocalHost, loopbackPort, parseWebAddress } from './address';
+import { BrowserFiles } from './files';
+import { FILE_SCHEME } from './file-scheme';
+import { guardSession, isNavigationAllowed } from './guard';
+import { copy } from '../../themes/active';
 import { WorkingTabs } from './working';
 
 export const MAX_TABS_PER_TASK = 8;
@@ -31,11 +38,62 @@ export class BrowserManager {
 
   private working = new WorkingTabs((id, isWorking) => this.emit({ type: isWorking ? 'working' : 'idle', ...this.describeTab(id) }));
 
+  private readonly access: BrowserAccess;
+  private readonly files: BrowserFiles;
+
   constructor(
     private win: BrowserWindow,
     private emit: (e: BrowserEvent) => void,
-    private opts: BrowserOptions = {}
-  ) {}
+    private opts: BrowserOptions & { access?: BrowserAccess } = {}
+  ) {
+    this.access = opts.access ?? NO_ACCESS;
+    this.files = new BrowserFiles(this.access);
+    if (!opts.allowLocal) {
+      this.guard();
+    }
+  }
+
+  private guard() {
+    const browsing = session.fromPartition(this.opts.partition ?? 'persist:pengy-browser');
+    const tabOf = (webContentsId: number) => [...this.tabs.values()].find((tab) => tab.svc.wc.id === webContentsId);
+    guardSession(browsing, {
+      access: this.access,
+      chatOf: (webContentsId) => tabOf(webContentsId)?.threadId,
+      onBlocked: (webContentsId, url) => tabOf(webContentsId)?.svc.gate.noteBlocked(url)
+    });
+    if (browsing.protocol.isProtocolHandled(FILE_SCHEME)) {
+      browsing.protocol.unhandle(FILE_SCHEME);
+    }
+
+    browsing.protocol.handle(FILE_SCHEME, (request) => this.files.respond(request.url));
+  }
+
+  /** What one chat's tab may open. */
+  private gateFor(threadId: string): TabGate {
+    return {
+      resolve: async (raw) => {
+        const file = this.files.addressOf(threadId, raw);
+        if (file) {
+          return file;
+        }
+
+        const url = parseWebAddress(raw);
+        const port = loopbackPort(url);
+        if (!isLocalHost(url.hostname)) {
+          return url;
+        }
+
+        const ports = await this.access.listeningPorts(threadId);
+        if (port === null || !ports.has(port)) {
+          throw new Error(copy.system.browser.blockedAddress(url.host));
+        }
+
+        return url;
+      },
+      isNavigationAllowed: (from, to) => isNavigationAllowed(from, to, threadId, this.access),
+      display: (url) => this.files.displayAddress(url)
+    };
+  }
 
   private describeTab(id: string): BrowserTabInfo {
     const tab = this.tabs.get(id)!;
@@ -65,7 +123,11 @@ export class BrowserManager {
       throw new Error(`Too many browser tabs (max ${MAX_TABS_PER_TASK}). Close one first.`);
     }
 
-    const svc = new BrowserService(this.win, { ...this.opts, onChange: () => this.tabs.has(id) && this.emit({ type: 'state', ...this.describeTab(id) }) });
+    const svc = new BrowserService(this.win, {
+      ...this.opts,
+      ...(this.opts.allowLocal ? {} : { gate: this.gateFor(threadId) }),
+      onChange: () => this.tabs.has(id) && this.emit({ type: 'state', ...this.describeTab(id) })
+    });
     this.tabs.set(id, { svc, threadId });
     this.current.set(threadId, id);
     this.emit({ type: 'opened', byAgent, ...this.describeTab(id) });

@@ -196,6 +196,8 @@ export interface Context {
   sandboxOn: boolean;
   /** The call asks for the network, and neither the settings nor this chat already allow it. */
   network: boolean;
+  /** The call asks to accept connections, which the sandbox does not let it do and nobody has allowed yet. */
+  listen?: boolean;
   unsandboxed: boolean;
   /** The file it writes later runs as a command or holds secrets. */
   sensitivePath: boolean;
@@ -228,8 +230,8 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   'workspace-write': { ask: 'ask', edits: (context) => (context.sensitivePath ? 'ask' : 'allow'), auto: 'allow' },
   'document-write': { ask: 'ask', edits: 'allow', auto: 'allow' },
   shell: {
-    ask: (context) => (context.sandboxOn && context.allowlisted && !context.destructive ? 'allow' : 'ask'),
-    edits: (context) => (!context.sandboxOn || context.unsandboxed || context.network || context.destructive ? 'ask' : 'allow'),
+    ask: (context) => (context.sandboxOn && context.allowlisted && !context.listen && !context.destructive ? 'allow' : 'ask'),
+    edits: (context) => (!context.sandboxOn || context.unsandboxed || context.network || context.listen || context.destructive ? 'ask' : 'allow'),
     auto: 'allow'
   },
   process: { ask: 'allow', edits: 'allow', auto: 'allow' },
@@ -299,7 +301,7 @@ export function mayAsk(effect: Effect, mode: PermissionMode): boolean {
     return cell === 'ask';
   }
 
-  for (let bits = 0; bits < 256; bits++) {
+  for (let bits = 0; bits < 512; bits++) {
     const bit = (tool: number) => !!(bits & (1 << tool));
     if (
       cell({
@@ -313,7 +315,8 @@ export function mayAsk(effect: Effect, mode: PermissionMode): boolean {
         allowlisted: bit(4),
         destructive: bit(5),
         appGranted: bit(6),
-        needsComputerAccess: bit(7)
+        needsComputerAccess: bit(7),
+        listen: bit(8)
       }) === 'ask'
     ) {
       return true;
