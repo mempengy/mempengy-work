@@ -17,12 +17,18 @@ function useTabIndicator(layout: Layout, width: number) {
 
   useLayoutEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>(`[data-key="${layout.active}"]`);
-    if (el) {
-      setInd({ x: el.offsetLeft, w: el.offsetWidth, ready: true });
-      el.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
-    } else {
-      setInd((i) => ({ ...i, w: 0 }));
+    if (!el) {
+      return void setInd((i) => ({ ...i, w: 0 }));
     }
+
+    const measure = () => setInd({ x: el.offsetLeft, w: el.offsetWidth, ready: true });
+    measure();
+    el.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+    // A tab also changes size on its own, as while it is being renamed.
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+
+    return () => resized.disconnect();
     // oxlint-disable-next-line react/exhaustive-deps -- the joined key and the doc list are what move the indicator
   }, [layout.active, layout.open.length, layout.open.map(keyOf).join('\0'), tabLabels, docList.value, width]);
 

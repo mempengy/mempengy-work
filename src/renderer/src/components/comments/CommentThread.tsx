@@ -120,6 +120,13 @@ type Props = {
   onChange: () => Promise<void>;
 };
 
+/** The user's thread, still open, that someone else has answered last: it is waiting for the user to look. */
+const isAwaitingReview = (thread: Comment, replies: Comment[]) => {
+  const last = replies[replies.length - 1];
+
+  return !thread.resolved && thread.author === 'user' && !!last && last.author !== 'user';
+};
+
 /** A comment on a passage, with its replies. */
 export function CommentThread({ id, thread, replies, isFound, onJump, onChange }: Props) {
   return (
@@ -130,6 +137,9 @@ export function CommentThread({ id, thread, replies, isFound, onJump, onChange }
       <div class={cn('mb-1.5 line-clamp-2 border-l-2 pl-2 text-[11px] text-muted-foreground', isFound ? 'border-warning' : 'border-border line-through')}>
         {thread.quote}
       </div>
+      {isAwaitingReview(thread, replies) && (
+        <div class="mb-1.5 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{copy.editor.comments.readyForReview}</div>
+      )}
       {[thread, ...replies].map((comment) => (
         <CommentEntry key={comment.id} comment={comment} />
       ))}

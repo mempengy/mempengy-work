@@ -83,7 +83,12 @@ function artifactCommentReplyTool(session: ArtifactSession) {
   const { comments, taskOf, actorFor } = session;
 
   return tool(
-    safe(async ({ id, text }, cfg) => {
+    safe(async ({ id, text, quote }, cfg) => {
+      // First, so that a wording that cannot be placed stores no reply.
+      if (quote?.trim()) {
+        comments.move(taskOf(cfg), id, quote);
+      }
+
       comments.reply(taskOf(cfg), id, text, actorFor(cfg));
 
       return `Replied on comment #${id}.`;
@@ -91,7 +96,14 @@ function artifactCommentReplyTool(session: ArtifactSession) {
     {
       name: 'artifact_comment_reply',
       description: 'Reply in a comment thread, for example to explain what you changed or to answer a question.',
-      schema: z.object({ id: z.number().describe('Thread id from artifact_comments'), text: z.string() })
+      schema: z.object({
+        id: z.number().describe('Thread id from artifact_comments'),
+        text: z.string(),
+        quote: z
+          .string()
+          .optional()
+          .describe('Only if you rewrote the commented passage of a document: its new wording, exactly as it now stands, so the comment moves to it.')
+      })
     }
   );
 }
@@ -101,13 +113,14 @@ function artifactCommentResolveTool(session: ArtifactSession) {
 
   return tool(
     safe(async ({ id }, cfg) => {
-      comments.resolve(taskOf(cfg), id, true);
+      comments.resolveByAgent(taskOf(cfg), id);
 
       return `Resolved comment #${id}.`;
     }),
     {
       name: 'artifact_comment_resolve',
-      description: 'Mark a comment thread resolved once you have addressed it. Reply first if the user needs to know what you did.',
+      description:
+        "Mark a comment thread that you or another expert started resolved, once it is settled. The user's own threads are theirs to resolve: reply in them with what you did instead.",
       schema: z.object({ id: z.number() })
     }
   );

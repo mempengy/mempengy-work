@@ -111,6 +111,36 @@ export class CommentStore {
     return this.row(row);
   }
 
+  /** Puts a thread on new wording, for when its passage has been rewritten: otherwise it would have no place left to show. */
+  move(threadId: string, id: number, quote: string) {
+    const root = this.list(threadId).find((comment) => comment.id === id && comment.parentId === null);
+    if (!root) {
+      throw new Error(catalog.system.comments.noThread(id));
+    }
+
+    const kept = quote.trim().slice(0, 2000);
+    const anchor = this.anchorInDocument(threadId, root.docId, kept);
+    if (!anchor) {
+      throw new Error(catalog.system.comments.quoteNotFound);
+    }
+
+    this.orm
+      .update(comments)
+      .set({ quote: kept, anchor: JSON.stringify(anchor) })
+      .where(eq(comments.id, id))
+      .run();
+  }
+
+  /** An agent resolves only what an agent raised: whether the user's own comment is dealt with is for the user to say. */
+  resolveByAgent(threadId: string, id: number) {
+    const root = this.list(threadId).find((comment) => comment.id === id && comment.parentId === null);
+    if (root?.author === 'user') {
+      throw new Error(catalog.system.comments.userResolves(id));
+    }
+
+    this.resolve(threadId, id, true);
+  }
+
   resolve(threadId: string, id: number, resolved: boolean) {
     const row = this.orm
       .update(comments)

@@ -143,14 +143,15 @@ export default {
     askRespond: (name: string | number | null | undefined) => `Ask ${name} to respond`,
     sideTitle: 'Start a side chat from this passage',
     waitFirst: 'Wait for the main chat to finish first',
+    readyForReview: 'Ready for review',
     selectHint: 'Select text in the document to leave a comment.',
     busy: (name: string | number | null | undefined) => `Comment saved. ${name} is busy, so ask again when it finishes.`,
     resolvedToggle: (what: string | number | null | undefined, count: string | number | null | undefined) => `${what} ${count} resolved`,
     ask: (id: string | number | null | undefined, quote: string | number | null | undefined, body: string | number | null | undefined) =>
-      `Please address my comment #${id} on "${quote}": ${body}`,
+      `Please address my comment #${id} on "${quote}": ${body}\nReply in the thread with what you did, and leave it open for me to resolve.`,
     selectFirst: 'Select something first',
     askOn: (id: string | number | null | undefined, quote: string | number | null | undefined, body: string | number | null | undefined) =>
-      `Please address my comment #${id} on ${quote}: ${body}`
+      `Please address my comment #${id} on ${quote}: ${body}\nReply in the thread with what you did, and leave it open for me to resolve.`
   },
   export: {
     included: 'Included',

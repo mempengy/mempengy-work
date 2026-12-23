@@ -1,5 +1,6 @@
 // Files, artifacts and their comments, the browser and background jobs. Part of the stand-in backend, see fakeBackend.
 import { mergeMarkdown } from '../../../shared/block-merge';
+import { retitle } from '../../../shared/doc-title';
 import { blankDoc } from '../../../shared/blank-doc';
 import { FIXTURE_BLANK_PPTX, FIXTURE_XLSX } from './fixture-xlsx';
 import { type Artifact, type ArtifactSummary, type Comment } from '../../../shared/ipc';
@@ -241,6 +242,9 @@ export const fileAnswers: Answers = {
     }
 
     row.title = String(args[2]).trim();
+    if (row.kind === 'doc') {
+      row.markdown = retitle(row.markdown, row.title);
+    }
 
     return summaryOf(row);
   },

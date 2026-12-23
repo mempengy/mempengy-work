@@ -1,5 +1,6 @@
 import { api } from '@/api';
 import { docList, markSeen } from '@/docs';
+import { artifactTick, flushEditors } from '../editor-state';
 import { errorMessage } from '../../../../shared/errors';
 
 /** Renames an artifact and updates the list the tabs and menus read. Returns why it was refused, or null. */
@@ -10,8 +11,10 @@ export async function renameArtifact(threadId: string, docId: number, title: str
   }
 
   try {
+    await flushEditors(); // typing not yet saved goes in under the old name, not over the new one
     const next = await api.artifacts.rename(threadId, docId, title);
     markSeen(docList.value.map((doc) => (doc.id === docId ? { ...doc, title: next.title } : doc)));
+    artifactTick.value++; // an open document shows its title from the stored text
 
     return null;
   } catch (e) {

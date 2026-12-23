@@ -117,4 +117,6 @@ test('renaming a document replaces a title that ends in #', () => {
   const store = setup();
   const doc = store.create('t1', 'C#', '# C#\n\nBody\n');
   assert.equal(store.rename('t1', doc.id, 'Go').markdown, '# Go\n\nBody\n');
+  const untitled = store.create('t1', 'Notes', '#\n\n# Section\n');
+  assert.equal(store.rename('t1', untitled.id, 'Ideas').markdown, '# Ideas\n\n# Section\n', 'the title is named, not a heading in the body');
 });

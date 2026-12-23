@@ -196,6 +196,8 @@ export default {
   comments: {
     emptyReply: 'A reply needs some text.',
     emptyComment: 'A comment needs some text.',
+    quoteNotFound: 'That wording is not in the document. Copy it exactly as it stands now.',
+    userResolves: (id: number) => `The user started comment #${id}, so only they resolve it. Reply with what you did and leave it open.`,
     ambiguousQuote: (places: number) => `The quote stands in ${places} places. Include more of the text around it so that it is unique.`,
     noThread: (id: string | number | null | undefined) => `There is no comment thread #${id}.`
   },

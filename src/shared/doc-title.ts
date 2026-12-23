@@ -58,6 +58,13 @@ function titleLine({ text, line }: Title, body: string) {
   return text.trim() ? `# ${escapeTitle(text.trim())}` : '#';
 }
 
+/** The document under a new name: its title line says so, and one is added if it had none. */
+export function retitle(markdown: string, name: string): string {
+  const { title, body } = splitTitle(markdown);
+
+  return joinTitle({ ...title, text: name }, body);
+}
+
 export function joinTitle(title: Title, body: string): string {
   const line = titleLine(title, body);
   if (line === null) {

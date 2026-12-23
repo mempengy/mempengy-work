@@ -11,6 +11,7 @@ import { Input } from '../ui/input';
 import { Modal } from '../ui/dialog';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
 import { tabMeta } from './tab-labels';
+import { renameArtifact } from './rename-artifact';
 import { copy } from '../../../../themes/active';
 
 const head = 'px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground';
@@ -85,19 +86,8 @@ export function ArtifactsSection() {
   }
 
   const rename = async (docId: number, title: string) => {
-    const old = list.find((doc) => doc.id === docId);
     setRenaming(null);
-    if (!old || title.trim() === old.title) {
-      return;
-    }
-
-    try {
-      const next = await api.artifacts.rename(id, docId, title);
-      markSeen(docList.value.map((doc) => (doc.id === docId ? { ...doc, title: next.title } : doc)));
-      setError('');
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+    setError((await renameArtifact(id, docId, title)) ?? '');
   };
 
   const remove = async (docId: number) => {

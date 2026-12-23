@@ -3,6 +3,7 @@ import { artifactVersions, artifacts, comments } from './schema';
 import type { Artifact, ArtifactKind, OfficeFormat } from '../shared/ipc';
 import { memberIdOf, type Actor } from '../shared/actor';
 import { mergeMarkdown } from '../shared/block-merge';
+import { retitle } from '../shared/doc-title';
 import { copy } from '../themes/active';
 import { ArtifactReader } from './artifact-reads';
 import { checkBytes, headingOf, mergeStaleWrite, nameAfterEdit, type WriteOpts } from './artifact-rows';
@@ -269,13 +270,7 @@ export class ArtifactStore extends ArtifactReader {
       throw new Error(copy.system.artifacts.nameTaken(clash.title));
     }
 
-    const heading = cur.kind === 'doc' ? headingOf(cur.markdown) : undefined;
-    const markdown = heading
-      ? cur.markdown.replace(
-          /^(#[ \t]+).+?((?:[ \t]+#+)?[ \t]*)$/m,
-          (_m, headingMarker: string, closingMarker: string) => `${headingMarker}${name}${closingMarker}`
-        )
-      : cur.markdown;
+    const markdown = cur.kind === 'doc' ? retitle(cur.markdown, name) : cur.markdown;
     this.orm
       .update(artifacts)
       .set({ title: name, markdown, ...this.edited(opts.actor ?? 'persona') })

@@ -43,7 +43,8 @@ const cfg = { configurable: { thread_id: first.id } };
 const listed = await tools.artifact_comments.invoke({}, cfg);
 assert.ok(listed.includes(`#${t2.id}`));
 await tools.artifact_comment_reply.invoke({ id: t2.id, text: 'done' }, cfg);
-await tools.artifact_comment_resolve.invoke({ id: t2.id }, cfg);
+// The thread is the user's: the agent answers it and leaves it for them to resolve.
+assert.match(await tools.artifact_comment_resolve.invoke({ id: t2.id }, cfg), /only they resolve it/);
 await tools.artifact_comment_add.invoke({ artifact_id: docA.id, quote: 'z', text: 'check this' }, cfg);
 assert.equal(comments.list(first.id).filter((comment) => comment.author !== 'user').length, 2);
 assert.match(await tools.artifact_comment_add.invoke({ quote: 'z', text: 'no id' }, cfg), /pass artifact_id/);

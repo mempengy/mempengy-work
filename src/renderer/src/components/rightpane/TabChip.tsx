@@ -31,7 +31,7 @@ function RenameInput({ id, tab, onDone }: { id: string | null; tab: Tab; onDone:
       defaultValue={labelOf(tab)}
       maxLength={120}
       aria-label={copy.common.rename}
-      class="h-6 w-36 min-w-0 rounded border border-foreground/30 bg-background px-1.5 text-[13px] text-foreground caret-primary outline-none dark:border-highlight/25"
+      class="h-6 min-w-16 max-w-36 [field-sizing:content] rounded border border-foreground/30 bg-background px-1.5 text-[13px] text-foreground caret-primary outline-none dark:border-highlight/25"
       onClick={(e) => e.stopPropagation()}
       onDblClick={(e) => e.stopPropagation()}
       onBlur={onDone}
