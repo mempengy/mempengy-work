@@ -1,4 +1,3 @@
-import { signal } from '@preact/signals';
 import { ChevronDown, Loader2, Sparkles, TriangleAlert, Wrench } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { STANDALONE_TOOLS } from '../../../../shared/transcript';
@@ -15,6 +14,7 @@ import { ElapsedTime } from './ElapsedTime';
 import { GroupLine } from './GroupLine';
 import { StepSpinner } from './StepSpinner';
 import { useEnter } from './enter';
+import { useRememberedOpen } from './open-rows';
 import { copy } from '../../../../themes/active';
 import { toolIcon, toolMeta } from './tool-words';
 import { Screenshot, ToolCard } from './tool-display';
@@ -162,23 +162,6 @@ function findPeekedShot(items: GroupItem[], isWorking: boolean, threadId: string
   return hasLiveCard ? undefined : shot;
 }
 
-/** The groups the user opened. Kept outside the component: a group under way is drawn elsewhere once it is done. */
-const openGroups = signal<ReadonlySet<string>>(new Set());
-
-function useGroupOpen(first: GroupItem) {
-  const key = first.kind === 'tool' ? first.callId : `thought:${first.startedAt}`;
-  const toggle = () => {
-    const next = new Set(openGroups.value);
-    if (!next.delete(key)) {
-      next.add(key);
-    }
-
-    openGroups.value = next;
-  };
-
-  return [openGroups.value.has(key), toggle] as const;
-}
-
 /** Tells which steps take the place of a call's row that was already on screen, by their place in the list. */
 function useTakenOver(itemCount: number, draftCount: number) {
   const before = useRef({ itemCount, draftCount });
@@ -237,7 +220,7 @@ export function ActivityGroup({ items, active = false, threadId, runStartedAt }:
   const group = useMemo(() => readGroup(items), [items]);
   const isWorking = !!group.current || active;
   const latest = findPeekedShot(items, isWorking, threadId);
-  const [open, toggleOpen] = useGroupOpen(items[0]);
+  const [open, toggleOpen] = useRememberedOpen(`group:${items[0].kind === 'tool' ? items[0].callId : items[0].startedAt}`);
   const drafts = draftsOf(active ? threadId : undefined);
   const peek = useGroupPeek(group, isWorking, drafts.at(-1));
   const groupEnter = useEnter(items[0].id);
@@ -258,7 +241,7 @@ export function ActivityGroup({ items, active = false, threadId, runStartedAt }:
         <ChevronDown size={12} class={cn('shrink-0 transition-transform duration-300 ease-[var(--ease)]', !open && '-rotate-90')} />
       </button>
       {!open && latest?.kind === 'tool' && latest.image && <Screenshot src={latest.image} label={toolMeta(latest.name, latest.args).label} />}
-      <Collapse open={open}>
+      <Collapse open={open} shouldUnmountClosed>
         <GroupSteps items={items} drafts={drafts} threadId={threadId} isOpen={open} isWorking={isWorking} />
       </Collapse>
     </div>

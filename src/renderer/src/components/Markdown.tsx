@@ -8,6 +8,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { remarkArtifactLinks } from '../../../shared/inline-artifact-links';
 import { linkMentions } from '../../../shared/comment-rules';
+import { splitFreshWords } from '@/lib/fresh-words';
 import { MermaidDiagram } from './MermaidDiagram';
 import { ArtifactLink } from './ArtifactLink';
 import type { ArtifactKind } from '../../../shared/ipc';
@@ -335,24 +336,30 @@ export const Markdown = memo(function Markdown({
   );
 });
 
-/** Plain streaming text that fades in word by word at a steady pace, like the chat. Words already shown are not re-animated. */
+/** More words than can arrive while one is still fading in (the reveal above gives at most 10, about 25 times a second). */
+const FADING_WORDS = 120;
+
+/**
+ * Plain streaming text that fades in word by word at a steady pace, like the chat. Words already shown are not re-animated.
+ * What is there when it is first drawn is shown at once. Only the newest words are elements of their own, however long the text.
+ */
 export function FadeText({ text, streaming }: { text: string; streaming: boolean }) {
-  const { shown, live } = useReveal(text, streaming);
+  const { shown, live } = useReveal(text, streaming, text.length);
   if (!live) {
     return <>{shown}</>;
   }
 
+  const { settled, words, trailing } = splitFreshWords(shown, FADING_WORDS);
+
   return (
     <>
-      {shown.split(/(\s+)/).map((word, i) =>
-        /^\s*$/.test(word) ? (
-          word
-        ) : (
-          <span key={i} class="tw">
-            {word}
-          </span>
-        )
-      )}
+      {settled}
+      {words.map((word) => (
+        <span key={word.offset} class="tw">
+          {word.text}
+        </span>
+      ))}
+      {trailing}
     </>
   );
 }

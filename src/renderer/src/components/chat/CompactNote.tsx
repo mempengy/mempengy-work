@@ -47,7 +47,7 @@ export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> })
         <Separator class="flex-1" />
       </div>
       {hasSummary && (
-        <Collapse open={open}>
+        <Collapse open={open} shouldUnmountClosed>
           <div
             ref={body}
             class="mb-1 max-h-56 select-text overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground"

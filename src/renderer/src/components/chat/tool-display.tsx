@@ -11,6 +11,7 @@ import { A2UILinkCard } from '../A2UILinkCard';
 import { HtmlLinkCard } from '../HtmlLinkCard';
 import { Collapse } from '../ui/motion';
 import { useCanAnimate } from './enter';
+import { useRememberedOpen } from './open-rows';
 import { CardedShots } from './carded-shots';
 import { FeatureToolView } from './FeatureToolView';
 import { AddedConnectorCard } from './AddedConnectorCard';
@@ -215,7 +216,7 @@ function CallBody({ input, output, isShell }: { input: string; output: string; i
 function ToolRow({ b, threadId, isTakingOver = false }: ToolCardProps) {
   const running = b.state === 'running' || b.state === 'waiting';
   const meta = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running]);
-  const [open, setOpen] = useState(false);
+  const [open, toggleOpen] = useRememberedOpen(`tool:${b.callId}`);
   const { input, output, shell } = useToolBody(b);
   const hasBody = !!(input || output);
   const canAnimate = useCanAnimate(b.id);
@@ -227,7 +228,7 @@ function ToolRow({ b, threadId, isTakingOver = false }: ToolCardProps) {
       <button
         class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
         aria-expanded={hasBody ? open : undefined}
-        onClick={() => hasBody && setOpen(!open)}
+        onClick={() => hasBody && toggleOpen()}
       >
         <span class="activity-icon shrink-0 opacity-70">{meta.icon}</span>
         <span class="min-w-0 flex-1 truncate">{meta.label}</span>
@@ -239,7 +240,7 @@ function ToolRow({ b, threadId, isTakingOver = false }: ToolCardProps) {
       <AddedConnectorCard b={b} />
       <FeatureToolView b={b} threadId={threadId ?? activeId.value} />
       {b.image && !cardedShots.has(b.id) && <Screenshot src={b.image} label={meta.label} />}
-      <Collapse open={open && hasBody}>
+      <Collapse open={open && hasBody} shouldUnmountClosed>
         <CallBody input={input} output={output} isShell={shell} />
       </Collapse>
     </div>

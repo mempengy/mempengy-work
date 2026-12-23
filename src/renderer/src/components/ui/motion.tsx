@@ -15,7 +15,7 @@ export const UNMOUNT_ON_CLOSE = false as unknown as true;
  * Keeps a non-Radix popover mounted while its CSS exit animation plays, unmounting on `animationend`.
  * Pair with `class="popover-motion"`, `data-state={state}`, and `data-side="..."`.
  */
-export function useAnimatedPresence(open: boolean) {
+export function useAnimatedPresence(open: boolean, exitMs = 220) {
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) {
     setMounted(true);
@@ -32,10 +32,10 @@ export function useAnimatedPresence(open: boolean) {
       return;
     }
 
-    const timer = window.setTimeout(() => setMounted(false), 220);
+    const timer = window.setTimeout(() => setMounted(false), exitMs);
 
     return () => window.clearTimeout(timer);
-  }, [open, mounted]);
+  }, [open, mounted, exitMs]);
   const onAnimationEnd = (e: AnimationEvent) => {
     if (!open && e.target === e.currentTarget) {
       setMounted(false);
@@ -45,15 +45,31 @@ export function useAnimatedPresence(open: boolean) {
   return { mounted: open || mounted, state: (open ? 'open' : 'closed') as 'open' | 'closed', onAnimationEnd };
 }
 
+/** How long a disclosure takes to close. Must cover the `duration-300` below. */
+const COLLAPSE_MS = 300;
+
 /** Height-animated disclosure using the grid 0fr→1fr trick: no JS measuring, no layout jank. */
-export function Collapse({ open, children, class: cls }: { open: boolean; children: ComponentChildren; class?: string }) {
+export function Collapse({
+  open,
+  children,
+  class: cls,
+  shouldUnmountClosed = false
+}: {
+  open: boolean;
+  children: ComponentChildren;
+  class?: string;
+  /** Draws the children only while they can be seen, for content that is long or keeps changing. They lose their own state when it closes. */
+  shouldUnmountClosed?: boolean;
+}) {
+  const { mounted: isShowing } = useAnimatedPresence(open, COLLAPSE_MS);
+
   return (
     <div
       class={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease)]', cls)}
       style={{ gridTemplateRows: open ? '1fr' : '0fr', opacity: open ? 1 : 0 }}
       aria-hidden={!open}
     >
-      <div class="min-h-0 overflow-hidden">{children}</div>
+      <div class="min-h-0 overflow-hidden">{(!shouldUnmountClosed || isShowing) && children}</div>
     </div>
   );
 }

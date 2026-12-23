@@ -10,5 +10,5 @@ export function ThoughtBlock({ b }: { b: Extract<Block, { kind: 'thought' }> }) 
   const doneLabel = b.ms && b.ms >= 1500 ? thoughtFor(duration(b.ms)) : done;
   const time = b.streaming ? <ElapsedTime startedAt={b.startedAt} from={SLOW_STEP_SECONDS} /> : undefined;
 
-  return <Stream id={b.id} text={b.text} streaming={b.streaming} label={thinking} doneLabel={doneLabel} meta={time} />;
+  return <Stream id={b.id} openKey={`thought:${b.startedAt}`} text={b.text} streaming={b.streaming} label={thinking} doneLabel={doneLabel} meta={time} />;
 }
