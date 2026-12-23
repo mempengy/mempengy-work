@@ -1,6 +1,6 @@
 /** What each event of a run does to the transcript it belongs to. Sub-agent routing is in `applyEvent`. */
 import type { AgentEvent } from './events';
-import type { TState } from './transcript';
+import type { Todo, TState } from './transcript';
 import { closeText, eachSub, haltRunning } from './transcript-blocks';
 
 type EventOf<Type extends AgentEvent['type']> = Extract<AgentEvent, { type: Type }>;
@@ -112,15 +112,26 @@ const applyToolEnd: Handler<EventOf<'tool_end'>> = (state, ev) => {
   }
 };
 
+/** A finished list is a record. Only the same list, perhaps with more on it, carries it on; anything else starts a new one. */
+function isNewList(previous: Todo[], next: Todo[]): boolean {
+  const isFinished = previous.every((todo) => todo.status === 'completed');
+
+  return isFinished && !previous.every((todo) => next.some((other) => other.content === todo.content));
+}
+
 const applyTodos: Handler<EventOf<'todos'>> = (state, ev, at) => {
-  const plan = state.blocks.find((block) => block.kind === 'plan');
-  if (plan?.kind === 'plan') {
+  const plan = [...state.blocks].reverse().find((block) => block.kind === 'plan');
+  if (plan?.kind === 'plan' && !isNewList(plan.todos, ev.todos)) {
     plan.todos = ev.todos;
     plan.isCurrent = true;
-  } else {
-    closeText(state, at);
-    state.blocks.push({ id: addBlockId(state), kind: 'plan', todos: ev.todos, isCurrent: true });
+
+    return;
   }
+
+  closeText(state, at);
+  // A list finished by this run stays where the work on it ended.
+  settleTodos(state);
+  state.blocks.push({ id: addBlockId(state), kind: 'plan', todos: ev.todos, isCurrent: true });
 };
 
 /** Leaves the to-do list at the end of the turn that wrote it, not where it was first written. */
