@@ -120,11 +120,25 @@ test('a control that may delete is left for the user to agree to', async () => {
   assert.equal(done().length, 0);
 });
 
+test('Enter is left out of a plan, as a key or as a line break in typed text', async () => {
+  const { run, done } = form();
+  await run('computer_look', {});
+  for (const step of [
+    { action: 'key', key: 'return' },
+    { action: 'key', key: 'Enter', modifiers: ['cmd'] },
+    { action: 'type', text: 'on my way\n' }
+  ]) {
+    assert.match(await run('computer_do', { steps: [step] }), /Enter may send/);
+  }
+
+  assert.equal(done().length, 0);
+});
+
 test('another window stops the steps', async () => {
   const { run, done } = form('press_key');
   const result = await run('computer_do', {
     steps: [
-      { action: 'key', key: 'return' },
+      { action: 'key', key: 'tab' },
       { action: 'type', text: 'x' }
     ]
   });

@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { isConsequential } from '../../shared/consequential';
 import { errorMessage } from '../../shared/errors';
+import { isEnter } from '../browser/input';
 import { systemChord } from './guard';
 import type { DriverResult } from './driver';
 import { actionText, type Item, type Part } from './results';
@@ -163,13 +164,27 @@ async function expectText(plan: Plan, text: string): Promise<void> {
   throw new Error(`"${text}" did not appear.`);
 }
 
-/** Shows what a step is about to do, unless it should not be done as part of a plan. */
-async function announce(plan: Plan, step: PlanStep, { item, progress }: { item: Item | undefined; progress: string }): Promise<void> {
-  const { acting, threadId, target, read } = plan;
+/**
+ * Refuses a step that may send, pay or delete. A window does not say what Enter will do there, and in a chat it sends with no
+ * button to go by, so a plan never presses it, neither as a key nor as a line break in typed text.
+ */
+function checkConsequential(step: PlanStep, item: Item | undefined): void {
   if (step.action === 'click' && isConsequential(`${item?.words} ${step.label ?? ''}`)) {
     throw new Error('This control may send, pay or delete. Ask the user, then use computer_click on it alone.');
   }
 
+  const isEnterKey = step.action === 'key' && isEnter(step.key!);
+  const hasLineBreak = step.action === 'type' && /[\r\n]/.test(step.text!);
+  if (isEnterKey || hasLineBreak) {
+    const alone = isEnterKey ? 'computer_key' : 'computer_type';
+    throw new Error(`Enter may send, pay or delete. Use ${alone} for this on its own, asking the user first if it would.`);
+  }
+}
+
+/** Shows what a step is about to do, unless it should not be done as part of a plan. */
+async function announce(plan: Plan, step: PlanStep, { item, progress }: { item: Item | undefined; progress: string }): Promise<void> {
+  const { acting, threadId, target, read } = plan;
+  checkConsequential(step, item);
   const point = item ? read.shown.get(read.key)?.centres.get(item.token) : undefined;
   const text = `${progress}: ${DOING[step.action]} in ${target.appName}`;
   await acting.show(acting.stepFor(threadId, target, { text, point, isClick: step.action === 'click' }));

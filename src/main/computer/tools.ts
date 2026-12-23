@@ -168,7 +168,7 @@ function planTools({ picture, act, acting }: ComputerSession) {
       name: 'computer_do',
       responseFormat: 'content_and_artifact',
       description:
-        'Do several steps in one window, in order, and get the window back at the end. It stops at the first step that fails, or when a dialog or another window opens. Name a target by element token, or by label (with role if needed) for one that is not there yet. Use expect to wait for text to appear. Do not include sending, buying or deleting: ask the user, then do that step on its own.',
+        'Do several steps in one window, in order, and get the window back at the end. It stops at the first step that fails, or when a dialog or another window opens. Name a target by element token, or by label (with role if needed) for one that is not there yet. Use expect to wait for text to appear. Do not include sending, buying or deleting: ask the user, then do that step on its own. Enter, as a key or a line break in typed text, is always done on its own too.',
       schema: z.object({ ...target, steps: z.array(stepSchema).min(1).max(MAX_STEPS) })
     }),
     tool(
