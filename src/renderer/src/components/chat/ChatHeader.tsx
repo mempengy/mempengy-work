@@ -18,6 +18,7 @@ interface ChatHeaderProps {
   st: TState;
   hasAssistant: boolean;
   asking: boolean;
+  isNewChatView: boolean;
   sidebarOpen: boolean;
   paneOpen: boolean;
   /** Scrolls to the newest message, where a request waits. */
@@ -59,11 +60,10 @@ function HeaderMeters({ id, st, onCompact }: { id: string | null; st: TState; on
 }
 
 /** The chat's title, where it came from, what it is doing, and how full its context is. */
-export function ChatHeader({ id, thread, st, hasAssistant, asking, sidebarOpen, paneOpen, follow, onCompact }: ChatHeaderProps) {
+export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView, sidebarOpen, paneOpen, follow, onCompact }: ChatHeaderProps) {
   const title = thread?.title ?? copy.chat.header.newTitle;
   const running = st.status === 'running';
   const codeThreadId = thread?.mode === 'code' ? thread.id : null;
-  const empty = st.blocks.length === 0;
   const chip = statusChip(st, asking, hasAssistant);
 
   return (
@@ -71,7 +71,7 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, sidebarOpen, 
       class={cn(
         '@container flex h-12 shrink-0 items-center gap-2 border-b transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]',
         'drag',
-        empty ? 'border-transparent' : 'border-border'
+        isNewChatView ? 'border-transparent' : 'border-border'
       )}
       style={{ paddingLeft: sidebarOpen ? 12 : HEADER_COLLAPSED_PL, paddingRight: paneOpen ? 12 : HEADER_RIGHT_CLEARANCE }}
     >

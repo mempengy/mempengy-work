@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
-import { activeId, draftText, setDraftText, threads } from '@/state';
+import { activeId, createdThreadId, draftText, setDraftText, threads } from '@/state';
 import type { Block, TState } from '../../../shared/transcript';
 import { cn } from '@/lib/utils';
 import { useStickToBottom } from './ui/motion';
@@ -106,6 +106,8 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const { ChatStrip } = chatSlots;
   const { hasAssistant, pendingAsk } = useMemo(() => scanBlocks(st.blocks), [st.blocks]);
   const compactNow = () => compact(st.status, follow);
+  // A chat whose messages are still on their way is not a new one: it keeps the chat's layout until they arrive.
+  const isNewChatView = st.blocks.length === 0 && (id === null || id === createdThreadId.value || isLoaded);
 
   useStopOnEscape(st.status);
   useComposerFocus(id, input, follow);
@@ -121,7 +123,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
       id={id}
       thread={curThread}
       st={st}
-      empty={st.blocks.length === 0}
+      empty={isNewChatView}
       draft={draft}
       setDraft={setDraft}
       settleDraft={settleDraft}
@@ -140,6 +142,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         st={st}
         hasAssistant={hasAssistant}
         asking={!!pendingAsk}
+        isNewChatView={isNewChatView}
         sidebarOpen={sidebarOpen}
         paneOpen={paneOpen}
         follow={follow}
@@ -148,7 +151,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
       {ChatStrip && <ChatStrip threadId={id} isRunning={running} />}
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
-      {st.blocks.length === 0 ? (
+      {isNewChatView ? (
         <EmptyChat id={id} scroller={scroller} onSuggestion={suggest}>
           {composer}
         </EmptyChat>

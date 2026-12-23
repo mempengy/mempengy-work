@@ -131,7 +131,7 @@ export function App() {
 
   useEffect(() => {
     if (activeId.value) {
-      void ensureLoaded(activeId.value);
+      ensureLoaded(activeId.value).catch((e) => (notice.value = ipcErrorMessage(e)));
     }
     // `activeId.value` is a signal read, listed so the chat is loaded when it changes.
     // oxlint-disable-next-line react/exhaustive-deps

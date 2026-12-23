@@ -6,7 +6,18 @@ import { store } from '@/lib/store';
 import { pruneNavThread, replaceNav } from '../history';
 import { copy } from '../../../themes/active';
 import { draftFolderPath, draftHuddle, draftPlan, draftProjectId, setDraftProject, setDraftText } from './drafts';
-import { activeId, activeWorkspaceId, appMode, projectById, refreshThreads, setActiveThread, setOpenProject, threads, workspaceTree } from './library';
+import {
+  activeId,
+  activeWorkspaceId,
+  appMode,
+  createdThreadId,
+  projectById,
+  refreshThreads,
+  setActiveThread,
+  setOpenProject,
+  threads,
+  workspaceTree
+} from './library';
 import { newThread, selectThread } from './navigation';
 import { guarded, notice } from './notice';
 import { createProject, pickProjectFolder } from './projects';
@@ -103,6 +114,7 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
 
   await applyDraftModes(created.id);
   await refreshThreads();
+  createdThreadId.value = created.id;
   setActiveThread(created.id);
   replaceNav({ kind: 'thread', threadId: created.id, mode: appMode.value });
   setDraftText('');

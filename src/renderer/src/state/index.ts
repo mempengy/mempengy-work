@@ -35,6 +35,7 @@ export {
   activeThread,
   activeWorkspaceId,
   appMode,
+  createdThreadId,
   baseName,
   collapsedProjects,
   effectivePermission,

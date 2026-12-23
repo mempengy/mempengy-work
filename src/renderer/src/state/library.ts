@@ -12,6 +12,8 @@ export const activeId = signal<string | null>(null);
 export const workspaceTree = signal<WorkspaceTree>({ workspaces: [], projects: [] });
 export const activeWorkspaceId = signal<string | null>(store.get('pengy.activeWorkspaceId'));
 export const activeProjectId = signal<string | null>(null);
+/** The chat last made from the new-chat page. It has no messages to wait for, so that page stays up until its first one. */
+export const createdThreadId = signal<string | null>(null);
 
 /** The app-wide mode. Work and code each have their own chats and projects; workspaces are shared. */
 export const appMode = signal<ThreadMode>(store.get('pengy.appMode') === 'code' ? 'code' : 'work');
