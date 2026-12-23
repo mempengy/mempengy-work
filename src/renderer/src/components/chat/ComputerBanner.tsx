@@ -16,8 +16,8 @@ export function ComputerBanner({ threadId }: { threadId: string | null }) {
     <div role="status" class="flex shrink-0 items-center gap-2 bg-danger/10 px-4 py-1.5 text-[13px] text-danger">
       <MousePointer2 size={14} class="shrink-0" />
       <span class="min-w-0 flex-1 truncate">{copy.chat.computer.inUse(personaName())}</span>
-      <span class="text-xs tabular-nums">{STOP_KEYS}</span>
-      <Button variant="danger" size="sm" onClick={() => void stopRun()}>
+      <span class="text-xs tabular-nums opacity-70">{STOP_KEYS}</span>
+      <Button size="sm" class="rounded-full bg-danger px-3.5 text-background" onClick={() => void stopRun()}>
         {copy.chat.computer.stop}
       </Button>
     </div>
