@@ -22,10 +22,12 @@ export const closeText = (state: TState, at: number) => {
   }
 };
 
-export const haltRunning = (state: TState, at: number) => {
+/** Ends whatever is under way. `toolState` is what a call that was cut off reads as. */
+export const haltRunning = (state: TState, at: number, toolState: 'error' | 'stopped') => {
   for (const block of state.blocks) {
     if (block.kind === 'tool' && (block.state === 'running' || block.state === 'waiting')) {
-      block.state = 'error';
+      block.state = toolState;
+      block.endedAt = at;
     } else if (block.kind === 'text' || block.kind === 'compacted') {
       block.streaming = false;
     } else if (block.kind === 'thought' && block.streaming) {
@@ -36,7 +38,7 @@ export const haltRunning = (state: TState, at: number) => {
 
   eachSub(state, (sub) => {
     const copy: TState = { ...sub, blocks: sub.blocks.map((block) => ({ ...block }) as Block) };
-    haltRunning(copy, at);
+    haltRunning(copy, at, toolState);
 
     return copy;
   });

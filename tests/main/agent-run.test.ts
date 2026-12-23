@@ -280,6 +280,23 @@ test('any tool call being written is reported by name and size before it complet
   assert.ok(chat.events.findIndex((e) => e.type === 'tool_draft') < chat.events.findIndex((e) => e.type === 'tool_start'));
 });
 
+test('a thought ends once when the model starts to write a call, and the draft says what the call is about', async () => {
+  const hatch = tool(async () => 'ok', { name: 'huddle_hatch', description: 'h', schema: z.object({ name: z.string(), prompt: z.string() }) });
+  const pieces = ['{"name": "Security Reviewer", ', '"prompt": "You are', ' the reviewer"}'];
+  const chunks: Chunk[] = [
+    { content: '', additional_kwargs: { reasoning_content: 'Hm.' } },
+    ...pieces.map((piece, i) => ({
+      content: '',
+      tool_call_chunks: [{ ...(i === 0 ? { id: 'h1', name: 'huddle_hatch' } : {}), args: piece, index: 0 }]
+    }))
+  ];
+  const chat = harness(new Scripted([chunks, [text('Done.')]]), [hatch]);
+  await chat.svc.send(chat.opts, 'hatch', chat.emit);
+  const order = types(chat.events).filter((type) => ['thought', 'thought_end', 'tool_draft', 'tool_start'].includes(type));
+  assert.deepEqual([...new Set(order)], ['thought', 'thought_end', 'tool_draft', 'tool_start']);
+  assert.equal(order.filter((type) => type === 'thought_end').length, 1);
+});
+
 test('a model that fails ends the run with its message', async () => {
   const bad = new Scripted([[]]);
   bad._streamResponseChunks = async function* () {

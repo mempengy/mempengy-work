@@ -1,18 +1,21 @@
 import { signal } from '@preact/signals';
 import { ChevronDown, Loader2, Sparkles, TriangleAlert, Wrench } from 'lucide-preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { STANDALONE_TOOLS } from '../../../../shared/transcript';
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups';
 import { activeId } from '@/state';
 import { computerSession } from '@/state/computer';
 import { workingTabs } from '@/browser';
-import { draftLabel } from '@/tool-drafts';
+import type { ToolDraft } from '@/tool-drafts';
 import { cn } from '@/lib/utils';
 import { Collapse } from '../ui/motion';
 import { ThoughtBlock } from './ThoughtBlock';
-import { useElapsed } from './use-elapsed';
+import { draftLabel, draftOf } from './draft-words';
+import { ElapsedTime } from './ElapsedTime';
+import { GroupLine } from './GroupLine';
 import { useEnter } from './enter';
 import { copy } from '../../../../themes/active';
-import { toolMeta } from './tool-words';
+import { toolIcon, toolMeta } from './tool-words';
 import { Screenshot, ToolCard } from './tool-display';
 
 /** The fold of consecutive thoughts and tool calls. */
@@ -119,95 +122,22 @@ export function useListFade(open: boolean, itemCount: number, stayOpen: boolean)
   return { listRef, fade, updateFade };
 }
 
-/** Slides the peek along when the label before it changes width, so it does not jump. */
-export function useSlidingPeek(before: string | undefined, peek: string | undefined) {
-  const peekRef = useRef<HTMLSpanElement>(null);
-  const previousLeft = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    const el = peekRef.current;
-    if (!el) {
-      previousLeft.current = null;
+/** What the group is doing now. The words before it stay the same while work goes on, so that only this changes. */
+function useGroupPeek(group: ReturnType<typeof readGroup>, isWorking: boolean, draft: ToolDraft | undefined): string | undefined {
+  const { peekItem } = group;
+  const step = isWorking && peekItem ? peekLabel(peekItem) : undefined;
 
-      return;
-    }
-
-    const nextLeft = el.getBoundingClientRect().left;
-    const previous = previousLeft.current;
-    previousLeft.current = nextLeft;
-    if (previous === null) {
-      return;
-    }
-
-    const dx = previous - nextLeft;
-    if (Math.abs(dx) < 1) {
-      return;
-    }
-
-    el.style.transition = 'none';
-    el.style.transform = `translateX(${dx}px)`;
-    void el.offsetWidth;
-    el.style.transition = 'transform 240ms var(--ease)';
-    el.style.transform = '';
-  }, [before, peek]);
-
-  return peekRef;
+  return useSettledText(draft ? draftLabel(draft) : step);
 }
 
-export interface GroupLabels {
-  group: ReturnType<typeof readGroup>;
-  isWorking: boolean;
-  isActive: boolean;
-  threadId: string | undefined;
-}
-
-function workingLabel(isWorking: boolean, isThinking: boolean): string | undefined {
-  if (!isWorking) {
-    return undefined;
-  }
-
-  return isThinking ? copy.chat.status.thinking : copy.chat.status.working;
-}
-
-/** The words of the group's line while work goes on. */
-export function useGroupLabels({ group, isWorking, isActive, threadId }: GroupLabels) {
-  const { current, peekItem } = group;
-  const thoughtSecs = useElapsed(current?.kind === 'thought' ? current.startedAt : undefined, current?.kind === 'thought' && current.streaming);
-  const liveThought = current?.kind === 'thought' ? current : undefined;
-  // A long tool call has no block until it is whole. While the model streams it, the draft is what the group is doing, so it takes the peek instead of the last finished action.
-  const draft = isActive && threadId ? draftLabel(threadId) : null;
-  const rawActionPeek = draft ?? (isWorking && peekItem ? peekLabel(peekItem) : undefined);
-
-  return {
-    label: useSettledText(workingLabel(isWorking, !!liveThought)),
-    peek: useSettledText(rawActionPeek),
-    elapsed: liveThought && thoughtSecs >= 1 ? copy.common.seconds(thoughtSecs) : undefined
-  };
-}
-
-export function GroupLine({ label, peek, summary, summaryEnter }: { label?: string; peek?: string; summary: string; summaryEnter: string }) {
-  const peekRef = useSlidingPeek(label, peek);
-
+/** The call the model is writing, where its own row will be once it starts. */
+function DraftRow({ draft }: { draft: ToolDraft }) {
   return (
-    <span class="flex min-w-0 flex-1 items-baseline gap-2.5 overflow-hidden">
-      {label ? (
-        <>
-          <span key={label} class="ticker-in shimmer shrink-0 truncate font-medium">
-            {label}
-          </span>
-          {peek && (
-            <span ref={peekRef} class="min-w-0 flex-1 overflow-hidden">
-              <span key={peek} class="ticker-in block truncate text-muted-foreground/70">
-                {peek}
-              </span>
-            </span>
-          )}
-        </>
-      ) : (
-        <span key={summary} class={cn(summaryEnter, 'truncate')}>
-          {summary}
-        </span>
-      )}
-    </span>
+    <div class="activity-row flex w-full items-center gap-2 px-1 py-1 text-muted-foreground">
+      <span class="activity-icon shrink-0 opacity-70">{toolIcon(draft.name)}</span>
+      <span class="min-w-0 flex-1 truncate">{draftLabel(draft)}</span>
+      <Loader2 size={13} class="shrink-0 animate-spin text-primary" />
+    </div>
   );
 }
 
@@ -246,14 +176,48 @@ function useGroupOpen(first: GroupItem) {
   return [openGroups.value.has(key), toggle] as const;
 }
 
+interface GroupStepsProps {
+  items: GroupItem[];
+  draft?: ToolDraft;
+  threadId?: string;
+  isOpen: boolean;
+  isWorking: boolean;
+}
+
+/** The steps of an open group, and the call being written after them. */
+function GroupSteps({ items, draft, threadId, isOpen, isWorking }: GroupStepsProps) {
+  // A standalone call gets its row outside the group.
+  const draftRow = draft && !STANDALONE_TOOLS.has(draft.name) ? draft : undefined;
+  const { listRef, fade, updateFade } = useListFade(isOpen, items.length + (draftRow ? 1 : 0), isWorking);
+
+  return (
+    <div class="relative ml-[11px] mt-0.5 border-l">
+      <div ref={listRef} onScroll={updateFade} class="activity-nested scroll-y flex max-h-96 flex-col pl-2">
+        {items.map((item) => (item.kind === 'thought' ? <ThoughtBlock key={item.id} b={item} /> : <ToolCard key={item.id} b={item} threadId={threadId} />))}
+        {draftRow && <DraftRow draft={draftRow} />}
+      </div>
+      {fade.top && <div class="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-background to-transparent" />}
+      {fade.bottom && <div class="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-background to-transparent" />}
+    </div>
+  );
+}
+
+interface ActivityGroupProps {
+  items: GroupItem[];
+  active?: boolean;
+  threadId?: string;
+  /** When the run started, so the clock goes on from the line shown before the first step. Without it, the group's own start. */
+  runStartedAt?: number;
+}
+
 /** Uninterrupted thoughts and tool calls folded into one expandable line. Collapsed by default; user can toggle. */
-export function ActivityGroup({ items, active = false, threadId }: { items: GroupItem[]; active?: boolean; threadId?: string }) {
+export function ActivityGroup({ items, active = false, threadId, runStartedAt }: ActivityGroupProps) {
   const group = useMemo(() => readGroup(items), [items]);
   const isWorking = !!group.current || active;
   const latest = findPeekedShot(items, isWorking, threadId);
   const [open, toggleOpen] = useGroupOpen(items[0]);
-  const { listRef, fade, updateFade } = useListFade(open, items.length, isWorking);
-  const { label, peek, elapsed } = useGroupLabels({ group, isWorking, isActive: active, threadId });
+  const draft = active ? draftOf(threadId) : undefined;
+  const peek = useGroupPeek(group, isWorking, draft);
   const groupEnter = useEnter(items[0].id);
   const summaryEnter = useEnter(items[0].id, 'ticker-in');
 
@@ -266,20 +230,14 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
         onClick={toggleOpen}
       >
         <span class="activity-icon shrink-0 opacity-70">{groupIcon(isWorking, group.hasTools)}</span>
-        <GroupLine label={label} peek={peek} summary={group.summary} summaryEnter={summaryEnter} />
-        {elapsed && <span class="shrink-0 text-xs tabular-nums text-muted-foreground/70">{elapsed}</span>}
+        <GroupLine label={isWorking ? copy.chat.status.working : undefined} peek={peek} summary={group.summary} summaryEnter={summaryEnter} />
+        {isWorking && <ElapsedTime startedAt={runStartedAt ?? items[0].startedAt} />}
         {!isWorking && group.failed && <TriangleAlert size={13} class="text-danger" />}
         <ChevronDown size={12} class={cn('shrink-0 transition-transform duration-300 ease-[var(--ease)]', !open && '-rotate-90')} />
       </button>
       {!open && latest?.kind === 'tool' && latest.image && <Screenshot src={latest.image} label={toolMeta(latest.name, latest.args).label} />}
       <Collapse open={open}>
-        <div class="relative ml-[11px] mt-0.5 border-l">
-          <div ref={listRef} onScroll={updateFade} class="activity-nested scroll-y flex max-h-96 flex-col pl-2">
-            {items.map((item) => (item.kind === 'thought' ? <ThoughtBlock key={item.id} b={item} /> : <ToolCard key={item.id} b={item} threadId={threadId} />))}
-          </div>
-          {fade.top && <div class="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-background to-transparent" />}
-          {fade.bottom && <div class="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-background to-transparent" />}
-        </div>
+        <GroupSteps items={items} draft={draft} threadId={threadId} isOpen={open} isWorking={isWorking} />
       </Collapse>
     </div>
   );

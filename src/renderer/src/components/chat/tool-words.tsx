@@ -19,6 +19,9 @@ export const host = (url: string) => {
 /** A readable name from a bundle id: com.apple.TextEdit is TextEdit. */
 export const appName = (bundleId: string) => humanize(bundleId.split('.').pop() ?? bundleId);
 
+/** A title in quotes, or what the thing is while its title is not known. */
+const quoteOr = (title: string, unnamed: string) => (title ? `“${title}”` : unnamed);
+
 /** [done, while running] wording per tool. {x} is a short, human subject (a file, a site, a title) when the call has one. */
 export const WORDS: Record<string, [string, string, ((arg: (key: string) => string) => string)?]> = {
   extensions_list: [copy.chat.tools.extensions_list.done, copy.chat.tools.extensions_list.doing],
@@ -82,16 +85,24 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   browser_close_tab: [copy.chat.tools.browser_close_tab.done, copy.chat.tools.browser_close_tab.doing],
   browser_show: [copy.chat.tools.browser_show.done, copy.chat.tools.browser_show.doing],
   browser_hide: [copy.chat.tools.browser_hide.done, copy.chat.tools.browser_hide.doing],
-  artifact_create: [copy.chat.tools.artifact_create.done, copy.chat.tools.artifact_create.doing, (arg) => arg('title')],
+  artifact_create: [
+    copy.chat.tools.artifact_create.done,
+    copy.chat.tools.artifact_create.doing,
+    (arg) => quoteOr(arg('title'), copy.chat.tools.artifact_create.unnamed)
+  ],
   flow_create: [copy.chat.tools.flow_create.done, copy.chat.tools.flow_create.doing, (arg) => arg('title')],
   flow_update: [copy.chat.tools.flow_update.done, copy.chat.tools.flow_update.doing],
   a2ui_create: [copy.chat.tools.a2ui_create.done, copy.chat.tools.a2ui_create.doing, (arg) => arg('title')],
   a2ui_update: [copy.chat.tools.a2ui_update.done, copy.chat.tools.a2ui_update.doing],
   show_image: [copy.chat.tools.show_image.done, copy.chat.tools.show_image.doing],
-  show_frame: [copy.chat.tools.show_frame.done, copy.chat.tools.show_frame.doing, (arg) => arg('title')],
+  show_frame: [copy.chat.tools.show_frame.done, copy.chat.tools.show_frame.doing, (arg) => quoteOr(arg('title'), copy.chat.tools.show_frame.unnamed)],
   html_create: [copy.chat.tools.html_create.done, copy.chat.tools.html_create.doing, (arg) => arg('title')],
   html_update: [copy.chat.tools.html_update.done, copy.chat.tools.html_update.doing],
-  office_create: [copy.chat.tools.office_create.done, copy.chat.tools.office_create.doing, (arg) => arg('title')],
+  office_create: [
+    copy.chat.tools.office_create.done,
+    copy.chat.tools.office_create.doing,
+    (arg) => quoteOr(arg('title'), copy.chat.tools.office_create.unnamed)
+  ],
   office_outline: [copy.chat.tools.office_outline.done, copy.chat.tools.office_outline.doing],
   office_read: [copy.chat.tools.office_read.done, copy.chat.tools.office_read.doing],
   office_find: [copy.chat.tools.office_find.done, copy.chat.tools.office_find.doing],
@@ -100,7 +111,11 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   pptx_edit: [copy.chat.tools.pptx_edit.done, copy.chat.tools.pptx_edit.doing],
   pptx_replace_slide: [copy.chat.tools.pptx_replace_slide.done, copy.chat.tools.pptx_replace_slide.doing],
   xlsx_write: [copy.chat.tools.xlsx_write.done, copy.chat.tools.xlsx_write.doing],
-  artifact_section: [copy.chat.tools.artifact_section.done, copy.chat.tools.artifact_section.doing, (arg) => arg('heading')],
+  artifact_section: [
+    copy.chat.tools.artifact_section.done,
+    copy.chat.tools.artifact_section.doing,
+    (arg) => quoteOr(arg('heading'), copy.chat.tools.artifact_section.unnamed)
+  ],
   artifact_edit: [copy.chat.tools.artifact_edit.done, copy.chat.tools.artifact_edit.doing],
   artifact_rename: [copy.chat.tools.artifact_rename.done, copy.chat.tools.artifact_rename.doing],
   artifact_read: [copy.chat.tools.artifact_read.done, copy.chat.tools.artifact_read.doing],
@@ -109,7 +124,7 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   artifact_comments: [copy.chat.tools.artifact_comments.done, copy.chat.tools.artifact_comments.doing],
   artifact_comment_reply: [copy.chat.tools.artifact_comment_reply.done, copy.chat.tools.artifact_comment_reply.doing],
   artifact_comment_resolve: [copy.chat.tools.artifact_comment_resolve.done, copy.chat.tools.artifact_comment_resolve.doing],
-  huddle_hatch: [copy.chat.tools.huddle_hatch.done, copy.chat.tools.huddle_hatch.doing],
+  huddle_hatch: [copy.chat.tools.huddle_hatch.done, copy.chat.tools.huddle_hatch.doing, (arg) => arg('name') || copy.chat.tools.huddle_hatch.unnamed],
   huddle_experts: [copy.chat.tools.huddle_experts.done, copy.chat.tools.huddle_experts.doing],
   artifact_comment_add: [copy.chat.tools.artifact_comment_add.done, copy.chat.tools.artifact_comment_add.doing]
 };
@@ -154,7 +169,7 @@ export function toolMeta(name: string, args: Record<string, unknown>, running = 
   const detail = words[2]?.(str) ?? '';
   const text = words[running ? 1 : 0];
 
-  return { icon, label: detail ? text.replace('{x}', detail) : text.replace(/ ?\{x\}/, '') };
+  return { icon, label: detail ? text.replace('{x}', detail) : text.replace(/ ?“?\{x\}”?/, '') };
 }
 
 /** "The agent wants to …": the action in the infinitive. */

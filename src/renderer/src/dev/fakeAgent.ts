@@ -21,8 +21,8 @@ const queues: Record<string, Queue> = {};
 
 function deliver(threadId: string, item: Exclude<SessionItem, { kind: 'reset' }>) {
   const at = Date.now();
-  // As in the main process, the roster and a message in the making are shown once and not kept.
-  const transient = item.kind === 'event' && (item.event.type === 'huddle_state' || item.event.type === 'huddle_draft');
+  // As in the main process, the roster and a message or call in the making are shown once and not kept.
+  const transient = item.kind === 'event' && ['huddle_state', 'huddle_draft', 'tool_draft'].includes(item.event.type);
   if (transient) {
     return onDelta({ threadId, seq: seqs[threadId] ?? 0, at, transient: true, item });
   }

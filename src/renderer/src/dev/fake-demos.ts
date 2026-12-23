@@ -1,5 +1,6 @@
 // The canned runs of the stand-in agent: what each demo message plays. See fakeAgent.
 import type { AgentEvent } from '../../../shared/events';
+import { playHatch } from './fake-hatch';
 
 /** Events with the pause before each, in ms. */
 type Steps = [number, AgentEvent][];
@@ -369,6 +370,7 @@ function playPlan(threadId: string): Steps {
 /** The demos a message can ask for. Any other message plays the research run. */
 const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bthink\b/i, playThinking],
+  [/\bhatch demo\b/i, playHatch],
   [/\bbudget demo\b/i, playHuddleBudget],
   [/\bhuddle demo\b/i, playHuddle],
   [/\bsummarize demo\b/i, playSummary],

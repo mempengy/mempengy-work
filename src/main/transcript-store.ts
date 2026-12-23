@@ -27,7 +27,7 @@ export class TranscriptStore {
   private orm;
 
   /** Runs of tokens and of reasoning, joined here and saved as one item when something else follows. */
-  private pending = new Map<string, { type: 'token' | 'thought'; ns: string[]; task?: string; text: string }>();
+  private pending = new Map<string, { type: 'token' | 'thought'; ns: string[]; task?: string; text: string; startedAt: number }>();
 
   constructor(
     db: DatabaseSync,
@@ -184,7 +184,7 @@ export class TranscriptStore {
         continue;
       }
 
-      if (ev.type === 'thought' && inCompactRun) {
+      if ((ev.type === 'thought' || ev.type === 'thought_end') && inCompactRun) {
         continue;
       }
 
@@ -270,7 +270,7 @@ export class TranscriptStore {
         pending.text += e.text;
       } else {
         this.flush(threadId);
-        this.pending.set(threadId, { type: e.type, ns: e.ns, task: e.task, text: e.text });
+        this.pending.set(threadId, { type: e.type, ns: e.ns, task: e.task, text: e.text, startedAt: Date.now() });
       }
 
       return;
@@ -376,23 +376,20 @@ export class TranscriptStore {
     }
 
     this.pending.delete(threadId);
-    this.insert(threadId, 'event', {
-      type: pending.type,
-      ns: pending.ns,
-      ...(pending.task ? { task: pending.task } : {}),
-      text: pending.text
-    } satisfies AgentEvent);
+    const { startedAt, ...event } = pending;
+    // Saved as of its first piece, as the live chat has it, so a thought is as long after a reload as it was live.
+    this.insert(threadId, 'event', event satisfies AgentEvent, startedAt);
   }
 
   flushAll() {
     [...this.pending.keys()].forEach((id) => this.flush(id));
   }
 
-  private insert(threadId: string, kind: string, payload: unknown): number {
+  private insert(threadId: string, kind: string, payload: unknown, at = Date.now()): number {
     return Number(
       this.orm
         .insert(items)
-        .values({ threadId, kind, json: JSON.stringify(payload), at: Date.now() })
+        .values({ threadId, kind, json: JSON.stringify(payload), at })
         .run().lastInsertRowid
     );
   }

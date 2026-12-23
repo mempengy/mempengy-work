@@ -1,4 +1,4 @@
-import { Loader2, TriangleAlert, Check } from 'lucide-preact';
+import { Loader2, Square, TriangleAlert, Check } from 'lucide-preact';
 import { activeId } from '@/state';
 import { TaskGroup, TaskListRow } from '@/components/rightpane/task-list-parts';
 import { cn } from '@/lib/utils';
@@ -14,6 +14,10 @@ function DelegationIcon({ state }: { state: Delegation['state'] }) {
 
   if (state === 'waiting') {
     return <span class="ring-attn size-2 shrink-0 rounded-full bg-warning" />;
+  }
+
+  if (state === 'stopped') {
+    return <Square size={11} class="shrink-0 text-muted-foreground" />;
   }
 
   return state === 'error' ? <TriangleAlert size={12} class="shrink-0 text-destructive" /> : <Check size={12} class="shrink-0 text-success" />;
@@ -38,6 +42,10 @@ function statusLabel(delegation: Delegation): string {
 
   if (delegation.state === 'error') {
     return copy.common.failed;
+  }
+
+  if (delegation.state === 'stopped') {
+    return copy.common.stopped;
   }
 
   return isActive(delegation) ? copy.common.working : copy.common.done;

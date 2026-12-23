@@ -45,6 +45,6 @@ assert.deepEqual(
 
 assert.equal(
   summarize([tool('execute'), tool('execute'), tool('write_file'), tool('browser_click'), tool('foo', 'error')]),
-  'Used the browser 1× · Ran 2 commands · Changed 1 file · 1 other call · 1 failed'
+  'Used the browser 1× · Ran 2 commands · Changed 1 file · 1 failed'
 );
 console.log('groups: all checks passed');

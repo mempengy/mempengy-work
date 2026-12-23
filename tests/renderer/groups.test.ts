@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activityPeekItem, groupBlocks, summarize, type GroupItem } from '../../src/renderer/src/groups';
+import { activityPeekItem, groupBlocks, groupMs, summarize, toolMs, type GroupItem } from '../../src/renderer/src/groups';
 import type { Block } from '../../src/shared/transcript';
 
 let nextId = 1;
@@ -14,7 +14,7 @@ const thought = (ms?: number, streaming = false): Extract<Block, { kind: 'though
   startedAt: 0,
   ms
 });
-const tool = (name: string, state: 'running' | 'done' | 'error' | 'waiting' = 'done'): Extract<Block, { kind: 'tool' }> => ({
+const tool = (name: string, state: Extract<Block, { kind: 'tool' }>['state'] = 'done'): Extract<Block, { kind: 'tool' }> => ({
   id: id(),
   kind: 'tool',
   callId: `c-${nextId}`,
@@ -97,27 +97,51 @@ test('artifact_create breaks groups, while artifact_edit and other artifact tool
   }
 });
 
-test('summarize formats mixed, tools-only, thoughts-only, short thoughts, and failures', () => {
+/** A finished call that ran between two moments. */
+const timed = (name: string, startedAt: number, endedAt: number, extra: Partial<Extract<Block, { kind: 'tool' }>> = {}) => ({
+  ...tool(name),
+  startedAt,
+  endedAt,
+  ...extra
+});
+
+test('summarize counts what was done, and says apart what failed or was stopped', () => {
   const mixed: GroupItem[] = [
-    thought(2400),
-    tool('read_file'),
+    { ...tool('read_file'), args: { file_path: '/a.ts' } },
+    { ...tool('read_file'), args: { file_path: '/a.ts' } },
     tool('ls'),
     tool('grep'),
-    thought(3600),
-    tool('bash'),
+    tool('glob'),
+    tool('bash', 'error'),
     tool('bash_start'),
-    tool('edit_file', 'error')
+    { ...tool('edit_file'), args: { file_path: '/a.ts' } },
+    { ...tool('edit_file'), args: { file_path: '/a.ts' } },
+    { ...tool('edit_file', 'error'), args: { file_path: '/b.ts' } },
+    tool('write_file', 'stopped')
   ];
-  assert.equal(summarize(mixed), 'Ran for 6s · Ran 2 commands · Changed 1 file · Read 3 files · 1 failed');
+  assert.equal(summarize(mixed), 'Ran 2 commands · Changed 1 file · Read 1 file · Searched 2 times · Listed 1 folder · 2 failed · 1 stopped');
+});
 
-  const shortThought: GroupItem[] = [thought(900), tool('read_file')];
-  assert.equal(summarize(shortThought), 'Ran · Read 1 file');
+test('summarize names hatched experts and a lone other call', () => {
+  assert.equal(summarize([tool('huddle_experts'), tool('huddle_hatch'), tool('huddle_hatch')]), 'Hatched 2 experts · Checked the experts');
+  assert.equal(summarize([tool('web_fetch'), tool('huddle_experts')]), '2 other calls');
+});
 
-  const toolsOnly: GroupItem[] = [tool('read_file'), tool('read_file'), tool('write_file')];
-  assert.equal(summarize(toolsOnly), 'Changed 1 file · Read 2 files');
+test('summarize gives the time of the whole group, not only of its thoughts', () => {
+  const thinking = { ...thought(2000), startedAt: 1000 };
+  assert.equal(summarize([thinking, timed('bash', 5000, 126_000)]), 'Ran for 2m 5s · Ran 1 command');
+  assert.equal(summarize([thinking, { ...thought(4000), startedAt: 3000 }]), 'Thought for 6s');
+  assert.equal(summarize([thought(900), tool('read_file')]), 'Read 1 file');
+  assert.equal(summarize([thought(300), thought(200)]), 'Thought');
+});
 
-  const thoughtsOnly: GroupItem[] = [thought(1800), thought(2400)];
-  assert.equal(summarize(thoughtsOnly), 'Ran for 4s');
+test('time spent waiting for approval is not work, and calls that asked together waited once', () => {
+  const wait = { from: 2000, to: 62_000 };
+  const first = timed('bash', 1000, 64_000, { wait });
+  const second = timed('bash', 1000, 65_000, { wait });
+  assert.equal(toolMs(first), 3000);
+  assert.equal(groupMs([first, second]), 4000);
+  assert.equal(toolMs(tool('bash')), undefined);
 });
 
 test('activityPeekItem returns trailing thought instead of earlier tool, and prefers live items', () => {

@@ -383,8 +383,9 @@ export default {
       doing: 'Hiding a tab'
     },
     artifact_create: {
-      done: 'Created “{x}”',
-      doing: 'Creating “{x}”'
+      done: 'Created {x}',
+      doing: 'Creating {x}',
+      unnamed: 'a document'
     },
     flow_create: {
       done: 'Drew flow “{x}”',
@@ -407,8 +408,9 @@ export default {
       doing: 'Showing a picture'
     },
     show_frame: {
-      done: 'Showed “{x}”',
-      doing: 'Showing “{x}”'
+      done: 'Showed {x}',
+      doing: 'Showing {x}',
+      unnamed: 'a page'
     },
     html_create: {
       done: 'Created canvas “{x}”',
@@ -419,8 +421,9 @@ export default {
       doing: 'Updating the canvas'
     },
     office_create: {
-      done: 'Created “{x}”',
-      doing: 'Creating “{x}”'
+      done: 'Created {x}',
+      doing: 'Creating {x}',
+      unnamed: 'a file'
     },
     office_outline: {
       done: 'Looked at the file',
@@ -455,8 +458,9 @@ export default {
       doing: 'Writing cells'
     },
     artifact_section: {
-      done: 'Wrote “{x}”',
-      doing: 'Writing “{x}”'
+      done: 'Wrote {x}',
+      doing: 'Writing {x}',
+      unnamed: 'a section'
     },
     artifact_edit: {
       done: 'Edited the document',
@@ -491,8 +495,9 @@ export default {
       doing: 'Resolving a comment'
     },
     huddle_hatch: {
-      done: 'Hatched an expert',
-      doing: 'Hatching experts'
+      done: 'Hatched {x}',
+      doing: 'Hatching {x}',
+      unnamed: 'an expert'
     },
     huddle_experts: {
       done: 'Checked the experts',
@@ -601,7 +606,7 @@ export default {
   thought: {
     done: 'Thought',
     thinking: 'Thinking',
-    duration: (secs: string | number) => `Thought for ${secs}s`
+    duration: (time: string) => `Thought for ${time}`
   },
   user: {
     replyTo: 'Reply to ',
@@ -874,8 +879,11 @@ export default {
     doing: 'Delegating a task to subagent'
   },
   groups: {
-    ranOnly: 'Ran',
-    ranFor: (secs: string | number | null | undefined) => `Ran for ${secs}s`,
+    ranFor: (time: string) => `Ran for ${time}`,
+    stopped: (count: number) => `${count} stopped`,
+    hatched: (count: number) => `Hatched ${count} expert${count > 1 ? 's' : ''}`,
+    searched: (count: number) => (count > 1 ? `Searched ${count} times` : 'Searched once'),
+    listed: (count: number) => `Listed ${count} folder${count > 1 ? 's' : ''}`,
     failed: (failed: string | number | null | undefined) => `${failed} failed`,
     browser: (count: string | number | null | undefined) => `Used the browser ${count}×`,
     subagents: (count: number) => `${count} subagent${count > 1 ? 's' : ''}`,
@@ -888,9 +896,8 @@ export default {
     you: 'You'
   },
   drafts: {
-    chars: (count: string | number | null | undefined) => `${count} characters`,
     plan: 'Drafting a Huddle plan',
-    writing: (what: string | number | null | undefined) => `Writing ${what}`,
-    kChars: (count: string | number | null | undefined) => `${count}k characters`
+    command: 'Writing a command',
+    words: (count: number) => `about ${count.toLocaleString('en-US')} words`
   }
 };

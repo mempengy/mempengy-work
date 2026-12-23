@@ -185,7 +185,7 @@ ok(
 );
 waiting = applyEvent(waiting, { type: 'run_end', threadId: 'T', reason: 'stopped' });
 ok(
-  waiting.subs?.c2.blocks.some((block) => block.kind === 'tool' && block.state === 'error') && findTask(waiting, 'c2')?.state === 'error',
+  waiting.subs?.c2.blocks.some((block) => block.kind === 'tool' && block.state === 'stopped') && findTask(waiting, 'c2')?.state === 'stopped',
   'a stopped run marks the unfinished work in the trace'
 );
 // a replayed start does not duplicate

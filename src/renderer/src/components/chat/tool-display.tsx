@@ -1,4 +1,4 @@
-import { ChevronDown, Loader2, PanelRight, TriangleAlert, Users } from 'lucide-preact';
+import { Loader2, PanelRight, Square, TriangleAlert, Users } from 'lucide-preact';
 import { useContext, useMemo, useState } from 'preact/hooks';
 import { activeId } from '@/state';
 import { isShellTool } from '@/tool-kinds';
@@ -9,13 +9,17 @@ import { cn } from '@/lib/utils';
 import { FlowLinkCard } from '../FlowLinkCard';
 import { A2UILinkCard } from '../A2UILinkCard';
 import { HtmlLinkCard } from '../HtmlLinkCard';
-import { AnimatedCheck, Collapse } from '../ui/motion';
+import { Collapse } from '../ui/motion';
 import { useCanAnimate } from './enter';
 import { CardedShots } from './carded-shots';
 import { FeatureToolView } from './FeatureToolView';
 import { AddedConnectorCard } from './AddedConnectorCard';
 import { copy } from '../../../../themes/active';
 import { toolMeta, toolInput } from './tool-words';
+import { toolMs } from '@/groups';
+import { ElapsedTime, StepTime } from './ElapsedTime';
+import { RowArrow } from './RowArrow';
+import { SLOW_STEP_SECONDS } from './step-time';
 
 /** Long output is cut: a shell's from the start (the end is what matters), anything else from the end. */
 function clipOutput(output: string, isShell: boolean): string {
@@ -75,10 +79,7 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
           <Users size={14} />
         </span>
         <span class="min-w-0 flex-1 truncate">{running ? copy.chat.subagent.doing : copy.chat.subagent.done}</span>
-        {b.state === 'done' && <AnimatedCheck animate={canAnimate} class="text-success/70" />}
-        {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
-        {b.state === 'running' && <Loader2 size={13} class="shrink-0 animate-spin text-primary" />}
-        {b.state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
+        <CallState state={b.state} />
         <PanelRight size={12} class="shrink-0 opacity-0 transition-opacity group-hover:opacity-70" />
       </button>
     </div>
@@ -157,15 +158,27 @@ function ArtifactCards({ b }: { b: ToolBlock }) {
   );
 }
 
-function CallState({ state, canAnimate }: { state: ToolBlock['state']; canAnimate: boolean }) {
+/** Marks a call that is not simply done, which is what a row without a mark is. */
+function CallState({ state }: { state: ToolBlock['state'] }) {
   return (
     <>
-      {state === 'done' && <AnimatedCheck animate={canAnimate} class="text-success/70" />}
-      {state === 'error' && <TriangleAlert size={13} class="text-danger" />}
+      {state === 'error' && <TriangleAlert size={13} role="img" aria-label={copy.common.failed} class="shrink-0 text-danger" />}
+      {state === 'stopped' && <Square size={11} role="img" aria-label={copy.common.stopped} class="shrink-0 opacity-60" />}
       {state === 'running' && <Loader2 size={13} class="shrink-0 animate-spin text-primary" />}
       {state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
     </>
   );
+}
+
+/** How long a slow call has run, or took. */
+function CallTime({ b }: { b: ToolBlock }) {
+  if (b.state === 'running' && !b.wait) {
+    return <ElapsedTime startedAt={b.startedAt} from={SLOW_STEP_SECONDS} />;
+  }
+
+  const ms = toolMs(b) ?? 0;
+
+  return ms >= SLOW_STEP_SECONDS * 1000 ? <StepTime ms={ms} /> : null;
 }
 
 function CallBody({ input, output, isShell }: { input: string; output: string; isShell: boolean }) {
@@ -204,17 +217,14 @@ function ToolRow({ b, threadId }: { b: ToolBlock; threadId?: string }) {
     <div class={cn(canAnimate && 'enter', b.sub && 'ml-5')}>
       <button
         class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
+        aria-expanded={hasBody ? open : undefined}
         onClick={() => hasBody && setOpen(!open)}
       >
         <span class="activity-icon shrink-0 opacity-70">{meta.icon}</span>
         <span class="min-w-0 flex-1 truncate">{meta.label}</span>
-        <CallState state={b.state} canAnimate={canAnimate} />
-        {hasBody && (
-          <ChevronDown
-            size={12}
-            class={cn('shrink-0 opacity-0 transition-all duration-300 ease-[var(--ease)] group-hover:opacity-70', !open && '-rotate-90')}
-          />
-        )}
+        <CallTime b={b} />
+        <CallState state={b.state} />
+        {hasBody ? <RowArrow open={open} /> : <span class="w-3 shrink-0" />}
       </button>
       <ArtifactCards b={b} />
       <AddedConnectorCard b={b} />

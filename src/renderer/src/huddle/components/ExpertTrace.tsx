@@ -9,7 +9,9 @@ import { isPlanApproval, shouldShowInitialThinking, thinkingStartedAt, type Stat
 import type { HuddleMemberInfo } from '../../../../shared/ipc';
 import { Queue, Waiting } from '../../../../themes/active-visuals';
 import { ThinkingRow } from '../../components/chat/ThinkingRow';
-import { draftLabel, modelStatus } from '@/tool-drafts';
+import { modelStatus } from '@/tool-drafts';
+import { draftLabel, draftOf } from '../../components/chat/draft-words';
+import { WorkingRow } from '../../components/chat/WorkingRow';
 import { Blocks } from '../../components/chat/Blocks';
 import { ReportCard, RunTrace } from '../../components/chat/RunTrace';
 import { AskPanel } from '../../components/chat/ask-panel';
@@ -174,14 +176,13 @@ function problemText({ phase, detail }: { phase: string; detail?: string }): str
 
 /** The same waiting line as the main chat. A provider retry or failure is worth saying, since it explains a long wait. */
 function ModelWait({ threadId, compacting, startedAt }: { threadId: string | null; compacting: boolean; startedAt?: number }) {
-  const writing = draftLabel(threadId);
+  const draft = draftOf(threadId);
   const ms = threadId ? modelStatus.value[threadId] : undefined;
   const problem = ms && problemText(ms);
 
-  return (
-    <ThinkingRow
-      label={compacting ? copy.chat.status.summarizing : (problem ?? writing ?? copy.chat.status.working)}
-      startedAt={writing && !problem ? undefined : startedAt}
-    />
-  );
+  if (compacting) {
+    return <WorkingRow label={copy.chat.status.summarizing} startedAt={startedAt} />;
+  }
+
+  return <WorkingRow peek={problem ?? (draft && draftLabel(draft))} startedAt={startedAt} />;
 }

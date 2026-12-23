@@ -1,8 +1,8 @@
 import { copy } from '../../../themes/active';
 
-/** "42s", "3m 05s", "2h 10m": how long something has run. `end` of null means it is still running. */
-export function elapsed(start: number, end: number | null): string {
-  const seconds = Math.max(0, Math.round(((end ?? Date.now()) - start) / 1000));
+/** "42s", "3m 5s", "2h 10m": a length of time. */
+export function duration(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
   if (seconds < 60) {
     return copy.common.time.seconds(seconds);
   }
@@ -13,6 +13,9 @@ export function elapsed(start: number, end: number | null): string {
 
   return copy.common.time.hoursMinutes(Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60));
 }
+
+/** How long something has run. `end` of null means it is still running. */
+export const elapsed = (start: number, end: number | null): string => duration((end ?? Date.now()) - start);
 
 /** "Dec 20, 09:41": a timestamp for lists. Without the time, "Dec 20". The year shows when it is not this one. */
 export function when(timestamp: number, time = true): string {

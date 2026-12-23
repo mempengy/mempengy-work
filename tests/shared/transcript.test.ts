@@ -66,7 +66,7 @@ test('a run that never ended (app quit mid-run) reads as stopped, not running', 
   assert.equal(state.status, 'stopped');
   assert.equal(
     state.blocks.find((block) => block.kind === 'tool')?.kind === 'tool' && (state.blocks.find((block) => block.kind === 'tool') as { state: string }).state,
-    'error'
+    'stopped'
   );
 });
 
@@ -228,4 +228,43 @@ test('what a sub-agent was told and what it runs on are kept in its own trace, a
     state.blocks.map((block) => block.kind),
     ['tool']
   );
+});
+
+test('a thought ends when the model starts to write a call, not when the call runs', () => {
+  let state = applyEvent(emptyState(), thought('a'), 1000);
+  state = applyEvent(state, { type: 'thought_end', ns: [] }, 3000);
+  state = applyEvent(state, { type: 'tool_start', ns: [], call: { id: 'c', name: 'bash', args: {} } }, 9000);
+  const found = state.blocks[0];
+  assert.ok(found.kind === 'thought');
+  assert.equal(found.streaming, false);
+  assert.equal(found.ms, 2000);
+});
+
+test('a call records when it ran and how long it waited for approval, without changing the state before', () => {
+  const call = { id: 'c', name: 'bash', args: {} };
+  const asked = applyEvent(
+    applyEvent(emptyState(), { type: 'tool_start', ns: [], call }, 100),
+    { type: 'interrupt', requests: [{ call, allowed: ['approve'] }] },
+    200
+  );
+  const approved = applyEvent(asked, { type: 'decision', decisions: [{ type: 'approve' }] }, 700);
+  const ended = applyEvent(approved, { type: 'tool_end', ns: [], id: 'c', name: 'bash', output: 'ok' }, 900);
+  const toolOf = (state: TState) => state.blocks.find((block) => block.kind === 'tool');
+  const done = toolOf(ended);
+  assert.ok(done?.kind === 'tool');
+  assert.deepEqual([done.startedAt, done.endedAt, done.wait], [100, 900, { from: 200, to: 700 }]);
+  const before = toolOf(asked);
+  assert.deepEqual(before?.kind === 'tool' && before.wait, { from: 200 });
+});
+
+test('a call the user stopped is stopped; one cut off by an error failed', () => {
+  const running = applyEvent(emptyState(), { type: 'tool_start', ns: [], call: { id: 'c', name: 'bash', args: {} } }, 100);
+  const stateAfter = (event: AgentEvent) => {
+    const found = applyEvent(running, event, 200).blocks[0];
+
+    return found.kind === 'tool' ? found.state : undefined;
+  };
+
+  assert.equal(stateAfter({ type: 'run_end', threadId: 't', reason: 'stopped' }), 'stopped');
+  assert.equal(stateAfter({ type: 'error', message: 'boom' }), 'error');
 });

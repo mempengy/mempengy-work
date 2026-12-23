@@ -47,6 +47,13 @@ const applyThought: Handler<EventOf<'thought'>> = (state, ev, at) => {
   }
 };
 
+/** The model writes a tool call next, which can take minutes: that is not time it thought. */
+const applyThoughtEnd: Handler<EventOf<'thought_end'>> = (state, _, at) => {
+  if (state.blocks[state.blocks.length - 1]?.kind === 'thought') {
+    closeText(state, at);
+  }
+};
+
 const applySummaryToken: Handler<EventOf<'summary_token'>> = (state, ev, at) => {
   startCompaction(state, at);
   const last = state.blocks[state.blocks.length - 1];
@@ -98,13 +105,23 @@ const applyToolStart: Handler<EventOf<'tool_start'>> = (state, ev, at) => {
     return;
   } // replayed after resume
 
-  state.blocks.push({ id: addBlockId(state), kind: 'tool', callId: ev.call.id, name: ev.call.name, args: ev.call.args, state: 'running', sub: false });
+  state.blocks.push({
+    id: addBlockId(state),
+    kind: 'tool',
+    callId: ev.call.id,
+    name: ev.call.name,
+    args: ev.call.args,
+    state: 'running',
+    sub: false,
+    startedAt: at
+  });
 };
 
-const applyToolEnd: Handler<EventOf<'tool_end'>> = (state, ev) => {
+const applyToolEnd: Handler<EventOf<'tool_end'>> = (state, ev, at) => {
   const tool = state.blocks.find((block) => block.kind === 'tool' && block.callId === ev.id);
   if (tool?.kind === 'tool') {
     tool.state = ev.error ? 'error' : 'done';
+    tool.endedAt = at;
     tool.output = ev.output;
     if (ev.image) {
       tool.image = ev.image;
@@ -150,12 +167,15 @@ const applyInterrupt: Handler<EventOf<'interrupt'>> = (state, ev, at) => {
     const tool = state.blocks.find((block) => block.kind === 'tool' && block.callId === request.call.id);
     if (tool?.kind === 'tool') {
       tool.state = 'waiting';
+      tool.wait = { from: at };
     }
 
     // Approval for a tool a sub-agent wants to run: the question is asked here, and its trace shows the tool waiting.
     eachSub(state, (sub) => ({
       ...sub,
-      blocks: sub.blocks.map((block) => (block.kind === 'tool' && block.callId === request.call.id ? { ...block, state: 'waiting' as const } : block))
+      blocks: sub.blocks.map((block) =>
+        block.kind === 'tool' && block.callId === request.call.id ? { ...block, state: 'waiting' as const, wait: { from: at } } : block
+      )
     }));
   }
 
@@ -190,7 +210,7 @@ const decisionStatus = (decisions: EventOf<'decision'>['decisions']) => {
   return decisions.some((decision) => decision.type === 'edit') ? 'edited' : 'approved';
 };
 
-const applyDecision: Handler<EventOf<'decision'>> = (state, ev) => {
+const applyDecision: Handler<EventOf<'decision'>> = (state, ev, at) => {
   const approval = [...state.blocks].reverse().find((block) => block.kind === 'approval');
   if (approval?.kind === 'approval') {
     approval.status = decisionStatus(ev.decisions);
@@ -199,12 +219,17 @@ const applyDecision: Handler<EventOf<'decision'>> = (state, ev) => {
   for (const block of state.blocks) {
     if (block.kind === 'tool' && block.state === 'waiting') {
       block.state = 'running';
+      if (block.wait) {
+        block.wait = { ...block.wait, to: at };
+      }
     }
   }
 
   eachSub(state, (sub) => ({
     ...sub,
-    blocks: sub.blocks.map((block) => (block.kind === 'tool' && block.state === 'waiting' ? { ...block, state: 'running' as const } : block))
+    blocks: sub.blocks.map((block) =>
+      block.kind === 'tool' && block.state === 'waiting' ? { ...block, state: 'running' as const, wait: block.wait && { ...block.wait, to: at } } : block
+    )
   }));
   state.status = 'running';
 };
@@ -222,7 +247,7 @@ const applyRunEnd: Handler<EventOf<'run_end'>> = (state, ev, at) => {
   closeText(state, at);
   state.status = runEndStatus(ev.reason);
   if (ev.reason === 'stopped') {
-    haltRunning(state, at);
+    haltRunning(state, at, 'stopped');
   }
 
   // A run that paused for the user goes on, and the list stays with it.
@@ -233,7 +258,7 @@ const applyRunEnd: Handler<EventOf<'run_end'>> = (state, ev, at) => {
 
 const applyError: Handler<EventOf<'error'>> = (state, ev, at) => {
   endRun(state);
-  haltRunning(state, at);
+  haltRunning(state, at, 'error');
   settleTodos(state);
   state.blocks.push({ id: addBlockId(state), kind: 'error', message: ev.message });
   state.status = 'error';
@@ -285,6 +310,7 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
   },
   compacting: applyCompacting,
   thought: applyThought,
+  thought_end: applyThoughtEnd,
   summary_token: applySummaryToken,
   compacted: applyCompacted,
   token: applyToken,

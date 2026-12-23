@@ -31,7 +31,12 @@ export type Block =
       callId: string;
       name: string;
       args: Record<string, unknown>;
-      state: 'running' | 'done' | 'error' | 'waiting';
+      /** `stopped`: it was cut off when the run stopped, which is not a failure of its own. */
+      state: 'running' | 'done' | 'error' | 'waiting' | 'stopped';
+      startedAt?: number;
+      endedAt?: number;
+      /** When it waited for the user's approval, which is not time it worked. */
+      wait?: { from: number; to?: number };
       output?: string;
       image?: string;
       sub: boolean;
@@ -152,7 +157,7 @@ function delegationOf(state: TState, ev: { task?: string }): string | undefined 
 }
 
 /** Events that can come from a sub-agent, and then belong to its own transcript. */
-const SUB_AGENT_EVENTS = new Set<AgentEvent['type']>(['token', 'thought', 'tool_start', 'tool_end', 'todos', 'a2ui', 'show']);
+const SUB_AGENT_EVENTS = new Set<AgentEvent['type']>(['token', 'thought', 'thought_end', 'tool_start', 'tool_end', 'todos', 'a2ui', 'show']);
 
 /**
  * Pure reducer: a transcript is just a fold over persisted items followed by live events.
@@ -200,7 +205,7 @@ export function fromItems(items: ThreadItem[]): TState {
   if (state.status === 'running') {
     const stop = (target: TState): TState => ({
       ...target,
-      blocks: target.blocks.map((block) => (block.kind === 'tool' && block.state === 'running' ? { ...block, state: 'error' as const } : block))
+      blocks: target.blocks.map((block) => (block.kind === 'tool' && block.state === 'running' ? { ...block, state: 'stopped' as const } : block))
     });
     state = { ...stop(state), status: 'stopped' };
     eachSub(state, stop);

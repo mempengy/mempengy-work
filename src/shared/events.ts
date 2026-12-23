@@ -26,7 +26,7 @@ export type AgentEvent =
     }
   | { type: 'message_draft'; text: string; to?: string } // a message being written in a tool call of a chat with a role (see `RunRole.streamedText`); not persisted
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
-  | { type: 'tool_draft'; name: string; chars: number; artifactId?: number } // a tool call the model is still writing: its name and how much of it so far (not persisted)
+  | { type: 'tool_draft'; name: string; chars: number; artifactId?: number; subject?: Record<string, string> } // a tool call the model is still writing: its name, how much of it so far, and the short arguments that say what it is about (not persisted)
   | { type: 'artifact_changed'; artifactId: number; version: number; actor: Actor } // a document or file changed; the window refreshes (not persisted)
   | HuddleEvent
   | { type: 'sub_message'; task: string; text: string } // the user's message reached the sub-agent of this `task` call
@@ -34,6 +34,7 @@ export type AgentEvent =
   | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
   | { type: 'title'; title: string } // the thread got a written title (not saved)
   | { type: 'thought'; ns: string[]; task?: string; text: string } // the model's reasoning, as it streams
+  | { type: 'thought_end'; ns: string[]; task?: string } // the reasoning is over: the model has started to write a tool call
   | { type: 'summary_token'; text: string } // the summary of older messages, as it is written (not saved)
   | { type: 'model_status'; phase: 'sent' | 'streaming' | 'retry' | 'failed' | 'done'; detail?: string; at: number } // where the current model call is (not saved)
   | { type: 'compacting' } // a summary is being written (not saved)

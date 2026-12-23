@@ -235,7 +235,7 @@ test('startup recovery ends a run the last quit cut short, halts its tools and h
   assert.equal(state.status, 'stopped');
   assert.equal(
     state.blocks.find((block) => block.kind === 'tool')?.kind === 'tool' && (state.blocks.find((block) => block.kind === 'tool') as { state: string }).state,
-    'error'
+    'stopped'
   );
   assert.equal(state.queue?.paused, true);
   assert.deepEqual(new SessionStore(threads, transcripts).recover(), [], 'a second start finds nothing more to fix');

@@ -52,6 +52,15 @@ const DRAFT_EVERY_MS = 120;
 /** How often the size of any tool call being written is reported. */
 const TOOL_DRAFT_EVERY_MS = 500;
 const HEAD_CHARS = 400;
+/** Arguments that name what a call is about, such as a file or a title. Reported once whole. */
+const SUBJECT_ARGS = ['name', 'title', 'heading', 'file_path', 'path', 'url', 'app', 'key'];
+
+/** The subject arguments a call has so far, from the start of its JSON. */
+function subjectOf(head: string): Record<string, string> {
+  const found = SUBJECT_ARGS.map((key) => [key, partialString(head, key)] as const);
+
+  return Object.fromEntries(found.flatMap(([key, field]) => (field?.closed && field.value ? [[key, field.value]] : [])));
+}
 
 /**
  * Turns LangGraph's streams (message chunks, state updates, task starts) into the AgentEvents the interface understands.
@@ -65,6 +74,8 @@ export class StreamNormalizer {
   private pending = new Map<number, PendingCall>();
   /** a2ui_show args by call id: when the call ends without error, the validated surface is shown in chat. */
   private visuals = new Map<string, VisualArgs>();
+  /** The agents (by namespace) whose latest words are a thought. */
+  private thinking = new Set<string>();
   /** Keeps the marker for "nothing to say" out of the main agent's text. */
   private silentFilter = new SilentFilter();
 
@@ -133,19 +144,24 @@ export class StreamNormalizer {
 
     const thought = reasoningOf(msg);
     if (thought) {
+      this.thinking.add(ns.join('/'));
       this.options.emit({ type: 'thought', ns, ...this.origin(ns), text: thought });
     }
 
     const written = textOf(msg.content);
     const text = ns.length ? written : this.silentFilter.push(written);
     if (text) {
+      this.thinking.delete(ns.join('/'));
       this.options.emit({ type: 'token', ns, ...this.origin(ns), text });
     }
 
+    const callChunks = (msg.tool_call_chunks ?? []) as { name?: string; args?: string; index?: number }[];
+    if (callChunks.length && this.thinking.delete(ns.join('/'))) {
+      this.options.emit({ type: 'thought_end', ns, ...this.origin(ns) });
+    }
+
     if (!ns.length) {
-      for (const chunk of (msg.tool_call_chunks ?? []) as { name?: string; args?: string; index?: number }[]) {
-        this.onCallChunk(chunk);
-      }
+      callChunks.forEach((chunk) => this.onCallChunk(chunk));
     }
   }
 
@@ -223,7 +239,14 @@ export class StreamNormalizer {
 
     cur.sentAt = now;
     const id = /"artifact_id"\s*:\s*(\d+)/.exec(cur.head);
-    this.options.emit({ type: 'tool_draft', name: cur.name, chars: cur.chars, ...(id ? { artifactId: Number(id[1]) } : {}) });
+    const subject = subjectOf(cur.head);
+    this.options.emit({
+      type: 'tool_draft',
+      name: cur.name,
+      chars: cur.chars,
+      ...(id ? { artifactId: Number(id[1]) } : {}),
+      ...(Object.keys(subject).length ? { subject } : {})
+    });
   }
 
   /** The words of a message grow as the model writes them; report them as they come, a little at a time. */

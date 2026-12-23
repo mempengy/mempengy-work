@@ -119,7 +119,7 @@ function showTransient(delta: ChatDelta) {
   }
 
   if (ev.type === 'tool_draft') {
-    setToolDraft(delta.threadId, { name: ev.name, chars: ev.chars });
+    setToolDraft(delta.threadId, { name: ev.name, chars: ev.chars, subject: ev.subject });
   }
 
   if (ev.type === 'artifact_draft') {

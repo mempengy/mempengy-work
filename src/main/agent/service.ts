@@ -103,7 +103,7 @@ export class AgentService {
     const before = this.checkpointer.latestCheckpointId(options.threadId);
     let compacted: Parameters<Emit>[0] | undefined;
     const quiet: Emit = (e) => {
-      if (e.type === 'token' || e.type === 'thought' || e.type === 'tool_start' || e.type === 'tool_end') {
+      if (e.type === 'token' || e.type === 'thought' || e.type === 'thought_end' || e.type === 'tool_start' || e.type === 'tool_end') {
         return;
       }
 

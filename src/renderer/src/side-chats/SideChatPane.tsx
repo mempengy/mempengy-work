@@ -7,14 +7,14 @@ import { updateSideChatTitle } from '@/tabs';
 import { Button } from '../components/ui/button';
 import { Blocks } from '../components/chat/Blocks';
 import { Calm } from '../components/chat/enter';
-import { ThinkingRow } from '../components/chat/ThinkingRow';
+import { WorkingRow } from '../components/chat/WorkingRow';
 import { AskPanel } from '../components/chat/ask-panel';
 import { useStickToBottom } from '../components/ui/motion';
 import { useFollowOnSend } from '@/chat-sends';
 import { withQuotes } from '@/quotes';
 import { isPlanApproval, shouldShowInitialThinking, thinkingStartedAt, type Block, type TState } from '../../../shared/transcript';
 import { api } from '@/api';
-import { draftLabel } from '@/tool-drafts';
+import { draftLabel, draftOf } from '@/components/chat/draft-words';
 import { copy } from '../../../themes/active';
 
 /** The side chat's record, with where it was started from. Read again when the chat list changes. */
@@ -125,7 +125,9 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
 
 function SideChatLog({ threadId, st, calmSeq }: { threadId: string; st: TState; calmSeq: number }) {
   const thinking = shouldShowInitialThinking(st);
-  const writing = draftLabel(threadId);
+  const draft = draftOf(threadId);
+  // After a thought or a call, the activity group says what is being written.
+  const isDrafting = st.status === 'running' && !!draft && st.blocks.at(-1)?.kind === 'text';
   if (st.blocks.length === 0 && !thinking) {
     return (
       <div class="grid h-full place-items-center px-6 text-center">
@@ -138,10 +140,11 @@ function SideChatLog({ threadId, st, calmSeq }: { threadId: string; st: TState; 
     <Calm.Provider value={calmSeq}>
       <div class="flex flex-col gap-3 px-3 py-4">
         {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
-        {(thinking || (st.status === 'running' && writing)) && (
-          <ThinkingRow
-            label={st.compacting ? copy.chat.status.summarizing : (writing ?? copy.chat.status.working)}
-            startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)}
+        {(thinking || isDrafting) && (
+          <WorkingRow
+            label={st.compacting ? copy.chat.status.summarizing : undefined}
+            peek={draft && !st.compacting ? draftLabel(draft) : undefined}
+            startedAt={thinkingStartedAt(st)}
           />
         )}
       </div>

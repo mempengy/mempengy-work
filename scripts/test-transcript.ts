@@ -104,7 +104,7 @@ const replayed = fromItems([
   { kind: 'event', event: { type: 'tool_start', ns: [], call: { id: 'k', name: 'ls', args: {} } } }
 ]);
 assert.equal(replayed.status, 'stopped');
-assert.equal((replayed.blocks[1] as ToolBlock).state, 'error');
+assert.equal((replayed.blocks[1] as ToolBlock).state, 'stopped');
 ok('unfinished run reloads as stopped');
 const switchModel: AgentEvent = { type: 'model_change', from: 'anthropic:claude-sonnet', to: 'openai:gpt-5' };
 const switched = applyUser(applyEvent(emptyState(), switchModel), 'next question');
