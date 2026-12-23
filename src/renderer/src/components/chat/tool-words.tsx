@@ -22,6 +22,20 @@ export const appName = (bundleId: string) => humanize(bundleId.split('.').pop() 
 /** A title in quotes, or what the thing is while its title is not known. */
 const quoteOr = (title: string, unnamed: string) => (title ? `“${title}”` : unnamed);
 
+/** The part of a document an expert keeps to itself while it edits: "heading:Scope" is “Scope”. Ids and cell ranges say nothing to the user. */
+function claimedPart(part: string): string | undefined {
+  const [, kind, name] = /^(\w+):?(.*)$/s.exec(part.trim()) ?? [];
+  if (kind === 'heading' && name) {
+    return `“${name.trim()}”`;
+  }
+
+  if (kind === 'slide' && name) {
+    return copy.chat.tools.artifact_claim.slide(name.trim());
+  }
+
+  return kind === 'page' ? copy.chat.tools.artifact_claim.page : undefined;
+}
+
 /** [done, while running] wording per tool. {x} is a short, human subject (a file, a site, a title) when the call has one. */
 export const WORDS: Record<string, [string, string, ((arg: (key: string) => string) => string)?]> = {
   extensions_list: [copy.chat.tools.extensions_list.done, copy.chat.tools.extensions_list.doing],
@@ -121,6 +135,16 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   artifact_read: [copy.chat.tools.artifact_read.done, copy.chat.tools.artifact_read.doing],
   artifact_lint: [copy.chat.tools.artifact_lint.done, copy.chat.tools.artifact_lint.doing],
   artifact_list: [copy.chat.tools.artifact_list.done, copy.chat.tools.artifact_list.doing],
+  artifact_claim: [
+    copy.chat.tools.artifact_claim.done,
+    copy.chat.tools.artifact_claim.doing,
+    (arg) => claimedPart(arg('part')) ?? copy.chat.tools.artifact_claim.unnamed
+  ],
+  artifact_release: [
+    copy.chat.tools.artifact_release.done,
+    copy.chat.tools.artifact_release.doing,
+    (arg) => claimedPart(arg('part')) ?? copy.chat.tools.artifact_release.unnamed
+  ],
   artifact_comments: [copy.chat.tools.artifact_comments.done, copy.chat.tools.artifact_comments.doing],
   artifact_comment_reply: [copy.chat.tools.artifact_comment_reply.done, copy.chat.tools.artifact_comment_reply.doing],
   artifact_comment_resolve: [copy.chat.tools.artifact_comment_resolve.done, copy.chat.tools.artifact_comment_resolve.doing],

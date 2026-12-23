@@ -16,3 +16,13 @@ test('a draft names its subject, and says nothing of its size', () => {
   assert.equal(draftLabel({ name: 'huddle_hatch', subject: { name: 'CFO' } }), 'Hatching CFO');
   assert.equal(draftLabel({ name: 'bash' }), 'Writing a command');
 });
+
+test('reserving part of a document names the part when it has a name the user knows', () => {
+  const labelOf = (part?: string) => toolMeta('artifact_claim', part ? { part } : {}).label;
+  assert.equal(labelOf('heading:Costs: now and later'), 'Reserved “Costs: now and later”');
+  assert.equal(labelOf('slide:3'), 'Reserved slide 3');
+  assert.equal(labelOf('page'), 'Reserved the page');
+  assert.equal(labelOf('node:n12'), 'Reserved a part to edit');
+  assert.equal(labelOf(), 'Reserved a part to edit');
+  assert.equal(toolMeta('artifact_release', { part: 'heading:Scope' }).label, 'Released “Scope”');
+});

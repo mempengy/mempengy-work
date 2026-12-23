@@ -482,6 +482,18 @@ export default {
       done: 'Checked the documents',
       doing: 'Checking the documents'
     },
+    artifact_claim: {
+      done: 'Reserved {x}',
+      doing: 'Reserving {x}',
+      slide: (number: string) => `slide ${number}`,
+      page: 'the page',
+      unnamed: 'a part to edit'
+    },
+    artifact_release: {
+      done: 'Released {x}',
+      doing: 'Releasing {x}',
+      unnamed: 'a reserved part'
+    },
     artifact_comments: {
       done: 'Read the comments',
       doing: 'Reading the comments'
