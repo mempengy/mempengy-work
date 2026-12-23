@@ -16,7 +16,7 @@ import { ReplyingLine } from './components/ReplyingLine';
 import { drawHuddleRow, ModeratorFrame } from './components/transcript-rows';
 import { onEvent, onMoment, onStop } from './events';
 import { isHuddleLive, lookOf } from './members';
-import { canStartHuddle, toggleHuddle } from './mode';
+import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
 import { createRowMarker } from './rows';
 import { huddle, memberNames } from './state';
 import { useMentionList } from './use-mention-list';
@@ -38,6 +38,7 @@ export function registerHuddle() {
     ComposerChip: FocusChip,
     useMentions: useMentionList,
     mode: { command: '/huddle', isOffered: canStartHuddle, toggle: toggleHuddle, Toggle: HuddleToggle },
+    paneTab: { kind: 'experts', isOffered: hasHuddleMode },
     settings: {
       id: 'huddle',
       label: copy.settings.tabs.huddle.label,

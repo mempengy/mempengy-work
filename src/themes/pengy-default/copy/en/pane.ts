@@ -52,7 +52,7 @@ export default {
   tabs: {
     files: 'Files',
     changes: 'Changes',
-    experts: 'Experts',
+    experts: 'Huddle',
     artifacts: 'Artifacts',
     sideChats: 'Side chats',
     browser: 'New browser tab',

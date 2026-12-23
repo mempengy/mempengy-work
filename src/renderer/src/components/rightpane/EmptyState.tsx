@@ -1,5 +1,6 @@
-import { Files, GitCompareArrows, Globe, LayoutGrid, MessageSquare, Users, ListTodo, Undo2 } from 'lucide-preact';
+import { Files, GitCompareArrows, Globe, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
 import { activeThread } from '@/state';
+import { chatSlots, isTabOffered } from '@/chat-slots';
 import { runningBackground } from '@/background';
 import { keyOf, layoutOf, openTab } from '@/tabs';
 import { labelOf, tabMeta } from './tab-labels';
@@ -9,7 +10,9 @@ import { copy } from '../../../../themes/active';
 
 /** The empty pane: the tabs you can open, mirroring the + menu. */
 export function EmptyState({ id }: { id: string }) {
-  const lay = layoutOf(id);
+  const closed = layoutOf(id).closed.filter((tab) => isTabOffered(tab.kind, activeThread()));
+  // The tab of a feature that plugs into the chat, then those from `contrib/`.
+  const featureTabs = [...(chatSlots.paneTab?.isOffered(activeThread()) ? [{ kind: chatSlots.paneTab.kind }] : []), ...menuTabs()];
   const row =
     'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground';
   const head = 'px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground';
@@ -17,11 +20,11 @@ export function EmptyState({ id }: { id: string }) {
   return (
     <div class="enter-soft flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
       <div class="no-scrollbar max-h-full w-64 overflow-y-auto rounded-lg text-left">
+        <div class={head}>{copy.common.open}</div>
         <button class={row} onClick={() => openTab(id, { kind: 'artifacts' })}>
           <LayoutGrid size={14} class="shrink-0" />
           <span class="flex-1">{copy.pane.tabs.artifacts}</span>
         </button>
-        <div class={head}>{copy.common.open}</div>
         <button class={row} onClick={() => openTab(id, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
           <Globe size={14} class="shrink-0" />
           <span class="flex-1">{copy.pane.tabs.browser}</span>
@@ -49,11 +52,7 @@ export function EmptyState({ id }: { id: string }) {
           <MessageSquare size={14} class="shrink-0" />
           <span class="flex-1">{copy.pane.tabs.sideChats}</span>
         </button>
-        <button class={row} onClick={() => openTab(id, { kind: 'experts' })}>
-          <Users size={14} class="shrink-0" />
-          <span class="flex-1">{copy.pane.tabs.experts}</span>
-        </button>
-        {menuTabs().map(({ kind }) => {
+        {featureTabs.map(({ kind }) => {
           const Icon = tabMeta({ kind }).icon;
 
           return (
@@ -63,10 +62,10 @@ export function EmptyState({ id }: { id: string }) {
             </button>
           );
         })}
-        {lay.closed.length > 0 && (
+        {closed.length > 0 && (
           <>
             <div class={head}>{copy.pane.tabs.recent}</div>
-            {lay.closed.slice(0, 5).map((tab) => (
+            {closed.slice(0, 5).map((tab) => (
               <button key={keyOf(tab)} class={row} title={labelOf(tab)} onClick={() => openTab(id, tab)}>
                 <Undo2 size={14} class="shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1 truncate">{labelOf(tab)}</span>

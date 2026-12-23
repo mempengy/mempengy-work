@@ -104,9 +104,11 @@ export function moved(layout: Layout, key: string, before: string | null): Layou
   return open.every((tab, i) => tab === layout.open[i]) ? layout : { ...layout, open };
 }
 
-/** Reopen the most recently closed tab. */
-export function reopened(layout: Layout): Layout {
-  return layout.closed.length ? opened(layout, layout.closed[0]) : layout;
+/** Reopen the most recently closed tab that the pane may offer now. The ones it may not stay closed. */
+export function reopened(layout: Layout, isOffered: (tab: Tab) => boolean = () => true): Layout {
+  const tab = layout.closed.find(isOffered);
+
+  return tab ? opened(layout, tab) : layout;
 }
 
 export const activated = (layout: Layout, key: string): Layout => (layout.open.some((other) => keyOf(other) === key) ? { ...layout, active: key } : layout);
@@ -229,7 +231,7 @@ export const openTab = (thread: string, tab: Tab, activate = true) => update(thr
 export const closeTab = (thread: string, key: string) => update(thread, (layout) => closed(layout, key));
 export const forgetTab = (thread: string, key: string) => update(thread, (layout) => forgotten(layout, key));
 export const moveTab = (thread: string, key: string, before: string | null) => update(thread, (layout) => moved(layout, key, before));
-export const reopenTab = (thread: string) => update(thread, reopened);
+export const reopenTab = (thread: string, isOffered?: (tab: Tab) => boolean) => update(thread, (layout) => reopened(layout, isOffered));
 export const activateTab = (thread: string, key: string) => update(thread, (layout) => activated(layout, key));
 export function updateSideChatTitle(thread: string, id: string, title: string) {
   update(thread, (layout) => retitledSideChat(layout, id, title));

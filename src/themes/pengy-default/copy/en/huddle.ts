@@ -24,7 +24,6 @@ export default {
     idle: 'Idle',
     blocked: 'Blocked',
     thinking: 'Thinking',
-    inHuddle: 'In Huddle',
     waitingTurn: 'Waiting for a turn',
     waitingExperts: 'Waiting for the experts',
     thinkingLower: 'thinking',
@@ -32,11 +31,12 @@ export default {
     waitingTurnLower: 'waiting for a turn'
   },
   experts: {
-    title: 'Experts',
+    title: 'Huddle',
+    now: 'Now',
     earlier: 'Earlier',
     none: 'No experts yet',
     keep: 'Make permanent',
-    inHuddle: (count: string | number | null | undefined) => `${count} in this Huddle`,
+    inHuddle: (count: string | number | null | undefined) => `${count} taking part`,
     fromEarlier: (count: string | number | null | undefined) => `${count} from earlier`,
     added: (name: string | number | null | undefined) => `${name} is now one of your experts.`,
     doneEdited: (count: number) => `Done · last edited ${plural(count, 'document')}`,

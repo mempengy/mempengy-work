@@ -1,9 +1,10 @@
-import { Files, GitCompareArrows, Globe, Plus, LayoutGrid, MessageSquare, Users, ListTodo, Undo2 } from 'lucide-preact';
+import { Files, GitCompareArrows, Globe, Plus, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { overlays } from '@/layout';
 import { api } from '@/api';
 import { clearBrowserPreview, showBrowserPreview } from '@/browser';
 import { activeThread } from '@/state';
+import { chatSlots, isTabOffered } from '@/chat-slots';
 import { runningBackground } from '@/background';
 import { keyOf, layoutOf, openTab } from '@/tabs';
 import { Button } from '../ui/button';
@@ -106,8 +107,26 @@ function JobsItem({ id }: { id: string }) {
   );
 }
 
+/** The tab of a feature that plugs into the chat, while it is offered. */
+function PaneTabItem({ id }: { id: string }) {
+  const slot = chatSlots.paneTab;
+  if (!slot?.isOffered(activeThread())) {
+    return null;
+  }
+
+  const tab = { kind: slot.kind };
+  const Icon = tabMeta(tab).icon;
+
+  return (
+    <MenuItem onSelect={() => openTab(id, tab)}>
+      <Icon size={13} />
+      <span class="flex-1">{labelOf(tab)}</span>
+    </MenuItem>
+  );
+}
+
 function RecentlyClosed({ id }: { id: string }) {
-  const closed = layoutOf(id).closed;
+  const closed = layoutOf(id).closed.filter((tab) => isTabOffered(tab.kind, activeThread()));
   if (closed.length === 0) {
     return null;
   }
@@ -158,14 +177,11 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
           </MenuItem>
         )}
         <JobsItem id={id} />
-        <MenuItem onSelect={() => openTab(id, { kind: 'experts' })}>
-          <Users size={13} />
-          <span class="flex-1">{copy.pane.tabs.experts}</span>
-        </MenuItem>
         <MenuItem onSelect={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={13} />
           <span class="flex-1">{copy.pane.tabs.sideChats}</span>
         </MenuItem>
+        <PaneTabItem id={id} />
         {menuTabs().map(({ kind }) => {
           const Icon = tabMeta({ kind }).icon;
 

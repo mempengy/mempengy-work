@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keyOf, moved, emptyLayout, type Layout, type Tab } from '../../src/renderer/src/tabs';
+import { keyOf, moved, reopened, emptyLayout, type Layout, type Tab } from '../../src/renderer/src/tabs';
 
 test('a tab with an id is one per kind and id; one without is one per kind', () => {
   const tabs: Tab[] = [
@@ -34,4 +34,15 @@ test('moving a tab puts it before another, or last', () => {
   assert.equal(moved(layout, 'nope', 'files'), layout);
   assert.equal(moved(layout, 'files', 'nope'), layout);
   assert.equal(moved(layout, 'files', null).active, 'files', 'the active tab stays');
+});
+
+test('reopening skips a tab that is not offered, and leaves it closed', () => {
+  const layout: Layout = { ...emptyLayout(), closed: [{ kind: 'experts' }, { kind: 'files' }] };
+  const next = reopened(layout, (tab) => tab.kind !== 'experts');
+  assert.deepEqual(next.open.map(keyOf), ['files']);
+  assert.deepEqual(next.closed.map(keyOf), ['experts']);
+  assert.equal(
+    reopened(next, (tab) => tab.kind !== 'experts'),
+    next
+  );
 });

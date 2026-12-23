@@ -9,6 +9,7 @@ import type { AgentEvent, ToolCall } from '../../shared/events';
 import type { ThreadRow } from '../../shared/ipc';
 import type { Block } from '../../shared/transcript';
 import type { Item } from './groups';
+import type { CoreTab } from './tabs';
 
 /** How an agent beside the persona is shown. */
 export interface Look {
@@ -76,6 +77,12 @@ export interface ModeSlot {
   Toggle: ComponentType;
 }
 
+/** A right-pane tab of the feature's own, listed in the + menu and the empty pane while it is offered. */
+export interface PaneTabSlot {
+  kind: Extract<CoreTab['kind'], 'experts'>;
+  isOffered: (thread: ThreadRow | undefined) => boolean;
+}
+
 export interface SettingsSlot {
   id: 'huddle';
   label: string;
@@ -117,6 +124,7 @@ export interface ChatSlots {
   /** Whom the @ word at the end of the draft may name. A hook, called on every render of the message box. */
   useMentions?: (draft: string, isSlashing: boolean, isSlashMenuOpen: boolean) => MentionEntry[];
   mode?: ModeSlot;
+  paneTab?: PaneTabSlot;
   settings?: SettingsSlot;
 }
 
@@ -125,3 +133,6 @@ export const chatSlots: ChatSlots = {};
 export const fillChatSlots = (slots: ChatSlots) => void Object.assign(chatSlots, slots);
 
 export const isFeatureLive = () => chatSlots.isLive?.() ?? false;
+
+/** Whether the pane may list a tab of this kind. Only the feature's own tab can be withheld. */
+export const isTabOffered = (kind: string, thread: ThreadRow | undefined) => kind !== chatSlots.paneTab?.kind || chatSlots.paneTab.isOffered(thread);

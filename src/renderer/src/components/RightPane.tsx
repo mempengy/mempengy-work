@@ -1,5 +1,6 @@
 import { useEffect } from 'preact/hooks';
-import { activeId } from '@/state';
+import { activeId, activeThread } from '@/state';
+import { isTabOffered } from '@/chat-slots';
 import { clamp, dragging, HEADER_RIGHT_CLEARANCE, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout';
 import { useDocSync } from '@/docs';
 import { closeBrowserView } from '@/browser';
@@ -19,7 +20,7 @@ function useReopenTabShortcut(id: string | null) {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 't' && id && paneOpen.value) {
         e.preventDefault();
-        reopenTab(id);
+        reopenTab(id, (tab) => isTabOffered(tab.kind, activeThread()));
       }
     };
 

@@ -100,7 +100,7 @@ export function ExpertsList() {
               line={moderatorLine(working, busy.length > 0)}
               avatar={<MemberAvatar {...personaLook()} size={36} working={working} />}
             />
-            {live.length > 0 && <Section label={copy.huddle.status.inHuddle} />}
+            {live.length > 0 && <Section label={copy.huddle.experts.now} />}
             {live.map((member, i) => (
               <LiveRow key={member.threadId} member={member} first={i === 0} hats={hats} onKeep={makePermanent} />
             ))}
