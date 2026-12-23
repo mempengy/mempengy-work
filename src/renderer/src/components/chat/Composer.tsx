@@ -16,6 +16,7 @@ import { COMMANDS, skillCommands, type Command } from './commands';
 import { ComposerAttachments } from './ComposerAttachments';
 import { ComposerToolbar } from './ComposerToolbar';
 import { MentionMenu } from './MentionMenu';
+import { useComposerMentions } from '../comments/use-mentions';
 import { handleListKey } from './composer-keys';
 import { focusFitted } from './chat-hooks';
 import { fitHeight } from './fit-height';
@@ -277,10 +278,6 @@ function createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentio
   return { pickMention, onKeyDown };
 }
 
-const useNoMentions = (): MentionEntry[] => [];
-/** The slots are filled before the first render, so this is the same hook on every one. */
-const useMentions: NonNullable<typeof chatSlots.useMentions> = (...typed) => (chatSlots.useMentions ?? useNoMentions)(...typed);
-
 /** The message box, with what is attached to the message and the choices for how it runs. */
 export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, input, onCompact }: ComposerProps) {
   const [pick, setPick] = useState(0);
@@ -299,7 +296,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
   const { slashing, matches } = useCommandMatches(id, draft, isUsable);
   const menuOpen = matches.length > 0;
   // An @ word at the end of the draft offers whoever a feature lets the user name.
-  const mentionList = useMentions(draft, slashing, menuOpen);
+  const mentionList = useComposerMentions(draft, slashing, menuOpen);
   const mentionOpen = !menuOpen && mentionList.length > 0;
   const needsFolder = isMissingFolder(id);
   const submit = createSubmit({ id, draft, settleDraft, input, isSubmitting, isBusy, modes, needsFolder, runCommand });

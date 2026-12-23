@@ -55,15 +55,19 @@ export class HuddleAddressing {
 
   /**
    * With no Huddle session running: the one expert the text names, or the one the user is talking to when it names nobody. None when it
-   * names several, or the facilitator.
+   * names several, or the facilitator: the facilitator takes a message that names it, and the experts named with it are brought in.
    */
   private expertAlone(threadId: string, text: string): string | undefined {
+    if (this.isForPersona(text)) {
+      return undefined;
+    }
+
     const named = mentionedHats(text, this.deps.hatsOf(threadId));
     if (named.length) {
       return named.length === 1 ? named[0].id : undefined;
     }
 
-    return this.isForPersona(text) ? undefined : this.deps.service.focusOf(threadId)?.hatId;
+    return this.deps.service.focusOf(threadId)?.hatId;
   }
 
   /**

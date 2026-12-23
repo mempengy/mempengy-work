@@ -6,7 +6,7 @@ import { chatHats, hats, huddleMembers, huddles, huddleTeams } from '../schema';
 import { PRESET_HATS, SHORT_LIMIT, type Hat } from '../../shared/huddle/hats';
 import { guessField, pickLook } from '../../shared/huddle/looks';
 import type { AvatarLook } from '../../themes/avatar-ids';
-import type { HatInput, HuddleTeam } from '../../shared/ipc';
+import { DEFAULT_PERSONA, type HatInput, type HuddleTeam } from '../../shared/ipc';
 import { copy } from '../../themes/active';
 
 const fail = (msg: string): never => {
@@ -17,8 +17,18 @@ const fail = (msg: string): never => {
 export class HatStore {
   private orm: ReturnType<typeof orm>;
 
-  constructor(db: DatabaseSync) {
+  constructor(
+    db: DatabaseSync,
+    private readonly personaName: () => string = () => DEFAULT_PERSONA
+  ) {
     this.orm = orm(db);
+  }
+
+  /** An @ name finds one of them: an expert with the agent's name could not be told apart from it. */
+  assertNotPersona(name: string) {
+    if (name.toLowerCase() === this.personaName().toLowerCase()) {
+      fail(copy.system.experts.personaName(name));
+    }
   }
 
   list(): Hat[] {
@@ -37,6 +47,8 @@ export class HatStore {
     if (input.id && PRESET_HATS.some((hat) => hat.id === input.id)) {
       fail(copy.system.experts.presetReadOnly);
     }
+
+    this.assertNotPersona(row.name);
 
     const withModel = { ...row, model: input.model || null };
     if (input.id && this.get(input.id)) {
@@ -155,6 +167,11 @@ export class ChatHatStore {
     return this.orm.select().from(chatHats).where(eq(chatHats.threadId, threadId)).orderBy(asc(chatHats.createdAt)).all().map(toChatHat);
   }
 
+  /** The hatched experts of every chat. */
+  listAll(): Hat[] {
+    return this.orm.select().from(chatHats).all().map(toChatHat);
+  }
+
   get(threadId: string, id: string): Hat | undefined {
     const row = this.orm
       .select()
@@ -185,6 +202,7 @@ export class ChatHatStore {
   /** Hatches an expert for the chat. Names stay unique across presets, the user's experts and the chat's own, so a name finds one expert. */
   create(threadId: string, input: HatInput, limit: number): Hat {
     const row = cleanHat(input);
+    this.custom.assertNotPersona(row.name);
     const taken = [...PRESET_HATS, ...this.custom.list(), ...this.list(threadId)].some((hat) => hat.name.toLowerCase() === row.name.toLowerCase());
     if (taken) {
       fail(copy.system.experts.nameTaken(row.name));

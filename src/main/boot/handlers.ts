@@ -118,6 +118,7 @@ export function registerHandlers(parts: HandlerParts) {
       submission,
       commentAsks,
       threadService,
+      isExpertName: stores.huddle.isExpertName,
       workers,
       tracker,
       getBrowser

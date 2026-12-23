@@ -55,6 +55,17 @@ function peopleOf(huddles: HuddleStore, settings: Settings): ArtifactStore['peop
   };
 }
 
+/** The user's own experts and the ones chats hatched. */
+function expertStores(db: DatabaseSync, settings: Settings) {
+  const hats = new HatStore(db, () => settings.profile.personaName || DEFAULT_PERSONA);
+
+  return { hats, chatHats: new ChatHatStore(db, hats) };
+}
+
+/** Whether an expert, in any chat, goes by a name. */
+const expertNamesOf = (hats: HatStore, chatHats: ChatHatStore) => (name: string) =>
+  [...PRESET_HATS, ...hats.list(), ...chatHats.listAll()].some((hat) => hat.name.toLowerCase() === name.toLowerCase());
+
 /** Claims matter while a huddle works in the chat, and the window shows who holds them with the huddle. */
 const claimingOf = (huddles: HuddleStore, store: ClaimStore, publish: (huddleId: string) => void): ClaimAccess => ({
   store,
@@ -76,9 +87,8 @@ export interface HuddleParts {
 
 export function createHuddle({ db, threads, transcripts, settings }: HuddleParts) {
   const huddles = new HuddleStore(db);
-  const hats = new HatStore(db);
   const teams = new TeamStore(db);
-  const chatHats = new ChatHatStore(db, hats);
+  const { hats, chatHats } = expertStores(db, settings);
   const hatOf = hatLookup(hats, chatHats);
   const claims = new ClaimStore(db, (actor) => huddles.member(memberIdOf(actor) ?? '')?.name ?? copy.system.notifications.member);
   // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
@@ -92,6 +102,7 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
 
   return {
     actorOf,
+    isExpertName: expertNamesOf(hats, chatHats),
     people: peopleOf(huddles, settings),
     claiming: claimingOf(huddles, claims, (huddleId) => service?.publish(huddleId)),
     tools: () => (service && settings.huddleEnabled ? huddleTools(service, { hatch: settings.huddleHatch }) : []),

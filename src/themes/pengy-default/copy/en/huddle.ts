@@ -163,7 +163,8 @@ export default {
   avatarWorking: (initials: string | number | null | undefined) => `${initials}, working`,
   mention: {
     title: 'Mention',
-    hint: 'Enter to add. The member joins this chat and works on its documents.'
+    hint: 'Enter to add. The member joins this chat and works on its documents.',
+    personaHint: (name: string) => `Enter to add. ${name} answers this message.`
   },
   replying: {
     stopMany: (count: number) => `Stop ${count} experts`,

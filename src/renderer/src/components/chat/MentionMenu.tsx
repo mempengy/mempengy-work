@@ -2,6 +2,7 @@ import { Fragment } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { MentionEntry } from '@/chat-slots';
 import { cn } from '@/lib/utils';
+import { PERSONA_ENTRY_ID } from '../comments/use-mentions';
 import { copy } from '../../../../themes/active';
 
 /** Floating over what is above its field, or filling a popover that does the floating. */
@@ -68,7 +69,9 @@ export function MentionMenu({
           </button>
         </Fragment>
       ))}
-      <div class="px-3 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">{copy.huddle.mention.hint}</div>
+      <div class="px-3 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">
+        {items[pick]?.id === PERSONA_ENTRY_ID ? copy.huddle.mention.personaHint(items[pick].name) : copy.huddle.mention.hint}
+      </div>
     </div>
   );
 }

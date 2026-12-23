@@ -68,3 +68,11 @@ test('a description over the limit is refused, and one cut mid-word by the old l
   db.prepare('UPDATE hats SET short = ? WHERE id = ?').run(cutOff, hat.id);
   assert.equal(hats.get(hat.id)?.short, 'Stress-tests access, identity, blast radius and auditability of an agentic…');
 });
+
+test('an expert cannot take the name of the agent', () => {
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  const hats = new HatStore(db, () => 'Pengy');
+  assert.throws(() => hats.save({ ...input, name: 'pengy' }), /main chat/);
+  assert.equal(hats.list().length, 0);
+});

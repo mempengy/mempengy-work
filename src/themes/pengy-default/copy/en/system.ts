@@ -124,6 +124,7 @@ export default {
     emptyToken: 'Empty access token',
     unknownModel: (model: string | number | null | undefined) => `Unknown model "${model}".`,
     providerName: 'Give the provider a name.',
+    expertName: (name: string) => `There is already an expert named "${name}". Pick another name.`,
     instructionsLimit: 'Keep it under 20,000 characters.',
     providerNameLimit: 'Keep the name under 40 characters.',
     noVariant: (model: string | number | null | undefined, variant: string | number | null | undefined) => `"${model}" has no variant "${variant}".`,
@@ -322,7 +323,8 @@ export default {
     presetReadOnly: 'A preset expert cannot be changed. Make a new one instead.',
     needPrompt: 'An expert needs a prompt: what it looks for and how it works.',
     nameClash: (name: string) => `There is already an expert named "${name}". Rename one of them first.`,
-    nameTaken: (name: string) => `There is already an expert named "${name}". Pick another name, or use that expert.`
+    nameTaken: (name: string) => `There is already an expert named "${name}". Pick another name, or use that expert.`,
+    personaName: (name: string) => `"${name}" is the main chat's name. Pick another name for the expert.`
   },
   usage: {
     daily: 'Daily',
