@@ -8,7 +8,7 @@ import { errorMessage } from '../../shared/errors';
 import { isEnter } from './input';
 import type { BrowserService } from './service';
 
-export const MAX_STEPS = 10;
+export const MAX_STEPS = 25;
 
 const modifiers = z.array(z.enum(['alt', 'ctrl', 'cmd', 'shift'])).optional();
 

@@ -11,7 +11,7 @@ import { actionText, type Item, type Part } from './results';
 import { newWindows, type Acting, type Target } from './session';
 import { readSettled, SETTLE_DELAYS_MS, viewAfter, type Recorded, type WindowRead } from './window-state';
 
-export const MAX_STEPS = 10;
+export const MAX_STEPS = 25;
 
 /** How long to wait between reads for expected text. */
 const EXPECT_DELAYS_MS = [0, 200, 300, 500, 1000];
