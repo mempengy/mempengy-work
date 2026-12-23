@@ -1,11 +1,15 @@
+import { ArrowUp } from 'lucide-preact';
 import type { RefObject } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { mentionedNames } from '../../../../shared/comment-rules';
 import type { MentionEntry } from '@/chat-slots';
+import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
 import { personaName } from '../../state';
-import { MentionMenu, type MenuPlacement } from '../chat/MentionMenu';
+import { MentionMenu } from '../chat/MentionMenu';
 import { handleListKey } from '../chat/composer-keys';
+import { fitHeight } from '../chat/fit-height';
+import { Popover, PopoverAnchor, PopoverContent } from '../ui/popover';
 import { useMentionEntries, useMentionNames } from './use-mentions';
 
 type Props = {
@@ -14,12 +18,35 @@ type Props = {
   field?: RefObject<HTMLTextAreaElement | null>;
   /** Cmd or Ctrl with Enter. */
   onSend: () => void;
+  /** Escape. */
   onCancel: () => void;
-  menu?: MenuPlacement;
+  /** How many lines the box has before anything is typed. It grows with its text. */
+  rows?: number;
+  /** Names the send button in the box. Without it there is none, for a form that has its own buttons. */
+  sendLabel?: string;
 };
 
+/** The arrow in the box that sends what is in it. */
+function SendButton({ label, isReady, onClick }: { label: string; isReady: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={!isReady}
+      class={cn(
+        'm-1.5 flex size-6 shrink-0 items-center justify-center rounded-md transition-colors',
+        isReady ? 'bg-primary text-primary-foreground' : 'text-muted-foreground/50'
+      )}
+      onClick={onClick}
+    >
+      <ArrowUp size={14} aria-hidden />
+    </button>
+  );
+}
+
 /** A comment's text box, with the @ menu, and who it will ask said under it. */
-export function MentionField({ text, onText, field, onSend, onCancel, menu = 'inline' }: Props) {
+export function MentionField({ text, onText, field, onSend, onCancel, rows = 3, sendLabel }: Props) {
   const own = useRef<HTMLTextAreaElement>(null);
   const ref = field ?? own;
   const [cursor, setCursor] = useState(text.length);
@@ -29,6 +56,7 @@ export function MentionField({ text, onText, field, onSend, onCancel, menu = 'in
   const asked = mentionedNames(text, useMentionNames());
   const isOpen = !isClosed && entries.length > 0;
   const shownPick = Math.min(pick, entries.length - 1);
+  useLayoutEffect(() => fitHeight(ref.current!), [ref, text]);
 
   const choose = (entry: MentionEntry) => {
     const before = entry.applyTo(text.slice(0, cursor));
@@ -44,39 +72,54 @@ export function MentionField({ text, onText, field, onSend, onCancel, menu = 'in
   const follow = () => setCursor(ref.current?.selectionStart ?? text.length);
 
   return (
-    <div class="relative">
-      <textarea
-        ref={ref}
-        rows={3}
-        value={text}
-        placeholder={copy.editor.comments.mentionHint(personaName())}
-        class="w-full resize-none rounded-md border bg-background p-2 text-[13px] caret-primary outline-none transition-colors focus:border-foreground/30 dark:focus:border-highlight/25"
-        onInput={(e) => {
-          onText((e.target as HTMLTextAreaElement).value);
-          setClosed(false);
-          setPick(0);
-          follow();
-        }}
-        onKeyUp={follow}
-        onClick={follow}
-        onKeyDown={(e) => {
-          const isSend = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
-          const keys = { count: entries.length, setPick, onAccept: () => choose(entries[shownPick]), onDismiss: () => setClosed(true) };
-          if (isOpen && !isSend && handleListKey(e, keys)) {
-            e.stopPropagation(); // Escape closes the menu only, not what the field is in
+    <Popover open={isOpen}>
+      <PopoverAnchor asChild>
+        <div class="flex items-end rounded-md border bg-background transition-colors focus-within:border-foreground/30 dark:focus-within:border-highlight/25">
+          <textarea
+            ref={ref}
+            rows={rows}
+            value={text}
+            placeholder={copy.editor.comments.mentionHint(personaName())}
+            class="block min-w-0 flex-1 resize-none bg-transparent px-2.5 py-2 text-[13px] leading-5 caret-primary outline-none"
+            onInput={(e) => {
+              onText((e.target as HTMLTextAreaElement).value);
+              setClosed(false);
+              setPick(0);
+              follow();
+            }}
+            onKeyUp={follow}
+            onClick={follow}
+            onKeyDown={(e) => {
+              const isSend = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
+              const keys = { count: entries.length, setPick, onAccept: () => choose(entries[shownPick]), onDismiss: () => setClosed(true) };
+              if (isOpen && !isSend && handleListKey(e, keys)) {
+                e.stopPropagation(); // Escape closes the menu only, not what the field is in
 
-            return;
-          }
+                return;
+              }
 
-          if (e.key === 'Escape') {
-            onCancel();
-          } else if (isSend) {
-            onSend();
-          }
-        }}
-      />
-      {isOpen && <MentionMenu placement={menu} items={entries} pick={shownPick} onHover={setPick} onPick={choose} />}
+              if (e.key === 'Escape') {
+                e.stopPropagation(); // Escape closes the field only, not the panel around it
+                onCancel();
+              } else if (isSend) {
+                onSend();
+              }
+            }}
+          />
+          {sendLabel && <SendButton label={sendLabel} isReady={!!text.trim()} onClick={onSend} />}
+        </div>
+      </PopoverAnchor>
+      {/* Drawn outside the card, which would cut it off. The field keeps the focus. */}
+      <PopoverContent
+        side="top"
+        avoidCollisions={false}
+        collisionPadding={8}
+        class="w-(--radix-popover-trigger-width) p-0"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        <MentionMenu placement="popover" items={entries} pick={shownPick} onHover={setPick} onPick={choose} />
+      </PopoverContent>
       {asked.length > 0 && <div class="mt-1 text-[11px] text-muted-foreground">{copy.editor.comments.willAsk(asked.join(', '))}</div>}
-    </div>
+    </Popover>
   );
 }

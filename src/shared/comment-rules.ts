@@ -1,4 +1,4 @@
-// The rules of a comment thread, for both sides of the app: who is asked, whose answer is awaited and whose turn it is. A comment that
+// The rules of a comment thread, for both sides of the app: who is asked and whose answer is awaited. A comment that
 // names nobody asks nobody.
 import { mentionedMembers } from './huddle/mentions';
 
@@ -10,9 +10,6 @@ export const mentionedNames = (text: string, names: string[]): string[] =>
     text,
     names.map((name) => ({ name }))
   ).map((mentioned) => mentioned.name);
-
-/** What a reply to `author` starts with: their mention, except to yourself. */
-export const replyStart = (author: { isUser: boolean; name: string }): string => (author.isUser ? '' : `@${author.name} `);
 
 /** The text in pieces, so that each mention of one of `names` can be shown as one. */
 export function splitMentions(text: string, names: string[]): { text: string; isMention: boolean }[] {
@@ -33,13 +30,6 @@ export interface ThreadEntry {
   authorName: string;
   body: string;
 }
-
-/** The user's thread, still open, that someone else has answered last: it is waiting for the user to look. */
-export const isAwaitingReview = (thread: { author: string; resolved: boolean }, replies: { author: string }[]): boolean => {
-  const last = replies[replies.length - 1];
-
-  return !thread.resolved && thread.author === 'user' && !!last && last.author !== 'user';
-};
 
 /** For each entry of a thread, those it asked who have not written since. Only their latest request counts. */
 export function unanswered(entries: ThreadEntry[], names: string[]): Map<number, string[]> {

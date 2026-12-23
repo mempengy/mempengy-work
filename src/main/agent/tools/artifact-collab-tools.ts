@@ -95,7 +95,8 @@ function artifactCommentReplyTool(session: ArtifactSession) {
     }),
     {
       name: 'artifact_comment_reply',
-      description: 'Reply in a comment thread, for example to explain what you changed or to answer a question.',
+      description:
+        'Reply in a comment thread, for example to explain what you changed or to answer a question. Keep it to a few sentences: longer writing belongs in the document.',
       schema: z.object({
         id: z.number().describe('Thread id from artifact_comments'),
         text: z.string(),

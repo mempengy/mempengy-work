@@ -31,7 +31,7 @@ export function consultRequest(userName: string, body: string, recentChat?: stri
  * the chat.
  */
 export function commentRequest({ userName, personaName, commentId, body }: { userName: string; personaName: string; commentId: number; body: string }): string {
-  return `[Huddle] ${userName} mentioned you in comment thread #${commentId} on a document:\n${body}\nRead the thread with the artifact_comments tool, then answer in it with the artifact_comment_reply tool, id ${commentId} (keep it short). Do not answer in the chat: do not call the huddle_post tool, and plain text replies are not shown. This is a question, not a task: read the documents if you need to, but do not edit them. If the comment asks for a change, say in your reply what you would change, and that ${userName} can ask ${personaName} to apply it.`;
+  return `[Huddle] ${userName} mentioned you in comment thread #${commentId} on a document:\n${body}\nRead the thread with the artifact_comments tool, then answer in it with the artifact_comment_reply tool, id ${commentId} (at most three sentences, with no preamble). Do not answer in the chat: do not call the huddle_post tool, and plain text replies are not shown. This is a question, not a task: read the documents if you need to, but do not edit them. If the comment asks for a change, say in your reply what you would change, and that ${userName} can ask ${personaName} to apply it.`;
 }
 
 /** Appends recent room context to a direct user message during a running huddle, when the expert missed other exchanges. */

@@ -5,12 +5,14 @@ import { UNMOUNT_ON_CLOSE } from './motion';
 
 export const Popover = RadixPopover.Root;
 export const PopoverTrigger = RadixPopover.Trigger;
+export const PopoverAnchor = RadixPopover.Anchor;
 
 export function PopoverContent({
   children,
   class: cls,
   align = 'start',
   side,
+  avoidCollisions,
   onOpenAutoFocus,
   onInteractOutside,
   collisionPadding
@@ -19,6 +21,8 @@ export function PopoverContent({
   class?: string;
   align?: 'start' | 'center' | 'end';
   side?: 'top' | 'bottom';
+  /** False keeps the side asked for, however little room it has. */
+  avoidCollisions?: boolean;
   onOpenAutoFocus?: (e: Event) => void;
   onInteractOutside?: (e: Event) => void;
   collisionPadding?: number;
@@ -29,6 +33,7 @@ export function PopoverContent({
         forceMount={UNMOUNT_ON_CLOSE}
         align={align}
         side={side}
+        avoidCollisions={avoidCollisions}
         sideOffset={6}
         collisionPadding={collisionPadding}
         {...(onOpenAutoFocus ? ({ onOpenAutoFocus } as object) : {})}

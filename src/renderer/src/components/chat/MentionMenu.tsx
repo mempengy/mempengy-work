@@ -4,13 +4,12 @@ import type { MentionEntry } from '@/chat-slots';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
 
-/** Floating over what is above or below its field, or in the flow under it, for a place where a floating menu would be cut off. */
-export type MenuPlacement = 'above' | 'below' | 'inline';
+/** Floating over what is above its field, or filling a popover that does the floating. */
+type MenuPlacement = 'above' | 'popover';
 
 const PLACEMENTS: Record<MenuPlacement, string> = {
   above: 'absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom shadow-popover',
-  below: 'absolute inset-x-0 top-full z-20 mt-1 max-h-48 origin-top shadow-popover',
-  inline: 'mt-1 max-h-48'
+  popover: 'max-h-[min(18rem,var(--radix-popover-content-available-height))] border-0'
 };
 
 /** Whoever the @ word in the message box may name. */
@@ -55,7 +54,7 @@ export function MentionMenu({
             role="option"
             aria-selected={i === pick}
             class={cn(
-              'flex w-full items-baseline gap-3 rounded-sm px-3 py-2 text-left text-[13px] transition-colors',
+              'flex w-full items-baseline gap-3 rounded-md px-3 py-2 text-left text-[13px] transition-colors',
               i === pick ? 'bg-accent' : 'hover:bg-accent/60'
             )}
             onMouseEnter={() => onHover(i)}

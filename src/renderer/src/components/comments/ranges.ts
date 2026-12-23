@@ -43,6 +43,38 @@ export function findQuote(root: HTMLElement, quote: string, anchor: QuoteAnchor 
 export const rangesFor = (root: HTMLElement, comment: { quote: string; anchor: QuoteAnchor | null }) =>
   findQuote(root, comment.quote, comment.anchor)?.ranges ?? [];
 
+export interface QuoteContext {
+  before: string;
+  after: string;
+}
+
+const CONTEXT_LENGTH = 30;
+
+/** A few whole words on either side of a quote, from the paragraph it is in. */
+export function contextOf(ranges: Range[]): QuoteContext | undefined {
+  const [first, last] = [ranges[0], ranges[ranges.length - 1]];
+  const blockOf = (node: Node) => node.parentElement?.closest('p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote');
+  const startBlock = first && blockOf(first.startContainer);
+  const endBlock = last && blockOf(last.endContainer);
+  if (!startBlock || !endBlock) {
+    return;
+  }
+
+  const lead = document.createRange();
+  lead.setStart(startBlock, 0);
+  lead.setEnd(first.startContainer, first.startOffset);
+  const tail = document.createRange();
+  tail.setStart(last.endContainer, last.endOffset);
+  tail.setEnd(endBlock, endBlock.childNodes.length);
+  const before = lead.toString();
+  const after = tail.toString();
+
+  return {
+    before: before.length > CONTEXT_LENGTH ? `…${before.slice(-CONTEXT_LENGTH).replace(/^\S*/, '')}` : before,
+    after: after.length > CONTEXT_LENGTH ? `${after.slice(0, CONTEXT_LENGTH).replace(/\S*$/, '')}…` : after
+  };
+}
+
 /** The anchor of the text the user selected. */
 export function anchorOfRange(root: HTMLElement, range: Range, quote: string): QuoteAnchor | undefined {
   const { nodes, text } = readText(root);

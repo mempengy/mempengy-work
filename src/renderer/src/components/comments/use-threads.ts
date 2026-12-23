@@ -1,10 +1,10 @@
 import { useMemo } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import type { Comment } from '../../../../shared/ipc';
-import { rangesFor } from './ranges';
+import { contextOf, rangesFor, type QuoteContext } from './ranges';
 import { comments } from './store';
 
-/** The threads to list, their replies, and whether each quoted passage is still in the document. */
+/** The threads to list, their replies, and whether each quoted passage is still in the document, with the words around it. */
 export function useThreads(showResolved: boolean, root: RefObject<HTMLElement | null> | undefined) {
   const all = comments.value;
   const { threads, resolvedN, repliesByParent } = useMemo(() => {
@@ -29,20 +29,23 @@ export function useThreads(showResolved: boolean, root: RefObject<HTMLElement | 
 
     return { threads: top, resolvedN: resolved, repliesByParent: replies };
   }, [all, showResolved]);
-  const foundById = useMemo(() => {
-    const map = new Map<number, boolean>();
+  const { foundById, contextById } = useMemo(() => {
+    const found = new Map<number, boolean>();
+    const contexts = new Map<number, QuoteContext | undefined>();
     if (!root) {
-      return map;
+      return { foundById: found, contextById: contexts };
     }
 
     const el = root.current;
     for (const thread of threads) {
-      map.set(thread.id, !!el && rangesFor(el, thread).length > 0);
+      const ranges = el ? rangesFor(el, thread) : [];
+      found.set(thread.id, ranges.length > 0);
+      contexts.set(thread.id, contextOf(ranges));
     }
 
-    return map;
+    return { foundById: found, contextById: contexts };
     // oxlint-disable-next-line react/exhaustive-deps -- recompute when the document element appears
   }, [threads, root?.current]);
 
-  return { threads, resolvedN, repliesByParent, foundById };
+  return { threads, resolvedN, repliesByParent, foundById, contextById };
 }

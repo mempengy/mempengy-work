@@ -17,8 +17,8 @@ function useCloseOnEscape() {
     }
 
     const key = (e: KeyboardEvent) => {
-      // A reply being typed keeps the panel.
-      if (e.key === 'Escape' && !(e.target as HTMLTextAreaElement).value) {
+      // A reply being typed keeps the panel, and so does an Escape that a menu has taken.
+      if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLTextAreaElement).value) {
         commentsOpen.value = false;
       }
     };
@@ -45,7 +45,7 @@ export function CommentsPanel({
   empty?: string;
 }) {
   const [showResolved, setShowResolved] = useState(false);
-  const { threads, resolvedN, repliesByParent, foundById } = useThreads(showResolved, root);
+  const { threads, resolvedN, repliesByParent, foundById, contextById } = useThreads(showResolved, root);
   const reload = () => loadComments(id, doc);
 
   const jump = (comment: Comment) => {
@@ -78,7 +78,7 @@ export function CommentsPanel({
           <X size={14} />
         </Button>
       </div>
-      <div class="scroll-y min-h-0 flex-1 space-y-2 p-2">
+      <div class="scroll-y min-h-0 flex-1 space-y-3 p-3">
         {threads.length === 0 && <div class="px-2 py-6 text-center text-xs text-muted-foreground">{empty}</div>}
         {threads.map((thread) => (
           <CommentThread
@@ -87,6 +87,7 @@ export function CommentsPanel({
             thread={thread}
             replies={repliesByParent.get(thread.id) ?? []}
             isFound={!root || (foundById.get(thread.id) ?? false)}
+            context={contextById.get(thread.id)}
             onJump={jump}
             onChange={reload}
           />

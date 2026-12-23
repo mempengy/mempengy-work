@@ -272,7 +272,7 @@ export class HuddleTalk extends HuddleEnding {
     }
 
     const body = withAlsoAsked(
-      `[Huddle] The user mentioned you in comment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}\nAnswer with the artifact_comment_reply tool, id ${commentId}.`,
+      `[Huddle] The user mentioned you in comment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}\nAnswer with the artifact_comment_reply tool, id ${commentId} (at most three sentences, with no preamble).`,
       others
     );
     this.send(huddle.id, { from: 'persona', to: member.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [member.threadId]);

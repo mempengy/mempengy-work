@@ -142,11 +142,18 @@ export default {
     sideChat: ' Side chat',
     sideTitle: 'Start a side chat from this passage',
     waitFirst: 'Wait for the main chat to finish first',
-    readyForReview: 'Ready for review',
     mentionHint: (name: string) => `Type @ to ask ${name} or an expert`,
     mentionPersona: 'Main chat',
+    openInPane: 'Open in comments pane',
+    previousThread: 'Previous comment',
+    nextThread: 'Next comment',
+    threadOf: (index: number, count: number) => `${index} of ${count}`,
     willAsk: (names: string) => `Will ask ${names}`,
     replyAction: 'Reply',
+    more: 'More options',
+    delete: 'Delete thread',
+    showMore: 'Show more',
+    showLess: 'Show less',
     replying: (name: string) => `${name} is replying…`,
     queued: (name: string) => `Queued for ${name}`,
     alsoAsked: (names: string) => `Also asked: ${names}. Do only your own part.`,
@@ -154,7 +161,7 @@ export default {
     resolvedToggle: (what: string | number | null | undefined, count: string | number | null | undefined) => `${what} ${count} resolved`,
     askHead: (id: number) => `Please address my comment #${id}`,
     askRest: (quote: string, body: string) =>
-      `${quote ? ` on "${quote}"` : ''}: ${body}\nReply in the thread with what you did, and leave it open for me to resolve.`,
+      `${quote ? ` on "${quote}"` : ''}: ${body}\nReply in the thread with what you did, and leave it open for me to resolve. Keep that reply to at most three sentences, with no preamble.`,
     selectFirst: 'Select something first'
   },
   export: {

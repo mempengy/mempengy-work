@@ -1,6 +1,7 @@
 import type { ComponentChildren, RefObject } from 'preact';
 import { useRef } from 'preact/hooks';
 import { CommentDraft } from './CommentDraft';
+import { CommentPreview } from './CommentPreview';
 import { FloatingCard, type Room } from './FloatingCard';
 import { SelectionActions } from './SelectionActions';
 import { isInTitle } from './use-bar-placement';
@@ -15,9 +16,6 @@ type Props = {
   wrap: RefObject<HTMLElement | null>;
   format?: (hold: (held: boolean) => void, room: Room) => ComponentChildren;
 };
-
-/** The mention menu's height, which has to fit under the composer for the menu to open there. */
-const MENU_HEIGHT = 200;
 
 /**
  * The bar on a text selection (formatting, then Comment, Quote and Side chat), the composer that Comment opens in its place, and
@@ -35,6 +33,7 @@ export function CommentsLayer(props: Props) {
 
   return (
     <>
+      <CommentPreview id={id} doc={doc} root={props.root} wrap={wrap} isOff={!!draft.selection || !!passage} />
       <FloatingCard
         passage={passage ? null : draft.selection}
         wrap={wrap}
@@ -51,15 +50,8 @@ export function CommentsLayer(props: Props) {
         )}
       </FloatingCard>
       <FloatingCard passage={passage} wrap={wrap} card={draft.composer} isPinned class="w-80 p-2" onMouseDown={(e) => e.stopPropagation()}>
-        {({ passage: commented, side, room }) => (
-          <CommentDraft
-            quote={commented.quote}
-            text={shownText.current}
-            menu={side === 'bottom' && room.below >= MENU_HEIGHT ? 'below' : 'above'}
-            onText={draft.setText}
-            onCancel={draft.cancel}
-            onAdd={() => void draft.add()}
-          />
+        {({ passage: commented }) => (
+          <CommentDraft quote={commented.quote} text={shownText.current} onText={draft.setText} onCancel={draft.cancel} onAdd={() => void draft.add()} />
         )}
       </FloatingCard>
     </>
