@@ -282,11 +282,11 @@ button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus
     linear-gradient(to right, color-mix(in oklch, var(--foreground) 14%, transparent), transparent) left / 16px 100% no-repeat scroll,
     linear-gradient(to left, color-mix(in oklch, var(--foreground) 14%, transparent), transparent) right / 16px 100% no-repeat scroll;
 }
-/* A link to another artifact, set in the running text. */
-.pengy-editor .pengy-chip { display: inline; cursor: pointer; border-radius: var(--radius-sm); padding: 1px 5px; background: color-mix(in oklch, var(--primary) 8%, transparent); color: var(--primary); box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background-color 0.12s var(--ease); }
-.pengy-editor .pengy-chip:hover { background: color-mix(in oklch, var(--primary) 16%, transparent); }
-.pengy-editor .pengy-chip svg { display: inline; margin-right: 4px; vertical-align: -2px; }
-.pengy-editor .pengy-chip-missing { cursor: default; background: var(--muted); color: var(--muted-foreground); }
+/* A link to another artifact, set in the running text of a document or a message. */
+.pengy-chip { display: inline; cursor: pointer; border-radius: var(--radius-sm); padding: 1px 5px; background: color-mix(in oklch, var(--primary) 8%, transparent); color: var(--primary); box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background-color 0.12s var(--ease); }
+.pengy-chip:hover { background: color-mix(in oklch, var(--primary) 16%, transparent); }
+.pengy-chip svg { display: inline; margin-right: 4px; vertical-align: -2px; }
+.pengy-chip-missing { cursor: default; background: var(--muted); color: var(--muted-foreground); }
 .pengy-editor .ProseMirror-selectednode .pengy-chip { outline: 2px solid color-mix(in oklch, var(--primary) 45%, transparent); }
 .pengy-editor .pengy-mentions { width: 280px; max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); box-shadow: var(--shadow-popover); padding: 4px; animation: fade-in 0.12s var(--ease) both; }
 /* The block handles: two quiet glyphs in the margin, with a surface only under the pointer. */
