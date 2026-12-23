@@ -9,7 +9,7 @@ import { api } from './api';
 export const jobs = signal<Record<string, JobInfo>>({});
 export const jobsOf = (thread: string | null) =>
   Object.values(jobs.value)
-    .filter((j) => j.threadId === thread)
+    .filter((j) => j.threadId === thread && !j.isCleared)
     .sort((left, right) => right.startedAt - left.startedAt);
 export const runningJobs = (thread: string | null) => jobsOf(thread).filter((j) => j.status === 'running').length;
 
@@ -31,3 +31,8 @@ export async function loadJobs(thread: string) {
 }
 
 export const killJob = (id: string) => api.jobs.kill(id);
+export const clearFinishedJobs = (thread: string) => api.jobs.clear(thread);
+
+/** Ended jobs the user has opened: a failure among them is no longer news. */
+export const viewedJobs = signal<ReadonlySet<string>>(new Set());
+export const markJobViewed = (id: string) => (viewedJobs.value = new Set([...viewedJobs.value, id]));

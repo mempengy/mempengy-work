@@ -354,7 +354,8 @@ export const fileAnswers: Answers = {
       port: 5173
     }
   ],
-  'jobs:output': async () => ({ text: '', next: 0 }),
+  'jobs:output': async () => ({ text: '', next: 0, skipped: 0 }),
   'jobs:kill': () => undefined,
+  'jobs:clear': () => undefined,
   'files:turnChange': async (...args) => ({ path: args[3], status: 'M', before: 'one\ntwo\n', after: 'one\n2\n' })
 };

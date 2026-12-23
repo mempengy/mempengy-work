@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { JobEvent, JobInfo } from '../shared/ipc';
+import { isErrorLine, toLines } from '../shared/job-log';
 import { withPipefail } from './sandbox/pipefail';
 import { DEFAULT_SANDBOX_SETTINGS, SandboxManager, scrubbedEnv, type SandboxCallOptions, type SandboxHandle, type SandboxSettings } from './sandbox';
 
 const KEEP = 1024 * 1024; // output kept per job: the last 1 MB
+const PROGRESS_INTERVAL = 500; // how often a job that is printing says so
+const LINE_SHOWN = 300;
 
 /** A port a dev server announces: "http://localhost:5173", "Listening on 0.0.0.0:8080", "listening on port 3000". The first one wins. */
 export function detectPort(text: string): number | undefined {
@@ -61,7 +64,12 @@ export class JobManager {
 
     const id = randomUUID().slice(0, 8);
     const sandboxSettings = opts.sandbox ?? DEFAULT_SANDBOX_SETTINGS;
-    const handle = this.sandbox.spawn({ command: withPipefail(command), cwd, env: scrubbedEnv() }, cwd, sandboxSettings, opts.call);
+    const handle = this.sandbox.spawn(
+      { command: withPipefail(command), cwd, env: { ...scrubbedEnv(), PYTHONUNBUFFERED: '1' } },
+      cwd,
+      sandboxSettings,
+      opts.call
+    );
     const jobInfo: JobInfo = {
       id,
       threadId,
@@ -77,6 +85,7 @@ export class JobManager {
     // oxlint-disable-next-line id-denylist -- the job record's property name
     const job: Job = { info: jobInfo, handle, buf: Buffer.alloc(0), dropped: 0, reported: false };
     this.jobs.set(id, job);
+    const progress = this.progressOf(job);
     const add = (chunk: Buffer) => {
       if (jobInfo.port === undefined) {
         const port = detectPort(chunk.toString('utf8'));
@@ -93,6 +102,7 @@ export class JobManager {
       }
 
       jobInfo.bytes = job.dropped + job.buf.length;
+      progress.note(chunk.toString('utf8'));
     };
 
     handle.onOutput(add);
@@ -104,6 +114,7 @@ export class JobManager {
       jobInfo.status = job.killRequested ? 'killed' : status;
       jobInfo.exitCode = code;
       jobInfo.endedAt = Date.now();
+      progress.stop();
       this.emit({ type: 'changed', job: { ...jobInfo } });
       if (jobInfo.status !== 'killed') {
         this.endListeners.forEach((listener) => listener({ ...jobInfo }));
@@ -119,6 +130,30 @@ export class JobManager {
     this.emit({ type: 'started', job: { ...jobInfo } });
 
     return { ...jobInfo };
+  }
+
+  /** Keeps the job's latest and first error line, and says so now and then while it prints. */
+  private progressOf(job: Job) {
+    let unfinished = ''; // the line still being printed
+    let timer: NodeJS.Timeout | undefined;
+
+    return {
+      note: (text: string) => {
+        const printed = unfinished + text;
+        unfinished = printed.slice(printed.lastIndexOf('\n') + 1).slice(-LINE_SHOWN * 4);
+        const lines = toLines(printed);
+        const latest = [...lines].reverse().find((line) => line.trim());
+        job.info.lastLine = latest?.slice(0, LINE_SHOWN) ?? job.info.lastLine;
+        job.info.errorLine ??= lines.find(isErrorLine)?.slice(0, LINE_SHOWN);
+        job.info.lastOutputAt = Date.now();
+        timer ??= setTimeout(() => {
+          timer = undefined;
+          this.emit({ type: 'changed', job: { ...job.info } });
+        }, PROGRESS_INTERVAL);
+        timer.unref();
+      },
+      stop: () => clearTimeout(timer)
+    };
   }
 
   list(threadId: string): JobInfo[] {
@@ -142,6 +177,16 @@ export class JobManager {
     const text = j.buf.subarray(start - j.dropped).toString('utf8');
 
     return { text, next: j.dropped + j.buf.length, skipped: Math.max(0, j.dropped - from) };
+  }
+
+  /** Takes the ended jobs off the user's list. Their output stays for the agent. */
+  clearFinished(threadId: string) {
+    for (const j of this.jobs.values()) {
+      if (j.info.threadId === threadId && j.info.status !== 'running' && !j.info.isCleared) {
+        j.info.isCleared = true;
+        this.emit({ type: 'changed', job: { ...j.info } });
+      }
+    }
   }
 
   kill(id: string) {

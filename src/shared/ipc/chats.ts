@@ -115,6 +115,10 @@ export interface JobInfo {
   bytes: number;
   sandboxed?: boolean;
   /** A port the job printed that it is listening on (a dev server), once seen. */ port?: number;
+  /** The latest line it printed, without color codes. */ lastLine?: string;
+  /** The first line that reads as an error. */ errorLine?: string;
+  lastOutputAt?: number;
+  /** The user removed it from their list. The agent can still read it. */ isCleared?: boolean;
 }
 
 export type JobEvent = { type: 'started' | 'changed'; job: JobInfo };

@@ -4,12 +4,9 @@ import type { Deps, Handlers } from './types';
 export const chatHandlers = ({ jobs, sessions, runs, submission, sinkFor }: Deps) =>
   ({
     'jobs:list': (_e, threadId) => jobs.list(threadId),
-    'jobs:output': (_e, id, from) => {
-      const output = jobs.output(id, from);
-
-      return { text: output.text, next: output.next };
-    },
+    'jobs:output': (_e, id, from) => jobs.output(id, from),
     'jobs:kill': (_e, id) => jobs.kill(id),
+    'jobs:clear': (_e, threadId) => jobs.clearFinished(threadId),
     'chat:attach': (e) => {
       const sink = sinkFor(e.sender);
       sessions.detach(sink);

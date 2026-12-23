@@ -4,6 +4,7 @@ import { api } from '@/api';
 import { activeId, refreshThreads, selectThread } from '@/state';
 import type { WorkerInfo, WorkerStatus } from '../../../shared/ipc';
 import { cn } from '@/lib/utils';
+import { TaskGroup, TaskListRow } from '@/components/rightpane/task-list-parts';
 import { copy } from '../../../themes/active';
 
 const LABEL: Record<WorkerStatus, string> = {
@@ -110,22 +111,21 @@ export function WorkersSection() {
   }
 
   return (
-    <div class="mb-3">
-      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.pane.workers.title}</div>
+    <TaskGroup title={copy.pane.workers.title}>
       {shown.map((worker) => (
-        <button
+        <TaskListRow
           key={worker.threadId}
-          class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent"
+          icon={<WorkerIcon worker={worker} />}
+          name={worker.name}
           title={worker.summary || worker.branch}
-          onClick={() => void selectThread(worker.threadId)}
-        >
-          <WorkerIcon worker={worker} />
-          <span class="min-w-0 flex-1 truncate">{worker.name}</span>
-          <span class={cn('shrink-0 text-[11px]', worker.waiting ? 'text-warning' : (TONE[worker.status] ?? 'text-muted-foreground'))}>
-            {worker.waiting ? copy.chat.approval.needsOk : LABEL[worker.status]}
-          </span>
-        </button>
+          detail={
+            <span class={cn('shrink-0 text-xs', worker.waiting ? 'text-warning' : (TONE[worker.status] ?? 'text-muted-foreground'))}>
+              {worker.waiting ? copy.chat.approval.needsOk : LABEL[worker.status]}
+            </span>
+          }
+          onSelect={() => void selectThread(worker.threadId)}
+        />
       ))}
-    </div>
+    </TaskGroup>
   );
 }

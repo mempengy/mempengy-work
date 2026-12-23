@@ -1,7 +1,6 @@
 import { Loader2, TriangleAlert, Check } from 'lucide-preact';
 import { activeId } from '@/state';
-import { openTab, layoutOf } from '@/tabs';
-import { setPane } from '@/layout';
+import { TaskGroup, TaskListRow } from '@/components/rightpane/task-list-parts';
 import { cn } from '@/lib/utils';
 import { delegationsOf, isActive, type Delegation } from '@/background';
 import { copy } from '../../../themes/active';
@@ -44,40 +43,30 @@ function statusLabel(delegation: Delegation): string {
   return isActive(delegation) ? copy.common.working : copy.common.done;
 }
 
-/** The sub-agents the chat delegated work to, with what each was asked. Clicking one opens its trace beside the chat. */
-export function SubagentsSection() {
-  const id = activeId.value;
-  const list = delegationsOf(id);
-  if (!id || !list.length) {
+/** The sub-agents the chat delegated work to, with what each was asked. */
+export function SubagentsSection({ selectedId, onSelect }: { selectedId: string | null; onSelect: (callId: string) => void }) {
+  const list = delegationsOf(activeId.value);
+  if (!list.length) {
     return null;
   }
 
   return (
-    <div class="mb-3">
-      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.pane.subagents.title}</div>
+    <TaskGroup title={copy.pane.subagents.title}>
       {list.map((delegation) => {
-        const on = layoutOf(id).active === `trace:${delegation.callId}`;
         const task = String(delegation.args.description ?? '').trim();
 
         return (
-          <button
+          <TaskListRow
             key={delegation.callId}
-            class={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent', on && 'bg-accent')}
-            title={task || undefined}
-            onClick={() => {
-              openTab(id, { kind: 'trace', id: delegation.callId });
-              setPane(id, true);
-            }}
-          >
-            <DelegationIcon state={delegation.state} />
-            <span class="min-w-0 flex-1">
-              <span class="block truncate">{kind(delegation.args.subagent_type)}</span>
-              {task && <span class="block truncate text-[11px] text-muted-foreground">{task}</span>}
-            </span>
-            <span class={cn('shrink-0 text-[11px]', statusTone(delegation))}>{statusLabel(delegation)}</span>
-          </button>
+            icon={<DelegationIcon state={delegation.state} />}
+            name={task || kind(delegation.args.subagent_type)}
+            title={`${kind(delegation.args.subagent_type)} · ${statusLabel(delegation)}`}
+            detail={delegation.state === 'waiting' && <span class={cn('shrink-0 text-xs', statusTone(delegation))}>{statusLabel(delegation)}</span>}
+            isSelected={selectedId === delegation.callId}
+            onSelect={() => onSelect(delegation.callId)}
+          />
         );
       })}
-    </div>
+    </TaskGroup>
   );
 }

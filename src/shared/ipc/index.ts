@@ -341,8 +341,9 @@ export interface IpcInvoke {
   'browser:open': (threadId: string, tabId: string, url?: string) => BrowserTabInfo;
   'browser:close': (tabId: string) => void;
   'jobs:list': (threadId: string) => JobInfo[];
-  'jobs:output': (id: string, from: number) => { text: string; next: number };
+  'jobs:output': (id: string, from: number) => { text: string; next: number; skipped: number };
   'jobs:kill': (id: string) => void;
+  'jobs:clear': (threadId: string) => void;
   'browser:bounds': (tabId: string, rect: { x: number; y: number; width: number; height: number } | null) => void;
   'browser:screenshot': (tabId: string) => string;
   /** The page as a data URL, to stand in for the native view during a resize; with `size`, resized out of sight first. */

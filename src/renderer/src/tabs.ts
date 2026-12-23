@@ -164,7 +164,7 @@ function migrateTab(raw: unknown): Tab | null {
   const { k, ...rest } = raw;
   const renamed = typeof k === 'string' ? { ...rest, kind: k } : null;
   const tagged: Record<string, unknown> | null = typeof raw.kind === 'string' ? raw : renamed;
-  if (!tagged) {
+  if (!tagged || tagged.kind === 'jobLog') {
     return null;
   }
 
