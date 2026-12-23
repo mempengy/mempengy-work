@@ -9,7 +9,7 @@ import type { MessageSubmission } from './message-submission';
 import type { RunHooks, TurnOutcome } from './run-hooks';
 
 export interface CommentAsksDeps {
-  comments: Pick<CommentStore, 'add' | 'reply' | 'list'>;
+  comments: Pick<CommentStore, 'add' | 'reply' | 'list' | 'delete'>;
   submission: Pick<MessageSubmission, 'canDeliver' | 'deliver'>;
   hooks: Pick<RunHooks, 'onComment'>;
   personaName: () => string;
@@ -39,6 +39,8 @@ function whatWasDone(blocks: Block[]): string {
 export class CommentAsks {
   /** The threads the agent was asked in by name and has not finished a turn about, by chat and thread. */
   private pendingAsks = new Set<string>();
+  /** The threads whose answer from the agent the user deleted, so that it is not put there again. */
+  private dismissedAnswers = new Set<string>();
 
   constructor(private deps: CommentAsksDeps) {}
 
@@ -59,6 +61,16 @@ export class CommentAsks {
     return reply;
   }
 
+  /** Removes a reply, or a whole thread when `id` is its first comment. */
+  delete(threadId: string, id: number) {
+    const comment = this.deps.comments.list(threadId).find((candidate) => candidate.id === id);
+    if (comment?.author === 'persona' && comment.parentId !== null) {
+      this.dismissedAnswers.add(`${threadId}:${comment.parentId}`);
+    }
+
+    this.deps.comments.delete(threadId, id);
+  }
+
   /** Sends the user's latest request in a thread to the chat's agent again, after a run that did not finish. */
   retry(threadId: string, commentId: number) {
     const name = this.deps.personaName();
@@ -66,6 +78,7 @@ export class CommentAsks {
     const request = [...thread].reverse().find((entry) => entry.author === 'user' && mentionedNames(entry.body, [name]).length > 0);
     if (request) {
       this.check(threadId, request.body);
+      this.dismissedAnswers.delete(`${threadId}:${commentId}`);
       this.deps.submission.deliver(threadId, askMessage({ id: commentId, quote: thread[0].quote, body: request.body }));
     }
   }
@@ -91,7 +104,7 @@ export class CommentAsks {
     const said = [...since].reverse().find((block) => block.kind === 'text');
     const wasPending = this.pendingAsks.delete(`${threadId}:${commentId}`);
     const answer = (said?.kind === 'text' && said.text.trim()) || (wasPending ? whatWasDone(since) : '');
-    if (!answer) {
+    if (!answer || this.dismissedAnswers.has(`${threadId}:${commentId}`)) {
       return;
     }
 
@@ -126,6 +139,7 @@ export class CommentAsks {
   private ask(threadId: string, asked: { id: number; quote?: string; body: string }) {
     const experts = this.deps.hooks.onComment?.(threadId, asked.id, asked.body) ?? [];
     if (this.isForPersona(asked.body)) {
+      this.dismissedAnswers.delete(`${threadId}:${asked.id}`);
       this.pendingAsks.add(`${threadId}:${asked.id}`);
       this.deps.submission.deliver(threadId, withAlsoAsked(askMessage(asked), experts));
     }

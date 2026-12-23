@@ -58,3 +58,31 @@ test('what an agent does in a later turn is not reported as its answer', () => {
   commentAsks.turnEnded(chat, 'done');
   assert.equal(replies().length, 0);
 });
+
+test('a deleted reply leaves the thread and its other replies', () => {
+  const { chat, comments, commentAsks, asked, replies } = setup();
+  const first = comments.reply(chat, asked.id, 'First.', 'user');
+  comments.reply(chat, asked.id, 'Second.', 'user');
+  commentAsks.delete(chat, first.id);
+  assert.deepEqual(
+    replies().map((reply) => reply.body),
+    ['Second.']
+  );
+  assert.ok(comments.list(chat).some((comment) => comment.id === asked.id));
+});
+
+test('a reply of the agent that the user deleted is not put back', () => {
+  const { chat, commentAsks, blocks, asked, replies } = setup();
+  blocks.push({ id: 2, kind: 'text', text: 'Lowered it.', streaming: false });
+  commentAsks.turnEnded(chat, 'done');
+  commentAsks.delete(chat, replies()[0].id);
+  commentAsks.turnEnded(chat, 'done');
+  assert.equal(replies().length, 0);
+
+  commentAsks.reply(chat, asked.id, '@Pengy try again');
+  commentAsks.turnEnded(chat, 'done');
+  assert.deepEqual(
+    replies().map((reply) => reply.body),
+    ['@Pengy try again', 'Lowered it.']
+  );
+});

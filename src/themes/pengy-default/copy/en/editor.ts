@@ -152,6 +152,7 @@ export default {
     replyAction: 'Reply',
     more: 'More options',
     delete: 'Delete thread',
+    deleteReply: 'Delete reply',
     showMore: 'Show more',
     showLess: 'Show less',
     queued: (name: string) => `Queued for ${name}`,

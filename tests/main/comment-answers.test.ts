@@ -15,6 +15,7 @@ function answerIn(thread: { author: Actor; body: string }[]) {
     comments: {
       list: () => stored,
       add: () => stored[0],
+      delete: () => {},
       reply: (_threadId, _parentId, body) => {
         posted.push(body);
 

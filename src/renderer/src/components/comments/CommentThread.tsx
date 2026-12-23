@@ -23,13 +23,39 @@ const when = (time: number) => new Date(time).toLocaleString([], { month: 'short
 type EntryProps = {
   comment: Comment;
   names: string[];
+  /** Given for a reply: the first comment goes only with its thread. */
+  onDelete?: () => Promise<void>;
 };
 
-/** One comment or reply: who wrote it, its words with the mentions marked. */
-function CommentEntry({ comment, names }: EntryProps) {
+/** The menu on one reply, out of sight until the reply is pointed at or focused. */
+function ReplyActions({ onDelete }: { onDelete: () => Promise<void> }) {
   return (
-    <div class="mb-4">
-      <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+    <div
+      class="ml-auto opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <Menu>
+        <MenuTrigger asChild>
+          <Button variant="ghost" size="icon" class="size-5" title={copy.editor.comments.more} aria-label={copy.editor.comments.more}>
+            <MoreHorizontal size={12} />
+          </Button>
+        </MenuTrigger>
+        <MenuContent align="end" class="min-w-36">
+          <MenuItem class="rounded-md" onSelect={() => void onDelete()}>
+            <Trash2 size={13} />
+            {copy.editor.comments.deleteReply}
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    </div>
+  );
+}
+
+/** One comment or reply: who wrote it, its words with the mentions marked. */
+function CommentEntry({ comment, names, onDelete }: EntryProps) {
+  return (
+    <div class="group mb-4">
+      <div class="flex h-5 items-center gap-1.5 text-[11px] text-muted-foreground">
         <span
           class={cn('flex items-center gap-1 font-medium', comment.author === 'persona' ? 'text-primary' : 'text-foreground')}
           style={comment.author.startsWith('member:') ? { color: memberLook(comment.author).color } : undefined}
@@ -46,6 +72,7 @@ function CommentEntry({ comment, names }: EntryProps) {
           {actorName(comment.author)}
         </span>
         <span>{when(comment.createdAt)}</span>
+        {onDelete && <ReplyActions onDelete={onDelete} />}
       </div>
       <CommentBody body={comment.body} names={names} isMarkdown={comment.author !== 'user'} />
     </div>
@@ -160,6 +187,10 @@ type Props = {
 export function CommentThread({ id, thread, replies, isFound, context, card, onJump, onChange }: Props) {
   const names = useMentionNames();
   const statuses = askStatuses(id, thread, replies, names);
+  const deleteReply = async (replyId: number) => {
+    await api.comments.delete(id!, replyId);
+    await onChange();
+  };
 
   return (
     <div
@@ -189,8 +220,9 @@ export function CommentThread({ id, thread, replies, isFound, context, card, onJ
         <ThreadActions id={id} thread={thread} onDone={onChange} />
         {card?.trail}
       </div>
-      {[thread, ...replies].map((comment) => (
-        <CommentEntry key={comment.id} comment={comment} names={names} />
+      <CommentEntry comment={thread} names={names} />
+      {replies.map((reply) => (
+        <CommentEntry key={reply.id} comment={reply} names={names} onDelete={() => deleteReply(reply.id)} />
       ))}
       <ThreadActivity threadId={id} commentId={thread.id} statuses={statuses} />
       <ReplyBox id={id} parent={thread.id} onSent={onChange} />
