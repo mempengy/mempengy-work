@@ -10,6 +10,7 @@ import { Calm } from '../components/chat/enter';
 import { ThinkingRow } from '../components/chat/ThinkingRow';
 import { AskPanel } from '../components/chat/ask-panel';
 import { useStickToBottom } from '../components/ui/motion';
+import { useFollowOnSend } from '@/chat-sends';
 import { withQuotes } from '@/quotes';
 import { isPlanApproval, shouldShowInitialThinking, thinkingStartedAt, type Block, type TState } from '../../../shared/transcript';
 import { api } from '@/api';
@@ -73,6 +74,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
   const { ref: scrollRef, follow } = useStickToBottom<HTMLDivElement>(threadId, !!states.value[threadId], {
     getNewestId: () => stateOf(threadId).blocks.at(-1)?.id ?? 0
   });
+  useFollowOnSend(threadId, follow);
   const calmSeq = useCalmSeq(threadId, st.status === 'running');
   const source = detail?.source;
   useEffect(() => {
@@ -89,7 +91,6 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
     const first = !st.blocks.some((block) => block.kind === 'user');
     const message = first && source?.quote ? withQuotes(question, [{ text: source.quote, from: source.label }]) : question;
     setDraft('');
-    follow();
     void sendThreadMessage(threadId, message);
   };
 

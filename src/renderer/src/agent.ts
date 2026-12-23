@@ -15,6 +15,7 @@ import { emptyState, type TState } from '../../shared/transcript';
 import { categoryOf } from '../../shared/policy';
 import { emptyQueue, type Queue } from '../../shared/queue';
 import { api } from './api';
+import { announceSend } from './chat-sends';
 import { setModelStatus, setToolDraft } from './tool-drafts';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../themes/active';
@@ -179,10 +180,30 @@ function react(id: string, ev: AgentEvent) {
 // ---- Messages typed while the agent is busy. The main process keeps them, hands them to the run between steps, and sends what is left when it ends. ----
 export const queueOf = (id: string | null): Queue => stateOf(id).queue ?? emptyQueue();
 
-export const sendNow = (qid: string) => activeId.value && api.queue.sendNow(activeId.value, qid);
+export function sendNow(qid: string) {
+  const id = activeId.value;
+  if (!id) {
+    return;
+  }
+
+  announceSend(id);
+
+  return api.queue.sendNow(id, qid);
+}
+
 export const unqueue = (qid: string) => activeId.value && api.queue.remove(activeId.value, qid);
 export const clearQueued = () => activeId.value && api.queue.clear(activeId.value);
-export const resumeQueue = () => activeId.value && api.queue.resume(activeId.value);
+
+export function resumeQueue() {
+  const id = activeId.value;
+  if (!id) {
+    return;
+  }
+
+  announceSend(id);
+
+  return api.queue.resume(id);
+}
 
 export function connectAgent() {
   const offAgent = window.pengy?.on('chat:delta', onDelta);
@@ -224,6 +245,7 @@ export async function sendMessage(text: string) {
 
 /** What the user wrote to a chat. The main process decides who gets it and when. */
 export async function submitMessage(id: string, text: string, attachments: Attachment[] = []): Promise<SubmitResult> {
+  announceSend(id);
   await flushEditors(); // whoever reads it must see what the user just typed in a document
   const outcome = await api.chat.submit(id, text, attachments);
   void refreshThreads(); // first message renames the thread
@@ -236,6 +258,7 @@ export async function sendThreadMessage(id: string, text: string, attachments: A
     return;
   }
 
+  announceSend(id);
   await flushEditors(); // the agent must see what the user just typed
   await api.agent.send(id, text.trim(), attachments); // the chat shows the message once the main process confirms it
   void refreshThreads(); // first message renames the thread

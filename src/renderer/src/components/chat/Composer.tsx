@@ -34,8 +34,6 @@ interface ComposerProps {
   /** Called with a message handed over, and whether it was taken. */
   settleDraft: (submitted: string, wasTaken: boolean) => void;
   input: RefObject<HTMLTextAreaElement | null>;
-  /** Scrolls to the newest message and stays there. */
-  follow: () => void;
   onCompact: () => void;
 }
 
@@ -126,14 +124,13 @@ interface SubmitOptions {
   input: Input;
   /** True while a message is on its way to the main process: a second Enter must not send it twice. */
   isSubmitting: { current: boolean };
-  follow: () => void;
   isBusy: boolean;
   modes: ModeAvailability;
   needsFolder: boolean;
   runCommand: (command: Command) => void;
 }
 
-function createSubmit({ id, draft, settleDraft, input, isSubmitting, follow, isBusy, modes, needsFolder, runCommand }: SubmitOptions) {
+function createSubmit({ id, draft, settleDraft, input, isSubmitting, isBusy, modes, needsFolder, runCommand }: SubmitOptions) {
   return () => {
     if (isSubmitting.current || (!draft.trim() && !pending.value.length)) {
       return;
@@ -148,7 +145,6 @@ function createSubmit({ id, draft, settleDraft, input, isSubmitting, follow, isB
       return isCommandUsable(cmd, modes, isBusy) ? runCommand(cmd) : undefined;
     }
 
-    follow(); // glide down to the new message and keep following the reply
     isSubmitting.current = true;
     void submitDraft(id, draft).then((wasTaken) => {
       isSubmitting.current = false;
@@ -274,7 +270,7 @@ const useNoMentions = (): MentionEntry[] => [];
 const useMentions: NonNullable<typeof chatSlots.useMentions> = (...typed) => (chatSlots.useMentions ?? useNoMentions)(...typed);
 
 /** The message box, with what is attached to the message and the choices for how it runs. */
-export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, input, follow, onCompact }: ComposerProps) {
+export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, input, onCompact }: ComposerProps) {
   const [pick, setPick] = useState(0);
   const isSubmitting = useRef(false);
   const { isOver, dropHandlers } = useComposerDrop();
@@ -294,7 +290,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
   const mentionList = useMentions(draft, slashing, menuOpen);
   const mentionOpen = !menuOpen && mentionList.length > 0;
   const needsFolder = isMissingFolder(id);
-  const submit = createSubmit({ id, draft, settleDraft, input, isSubmitting, follow, isBusy, modes, needsFolder, runCommand });
+  const submit = createSubmit({ id, draft, settleDraft, input, isSubmitting, isBusy, modes, needsFolder, runCommand });
   const { pickMention, onKeyDown } = createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentionOpen, matches, runCommand, submit });
 
   useWindowFileDrop();
@@ -314,7 +310,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
           {copy.chat.composer.dropFiles}
         </div>
       )}
-      {queue.items.length > 0 && <QueuedMessages queue={queue} busy={isBusy} onSend={follow} />}
+      {queue.items.length > 0 && <QueuedMessages queue={queue} busy={isBusy} />}
       <ComposerAttachments threadId={thread?.id} />
       {mentionOpen && <MentionMenu items={mentionList} pick={pick} onHover={setPick} onPick={pickMention} />}
       <CommandMenu matches={matches} pick={pick} onHover={setPick} onRun={runCommand} />

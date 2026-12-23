@@ -6,6 +6,7 @@ import { isPlanApproval, type Block, type TState } from '../../../shared/transcr
 import { cn } from '@/lib/utils';
 import { useStickToBottom } from './ui/motion';
 import { api } from '@/api';
+import { useFollowOnSend } from '@/chat-sends';
 import { QuoteOnSelect } from './chat/QuoteOnSelect';
 import { AskPanel } from './chat/ask-panel';
 import { RewindDialog } from './chat/RewindDialog';
@@ -140,6 +141,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
 
   useStopOnEscape(st.status);
   useComposerFocus(id, input, follow);
+  useFollowOnSend(id, follow);
   const { rewindPreview, chooseRewind, handleRewind, handleFork } = useHistoryActions({ id, input, setDraft, setThreadDraft });
 
   const suggest = (text: string) => {
@@ -157,7 +159,6 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
       setDraft={setDraft}
       settleDraft={settleDraft}
       input={input}
-      follow={follow}
       onCompact={compactNow}
     />
   );
