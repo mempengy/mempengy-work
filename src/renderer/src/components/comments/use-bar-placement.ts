@@ -6,8 +6,7 @@ type Options = {
   wrap: RefObject<HTMLElement | null>;
   range: Range | undefined;
   isMounted: boolean;
-  isComposing: boolean;
-  isHeld: boolean;
+  isPinned: boolean;
 };
 
 /** The author line's height, which the bar stays under when the passage is in the title. */
@@ -34,7 +33,7 @@ function placeBar(at: DOMRect, view: DOMRect, size: { w: number; h: number }, cl
 }
 
 /** The bar's place on screen, or null while there is nothing to place it against. */
-export function useBarPlacement({ card, wrap, range, isMounted, isComposing, isHeld }: Options) {
+export function useBarPlacement({ card, wrap, range, isMounted, isPinned }: Options) {
   const lastRect = useRef<DOMRect | null>(null);
   // The bar's own size, which its menus do not change: they hang off it.
   const [size, setSize] = useState({ w: 300, h: 80 });
@@ -50,7 +49,7 @@ export function useBarPlacement({ card, wrap, range, isMounted, isComposing, isH
     ro.observe(el);
 
     return () => ro.disconnect();
-  }, [card, isMounted, isComposing]);
+  }, [card, isMounted]);
 
   const view = wrap.current?.getBoundingClientRect();
   if (!isMounted || !range || !view) {
@@ -65,7 +64,7 @@ export function useBarPlacement({ card, wrap, range, isMounted, isComposing, isH
 
   const at = lastRect.current ?? now;
   // Scrolled out of sight, the bar goes too and comes back with its passage. A comment being written stays.
-  const isGone = !isComposing && !isHeld && (at.bottom < view.top + 4 || at.top > view.bottom - 4);
+  const isGone = !isPinned && (at.bottom < view.top + 4 || at.top > view.bottom - 4);
 
   return { ...placeBar(at, view, size, isInTitle(range) ? AUTHOR_LINE_HEIGHT : 0), isGone };
 }

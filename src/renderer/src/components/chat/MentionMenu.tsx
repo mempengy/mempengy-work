@@ -4,20 +4,28 @@ import type { MentionEntry } from '@/chat-slots';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
 
+/** Floating over what is above or below its field, or in the flow under it, for a place where a floating menu would be cut off. */
+export type MenuPlacement = 'above' | 'below' | 'inline';
+
+const PLACEMENTS: Record<MenuPlacement, string> = {
+  above: 'absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom shadow-popover',
+  below: 'absolute inset-x-0 top-full z-20 mt-1 max-h-48 origin-top shadow-popover',
+  inline: 'mt-1 max-h-48'
+};
+
 /** Whoever the @ word in the message box may name. */
 export function MentionMenu({
   items,
   pick,
   onHover,
   onPick,
-  isInline = false
+  placement = 'above'
 }: {
   items: MentionEntry[];
   pick: number;
   onHover: (i: number) => void;
   onPick: (item: MentionEntry) => void;
-  /** In the flow under its field, for a place where a menu floating above would be cut off. */
-  isInline?: boolean;
+  placement?: MenuPlacement;
 }) {
   const list = useRef<HTMLDivElement>(null);
   // The keys move the choice past what is in view, so the list follows it. The first choice also shows the heading over it.
@@ -34,10 +42,7 @@ export function MentionMenu({
       ref={list}
       role="listbox"
       aria-label={copy.huddle.mention.title}
-      class={cn(
-        'overflow-y-auto rounded-lg border bg-popover p-1.5',
-        isInline ? 'mt-1 max-h-48' : 'absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom shadow-popover'
-      )}
+      class={cn('overflow-y-auto rounded-lg border bg-popover p-1.5', PLACEMENTS[placement])}
     >
       {items.map((item, i) => (
         <Fragment key={`${item.group}-${item.id}`}>

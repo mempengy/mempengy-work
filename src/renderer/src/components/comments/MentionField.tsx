@@ -4,7 +4,7 @@ import { mentionedNames } from '../../../../shared/comment-rules';
 import type { MentionEntry } from '@/chat-slots';
 import { copy } from '../../../../themes/active';
 import { personaName } from '../../state';
-import { MentionMenu } from '../chat/MentionMenu';
+import { MentionMenu, type MenuPlacement } from '../chat/MentionMenu';
 import { handleListKey } from '../chat/composer-keys';
 import { useMentionEntries, useMentionNames } from './use-mentions';
 
@@ -15,10 +15,11 @@ type Props = {
   /** Cmd or Ctrl with Enter. */
   onSend: () => void;
   onCancel: () => void;
+  menu?: MenuPlacement;
 };
 
 /** A comment's text box, with the @ menu, and who it will ask said under it. */
-export function MentionField({ text, onText, field, onSend, onCancel }: Props) {
+export function MentionField({ text, onText, field, onSend, onCancel, menu = 'inline' }: Props) {
   const own = useRef<HTMLTextAreaElement>(null);
   const ref = field ?? own;
   const [cursor, setCursor] = useState(text.length);
@@ -43,7 +44,7 @@ export function MentionField({ text, onText, field, onSend, onCancel }: Props) {
   const follow = () => setCursor(ref.current?.selectionStart ?? text.length);
 
   return (
-    <div>
+    <div class="relative">
       <textarea
         ref={ref}
         rows={3}
@@ -60,8 +61,8 @@ export function MentionField({ text, onText, field, onSend, onCancel }: Props) {
         onClick={follow}
         onKeyDown={(e) => {
           const isSend = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
-          const menu = { count: entries.length, setPick, onAccept: () => choose(entries[shownPick]), onDismiss: () => setClosed(true) };
-          if (isOpen && !isSend && handleListKey(e, menu)) {
+          const keys = { count: entries.length, setPick, onAccept: () => choose(entries[shownPick]), onDismiss: () => setClosed(true) };
+          if (isOpen && !isSend && handleListKey(e, keys)) {
             e.stopPropagation(); // Escape closes the menu only, not what the field is in
 
             return;
@@ -74,7 +75,7 @@ export function MentionField({ text, onText, field, onSend, onCancel }: Props) {
           }
         }}
       />
-      {isOpen && <MentionMenu isInline items={entries} pick={shownPick} onHover={setPick} onPick={choose} />}
+      {isOpen && <MentionMenu placement={menu} items={entries} pick={shownPick} onHover={setPick} onPick={choose} />}
       {asked.length > 0 && <div class="mt-1 text-[11px] text-muted-foreground">{copy.editor.comments.willAsk(asked.join(', '))}</div>}
     </div>
   );

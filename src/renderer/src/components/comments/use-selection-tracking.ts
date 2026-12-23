@@ -11,7 +11,8 @@ type Options = {
   id: string | null;
   root: RefObject<HTMLElement | null>;
   wrap: RefObject<HTMLElement | null>;
-  card: RefObject<HTMLDivElement | null>;
+  /** A press inside one of these is not a press elsewhere. */
+  cards: RefObject<HTMLDivElement | null>[];
   selection: Picked | null;
   setSelection: (selection: Picked | null) => void;
   isComposing: boolean;
@@ -34,7 +35,7 @@ function readSelection(root: HTMLElement | null): Picked | null {
 
 /** Track the selection inside the editor. The bar waits for the pointer to be let go, so it never chases a drag. */
 export function useSelectionTracking(options: Options) {
-  const { id, root, wrap, card, selection: sel, setSelection: setSel, isComposing: composing, isHeld: held, text, close } = options;
+  const { id, root, wrap, cards, selection: sel, setSelection: setSel, isComposing: composing, isHeld: held, text, close } = options;
   const dragging = useRef(false);
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export function useSelectionTracking(options: Options) {
 
     const down = (e: Event) => {
       const at = e.target as Node;
-      if (card.current?.contains(at)) {
+      if (cards.some((card) => card.current?.contains(at))) {
         return;
       }
 
@@ -93,7 +94,7 @@ export function useSelectionTracking(options: Options) {
       document.removeEventListener('pointercancel', up, true);
       document.removeEventListener('keydown', key, true);
     };
-    // oxlint-disable-next-line react/exhaustive-deps -- `root` and `wrap` are refs
+    // oxlint-disable-next-line react/exhaustive-deps -- `root`, `wrap` and `cards` are refs
   }, [composing, held, id, text, sel]);
 
   useDropLostSelection(root, held, setSel);
