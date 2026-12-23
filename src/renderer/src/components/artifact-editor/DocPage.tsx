@@ -63,7 +63,7 @@ export function DocPage({ editor, content, layout, docId, dark, isRailShown, onC
                 onChange();
               }}
             />
-            <div data-unquotable class="mb-6 mt-0.5 flex px-[clamp(28px,6cqw,52px)]">
+            <div data-unquotable class="mb-6 mt-2 flex px-[clamp(28px,6cqw,52px)]">
               <ArtifactMeta docId={docId} />
             </div>
           </>

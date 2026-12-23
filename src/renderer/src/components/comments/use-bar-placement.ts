@@ -10,7 +10,7 @@ type Options = {
 };
 
 /** The author line's height, which the bar stays under when the passage is in the title. */
-const AUTHOR_LINE_HEIGHT = 26;
+const AUTHOR_LINE_HEIGHT = 32;
 
 export const isInTitle = (range: Range) => {
   const start = range.startContainer;
