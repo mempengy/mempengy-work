@@ -19,6 +19,7 @@ import { COMPUTER_GUIDE } from '../computer/guide';
 export type { ToolGroup };
 
 const DECK_GUIDE = `Making a good deck:
+If the slide-deck-visual-design skill is listed, read it before you make or redesign a deck.
 1. Outline first: write one headline per slide that states the point ("Revenue grew 18% in Q3", not "Revenue"). Read the headlines in order; if they do not tell the story, fix them before building.
 2. Pick the layout from the shape of the content: parallel ideas = cards with icons; steps = process; dates = timeline; narrowing stages = funnel; two-by-two = matrix; how things connect = diagram; 2 to 4 numbers = kpi; a comparison or trend = chart, with highlight on the bar that matters and a callout saying why; one big claim = statement. Bullets are the last resort.
 3. One idea per slide, at most 5 bullets under 12 words, detail in speaker notes. Do not use the same layout three times running. Open with a title slide and close with a closing slide; a longer deck gets an agenda and section slides.

@@ -280,7 +280,7 @@ function editTool(files: OfficeFiles) {
         'add_text_box {slide, name, rect, text, style?}; add_shape {slide, name, rect, geometry, fill?}; add_image_file {slide, name, rect, path} (a png/jpg/gif in the workspace); set_notes {slide, text}; ' +
         'add_comment {slide, author, text}; reply_comment {comment, author, text}; resolve_comment {comment, resolved?}; insert_table_row / delete_table_row / insert_table_column / delete_table_column {shape + row or column index, position, cells?}. ' +
         "To stay on the deck's theme, write colors as bg, panel, text, muted, accent or accent2 (fill, or style.color) and give style.role heading, body or muted instead of a font. " +
-        'Shape ids come from office_outline or office_read. Rectangles are in points (a slide is usually 720 x 405). Put a bullet list in one shape with set_paragraphs and bullet: true. add_slide makes an empty slide: add text boxes to it. For wording changes prefer office_replace.',
+        'Shape ids come from office_outline or office_read. Rectangles are in points (decks made by office_create are 960 x 540; office_outline gives the size). Put a bullet list in one shape with set_paragraphs and bullet: true. add_slide makes an empty slide: add text boxes to it. For wording changes prefer office_replace.',
       schema: z.object({ artifact_id: idArg, edits: z.array(z.record(z.string(), z.unknown())).min(1).max(32) })
     }
   );
@@ -296,7 +296,7 @@ function replaceSlideTool(files: OfficeFiles) {
     {
       name: 'pptx_replace_slide',
       description:
-        "Redo one slide of a PowerPoint artifact, or insert a new one (insert: true puts it before that number; one past the end appends), from a slide spec, the same fields as a slide in office_create, designed by the deck's theme. Use it to fix or redesign a slide (a crowded layout, bullets that should be a chart, table or big numbers) instead of placing shapes by hand with pptx_edit. " +
+        "Redo one slide of a PowerPoint artifact, or insert a new one (insert: true puts it before that number; one past the end appends), from a slide spec, the same fields as a slide in office_create, designed by the deck's theme. Use it to fix or redesign a slide (a crowded layout, bullets that should be a chart, table or big numbers). For a composition that no layout offers, place shapes with pptx_edit. " +
         'Everything on the old slide is replaced, including shapes the user added, so read it first with office_read and carry over what should stay. Speaker notes are kept unless the spec has notes. Other slides are not touched. ' +
         'The theme is picked up from the deck; pass theme only when it was not made by office_create or you want a different look for this slide.',
       schema: z.object({
