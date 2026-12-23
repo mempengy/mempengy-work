@@ -27,20 +27,43 @@ export interface SlidePlace {
   number: number;
   /** The slide's own id in the file, which stays when slides are added or removed around it. */
   key: string;
+  /** How far the slide list is scrolled. It runs down the side, or along the bottom in a narrow pane. */
+  listScroll: { top: number; left: number };
 }
 
 const slideKey = (button: HTMLElement) => button.dataset['slideId']?.split(':').pop() ?? '';
 
+/** The scrolling box around one editor's slide list, when the list is long enough to scroll. */
+function slideList(root: ParentNode): HTMLElement | null {
+  let element = root.querySelector<HTMLElement>(SLIDES)?.parentElement ?? null;
+  while (element && element !== root && element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth) {
+    element = element.parentElement;
+  }
+
+  return element === root ? null : element;
+}
+
+/** Where the user is in the deck on screen. While a newer file loads behind it, the one on screen comes first in the document. */
 export function slidePlace(): SlidePlace | undefined {
   const all = [...document.querySelectorAll<HTMLElement>(SLIDES)];
   const i = all.findIndex((button) => button.getAttribute('aria-current') === 'page');
 
-  return i >= 0 ? { number: i + 1, key: slideKey(all[i]) } : undefined;
+  if (i < 0) {
+    return undefined;
+  }
+
+  const list = slideList(document);
+
+  return { number: i + 1, key: slideKey(all[i]), listScroll: { top: list?.scrollTop ?? 0, left: list?.scrollLeft ?? 0 } };
 }
 
-/** The number that slide has now. Falls back to the old number when it is gone. */
-export function slideNumberOf(place: SlidePlace): number {
-  const i = [...document.querySelectorAll<HTMLElement>(SLIDES)].findIndex((button) => slideKey(button) === place.key);
+export function scrollSlideList(root: ParentNode, to: SlidePlace['listScroll']): void {
+  slideList(root)?.scrollTo(to);
+}
+
+/** The number that slide has now in one editor. Falls back to the old number when it is gone. */
+export function slideNumberOf(place: SlidePlace, root: ParentNode): number {
+  const i = [...root.querySelectorAll<HTMLElement>(SLIDES)].findIndex((button) => slideKey(button) === place.key);
 
   return i >= 0 ? i + 1 : place.number;
 }

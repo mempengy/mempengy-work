@@ -22,6 +22,10 @@ export interface PaneProps {
   artifactId?: number;
   /** Where to start, when the same deck is opened again. Only PowerPoint uses this. */
   place?: SlidePlace;
+  /** A pane loading behind the one on screen is ready to take its place. Only PowerPoint reports this. */
+  onPainted?: () => void;
+  /** The editor could not open the file. Only PowerPoint reports this. */
+  onFail?: (error: Error) => void;
   dark: boolean;
   /** Called with the saved file, after the editor's own quiet period. */
   onSave: (bytes: Uint8Array) => void;

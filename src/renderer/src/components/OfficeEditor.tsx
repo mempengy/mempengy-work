@@ -28,7 +28,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
   const tick = artifactTick.value;
   const meta = docList.value.find((doc) => doc.id === docId);
   const stored = useOfficeDocument(tid, docId, meta, tick);
-  const { loaded, missing, behind, dirty, saveError, open } = stored;
+  const { shown, incoming, missing, isOutdated, isLoadFailed, isFrozen, dirty, saveError, open } = stored;
 
   // Comments on cells and slides are the same threads documents use; the agent can see, answer and act on them.
   const sheet = meta?.format === 'xlsx' || meta?.format === 'pptx';
@@ -38,8 +38,8 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
     }
   }, [sheet, tid, docId, tick]);
 
-  if (missing || !loaded || !meta?.format) {
-    return <Unavailable meta={meta} isMissing={missing} isLoaded={!!loaded} />;
+  if (missing || !shown || !meta?.format) {
+    return <Unavailable meta={meta} isMissing={missing} isLoaded={!!shown} />;
   }
 
   const addBlankSlide = async () => {
@@ -48,39 +48,42 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
     }
 
     await api.artifacts.saveBytes(tid, docId, await api.office.blank('pptx'));
-    await open();
+    await open(true);
   };
 
   const Pane = PANES[meta.format];
+  // The pane on screen comes first; a newer file loads in a second one behind it, keyed so it stays mounted when it takes over.
+  const panes = incoming ? [shown, incoming] : [shown];
 
   return (
     <div class="flex h-full flex-col">
       <Banners
-        isStale={behind && dirty}
+        isStale={isOutdated && (dirty || isLoadFailed)}
         isEmptyDeck={stored.empty && meta.format === 'pptx'}
         saveError={saveError}
-        onReload={() => void open()}
+        onReload={() => void open(true)}
         onBlankSlide={() => void addBlankSlide()}
       />
       <div class="relative min-h-0 flex-1">
-        <Suspense fallback={<Centered title={copy.common.opening} />}>
-          <Pane
-            key={`${meta.format}:${docId}:${stored.epoch}`}
-            file={loaded.bytes}
-            artifactId={docId}
-            place={loaded.place}
-            dark={dark}
-            onSave={stored.save}
-            onState={stored.onState}
-            onUserEdit={() => (stored.userEdited.current = true)}
-            onEmpty={stored.setEmpty}
-            onLive={(replica) => (stored.live.current = replica)}
-            comment={tid ? { threadId: tid, docId } : undefined}
-            onReady={(fn) => {
-              stored.saveNow.current = fn; // kept until the next editor replaces it, so leaving the tab can still save
-            }}
-          />
-        </Suspense>
+        {panes.map((file) => (
+          <div
+            key={`${meta.format}:${docId}:${file.epoch}`}
+            // Not the editor's read-only mode, which greys out its toolbar for the length of the load.
+            inert={file === shown && isFrozen}
+            class={file === shown ? 'h-full' : 'pointer-events-none invisible absolute inset-0 opacity-0'}
+          >
+            <Suspense fallback={<Centered title={copy.common.opening} />}>
+              <Pane
+                file={file.bytes}
+                artifactId={docId}
+                place={file.place}
+                dark={dark}
+                comment={tid ? { threadId: tid, docId } : undefined}
+                {...stored.paneEvents(file.epoch)}
+              />
+            </Suspense>
+          </div>
+        ))}
         {sheet && (
           <CommentsPanel
             id={tid}

@@ -3,7 +3,7 @@ import { PptxEditor } from '@betteroffice/pptx-react';
 import { Floating } from './Floating';
 import type { SlideSpot } from '../../../../shared/office';
 import { PptxToolbar } from './PptxToolbar';
-import { slideNumberOf } from './slide-ref';
+import { scrollSlideList, slideNumberOf, slidePlace } from './slide-ref';
 import { AGENT, fading, type PaneProps } from './types';
 import { runCommand } from './run-command';
 
@@ -124,8 +124,15 @@ const EDITOR_CSS = `[data-testid='pptx-worker-editor'] > label { display: none !
 [data-testid='pptx-worker-editor'] div[style*='rgb(238, 241, 245)'] { background: var(--slide-list) !important; border-right-color: var(--border) !important; }
 [data-testid='pptx-worker-editor'] div[style*='flex-wrap: wrap'][style*='padding-top: 8px'] { display: none !important; }`;
 
+/** Long enough after the first paint for the slide's pictures to be decoded. */
+const SETTLE_MS = 150;
+
 /** PowerPoint. The slide itself stays white, like a slide on a desk; the panels around it follow the app's light or dark theme. */
-export default function PptxPane({ file, place, onSave, onState, onUserEdit, onReady, onLive, onEmpty, comment, artifactId }: PaneProps) {
+export default function PptxPane(props: PaneProps) {
+  const { file, place, onSave, onState, onUserEdit, onReady, onLive, onEmpty, onPainted, onFail, comment, artifactId } = props;
+  const root = useRef<HTMLDivElement>(null);
+  const paintedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(paintedTimer.current), []);
   const { replica, presence, collaboration, save } = useAgentCollaboration(() => editor.current, onState, onUserEdit);
   /** Deleting the last slide removes the slide list too, with its Add button, so the user cannot get another slide. Tell the shell. */
   const check = async (api: { readContent: () => Promise<{ ok: boolean; slides?: unknown[] }> }) => {
@@ -139,19 +146,23 @@ export default function PptxPane({ file, place, onSave, onState, onUserEdit, onR
   const bar = makeBar((rgb) => void runCommand(setBackground(editor.current, rgb)), comment, artifactId);
 
   return (
-    <>
+    <div ref={root} class="h-full">
       <style>{EDITOR_CSS}</style>
       <PptxEditor
         file={file}
         initialSlide={place?.number}
+        onError={onFail}
         toolbar={bar}
         collaboration={collaboration as never}
         onSave={onSave}
         onReady={(api) => {
           editor.current = api;
           // Slides may have been added or removed before the one the user was on.
-          if (place) {
-            api.goToSlide(slideNumberOf(place));
+          // The user may have moved on in the old pane while this one loaded.
+          if (place && root.current) {
+            const latest = slidePlace() ?? place;
+            api.goToSlide(slideNumberOf(latest, root.current));
+            scrollSlideList(root.current, latest.listScroll);
           }
 
           onReady(save);
@@ -173,10 +184,11 @@ export default function PptxPane({ file, place, onSave, onState, onUserEdit, onR
             }
           });
           void check(api as never);
+          paintedTimer.current = setTimeout(() => onPainted?.(), SETTLE_MS);
         }}
         onDocumentChange={() => editor.current && void check(editor.current as never)}
         style={{ height: '100%' }}
       />
-    </>
+    </div>
   );
 }
