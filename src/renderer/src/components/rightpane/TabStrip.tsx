@@ -1,11 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
 import { docList } from '@/docs';
-import { keyOf, type layoutOf, type Tab } from '@/tabs';
+import { activateTab, keyOf, type layoutOf, type Tab } from '@/tabs';
 import { isFileEdit } from '@/tool-kinds';
 import { cn } from '@/lib/utils';
 import { labelOf, tabBusy } from './tab-labels';
 import { TabChip, type TabDrag } from './TabChip';
+import { TabListMenu } from './TabListMenu';
+import { useTabOverflow } from './use-tab-overflow';
 import { useEdgeFade } from '@/components/ui/use-edge-fade';
 
 type Layout = ReturnType<typeof layoutOf>;
@@ -60,44 +62,69 @@ export function TabStrip({ id, layout, width, onClose }: TabStripProps) {
   const isBusy = useTabBusy(id);
   const { strip, ind } = useTabIndicator(layout, width);
   const { hasMoreBefore, hasMoreAfter, measure } = useEdgeFade(strip);
+  const listButton = useRef<HTMLDivElement>(null);
+  const isOverflowing = useTabOverflow(strip, listButton);
+  const activeTab = layout.open.find((tab) => keyOf(tab) === layout.active);
+
+  const pickTab = (key: string) => {
+    if (id) {
+      activateTab(id, key);
+    }
+
+    // The active tab can be scrolled away, and picking it changes nothing that would scroll it back.
+    strip.current?.querySelector<HTMLElement>(`[data-key="${key}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+  };
 
   return (
-    // The scroll padding keeps the tab scrolled into view clear of the fade.
-    <div
-      ref={strip}
-      role="tablist"
-      class={cn(
-        'no-scrollbar edge-fade relative flex min-w-0 scroll-px-6 items-center gap-1 overflow-x-auto',
-        hasMoreBefore && 'edge-fade-start',
-        hasMoreAfter && 'edge-fade-end'
-      )}
-      onScroll={measure}
-      // The highlight can widen what there is to scroll while it slides.
-      onTransitionEnd={measure}
-    >
-      <div
-        class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
-        style={{ width: ind.w, transform: `translateX(${ind.x}px)` }}
-      />
-      {layout.open.map((tab, i) => {
-        const tabKey = keyOf(tab);
-
-        return (
-          <TabChip
-            key={tabKey}
-            id={id}
-            tab={tab}
-            following={layout.open[i + 1]}
-            isActive={tabKey === layout.active}
-            isRenaming={renaming === tabKey}
-            isBusy={isBusy(tab)}
-            drag={drag}
-            onDrag={setDrag}
-            onRename={setRenaming}
-            onClose={onClose}
+    <>
+      {isOverflowing && (
+        <div ref={listButton} class="flex shrink-0">
+          <TabListMenu
+            tabs={layout.open}
+            activeKey={layout.active}
+            isBusy={isBusy}
+            onPick={pickTab}
+            browserTabId={activeTab?.kind === 'browser' ? activeTab.id : undefined}
           />
-        );
-      })}
-    </div>
+        </div>
+      )}
+      {/* The scroll padding keeps the tab scrolled into view clear of the fade. */}
+      <div
+        ref={strip}
+        role="tablist"
+        class={cn(
+          'no-scrollbar edge-fade relative flex min-w-0 scroll-px-6 items-center gap-1 overflow-x-auto',
+          hasMoreBefore && 'edge-fade-start',
+          hasMoreAfter && 'edge-fade-end'
+        )}
+        onScroll={measure}
+        // The highlight can widen what there is to scroll while it slides.
+        onTransitionEnd={measure}
+      >
+        <div
+          class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
+          style={{ width: ind.w, transform: `translateX(${ind.x}px)` }}
+        />
+        {layout.open.map((tab, i) => {
+          const tabKey = keyOf(tab);
+
+          return (
+            <TabChip
+              key={tabKey}
+              id={id}
+              tab={tab}
+              following={layout.open[i + 1]}
+              isActive={tabKey === layout.active}
+              isRenaming={renaming === tabKey}
+              isBusy={isBusy(tab)}
+              drag={drag}
+              onDrag={setDrag}
+              onRename={setRenaming}
+              onClose={onClose}
+            />
+          );
+        })}
+      </div>
+    </>
   );
 }

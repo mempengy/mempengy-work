@@ -1,8 +1,4 @@
 import { Files, GitCompareArrows, Globe, MoreHorizontal, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { overlays } from '@/layout';
-import { api } from '@/api';
-import { clearBrowserPreview, showBrowserPreview } from '@/browser';
 import { activeThread } from '@/state';
 import { chatSlots, isTabOffered } from '@/chat-slots';
 import { runningBackground } from '@/background';
@@ -12,86 +8,8 @@ import { Badge } from '../ui/badge';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { labelOf, tabMeta } from './tab-labels';
 import { menuTabs } from '@/contrib-host/registry';
+import { useMenuOverBrowser } from './use-menu-over-browser';
 import { copy } from '../../../../themes/active';
-
-const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-
-/** Puts a still picture of the page where the native browser view is, and hides the view. */
-async function freezeBrowser(tabId: string) {
-  const image = await api.browser.screenshot(tabId);
-  if (!image) {
-    throw new Error(copy.pane.browser.captureFailed);
-  }
-
-  const preview = new Image();
-  preview.src = `data:image/png;base64,${image}`;
-  await preview.decode();
-  showBrowserPreview(tabId, image);
-  await nextFrame();
-  await api.browser.bounds(tabId, null);
-}
-
-/** Opening the menu over the browser first swaps the native view for a picture of it. */
-function useMenuOverBrowser(browserTabId: string | undefined) {
-  const [open, setOpen] = useState(false);
-  const pending = useRef(false);
-  // Set while the native browser view is hidden for this menu, which lasts until the menu has animated out.
-  const held = useRef<{ tabId?: string } | null>(null);
-  const clearTimer = useRef<number | undefined>(undefined);
-  const release = () => {
-    if (!held.current) {
-      return;
-    }
-
-    const { tabId } = held.current;
-    held.current = null;
-    overlays.value--;
-    // Keep the picture until the native view is back over it, so the slot never flashes empty.
-    if (tabId) {
-      clearTimer.current = window.setTimeout(() => clearBrowserPreview(tabId), 100);
-    }
-  };
-
-  useEffect(() => release, []);
-  const onOpenChange = (next: boolean) => {
-    // Reopened while still animating out: the view is already hidden.
-    if (!next || held.current) {
-      setOpen(next);
-
-      return;
-    }
-
-    if (pending.current) {
-      return;
-    }
-
-    pending.current = true;
-    window.clearTimeout(clearTimer.current);
-    const tabId = window.pengy ? browserTabId : undefined;
-    void (async () => {
-      if (tabId) {
-        await freezeBrowser(tabId);
-      }
-
-      held.current = { tabId };
-      overlays.value++; // hide the native browser view before the HTML menu is rendered
-      if (tabId) {
-        await afterPaint();
-      }
-
-      pending.current = false;
-      setOpen(true);
-    })().catch(() => {
-      pending.current = false;
-      if (tabId) {
-        clearBrowserPreview(tabId);
-      }
-    });
-  };
-
-  return { open, onOpenChange, release };
-}
 
 function JobsItem({ id }: { id: string }) {
   return (
