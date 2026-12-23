@@ -10,6 +10,15 @@ import { fitHeight } from './fit-height';
 
 type Input = RefObject<HTMLTextAreaElement | null>;
 
+/**
+ * Focuses a box that may have just been mounted. Such a box can hold focus without macOS being told there is text to type into,
+ * and keys then do nothing until it is clicked. Focus() on a focused box changes nothing, so drop focus first.
+ */
+function refocus(el: HTMLTextAreaElement) {
+  el.blur();
+  el.focus();
+}
+
 /** What was already in the chat when it was opened shows at once; see Calm. */
 export function useCalmSeq(id: string | null) {
   const calm = useRef<{ id: string | null; seq: number | null }>({ id: null, seq: null });
@@ -57,7 +66,7 @@ export function useComposerFocus(id: string | null, input: Input, follow: () => 
 
       // Not while the onboarding dialog is up: the composer would take the typing meant for it.
       if (settings.value?.onboarded !== false) {
-        el.focus();
+        refocus(el);
       }
 
       fitHeight(el);
@@ -79,7 +88,7 @@ export function focusFitted(input: Input) {
       return;
     }
 
-    input.current.focus();
+    refocus(input.current);
     fitHeight(input.current);
   });
 }
