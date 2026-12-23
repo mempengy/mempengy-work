@@ -318,6 +318,7 @@ export default {
     presetKeep: 'A preset expert cannot be removed.',
     notHatched: 'That expert was not hatched in this chat.',
     nameLimit: 'An expert name can be at most 40 characters.',
+    shortLimit: (limit: number) => `An expert description can be at most ${limit} characters.`,
     pickColour: 'Pick one of the eight colours for the expert.',
     presetReadOnly: 'A preset expert cannot be changed. Make a new one instead.',
     needPrompt: 'An expert needs a prompt: what it looks for and how it works.',

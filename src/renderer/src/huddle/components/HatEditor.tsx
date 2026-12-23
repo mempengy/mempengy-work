@@ -1,5 +1,5 @@
 import { ArrowLeft, Copy, Lock } from 'lucide-preact';
-import type { Hat } from '../../../../shared/huddle/hats';
+import { SHORT_LIMIT, type Hat } from '../../../../shared/huddle/hats';
 import type { HatInput } from '../../../../shared/ipc';
 import { modelLabel } from '../../../../shared/model-ref';
 import { settings } from '@/state';
@@ -133,7 +133,7 @@ function HatText({ editing, onChange }: EditorProps) {
       </label>
       <label class="block text-sm">
         <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.role}</span>
-        <Input value={editing.short} onInput={(e) => onChange({ ...editing, short: (e.currentTarget as HTMLInputElement).value })} />
+        <Input value={editing.short} maxLength={SHORT_LIMIT} onInput={(e) => onChange({ ...editing, short: (e.currentTarget as HTMLInputElement).value })} />
       </label>
       <label class="block text-sm">
         <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.instructionsHint}</span>

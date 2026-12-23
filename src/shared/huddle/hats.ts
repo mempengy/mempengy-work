@@ -22,6 +22,9 @@ export interface Hat {
   hatched?: boolean;
 }
 
+/** The most characters an expert's one-line description may have. */
+export const SHORT_LIMIT = 160;
+
 /** The tools a member may use. Everything else is hidden from it and refused if called. */
 export const MEMBER_TOOLS = [
   'artifact_list',

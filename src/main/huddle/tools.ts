@@ -1,7 +1,7 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
 import type { HuddleService } from './service';
-import { PRESET_HATS } from '../../shared/huddle/hats';
+import { PRESET_HATS, SHORT_LIMIT } from '../../shared/huddle/hats';
 import { FIELD_IDS, type FieldId } from '../../shared/huddle/looks';
 import { SILENT_MARKER } from '../agent/silent';
 import { safe, threadOf } from '../agent/tools/tool-helpers';
@@ -220,7 +220,7 @@ function hatchTool(service: HuddleService) {
       description: `Define a new expert for this chat when none of the existing ones (${hatIds}) fits the problem. Give it one narrow area of expertise and a prompt that says what it looks for, how it works and what it never does, in the second person ("You are the ..."). Hatch one expert per specialty the problem needs, and only those: each costs tokens once it joins. Check the huddle_experts tool first and reuse a fitting one. It does not join until you start or add it, and the user approves that. An expert you hatch for a Huddle session must go into both the hats and first_take arguments of the huddle_start tool: a hatched expert left on call, or left out, wastes the hatch.`,
       schema: z.object({
         name: z.string().describe('A short role name, at most 40 characters, such as "Security Reviewer". It must be unique.'),
-        short: z.string().optional().describe('One line, at most 80 characters, on what it does'),
+        short: z.string().optional().describe(`One line on what it does, ideally under 80 characters and never over ${SHORT_LIMIT}`),
         prompt: z.string().describe("The expert's instructions: its role, what it checks, how it reports"),
         color: z.number().int().min(2).max(8).optional().describe('Optional colour, 2 to 8; one is picked if left out'),
         field: z

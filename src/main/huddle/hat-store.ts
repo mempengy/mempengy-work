@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { orm } from '../migrations';
 import { chatHats, hats, huddleMembers, huddles, huddleTeams } from '../schema';
-import { PRESET_HATS, type Hat } from '../../shared/huddle/hats';
+import { PRESET_HATS, SHORT_LIMIT, type Hat } from '../../shared/huddle/hats';
 import { guessField, pickLook } from '../../shared/huddle/looks';
 import type { AvatarLook } from '../../themes/avatar-ids';
 import type { HatInput, HuddleTeam } from '../../shared/ipc';
@@ -75,6 +75,11 @@ function cleanHat(input: HatInput) {
     fail(copy.system.experts.nameLimit);
   }
 
+  const short = input.short.trim();
+  if (short.length > SHORT_LIMIT) {
+    fail(copy.system.experts.shortLimit(SHORT_LIMIT));
+  }
+
   if (!prompt) {
     fail(copy.system.experts.needPrompt);
   }
@@ -94,7 +99,24 @@ function cleanHat(input: HatInput) {
     .toUpperCase()
     .slice(0, 3);
 
-  return { name, initials, color: input.color, short: input.short.trim().slice(0, 80), prompt, avatar: input.avatar ? JSON.stringify(input.avatar) : null };
+  return {
+    name,
+    initials,
+    color: input.color,
+    short,
+    prompt,
+    avatar: input.avatar ? JSON.stringify(input.avatar) : null
+  };
+}
+
+/** Descriptions were once cut off at this many characters, even in the middle of a word. */
+const OLD_SHORT_LIMIT = 80;
+
+/** The saved description. One that was cut off by the old limit is shown up to its last whole word. */
+function shortOf({ short }: { short: string }): string {
+  const isCutOff = short.length === OLD_SHORT_LIMIT && !/[.!?…]$/.test(short);
+
+  return isCutOff ? `${short.slice(0, short.lastIndexOf(' ')).replace(/[\s,;:–—-]+$/, '')}…` : short;
 }
 
 /** The saved look. An expert saved without one gets a look from its name, the same every time it is read. */
@@ -108,7 +130,7 @@ function toHat(row: typeof hats.$inferSelect): Hat {
     name: row.name,
     initials: row.initials,
     color: row.color,
-    short: row.short,
+    short: shortOf(row),
     prompt: row.prompt,
     model: row.model,
     avatar: lookOf(row)
@@ -225,7 +247,7 @@ function toChatHat(row: typeof chatHats.$inferSelect): Hat {
     name: row.name,
     initials: row.initials,
     color: row.color,
-    short: row.short,
+    short: shortOf(row),
     prompt: row.prompt,
     hatched: true,
     avatar: lookOf(row)

@@ -55,3 +55,16 @@ test('a saved team keeps its experts in order, and an edit keeps its id', () => 
   teams.remove(team.id);
   assert.equal(teams.list().length, 0);
 });
+
+test('a description over the limit is refused, and one cut mid-word by the old limit is tidied on read', () => {
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  const hats = new HatStore(db);
+  const hat = hats.save({ ...input, short: 'a'.repeat(160) });
+  assert.equal(hat.short.length, 160);
+  assert.throws(() => hats.save({ ...input, short: 'a'.repeat(161) }), /at most 160 characters/);
+
+  const cutOff = 'Stress-tests access, identity, blast radius and auditability of an agentic emplo';
+  db.prepare('UPDATE hats SET short = ? WHERE id = ?').run(cutOff, hat.id);
+  assert.equal(hats.get(hat.id)?.short, 'Stress-tests access, identity, blast radius and auditability of an agentic…');
+});

@@ -115,7 +115,9 @@ function HatList({ hats, picked, isEditing, firstTake, onToggle }: HatListProps)
                 {hat.name}
                 {firstTake && !firstTake.includes(hat.id) && <span class="ml-1.5 text-xs font-normal text-muted-foreground">{copy.chat.huddle.onCall}</span>}
               </div>
-              <div class="text-[13px] leading-snug text-muted-foreground">{hat.short}</div>
+              <div class="line-clamp-2 text-[13px] leading-snug text-muted-foreground" title={hat.short}>
+                {hat.short}
+              </div>
               {hat.hatched && <HatchedPrompt prompt={hat.prompt} />}
             </div>
           </li>
