@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ToolMessage } from 'langchain';
-import { planGuard, planTools, PLAN_REFUSAL, CHANGES_THINGS } from '../../src/main/agent/plan-mode';
+import { HumanMessage, ToolMessage } from 'langchain';
+import { compactionNote } from '../../src/main/agent/internal-messages';
+import { planGuard, planTools, ASKED_ALREADY, PLAN_REFUSAL, CHANGES_THINGS } from '../../src/main/agent/plan-mode';
 import { toolsForMode } from '../../src/main/agent/modes';
 
 /** The one hook these tests call, loosely typed so a fake request can be passed. */
@@ -79,4 +80,24 @@ test('in plan mode bash runs plain reads and refuses the rest, naming the tool t
   assert.match(String(await redirected.content), /redirect/);
   const removal = await bash('rm -rf target');
   assert.match(String(removal.content), /not one of the read-only commands/);
+});
+
+test('after a plan is turned down, exit_plan is refused until the user writes again', async () => {
+  const guard = planGuard(() => true) as unknown as Guard;
+  const next = async () => new ToolMessage({ content: 'asked', tool_call_id: 'c2' });
+  const declined = new ToolMessage({ content: 'The user did not approve the plan yet. Plan mode stays on.', name: 'exit_plan', tool_call_id: 'c1' });
+  const exit = (messages: unknown[]) =>
+    guard.wrapToolCall({ toolCall: { id: 'c2', name: 'exit_plan', args: {} }, state: { messages }, runtime: { configurable: { thread_id: 'T' } } }, next);
+
+  const again = await exit([new HumanMessage('plan it'), declined]);
+  assert.equal(again.content, ASKED_ALREADY);
+  assert.equal(again.status, 'error');
+  const afterRefusal = await exit([declined, again]);
+  assert.equal(afterRefusal.content, ASKED_ALREADY);
+  const compacted = await exit([declined, compactionNote()]);
+  assert.equal(compacted.content, ASKED_ALREADY);
+  const replied = await exit([declined, new HumanMessage('use a guard too')]);
+  assert.equal(replied.content, 'asked');
+  const first = await exit([new HumanMessage('plan it')]);
+  assert.equal(first.content, 'asked');
 });

@@ -14,6 +14,7 @@ import { NetworkApprovals } from '../../src/main/agent/network-approvals';
 import { editTools } from '../../src/main/agent/tools/edit-tools';
 import { documentTools } from '../../src/main/agent/tools/doc-tools';
 import { askTools } from '../../src/main/agent/tools/ask-tools';
+import { planTools } from '../../src/main/agent/plan-mode';
 import type { AgentEvent, PermissionMode } from '../../src/shared/events';
 import type { ChatResult } from '@langchain/core/outputs';
 import type { BaseMessage } from '@langchain/core/messages';
@@ -205,6 +206,25 @@ test('ask_user pauses the run with the questions, and the answers resume it', as
   const end = after.find((e) => e.type === 'tool_end') as EventOf<'tool_end'>;
   assert.match(end.output, /Which tone\? → Warm/);
   assert.deepEqual(after.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' });
+});
+
+test('keeping planning lets the agent reply, without the card coming back until the user writes', async () => {
+  const deps = { isPlanning: () => true, setPlanning: () => assert.fail('must stay in plan mode') };
+  const exit = (id: string) => call(id, 'exit_plan', { summary: 'Change the thing.' });
+  const script = new Scripted([[exit('p1')], [exit('p2')], [text('What would you like to change?')], [exit('p3')]]);
+  const chat = harness(script);
+  chat.svc = new AgentService({ resolveModel: () => script, tools: () => planTools(deps), isPlanning: deps.isPlanning });
+  const options = { ...chat.opts, mode: 'code' as const };
+  await chat.svc.send(options, 'plan it', chat.emit);
+
+  const after: AgentEvent[] = [];
+  await chat.svc.answer(options, [{ question: 'Change the thing.', selected: ['Keep planning'] }], (e) => after.push(e));
+  assert.ok(!after.some((e) => e.type === 'ask'), 'the card does not come back');
+  assert.deepEqual(after.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' });
+
+  const later: AgentEvent[] = [];
+  await chat.svc.send(options, 'use a guard too', (e) => later.push(e));
+  assert.ok(later.some((e) => e.type === 'ask' && e.callId === 'p3'));
 });
 
 test('a successful a2ui_show also sends the validated surface to the chat', async () => {
