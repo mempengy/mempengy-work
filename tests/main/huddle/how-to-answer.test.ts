@@ -8,6 +8,8 @@ import {
   HOW_TO_ANSWER,
   HUDDLE_NOTE,
   MODERATOR_HINT,
+  REPLY_FIRST,
+  REPLY_IF_MISSED,
   RESUMED,
   WRAP_UP
 } from '../../../src/main/huddle/prompts';
@@ -45,4 +47,14 @@ test('the facilitator is told to send its decisions to the experts, who do not s
   for (const prompt of [MODERATOR_HINT, HUDDLE_NOTE]) {
     assert.match(prompt, /write the decision.*send it to each expert it affects with the huddle_tell tool/);
   }
+});
+
+test('the facilitator is told to reply to the user before it acts, and to stay quiet otherwise', () => {
+  for (const prompt of [MODERATOR_HINT, HUDDLE_NOTE]) {
+    assert.ok(prompt.includes(REPLY_FIRST));
+    assert.doesNotMatch(prompt, /after you have acted/);
+  }
+
+  assert.match(REPLY_FIRST, /reply before you act/);
+  assert.match(REPLY_IF_MISSED, /^Write no text about it/);
 });

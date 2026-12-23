@@ -4,7 +4,7 @@ import type { HuddleService } from './service';
 import { PRESET_HATS, SHORT_LIMIT } from '../../shared/huddle/hats';
 import { FIELD_IDS, type FieldId } from '../../shared/huddle/looks';
 import { SILENT_MARKER } from '../agent/silent';
-import { REPLY_IF_NAMED } from './prompts';
+import { REPLY_IF_MISSED } from './prompts';
 import { safe, threadOf } from '../agent/tools/tool-helpers';
 
 const hatIds = PRESET_HATS.map((hat) => hat.id).join(', ');
@@ -100,10 +100,10 @@ function moderatorTools(service: HuddleService) {
       safe<{ member: string; text: string; answer_in_chat: boolean; comment_id?: number }>(({ member, text, answer_in_chat, comment_id }, cfg) => {
         service.direct(threadOf(cfg), member, text, { isForChat: answer_in_chat, commentId: comment_id });
         if (comment_id !== undefined) {
-          return `Sent to ${member}, who replies in comment thread #${comment_id}. Write no text about it. ${REPLY_IF_NAMED} Then end your turn with ${SILENT_MARKER}.`;
+          return `Sent to ${member}, who replies in comment thread #${comment_id}. ${REPLY_IF_MISSED} Then end your turn with ${SILENT_MARKER}.`;
         }
 
-        return `Sent to ${member}. ${answer_in_chat ? 'Its answer reaches the chat on its own.' : 'It was told not to reply in the chat, so do not wait for a confirmation.'} Write no text about it. ${REPLY_IF_NAMED} Then end your turn with ${SILENT_MARKER}.`;
+        return `Sent to ${member}. ${answer_in_chat ? 'Its answer reaches the chat on its own.' : 'It was told not to reply in the chat, so do not wait for a confirmation.'} ${REPLY_IF_MISSED} Then end your turn with ${SILENT_MARKER}.`;
       }),
       {
         name: 'huddle_tell',
