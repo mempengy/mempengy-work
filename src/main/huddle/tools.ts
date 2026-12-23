@@ -4,6 +4,7 @@ import type { HuddleService } from './service';
 import { PRESET_HATS, SHORT_LIMIT } from '../../shared/huddle/hats';
 import { FIELD_IDS, type FieldId } from '../../shared/huddle/looks';
 import { SILENT_MARKER } from '../agent/silent';
+import { REPLY_IF_NAMED } from './prompts';
 import { safe, threadOf } from '../agent/tools/tool-helpers';
 
 const hatIds = PRESET_HATS.map((hat) => hat.id).join(', ');
@@ -99,10 +100,10 @@ function moderatorTools(service: HuddleService) {
       safe<{ member: string; text: string; answer_in_chat: boolean; comment_id?: number }>(({ member, text, answer_in_chat, comment_id }, cfg) => {
         service.direct(threadOf(cfg), member, text, { isForChat: answer_in_chat, commentId: comment_id });
         if (comment_id !== undefined) {
-          return `Sent to ${member}, who replies in comment thread #${comment_id}. Routing is silent: write no text about it. End your turn now with ${SILENT_MARKER} once you have sent everything.`;
+          return `Sent to ${member}, who replies in comment thread #${comment_id}. Write no text about it. ${REPLY_IF_NAMED} Then end your turn with ${SILENT_MARKER}.`;
         }
 
-        return `Sent to ${member}. Routing is silent: write no text about it, not even a short confirmation. End your turn now with ${SILENT_MARKER}${answer_in_chat ? '; its answer reaches the chat on its own' : '. It was told not to reply in the chat, so do not wait for a confirmation'}.`;
+        return `Sent to ${member}. ${answer_in_chat ? 'Its answer reaches the chat on its own.' : 'It was told not to reply in the chat, so do not wait for a confirmation.'} Write no text about it. ${REPLY_IF_NAMED} Then end your turn with ${SILENT_MARKER}.`;
       }),
       {
         name: 'huddle_tell',
@@ -142,7 +143,7 @@ function startTool(service: HuddleService) {
     }),
     {
       name: 'huddle_start',
-      description: `Start a Huddle session: two or more experts join this chat and work on its documents together, at a cost in tokens; it is refused for a single expert, and it is not for a clarifying question about finished work. hats is a list of expert ids: ${hatIds}, or the id of an expert you hatched with the huddle_hatch tool. The user approves before anything starts. first_take is required: prioritize. List only the experts whose first take the goal needs right now, fewest first (usually one to three, in order of importance); every other expert stays on call, costs nothing until then, and you bring it in with the huddle_tell tool when its input is needed, for example an editor or a reviewer of a draft that does not exist yet, or a specialist whose question only arises once the first takes are in. Do not put everyone in first_take by default. Give it a short title; the user sees the title first and the goal as the full brief.`,
+      description: `Start a Huddle session: two or more experts, five at most to begin with, join this chat and work on its documents together, at a cost in tokens; it is refused for a single expert, and it is not for a clarifying question about finished work. hats is a list of expert ids: ${hatIds}, or the id of an expert you hatched with the huddle_hatch tool. The user approves before anything starts. first_take is required: prioritize. List only the experts whose first take the goal needs right now, fewest first (usually one to three, in order of importance); every other expert stays on call, costs nothing until then, and you bring it in with the huddle_tell tool when its input is needed, for example an editor or a reviewer of a draft that does not exist yet, or a specialist whose question only arises once the first takes are in. Do not put everyone in first_take by default. Give it a short title; the user sees the title first and the goal as the full brief.`,
       schema: z.object({
         title: z.string().optional().describe('A short title for the Huddle session, 3 to 8 words, sentence case, no trailing period'),
         goal: z.string().describe('What the Huddle session must settle or produce'),
@@ -181,7 +182,7 @@ function rosterTools(service: HuddleService) {
       }),
       {
         name: 'huddle_remove',
-        description: 'Remove a member from the Huddle session. Its run is stopped.',
+        description: 'Remove a member from the Huddle session. Its run is stopped. The user approves first.',
         schema: z.object({ member: z.string() })
       }
     ),

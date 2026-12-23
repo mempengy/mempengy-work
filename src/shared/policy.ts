@@ -166,7 +166,7 @@ const CORE: Record<string, Entry> = {
   worker_discard: entry('repo-change', CODE),
   propose_instructions: entry('repo-change', CODE),
 
-  // Huddles: the members' calls, and the facilitator's. Starting or adding an expert costs the user money and always asks.
+  // Huddles: the members' calls, and the facilitator's. Starting, adding or removing an expert always asks.
   huddle_post: entry('internal', WORK),
   huddle_ask: entry('internal', WORK),
   huddle_reply: entry('internal', WORK),
@@ -177,7 +177,7 @@ const CORE: Record<string, Entry> = {
   huddle_experts: entry('internal', WORK),
   huddle_hatch: entry('internal', WORK), // only defines an expert; the start or the add that brings it in asks
   huddle_tell: entry('internal', WORK),
-  huddle_remove: entry('internal', WORK),
+  huddle_remove: entry('spend', WORK), // the user decides who is in the session, both ways
   huddle_end: entry('internal', WORK),
 
   // Kept across chats

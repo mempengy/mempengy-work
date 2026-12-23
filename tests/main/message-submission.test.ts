@@ -10,7 +10,7 @@ import { CommentAsks } from '../../src/main/comment-asks';
 import type { RunHooks } from '../../src/main/run-hooks';
 import { MessageSubmission } from '../../src/main/message-submission';
 import { SessionStore } from '../../src/main/sessions';
-import { MAX_MEMBERS, PRESET_HATS } from '../../src/shared/huddle/hats';
+import { PRESET_HATS } from '../../src/shared/huddle/hats';
 import { MAX_QUEUED } from '../../src/shared/queue';
 import type { Attachment } from '../../src/shared/attachments';
 
@@ -51,8 +51,7 @@ function setup() {
   const hooks: RunHooks = {
     takeMessage: (id, message) => addressing.takeMessage(id, message),
     beforeMessage: (id, message) => addressing.beforeMessage(id, message),
-    onComment: (id, commentId, text) => addressing.onComment(id, commentId, text),
-    checkComment: (id, text) => addressing.checkComment(id, text)
+    onComment: (id, commentId, text) => addressing.onComment(id, commentId, text)
   };
   const submission = new MessageSubmission({ runs, sessions, hooks });
   const commentAsks = new CommentAsks({ comments, submission, hooks, personaName: () => 'Pengy', blocks: () => [] });
@@ -152,16 +151,18 @@ test('in a running huddle a named member answers alone; a new expert joins and t
   assert.equal(recipients().at(-1), 'facilitator');
 });
 
-test('a message that names more experts than fit is refused whole: nobody joins and nothing is sent', () => {
-  const { chat, submission, service, memberNames, log } = setup();
+test('a message that names more experts than a huddle starts with brings them all in', () => {
+  const { chat, submission, service, memberNames } = setup();
   const everyone = PRESET_HATS.map((hat) => hat.id);
-  assert.ok(everyone.length > MAX_MEMBERS, 'this test needs more experts than one huddle holds');
-  service.start(chat, 'Review', everyone.slice(0, MAX_MEMBERS - 1));
-  log.length = 0;
-  const newcomers = everyone.slice(MAX_MEMBERS - 1, MAX_MEMBERS + 1).map((id) => `@${nameOf(id)}`);
-  assert.throws(() => submission.submit(chat, newcomers.join(' ')));
-  assert.equal(memberNames().length, MAX_MEMBERS - 1);
-  assert.equal(log.length, 0);
+  service.start(chat, 'Review', everyone.slice(0, 4));
+  submission.submit(
+    chat,
+    everyone
+      .slice(4, 6)
+      .map((id) => `@${nameOf(id)}`)
+      .join(' ')
+  );
+  assert.equal(memberNames().length, 6);
 });
 
 /** Writes a comment with this text, as the user does. */
@@ -241,13 +242,4 @@ test('an expert that left the huddle joins it again when a comment mentions it',
   assert.ok(!world.memberNames().includes(first));
   comment(world, `@${first} still right?`);
   assert.ok(world.memberNames().includes(first));
-});
-
-test('a comment that would bring in more experts than fit is refused before it is stored', () => {
-  const world = setup();
-  const everyone = PRESET_HATS.map((hat) => hat.id);
-  world.service.start(world.chat, 'Review', everyone.slice(0, MAX_MEMBERS - 1));
-  const newcomers = everyone.slice(MAX_MEMBERS - 1, MAX_MEMBERS + 1).map((id) => `@${nameOf(id)}`);
-  assert.throws(() => comment(world, newcomers.join(' ')));
-  assert.equal(world.comments.list(world.chat).length, 0);
 });

@@ -1,4 +1,4 @@
-import { MAX_MEMBERS, PRESET_HATS, type Hat } from '../../../../shared/huddle/hats';
+import { PRESET_HATS, type Hat } from '../../../../shared/huddle/hats';
 import type { ApprovalSlotProps } from '../../chat-slots';
 import { huddleHeading } from '../title';
 import { MemberAvatar } from '../../actors/MemberAvatar';
@@ -42,11 +42,7 @@ function proposedHatIds(call: { name: string; args: Record<string, unknown> }): 
 }
 
 function toggleMember(picked: string[], id: string): string[] {
-  if (picked.includes(id)) {
-    return picked.filter((other) => other !== id);
-  }
-
-  return picked.length < MAX_MEMBERS ? [...picked, id] : picked;
+  return picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id];
 }
 
 function ProposalHeader({ args, adding }: { args: Record<string, unknown>; adding: boolean }) {
@@ -96,18 +92,12 @@ interface HatListProps {
 function HatList({ hats, picked, isEditing, firstTake, onToggle }: HatListProps) {
   return (
     <div class="px-6 pt-2">
-      <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">{isEditing ? copy.chat.huddle.pick(MAX_MEMBERS) : copy.chat.huddle.who}</div>
+      <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">{isEditing ? copy.chat.huddle.pick : copy.chat.huddle.who}</div>
       <ul class="divide-y">
         {hats.map((hat) => (
           <li key={hat.id} class="flex items-start gap-3 py-2.5">
             {isEditing && (
-              <Checkbox
-                class="mt-2"
-                aria-label={copy.chat.huddle.include(hat.name)}
-                checked={picked.includes(hat.id)}
-                disabled={!picked.includes(hat.id) && picked.length >= MAX_MEMBERS}
-                onChange={() => onToggle(hat.id)}
-              />
+              <Checkbox class="mt-2" aria-label={copy.chat.huddle.include(hat.name)} checked={picked.includes(hat.id)} onChange={() => onToggle(hat.id)} />
             )}
             <MemberAvatar initials={hat.initials} color={colorOf(hat.color)} size={30} avatar={hat.avatar} />
             <div class="min-w-0 flex-1">

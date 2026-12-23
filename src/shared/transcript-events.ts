@@ -334,6 +334,10 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
     closeText(state, at);
     state.blocks.push({ id: addBlockId(state), kind: 'huddle_post', from: ev.from, name: ev.name, text: ev.text, mentions: ev.mentions });
   },
+  huddle_roster: (state, ev, at) => {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'huddle_roster', change: ev.change, name: ev.name });
+  },
   huddle_marker: (state, ev, at) => {
     closeText(state, at);
     state.inHuddle = ev.at === 'start';

@@ -1,7 +1,6 @@
-import { MAX_MEMBERS, type Hat } from '../../shared/huddle/hats';
+import { type Hat } from '../../shared/huddle/hats';
 import { mentionedHats, mentionedMembers } from '../../shared/huddle/mentions';
 import { askMessage, withAlsoAsked } from '../../shared/comment-asks';
-import { copy } from '../../themes/active';
 import type { UserMessage } from '../run-hooks';
 import type { HuddleService } from './service';
 import type { HuddleStore } from './store';
@@ -27,7 +26,8 @@ export class HuddleAddressing {
   takeMessage(threadId: string, { text, hasAttachments }: UserMessage): boolean {
     const huddle = this.deps.huddles.active(threadId);
     if (huddle) {
-      const named = huddle.status === 'running' && !hasAttachments ? mentionedMembers(text, this.deps.huddles.members(huddle.id)) : [];
+      const isForExpertsOnly = huddle.status === 'running' && !hasAttachments && !this.isForPersona(text);
+      const named = isForExpertsOnly ? mentionedMembers(text, this.deps.huddles.members(huddle.id)) : [];
       if (named.length) {
         this.deps.service.say(
           threadId,
@@ -49,6 +49,10 @@ export class HuddleAddressing {
     return false;
   }
 
+  private isForPersona(text: string): boolean {
+    return mentionedMembers(text, [{ name: this.deps.personaName() }]).length > 0;
+  }
+
   /**
    * With no Huddle session running: the one expert the text names, or the one the user is talking to when it names nobody. None when it
    * names several, or the facilitator.
@@ -59,9 +63,7 @@ export class HuddleAddressing {
       return named.length === 1 ? named[0].id : undefined;
     }
 
-    const isForPersona = mentionedMembers(text, [{ name: this.deps.personaName() }]).length > 0;
-
-    return isForPersona ? undefined : this.deps.service.focusOf(threadId)?.hatId;
+    return this.isForPersona(text) ? undefined : this.deps.service.focusOf(threadId)?.hatId;
   }
 
   /**
@@ -88,11 +90,6 @@ export class HuddleAddressing {
 
     const members = huddles.members(huddle.id);
     const joining = named.filter((hat) => !members.some((member) => member.hatId === hat.id));
-    // All of them or none: a message that is refused leaves the huddle as it was.
-    if (members.length + joining.length > MAX_MEMBERS) {
-      throw new Error(copy.system.huddle.tooMany(MAX_MEMBERS));
-    }
-
     for (const hat of joining) {
       service.addMember(threadId, hat.id);
     }
@@ -115,15 +112,6 @@ export class HuddleAddressing {
     const hats = mentionedHats(text, this.deps.hatsOf(threadId)).filter((hat) => !members.some((member) => member.hatId === hat.id));
 
     return { hats, members: inHuddle.map((member) => member.name) };
-  }
-
-  /** Throws when the experts a comment would bring into the huddle do not fit in it. */
-  checkComment(threadId: string, text: string) {
-    const huddle = this.deps.huddles.active(threadId);
-    const joining = this.askedIn(threadId, text).hats.length;
-    if ((huddle ? this.deps.huddles.members(huddle.id).length : 0) + joining > MAX_MEMBERS) {
-      throw new Error(copy.system.huddle.tooMany(MAX_MEMBERS));
-    }
   }
 
   /**

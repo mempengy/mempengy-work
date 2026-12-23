@@ -161,6 +161,7 @@ export default {
     askHead: (id: number) => `Please address my comment #${id}`,
     askRest: (quote: string, body: string) =>
       `${quote ? ` on "${quote}"` : ''}: ${body}\nAnswer with the artifact_comment_reply tool in that thread, not in the chat: say what you did or answer the question, and leave the thread open for me to resolve. Keep that reply to at most three sentences, with no preamble.`,
+    didAsk: (name: string) => `Asked ${name}.`,
     selectFirst: 'Select something first',
     chatLabel: (quote: string) => (quote ? `Comment on “${quote}”` : 'Comment'),
     chatWorking: (name: string) => `${name} is working…`,

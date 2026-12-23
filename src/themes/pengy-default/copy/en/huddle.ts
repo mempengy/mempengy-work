@@ -130,6 +130,8 @@ export default {
   messages: {
     minutes: (minutes: string | number | null | undefined) => `${minutes} min`,
     viewLog: 'View work log',
+    joined: (name: string) => `${name} joined the Huddle`,
+    left: (name: string) => `${name} left the Huddle`,
     tag: (text: string | number | null | undefined) => `Huddle · ${text}`,
     underMinute: 'under a minute',
     ended: (parts: string | number | null | undefined) => `Huddle ended · ${parts}`,

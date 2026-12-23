@@ -124,11 +124,10 @@ test('a member is told its teammates and the experts not in the huddle, and the 
   assert.ok(!listedUnder(after, 'Experts not in').includes('CFO'));
 });
 
-test('a member of a full huddle is told that nobody else can join, and one of a closed huddle to name experts to the user', () => {
+test('a member of a closed huddle is told to name experts to the user', () => {
   const context = setup();
   const { service, chat } = context;
-  const huddle = service.start(chat, 'Price it', ['critic', 'legal', 'finance', 'researcher', 'editor']);
-  assert.match(promptOf(context, huddle.id, 'Critic'), /This Huddle session is full/);
+  const huddle = service.start(chat, 'Price it', ['critic', 'legal']);
 
   service.forceStop(huddle.id);
   const closed = promptOf(context, huddle.id, 'Critic');

@@ -1,5 +1,5 @@
 import { memberActor } from '../../shared/actor';
-import { DEFAULT_HATCH_LIMIT, MAX_MEMBERS, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
+import { DEFAULT_HATCH_LIMIT, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
 import { guessField, pickLook, type FieldId } from '../../shared/huddle/looks';
 import { allFinishedNotice, finishNotice, formatMessage, HOW_TO_ANSWER, OPEN_COMMENTS_HEADING, openCommentsNote } from './prompts';
 import type { TurnOutcome } from '../run-hooks';
@@ -27,10 +27,6 @@ export class HuddleService extends HuddleTalk {
       throw new Error(copy.system.huddle.pickOne);
     }
 
-    if (hatIds.length > MAX_MEMBERS) {
-      throw new Error(copy.system.huddle.tooMany(MAX_MEMBERS));
-    }
-
     for (const id of hatIds) {
       this.hatById(id, threadId);
     }
@@ -49,14 +45,22 @@ export class HuddleService extends HuddleTalk {
     this.d.threads.setHuddleMode?.(threadId, false);
     this.d.emit?.(threadId, { type: 'huddle_marker', at: 'start', huddleId: huddle.id, goal: huddle.goal, title: title?.trim() || undefined, ts: Date.now() });
     for (const id of hatIds) {
-      this.addMember(threadId, id, !first.includes(id));
+      this.join(threadId, id, !first.includes(id)); // the start line says who is in it
     }
 
     return this.d.huddles.get(huddle.id)!;
   }
 
-  /** Adds an expert to the chat's running huddle. A member that was in an earlier huddle here rejoins with its thread. */
+  /** Adds an expert to the chat's running huddle, and says so in the chat. */
   addMember(threadId: string, hatId: string, onCall = false): MemberRow {
+    const member = this.join(threadId, hatId, onCall);
+    this.d.emit?.(threadId, { type: 'huddle_roster', change: 'joined', name: member.name });
+
+    return member;
+  }
+
+  /** Puts an expert in the running huddle. A member that was in an earlier huddle here rejoins with its thread. */
+  private join(threadId: string, hatId: string, onCall: boolean): MemberRow {
     const huddle = this.d.huddles.active(threadId);
     if (!huddle) {
       throw new Error('This chat has no huddle. Start one with the huddle_start tool.');
@@ -64,10 +68,6 @@ export class HuddleService extends HuddleTalk {
 
     const hat = this.hatById(hatId, threadId);
     const current = this.d.huddles.members(huddle.id);
-    if (current.length >= MAX_MEMBERS) {
-      throw new Error(copy.system.huddle.tooMany(MAX_MEMBERS));
-    }
-
     if (current.some((member) => member.hatId === hat.id)) {
       throw new Error(copy.system.huddle.alreadyIn(hat.name));
     }

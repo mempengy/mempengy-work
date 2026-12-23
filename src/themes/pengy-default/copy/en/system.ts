@@ -308,8 +308,7 @@ export default {
     stoppedAtEnd: 'Stopped at the end of the Huddle session.',
     alreadyIn: (name: string) => `${name} is already in this Huddle session.`,
     unfinished: 'Did not finish before the Huddle session ended.',
-    running: 'A Huddle session is already running in this chat.',
-    tooMany: (max: string | number | null | undefined) => `A Huddle session has at most ${max} members.`
+    running: 'A Huddle session is already running in this chat.'
   },
   experts: {
     teamName: 'A team needs a name.',

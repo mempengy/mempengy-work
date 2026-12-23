@@ -237,6 +237,8 @@ export class HuddleEnding extends HuddleBus {
       throw new Error(`There is no member named "${name}".`);
     }
 
+    // Said first: removing the last one ends the huddle, and that line comes after.
+    this.d.emit?.(threadId, { type: 'huddle_roster', change: 'left', name: member.name });
     this.dispatch(huddle.id, { type: 'removed', threadId: member.threadId });
   }
 }

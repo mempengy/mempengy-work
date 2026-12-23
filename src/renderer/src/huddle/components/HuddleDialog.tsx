@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { DEFAULT_BUDGET_TOKENS, MAX_MEMBERS, PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../../../shared/huddle/hats';
+import { DEFAULT_BUDGET_TOKENS, PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../../../shared/huddle/hats';
 import type { HuddleTeam } from '../../../../shared/ipc';
 import { api } from '../../api';
 import { sendThreadMessage } from '../../agent';
@@ -191,14 +191,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
       {!current && teams.length > 0 && <TeamList teams={teams} onPick={setPicked} onRemove={(id) => void removeTeam(id)} />}
       <div class="mt-3 grid grid-cols-2 gap-2">
         {hats.map((hat) => (
-          <HatOption
-            key={hat.id}
-            hat={hat}
-            isPresent={present.has(hat.id)}
-            isPicked={picked.includes(hat.id)}
-            isFull={total >= MAX_MEMBERS}
-            onToggle={() => toggle(hat.id)}
-          />
+          <HatOption key={hat.id} hat={hat} isPresent={present.has(hat.id)} isPicked={picked.includes(hat.id)} onToggle={() => toggle(hat.id)} />
         ))}
       </div>
       {!current && picked.length > 0 && <SaveTeamForm name={teamName} onName={setTeamName} onSave={() => void saveTeam()} />}
@@ -250,13 +243,13 @@ function TeamList({ teams, onPick, onRemove }: { teams: HuddleTeam[]; onPick: (h
 }
 
 /** One expert's card. One already in the huddle shows ticked and cannot be unticked. */
-function HatOption({ hat, isPresent, isPicked, isFull, onToggle }: { hat: Hat; isPresent: boolean; isPicked: boolean; isFull: boolean; onToggle: () => void }) {
+function HatOption({ hat, isPresent, isPicked, onToggle }: { hat: Hat; isPresent: boolean; isPicked: boolean; onToggle: () => void }) {
   const on = isPresent || isPicked;
 
   return (
     <button
       type="button"
-      disabled={isPresent || (!on && isFull)}
+      disabled={isPresent}
       onClick={onToggle}
       aria-pressed={on}
       class="flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors hover:bg-accent/60 disabled:opacity-60"

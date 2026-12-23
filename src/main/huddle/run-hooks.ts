@@ -1,4 +1,4 @@
-import { CONSULT_TOOLS, MAX_MEMBERS, MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
+import { CONSULT_TOOLS, MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
 import type { PermissionMode, RunRole } from '../../shared/events';
 import type { RunHooks } from '../run-hooks';
 import type { ThreadStore } from '../db';
@@ -39,7 +39,7 @@ function rosterFor(deps: HuddleRunHooksDeps, member: MemberRow, huddle: HuddleRo
     .filter((other) => other.threadId !== member.threadId)
     .map((other) => ({ name: other.name, short: known.find((hat) => hat.id === other.hatId)?.short ?? '' }));
 
-  return expertRoster({ teammates, others: known.filter((hat) => !isMember(hat)), isFull: members.length >= MAX_MEMBERS, isOver });
+  return expertRoster({ teammates, others: known.filter((hat) => !isMember(hat)), isOver });
 }
 
 /** What a member is told and may use: the rules every member gets, then its hat, then who else there is. */
@@ -105,7 +105,6 @@ export function huddleRunHooks(deps: HuddleRunHooksDeps): RunHooks {
     onTurnEnd: (threadId, outcome) => deps.service()?.onTurnEnd(threadId, outcome),
     takeMessage: (threadId, message) => deps.addressing()?.takeMessage(threadId, message) ?? false,
     beforeMessage: (threadId, message) => deps.addressing()?.beforeMessage(threadId, message),
-    onComment: (threadId, commentId, text) => deps.addressing()?.onComment(threadId, commentId, text),
-    checkComment: (threadId, text) => deps.addressing()?.checkComment(threadId, text)
+    onComment: (threadId, commentId, text) => deps.addressing()?.onComment(threadId, commentId, text)
   };
 }

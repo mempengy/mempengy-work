@@ -72,6 +72,13 @@ export function HuddleNote({ text }: { text: string }) {
   return <div class="px-1 text-xs text-muted-foreground">{copy.huddle.messages.tag(text)}</div>;
 }
 
+/** A quiet line where an expert joined or left a huddle that had begun. */
+export function HuddleRosterLine({ b }: { b: Extract<Block, { kind: 'huddle_roster' }> }) {
+  const fade = useEnter(b.id, 'enter-soft');
+
+  return <div class={`py-1 text-center text-[13px] text-muted-foreground ${fade}`}>{copy.huddle.messages[b.change](b.name)}</div>;
+}
+
 /** A message on the huddle floor or in a member's thread: the member's avatar and name, then its words in a bubble. A run of messages from one member shares the avatar and name. */
 export function HuddleMessage({ b, continued = false }: { b: Extract<Block, { kind: 'huddle_post' }>; continued?: boolean }) {
   loadHats(); // the names it may mention include experts who are not in this huddle

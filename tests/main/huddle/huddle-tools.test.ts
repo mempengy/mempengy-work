@@ -52,6 +52,7 @@ test('every tool a member may use is in the policy table', () => {
 test('starting or adding an expert costs money: it asks in every mode, and plan mode refuses it', () => {
   assert.equal(TOOLS.huddle_start.effect, 'spend');
   assert.equal(TOOLS.huddle_add.effect, 'spend');
+  assert.equal(TOOLS.huddle_remove.effect, 'spend', 'the user decides who is removed too');
   for (const mode of ['ask', 'edits', 'auto'] as const) {
     assert.equal(decide('huddle_start', 'work', { ...base, mode }), 'ask');
   }

@@ -8,6 +8,7 @@ export type HuddleEvent =
   // A member's message while it is still being written. It is shown in the chat the huddle works in. `done` clears it. Not persisted.
   | { type: 'huddle_replying'; names: string[] } // the experts the user asked who have not replied yet, in the order asked (not persisted)
   | { type: 'huddle_draft'; from: Actor; name: string; text: string; to?: string; done?: boolean }
+  | { type: 'huddle_roster'; change: 'joined' | 'left'; name: string } // an expert joined or left a huddle that had begun (saved)
   | {
       type: 'huddle_marker';
       at: 'start' | 'end';

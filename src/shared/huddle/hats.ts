@@ -150,8 +150,8 @@ export const PARALLEL_AGENTS_RANGE = { min: 1, max: 8 } as const;
 /** The default for how many experts the facilitator may hatch in one chat (a setting), and the limits Settings offers. */
 export const DEFAULT_HATCH_LIMIT = 12;
 export const HATCH_LIMIT_CHOICES = [3, 6, 12, 24];
-/** Members in one huddle, not counting the facilitator. */
-export const MAX_MEMBERS = 5;
+/** How many experts the facilitator is advised to start a huddle with. Nothing refuses more, then or later. */
+export const SUGGESTED_START_MEMBERS = 5;
 /** Messages in one member-to-member thread: the question and 3 replies. */
 export const THREAD_MESSAGE_LIMIT = 4;
 /** Mentions that may follow from one message before the bus refuses. */

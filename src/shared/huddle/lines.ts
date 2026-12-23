@@ -50,7 +50,7 @@ export function moderatorBlocks(blocks: Block[]): Block[] {
     } else if (block.kind === 'user' && isHuddleLine(block.text)) {
       keep = true;
       seg.push(block);
-    } else if (block.kind !== 'huddle_post') {
+    } else if (block.kind !== 'huddle_post' && block.kind !== 'huddle_roster') {
       seg.push(block);
     }
   }

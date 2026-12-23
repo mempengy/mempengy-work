@@ -936,7 +936,7 @@ export default {
     nothingStarts: 'Nothing starts until you say so.',
     tell: (name: string) => `Tell ${name} what to change`,
     tellPlaceholder: (name: string) => `Tell ${name} what to change…`,
-    pick: (max: string | number) => `Pick who joins (up to ${max})`,
+    pick: 'Pick who joins',
     proposes: (name: string, adding: boolean) => `${name} proposes ${adding ? 'an addition to Huddle' : 'a Huddle session'}`
   },
   ask: {

@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openStores } from '../support/stores';
+import { ArtifactStore } from '../../src/main/artifacts';
+import { CommentStore } from '../../src/main/comments';
+import { CommentAsks } from '../../src/main/comment-asks';
+import { askMessage } from '../../src/shared/comment-asks';
+import type { Block } from '../../src/shared/transcript';
+
+function setup() {
+  const { db, threads } = openStores();
+  const chat = threads.create(null, 'm').id;
+  const comments = new CommentStore(db);
+  const document = new ArtifactStore(db).create(chat, 'Brief', '# Pricing\n\nHigh.\n');
+  const blocks: Block[] = [];
+  const commentAsks = new CommentAsks({
+    comments,
+    submission: { canDeliver: () => true, deliver: () => 'sent' as never },
+    hooks: {},
+    personaName: () => 'Pengy',
+    blocks: () => blocks
+  });
+  const asked = commentAsks.add(chat, document.id, { quote: 'High.' }, '@Pengy bring in an expert');
+  blocks.push({ id: 1, kind: 'user', text: askMessage({ id: asked.id, quote: 'High.', body: asked.body }) });
+  const did = (name: string, args: Record<string, unknown>, output: string) =>
+    blocks.push({ id: blocks.length + 1, kind: 'tool', callId: String(blocks.length), name, args, output, state: 'done', sub: false });
+  const replies = () => comments.list(chat).filter((comment) => comment.parentId === asked.id);
+
+  return { chat, comments, commentAsks, blocks, asked, did, replies };
+}
+
+test('an agent that asked experts and said nothing gets one reply written from what it did', () => {
+  const { chat, commentAsks, blocks, did, replies } = setup();
+  did('huddle_remove', { member: 'PR' }, 'PR left the Huddle session.');
+  did('huddle_add', { hat: 'finance' }, 'CFO joined the Huddle session.');
+  did('huddle_tell', { member: 'CFO' }, 'Sent to CFO.');
+  blocks.push({ id: 9, kind: 'user', text: '[Huddle] Legal posted in the Huddle chat:\nDone.' });
+  commentAsks.turnEnded(chat, 'done');
+  commentAsks.turnEnded(chat, 'done');
+  assert.deepEqual(
+    replies().map((reply) => reply.body),
+    ['PR left the Huddle session. CFO joined the Huddle session. Asked CFO.']
+  );
+});
+
+test('an agent that replied itself gets no second reply', () => {
+  const { chat, comments, commentAsks, asked, did, replies } = setup();
+  did('huddle_tell', { member: 'CFO' }, 'Sent to CFO.');
+  comments.reply(chat, asked.id, 'I asked the CFO.', 'persona');
+  commentAsks.turnEnded(chat, 'done');
+  assert.equal(replies().length, 1);
+});
+
+test('what an agent does in a later turn is not reported as its answer', () => {
+  const { chat, commentAsks, did, replies } = setup();
+  commentAsks.turnEnded(chat, 'done');
+  did('huddle_tell', { member: 'CFO' }, 'Sent to CFO.');
+  commentAsks.turnEnded(chat, 'done');
+  assert.equal(replies().length, 0);
+});

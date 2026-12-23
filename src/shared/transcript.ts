@@ -24,6 +24,7 @@ export type Block =
       /** Written during a huddle: the persona's words get its name and avatar. */ inHuddle?: boolean;
     }
   | { id: number; kind: 'huddle_post'; from: Actor; name: string; text: string; mentions: string[] }
+  | { id: number; kind: 'huddle_roster'; change: 'joined' | 'left'; name: string }
   | { id: number; kind: 'huddle_marker'; at: 'start' | 'end'; huddleId: string; goal?: string; title?: string; ts?: number }
   | {
       id: number;

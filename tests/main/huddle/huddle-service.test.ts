@@ -1058,3 +1058,16 @@ test('the last report lists the open comments the experts started, once', () => 
   service.done(legal, 'Answered.');
   assert.ok(!startsOf(runs, parent.id).some((text) => text.includes('Open comments')));
 });
+
+const rosterLines = (events: ReturnType<typeof setup>['events']) =>
+  events.filter(({ ev }) => ev.type === 'huddle_roster').map(({ ev }) => `${ev.name} ${ev.change}`);
+
+test('the chat hears of each expert who joins or leaves after the start, and there is no limit on how many', () => {
+  const { parent, service, events, huddles } = setup();
+  service.start(parent.id, 'Review', ['critic', 'legal', 'finance', 'researcher', 'editor']);
+  assert.deepEqual(rosterLines(events), [], 'the start line already says who is in it');
+  service.addMember(parent.id, 'designer');
+  service.remove(parent.id, 'Legal');
+  assert.deepEqual(rosterLines(events), ['Designer joined', 'Legal left']);
+  assert.equal(huddles.members(huddles.active(parent.id)!.id).length, 5);
+});
