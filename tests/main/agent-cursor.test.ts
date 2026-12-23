@@ -15,8 +15,8 @@ test('the cursor script parses and draws', () => {
   );
   const cursor = createCursor({ getContext: () => context });
   cursor.move(100, 100, 10, 10, 'Dragging', true, false);
-  cursor.glide(60, 60, 600);
-  cursor.carry(5, 5);
+  cursor.place(100, 100, 60, 60);
+  cursor.press();
   frames[0](performance.now() + 1000);
   assert.ok(calls.includes('fill') && calls.includes('fillText'));
 });

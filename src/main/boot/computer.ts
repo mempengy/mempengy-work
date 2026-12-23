@@ -46,7 +46,7 @@ export function createComputer({ settings, threads, workers, stopRun, shutdown }
   const overlay = new ComputerOverlay(
     () => stopComputer(),
     () => settings.profile.personaName,
-    driver ? () => driver.windows() : undefined
+    async () => (driver ? driver.windows() : [])
   );
   const live = driver ? new LiveComputer(driver, (state) => broadcast('computer:session', state)) : null;
   const lock = new ControlLock((holder) => {

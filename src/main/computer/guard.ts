@@ -75,27 +75,6 @@ export async function targetWindow(
   return { window, appName: owner.name, windows };
 }
 
-export interface Rect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/** Windows in the same layer that sit in front of `window` and should occlude the cursor where they overlap it. */
-export function occluders(windows: WindowInfo[], window: WindowInfo): Rect[] {
-  if (!window.onScreen) {
-    return [];
-  }
-
-  return windows
-    .filter(
-      (other) =>
-        other.onScreen && other.windowId !== window.windowId && other.layer === window.layer && other.z > window.z && other.width > 0 && other.height > 0
-    )
-    .map(({ x, y, width, height }) => ({ x, y, width, height }));
-}
-
 /** Key chords that act on the whole session (log out, lock, force quit), which an app would pass on to the system. */
 export function systemChord(key: string, modifiers: string[] = []): boolean {
   const has = new Set(modifiers.map((modifier) => modifier.toLowerCase().replace('command', 'cmd').replace('control', 'ctrl').replace('alt', 'option')));

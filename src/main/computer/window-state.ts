@@ -17,6 +17,7 @@ const SPARSE_TREE = 5;
 /** What was last shown of a chat's window. */
 export interface Shown {
   tokens: Set<string>;
+  /** The middle of each element, from the window's top-left corner, so it holds when the window moves. */
   centres: Map<string, { x: number; y: number }>;
   /** Screenshot pixels for each screen point. */
   scale: number;
@@ -68,8 +69,12 @@ export interface Recorded {
 function record({ shown, key, window }: WindowRead, result: DriverResult): Recorded {
   const elements = (result.data.elements ?? []) as Element[];
   const tree = elementTree(elements, String(result.data.tree_markdown ?? ''));
+  // The window's own element was read together with the others, so it says where the window was then, even if it moved since it was listed.
+  const corner = elements.find((element) => element.role === 'AXWindow' && element.frame)?.frame ?? window;
   const centres = new Map(
-    elements.flatMap(({ element_token: token, frame }) => (frame ? [[token, { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 }] as const] : []))
+    elements.flatMap(({ element_token: token, frame }) =>
+      frame ? [[token, { x: frame.x + frame.w / 2 - corner.x, y: frame.y + frame.h / 2 - corner.y }] as const] : []
+    )
   );
   const width = Number(result.data.screenshot_width ?? 0);
   shown.set(key, {

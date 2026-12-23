@@ -186,9 +186,9 @@ function checkConsequential(step: PlanStep, item: Item | undefined): void {
 async function announce(plan: Plan, step: PlanStep, { item, progress }: { item: Item | undefined; progress: string }): Promise<void> {
   const { acting, threadId, target, read } = plan;
   checkConsequential(step, item);
-  const point = item ? read.shown.get(read.key)?.centres.get(item.token) : undefined;
+  const offset = item ? read.shown.get(read.key)?.centres.get(item.token) : undefined;
   const text = `${progress}: ${DOING[step.action]} in ${target.appName}`;
-  await acting.show(acting.stepFor(threadId, target, { text, point, isClick: step.action === 'click' }));
+  await acting.show(acting.stepFor(threadId, target, { text, offset, isClick: step.action === 'click' }));
   if (acting.signalled.get(threadId)?.aborted) {
     throw new Error('Stopped by the user.');
   }

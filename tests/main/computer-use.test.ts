@@ -12,9 +12,10 @@ import type { AgentEvent } from '../../src/shared/events';
 import { computerTools, type ComputerDeps } from '../../src/main/computer/tools';
 import { Settings } from '../../src/main/settings';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
-import { ControlLock, occluders, systemChord } from '../../src/main/computer/guard';
+import { ControlLock, systemChord } from '../../src/main/computer/guard';
 import { ComputerAccess } from '../../src/main/computer/access';
 import type { ComputerDriver } from '../../src/main/computer/driver';
+import type { Step } from '../../src/main/computer/overlay';
 import { actionText, elementTree } from '../../src/main/computer/results';
 import { dropOldScreenshots } from '../../src/main/agent/screenshots';
 import { interruptFor } from '../../src/main/agent/permissions';
@@ -304,85 +305,58 @@ test('a model that cannot see is not offered the computer', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('the cursor is drawn at the target window layer, masked by windows in front of it', async () => {
-  const steps: { text: string; point?: unknown; windowId?: number; occluders?: unknown[] }[] = [];
+test('the cursor stays where the last click put it in the window', async () => {
+  const steps: Step[] = [];
   const { run } = setup(false, { show: async (step) => void steps.push(step) });
   await run('computer_look', { app: CALC, window: 1 });
-  // The screenshot and the window are both 400 wide, and the fake window starts at 0,0.
+  // The screenshot and the window are both 400 wide, so a pixel is a point.
   await run('computer_click', { app: CALC, window: 1, x: 40, y: 50 });
-  assert.deepEqual(steps.at(-1), {
-    text: 'Clicking in Calculator',
-    point: { x: 40, y: 50 },
-    windowId: 1,
-    occluders: [
-      { x: 0, y: 0, width: 400, height: 300 },
-      { x: 0, y: 0, width: 400, height: 300 }
-    ],
-    windowOrigin: { x: 0, y: 0 },
-    isClick: true
-  });
-  // A look and a key press leave the cursor where the click put it.
+  assert.deepEqual(steps.at(-1), { text: 'Clicking in Calculator', windowId: 1, offset: { x: 40, y: 50 }, isClick: true });
   await run('computer_look', { app: CALC, window: 1 });
   await run('computer_key', { app: CALC, window: 1, key: 'return' });
   assert.deepEqual(
-    steps.slice(-2).map((step) => step.point),
+    steps.slice(-2).map((step) => 'offset' in step && step.offset),
     [
       { x: 40, y: 50 },
       { x: 40, y: 50 }
     ]
   );
-  const at = (
-    id: number,
-    zIndex: number,
-    pid: number,
-    extra: Partial<{ layer: number; onScreen: boolean; x: number; y: number; width: number; height: number }> = {}
-  ) => ({
-    windowId: id,
-    pid,
-    appName: '',
-    title: '',
-    layer: 0,
-    onScreen: true,
-    z: zIndex,
-    x: 0,
-    y: 0,
-    width: 100,
-    height: 100,
-    ...extra
-  });
-  const calc = at(1, 5, 10);
-  const vscodeAbove = at(2, 6, 20, { x: 50, y: 50, width: 300, height: 200 });
-  const vscodeBelow = at(2, 4, 20, { x: 50, y: 50, width: 300, height: 200 });
-  const overlay = at(3, 99, 99, { layer: 1000 }); // our own screen-saver overlay
-  const offScreen = at(4, 10, 30, { onScreen: false });
-  // Calculator behind VSCode: VSCode occludes it, higher-layer overlay and off-screen windows do not.
-  assert.deepEqual(occluders([calc, vscodeAbove, overlay, offScreen], calc), [{ x: 50, y: 50, width: 300, height: 200 }]);
-  // Calculator focused on top of VSCode: no occluders.
-  assert.deepEqual(occluders([calc, vscodeBelow, overlay], calc), []);
-  // Target itself not on screen: no occluders.
-  assert.deepEqual(occluders([at(1, 5, 10, { onScreen: false }), vscodeAbove], at(1, 5, 10, { onScreen: false })), []);
+});
+
+test('an element is found in the window even when the window moved after it was listed or read', async () => {
+  const steps: Step[] = [];
+  const { driver } = fake();
+  const listed = await driver.windows();
+  const moving: ComputerDriver = {
+    ...driver,
+    // Listed at 0,0, but at 1000,-900 by the time its elements were read.
+    windows: async () => listed,
+    call: async (name, args) => {
+      const result = await driver.call(name, args);
+      const elements = [
+        { element_token: 's1:0', element_index: 0, role: 'AXWindow', label: 'Calculator', frame: { x: 1000, y: -900, w: 400, h: 300 } },
+        { element_token: 's1:1', element_index: 1, parent_index: 0, role: 'AXButton', label: '7', frame: { x: 1100, y: -800, w: 20, h: 10 } }
+      ];
+
+      // oxlint-disable-next-line id-denylist -- `data` is a field of the driver result
+      return { ...result, data: { ...result.data, elements } };
+    }
+  };
+  const { run } = setup(false, { driver: moving, show: async (step) => void steps.push(step) });
+  await run('computer_look', { app: CALC, window: 1 });
+  await run('computer_click', { app: CALC, window: 1, element: 's1:1' });
+  assert.deepEqual(steps.at(-1), { text: 'Clicking in Calculator', windowId: 1, offset: { x: 110, y: 105 }, isClick: true });
 });
 
 test('a drag presses where it starts, glides to where it lets go, and the cursor is left there', async () => {
-  const steps: { text?: string; point?: unknown; dragTo?: unknown }[] = [];
+  const steps: Step[] = [];
   const { run } = setup(false, { show: async (step) => void steps.push(step) });
   await run('computer_look', { app: CALC, window: 1 });
   await run('computer_drag', { app: CALC, window: 1, from_x: 40, from_y: 50, to_x: 120, to_y: 90 });
-  assert.deepEqual(steps.at(-1), {
-    text: 'Dragging in Calculator',
-    point: { x: 40, y: 50 },
-    windowId: 1,
-    occluders: [
-      { x: 0, y: 0, width: 400, height: 300 },
-      { x: 0, y: 0, width: 400, height: 300 }
-    ],
-    windowOrigin: { x: 0, y: 0 },
-    isClick: true,
-    dragTo: { x: 120, y: 90 }
-  });
+  assert.deepEqual(steps.at(-1), { text: 'Dragging in Calculator', windowId: 1, offset: { x: 40, y: 50 }, isClick: true, dragTo: { x: 120, y: 90 } });
   // The next step without a point starts where the drag let go.
   await run('computer_key', { app: CALC, window: 1, key: 'return' });
-  assert.deepEqual(steps.at(-1)?.point, { x: 120, y: 90 });
+  assert.deepEqual(steps.at(-1), { text: 'Pressing return in Calculator', windowId: 1, offset: { x: 120, y: 90 } });
 });
 
 test('an overlay that fails does not stop the work, and Stop during it does', async () => {

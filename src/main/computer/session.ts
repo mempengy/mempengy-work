@@ -3,8 +3,9 @@ import { isHighRiskApp } from '../../shared/computer';
 import { errorMessage } from '../../shared/errors';
 import { threadOf, type ToolConfig } from '../agent/tools/tool-helpers';
 import type { AccessState } from './access';
+import type { CursorAim, Point } from './cursor';
 import type { ComputerDriver, WindowInfo } from './driver';
-import { grant, occluders, targetWindow, type ControlLock } from './guard';
+import { grant, targetWindow, type ControlLock } from './guard';
 import type { Step } from './overlay';
 import { actionText, untrusted, type Part } from './results';
 import { SETTLE_DELAYS_MS, viewAfter, type Shown } from './window-state';
@@ -66,18 +67,18 @@ function checkAllowed(deps: ComputerDeps, threadId: string, cfg: Config) {
   }
 }
 
-/** Where a point of the latest screenshot is on screen, in points. */
-function toScreenPoint(last: Shown | undefined, frame: { x: number; y: number }, px: number | undefined, py: number | undefined) {
-  return px !== undefined && py !== undefined && last?.scale ? { x: frame.x + px / last.scale, y: frame.y + py / last.scale } : undefined;
+/** Where a point of the latest screenshot is in the window, in points from its corner. */
+function toOffset(last: Shown | undefined, px: number | undefined, py: number | undefined): Point | undefined {
+  return px !== undefined && py !== undefined && last?.scale ? { x: px / last.scale, y: py / last.scale } : undefined;
 }
 
-/** Where the cursor would be for what is about to be done, in screen points. */
-function pointOf(last: Shown | undefined, frame: { x: number; y: number }, args: Record<string, unknown>) {
+/** Where in the window the cursor would be for what is about to be done. */
+function offsetOf(last: Shown | undefined, args: Record<string, unknown>): Point | undefined {
   if (typeof args.element_token === 'string') {
     return last?.centres.get(args.element_token);
   }
 
-  return toScreenPoint(last, frame, (args.x ?? args.from_x) as number | undefined, (args.y ?? args.from_y) as number | undefined);
+  return toOffset(last, (args.x ?? args.from_x) as number | undefined, (args.y ?? args.from_y) as number | undefined);
 }
 
 /**
@@ -134,34 +135,19 @@ export async function newWindows(deps: ComputerDeps, pid: number, before: Window
     : undefined;
 }
 
-/**
- * What to draw for a step in a window: the cursor at the point acted on, else where it was in this window, else its middle. A
- * window that is not on screen gets no point, so no cursor.
- */
+/** What to draw for a step in a window: the cursor at the point acted on, else where it was in this window, else its middle. */
 const createStepFor =
-  (cursors: Map<string, { x: number; y: number }>) =>
+  (cursors: Map<string, Point>) =>
   (
     threadId: string,
-    { window, windows }: Pick<Target, 'window' | 'windows'>,
-    { text, point, isClick, dragTo }: { text: string; point?: { x: number; y: number }; isClick?: boolean; dragTo?: { x: number; y: number } }
-  ): Step => {
-    if (!window.onScreen) {
-      return { text, windowId: window.windowId };
-    }
-
+    { window }: Pick<Target, 'window'>,
+    { text, offset: actedOn, isClick, dragTo }: { text: string; offset?: Point; isClick?: boolean; dragTo?: Point }
+  ): CursorAim => {
     const key = `${threadId}\0${window.windowId}`;
-    const offset = point ? { x: point.x - window.x, y: point.y - window.y } : (cursors.get(key) ?? { x: window.width / 2, y: window.height / 2 });
+    const offset = actedOn ?? cursors.get(key) ?? { x: window.width / 2, y: window.height / 2 };
     cursors.set(key, offset);
 
-    return {
-      text,
-      point: { x: window.x + offset.x, y: window.y + offset.y },
-      windowId: window.windowId,
-      occluders: occluders(windows, window),
-      windowOrigin: { x: window.x, y: window.y },
-      ...(isClick ? { isClick } : {}),
-      ...(dragTo ? { dragTo } : {})
-    };
+    return { text, windowId: window.windowId, offset, ...(isClick ? { isClick } : {}), ...(dragTo ? { dragTo } : {}) };
   };
 
 export type Target = Awaited<ReturnType<typeof targetWindow>> & { ids: { pid: number; window_id: number } };
@@ -175,7 +161,7 @@ export interface Acting {
   show: (step: Step) => Promise<void>;
   stepFor: ReturnType<typeof createStepFor>;
   aim: (threadId: string, args: { app: string; window: number }) => Promise<Target>;
-  rememberCursor: (key: string, point: { x: number; y: number }, windowOrigin: { x: number; y: number }) => void;
+  rememberCursor: (key: string, offset: Point) => void;
 }
 
 /** What an action left behind. The action has happened, so a failure here is told, not thrown. */
@@ -210,9 +196,9 @@ function createAct(acting: Acting) {
   ): Promise<string | Part[]> => {
     const target = await aim(threadId, request);
     const key = `${threadId}\0${request.window}`;
-    const point = pointOf(shown.get(key), target.window, args);
-    const dragTo = name === 'drag' ? toScreenPoint(shown.get(key), target.window, args.to_x as number | undefined, args.to_y as number | undefined) : undefined;
-    await show(stepFor(threadId, target, { text: `${doing} in ${target.appName}`, point, isClick: name === 'click' || name === 'drag', dragTo }));
+    const offset = offsetOf(shown.get(key), args);
+    const dragTo = name === 'drag' ? toOffset(shown.get(key), args.to_x as number | undefined, args.to_y as number | undefined) : undefined;
+    await show(stepFor(threadId, target, { text: `${doing} in ${target.appName}`, offset, isClick: name === 'click' || name === 'drag', dragTo }));
     if (signalled.get(threadId)?.aborted) {
       throw new Error('Stopped by the user.');
     }
@@ -221,7 +207,7 @@ function createAct(acting: Acting) {
     // A drag may have moved the window, so the cursor is remembered where it ended, relative to the window as it is now.
     if (dragTo && !result.isError) {
       await aim(threadId, request).then(
-        (moved) => rememberCursor(key, dragTo, moved.window),
+        ({ window: moved }) => rememberCursor(key, { x: target.window.x + dragTo.x - moved.x, y: target.window.y + dragTo.y - moved.y }),
         () => undefined
       );
     }
@@ -244,7 +230,7 @@ export function createSession(deps: ComputerDeps) {
   const shown = new Map<string, Shown>();
 
   /** Where the cursor was last put in each chat's window, from the window's corner, so it stays there between pointer actions. */
-  const cursors = new Map<string, { x: number; y: number }>();
+  const cursors = new Map<string, Point>();
 
   /** Each chat's stop signal, checked again after the overlay has taken its moment. */
   const signalled = new Map<string, AbortSignal>();
@@ -303,9 +289,7 @@ export function createSession(deps: ComputerDeps) {
   };
 
   const stepFor = createStepFor(cursors);
-  const rememberCursor: Acting['rememberCursor'] = (key, point, windowOrigin) => {
-    cursors.set(key, { x: point.x - windowOrigin.x, y: point.y - windowOrigin.y });
-  };
+  const rememberCursor: Acting['rememberCursor'] = (key, offset) => void cursors.set(key, offset);
 
   const acting: Acting = { deps, shown, signalled, hasMoreFor, show, stepFor, aim, rememberCursor };
   const act = createAct(acting);

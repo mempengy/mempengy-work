@@ -2,7 +2,7 @@ import { BrowserWindow, screen, shell } from 'electron';
 import { join } from 'node:path';
 import * as dev from './dev';
 import { BrowserManager } from './browser/manager';
-import { isOverlay } from './computer/overlay';
+import { isOverlay } from './computer/floating';
 import { push } from './push';
 import { theme } from '../themes/active';
 

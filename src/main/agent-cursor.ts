@@ -16,15 +16,16 @@ export const CURSOR_DRAG_MS = 600;
 
 /**
  * The source of `createCursor(canvas)`, to run wherever the cursor is drawn: our own overlay window, or inside a web page. It
- * returns `move(width, height, x, y, label, isClick, isWaited)`, `glide(x, y, durationMs)`, `carry(dx, dy)`, `label(text)`, `hide()` and
- * `mask(width, height, visible, holes)`.
+ * returns `move(width, height, x, y, label, isClick, isWaited)`, which glides there, and `place(width, height, x, y)`, `press()`,
+ * `label(text)` and `redraw()` for a caller that moves the cursor itself.
  */
 export const CURSOR_PAINTER = `function createCursor(cv) {
 const ctx = cv.getContext('2d')
 const COLOR = ${JSON.stringify(accent)}
-let W = 0, H = 0, visible = true, holes = []
+let W = 0, H = 0
 let shown = false, text = '', x = 0, y = 0, sx = 0, sy = 0, tx = 0, ty = 0
-let moveStart = 0, moveDur = ${CURSOR_MOVE_MS}, ringStart = 0, ringDur = 500, ringX = 0, ringY = 0, raf = 0
+const moveDur = ${CURSOR_MOVE_MS}
+let moveStart = 0, ringStart = 0, ringDur = 500, ringX = 0, ringY = 0, raf = 0
 
 function resize(w, h) {
   const dpr = window.devicePixelRatio || 1
@@ -39,8 +40,9 @@ function easeOut(t) { return 1 - Math.pow(1 - t, 3) }
 
 function draw(now) {
   raf = 0
+  resize(W, H)
   ctx.clearRect(0, 0, W, H)
-  if (!shown || !visible) return
+  if (!shown) return
   let more = false
   if (moveStart) {
     const p = Math.min(1, (now - moveStart) / moveDur)
@@ -98,7 +100,9 @@ function draw(now) {
       txt += '…'
     }
     const tw = ctx.measureText(txt).width
-    const px = x + 18, py = y + 24, pw = tw + 18, ph = 26
+    const pw = tw + 18, ph = 26
+    // Kept in view near the right and bottom edges.
+    const px = Math.max(0, Math.min(x + 18, W - pw - 8)), py = y + 24 + ph <= H ? y + 24 : y - 8 - ph
     ctx.shadowColor = '${labelShadow}'
     ctx.shadowBlur = 8
     ctx.shadowOffsetY = 2
@@ -112,17 +116,6 @@ function draw(now) {
     ctx.fillText(txt, px + 9, py + ph / 2)
     ctx.restore()
   }
-  // Punch out foreground window occluders directly from the canvas alpha buffer.
-  if (holes.length) {
-    ctx.globalCompositeOperation = 'destination-out'
-    ctx.fillStyle = '#000'
-    for (const r of holes) {
-      const rad = Math.min(10, Math.floor(Math.min(r.w, r.h) / 2))
-      ctx.beginPath()
-      ctx.roundRect(r.x, r.y, r.w, r.h, rad)
-      ctx.fill()
-    }
-  }
   ctx.restore()
   if (more) raf = requestAnimationFrame(draw)
 }
@@ -130,16 +123,16 @@ function draw(now) {
 function schedule() { if (!raf) raf = requestAnimationFrame(draw) }
 
 return {
-  mask(w, h, vis, rects) {
+  redraw: schedule,
+  place(w, h, nx, ny) {
     resize(w, h)
-    visible = vis
-    holes = rects
+    x = ringX = nx; y = ringY = ny
+    moveStart = 0
+    shown = true
     schedule()
   },
-  hide() {
-    shown = false
-    moveStart = 0
-    ringStart = 0
+  press() {
+    ringStart = performance.now()
     schedule()
   },
   label(next) {
@@ -152,27 +145,12 @@ return {
     if (!shown) { sx = x = nx; sy = y = ny } else { sx = x; sy = y }
     tx = nx; ty = ny
     shown = true
-    moveDur = ${CURSOR_MOVE_MS}
     const now = performance.now()
     moveStart = now
     ringX = nx; ringY = ny
     ringStart = isClick ? now + moveDur : 0
     schedule()
     return isWaited ? new Promise((done) => setTimeout(done, moveDur)) : undefined
-  },
-  glide(nx, ny, durationMs) {
-    sx = x; sy = y
-    tx = nx; ty = ny
-    moveDur = durationMs
-    moveStart = performance.now()
-    schedule()
-  },
-  carry(dx, dy) {
-    x += dx; y += dy
-    sx += dx; sy += dy
-    tx += dx; ty += dy
-    ringX += dx; ringY += dy
-    schedule()
   }
 }
 }`;

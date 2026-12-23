@@ -168,6 +168,17 @@ The handler must grant only the window being worked in, and only to the app's ma
 
 **Browser tabs, 23 Dec 2026.** The same card streams the tab a chat's agent is working in (`browser/working.ts`), with no banner. The page says what it is about to stream (`capture:choose`), and main allows only the live window or a working tab. In a test on the dev Electron, a hidden tab streamed once it had been drawn, and with a 960 px limit the page's size and pixel ratio did not change. Without the limit the pixel ratio went from 2 to 2.5. Not tested: a real model run, or a Mac without Screen Recording.
 
+### Cursor rewrite (built, 23 Dec 2026)
+
+The cursor was drawn on a canvas covering one display, with holes cut out for windows in front. It could be left on the wrong display, and the holes lagged. Now:
+
+- It is a small, click-through window at the normal level (`computer/cursor-window.ts`). `moveAbove` puts it directly above the target window, so macOS covers it with whatever covers the target.
+- Points are kept from the target window's corner, never as screen positions. `computer/cursor.ts` looks the window up at each step and every 150 ms, then moves, restacks or hides the cursor.
+- The cursor window stays inside the display its tip is on, because macOS shows a window on only one display.
+- The driver does not list our own windows, so the cursor is restacked on every look instead of only when needed. After the target is raised, the cursor can be behind it for about 150 ms.
+
+Tested with the real cursor code and driver against another process's window on three displays (1× and 2×): covered, raised, moved between displays, hidden, closed and full-screen. Not tested: a real model run, and switching Spaces by hand.
+
 ### 3. Later
 
 Windows, Linux X11, element-tree-only mode for models without vision, Anthropic native toolset, packaged-app signing (there is no packaging setup yet).
