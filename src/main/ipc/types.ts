@@ -26,6 +26,7 @@ import type { UsageStore } from '../usage';
 import type { TranscriptStore } from '../transcript-store';
 import type { ThreadService } from '../thread-service';
 import type { WorkerStore } from '../workers/store';
+import type { ComputerView } from '../boot/computer';
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
 export interface Deps {
@@ -56,6 +57,7 @@ export interface Deps {
   workers: WorkerStore;
   tracker: ChangeTracker;
   getBrowser: () => BrowserManager | undefined;
+  computerView: ComputerView;
   /** The folder a chat works in, or the open folder when no chat is given. Null when it cannot be found. */
   rootIfAny: (threadId?: string) => string | null;
   /** The window that asked, as somewhere to send chat changes. */

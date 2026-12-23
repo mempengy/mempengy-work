@@ -5,6 +5,7 @@ import { fromItems } from '../../../shared/transcript';
 import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, forChat, nextToSend, release, resume, take, type Queue } from '../../../shared/queue';
 import type { Attachment } from '../../../shared/attachments';
 import { onDelta, stateOf } from '../agent';
+import { computerSession } from '@/state/computer';
 import { computerWaiting, demoSteps, stream } from './fake-demos';
 
 // Stand-in for the main-process agent so the UI runs in a plain browser tab. Emits the same AgentEvents.
@@ -47,6 +48,11 @@ function emit(threadId: string, event: AgentEvent) {
   }
 
   if (event.type === 'run_end' || event.type === 'error') {
+    if (computerSession.value?.threadId === threadId) {
+      timers[`${threadId}:computer`]?.forEach(clearTimeout);
+      computerSession.value = null;
+    }
+
     drain(threadId);
   }
 }
@@ -167,23 +173,37 @@ export function fakeSend(threadId: string, text: string) {
   script(threadId, demoSteps(threadId, text));
 }
 
+/** The allowed `computer demo`: it holds the computer for a few seconds, looking at Calculator and clicking in it. */
+function playComputerWork(threadId: string) {
+  const screen =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="230" height="300"><rect width="230" height="300" rx="14" fill="#2b2b2e"/><text x="212" y="70" text-anchor="end" font-size="40" fill="#fff">12</text></svg>';
+  const image = `data:image/svg+xml,${encodeURIComponent(screen)}`;
+  const args = { app: 'com.apple.calculator', window: 42 };
+  const work = (doing: string) => ({
+    threadId,
+    doing,
+    window: { windowId: args.window, appName: 'Calculator', bundleId: args.app, isOnScreen: true }
+  });
+  computerSession.value = work('Looking at Calculator');
+  timers[`${threadId}:computer`] = [setTimeout(() => (computerSession.value = work('Clicking in Calculator')), 3000)];
+  script(threadId, [
+    [800, { type: 'tool_end', ns: [], id: 'c1', name: 'computer_request_access', output: 'Allowed.' }],
+    [300, { type: 'tool_start', ns: [], call: { id: 'c2', name: 'computer_look', args } }],
+    [800, { type: 'tool_end', ns: [], id: 'c2', name: 'computer_look', output: 'Screenshot 230×300.', image }],
+    ...stream('I can see the keypad. Adding the totals now. '),
+    [300, { type: 'tool_start', ns: [], call: { id: 'c3', name: 'computer_click', args } }],
+    [5000, { type: 'tool_end', ns: [], id: 'c3', name: 'computer_click', output: 'Clicked.' }],
+    ...stream('Calculator shows 12.'),
+    [200, { type: 'run_end', threadId, reason: 'done' }]
+  ]);
+}
+
 export function fakeResume(threadId: string, decisions: Decision[]) {
   emit(threadId, { type: 'decision', decisions });
   const rejected = decisions.every((decision) => decision.type === 'reject');
   emit(threadId, { type: 'run_start', threadId });
   if (computerWaiting.delete(threadId) && !rejected) {
-    const screen =
-      '<svg xmlns="http://www.w3.org/2000/svg" width="230" height="300"><rect width="230" height="300" rx="14" fill="#2b2b2e"/><text x="212" y="70" text-anchor="end" font-size="40" fill="#fff">12</text></svg>';
-    script(threadId, [
-      [
-        800,
-        { type: 'tool_end', ns: [], id: 'c1', name: 'computer_look', output: 'Screenshot 230×300.', image: `data:image/svg+xml,${encodeURIComponent(screen)}` }
-      ],
-      ...stream('Calculator shows 12.'),
-      [200, { type: 'run_end', threadId, reason: 'done' }]
-    ]);
-
-    return;
+    return playComputerWork(threadId);
   }
 
   const cmd = (decisions[0] as { args?: { command?: string } } | undefined)?.args?.command ?? 'python scripts/scrape.py --out research/vendors.csv';

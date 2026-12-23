@@ -1,6 +1,8 @@
 import { ChevronDown, Loader2, Sparkles, TriangleAlert, Wrench } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups';
+import { activeId } from '@/state';
+import { computerSession } from '@/state/computer';
 import { draftLabel } from '@/tool-drafts';
 import { cn } from '@/lib/utils';
 import { Collapse } from '../ui/motion';
@@ -207,12 +209,21 @@ export function GroupLine({ label, peek, summary, summaryEnter }: { label?: stri
   );
 }
 
+/**
+ * While a tool that takes screenshots is at work, the newest one stays in view even with the list closed. A chat that holds the
+ * computer shows the window itself, so it needs no copy here.
+ */
+function findPeekedShot(items: GroupItem[], isWorking: boolean, threadId: string | undefined) {
+  const hasLiveCard = !threadId && computerSession.value?.threadId === activeId.value && !!computerSession.value?.window;
+
+  return isWorking && !hasLiveCard ? [...items].reverse().find((item) => item.kind === 'tool' && !!item.image) : undefined;
+}
+
 /** Uninterrupted thoughts and tool calls folded into one expandable line. Collapsed by default; user can toggle. */
 export function ActivityGroup({ items, active = false, threadId }: { items: GroupItem[]; active?: boolean; threadId?: string }) {
   const group = useMemo(() => readGroup(items), [items]);
   const isWorking = !!group.current || active;
-  // While the computer is in use, the newest look stays in view even with the list closed.
-  const latest = isWorking ? [...items].reverse().find((item) => item.kind === 'tool' && !!item.image) : undefined;
+  const latest = findPeekedShot(items, isWorking, threadId);
   const [open, setOpen] = useState(false);
   const { listRef, fade, updateFade } = useListFade(open, items.length, isWorking);
   const { label, peek, elapsed } = useGroupLabels({ group, isWorking, isActive: active, threadId });

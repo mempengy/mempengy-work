@@ -60,3 +60,22 @@ export const COMPUTER_TOOL_EFFECTS = {
   computer_do: 'computer-act',
   computer_menu: 'computer-act'
 } as const;
+
+/** The keys that stop the run holding the computer, from whatever app is in front. */
+export const STOP_KEYS = '⌃⌥⌘⎋';
+
+/** The window a chat is working in. */
+export interface ComputerWindow {
+  windowId: number;
+  appName: string;
+  bundleId: string;
+  /** False when it is minimized, hidden or on another Space, where a stream of it may stand still. */
+  isOnScreen: boolean;
+}
+
+/** The chat that holds the computer, and what it is doing with it. */
+export interface ComputerSessionState {
+  threadId: string;
+  doing: string;
+  window?: ComputerWindow;
+}

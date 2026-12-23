@@ -734,6 +734,16 @@ export default {
     truncated: '\n… (truncated)',
     earlierHidden: '… earlier output hidden\n'
   },
+  computer: {
+    inUse: (name: string) => `${name} is using your computer`,
+    stop: 'Stop',
+    showApp: 'Show the app window',
+    enlarge: 'Make the preview larger',
+    shrink: 'Make the preview smaller',
+    preview: (app: string) => `The ${app} window`,
+    notOnScreen: 'Minimized or hidden',
+    lastView: 'Last view'
+  },
   screenshot: {
     larger: 'Make screenshot larger',
     smaller: 'Make screenshot smaller'

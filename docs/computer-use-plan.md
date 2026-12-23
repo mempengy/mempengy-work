@@ -144,6 +144,28 @@ Not tested: a real model in the app, the permission buttons on a Mac without the
 
 Not tested against real apps: steps, menus and text-only looks. Not built: the driver's changes-only reads (`since`).
 
+### Banner and live window card (built, 23 Dec 2026)
+
+While a chat holds the computer:
+
+- A reddish strip under the chat header says Pengy is using your computer, with Stop.
+- A card in the conversation names the app and streams its window. It stays the last item in the scrolling conversation, so new messages and thinking lines appear above it. It is not docked above the composer.
+- After the turn, the card shows the last screenshot.
+
+Parts: a `computer:session` event (`computer/live.ts`, fed by the control lock and each step shown), `computer/capture.ts` with `setDisplayMediaRequestHandler`, `ComputerBanner.tsx`, `ComputerCard.tsx`, and no separate screenshot in the activity group while the card is live.
+
+Capture test on the dev Electron 45.8.2, macOS, Screen Recording already granted, against a window of another process:
+
+- A Cua `window_id` is the number in the `desktopCapturer` id (`window:<id>:0`).
+- `getDisplayMedia` starts with no user gesture, so the older `getUserMedia` route is not needed. 10 fps, at 2× resolution (840×600 for a 420×300 window), so cap the size.
+- Frames go on while the window is covered, and follow a resize.
+- Minimized or app hidden: frames stop and the last one stays. The track stays `live` and unmuted, so read the window's state from the driver instead.
+- A capture started on a minimized window gets no frame. Show the screenshot. The driver still returns an image for a minimized window.
+
+Not tested: a real model run in the app, a signed packaged build, another Space, full-screen apps. Not built: the agent cursor drawn over the stream.
+
+The handler must grant only the window being worked in, and only to the app's main frame.
+
 ### 3. Later
 
 Windows, Linux X11, element-tree-only mode for models without vision, Anthropic native toolset, packaged-app signing (there is no packaging setup yet).

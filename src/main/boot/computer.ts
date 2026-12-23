@@ -1,14 +1,20 @@
+import { execFile } from 'node:child_process';
 import { globalShortcut } from 'electron';
 import { ComputerAccess } from '../computer/access';
+import { serveWindowCapture } from '../computer/capture';
 import { cuaDriver } from '../computer/driver';
 import { ControlLock } from '../computer/guard';
+import { LiveComputer } from '../computer/live';
 import { ComputerOverlay } from '../computer/overlay';
 import { computerTools } from '../computer/tools';
 import type { ThreadStore } from '../db';
+import type { ComputerSessionState } from '../../shared/computer';
 import type { Settings } from '../settings';
 import type { Shutdown } from '../shutdown';
 import type { WorkerStore } from '../workers/store';
 import { thumbnail } from '../thumbnail';
+import { broadcast } from '../push';
+import { mainWindow } from '../window';
 
 const STOP_COMPUTER = 'Control+Alt+Command+Escape';
 
@@ -18,6 +24,11 @@ export interface ComputerParts {
   workers: WorkerStore;
   stopRun: (threadId: string) => void;
   shutdown: Shutdown;
+}
+
+export interface ComputerView {
+  session: () => ComputerSessionState | null;
+  showApp: () => void;
 }
 
 /** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
@@ -39,7 +50,16 @@ export function createComputer({ settings, threads, workers, stopRun, shutdown }
     () => settings.profile.personaName,
     driver ? () => driver.windows() : undefined
   );
+  const live = driver ? new LiveComputer(driver, (state) => broadcast('computer:session', state)) : null;
+  if (live) {
+    serveWindowCapture(
+      () => mainWindow()?.webContents.mainFrame,
+      () => live.state?.window?.windowId
+    );
+  }
+
   const lock = new ControlLock((holder) => {
+    live?.hold(holder);
     // While a chat holds the computer, the pill's button and one shortcut stop it from whatever app is in front.
     stopComputer = holder ? () => stopRun(holder) : () => {};
     if (!holder) {
@@ -60,10 +80,25 @@ export function createComputer({ settings, threads, workers, stopRun, shutdown }
         ownPid: process.pid,
         access: (id) => access.state(id),
         allowsApp: (id, app) => access.allowsApp(id, app),
-        show: (step) => overlay.show(step),
+        show: (step) => {
+          void live?.note(step);
+
+          return overlay.show(step);
+        },
         thumbnail
       })
     : [];
 
-  return { tools, lock, access };
+  /** What the window shows of the computer: who holds it, and bringing the app worked in to the front. */
+  const view: ComputerView = {
+    session: () => live?.state ?? null,
+    showApp: () => {
+      const bundleId = live?.state?.window?.bundleId;
+      if (bundleId) {
+        execFile('open', ['-b', bundleId], (e) => e && console.warn('[computer] Could not show the app:', e.message));
+      }
+    }
+  };
+
+  return { tools, lock, access, view };
 }

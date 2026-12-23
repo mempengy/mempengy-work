@@ -6,6 +6,7 @@ import { isGroupable } from '@/groups';
 import { shouldShowInitialThinking, thinkingStartedAt, pendingApproval, type TState } from '../../../../shared/transcript';
 import { Caret } from '../ui/motion';
 import { Blocks } from './Blocks';
+import { ComputerCard } from './ComputerCard';
 import { Calm } from './enter';
 import { ThinkingRow } from './ThinkingRow';
 import { copy } from '../../../../themes/active';
@@ -69,6 +70,8 @@ export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork }: Tran
               <Caret />
             </p>
           )}
+          {/* Last, so that messages and thinking lines appear above it. */}
+          <ComputerCard threadId={id} blocks={st.blocks} />
         </div>
       </Calm.Provider>
     </div>

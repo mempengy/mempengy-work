@@ -5,6 +5,7 @@
  */
 import { theme } from '../../themes/active';
 import { BrowserWindow, screen, type Rectangle } from 'electron';
+import { STOP_KEYS } from '../../shared/computer';
 import { AGENT_CURSOR_COLOR, CURSOR_DRAG_MS, CURSOR_PAINTER } from '../agent-cursor';
 import type { WindowInfo } from './driver';
 import { occluders, type Rect } from './guard';
@@ -25,8 +26,6 @@ export interface Step {
   /** The target window's top-left corner in points, so the cursor moves with the window if the window moves. */
   windowOrigin?: { x: number; y: number };
 }
-
-export const STOP_KEYS = '⌃⌥⌘⎋';
 
 const MASK_POLL_MS = 150;
 

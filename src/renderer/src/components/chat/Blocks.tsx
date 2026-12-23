@@ -21,6 +21,9 @@ import { ThoughtBlock } from './ThoughtBlock';
 import { CompactNote } from './CompactNote';
 import { ErrorCard } from './ErrorCard';
 import { ChangesCard } from './ChangesCard';
+import { LastViewCard } from './ComputerCard';
+import { appName } from './tool-words';
+import { computerSession } from '@/state/computer';
 import { createSideChat, forkThread } from '@/agent';
 import type { ResponseActions } from './TextBlock';
 import { copy } from '../../../../themes/active';
@@ -229,6 +232,27 @@ function Row({ row, context }: { row: PreparedRow; context: RowContext }) {
   );
 }
 
+/**
+ * A row, followed by the last view of each window its turn worked in. The turn under way has the live card instead. Only the
+ * conversation itself has them: a sub-agent cannot use the computer.
+ */
+function RowWithViews({ row, context }: { row: PreparedRow; context: RowContext }) {
+  const { actionsFor } = context;
+  const isLive = row.isInLastTurn && !!actionsFor && computerSession.value?.threadId === actionsFor;
+
+  return (
+    <>
+      <Row row={row} context={context} />
+      {actionsFor &&
+        !isLive &&
+        !row.marks.hidden &&
+        row.windows.map((window) => (
+          <LastViewCard key={window.windowId} threadId={actionsFor} appName={appName(window.bundleId)} windowId={window.windowId} image={window.image} />
+        ))}
+    </>
+  );
+}
+
 /** Draws only the rows near the viewport of `scrollRef`. */
 function VirtualRows({
   rows,
@@ -258,7 +282,7 @@ function VirtualRows({
             key={row.key}
             data-index={virtualRow.index}
             ref={virtualizer.measureElement}
-            class="absolute inset-x-0 top-0"
+            class="absolute inset-x-0 top-0 flex flex-col gap-3"
             style={{ transform: `translateY(${virtualRow.start}px)` }}
             data-side-chat-index={row.sideChatIndex}
             data-side-chat-label={row.sideChatLabel}
@@ -281,7 +305,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
     const isLast = row === rows[rows.length - 1];
     const context = { status, isLast, lastPlanId, turnEnds, threadId, actionsFor, keepsLines, onRewind, onFork };
 
-    return <Row key={row.key} row={row} context={context} />;
+    return <RowWithViews key={row.key} row={row} context={context} />;
   };
 
   if (isVirtual) {

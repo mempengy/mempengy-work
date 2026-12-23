@@ -3,6 +3,7 @@ import type { AskAnswer, Decision, PermissionMode, ThreadMode } from '../events'
 import type { Hat } from '../huddle/hats';
 import type { HuddleInfo, HuddleTeam } from '../huddle/types';
 import type { Attachment } from '../attachments';
+import type { ComputerSessionState } from '../computer';
 import type { ChatSnapshot, LiveChat } from '../session';
 import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type {
@@ -105,6 +106,9 @@ export interface IpcInvoke {
   'settings:connectOllama': (url: string) => PublicSettings;
   'settings:update': (patch: SettingsPatch) => PublicSettings;
   'computer:status': () => ComputerStatus;
+  /** Who holds the computer now; changes arrive as the `computer:session` event. */
+  'computer:session': () => ComputerSessionState | null;
+  'computer:showApp': () => void;
   'computer:openPermission': (which: ComputerPermission) => ComputerStatus;
   'workspace:pick': () => PublicSettings;
   'workspace:set': (path: string) => PublicSettings;

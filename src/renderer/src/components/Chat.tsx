@@ -11,6 +11,7 @@ import { AskPanel } from './chat/ask-panel';
 import { RewindDialog } from './chat/RewindDialog';
 import { chatSlots } from '../chat-slots';
 import { ChatHeader } from './chat/ChatHeader';
+import { ComputerBanner } from './chat/ComputerBanner';
 import { Composer } from './chat/Composer';
 import { EmptyChat } from './chat/EmptyChat';
 import { JumpToLatest } from './chat/JumpToLatest';
@@ -148,6 +149,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         follow={follow}
         onCompact={compactNow}
       />
+      <ComputerBanner threadId={id} />
       {ChatStrip && <ChatStrip threadId={id} isRunning={running} />}
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />

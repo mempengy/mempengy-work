@@ -29,7 +29,7 @@ async function draftInstructions({ settings, agent }: Pick<Deps, 'settings' | 'a
 }
 
 /** The `settings` channels. */
-export const settingsHandlers = ({ settings, connections, providers, providerAuth, memory, usage, agent, rootIfAny }: Deps) =>
+export const settingsHandlers = ({ settings, connections, providers, providerAuth, memory, usage, agent, rootIfAny, computerView }: Deps) =>
   ({
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days),
@@ -41,6 +41,8 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
     'settings:setSearch': (_e, patch) => settings.setSearch(patch),
     'settings:update': (_e, patch) => settings.update(patch),
     'computer:status': () => computerStatus(),
+    'computer:session': () => computerView.session(),
+    'computer:showApp': () => computerView.showApp(),
     'computer:openPermission': async (_e, which) => {
       if (process.platform !== 'darwin') {
         return computerStatus();

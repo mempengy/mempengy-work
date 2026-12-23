@@ -66,14 +66,14 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     startWorker: workerStarter(parts)
   });
 
-  return { features, appTools, computerLock: computer.lock, computerAccess: computer.access };
+  return { features, appTools, computerLock: computer.lock, computerAccess: computer.access, computerView: computer.view };
 }
 
 export function createAgent(parts: AgentParts) {
   const { paths, models, stores, extensions } = parts;
   const { db, threads, settings, providers, sandbox } = models;
   const { skills, plugins, mcp } = extensions;
-  const { features, appTools, computerLock, computerAccess } = createTools(parts, () => agent.invalidate());
+  const { features, appTools, computerLock, computerAccess, computerView } = createTools(parts, () => agent.invalidate());
   const contributedProfiles = mainFeatures.flatMap((feature) => feature.profiles ?? []);
   const agent: AgentService = new AgentService({
     extension: stores.huddle.agentExtension,
@@ -104,7 +104,7 @@ export function createAgent(parts: AgentParts) {
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: threadSandbox(settings, threads) }
   });
 
-  return { agent, features, computerLock, computerAccess };
+  return { agent, features, computerLock, computerAccess, computerView };
 }
 
 export type Agent = ReturnType<typeof createAgent>;
