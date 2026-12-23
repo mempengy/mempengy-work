@@ -19,7 +19,7 @@ export default {
     empty: (name: string | number | null | undefined) => `Nothing yet. When ${name} thinks or uses a tool during Huddle, it shows here.`
   },
   queue: {
-    nextInLine: (name: string | number | null | undefined) => `Next in line: ${name} starts when the working expert finishes`
+    waitingForTurn: 'Waiting for a turn'
   },
   status: {
     idle: 'Idle',

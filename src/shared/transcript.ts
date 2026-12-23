@@ -137,7 +137,7 @@ export function lastUserAt(state: TState): number | undefined {
   return undefined;
 }
 
-/** Timestamp that anchors the ThinkingRow elapsed timer: the current compaction start, current run start, or latest user message. */
+/** Timestamp that anchors the WorkingRow elapsed timer: the current compaction start, current run start, or latest user message. */
 export function thinkingStartedAt(state: TState): number | undefined {
   if (state.compacting && state.compactingAt !== undefined) {
     return state.compactingAt;

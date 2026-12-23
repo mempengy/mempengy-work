@@ -124,7 +124,7 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
           {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">{copy.huddle.trace.empty(name)}</div>}
           <Blocks st={{ ...st, blocks }} status={working ? 'running' : 'idle'} scrollRef={ref} threadId={memberId} keepsLines />
           {idleWait === 'idle' && <ThinkingRow icon={<Waiting />} label={copy.huddle.trace.waiting(name)} />}
-          {idleWait === 'queued' && <ThinkingRow icon={<Queue />} label={copy.huddle.queue.nextInLine(name)} />}
+          {idleWait === 'queued' && <ThinkingRow icon={<Queue />} label={copy.huddle.queue.waitingForTurn} />}
           {waiting && <ModelWait threadId={threadId} compacting={!!st.compacting} startedAt={thinkingStartedAt(st)} />}
           {reported && <ReportCard text={reported} />}
         </>

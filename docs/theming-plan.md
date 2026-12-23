@@ -46,16 +46,16 @@ src/themes/
 ```ts
 // copy/en/huddle.ts
 export default {
-  queue: { nextInLine: (name: string) => `Next in line: ${name} starts when the working expert finishes` },
+  queue: { waitingForTurn: 'Waiting for a turn' },
   members: (n: number) => `${n} member${n === 1 ? '' : 's'}`,
 }
 
 // a call site
 import { copy } from '../themes/active'
-copy.huddle.queue.nextInLine(name)
+copy.huddle.queue.waitingForTurn
 ```
 
-- **Neutral keys.** A key names the place and purpose (`chat.empty.greetings`, `huddle.queue.nextInLine`), never the mascot, the brand or the wording. The values carry the theme's voice, so another theme can say something else under the same key.
+- **Neutral keys.** A key names the place and purpose (`chat.empty.greetings`, `huddle.queue.waitingForTurn`), never the mascot, the brand or the wording. The values carry the theme's voice, so another theme can say something else under the same key.
 - **Typed.** `Copy` is the type of the `en` catalog. A second language or theme that misses a key fails the typecheck.
 - **Whole sentences.** Interpolation and plurals are functions. No joining of translated fragments, since word order differs between languages.
 - **Dates and numbers** use the active language code with `Intl`. The repeated local `ago` and `plural` helpers become one shared pair.
