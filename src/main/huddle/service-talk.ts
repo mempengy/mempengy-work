@@ -1,9 +1,10 @@
 import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
 import { MENTION_DEPTH_LIMIT } from '../../shared/huddle/hats';
 import type { MessageRow } from './store';
+import { mentionedMembers } from '../../shared/huddle/mentions';
 import { withAlsoAsked } from '../../shared/comment-asks';
 import { copy } from '../../themes/active';
-import { facilitatorMessage, HOW_TO_ANSWER, sayWithContext } from './prompts';
+import { facilitatorMessage, FIRST_TAKES_IN, HOW_TO_ANSWER, sayWithContext } from './prompts';
 import { HuddleEnding } from './service-ending';
 
 /** What members, the facilitator and the user say to each other. */
@@ -115,8 +116,11 @@ export class HuddleTalk extends HuddleEnding {
 
   // The members' calls
 
-  /** A message to the floor: the facilitator always gets it; members named in `mentions` get it too. */
-  post(threadId: string, text: string, mentions: string[] = []): MessageRow {
+  /**
+   * A message to the floor: the facilitator always gets it; members named with @ in the text or in `mentions` get it too. Posts that wake
+   * others make a chain, and past its limit a post wakes nobody: `notWoken` names whom it left out.
+   */
+  post(threadId: string, text: string, mentions: string[] = []): MessageRow & { notWoken: string[] } {
     const me = this.requireMember(threadId);
     const huddle = this.d.huddles.get(me.huddleId)!;
     const body = text.trim();
@@ -124,26 +128,56 @@ export class HuddleTalk extends HuddleEnding {
       throw new Error('A message needs some text.');
     }
 
-    // An answer to the user goes to the user (the chat shows it) and waits quietly for the facilitator; only the experts it names are woken.
-    const toUser = this.answeringUser.delete(me.threadId);
-    const recipients = toUser ? [] : [huddle.threadId];
+    const named = new Map(mentionedMembers(body, this.d.huddles.members(huddle.id)).map((member) => [member.threadId, member.name]));
     for (const name of mentions) {
       const member = this.d.huddles.memberByName(huddle.id, name);
       if (!member) {
         throw new Error(`There is no member named "${name}". Members: ${this.names(huddle.id)}.`);
       }
 
-      if (member.threadId !== me.threadId) {
-        recipients.push(member.threadId);
-      }
+      named.set(member.threadId, member.name);
     }
 
-    return this.send(
-      huddle.id,
-      { from: memberActor(me.threadId), to: null, rootId: null, artifactId: null, quote: '', body, depth: this.depthOf.get(me.threadId) ?? 0 },
-      recipients,
-      toUser ? [huddle.threadId] : []
-    );
+    named.delete(me.threadId);
+    const depth = (this.depthOf.get(me.threadId) ?? 0) + (named.size ? 1 : 0);
+    const isTooDeep = depth > MENTION_DEPTH_LIMIT;
+
+    // An answer to the user goes to the user (the chat shows it) and waits quietly for the facilitator; only the experts it names are woken.
+    const toUser = this.answeringUser.delete(me.threadId);
+    const recipients = [...(toUser ? [] : [huddle.threadId]), ...(isTooDeep ? [] : named.keys())];
+    const row = this.send(huddle.id, { from: memberActor(me.threadId), to: null, rootId: null, artifactId: null, quote: '', body, depth }, recipients, {
+      quiet: toUser ? [huddle.threadId] : [],
+      beforeWaking: () => this.announceFirstTakes(huddle.id)
+    });
+
+    return { ...row, notWoken: isTooDeep ? [...named.values()] : [] };
+  }
+
+  /**
+   * Tells the facilitator, once in a Huddle session, that every expert asked for a first take has posted, or has stopped without one.
+   * An expert on call is not waited for. The stored message is what says it was told, so a restart does not tell it again.
+   */
+  protected announceFirstTakes(huddleId: string) {
+    const huddle = this.d.huddles.get(huddleId);
+    if (huddle?.status !== 'running') {
+      return;
+    }
+
+    const floor = this.d.huddles.floor(huddleId);
+    if (floor.some((message) => message.from === 'persona' && message.body === FIRST_TAKES_IN)) {
+      return;
+    }
+
+    const posted = new Set(floor.map((message) => message.from));
+    const asked = this.d.huddles.members(huddleId).filter((member) => !member.onCall);
+    // When everyone has finished, the facilitator is told that instead.
+    const isStillOut = asked.some((member) => !posted.has(memberActor(member.threadId)) && (member.status === 'running' || member.status === 'queued'));
+    const isAllFinished = this.d.huddles.members(huddleId).every((member) => member.status === 'done' || member.status === 'blocked');
+    if (isStillOut || isAllFinished) {
+      return;
+    }
+
+    this.send(huddleId, { from: 'persona', to: huddle.threadId, rootId: null, artifactId: null, quote: '', body: FIRST_TAKES_IN, depth: 0 }, [huddle.threadId]);
   }
 
   /** Asks one member a question, in a new thread. With an artifact and a quote, also leaves a comment on that passage. */

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { askMessage, isAskFor } from '../../src/shared/comment-asks';
-import { mentionedNames, splitMentions, unanswered } from '../../src/shared/comment-rules';
+import { linkMentions, mentionedNames, splitMentions, unanswered } from '../../src/shared/comment-rules';
 
 const names = ['Pengy', 'Budget analyst'];
 
@@ -33,4 +33,13 @@ test('the message asking about a thread is recognised for that thread alone', ()
   assert.ok(!isAskFor(message, 2));
   assert.ok(!isAskFor(askMessage({ id: 12, body: 'x' }), 1));
   assert.ok(!isAskFor(`@Budget analyst ${message}`, 1));
+});
+
+test('a full expert name is linked, spaces and all, and the longer of two names wins', () => {
+  const names = ['Legal', 'Legal Counsel', 'Crisis PR & Brand'];
+  assert.equal(
+    linkMentions('For @Crisis PR & Brand and @Legal Counsel.', names),
+    'For [@Crisis PR & Brand](#mention:Crisis%20PR%20%26%20Brand) and [@Legal Counsel](#mention:Legal%20Counsel).'
+  );
+  assert.equal(linkMentions('Nobody here.', names), 'Nobody here.');
 });

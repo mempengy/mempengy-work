@@ -1,14 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cn } from '@/lib/utils';
-import { splitMentions } from '../../../../shared/comment-rules';
+import { linkMentions, splitMentions } from '../../../../shared/comment-rules';
 import { copy } from '../../../../themes/active';
 import { Markdown } from '../Markdown';
-
-/** An agent's Markdown with each mention as a link of the kind Markdown draws as a mention. */
-const linkMentions = (text: string, names: string[]) =>
-  splitMentions(text, names)
-    .map((piece) => (piece.isMention ? `[${piece.text}](#mention:${encodeURIComponent(piece.text.slice(1))})` : piece.text))
-    .join('');
 
 /** The words of a comment, cut to a few lines until asked for. An agent's are Markdown; the user's are shown as typed. */
 export function CommentBody({ body, names, isMarkdown }: { body: string; names: string[]; isMarkdown: boolean }) {

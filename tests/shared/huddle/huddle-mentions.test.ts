@@ -80,3 +80,9 @@ test('mentionedMembers finds the members a message names with @, in any case, an
   assert.deepEqual(mentionedMembers('ask@Legal or @Legalese', members), []);
   assert.deepEqual(mentionedMembers('no mention', members), []);
 });
+
+test('a name inside a longer name that was written is not mentioned', () => {
+  const members = [{ name: 'Legal' }, { name: 'Legal Counsel' }];
+  assert.deepEqual(mentionedMembers('Ask @Legal Counsel.', members), [{ name: 'Legal Counsel' }]);
+  assert.deepEqual(mentionedMembers('@Legal and @Legal Counsel', members), members);
+});

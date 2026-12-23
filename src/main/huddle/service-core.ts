@@ -76,6 +76,9 @@ export class HuddleCore {
   /** Members whose latest message came from the user: what they post next is their answer to the user, not something for the facilitator to act on. */
   protected answeringUser = new Set<string>();
 
+  /** What a member that had reported was before a message woke it again: it is that again when the run ends. */
+  protected finishedAs = new Map<string, 'done' | 'blocked'>();
+
   /** The experts the user asked in each chat that have not replied yet (member thread ids, in the order asked). */
   private replying = new Map<string, Set<string>>();
 
@@ -328,6 +331,7 @@ export class HuddleCore {
   protected dropMemoryOf(threadId: string) {
     this.depthOf.delete(threadId);
     this.answeringUser.delete(threadId);
+    this.finishedAs.delete(threadId);
     this.replying.delete(threadId);
     this.summarizing.delete(threadId);
     this.summaryWaiting.delete(threadId);

@@ -15,12 +15,16 @@ function floorTools(service: HuddleService) {
       safe<{ text: string; mentions?: string[] }>(({ text, mentions }, cfg) => {
         const message = service.post(threadOf(cfg), text, mentions ?? []);
 
-        return `Posted to the floor (message ${message.id}).`;
+        const left = message.notWoken.length
+          ? ` ${message.notWoken.join(', ')} not woken: this exchange has gone too deep, so the facilitator decides what follows.`
+          : '';
+
+        return `Posted to the floor (message ${message.id}).${left}`;
       }),
       {
         name: 'huddle_post',
         description:
-          'A short message to the Huddle session chat: one or two sentences, strictly. The facilitator reads it, and any member named in mentions too. Use it for a mention, a status, a quick acknowledgement ("Let me look into that") when you were asked something that needs work, or a link to a document ([[doc:<id>|<title>]]) where your findings are written. Never put findings, analysis, lists or drafts in a post: they go in a document, and comments or clarifications about a passage go on the document with the artifact_comment_add tool.',
+          'A short message to the Huddle session chat: one or two sentences, strictly. The facilitator reads it. A member named with @ in the text, or listed in mentions, is woken to read it too, so name only one who needs to act. Use it for a mention, a status, a quick acknowledgement ("Let me look into that") when you were asked something that needs work, or a link to a document ([[doc:<id>|<title>]]) where your findings are written. Never put findings, analysis, lists or drafts in a post: they go in a document, and comments or clarifications about a passage go on the document with the artifact_comment_add tool.',
         schema: z.object({ text: z.string(), mentions: z.array(z.string()).optional().describe('Names of members who should read it too') })
       }
     ),

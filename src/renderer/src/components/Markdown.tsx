@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { remarkArtifactLinks } from '../../../shared/inline-artifact-links';
+import { linkMentions } from '../../../shared/comment-rules';
 import { MermaidDiagram } from './MermaidDiagram';
 import { ArtifactLink } from './ArtifactLink';
 import type { ArtifactKind } from '../../../shared/ipc';
@@ -147,7 +148,7 @@ const makeComponents = (dark: boolean, live: boolean, mentions?: Record<string, 
   a: ({ node: _n, ...anchorProps }: ComponentProps<'a'> & { node?: unknown }) => {
     const name = typeof anchorProps.href === 'string' && anchorProps.href.startsWith(MENTION) ? anchorProps.href.slice(MENTION.length) : null;
     if (name !== null) {
-      return <span style={{ color: mentions?.[name.toLowerCase()], fontWeight: 600 }}>{anchorProps.children}</span>;
+      return <span style={{ color: mentions?.[decodeURIComponent(name).toLowerCase()], fontWeight: 600 }}>{anchorProps.children}</span>;
     }
 
     return <a {...anchorProps} target="_blank" rel="noreferrer noopener" />;
@@ -321,9 +322,7 @@ export const Markdown = memo(function Markdown({
   mentions?: Record<string, string>;
 }) {
   const { shown: raw, live } = useReveal(text, streaming, startAt, revealKey);
-  const shown = mentions
-    ? raw.replace(/@([A-Za-z][\w-]*)/g, (match, name: string) => (mentions[name.toLowerCase()] ? `[${match}](${MENTION}${name})` : match))
-    : raw;
+  const shown = mentions ? linkMentions(raw, Object.keys(mentions)) : raw;
   const dark = useIsDark();
   const components = useMemo(() => makeComponents(dark, live, mentions), [dark, live, mentions]);
 

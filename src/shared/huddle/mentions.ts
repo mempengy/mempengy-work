@@ -84,9 +84,21 @@ export function applyItem(draft: string, item: MentionItem): string {
   return item.names ? item.names.reduce((text, name, i) => (i === 0 ? applyMention(text, name) : `${text}@${name} `), draft) : applyMention(draft, item.name);
 }
 
-/** The members of a huddle a message names with @, by name in any case. */
+/** The members of a huddle a message names with @, by name in any case. A name inside a longer one that was written is not named. */
 export function mentionedMembers<Member extends { name: string }>(text: string, members: Member[]): Member[] {
-  return members.filter((member) => new RegExp(`(^|[^\\w-])@${member.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text));
+  let rest = text;
+  const named = new Set<Member>();
+  for (const member of [...members].sort((left, right) => right.name.length - left.name.length)) {
+    const name = member.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(`(^|[^\\w-])@${name}(?![\\w-])`, 'gi');
+    const left = rest.replace(pattern, '$1');
+    if (left !== rest) {
+      named.add(member);
+      rest = left;
+    }
+  }
+
+  return members.filter((member) => named.has(member));
 }
 
 /** The experts a message names with @. Names match hats in any case; a name that is no expert is left out. */

@@ -209,9 +209,8 @@ test('ending waits for every member to report, then asks the facilitator for the
 });
 
 test('a member finishing posts nothing to the chat, and only the facilitator is told', () => {
-  const { parent, runs, service, hat, memberOf, huddles, events } = setup();
+  const { parent, runs, service, hat, memberOf, events } = setup();
   service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
-  const huddleId = huddles.active(parent.id)!.id;
   const critic = memberOf('Critic');
   const legal = memberOf('Legal');
   runs.starts = [];
@@ -224,13 +223,6 @@ test('a member finishing posts nothing to the chat, and only the facilitator is 
   // A member who joins later reads the floor, which does not hold the notice.
   service.addMember(parent.id, hat('designer'));
   assert.ok(!runs.starts.some(([threadId, text]) => threadId === memberOf('Designer') && text.includes('The clause is missing.')));
-  // The last one to finish closes the huddle: its note reaches the facilitator in the summary request only.
-  service.done(memberOf('Designer'), 'Laid out.');
-  runs.starts = [];
-  service.done(legal, 'Checked.');
-  assert.equal(huddles.get(huddleId)!.status, 'ended');
-  assert.ok(!events.some(({ ev }) => ev.type === 'huddle_post'));
-  assert.ok(!runs.starts.some(([, text]) => text.includes('Legal has finished')));
 });
 
 test('a main chat that is still busy when the huddle closes is asked for the summary when its run ends', () => {
@@ -889,4 +881,117 @@ test('mid-huddle @mentions pass missed exchanges once a member has taken its bli
   assert.match(runs.starts[0][1], /Recent chat since you last spoke/);
   assert.match(runs.starts[0][1], /@Legal what about Indonesia\?/);
   assert.match(runs.starts[0][1], /Indonesia KUP applies\./);
+});
+
+/** A huddle of Critic and Legal with both first runs over, so that nothing is running. */
+function quietHuddle() {
+  const context = setup();
+  const { parent, runs, service, hat, memberOf, huddles } = context;
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
+  const huddleId = huddles.active(parent.id)!.id;
+  const critic = memberOf('Critic');
+  const legal = memberOf('Legal');
+  service.onTurnEnd(critic);
+  service.onTurnEnd(legal);
+  service.inboxFor(parent.id);
+  runs.starts = [];
+
+  return { ...context, huddleId, critic, legal };
+}
+
+const startsOf = (runs: FakeRuns, threadId: string) => runs.starts.filter(([started]) => started === threadId).map(([, text]) => text);
+
+test('a member named with @ in a post is woken without being listed', () => {
+  const { runs, service, critic, legal } = quietHuddle();
+  service.post(critic, 'One flag for @Legal: the clause.');
+  assert.equal(startsOf(runs, legal).length, 1);
+});
+
+test('posts that wake each other stop at the depth limit, and the facilitator still hears them', () => {
+  const { parent, runs, service, critic, legal } = quietHuddle();
+  const left: string[] = [];
+  // The seventh post in the chain wakes nobody, so no eighth follows it.
+  for (let i = 0; i < 7; i++) {
+    const [from, to, name] = i % 2 === 0 ? [critic, legal, 'Legal'] : [legal, critic, 'Critic'];
+    left.push(...service.post(from, `@${name} step ${i}`).notWoken);
+    service.inboxFor(to); // it reads the message, and is now one step deeper
+  }
+
+  assert.deepEqual(left, ['Legal']);
+  assert.ok(startsOf(runs, parent.id).some((text) => text.includes('step 6')));
+});
+
+test('after the last report the facilitator has one turn, and the huddle closes when it ends with nothing sent', () => {
+  const { parent, runs, service, huddles, huddleId, critic, legal } = quietHuddle();
+  service.done(critic, 'Checked.');
+  service.done(legal, 'Checked too.');
+  assert.equal(huddles.get(huddleId)!.status, 'running');
+  assert.ok(startsOf(runs, parent.id).some((text) => text.includes('Every expert has now finished')));
+  service.inboxFor(parent.id);
+  service.onTurnEnd(parent.id);
+  assert.equal(huddles.get(huddleId)!.status, 'ended');
+  assert.ok(startsOf(runs, parent.id).some((text) => text.includes('Write the summary')));
+});
+
+test('a facilitator turn that failed or was stopped does not close the huddle', () => {
+  const { parent, service, huddles, huddleId, critic, legal } = quietHuddle();
+  service.done(critic, 'Checked.');
+  service.done(legal, 'Checked too.');
+  service.inboxFor(parent.id);
+  service.onTurnEnd(parent.id, 'failed');
+  service.onTurnEnd(parent.id, 'stopped');
+  assert.equal(huddles.get(huddleId)!.status, 'running');
+});
+
+test('a facilitator that has not read the last report is woken instead of closing the huddle', () => {
+  const { parent, runs, service, huddles, huddleId, critic, legal } = quietHuddle();
+  runs.busy.add(parent.id);
+  service.done(critic, 'Checked.');
+  service.done(legal, 'Checked too.');
+  runs.busy.delete(parent.id);
+  service.onTurnEnd(parent.id);
+  assert.equal(huddles.get(huddleId)!.status, 'running');
+  assert.ok(startsOf(runs, parent.id).some((text) => text.includes('Every expert has now finished')));
+});
+
+test('an expert called back after the last report keeps the huddle open, and is done again when its run ends', () => {
+  const { parent, runs, service, huddles, huddleId, critic, legal } = quietHuddle();
+  service.done(critic, 'Checked.');
+  service.done(legal, 'Checked too.');
+  service.inboxFor(parent.id);
+  service.direct(parent.id, 'Legal', 'Check the signature line.');
+  service.onTurnEnd(parent.id);
+  assert.equal(huddles.get(huddleId)!.status, 'running');
+
+  runs.starts = [];
+  service.onTurnEnd(legal);
+  assert.equal(huddles.member(legal)!.status, 'done');
+  assert.ok(startsOf(runs, parent.id).some((text) => text.includes('Legal has finished')));
+  service.inboxFor(parent.id);
+  service.onTurnEnd(parent.id);
+  assert.equal(huddles.get(huddleId)!.status, 'ended');
+});
+
+const firstTakeNotices = (huddles: HuddleStore, huddleId: string) =>
+  huddles.floor(huddleId).filter((message) => message.body.includes('All first takes are in')).length;
+
+test('the facilitator is told once when the last first take is posted, in the same turn as that post', () => {
+  const { parent, runs, service, hat, memberOf, huddles } = setup();
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal'), hat('designer')], { firstTake: ['critic', 'legal'] });
+  const huddleId = huddles.active(parent.id)!.id;
+  service.post(memberOf('Critic'), 'The price looks high.');
+  assert.equal(firstTakeNotices(huddles, huddleId), 0);
+  service.inboxFor(parent.id);
+  runs.starts = [];
+  service.post(memberOf('Legal'), 'The clause is fine.');
+  const [turn] = startsOf(runs, parent.id);
+  assert.match(turn, /The clause is fine\./);
+  assert.match(turn, /All first takes are in/);
+  service.post(memberOf('Legal'), 'One more thing.');
+  assert.equal(firstTakeNotices(huddles, huddleId), 1);
+});
+
+test('an expert whose first run ends without a post does not hold up the first-take notice', () => {
+  const { huddles, huddleId } = quietHuddle();
+  assert.equal(firstTakeNotices(huddles, huddleId), 1);
 });

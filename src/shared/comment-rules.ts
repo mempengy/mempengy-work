@@ -24,6 +24,12 @@ export function splitMentions(text: string, names: string[]): { text: string; is
   return pieces.map((piece, i) => ({ text: piece, isMention: i % 2 === 1 })).filter((piece) => piece.text);
 }
 
+/** Markdown with each mention of one of `names` written as a link to `#mention:Name`, which is drawn as a mention. */
+export const linkMentions = (text: string, names: string[]): string =>
+  splitMentions(text, names)
+    .map((piece) => (piece.isMention ? `[${piece.text}](#mention:${encodeURIComponent(piece.text.slice(1))})` : piece.text))
+    .join('');
+
 export interface ThreadEntry {
   id: number;
   isUser: boolean;

@@ -1,7 +1,8 @@
 import { memberActor } from '../../shared/actor';
 import { DEFAULT_HATCH_LIMIT, MAX_MEMBERS, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
 import { guessField, pickLook, type FieldId } from '../../shared/huddle/looks';
-import { finishNotice, formatMessage, HOW_TO_ANSWER } from './prompts';
+import { allFinishedNotice, finishNotice, formatMessage, HOW_TO_ANSWER } from './prompts';
+import type { TurnOutcome } from '../run-hooks';
 import type { HuddleRow, MemberRow } from './store';
 import { copy } from '../../themes/active';
 import { HuddleTalk } from './service-talk';
@@ -117,7 +118,7 @@ export class HuddleService extends HuddleTalk {
       huddle.id,
       { from: 'persona', to: memberThreadId, rootId: null, artifactId: null, quote: '', body: brief, depth: 0 },
       onCall ? [] : [memberThreadId],
-      onCall ? [memberThreadId] : []
+      { quiet: onCall ? [memberThreadId] : [] }
     );
 
     return this.d.huddles.member(memberThreadId)!;
@@ -159,30 +160,61 @@ export class HuddleService extends HuddleTalk {
 
   /**
    * The member has finished its part (or is blocked). Nothing is shown in the chat: what the member wants said there it posts itself. The
-   * facilitator is told privately while the huddle goes on; once it closes, the note is in the summary request.
+   * facilitator is told privately while the huddle goes on, and after the last report it decides what happens (see `closeIfFinished`).
    */
   done(threadId: string, note: string, status: 'done' | 'blocked' = 'done'): void {
     const me = this.requireMember(threadId);
     const huddle = this.d.huddles.get(me.huddleId)!;
     this.d.huddles.setMemberStatus(me.threadId, status, note);
-    const isEveryoneDone = this.d.huddles.members(huddle.id).every((member) => member.status === 'done' || member.status === 'blocked');
-    if (huddle.status === 'running' && !isEveryoneDone) {
-      const body = finishNotice(me.name, status, note);
-      this.send(huddle.id, { from: 'persona', to: huddle.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [huddle.threadId]);
+    if (huddle.status === 'running') {
+      this.reportFinished(huddle, me.name, status, note);
     } else {
       this.publish(huddle.id);
     }
 
-    this.dispatch(huddle.id, { type: huddle.status === 'running' && isEveryoneDone ? 'end' : 'settled' });
+    this.dispatch(huddle.id, { type: 'settled' });
+  }
+
+  private isEveryoneFinished(huddleId: string): boolean {
+    const members = this.d.huddles.members(huddleId);
+
+    return members.length > 0 && members.every((member) => member.status === 'done' || member.status === 'blocked');
+  }
+
+  /** Tells the facilitator, privately, that a member has finished, and whether it was the last one. */
+  private reportFinished(huddle: HuddleRow, name: string, status: 'done' | 'blocked', note: string) {
+    const notice = this.isEveryoneFinished(huddle.id) ? allFinishedNotice : finishNotice;
+    const body = notice(name, status, note);
+    this.send(huddle.id, { from: 'persona', to: huddle.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [huddle.threadId], {
+      beforeWaking: () => this.announceFirstTakes(huddle.id)
+    });
+  }
+
+  /**
+   * The facilitator's turn is over and every member has finished: it has had its say, so the huddle closes. It does not while a message
+   * still waits for the facilitator, which is woken to read it first. A turn that called a member back leaves that member unfinished.
+   */
+  private closeIfFinished(huddleId: string) {
+    const huddle = this.d.huddles.get(huddleId);
+    if (huddle?.status !== 'running' || !this.isEveryoneFinished(huddleId)) {
+      return;
+    }
+
+    if (this.d.huddles.hasInbox(huddle.threadId)) {
+      this.wake(huddle.threadId);
+    } else {
+      this.end(huddleId);
+    }
   }
 
   // A run ended
 
   /**
    * A chat's run has ended. A member with unread messages is woken again; otherwise it goes idle unless it is finished. The oldest
-   * queued member gets its turn, the budget is checked, and a facilitator whose summary is in ends the huddle.
+   * queued member gets its turn and the budget is checked. A facilitator's turn that ran to its end can close the huddle. A run that
+   * waits for an approval has not ended, and does not come here.
    */
-  onTurnEnd(threadId: string) {
+  onTurnEnd(threadId: string, outcome: TurnOutcome = 'done') {
     if (this.startWaiting(threadId)) {
       return;
     }
@@ -204,6 +236,12 @@ export class HuddleService extends HuddleTalk {
 
     if (huddle.status === 'running') {
       this.checkBudget(huddle);
+    }
+
+    if (member) {
+      this.announceFirstTakes(huddle.id);
+    } else if (outcome === 'done') {
+      this.closeIfFinished(huddle.id);
     }
 
     this.publish(huddle.id);
@@ -259,8 +297,26 @@ export class HuddleService extends HuddleTalk {
 
     if (this.d.huddles.hasInbox(threadId)) {
       this.wake(threadId);
-    } else if (isUnfinished) {
-      this.d.huddles.setMemberStatus(threadId, 'idle');
+
+      return;
+    }
+
+    this.restoreStatus(member, isUnfinished);
+  }
+
+  /** A member that is not being woken again is what it was before it was called back, or idle if it never reported. */
+  private restoreStatus({ threadId, huddleId, name, note }: MemberRow, isUnfinished: boolean) {
+    const before = this.finishedAs.get(threadId);
+    this.finishedAs.delete(threadId);
+    if (!isUnfinished) {
+      return;
+    }
+
+    this.d.huddles.setMemberStatus(threadId, before ?? 'idle');
+    // It ended without reporting again: if it was the last one out, the facilitator hears so, or nothing would wake it.
+    const huddle = this.d.huddles.get(huddleId);
+    if (before && huddle?.status === 'running' && this.isEveryoneFinished(huddleId)) {
+      this.reportFinished(huddle, name, before, note);
     }
   }
 

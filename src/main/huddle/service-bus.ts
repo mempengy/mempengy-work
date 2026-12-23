@@ -5,6 +5,11 @@ import type { HuddleRow, MessageRow } from './store';
 import { HuddleCore } from './service-core';
 import { type Draft } from './service-core';
 
+interface Delivery {
+  quiet?: string[];
+  beforeWaking?: () => void;
+}
+
 /** Delivery: storing a message, waking who it is for, and stopping them when the budget is spent. */
 export abstract class HuddleBus extends HuddleCore {
   /** Tells a huddle that something happened to it, and does what follows from that. */
@@ -12,8 +17,8 @@ export abstract class HuddleBus extends HuddleCore {
 
   // Delivery
 
-  /** Stores a message, queues it for each recipient and wakes them. */
-  protected send(huddleId: string, draft: Draft, recipients: string[], quiet: string[] = []): MessageRow {
+  /** Stores a message, queues it for each recipient and wakes them. `quiet` recipients get it without being woken; `beforeWaking` adds what should reach a recipient in the same turn. */
+  protected send(huddleId: string, draft: Draft, recipients: string[], { quiet = [], beforeWaking }: Delivery = {}): MessageRow {
     const row = this.d.huddles.post({ ...draft, huddleId });
     const huddle = this.d.huddles.get(huddleId)!;
     this.announce(huddle, draft);
@@ -41,6 +46,8 @@ export abstract class HuddleBus extends HuddleCore {
         this.dispatch(huddleId, { type: 'messaged', threadId: recipient });
       }
     }
+
+    beforeWaking?.();
 
     for (const recipient of unique) {
       this.wake(recipient, draft.from === 'user');
@@ -112,6 +119,10 @@ export abstract class HuddleBus extends HuddleCore {
     }
 
     const member = this.member(recipient);
+    if (member && (member.status === 'done' || member.status === 'blocked')) {
+      this.finishedAs.set(recipient, member.status);
+    }
+
     // The limit holds while the huddle winds up too: members asked to wrap up wait their turn like any other.
     if (member && this.runningMembers(huddle.id, recipient) >= this.maxParallel()) {
       this.d.huddles.setMemberStatus(recipient, 'queued');

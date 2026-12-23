@@ -2,7 +2,8 @@ import type { Block } from '../../../../shared/transcript';
 import type { HuddleInfo } from '../../../../shared/ipc';
 import type { Actor } from '../../../../shared/actor';
 import { memberIdOf } from '../../../../shared/actor';
-import { huddle } from '../state';
+import { hatList, huddle, loadHats, memberNames } from '../state';
+import { knownExperts } from '../known-experts';
 import { memberLook, PERSONA_COLOR, personaLook } from '../../actors/looks';
 import type { HuddleStats } from '../rows';
 import { colorOf } from '../../actors/colors';
@@ -16,21 +17,17 @@ import { Markdown, revealed } from '../../components/Markdown';
 import { huddleHeading } from '../title';
 import { copy } from '../../../../themes/active';
 
-/** The colour of each member's name, for the @mentions in a message. The same object until the roster changes, so a message is not redrawn for nothing. */
-let colorsFor: { members: unknown; colors: Record<string, string> } | null = null;
+/** The colour of each expert's name, for the @mentions in a message. The same object until the experts change, so a message is not redrawn for nothing. */
+let colorsFor: { sources: unknown[]; colors: Record<string, string> } | null = null;
 
 function mentionColors(): Record<string, string> {
-  const members = huddle.value?.members;
-  if (colorsFor && colorsFor.members === members) {
+  const sources = [huddle.value?.members, memberNames.value, hatList.value];
+  if (colorsFor && colorsFor.sources.every((source, i) => source === sources[i])) {
     return colorsFor.colors;
   }
 
-  const colors: Record<string, string> = {};
-  for (const member of members ?? []) {
-    colors[member.name.toLowerCase()] = colorOf(member.color);
-  }
-
-  colorsFor = { members, colors };
+  const colors = Object.fromEntries(knownExperts().map((expert) => [expert.name.toLowerCase(), expert.color]));
+  colorsFor = { sources, colors };
 
   return colors;
 }
@@ -77,6 +74,7 @@ export function HuddleNote({ text }: { text: string }) {
 
 /** A message on the huddle floor or in a member's thread: the member's avatar and name, then its words in a bubble. A run of messages from one member shares the avatar and name. */
 export function HuddleMessage({ b, continued = false }: { b: Extract<Block, { kind: 'huddle_post' }>; continued?: boolean }) {
+  loadHats(); // the names it may mention include experts who are not in this huddle
   const look = memberLook(b.from);
   const enter = useEnter(b.id);
   const live = useCanAnimate(b.id);

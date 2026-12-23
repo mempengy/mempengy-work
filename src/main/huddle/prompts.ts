@@ -56,6 +56,14 @@ export function finishNotice(name: string, status: 'done' | 'blocked', note: str
   return `[Huddle] ${name} ${state} (not shown in the chat): ${note}`;
 }
 
+/** What the facilitator is told when the last member finishes: the Huddle session stays open for this one turn. */
+export function allFinishedNotice(name: string, status: 'done' | 'blocked', note: string): string {
+  return `${finishNotice(name, status, note)}\nEvery expert has now finished. If something one of them raised needs another expert, send it with the huddle_tell tool. Otherwise call the huddle_end tool. If you do neither, the Huddle session closes when your turn ends.`;
+}
+
+/** Told to the facilitator once, when every expert asked for a first take has given it or stopped without one. */
+export const FIRST_TAKES_IN = `[Huddle] All first takes are in. If experts disagree, or one is heading the wrong way, tell each one it affects with the huddle_tell tool. Call an on-call expert if one is needed now. Otherwise reply ${SILENT_MARKER}.`;
+
 /**
  * The user's follow-up to an expert after its Huddle session closed. It is a question, not a task: one short answer, and the documents
  * stay as they are unless the user asks for a change.
