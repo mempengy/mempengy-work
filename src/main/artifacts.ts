@@ -1,12 +1,15 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { artifactVersions, artifacts, comments } from './schema';
 import type { Artifact, ArtifactKind, OfficeFormat } from '../shared/ipc';
 import { memberIdOf, type Actor } from '../shared/actor';
 import { mergeMarkdown } from '../shared/block-merge';
 import { decodeReferences, retitle } from '../shared/doc-title';
 import { copy } from '../themes/active';
+import { copyArtifacts } from './artifact-copy';
 import { ArtifactReader } from './artifact-reads';
-import { checkBytes, headingOf, mergeStaleWrite, nameAfterEdit, type WriteOpts } from './artifact-rows';
+import { renderBlocks, type BlockWrite } from './doc-blocks';
+import { reconcileWrite } from './artifact-reconcile';
+import { checkBytes, headingOf, nameAfterEdit, type WriteOpts } from './artifact-rows';
 import { applyTextEdits, type TextEdit } from './artifact-text-edits';
 import { followComments } from './comment-follow';
 
@@ -65,6 +68,15 @@ export class ArtifactStore extends ArtifactReader {
     return { author, authorName: this.nameFor(author) };
   }
 
+  /** Keeps the blocks in step with the text just stored: a document's blocks follow it, any other kind has none. */
+  private syncBlocks(artifactId: number, kind: ArtifactKind, markdown: string, revision: number) {
+    if (kind === 'doc') {
+      this.blocks.replaceAll(artifactId, markdown, revision);
+    } else {
+      this.blocks.clear(artifactId);
+    }
+  }
+
   private changed(threadId: string, artifactId: number, version: number, actor: Actor) {
     this.onChange?.(threadId, artifactId, version, actor);
   }
@@ -108,6 +120,7 @@ export class ArtifactStore extends ArtifactReader {
       .values({ threadId, title: name, markdown, version: 1, kind, ...born })
       .returning({ id: artifacts.id })
       .get();
+    this.syncBlocks(row.id, kind, markdown, 1);
     this.changed(threadId, row.id, 1, born.actor);
 
     return this.need(threadId, row.id);
@@ -124,7 +137,7 @@ export class ArtifactStore extends ArtifactReader {
       throw new Error(`#${cur.id} is an Office file; its text cannot be rewritten as markdown.`);
     }
 
-    const text = opts.baseVersion === undefined ? markdown : this.reconcile(cur, opts.baseVersion, markdown);
+    const text = opts.baseVersion === undefined ? markdown : reconcileWrite(this.orm, cur, opts.baseVersion, markdown);
     this.assertFree(cur, text, opts);
     this.snapshot(cur);
     const nextKind = kind ?? cur.kind;
@@ -136,47 +149,14 @@ export class ArtifactStore extends ArtifactReader {
     };
     this.orm
       .update(artifacts)
-      .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, userEdited: 0 })
+      .set({ ...next, revision: cur.revision + 1, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, userEdited: 0 })
       .where(eq(artifacts.id, cur.id))
       .run();
+    this.syncBlocks(cur.id, nextKind, text, cur.revision + 1);
     this.keepUp(threadId, cur, text, opts);
     this.changed(threadId, cur.id, next.version, next.actor);
 
     return this.get(threadId, cur.id)!;
-  }
-
-  /**
-   * A write that says which version it was based on must not silently overwrite a newer one. A document merges the change with what is
-   * stored now (the user's edits included), as far as the blocks allow. Anything else is refused, so the agent reads the text again.
-   */
-  private reconcile(cur: Artifact, base: number, incoming: string): string {
-    if (base > cur.version) {
-      throw new Error(`Version ${base} of #${cur.id} does not exist; it is at version ${cur.version}. Call artifact_read.`);
-    }
-
-    const userEdited = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 1;
-    if (base === cur.version && !userEdited) {
-      return incoming;
-    }
-
-    const baseRow = this.orm
-      .select({ markdown: artifactVersions.markdown })
-      .from(artifactVersions)
-      .where(and(eq(artifactVersions.docId, cur.id), eq(artifactVersions.version, base)))
-      .orderBy(asc(artifactVersions.id))
-      .limit(1)
-      .get();
-    if (base === cur.version && !baseRow) {
-      return incoming;
-    }
-
-    if (cur.kind === 'doc' && baseRow) {
-      return mergeStaleWrite({ id: cur.id, base, current: cur.version }, baseRow.markdown, incoming, cur.markdown);
-    }
-
-    throw new Error(
-      `#${cur.id} changed since you read it (you read version ${base}, it is now version ${cur.version}). Call artifact_read and make your change again on the current text.`
-    );
   }
 
   /** Agent edit: replaces exact pieces of text as one new version, or changes nothing. Throws a message the model can act on. */
@@ -218,9 +198,10 @@ export class ArtifactStore extends ArtifactReader {
     const title = cur.kind === 'doc' ? nameAfterEdit(cur, markdown) : cur.title;
     this.orm
       .update(artifacts)
-      .set({ markdown, title, ...this.edited('user'), userEdited: 1, actor: 'user' })
+      .set({ markdown, title, revision: cur.revision + 1, ...this.edited('user'), userEdited: 1, actor: 'user' })
       .where(eq(artifacts.id, cur.id))
       .run();
+    this.syncBlocks(cur.id, cur.kind, markdown, cur.revision + 1);
     this.keepUp(threadId, cur, markdown);
     this.changed(threadId, cur.id, cur.version, 'user');
 
@@ -275,9 +256,10 @@ export class ArtifactStore extends ArtifactReader {
     this.assertFree(cur, markdown, opts, true);
     this.orm
       .update(artifacts)
-      .set({ title: name, markdown, ...this.edited(opts.actor ?? 'persona') })
+      .set({ title: name, markdown, revision: cur.revision + 1, ...this.edited(opts.actor ?? 'persona') })
       .where(eq(artifacts.id, cur.id))
       .run();
+    this.syncBlocks(cur.id, cur.kind, markdown, cur.revision + 1);
     this.keepUp(threadId, cur, markdown, opts);
 
     return this.need(threadId, docId);
@@ -366,35 +348,51 @@ export class ArtifactStore extends ArtifactReader {
       return row.bytes ? this.writeOffice(threadId, docId, { bytes: row.bytes, markdown: row.markdown, title: row.title, ...opts }) : cur;
     }
 
-    return this.write(threadId, docId, { title: row.title, markdown: row.markdown, ...opts });
+    const written = this.write(threadId, docId, { title: row.title, markdown: row.markdown, ...opts });
+    // The version's blocks come back with their own IDs, so what hangs on them (locks, comments) is on the same blocks again.
+    if (written.kind === 'doc' && this.blocks.versionBlocks(versionId).length) {
+      this.blocks.restore(docId, versionId, written.revision);
+    }
+
+    return written;
+  }
+
+  /**
+   * An agent's change to a document as operations on blocks named by ID. Another actor's hold, or the user's cursor, on a block it
+   * touches refuses the whole write, as does a block that changed after `baseRevision`. Other blocks may have changed freely. The
+   * write is one new version.
+   */
+  applyBlocks(threadId: string, docId: number | undefined, operations: BlockWrite[], opts: WriteOpts = {}): Artifact {
+    const cur = this.need(threadId, docId);
+    if (cur.kind !== 'doc') {
+      throw new Error(`#${cur.id} is not a document, so it has no blocks.`);
+    }
+
+    if (opts.baseRevision !== undefined && opts.baseRevision > cur.revision) {
+      throw new Error(`Revision ${opts.baseRevision} of #${cur.id} does not exist; it is at revision ${cur.revision}. Call artifact_read.`);
+    }
+
+    const next = { version: cur.version + 1, revision: cur.revision + 1, actor: opts.actor ?? 'persona' };
+    const text = this.orm.transaction(() => {
+      this.snapshot(cur);
+      const after = renderBlocks(this.blocks.apply(cur.id, operations, { baseRevision: opts.baseRevision, revision: next.revision }));
+      this.assertFree(cur, after, opts);
+
+      return after;
+    });
+    this.orm
+      .update(artifacts)
+      .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, userEdited: 0 })
+      .where(eq(artifacts.id, cur.id))
+      .run();
+    this.keepUp(threadId, cur, text, opts);
+    this.changed(threadId, cur.id, next.version, next.actor);
+
+    return this.get(threadId, cur.id)!;
   }
 
   /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */
   copyThread(fromThreadId: string, toThreadId: string): Map<number, number> {
-    const docMap = new Map<number, number>();
-    const docs = this.orm.select().from(artifacts).where(eq(artifacts.threadId, fromThreadId)).orderBy(asc(artifacts.id)).all();
-    if (!docs.length) {
-      return docMap;
-    }
-
-    this.orm.transaction((tx) => {
-      for (const { id, ...document } of docs) {
-        const newId = tx
-          .insert(artifacts)
-          .values({ ...document, threadId: toThreadId })
-          .returning({ id: artifacts.id })
-          .get().id;
-        docMap.set(id, newId);
-        const versions = tx.select().from(artifactVersions).where(eq(artifactVersions.docId, id)).orderBy(asc(artifactVersions.id)).all();
-        if (versions.length) {
-          tx.insert(artifactVersions)
-            // oxlint-disable-next-line no-unused-vars -- `id` is dropped so that each copy gets its own
-            .values(versions.map(({ id: _, ...version }) => ({ ...version, docId: newId })))
-            .run();
-        }
-      }
-    });
-
-    return docMap;
+    return copyArtifacts(this.orm, fromThreadId, toThreadId);
   }
 }

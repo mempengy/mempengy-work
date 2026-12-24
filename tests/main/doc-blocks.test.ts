@@ -77,7 +77,7 @@ test('operations by ID insert, update, move and delete, and the render follows',
       { kind: 'move', id: third.id, after: null },
       { kind: 'delete', id: first.id }
     ],
-    { version: 2 }
+    { revision: 2 }
   );
   assert.equal(store.render(artifactId), 'C\n\nN\n\nB2\n');
   assert.deepEqual(
@@ -97,7 +97,7 @@ test('a refused operation leaves the whole write unapplied', () => {
           { kind: 'update', id: first.id, text: 'A2' },
           { kind: 'update', id: second.id, text: 'B2' }
         ],
-        { version: 2, isHeld: (id) => id === second.id }
+        { revision: 2, isHeld: (id) => id === second.id }
       ),
     (error) => error instanceof BlockRefusal && error.reason === 'held' && error.blockId === second.id
   );
@@ -107,10 +107,10 @@ test('a refused operation leaves the whole write unapplied', () => {
 test('a stale operation is refused only for the block that changed since the writer read', () => {
   const { store, artifactId } = setup();
   const [first, second] = store.replaceAll(artifactId, 'A\n\nB\n', 1);
-  store.apply(artifactId, [{ kind: 'update', id: first.id, text: 'A by user' }], { version: 2 });
-  store.apply(artifactId, [{ kind: 'update', id: second.id, text: 'B by agent' }], { version: 3, baseVersion: 1 });
+  store.apply(artifactId, [{ kind: 'update', id: first.id, text: 'A by user' }], { revision: 2 });
+  store.apply(artifactId, [{ kind: 'update', id: second.id, text: 'B by agent' }], { revision: 3, baseRevision: 1 });
   assert.throws(
-    () => store.apply(artifactId, [{ kind: 'update', id: first.id, text: 'A by agent' }], { version: 4, baseVersion: 1 }),
+    () => store.apply(artifactId, [{ kind: 'update', id: first.id, text: 'A by agent' }], { revision: 4, baseRevision: 1 }),
     (error) => error instanceof BlockRefusal && error.reason === 'stale'
   );
   assert.equal(store.render(artifactId), 'A by user\n\nB by agent\n');
@@ -119,8 +119,8 @@ test('a stale operation is refused only for the block that changed since the wri
 test('a missing block and a taken ID are refused', () => {
   const { store, artifactId } = setup();
   const [first] = store.replaceAll(artifactId, 'A\n', 1);
-  assert.throws(() => store.apply(artifactId, [{ kind: 'delete', id: 'nope' }], { version: 2 }), { reason: 'missing' });
-  assert.throws(() => store.apply(artifactId, [{ kind: 'insert', id: first.id, after: null, text: 'x' }], { version: 2 }), { reason: 'taken' });
+  assert.throws(() => store.apply(artifactId, [{ kind: 'delete', id: 'nope' }], { revision: 2 }), { reason: 'missing' });
+  assert.throws(() => store.apply(artifactId, [{ kind: 'insert', id: first.id, after: null, text: 'x' }], { revision: 2 }), { reason: 'taken' });
 });
 
 test('a version is a copy of the block list, and restoring it brings back the same IDs', () => {
@@ -134,7 +134,7 @@ test('a version is a copy of the block list, and restoring it brings back the sa
       { kind: 'delete', id: first.id },
       { kind: 'insert', id: 'x', after: second.id, text: 'X' }
     ],
-    { version: 2 }
+    { revision: 2 }
   );
   const restored = store.restore(artifactId, 1, 3);
   assert.deepEqual(

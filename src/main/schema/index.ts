@@ -224,6 +224,8 @@ export const artifacts = sqliteTable(
     title: text().notNull(),
     markdown: text().notNull(),
     version: integer().notNull(),
+    /** Goes up by one on every change to a document's text, the user's and an agent's. Blocks are stamped with it, so a stale write is told apart per block. */
+    revision: integer().notNull().default(1),
     updatedAt: integer('updated_at').notNull(),
     userEdited: integer('user_edited').notNull().default(0),
     kind: text().notNull().default('doc'),
@@ -369,7 +371,7 @@ export const docBlocks = sqliteTable(
     position: text().notNull(),
     text: text().notNull(),
     tight: integer({ mode: 'boolean' }).notNull().default(false),
-    /** The artifact version whose write last changed this block. */
+    /** The artifact revision whose change last touched this block's text. */
     changedIn: integer('changed_in').notNull().default(1)
   },
   (table) => [index('doc_blocks_artifact').on(table.artifactId, table.position)]

@@ -2,6 +2,7 @@ import type { CursorBlock } from '../shared/cursor-block';
 import { BlockStore } from './artifact-blocks';
 import type { PinFollower } from './pin-follow';
 import { CursorHolds } from './cursor-hold';
+import { DocBlockStore } from './doc-blocks';
 import type { DatabaseSync } from 'node:sqlite';
 import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm';
 import { listed } from './db';
@@ -54,9 +55,13 @@ export class ArtifactReader {
   /** The block of each document the user is typing in. */
   protected readonly cursors: CursorHolds;
 
+  /** The blocks of documents, the stored form of their text. `artifacts.markdown` is kept in step as what they render to. */
+  protected readonly blocks: DocBlockStore;
+
   constructor(db: DatabaseSync, now: () => number = Date.now) {
     this.orm = orm(db);
     this.cursors = new CursorHolds(new BlockStore(db), now);
+    this.blocks = new DocBlockStore(db);
   }
 
   /** An agent's change is refused when it touches the block being typed in, or what another agent holds. The user's never is. */
@@ -248,12 +253,19 @@ export class ArtifactReader {
       .map((version) => ({ ...version, actor: toActor(version.actor) }));
   }
 
+  /** A document made before blocks were stored gets them from its text, the first time they are needed. */
+  protected keepBlocks(artifact: Artifact) {
+    if (artifact.kind === 'doc' && artifact.markdown && !this.blocks.list(artifact.id).length) {
+      this.blocks.replaceAll(artifact.id, artifact.markdown, artifact.revision);
+    }
+  }
+
   protected snapshot(artifact: Artifact) {
     const bytes =
       artifact.kind === 'office'
         ? (this.orm.select({ bytes: artifacts.bytes }).from(artifacts).where(eq(artifacts.id, artifact.id)).get()?.bytes ?? null)
         : null;
-    this.orm
+    const saved = this.orm
       .insert(artifactVersions)
       .values({
         docId: artifact.id,
@@ -264,7 +276,13 @@ export class ArtifactReader {
         at: Date.now(),
         actor: artifact.actor
       })
-      .run();
+      .returning({ id: artifactVersions.id })
+      .get();
+    if (artifact.kind === 'doc') {
+      this.keepBlocks(artifact);
+      this.blocks.snapshot(artifact.id, saved.id);
+    }
+
     const keep = this.orm
       .select({ id: artifactVersions.id })
       .from(artifactVersions)

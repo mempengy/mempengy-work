@@ -7,13 +7,15 @@ import { matchBlocks } from '../shared/block-ids';
 import { joinBlocks, splitBlocks } from '../shared/block-merge';
 import { positionBetween, positionsBetween } from '../shared/position-keys';
 
+type Transaction = Parameters<Parameters<ReturnType<typeof orm>['transaction']>[0]>[0];
+
 /** A block of a document as stored. */
 export interface StoredBlock {
   id: string;
   position: string;
   text: string;
   tight: boolean;
-  /** The artifact version whose write last changed the block's text. */
+  /** The artifact revision whose change last touched the block's text. */
   changedIn: number;
 }
 
@@ -25,10 +27,10 @@ export type BlockWrite =
   | { kind: 'move'; id: string; after: string | null };
 
 export interface ApplyOptions {
-  /** The version the writer read. An update, delete or move of a block that changed after it is refused. */
-  baseVersion?: number;
-  /** The version this write becomes. */
-  version: number;
+  /** The revision the writer read. An update, delete or move of a block that changed after it is refused. */
+  baseRevision?: number;
+  /** The revision this write becomes. */
+  revision: number;
   /** Whether another actor holds the block, so this write must not touch it. */
   isHeld?: (id: string) => boolean;
 }
@@ -54,8 +56,13 @@ export const renderBlocks = (blocks: Pick<StoredBlock, 'text' | 'tight'>[]): str
 export class DocBlockStore {
   private orm: ReturnType<typeof orm>;
 
-  constructor(db: DatabaseSync) {
+  constructor(private readonly db: DatabaseSync) {
     this.orm = orm(db);
+  }
+
+  /** Runs `work` as one change. Inside a transaction already open (a write that also stores the artifact), it is part of that one. */
+  private atomic<Result>(work: (transaction: Transaction) => Result): Result {
+    return this.db.isTransaction ? work(this.orm as unknown as Transaction) : (this.orm.transaction(work as (transaction: Transaction) => never) as Result);
   }
 
   /** The blocks in order. */
@@ -75,9 +82,9 @@ export class DocBlockStore {
 
   /**
    * Replaces the whole document with `markdown`. Blocks that go on keep their IDs (the guess `matchBlocks` makes); the rest get new
-   * ones. Only blocks whose text changed, or that are new, are marked as changed in `version`.
+   * ones. Only blocks whose text changed, or that are new, are marked as changed in `revision`.
    */
-  replaceAll(artifactId: number, markdown: string, version: number): StoredBlock[] {
+  replaceAll(artifactId: number, markdown: string, revision: number): StoredBlock[] {
     const old = this.list(artifactId);
     const incoming = splitBlocks(markdown);
     const kept = matchBlocks(
@@ -85,7 +92,7 @@ export class DocBlockStore {
       incoming.map((block) => block.text)
     );
 
-    return this.orm.transaction((transaction) => {
+    return this.atomic((transaction) => {
       const next: StoredBlock[] = [];
       const gone = new Set(old.map((block) => block.id));
       let previous: string | null = null;
@@ -103,7 +110,7 @@ export class DocBlockStore {
 
         const id = before?.id ?? newBlockId();
         gone.delete(id);
-        const changedIn = before && before.text === block.text ? before.changedIn : version;
+        const changedIn = before && before.text === block.text ? before.changedIn : revision;
         const row = { id, position, text: block.text, tight: block.tight, changedIn };
         if (!before) {
           transaction
@@ -129,8 +136,8 @@ export class DocBlockStore {
    * Applies operations in order, as one change. If any is refused, none is applied. A block that is held by another actor, or that
    * changed after `baseVersion`, refuses an update, delete or move; a block other than those can change freely.
    */
-  apply(artifactId: number, operations: BlockWrite[], { baseVersion, version, isHeld }: ApplyOptions): StoredBlock[] {
-    return this.orm.transaction((transaction) => {
+  apply(artifactId: number, operations: BlockWrite[], { baseRevision, revision, isHeld }: ApplyOptions): StoredBlock[] {
+    return this.atomic((transaction) => {
       const blocks = this.list(artifactId);
       const byId = new Map(blocks.map((block) => [block.id, block]));
       const need = (id: string, touches: boolean): StoredBlock => {
@@ -143,8 +150,12 @@ export class DocBlockStore {
           throw new BlockRefusal('held', id, `Block ${id} is held by someone else.`);
         }
 
-        if (touches && baseVersion !== undefined && block.changedIn > baseVersion) {
-          throw new BlockRefusal('stale', id, `Block ${id} changed in version ${block.changedIn}, after the version ${baseVersion} you read.`);
+        if (touches && baseRevision !== undefined && block.changedIn > baseRevision) {
+          throw new BlockRefusal(
+            'stale',
+            id,
+            `Block ${id} changed in revision ${block.changedIn}, after the revision ${baseRevision} you read. Call artifact_read and make your change again on the current text.`
+          );
         }
 
         return block;
@@ -172,7 +183,7 @@ export class DocBlockStore {
             need(operation.after, false);
           }
 
-          const row = { id, position: placeAfter(operation.after, null), text: operation.text, tight: operation.tight ?? false, changedIn: version };
+          const row = { id, position: placeAfter(operation.after, null), text: operation.text, tight: operation.tight ?? false, changedIn: revision };
           transaction
             .insert(docBlocks)
             .values({ ...row, artifactId })
@@ -180,7 +191,7 @@ export class DocBlockStore {
           byId.set(id, row);
         } else if (operation.kind === 'update') {
           const block = need(operation.id, true);
-          const row = { ...block, text: operation.text, tight: operation.tight ?? block.tight, changedIn: version };
+          const row = { ...block, text: operation.text, tight: operation.tight ?? block.tight, changedIn: revision };
           transaction.update(docBlocks).set(row).where(eq(docBlocks.id, block.id)).run();
           byId.set(block.id, row);
         } else if (operation.kind === 'delete') {
@@ -223,13 +234,13 @@ export class DocBlockStore {
   }
 
   /** Brings a version's blocks back with the IDs they had. Blocks made since are removed. */
-  restore(artifactId: number, versionId: number, version: number): StoredBlock[] {
+  restore(artifactId: number, versionId: number, revision: number): StoredBlock[] {
     const saved = this.versionBlocks(versionId);
     const positions = positionsBetween(null, null, saved.length);
 
-    return this.orm.transaction((transaction) => {
+    return this.atomic((transaction) => {
       transaction.delete(docBlocks).where(eq(docBlocks.artifactId, artifactId)).run();
-      const restored = saved.map((block, i) => ({ id: block.id, position: positions[i], text: block.text, tight: block.tight, changedIn: version }));
+      const restored = saved.map((block, i) => ({ id: block.id, position: positions[i], text: block.text, tight: block.tight, changedIn: revision }));
       if (restored.length) {
         transaction
           .insert(docBlocks)
@@ -239,6 +250,11 @@ export class DocBlockStore {
 
       return restored;
     });
+  }
+
+  /** Takes away every block of a document, for an artifact that is not a document (any more). */
+  clear(artifactId: number): void {
+    this.orm.delete(docBlocks).where(eq(docBlocks.artifactId, artifactId)).run();
   }
 
   /** The block with this ID, if it is in the document. */

@@ -1,0 +1,131 @@
+// A document's blocks are stored beside its text: their IDs hold across writes, and an agent can change one block by ID.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ArtifactStore } from '../../src/main/artifacts';
+import { DocBlockStore } from '../../src/main/doc-blocks';
+import { openStores } from '../support/stores';
+
+const DOC = '# Plan\n\nAlpha\n\nBeta\n\nGamma\n';
+
+function setup() {
+  const { db, threads } = openStores();
+  const store = new ArtifactStore(db);
+  const blocks = new DocBlockStore(db);
+  const chat = threads.create(null, 'm', { title: 'Chat' }).id;
+  const { id } = store.create(chat, 'Plan', DOC);
+  const ids = () => blocks.list(id).map((block) => block.id);
+
+  return { store, blocks, chat, id, ids };
+}
+
+test('a new document has blocks, and a write that keeps a block keeps its ID', () => {
+  const { store, chat, id, ids } = setup();
+  const before = ids();
+  assert.equal(before.length, 4);
+  store.write(chat, id, { markdown: '# Plan\n\nAlpha\n\nBeta changed\n\nGamma\n' });
+  assert.deepEqual(ids(), before);
+  store.save(chat, id, '# Plan\n\nAlpha\n\nBeta changed again\n\nGamma\n\nDelta\n');
+  assert.deepEqual(ids().slice(0, 4), before);
+  assert.equal(ids().length, 5);
+});
+
+test('an agent changes one block by ID as one new version, and the text follows', () => {
+  const { store, blocks, chat, id, ids } = setup();
+  const [, alpha, beta] = ids();
+  const written = store.applyBlocks(chat, id, [
+    { kind: 'update', id: beta, text: 'Beta by block' },
+    { kind: 'insert', id: 'extra', after: alpha, text: 'Inserted' }
+  ]);
+  assert.equal(written.version, 2);
+  assert.equal(written.markdown, '# Plan\n\nAlpha\n\nInserted\n\nBeta by block\n\nGamma\n');
+  assert.equal(blocks.render(id), written.markdown);
+  assert.equal(store.versions(chat, id).length, 1);
+});
+
+test('a block that changed since the agent read it is refused; the others are not', () => {
+  const { store, chat, id, ids } = setup();
+  const [, alpha, beta] = ids();
+  store.write(chat, id, { markdown: DOC.replace('Alpha', 'Alpha two') }); // version 2 changes Alpha only
+  store.applyBlocks(chat, id, [{ kind: 'update', id: beta, text: 'Beta from an old read' }], { baseRevision: 1 });
+  assert.throws(
+    () => store.applyBlocks(chat, id, [{ kind: 'update', id: alpha, text: 'Alpha from an old read' }], { baseRevision: 1 }),
+    /changed in revision 2/
+  );
+  assert.match(store.get(chat, id)!.markdown, /Alpha two/);
+});
+
+test('the block the user is typing in refuses an agent operation and nothing is written', () => {
+  const { store, chat, id, ids } = setup();
+  const [, alpha, beta] = ids();
+  store.holdCursor(chat, id, { key: 'b1', text: 'Beta', nth: 0 });
+  assert.throws(
+    () =>
+      store.applyBlocks(chat, id, [
+        { kind: 'update', id: alpha, text: 'Alpha ok' },
+        { kind: 'update', id: beta, text: 'Beta no' }
+      ]),
+    /user is editing/
+  );
+  assert.equal(store.get(chat, id)!.markdown, DOC);
+  assert.equal(store.get(chat, id)!.version, 1);
+});
+
+test('restoring a version brings back the block IDs it had', () => {
+  const { store, chat, id, ids } = setup();
+  const original = ids();
+  store.applyBlocks(chat, id, [{ kind: 'delete', id: original[1] }]);
+  assert.equal(ids().length, 3);
+  const [first] = store.versions(chat, id);
+  const restored = store.restore(chat, id, first.id);
+  assert.equal(restored?.markdown, DOC);
+  assert.deepEqual(ids(), original);
+});
+
+test('a copied chat has the document with block IDs of its own', () => {
+  const { store, blocks, chat, id, ids } = setup();
+  store.applyBlocks(chat, id, [{ kind: 'update', id: ids()[2], text: 'Beta 2' }]);
+  const moved = store.copyThread(chat, chat);
+  const copyId = moved.get(id)!;
+  const copy = blocks.list(copyId);
+  assert.equal(blocks.render(copyId), blocks.render(id));
+  assert.equal(copy.length, ids().length);
+  assert.equal(copy.filter((block) => ids().includes(block.id)).length, 0);
+});
+
+test('a document with no blocks yet (made before they were stored) gets them when first written', () => {
+  const { store, blocks, chat, id } = setup();
+  blocks.clear(id);
+  assert.equal(blocks.list(id).length, 0);
+  store.applyBlocks(chat, id, [{ kind: 'insert', after: null, text: 'Top' }]);
+  assert.equal(store.get(chat, id)!.markdown, `Top\n\n${DOC}`);
+});
+
+test('a block the user edited since the agent read it is refused, though the version did not move', () => {
+  const { store, chat, id, ids } = setup();
+  const [, alpha, beta] = ids();
+  const read = store.get(chat, id)!;
+  store.save(chat, id, DOC.replace('Alpha', 'Alpha by user')); // a user save: the revision goes up, the version does not
+  const after = store.get(chat, id)!;
+  assert.equal(after.version, read.version);
+  assert.equal(after.revision, read.revision + 1);
+  assert.throws(
+    () => store.applyBlocks(chat, id, [{ kind: 'update', id: alpha, text: 'Alpha by agent' }], { baseRevision: read.revision }),
+    /changed in revision 2/
+  );
+  store.applyBlocks(chat, id, [{ kind: 'update', id: beta, text: 'Beta by agent' }], { baseRevision: read.revision });
+  assert.match(store.get(chat, id)!.markdown, /Alpha by user[\s\S]*Beta by agent/);
+});
+
+test('every change to a document raises its revision: agent writes, saves, renames and block writes', () => {
+  const { store, chat, id, ids } = setup();
+  const revisions = [store.get(chat, id)!.revision];
+  store.write(chat, id, { markdown: DOC.replace('Alpha', 'A2') });
+  revisions.push(store.get(chat, id)!.revision);
+  store.save(chat, id, DOC.replace('Alpha', 'A3'));
+  revisions.push(store.get(chat, id)!.revision);
+  store.rename(chat, id, 'Renamed');
+  revisions.push(store.get(chat, id)!.revision);
+  store.applyBlocks(chat, id, [{ kind: 'update', id: ids()[2], text: 'B2' }]);
+  revisions.push(store.get(chat, id)!.revision);
+  assert.deepEqual(revisions, [1, 2, 3, 4, 5]);
+});

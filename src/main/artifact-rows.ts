@@ -16,6 +16,8 @@ import type { LostComment } from './comment-follow';
 export interface WriteOpts {
   actor?: Actor;
   baseVersion?: number;
+  /** Block operations only: the revision the agent read. A block changed after it is refused. */
+  baseRevision?: number;
   author?: Actor;
   reauthor?: boolean;
   /** Told the open comments whose words the write took away. */
@@ -78,7 +80,7 @@ export const authorship = (row: AuthorColumns): Authorship => ({
 });
 
 export const toArtifact = (
-  row: Pick<typeof artifacts.$inferSelect, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'updatedAt'> & AuthorColumns
+  row: Pick<typeof artifacts.$inferSelect, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'revision' | 'updatedAt'> & AuthorColumns
 ): Artifact => {
   const kind = toKind(row.kind);
 
@@ -88,6 +90,7 @@ export const toArtifact = (
     title: row.title,
     markdown: row.markdown,
     version: row.version,
+    revision: row.revision,
     updatedAt: row.updatedAt,
     actor: toActor(row.actor),
     ...authorship(row),
@@ -103,6 +106,7 @@ export const META = {
   title: artifacts.title,
   markdown: artifacts.markdown,
   version: artifacts.version,
+  revision: artifacts.revision,
   updatedAt: artifacts.updatedAt,
   userEdited: artifacts.userEdited,
   actor: artifacts.actor,

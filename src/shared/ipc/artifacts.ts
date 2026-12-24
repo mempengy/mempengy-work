@@ -26,6 +26,8 @@ export interface Artifact extends Authorship {
   title: string;
   markdown: string;
   version: number;
+  /** Counts every change to the text, a user's save included, which `version` does not. */
+  revision: number;
   updatedAt: number;
   /** Who made the current text. */ actor: Actor;
   /** Set on `office` artifacts. */ format?: OfficeFormat;
