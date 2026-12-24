@@ -1,0 +1,60 @@
+# Architecture
+
+Mempengy Work is an Electron app: a main process that runs the agent and owns the data, a window (Preact) that draws it, and code shared by both. This page is the map. Read it first, then the README of the area you are changing.
+
+## The three processes
+
+| Folder | Runs in | Has | Does not have |
+| --- | --- | --- | --- |
+| `src/main/` | Electron main process | Node, the file system, SQLite, the agent, tools | the DOM |
+| `src/renderer/` | The window | the DOM, Preact, signals | Node |
+| `src/shared/` | Both | pure types and logic | anything process-specific |
+
+`src/preload/` is the only bridge. `src/themes/` holds branding, colors and all text people read.
+
+Everything the window asks of the main process is a channel in the typed contract in `src/shared/ipc/`. In the window, `api.threads.list()` calls the channel `threads:list`, and a wrong name or argument does not compile. Everything the main process tells the windows goes through `push` in `src/main/push.ts`.
+
+## Core and features
+
+The **core** is what every chat needs: chats and runs, the agent loop, storage, the permission policy, windows and panes. A **feature** adds to the app without the core knowing it by name: a tool, a tab, a settings page, a model provider.
+
+- `contrib/` holds features built on the extension API (`src/main/contrib-host/`, `src/renderer/src/contrib-host/`, `src/shared/contrib.ts`). Start with [`contrib/README.md`](contrib/README.md).
+- A few large parts (the huddle, side chats, workers) are still core code, joined to the core through hooks (`RunHooks`, `ThreadHooks`) instead of the extension API. `tests/architecture.test.ts` keeps those joins narrow.
+- The direction is one extension API for everything that is not core. New work should go through the hooks and registries, never add a feature's name to the core.
+
+`tests/architecture.test.ts` enforces the rules: the core reaches `contrib/` only through three registry files, a feature does not import another feature, a half does not import the other half, and no files import each other in a circle.
+
+## How a message travels
+
+1. The composer calls `api.chat.submit(threadId, text, attachments)` (`src/renderer/src/chat-sends.ts`).
+2. `src/main/ipc/chat.ts` hands it to `MessageSubmission` (`src/main/message-submission.ts`), which decides from current state whether it is taken by a feature (`takeMessage`), refused, queued, or started.
+3. `RunCoordinator` (`src/main/runs.ts`, with `run-turns.ts`, `run-steering.ts` and `run-wakes.ts`) starts a turn. Feature hooks (`src/main/run-hooks.ts`) can change the model, add prompt text and notes, cap permissions and receive every event.
+4. The agent (`src/main/agent/`) is built from the model provider, the profile for that model, the core tools (`src/main/core-tools.ts`) and each feature's tools. Every tool call passes the permission policy in `src/shared/policy.ts`.
+5. Events go to `TranscriptStore` (`src/main/transcript-store.ts`), which saves them, and to `SessionStore` (`src/main/sessions.ts`), which folds them into the chat's state and sends a numbered delta to each window.
+6. In the window, `onDelta` (`src/renderer/src/agent.ts`) applies deltas in order (fetching a fresh snapshot when one is missed) and `putState` publishes at most once per frame while text streams. Components read one chat's signal, so one chat's tokens redraw only that chat.
+
+## Where things live
+
+| Looking for | Go to |
+| --- | --- |
+| Start-up order and what depends on what | `src/main/boot/` |
+| The database tables and migrations | `src/main/schema/`, `drizzle/` |
+| Agent tools | `src/main/agent/tools/`, `src/main/browser/tools.ts`, `src/main/computer/tools.ts` |
+| Model providers and per-model tuning | `src/main/agent/providers/`, `src/main/agent/profiles/` |
+| Documents, comments and claims | `src/main/artifacts.ts` and the `artifact-*`, `comment-*`, `claim*` files beside it |
+| Artifact types (what each kind brings) | `src/shared/artifact-types.ts`, `src/renderer/src/components/artifact-types.ts` |
+| Window state | `src/renderer/src/state/` |
+| Split panes and the right pane | `src/renderer/src/components/PaneWorkspace.tsx`, `rightpane/` |
+| Text people read | `src/themes/pengy-default/copy/` (features keep their own `copy.ts`) |
+| The huddle | `src/main/huddle/`, `src/renderer/src/huddle/`, `src/shared/huddle/` |
+
+## Rules that keep it changeable
+
+- Pure logic stays pure. State folding, queues and policy (`src/shared/`) take values and return values, so tests need no Electron.
+- Hooks change a result (`options`, `takeMessage`); events only announce. Do not make a hook do an event's job.
+- A module takes the few things it uses, not the whole bag of services. Declare them as a `Pick<...>` or a small interface.
+- A registry beats a chain of `if (kind === ...)`. Where a list of kinds is open to growth, add a registry.
+- Heavy packages load on first use (`import()`), never into the first bundle.
+- Performance is a requirement. `npm run bench` measures the paths that matter; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+See `docs/` for the plans behind individual features.
