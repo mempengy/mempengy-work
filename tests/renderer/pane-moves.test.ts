@@ -72,7 +72,7 @@ test('what a closed pane kept is let go, but its unsent text waits for the next 
   setComposerDraft('gone', 'notes', 'kept words');
   setRightPaneWidth('gone', 600);
   show({ kept: 'notes' });
-  assert.equal(readPaneState('gone').newChat && (readPaneState('gone').newChat as { drafts: object }).drafts.notes, undefined);
+  assert.equal(readPaneState('gone').newChat && (readPaneState('gone').newChat as { drafts: Record<string, string> }).drafts.notes, undefined);
   assert.equal(composerDraftOf('kept', 'notes'), 'kept words');
   setComposerDraft('kept', 'notes', 'kept words, and more');
   show({ kept: 'notes', later: 'notes' });
