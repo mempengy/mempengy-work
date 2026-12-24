@@ -26,13 +26,15 @@ type EntryProps = {
   names: string[];
   /** Given for a reply: the first comment goes only with its thread. */
   onDelete?: () => Promise<void>;
+  /** The thread's buttons float over the right end of this header. */
+  isUnderActions?: boolean;
 };
 
 /** The menu on one reply, out of sight until the reply is pointed at or focused. */
 function ReplyActions({ onDelete }: { onDelete: () => Promise<void> }) {
   return (
     <div
-      class="ml-auto opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100"
+      class="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100"
       onClick={(e) => e.stopPropagation()}
     >
       <Menu>
@@ -52,27 +54,27 @@ function ReplyActions({ onDelete }: { onDelete: () => Promise<void> }) {
   );
 }
 
-/** One comment or reply: who wrote it, its words with the mentions marked. */
-function CommentEntry({ comment, names, onDelete }: EntryProps) {
+/** One comment or reply: who wrote it and when, on two lines, then its words with the mentions marked. */
+function CommentEntry({ comment, names, onDelete, isUnderActions }: EntryProps) {
+  const look = comment.author.startsWith('member:') ? memberLook(comment.author) : undefined;
+  const name = actorName(comment.author);
+
   return (
     <div class="group mb-4">
-      <div class="flex h-5 items-center gap-1.5 text-[11px] text-muted-foreground">
-        <span
-          class={cn('flex items-center gap-1 font-medium', comment.author === 'persona' ? 'text-primary' : 'text-foreground')}
-          style={comment.author.startsWith('member:') ? { color: memberLook(comment.author).color } : undefined}
-        >
-          {comment.author === 'persona' && <Sparkles size={11} aria-hidden />}
-          {comment.author.startsWith('member:') && (
-            <MemberAvatar
-              initials={memberLook(comment.author).initials}
-              color={memberLook(comment.author).color}
-              size={16}
-              avatar={memberLook(comment.author).avatar}
-            />
-          )}
-          {actorName(comment.author)}
-        </span>
-        <span>{when(comment.createdAt)}</span>
+      <div class={cn('mb-1 flex items-center gap-2 text-[11px] leading-[14px] text-muted-foreground', isUnderActions && 'pr-14')}>
+        {look && <MemberAvatar initials={look.initials} color={look.color} size={24} avatar={look.avatar} />}
+        <div class="min-w-0 flex-1">
+          <div
+            class={cn('flex items-center gap-1 font-medium', comment.author === 'persona' ? 'text-primary' : 'text-foreground')}
+            style={look ? { color: look.color } : undefined}
+          >
+            {comment.author === 'persona' && <Sparkles size={11} class="shrink-0" aria-hidden />}
+            <span class="truncate" title={name}>
+              {name}
+            </span>
+          </div>
+          <div class="truncate">{when(comment.createdAt)}</div>
+        </div>
         {onDelete && <ReplyActions onDelete={onDelete} />}
       </div>
       <CommentBody body={comment.body} names={names} isMarkdown={comment.author !== 'user'} />
@@ -134,29 +136,25 @@ function ThreadReply({ isTucked, ...props }: ReplyBoxProps & { isTucked: boolean
 }
 
 /** Resolve or reopen a thread, or delete it from the menu. */
-function ThreadActions({ id, thread, onDone }: { id: string | null; thread: Comment; onDone: () => Promise<void> }) {
+function ThreadActions({ id, thread, isIconOnly, onDone }: { id: string | null; thread: Comment; isIconOnly: boolean; onDone: () => Promise<void> }) {
+  const resolveLabel = thread.resolved ? copy.editor.comments.reopen : copy.editor.comments.resolve;
+  const ResolveIcon = thread.resolved ? Undo2 : Check;
+
   return (
     <div class="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
       <Button
         variant="ghost"
-        size="sm"
+        size={isIconOnly ? 'icon' : 'sm'}
+        title={isIconOnly ? resolveLabel : undefined}
+        aria-label={resolveLabel}
         onClick={async () => {
           await api.comments.resolve(id!, thread.id, !thread.resolved);
 
           return onDone();
         }}
       >
-        {thread.resolved ? (
-          <>
-            <Undo2 size={12} />
-            {copy.editor.comments.reopen}
-          </>
-        ) : (
-          <>
-            <Check size={12} />
-            {copy.editor.comments.resolve}
-          </>
-        )}
+        <ResolveIcon size={isIconOnly ? 14 : 12} />
+        {!isIconOnly && resolveLabel}
       </Button>
       <Menu>
         <MenuTrigger asChild>
@@ -201,7 +199,7 @@ type HeaderProps = Pick<Props, 'id' | 'thread' | 'isFound' | 'context' | 'card' 
 
 /** What tops a thread: the quoted words, or the pager of a card. Beside the text there is only the actions, in the corner. */
 function ThreadHeader({ id, thread, isFound, context, card, aligned, onChange }: HeaderProps) {
-  const actions = <ThreadActions id={id} thread={thread} onDone={onChange} />;
+  const actions = <ThreadActions id={id} thread={thread} isIconOnly={!!aligned} onDone={onChange} />;
   if (aligned) {
     return <div class="absolute right-2 top-2">{actions}</div>;
   }
@@ -234,15 +232,17 @@ type EntriesProps = {
   names: string[];
   /** Only the first comment, cut short, and how many follow. */
   isCompact: boolean;
+  /** The thread's buttons float over the first comment's header. */
+  isUnderActions: boolean;
   onDelete: (replyId: number) => Promise<void>;
 };
 
-function ThreadEntries({ thread, replies, names, isCompact, onDelete }: EntriesProps) {
+function ThreadEntries({ thread, replies, names, isCompact, isUnderActions, onDelete }: EntriesProps) {
   return (
     <>
       <Clamp isClamped={isCompact}>
         <div class={cn(isCompact && '[&>*]:mb-0')}>
-          <CommentEntry comment={thread} names={names} />
+          <CommentEntry comment={thread} names={names} isUnderActions={isUnderActions} />
         </div>
       </Clamp>
       {isCompact && replies.length > 0 && <div class="mt-1 text-[11px] text-muted-foreground">{copy.editor.comments.moreReplies(replies.length)}</div>}
@@ -283,7 +283,7 @@ export function CommentThread({ id, thread, replies, isFound, context, card, ali
       {/* One box for all of it, so that its height can be read while the card's own box is sliding. */}
       <div data-card-body class="flow-root">
         <ThreadHeader id={id} thread={thread} isFound={isFound} context={context} card={card} aligned={aligned} onChange={onChange} />
-        <ThreadEntries thread={thread} replies={replies} names={names} isCompact={isCompact} onDelete={deleteReply} />
+        <ThreadEntries thread={thread} replies={replies} names={names} isCompact={isCompact} isUnderActions={!!aligned} onDelete={deleteReply} />
         <ThreadActivity threadId={id} commentId={thread.id} statuses={statuses} />
         <ThreadReply id={id} parent={thread.id} onSent={onChange} isTucked={isCompact} />
       </div>
