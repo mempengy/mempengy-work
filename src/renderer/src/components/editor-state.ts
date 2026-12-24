@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { api } from '@/api';
+import { store } from '@/lib/store';
 import type { OfficeLiveRequest } from '../../../shared/office';
 
 // What the editors share with the rest of the app. It lives apart from them so the app does not load an editor just to read it.
@@ -16,6 +17,24 @@ export const outlineHidden = signal(false);
 export const titleToFocus = signal<number | null>(null);
 /** Bumped when the agent may have changed an artifact. */
 export const artifactTick = signal(0);
+
+const READ_ONLY_KEY = 'pengy.readOnlyDocs';
+
+/** The documents the user has set to Read only. Every other document is in Editing. */
+export const readOnlyDocs = signal<ReadonlySet<number>>(new Set(store.json<number[]>(READ_ONLY_KEY, [])));
+
+export function setReadOnly(docId: number, isReadOnly: boolean) {
+  const next = new Set(readOnlyDocs.value);
+  if (isReadOnly) {
+    next.add(docId);
+    void flushEditors(); // what was typed just before the switch is still saved
+  } else {
+    next.delete(docId);
+  }
+
+  readOnlyDocs.value = next;
+  store.set(READ_ONLY_KEY, JSON.stringify([...next]));
+}
 
 const flushers = new Set<() => Promise<void>>();
 

@@ -12,6 +12,7 @@ type Props = {
   field: RefObject<HTMLDivElement | null>;
   value: string;
   onInput: (value: string) => void;
+  isReadOnly: boolean;
 };
 
 const isEmptyLine = (block: DocEditor['document'][number]) => block.type === 'paragraph' && Array.isArray(block.content) && !block.content.length;
@@ -88,7 +89,7 @@ export function leaveBodyUpwards(editor: DocEditor, field: HTMLDivElement | null
   focusEnd(field);
 }
 
-export function DocTitle({ editor, field, value, onInput }: Props) {
+export function DocTitle({ editor, field, value, onInput, isReadOnly }: Props) {
   // The element holds the text while it is typed in: writing it again would move the cursor and lose the undo history.
   useLayoutEffect(() => {
     if (field.current && field.current.textContent !== value) {
@@ -120,7 +121,7 @@ export function DocTitle({ editor, field, value, onInput }: Props) {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.isComposing) {
+    if (e.isComposing || isReadOnly) {
       return;
     }
 
@@ -136,8 +137,9 @@ export function DocTitle({ editor, field, value, onInput }: Props) {
   return (
     <div
       ref={field}
-      contentEditable="plaintext-only"
+      contentEditable={isReadOnly ? 'false' : 'plaintext-only'}
       role="textbox"
+      aria-readonly={isReadOnly}
       tabIndex={0}
       data-doc-title
       data-placeholder={copy.editor.doc.addTitle}

@@ -12,6 +12,7 @@ import { ArtifactMentions } from '../doc-artifact-links';
 import { cn } from '@/lib/utils';
 import { ChangeMarks } from './ChangeMarks';
 import { DocTitle, leaveBodyUpwards } from './DocTitle';
+import { useCheckboxMode } from './use-checkbox-mode';
 import type { DocContent, DocEditor } from './use-doc-content';
 import type { DocLayout } from './use-doc-layout';
 
@@ -25,14 +26,16 @@ type Props = {
   /** The comments are beside the text. */
   isColumnShown: boolean;
   onChange: () => void;
+  isReadOnly: boolean;
   /** Drawn in the page's right margin, scrolling with it. */
   children?: ComponentChildren;
 };
 
 /** The scrolling page: the editor and what is drawn over its text. */
-export function DocPage({ editor, content, layout, docId, dark, isRailShown, isColumnShown, onChange, children }: Props) {
+export function DocPage({ editor, content, layout, docId, dark, isRailShown, isColumnShown, onChange, isReadOnly, children }: Props) {
   const { has, who } = content;
   const titleField = useRef<HTMLDivElement>(null);
+  useCheckboxMode(layout.body, isReadOnly);
   const { scroller, body, manual, fresh, outline } = layout;
   const { picked } = outline;
   const takeOver = () => {
@@ -68,6 +71,7 @@ export function DocPage({ editor, content, layout, docId, dark, isRailShown, isC
             <DocTitle
               editor={editor}
               field={titleField}
+              isReadOnly={isReadOnly}
               value={content.title.text ?? ''}
               onInput={(value) => {
                 content.setTitle({ ...content.title, text: value });
@@ -79,9 +83,10 @@ export function DocPage({ editor, content, layout, docId, dark, isRailShown, isC
             </div>
           </>
         )}
-        <div onKeyDownCapture={(e) => leaveBodyUpwards(editor, titleField.current, e)}>
+        <div onKeyDownCapture={(e) => !isReadOnly && leaveBodyUpwards(editor, titleField.current, e)}>
           <BlockNoteView
             editor={editor}
+            editable={!isReadOnly}
             theme={dark ? 'dark' : 'light'}
             className="pengy-editor"
             onChange={onChange}
@@ -89,10 +94,14 @@ export function DocPage({ editor, content, layout, docId, dark, isRailShown, isC
             sideMenu={false}
             slashMenu={false}
           >
-            <DocSideMenu />
-            <DocSlashMenu />
-            <ArtifactMentions current={docId} />
-            <FormattingToolbarController formattingToolbar={FileToolbar} />
+            {!isReadOnly && (
+              <>
+                <DocSideMenu />
+                <DocSlashMenu />
+                <ArtifactMentions current={docId} />
+                <FormattingToolbarController formattingToolbar={FileToolbar} />
+              </>
+            )}
           </BlockNoteView>
         </div>
         <ChangeMarks marks={layout.marks} spots={layout.spots} who={who} />

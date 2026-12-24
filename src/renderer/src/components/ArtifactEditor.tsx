@@ -19,7 +19,7 @@ import { useOutlinePanels } from './artifact-editor/use-outline-panels';
 import { DocFormatBar } from './DocFormatBar';
 import { CommentColumn, CommentsLayer, CommentsPanel, loadComments, ResolvedPill } from './doc-comments';
 import { editorDark, schema } from './doc-editor/schema';
-import { artifactTick, flushEditors, historyOpen } from './editor-state';
+import { artifactTick, flushEditors, historyOpen, readOnlyDocs } from './editor-state';
 
 /** Goes back to an earlier version and shows it. */
 async function restoreVersion(content: DocContent, id: string | null, docId: number, versionId: number) {
@@ -43,6 +43,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const layout = useDocLayout();
   const content = useDocContent(editor, layout);
   const { has, who } = content;
+  const isReadOnly = readOnlyDocs.value.has(docId);
 
   useDraftSection({ editor, content, layout, id, docId });
   useDocLoad({ content, layout, id, docId, tick });
@@ -64,6 +65,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
         isRailShown={isRailShown}
         isColumnShown={isColumnShown}
         onChange={onChange}
+        isReadOnly={isReadOnly}
       >
         {has && isColumnShown && <CommentColumn id={id} doc={docId} root={layout.body} />}
       </DocPage>
@@ -74,13 +76,13 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
           doc={docId}
           root={layout.body}
           wrap={layout.wrap}
-          format={(hold, room) => <DocFormatBar editor={editor} hold={hold} room={room} />}
+          format={isReadOnly ? undefined : (hold, room) => <DocFormatBar editor={editor} hold={hold} room={room} />}
         />
       )}
       <OutlinePanels outline={layout.outline} isRailShown={isRailShown} />
       {has && <CommentsPanel id={id} doc={docId} root={layout.body} />}
       {has && isColumnShown && <ResolvedPill id={id} doc={docId} root={layout.body} />}
-      <HistoryMenu id={id} docId={docId} onRestore={(versionId) => restoreVersion(content, id, docId, versionId)} />
+      <HistoryMenu id={id} docId={docId} isReadOnly={isReadOnly} onRestore={(versionId) => restoreVersion(content, id, docId, versionId)} />
     </div>
   );
 }

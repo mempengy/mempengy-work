@@ -3,6 +3,7 @@ import { docList } from '@/docs';
 import { isContribTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
 import { cn } from '@/lib/utils';
+import { ModeMenu } from '../artifact-editor/ModeMenu';
 import { commentsOpen, commentsShown, openCount, toggleComments } from '../doc-comments';
 import { downloadArtifact, downloadFlow } from '../downloads';
 import { flowHistoryOpen, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } from '../editor-state';
@@ -41,11 +42,12 @@ function OfficeActions() {
   );
 }
 
-function DocActions() {
+function DocActions({ docId }: { docId: number }) {
   const isOutlineShown = outlineListed.value && (outlineRail.value ? !outlineHidden.value : outlineOpen.value);
 
   return (
     <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
+      <ModeMenu docId={docId} />
       {/* Always there, so the header does not shift as a document's headings load. */}
       <Button
         variant="ghost"
@@ -119,7 +121,7 @@ function ArtifactActions({ active }: { active: Tab }) {
   }
 
   if (active.kind === 'doc') {
-    return <DocActions />;
+    return <DocActions docId={active.id} />;
   }
 
   if (active.kind === 'flow') {

@@ -1,5 +1,6 @@
 export default {
   comments: 'Comments',
+  mode: { title: 'Document mode', editing: 'Editing', readOnly: 'Read only' },
   contents: 'Contents',
   closeTab: 'Close tab',
   downloadCanvas: 'Download canvas',

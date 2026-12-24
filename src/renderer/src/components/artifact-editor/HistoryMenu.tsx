@@ -10,7 +10,9 @@ import { useAnimatedPresence } from '../ui/motion';
 const ago = (time: number) => new Date(time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** The earlier versions of the document, to go back to one. */
-export function HistoryMenu({ id, docId, onRestore }: { id: string | null; docId: number; onRestore: (versionId: number) => Promise<void> }) {
+type Props = { id: string | null; docId: number; isReadOnly: boolean; onRestore: (versionId: number) => Promise<void> };
+
+export function HistoryMenu({ id, docId, isReadOnly, onRestore }: Props) {
   const tick = artifactTick.value;
   const [versions, setVersions] = useState<ArtifactVersion[] | null>(null); // null while they load
 
@@ -43,7 +45,8 @@ export function HistoryMenu({ id, docId, onRestore }: { id: string | null; docId
         {versions?.map((version) => (
           <button
             key={version.id}
-            class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
+            class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent disabled:opacity-50"
+            disabled={isReadOnly}
             onClick={() => void onRestore(version.id)}
           >
             <span>{copy.common.versionN(version.version)}</span>
