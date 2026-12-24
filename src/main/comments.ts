@@ -63,7 +63,7 @@ export class CommentStore {
     return spans && anchorAt(document.markdown, [spans[0][0], spans[spans.length - 1][1]], quote);
   }
 
-  /** The document's text and blocks, when it is a written document of this chat. A document from before blocks were stored has its text only. */
+  /** The document's text and blocks, when it is a written document of this chat. */
   private documentOf(threadId: string, docId: number) {
     const row = this.orm
       .select({ markdown: artifacts.markdown, kind: artifacts.kind })

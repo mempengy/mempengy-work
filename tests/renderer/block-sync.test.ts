@@ -4,9 +4,11 @@ import { diffTextBlocks } from '../../src/shared/block-write';
 import { readEditorBlocks, readStoreBlocks } from '../../src/renderer/src/components/doc-editor/block-sync';
 
 const DOC = '# Plan\n\nAlpha\n\n- one\n- two\n\nOmega\n';
+const blocksOf = (ids: string[], texts: string[], tights: boolean[] = []) => ids.map((id, i) => ({ id, text: texts[i], tight: tights[i] ?? false }));
+const DOC_BLOCKS = blocksOf(['t', 'a', 'l1', 'l2', 'z'], ['# Plan', 'Alpha', '- one', '- two', 'Omega'], [false, false, true, false, false]);
 
 test('the store blocks of a document with a title: the first is the title, the rest are the body', () => {
-  const read = readStoreBlocks(DOC, ['t', 'a', 'l1', 'l2', 'z'])!;
+  const read = readStoreBlocks(DOC_BLOCKS);
   assert.equal(read.titleId, 't');
   assert.deepEqual(read.bodyIds, ['a', 'l1', 'l2', 'z']);
   assert.deepEqual(
@@ -22,14 +24,9 @@ test('the store blocks of a document with a title: the first is the title, the r
 });
 
 test('a document with no title line has body blocks only', () => {
-  const read = readStoreBlocks('Alpha\n\nBeta\n', ['a', 'b'])!;
+  const read = readStoreBlocks(blocksOf(['a', 'b'], ['Alpha', 'Beta']));
   assert.equal(read.titleId, null);
   assert.deepEqual(read.bodyIds, ['a', 'b']);
-});
-
-test('IDs that do not match the text are not adopted', () => {
-  assert.equal(readStoreBlocks(DOC, ['t', 'a']), null);
-  assert.equal(readStoreBlocks(DOC, undefined), null);
 });
 
 test('the editor blocks pair with the text under the editor IDs, the title block keeping its ID', () => {
@@ -51,7 +48,7 @@ test('a title added by the user gets an ID, and a text that does not pair up wit
 });
 
 test('typing, Enter and a removed title become operations on the blocks that changed', () => {
-  const stored = readStoreBlocks(DOC, ['t', 'a', 'l1', 'l2', 'z'])!;
+  const stored = readStoreBlocks(DOC_BLOCKS);
   const typed = readEditorBlocks('# Plan\n\nAlpha!\n\n- one\n- two\n\nOmega\n', ['a', 'l1', 'l2', 'z'], 't', () => 'made')!;
   assert.deepEqual(diffTextBlocks(stored.blocks, typed.blocks), [{ kind: 'update', id: 'a', text: 'Alpha!', tight: false }]);
   const entered = readEditorBlocks('# Plan\n\nAlpha\n\nNew\n\n- one\n- two\n\nOmega\n', ['a', 'n', 'l1', 'l2', 'z'], 't', () => 'made')!;

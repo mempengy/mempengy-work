@@ -7,7 +7,6 @@ import { ArtifactReader } from './artifact-reads';
 import { nameAfterEdit, type WriteOpts } from './artifact-rows';
 import { followComments } from './comment-follow';
 import { renderBlocks } from './doc-blocks';
-import { splitBlocks } from '../shared/block-merge';
 
 /** The parts of writing a document that every kind of write shares, and the two writes that name blocks by ID. */
 export class ArtifactWriter extends ArtifactReader {
@@ -93,29 +92,6 @@ export class ArtifactWriter extends ArtifactReader {
     this.changed(threadId, cur.id, cur.version, 'user');
 
     return this.get(threadId, docId);
-  }
-
-  /** The user's whole text as a document, for an editor that cannot say which blocks it holds: every block is new. Like `saveBlocks`, one snapshot. */
-  protected saveWholeText(threadId: string, cur: Artifact, markdown: string): Artifact | null {
-    const pieces = splitBlocks(markdown);
-    const revision = cur.revision + 1;
-    const text = renderBlocks(pieces);
-    this.orm.transaction(() => {
-      if (this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0) {
-        this.snapshot(cur);
-      }
-
-      this.blocks.replaceWith(cur.id, pieces, revision);
-      this.orm
-        .update(artifacts)
-        .set({ markdown: text, title: nameAfterEdit(cur, text), revision, ...this.edited('user'), userEdited: 1, actor: 'user' })
-        .where(eq(artifacts.id, cur.id))
-        .run();
-    });
-    this.keepUp(threadId, cur);
-    this.changed(threadId, cur.id, cur.version, 'user');
-
-    return this.get(threadId, cur.id);
   }
 
   /**

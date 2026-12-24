@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { followQuotes } from '../shared/follow-quote';
 import { joinBlocks } from '../shared/block-merge';
-import { anchorAt, matchQuote, placeQuote, type QuoteAnchor, type Span } from '../shared/quote-anchor';
+import { anchorAt, placeQuote, type QuoteAnchor, type Span } from '../shared/quote-anchor';
 import type { orm } from './migrations';
 import { comments } from './schema';
 
@@ -41,40 +41,31 @@ export function blocksOfSpan(blocks: CommentBlock[], [start, end]: Span): { bloc
   return within.length ? { blockIds: JSON.stringify(within.map((block) => block.id)), blockText: joinBlocks(within) } : null;
 }
 
-/** Where words stand in the document, if they stand in exactly one place. */
-function findIn(text: string, wanted: (string | null | undefined)[]): { quote: string; span: Span } | null {
-  for (const quote of wanted) {
-    const places = quote ? matchQuote(text, quote) : [];
-    if (quote && places.length === 1) {
-      return { quote, span: [places[0][0][0], places[0][places[0].length - 1][1]] };
-    }
+/** Where a comment is now: inside the blocks it was on, wherever they have gone. 'lost' when they are gone, or apart, or its words are no longer in them. */
+function locate(row: Row, blocks: CommentBlock[]): { quote: string; span: Span } | 'lost' {
+  if (!row.blockIds || row.blockText === null) {
+    return 'lost';
   }
 
-  return null;
-}
-
-/** Where a comment is now: in the blocks it was on, wherever those have gone, else anywhere in the document its words are. */
-function locate(row: Row, blocks: CommentBlock[], documentText: string): { quote: string; span: Span } | 'lost' | null {
-  const ids: string[] = row.blockIds ? JSON.parse(row.blockIds) : [];
+  const ids: string[] = JSON.parse(row.blockIds);
   const present = blocks.map((block, i) => ({ block, i })).filter(({ block }) => ids.includes(block.id));
   const isContiguous = present.length > 0 && present.every(({ i }, at) => at === 0 || i === present[at - 1].i + 1);
-  let outcome: ReturnType<typeof followQuotes>[number] = null;
-  if (isContiguous) {
-    const run = joinBlocks(present.map(({ block }) => block));
-    const { starts } = layOut(blocks);
-    const offset = starts[present[0].i];
-    outcome = followQuotes(row.blockText ?? run, run, [{ quote: row.quote, originalQuote: row.originalQuote, anchor: null }])[0];
-    const quote = outcome && outcome !== 'lost' ? outcome.quote : row.quote;
-    const inRun = outcome === 'lost' ? null : (placeQuote(run, quote, null)?.spans ?? null);
-    if (inRun) {
-      return { quote, span: [offset + inRun[0][0], offset + inRun[inRun.length - 1][1]] };
-    }
+  if (!isContiguous) {
+    return 'lost';
   }
 
-  // The blocks are gone or apart, or the words are not in them: look for the words themselves.
-  const found = findIn(documentText, [row.quote, row.originalQuote]);
+  const run = joinBlocks(present.map(({ block }) => block));
+  const { starts } = layOut(blocks);
+  const offset = starts[present[0].i];
+  const outcome = followQuotes(row.blockText, run, [{ quote: row.quote, originalQuote: row.originalQuote, anchor: null }])[0];
+  if (outcome === 'lost') {
+    return 'lost';
+  }
 
-  return found ?? (outcome === 'lost' || !present.length ? 'lost' : null);
+  const quote = outcome ? outcome.quote : row.quote;
+  const inRun = placeQuote(run, quote, null)?.spans;
+
+  return inRun ? { quote, span: [offset + inRun[0][0], offset + inRun[inRun.length - 1][1]] } : 'lost';
 }
 
 /**
@@ -100,16 +91,12 @@ export function followComments(
   const lost: LostComment[] = [];
   database.transaction((transaction) => {
     for (const row of rows) {
-      const where = locate(row, blocks, documentText);
+      const where = locate(row, blocks);
       if (where === 'lost') {
         if (!row.resolved) {
           lost.push({ id: row.id, quote: row.quote });
         }
 
-        continue;
-      }
-
-      if (!where) {
         continue;
       }
 

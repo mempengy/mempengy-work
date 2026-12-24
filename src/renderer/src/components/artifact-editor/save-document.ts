@@ -12,23 +12,24 @@ type SaveJob = { content: DocContent; synced: Synced; text: Promise<string>; ids
 
 type SendJob = { synced: Synced; md: string; from: string; ids: string[]; id: string; docId: number };
 
-/** Sends the changed blocks if they are paired under shared IDs, else the whole text (merged against `from`). */
+/** Sends the blocks that changed, under the IDs the editor and the store share. */
 async function sendText({ synced, md, from, ids, id, docId }: SendJob) {
   const current = synced.blocks ? readEditorBlocks(md, ids, synced.titleId, () => crypto.randomUUID()) : null;
-  const send =
-    current && synced.blocks ? api.artifacts.saveBlocks(id, docId, diffTextBlocks(synced.blocks, current.blocks)) : api.artifacts.save(id, docId, md, from);
-  const saved = await send.catch((e) => {
+  if (!current || !synced.blocks) {
     synced.text = from; // try again with the next save
+    throw new Error('The editor and the document do not hold the same blocks, so nothing was saved.');
+  }
+
+  const saved = await api.artifacts.saveBlocks(id, docId, diffTextBlocks(synced.blocks, current.blocks)).catch((e) => {
+    synced.text = from;
     throw e;
   });
-  // The store may have named blocks differently from what was sent: then the editor takes its IDs afterwards, as after a whole-text save.
-  const isPaired = !!current && saved?.blockIds?.join() === current.blocks.map((block) => block.id).join();
-  if (current && isPaired && saved?.version === synced.version) {
+  if (saved?.version === synced.version) {
     synced.blocks = current.blocks;
     synced.titleId = current.titleId;
   }
 
-  return { saved, isPaired };
+  return saved;
 }
 
 /** Writes the editor's text to the store, if it differs from what the two last agreed on. */
@@ -40,7 +41,7 @@ async function writeText({ content, synced, text, ids, id, docId }: SaveJob) {
   }
 
   synced.text = md;
-  const { saved, isPaired } = await sendText({ synced, md, from, ids, id, docId });
+  const saved = await sendText({ synced, md, from, ids, id, docId });
 
   if (content.sync.current === synced) {
     content.failed.current = false;
@@ -60,9 +61,6 @@ async function writeText({ content, synced, text, ids, id, docId }: SaveJob) {
   // The agent wrote while the user was typing: bring its changes, now merged with the user's, into the editor.
   if (saved.version === synced.version) {
     synced.stored = saved.markdown;
-    if (!isPaired && content.sync.current === synced) {
-      await content.show(saved, true); // the whole text was saved: the editor's blocks take the IDs the store gave them
-    }
   } else if (content.sync.current === synced) {
     await content.show(saved);
   }

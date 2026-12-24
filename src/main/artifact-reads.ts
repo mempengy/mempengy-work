@@ -184,7 +184,7 @@ export class ArtifactReader {
       return artifact;
     }
 
-    return { ...artifact, blockIds: this.blocks.list(artifact.id).map((block) => block.id) };
+    return { ...artifact, blocks: this.blocks.list(artifact.id).map(({ id, text, tight }) => ({ id, text, tight })) };
   }
 
   /** The document a write refers to. With several documents the agent must say which, so a change never lands on the wrong one. */

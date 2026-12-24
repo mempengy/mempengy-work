@@ -80,7 +80,10 @@ test('restoring a version brings back the block IDs it had', () => {
   const restored = store.restore(chat, id, first.id);
   assert.equal(restored?.markdown, DOC);
   assert.deepEqual(ids(), original);
-  assert.deepEqual(restored?.blockIds, original); // what the restore returns names the restored blocks, for the editor to adopt
+  assert.deepEqual(
+    restored?.blocks?.map((block) => block.id),
+    original
+  ); // what the restore returns names the restored blocks, for the editor to adopt
 });
 
 test('a copied chat has the document with block IDs of its own', () => {
@@ -127,8 +130,11 @@ test('every change to a document raises its revision: agent writes, saves, renam
 test('a read of a document names its blocks, one ID for each block of its text', () => {
   const { store, chat, id, ids } = setup();
   const read = store.get(chat, id)!;
-  assert.deepEqual(read.blockIds, ids());
-  assert.equal(read.blockIds!.length, 4);
+  assert.deepEqual(
+    read.blocks?.map((block) => block.id),
+    ids()
+  );
+  assert.equal(read.blocks!.length, 4);
 });
 
 test('the user saves block operations: never refused, one snapshot, and a revision that goes up', () => {
@@ -144,7 +150,7 @@ test('the user saves block operations: never refused, one snapshot, and a revisi
   assert.equal(saved.revision, 2);
   assert.equal(saved.actor, 'user');
   assert.deepEqual(
-    saved.blockIds,
+    saved.blocks?.map((block) => block.id),
     blocks.list(id).map((block) => block.id)
   );
   store.saveBlocks(chat, id, [{ kind: 'update', id: beta, text: 'Beta typed more' }]);
@@ -163,7 +169,7 @@ test('a user save naming a block an agent removed brings it back, and one naming
   assert.match(saved.markdown, /Beta typed/);
   assert.ok(saved.markdown.endsWith('Tail\n'));
   assert.match(saved.markdown, /Alpha/);
-  assert.ok(saved.blockIds!.includes(alpha));
+  assert.ok(saved.blocks!.some((block) => block.id === alpha));
 });
 
 test('saving no operations changes nothing', () => {

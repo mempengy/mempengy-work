@@ -80,8 +80,8 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
     const mine = ++seq.current;
     // Never laid over unsaved typing: the save that is due merges the two, then shows the result.
     const next = splitTitle(artifact.markdown);
-    const store = readStoreBlocks(artifact.markdown, artifact.blockIds);
-    const changed = await applyMarkdown(editor, next.body, async () => mine !== seq.current || (await hasUnsavedTyping(read, synced)), store?.bodyIds);
+    const store = readStoreBlocks(artifact.blocks ?? []);
+    const changed = await applyMarkdown(editor, next.body, async () => mine !== seq.current || (await hasUnsavedTyping(read, synced)), store.bodyIds);
     if (changed === null) {
       return;
     }

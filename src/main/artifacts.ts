@@ -167,7 +167,7 @@ export class ArtifactStore extends ArtifactWriter {
   /**
    * User edit from the editor: updates in place. Only the first edit after an agent write snapshots, so typing does not flood the
    * history. `base` is the text the editor last saw: when it is not what is stored, nothing is written and the stored artifact comes back.
-   * A document is saved by `saveBlocks`; its text comes here only when the editor cannot name its blocks, and then every block is new.
+   * A document is saved by `saveBlocks`, and a file by `saveBytes`.
    */
   save(threadId: string, docId: number, edited: string, base?: string): Artifact | null {
     const cur = this.get(threadId, docId);
@@ -184,7 +184,7 @@ export class ArtifactStore extends ArtifactWriter {
     }
 
     if (cur.kind === 'doc') {
-      return this.saveWholeText(threadId, cur, edited);
+      throw new Error(`#${cur.id} is a document: it is saved as operations on its blocks.`);
     }
 
     const fresh = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0;

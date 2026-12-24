@@ -31,7 +31,6 @@ CREATE TABLE `__new_artifact_claim_waits` (
 	CONSTRAINT `fk_artifact_claim_waits_artifact_id_artifacts_id_fk` FOREIGN KEY (`artifact_id`) REFERENCES `artifacts`(`id`) ON DELETE CASCADE
 );
 --> statement-breakpoint
-INSERT INTO `__new_artifact_claim_waits`(`id`, `artifact_id`, `part`, `block_id`, `actor`) SELECT `id`, `artifact_id`, `part`, '', `actor` FROM `artifact_claim_waits` WHERE `block_id` < 0;--> statement-breakpoint
 DROP TABLE `artifact_claim_waits`;--> statement-breakpoint
 ALTER TABLE `__new_artifact_claim_waits` RENAME TO `artifact_claim_waits`;--> statement-breakpoint
 PRAGMA foreign_keys=ON;--> statement-breakpoint
@@ -46,7 +45,6 @@ CREATE TABLE `__new_artifact_claims` (
 	CONSTRAINT `fk_artifact_claims_artifact_id_artifacts_id_fk` FOREIGN KEY (`artifact_id`) REFERENCES `artifacts`(`id`) ON DELETE CASCADE
 );
 --> statement-breakpoint
-INSERT INTO `__new_artifact_claims`(`id`, `artifact_id`, `part`, `block_id`, `actor`, `expires_at`) SELECT `id`, `artifact_id`, `part`, '', `actor`, `expires_at` FROM `artifact_claims` WHERE `block_id` < 0;--> statement-breakpoint
 DROP TABLE `artifact_claims`;--> statement-breakpoint
 ALTER TABLE `__new_artifact_claims` RENAME TO `artifact_claims`;--> statement-breakpoint
 PRAGMA foreign_keys=ON;--> statement-breakpoint
