@@ -7,7 +7,54 @@ import { statusOf } from '../agent';
 import { activeId, personaName } from '../state';
 import { openTab } from '../tabs';
 import { setPane } from '../layout';
-import { hatList, huddle, loadHats, memberNames } from './state';
+import { hatList, hatsByThread, huddle, huddlesByThread, loadHats, memberNames, memberNamesByThread } from './state';
+
+function findMemberById(memberId: string): HuddleMemberInfo | undefined {
+  const activeMember = huddle.value?.members.find((candidate) => candidate.threadId === memberId);
+  if (activeMember) {
+    return activeMember;
+  }
+
+  for (const cached of Object.values(huddlesByThread.value)) {
+    const member = cached?.members.find((candidate) => candidate.threadId === memberId);
+    if (member) {
+      return member;
+    }
+  }
+
+  return undefined;
+}
+
+function findMemberName(memberId: string): string | undefined {
+  if (memberNames.value[memberId]) {
+    return memberNames.value[memberId];
+  }
+
+  for (const names of Object.values(memberNamesByThread.value)) {
+    if (names[memberId]) {
+      return names[memberId];
+    }
+  }
+
+  return undefined;
+}
+
+function findHatByName(name: string) {
+  const lowered = name.toLowerCase();
+  const activeHat = hatList.value.find((candidate) => candidate.name.toLowerCase() === lowered);
+  if (activeHat) {
+    return activeHat;
+  }
+
+  for (const hats of Object.values(hatsByThread.value)) {
+    const hat = hats.find((candidate) => candidate.name.toLowerCase() === lowered);
+    if (hat) {
+      return hat;
+    }
+  }
+
+  return undefined;
+}
 
 const openWorkLogTab = (memberThreadId: string, name: string) => {
   const id = activeId.value;
@@ -71,10 +118,10 @@ const memberStatus = (member: HuddleMemberInfo): string => {
 
 /** How a member is shown: as the huddle says while it is in it, and after that as its expert, found by name. */
 export function lookOf(memberId: string): Look {
-  const member = huddle.value?.members.find((candidate) => candidate.threadId === memberId);
-  const name = memberNames.value[memberId] ?? member?.name ?? copy.huddle.member;
+  const member = findMemberById(memberId);
+  const name = findMemberName(memberId) ?? member?.name ?? copy.huddle.member;
   loadHats();
-  const shown = member ?? hatList.value.find((candidate) => candidate.name === name);
+  const shown = member ?? findHatByName(name);
 
   return shown
     ? { name, initials: shown.initials, color: colorOf(shown.color), avatar: shown.avatar }
@@ -83,7 +130,7 @@ export function lookOf(memberId: string): Look {
 
 /** The same for a member known only by name, as one who has been asked and has not answered is. */
 export function lookNamed(name: string): Look {
-  const shown = hatList.value.find((candidate) => candidate.name === name) ?? huddle.value?.members.find((candidate) => candidate.name === name);
+  const shown = findHatByName(name) ?? huddle.value?.members.find((candidate) => candidate.name === name);
 
   return shown
     ? { name, initials: shown.initials, color: colorOf(shown.color), avatar: shown.avatar }
@@ -111,13 +158,13 @@ const liveMemberProfile = (member: HuddleMemberInfo): Profile => {
 /** Profile card data for a member thread id (live or from an earlier huddle). */
 export function profileOf(memberId: string): Profile {
   loadHats();
-  const member = huddle.value?.members.find((candidate) => candidate.threadId === memberId && candidate.status !== 'removed');
-  if (member) {
+  const member = findMemberById(memberId);
+  if (member && member.status !== 'removed') {
     return liveMemberProfile(member);
   }
 
-  const name = memberNames.value[memberId] ?? copy.huddle.member;
-  const hat = hatList.value.find((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
+  const name = findMemberName(memberId) ?? copy.huddle.member;
+  const hat = findHatByName(name);
 
   return {
     name,

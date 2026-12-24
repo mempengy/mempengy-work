@@ -27,6 +27,11 @@ export function loadHats() {
 /** The huddle dialog is open (and, when the approval card asked, with its hats and goal). One dialog serves the chat and the approval card. */
 export const huddleDialog = signal<{ goal?: string; hatIds?: string[]; draft?: boolean } | null>(null);
 
+/** Per-thread caches so inactive split panes keep their huddle expert colors, avatars, and names when another pane is focused. */
+export const huddlesByThread = signal<Record<string, HuddleInfo | null>>({});
+export const memberNamesByThread = signal<Record<string, Record<string, string>>>({});
+export const hatsByThread = signal<Record<string, Hat[]>>({});
+
 /** The running huddle of the open chat, or null. Kept up to date from `huddle_state` events and loaded when the chat opens. */
 export const huddle = signal<HuddleInfo | null>(null);
 /** The expert the user is talking to in the open chat: a message with no @ goes to it. Null when none. */

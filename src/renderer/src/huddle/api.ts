@@ -1,18 +1,26 @@
 import { effect } from '@preact/signals';
 import { api } from '../api';
 import { activeId } from '../state';
-import { focus, hatList, huddle, memberNames, replying } from './state';
+import { focus, hatList, hatsByThread, huddle, huddlesByThread, memberNames, memberNamesByThread, replying } from './state';
 import { PRESET_HATS } from '../../../shared/huddle/hats';
 
 /** The experts the open chat knows: the presets, the user's own, and the ones hatched in this chat. */
 export async function refreshHats(threadId: string | null) {
   try {
     const listed = await api.hats.list(threadId ?? undefined);
-    if (Array.isArray(listed) && listed.length && activeId.value === threadId) {
-      hatList.value = listed;
+    if (Array.isArray(listed) && listed.length) {
+      if (threadId) {
+        hatsByThread.value = { ...hatsByThread.value, [threadId]: listed };
+      }
+
+      if (activeId.value === threadId) {
+        // Keep hatched experts from other open split panes so their colours and avatars do not revert while inactive.
+        const otherHatched = hatList.value.filter((hat) => hat.hatched && !listed.some((other) => other.id === hat.id));
+        hatList.value = [...listed, ...otherHatched];
+      }
     }
   } catch {
-    if (!threadId) {
+    if (!threadId && Object.keys(hatsByThread.value).length === 0) {
       hatList.value = PRESET_HATS;
     }
   }
@@ -36,6 +44,8 @@ export async function loadHuddle(threadId: string | null) {
       api.huddle.focus(threadId),
       api.huddle.replying(threadId)
     ]);
+    huddlesByThread.value = { ...huddlesByThread.value, [threadId]: allHats };
+    memberNamesByThread.value = { ...memberNamesByThread.value, [threadId]: names };
     if (activeId.value !== threadId) {
       return;
     } // the chat changed while loading
@@ -46,10 +56,12 @@ export async function loadHuddle(threadId: string | null) {
     replying.value = rest;
     void refreshHats(threadId);
   } catch {
-    huddle.value = null;
-    memberNames.value = {};
-    focus.value = null;
-    replying.value = [];
+    if (activeId.value === threadId) {
+      huddle.value = null;
+      memberNames.value = {};
+      focus.value = null;
+      replying.value = [];
+    }
   }
 }
 
@@ -57,6 +69,7 @@ export async function loadHuddle(threadId: string | null) {
 export async function loadMemberNames(threadId: string) {
   try {
     const names = await api.huddle.names(threadId);
+    memberNamesByThread.value = { ...memberNamesByThread.value, [threadId]: names };
     if (activeId.value === threadId) {
       memberNames.value = names;
     }
