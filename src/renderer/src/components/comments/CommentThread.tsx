@@ -250,6 +250,8 @@ type Props = {
   isFound: boolean;
   /** The words on either side of the passage. */
   context?: QuoteContext;
+  /** Shown in place of the quoted words. */
+  label?: string;
   /** Given when the thread is all there is in a card beside its passage: no frame and no quote, and these go in its top row. */
   card?: { lead: ComponentChildren; trail: ComponentChildren; hasPager?: boolean };
   /** Given beside the text: no quote, and until selected only the first comment. */
@@ -258,10 +260,10 @@ type Props = {
   onChange: () => Promise<void>;
 };
 
-type HeaderProps = Pick<Props, 'id' | 'thread' | 'isFound' | 'context' | 'card' | 'aligned' | 'onChange'>;
+type HeaderProps = Pick<Props, 'id' | 'thread' | 'isFound' | 'context' | 'label' | 'card' | 'aligned' | 'onChange'>;
 
 /** What tops a thread: the quoted words, or in a floating card the author inline with icon-only actions (plus a slim pager bar when 2+ threads share a passage). */
-function ThreadHeader({ id, thread, isFound, context, card, aligned, onChange }: HeaderProps) {
+function ThreadHeader({ id, thread, isFound, context, label, card, aligned, onChange }: HeaderProps) {
   const actions = <ThreadActions id={id} thread={thread} isIconOnly={!!aligned || !!card} onDone={onChange} />;
   if (aligned) {
     return <div class="absolute right-2 top-2">{actions}</div>;
@@ -296,7 +298,7 @@ function ThreadHeader({ id, thread, isFound, context, card, aligned, onChange }:
         )}
       >
         {context?.before}
-        <span class={cn(isFound && 'rounded-sm bg-warning/20 text-foreground')}>{thread.quote}</span>
+        <span class={cn(isFound && 'rounded-sm bg-warning/20 text-foreground')}>{label ?? thread.quote}</span>
         {context?.after}
       </div>
       {actions}
@@ -338,7 +340,7 @@ function ThreadEntries({ thread, replies, names, isCompact, isUnderActions, isCa
 }
 
 /** A comment on a passage, with its replies. */
-export function CommentThread({ id, thread, replies, isFound, context, card, aligned, onJump, onChange }: Props) {
+export function CommentThread({ id, thread, replies, isFound, context, label, card, aligned, onJump, onChange }: Props) {
   const names = useMentionNames();
   const statuses = askStatuses(id, thread, replies, names);
   const isCompact = !!aligned && !aligned.isSelected;
@@ -362,7 +364,7 @@ export function CommentThread({ id, thread, replies, isFound, context, card, ali
     >
       {/* One box for all of it, so that its height can be read while the card's own box is sliding. */}
       <div data-card-body class="flow-root">
-        <ThreadHeader id={id} thread={thread} isFound={isFound} context={context} card={card} aligned={aligned} onChange={onChange} />
+        <ThreadHeader id={id} thread={thread} isFound={isFound} context={context} label={label} card={card} aligned={aligned} onChange={onChange} />
         <ThreadEntries
           thread={thread}
           replies={replies}

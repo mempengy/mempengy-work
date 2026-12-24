@@ -4,6 +4,7 @@ import type { MessageRow } from './store';
 import { mentionedMembers } from '../../shared/huddle/mentions';
 import { withAlsoAsked } from '../../shared/comment-asks';
 import { copy } from '../../themes/active';
+import { pinLine } from '../../shared/pin-words';
 import { commentMention, facilitatorMessage, FIRST_TAKES_IN, HOW_TO_ANSWER, sayWithContext } from './prompts';
 import type { AgentEvent } from '../../shared/events';
 import { HuddleEnding } from './service-ending';
@@ -168,9 +169,11 @@ export class HuddleTalk extends HuddleEnding {
     }
 
     const commentId = written.parentId ?? written.id;
-    const quote = comments.find((comment) => comment.id === commentId)?.quote ?? '';
+    const root = comments.find((comment) => comment.id === commentId);
+    const quote = root?.quote ?? '';
+    const pinned = root?.pin ? pinLine(root.pin) : '';
     for (const member of named) {
-      const notice = commentMention({ name: me.name, commentId, quote, body });
+      const notice = commentMention({ name: me.name, commentId, quote, body, pinned });
       this.send(huddle.id, { from: 'persona', to: member.threadId, rootId: null, artifactId: null, quote: '', body: notice, depth }, [member.threadId]);
     }
   }
@@ -385,8 +388,9 @@ export class HuddleTalk extends HuddleEnding {
       throw new Error(`There is no comment #${commentId}.`);
     }
 
+    const pinned = comment.pin ? pinLine(comment.pin) : '';
     const mention = withAlsoAsked(
-      `[Huddle] The user mentioned you in comment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}`,
+      `[Huddle] The user mentioned you in comment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}${pinned ? `\n${pinned}` : ''}`,
       others
     );
     const body = `${mention}\n${HOW_TO_ANSWER.comment(commentId)}`;

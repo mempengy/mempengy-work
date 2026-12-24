@@ -277,6 +277,8 @@ export const comments = sqliteTable(
     anchor: text(),
     /** What the comment was made on, once edits have changed its quote: an earlier version may bring those words back. */
     originalQuote: text('original_quote'),
+    /** A SlidePin as JSON: where on a presentation the comment points. */
+    pin: text(),
     body: text().notNull(),
     author: text().notNull(),
     resolved: integer().notNull().default(0),

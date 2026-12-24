@@ -4,12 +4,9 @@ import { mergeMarkdown } from '../../../shared/block-merge';
 import { retitle } from '../../../shared/doc-title';
 import { BLANK_DOC } from '../../../shared/blank-doc';
 import { FIXTURE_BLANK_PPTX, FIXTURE_XLSX } from './fixture-xlsx';
-import { type Artifact, type ArtifactSummary, type Comment } from '../../../shared/ipc';
+import { type Artifact, type ArtifactSummary } from '../../../shared/ipc';
 import type { Answers } from './fake-answers';
-
-let fakeComments: Comment[] = [];
-
-let fakeCid = 0;
+import { commentAnswers, fakeComments } from './fake-comments';
 
 const fakeDocs: Record<string, Artifact[]> = {};
 
@@ -294,52 +291,7 @@ export const fileAnswers: Answers = {
   },
   'artifacts:versions': async () => [{ id: 1, version: 1, title: 'Competitor pricing brief', at: Date.now() - 3_600_000, actor: 'persona' }],
   'artifacts:restore': async () => null,
-  'comments:list': async (...args) => fakeComments.filter((comment) => !args[1] || comment.docId === args[1]),
-  'comments:ask': async () => {},
-  'comments:add': async (...args) => {
-    const comment = {
-      id: ++fakeCid,
-      docId: args[1],
-      parentId: null,
-      quote: args[2].quote,
-      anchor: args[2].anchor ?? null,
-      body: args[3],
-      author: 'user' as const,
-      resolved: false,
-      createdAt: Date.now()
-    };
-    fakeComments.push(comment);
-
-    return comment;
-  },
-  'comments:anchor': async (...args) => {
-    const comment = fakeComments.find((candidate) => candidate.id === args[1]);
-    if (comment) {
-      comment.anchor = args[2];
-    }
-  },
-  'comments:reply': async (...args) => {
-    const comment = {
-      id: ++fakeCid,
-      docId: 1,
-      parentId: args[1],
-      quote: '',
-      anchor: null,
-      body: args[2],
-      author: 'user' as const,
-      resolved: false,
-      createdAt: Date.now()
-    };
-    fakeComments.push(comment);
-
-    return comment;
-  },
-  'comments:resolve': async (...args) => {
-    fakeComments.forEach((comment) => comment.id === args[1] && (comment.resolved = args[2]));
-  },
-  'comments:delete': async (...args) => {
-    fakeComments = fakeComments.filter((comment) => comment.id !== args[1] && comment.parentId !== args[1]);
-  },
+  ...commentAnswers,
   'browser:open': async (...args) => ({
     id: args[1],
     threadId: args[0],

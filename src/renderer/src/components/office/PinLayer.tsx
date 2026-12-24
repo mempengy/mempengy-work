@@ -1,0 +1,102 @@
+import { useEffect } from 'preact/hooks';
+import type { Comment } from '../../../../shared/ipc';
+import { copy } from '../../../../themes/active';
+import { comments, selectComment, selectedComment } from '../comments/store';
+import { flushEditors } from '../editor-state';
+import { DraftCard, ThreadCard, movePin } from './pin-cards';
+import { PinPuck } from './PinPuck';
+import { pinLabel, puckNumbers, slideOf } from './pin-labels';
+import { cancelPlacing, isPlacingPin, pinDraft } from './pin-state';
+import { useCanvasBox, useSlidePosition } from './use-deck-view';
+
+/** Escape stops placing, and another slide or another file starts afresh. */
+function usePlacingEnds(docId: number, slide: number) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && (isPlacingPin.peek() || pinDraft.peek())) {
+        e.preventDefault();
+        cancelPlacing();
+      }
+    };
+
+    document.addEventListener('keydown', onKey, true);
+
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, []);
+  useEffect(() => cancelPlacing, [docId]);
+  useEffect(() => {
+    if (pinDraft.peek() && pinDraft.peek()!.slide !== slide) {
+      cancelPlacing();
+    }
+  }, [slide]);
+}
+
+/** Comment pucks over the slide on screen, and the click that places a new one. `root` holds the editor. */
+export function PinLayer({ threadId, docId, root }: { threadId: string; docId: number; root: { current: HTMLElement | null } }) {
+  const { slide } = useSlidePosition();
+  const numbers = puckNumbers(comments.value);
+  const pucks = comments.value.filter((comment) => numbers.has(comment.id) && slideOf(comment) === slide);
+  const draft = pinDraft.value;
+  const isPlacing = isPlacingPin.value;
+  const box = useCanvasBox(root, isPlacing || !!draft || pucks.length > 0);
+  usePlacingEnds(docId, slide);
+
+  if (!box || !slide) {
+    return null;
+  }
+
+  const selected = pucks.find((comment) => comment.id === selectedComment.value);
+  const move = async (comment: Comment, at: { x: number; y: number }) => {
+    await flushEditors();
+    await movePin(threadId, comment, { slide, at });
+  };
+
+  return (
+    <div class="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+      {isPlacing && (
+        <div class="absolute inset-x-0 top-3 flex justify-center">
+          <span class="rounded-full bg-foreground px-3.5 py-1.5 text-xs text-background">{copy.editor.slides.placeHint}</span>
+        </div>
+      )}
+      <div
+        class={isPlacing ? 'pointer-events-auto absolute cursor-crosshair' : 'absolute'}
+        style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+        onClick={async (e) => {
+          if (!isPlacingPin.peek() || e.target !== e.currentTarget) {
+            return;
+          }
+
+          const at = { x: e.offsetX / box.width, y: e.offsetY / box.height };
+          isPlacingPin.value = false;
+          selectComment(null);
+          // The stored file has to hold what is on screen before the pin is read from it.
+          await flushEditors();
+          pinDraft.value = { slide, at };
+        }}
+      >
+        {pucks.map((comment) => (
+          <PinPuck
+            key={comment.id}
+            label={String(numbers.get(comment.id))}
+            name={copy.editor.slides.puck(numbers.get(comment.id)!, pinLabel(comment))}
+            at={comment.pin!.at!}
+            isSelected={comment.id === selectedComment.value}
+            onPick={() => selectComment(comment.id === selectedComment.peek() ? null : comment.id)}
+            onMove={(at) => move(comment, at)}
+          />
+        ))}
+        {draft && <PinPuck label="+" name={copy.editor.slides.newPin} at={draft.at} />}
+      </div>
+      {draft && <DraftCard threadId={threadId} docId={docId} slide={draft.slide} at={draft.at} box={box} />}
+      {!draft && selected && (
+        <ThreadCard
+          key={selected.id}
+          threadId={threadId}
+          thread={selected}
+          replies={comments.value.filter((comment) => comment.parentId === selected.id)}
+          box={box}
+        />
+      )}
+    </div>
+  );
+}

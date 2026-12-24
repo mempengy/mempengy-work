@@ -1,5 +1,6 @@
 import type { CursorBlock } from '../shared/cursor-block';
 import { BlockStore } from './artifact-blocks';
+import type { PinFollower } from './pin-follow';
 import { CursorHolds } from './cursor-hold';
 import type { DatabaseSync } from 'node:sqlite';
 import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm';
@@ -38,6 +39,17 @@ export class ArtifactReader {
 
   /** Set by the app: who else than the user and the persona can be an author. */
   people?: People;
+
+  /** Set by the app: keeps a presentation's comments on their slides and shapes. */
+  pins?: PinFollower;
+
+  /** Called before a deck is written with `after`. The comments are moved once the write is through. */
+  protected followSlides(threadId: string, file: { id: number; format?: OfficeFormat }, after: Uint8Array) {
+    const before = this.pins && file.format === 'pptx' ? this.getBytes(threadId, file.id) : null;
+    if (before) {
+      this.pins?.follow({ threadId, docId: file.id, before, after });
+    }
+  }
 
   /** The block of each document the user is typing in. */
   protected readonly cursors: CursorHolds;

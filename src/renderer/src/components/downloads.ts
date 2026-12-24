@@ -28,6 +28,23 @@ export async function downloadArtifact() {
   save(new Blob([artifact.markdown], { type: 'text/markdown' }), `${artifact.title.replace(/[^\w .-]+/g, '').trim() || 'document'}.md`);
 }
 
+/** The presentation being shown as the .pptx file it is. */
+export async function downloadDeck(docId: number) {
+  const id = activeId.value;
+  if (!id) {
+    return;
+  }
+
+  await flushEditors();
+  const [bytes, artifact] = await Promise.all([api.artifacts.getBytes(id, docId), api.artifacts.get(id, docId)]);
+  if (!bytes || !artifact) {
+    return;
+  }
+
+  const type = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  save(new Blob([bytes as BlobPart], { type }), `${artifact.title.replace(/[^\w .-]+/g, '').trim() || 'presentation'}.pptx`);
+}
+
 /** Download the active flow artifact as a .json file. */
 export async function downloadFlow(docId: number) {
   const id = activeId.value;

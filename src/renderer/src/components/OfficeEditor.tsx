@@ -5,9 +5,9 @@ import { docList } from '@/docs';
 import { api } from '@/api';
 import { Button } from './ui/button';
 import { ArtifactMeta } from './ArtifactMeta';
-import { CommentsPanel, loadComments } from './doc-comments';
-import { goToCell } from './office/cell-ref';
-import { goToSlide } from './office/slide-ref';
+import { loadComments } from './doc-comments';
+import { PaneStage } from './office/PaneStage';
+import { PptxHeader } from './office/PptxHeader';
 import { useOfficeDocument } from './office/use-office-document';
 import { artifactTick } from './editor-state';
 import { officeMeta } from './rightpane/office-meta';
@@ -57,6 +57,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
 
   return (
     <div class="flex h-full flex-col">
+      {meta.format === 'pptx' && <PptxHeader docId={docId} />}
       <Banners
         isStale={isOutdated && (dirty || isLoadFailed)}
         isEmptyDeck={stored.empty && meta.format === 'pptx'}
@@ -64,7 +65,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
         onReload={() => void open(true)}
         onBlankSlide={() => void addBlankSlide()}
       />
-      <div class="relative min-h-0 flex-1">
+      <PaneStage threadId={tid} docId={docId} format={meta.format}>
         {panes.map((file) => (
           <div
             key={`${meta.format}:${docId}:${file.epoch}`}
@@ -84,15 +85,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
             </Suspense>
           </div>
         ))}
-        {sheet && (
-          <CommentsPanel
-            id={tid}
-            doc={docId}
-            onJump={(comment) => (meta?.format === 'pptx' ? goToSlide(comment.quote) : void goToCell(comment.quote))}
-            empty={meta?.format === 'pptx' ? copy.editor.office.commentSlideHint : copy.editor.office.commentCellHint}
-          />
-        )}
-      </div>
+      </PaneStage>
       <div class="flex h-6 shrink-0 items-center justify-end border-t bg-muted/30 px-3">
         <ArtifactMeta docId={docId} align="end" side="top" />
       </div>

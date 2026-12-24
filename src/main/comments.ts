@@ -5,6 +5,8 @@ import { toActor, type Actor } from '../shared/actor';
 import { orm } from './migrations';
 import { artifacts, comments } from './schema';
 import { anchorAt, matchQuote, type QuoteAnchor } from '../shared/quote-anchor';
+import { pinLine } from '../shared/pin-words';
+import type { SlidePin } from '../shared/slide-pin';
 import { copy as catalog } from '../themes/active';
 
 /** The model reads an author as user or agent; the persona and huddle members are both the agent. */
@@ -23,6 +25,7 @@ export class CommentStore {
     parentId: row.parentId,
     quote: row.quote,
     anchor: row.anchor ? (JSON.parse(row.anchor) as QuoteAnchor) : null,
+    pin: row.pin ? (JSON.parse(row.pin) as SlidePin) : null,
     body: row.body,
     author: toActor(row.author),
     resolved: !!row.resolved,
@@ -60,7 +63,11 @@ export class CommentStore {
     return spans && anchorAt(document.markdown, [spans[0][0], spans[spans.length - 1][1]], quote);
   }
 
-  add(threadId: string, docId: number, { quote, body, author, anchor }: { quote: string; body: string; author: Actor; anchor?: QuoteAnchor }): Comment {
+  add(
+    threadId: string,
+    docId: number,
+    { quote, body, author, anchor, pin }: { quote: string; body: string; author: Actor; anchor?: QuoteAnchor; pin?: SlidePin }
+  ): Comment {
     const text = body.trim();
     if (!text) {
       throw new Error(catalog.system.comments.emptyComment);
@@ -71,7 +78,17 @@ export class CommentStore {
 
     const row = this.orm
       .insert(comments)
-      .values({ threadId, docId, parentId: null, quote: kept, anchor: found && JSON.stringify(found), body: text, author, createdAt: Date.now() })
+      .values({
+        threadId,
+        docId,
+        parentId: null,
+        quote: kept,
+        anchor: found && JSON.stringify(found),
+        pin: pin && JSON.stringify(pin),
+        body: text,
+        author,
+        createdAt: Date.now()
+      })
       .returning()
       .get();
 
@@ -87,6 +104,15 @@ export class CommentStore {
       .update(comments)
       .set({ anchor: JSON.stringify(anchor) })
       .where(and(eq(comments.id, id), eq(comments.threadId, threadId), eq(comments.quote, quote)))
+      .run();
+  }
+
+  /** Puts a slide comment where its pin now points, and names the slide as it is numbered now. */
+  setPin(threadId: string, id: number, pin: SlidePin, quote?: string) {
+    this.orm
+      .update(comments)
+      .set({ pin: JSON.stringify(pin), ...(quote === undefined ? {} : { quote }) })
+      .where(and(eq(comments.id, id), eq(comments.threadId, threadId), isNull(comments.parentId)))
       .run();
   }
 
@@ -181,6 +207,7 @@ export class CommentStore {
             parentId,
             quote: row.quote,
             anchor: row.anchor,
+            pin: row.pin,
             originalQuote: row.originalQuote,
             body: row.body,
             author: row.author,
@@ -217,7 +244,9 @@ export class CommentStore {
         const replies = all.filter((comment) => comment.parentId === thread.id).map((comment) => `    ${who(comment.author)}: ${comment.body}`);
         const doc = thread.docId ? ` [artifact #${thread.docId}${titles.get(thread.docId) ? ` "${titles.get(thread.docId)}"` : ''}]` : '';
 
-        return `#${thread.id}${doc} on "${thread.quote}"\n  ${who(thread.author)}: ${thread.body}${replies.length ? `\n${replies.join('\n')}` : ''}`;
+        const pinned = thread.pin ? pinLine(thread.pin) : '';
+
+        return `#${thread.id}${doc} on "${thread.quote}"${pinned ? `\n  ${pinned}` : ''}\n  ${who(thread.author)}: ${thread.body}${replies.length ? `\n${replies.join('\n')}` : ''}`;
       })
       .join('\n\n');
   }

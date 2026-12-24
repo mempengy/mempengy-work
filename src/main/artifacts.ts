@@ -306,6 +306,7 @@ export class ArtifactStore extends ArtifactReader {
     }
 
     this.snapshot(cur);
+    this.followSlides(threadId, cur, bytes);
     const next = { title: decodeReferences(title ?? '').trim() || cur.title, version: cur.version + 1, actor: opts.actor ?? 'persona' };
     this.orm
       .update(artifacts)
@@ -329,6 +330,7 @@ export class ArtifactStore extends ArtifactReader {
     }
 
     const content = { bytes: Buffer.from(bytes), ...(markdown === undefined ? {} : { markdown }) };
+    this.followSlides(threadId, cur, bytes);
     if (!byUser) {
       this.orm.update(artifacts).set(content).where(eq(artifacts.id, cur.id)).run();
 

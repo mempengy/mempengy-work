@@ -67,9 +67,18 @@ export function facilitatorMessage(name: string, body: string, isForChat: boolea
   return `[Huddle] Private message from ${name}, the facilitator (not shown in the Huddle chat):\n${body}\n${commentId === undefined ? privately : HOW_TO_ANSWER.comment(commentId)}`;
 }
 
+interface CommentMention {
+  name: string;
+  commentId: number;
+  quote: string;
+  body: string;
+  /** Where on a slide the comment points; empty elsewhere. */
+  pinned?: string;
+}
+
 /** What a member is told when another one names it in a comment thread. */
-export function commentMention({ name, commentId, quote, body }: { name: string; commentId: number; quote: string; body: string }): string {
-  return `[Huddle] ${name} mentioned you in comment thread #${commentId} on "${quote.slice(0, 200)}": ${body}\n${HOW_TO_ANSWER.comment(commentId)}`;
+export function commentMention({ name, commentId, quote, body, pinned }: CommentMention): string {
+  return `[Huddle] ${name} mentioned you in comment thread #${commentId} on "${quote.slice(0, 200)}": ${body}\n${pinned ? `${pinned}\n` : ''}${HOW_TO_ANSWER.comment(commentId)}`;
 }
 
 /** Marks the list of open comments, which the facilitator gets once in a Huddle session. */

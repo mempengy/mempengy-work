@@ -2,25 +2,14 @@ import { History, Download, MessageSquare } from 'lucide-preact';
 import { docList } from '@/docs';
 import { isContribTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
-import { commentsOpen, openCount } from '../doc-comments';
+import { commentsOpen } from '../doc-comments';
+import { OpenCommentCount } from '../comments/OpenCommentCount';
 import { downloadFlow } from '../downloads';
 import { flowHistoryOpen } from '../editor-state';
 import { a2uiHistoryOpen, downloadA2UI } from '../A2UIEditor';
 import { downloadHtml, htmlHistoryOpen } from '../HtmlPreview';
 import { Button } from '../ui/button';
 import { copy } from '../../../../themes/active';
-
-function OpenCommentCount() {
-  if (openCount.value <= 0) {
-    return null;
-  }
-
-  return (
-    <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">
-      {openCount.value}
-    </span>
-  );
-}
 
 function OfficeActions() {
   return (
@@ -64,7 +53,8 @@ function ArtifactActions({ active }: { active: Tab }) {
   if (active.kind === 'office') {
     const format = docList.value.find((doc) => doc.id === active.id)?.format ?? '';
 
-    return ['xlsx', 'pptx'].includes(format) ? <OfficeActions /> : null;
+    // A presentation has a header of its own, with its comments there.
+    return format === 'xlsx' ? <OfficeActions /> : null;
   }
 
   if (active.kind === 'flow') {

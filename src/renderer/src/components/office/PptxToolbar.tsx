@@ -18,12 +18,12 @@ import {
   Underline,
   Palette,
   Undo2,
-  Redo2
+  Redo2,
+  MessageSquarePlus
 } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { usePptxCommand, type PptxCommandId } from '@betteroffice/pptx-react';
-import { CommentButton } from './CommentButton';
-import { currentSlide } from './slide-ref';
+import { isPlacingPin, togglePlacing } from './pin-state';
 import { runCommand } from './run-command';
 import type { PaneProps } from './types';
 import { Button } from '@/components/ui/button';
@@ -382,7 +382,9 @@ export function PptxToolbar({
       {comment && (
         <>
           <Sep />
-          <CommentButton comment={comment} label={copy.editor.slides.comment} current={currentSlide} />
+          <IconButton label={copy.editor.slides.comment} active={isPlacingPin.value} onClick={togglePlacing}>
+            <MessageSquarePlus size={18} />
+          </IconButton>
         </>
       )}
     </div>

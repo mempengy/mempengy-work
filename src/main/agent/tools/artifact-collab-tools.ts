@@ -1,3 +1,5 @@
+import { pinAt, pinOnShape, type SlidePin } from '../../../shared/slide-pin';
+import { withDeckPages } from '../office/slide-map';
 import { tool } from 'langchain';
 import { z } from 'zod';
 import { CLAIM_TTL_MS, type ClaimRow } from '../../claims';
@@ -101,6 +103,34 @@ function artifactReleaseTool(session: ArtifactSession) {
   );
 }
 
+/** Where the agent's own comment on a slide points: the whole slide, or the shape it names. */
+async function agentPin(
+  store: ArtifactSession['store'],
+  taskId: string,
+  artifact: { id: number; format?: string },
+  { quote, shape, words }: { quote: string; shape?: string; words?: string }
+): Promise<SlidePin | undefined> {
+  const number = Number(/^Slide (\d+)$/.exec(quote.trim())?.[1]);
+  const bytes = artifact.format === 'pptx' && number ? store.getBytes(taskId, artifact.id) : null;
+  if (!bytes) {
+    return undefined;
+  }
+
+  return withDeckPages(bytes, (pages) => {
+    const page = pages[number - 1];
+    if (!page) {
+      throw new Error(`There is no slide ${number}; the deck has ${pages.length}.`);
+    }
+
+    const pin = shape ? pinOnShape(page, shape, words) : pinAt(page);
+    if (!pin) {
+      throw new Error(`Slide ${number} has no shape ${shape}. Read it with office_read for the shape ids.`);
+    }
+
+    return pin;
+  });
+}
+
 function artifactCommentsTool(session: ArtifactSession) {
   const { comments, titles, taskOf } = session;
 
@@ -113,7 +143,7 @@ function artifactCommentsTool(session: ArtifactSession) {
     {
       name: 'artifact_comments',
       description:
-        "List the open comment threads on all of this chat's artifacts: thread id, which artifact, the quoted text each is about, and the conversation. Check this when the user mentions a comment. On a spreadsheet the quote is the cell or range the comment is on, such as Sheet1!B2 or 'Q3 Sales'!A1:C4: read those cells with office_read, and when asked to change them, do it with xlsx_write before replying. On a presentation the quote is the slide, like Slide 3: read it with office_read and change it with pptx_edit or pptx_replace_slide.",
+        "List the open comment threads on all of this chat's artifacts: thread id, which artifact, the quoted text each is about, and the conversation. Check this when the user mentions a comment. On a spreadsheet the quote is the cell or range the comment is on, such as Sheet1!B2 or 'Q3 Sales'!A1:C4: read those cells with office_read, and when asked to change them, do it with xlsx_write before replying. On a presentation the quote is the slide, like Slide 3, and a line under the thread says which shape the user pinned it to and the words there: read the slide with office_read, change what the pin points at with office_replace, pptx_edit or pptx_replace_slide, and ask in the thread if it is unclear what is meant.",
       schema: z.object({})
     }
   );
@@ -171,7 +201,7 @@ function artifactCommentAddTool(session: ArtifactSession) {
   const { store, comments, taskOf, actorFor, guard } = session;
 
   return tool(
-    safe(async ({ artifact_id, quote, text }, cfg) => {
+    safe(async ({ artifact_id, quote, text, shape, words }, cfg) => {
       const taskId = taskOf(cfg);
       const artifact = store.resolve(taskId, artifact_id);
       if (!artifact) {
@@ -179,15 +209,22 @@ function artifactCommentAddTool(session: ArtifactSession) {
       }
 
       guard.renew(cfg, artifact.id);
-      const comment = comments.add(taskId, artifact.id, { quote, body: text, author: actorFor(cfg) });
+      const pin = await agentPin(store, taskId, artifact, { quote, shape, words });
+      const comment = comments.add(taskId, artifact.id, { quote, body: text, author: actorFor(cfg), pin });
 
       return `Added comment #${comment.id} on artifact #${artifact.id}.`;
     }),
     {
       name: 'artifact_comment_add',
       description:
-        'Leave a comment on a passage of an artifact, for review feedback or a question for the user. quote is the exact passage as it appears in the text, long enough to stand in only one place; for a spreadsheet it is the cell or range, like Sheet1!B2, and for a presentation the slide, like Slide 3.',
-      schema: z.object({ artifact_id: idArg, quote: z.string(), text: z.string() })
+        'Leave a comment on a passage of an artifact, for review feedback or a question for the user. quote is the exact passage as it appears in the text, long enough to stand in only one place; for a spreadsheet it is the cell or range, like Sheet1!B2, and for a presentation the slide, like Slide 3, with shape when it is about one thing on the slide.',
+      schema: z.object({
+        artifact_id: idArg,
+        quote: z.string(),
+        text: z.string(),
+        shape: z.string().optional().describe('Presentations only: the id of the shape on that slide the comment is about, from office_read.'),
+        words: z.string().optional().describe('With shape: the words in it the comment is about, to point at their line.')
+      })
     }
   );
 }

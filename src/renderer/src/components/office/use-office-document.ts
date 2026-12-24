@@ -116,6 +116,8 @@ function useEditorBridge({ tid, docId, slots, update, live, state }: EditorBridg
       if (dirtyRef.current) {
         await saveNow.current?.().catch(() => undefined);
       }
+
+      await saving.current.catch(() => undefined);
     };
 
     const off = onFlushEditors(flush);
@@ -124,7 +126,7 @@ function useEditorBridge({ tid, docId, slots, update, live, state }: EditorBridg
       off();
       void flush(); // leaving the tab drops what autosave has not written yet, so write it now
     };
-  }, [dirtyRef, saveNow]);
+  }, [dirtyRef, saveNow, saving]);
 }
 
 interface PaneBridge extends Pick<EditorBridge, 'slots' | 'update' | 'live' | 'state'> {

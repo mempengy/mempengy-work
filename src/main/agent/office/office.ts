@@ -1,5 +1,6 @@
 import { attachPptx, DocumentToolError } from '@betteroffice/agents';
 import { initWasm, openPresentation } from '@betteroffice/pptx-native';
+import { theme } from '../../../themes/active';
 import type { OfficeFormat } from '../../../shared/ipc';
 import type { SlideSpot } from '../../../shared/office';
 import { buildBlankDeck } from './pptx';
@@ -36,6 +37,34 @@ export async function themeOfDeck(bytes: Uint8Array): Promise<Theme> {
 
 /** Most slides one contact sheet shows. */
 const SHEET_MAX = 30;
+
+/** The picture of a slide with a comment's puck on it, so that what it points at can be seen. */
+export async function withPuck(preview: Preview, at: { x: number; y: number }, label: string): Promise<Uint8Array> {
+  const slide = await loadImage(Buffer.from(preview.png));
+  const canvas = createCanvas(slide.width, slide.height);
+  const context = canvas.getContext('2d');
+  context.drawImage(slide, 0, 0);
+  const radius = Math.max(12, Math.round(slide.width / 70));
+  const left = at.x * slide.width;
+  const bottom = at.y * slide.height;
+  // A drop whose square corner is the spot.
+  context.beginPath();
+  context.arc(left + radius, bottom - radius, radius, Math.PI, Math.PI / 2);
+  context.lineTo(left, bottom);
+  context.closePath();
+  context.fillStyle = theme.colors.pin.fill;
+  context.strokeStyle = theme.colors.pin.ink;
+  context.lineWidth = 3;
+  context.stroke();
+  context.fill();
+  context.fillStyle = theme.colors.pin.ink;
+  context.font = `bold ${radius}px sans-serif`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText(label, left + radius, bottom - radius);
+
+  return canvas.toBuffer('image/png');
+}
 
 /** All slides of a deck as numbered thumbnails in one picture. */
 export async function contactSheet(bytes: Uint8Array): Promise<{ png: Uint8Array; shown: number; count: number }> {

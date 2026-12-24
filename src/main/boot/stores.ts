@@ -4,6 +4,7 @@ import { AttachmentStore } from '../attachments';
 import { CommentStore } from '../comments';
 import { createHuddle } from '../huddle/feature';
 import { MemoryStore } from '../memory';
+import { PinFollower } from '../pin-follow';
 import type { AppPaths } from '../paths';
 import { ProjectStore } from '../projects';
 import { ShownStore } from '../shown';
@@ -16,6 +17,12 @@ import { SnapshotStore } from '../snapshots';
 export function createStores(paths: AppPaths, { db, threads, transcripts, settings }: Models) {
   const artifacts = new ArtifactStore(db);
   const comments = new CommentStore(db);
+  artifacts.pins = new PinFollower(comments, (threadId, docId) => {
+    const moved = artifacts.get(threadId, docId);
+    if (moved) {
+      artifacts.onChange?.(threadId, docId, moved.version, moved.actor);
+    }
+  });
   const projects = new ProjectStore(db, paths.workspaces, [paths.root, paths.cache]);
   const workers = new WorkerStore(db, paths.workspaces);
   const huddle = createHuddle({ db, threads, transcripts, settings });

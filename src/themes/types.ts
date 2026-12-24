@@ -22,6 +22,8 @@ export interface Theme {
     status: { done: string; waiting: string; blocked: string };
     /** The pointer that shows where the agent is working, in the browser and on the desktop. */
     cursor: { accent: string; label: string; onLabel: string; shadow: string; labelShadow: string };
+    /** The comment puck drawn into a slide picture for the model: the primary colour, and the number on it. */
+    pin: { fill: string; ink: string };
     /** Text on the plain pages a browser shows after signing in. */
     signInText: string;
   };
