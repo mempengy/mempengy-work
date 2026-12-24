@@ -4,7 +4,8 @@ import { createContext } from 'preact';
 import { ensureLoaded } from '@/agent';
 import { api } from '@/api';
 import { ipcErrorMessage } from '@/lib/errors';
-import { isPaneFullWidth, isPaneShown, paneW, setPane, setPaneFullWidth, sidebarOpen } from '@/layout';
+import { adoptPaneState, isPaneFullWidth, isPaneShown, paneW, setPane, setPaneFullWidth, sidebarOpen } from '@/layout';
+import { adoptTabs } from '@/tabs';
 import { PaneContext, type PaneContextValue } from '@/pane-context';
 import { activeId, appPage, changeNewChat, enterPane, newChatIn, notice, setActiveThread, startNewChat } from '@/state';
 import {
@@ -85,9 +86,9 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
   const { api: panelApi, params } = props;
   const extras = useContext(WorkspaceExtrasContext);
   const threadId = params?.threadId ?? null;
-  const rightPaneOpen = isPaneShown(threadId);
+  const rightPaneOpen = isPaneShown(threadId, panelApi.id);
   const [rightPaneWidth, setRightPaneWidth] = useState(paneW.value);
-  const rightPaneFullWidth = isPaneFullWidth(threadId);
+  const rightPaneFullWidth = isPaneFullWidth(threadId, panelApi.id);
   const [paneWidth, setPaneWidth] = useState(panelApi.width || 900);
 
   useEffect(() => {
@@ -110,6 +111,9 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
     if (!threadId) {
       startNewChat(panelApi.id);
     }
+
+    adoptPaneState(panelApi.id, threadId);
+    adoptTabs(panelApi.id, threadId);
   }, [threadId, panelApi.id]);
 
   // The next pane to open starts at the width last chosen.
@@ -118,8 +122,8 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
     paneW.value = width;
   }, []);
 
-  const setRightPaneOpen = useCallback((isOpen: boolean) => setPane(threadId, isOpen), [threadId]);
-  const handleSetRightPaneFullWidth = useCallback((isFull: boolean) => setPaneFullWidth(threadId, isFull), [threadId]);
+  const setRightPaneOpen = useCallback((isOpen: boolean) => setPane(threadId, isOpen, panelApi.id), [threadId, panelApi.id]);
+  const handleSetRightPaneFullWidth = useCallback((isFull: boolean) => setPaneFullWidth(threadId, isFull, panelApi.id), [threadId, panelApi.id]);
 
   const view = useMemo(() => createPaneView(panelApi.id), [panelApi.id]);
   useLayoutEffect(() => void (view.comments.threadId.value = threadId), [view, threadId]);

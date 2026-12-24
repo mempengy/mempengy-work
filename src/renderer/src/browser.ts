@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { notice } from './state';
 import { setPane } from './layout';
-import { activateTab, closeTab, layoutOf, openTab, patchBrowser } from './tabs';
+import { activateTab, closeTabEverywhere, layoutOf, openTab, patchBrowser } from './tabs';
 import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc';
 import { api } from './api';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -59,7 +59,7 @@ export function onBrowserEvent(e: BrowserEvent) {
   if (e.type === 'closed') {
     const { [e.id]: _gone, ...rest } = browserInfo.value;
     browserInfo.value = rest;
-    closeTab(e.threadId, `browser:${e.id}`);
+    closeTabEverywhere(e.threadId, `browser:${e.id}`);
 
     return;
   }

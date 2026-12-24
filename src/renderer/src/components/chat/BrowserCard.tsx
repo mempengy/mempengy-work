@@ -1,3 +1,4 @@
+import { usePaneId } from '@/pane-context';
 import { Globe } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { browserInfo, browserLabel, showBrowserTab, workingTabs } from '@/browser';
@@ -31,12 +32,13 @@ function readBlocks(blocks: Block[], tabId: string) {
 }
 
 /** The tab, when the right pane already shows it, so the card does not show the page twice. */
-const isInPane = (threadId: string, tabId: string) => isPaneShown(threadId) && layoutOf(threadId).active === `browser:${tabId}`;
+const isInPane = (threadId: string, tabId: string, paneId: string | undefined) =>
+  isPaneShown(threadId, paneId) && layoutOf(threadId, paneId).active === `browser:${tabId}`;
 
 function LiveCard({ threadId, tabId, blocks }: { threadId: string; tabId: string; blocks: Block[] }) {
   const card = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
-  const isShownBeside = isInPane(threadId, tabId);
+  const isShownBeside = isInPane(threadId, tabId, usePaneId());
   const hasFrame = useLiveStream(card, video, threadId, isShownBeside ? undefined : { kind: 'tab', tabId });
   const { doing, screenshot } = readBlocks(blocks, tabId);
   const still = hasFrame ? undefined : (lastFrames.value[frameKey(threadId, tabId)] ?? screenshot);

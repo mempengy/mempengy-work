@@ -13,7 +13,7 @@ export function createPaneView(paneId: string) {
     paneId,
     /** The split pane's element, so that what reads an editor back from the page reads its own. */
     dom: { current: null as HTMLDivElement | null },
-    comments: createCommentsStore(),
+    comments: createCommentsStore(paneId),
     pins: createPinState(),
     historyOpen: signal(false),
     docFindOpen: signal(false),

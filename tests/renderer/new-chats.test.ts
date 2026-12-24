@@ -57,15 +57,15 @@ test('each pane has its own back and forward', async () => {
 });
 
 test('a chat open in two panes shows its browser page in the focused one, else the first', async () => {
-  const { browserPaneOf, openPanes } = await import('../../src/renderer/src/state/pane-workspace');
+  const { paneFor, openPanes } = await import('../../src/renderer/src/state/pane-workspace');
   openPanes.value = [
     { paneId: 'one', threadId: 'plan' },
     { paneId: 'two', threadId: 'plan' },
     { paneId: 'three', threadId: 'brief' }
   ];
   focusedPaneId.value = 'two';
-  assert.equal(browserPaneOf('plan'), 'two');
+  assert.equal(paneFor('plan'), 'two');
   focusedPaneId.value = 'three';
-  assert.equal(browserPaneOf('plan'), 'one');
+  assert.equal(paneFor('plan'), 'one');
   openPanes.value = [];
 });

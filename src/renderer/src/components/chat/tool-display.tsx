@@ -25,7 +25,7 @@ import { ElapsedTime, StepTime } from './ElapsedTime';
 import { RowArrow } from './RowArrow';
 import { StepSpinner } from './StepSpinner';
 import { SLOW_STEP_SECONDS } from './step-time';
-import { usePaneThreadId } from '@/pane-context';
+import { usePaneId, usePaneThreadId } from '@/pane-context';
 
 /** Long output is cut: a shell's from the start (the end is what matters), anything else from the end. */
 function clipOutput(output: string, isShell: boolean): string {
@@ -82,6 +82,7 @@ function ChecksNote({ checks }: { checks?: ChecksResult }) {
 export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadId?: string }) {
   const running = b.state === 'running' || b.state === 'waiting';
   const paneThreadId = usePaneThreadId();
+  const paneId = usePaneId();
   const thread = threadId ?? paneThreadId;
   const canOpen = !threadId || threadId === paneThreadId;
   const open = () => {
@@ -93,7 +94,7 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
     setPane(thread, true);
   };
 
-  const on = !!thread && layoutOf(thread).active === `trace:${b.callId}`;
+  const on = !!thread && layoutOf(thread, paneId).active === `trace:${b.callId}`;
   const sub = stateOf(thread).subs?.[b.callId];
   const model = sub?.model;
   const { description, line } = describeDelegation(b.args, running);

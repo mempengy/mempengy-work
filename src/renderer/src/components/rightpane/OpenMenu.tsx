@@ -10,7 +10,7 @@ import { labelOf, tabMeta } from './tab-labels';
 import { menuTabs } from '@/contrib-host/registry';
 import { useMenuOverBrowser } from './use-menu-over-browser';
 import { copy } from '../../../../themes/active';
-import { usePaneThread } from '@/pane-context';
+import { usePaneId, usePaneThread } from '@/pane-context';
 
 function JobsItem({ id }: { id: string }) {
   return (
@@ -47,7 +47,7 @@ function PaneTabItem({ id }: { id: string }) {
 
 function RecentlyClosed({ id }: { id: string }) {
   const thread = usePaneThread();
-  const closed = layoutOf(id).closed.filter((tab) => isTabOffered(tab.kind, thread));
+  const closed = layoutOf(id, usePaneId()).closed.filter((tab) => isTabOffered(tab.kind, thread));
   if (closed.length === 0) {
     return null;
   }

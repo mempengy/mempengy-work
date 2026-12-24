@@ -29,6 +29,9 @@ export function usePaneContext(): PaneContextValue | null {
   return useContext(PaneContext);
 }
 
+/** The current split pane's id, for what is kept per pane and chat. Undefined outside a split workspace. */
+export const usePaneId = () => useContext(PaneContext)?.paneId;
+
 /** Whether the keys pressed are for the current pane. */
 export const useIsPaneFocused = () => useContext(PaneContext)?.isFocused ?? true;
 

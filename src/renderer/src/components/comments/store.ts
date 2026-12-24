@@ -4,7 +4,7 @@ import { api } from '@/api';
 import { layoutOf } from '@/tabs';
 
 /** The comments of the document in one split pane, and what the user has opened of them. */
-export function createCommentsStore() {
+export function createCommentsStore(paneId?: string) {
   /** The chat the pane shows. */
   const threadId = signal<string | null>(null);
   const comments = signal<Comment[]>([]);
@@ -53,7 +53,7 @@ export function createCommentsStore() {
   };
 
   // Comments the user opened belong to the tab they were opened on.
-  const tabOnScreen = computed(() => `${threadId.value}:${layoutOf(threadId.value).active}`);
+  const tabOnScreen = computed(() => `${threadId.value}:${layoutOf(threadId.value, paneId || undefined).active}`);
   /** Returns how to stop watching the tab on screen. */
   const watchTab = () =>
     effect(() => {

@@ -1,4 +1,6 @@
 import { computed, effect, signal } from '@preact/signals';
+import { windowStore } from '@/lib/store';
+import { focusedPaneId, openPanes, paneFor } from './state/pane-workspace';
 
 const load = (key: string, fallback: number) => {
   const value = Number(localStorage.getItem(key));
@@ -72,11 +74,20 @@ export const overlays = signal(0);
 const PANE_KEY = (thread: string) => `pengy.pane.${thread}`;
 /** A chat not yet started has nothing to remember, but its pane still toggles. */
 const NEW_CHAT = '__draft__';
+const SLOTS_KEY = 'pengy.paneSlots';
 
-/** What has been opened or closed since start-up, by chat. A chat not listed is as it was left. */
+/** What has been opened or closed since start-up, by chat: how each chat was last left, in whatever split pane. */
 const openByChat = signal<Record<string, boolean>>({});
-/** Right pane expanded to fill the app window width (not OS fullscreen). Session-only so reloads never hide the chat. */
-const fullWidthByChat = signal<Record<string, boolean>>({});
+
+/**
+ * The same, for each split pane and the chat in it. Two panes on one chat open and close apart, and a pane that goes back to a chat
+ * finds it as it left it. Kept for this window across a reload, like the split itself.
+ */
+const openBySlot = signal<Record<string, boolean>>(windowStore.json(SLOTS_KEY, {}));
+/** Right pane expanded to fill the split pane's width (not OS fullscreen). Session-only so reloads never hide the chat. */
+const fullWidthBySlot = signal<Record<string, boolean>>({});
+
+const slotOf = (paneId: string | null, thread: string | null) => `${paneId ?? ''} ${thread ?? NEW_CHAT}`;
 
 const isRememberedOpen = (thread: string) => {
   try {
@@ -86,19 +97,50 @@ const isRememberedOpen = (thread: string) => {
   }
 };
 
-/**
- * Right pane: collapsed by default; after that, whatever the user (or the agent showing something) last left it as, per chat.
- * Every split pane showing the chat draws from this, so whoever opens it does not need to know where the chat is on screen.
- */
-export const isPaneShown = (thread: string | null) => openByChat.value[thread ?? NEW_CHAT] ?? (!!thread && isRememberedOpen(thread));
+const isChatShown = (thread: string | null) => openByChat.value[thread ?? NEW_CHAT] ?? (!!thread && isRememberedOpen(thread));
 
-export const isPaneFullWidth = (thread: string | null) => isPaneShown(thread) && !!fullWidthByChat.value[thread ?? NEW_CHAT];
+/**
+ * Right pane: collapsed by default; after that, whatever the user (or the agent showing something) last left it as in this split
+ * pane. A pane that has not had the chat before shows it as the chat was last left. With no pane named, the one `paneFor` picks.
+ */
+export const isPaneShown = (thread: string | null, paneId = paneFor(thread)) => openBySlot.value[slotOf(paneId, thread)] ?? isChatShown(thread);
+
+export const isPaneFullWidth = (thread: string | null, paneId = paneFor(thread)) =>
+  isPaneShown(thread, paneId) && !!fullWidthBySlot.value[slotOf(paneId, thread)];
+
+/** A pane that starts showing a chat takes how the chat was last left, and from then on goes its own way. */
+export function adoptPaneState(paneId: string, thread: string | null) {
+  const slot = slotOf(paneId, thread);
+  if (openBySlot.peek()[slot] === undefined) {
+    putSlot(slot, isChatShown(thread));
+  }
+}
+
+function putSlot(slot: string, open: boolean) {
+  openBySlot.value = { ...openBySlot.peek(), [slot]: open };
+  windowStore.set(SLOTS_KEY, JSON.stringify(openBySlot.peek()));
+}
+
+// A closed split pane has nothing left to remember. Not before the panes are back after a reload: until then none are listed.
+effect(() => {
+  const open = new Set(openPanes.value.map((pane) => pane.paneId));
+  if (!open.size) {
+    return;
+  }
+
+  const isKept = (slot: string) => slot.startsWith(' ') || open.has(slot.slice(0, slot.indexOf(' ')));
+  const slots = openBySlot.peek();
+  if (Object.keys(slots).some((slot) => !isKept(slot))) {
+    openBySlot.value = Object.fromEntries(Object.entries(slots).filter(([slot]) => isKept(slot)));
+    windowStore.set(SLOTS_KEY, JSON.stringify(openBySlot.peek()));
+  }
+});
 
 /** The chat in the focused split pane: the sidebar and the window's shortcuts go by its pane. */
 const focusedChat = signal<string | null>(null);
 
-export const paneOpen = computed(() => isPaneShown(focusedChat.value));
-export const paneFullWidth = computed(() => isPaneFullWidth(focusedChat.value));
+export const paneOpen = computed(() => isPaneShown(focusedChat.value, focusedPaneId.value));
+export const paneFullWidth = computed(() => isPaneFullWidth(focusedChat.value, focusedPaneId.value));
 
 export function focusPane(thread: string | null) {
   if (thread === focusedChat.peek()) {
@@ -107,7 +149,7 @@ export function focusPane(thread: string | null) {
 
   focusedChat.value = thread;
   if (!thread) {
-    setPane(null, false); // a new chat starts with the pane closed
+    setPane(null, false, focusedPaneId.peek()); // a new chat starts with the pane closed
   }
 
   // Restoring a remembered-open pane follows the same drawer rule as an explicit open.
@@ -116,8 +158,8 @@ export function focusPane(thread: string | null) {
   }
 }
 
-/** Open or collapse a chat's pane and remember it. */
-export function setPane(thread: string | null, open: boolean) {
+/** Open or collapse a chat's right pane in one split pane (by default the one `paneFor` picks), and remember it. */
+export function setPane(thread: string | null, open: boolean, paneId = paneFor(thread)) {
   const key = thread ?? NEW_CHAT;
   if (thread) {
     try {
@@ -128,18 +170,19 @@ export function setPane(thread: string | null, open: boolean) {
   }
 
   openByChat.value = { ...openByChat.peek(), [key]: open };
+  putSlot(slotOf(paneId, thread), open);
   if (!open) {
-    fullWidthByChat.value = { ...fullWidthByChat.peek(), [key]: false };
-  } else if (thread === focusedChat.peek()) {
+    fullWidthBySlot.value = { ...fullWidthBySlot.peek(), [slotOf(paneId, thread)]: false };
+  } else if (paneId === focusedPaneId.peek() && thread === focusedChat.peek()) {
     autoCloseSidebar();
   }
 }
 
-/** Expand the right pane to full window width (opening it if needed) or restore its split width. */
-export function setPaneFullWidth(thread: string | null, full: boolean) {
-  fullWidthByChat.value = { ...fullWidthByChat.peek(), [thread ?? NEW_CHAT]: full };
+/** Expand the right pane to the split pane's full width (opening it if needed) or restore its split width. */
+export function setPaneFullWidth(thread: string | null, full: boolean, paneId = paneFor(thread)) {
+  fullWidthBySlot.value = { ...fullWidthBySlot.peek(), [slotOf(paneId, thread)]: full };
   if (full) {
-    setPane(thread, true);
+    setPane(thread, true, paneId);
   }
 }
 
@@ -147,12 +190,12 @@ export function setPaneFullWidth(thread: string | null, full: boolean) {
 export function setSidebarOpen(open: boolean) {
   sidebarOpen.value = open;
   if (open && paneFullWidth.value) {
-    setPaneFullWidth(focusedChat.peek(), false);
+    setPaneFullWidth(focusedChat.peek(), false, focusedPaneId.peek());
   }
 
   if (open && paneOpen.value && !bothFit()) {
     // Only for now: the chat keeps what it remembers.
-    openByChat.value = { ...openByChat.peek(), [focusedChat.peek() ?? NEW_CHAT]: false };
+    putSlot(slotOf(focusedPaneId.peek(), focusedChat.peek()), false);
   }
 }
 

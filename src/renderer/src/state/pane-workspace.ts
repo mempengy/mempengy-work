@@ -112,10 +112,11 @@ export function openCountForThread(threadId: string): number {
 }
 
 /**
- * The pane that shows a chat's browser page when several split panes show the chat. A page can only be in one place, so it is the
- * focused pane, else the first.
+ * The split pane something about a chat goes to when nothing says which: the focused pane if it shows the chat, else the first
+ * that does. Null when no pane shows it. What the agent opens goes there, and so does a chat's browser page, which can only be in
+ * one place.
  */
-export function browserPaneOf(threadId: string | null): string | null {
+export function paneFor(threadId: string | null): string | null {
   const showing = openPanes.value.filter((pane) => pane.threadId === threadId);
 
   return (showing.find((pane) => pane.paneId === focusedPaneId.value) ?? showing[0])?.paneId ?? null;

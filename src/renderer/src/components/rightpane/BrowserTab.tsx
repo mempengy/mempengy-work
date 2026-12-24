@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { appPage, notice, settings } from '@/state';
-import { browserPaneOf, isThreadDragging } from '@/state/pane-workspace';
+import { paneFor, isThreadDragging } from '@/state/pane-workspace';
 import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
 import { chatModelOf } from '../../../../shared/ipc/settings';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -243,7 +243,7 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
   const thread = usePaneThreadId();
   const pane = usePaneContext();
   // The same chat in two split panes has one page to show between them.
-  const isPageHere = !pane || browserPaneOf(thread) === pane.paneId;
+  const isPageHere = !pane || paneFor(thread) === pane.paneId;
   const pageInfo = browserInfo.value[tab.id];
   const url = pageInfo?.url ?? tab.url ?? '';
   useEffect(() => {

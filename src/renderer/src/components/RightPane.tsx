@@ -1,7 +1,7 @@
 import { Maximize2, Minimize2, PanelRight } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 import { isTabOffered } from '@/chat-slots';
-import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
+import { usePaneContext, usePaneId, usePaneThread, usePaneThreadId } from '@/pane-context';
 import { usePaneView } from './pane-view';
 import {
   clamp,
@@ -19,7 +19,7 @@ import {
 } from '@/layout';
 import { useDocSync } from '@/docs';
 import { closeBrowserView } from '@/browser';
-import { closeTab, isContribTab, keyOf, layoutOf, reopenTab, type Tab } from '@/tabs';
+import { closeTab, isContribTab, isTabOpenElsewhere, keyOf, layoutOf, reopenTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
 import { Button } from './ui/button';
 import { ResizeHandle } from './ui/resize';
@@ -35,27 +35,29 @@ import type { ThreadRow } from '../../../shared/ipc';
 
 /** Shift+Cmd+T brings back the last closed tab, like a browser. */
 function useReopenTabShortcut(id: string | null, thread: ThreadRow | undefined, isFocused: boolean) {
+  const paneId = usePaneId();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 't' && id && isFocused && isPaneShown(id)) {
+      if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 't' && id && isFocused && isPaneShown(id, paneId)) {
         e.preventDefault();
-        reopenTab(id, (tab) => isTabOffered(tab.kind, thread));
+        reopenTab(id, (tab) => isTabOffered(tab.kind, thread), paneId);
       }
     };
 
     window.addEventListener('keydown', onKey);
 
     return () => window.removeEventListener('keydown', onKey);
-  }, [id, thread, isFocused]);
+  }, [id, thread, isFocused, paneId]);
 }
 
-function closePaneTab(id: string | null, tab: Tab) {
+function closePaneTab(id: string | null, tab: Tab, paneId: string | undefined) {
   if (!id) {
     return;
   }
 
-  closeTab(id, keyOf(tab));
-  if (tab.kind === 'browser') {
+  closeTab(id, keyOf(tab), paneId);
+  // Another split pane on the chat may still show the page.
+  if (tab.kind === 'browser' && !isTabOpenElsewhere(id, keyOf(tab), paneId)) {
     closeBrowserView(tab.id);
   }
 
@@ -64,7 +66,7 @@ function closePaneTab(id: string | null, tab: Tab) {
   }
 }
 
-function closeOtherPaneTabs(id: string | null, layout: ReturnType<typeof layoutOf>, keep: Tab) {
+function closeOtherPaneTabs(id: string | null, layout: ReturnType<typeof layoutOf>, keep: Tab, paneId: string | undefined) {
   if (!id) {
     return;
   }
@@ -72,7 +74,7 @@ function closeOtherPaneTabs(id: string | null, layout: ReturnType<typeof layoutO
   const keepKey = keyOf(keep);
   for (const tab of layout.open) {
     if (keyOf(tab) !== keepKey) {
-      closePaneTab(id, tab);
+      closePaneTab(id, tab, paneId);
     }
   }
 }
@@ -140,6 +142,8 @@ interface PaneHeaderProps {
 }
 
 function PaneHeader({ id, layout, active, width, open, fullWidth, isOverlay, needsTrafficLightPad, onToggleFullWidth, onClosePane }: PaneHeaderProps) {
+  const paneId = usePaneId();
+
   return (
     <div class="flex h-12 shrink-0 items-center gap-1 border-b pr-3">
       {/* Drag only the empty bits. A no-drag scroll strip lets its scrolled-away tabs punch holes in the middle pane's header. */}
@@ -151,7 +155,13 @@ function PaneHeader({ id, layout, active, width, open, fullWidth, isOverlay, nee
         )}
         style={{ width: fullWidth && needsTrafficLightPad ? HEADER_COLLAPSED_PL : 12 }}
       />
-      <TabStrip id={id} layout={layout} width={width} onClose={(tab) => closePaneTab(id, tab)} onCloseOther={(tab) => closeOtherPaneTabs(id, layout, tab)} />
+      <TabStrip
+        id={id}
+        layout={layout}
+        width={width}
+        onClose={(tab) => closePaneTab(id, tab, paneId)}
+        onCloseOther={(tab) => closeOtherPaneTabs(id, layout, tab, paneId)}
+      />
       {id && <OpenMenu id={id} browserTabId={active?.kind === 'browser' ? active.id : undefined} />}
       <div class={cn('h-full min-w-2 flex-1', open && 'drag')} />
       <PaneActions active={active} threadId={id} />
@@ -171,7 +181,8 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const pane = usePaneContext();
   const view = usePaneView();
   const id = usePaneThreadId();
-  const fullWidth = open && isPaneFullWidth(id);
+  const paneId = usePaneId();
+  const fullWidth = open && isPaneFullWidth(id, paneId);
   const availableWidth = pane ? pane.paneWidth : vw.value;
   const isOverlay = availableWidth < 620 || overlayMode();
   const rawWidth = pane ? pane.rightPaneWidth : paneW.value;
@@ -179,7 +190,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   // Whole pixels: the native browser view can't sit on a fraction, and rounding it would overlap the border.
   const width = Math.round(fullWidth ? availableWidth : Math.min(rawWidth, maxWidth));
   useDocSync(id);
-  const lay = layoutOf(id);
+  const lay = layoutOf(id, paneId);
   const active = lay.open.find((tab) => keyOf(tab) === lay.active) ?? null;
   useReopenTabShortcut(id, usePaneThread(), pane ? pane.isFocused : true);
 
@@ -191,7 +202,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
     }
   };
 
-  const setFullWidth = (nextFull: boolean) => setPaneFullWidth(id, nextFull);
+  const setFullWidth = (nextFull: boolean) => setPaneFullWidth(id, nextFull, paneId);
 
   return (
     <div class={paneClass(open, isOverlay)} style={{ width: open ? width : 0, opacity: open ? 1 : 0, borderLeftWidth: open && !fullWidth ? 1 : 0 }}>

@@ -1,5 +1,7 @@
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import { isRecord } from '../../shared/guards';
+import { windowStore } from '@/lib/store';
+import { openPanes, paneFor } from './state/pane-workspace';
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
 export type CoreTab =
@@ -146,11 +148,32 @@ export function pruned(layout: Layout, docIds: Set<number>): Layout {
   return { open, active, closed: layout.closed.filter(keep) };
 }
 
-// ---- store: one layout per chat, remembered across restarts ----
+// ---- store: one layout per split pane and chat, and the one each chat was last left with ----
 
 const KEY = (thread: string) => `pengy.tabs.${thread}`;
+const SLOTS_KEY = 'pengy.paneTabs';
 
+/** How each chat was last left, in whatever split pane. Remembered across restarts; a pane new to a chat starts from it. */
 export const layouts = signal<Record<string, Layout>>({});
+
+/** Each split pane's tabs for the chat in it, so two panes on one chat can show two things. Kept for this window across a reload. */
+const slotLayouts = signal<Record<string, Layout>>(windowStore.json(SLOTS_KEY, {}));
+
+const slotOf = (paneId: string, thread: string) => `${paneId} ${thread}`;
+
+function putSlotLayouts(next: Record<string, Layout>) {
+  slotLayouts.value = next;
+  windowStore.set(SLOTS_KEY, JSON.stringify(next));
+}
+
+// A closed split pane has nothing left to remember. Not before the panes are back after a reload: until then none are listed.
+effect(() => {
+  const open = new Set(openPanes.value.map((pane) => pane.paneId));
+  const slots = slotLayouts.peek();
+  if (open.size && Object.keys(slots).some((slot) => !open.has(slot.slice(0, slot.indexOf(' '))))) {
+    putSlotLayouts(Object.fromEntries(Object.entries(slots).filter(([slot]) => open.has(slot.slice(0, slot.indexOf(' '))))));
+  }
+});
 
 /** Keys of the tabs the agent wrote to while the user was on another one, per chat. Not saved: a restart starts clean. */
 export const unreadTabs = signal<Record<string, string[]>>({});
@@ -218,23 +241,26 @@ export const hasLayout = (thread: string) => {
   return !!layout && (layout.open.length > 0 || layout.closed.length > 0); // a blank layout is the same as none
 };
 
-export function layoutOf(thread: string | null): Layout {
+const chatLayoutOf = (thread: string) => layouts.value[thread] ?? read(thread) ?? emptyLayout();
+
+/** The tabs of a chat in one split pane; with no pane named, in the one `paneFor` picks. */
+export function layoutOf(thread: string | null, paneId = paneFor(thread)): Layout {
   if (!thread) {
     return emptyLayout();
   }
 
-  return layouts.value[thread] ?? read(thread) ?? emptyLayout();
+  return (paneId ? slotLayouts.value[slotOf(paneId, thread)] : undefined) ?? chatLayoutOf(thread);
 }
 
-export function update(thread: string, change: (layout: Layout) => Layout) {
-  const cur = layoutOf(thread);
-  const next = change(cur);
-  if (next === cur) {
-    return;
-  } // nothing changed: do not save a layout the user never made
+/** A pane that starts showing a chat takes the tabs it was last left with, and from then on goes its own way. */
+export function adoptTabs(paneId: string, thread: string | null) {
+  if (thread && !slotLayouts.peek()[slotOf(paneId, thread)]) {
+    putSlotLayouts({ ...slotLayouts.peek(), [slotOf(paneId, thread)]: chatLayoutOf(thread) });
+  }
+}
 
+function saveChatLayout(thread: string, next: Layout) {
   layouts.value = { ...layouts.value, [thread]: next };
-  dropSeen(thread, next);
   try {
     globalThis.localStorage?.setItem(KEY(thread), JSON.stringify(next));
   } catch {
@@ -242,7 +268,47 @@ export function update(thread: string, change: (layout: Layout) => Layout) {
   }
 }
 
-export const openTab = (thread: string, tab: Tab, activate = true) => update(thread, (layout) => opened(layout, tab, activate));
+/** Changes a chat's tabs in one split pane (by default the one `paneFor` picks). The chat remembers them as how it was last left. */
+export function update(thread: string, change: (layout: Layout) => Layout, paneId = paneFor(thread)) {
+  const cur = layoutOf(thread, paneId);
+  const next = change(cur);
+  if (next === cur) {
+    return;
+  } // nothing changed: do not save a layout the user never made
+
+  if (paneId) {
+    putSlotLayouts({ ...slotLayouts.peek(), [slotOf(paneId, thread)]: next });
+  }
+
+  saveChatLayout(thread, next);
+  dropSeen(thread, next);
+}
+
+/** Whether another split pane of this window still has the tab open, so that what it shows must stay. */
+export function isTabOpenElsewhere(thread: string, key: string, paneId: string | null | undefined) {
+  return openPanes.value.some(
+    (pane) => pane.threadId === thread && pane.paneId !== paneId && layoutOf(thread, pane.paneId).open.some((tab) => keyOf(tab) === key)
+  );
+}
+
+/** Changes a chat's tabs in every split pane, as when what a tab shows is gone or renamed. */
+function updateEverywhere(thread: string, change: (layout: Layout) => Layout) {
+  const slots = slotLayouts.peek();
+  const ownSlots = Object.keys(slots).filter((slot) => slot.slice(slot.indexOf(' ') + 1) === thread);
+  const changed = Object.fromEntries(ownSlots.map((slot) => [slot, change(slots[slot])]).filter(([slot, next]) => next !== slots[slot as string]));
+  if (Object.keys(changed).length) {
+    putSlotLayouts({ ...slots, ...changed });
+  }
+
+  const chatLayout = chatLayoutOf(thread);
+  const next = change(chatLayout);
+  if (next !== chatLayout) {
+    saveChatLayout(thread, next);
+  }
+}
+
+export const openTab = (thread: string, tab: Tab, activate = true, paneId = paneFor(thread)) =>
+  update(thread, (layout) => opened(layout, tab, activate), paneId);
 /**
  * Adds tabs for what the agent just wrote, oldest first. A user with a tab on screen stays on it, and the written tabs are
  * marked unread. Otherwise the newest one takes focus. Returns true in that case: the caller then opens the pane.
@@ -265,13 +331,17 @@ export function addWritten(thread: string, tabs: Tab[], isPaneShown: boolean): b
 
   return !isReading;
 }
-export const closeTab = (thread: string, key: string) => update(thread, (layout) => closed(layout, key));
-export const forgetTab = (thread: string, key: string) => update(thread, (layout) => forgotten(layout, key));
-export const moveTab = (thread: string, key: string, before: string | null) => update(thread, (layout) => moved(layout, key, before));
-export const reopenTab = (thread: string, isOffered?: (tab: Tab) => boolean) => update(thread, (layout) => reopened(layout, isOffered));
-export const activateTab = (thread: string, key: string) => update(thread, (layout) => activated(layout, key));
+export const closeTab = (thread: string, key: string, paneId = paneFor(thread)) => update(thread, (layout) => closed(layout, key), paneId);
+/** A tab whose page or item is gone closes in every split pane. */
+export const closeTabEverywhere = (thread: string, key: string) => updateEverywhere(thread, (layout) => closed(layout, key));
+export const forgetTab = (thread: string, key: string) => updateEverywhere(thread, (layout) => forgotten(layout, key));
+export const moveTab = (thread: string, key: string, before: string | null, paneId = paneFor(thread)) =>
+  update(thread, (layout) => moved(layout, key, before), paneId);
+export const reopenTab = (thread: string, isOffered?: (tab: Tab) => boolean, paneId = paneFor(thread)) =>
+  update(thread, (layout) => reopened(layout, isOffered), paneId);
+export const activateTab = (thread: string, key: string, paneId = paneFor(thread)) => update(thread, (layout) => activated(layout, key), paneId);
 export function updateSideChatTitle(thread: string, id: string, title: string) {
-  update(thread, (layout) => retitledSideChat(layout, id, title));
+  updateEverywhere(thread, (layout) => retitledSideChat(layout, id, title));
 }
 /** Remember a browser tab's latest URL and title, so it can be reopened and labelled. */
 export function patchBrowser(thread: string, id: string, patch: { url?: string; title?: string }) {
@@ -283,7 +353,7 @@ export function patchBrowser(thread: string, id: string, patch: { url?: string; 
   }
 
   const apply = (tab: Tab): Tab => (isThisTab(tab) ? { ...tab, ...patch } : tab);
-  update(thread, (layout) => ({ ...layout, open: layout.open.map(apply), closed: layout.closed.map(apply) }));
+  updateEverywhere(thread, (layout) => ({ ...layout, open: layout.open.map(apply), closed: layout.closed.map(apply) }));
 }
 
-export const pruneTabs = (thread: string, docIds: Set<number>) => update(thread, (layout) => pruned(layout, docIds));
+export const pruneTabs = (thread: string, docIds: Set<number>) => updateEverywhere(thread, (layout) => pruned(layout, docIds));
