@@ -2,6 +2,7 @@ import type { Hat } from '../../shared/huddle/hats';
 import type { Handlers } from '../ipc/types';
 import type { ChatHatStore, HatStore, TeamStore } from './hat-store';
 import type { HuddleService } from './service';
+import type { HuddleSettingsStore } from './settings';
 import type { HuddleStore } from './store';
 
 export type HuddleHandlers = Pick<Handlers, Extract<keyof Handlers, `huddle:${string}` | `hats:${string}` | `teams:${string}`>>;
@@ -13,7 +14,8 @@ export function huddleHandlers({
   hatsOf,
   hats,
   chatHats,
-  teams
+  teams,
+  huddleSettings
 }: {
   service: HuddleService;
   huddles: HuddleStore;
@@ -21,6 +23,7 @@ export function huddleHandlers({
   hats: HatStore;
   chatHats: ChatHatStore;
   teams: TeamStore;
+  huddleSettings: HuddleSettingsStore;
 }): HuddleHandlers {
   /** A handler for something the user does to the chat's huddle; nothing happens when the chat has none. */
   const onActive = (act: (huddleId: string) => void) => (_e: unknown, threadId: string) => {
@@ -55,6 +58,8 @@ export function huddleHandlers({
 
       return service.info(threadId);
     },
+    'huddle:settings': () => huddleSettings.get(),
+    'huddle:updateSettings': (_e, patch) => huddleSettings.update(patch),
     'huddle:focus': (_e, threadId) => service.focusOf(threadId),
     'huddle:clearFocus': (_e, threadId) => service.clearFocus(threadId),
     'huddle:replying': (_e, threadId) => service.replyingNames(threadId),

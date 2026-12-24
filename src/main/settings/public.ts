@@ -35,13 +35,7 @@ export function publicSettings({ stored, secrets, catalog, preferences, sandbox 
     computerAccess: preferences.computerAccess,
     instructions: stored.instructions,
     profile: stored.profile,
-    huddleBudget: stored.huddleBudget,
     maxParallelAgents: stored.maxParallelAgents,
-    huddleEnabled: stored.huddleEnabled,
-    huddleHatch: stored.huddleHatch,
-    huddleHatchLimit: stored.huddleHatchLimit,
-    huddleThreadLimit: preferences.huddleThreadLimit,
-    huddleDepthLimit: preferences.huddleDepthLimit,
     onboarded: stored.onboarded,
     search: {
       provider: stored.searchProvider,

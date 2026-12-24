@@ -258,40 +258,15 @@ export class Settings {
     return this.preferences.computerAccess;
   }
 
-  get huddleBudget() {
-    return this.preferences.huddleBudget;
-  }
-
   get maxParallelAgents() {
     return this.preferences.maxParallelAgents;
   }
 
-  get huddleEnabled() {
-    return this.preferences.huddleEnabled;
-  }
-
-  get huddleHatch() {
-    return this.preferences.huddleHatch;
-  }
-
-  get huddleHatchLimit() {
-    return this.preferences.huddleHatchLimit;
-  }
-
-  get huddleThreadLimit() {
-    return this.preferences.huddleThreadLimit;
-  }
-
-  get huddleDepthLimit() {
-    return this.preferences.huddleDepthLimit;
-  }
-
   update(patch: SettingsPatch) {
     this.catalog.update(patch);
-    const hasOtherTools = this.preferences.update(patch);
+    this.preferences.update(patch);
 
-    // Agents that are already built have the old tools, so they are dropped.
-    return hasOtherTools ? this.saveAndAnnounce() : this.save();
+    return this.save();
   }
 
   setInstructions(text: string) {

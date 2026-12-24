@@ -1,26 +1,25 @@
-import { FlaskConical, Users } from 'lucide-preact';
+import { FlaskConical } from 'lucide-preact';
 import { experimentalFeatures } from '@/contrib-host/registry';
-import { settings, updateSettings } from '@/state';
+import { chatSlots } from '../../chat-slots';
 import { Switch } from '../ui/switch';
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 
-const FEATURES = [
-  { key: 'huddleEnabled', icon: Users, title: copy.settings.features.huddle, body: (name: string) => copy.settings.features.huddleDetail(name) }
-] as const;
-
 /** Switches for features that are still taking shape. Each one that is on gets its own page under Experimental. */
 export function Features() {
-  const current = settings.value!;
   const items = [
-    ...FEATURES.map((feature) => ({
-      id: feature.key,
-      icon: feature.icon,
-      title: feature.title,
-      body: feature.body,
-      enabled: current[feature.key],
-      setEnabled: (isOn: boolean) => void updateSettings({ [feature.key]: isOn })
-    })),
+    ...(chatSlots.experimental
+      ? [
+          {
+            id: 'chat-feature',
+            icon: chatSlots.experimental.icon,
+            title: chatSlots.experimental.title,
+            body: chatSlots.experimental.body,
+            enabled: chatSlots.experimental.isEnabled(),
+            setEnabled: chatSlots.experimental.setEnabled
+          }
+        ]
+      : []),
     ...experimentalFeatures().map((feature) => ({
       id: `contrib:${feature.id}`,
       icon: feature.icon,

@@ -1,27 +1,13 @@
 import { type Profile, type SearchProviderId, type SettingsPatch, DEFAULT_PERSONA, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../../shared/ipc';
-import {
-  DEFAULT_BUDGET_TOKENS,
-  DEFAULT_HATCH_LIMIT,
-  DEFAULT_PARALLEL_AGENTS,
-  DEPTH_LIMIT_RANGE,
-  MENTION_DEPTH_LIMIT,
-  PARALLEL_AGENTS_RANGE,
-  THREAD_LIMIT_RANGE,
-  THREAD_MESSAGE_LIMIT,
-  UNLIMITED_BUDGET
-} from '../../shared/huddle/hats';
+import { DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE } from '../../shared/parallel-agents';
 import { COMPUTER_MODES, type ComputerMode } from '../../shared/computer';
 import { copy } from '../../themes/active';
 import type { PreferenceState } from './stored';
 
-const MIN_BUDGET_TOKENS = 100_000;
-const HATCH_LIMIT_RANGE = { min: 1, max: 100 };
 const RECENT_WORKSPACES = 8;
 
 const isWholeNumberWithin = (value: unknown, { min, max }: { min: number; max: number }): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
-const isBudget = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && (value >= MIN_BUDGET_TOKENS || value === UNLIMITED_BUDGET);
 
 function trimmedWithin(value: unknown, max: number, label: string): string {
   const trimmed = typeof value === 'string' ? value.trim() : '';
@@ -36,42 +22,10 @@ function trimmedWithin(value: unknown, max: number, label: string): string {
 export class Preferences {
   constructor(private state: PreferenceState) {}
 
-  get huddleBudget(): number {
-    const { huddleBudget } = this.state;
-
-    return isBudget(huddleBudget) ? Math.round(huddleBudget) : DEFAULT_BUDGET_TOKENS;
-  }
-
   get maxParallelAgents(): number {
     const { maxParallelAgents } = this.state;
 
     return isWholeNumberWithin(maxParallelAgents, PARALLEL_AGENTS_RANGE) ? maxParallelAgents : DEFAULT_PARALLEL_AGENTS;
-  }
-
-  get huddleEnabled(): boolean {
-    return this.state.huddleEnabled === true;
-  }
-
-  get huddleHatch(): boolean {
-    return this.state.huddleHatch !== false;
-  }
-
-  get huddleHatchLimit(): number {
-    const { huddleHatchLimit } = this.state;
-
-    return isWholeNumberWithin(huddleHatchLimit, HATCH_LIMIT_RANGE) ? huddleHatchLimit : DEFAULT_HATCH_LIMIT;
-  }
-
-  get huddleThreadLimit(): number {
-    const { huddleThreadLimit } = this.state;
-
-    return isWholeNumberWithin(huddleThreadLimit, THREAD_LIMIT_RANGE) ? huddleThreadLimit : THREAD_MESSAGE_LIMIT;
-  }
-
-  get huddleDepthLimit(): number {
-    const { huddleDepthLimit } = this.state;
-
-    return isWholeNumberWithin(huddleDepthLimit, DEPTH_LIMIT_RANGE) ? huddleDepthLimit : MENTION_DEPTH_LIMIT;
   }
 
   /** Asks unless the user chose otherwise. Whoever had switched computer use on keeps not being asked. */
@@ -79,9 +33,7 @@ export class Preferences {
     return this.state.computerAccess ?? (this.state.computerUse === true ? 'always' : 'ask');
   }
 
-  /** Returns whether the change decides which tools an agent is built with. */
-  update(patch: SettingsPatch): boolean {
-    const { huddleHatch } = this;
+  update(patch: SettingsPatch) {
     const { state } = this;
     if (patch.permissionMode && ['ask', 'edits', 'auto'].includes(patch.permissionMode)) {
       state.permissionMode = patch.permissionMode;
@@ -92,18 +44,10 @@ export class Preferences {
     }
 
     this.updateLimits(patch);
-    for (const name of ['huddleEnabled', 'huddleHatch'] as const) {
-      const isOn = patch[name];
-      if (typeof isOn === 'boolean') {
-        state[name] = isOn;
-      }
-    }
 
     if (patch.computerAccess && COMPUTER_MODES.includes(patch.computerAccess)) {
       state.computerAccess = patch.computerAccess;
     }
-
-    return this.huddleHatch !== huddleHatch;
   }
 
   private updateSandbox(patch: NonNullable<SettingsPatch['sandbox']>) {
@@ -116,26 +60,9 @@ export class Preferences {
     };
   }
 
-  /** The numbers, each kept only when it is within its range. */
-  private updateLimits({ huddleBudget, maxParallelAgents, huddleHatchLimit, huddleThreadLimit, huddleDepthLimit }: SettingsPatch) {
-    if (isBudget(huddleBudget)) {
-      this.state.huddleBudget = Math.round(huddleBudget);
-    }
-
+  private updateLimits({ maxParallelAgents }: SettingsPatch) {
     if (isWholeNumberWithin(maxParallelAgents, PARALLEL_AGENTS_RANGE)) {
       this.state.maxParallelAgents = maxParallelAgents;
-    }
-
-    if (isWholeNumberWithin(huddleHatchLimit, HATCH_LIMIT_RANGE)) {
-      this.state.huddleHatchLimit = huddleHatchLimit;
-    }
-
-    if (isWholeNumberWithin(huddleThreadLimit, THREAD_LIMIT_RANGE)) {
-      this.state.huddleThreadLimit = huddleThreadLimit;
-    }
-
-    if (isWholeNumberWithin(huddleDepthLimit, DEPTH_LIMIT_RANGE)) {
-      this.state.huddleDepthLimit = huddleDepthLimit;
     }
   }
 

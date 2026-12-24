@@ -26,6 +26,10 @@ export function createSessions({ models, stores, extensions, agent }: { models: 
     store.changed.on(() => agent.invalidate());
   }
 
+  for (const changed of stores.firstParty.changed) {
+    changed.on(() => agent.invalidate());
+  }
+
   return sessions;
 }
 

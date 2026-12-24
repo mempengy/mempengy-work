@@ -1,5 +1,6 @@
 import { MENTION_DEPTH_LIMIT } from '../../shared/huddle/hats';
 import type { Settings } from '../settings';
+import type { HuddleSettingsStore } from './settings';
 
 /** The limits the user sets. Each is read when it is used, so a change applies at once. */
 export interface HuddleLimitDeps {
@@ -15,13 +16,13 @@ export interface HuddleLimitDeps {
   depthLimit?: () => number;
 }
 
-export function readLimitsFrom(settings: Settings): Required<HuddleLimitDeps> {
+export function readLimitsFrom(settings: Settings, huddleSettings: HuddleSettingsStore): Required<HuddleLimitDeps> {
   return {
     maxParallelAgents: () => settings.maxParallelAgents,
-    budget: () => settings.huddleBudget,
-    hatchLimit: () => settings.huddleHatchLimit,
-    threadLimit: () => settings.huddleThreadLimit,
-    depthLimit: () => settings.huddleDepthLimit
+    budget: () => huddleSettings.get().budget,
+    hatchLimit: () => huddleSettings.get().hatchLimit,
+    threadLimit: () => huddleSettings.get().threadLimit,
+    depthLimit: () => huddleSettings.get().depthLimit
   };
 }
 

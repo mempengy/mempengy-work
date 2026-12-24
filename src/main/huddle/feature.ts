@@ -19,6 +19,7 @@ import { ChatHatStore, HatStore, TeamStore, hatLookup } from './hat-store';
 import { huddleHandlers } from './ipc';
 import { huddleRunHooks } from './run-hooks';
 import { readLimitsFrom } from './limits';
+import type { HuddleSettingsStore } from './settings';
 import { HuddleService } from './service';
 import { HuddleStore } from './store';
 import type { FirstPartyFeature } from '../first-party';
@@ -98,23 +99,28 @@ const actorFor =
   (id: string): Actor =>
     huddles.member(id) ? memberActor(id) : 'persona';
 
+/** The huddle's tools: none while huddles are off, and the facilitator's hatching only when the user allows it. */
+const toolsOf = (service: HuddleService | undefined, huddleSettings: HuddleSettingsStore) =>
+  service && huddleSettings.get().isEnabled ? huddleTools(service, { hatch: huddleSettings.get().canHatch }) : [];
+
 export interface HuddleParts {
   db: DatabaseSync;
   threads: ThreadStore;
   transcripts: TranscriptStore;
   settings: Settings;
+  /** The huddle's own settings: a file of its own, not a field of `settings`. */
+  huddleSettings: HuddleSettingsStore;
 }
 
-export function createHuddle({ db, threads, transcripts, settings }: HuddleParts): FirstPartyFeature {
+export function createHuddle({ db, threads, transcripts, settings, huddleSettings }: HuddleParts): FirstPartyFeature {
   const huddles = new HuddleStore(db);
   const teams = new TeamStore(db);
   const { hats, chatHats } = expertStores(db, settings);
   const hatOf = hatLookup(hats, chatHats);
   const claims = claimStoreOf(db, huddles, (threadId) => !!service?.isWaiting(threadId) || huddles.hasInbox(threadId));
   const claiming = claimingOf(huddles, claims, (huddleId) => service?.publish(huddleId));
-  // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
+  // The last thing each chat said in its latest run (a facilitator's summary is what it writes when a huddle ends). The service is made once the run coordinator exists, as it starts runs.
   const lastSaid = new Map<string, string>();
-  // The service is made once the run coordinator exists (it starts runs); tools and hooks reach it through this.
   let service: HuddleService | undefined;
   let addressing: HuddleAddressing | undefined;
   const hatsOf = (id?: string) => [...PRESET_HATS, ...hats.list(), ...(id ? chatHats.list(id) : [])];
@@ -126,7 +132,8 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
     people: peopleOf(huddles, settings),
     claiming,
     describeChat: describeChatOf(huddles),
-    tools: () => (service && settings.huddleEnabled ? huddleTools(service, { hatch: settings.huddleHatch }) : []),
+    changed: huddleSettings.toolsChanged,
+    tools: () => toolsOf(service, huddleSettings),
     hooks: huddleRunHooks({
       huddles,
       threads,
@@ -160,11 +167,11 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
         claims,
         hatOf,
         chatHats,
-        hatchEnabled: () => settings.huddleHatch,
+        hatchEnabled: () => huddleSettings.get().canHatch,
         usage: (ids, since) => deps.usage.spentBy(ids, since),
         personaName: () => settings.profile.personaName,
         userName: () => settings.profile.userName,
-        ...readLimitsFrom(settings),
+        ...readLimitsFrom(settings, huddleSettings),
         summaryOf: (id) => lastSaid.get(id) ?? '',
         recordUser: (id, text, replyTo, focusHatId) =>
           void deps.sessions.user(id, text, { attachments: [], checkpointId: null, quiet: true, replyTo, focusHatId }),
@@ -177,11 +184,11 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
         huddles,
         hatsOf,
         personaName: () => settings.profile.personaName,
-        isEnabled: () => settings.huddleEnabled
+        isEnabled: () => huddleSettings.get().isEnabled
       });
       started.recover();
 
-      return huddleHandlers({ service: started, huddles, hatsOf, hats, chatHats, teams });
+      return huddleHandlers({ service: started, huddles, hatsOf, hats, chatHats, teams, huddleSettings });
     }
   };
 }
