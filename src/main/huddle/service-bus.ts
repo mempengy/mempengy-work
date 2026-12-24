@@ -1,7 +1,7 @@
 import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
 import type { HuddleQuote } from '../../shared/huddle/events';
 import { quotedText } from '../../shared/huddle/lines';
-import { formatMessage, MODERATOR_HINT } from './prompts';
+import { formatMessage, MODERATOR_HINT, type AskedQuestion, type Decision } from './prompts';
 import type { HuddleEvent } from './state';
 import type { HuddleRow, MessageRow } from './store';
 import { HuddleCore } from './service-core';
@@ -18,6 +18,19 @@ interface Delivery {
 export abstract class HuddleBus extends HuddleCore {
   /** Tells a huddle that something happened to it, and does what follows from that. */
   protected abstract dispatch(huddleId: string, event: HuddleEvent): void;
+
+  /** What the user has been asked in a huddle and has not answered. */
+  openQuestions(huddleId: string): AskedQuestion[] {
+    return this.d.huddles.questions.open(huddleId).map(({ id, askedBy, question }) => ({ id, name: this.nameOf(askedBy), question }));
+  }
+
+  /** What the user has decided in a huddle, or has left to the experts. */
+  decisions(huddleId: string): Decision[] {
+    return this.d.huddles.questions
+      .list(huddleId)
+      .filter(({ status }) => status === 'answered' || status === 'skipped')
+      .map(({ question, answer }) => ({ question, answer }));
+  }
 
   // Delivery
 

@@ -144,6 +144,17 @@ function createAgent({ threads, artifacts, comments, huddles, claims }: ReturnTy
   });
 }
 
+/** What every huddle here has in common. No budget is counted. */
+const evalHuddle = { usage: () => 0, personaName: () => 'Pengy' };
+
+/** Nobody answers the experts here: every question is left to the one who asked, or the huddle would wait for ever. */
+const skipQuestions = (currentHuddle: () => HuddleService | undefined) => (id: string, ev: AgentEvent) => {
+  if (ev.type === 'huddle_state' && ev.huddle?.questions.length) {
+    const answers = ev.huddle.questions.map((question) => ({ id: question.id, selected: [], isSkipped: true }));
+    setImmediate(() => currentHuddle()?.answerQuestions(id, answers));
+  }
+};
+
 /** The app's own services over a fresh in-memory database, with the model swapped in. */
 function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, folders: { dir: string; spill: string }) {
   const { dir, spill } = folders;
@@ -216,10 +227,9 @@ function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, 
   } as unknown as RunDeps;
   const runs: RunCoordinator = new RunCoordinator(deps);
   if (setup !== 'solo') {
-    service = new HuddleService(
-      { huddles, threads, artifacts, comments, runs, claims, hatOf, usage: () => 0, personaName: () => 'Pengy', summaryOf: (id) => lastAnswer.get(id) ?? '' },
-      SETUP_OPTIONS[setup]
-    );
+    const summaryOf = (id: string) => lastAnswer.get(id) ?? '';
+    const emit = skipQuestions(() => service);
+    service = new HuddleService({ ...evalHuddle, huddles, threads, artifacts, comments, runs, claims, hatOf, summaryOf, emit }, SETUP_OPTIONS[setup]);
   }
 
   return { meter, threads, artifacts, huddles, runs, service, runText, lastAnswer };

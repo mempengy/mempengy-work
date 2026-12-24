@@ -100,7 +100,8 @@ export function HuddleMessage({
   replyQuote?: ReplyQuoteInfo;
 }) {
   loadHats(); // the names it may mention include experts who are not in this huddle
-  const look = memberLook(b.from);
+  const isFacilitator = b.from === 'persona';
+  const look = isFacilitator ? personaLook() : memberLook(b.from);
   const enter = useEnter(b.id);
   const live = useCanAnimate(b.id);
   const text = useEnter(b.id, 'enter-soft');
@@ -119,7 +120,7 @@ export function HuddleMessage({
         {!continued && (
           <div class="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: look.color }}>
             {b.name || look.name}
-            <ExpertTag />
+            {!isFacilitator && <ExpertTag />}
           </div>
         )}
         {b.quote && <Quote quote={b.quote} />}

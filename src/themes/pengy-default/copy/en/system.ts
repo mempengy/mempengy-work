@@ -301,6 +301,7 @@ export default {
   huddle: {
     member: 'Member',
     theUser: 'The user',
+    yourJudgment: 'Use your judgment.',
     notNeeded: 'Was not needed.',
     stoppedByUser: 'Stopped by the user.',
     expertQuestions: 'Questions to an expert',

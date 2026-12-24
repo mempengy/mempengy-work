@@ -2,7 +2,7 @@
 import type { QuoteAnchor } from '../quote-anchor';
 import type { AskAnswer, Decision, PermissionMode, ThreadMode } from '../events';
 import type { Hat } from '../huddle/hats';
-import type { HuddleInfo, HuddleTeam } from '../huddle/types';
+import type { HuddleAnswer, HuddleInfo, HuddleTeam } from '../huddle/types';
 import type { Attachment } from '../attachments';
 import type { CaptureSource } from '../capture';
 import type { ComputerSessionState } from '../computer';
@@ -47,7 +47,7 @@ import type { DataProgress, ImportPreview, DataUsage } from './data';
  */
 export type SubmitResult = 'sent' | 'queued' | 'experts' | 'queueFull' | 'notSent';
 
-export type { HuddleInfo, HuddleMemberInfo, HuddleTeam } from '../huddle/types';
+export type { HuddleAnswer, HuddleInfo, HuddleMemberInfo, HuddleQuestion, HuddleTeam } from '../huddle/types';
 export type {
   Modality,
   ModelModalities,
@@ -196,6 +196,8 @@ export interface IpcInvoke {
   'huddle:replying': (threadId: string) => string[];
   /** Stops the experts answering a follow-up: the one given, or every one the chat waits for. */
   'huddle:stopFollowUp': (threadId: string, memberThreadId?: string) => void;
+  /** Answers questions the experts asked the user. */
+  'huddle:answer': (threadId: string, answers: HuddleAnswer[]) => void;
   'huddle:end': (threadId: string) => void;
   'huddle:stop': (threadId: string) => void;
   'huddle:resume': (threadId: string) => void;

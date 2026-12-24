@@ -2,8 +2,9 @@ import { CONSULT_TOOLS, MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS, PRESET_HA
 import type { PermissionMode, RunRole } from '../../shared/events';
 import type { RunHooks } from '../run-hooks';
 import type { ThreadStore } from '../db';
+import { copy } from '../../themes/active';
 import type { HuddleAddressing } from './addressing';
-import { expertRoster, HUDDLE_MODE_NOTE } from './prompts';
+import { expertRoster, HUDDLE_MODE_NOTE, standingIntent } from './prompts';
 import type { HuddleService } from './service';
 import type { HuddleRow, HuddleStore, MemberRow } from './store';
 
@@ -42,14 +43,25 @@ function rosterFor(deps: HuddleRunHooksDeps, member: MemberRow, huddle: HuddleRo
   return expertRoster({ teammates, others: known.filter((hat) => !isMember(hat)), isOver });
 }
 
+/** What the work is for, as the user approved it and has decided since. */
+function intentFor(deps: HuddleRunHooksDeps, huddle: HuddleRow): string {
+  const service = deps.service();
+  // An expert that was only ever asked questions sits in a huddle that never had a goal, only a name.
+  if (!service || huddle.goal === copy.system.huddle.expertQuestions) {
+    return '';
+  }
+
+  return standingIntent(huddle.goal, service.decisions(huddle.id), service.openQuestions(huddle.id));
+}
+
 /** What a member is told and may use: the rules every member gets, then its hat, then who else there is. */
 function memberRole(
   hat: Hat,
-  { rules, personaName, isReadOnly, roster }: { rules: string; personaName: string; isReadOnly: boolean; roster: string }
+  { rules, personaName, isReadOnly, roster, intent }: { rules: string; personaName: string; isReadOnly: boolean; roster: string; intent: string }
 ): RunRole {
   return {
     id: hat.id,
-    prompt: [rules.replace('{persona}', personaName), hat.prompt, roster].filter(Boolean).join('\n\n'),
+    prompt: [rules.replace('{persona}', personaName), hat.prompt, roster, intent].filter(Boolean).join('\n\n'),
     tools: isReadOnly ? CONSULT_TOOLS : MEMBER_TOOLS,
     streamedText: MESSAGE_TOOLS
   };
@@ -78,7 +90,9 @@ export function huddleRunHooks(deps: HuddleRunHooksDeps): RunHooks {
           personaName: deps.personaName(),
           // A member of a closed huddle only answers a follow-up: it reads, and changes nothing.
           isReadOnly: huddle.status === 'ended',
-          roster: rosterFor(deps, member, huddle)
+          roster: rosterFor(deps, member, huddle),
+          // The first message holds the goal too, but a long run is summarized, and an answer can come at any time.
+          intent: intentFor(deps, huddle)
         }),
         model: preset.model || undefined,
         // Under the permission of the chat the huddle works in.

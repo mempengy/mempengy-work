@@ -1,12 +1,13 @@
-import { memberActor } from '../../shared/actor';
+import { memberActor, type Actor } from '../../shared/actor';
 import { PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../shared/huddle/hats';
 import type { HuddleInfo } from '../../shared/ipc';
 import type { ArtifactStore } from '../artifacts';
 import type { ClaimStore } from '../claims';
-import type { HuddleStore } from './store';
+import type { HuddleStore, MemberRow } from './store';
 
 export interface InfoDeps {
-  huddles: Pick<HuddleStore, 'get' | 'members'>;
+  huddles: Pick<HuddleStore, 'get' | 'members' | 'questions'>;
+  nameOf: (actor: Actor) => string;
   artifacts: Pick<ArtifactStore, 'list'>;
   claims?: Pick<ClaimStore, 'list'>;
   /** Tokens spent by these chats since a time. */
@@ -30,6 +31,15 @@ function claimsOf(deps: InfoDeps, threadId: string): HuddleInfo['claims'] {
     );
 }
 
+/** What a member is doing: the part it holds, its latest call, or, once its run is over, waiting for the user. */
+function doingOf(deps: InfoDeps, member: MemberRow, heldPart: string | undefined, isWaitingForUser: boolean): string {
+  if (heldPart) {
+    return `editing "${heldPart.replace(/^(heading|slide|range|node):/, '')}"`;
+  }
+
+  return deps.doing(member.threadId) || (isWaitingForUser && member.status === 'idle' ? 'waiting for your answer' : '');
+}
+
 /** The huddle as the window shows it, or null once it has ended. */
 export function huddleInfo(deps: InfoDeps, huddleId: string): HuddleInfo | null {
   const huddle = deps.huddles.get(huddleId);
@@ -40,6 +50,7 @@ export function huddleInfo(deps: InfoDeps, huddleId: string): HuddleInfo | null 
   const members = deps.huddles.members(huddleId);
   const claims = claimsOf(deps, huddle.threadId);
   const usedTokens = deps.usage([huddle.threadId, ...members.map((member) => member.threadId)], huddle.startedAt);
+  const questions = deps.huddles.questions.open(huddleId);
   // The flag is gone after a restart, so a paused huddle that has nothing left of its budget counts too.
   const isSpent = huddle.status === 'paused' && huddle.budgetTokens !== UNLIMITED_BUDGET && usedTokens >= huddle.budgetTokens;
 
@@ -51,10 +62,20 @@ export function huddleInfo(deps: InfoDeps, huddleId: string): HuddleInfo | null 
     usedTokens,
     budgetReached: deps.budgetReached(huddle.id) || isSpent,
     claims,
+    questions: questions.map(({ id, askedBy, header, question, options, recommendation, why }) => ({
+      id,
+      askedBy,
+      name: deps.nameOf(askedBy),
+      header,
+      question,
+      options,
+      recommendation,
+      why
+    })),
     members: members.map((member) => {
       const hat = deps.hatOf?.(member.hatId, huddle.threadId) ?? PRESET_HATS.find((preset) => preset.id === member.hatId);
       const held = claims.find((heldClaim) => heldClaim.actor === memberActor(member.threadId));
-      const doing = held ? `editing "${held.part.replace(/^(heading|slide|range|node):/, '')}"` : deps.doing(member.threadId);
+      const isWaitingForUser = questions.some((question) => question.askedBy === memberActor(member.threadId));
 
       return {
         threadId: member.threadId,
@@ -65,7 +86,7 @@ export function huddleInfo(deps: InfoDeps, huddleId: string): HuddleInfo | null 
         avatar: hat?.avatar,
         status: member.status,
         note: member.note,
-        doing
+        doing: doingOf(deps, member, held?.part, isWaitingForUser)
       };
     })
   };

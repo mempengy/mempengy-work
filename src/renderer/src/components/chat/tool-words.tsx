@@ -179,6 +179,8 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   huddle_post: [copy.chat.tools.huddle_post.done, copy.chat.tools.huddle_post.doing],
   huddle_ask: [copy.chat.tools.huddle_ask.done, copy.chat.tools.huddle_ask.doing, (arg) => arg('member') || copy.chat.tools.huddle_ask.unnamed],
   huddle_reply: [copy.chat.tools.huddle_reply.done, copy.chat.tools.huddle_reply.doing],
+  huddle_ask_user: [copy.chat.tools.huddle_ask_user.done, copy.chat.tools.huddle_ask_user.doing],
+  huddle_user_answered: [copy.chat.tools.huddle_user_answered.done, copy.chat.tools.huddle_user_answered.doing],
   huddle_done: [copy.chat.tools.huddle_done.done, copy.chat.tools.huddle_done.doing],
   huddle_suggest: [copy.chat.tools.huddle_suggest.done, copy.chat.tools.huddle_suggest.doing],
   memory_forget: [copy.chat.tools.memory_forget.done, copy.chat.tools.memory_forget.doing],

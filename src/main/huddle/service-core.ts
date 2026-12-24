@@ -319,6 +319,7 @@ export class HuddleCore {
         claims: this.d.claims,
         usage: this.d.usage,
         hatOf: this.d.hatOf,
+        nameOf: (actor) => this.nameOf(actor),
         doing: (id) => this.activity.get(id),
         budgetReached: (id) => !!this.runtimes.get(id)?.isBudgetReached
       },

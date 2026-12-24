@@ -170,6 +170,8 @@ const CORE: Record<string, Entry> = {
   huddle_post: entry('internal', WORK),
   huddle_ask: entry('internal', WORK),
   huddle_reply: entry('internal', WORK),
+  huddle_ask_user: entry('internal', WORK),
+  huddle_user_answered: entry('internal', WORK),
   huddle_done: entry('internal', WORK),
   huddle_suggest: entry('internal', WORK),
   huddle_start: entry('spend', WORK),

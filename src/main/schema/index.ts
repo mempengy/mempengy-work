@@ -1,3 +1,4 @@
+import type { Actor } from '../../shared/actor';
 import type { PermissionMode, ThreadMode } from '../../shared/events';
 import { index, integer, primaryKey, sqliteTable, text, blob, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
@@ -148,6 +149,8 @@ export const huddleMembers = sqliteTable('huddle_members', {
   note: text().notNull().default(''),
   /** On call: no first take; it starts when someone calls it (a mention, a question, the facilitator). */
   onCall: integer('on_call', { mode: 'boolean' }).notNull().default(false),
+  /** What it settled on the user's behalf, for the user to confirm in the final report. */
+  assumptions: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
   createdAt: integer('created_at').notNull()
 });
 
@@ -170,6 +173,32 @@ export const huddleMessages = sqliteTable('huddle_messages', {
   depth: integer().notNull().default(0),
   createdAt: integer('created_at').notNull()
 });
+
+/** What the experts, or the facilitator, asked the user during a huddle. The answers are the user's decisions, which every expert is told. */
+export const huddleQuestions = sqliteTable(
+  'huddle_questions',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    huddleId: text('huddle_id')
+      .notNull()
+      .references(() => huddles.id, { onDelete: 'cascade' }),
+    /** Who asked, as an actor: 'persona' or 'member:<thread id>'. */
+    askedBy: text('asked_by').$type<Actor>().notNull(),
+    /** The message that shows the question in the chat. */
+    messageId: integer('message_id').notNull(),
+    header: text().notNull().default(''),
+    question: text().notNull(),
+    options: text({ mode: 'json' }).$type<{ label: string; description?: string }[]>().notNull(),
+    recommendation: text().notNull().default(''),
+    /** What depends on the answer. */
+    why: text().notNull().default(''),
+    /** skipped: the user left it to the experts. unanswered: the huddle ended first. withdrawn: the expert who asked was removed. */
+    status: text().$type<'open' | 'answered' | 'skipped' | 'unanswered' | 'withdrawn'>().notNull().default('open'),
+    answer: text().notNull().default(''),
+    createdAt: integer('created_at').notNull()
+  },
+  (table) => [index('huddle_questions_huddle').on(table.huddleId, table.status)]
+);
 
 /** Messages waiting for a recipient: a member's thread, or the parent chat for the facilitator. */
 export const huddleInbox = sqliteTable(

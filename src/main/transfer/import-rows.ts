@@ -6,7 +6,7 @@ import { backfillThreadIdentity } from '../thread-identity';
 import { ImportError } from './import-error';
 import { linesOf } from './import-lines';
 import type { ImportOptions, ImportResult } from './import';
-import { COLUMN_RULES, decodeValue, tablePath, TABLES, type ColumnRule, type Manifest, type TableName } from './format';
+import { ADDED_LATER, COLUMN_RULES, decodeValue, tablePath, TABLES, type ColumnRule, type Manifest, type TableName } from './format';
 
 type Row = Record<string, unknown>;
 
@@ -158,7 +158,8 @@ export function insertRows(options: ImportOptions, manifest: Manifest, temporary
   const run = startRowImport(options, manifest);
   db.exec('BEGIN IMMEDIATE');
   try {
-    for (const table of TABLES) {
+    const inFile = TABLES.filter((table) => tablePath(table) in manifest.files || !ADDED_LATER.has(table));
+    for (const table of inFile) {
       insertTable(run, table, temporaryDir);
     }
 

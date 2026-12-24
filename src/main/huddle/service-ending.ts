@@ -2,7 +2,7 @@ import { memberActor } from '../../shared/actor';
 import { BUDGET_STEP_TOKENS, UNLIMITED_BUDGET, WRAP_UP_TIMEOUT_MS } from '../../shared/huddle/hats';
 import { copy } from '../../themes/active';
 import { SILENT_MARKER } from '../agent/silent';
-import { formatMessage, RESUMED, summaryRequest, WRAP_UP } from './prompts';
+import { formatMessage, RESUMED, summaryRequest, waitingForUser, WRAP_UP } from './prompts';
 import { HuddleBus } from './service-bus';
 import { transition, type HuddleEffect, type HuddleEvent, type StatusReason } from './state';
 import type { HuddleRow } from './store';
@@ -72,6 +72,11 @@ export class HuddleEnding extends HuddleBus {
   }
 
   private storeStatus({ id, threadId }: HuddleRow, status: HuddleRow['status']) {
+    // Nobody waits for the user once the huddle winds up: the report lists what they did not answer.
+    if (status === 'ending' || status === 'ended') {
+      this.d.huddles.questions.close(id, 'unanswered');
+    }
+
     if (status === 'ended') {
       this.d.huddles.end(id, ''); // the summary is added when the main chat has written it
     } else {
@@ -100,10 +105,14 @@ export class HuddleEnding extends HuddleBus {
    * huddle's end line, not a moderator message inside it. It is told what each expert reported.
    */
   private askSummary({ id, threadId }: HuddleRow) {
-    const reports = this.d.huddles.members(id).map((member) => ({ name: member.name, status: member.status, note: member.note }));
+    const reports = this.d.huddles.members(id).map(({ name, status, note, assumptions }) => ({ name, status, note, assumptions }));
+    const unanswered = this.d.huddles.questions
+      .list(id)
+      .filter(({ status }) => status === 'unanswered')
+      .map((question) => ({ id: question.id, name: this.nameOf(question.askedBy), question: question.question }));
     // What had reached the facilitator but was not read yet is handed over now: nothing wakes it once the huddle is closed.
     const unread = this.d.huddles.takeInbox(threadId).map((message) => formatMessage(message, (actor) => this.nameOf(actor)));
-    const text = summaryRequest(reports, unread);
+    const text = summaryRequest(reports, unread, { decisions: this.decisions(id), unanswered });
     if (this.d.runs.isBusy(threadId)) {
       return void this.summaryWaiting.set(threadId, { huddleId: id, text });
     }
@@ -252,6 +261,12 @@ export class HuddleEnding extends HuddleBus {
       throw new Error(
         `The Huddle session cannot end yet: ${silent.map((member) => member.name).join(', ')} ${silent.length === 1 ? 'has' : 'have'} not weighed in. This is not news for the user: do not mention it, do not answer the question yourself, and end your turn now with ${SILENT_MARKER}. Their [Huddle] messages wake you; call the huddle_end tool again once they have all weighed in.`
       );
+    }
+
+    // Ending over an open question would settle it without the user. They can still end the huddle themselves.
+    const openQuestions = this.openQuestions(huddle.id);
+    if (openQuestions.length) {
+      throw new Error(waitingForUser(openQuestions));
     }
 
     this.end(huddle.id);

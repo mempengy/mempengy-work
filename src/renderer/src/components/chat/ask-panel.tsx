@@ -1,4 +1,5 @@
 import { Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-preact';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { answerQuestions, answerThreadQuestions } from '@/agent';
 import type { AskQuestion } from '../../../../shared/events';
@@ -28,13 +29,42 @@ function nextChoices(chosen: string[], label: string, isMultiSelect: boolean): s
 
 const replace = <Value,>(list: Value[], i: number, value: Value) => list.map((current, j) => (j === i ? value : current));
 
+/** The list made as long as the questions, which may have grown since it was made. */
+const padded = <Value,>(list: Value[], length: number, empty: Value) => [...list, ...Array.from({ length: Math.max(0, length - list.length) }, () => empty)];
+
 type AskBlock = Extract<Block, { kind: 'ask' }>;
 
+/** What the user did with one question: an answer, a skip, or nothing yet. */
+export interface PanelAnswer {
+  selected: string[];
+  text?: string;
+  isSkipped: boolean;
+}
+
+/**
+ * For questions that are not a paused run's: where the answers go, and how the panel words itself. The list may grow while the panel is
+ * open; its order must not change.
+ */
+export interface PanelOptions {
+  onAnswer: (answers: PanelAnswer[]) => void;
+  /** Who asks the question at this step. */
+  from: (step: number) => string;
+  /** Shown between the question and the choices. */
+  renderDetail: (step: number) => ComponentChildren;
+  skipLabel: string;
+  sendLabel: string;
+}
+
 /** What has been picked and typed for each question, and the way through them. */
-function useAnswers(block: AskBlock, threadId: string | undefined) {
+function useAnswers(block: AskBlock, threadId: string | undefined, options: PanelOptions | undefined) {
   const [step, setStep] = useState(0);
-  const [selected, setSelected] = useState<string[][]>(() => block.questions.map(() => []));
-  const [own, setOwn] = useState<string[]>(() => block.questions.map(() => ''));
+  const [savedSelected, setSelected] = useState<string[][]>([]);
+  const [savedOwn, setOwn] = useState<string[]>([]);
+  const [savedSkipped, setSkipped] = useState<boolean[]>([]);
+  const count = block.questions.length;
+  const selected = padded(savedSelected, count, []);
+  const own = padded(savedOwn, count, '');
+  const skipped = padded(savedSkipped, count, false);
   const question = block.questions[step];
   const isFreeText = question.options.length === 0;
   const isLast = step === block.questions.length - 1;
@@ -55,7 +85,19 @@ function useAnswers(block: AskBlock, threadId: string | undefined) {
     }
   };
 
-  const submitAnswers = (nextSelected: string[][], nextOwn: string[]) => {
+  const submitAnswers = (nextSelected: string[][], nextOwn: string[], nextSkipped: boolean[]) => {
+    if (options) {
+      options.onAnswer(
+        nextSelected.map((chosen, i) => {
+          const text = nextOwn[i].trim() || undefined;
+
+          return { selected: chosen, text, isSkipped: nextSkipped[i] && !chosen.length && !text };
+        })
+      );
+
+      return;
+    }
+
     const isAnyAnswered = block.questions.some((_, i) => nextSelected[i].length > 0 || nextOwn[i].trim().length > 0);
     const payload = isAnyAnswered
       ? block.questions.map((asked, i) => ({ question: asked.question, selected: nextSelected[i], text: nextOwn[i].trim() || undefined }))
@@ -63,14 +105,16 @@ function useAnswers(block: AskBlock, threadId: string | undefined) {
     void (threadId ? answerThreadQuestions(threadId, block.callId, payload) : answerQuestions(block.callId, payload));
   };
 
-  const next = () => (isLast ? submitAnswers(selected, own) : setStep(step + 1));
+  const next = () => (isLast ? submitAnswers(selected, own, skipped) : setStep(step + 1));
   const skip = () => {
     const nextSelected = replace(selected, step, []);
     const nextOwn = replace(own, step, '');
+    const nextSkipped = replace(skipped, step, true);
     setSelected(nextSelected);
     setOwn(nextOwn);
+    setSkipped(nextSkipped);
     if (isLast) {
-      submitAnswers(nextSelected, nextOwn);
+      submitAnswers(nextSelected, nextOwn, nextSkipped);
     } else {
       setStep(step + 1);
     }
@@ -251,7 +295,7 @@ function Choices({ answers }: { answers: Answers }) {
   );
 }
 
-function Actions({ answers }: { answers: Answers }) {
+function Actions({ answers, options }: { answers: Answers; options?: PanelOptions }) {
   const { step, question, isFreeText } = answers;
 
   return (
@@ -261,7 +305,7 @@ function Actions({ answers }: { answers: Answers }) {
       </span>
       <div class="ml-auto flex items-center gap-1.5">
         <Button size="sm" variant="ghost" class="h-8 rounded-lg" onClick={answers.skip}>
-          {copy.common.skip}
+          {options?.skipLabel ?? copy.common.skip}
         </Button>
         {step > 0 && (
           <Button size="sm" variant="outline" class="h-8 rounded-lg" onClick={() => answers.setStep(step - 1)}>
@@ -269,7 +313,7 @@ function Actions({ answers }: { answers: Answers }) {
           </Button>
         )}
         <Button size="sm" class="h-8 rounded-lg px-3.5" disabled={!answers.canSubmit} onClick={answers.next}>
-          {answers.isLast ? copy.chat.ask.send : copy.common.next}
+          {answers.isLast ? (options?.sendLabel ?? copy.chat.ask.send) : copy.common.next}
         </Button>
       </div>
     </div>
@@ -277,9 +321,9 @@ function Actions({ answers }: { answers: Answers }) {
 }
 
 /** The agent's question, floating above the composer. Several questions are stepped through one at a time. */
-export function AskPanel({ b, threadId }: { b: AskBlock; threadId?: string }) {
+export function AskPanel({ b, threadId, options }: { b: AskBlock; threadId?: string; options?: PanelOptions }) {
   const count = b.questions.length;
-  const answers = useAnswers(b, threadId);
+  const answers = useAnswers(b, threadId, options);
   const { step, question } = answers;
   const previousStep = useRef(0);
   const direction = slideDirection(step, previousStep.current);
@@ -303,7 +347,7 @@ export function AskPanel({ b, threadId }: { b: AskBlock; threadId?: string }) {
     <div
       class="enter mx-auto mb-2.5 max-w-3xl overflow-hidden rounded-2xl border bg-card shadow-composer"
       role="group"
-      aria-label={copy.chat.ask.from(personaName())}
+      aria-label={copy.chat.ask.from(options?.from(step) ?? personaName())}
     >
       {count > 1 && (
         <div class="h-[2px] w-full bg-muted/70">
@@ -324,9 +368,10 @@ export function AskPanel({ b, threadId }: { b: AskBlock; threadId?: string }) {
         )}
       >
         <p class="select-text text-[15px] font-semibold leading-snug tracking-[-0.015em] text-foreground">{question.question}</p>
+        {options?.renderDetail(step)}
         <Choices answers={answers} />
       </div>
-      <Actions answers={answers} />
+      <Actions answers={answers} options={options} />
     </div>
   );
 }

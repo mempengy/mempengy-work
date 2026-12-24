@@ -11,6 +11,7 @@ import { HuddleLimits } from './components/HuddleLimits';
 import { HuddleStrip } from './components/HuddleStrip';
 import { HuddleSuggestion } from './components/HuddleSuggestion';
 import { HuddleToggle } from './components/HuddleToggle';
+import { isQuestionCardShown, QuestionCard } from './components/QuestionCard';
 import { MentionText } from './components/MentionText';
 import { ReplyingLine } from './components/ReplyingLine';
 import { drawHuddleRow, ModeratorFrame } from './components/transcript-rows';
@@ -31,6 +32,9 @@ function activityOf(name: string) {
 
   return member?.status === 'running' || replying.value.includes(name) ? 'replying' : undefined;
 }
+
+/** What waits for the user in a huddle. A used-up budget comes first: nothing goes on until it is settled. */
+const HuddleCard = () => (isBudgetCardShown() ? <BudgetCard /> : <QuestionCard />);
 
 export function registerHuddle() {
   fillChatSlots({
@@ -53,7 +57,7 @@ export function registerHuddle() {
     transcript: { createMarker: createRowMarker, findReplyQuotes, drawRow: drawHuddleRow, TextFrame: ModeratorFrame, UserText: MentionText },
     approvalCards: { huddle_start: HuddleSuggestion, huddle_add: HuddleSuggestion },
     ChatStrip: HuddleStrip,
-    composerCard: { isShown: isBudgetCardShown, Component: BudgetCard },
+    composerCard: { isShown: () => isBudgetCardShown() || isQuestionCardShown(), Component: HuddleCard },
     ComposerNote: ReplyingLine,
     ComposerChip: FocusChip,
     useMentions: useMentionList,

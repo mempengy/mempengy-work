@@ -106,6 +106,8 @@ const CORE: Record<string, Limits> = {
   huddle_post: once(),
   huddle_ask: once(),
   huddle_reply: once(),
+  huddle_ask_user: once(),
+  huddle_user_answered: once(),
   huddle_done: once(),
   huddle_suggest: once(),
   huddle_start: once(),

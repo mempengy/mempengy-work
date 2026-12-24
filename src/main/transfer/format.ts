@@ -36,6 +36,7 @@ export const TABLES = [
   'huddles',
   'huddle_members',
   'huddle_messages',
+  'huddle_questions',
   'huddle_inbox',
   'artifacts',
   'artifact_versions',
@@ -45,6 +46,8 @@ export const TABLES = [
   'lg_writes',
   'token_usage'
 ] as const;
+/** Tables made after the first exports: a file from before has no part for them, and is still whole. */
+export const ADDED_LATER: ReadonlySet<string> = new Set(['huddle_questions']);
 /** Claims expire by themselves, and the search index is rebuilt as rows are added. */
 export const NOT_EXPORTED: readonly string[] = ['artifact_claims', 'items_fts'];
 export type TableName = (typeof TABLES)[number];
@@ -97,6 +100,13 @@ export const COLUMN_RULES: Partial<Record<TableName, Record<string, ColumnRule>>
     artifact_id: { row: 'artifacts' },
     comment_id: { row: 'comments' },
     body: 'links'
+  },
+  huddle_questions: {
+    id: { row: 'huddle_questions' },
+    huddle_id: { row: 'huddles', isPartOf: 'always' },
+    message_id: { row: 'huddle_messages' },
+    question: 'links',
+    answer: 'links'
   },
   huddle_inbox: { id: 'new-id', message_id: { row: 'huddle_messages', isPartOf: 'always' } },
   artifacts: { id: { row: 'artifacts' }, thread_id: PART_OF_CHAT, markdown: 'links' },

@@ -1,6 +1,7 @@
 // The canned runs of the stand-in agent: what each demo message plays. See fakeAgent.
 import type { AgentEvent } from '../../../shared/events';
 import { playHatch } from './fake-hatch';
+import { playHuddleQuestions } from './fake-huddle-questions';
 
 /** Events with the pause before each, in ms. */
 type Steps = [number, AgentEvent][];
@@ -58,6 +59,7 @@ function playHuddle(threadId: string): Steps {
       budgetTokens: 400000,
       budgetReached: false,
       claims: [],
+      questions: [],
       members: [member(activity), fakeCfo(phase)]
     } as never
   });
@@ -124,6 +126,7 @@ const playHuddleBudget = (threadId: string): Steps => [
         budgetTokens: 5_000_000,
         budgetReached: true,
         claims: [],
+        questions: [],
         members: [fakeCfo('checking margins')]
       } as never
     }
@@ -372,6 +375,7 @@ const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bthink\b/i, playThinking],
   [/\bhatch demo\b/i, playHatch],
   [/\bbudget demo\b/i, playHuddleBudget],
+  [/\bquestion card demo\b/i, playHuddleQuestions],
   [/\bhuddle demo\b/i, playHuddle],
   [/\bsummarize demo\b/i, playSummary],
   [/\bdelegate demo\b/i, playDelegation],

@@ -653,6 +653,14 @@ export default {
       done: 'Replied to a question',
       doing: 'Replying to a question'
     },
+    huddle_ask_user: {
+      done: 'Asked you a question',
+      doing: 'Asking you a question'
+    },
+    huddle_user_answered: {
+      done: 'Noted your answer',
+      doing: 'Noting your answer'
+    },
     huddle_done: {
       done: 'Reported back',
       doing: 'Reporting back'

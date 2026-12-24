@@ -6,7 +6,7 @@ import { Transform, Writable, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import yauzl from 'yauzl';
-import { FORMAT, FORMAT_VERSION, MANIFEST, MEMORY, safeEntryName, tablePath, TABLES, type Manifest } from './format';
+import { ADDED_LATER, FORMAT, FORMAT_VERSION, MANIFEST, MEMORY, safeEntryName, tablePath, TABLES, type Manifest } from './format';
 import type { Progress } from './export';
 import { copy } from '../../themes/active';
 import { ImportCancelled, ImportError } from './import-error';
@@ -162,7 +162,7 @@ function checkParts(entries: Map<string, yauzl.Entry>, manifest: Manifest) {
   }
 
   for (const table of TABLES) {
-    if (!entries.has(tablePath(table))) {
+    if (!entries.has(tablePath(table)) && !ADDED_LATER.has(table)) {
       throw new ImportError(copy.system.import.missingData);
     }
   }

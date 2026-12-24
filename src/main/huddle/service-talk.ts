@@ -243,7 +243,9 @@ export class HuddleTalk extends HuddleEnding {
       return;
     }
 
-    const posted = new Set(floor.map((message) => message.from));
+    // A question to the user is not a first take.
+    const asking = new Set(this.d.huddles.questions.list(huddleId).map((question) => question.messageId));
+    const posted = new Set(floor.filter((message) => !asking.has(message.id)).map((message) => message.from));
     const asked = this.d.huddles.members(huddleId).filter((member) => !member.onCall);
     // When everyone has finished, the facilitator is told that instead.
     const isStillOut = asked.some((member) => !posted.has(memberActor(member.threadId)) && (member.status === 'running' || member.status === 'queued'));

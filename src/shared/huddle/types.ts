@@ -19,6 +19,27 @@ export interface HuddleMemberInfo {
   note: string;
   doing: string;
 }
+/** A question that waits for the user during a huddle. */
+export interface HuddleQuestion {
+  id: number;
+  askedBy: Actor;
+  name: string;
+  header: string;
+  question: string;
+  /** Empty for a question the user answers in their own words. */
+  options: { label: string; description?: string }[];
+  recommendation: string;
+  /** What depends on the answer. */
+  why: string;
+}
+/** What the user said to one of those questions. */
+export interface HuddleAnswer {
+  id: number;
+  selected: string[];
+  text?: string;
+  /** The user leaves it to whoever asked. */
+  isSkipped?: boolean;
+}
 /** A huddle in a chat, as the window shows it. */
 export interface HuddleInfo {
   id: string;
@@ -28,6 +49,7 @@ export interface HuddleInfo {
   usedTokens: number;
   budgetReached: boolean;
   members: HuddleMemberInfo[];
+  /** What the user has been asked and has not answered, oldest first. */ questions: HuddleQuestion[];
   /** The live claims on this chat's artifacts: who is working on which part. */ claims: {
     artifactId: number;
     part: string;

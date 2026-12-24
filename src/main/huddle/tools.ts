@@ -61,8 +61,8 @@ function floorTools(service: HuddleService) {
       }
     ),
     tool(
-      safe<{ note: string; status?: 'done' | 'blocked' }>(({ note, status }, cfg) => {
-        service.done(threadOf(cfg), note, status ?? 'done');
+      safe<{ note: string; status?: 'done' | 'blocked'; assumptions?: string[] }>(({ note, status, assumptions }, cfg) => {
+        service.done(threadOf(cfg), note, status ?? 'done', assumptions);
 
         return 'Reported to the facilitator.';
       }),
@@ -70,7 +70,66 @@ function floorTools(service: HuddleService) {
         name: 'huddle_done',
         description:
           'Say your part is finished (or that you are blocked), with a one-line note. The note is not shown in the Huddle chat: post anything others need with the huddle_post tool first. Call it last.',
-        schema: z.object({ note: z.string(), status: z.enum(['done', 'blocked']).optional() })
+        schema: z.object({
+          note: z.string(),
+          status: z.enum(['done', 'blocked']).optional(),
+          assumptions: z
+            .array(z.string())
+            .optional()
+            .describe(
+              "What you settled that was the user's to decide, one short sentence each. The final report asks the user to confirm it. Leave it out if there is nothing."
+            )
+        })
+      }
+    )
+  ];
+}
+
+/** Asking the user, for the members and the facilitator alike. The answer comes later, as a [Huddle] message. */
+function userTools(service: HuddleService) {
+  return [
+    tool(
+      safe<{ question: string; header: string; options?: { label: string; description?: string }[]; recommendation: string; why: string }>(
+        ({ options, ...asked }, cfg) => {
+          const { id, others } = service.askUser(threadOf(cfg), { ...asked, options: options ?? [] });
+          const alsoOpen = others.length ? ` Also waiting for the user: ${others.map(({ name, question }) => `${name}: ${question}`).join(' | ')}` : '';
+
+          return `Asked the user (question ${id}). The chat shows it already, so do not post it. Go on with what does not depend on the answer, and do not wait or guess: when nothing else is left, end your turn. The answer comes to you as a [Huddle] message.${alsoOpen}`;
+        }
+      ),
+      {
+        name: 'huddle_ask_user',
+        description:
+          'During a Huddle session, ask the user to decide something that is theirs to decide: the goal or scope, money, dates or people, a legal or safety risk, a trade-off between their priorities, or a preference or fact only they know. The user sees a card with your name. You do not wait for the answer: it reaches you later as a [Huddle] message. You can have one question open at a time, so ask the one that matters most. Never ask what the goal, the documents or an earlier answer already says, or what your expertise can settle.',
+        schema: z.object({
+          question: z
+            .string()
+            .describe('One decision, in one or two sentences the user can understand without reading the documents, ending with a question mark'),
+          header: z.string().describe('A very short label, like "Budget" or "Scope"'),
+          options: z
+            .array(z.object({ label: z.string().describe('The choice, a few words'), description: z.string().optional().describe('What choosing it means') }))
+            .max(4)
+            .optional()
+            .describe('The choices, 2 to 4. Leave out for a fact the user must type. The user can always answer in their own words, so do not add "Other".'),
+          recommendation: z.string().describe('What you advise and the main reason, in one short sentence'),
+          why: z.string().describe('What depends on the answer, in one short sentence')
+        })
+      }
+    ),
+    tool(
+      safe<{ question_id: number; quote: string }>(({ question_id, quote }, cfg) => {
+        const { question } = service.userAnswered(threadOf(cfg), question_id, quote);
+
+        return `Recorded the user's answer to "${question}".`;
+      }),
+      {
+        name: 'huddle_user_answered',
+        description:
+          "Record that the user answered an open question in a chat message instead of on its card. The card then closes, and whoever asked is told. Only for the user's own words: quote them exactly. Never use it for your own view or an expert's.",
+        schema: z.object({
+          question_id: z.number().describe('The number of the open question'),
+          quote: z.string().describe("The user's exact words that answer it")
+        })
       }
     )
   ];
@@ -207,12 +266,13 @@ function rosterTools(service: HuddleService) {
 }
 
 /**
- * The Huddle session tools. A member uses the first four to talk to the floor and to the other members; the facilitator (the chat itself)
- * uses the rest to start, change and end a huddle. Each one calls the Huddle session service, which does the checks and the delivery.
+ * The Huddle session tools. A member uses the first four to talk to the floor and to the other members; both sides ask the user with the
+ * next two; the facilitator (the chat itself) uses the rest to start, change and end a huddle. Each one calls the Huddle session service, which does the checks and the delivery.
  */
 export function huddleTools(service: HuddleService, options: { hatch?: boolean } = {}) {
   return [
     ...floorTools(service),
+    ...userTools(service),
     ...moderatorTools(service),
     startTool(service),
     ...(options.hatch ? [hatchTool(service), expertsTool(service)] : []),

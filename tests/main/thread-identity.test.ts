@@ -10,6 +10,7 @@ import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { emptyCheckpoint } from '@langchain/langgraph';
 import { SqliteSaver } from '../../src/main/agent/checkpointer';
 import { compactionNote } from '../../src/main/agent/internal-messages';
+import { withoutPart } from '../support/export-files';
 import { openStores } from '../support/stores';
 import { migrateDatabase } from '../../src/main/migrations';
 import { exportAll } from '../../src/main/transfer/export';
@@ -104,6 +105,7 @@ test('an export from an older build gets the same, and the chats already here ke
   const folder = temporaryFolder();
   const old = openOldDatabase(':memory:');
   seedOldChats(old);
+  old.exec('CREATE TABLE huddle_questions (id INTEGER)'); // only so that today's exporter can read it: the part is taken out again below
   const dir = join(folder, 'pengy');
   mkdirSync(dir);
   const out = join(folder, 'out.zip');
@@ -112,7 +114,13 @@ test('an export from an older build gets the same, and the chats already here ke
   const { db, threads, transcripts } = openStores();
   const own = threads.create(null, 'm', { title: 'Mine' });
   transcripts.appendUser(own.id, 'Mine');
-  await applyImport({ path: out, db, dir, workspaceRoot: join(folder, 'work'), memory: { add: () => undefined } });
+  await applyImport({
+    path: await withoutPart(out, 'data/huddle_questions.jsonl'),
+    db,
+    dir,
+    workspaceRoot: join(folder, 'work'),
+    memory: { add: () => undefined }
+  });
   assert.deepEqual(identities(db), { ...EXPECTED, [own.id]: ['chat', 'user'] });
 });
 

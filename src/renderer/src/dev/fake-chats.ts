@@ -239,6 +239,7 @@ export const chatAnswers: Answers = {
   'threads:load': async (...args) => [...(fakeItems[args[0]] ?? [])],
   'threads:export': async () => null,
   'huddle:get': async () => null,
+  'huddle:answer': async () => undefined,
   'huddle:focus': async () => null,
   'huddle:replying': async () => [],
   'hats:list': async () => PRESET_HATS,

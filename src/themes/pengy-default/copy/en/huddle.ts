@@ -108,6 +108,13 @@ export default {
     detail:
       'A Huddle session pauses and asks before it passes this many tokens, counting every member. Tokens read from the cache count at a tenth. Unlimited never pauses it, so a Huddle session can run up a large bill: use it with care. Applies to Huddle sessions you start from now on.'
   },
+  questionCard: {
+    asks: (name: string) => `${name} asks`,
+    advises: (name: string) => `${name} recommends:`,
+    why: 'Why it matters:',
+    skip: 'Use your judgment',
+    send: 'Send'
+  },
   budgetCard: {
     header: 'Huddle paused',
     title: 'This Huddle used its token budget. How should it continue?',
@@ -152,6 +159,7 @@ export default {
     end: 'End Huddle',
     forceStop: 'Force stop',
     allIdle: 'Everyone is idle',
+    waitingForYou: 'Waiting for your answer',
     endSummary: 'End with summary',
     noLimit: ' tokens, no limit',
     progress: (done: string | number | null | undefined, total: string | number | null | undefined) => `${done} of ${total} done`,

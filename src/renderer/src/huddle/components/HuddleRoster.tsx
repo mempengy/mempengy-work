@@ -1,5 +1,6 @@
 import { copy, theme } from '../../../../themes/active';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { huddle } from '../state';
 import type { HuddleInfo, HuddleMemberInfo } from '../../../../shared/ipc';
 import { api } from '../../api';
 import { colorOf } from '../../actors/colors';
@@ -276,7 +277,7 @@ function ActivityLine({ activity }: { activity: ReturnType<typeof useActivity> }
           <span class="truncate text-muted-foreground">{activity.text}</span>
         </span>
       ) : (
-        <span class="text-muted-foreground/70">{copy.huddle.roster.allIdle}</span>
+        <span class="text-muted-foreground/70">{huddle.value?.questions?.length ? copy.huddle.roster.waitingForYou : copy.huddle.roster.allIdle}</span>
       )}
       {activity && activity.more > 0 && <span class="ml-auto shrink-0 text-muted-foreground/70">{copy.huddle.roster.moreWorking(activity.more)}</span>}
     </div>

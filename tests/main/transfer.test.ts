@@ -275,6 +275,10 @@ function seedHuddle(db: DatabaseSync, id: string) {
       .run(`${id}-huddle`, rootId, documentId, commentId, `[[doc:${documentId}|Doc]]`).lastInsertRowid;
   const reply = post(Number(post(null)));
   db.prepare('INSERT INTO huddle_inbox (recipient, message_id) VALUES (?, ?)').run(id, reply);
+  db.prepare("INSERT INTO huddle_questions (huddle_id, asked_by, message_id, question, options, created_at) VALUES (?, 'persona', ?, 'Go?', '[]', 1)").run(
+    `${id}-huddle`,
+    reply
+  );
 }
 
 test('everything a huddle names still names the same rows after an import that shifts ids', async () => {
@@ -300,6 +304,7 @@ test('everything a huddle names still names the same rows after an import that s
     { id: 4, root_id: 3, artifact_id: 2, comment_id: 3, body: '[[doc:2|Doc]]' }
   ]);
   assert.deepEqual(dump(targetDb, "SELECT message_id FROM huddle_inbox WHERE recipient = 't1'"), [{ message_id: 4 }]);
+  assert.deepEqual(dump(targetDb, "SELECT message_id FROM huddle_questions WHERE huddle_id = 't1-huddle'"), [{ message_id: 4 }]);
   assert.equal(dump(targetDb, "SELECT 1 FROM lg_checkpoints WHERE thread = 'deleted'").length, 1);
   assert.deepEqual(dump(targetDb, 'PRAGMA foreign_key_check'), []);
 

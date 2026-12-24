@@ -1,10 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
-import type { Actor } from '../../shared/actor';
+import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
 import { DEFAULT_BUDGET_TOKENS, type Hat } from '../../shared/huddle/hats';
 import { orm } from '../migrations';
-import { huddleInbox, huddleMembers, huddleMessages, huddles, threads } from '../schema';
+import { huddleInbox, huddleMembers, huddleMessages, huddleQuestions, huddles, threads } from '../schema';
+import { QuestionStore } from './question-store';
 
 export type HuddleRow = typeof huddles.$inferSelect;
 export type MemberRow = typeof huddleMembers.$inferSelect;
@@ -62,6 +63,26 @@ function copyMessages(tx: HuddleTx, huddleId: string, newHuddleId: string, maps:
   return msgMap;
 }
 
+function copyQuestions(
+  tx: HuddleTx,
+  huddleId: string,
+  newHuddleId: string,
+  { memberMap, msgMap }: { memberMap: Map<string, string>; msgMap: Map<number, number> }
+) {
+  const questions = tx.select().from(huddleQuestions).where(eq(huddleQuestions.huddleId, huddleId)).orderBy(asc(huddleQuestions.id)).all();
+  for (const { id: _id, ...question } of questions) {
+    const member = memberIdOf(question.askedBy);
+    tx.insert(huddleQuestions)
+      .values({
+        ...question,
+        huddleId: newHuddleId,
+        askedBy: member ? memberActor(memberMap.get(member) ?? member) : question.askedBy,
+        messageId: msgMap.get(question.messageId) ?? question.messageId
+      })
+      .run();
+  }
+}
+
 function copyInboxes(tx: HuddleTx, msgMap: Map<number, number>, memberMap: Map<string, string>) {
   for (const [oldId, newId] of msgMap) {
     for (const entry of tx.select().from(huddleInbox).where(eq(huddleInbox.messageId, oldId)).all()) {
@@ -78,8 +99,11 @@ function copyInboxes(tx: HuddleTx, msgMap: Map<number, number>, memberMap: Map<s
  */
 export class HuddleStore {
   private orm;
+  /** What the user was asked in each huddle. */
+  readonly questions: QuestionStore;
   constructor(db: DatabaseSync) {
     this.orm = orm(db);
+    this.questions = new QuestionStore(this.orm);
   }
 
   private copyMembers(tx: HuddleTx, huddleId: string, newHuddleId: string, maps: CopyMaps) {
@@ -169,6 +193,7 @@ export class HuddleStore {
       this.copyMembers(tx, huddleId, id, maps);
       const msgMap = copyMessages(tx, huddleId, id, maps);
       copyInboxes(tx, msgMap, maps.memberMap);
+      copyQuestions(tx, huddleId, id, { memberMap: maps.memberMap, msgMap });
 
       return row;
     });
@@ -240,11 +265,18 @@ export class HuddleStore {
       .run();
   }
 
+  /** Keeps what a member settled for the user, after what it reported before. */
+  addAssumptions(memberThreadId: string, added: string[]) {
+    const before = this.member(memberThreadId)?.assumptions ?? [];
+    const assumptions = [...new Set([...before, ...added.map((assumption) => assumption.trim()).filter(Boolean)])];
+    this.orm.update(huddleMembers).set({ assumptions }).where(eq(huddleMembers.threadId, memberThreadId)).run();
+  }
+
   /** A member that was in an ended huddle joins this one again, keeping its thread and its context. */
   moveMember(memberThreadId: string, huddleId: string, onCall = false) {
     this.orm
       .update(huddleMembers)
-      .set({ huddleId, status: 'idle', note: '', onCall, createdAt: Date.now() })
+      .set({ huddleId, status: 'idle', note: '', assumptions: [], onCall, createdAt: Date.now() })
       .where(eq(huddleMembers.threadId, memberThreadId))
       .run();
   }
