@@ -24,8 +24,17 @@ const toComparable = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '').toLo
 /** The fewest letters and digits a line needs to be looked for by them alone: fewer would be found nearly anywhere. */
 const MIN_LOOSE = 4;
 
+type LetterIndex = { letters: string; spans: Span[] };
+
+/** The last text indexed. Every comment on a document asks about the same one. */
+let indexed: { text: string; index: LetterIndex } | undefined;
+
 /** The letters and digits of a text, and where each stood in it. */
-function indexLetters(text: string) {
+function indexLetters(text: string): LetterIndex {
+  if (indexed?.text === text) {
+    return indexed.index;
+  }
+
   let letters = '';
   const spans: Span[] = [];
   for (const { 0: character, index } of text.matchAll(/[\p{L}\p{N}]/gu)) {
@@ -37,7 +46,25 @@ function indexLetters(text: string) {
     }
   }
 
-  return { letters, spans };
+  indexed = { text, index: { letters, spans } };
+
+  return indexed.index;
+}
+
+/** The first letter at or after a place in the text, or -1. */
+function letterFrom(spans: Span[], from: number) {
+  let low = 0;
+  let high = spans.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (spans[middle][0] < from) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return low < spans.length ? low : -1;
 }
 
 /** What a line of Markdown shows, as letters and digits: without link addresses and the number of a list item. */
@@ -64,7 +91,7 @@ function findLoose(text: string): Finder {
       return null;
     }
 
-    const start = spans.findIndex(([at]) => at >= from);
+    const start = letterFrom(spans, from);
     const at = start < 0 ? -1 : letters.indexOf(wanted, start);
 
     return at < 0 ? null : [spans[at][0], spans[at + wanted.length - 1][1]];

@@ -10,6 +10,7 @@ import { EDGE_GAP } from './place-cards';
 import { rangesFor } from './ranges';
 import { comments, loadComments, selectComment, selectedComment } from './store';
 import { useCardPositions } from './use-card-positions';
+import { useHeightMotion } from './use-height-motion';
 import { useThreads } from './use-threads';
 
 type Props = {
@@ -45,14 +46,16 @@ function useSelectFromText(root: RefObject<HTMLElement | null>) {
   }, [root]);
 }
 
-type CardProps = { threadId: number; top: number | undefined; isSelected: boolean; children: ComponentChildren };
+type CardProps = { threadId: number; top: number | undefined; children: ComponentChildren };
 
 /**
  * Where one card sits. Every card is drawn so that it can be measured; one without a place yet stays out of sight. It fades in
  * where it belongs, and only after that does it glide when it has to move.
  */
-function ColumnCard({ threadId, top, isSelected, children }: CardProps) {
+function ColumnCard({ threadId, top, children }: CardProps) {
+  const card = useRef<HTMLDivElement>(null);
   const [isSettled, setSettled] = useState(false);
+  useHeightMotion(card);
   const isPlaced = top !== undefined;
 
   useEffect(() => {
@@ -67,13 +70,9 @@ function ColumnCard({ threadId, top, isSelected, children }: CardProps) {
 
   return (
     <div
+      ref={card}
       data-card={threadId}
-      class={cn(
-        'absolute left-2 right-3',
-        isPlaced ? 'enter-soft' : 'invisible',
-        isSettled && 'transition-[top,transform] duration-200 ease-[var(--ease)]',
-        isSelected && '-translate-x-1'
-      )}
+      class={cn('absolute left-2 right-3', isPlaced ? 'enter-soft' : 'invisible', isSettled && 'transition-[top] duration-200 ease-[var(--ease)]')}
       style={{ top: top ?? 0 }}
     >
       {children}
@@ -110,7 +109,7 @@ export function CommentColumn({ id, doc, root }: Props) {
       {openThreads
         .filter((thread) => !orphanIds.has(thread.id))
         .map((thread) => (
-          <ColumnCard key={thread.id} threadId={thread.id} top={topById.get(thread.id)} isSelected={thread.id === selected}>
+          <ColumnCard key={thread.id} threadId={thread.id} top={topById.get(thread.id)}>
             <CommentThread
               id={id}
               thread={thread}

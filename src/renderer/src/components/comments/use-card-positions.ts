@@ -1,6 +1,7 @@
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import type { Comment } from '../../../../shared/ipc';
+import { restingHeight } from './card-height';
 import { placeCards } from './place-cards';
 import { rangesFor } from './ranges';
 
@@ -51,7 +52,7 @@ function measure({ root, column, threads, selected }: Options): Positions {
     if (!range) {
       orphans.push(thread);
     } else if (card) {
-      beside.push({ thread, anchor: range.getBoundingClientRect().top - origin, height: card.offsetHeight });
+      beside.push({ thread, anchor: range.getBoundingClientRect().top - origin, height: restingHeight(card) });
     }
   }
 
@@ -107,7 +108,8 @@ export function useCardPositions(options: Options): Positions {
       edited.observe(root.current, { childList: true, subtree: true, characterData: true });
     }
 
-    column.current?.querySelectorAll('[data-card], [data-orphans]').forEach((card) => resized.observe(card));
+    // Contents, not boxes: a box on its way to a new size must not have the cards placed again on every frame.
+    column.current?.querySelectorAll('[data-card-body], [data-orphans]').forEach((card) => resized.observe(card));
     update();
 
     return () => {

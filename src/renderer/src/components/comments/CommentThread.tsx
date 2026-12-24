@@ -125,7 +125,7 @@ function ReplyBox({ id, parent, onSent }: ReplyBoxProps) {
 /** The reply box of a thread, folded away while its card is compact. It is not removed, so a reply being written is kept. */
 function ThreadReply({ isTucked, ...props }: ReplyBoxProps & { isTucked: boolean }) {
   return (
-    <div class="unfold" data-state={isTucked ? 'closed' : 'open'}>
+    <div class="unfold unfold-instant" data-state={isTucked ? 'closed' : 'open'}>
       <div>
         <ReplyBox {...props} />
       </div>
@@ -246,7 +246,7 @@ function ThreadEntries({ thread, replies, names, isCompact, onDelete }: EntriesP
         </div>
       </Clamp>
       {isCompact && replies.length > 0 && <div class="mt-1 text-[11px] text-muted-foreground">{copy.editor.comments.moreReplies(replies.length)}</div>}
-      <div class="unfold" data-state={isCompact ? 'closed' : 'open'}>
+      <div class="unfold unfold-instant" data-state={isCompact ? 'closed' : 'open'}>
         <div>
           {replies.map((reply) => (
             <CommentEntry key={reply.id} comment={reply} names={names} onDelete={() => onDelete(reply.id)} />
@@ -270,18 +270,23 @@ export function CommentThread({ id, thread, replies, isFound, context, card, ali
   return (
     <div
       class={cn(
-        !card && 'rounded-lg border bg-card p-3 transition-colors',
+        !card && 'rounded-lg border bg-card p-3 transition-[border-color,box-shadow]',
         !card && focusedComment.value === thread.id && 'border-primary/60',
         aligned && 'relative cursor-pointer',
+        // The selected card is lifted where it stands: moving it sideways would break the line the cards make.
+        aligned?.isSelected && 'shadow-popover',
         thread.resolved && 'opacity-60'
       )}
       data-thread={thread.id}
       onClick={() => onJump(thread)}
     >
-      <ThreadHeader id={id} thread={thread} isFound={isFound} context={context} card={card} aligned={aligned} onChange={onChange} />
-      <ThreadEntries thread={thread} replies={replies} names={names} isCompact={isCompact} onDelete={deleteReply} />
-      <ThreadActivity threadId={id} commentId={thread.id} statuses={statuses} />
-      <ThreadReply id={id} parent={thread.id} onSent={onChange} isTucked={isCompact} />
+      {/* One box for all of it, so that its height can be read while the card's own box is sliding. */}
+      <div data-card-body class="flow-root">
+        <ThreadHeader id={id} thread={thread} isFound={isFound} context={context} card={card} aligned={aligned} onChange={onChange} />
+        <ThreadEntries thread={thread} replies={replies} names={names} isCompact={isCompact} onDelete={deleteReply} />
+        <ThreadActivity threadId={id} commentId={thread.id} statuses={statuses} />
+        <ThreadReply id={id} parent={thread.id} onSent={onChange} isTucked={isCompact} />
+      </div>
     </div>
   );
 }

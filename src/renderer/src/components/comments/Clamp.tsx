@@ -5,10 +5,10 @@ import { cn } from '@/lib/utils';
 /** How much of a clamped comment shows (px). */
 const CLAMPED_HEIGHT = 96;
 
-/** Content that can be cut short. What is cut fades out, and it opens and closes by sliding. */
+/** Content that can be cut short. What is cut fades out. The card around it does the sliding. */
 export function Clamp({ isClamped, children }: { isClamped: boolean; children: ComponentChildren }) {
   const content = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState<number>(); // of all of it, once measured
+  const [height, setHeight] = useState(0); // of all of it, once measured
 
   useLayoutEffect(() => {
     const element = content.current!;
@@ -20,15 +20,12 @@ export function Clamp({ isClamped, children }: { isClamped: boolean; children: C
     return () => resized.disconnect();
   }, []);
 
-  const isCut = isClamped && (height ?? 0) > CLAMPED_HEIGHT;
+  const isCut = isClamped && height > CLAMPED_HEIGHT;
 
   return (
     <div
-      class={cn(
-        'overflow-hidden transition-[max-height] duration-200 ease-[var(--ease)]',
-        isCut && '[mask-image:linear-gradient(to_bottom,black_55%,transparent)]'
-      )}
-      style={{ maxHeight: isClamped ? CLAMPED_HEIGHT : height }}
+      class={cn('overflow-hidden', isCut && '[mask-image:linear-gradient(to_bottom,black_55%,transparent)]')}
+      style={{ maxHeight: isClamped ? CLAMPED_HEIGHT : undefined }}
     >
       {/* Its own box, so that the margins inside count towards the height. */}
       <div ref={content} class="flow-root">

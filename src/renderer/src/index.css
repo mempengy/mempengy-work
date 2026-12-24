@@ -220,6 +220,9 @@ button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus
 .unfold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.18s var(--ease), visibility 0s 0.18s; }
 .unfold[data-state='open'] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 0.24s var(--ease); }
 .unfold > * { min-height: 0; overflow: hidden; }
+/* Opens at once inside a box that does its own sliding, so that only the fade is its own. */
+.unfold.unfold-instant { transition: none; }
+.unfold-instant[data-state='open'] > * { animation: fade-in 0.2s var(--ease) both; }
 .unfold-item { animation: fade-out 0.12s ease-in both; }
 .unfold[data-state='open'] .unfold-item { animation: unfold-in 0.24s var(--ease) both; }
 @keyframes unfold-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }

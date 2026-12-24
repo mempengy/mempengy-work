@@ -1,7 +1,7 @@
 /** Quotes in the document on screen: its text as one string, and the way from places in that string back to the page. */
 import { anchorAt, placeQuote, type Placement, type QuoteAnchor, type Span } from '../../../../shared/quote-anchor';
 
-function readText(root: HTMLElement) {
+function walkText(root: HTMLElement) {
   const nodes: { node: Text; start: number }[] = [];
   let text = '';
   // Text about the document, such as its author line, is not part of what can be quoted.
@@ -16,7 +16,31 @@ function readText(root: HTMLElement) {
   return { nodes, text };
 }
 
-function toRange(nodes: ReturnType<typeof readText>['nodes'], [start, end]: Span): Range {
+/** What was last read from each page, for as long as it does not change. */
+type Reading = { changes: MutationObserver; content?: ReturnType<typeof walkText> };
+const readings = new WeakMap<HTMLElement, Reading>();
+
+/** The page's text, read once for all the comments on it: a long document takes a while to walk. */
+function readText(root: HTMLElement) {
+  let reading = readings.get(root);
+  if (!reading) {
+    const created: Reading = { changes: new MutationObserver(() => (created.content = undefined)) };
+    created.changes.observe(root, { childList: true, subtree: true, characterData: true });
+    readings.set(root, created);
+    reading = created;
+  }
+
+  // An edit made just before this has not been reported to the observer yet, so it is asked for.
+  if (reading.changes.takeRecords().length) {
+    reading.content = undefined;
+  }
+
+  reading.content ??= walkText(root);
+
+  return reading.content;
+}
+
+function toRange(nodes: ReturnType<typeof walkText>['nodes'], [start, end]: Span): Range {
   const at = (offset: number) => {
     const found = nodes.filter((entry) => offset >= entry.start).pop()!;
 
@@ -32,10 +56,28 @@ function toRange(nodes: ReturnType<typeof readText>['nodes'], [start, end]: Span
   return range;
 }
 
+/** Where each quote was found in the last text searched: a click or a keystroke asks about every comment, again and again. */
+let searched = { text: '', placements: new Map<string, Placement | null>() };
+
+function placeIn(text: string, quote: string, anchor: QuoteAnchor | null) {
+  if (searched.text !== text) {
+    searched = { text, placements: new Map() };
+  }
+
+  const key = JSON.stringify([quote, anchor]);
+  let placement = searched.placements.get(key);
+  if (placement === undefined) {
+    placement = placeQuote(text, quote, anchor);
+    searched.placements.set(key, placement);
+  }
+
+  return placement;
+}
+
 /** Where a comment's words are on screen, one range per line of the quote, and their anchor as it reads now. */
 export function findQuote(root: HTMLElement, quote: string, anchor: QuoteAnchor | null): { ranges: Range[]; anchor: Placement['anchor'] } | null {
   const { nodes, text } = readText(root);
-  const placement = placeQuote(text, quote, anchor);
+  const placement = placeIn(text, quote, anchor);
 
   return placement && { ranges: placement.spans.map((span) => toRange(nodes, span)), anchor: placement.anchor };
 }
