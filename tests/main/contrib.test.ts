@@ -25,6 +25,10 @@ function fakeDeps() {
     chat: (id) => (id === 'c1' || id === 'side' ? { id, mode: 'work', title: id } : undefined),
     resourceIdOf: (id) => (id === 'side' ? 'c1' : id),
     rootOf: () => null,
+    spawnIsolated: () => {
+      throw new Error('This test starts no programs.');
+    },
+    astGrep: async () => null,
     invalidateAgents: () => void invalidated++,
     send: (e) => sent.push(e)
   };

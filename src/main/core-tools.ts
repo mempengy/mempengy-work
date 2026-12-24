@@ -9,7 +9,6 @@ import { documentTools } from './agent/tools/doc-tools';
 import { editTools } from './agent/tools/edit-tools';
 import { instructionTools } from './agent/tools/instruction-tools';
 import { jobTools } from './agent/tools/job-tools';
-import { lspTools } from './agent/tools/lsp-tools';
 import { officeTools } from './agent/tools/office-tools';
 import { planTools } from './agent/plan-mode';
 import { searchTools } from './agent/tools/search-tools';
@@ -27,7 +26,6 @@ import type { TranscriptStore } from './transcript-store';
 import type { Status } from '../shared/transcript';
 import type { Huddle } from './huddle/feature';
 import type { JobManager } from './jobs';
-import type { LspService } from './lsp/service';
 import { memoryTools, type MemoryStore } from './memory';
 import type { OfficeLive } from './office-live';
 import type { SandboxManager } from './sandbox';
@@ -52,7 +50,6 @@ export interface CoreToolDeps {
   officeLive: OfficeLive;
   shown: ShownStore;
   search: SearchService;
-  lsp: LspService;
   memory: MemoryStore;
   jobs: JobManager;
   workers: WorkerStore;
@@ -86,7 +83,6 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...webTools(undefined, undefined, webSearch),
     ...documentTools(),
     ...searchTools(deps.search),
-    ...lspTools(deps.lsp, deps.search),
     ...instructionTools(),
     ...settingsTools({ ...deps.extensions, isWorker: (id) => deps.workers.isWorker(id) }),
     ...editTools(),

@@ -2,7 +2,8 @@
 import type { MainFeature } from '../src/main/contrib-host/types';
 import { gitMain } from './git/main';
 import { codegraphMain } from './codegraph/main';
+import { lspMain } from './lsp/main';
 import { meetingMain } from './meeting/main';
 import { scratchpadMain } from './scratchpad/main';
 
-export const mainFeatures: MainFeature[] = [scratchpadMain, meetingMain, codegraphMain, gitMain];
+export const mainFeatures: MainFeature[] = [scratchpadMain, meetingMain, codegraphMain, gitMain, lspMain];

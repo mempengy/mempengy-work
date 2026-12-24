@@ -5,6 +5,10 @@ import type { ThreadMode } from '../../shared/events';
 import type { ModelProfile } from '../agent/profiles';
 import type { ModelProvider } from '../agent/providers';
 import type { RunHooks, RunOverrides } from '../run-hooks';
+import type { SandboxHandle } from '../sandbox';
+import type { SearchService } from '../search';
+
+export type { SandboxHandle };
 
 export interface FeatureContext {
   /** The feature's own settings file, so it needs no field in the app's `Settings`. */
@@ -25,6 +29,10 @@ export interface FeatureContext {
   rootOf(threadId: string): string | null;
   /** Sends one of the contract's events to every window. */
   push<Api, Events, Name extends keyof Events & string>(contract: Contract<Api, Events>, name: Name, payload: Events[Name]): void;
+  /** Starts a program with stdin and stdout open, in the sandbox the chats' shell commands use but with no network, and the folder as its working directory. */
+  spawnIsolated(cwd: string, command: string): SandboxHandle;
+  /** The app's structural code search (ast-grep), or null when it does not work on this machine. */
+  astGrep: SearchService['astGrep'];
   /** Call after a change to which tools the feature offers, so the next run builds its agent again. */
   invalidateAgents(): void;
 }

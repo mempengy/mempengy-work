@@ -178,6 +178,10 @@ test('the contrib feature starts off, toggles via IPC, and declares read-only co
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf: () => null,
+    spawnIsolated: () => {
+      throw new Error('This test starts no programs.');
+    },
+    astGrep: async () => null,
     invalidateAgents: () => void invalidated++,
     send: () => undefined
   };

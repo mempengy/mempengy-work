@@ -4,9 +4,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LspClient, type LspTransport } from '../../src/main/lsp/client';
-import { LspService, findSymbol } from '../../src/main/lsp/service';
-import { serverCommand } from '../../src/main/lsp/servers';
+import { createFeatureHost } from '../../src/main/contrib-host/host';
+import { lspMain } from '../../contrib/lsp/main';
+import { LspClient, type LspTransport } from '../../contrib/lsp/client';
+import { LspService, findSymbol } from '../../contrib/lsp/service';
+import { serverCommand } from '../../contrib/lsp/servers';
 import { SandboxManager, scrubbedEnv } from '../../src/main/sandbox';
 
 type Symbolish = { name: string };
@@ -130,4 +132,32 @@ test('a real TypeScript server finds symbols, definitions and references', { ski
   } finally {
     svc.dispose();
   }
+});
+
+test('the language server feature offers its three tools by their prefixed names, and starts no server until one is used', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-lsp-feature-'));
+  const started: string[] = [];
+  const host = createFeatureHost([lspMain], {
+    settingsDir: join(dir, 'config'),
+    dataDir: join(dir, 'data'),
+    chat: () => undefined,
+    resourceIdOf: (id) => id,
+    rootOf: () => null,
+    spawnIsolated: (_cwd, command) => {
+      started.push(command);
+      throw new Error('no server here');
+    },
+    astGrep: async () => null,
+    invalidateAgents: () => undefined,
+    send: () => undefined
+  });
+  assert.deepEqual(
+    host
+      .tools()
+      .map((tool) => tool.name)
+      .sort(),
+    ['lsp_definition', 'lsp_references', 'lsp_symbols']
+  );
+  assert.deepEqual(started, []);
+  host.dispose();
 });

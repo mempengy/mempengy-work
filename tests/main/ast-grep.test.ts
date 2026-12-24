@@ -123,7 +123,7 @@ test('ast_search tool runs end-to-end through SearchService', { skip: !hasSg }, 
 });
 
 test('ast-grep outline lists classes and methods for non-LSP languages and powers symbols(path) fallback', { skip: !hasSg }, async () => {
-  const { lspTools } = await import('../../src/main/agent/tools/lsp-tools');
+  const { lspTools } = await import('../../contrib/lsp/tools');
   const root = project();
   writeFileSync(join(root, 'src', 'App.java'), 'public class App {\n  public App() {}\n  public int add(int a, int b) {\n    return a + b;\n  }\n}\n');
   const backend = new AstGrepBackend(sgBin);
@@ -136,7 +136,7 @@ test('ast-grep outline lists classes and methods for non-LSP languages and power
   assert.equal(await backend.outline(root, 'README.md'), null);
 
   const fakeLsp = { symbols: async () => 'No language server for src/App.java.' };
-  const symbolsTool = lspTools(fakeLsp as never, new SearchService()).find((tool) => tool.name === 'symbols')!;
+  const symbolsTool = lspTools(fakeLsp as never, new SearchService()).find((tool) => tool.name === 'lsp_symbols')!;
   const out = String(await symbolsTool.invoke({ path: 'src/App.java' }, { configurable: { workspace: root } }));
   assert.match(out, /1\tclass\tpublic class App/);
   assert.match(out, /3\tmethod\tpublic int add/);
