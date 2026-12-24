@@ -5,7 +5,7 @@
 import type { ComputerDriver, DriverResult, WindowInfo } from './driver';
 import { elementTree, imageParts, untrusted, type Element, type Part } from './results';
 import { timePart } from './timing';
-import { assignIds, type Views } from './views';
+import { assignIds, type Shown, type Views } from './views';
 import { theme } from '../../themes/active';
 
 export const MAX_IMAGE = 1280;
@@ -69,7 +69,7 @@ export interface Recorded {
 }
 
 /** Records what the model is about to be shown, and returns it as lines of text. */
-function record({ shown, key, window }: WindowRead, result: DriverResult): Recorded {
+function record({ shown, key, window }: WindowRead, result: DriverResult, restless = new Set<number>()): Recorded {
   const elements = (result.data.elements ?? []) as Element[];
   const previous = shown.get(key);
   const tree = elementTree(elements, outlineOf(result), (items) => assignIds(items, previous?.items ?? [], shown.newId));
@@ -84,6 +84,7 @@ function record({ shown, key, window }: WindowRead, result: DriverResult): Recor
     items: tree.items,
     nodes: tree.nodes,
     outline: outlineOf(result),
+    restless,
     sheets: tree.nodes.filter((node) => node.role === 'Sheet').length,
     boxes,
     scale: width && window.width ? width / window.width : (previous?.scale ?? 0),
@@ -140,14 +141,41 @@ function changedNumbers(before: string, now: string): Set<number> | undefined {
   return new Set(lines.flatMap((line, i) => (line === old[i] ? [] : [i])));
 }
 
+type Before = Pick<Shown, 'outline' | 'restless'>;
+
+const CLOCK_TIME = /\d:\d\d/;
+
+/**
+ * Whether a window shows that an action did something. A number that was already changing by itself does not, nor does a time of
+ * day, which mostly stands still between two reads and so cannot be told from a result.
+ */
+function hasTakenEffect({ outline, restless }: Before, now: string): boolean {
+  const changed = changedNumbers(outline, now);
+  if (!changed) {
+    return true;
+  }
+
+  const lines = now.split('\n');
+
+  return [...changed].some((line) => !restless.has(line) && !CLOCK_TIME.test(lines[line]));
+}
+
 export interface Settling {
   delays: number[];
   signal: AbortSignal | undefined;
   /**
-   * The window's outline just before the action. With it, a window that has visibly changed and then holds still is settled at
-   * once. Without it, or with no change seen yet, the full quiet time is waited, since the action may not have shown so far.
+   * The window just before the action. With it, a window that has visibly changed and then holds still is settled at once.
+   * Without it, or with no change seen yet, the full quiet time is waited, since the action may not have shown so far.
    */
-  before?: string;
+  before?: Before;
+}
+
+/** The lines whose numbers change by themselves: known before, or changed more than once since. A result changes once. */
+function restlessLines(known: Before | undefined, changes: Set<number>[], outline: string): Set<number> {
+  const again = changes.flatMap((changed, i) => [...changed].filter((line) => changes.slice(0, i).some((earlier) => earlier.has(line))));
+
+  // Positions say nothing once lines have come or gone.
+  return new Set([...again, ...(known && changedNumbers(known.outline, outline) ? known.restless : [])]);
 }
 
 /**
@@ -156,7 +184,8 @@ export interface Settling {
  */
 export async function readSettled(read: WindowRead, { delays, signal, before }: Settling): Promise<Recorded | undefined> {
   let previous: DriverResult | undefined;
-  let restless = new Set<number>();
+  /** Which numbers changed at each read, since lines last came or went. */
+  let changes: Set<number>[] = [];
   let waitedMs = 0;
   for (const delay of delays) {
     await timePart('settle', () => new Promise((done) => setTimeout(done, delay)));
@@ -168,16 +197,17 @@ export async function readSettled(read: WindowRead, { delays, signal, before }: 
     const result = await fetchState(read, false);
     const outline = outlineOf(result);
     const changed = previous && changedNumbers(outlineOf(previous), outline);
-    const isStill = !!changed && [...changed].every((line) => restless.has(line));
-    const canFinish = before === undefined || waitedMs >= QUIET_MS || withoutNumbers(before) !== withoutNumbers(outline);
+    const lastChanged = changes.at(-1);
+    const isStill = !!changed && [...changed].every((line) => lastChanged?.has(line));
+    const canFinish = !before || waitedMs >= QUIET_MS || hasTakenEffect(before, outline);
     previous = result;
-    restless = changed ?? new Set();
+    changes = changed ? [...changes, changed] : [];
     if (isStill && canFinish) {
       break;
     }
   }
 
-  return previous && record(read, previous);
+  return previous && record(read, previous, restlessLines(read.shown.get(read.key), changes, outlineOf(previous)));
 }
 
 /** The window as text: only what changed, when the model still has the rest. */

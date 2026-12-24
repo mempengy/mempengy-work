@@ -24,6 +24,8 @@ export interface Shown {
   scale: number;
   /** The driver's outline, which unlike the lines shown has no ids, so two reads can be compared. */
   outline: string;
+  /** The lines of the outline, by position, whose numbers change by themselves, such as a timer or a progress bar. */
+  restless: Set<number>;
   /** How many dialog sheets the window showed. */
   sheets: number;
   /** The driver ran out of time or the window has too many lines, so what is not listed may still be there. */

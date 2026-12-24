@@ -35,11 +35,27 @@ function scripted(linesNow: (read: number) => string[], onAction: (name: string,
   return { driver, readCount: () => reads };
 }
 
-const settleOn = async (linesNow: (read: number) => string[], settling: { delays: number[]; before?: string }) => {
+const settleOn = async (
+  linesNow: (read: number) => string[],
+  { before, restless = [], ...settling }: { delays: number[]; before?: string; restless?: number[] }
+) => {
   const { driver, readCount } = scripted(linesNow);
-  const settled = await readSettled({ driver, shown: new Views(), key: 'k', window: WINDOW }, { signal: undefined, ...settling });
+  const settled = await readSettled(
+    { driver, shown: new Views(), key: 'k', window: WINDOW },
+    {
+      signal: undefined,
+      ...settling,
+      ...(before === undefined ? {} : { before: { outline: before, restless: new Set(restless) } })
+    }
+  );
 
   return { text: settled?.text ?? '', reads: readCount() };
+};
+
+const readsOn = async (...args: Parameters<typeof settleOn>) => {
+  const { reads } = await settleOn(...args);
+
+  return reads;
 };
 
 const DELAYS = [0, 0, 0, 0, 0, 0];
@@ -68,6 +84,34 @@ test('a window that has not changed yet is given its full time, and one that has
     before: `${before}\n- [1] AXStaticText = "10:00"`
   });
   assert.equal(clock.reads, DELAYS.length);
+});
+
+test('a changed number ends the wait, unless it was changing by itself or is a time', async () => {
+  const before = '- [0] AXButton "Add"\n- [1] AXStaticText = "1"';
+  const shows = (text: string) => () => ['AXButton "Add"', `AXStaticText = "${text}"`];
+  assert.equal(await readsOn(shows('12'), { delays: DELAYS, before }), 2);
+  assert.equal(await readsOn(shows('12'), { delays: DELAYS, before, restless: [1] }), DELAYS.length);
+  const time = '- [0] AXButton "Add"\n- [1] AXStaticText = "10:41"';
+  assert.equal(await readsOn(shows('10:42'), { delays: DELAYS, before: time }), DELAYS.length);
+  // A result next to a clock still counts.
+  const both = (read: number) => [`AXStaticText = "10:4${read}"`, 'AXStaticText = "12"'];
+  assert.equal(await readsOn(both, { delays: DELAYS, before: '- [0] AXStaticText = "10:40"\n- [1] AXStaticText = "1"' }), 3);
+});
+
+test('a timer is remembered from one step to the next, until lines come or go', async () => {
+  let lines = (read: number) => ['AXButton "Add"', `AXProgressIndicator = "${read}%"`, 'AXStaticText = "1"'];
+  const { driver } = scripted((read) => lines(read));
+  const shown = new Views();
+  const settle = () => readSettled({ driver, shown, key: 'k', window: WINDOW }, { signal: undefined, delays: DELAYS });
+  await settle();
+  assert.deepEqual([...shown.get('k')!.restless], [1]);
+  // It pauses, and is still known.
+  lines = () => ['AXButton "Add"', 'AXProgressIndicator = "50%"', 'AXStaticText = "12"'];
+  await settle();
+  assert.deepEqual([...shown.get('k')!.restless], [1]);
+  lines = () => ['AXButton "Add"', 'AXStaticText = "12"'];
+  await settle();
+  assert.equal(shown.get('k')!.restless.size, 0);
 });
 
 /** Runs a plan with the real waits, in a window that changes with time after its button "Go" is clicked. */
@@ -103,6 +147,13 @@ const BASE = ['AXButton "First"', 'AXButton "Go"', 'AXButton "A"', 'AXButton "B"
 
 test('a step with a named target starts once the change has shown', async () => {
   const { result, actions } = await runPlan((ms) => (ms < 0 ? BASE : [...BASE, 'AXButton "Next"']), [{ action: 'click', label: 'Next' }]);
+  assert.match(result, /Did all 3 steps/);
+  assert.ok(actions[2].at < 340, `took ${actions[2].at} ms`);
+});
+
+test('a step that changes only a number is over as soon as the number holds still', async () => {
+  const display = (ms: number) => [...BASE, `AXStaticText = "${ms < 0 ? 1 : 12}"`];
+  const { result, actions } = await runPlan(display, [{ action: 'click', label: 'A' }]);
   assert.match(result, /Did all 3 steps/);
   assert.ok(actions[2].at < 340, `took ${actions[2].at} ms`);
 });

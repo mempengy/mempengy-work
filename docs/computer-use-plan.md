@@ -191,7 +191,7 @@ Timed on Calculator and TextEdit (real driver, no model, no overlay; medians of 
 | Calculator, 7 clicks | 5312 ms | 4373 ms | settle 1865, act 1507, read 567, find 422 |
 | TextEdit, 5 steps | 2875 ms | 2219 ms | act 884, settle 826, find 270, read 237 |
 
-A background click takes the driver about 215 ms, and filling in or typing about 300 ms. Calculator steps that change only a number still wait the full 350 ms.
+A background click takes the driver about 215 ms, and filling in or typing about 300 ms. In these runs, Calculator steps that changed only a number waited the full 350 ms. They no longer do, unless the number was already changing by itself or is a time of day (not timed yet).
 
 With a real model (DeepSeek V4.1 Flash, only the computer tools, no overlay; every finished run was right):
 

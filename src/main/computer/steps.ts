@@ -95,7 +95,7 @@ async function settleFor(plan: Plan, next: SingleStep | undefined): Promise<void
 
   const { acting, threadId, read } = plan;
   const delays = acting.deps.settleDelays ?? EARLY_SETTLE_DELAYS_MS;
-  plan.last = await readSettled(read, { delays, signal: acting.signalled.get(threadId), before: viewOf(plan)?.outline });
+  plan.last = await readSettled(read, { delays, signal: acting.signalled.get(threadId), before: viewOf(plan) });
 }
 
 /** Throws when a dialog or another window is there that was not when the plan began. */
