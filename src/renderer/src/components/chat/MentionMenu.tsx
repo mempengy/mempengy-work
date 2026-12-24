@@ -42,7 +42,7 @@ export function MentionMenu({
       ref={list}
       role="listbox"
       aria-label={copy.huddle.mention.title}
-      class={cn('overflow-y-auto rounded-lg border bg-popover p-1.5', PLACEMENTS[placement])}
+      class={cn('overflow-y-auto overflow-x-hidden rounded-lg border bg-popover p-1.5', PLACEMENTS[placement])}
     >
       {items.map((item, i) => (
         <Fragment key={`${item.group}-${item.id}`}>
@@ -64,8 +64,10 @@ export function MentionMenu({
               onPick(item);
             }}
           >
-            <span class="shrink-0 font-medium">@{item.name}</span>
-            <span class="min-w-0 truncate text-muted-foreground">{item.hint}</span>
+            <span class="min-w-0 truncate font-medium" title={`@${item.name}`}>
+              @{item.name}
+            </span>
+            <span class="min-w-0 shrink-[2] truncate text-muted-foreground">{item.hint}</span>
           </button>
         </Fragment>
       ))}

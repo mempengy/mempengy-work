@@ -116,7 +116,8 @@ export function CommentPreview({ id, doc, root, wrap, isOff }: Props) {
               isFound
               card={{
                 lead: <ThreadPager index={Math.max(threads.indexOf(shown), 0)} count={threads.length} onPage={setIndex} />,
-                trail: <CardExits onClose={close} />
+                trail: <CardExits onClose={close} />,
+                hasPager: threads.length >= 2
               }}
               onJump={() => {}}
               onChange={() => loadComments(id, doc)}

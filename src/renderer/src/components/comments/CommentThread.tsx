@@ -20,6 +20,30 @@ import type { QuoteContext } from './ranges';
 import { focusedComment } from './store';
 
 const when = (time: number) => new Date(time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const timeOnly = (time: number) => new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+function AuthorInline({ comment }: { comment: Comment }) {
+  const look = comment.author.startsWith('member:') ? memberLook(comment.author) : undefined;
+  const name = actorName(comment.author);
+
+  return (
+    <div class="flex min-w-0 items-center gap-1.5 text-[11px] leading-[14px] text-muted-foreground">
+      {look && <MemberAvatar initials={look.initials} color={look.color} size={18} avatar={look.avatar} />}
+      <span
+        class={cn('flex min-w-0 items-center gap-1 font-medium', comment.author === 'persona' ? 'text-primary' : 'text-foreground')}
+        style={look ? { color: look.color } : undefined}
+      >
+        {comment.author === 'persona' && <Sparkles size={11} class="shrink-0" aria-hidden />}
+        <span class="truncate" title={name}>
+          {name}
+        </span>
+      </span>
+      <span class="shrink-0" title={when(comment.createdAt)}>
+        · {timeOnly(comment.createdAt)}
+      </span>
+    </div>
+  );
+}
 
 type EntryProps = {
   comment: Comment;
@@ -28,6 +52,10 @@ type EntryProps = {
   onDelete?: () => Promise<void>;
   /** The thread's buttons float over the right end of this header. */
   isUnderActions?: boolean;
+  /** Used in the floating popover where the first comment's author is already in the header row. */
+  hideHeader?: boolean;
+  /** Compact inline author + time row with a subtle top divider for replies in the floating popover. */
+  isCardReply?: boolean;
 };
 
 /** The menu on one reply, out of sight until the reply is pointed at or focused. */
@@ -54,10 +82,30 @@ function ReplyActions({ onDelete }: { onDelete: () => Promise<void> }) {
   );
 }
 
-/** One comment or reply: who wrote it and when, on two lines, then its words with the mentions marked. */
-function CommentEntry({ comment, names, onDelete, isUnderActions }: EntryProps) {
+/** One comment or reply: who wrote it and when, then its words with the mentions marked. */
+function CommentEntry({ comment, names, onDelete, isUnderActions, hideHeader, isCardReply }: EntryProps) {
   const look = comment.author.startsWith('member:') ? memberLook(comment.author) : undefined;
   const name = actorName(comment.author);
+
+  if (hideHeader) {
+    return (
+      <div class="group mb-3">
+        <CommentBody body={comment.body} names={names} isMarkdown={comment.author !== 'user'} />
+      </div>
+    );
+  }
+
+  if (isCardReply) {
+    return (
+      <div class="group mb-3 border-t border-border/60 pt-2.5">
+        <div class="mb-1 flex items-center justify-between gap-2">
+          <AuthorInline comment={comment} />
+          {onDelete && <ReplyActions onDelete={onDelete} />}
+        </div>
+        <CommentBody body={comment.body} names={names} isMarkdown={comment.author !== 'user'} />
+      </div>
+    );
+  }
 
   return (
     <div class="group mb-4">
@@ -188,7 +236,7 @@ type Props = {
   /** The words on either side of the passage. */
   context?: QuoteContext;
   /** Given when the thread is all there is in a card beside its passage: no frame and no quote, and these go in its top row. */
-  card?: { lead: ComponentChildren; trail: ComponentChildren };
+  card?: { lead: ComponentChildren; trail: ComponentChildren; hasPager?: boolean };
   /** Given beside the text: no quote, and until selected only the first comment. */
   aligned?: { isSelected: boolean };
   onJump: (comment: Comment) => void;
@@ -197,31 +245,46 @@ type Props = {
 
 type HeaderProps = Pick<Props, 'id' | 'thread' | 'isFound' | 'context' | 'card' | 'aligned' | 'onChange'>;
 
-/** What tops a thread: the quoted words, or the pager of a card. Beside the text there is only the actions, in the corner. */
+/** What tops a thread: the quoted words, or in a floating card the author inline with icon-only actions (plus a slim pager bar when 2+ threads share a passage). */
 function ThreadHeader({ id, thread, isFound, context, card, aligned, onChange }: HeaderProps) {
-  const actions = <ThreadActions id={id} thread={thread} isIconOnly={!!aligned} onDone={onChange} />;
+  const actions = <ThreadActions id={id} thread={thread} isIconOnly={!!aligned || !!card} onDone={onChange} />;
   if (aligned) {
     return <div class="absolute right-2 top-2">{actions}</div>;
   }
 
+  if (card) {
+    return (
+      <div class="mb-2 space-y-1.5">
+        {card.hasPager && (
+          <div class="flex items-center justify-between gap-2 border-b border-border/60 pb-1.5 text-[11px] text-muted-foreground">
+            <div class="flex min-w-0 items-center gap-1">{card.lead}</div>
+            {card.trail}
+          </div>
+        )}
+        <div class="flex items-center justify-between gap-2">
+          <AuthorInline comment={thread} />
+          <div class="flex shrink-0 items-center gap-0.5">
+            {actions}
+            {!card.hasPager && card.trail}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div class="mb-3 flex items-start gap-2">
-      {card ? (
-        <div class="flex min-w-0 flex-1 items-center gap-1 self-center text-[11px] text-muted-foreground">{card.lead}</div>
-      ) : (
-        <div
-          class={cn(
-            'mt-1 line-clamp-2 min-w-0 flex-1 border-l-2 pl-2 text-[11px] text-muted-foreground',
-            isFound ? 'border-warning' : 'border-border line-through'
-          )}
-        >
-          {context?.before}
-          <span class={cn(isFound && 'rounded-sm bg-warning/20 text-foreground')}>{thread.quote}</span>
-          {context?.after}
-        </div>
-      )}
+      <div
+        class={cn(
+          'mt-1 line-clamp-2 min-w-0 flex-1 border-l-2 pl-2 text-[11px] text-muted-foreground',
+          isFound ? 'border-warning' : 'border-border line-through'
+        )}
+      >
+        {context?.before}
+        <span class={cn(isFound && 'rounded-sm bg-warning/20 text-foreground')}>{thread.quote}</span>
+        {context?.after}
+      </div>
       {actions}
-      {card?.trail}
     </div>
   );
 }
@@ -234,22 +297,24 @@ type EntriesProps = {
   isCompact: boolean;
   /** The thread's buttons float over the first comment's header. */
   isUnderActions: boolean;
+  /** Floating card layout: first comment's author is in the card header, replies use compact dividers. */
+  isCard: boolean;
   onDelete: (replyId: number) => Promise<void>;
 };
 
-function ThreadEntries({ thread, replies, names, isCompact, isUnderActions, onDelete }: EntriesProps) {
+function ThreadEntries({ thread, replies, names, isCompact, isUnderActions, isCard, onDelete }: EntriesProps) {
   return (
     <>
       <Clamp isClamped={isCompact}>
         <div class={cn(isCompact && '[&>*]:mb-0')}>
-          <CommentEntry comment={thread} names={names} isUnderActions={isUnderActions} />
+          <CommentEntry comment={thread} names={names} isUnderActions={isUnderActions} hideHeader={isCard} />
         </div>
       </Clamp>
       {isCompact && replies.length > 0 && <div class="mt-1 text-[11px] text-muted-foreground">{copy.editor.comments.moreReplies(replies.length)}</div>}
       <div class="unfold unfold-instant" data-state={isCompact ? 'closed' : 'open'}>
         <div>
           {replies.map((reply) => (
-            <CommentEntry key={reply.id} comment={reply} names={names} onDelete={() => onDelete(reply.id)} />
+            <CommentEntry key={reply.id} comment={reply} names={names} isCardReply={isCard} onDelete={() => onDelete(reply.id)} />
           ))}
         </div>
       </div>
@@ -283,7 +348,15 @@ export function CommentThread({ id, thread, replies, isFound, context, card, ali
       {/* One box for all of it, so that its height can be read while the card's own box is sliding. */}
       <div data-card-body class="flow-root">
         <ThreadHeader id={id} thread={thread} isFound={isFound} context={context} card={card} aligned={aligned} onChange={onChange} />
-        <ThreadEntries thread={thread} replies={replies} names={names} isCompact={isCompact} isUnderActions={!!aligned} onDelete={deleteReply} />
+        <ThreadEntries
+          thread={thread}
+          replies={replies}
+          names={names}
+          isCompact={isCompact}
+          isUnderActions={!!aligned}
+          isCard={!!card}
+          onDelete={deleteReply}
+        />
         <ThreadActivity threadId={id} commentId={thread.id} statuses={statuses} />
         <ThreadReply id={id} parent={thread.id} onSent={onChange} isTucked={isCompact} />
       </div>
