@@ -291,6 +291,8 @@ export class ArtifactStore extends ArtifactWriter {
     // The version's blocks come back with their own IDs, so what hangs on them (locks, comments) is on the same blocks again.
     if (written.kind === 'doc' && this.blocks.versionBlocks(versionId).length) {
       this.blocks.restore(docId, versionId, written.revision);
+
+      return this.get(threadId, docId); // read again: the block IDs are the version's now
     }
 
     return written;

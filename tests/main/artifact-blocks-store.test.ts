@@ -79,6 +79,7 @@ test('restoring a version brings back the block IDs it had', () => {
   const restored = store.restore(chat, id, first.id);
   assert.equal(restored?.markdown, DOC);
   assert.deepEqual(ids(), original);
+  assert.deepEqual(restored?.blockIds, original); // what the restore returns names the restored blocks, for the editor to adopt
 });
 
 test('a copied chat has the document with block IDs of its own', () => {
