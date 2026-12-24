@@ -17,6 +17,7 @@ import { toolsForMode } from './modes';
 import { planGuard } from './plan-mode';
 import { describeBash, toolNudges } from './nudges';
 import { EXPLORER, REVIEWER } from './subagents';
+import { generalPurposeHelper } from './general-purpose';
 import { onlyTools, READ_TOOLS, withoutTools } from './tool-filters';
 import { ignoredArguments } from './arg-check';
 import { runNotes } from './run-notes';
@@ -256,8 +257,8 @@ function historyLimits(build: Build, backend: ReturnType<typeof backendFor>) {
   const summarizer = summarizerFor(build.blueprint, backend, { mode: build.mode, model, limit: blueprint.contextLimit, tuning, isNow: blueprint.compactNow });
 
   return [
-    // Same name as the built-in one, so this replaces it with limits that fit the model, here and in `general-purpose`, which
-    // also gets its steering this way.
+    // Same name as the built-in one, so this replaces it with limits that fit the model, here and in the `general-purpose` the
+    // framework adds to a Work chat, which also gets its steering this way.
     withSubagentSteering(summarizer, blueprint.modelIds?.chat),
     // Screenshots are large and soon stale: only the newest few are sent.
     pruneScreenshots(),
@@ -266,46 +267,78 @@ function historyLimits(build: Build, backend: ReturnType<typeof backendFor>) {
   ];
 }
 
-/** The researcher, and in code chats the two read-only helpers. An agent with a role has none. */
+/**
+ * A code chat's `general-purpose` helper, under the chat's own guards. It is offered whatever the model's profile lists: left out here,
+ * the framework would add one without them.
+ */
+function guardedHelpers(
+  { blueprint, mode, tuning, model, hasComputer }: Build,
+  backend: ReturnType<typeof backendFor>,
+  interruptOn: ReturnType<typeof interruptFor>
+) {
+  if (mode !== 'code') {
+    return [];
+  }
+
+  const helper = generalPurposeHelper(model, {
+    middleware: [
+      ...(hasComputer ? [shellGuard()] : []),
+      ...(blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
+      summarizerFor(blueprint, backend, { mode, model, limit: blueprint.contextLimit, tuning }),
+      subagentSteering(blueprint.modelIds?.chat)
+    ],
+    ...(blueprint.skillSources.length ? { skills: blueprint.skillSources } : {}),
+    interruptOn
+  });
+
+  return helper ? [helper] : [];
+}
+
+/** The helpers: the researcher, and in code chats `general-purpose` and the two read-only ones. An agent with a role has none. */
 function subagentsFor(build: Build, backend: ReturnType<typeof backendFor>, tools: StructuredTool[], interruptOn: ReturnType<typeof interruptFor>) {
   const { blueprint, mode, tuning } = build;
   const offered = (name: string) => tuning.subagents?.includes(name) ?? true;
   const suffixFor = (helper?: ModelProfile) => (helper ? helper.settings.promptSuffix : tuning.promptSuffix);
 
-  return blueprint.role
-    ? []
-    : [
-        {
-          name: RESEARCHER.name,
-          description: RESEARCHER.description,
-          systemPrompt: withSuffix(RESEARCHER.systemPrompt, suffixFor(blueprint.helperProfiles?.research)),
-          tools: tools.filter((tool) => RESEARCHER.tools.includes(tool.name)),
-          ...(blueprint.helpers?.research ? { model: blueprint.helpers.research } : {}),
-          // Reading only: the sub-agent would otherwise inherit the file-writing and shell tools.
-          middleware: [
-            onlyTools([...RESEARCHER.tools, ...READ_TOOLS]),
-            helperSummarizer(blueprint, backend, { role: 'research', mode, model: build.model, tuning }),
-            subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat)
-          ],
-          interruptOn
-        },
-        // Code chats also get two helpers that only read: one to answer questions about the code, one to review a change.
-        ...(mode === 'code'
-          ? [EXPLORER, REVIEWER].map((subagent) => ({
-              name: subagent.name,
-              description: subagent.description,
-              systemPrompt: withSuffix(subagent.systemPrompt, suffixFor(blueprint.helperProfiles?.explore)),
-              tools: tools.filter((tool) => subagent.tools.includes(tool.name)),
-              ...(blueprint.helpers?.explore ? { model: blueprint.helpers.explore } : {}),
-              middleware: [
-                onlyTools(subagent.tools),
-                helperSummarizer(blueprint, backend, { role: 'explore', mode, model: build.model, tuning }),
-                subagentSteering(blueprint.modelIds?.explore ?? blueprint.modelIds?.chat)
-              ],
-              interruptOn
-            }))
-          : [])
-      ].filter((subagent) => offered(subagent.name));
+  if (blueprint.role) {
+    return [];
+  }
+
+  return [
+    ...guardedHelpers(build, backend, interruptOn),
+    ...[
+      {
+        name: RESEARCHER.name,
+        description: RESEARCHER.description,
+        systemPrompt: withSuffix(RESEARCHER.systemPrompt, suffixFor(blueprint.helperProfiles?.research)),
+        tools: tools.filter((tool) => RESEARCHER.tools.includes(tool.name)),
+        ...(blueprint.helpers?.research ? { model: blueprint.helpers.research } : {}),
+        // Reading only: the sub-agent would otherwise inherit the file-writing and shell tools.
+        middleware: [
+          onlyTools([...RESEARCHER.tools, ...READ_TOOLS]),
+          helperSummarizer(blueprint, backend, { role: 'research', mode, model: build.model, tuning }),
+          subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat)
+        ],
+        interruptOn
+      },
+      // Code chats also get two helpers that only read: one to answer questions about the code, one to review a change.
+      ...(mode === 'code'
+        ? [EXPLORER, REVIEWER].map((subagent) => ({
+            name: subagent.name,
+            description: subagent.description,
+            systemPrompt: withSuffix(subagent.systemPrompt, suffixFor(blueprint.helperProfiles?.explore)),
+            tools: tools.filter((tool) => subagent.tools.includes(tool.name)),
+            ...(blueprint.helpers?.explore ? { model: blueprint.helpers.explore } : {}),
+            middleware: [
+              onlyTools(subagent.tools),
+              helperSummarizer(blueprint, backend, { role: 'explore', mode, model: build.model, tuning }),
+              subagentSteering(blueprint.modelIds?.explore ?? blueprint.modelIds?.chat)
+            ],
+            interruptOn
+          }))
+        : [])
+    ].filter((subagent) => offered(subagent.name))
+  ];
 }
 
 /** Builds the deep agent for one set of inputs: its files, tools, planning, summarizing, researcher and permissions. */
