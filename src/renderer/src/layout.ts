@@ -68,8 +68,27 @@ const bothFit = () => effSidebarW() + CHAT_MIN + PANE.min <= vw.value;
 
 export const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
 
-/** Count of open HTML overlays (dialogs, menus). The native browser view paints above HTML, so it hides while this is > 0. */
+/** Count of open HTML overlays over the whole window (dialogs). The native browser view paints above HTML, so it hides while this is > 0. */
 export const overlays = signal(0);
+
+/**
+ * Browser tabs with a menu open over them, by tab id: only that tab's native view hides. A menu in another split pane leaves
+ * the page in this one alone.
+ */
+export const menusOverBrowser = signal<Record<string, number>>({});
+
+/** Notes a menu opening over a browser tab (+1) or going away (-1). */
+export function countMenuOverBrowser(tabId: string, change: 1 | -1) {
+  const count = (menusOverBrowser.peek()[tabId] ?? 0) + change;
+  const next = { ...menusOverBrowser.peek() };
+  if (count > 0) {
+    next[tabId] = count;
+  } else {
+    delete next[tabId];
+  }
+
+  menusOverBrowser.value = next;
+}
 
 const PANE_KEY = (thread: string) => `pengy.pane.${thread}`;
 /** A chat not yet started has nothing to remember, but its pane still toggles. */

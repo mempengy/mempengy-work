@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { overlays } from '@/layout';
+import { countMenuOverBrowser } from '@/layout';
 import { api } from '@/api';
 import { clearBrowserPreview, showBrowserPreview } from '@/browser';
 
@@ -38,9 +38,9 @@ export function useMenuOverBrowser(browserTabId: string | undefined) {
 
     const { tabId } = held.current;
     held.current = null;
-    overlays.value--;
     // Keep the picture until the native view is back over it, so the slot never flashes empty.
     if (tabId) {
+      countMenuOverBrowser(tabId, -1);
       clearTimer.current = window.setTimeout(() => clearBrowserPreview(tabId), 100);
     }
   };
@@ -67,8 +67,9 @@ export function useMenuOverBrowser(browserTabId: string | undefined) {
       }
 
       held.current = { tabId };
-      overlays.value++; // hide the native browser view before the HTML menu is rendered
+      // Hide this pane's native browser view before the HTML menu is rendered. A pane with no page open hides nothing.
       if (tabId) {
+        countMenuOverBrowser(tabId, 1);
         await afterPaint();
       }
 
