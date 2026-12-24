@@ -32,7 +32,7 @@ import { runBudget } from './run-budget';
 import { callGate } from './call-gate';
 import { toolImages, type ImageSupport } from './tool-images';
 import type { AgentExtension } from './extension';
-import { BUILDER_RULES, codingPrompt, COMPUTER_NOTE, SKILL_SHELL_NOTE, systemPrompt } from './prompts';
+import { BUILDER_RULES, codingPrompt, COMPUTER_NOTE, SKILL_SHELL_NOTE, systemPrompt, WRITE_TODOS_DESCRIPTION, WRITE_TODOS_PROMPT } from './prompts';
 import type { NetworkApprovals } from './network-approvals';
 import { streamSummaries } from './summaries';
 import { base, type ModelProfile } from './profiles';
@@ -229,7 +229,7 @@ function workChecks(build: Build) {
 
   return [
     // createDeepAgent does not add this itself (deepagents 1.17.3 only does for Codex profiles), so write_todos needs it here.
-    todoListMiddleware(),
+    todoListMiddleware({ toolDescription: WRITE_TODOS_DESCRIPTION, systemPrompt: WRITE_TODOS_PROMPT }),
     // Code chats can be put in plan mode: the guard refuses changes while the chat's flag is on.
     ...(mode === 'code' && blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
     ...editDiagnostics(build)
