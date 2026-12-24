@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "d3fc104d-a51d-4a4a-b29d-29c3ae028b27",
+  "id": "32c088f6-9204-4d86-80d9-d54566214d7e",
   "prevIds": [
-    "87be48ed-4c8f-4bf6-bfdb-1a82e769c42f"
+    "02c93dae-9b2f-4e07-b641-3606dce23ef1"
   ],
   "ddl": [
     {
@@ -609,6 +609,16 @@
     {
       "table": "comments",
       "name": "original_quote",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "comments",
+      "name": "pin",
       "type": "text",
       "notNull": false,
       "autoincrement": false,
