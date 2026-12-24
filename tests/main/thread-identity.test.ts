@@ -71,8 +71,9 @@ function seedOldChats(db: DatabaseSync) {
 const EXPECTED = {
   empty: ['chat', 'default'],
   'lost-fork': ['chat', 'user'],
-  'lost-member': ['member', 'user'],
-  member: ['member', 'user'],
+  // The huddle's record of who was a member is not read any more: a chat that lost its parent is an ordinary chat.
+  'lost-member': ['chat', 'user'],
+  member: ['agent', 'user'],
   named: ['chat', 'user'],
   picture: ['chat', 'provisional'],
   quoting: ['chat', 'user'],
@@ -96,9 +97,9 @@ test('an older database learns what each chat is and where its title came from',
   old.close();
   const { db, threads } = openStores(path);
   assert.deepEqual(identities(db), EXPECTED);
-  assert.deepEqual(threads.orphanedMemberChats(), ['lost-member']);
+  assert.deepEqual(threads.orphanedAgentChats(), []);
   const listed = threads.list().map((thread) => thread.id);
-  assert.deepEqual(listed.sort(), ['empty', 'lost-fork', 'named', 'picture', 'quoting', 'untitled', 'worker']);
+  assert.deepEqual(listed.sort(), ['empty', 'lost-fork', 'lost-member', 'named', 'picture', 'quoting', 'untitled', 'worker']);
 });
 
 test('an export from an older build gets the same, and the chats already here keep what they have', async () => {

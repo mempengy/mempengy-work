@@ -76,6 +76,8 @@ export interface FeatureRuntime {
   onThreadDeleted?: (threadId: string) => void | Promise<void>;
   /** A chat was forked: copy what you keep for it. Side chats share the original's documents and are not forks. */
   onThreadForked?: (fromThreadId: string, toThreadId: string) => void | Promise<void>;
+  /** What the feature says about a chat it made, in a few words ("member:CFO [idle]"): shown where chats are listed and read. Undefined for any other chat. */
+  describeChat?: (threadId: string) => string | undefined;
   /** What of the feature's own data goes into an export: JSON-serializable. Leave out for a feature that keeps nothing worth moving. */
   exportData?: () => unknown;
   /**

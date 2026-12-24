@@ -68,9 +68,9 @@ export function registerHandlers(parts: HandlerParts) {
   const { runs, submission, commentAsks, tracker, snapshots } = parts.runs;
   const featureHandlers = stores.firstParty.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
   const threadService = createThreadService(parts);
-  // Work logs of huddle experts whose conversation was deleted before their chats were deleted with it.
+  // Chats that features ran for a conversation that was deleted before they were deleted with it.
   void (async () => {
-    for (const id of threads.orphanedMemberChats()) {
+    for (const id of threads.orphanedAgentChats()) {
       await threadService.delete(id).catch(() => undefined);
     }
   })();

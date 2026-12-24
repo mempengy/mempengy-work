@@ -3,7 +3,7 @@ import type { PermissionMode, ThreadMode } from '../../shared/events';
 import { index, integer, primaryKey, sqliteTable, text, blob, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 /** What a chat is: the user's own, a side chat, a huddle member's work log, or a background worker's. */
-export type ThreadKind = 'chat' | 'side' | 'member' | 'worker';
+export type ThreadKind = 'chat' | 'side' | 'agent' | 'worker';
 /**
  * Where a chat's title came from: nothing said yet, made from the first message or a side chat's source, written by a model, or
  * chosen (by the user, or by the app for a chat it names itself). Only the first two may be replaced by a generated title.

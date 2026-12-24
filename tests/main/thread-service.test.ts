@@ -224,10 +224,10 @@ test('chats left behind by a deleted huddle are found, and forks of a deleted ch
   huddles.addMember(huddles.create(parent.id, 'price it').id, member.id, { id: 'critic', name: 'Critic' } as never);
   const fork = threads.create(null, 'm', { title: 'A fork', projectId: null, parentId: parent.id });
   sessions.user(fork.id, 'Try another angle', { attachments: [], checkpointId: null });
-  assert.deepEqual(threads.orphanedMemberChats(), [], 'a member whose chat is still here is not orphaned');
+  assert.deepEqual(threads.orphanedAgentChats(), [], 'a member whose chat is still here is not orphaned');
   threads.delete(parent.id);
   void id;
-  assert.deepEqual(threads.orphanedMemberChats(), [member.id]);
+  assert.deepEqual(threads.orphanedAgentChats(), [member.id]);
 });
 
 test('forking copies the huddles in the copied transcript with their members, floor and hatched experts', async () => {
