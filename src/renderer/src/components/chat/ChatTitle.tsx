@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '@/api';
 import { usePaneContext } from '@/pane-context';
 import { renameThread } from '@/state';
-import { currentWindowId, isThreadDragging } from '@/state/pane-workspace';
+import { currentWindowId, isThreadDragging, suppressNativeDragImage } from '@/state/pane-workspace';
 import { cn } from '@/lib/utils';
 import { PANE_DRAG_MIME, serializePaneDrag } from '../../../../shared/pane-drag';
 import { copy } from '../../../../themes/active';
@@ -88,11 +88,11 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
       isCopy: e.altKey
     });
     e.dataTransfer.setData(PANE_DRAG_MIME, payload);
-    e.dataTransfer.setData('text/plain', title);
     e.dataTransfer.effectAllowed = e.altKey ? 'copy' : 'copyMove';
+    suppressNativeDragImage(e.dataTransfer);
     isThreadDragging.value = true;
     if (window.pengy) {
-      void api.windows.setDragActive(true);
+      void api.windows.setDragActive(true, title);
     }
   };
 
@@ -100,9 +100,7 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
     isThreadDragging.value = false;
     if (window.pengy) {
       void api.windows.setDragActive(false);
-    }
-
-    if (window.pengy && e.dataTransfer?.dropEffect === 'none') {
+      // Main checks whether the cursor ended outside all app windows before spawning a tear-out window.
       void api.windows.tearOut({
         threadId: id,
         sourcePaneId: pane?.paneId ?? null,

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../../shared/ipc';
 import { api } from '@/api';
 import { activeId, appPage, ago, moveThread, moveThreadWorkspace, removeThread, renameThread, selectThread } from '@/state';
-import { currentWindowId, isThreadDragging, openCountForThread, splitPaneWithThread } from '@/state/pane-workspace';
+import { currentWindowId, isThreadDragging, openCountForThread, splitPaneWithThread, suppressNativeDragImage } from '@/state/pane-workspace';
 import { PANE_DRAG_MIME, serializePaneDrag } from '../../../../shared/pane-drag';
 import { cn } from '@/lib/utils';
 import { forkThread, statusOf } from '@/agent';
@@ -228,21 +228,19 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
       isCopy: true
     });
     e.dataTransfer.setData(PANE_DRAG_MIME, payload);
-    e.dataTransfer.setData('text/plain', t.title);
     e.dataTransfer.effectAllowed = 'copyMove';
+    suppressNativeDragImage(e.dataTransfer);
     isThreadDragging.value = true;
     if (window.pengy) {
-      void api.windows.setDragActive(true);
+      void api.windows.setDragActive(true, t.title);
     }
   };
 
-  const handleDragEnd = (e: DragEvent) => {
+  const handleDragEnd = () => {
     isThreadDragging.value = false;
     if (window.pengy) {
       void api.windows.setDragActive(false);
-    }
-
-    if (window.pengy && e.dataTransfer?.dropEffect === 'none') {
+      // Main checks whether the cursor ended outside all app windows before spawning a tear-out window.
       void api.windows.tearOut({
         threadId: t.id,
         sourcePaneId: null,

@@ -4,6 +4,7 @@ import * as dev from './dev';
 import { NO_ACCESS, type BrowserAccess } from './browser/access';
 import { BrowserManager } from './browser/manager';
 import { isOverlay } from './computer/floating';
+import { isDragIndicator } from './drag-indicator';
 import { broadcast } from './push';
 import { theme } from '../themes/active';
 
@@ -36,8 +37,8 @@ const laterAccess: BrowserAccess = {
 /** The window's browser tabs, once a window exists. */
 export const getBrowser = () => browser;
 
-/** Every open app window (excluding computer-use overlay windows). */
-export const appWindows = () => BrowserWindow.getAllWindows().filter((window) => !isOverlay(window) && !window.isDestroyed());
+/** Every open app window (excluding computer-use overlays and the drag indicator pill). */
+export const appWindows = () => BrowserWindow.getAllWindows().filter((window) => !isOverlay(window) && !isDragIndicator(window) && !window.isDestroyed());
 
 /** The active (most recently focused) app window, or the first open one. */
 export const mainWindow = () => {

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Deps, Handlers } from './types';
 import { computeTearOutBounds, isPointOutsideAllRects } from '../../shared/pane-drag';
 import { CliCommand } from '../cli-command';
+import { setTearOutCueActive } from '../drag-indicator';
 import { resolveFolder, takeOpenFolder } from '../open-folder';
 import { broadcast, push } from '../push';
 import { appWindows, createWindow } from '../window';
@@ -38,8 +39,9 @@ export const shellHandlers = ({ projects }: Deps) => {
         win.close();
       }
     },
-    'windows:setDragActive': (_e, isActive) => {
+    'windows:setDragActive': (_e, isActive, title) => {
       broadcast('drag:active', isActive);
+      setTearOutCueActive(isActive, title);
     },
     'windows:paneMovedOut': (_e, sourceWindowId, sourcePaneId) => {
       const sourceWindow = appWindows().find((window) => window.id === sourceWindowId);
@@ -48,6 +50,7 @@ export const shellHandlers = ({ projects }: Deps) => {
       }
     },
     'windows:tearOut': (e, payload) => {
+      setTearOutCueActive(false);
       const cursor = screen.getCursorScreenPoint();
       const rects = appWindows().map((window) => window.getBounds());
       if (!isPointOutsideAllRects(cursor, rects)) {

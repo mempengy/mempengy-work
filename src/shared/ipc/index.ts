@@ -103,7 +103,7 @@ export interface IpcInvoke {
   /** Closes the calling window. */
   'windows:close': () => void;
   /** Broadcasts whether a conversation drag is currently active across all app windows. */
-  'windows:setDragActive': (isActive: boolean) => void;
+  'windows:setDragActive': (isActive: boolean, title?: string) => void;
   /** Notifies a source window that one of its panes was docked into another window. */
   'windows:paneMovedOut': (sourceWindowId: number, sourcePaneId: string) => void;
   /** Spawns a new full-shell window (sidebar collapsed) if the cursor was released outside all app windows. */

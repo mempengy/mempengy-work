@@ -12,6 +12,28 @@ export interface BootOptions {
   sidebarOpen: boolean;
 }
 
+// A preloaded 1x1 transparent PNG data URI: Chromium on macOS ignores unattached or empty canvases in setDragImage().
+const TRANSPARENT_PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+let blankDragImage: HTMLImageElement | null = null;
+
+function ensureBlankDragImage(): HTMLImageElement {
+  if (!blankDragImage) {
+    blankDragImage = new Image();
+    blankDragImage.src = TRANSPARENT_PIXEL;
+  }
+
+  return blankDragImage;
+}
+
+if (typeof Image !== 'undefined') {
+  ensureBlankDragImage();
+}
+
+/** Hides the browser's default DOM snapshot so only the single adaptive floating pill follows the cursor. */
+export function suppressNativeDragImage(dataTransfer: DataTransfer) {
+  dataTransfer.setDragImage(ensureBlankDragImage(), 0, 0);
+}
+
 /** Parsed once from window.location.search for torn-out full-shell windows. */
 export function getBootOptions(): BootOptions {
   const params = new URLSearchParams(globalThis.location?.search ?? '');
