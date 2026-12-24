@@ -12,7 +12,7 @@ const thread = threads.create('/w', 'm', { title: 'x' });
 const t2 = threads.create('/w', 'm', { title: 'y' });
 const store = new ArtifactStore(db);
 assert.equal(store.get(thread.id), null);
-assert.throws(() => store.edit(thread.id, undefined, { oldText: 'a', newText: 'b' }), /no artifact yet/);
+assert.throws(() => store.edit(thread.id, undefined, { edits: [{ oldText: 'a', newText: 'b' }] }), /no artifact yet/);
 
 // create / replace-by-title / new title
 const brief = store.create(thread.id, 'Brief', '# Brief\n\nHello world.\nHello again.\n');
@@ -29,7 +29,7 @@ assert.equal(store.get(thread.id, brief.id)!.title, 'Brief');
 
 // isolation between tasks
 assert.equal(store.get(t2.id, brief.id), null);
-assert.throws(() => store.edit(t2.id, brief.id, { oldText: 'x', newText: 'y' }), /no artifact #/);
+assert.throws(() => store.edit(t2.id, brief.id, { edits: [{ oldText: 'x', newText: 'y' }] }), /no artifact #/);
 assert.equal(store.versions(t2.id, brief.id).length, 0);
 assert.equal(store.list(t2.id).length, 0);
 store.save(t2.id, brief.id, 'hijack');
@@ -37,9 +37,9 @@ assert.ok(store.get(thread.id, brief.id)!.markdown.includes('rewritten'), 'other
 
 // edit rules, versions
 store.write(thread.id, brief.id, { title: 'Brief', markdown: '# Brief\n\nHello world.\nHello again.\n' });
-store.edit(thread.id, brief.id, { oldText: 'world', newText: 'there' });
-assert.throws(() => store.edit(thread.id, brief.id, { oldText: 'Hello', newText: 'Bye' }), /2 places/);
-assert.throws(() => store.edit(thread.id, brief.id, { oldText: 'nope', newText: 'x' }), /not found/);
+store.edit(thread.id, brief.id, { edits: [{ oldText: 'world', newText: 'there' }] });
+assert.throws(() => store.edit(thread.id, brief.id, { edits: [{ oldText: 'Hello', newText: 'Bye' }] }), /2 places/);
+assert.throws(() => store.edit(thread.id, brief.id, { edits: [{ oldText: 'nope', newText: 'x' }] }), /not found/);
 assert.ok(store.get(thread.id, brief.id)!.markdown.includes('Hello there.'));
 assert.equal(store.versions(thread.id, plan.id).length, 0, 'versions are per document');
 store.save(thread.id, brief.id, '# Renamed\n\nbody');

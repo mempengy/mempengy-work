@@ -1,11 +1,13 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { buildOutline, fillSection, pendingCount } from '../../../shared/outline';
+import { buildOutline, describeOutline, fillSection, pendingCount, readSections } from '../../../shared/outline';
 import { docLinkMarker } from '../../../shared/doc-link';
-import { safe } from './tool-helpers';
+import { safe, type ToolConfig } from './tool-helpers';
+import type { TextEdit } from '../../artifact-text-edits';
 import { formatFindings, lintDoc } from '../office/doc-lint';
 import { titleArg, authorArg, replaceArg, baseVersionArg, idArg } from './artifact-args';
 import type { ArtifactSession } from './artifact-session';
+import type { Artifact } from '../../../shared/ipc';
 import { linkMarkerFor, renameNote } from './artifact-session';
 
 function artifactCreateTool(session: ArtifactSession) {
@@ -103,17 +105,35 @@ function artifactListTool(session: ArtifactSession) {
   );
 }
 
+/** The whole text, or the part of it that was asked for. */
+function partOf(artifact: Artifact, { isOutline, sections }: { isOutline?: boolean; sections?: string[] }): string {
+  if (!isOutline && !sections?.length) {
+    return artifact.markdown;
+  }
+
+  if (artifact.kind !== 'doc' && artifact.kind !== 'office') {
+    throw new Error(`Artifact #${artifact.id} "${artifact.title}" is a ${artifact.kind} artifact, which has no sections. Read it without outline or sections.`);
+  }
+
+  if (sections?.length) {
+    return readSections(artifact.markdown, sections);
+  }
+
+  return describeOutline(artifact.markdown) || 'There are no headings, so read it without outline.';
+}
+
 function artifactReadTool(session: ArtifactSession) {
   const { store, claims, taskOf, claimName, byLine } = session;
 
   return tool(
-    safe(async ({ artifact_id }, cfg) => {
+    safe(async ({ artifact_id, outline, sections }, cfg) => {
       const taskId = taskOf(cfg);
       const artifact = store.resolve(taskId, artifact_id);
       if (!artifact) {
         return 'There is no artifact yet.';
       }
 
+      const text = partOf(artifact, { isOutline: outline, sections });
       const note =
         artifact.kind === 'office'
           ? ` — text of a ${String(artifact.format).toUpperCase()} file; change the file with the office_*, pptx_* and xlsx_write tools`
@@ -125,13 +145,17 @@ function artifactReadTool(session: ArtifactSession) {
       );
       const head = `# artifact #${artifact.id} "${artifact.title}" (version ${artifact.version}${byLine(artifact)})${note}`;
 
-      return `${head}${lines.length ? `\n${lines.join('\n')}` : ''}\n\n${artifact.markdown}`;
+      return `${head}${lines.length ? `\n${lines.join('\n')}` : ''}\n\n${text}`;
     }),
     {
       name: 'artifact_read',
       description:
-        "Read an artifact, including any edits the user made. Do this before editing it. A document's first # line is its name: there is no separate title.",
-      schema: z.object({ artifact_id: idArg })
+        "Read an artifact, including any edits the user made. Do this before editing it. Read a document whole the first time you need all of it. When you need only a part, or want to see a part again, pass sections; pass outline to find out what is in a long one. A document's first # line is its name: there is no separate title.",
+      schema: z.object({
+        artifact_id: idArg,
+        outline: z.boolean().optional().describe('Only the headings, each with the length of its section.'),
+        sections: z.array(z.string()).optional().describe('Only these sections, by their heading text, subsections included. Name all the ones you need.')
+      })
     }
   );
 }
@@ -166,24 +190,51 @@ function artifactLintTool(session: ArtifactSession) {
   );
 }
 
+interface EditArgs {
+  edits?: { old_text: string; new_text: string }[];
+  old_text?: string;
+  new_text?: string;
+}
+
+/** The edits of a call, in either form. Chats from before `edits` hold calls with a single old_text, and models repeat what they see. */
+function editsOf({ edits = [], old_text, new_text }: EditArgs): TextEdit[] {
+  const single = old_text !== undefined && new_text !== undefined ? [{ old_text, new_text }] : [];
+  const all = [...edits, ...single];
+  if (!all.length) {
+    throw new Error('Give edits: a list of { old_text, new_text }.');
+  }
+
+  return all.map((edit) => ({ oldText: edit.old_text, newText: edit.new_text }));
+}
+
 function artifactEditTool(session: ArtifactSession) {
   const { store, taskOf, actorFor, lintNote, claimGuard } = session;
 
   return tool(
-    safe(async ({ artifact_id, old_text, new_text }, cfg) => {
+    safe(async ({ artifact_id, ...args }: EditArgs & { artifact_id?: number }, cfg: ToolConfig) => {
+      const edits = editsOf(args);
       const taskId = taskOf(cfg);
       const target = store.resolve(taskId, artifact_id);
       const guard = target ? claimGuard(cfg, target.id) : undefined;
-      const artifact = store.edit(taskId, artifact_id, { oldText: old_text, newText: new_text, actor: actorFor(cfg), guard });
+      const artifact = store.edit(taskId, artifact_id, { edits, actor: actorFor(cfg), guard });
       const link = linkMarkerFor(artifact);
 
-      return `Artifact #${artifact.id} updated to version ${artifact.version}.${renameNote(target?.title, artifact.title)} Link it in chat with ${link} on its own line.${await lintNote(taskId, artifact)}`;
+      return `Artifact #${artifact.id} updated to version ${artifact.version}${edits.length > 1 ? ` with ${edits.length} edits` : ''}.${renameNote(target?.title, artifact.title)} Link it in chat with ${link} on its own line.${await lintNote(taskId, artifact)}`;
     }),
     {
       name: 'artifact_edit',
       description:
-        "Replace one exact piece of an artifact's text with new text. old_text must appear exactly once; include surrounding text if needed. To append, replace the last line with itself plus the new content. A document's first # line is its name: there is no separate title, so changing that line renames the artifact. When linking the updated document in chat, use [[doc:<id>|<title>]] alone on a line.",
-      schema: z.object({ artifact_id: idArg, old_text: z.string(), new_text: z.string() })
+        "Replace exact pieces of an artifact's text with new text. Put every change you have for this artifact in one call, as a list of edits, not one call for each. They apply in order, each to the result of the one before; if one fails, none are made. Each old_text must appear exactly once; include surrounding text if needed. To append, replace the last line with itself plus the new content. A document's first # line is its name: there is no separate title, so changing that line renames the artifact. When linking the updated document in chat, use [[doc:<id>|<title>]] alone on a line.",
+      schema: z.object({
+        artifact_id: idArg,
+        edits: z
+          .array(z.object({ old_text: z.string().describe('The exact text to replace'), new_text: z.string().describe('What to put there') }))
+          .max(50)
+          .optional()
+          .describe('All the changes to make. Always use this.'),
+        old_text: z.string().optional().describe('Older form for a single change; use edits.'),
+        new_text: z.string().optional().describe('Older form for a single change; use edits.')
+      })
     }
   );
 }

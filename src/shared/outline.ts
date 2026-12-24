@@ -34,52 +34,90 @@ const norm = (text: string) =>
     .trim()
     .toLowerCase();
 
-/** Where a heading's section lies: from the heading line to the next heading of the same or a higher level. Ignores code fences. */
-export function findSection(md: string, heading: string): Span | null {
-  const lines = md.split('\n');
+interface Heading {
+  at: number;
+  end: number;
+  level: number;
+  text: string;
+}
+
+/** Every heading line, in order. Ignores code fences. */
+function headingLines(md: string): Heading[] {
   let offset = 0;
-  let fence = false;
-  const heads: { at: number; end: number; level: number; text: string }[] = [];
-  for (const line of lines) {
+  let isInFence = false;
+  const found: Heading[] = [];
+  for (const line of md.split('\n')) {
     if (/^\s*```/.test(line)) {
-      fence = !fence;
+      isInFence = !isInFence;
     }
 
-    const match = !fence && line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+    const match = !isInFence && line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
     if (match) {
-      heads.push({ at: offset, end: offset + line.length, level: match[1].length, text: match[2] });
+      found.push({ at: offset, end: offset + line.length, level: match[1].length, text: match[2] });
     }
 
     offset += line.length + 1;
   }
 
-  const want = norm(heading);
-  const i = heads.findIndex((candidate) => norm(candidate.text) === want);
-  if (i < 0) {
-    return null;
-  }
-
-  const next = heads.slice(i + 1).find((later) => later.level <= heads[i].level);
-
-  return { start: heads[i].at, bodyStart: Math.min(heads[i].end + 1, md.length), end: next ? next.at : md.length, level: heads[i].level };
+  return found;
 }
 
-export const headings = (md: string) => {
-  let fence = false;
-  const out: string[] = [];
-  for (const line of md.split('\n')) {
-    if (/^\s*```/.test(line)) {
-      fence = !fence;
-    }
+/** From the heading line to the next heading of the same or a higher level. */
+function spanOf(md: string, found: Heading[], index: number): Span {
+  const { at, end, level } = found[index];
+  const next = found.slice(index + 1).find((later) => later.level <= level);
 
-    const match = !fence && line.match(/^#{1,6}\s+(.*?)\s*#*\s*$/);
-    if (match) {
-      out.push(match[1]);
-    }
-  }
+  return { start: at, bodyStart: Math.min(end + 1, md.length), end: next ? next.at : md.length, level };
+}
 
-  return out;
-};
+/** Where the sections under this heading lie. More than one when the document uses the heading again. */
+export function findSections(md: string, heading: string): Span[] {
+  const found = headingLines(md);
+  const want = norm(heading);
+
+  return found.flatMap((candidate, index) => (norm(candidate.text) === want ? [spanOf(md, found, index)] : []));
+}
+
+/** The first section under this heading. */
+export const findSection = (md: string, heading: string): Span | null => findSections(md, heading)[0] ?? null;
+
+export const headings = (md: string) => headingLines(md).map((heading) => heading.text);
+
+const noHeading = (md: string, heading: string) =>
+  `There is no heading "${heading}". Headings: ${
+    headings(md)
+      .map((title) => `"${title}"`)
+      .join(', ') || '(none)'
+  }.`;
+
+/** The headings alone, each with the length of its section (subsections included) and whether it is still to be written. */
+export function describeOutline(md: string): string {
+  const found = headingLines(md);
+
+  return found
+    .map((heading, index) => {
+      const { bodyStart, end } = spanOf(md, found, index);
+      const body = md.slice(bodyStart, end).trim();
+      const isPending = new RegExp(`^${PENDING.source}$`).test(body);
+
+      return `${'#'.repeat(heading.level)} ${heading.text} (${isPending ? 'pending' : `${body.length.toLocaleString('en-US')} characters`})`;
+    })
+    .join('\n');
+}
+
+/** The text of these sections, headings included, in the order asked for. Throws a message the model can act on. */
+export function readSections(md: string, wanted: string[]): string {
+  return wanted
+    .flatMap((heading) => {
+      const sections = findSections(md, heading);
+      if (!sections.length) {
+        throw new Error(noHeading(md, heading));
+      }
+
+      return sections.map(({ start, end }) => md.slice(start, end).trim());
+    })
+    .join('\n\n');
+}
 
 /**
  * Write a section's body. Only a section that is still pending (or empty) can be filled, so the agent never
@@ -88,13 +126,7 @@ export const headings = (md: string) => {
 export function fillSection(md: string, heading: string, body: string): string {
   const section = findSection(md, heading);
   if (!section) {
-    throw new Error(
-      `There is no heading "${heading}". Headings: ${
-        headings(md)
-          .map((title) => `"${title}"`)
-          .join(', ') || '(none)'
-      }.`
-    );
+    throw new Error(noHeading(md, heading));
   }
 
   const current = md.slice(section.bodyStart, section.end).trim();

@@ -125,7 +125,7 @@ test('renaming a document replaces a title that ends in #', () => {
 test('an agent write names a document by its first line only', () => {
   const store = setup();
   const doc = store.create('t1', 'Heklko', '# Heklko\n\nBody');
-  assert.equal(store.edit('t1', doc.id, { oldText: '# Heklko', newText: '# Hello' }).title, 'Hello');
+  assert.equal(store.edit('t1', doc.id, { edits: [{ oldText: '# Heklko', newText: '# Hello' }] }).title, 'Hello');
   assert.equal(store.write('t1', doc.id, { markdown: 'Body\n\n# Section' }).title, 'Hello', 'a heading further down does not name it');
 });
 

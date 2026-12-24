@@ -109,7 +109,7 @@ test('copying a chat copies the files and their versions', () => {
 test('markdown tools refuse an office file, and bad files are refused', () => {
   const { store } = setup();
   const artifact = store.createOffice('t1', 'Deck', { format: 'pptx', bytes: file(1), markdown: 'one' });
-  assert.throws(() => store.edit('t1', artifact.id, { oldText: 'one', newText: 'two' }), /Office file/);
+  assert.throws(() => store.edit('t1', artifact.id, { edits: [{ oldText: 'one', newText: 'two' }] }), /Office file/);
   assert.throws(() => store.write('t1', artifact.id, { markdown: 'text' }), /Office file/);
   assert.throws(() => store.create('t1', 'x', 'y', { kind: 'office' }), /createOffice/);
   store.save('t1', artifact.id, 'ignored');
@@ -153,7 +153,7 @@ test('the user can rename and delete artifacts', async () => {
 test('a document save is merged with what the agent wrote meanwhile, and the agent text stays in history', () => {
   const { store } = setup();
   const artifact = store.create('t1', 'Doc', '# Doc\n\none\n\ntwo\n');
-  store.edit('t1', artifact.id, { oldText: 'two', newText: 'two by agent' });
+  store.edit('t1', artifact.id, { edits: [{ oldText: 'two', newText: 'two by agent' }] });
   const saved = store.save('t1', artifact.id, '# Doc\n\none typed\n\ntwo\n', '# Doc\n\none\n\ntwo\n');
   assert.equal(saved?.markdown, '# Doc\n\none typed\n\ntwo by agent\n');
   assert.equal(saved?.version, 2);

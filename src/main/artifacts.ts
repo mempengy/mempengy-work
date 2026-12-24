@@ -7,6 +7,7 @@ import { decodeReferences, retitle } from '../shared/doc-title';
 import { copy } from '../themes/active';
 import { ArtifactReader } from './artifact-reads';
 import { checkBytes, headingOf, mergeStaleWrite, nameAfterEdit, type WriteOpts } from './artifact-rows';
+import { applyTextEdits, type TextEdit } from './artifact-text-edits';
 
 export { headingOf, MAX_OFFICE_BYTES, type People, type WriteOpts } from './artifact-rows';
 /**
@@ -158,27 +159,14 @@ export class ArtifactStore extends ArtifactReader {
     );
   }
 
-  /** Agent edit: replace one exact occurrence. Throws a message the model can act on. */
-  edit(threadId: string, docId: number | undefined, { oldText, newText, ...opts }: { oldText: string; newText: string } & WriteOpts): Artifact {
+  /** Agent edit: replaces exact pieces of text as one new version, or changes nothing. Throws a message the model can act on. */
+  edit(threadId: string, docId: number | undefined, { edits, ...opts }: { edits: TextEdit[] } & WriteOpts): Artifact {
     const cur = this.need(threadId, docId);
     if (cur.kind === 'office') {
       throw new Error(`#${cur.id} is an Office file. Change it with the Office tools, not artifact_edit.`);
     }
 
-    if (!oldText) {
-      throw new Error('old_text must not be empty.');
-    }
-
-    const occurrences = cur.markdown.split(oldText).length - 1;
-    if (occurrences === 0) {
-      throw new Error('old_text was not found. Call artifact_read and copy the text exactly.');
-    }
-
-    if (occurrences > 1) {
-      throw new Error(`old_text matches ${occurrences} places. Include more surrounding text so it is unique.`);
-    }
-
-    return this.write(threadId, cur.id, { markdown: cur.markdown.replace(oldText, () => newText), ...opts });
+    return this.write(threadId, cur.id, { markdown: applyTextEdits(cur.markdown, edits), ...opts });
   }
 
   /**

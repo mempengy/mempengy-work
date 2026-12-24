@@ -49,7 +49,7 @@ test('an agent write records the actor it was given, and the default is the pers
   const { store } = setup();
   const doc = store.create('t1', 'Plan', '# Plan\n\nOne', { kind: 'doc', actor: 'member:m1' });
   assert.equal(doc.actor, 'member:m1');
-  const next = store.edit('t1', doc.id, { oldText: 'One', newText: 'Two' });
+  const next = store.edit('t1', doc.id, { edits: [{ oldText: 'One', newText: 'Two' }] });
   assert.equal(next.actor, 'persona');
   assert.equal(store.get('t1', doc.id)!.actor, 'persona');
 });
@@ -67,7 +67,7 @@ test('each change tells the window the chat, artifact, version and actor', () =>
   const seen: [string, number, number, string][] = [];
   store.onChange = (threadId, id, version, actor) => seen.push([threadId, id, version, actor]);
   const doc = store.create('t1', 'Plan', '# Plan\n\nOne', { kind: 'doc', actor: 'member:m1' });
-  store.edit('t1', doc.id, { oldText: 'One', newText: 'Two' });
+  store.edit('t1', doc.id, { edits: [{ oldText: 'One', newText: 'Two' }] });
   store.save('t1', doc.id, '# Plan\n\nThree');
   assert.deepEqual(seen, [
     ['t1', doc.id, 1, 'member:m1'],
