@@ -57,9 +57,10 @@ async function changesSince(snapshots: FolderSnapshots | undefined, folders: str
 
     changed.push(folder);
     if (before && after) {
-      const diff = await snapshots!.diff(folder, before, after);
-      edits.files.push(...diff.files.map((file) => `${folder}/${file.path}`));
-      edits.lines += diff.additions;
+      // The list only feeds the review note: failing to read it must not fail the run.
+      const diff = await snapshots!.diff(folder, before, after).catch(() => null);
+      edits.files.push(...(diff?.files.map((file) => `${folder}/${file.path}`) ?? [folder]));
+      edits.lines += diff?.additions ?? 0;
     } else {
       edits.files.push(folder);
     }

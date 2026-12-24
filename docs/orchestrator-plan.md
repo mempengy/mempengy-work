@@ -1,6 +1,6 @@
 # Plan: Orchestrator in Code chats
 
-Status: planned on 2026-12-24. Nothing built.
+Status: steps 1 to 6 are on `main` (2026-12-24). The baseline and the release evals have not been run, and the eval runner has no `--design` or `--build` options yet.
 
 Spec: [Orchestrator: agent handover plan](https://claude.ai/artifact/5N7gXJpFx22SB7WFgAXJnQ). The spec holds the behaviour, the decided items and the traps. This file does not repeat them. It says how to build each step, and where the code asks for more than the spec says.
 
