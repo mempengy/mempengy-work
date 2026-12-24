@@ -320,10 +320,12 @@ export class AgentService {
     };
   }
 
-  private threadStream(threadId: string): ThreadStream {
+  /** What the chat's stream remembers. After a restart, a copy or a rewind it is read back from the saved chat. */
+  private async threadStream(threadId: string, agent: BuiltAgent['agent']): Promise<ThreadStream> {
     let stream = this.streams.get(threadId);
     if (!stream) {
-      this.streams.set(threadId, (stream = new ThreadStream()));
+      const saved = await agent.getState({ configurable: { thread_id: threadId } });
+      this.streams.set(threadId, (stream = new ThreadStream((saved.values as { messages?: unknown[] } | undefined)?.messages)));
     }
 
     return stream;
@@ -350,7 +352,7 @@ export class AgentService {
       const normalizer = new StreamNormalizer({
         limit,
         limitOf: this.deps.contextLimit,
-        thread: this.threadStream(options.threadId),
+        thread: await this.threadStream(options.threadId, agent),
         streamedText: options.role?.streamedText,
         emit,
         onCompacted: (summary) => {

@@ -349,6 +349,11 @@ export class StreamNormalizer {
 
   /** A tool finished. A visual that was shown without error also goes to the chat as its surface. */
   private onToolMessage(ns: string[], message: Payloads.StateMessage) {
+    if (this.options.thread.finishedCalls.has(message.tool_call_id)) {
+      return;
+    }
+
+    this.options.thread.finishedCalls.add(message.tool_call_id);
     const out = textOf(message.content);
     // A small copy of a computer screenshot, to show beside the call.
     const thumbnail = /^(computer|browser)_/.test(message.name ?? '') ? message.artifact?.thumbnail : undefined;
