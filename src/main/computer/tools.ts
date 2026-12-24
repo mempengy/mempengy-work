@@ -8,6 +8,7 @@ import { accessTool } from './access-tool';
 import { blockedMenu, systemChord } from './guard';
 import { createRunSteps, MAX_STEPS, stepSchema } from './steps';
 import { createObservers } from './observe';
+import { timedDriver } from './timing';
 import { createSession, type ComputerDeps, type ComputerSession } from './session';
 
 export type { ComputerDeps } from './session';
@@ -23,19 +24,25 @@ const modifiers = z.array(z.enum(['cmd', 'shift', 'option', 'ctrl', 'fn'])).opti
 
 const background = { delivery_mode: 'background' };
 
-/** The tools that list, open and look. */
+/** The tools that ask for access, list, open and look. */
 function lookTools(session: ComputerSession) {
   const { guarded, picture } = session;
-  const { list, open, look, zoom } = createObservers(session);
+  const observers = createObservers(session);
+  const { list, open, look, zoom } = observers;
 
   return [
-    tool(guarded(list), { name: 'computer_list', description: 'List running apps and their windows. Start here.', schema: z.object({}) }),
+    accessTool(session, observers),
+    tool(guarded(list), {
+      name: 'computer_list',
+      description: 'List all running apps and their windows, when computer_request_access did not show the one you need.',
+      schema: z.object({})
+    }),
     tool(guarded(open), { name: 'computer_open_app', description: 'Start an app in the background, by bundle id.', schema: z.object({ app }) }),
     tool(picture(look), {
       name: 'computer_look',
       responseFormat: 'content_and_artifact',
       description:
-        'The elements of one window with their tokens. A screenshot comes too when the elements say little, or with screenshot: true, which you need to act by x and y or to see layout, colour or pictures. query keeps only the lines with those words.',
+        'The elements of one window with their tokens. A screenshot comes too the first time, when the elements say little, or with screenshot: true, which you need to act by x and y or to see layout, colour or pictures. query keeps only the lines with those words.',
       schema: z.object({ ...target, screenshot: z.boolean().optional(), query: z.string().optional().describe('Words to look for, separated by |.') })
     }),
     tool(picture(zoom), {
@@ -152,7 +159,8 @@ function keyboardTools({ picture, at, act }: ComputerSession) {
       {
         name: 'computer_set_value',
         responseFormat: 'content_and_artifact',
-        description: 'Replace the value of a field. Use it where typing is refused.',
+        description:
+          'Replace everything in a field in one step, line breaks included, without pressing a key. The best way to fill in a field or replace its text; type instead to add to what is there or to keep its formatting.',
         schema: z.object({ ...target, element: z.string(), value: z.string() })
       }
     )
@@ -168,7 +176,7 @@ function planTools({ picture, act, acting }: ComputerSession) {
       name: 'computer_do',
       responseFormat: 'content_and_artifact',
       description:
-        'Do several steps in one window, in order, and get the window back at the end. It stops at the first step that fails, or when a dialog or another window opens. Name a target by element token, or by label (with role if needed) for one that is not there yet. Use expect to wait for text to appear. Do not include sending, buying or deleting: ask the user, then do that step on its own. An Enter key, or a line break in typed text, needs isHarmless: true on its step, such as for running a search or starting a new line in a note. Never set it for an Enter that may send, pay or delete, and leave it off when unsure.',
+        'Do several steps in one window, in order, and get the window back at the end. It stops at the first step that fails, or when a dialog or another window opens. Name a target by element token, or by label (with role if needed) for one that is not there yet; a click may take x and y instead. To write several lines in a field, use set_value. Use expect to wait for text to appear. Do not include sending, buying or deleting: ask the user, then do that step on its own. An Enter key, or a line break in typed text, needs isHarmless: true on its step, such as for running a search or starting a new line in a note. Never set it for an Enter that may send, pay or delete, and leave it off when unsure.',
       schema: z.object({ ...target, steps: z.array(stepSchema).min(1).max(MAX_STEPS) })
     }),
     tool(
@@ -190,7 +198,7 @@ function planTools({ picture, act, acting }: ComputerSession) {
 }
 
 export function computerTools(deps: ComputerDeps) {
-  const session = createSession(deps);
+  const session = createSession({ ...deps, driver: timedDriver(deps.driver) });
 
-  return [accessTool(deps), ...lookTools(session), ...pointerTools(session), ...keyboardTools(session), ...planTools(session)];
+  return [...lookTools(session), ...pointerTools(session), ...keyboardTools(session), ...planTools(session)];
 }

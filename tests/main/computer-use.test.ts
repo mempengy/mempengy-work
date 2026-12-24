@@ -517,7 +517,8 @@ test('in a real run, the request pauses for the user, and Allow lets the run go 
   assert.ok(!isPaused(after), JSON.stringify(after));
   assert.deepEqual(
     calls.map((call) => call.name),
-    ['get_window_state'],
+    // Once for the answer to the request, which shows the window, and once for the look.
+    ['get_window_state', 'get_window_state'],
     JSON.stringify(after)
   );
 });

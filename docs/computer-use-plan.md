@@ -179,6 +179,43 @@ The cursor was drawn on a canvas covering one display, with holes cut out for wi
 
 Tested with the real cursor code and driver against another process's window on three displays (1× and 2×): covered, raised, moved between displays, hidden, closed and full-screen. Not tested: a real model run, and switching Spaces by hand.
 
+### Settling and timing (built, 24 Dec 2026)
+
+- In a plan, a step whose successor names its target ends once a change has shown and held still, instead of after at least 350 ms. Steps followed by keys or typing with no target, and the last one, get the full time, since a dialog may still be opening.
+- Development builds log where each call's time went (`act`, `read`, `find`, `settle`, `overlay`, other), the time between calls (mostly the model), each step of a plan, and the turn's totals. A packaged build does so with `PENGY_COMPUTER_TIMING=1`. No window content is logged.
+
+Timed on Calculator and TextEdit (real driver, no model, no overlay; medians of 5 runs, every result right):
+
+| Plan | Before | After | After, by part |
+|---|---|---|---|
+| Calculator, 7 clicks | 5312 ms | 4373 ms | settle 1865, act 1507, read 567, find 422 |
+| TextEdit, 5 steps | 2875 ms | 2219 ms | act 884, settle 826, find 270, read 237 |
+
+A background click takes the driver about 215 ms, and filling in or typing about 300 ms. Calculator steps that change only a number still wait the full 350 ms.
+
+With a real model (DeepSeek V4.1 Flash, only the computer tools, no overlay; every finished run was right):
+
+| Task | Runs | Whole turn | Inside computer calls | Rest, mostly the model | Model steps |
+|---|---|---|---|---|---|
+| Calculator, 1234 × 56 + 789 | 3 | 20.2 to 21.9 s | 8.4 to 8.8 s | 11.6 to 13.1 s | 5 |
+| TextEdit, replace the text with three lines | 2 | 31.0 and 44.7 s | 4.2 and 7.7 s | 26.8 and 37.0 s | 11 and 16 |
+
+- A model step takes about 2.5 s, so steps saved matter most. Access, list and look take three before anything is done.
+- In TextEdit, steps were lost to refused line breaks (`isHarmless` not set), `computer_do` having no x and y, and repeated looks.
+- With the screen locked, input fails with `screen_locked`. The model is told only to look again, and went on trying until the test's time limit.
+
+Not tested: the full app with all its tools, and the overlay.
+
+**Fewer model steps, 24 Dec 2026.**
+
+- `computer_request_access` answers with the windows of the apps it named, and with what is in the window when there is only one. High-risk apps show no titles until allowed.
+- `computer_set_value` is the way to write several lines: it presses no key. An Enter not marked harmless now stops a plan before its first step instead of partway.
+- The first look at a window brings a screenshot. Later ones do when asked.
+- `computer_do` takes x and y for a click. The point is turned into the named control under it, so the check for sending, paying and deleting holds. Nothing certain there, or an open dialog: the plan is refused.
+- `screen_locked` ends the use of the computer until the next turn, and the model is told to ask the user to unlock.
+
+Not tested: real apps and a real model, since the screen was locked. `set_value` with several lines has only run against the stand-in driver.
+
 ### 3. Later
 
 Windows, Linux X11, element-tree-only mode for models without vision, Anthropic native toolset, packaged-app signing (there is no packaging setup yet).

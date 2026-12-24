@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
-import { globalShortcut } from 'electron';
+import { app, globalShortcut } from 'electron';
 import { ComputerAccess } from '../computer/access';
 import { cuaDriver } from '../computer/driver';
 import { ControlLock } from '../computer/guard';
 import { LiveComputer } from '../computer/live';
 import { ComputerOverlay } from '../computer/overlay';
+import { TimingLog } from '../computer/timing';
 import { computerTools } from '../computer/tools';
 import type { ThreadStore } from '../db';
 import type { ComputerSessionState } from '../../shared/computer';
@@ -49,8 +50,16 @@ export function createComputer({ settings, threads, workers, stopRun, shutdown }
     async () => (driver ? driver.windows() : [])
   );
   const live = driver ? new LiveComputer(driver, (state) => broadcast('computer:session', state)) : null;
+  const isTimed = !app.isPackaged || !!process.env['PENGY_COMPUTER_TIMING'];
+  const timings = isTimed ? new TimingLog((line) => console.log(`[computer] ${line}`)) : null;
   const lock = new ControlLock((holder) => {
     live?.hold(holder);
+    if (holder) {
+      timings?.start();
+    } else {
+      timings?.finish();
+    }
+
     // While a chat holds the computer, the pill's button and one shortcut stop it from whatever app is in front.
     stopComputer = holder ? () => stopRun(holder) : () => {};
     if (!holder) {
@@ -76,7 +85,8 @@ export function createComputer({ settings, threads, workers, stopRun, shutdown }
 
           return overlay.show(step);
         },
-        thumbnail
+        thumbnail,
+        onTiming: (call) => timings?.add(call)
       })
     : [];
 

@@ -7,7 +7,8 @@ import type { CursorAim, Point } from './cursor';
 import type { ComputerDriver, WindowInfo } from './driver';
 import { grant, targetWindow, type ControlLock } from './guard';
 import type { Step } from './overlay';
-import { actionText, untrusted, type Part } from './results';
+import { actionText, SCREEN_LOCKED, untrusted, type Part } from './results';
+import { timePart, timeWhole, type CallTiming } from './timing';
 import { SETTLE_DELAYS_MS, viewAfter, type Shown } from './window-state';
 
 export interface ComputerDeps {
@@ -27,9 +28,11 @@ export interface ComputerDeps {
   thumbnail?: (base64: string) => string | undefined;
   /** How long to wait before each read of the window after an action. */
   settleDelays?: number[];
+  /** Told how long each call took, and on what. */
+  onTiming?: (call: CallTiming) => void;
 }
 
-type Config = ToolConfig & { configurable?: { ls_agent_type?: string } };
+type Config = ToolConfig & { configurable?: { ls_agent_type?: string }; toolCall?: { name?: string } };
 
 export type ComputerSession = ReturnType<typeof createSession>;
 
@@ -109,7 +112,8 @@ function createQueue(deps: ComputerDeps, signalled: Map<string, AbortSignal>) {
         };
 
         count(key, 1);
-        const turn = (turns.get(threadId) ?? Promise.resolve()).then(run);
+        const timedRun = () => timeWhole(cfg.toolCall?.name ?? 'computer', run, (timing) => deps.onTiming?.({ ...timing, threadId }));
+        const turn = (turns.get(threadId) ?? Promise.resolve()).then(timedRun);
         turns.set(
           threadId,
           turn.catch(() => {})
@@ -225,7 +229,22 @@ function createAct(acting: Acting) {
   };
 }
 
-export function createSession(deps: ComputerDeps) {
+/** The same driver, which ends the chat's use of the computer for this turn once the screen turns out to be locked. */
+const stoppingAtLock = ({ driver, lock }: ComputerDeps): ComputerDriver => ({
+  ...driver,
+  call: async (name, args) => {
+    const result = await driver.call(name, args);
+    if (result.errorCode === 'screen_locked') {
+      lock.block(SCREEN_LOCKED);
+    }
+
+    return result;
+  }
+});
+
+export function createSession(given: ComputerDeps) {
+  const deps: ComputerDeps = { ...given, driver: stoppingAtLock(given) };
+
   /** What was last shown of each chat's window: only those elements can be acted on. The rest places the cursor. */
   const shown = new Map<string, Shown>();
 
@@ -239,7 +258,7 @@ export function createSession(deps: ComputerDeps) {
   const show = async (step: Step) => {
     try {
       // A window closed mid-animation (Stop) may never answer, so this does not wait for ever.
-      await Promise.race([deps.show?.(step), new Promise((done) => setTimeout(done, 2000).unref())]);
+      await timePart('overlay', () => Promise.race([deps.show?.(step), new Promise((done) => setTimeout(done, 2000).unref())]));
     } catch (e) {
       console.warn('[computer] Could not draw the overlay:', errorMessage(e));
     }

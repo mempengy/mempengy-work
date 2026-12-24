@@ -20,10 +20,16 @@ export function grant(threadId: string, app: string): void {
 /** One chat controls the computer at a time. */
 export class ControlLock {
   private holder: string | null = null;
+  /** Why the holder may do nothing more until its turn ends. */
+  private blockedBecause: string | null = null;
   constructor(private onChange: (threadId: string | null) => void = () => {}) {}
 
   acquire(threadId: string): void {
     if (this.holder === threadId) {
+      if (this.blockedBecause) {
+        throw new Error(this.blockedBecause);
+      }
+
       return;
     }
 
@@ -35,12 +41,18 @@ export class ControlLock {
     this.onChange(threadId);
   }
 
+  /** Refuses everything else the holder tries in this turn. */
+  block(reason: string): void {
+    this.blockedBecause = reason;
+  }
+
   release(threadId: string): void {
     if (this.holder !== threadId) {
       return;
     }
 
     this.holder = null;
+    this.blockedBecause = null;
     this.onChange(null);
   }
 }

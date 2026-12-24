@@ -73,7 +73,7 @@ test('the computer tools refuse until the chat is allowed', async () => {
   access.deny('a');
   assert.match(await run('computer_request_access', { reason: 'x', apps: [] }), /did not allow/);
   access.allow('a', 'turn');
-  assert.match(await run('computer_request_access', { reason: 'x', apps: [] }), /You may use the computer/);
+  assert.match(JSON.stringify(await run('computer_request_access', { reason: 'x', apps: [] })), /You may use the computer/);
   assert.match(await run('computer_list'), /No app/);
 });
 

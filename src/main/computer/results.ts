@@ -113,8 +113,16 @@ const EFFECT: Record<number, string> = {
   4: 'Refused; nothing was done.'
 };
 
+/** Input cannot reach a locked screen, and looking again does not change that. */
+export const SCREEN_LOCKED =
+  'The screen is locked, so nothing can be done in other apps. Stop using the computer now, and ask the user to unlock the screen and tell you when it is done.';
+
 export function actionText(result: DriverResult): string {
   if (result.isError) {
+    if (result.errorCode === 'screen_locked') {
+      return `Error: ${SCREEN_LOCKED}`;
+    }
+
     if (result.errorCode === 'background_unavailable') {
       return 'Error: this cannot be done while the window is in the background. Try computer_set_value on the field, or act at x and y from the screenshot. If neither works, tell the user.';
     }

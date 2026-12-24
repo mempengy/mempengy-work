@@ -105,7 +105,7 @@ test('steps stop at the first that fails, and say which', async () => {
   const result = await run('computer_do', {
     steps: [
       { action: 'click', label: 'Nowhere' },
-      { action: 'key', key: 'return' }
+      { action: 'key', key: 'tab' }
     ]
   });
   assert.match(result, /Stopped at step 1 of 2/);
@@ -195,11 +195,12 @@ test('menu commands go to the app, and those that reach past it are refused', as
   assert.equal(done().length, 1);
 });
 
-test('a look sends text alone when the elements are enough, and filters it on request', async () => {
+test('a look after the first sends text alone when the elements are enough, and filters it on request', async () => {
   const { run, calls } = form();
+  assert.match(await run('computer_look', {}), /image_url/);
   const plain = await run('computer_look', {});
   assert.ok(!plain.includes('image_url'));
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   assert.match(await run('computer_look', { screenshot: true }), /image_url/);
   const filtered = await run('computer_look', { query: 'textfield' });
   assert.match(filtered, /2 of 7 lines match/);
