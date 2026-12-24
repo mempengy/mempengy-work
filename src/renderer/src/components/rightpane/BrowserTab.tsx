@@ -9,7 +9,7 @@ import { seesImages } from '../../../../shared/vision';
 import { useAnimatedPresence } from '../ui/motion';
 import { Tip } from '../ui/tooltip';
 import { AreaAsk, type Shot } from './AreaAsk';
-import { dragging, overlays, resizeIntent } from '@/layout';
+import { dragging, menusOverBrowser, overlays, resizeIntent } from '@/layout';
 import { browserInfo, browserLabel, browserPreviews, navigateTab } from '@/browser';
 import type { Tab } from '@/tabs';
 import { cn } from '@/lib/utils';
@@ -56,7 +56,7 @@ function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolea
     const tick = () => {
       freeze.tick({
         rect: el.getBoundingClientRect(),
-        visible: visible && appPage.value === 'chat' && overlays.value === 0 && !isThreadDragging.value,
+        visible: visible && appPage.value === 'chat' && overlays.value === 0 && !menusOverBrowser.value[tabId] && !isThreadDragging.value,
         dragging: dragging.value || isThreadDragging.value,
         intent: resizeIntent.value
       });
