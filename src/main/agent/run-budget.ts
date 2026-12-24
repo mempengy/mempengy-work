@@ -3,13 +3,14 @@ import { AIMessage } from '@langchain/core/messages';
 import { interrupt } from '@langchain/langgraph';
 import { createMiddleware } from 'langchain';
 import type { AskAnswer } from '../../shared/events';
+import type { HelperUsage } from './helper-usage';
 
 /**
  * A long run can cost far more than the user expects, and nothing in a loop says "that is enough". This adds up the tokens the model
  * calls of one run have used (what was sent plus what came back, each call counted in full, as it is billed) and, when the total passes
  * a ceiling, pauses on a question card: carry on for another stretch, or stop here. A run is everything since the user's last message.
  *
- * Only the main agent's own calls are counted. Helpers (explorer, reviewer, researcher) run separately and are not.
+ * The helpers' calls count too: they run apart from the main agent's messages, so `HelperUsage` adds them up.
  */
 
 export const CONTINUE = 'Keep going';
@@ -71,8 +72,16 @@ export function tokensThisRun(messages: unknown[]): { used: number; runId: strin
 
 const millions = (count: number) => `${(count / 1_000_000).toFixed(1)} million`;
 
+/** The chat a model call is for, and what its run has used up to it, helpers included. */
+function spentSoFar({ runtime, messages }: { runtime: unknown; messages: unknown[] }, helperUsage: HelperUsage | undefined) {
+  const thread = String((runtime as { configurable?: { thread_id?: unknown } } | undefined)?.configurable?.thread_id ?? '');
+  const { used, runId } = tokensThisRun(messages);
+
+  return { thread, used: used + (helperUsage?.duringRun(thread, runId) ?? 0), runId };
+}
+
 /** `budget` is the ceiling in tokens; each time the user says to carry on, it goes up by that much again. */
-export function runBudget(budget: number) {
+export function runBudget(budget: number, helperUsage?: HelperUsage) {
   // Where the ceiling stands for the run a chat is in. A new user message is a new run, which starts from the base again.
   const ceilings = new Map<string, { runId: string; at: number; stopped: boolean }>();
 
@@ -81,8 +90,7 @@ export function runBudget(budget: number) {
   return createMiddleware({
     name: 'runBudget',
     wrapModelCall: (request, handler) => {
-      const thread = String((request.runtime as { configurable?: { thread_id?: unknown } } | undefined)?.configurable?.thread_id ?? '');
-      const { used, runId } = tokensThisRun(request.messages as unknown[]);
+      const { thread, used, runId } = spentSoFar(request, helperUsage);
       let ceiling = ceilings.get(thread);
       if (!ceiling || ceiling.runId !== runId) {
         ceilings.set(thread, (ceiling = { runId, at: budget, stopped: false }));

@@ -205,6 +205,10 @@ export const settingsAnswers: Answers = {
     bytes: 1.1e9
   }),
   'data:import': async () => ({ op: 'import', stage: 'done', bytes: 1, totalBytes: 1, message: 'Imported 211 chats. Skipped 3 already here.' }),
+  'usage:chat': async () => [
+    { provider: 'anthropic', model: 'claude-opus-5-5', input: 41_000, cached: 182_000, output: 6_400, calls: 12, unreported: 0 },
+    { provider: 'anthropic', model: 'claude-sonnet-5-5', input: 63_000, cached: 240_000, output: 14_800, calls: 21, unreported: 0 }
+  ],
   'usage:daily': async (...args) => {
     const now = new Date();
     const two = (value: number) => String(value).padStart(2, '0');

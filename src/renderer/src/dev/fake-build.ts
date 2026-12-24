@@ -10,6 +10,7 @@ export function playBuild(threadId: string, message: string): [number, AgentEven
 
   return [
     [200, { type: 'run_start', threadId }],
+    [50, { type: 'usage', input: 48_000, limit: 200_000 }],
     [200, { type: 'tool_start', ns: [], call: { id: task, name: 'task', args } }],
     [50, { type: 'sub_model', task, model: 'anthropic:claude-sonnet-5-5' }],
     [300, { type: 'tool_start', ns: ['tools:build'], task, call: edit }],

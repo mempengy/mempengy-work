@@ -11,6 +11,7 @@ import { AgentService, type AgentDeps } from '../../src/main/agent/service';
 import { memoryDatabase } from '../../src/main/agent/agent-deps';
 import { LocalUnsandboxedProvider } from '../../src/main/sandbox/local';
 import { SnapshotStore } from '../../src/main/snapshots';
+import { UsageStore } from '../../src/main/usage';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
 import type { AgentEvent, RunOptions } from '../../src/shared/events';
 
@@ -250,4 +251,45 @@ test('stopping a run ends a command that is under way', async () => {
   );
   assert.notEqual(result.exitCode, 0);
   assert.ok(Date.now() - started < 10_000);
+});
+
+/** A step that reports what it used. */
+const costing = (chunk: Chunk, total: number): Chunk => ({
+  ...(chunk as object),
+  usage_metadata: { input_tokens: total, output_tokens: 0, total_tokens: total }
+});
+
+test('a run whose helpers pass the ceiling pauses, and carries on when told to', async () => {
+  const run = chat({ builder: [costing(write(), 900), { content: 'done' }], deps: { runBudget: 500 } });
+  await run.send();
+  const paused = run.events.find((event) => event.type === 'ask');
+  assert.match(JSON.stringify(paused), /tokens so far/);
+  assert.equal(run.models['p:design'].seen.length, 1);
+  await run.service.answer(run.options, [{ question: 'Keep going?', selected: ['Keep going'] }], run.emit);
+  assert.equal(run.models['p:design'].seen.length, 2, 'the lead carried on');
+});
+
+test('a chat’s totals by model match its recorded calls and leave out other chats', () => {
+  const usage = new UsageStore(memoryDatabase());
+  const call = (threadId: string, model: string, input: number) => ({
+    threadId,
+    provider: 'p',
+    model,
+    input,
+    output: 1,
+    cacheRead: 2,
+    cacheWrite: 0,
+    reported: true
+  });
+  usage.record(call('T', 'small', 10));
+  usage.record(call('T', 'big', 100));
+  usage.record(call('T', 'small', 10));
+  usage.record(call('U', 'big', 1000));
+  assert.deepEqual(
+    usage.byModel('T').map((row) => [row.model, row.input + row.cached + row.output, row.calls]),
+    [
+      ['big', 101, 1],
+      ['small', 22, 2]
+    ]
+  );
 });

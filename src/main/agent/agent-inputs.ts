@@ -1,4 +1,5 @@
 // What one agent is built from: the models it uses, the key it is cached under and the blueprint handed to the factory.
+import type { HelperUsage } from './helper-usage';
 import type { DelegationState } from './delegation-gate';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { RunOptions } from '../../shared/events';
@@ -84,11 +85,17 @@ export function keyFor(deps: ServiceDeps, options: RunOptions, parts: AgentParts
   });
 }
 
+/** What the service holds for its agents, which must outlast a rebuild of one. */
+export interface KeptState {
+  delegations: DelegationState;
+  helperUsage: HelperUsage;
+}
+
 export function blueprintFor(
   deps: ServiceDeps,
   options: RunOptions,
   parts: AgentParts,
-  { model, checkpointer, delegations }: { model: BaseLanguageModel; checkpointer: ThreadCheckpointer; delegations: DelegationState }
+  { model, checkpointer, kept }: { model: BaseLanguageModel; checkpointer: ThreadCheckpointer; kept: KeptState }
 ): AgentBlueprint {
   const { limit, chosen, helpers } = parts;
   const helperProfile = (role: 'explore' | 'research' | 'build') =>
@@ -122,12 +129,13 @@ export function blueprintFor(
     computerAccess: deps.computerAccess,
     isPlanning: deps.isPlanning,
     diagnostics: deps.diagnostics,
-    delegation: parts.hasBuilder ? { state: delegations, snapshots: deps.snapshots } : undefined,
+    delegation: parts.hasBuilder ? { state: kept.delegations, snapshots: deps.snapshots } : undefined,
     instructions: parts.instructions,
     skillSources: parts.skillSources,
     checkpointer,
     spillDir: deps.spillDir,
     runBudget: deps.runBudget,
+    helperUsage: kept.helperUsage,
     extension: deps.extension,
     skillDirs: deps.personal
   };

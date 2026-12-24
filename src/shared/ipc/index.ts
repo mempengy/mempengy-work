@@ -339,6 +339,8 @@ export interface IpcInvoke {
   'data:import': () => DataProgress;
   /** Tokens this app's model calls used on each of the last `days` days. */
   'usage:daily': (days: number) => UsageReport;
+  /** One chat's tokens by model, its helpers' included. */
+  'usage:chat': (threadId: string) => UsageReport['models'];
   /** Fetches usage / rate-limit windows for one or all connected providers that support it. */
   'providers:usage': (providerId?: string, force?: boolean) => Record<string, ProviderUsage>;
   /** Starts an OAuth device-code sign-in flow for a provider. Progress arrives via `providers:authState`. */

@@ -30,6 +30,7 @@ import { CONTRIB_GROUPS, deferTools, WORK_DEFERRED, withOptionalGroups } from '.
 import { pruneScreenshots } from './screenshots';
 import { RUN_LIMITS } from '../../shared/limits';
 import { runBudget } from './run-budget';
+import type { HelperUsage } from './helper-usage';
 import { callGate } from './call-gate';
 import { toolImages, type ImageSupport } from './tool-images';
 import type { AgentExtension } from './extension';
@@ -92,6 +93,8 @@ export interface AgentBlueprint {
   spillDir?: string;
   /** Tokens one run may use before it asks whether to go on. Defaults to the chat type's ceiling in `RUN_LIMITS`; none for Work chats. */
   runBudget?: number;
+  /** Counts the helpers' tokens towards that ceiling. */
+  helperUsage?: HelperUsage;
   /** What a feature adds to every agent. */
   extension?: AgentExtension;
   /** Where the app's skills, the user's and the plugins' live, for the routes the agent reads them through. */
@@ -220,7 +223,7 @@ function runGuards({ blueprint, mode, tuning }: Build) {
     // A feature may refuse a chat's next model call.
     ...(blueprint.extension?.refusalFor ? [callGate(blueprint.extension.refusalFor)] : []),
     // A long run asks before it goes past its token ceiling.
-    ...(ceiling ? [runBudget(ceiling)] : []),
+    ...(ceiling ? [runBudget(ceiling, blueprint.helperUsage)] : []),
     // Messages the user sent mid-run join the conversation between steps.
     steering()
   ];

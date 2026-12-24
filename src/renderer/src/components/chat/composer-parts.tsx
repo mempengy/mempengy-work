@@ -25,6 +25,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Tip } from '../ui/tooltip';
 import { chatModelOf } from '../../../../shared/ipc/settings';
 import { ModelSelect } from '../ModelSelect';
+import { ChatTokens } from './chat-tokens';
 import { UsageWindowRows, barTone, peakWindow, textTone } from '../usage-windows';
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
@@ -96,7 +97,8 @@ export function ContextMeter({
   limit,
   onCompact,
   disabled,
-  owner
+  owner,
+  threadId
 }: {
   used: number;
   limit: number;
@@ -105,6 +107,8 @@ export function ContextMeter({
   disabled?: boolean;
   /** Whose context it is, when not the chat's own. */
   owner?: string;
+  /** The chat whose tokens to list by model. */
+  threadId?: string;
 }) {
   const pct = Math.min(100, Math.max(0, Math.round((used / limit) * 100)));
   const left = Math.max(0, limit - used);
@@ -142,6 +146,7 @@ export function ContextMeter({
             {owner ? copy.chat.context.explainAgent(owner) : copy.chat.context.explain(personaName())}
           </p>
         </div>
+        {threadId && <ChatTokens threadId={threadId} />}
         {onCompact && (
           <div class="p-2">
             <MenuSeparator />

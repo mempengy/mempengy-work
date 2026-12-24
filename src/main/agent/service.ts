@@ -10,6 +10,7 @@ import { runInThread } from './providers/thread-context';
 import { type AgentDeps, type AgentParts, memoryDatabase, type ServiceDeps } from './agent-deps';
 import { blueprintFor, keyFor, personalInputs, resolveHelpers } from './agent-inputs';
 import { DelegationState } from './delegation-gate';
+import { HelperUsage } from './helper-usage';
 import { ORCHESTRATOR_OFF } from '../../shared/ipc';
 import { buildAgent, type BuiltAgent } from './agent-factory';
 import { NetworkApprovals } from './network-approvals';
@@ -36,8 +37,8 @@ export class AgentService {
   private aborts = new Map<string, AbortController>();
   private checkpointer: ThreadCheckpointer;
   private deps: ServiceDeps;
-  /** Which delegated edits are under way. Kept here so that a rebuilt agent knows them too. */
-  private delegations = new DelegationState();
+  /** Which delegated edits are under way, and what helpers have used. Kept here so that a rebuilt agent knows them too. */
+  private kept = { delegations: new DelegationState(), helperUsage: new HelperUsage() };
   /** Chats already told that the Build model is unavailable: once is enough. */
   private toldBuildFallback = new Set<string>();
 
@@ -217,7 +218,7 @@ export class AgentService {
     let built = this.agents.get(key);
     if (!built) {
       const model = await this.deps.resolveModel(options.model, options.isOrchestrated ? '' : undefined);
-      built = buildAgent(blueprintFor(this.deps, options, parts, { model, checkpointer: this.checkpointer, delegations: this.delegations }));
+      built = buildAgent(blueprintFor(this.deps, options, parts, { model, checkpointer: this.checkpointer, kept: this.kept }));
       this.agents.set(key, built);
     }
 

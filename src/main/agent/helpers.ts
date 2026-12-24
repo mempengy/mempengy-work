@@ -7,6 +7,7 @@ import type { AgentBlueprint } from './agent-factory';
 import { ignoredArguments } from './arg-check';
 import { diagnosticsMiddleware } from './diagnostics-middleware';
 import { generalPurposeHelper } from './general-purpose';
+import { helperMeter } from './helper-usage';
 import { helperSummarizer, summarizerFor } from './history-limits';
 import type { interruptFor } from './permissions';
 import { planGuard } from './plan-mode';
@@ -37,6 +38,9 @@ export const withSuffix = (text: string, suffix: string | undefined) => (suffix 
 export const mayRunChecks = ({ permission, allowedCommands }: Pick<AgentBlueprint, 'permission' | 'allowedCommands'>, threadId: string | undefined) =>
   permission !== 'ask' || !!allowedCommands?.(threadId).includes('run_checks');
 
+/** Counts a helper's tokens towards the run's ceiling. */
+const metered = ({ blueprint }: Build) => (blueprint.helperUsage ? [helperMeter(blueprint.helperUsage)] : []);
+
 /** Edited source files are checked in the sandbox, only where the chat may run commands without asking. */
 export function editDiagnostics({ blueprint, mode }: Build) {
   if (mode !== 'code' || !blueprint.diagnostics) {
@@ -62,6 +66,7 @@ function guardedHelpers({ blueprint, mode, tuning, model, hasComputer }: Build, 
 
   const helper = generalPurposeHelper(model, {
     middleware: [
+      ...metered({ blueprint, mode, tuning, model, hasComputer }),
       ...(hasComputer ? [shellGuard()] : []),
       ...(blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
       summarizerFor(blueprint, backend, { mode, model, limit: blueprint.contextLimit, tuning }),
@@ -92,6 +97,7 @@ function builderHelpers(build: Build, backend: Backend, tools: StructuredTool[],
       tools: tools.filter((tool) => BUILDER.tools.includes(tool.name)),
       ...(blueprint.helpers?.build ? { model: blueprint.helpers.build } : {}),
       middleware: [
+        ...metered(build),
         ...(hasComputer ? [shellGuard()] : []),
         onlyTools(BUILDER.tools, 'You can use'),
         ignoredArguments(),
@@ -129,6 +135,7 @@ export function subagentsFor(build: Build, backend: Backend, tools: StructuredTo
         ...(blueprint.helpers?.research ? { model: blueprint.helpers.research } : {}),
         // Reading only: the sub-agent would otherwise inherit the file-writing and shell tools.
         middleware: [
+          ...metered(build),
           onlyTools([...RESEARCHER.tools, ...READ_TOOLS]),
           helperSummarizer(blueprint, backend, { role: 'research', mode, model: build.model, tuning }),
           subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat)
@@ -144,6 +151,7 @@ export function subagentsFor(build: Build, backend: Backend, tools: StructuredTo
             tools: tools.filter((tool) => subagent.tools.includes(tool.name)),
             ...(blueprint.helpers?.explore ? { model: blueprint.helpers.explore } : {}),
             middleware: [
+              ...metered(build),
               onlyTools(subagent.tools),
               helperSummarizer(blueprint, backend, { role: 'explore', mode, model: build.model, tuning }),
               subagentSteering(blueprint.modelIds?.explore ?? blueprint.modelIds?.chat)

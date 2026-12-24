@@ -330,7 +330,7 @@ export const tokenUsage = sqliteTable(
     /** False when the provider answered without token counts; the numbers above are then zero. */
     reported: integer({ mode: 'boolean' }).notNull()
   },
-  (table) => [index('token_usage_at').on(table.at)]
+  (table) => [index('token_usage_at').on(table.at), index('token_usage_thread').on(table.threadId)]
 );
 
 /** A member's claim on part of an artifact: "I am working on this section". Advice only; it expires unless renewed. */

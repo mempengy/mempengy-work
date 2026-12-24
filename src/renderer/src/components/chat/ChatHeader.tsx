@@ -53,7 +53,7 @@ function HeaderMeters({ id, st, onCompact }: { id: string | null; st: TState; on
 
   return (
     <div class="ml-auto flex items-center gap-0.5">
-      {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={onCompact} disabled={isBusy} />}
+      {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={onCompact} disabled={isBusy} threadId={id ?? undefined} />}
       {id && st.blocks.length > 0 && <ForkButton disabled={isBusy} onFork={() => forkThread(id)} />}
     </div>
   );

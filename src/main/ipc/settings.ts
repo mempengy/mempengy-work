@@ -43,6 +43,7 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
   ({
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days),
+    'usage:chat': (_e, threadId) => usage.byModel(threadId),
     'settings:setKey': (_e, provider, key) => connections.connect(provider, key),
     'settings:connectOllama': (_e, url) => connections.connectOllama(url),
     'settings:clearKey': (_e, provider) => connections.disconnect(provider),

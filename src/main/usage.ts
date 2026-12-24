@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import type { BaseMessage, UsageMetadata } from '@langchain/core/messages';
 import type { LLMResult } from '@langchain/core/outputs';
-import { and, gte, inArray, lt } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import type { TokenTotals, UsageReport } from '../shared/ipc';
 import { orm } from './migrations';
 import { tokenUsage } from './schema';
@@ -25,6 +25,26 @@ function add(totals: TokenTotals, row: typeof tokenUsage.$inferSelect) {
   if (!row.reported) {
     totals.unreported++;
   }
+}
+
+type ModelTokens = UsageReport['models'][number];
+
+const totalOf = (totals: TokenTotals) => totals.input + totals.cached + totals.output;
+
+/** The calls added up by model, the model with the most tokens first. */
+function totalsByModel(rows: (typeof tokenUsage.$inferSelect)[]): ModelTokens[] {
+  const byModel = new Map<string, ModelTokens>();
+  for (const row of rows) {
+    const key = formatModelRef({ provider: row.provider, id: row.model });
+    let model = byModel.get(key);
+    if (!model) {
+      byModel.set(key, (model = { provider: row.provider, model: row.model, ...none() }));
+    }
+
+    add(model, row);
+  }
+
+  return [...byModel.values()].sort((left, right) => totalOf(right) - totalOf(left));
 }
 
 /** How many tokens each model call used, kept on this computer. Counts only: never what was said. */
@@ -59,6 +79,11 @@ export class UsageStore {
     return Math.round(total);
   }
 
+  /** One chat's tokens by model, the largest first. */
+  byModel(threadId: string): ModelTokens[] {
+    return totalsByModel(this.orm.select().from(tokenUsage).where(eq(tokenUsage.threadId, threadId)).all());
+  }
+
   /** Forgets calls from more than a year ago, a little more than the longest range `daily` can show. */
   prune(now = new Date()) {
     const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate() - MAX_DAYS).getTime();
@@ -74,7 +99,7 @@ export class UsageStore {
     }
 
     const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (count - 1)).getTime();
-    const byModel = new Map<string, TokenTotals & { provider: string; model: string }>();
+    const inRange: (typeof tokenUsage.$inferSelect)[] = [];
     for (const row of this.orm.select().from(tokenUsage).where(gte(tokenUsage.at, since)).all()) {
       const day = byDay.get(dayOf(new Date(row.at)));
       if (!day) {
@@ -82,18 +107,10 @@ export class UsageStore {
       }
 
       add(day, row);
-      const key = formatModelRef({ provider: row.provider, id: row.model });
-      let model = byModel.get(key);
-      if (!model) {
-        byModel.set(key, (model = { provider: row.provider, model: row.model, ...none() }));
-      }
-
-      add(model, row);
+      inRange.push(row);
     }
 
-    const total = (totals: TokenTotals) => totals.input + totals.cached + totals.output;
-
-    return { days: [...byDay].map(([day, totals]) => ({ day, ...totals })), models: [...byModel.values()].sort((left, right) => total(right) - total(left)) };
+    return { days: [...byDay].map(([day, totals]) => ({ day, ...totals })), models: totalsByModel(inRange) };
   }
 
   /** A callback that records each call of one model. It never throws: a lost count must not break a reply. */

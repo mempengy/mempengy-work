@@ -983,6 +983,8 @@ export default {
     title: 'Context window',
     label: (pct: string | number) => `Context window: ${pct}% full`,
     summarizeNow: 'Summarize now',
+    spent: 'Tokens in this chat',
+    roles: { design: 'Design', build: 'Build', explore: 'Explore' },
     tokens: (used: string | number, limit: string | number, left: string | number) => `${used} of ${limit} tokens used, about ${left} left.`,
     explain: (name: string) => `When the context gets full, ${name} summarizes older messages so the chat can continue. Your full history stays available.`,
     explainAgent: (name: string) => `When the context gets full, ${name} summarizes older messages so the work can continue. The full log stays available.`
