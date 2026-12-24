@@ -304,6 +304,40 @@ export class HuddleService extends HuddleQuestions {
     return false;
   }
 
+  /** A member that waits for an answer is part way through: what it holds stays its own until it runs again. */
+  private releaseUnlessWaiting(threadId: string) {
+    if (this.isWaiting(threadId)) {
+      this.d.claims?.renew(memberActor(threadId));
+    } else {
+      this.d.claims?.releaseAll(memberActor(threadId));
+    }
+  }
+
+  /** Whether an answer is still to come to this member: from the user, or from a colleague that can still give it. */
+  isWaiting(threadId: string, seen = new Set<string>()): boolean {
+    const member = this.d.huddles.member(threadId);
+    const huddle = member && this.d.huddles.get(member.huddleId);
+    if (!member || !huddle || huddle.status === 'ended' || member.status === 'removed' || member.status === 'done') {
+      return false;
+    }
+
+    const actor = memberActor(threadId);
+    if (this.d.huddles.questions.open(huddle.id).some((question) => question.askedBy === actor)) {
+      return true;
+    }
+
+    // Two that wait only for each other are not waiting for anything that will come.
+    seen.add(threadId);
+
+    return this.d.huddles.unansweredAsks(huddle.id, actor).some((other) => !seen.has(other) && this.mayStillAnswer(other, seen));
+  }
+
+  private mayStillAnswer(threadId: string, seen: Set<string>): boolean {
+    const status = this.d.huddles.member(threadId)?.status;
+
+    return status === 'running' || status === 'queued' || this.d.huddles.hasInbox(threadId) || this.isWaiting(threadId, seen);
+  }
+
   /** What becomes of a member whose run is over. */
   private settleMember(member: MemberRow) {
     const { threadId } = member;
@@ -324,7 +358,7 @@ export class HuddleService extends HuddleQuestions {
     }
 
     if (!this.d.huddles.hasInbox(threadId)) {
-      this.d.claims?.releaseAll(memberActor(threadId));
+      this.releaseUnlessWaiting(threadId);
     }
 
     if (this.d.huddles.hasInbox(threadId)) {

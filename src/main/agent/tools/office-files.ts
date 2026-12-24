@@ -1,11 +1,13 @@
-import type { ArtifactStore, WriteOpts } from '../../artifacts';
+import type { ArtifactStore } from '../../artifacts';
 import type { Artifact, OfficeFormat } from '../../../shared/ipc';
 import type { Actor } from '../../../shared/actor';
 import { officeLinkMarker, type CellWrite, type SlideSpot } from '../../../shared/office';
 import type { OfficeLive } from '../../office-live';
 import type { Redo } from '../office/pptx-replace';
-import { blankOffice, explain, firstSheet, redoSlide, textOf, withDocument, withReplica, type DeckSlide, type Doc } from '../office/office';
+import { blankOffice, explain, firstSheet, redoSlide, slideContents, textOf, withDocument, withReplica, type DeckSlide, type Doc } from '../office/office';
 import { inFolders } from './doc-tools';
+import { ClaimGuard, type ClaimAccess } from './claim-guard';
+import { isCellWriteIn, rangePartOf } from './claim-rules';
 import { threadOf, type ToolConfig } from './tool-helpers';
 
 type OfficeArtifact = Artifact & { format: OfficeFormat };
@@ -38,6 +40,28 @@ interface SlideRequest {
   redo: Redo;
 }
 
+/** What a change to a file touches, as claims name it, and what its maker then holds. */
+interface Touched {
+  isTouched: (part: string) => boolean;
+  parts: string[];
+}
+
+function touchedCells(sheet: string, { cells }: Writes): Touched {
+  const range = rangePartOf(sheet, cells);
+
+  return { isTouched: (part) => isCellWriteIn(part, sheet, cells), parts: range ? [range] : [] };
+}
+
+/** By slide. A slide added or removed moves the ones after it, so those count as changed, and nothing is taken. */
+async function touchedSlides(before: Uint8Array, after: Uint8Array): Promise<Touched> {
+  const [old, now] = await Promise.all([slideContents(before), slideContents(after)]);
+  const changed = Array.from({ length: Math.max(old.length, now.length) }, (_, i) => i)
+    .filter((i) => old[i] !== now[i])
+    .map((i) => `slide:${i + 1}`);
+
+  return { isTouched: (part) => changed.length > 0 && (part === 'page' || changed.includes(part)), parts: old.length === now.length ? changed : [] };
+}
+
 const CHANGED_MEANWHILE = 'The file changed while this edit was prepared. Read it again with office_outline and retry.';
 
 /** Runs the edit on the open editor's replica when there is one, so what the user typed is part of the result. */
@@ -63,6 +87,12 @@ async function applyEdit(file: OpenFile, fn: Edit, writes: Writes | undefined): 
   return { out, notes, sheet };
 }
 
+/** Who is calling, and what others hold. */
+export interface Callers {
+  actorOf?: (threadId: string) => Actor;
+  claims?: ClaimAccess;
+}
+
 /** The chat's Excel and PowerPoint files, as the tools read and change them. */
 export class OfficeFiles {
   /**
@@ -71,12 +101,18 @@ export class OfficeFiles {
    */
   private readonly queues = new Map<number, Promise<unknown>>();
 
+  readonly guard: ClaimGuard;
+  private readonly actorOf: (threadId: string) => Actor;
+
   constructor(
     readonly store: ArtifactStore,
     private readonly resourceThreadId: (threadId: string) => string,
     private readonly live: OfficeLive | undefined,
-    private readonly actorOf: (threadId: string) => Actor
-  ) {}
+    { actorOf = () => 'persona', claims }: Callers = {}
+  ) {
+    this.actorOf = actorOf;
+    this.guard = new ClaimGuard(claims, { resourceThreadId, actorOf });
+  }
 
   readonly taskOf = (cfg: Parameters<typeof threadOf>[0]) => threadOf(cfg, this.resourceThreadId);
 
@@ -135,7 +171,7 @@ export class OfficeFiles {
    * Opens the file, lets `fn` change it, and stores the result as a new version. Nothing is stored if `fn` throws.
    * A file the user has open also gets the change merged into its editor. For Excel that takes `writes`, the cells written.
    */
-  readonly change = async (taskId: string, id: number | undefined, fn: Edit, how: { writes?: Writes; opts: WriteOpts }) =>
+  readonly change = async (taskId: string, id: number | undefined, fn: Edit, how: { writes?: Writes; cfg: ToolConfig }) =>
     this.serial(this.target(taskId, id).artifact.id, async () => {
       // Saves what the user typed before the file is read.
       const open = await this.live?.begin(this.target(taskId, id).artifact.id);
@@ -143,8 +179,9 @@ export class OfficeFiles {
       try {
         const edited = await applyEdit({ artifact, bytes, open }, fn, how.writes);
         const text = await textOf(edited.out, artifact.format);
+        const touched = await this.touchedBy(how, { artifact, bytes, open }, edited);
         this.assertUnchanged(taskId, artifact);
-        const next = this.store.writeOffice(taskId, artifact.id, { bytes: edited.out, markdown: text, ...how.opts });
+        const next = this.writeClaimed(how.cfg, { taskId, artifactId: artifact.id, bytes: edited.out, markdown: text }, touched);
         await this.showInEditor(next, edited, open, how.writes);
 
         return [
@@ -156,6 +193,39 @@ export class OfficeFiles {
         throw explain(e);
       }
     });
+
+  /** What the change touched, when anything claimed or to be claimed depends on it. */
+  private async touchedBy(how: { writes?: Writes; cfg: ToolConfig }, file: OpenFile, edited: Edited): Promise<Touched | undefined> {
+    const { artifact, bytes, open } = file;
+    if (!this.guard.isTracking(how.cfg, artifact.id)) {
+      return undefined;
+    }
+
+    if (how.writes) {
+      return touchedCells(edited.sheet!, how.writes);
+    }
+
+    // An open deck is compared as its editor holds it, which may spell what did not change another way than the stored file.
+    const replica = open?.seed && open.state ? await withReplica(open.seed, open.state, () => null) : undefined;
+    const before = replica?.out ?? bytes;
+
+    return touchedSlides(before, edited.out);
+  }
+
+  /** Stores a new version of a file, unless it would change what another agent holds. */
+  private writeClaimed(cfg: ToolConfig, write: { taskId: string; artifactId: number; bytes: Uint8Array; markdown: string }, touched: Touched | undefined) {
+    const { taskId, artifactId, bytes, markdown } = write;
+    if (touched) {
+      this.guard.assertFree(cfg, artifactId, touched.isTouched);
+    }
+
+    const next = this.store.writeOffice(taskId, artifactId, { bytes, markdown, actor: this.actorFor(cfg) });
+    if (touched) {
+      this.guard.take(cfg, next, touched.parts);
+    }
+
+    return next;
+  }
 
   /** If the editor cannot take the change, its pane reopens the stored file instead. */
   private async showInEditor(next: { id: number; version: number }, edited: Edited, open: OpenEditor, writes: Writes | undefined) {
@@ -200,8 +270,9 @@ export class OfficeFiles {
 
     const redone = await redoSlide(current, slide, spec, { resolveImage: (path) => inFolders(cfg, path), redo });
     const text = await textOf(redone.bytes, 'pptx');
+    const touched = this.guard.isTracking(cfg, artifact.id) ? await touchedSlides(current, redone.bytes) : undefined;
     this.assertUnchanged(taskId, artifact);
-    const next = this.store.writeOffice(taskId, artifact.id, { bytes: redone.bytes, markdown: text, actor: this.actorFor(cfg) });
+    const next = this.writeClaimed(cfg, { taskId, artifactId: artifact.id, bytes: redone.bytes, markdown: text }, touched);
     const lint = redone.warnings.length ? [`Layout problems to fix:\n- ${redone.warnings.join('\n- ')}`] : [];
 
     return [
@@ -220,8 +291,9 @@ export class OfficeFiles {
   };
 
   /** Reads from the file without changing it. */
-  readonly read = async <TResult>(taskId: string, id: number | undefined, fn: (doc: Doc, artifact: Artifact) => TResult | Promise<TResult>) => {
-    const { artifact, bytes } = this.target(taskId, id);
+  readonly read = async <TResult>(cfg: ToolConfig, id: number | undefined, fn: (doc: Doc, artifact: Artifact) => TResult | Promise<TResult>) => {
+    const { artifact, bytes } = this.target(this.taskOf(cfg), id);
+    this.guard.renew(cfg, artifact.id);
     try {
       return await withDocument(bytes, artifact.format, (doc) => fn(doc, artifact));
     } catch (e) {

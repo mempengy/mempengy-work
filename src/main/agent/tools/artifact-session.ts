@@ -2,7 +2,6 @@ import type { ArtifactStore } from '../../artifacts';
 import type { ArtifactKind } from '../../../shared/ipc';
 import type { Actor } from '../../../shared/actor';
 import type { CommentStore } from '../../comments';
-import type { ClaimStore } from '../../claims';
 import { BLANK_DOC } from '../../../shared/blank-doc';
 import { docLinkMarker } from '../../../shared/doc-link';
 import { flowLinkMarker } from '../../../shared/flow';
@@ -10,15 +9,11 @@ import { a2uiLinkMarker } from '../../../shared/a2ui';
 import { htmlLinkMarker } from '../../../shared/html';
 import { threadOf, type ToolConfig } from './tool-helpers';
 import { formatFindings, lintDoc } from '../office/doc-lint';
-import { changesPart, describeHeld, doPartsOverlap } from './claim-rules';
+import { doPartsOverlap } from './claim-rules';
+import { ClaimGuard, type ClaimAccess, type Identity } from './claim-guard';
 import type { LostComment } from '../../comment-follow';
 
-export interface ClaimAccess {
-  store: ClaimStore;
-  /** Whether agents work in this chat side by side, so a whole page may only be rewritten by the one that claimed it. */
-  areRequired: (threadId: string) => boolean;
-  /** The window hears of a claim change in this chat. */ changed: (threadId: string) => void;
-}
+export type { ClaimAccess } from './claim-guard';
 
 export function linkMarkerFor(artifact: { id: number; title: string; kind: ArtifactKind }): string {
   if (artifact.kind === 'flow') {
@@ -30,12 +25,6 @@ export function linkMarkerFor(artifact: { id: number; title: string; kind: Artif
   }
 
   return artifact.kind === 'html' ? htmlLinkMarker(artifact.id, artifact.title) : docLinkMarker(artifact.id, artifact.title);
-}
-
-/** Whose chat a call is, and who is making it. */
-interface Identity {
-  resourceThreadId: (threadId: string) => string;
-  actorOf: (threadId: string) => Actor;
 }
 
 /** Said to the model whenever a change to a title line has renamed the document, so that it does not report the old name. */
@@ -53,12 +42,16 @@ export function refuseAmbiguous(named: { id: number; title: string }[], edit: st
 
 /** What the artifact tools of a chat share: the stores, who is calling, and the rules every write keeps. */
 export class ArtifactSession {
+  readonly guard: ClaimGuard;
+
   constructor(
     readonly store: ArtifactStore,
     readonly comments: CommentStore,
     readonly claims: ClaimAccess | undefined,
     private readonly identity: Identity
-  ) {}
+  ) {
+    this.guard = new ClaimGuard(claims, identity);
+  }
 
   readonly titles = (taskId: string) => new Map(this.store.list(taskId).map((doc) => [doc.id, doc.title]));
 
@@ -84,23 +77,22 @@ export class ArtifactSession {
     }
   };
 
-  /** For a write's `guard`: refuses a change to a part another agent holds. The user's own edits never pass through here. */
-  readonly claimGuard = (cfg: ToolConfig, artifactId: number) => (before: string, after: string) => {
-    const actor = this.actorFor(cfg);
-    const held = this.claims?.store.list(artifactId).find((claim) => claim.actor !== actor && changesPart(claim.part, before, after));
-    if (held) {
-      throw new Error(
-        `${describeHeld(held, this.claimName(held.actor))}, so nothing was changed. Work on another part, leave a comment with the artifact_comment_add tool, or try again once it is released.`
-      );
-    }
+  /** The guard of a create that replaces the artifact of the same kind and title; none when it makes a new one. */
+  readonly replaceGuard = (cfg: ToolConfig, title: string, kind: ArtifactKind) => {
+    const same = this.store.list(this.taskOf(cfg)).find((doc) => doc.kind === kind && doc.title.toLowerCase() === title.trim().toLowerCase());
+
+    return same && this.guard.forWrite(cfg, same.id);
   };
 
-  /** Refuses a claim that covers some of what another agent already holds, under another heading. */
+  /** Refuses a claim that covers some of what another agent already holds, under another name. */
   readonly assertNoOverlap = (cfg: ToolConfig, artifact: { id: number; markdown: string }, part: string) => {
     const actor = this.actorFor(cfg);
     const held = this.claims?.store.list(artifact.id).find((claim) => claim.actor !== actor && doPartsOverlap(part, claim.part, artifact.markdown));
     if (held) {
-      throw new Error(`${describeHeld(held, this.claimName(held.actor))}, and it overlaps ${part}. Claim another part.`);
+      const { store } = this.claims!;
+      throw new Error(
+        `${held.part} of #${artifact.id} is being edited by ${store.nameOf(held.actor)} ${store.describeEnd(held)}, and it overlaps ${part}. Claim another part.`
+      );
     }
   };
 

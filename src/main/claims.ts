@@ -18,8 +18,9 @@ export const CLAIM_TTL_MS = 600_000;
 export type Clock = () => number;
 
 /**
- * Claims say "I am working on this part of that artifact". They are advice: a write is still merged as before, and a claim expires
- * unless it is renewed. Claiming a part another member holds is refused, with the name and the time it is held until.
+ * Claims say "I am working on this part of that artifact". The agent tools refuse a change to a part another agent holds (the user's
+ * own edits are never refused). A claim expires unless it is renewed, or its holder waits for an answer. Claiming a part another
+ * member holds is refused, with the name and the time it is held until.
  */
 export class ClaimStore {
   private orm: ReturnType<typeof orm>;
@@ -27,27 +28,52 @@ export class ClaimStore {
   constructor(
     db: DatabaseSync,
     readonly nameOf: (actor: Actor) => string,
-    private now: Clock = Date.now
+    private now: Clock = Date.now,
+    /** Whether the actor waits for an answer: what it holds then does not expire. */
+    private readonly isWaiting: (actor: Actor) => boolean = () => false
   ) {
     this.orm = orm(db);
+  }
+
+  private isLive({ actor, expiresAt }: { actor: string; expiresAt: number }): boolean {
+    return expiresAt > this.now() || this.isWaiting(actor as Actor);
+  }
+
+  /** "until 14:05", or why a claim past that time still holds. */
+  describeEnd({ expiresAt }: { expiresAt: number }): string {
+    return expiresAt > this.now() ? `until ${new Date(expiresAt).toTimeString().slice(0, 5)}` : 'until they have their answer';
+  }
+
+  /** Gives the actor's claims their full time again: on one artifact, or all of them. */
+  renew(actor: Actor, artifactId?: number) {
+    this.orm
+      .update(artifactClaims)
+      .set({ expiresAt: this.now() + CLAIM_TTL_MS })
+      .where(and(eq(artifactClaims.actor, actor), artifactId === undefined ? undefined : eq(artifactClaims.artifactId, artifactId)))
+      .run();
   }
 
   /** Takes the part for this actor, or renews it. Expired claims on the artifact are dropped first. */
   claim(artifactId: number, part: string, actor: Actor, ttlMs: number): ClaimRow {
     const now = this.now();
-    this.orm
-      .delete(artifactClaims)
+    const stale = this.orm
+      .select()
+      .from(artifactClaims)
       .where(and(eq(artifactClaims.artifactId, artifactId), lte(artifactClaims.expiresAt, now)))
-      .run();
+      .all()
+      .filter((claim) => !this.isLive(claim));
+    for (const claim of stale) {
+      this.orm.delete(artifactClaims).where(eq(artifactClaims.id, claim.id)).run();
+    }
+
     const held = this.orm
       .select()
       .from(artifactClaims)
       .where(and(eq(artifactClaims.artifactId, artifactId), eq(artifactClaims.part, part)))
       .get();
     if (held && held.actor !== actor) {
-      const until = new Date(held.expiresAt).toTimeString().slice(0, 5);
       throw new Error(
-        `${part} of #${artifactId} is being edited by ${this.nameOf(held.actor as Actor)} until ${until}. Work on another part, or ask them with huddle_ask.`
+        `${part} of #${artifactId} is being edited by ${this.nameOf(held.actor as Actor)} ${this.describeEnd(held)}. Work on another part, or ask them with huddle_ask.`
       );
     }
 
@@ -76,14 +102,12 @@ export class ClaimStore {
 
   /** The claims on an artifact that have not expired. */
   list(artifactId: number): ClaimRow[] {
-    const now = this.now();
-
     return this.orm
       .select()
       .from(artifactClaims)
       .where(eq(artifactClaims.artifactId, artifactId))
       .all()
-      .filter((claim) => claim.expiresAt > now)
+      .filter((claim) => this.isLive(claim))
       .map((claim) => ({ artifactId: claim.artifactId, part: claim.part, actor: claim.actor as Actor, expiresAt: claim.expiresAt }));
   }
 

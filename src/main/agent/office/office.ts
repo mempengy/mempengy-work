@@ -137,6 +137,16 @@ export async function textOf(bytes: Uint8Array, format: OfficeFormat): Promise<s
   }
 }
 
+/** Each slide of a deck as text, its shapes and formatting included, to see which ones a change touched. */
+export async function slideContents(bytes: Uint8Array): Promise<string[]> {
+  const text = await textOf(bytes, 'pptx');
+  const count = text.match(/^## Slide \d+/gm)?.length ?? 0;
+  // A slide is read with a mark of the whole file's state, which every change moves.
+  const withoutVersion = (key: string, value: unknown) => (key === 'version' ? undefined : value);
+
+  return withDocument(bytes, 'pptx', (doc) => Array.from({ length: count }, (_, i) => JSON.stringify(readPart(doc, { slide: i + 1 }), withoutVersion)));
+}
+
 /** Errors from the SDK say what to do next; pass those on as they are. */
 export const explain = (e: unknown): Error => {
   if (e instanceof DocumentToolError) {

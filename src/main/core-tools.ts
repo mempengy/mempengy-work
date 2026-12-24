@@ -74,7 +74,7 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...shellTools({ ...sandboxed, networkApprovals }),
     ...browserTools(getBrowser, thumbnail),
     ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: huddle.actorOf, claims: huddle.claiming }),
-    ...officeTools(artifacts, resourceOf, deps.officeLive, huddle.actorOf),
+    ...officeTools(artifacts, resourceOf, deps.officeLive, { actorOf: huddle.actorOf, claims: huddle.claiming }),
     ...huddle.tools(),
     ...askTools(),
     ...showTools(deps.shown),

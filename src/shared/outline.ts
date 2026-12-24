@@ -28,7 +28,8 @@ interface Span {
   level: number;
 }
 
-const norm = (text: string) =>
+/** A heading as it is compared: letter case and Markdown marks do not make it another one. */
+export const normalizeHeading = (text: string) =>
   text
     .replace(/[#*_`\\]/g, '')
     .trim()
@@ -62,6 +63,13 @@ function headingLines(md: string): Heading[] {
   return found;
 }
 
+/** Each heading with the text directly under it, up to the next heading of any level. */
+export function ownSections(md: string): { heading: string; level: number; body: string }[] {
+  const found = headingLines(md);
+
+  return found.map(({ text, level, end }, index) => ({ heading: text, level, body: md.slice(end, found[index + 1]?.at ?? md.length).trim() }));
+}
+
 /** From the heading line to the next heading of the same or a higher level. */
 function spanOf(md: string, found: Heading[], index: number): Span {
   const { at, end, level } = found[index];
@@ -73,9 +81,9 @@ function spanOf(md: string, found: Heading[], index: number): Span {
 /** Where the sections under this heading lie. More than one when the document uses the heading again. */
 export function findSections(md: string, heading: string): Span[] {
   const found = headingLines(md);
-  const want = norm(heading);
+  const want = normalizeHeading(heading);
 
-  return found.flatMap((candidate, index) => (norm(candidate.text) === want ? [spanOf(md, found, index)] : []));
+  return found.flatMap((candidate, index) => (normalizeHeading(candidate.text) === want ? [spanOf(md, found, index)] : []));
 }
 
 /** The first section under this heading. */
@@ -134,7 +142,9 @@ export function fillSection(md: string, heading: string, body: string): string {
     throw new Error(`Section "${heading}" already has content (the user may have written it). Use artifact_edit to change it.`);
   }
 
-  const text = body.replace(/^\s*#{1,6}\s+.*\n+/, (match) => (norm(match.replace(/^\s*#+\s+/, '')) === norm(heading) ? '' : match)).trim(); // drop a repeated heading line
+  const text = body
+    .replace(/^\s*#{1,6}\s+.*\n+/, (match) => (normalizeHeading(match.replace(/^\s*#+\s+/, '')) === normalizeHeading(heading) ? '' : match))
+    .trim(); // drop a repeated heading line
 
   return `${md.slice(0, section.bodyStart)}\n${text}\n\n${md.slice(section.end).replace(/^\n+/, '')}`;
 }

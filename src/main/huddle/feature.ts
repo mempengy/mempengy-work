@@ -67,6 +67,15 @@ function expertStores(db: DatabaseSync, settings: Settings) {
 const expertNamesOf = (hats: HatStore, chatHats: ChatHatStore) => (name: string) =>
   [...PRESET_HATS, ...hats.list(), ...chatHats.listAll()].some((hat) => hat.name.toLowerCase() === name.toLowerCase());
 
+/** A member's claims are named after it, and outlast their time while it waits for an answer. */
+const claimStoreOf = (db: DatabaseSync, huddles: HuddleStore, isWaiting: (threadId: string) => boolean) =>
+  new ClaimStore(
+    db,
+    (actor) => huddles.member(memberIdOf(actor) ?? '')?.name ?? copy.system.notifications.member,
+    Date.now,
+    (actor) => isWaiting(memberIdOf(actor) ?? '')
+  );
+
 /** Claims matter while a huddle works in the chat, and the window shows who holds them with the huddle. */
 const claimingOf = (huddles: HuddleStore, store: ClaimStore, publish: (huddleId: string) => void): ClaimAccess => ({
   store,
@@ -91,7 +100,7 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
   const teams = new TeamStore(db);
   const { hats, chatHats } = expertStores(db, settings);
   const hatOf = hatLookup(hats, chatHats);
-  const claims = new ClaimStore(db, (actor) => huddles.member(memberIdOf(actor) ?? '')?.name ?? copy.system.notifications.member);
+  const claims = claimStoreOf(db, huddles, (threadId) => !!service?.isWaiting(threadId));
   // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
   const lastSaid = new Map<string, string>();
   // The service is made once the run coordinator exists (it starts runs); tools and hooks reach it through this.

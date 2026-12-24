@@ -182,7 +182,7 @@ test('two Excel writes started together on one file both land', async () => {
 test('members write Office files as themselves: two members writing one file together both land, each version names its member', async () => {
   const { store } = setup();
   const actorOf = (id: string) => (id.startsWith('m') ? (`member:${id}` as const) : ('persona' as const));
-  const tools = Object.fromEntries(officeTools(store, (id) => (id.startsWith('m') ? 't1' : id), undefined, actorOf).map((tool) => [tool.name, tool]));
+  const tools = Object.fromEntries(officeTools(store, (id) => (id.startsWith('m') ? 't1' : id), undefined, { actorOf }).map((tool) => [tool.name, tool]));
   const write = (thread: string, args: Record<string, unknown>) =>
     (tools.xlsx_write as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, {
       configurable: { thread_id: thread, workspace: '' }
