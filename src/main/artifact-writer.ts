@@ -57,7 +57,7 @@ export class ArtifactWriter extends ArtifactReader {
       return;
     }
 
-    this.locks?.follow(threadId, before.id, before.markdown, after);
+    this.locks?.follow(threadId, before.id);
 
     try {
       const lost = followComments(this.orm, { threadId, docId: before.id }, before.markdown, after);
@@ -123,8 +123,11 @@ export class ArtifactWriter extends ArtifactReader {
     const next = { version: cur.version + 1, revision: cur.revision + 1, actor: opts.actor ?? 'persona' };
     const text = this.orm.transaction(() => {
       this.snapshot(cur);
-      const after = renderBlocks(this.blocks.apply(cur.id, operations, { baseRevision: opts.baseRevision, revision: next.revision }));
-      this.assertFree(cur, after, opts);
+      this.keepBlocks(cur);
+      const before = this.blocks.list(cur.id);
+      const blocks = this.blocks.apply(cur.id, operations, { baseRevision: opts.baseRevision, revision: next.revision });
+      const after = renderBlocks(blocks);
+      this.assertFree(cur, after, opts, { blocks: { before, after: blocks } });
 
       return after;
     });

@@ -1,3 +1,4 @@
+import { NO_BLOCK } from '../../../shared/block-ids';
 import type { ArtifactStore } from '../../artifacts';
 import type { Artifact, OfficeFormat } from '../../../shared/ipc';
 import type { Actor } from '../../../shared/actor';
@@ -49,7 +50,7 @@ interface Touched {
 function touchedCells(sheet: string, { cells }: Writes): Touched {
   const range = rangePartOf(sheet, cells);
 
-  return { isTouched: (part) => isCellWriteIn(part, sheet, cells), parts: range ? [{ part: range, blockId: -1 }] : [] };
+  return { isTouched: (part) => isCellWriteIn(part, sheet, cells), parts: range ? [{ part: range, blockId: NO_BLOCK }] : [] };
 }
 
 /** By slide. A slide added or removed moves the ones after it, so those count as changed, and nothing is taken. */
@@ -61,7 +62,7 @@ async function touchedSlides(before: Uint8Array, after: Uint8Array): Promise<Tou
 
   return {
     isTouched: (part) => changed.length > 0 && (part === 'page' || changed.includes(part)),
-    parts: old.length === now.length ? changed.map((part) => ({ part, blockId: -1 })) : []
+    parts: old.length === now.length ? changed.map((part) => ({ part, blockId: NO_BLOCK })) : []
   };
 }
 

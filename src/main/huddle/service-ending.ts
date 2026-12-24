@@ -299,7 +299,7 @@ export class HuddleEnding extends HuddleBus {
   }
 
   /** The user takes a lock from a member of this chat's huddle. */
-  releaseClaim(chatId: string, { artifactId, part, actor, blockId }: { artifactId: number; part: string; actor: Actor; blockId?: number }) {
+  releaseClaim(chatId: string, { artifactId, part, actor, blockId }: { artifactId: number; part: string; actor: Actor; blockId?: string }) {
     const huddle = this.d.huddles.active(chatId);
     if (huddle) {
       this.d.claims?.take(artifactId, part, actor, blockId);

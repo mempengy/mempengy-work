@@ -3,7 +3,7 @@
  * section under that heading, its subsections included (and every section so headed); a claim on the page covers everything.
  */
 import { findSections, headings, normalizeHeading } from '../../../shared/outline';
-import { excerptOf, extentOf, headingOf, type Identified } from '../../../shared/block-ids';
+import { excerptOf, extentOf, headingOf, NO_BLOCK, type Identified } from '../../../shared/block-ids';
 import { loose, splitBlocks } from '../../../shared/block-merge';
 import { parseFlow } from '../../../shared/flow';
 import type { CellWrite } from '../../../shared/office';
@@ -11,16 +11,16 @@ import type { Artifact } from '../../../shared/ipc';
 
 type Claimable = Pick<Artifact, 'kind' | 'format' | 'markdown'>;
 
-/** A part as it is locked. `blockId` is the document block it is on; -1 for a part that is not one. */
+/** A part as it is locked. `blockId` is the document block it is on; `NO_BLOCK` for a part that is not one. */
 export interface Part {
   part: string;
-  blockId: number;
+  blockId: string;
 }
 
 /** A claim means these parts: several when a document uses a heading more than once. */
 export interface Named {
   part: string;
-  blockIds: number[];
+  blockIds: string[];
 }
 const headingOfPart = (part: string) => (part.startsWith('heading:') ? part.slice('heading:'.length) : null);
 const nameOfPart = (part: string, prefix: string) => (part.startsWith(prefix) ? part.slice(prefix.length) : null);
@@ -197,7 +197,7 @@ function findBlockPart(wanted: string, blocks: Identified[]): Named | null {
 }
 
 function findPart(part: string, artifact: Claimable, blocks: Identified[]): Named | null {
-  const placeless = (name: string): Named => ({ part: name, blockIds: [-1] });
+  const placeless = (name: string): Named => ({ part: name, blockIds: [NO_BLOCK] });
   if (part.toLowerCase() === 'page') {
     return placeless('page');
   }
@@ -233,7 +233,7 @@ export function resolvePart(raw: string, artifact: Claimable, blocks: Identified
 /** The part as an agent can name it back: numbered when its heading is used more than once. */
 export function labelOf({ part, blockId }: Part, blocks: Identified[]): string {
   const heading = headingOfPart(part);
-  if (heading === null || blockId < 0) {
+  if (heading === null || blockId === NO_BLOCK) {
     return part;
   }
 
@@ -244,7 +244,7 @@ export function labelOf({ part, blockId }: Part, blocks: Identified[]): string {
 }
 
 /** Whether a rewrite changes what the lock on a block covers, or takes the block away. */
-export function isLockChanged(blockId: number, before: Identified[], after: Identified[]): boolean {
+export function isLockChanged(blockId: string, before: Identified[], after: Identified[]): boolean {
   const text = (blocks: Identified[]) =>
     extentOf(blocks, blockId)
       .map((block) => block.text)
@@ -297,7 +297,7 @@ export interface Written extends Part {
 /** The section each changed block is in, or the block itself before the first section (the title's holds the whole document). */
 function changedBlockParts(old: string[], blocks: Identified[]): Written[] {
   const unchanged = [...old];
-  const sections = new Map<number, Written>();
+  const sections = new Map<string, Written>();
   const loners: Written[] = [];
   let section: Identified | undefined;
   for (const block of blocks) {
@@ -348,10 +348,10 @@ export function changedParts(kind: Artifact['kind'], before: string, after: stri
   if (kind === 'flow') {
     return flowNodeIds(after)
       .filter((id) => nodeText(before, id) !== nodeText(after, id))
-      .map((id) => ({ part: `node:${id}`, blockId: -1 }));
+      .map((id) => ({ part: `node:${id}`, blockId: NO_BLOCK }));
   }
 
-  return [{ part: 'page', blockId: -1 }];
+  return [{ part: 'page', blockId: NO_BLOCK }];
 }
 
 /** Whether two parts of one artifact cover some of the same thing, so that two agents could not work on them side by side. */
@@ -365,7 +365,7 @@ export function doPartsOverlap(first: Part, second: Part, blocks: Identified[]):
     return doCellsMeet(cells, others);
   }
 
-  if (first.blockId < 0 || second.blockId < 0) {
+  if (first.blockId === NO_BLOCK || second.blockId === NO_BLOCK) {
     return isSamePart(first.part, second.part);
   }
 

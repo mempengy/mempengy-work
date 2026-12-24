@@ -3,7 +3,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { artifactClaimWaits } from './schema';
 import { orm } from './migrations';
 import { doPartsOverlap, type Part } from './agent/tools/claim-rules';
-import type { BlockStore } from './artifact-blocks';
+import type { DocBlockStore } from './doc-blocks';
+import { NO_BLOCK } from '../shared/block-ids';
 import type { Actor } from '../shared/actor';
 
 export type Wait = Part & { artifactId: number; actor: Actor };
@@ -29,7 +30,7 @@ export class ClaimLine {
 
   constructor(
     db: DatabaseSync,
-    private readonly blocks: BlockStore,
+    private readonly blocks: DocBlockStore,
     private readonly holdings: Holdings
   ) {
     this.orm = orm(db);
@@ -103,7 +104,7 @@ export class ClaimLine {
   /** Gives each part that has become free to the first in line for it. */
   serve() {
     for (const wait of this.all()) {
-      const isGone = wait.blockId >= 0 && !this.blocks.list(wait.artifactId).some((block) => block.id === wait.blockId);
+      const isGone = wait.blockId !== NO_BLOCK && !this.blocks.list(wait.artifactId).some((block) => block.id === wait.blockId);
       if (!isGone && this.holdersOf(wait).length) {
         continue;
       }

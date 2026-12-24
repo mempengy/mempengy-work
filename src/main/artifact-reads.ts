@@ -1,8 +1,8 @@
 import type { CursorBlock } from '../shared/cursor-block';
-import { BlockStore } from './artifact-blocks';
 import type { PinFollower } from './pin-follow';
 import { CursorHolds } from './cursor-hold';
 import { DocBlockStore } from './doc-blocks';
+import type { Identified } from '../shared/block-ids';
 import type { DatabaseSync } from 'node:sqlite';
 import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm';
 import { listed } from './db';
@@ -29,6 +29,12 @@ import {
 } from './artifact-rows';
 
 /** Reading the documents of a chat, and keeping their history. */
+/** The blocks of a document before a change and after it. */
+export interface ChangedBlocks {
+  before: Identified[];
+  after: Identified[];
+}
+
 export class ArtifactReader {
   protected orm;
 
@@ -60,23 +66,28 @@ export class ArtifactReader {
 
   constructor(db: DatabaseSync, now: () => number = Date.now) {
     this.orm = orm(db);
-    this.cursors = new CursorHolds(new BlockStore(db), now);
+    this.cursors = new CursorHolds(now);
     this.blocks = new DocBlockStore(db);
   }
 
   /** An agent's change is refused when it touches the block being typed in, or what another agent holds. The user's never is. */
-  protected assertFree(current: Artifact, after: string, { actor = 'persona' }: WriteOpts, isRename = false) {
-    if (actor !== 'user') {
-      this.cursors.assertFree(current.id, current.markdown, after);
-      this.locks?.assertFree({ artifactId: current.id, actor, before: current.markdown, after, isRename });
+  protected assertFree(current: Artifact, after: string, { actor = 'persona' }: WriteOpts, change: { isRename?: boolean; blocks?: ChangedBlocks } = {}) {
+    if (actor === 'user') {
+      return;
     }
+
+    // A change that names blocks says which they are; a whole text written is matched with the stored blocks, which is a guess.
+    this.keepBlocks(current);
+    const named = change.blocks ?? { before: this.blocks.list(current.id), after: this.blocks.preview(current.id, after) };
+    this.cursors.assertFree(current.id, named.before, named.after);
+    this.locks?.assertFree({ artifactId: current.id, actor, before: current.markdown, after, blocks: named, isRename: change.isRename });
   }
 
   /** Where the user's cursor is in a document, so that an agent leaves that block alone; null when it has left. */
   holdCursor(threadId: string, docId: number, cursor: CursorBlock | null) {
     const current = this.get(threadId, docId);
     if (current?.kind === 'doc') {
-      this.cursors.set(docId, cursor, current.markdown);
+      this.cursors.set(docId, cursor, this.blocks.list(docId));
     }
   }
 

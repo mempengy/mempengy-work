@@ -24,7 +24,7 @@ function artifactClaimTool(session: ArtifactSession) {
         throw new Error('There is no artifact with that id in this chat.');
       }
 
-      const blocks = artifact.kind === 'doc' ? claims.store.blocks.sync(artifact.id, artifact.markdown) : [];
+      const blocks = artifact.kind === 'doc' ? store.listBlocks(taskOf(cfg), artifact.id) : [];
       const wanted = resolvePart(part, artifact, blocks);
       const parts = wanted.blockIds.map((blockId) => ({ part: wanted.part, blockId }));
       // All of them or none: every one is checked before any is taken.
@@ -76,7 +76,7 @@ function artifactReleaseTool(session: ArtifactSession) {
 
       const mine = claims.store.list(artifact.id).filter((claim) => claim.actor === actorFor(cfg));
       const wanted = part.replace(/:\s+/, ':').trim();
-      const blocks = artifact.kind === 'doc' ? claims.store.blocks.sync(artifact.id, artifact.markdown) : [];
+      const blocks = artifact.kind === 'doc' ? store.listBlocks(taskOf(cfg), artifact.id) : [];
       const held = mine.find((claim) => isSamePart(claim.part, wanted));
       // `heading:Notes#2` gives up one of two sections so headed, and `block:` any words of the paragraph held.
       const one = held ? undefined : mine.find((claim) => isNamedBy(claim, wanted, blocks));

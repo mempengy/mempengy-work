@@ -5,6 +5,7 @@ import { splitTitle } from '../shared/doc-title';
 import { hasClash, mergeMarkdown } from '../shared/block-merge';
 import { copy } from '../themes/active';
 import type { LostComment } from './comment-follow';
+import type { Identified } from '../shared/block-ids';
 
 /** The columns of an artifact row and how they are read. */
 
@@ -27,9 +28,16 @@ export interface WriteOpts {
 /** Who holds which part of an artifact, as the store asks about it. */
 export interface ArtifactLocks {
   /** Throws when the change would touch a part another agent holds. A rename also takes the whole page. */
-  assertFree: (change: { artifactId: number; actor: Actor; before: string; after: string; isRename?: boolean }) => void;
-  /** The text changed, whoever changed it: what is held moves with it. */
-  follow: (threadId: string, artifactId: number, before: string, after: string) => void;
+  assertFree: (change: {
+    artifactId: number;
+    actor: Actor;
+    before: string;
+    after: string;
+    blocks: { before: Identified[]; after: Identified[] };
+    isRename?: boolean;
+  }) => void;
+  /** The blocks changed, whoever changed them: what is held moves with them. */
+  follow: (threadId: string, artifactId: number) => void;
 }
 
 /** The people an artifact can be by, as the app knows them. */

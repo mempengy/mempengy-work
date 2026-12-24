@@ -3,16 +3,17 @@ import type { DatabaseSync } from 'node:sqlite';
 import { artifactClaims } from './schema';
 import { orm } from './migrations';
 import { changesPart, isLockChanged, labelOf, partOfBlock } from './agent/tools/claim-rules';
-import { BlockStore } from './artifact-blocks';
+import { DocBlockStore } from './doc-blocks';
 import { ClaimLine, type Wait } from './claim-line';
-import type { Identified } from '../shared/block-ids';
+import { NO_BLOCK, type Identified } from '../shared/block-ids';
 import type { ArtifactLocks } from './artifact-rows';
 import type { Actor } from '../shared/actor';
 
 export interface ClaimRow {
   artifactId: number;
   part: string;
-  blockId: number;
+  /** The document block the lock is on; `NO_BLOCK` for a part that is not one. */
+  blockId: string;
   actor: Actor;
   expiresAt: number;
 }
@@ -33,7 +34,7 @@ export type Clock = () => number;
  */
 export class ClaimStore {
   private orm: ReturnType<typeof orm>;
-  readonly blocks: BlockStore;
+  readonly blocks: DocBlockStore;
   readonly line: ClaimLine;
   /** Those the user took a lock from, to be told on their next write. */
   private readonly taken = new Set<string>();
@@ -46,7 +47,7 @@ export class ClaimStore {
     private readonly isWaiting: (actor: Actor) => boolean = () => false
   ) {
     this.orm = orm(db);
-    this.blocks = new BlockStore(db);
+    this.blocks = new DocBlockStore(db);
     this.line = new ClaimLine(db, this.blocks, {
       list: (artifactId) => this.list(artifactId),
       reserve: ({ artifactId, part, blockId, actor }) => this.claim(artifactId, { part, blockId }, actor, RESERVE_TTL_MS)
@@ -80,7 +81,7 @@ export class ClaimStore {
   }
 
   /** The user takes a lock away. Its holder is told when it next writes there; the line moves on. */
-  take(artifactId: number, part: string, actor: Actor, blockId?: number) {
+  take(artifactId: number, part: string, actor: Actor, blockId?: string) {
     this.taken.add(`${actor} ${artifactId} ${part}`);
     this.release(artifactId, part, actor, blockId);
   }
@@ -109,25 +110,22 @@ export class ClaimStore {
   }
 
   /** Throws when a rewrite of an artifact's text would change what another actor holds. A rename also takes the whole page. */
-  assertFree({ artifactId, actor, before, after, isRename }: Parameters<ArtifactLocks['assertFree']>[0]) {
-    const isOnBlock = this.list(artifactId).some((claim) => claim.actor !== actor && claim.blockId >= 0);
-    const old = isOnBlock ? this.blocks.sync(artifactId, before) : [];
-    const now = isOnBlock ? this.blocks.preview(artifactId, after) : [];
+  assertFree({ artifactId, actor, before, after, blocks, isRename }: Parameters<ArtifactLocks['assertFree']>[0]) {
     const isTouched = (claim: ClaimRow) =>
-      (isRename && claim.part === 'page') || (claim.blockId >= 0 ? isLockChanged(claim.blockId, old, now) : changesPart(claim.part, before, after));
-    this.assertUntouched(artifactId, actor, isTouched, old);
+      (isRename && claim.part === 'page') ||
+      (claim.blockId !== NO_BLOCK ? isLockChanged(claim.blockId, blocks.before, blocks.after) : changesPart(claim.part, before, after));
+    this.assertUntouched(artifactId, actor, isTouched, blocks.before);
   }
 
   /**
-   * Keeps a document's block IDs in step with its text, and its locks with their blocks: one whose block is gone goes too.
-   * Whether what any claim is called changed.
+   * Keeps a document's locks with their blocks, which are stored already: a lock whose block is gone goes too, and one whose block
+   * was renamed is called by the new name. Whether what any claim is called changed.
    */
-  follow(artifactId: number, before: string, after: string): boolean {
-    this.blocks.sync(artifactId, before);
-    const blocks = this.blocks.sync(artifactId, after);
+  follow(artifactId: number): boolean {
+    const blocks = this.blocks.list(artifactId);
     let isChanged = false;
     for (const row of this.orm.select().from(artifactClaims).where(eq(artifactClaims.artifactId, artifactId)).all()) {
-      if (row.blockId < 0) {
+      if (row.blockId === NO_BLOCK) {
         continue;
       }
 
@@ -154,20 +152,9 @@ export class ClaimStore {
     return isChanged;
   }
 
-  /** Which section of those so headed a claim is on, counting from 0; undefined for a claim on no section. */
-  sectionNumber(claim: ClaimRow, markdown: string): number | undefined {
-    if (claim.blockId < 0 || !claim.part.startsWith('heading:')) {
-      return undefined;
-    }
-
-    const same = this.blocks.preview(claim.artifactId, markdown).filter((block) => partOfBlock(block.text) === claim.part);
-
-    return same.findIndex((block) => block.id === claim.blockId);
-  }
-
   /** Takes the part for this actor, or renews it. Expired claims on the artifact are dropped first. */
-  claim(artifactId: number, wanted: string | { part: string; blockId: number }, actor: Actor, ttlMs: number): ClaimRow {
-    const { part, blockId } = typeof wanted === 'string' ? { part: wanted, blockId: -1 } : wanted;
+  claim(artifactId: number, wanted: string | { part: string; blockId: string }, actor: Actor, ttlMs: number): ClaimRow {
+    const { part, blockId } = typeof wanted === 'string' ? { part: wanted, blockId: NO_BLOCK } : wanted;
     const now = this.now();
     const stale = this.orm
       .select()
@@ -204,7 +191,7 @@ export class ClaimStore {
   }
 
   /** Gives the part up: one block of that name when `blockId` is given. Other claims are left as they are. */
-  release(artifactId: number, part: string, actor: Actor, blockId?: number) {
+  release(artifactId: number, part: string, actor: Actor, blockId?: string) {
     this.orm
       .delete(artifactClaims)
       .where(
@@ -257,8 +244,8 @@ export class ClaimStore {
 /** The claims as the artifact store enforces them: every agent write is checked, and every write moves them with the text. */
 export const locksOf = (claims: ClaimStore, moved: (threadId: string) => void): ArtifactLocks => ({
   assertFree: (change) => claims.assertFree(change),
-  follow: (threadId, artifactId, before, after) => {
-    if (claims.follow(artifactId, before, after)) {
+  follow: (threadId, artifactId) => {
+    if (claims.follow(artifactId)) {
       moved(threadId);
     }
   }

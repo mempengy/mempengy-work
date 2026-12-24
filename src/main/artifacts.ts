@@ -192,7 +192,7 @@ export class ArtifactStore extends ArtifactWriter {
     }
 
     const markdown = cur.kind === 'doc' ? retitle(cur.markdown, name) : cur.markdown;
-    this.assertFree(cur, markdown, opts, true);
+    this.assertFree(cur, markdown, opts, { isRename: true });
     this.orm
       .update(artifacts)
       .set({ title: name, markdown, revision: cur.revision + 1, ...this.edited(opts.actor ?? 'persona') })

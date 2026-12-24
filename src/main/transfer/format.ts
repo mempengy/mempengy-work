@@ -50,15 +50,7 @@ export const TABLES = [
 export const ADDED_LATER: ReadonlySet<string> = new Set(['huddle_questions']);
 /** Claims expire by themselves, and the search index is rebuilt as rows are added. */
 // doc_blocks and doc_block_versions are not used yet: once documents are stored as blocks, transfer must carry them.
-export const NOT_EXPORTED: readonly string[] = [
-  'artifact_blocks',
-  'doc_blocks',
-  'doc_block_versions',
-  'artifact_claim_waits',
-  'artifact_claims',
-  'items_fts',
-  'artifacts_fts'
-];
+export const NOT_EXPORTED: readonly string[] = ['doc_blocks', 'doc_block_versions', 'artifact_claim_waits', 'artifact_claims', 'items_fts', 'artifacts_fts'];
 export type TableName = (typeof TABLES)[number];
 
 /** Another row, named by its id. Numbers are given out again on import, so they move with the row they name; text ids stay the same. */

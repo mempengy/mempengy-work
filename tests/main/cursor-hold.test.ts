@@ -15,7 +15,9 @@ function setup() {
   const chat = threads.create(null, 'm', { title: 'Chat' }).id;
   const { id } = store.create(chat, 'Brief', DOC);
   const write = (markdown: string) => store.write(chat, id, { markdown });
-  const hold = (text: string | null, { key = 'b1', nth = 0 } = {}) => store.holdCursor(chat, id, text === null ? null : { key, text, nth });
+  /** The cursor in the nth block that reads `text`, as the editor reports it: by the block's ID. */
+  const hold = (text: string | null, { nth = 0, key }: { nth?: number; key?: string } = {}) =>
+    store.holdCursor(chat, id, text === null ? null : { key: key ?? store.listBlocks(chat, id).filter((block) => block.text === text)[nth].id });
   const wait = (ms: number) => (now += ms);
 
   return { store, chat, id, write, hold, wait };
@@ -46,19 +48,22 @@ test('of two equal blocks only the one with the cursor is held', () => {
   assert.throws(() => write(DOC.replace('- One year\n- One year', '- Two years\n- Three years')), HELD);
 });
 
-test('typing not yet saved keeps the block it started in', () => {
-  const { write, hold } = setup();
-  hold('Ten per seat.');
-  hold('Ten per seat, billed yea');
-  assert.throws(() => write(DOC.replace('Ten', 'Nine')), HELD);
+test('a block the editor made is held once the user has saved it', () => {
+  const { store, chat, id, write, hold } = setup();
+  hold(null, { key: 'made-by-editor' });
+  store.holdCursor(chat, id, { key: 'made-by-editor' });
+  write(DOC.replace('Ten', 'Nine'));
+  store.saveBlocks(chat, id, [{ kind: 'insert', id: 'made-by-editor', after: store.listBlocks(chat, id)[2].id, text: 'Paid in advance.' }]);
+  store.holdCursor(chat, id, { key: 'made-by-editor' });
+  assert.throws(() => write(DOC.replace('Ten', 'Eight').replace('Nine', 'Eight')), HELD);
 });
 
-test('text first seen before it was saved is held once it is in the document', () => {
-  const { store, chat, id, write, hold } = setup();
-  hold('Paid in advance.', { key: 'new' });
-  const saved = DOC.replace('Ten per seat.', 'Ten per seat.\n\nPaid in advance.');
-  store.save(chat, id, saved);
-  assert.throws(() => write(saved.replace('in advance', 'monthly')), HELD);
+test('a block edited by the agent through operations keeps the hold on the block, not on its words', () => {
+  const { store, chat, id, hold } = setup();
+  const [, , price] = store.listBlocks(chat, id);
+  hold('Ten per seat.');
+  assert.throws(() => store.applyBlocks(chat, id, [{ kind: 'update', id: price.id, text: 'Nine per seat.' }]), HELD);
+  store.applyBlocks(chat, id, [{ kind: 'insert', after: price.id, text: 'Another block.' }]);
 });
 
 test('the title is held like a block, and the user is never refused', () => {

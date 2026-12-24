@@ -57,7 +57,7 @@ test('a block that changed since the agent read it is refused; the others are no
 test('the block the user is typing in refuses an agent operation and nothing is written', () => {
   const { store, chat, id, ids } = setup();
   const [, alpha, beta] = ids();
-  store.holdCursor(chat, id, { key: 'b1', text: 'Beta', nth: 0 });
+  store.holdCursor(chat, id, { key: beta });
   assert.throws(
     () =>
       store.applyBlocks(chat, id, [
@@ -141,7 +141,7 @@ test('a read of a document names its blocks, one ID for each block of its text',
 test('the user saves block operations: never refused, one snapshot, and a revision that goes up', () => {
   const { store, blocks, chat, id, ids } = setup();
   const [, alpha, beta] = ids();
-  store.holdCursor(chat, id, { key: 'b1', text: 'Beta', nth: 0 });
+  store.holdCursor(chat, id, { key: beta });
   const saved = store.saveBlocks(chat, id, [
     { kind: 'update', id: beta, text: 'Beta typed' },
     { kind: 'insert', id: 'from-editor', after: alpha, text: 'New' }

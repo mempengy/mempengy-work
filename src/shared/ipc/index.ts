@@ -216,7 +216,7 @@ export interface IpcInvoke {
   'huddle:stop': (threadId: string) => void;
   'huddle:resume': (threadId: string) => void;
   'huddle:keepGoing': (threadId: string) => void;
-  'huddle:release': (threadId: string, claim: { artifactId: number; part: string; actor: Actor; blockId?: number }) => void;
+  'huddle:release': (threadId: string, claim: { artifactId: number; part: string; actor: Actor; blockId?: string }) => void;
   'huddle:removeLimit': (threadId: string) => void;
   /** Stops every run of the huddle at once and ends it with no summary, so no more tokens are spent. */
   'huddle:forceStop': (threadId: string) => void;

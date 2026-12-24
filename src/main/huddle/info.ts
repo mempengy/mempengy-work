@@ -1,3 +1,4 @@
+import { NO_BLOCK } from '../../shared/block-ids';
 import { memberActor, type Actor } from '../../shared/actor';
 import { PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../shared/huddle/hats';
 import type { HuddleInfo } from '../../shared/ipc';
@@ -9,7 +10,7 @@ export interface InfoDeps {
   huddles: Pick<HuddleStore, 'get' | 'members' | 'questions'>;
   nameOf: (actor: Actor) => string;
   artifacts: Pick<ArtifactStore, 'list'> & Partial<Pick<ArtifactStore, 'get'>>;
-  claims?: Pick<ClaimStore, 'list'> & Partial<Pick<ClaimStore, 'sectionNumber' | 'line'>>;
+  claims?: Pick<ClaimStore, 'list'> & Partial<Pick<ClaimStore, 'line'>>;
   /** Tokens spent by these chats since a time. */
   usage: (threadIds: string[], since: number) => number;
   hatOf?: (id: string, chatId?: string) => Hat | undefined;
@@ -25,15 +26,13 @@ function claimsOf(deps: InfoDeps, threadId: string): HuddleInfo['claims'] {
   }
 
   return deps.artifacts.list(threadId).flatMap((artifact) => {
-    const held = deps.claims!.list(artifact.id);
-    const markdown = held.some((claim) => claim.blockId >= 0) ? (deps.artifacts.get?.(threadId, artifact.id)?.markdown ?? '') : '';
-
-    return held.map((claim) => {
-      const { artifactId, part, actor, expiresAt } = claim;
-      const nth = deps.claims!.sectionNumber?.(claim, markdown);
-
-      return { artifactId, part, actor, expiresAt, blockId: claim.blockId, ...(nth === undefined ? {} : { nth }) };
-    });
+    return deps.claims!.list(artifact.id).map(({ artifactId, part, actor, expiresAt, blockId }) => ({
+      artifactId,
+      part,
+      actor,
+      expiresAt,
+      ...(blockId === NO_BLOCK ? {} : { blockId })
+    }));
   });
 }
 

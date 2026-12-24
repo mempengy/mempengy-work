@@ -340,23 +340,6 @@ export const tokenUsage = sqliteTable(
 );
 
 /**
- * The blocks of a document (headings, paragraphs, list items, tables, code), so that a lock can name one however the text moves.
- * AUTOINCREMENT, so that the ID of a removed block is never given to another.
- */
-export const artifactBlocks = sqliteTable(
-  'artifact_blocks',
-  {
-    id: integer().primaryKey({ autoIncrement: true }),
-    artifactId: integer('artifact_id')
-      .notNull()
-      .references(() => artifacts.id, { onDelete: 'cascade' }),
-    position: integer().notNull(),
-    text: text().notNull()
-  },
-  (table) => [index('artifact_blocks_artifact').on(table.artifactId, table.position)]
-);
-
-/**
  * The blocks of a document, in order: the only stored form of a `doc` artifact's text. A block's ID is given when it is made and kept
  * from then on. `text` is a Markdown fragment; `tight` says the next block follows with no blank line.
  */
@@ -402,7 +385,8 @@ export const artifactClaimWaits = sqliteTable(
       .notNull()
       .references(() => artifacts.id, { onDelete: 'cascade' }),
     part: text().notNull(),
-    blockId: integer('block_id').notNull().default(-1),
+    /** The `doc_blocks` ID a section or paragraph wait is for; empty for a part that is not a block of a document. */
+    blockId: text('block_id').notNull().default(''),
     actor: text().notNull()
   },
   (table) => [uniqueIndex('artifact_claim_waits_place').on(table.artifactId, table.actor, table.part, table.blockId)]
@@ -418,8 +402,8 @@ export const artifactClaims = sqliteTable(
       .references(() => artifacts.id, { onDelete: 'cascade' }),
     /** heading:<text>, slide:<n>, range:<Sheet>!<A1:C9>, node:<id>, or page. */
     part: text().notNull(),
-    /** The block of `artifact_blocks` a section or paragraph lock is on. -1 for a part that is not a block of a document. */
-    blockId: integer('block_id').notNull().default(-1),
+    /** The `doc_blocks` ID a section or paragraph lock is on; empty for a part that is not a block of a document. */
+    blockId: text('block_id').notNull().default(''),
     /** The member, as an actor ('member:<thread id>'). */
     actor: text().notNull(),
     expiresAt: integer('expires_at').notNull()

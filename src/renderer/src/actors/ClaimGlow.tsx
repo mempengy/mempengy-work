@@ -16,6 +16,10 @@ interface Box {
   claim: Claim;
 }
 
+/** The block of the editor with this ID: the editor and the store name their blocks alike. */
+const blockById = (editor: HTMLElement, id: string | undefined) =>
+  id ? (editor.querySelector<HTMLElement>(`.bn-block-outer[data-id="${CSS.escape(id)}"] [data-content-type]`) ?? undefined) : undefined;
+
 const norm = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** A locked paragraph, found by how it starts. Spaces and the bars of a table are left out: the editor has neither between cells. */
@@ -45,7 +49,7 @@ function boxesOf(body: HTMLElement, artifactId: number): Box[] {
   const out: Box[] = [];
   for (const claim of claims) {
     const look = memberLook(claim.actor);
-    const base = { key: `${claim.part}:${claim.nth ?? 0}:${claim.actor}`, color: look.color, actor: claim.actor, who: look.name, claim };
+    const base = { key: `${claim.part}:${claim.blockId ?? ''}:${claim.actor}`, color: look.color, actor: claim.actor, who: look.name, claim };
     if (claim.part === 'page') {
       const editorBox = editor.getBoundingClientRect();
       out.push({ ...base, top: editorBox.top - origin.top, height: editorBox.height });
@@ -53,7 +57,8 @@ function boxesOf(body: HTMLElement, artifactId: number): Box[] {
     }
 
     if (claim.part.startsWith('block:')) {
-      const paragraph = paragraphBox(editor, claim.part.slice('block:'.length));
+      const own = blockById(editor, claim.blockId)?.getBoundingClientRect();
+      const paragraph = own ?? paragraphBox(editor, claim.part.slice('block:'.length));
       if (paragraph) {
         out.push({ ...base, top: paragraph.top - origin.top, height: paragraph.height });
       }
@@ -66,7 +71,7 @@ function boxesOf(body: HTMLElement, artifactId: number): Box[] {
     }
 
     const want = norm(claim.part.slice('heading:'.length));
-    const head = heads.filter((heading) => norm(heading.textContent ?? '') === want)[claim.nth ?? 0];
+    const head = blockById(editor, claim.blockId) ?? heads.find((heading) => norm(heading.textContent ?? '') === want);
     const i = head ? heads.indexOf(head) : -1;
     if (i < 0) {
       continue;
@@ -86,7 +91,7 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
   const [done, setDone] = useState<Box[]>([]);
   const last = useRef<Box[]>([]);
   const claims = claimsOn(artifactId);
-  const sig = claims.map((claim) => `${claim.part}:${claim.nth ?? 0}:${claim.actor}`).join('|');
+  const sig = claims.map((claim) => `${claim.part}:${claim.blockId ?? ''}:${claim.actor}`).join('|');
 
   useEffect(() => {
     const measure = () => {

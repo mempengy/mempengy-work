@@ -37,10 +37,8 @@ export interface Profile {
 export interface Claim {
   artifactId: number;
   part: string;
-  /** Which section so headed, counting from 0, when the part is a section. */
-  nth?: number;
   /** The document block the lock is on, when it is on one. */
-  blockId?: number;
+  blockId?: string;
   actor: Actor;
 }
 

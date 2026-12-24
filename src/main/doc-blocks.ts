@@ -37,6 +37,15 @@ export class DocBlockStore {
   }
 
   /** The document as Markdown. */
+  /** The blocks `markdown` would have if it were written whole, with the IDs `replaceAll` would give, but nothing stored. A new block is `new:<n>`. */
+  preview(artifactId: number, markdown: string): { id: string; text: string }[] {
+    const old = this.list(artifactId);
+    const texts = splitBlocks(markdown).map((block) => block.text);
+    const kept = matchBlocks(old, texts);
+
+    return texts.map((text, i) => ({ id: kept[i] ?? `new:${i}`, text }));
+  }
+
   render(artifactId: number): string {
     return renderBlocks(this.list(artifactId));
   }

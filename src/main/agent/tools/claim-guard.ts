@@ -73,7 +73,7 @@ export class ClaimGuard {
   /** `take` for a rewrite of an artifact's text. */
   takeChanged(cfg: ToolConfig, before: string, after: Pick<Artifact, 'id' | 'kind' | 'markdown'>) {
     // Only a document's parts are blocks.
-    const blocks = after.kind === 'doc' && this.isMemberAmongOthers(cfg) ? this.claims!.store.blocks.sync(after.id, after.markdown) : [];
+    const blocks = after.kind === 'doc' && this.isMemberAmongOthers(cfg) ? this.claims!.store.blocks.list(after.id) : [];
     this.take(cfg, after.id, changedParts(after.kind, before, after.markdown, blocks), blocks);
   }
 }

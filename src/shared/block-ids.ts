@@ -1,13 +1,16 @@
 /**
- * Block IDs for documents. Markdown gives a block no identity, so one is kept beside it: after each change the old blocks are
- * matched with the new ones, and a block that goes on keeps its ID.
+ * Block IDs for documents. A block's ID is given when it is made and kept as it is edited and moved. When a whole text is written
+ * instead of operations on blocks, the old blocks are matched with the new ones by guess, and a block that goes on keeps its ID.
  */
 import { diffBlocks, loose } from './block-merge';
 
-export interface Identified {
-  id: number;
+export interface Identified<Id = string> {
+  id: Id;
   text: string;
 }
+
+/** The block ID of a part that is not a block of a document (a slide, a cell range, a node, a page). */
+export const NO_BLOCK = '';
 
 /** Two blocks sharing this much of the words of the shorter one are one block edited, not one swapped for another. */
 const SAME_BLOCK = 0.5;
@@ -32,7 +35,7 @@ function isAlike(first: string, second: string) {
 }
 
 /** Which new block goes on from which old one, inside one stretch that changed. Pairs keep their order. */
-function pairHunk(removed: Identified[], inserted: string[], kept: (number | null)[], newFrom: number) {
+function pairHunk<Id>(removed: Identified<Id>[], inserted: string[], kept: (Id | null)[], newFrom: number) {
   const isOneForOne = removed.length === inserted.length;
   const isPair = (before: string, after: string, i: number, j: number) => {
     if (!!headingOf(before) !== !!headingOf(after)) {
@@ -54,10 +57,10 @@ function pairHunk(removed: Identified[], inserted: string[], kept: (number | nul
 }
 
 /** For each new block, the ID of the old block it goes on from, or null when it is new. */
-export function matchBlocks(old: Identified[], texts: string[]): (number | null)[] {
+export function matchBlocks<Id>(old: Identified<Id>[], texts: string[]): (Id | null)[] {
   const oldTexts = old.map((block) => block.text);
   const hunks = diffBlocks(oldTexts, texts, (first, second) => loose(first) === loose(second));
-  const kept: (number | null)[] = texts.map(() => null);
+  const kept: (Id | null)[] = texts.map(() => null);
   let i = 0;
   let j = 0;
   for (const hunk of [...hunks, { from: old.length, to: old.length, insert: [] as string[] }]) {
@@ -86,7 +89,7 @@ export function matchBlocks(old: Identified[], texts: string[]): (number | null)
 }
 
 /** The blocks a lock on `id` covers: a heading's covers its section, any other its own block. Empty when the block is gone. */
-export function extentOf(blocks: Identified[], id: number): Identified[] {
+export function extentOf(blocks: Identified[], id: string): Identified[] {
   const start = blocks.findIndex((block) => block.id === id);
   if (start < 0) {
     return [];

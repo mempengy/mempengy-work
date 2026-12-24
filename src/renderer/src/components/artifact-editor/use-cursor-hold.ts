@@ -2,7 +2,6 @@ import { useEffect } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { api } from '@/api';
 import type { CursorBlock } from '../../../../shared/cursor-block';
-import { toMarkdown } from '../doc-editor/markdown';
 import type { DocEditor } from './use-doc-content';
 
 /** While the same block is typed in, the store hears of it this often, and once more when the typing stops. */
@@ -10,33 +9,25 @@ const REPORT_EVERY_MS = 1000;
 
 type Block = DocEditor['document'][number];
 
-const readsAs = (block: Block) =>
-  JSON.stringify([block.type, block.props, block.content, block.children.map((child) => [child.type, child.props, child.content])]);
-
 /** The top-level block the cursor is in. */
-async function bodyBlock(editor: DocEditor): Promise<CursorBlock | null> {
+function bodyBlock(editor: DocEditor): CursorBlock | null {
   let block: Block = editor.getTextCursorPosition().block;
   for (let parent = editor.getParentBlock(block); parent; parent = editor.getParentBlock(block)) {
     block = parent;
   }
 
-  const same = editor.document.filter((other) => readsAs(other) === readsAs(block));
-  const text = await toMarkdown({ document: [block], blocksToMarkdownLossy: (blocks: never) => editor.blocksToMarkdownLossy(blocks) });
-
-  return text.trim() ? { key: block.id, text: text.trim(), nth: same.findIndex((other) => other.id === block.id) } : null;
+  return { key: block.id };
 }
 
 /** Where the cursor is: in the title, in a block of the body, or nowhere in the document. */
-async function cursorIn(wrap: HTMLElement, editor: DocEditor): Promise<CursorBlock | null> {
+function cursorIn(wrap: HTMLElement, editor: DocEditor): CursorBlock | null {
   const focused = document.activeElement;
   if (document.hidden || !focused || !wrap.contains(focused)) {
     return null;
   }
 
   if (focused.matches('[data-doc-title]')) {
-    const title = focused.textContent?.trim();
-
-    return title ? { key: 'title', text: `# ${title}`, nth: 0 } : null;
+    return focused.textContent?.trim() ? { key: 'title' } : null;
   }
 
   return focused.closest('.pengy-editor [contenteditable="true"]') ? bodyBlock(editor) : null;
@@ -66,7 +57,7 @@ export function useCursorHold({ editor, wrap, id, docId, isOff }: Options) {
 
     const report = async () => {
       timer = undefined;
-      const cursor = await cursorIn(element, editor);
+      const cursor = cursorIn(element, editor);
       if (!isOver) {
         send(cursor);
       }
