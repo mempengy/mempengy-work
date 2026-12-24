@@ -281,6 +281,10 @@ export const comments = sqliteTable(
     originalQuote: text('original_quote'),
     /** A SlidePin as JSON: where on a presentation the comment points. */
     pin: text(),
+    /** The IDs (JSON array) of the document blocks the quote lies in, so that it is followed inside them however they move. */
+    blockIds: text('block_ids'),
+    /** Those blocks' text when the quote was last placed: what an edit to them is compared with. */
+    blockText: text('block_text'),
     body: text().notNull(),
     author: text().notNull(),
     resolved: integer().notNull().default(0),

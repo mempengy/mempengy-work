@@ -4,9 +4,11 @@ import type { Comment } from '../shared/ipc';
 import { toActor, type Actor } from '../shared/actor';
 import { orm } from './migrations';
 import { artifacts, comments } from './schema';
-import { anchorAt, matchQuote, type QuoteAnchor } from '../shared/quote-anchor';
 import { pinLine } from '../shared/pin-words';
 import type { SlidePin } from '../shared/slide-pin';
+import { DocBlockStore } from './doc-blocks';
+import { blocksOfSpan } from './comment-follow';
+import { anchorAt, matchQuote, placeQuote, type QuoteAnchor } from '../shared/quote-anchor';
 import { copy as catalog } from '../themes/active';
 
 /** The model reads an author as user or agent; the persona and huddle members are both the agent. */
@@ -15,8 +17,10 @@ const who = (actor: Actor) => (actor === 'user' ? 'user' : 'agent');
 /** Comment threads on a document. Anchored by the quoted text, not by position, so they survive edits and markdown round trips. */
 export class CommentStore {
   private orm;
+  private readonly blocks: DocBlockStore;
   constructor(db: DatabaseSync) {
     this.orm = orm(db);
+    this.blocks = new DocBlockStore(db);
   }
 
   private row = (row: typeof comments.$inferSelect): Comment => ({
@@ -44,12 +48,8 @@ export class CommentStore {
    * refused, since nothing says which was meant.
    */
   private anchorInDocument(threadId: string, docId: number, quote: string): QuoteAnchor | undefined {
-    const document = this.orm
-      .select({ markdown: artifacts.markdown, kind: artifacts.kind })
-      .from(artifacts)
-      .where(and(eq(artifacts.id, docId), eq(artifacts.threadId, threadId)))
-      .get();
-    if (document?.kind !== 'doc' || !quote) {
+    const document = this.documentOf(threadId, docId);
+    if (!document || !quote) {
       return;
     }
 
@@ -61,6 +61,25 @@ export class CommentStore {
     const spans = places[0];
 
     return spans && anchorAt(document.markdown, [spans[0][0], spans[spans.length - 1][1]], quote);
+  }
+
+  /** The document's text and blocks, when it is a written document of this chat. A document from before blocks were stored has its text only. */
+  private documentOf(threadId: string, docId: number) {
+    const row = this.orm
+      .select({ markdown: artifacts.markdown, kind: artifacts.kind })
+      .from(artifacts)
+      .where(and(eq(artifacts.id, docId), eq(artifacts.threadId, threadId)))
+      .get();
+
+    return row?.kind === 'doc' ? { markdown: row.markdown, blocks: this.blocks.list(docId) } : null;
+  }
+
+  /** The blocks a quote lies in, for the comment to be followed in. Nothing when the quote is not found in the document. */
+  private blocksOfQuote(threadId: string, docId: number, quote: string, anchor: QuoteAnchor | null | undefined) {
+    const document = this.documentOf(threadId, docId);
+    const placed = document && quote ? placeQuote(document.markdown, quote, anchor) : null;
+
+    return placed && document ? blocksOfSpan(document.blocks, [placed.spans[0][0], placed.spans[placed.spans.length - 1][1]]) : null;
   }
 
   add(
@@ -85,6 +104,7 @@ export class CommentStore {
         quote: kept,
         anchor: found && JSON.stringify(found),
         pin: pin && JSON.stringify(pin),
+        ...this.blocksOfQuote(threadId, docId, kept, found),
         body: text,
         author,
         createdAt: Date.now()
@@ -155,7 +175,7 @@ export class CommentStore {
 
     this.orm
       .update(comments)
-      .set({ quote: kept, anchor: JSON.stringify(anchor), originalQuote: null })
+      .set({ quote: kept, anchor: JSON.stringify(anchor), originalQuote: null, ...this.blocksOfQuote(threadId, root.docId, kept, anchor) })
       .where(eq(comments.id, id))
       .run();
   }

@@ -60,7 +60,7 @@ export class ArtifactWriter extends ArtifactReader {
     this.locks?.follow(threadId, before.id);
 
     try {
-      const lost = followComments(this.orm, { threadId, docId: before.id }, before.markdown, after);
+      const lost = followComments(this.orm, { threadId, docId: before.id }, this.blocks.list(before.id));
       if (lost.length) {
         opts.onLost?.(lost);
       }
