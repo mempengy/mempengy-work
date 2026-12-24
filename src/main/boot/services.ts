@@ -4,7 +4,7 @@ import { scrubbedEnv } from '../sandbox';
 import { JobManager } from '../jobs';
 import { LspService } from '../lsp/service';
 import { OfficeLive } from '../office-live';
-import { push } from '../push';
+import { broadcast, push } from '../push';
 import { SearchService } from '../search';
 import type { Shutdown } from '../shutdown';
 import { copy } from '../../themes/active';
@@ -30,7 +30,7 @@ function jobTitle(status: string): string {
 /** The background services the agent's tools work through. */
 export function createServices({ sandbox, settings }: Models, shutdown: Shutdown) {
   const jobs = new JobManager((e) => {
-    push(mainWindow()?.webContents, 'jobs:event', e);
+    broadcast('jobs:event', e);
     // A job that ends while the user is elsewhere is worth a nudge.
     if (e.type === 'changed') {
       notifyWhenAway(() => jobTitle(e.job.status), e.job.name);

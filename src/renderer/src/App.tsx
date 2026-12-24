@@ -1,9 +1,9 @@
-import { ArrowLeft, ArrowRight, PanelLeft, PanelRight } from 'lucide-preact';
+import { ArrowLeft, ArrowRight, PanelLeft } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Sidebar } from './components/Sidebar';
-import { Chat } from './components/Chat';
+import { PaneWorkspace } from './components/PaneWorkspace';
+import { api } from './api';
 import { overlayMode, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen, TRAFFIC_LIGHT_W } from './layout';
-import { RightPane } from './components/RightPane';
 import {
   activeId,
   appPage,
@@ -20,6 +20,7 @@ import {
   settings,
   settingsOpen
 } from './state';
+import { closeFocusedPane, currentWindowId, focusAdjacentPane, getBootOptions } from './state/pane-workspace';
 import { canGoBack, canGoForward } from './history';
 import { connectAgent, ensureLoaded } from './agent';
 import { SearchDialog } from './components/SearchDialog';
@@ -28,14 +29,52 @@ import { PluginsWorkspace, SettingsDialog } from './components/SettingsDialog';
 import { Button } from './components/ui/button';
 import { Tip } from './components/ui/tooltip';
 import { ipcErrorMessage } from './lib/errors';
-import { cn } from './lib/utils';
 import { finishSplash, splashUp } from './splash';
 import { copy } from '../../themes/active';
 
-/** The shortcuts with no other modifier rules: sidebar, side pane, back and forward. They take Cmd only. */
+/** Dispatches Cmd+Alt+Arrow to focus the nearest split pane in that direction. */
+function runPaneFocusKey(e: KeyboardEvent): boolean {
+  if (!e.altKey || e.shiftKey) {
+    return false;
+  }
+
+  if (e.key === 'ArrowLeft') {
+    return focusAdjacentPane('left');
+  }
+
+  if (e.key === 'ArrowRight') {
+    return focusAdjacentPane('right');
+  }
+
+  if (e.key === 'ArrowUp') {
+    return focusAdjacentPane('up');
+  }
+
+  if (e.key === 'ArrowDown') {
+    return focusAdjacentPane('down');
+  }
+
+  return false;
+}
+
+/** The shortcuts with no other modifier rules: sidebar, side pane, pane close, focus, back and forward. They take Cmd only. */
 function runCommandKey(e: KeyboardEvent) {
+  if (runPaneFocusKey(e)) {
+    e.preventDefault();
+
+    return;
+  }
+
   if (e.key === 'b') {
     setSidebarOpen(!sidebarOpen.value);
+  }
+
+  if (e.key.toLowerCase() === 'w' && !e.shiftKey && !e.altKey) {
+    if (closeFocusedPane()) {
+      e.preventDefault();
+    }
+
+    return;
   }
 
   if (e.key === '\\' && !e.shiftKey) {
@@ -94,6 +133,17 @@ function onMouseUp(e: MouseEvent) {
 /** Start-up, the app's live connections and its window-wide shortcuts. */
 function useAppConnections() {
   useEffect(() => {
+    const bootOptions = getBootOptions();
+    if (!bootOptions.sidebarOpen) {
+      setSidebarOpen(false);
+    }
+
+    if (window.pengy) {
+      void api.windows.id().then((windowId) => {
+        currentWindowId.value = windowId;
+      });
+    }
+
     const started = initState()
       .catch((e) => (notice.value = ipcErrorMessage(e)))
       .finally(() => finishSplash(() => composerFocusTick.value++)); // the composer could not take focus under the splash
@@ -140,38 +190,12 @@ export function App() {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [activeId.value]);
 
-  const fullWidth = paneOpen.value && paneFullWidth.value;
-
   return (
     <div class="flex h-full overflow-hidden">
-      {narrow && (sidebarOpen.value || (paneOpen.value && !fullWidth)) && (
-        <div
-          class="enter-soft fixed inset-0 z-30 bg-scrim/30"
-          onClick={() => {
-            setSidebarOpen(false);
-            setPane(activeId.value, false);
-          }}
-        />
-      )}
-      <Sidebar dark={dark} open={sidebarOpen.value && !fullWidth} onToggleTheme={() => setDark((isDark) => !isDark)} />
-      {appPage.value === 'plugins' ? (
-        <PluginsWorkspace />
-      ) : (
-        <>
-          <Chat sidebarOpen={sidebarOpen.value && !narrow && !fullWidth} paneOpen={paneOpen.value && !narrow} obscured={fullWidth} />
-          <RightPane open={paneOpen.value} dark={dark} />
-        </>
-      )}
+      {narrow && sidebarOpen.value && <div class="enter-soft fixed inset-0 z-30 bg-scrim/30" onClick={() => setSidebarOpen(false)} />}
+      <Sidebar dark={dark} open={sidebarOpen.value} onToggleTheme={() => setDark((isDark) => !isDark)} />
+      {appPage.value === 'plugins' ? <PluginsWorkspace /> : <PaneWorkspace dark={dark} narrow={narrow} />}
       <TitleBarControls />
-      {appPage.value !== 'plugins' && activeId.value !== null && (
-        <div class="no-drag fixed right-3 top-2.5 z-40 flex h-7 items-center">
-          <Tip label={copy.app.panelTitle}>
-            <Button variant="ghost" size="icon" aria-label={copy.app.panel} onClick={() => setPane(activeId.value, !paneOpen.value)}>
-              <PanelRight size={15} class={cn('transition-colors', paneOpen.value && 'text-primary')} />
-            </Button>
-          </Tip>
-        </div>
-      )}
       <SettingsDialog />
       <SearchDialog />
       {settings.value && !settings.value.onboarded && <Onboarding />}

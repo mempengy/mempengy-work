@@ -2,6 +2,7 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
 import { activeId, createdThreadId, draftText, setDraftText, threads } from '@/state';
+import { usePaneContext, usePaneThreadId } from '@/pane-context';
 import { isPlanApproval, type Block, type TState } from '../../../shared/transcript';
 import { cn } from '@/lib/utils';
 import { useStickToBottom } from './ui/motion';
@@ -144,7 +145,8 @@ function compact(status: TState['status'], follow: () => void) {
 }
 
 export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen: boolean; paneOpen: boolean; obscured?: boolean }) {
-  const id = activeId.value;
+  const pane = usePaneContext();
+  const id = usePaneThreadId();
   const st = stateOf(id);
   const { calmSeq, isLoaded } = useCalmSeq(id);
   const { scroller, follow, jump, atBottom, jumpLabel } = useChatScroll(id, isLoaded, st);
@@ -182,7 +184,11 @@ export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen:
     <main
       aria-hidden={obscured}
       class={cn(
-        'flex min-w-0 flex-1 flex-col overflow-hidden bg-background transition-[opacity,transform] duration-[320ms] ease-[var(--ease)] motion-reduce:transition-none',
+        'relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background transition-[opacity,transform] duration-[320ms] ease-[var(--ease)] motion-reduce:transition-none',
+        pane &&
+          pane.paneCount > 1 &&
+          pane.isFocused &&
+          'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-20 before:h-[2px] before:bg-primary',
         obscured && 'pointer-events-none -translate-x-2 opacity-0'
       )}
     >

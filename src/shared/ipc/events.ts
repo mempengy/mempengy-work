@@ -27,6 +27,10 @@ export interface IpcEvents {
   'providers:usage': ProviderUsage;
   /** Where a provider's device-code sign-in stands. */
   'providers:authState': ProviderAuthState;
+  /** Broadcast while a conversation drag is in flight so windows freeze native browser views under drop overlays. */
+  'drag:active': boolean;
+  /** Tells a source window to remove a pane after it was moved to another window or torn out. */
+  'pane:close': { paneId: string };
   /** Every `contrib/` feature's events (see `onContribEvent`). */
   [CONTRIB_EVENT]: ContribEvent;
 }

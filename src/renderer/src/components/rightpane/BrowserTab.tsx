@@ -1,6 +1,8 @@
 import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { activeId, activeThread, notice, settings } from '@/state';
+import { activeThread, notice, settings } from '@/state';
+import { isThreadDragging } from '@/state/pane-workspace';
+import { usePaneThreadId } from '@/pane-context';
 import { chatModelOf } from '../../../../shared/ipc/settings';
 import { ipcErrorMessage } from '@/lib/errors';
 import { seesImages } from '../../../../shared/vision';
@@ -52,7 +54,12 @@ function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolea
     // main is only messaged when something changed.
     let raf = 0;
     const tick = () => {
-      freeze.tick({ rect: el.getBoundingClientRect(), visible: visible && overlays.value === 0, dragging: dragging.value, intent: resizeIntent.value });
+      freeze.tick({
+        rect: el.getBoundingClientRect(),
+        visible: visible && overlays.value === 0 && !isThreadDragging.value,
+        dragging: dragging.value || isThreadDragging.value,
+        intent: resizeIntent.value
+      });
       raf = requestAnimationFrame(tick);
     };
 
@@ -232,7 +239,7 @@ function useAreaSelection(tabId: string, url: string, thread: string | null, isL
 
 /** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
 export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>; live: boolean }) {
-  const thread = activeId.value;
+  const thread = usePaneThreadId();
   const pageInfo = browserInfo.value[tab.id];
   const url = pageInfo?.url ?? tab.url ?? '';
   useEffect(() => {

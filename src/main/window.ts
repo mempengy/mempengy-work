@@ -1,14 +1,22 @@
-import { BrowserWindow, screen, shell } from 'electron';
+import { BrowserWindow, screen, shell, type Rectangle } from 'electron';
 import { join } from 'node:path';
 import * as dev from './dev';
 import { NO_ACCESS, type BrowserAccess } from './browser/access';
 import { BrowserManager } from './browser/manager';
 import { isOverlay } from './computer/floating';
-import { push } from './push';
+import { broadcast } from './push';
 import { theme } from '../themes/active';
+
+export interface CreateWindowOptions {
+  initialThreadId?: string | null;
+  hasInitialThread?: boolean;
+  sidebarOpen?: boolean;
+  bounds?: Rectangle;
+}
 
 let browser: BrowserManager | undefined;
 let browserAccess: BrowserAccess | undefined;
+let lastFocusedWindowId: number | null = null;
 
 /** The window opens before the rest of the app is built; until this is called, nothing local is reachable. */
 export const setBrowserAccess = (access: BrowserAccess) => {
@@ -28,16 +36,46 @@ const laterAccess: BrowserAccess = {
 /** The window's browser tabs, once a window exists. */
 export const getBrowser = () => browser;
 
-/** The app's window. The computer overlay's windows are not it. */
-export const mainWindow = () => BrowserWindow.getAllWindows().find((window) => !isOverlay(window));
+/** Every open app window (excluding computer-use overlay windows). */
+export const appWindows = () => BrowserWindow.getAllWindows().filter((window) => !isOverlay(window) && !window.isDestroyed());
 
-export function createWindow(): void {
-  const { x, y, width, height } = screen.getPrimaryDisplay().workArea;
+/** The active (most recently focused) app window, or the first open one. */
+export const mainWindow = () => {
+  const windows = appWindows();
+  if (lastFocusedWindowId !== null) {
+    const focused = windows.find((window) => window.id === lastFocusedWindowId);
+    if (focused) {
+      return focused;
+    }
+  }
+
+  return windows[0];
+};
+
+function buildWindowQuery(options?: CreateWindowOptions): Record<string, string> | undefined {
+  if (!options) {
+    return undefined;
+  }
+
+  const query: Record<string, string> = {};
+  if (options.hasInitialThread) {
+    query['threadId'] = options.initialThreadId ?? '';
+  }
+
+  if (options.sidebarOpen === false) {
+    query['sidebar'] = '0';
+  }
+
+  return Object.keys(query).length > 0 ? query : undefined;
+}
+
+export function createWindow(options?: CreateWindowOptions): BrowserWindow {
+  const bounds = options?.bounds ?? screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
-    x,
-    y,
-    width,
-    height,
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
     minWidth: 420,
     minHeight: 600,
     show: false,
@@ -55,8 +93,24 @@ export function createWindow(): void {
     }
   });
 
-  browser?.destroy();
-  browser = new BrowserManager(win, (e) => push(win.webContents, 'browser:event', e), { access: laterAccess });
+  if (!browser) {
+    browser = new BrowserManager(win, (e) => broadcast('browser:event', e), { access: laterAccess });
+  }
+
+  win.on('focus', () => {
+    lastFocusedWindowId = win.id;
+  });
+  win.on('closed', () => {
+    if (lastFocusedWindowId === win.id) {
+      lastFocusedWindowId = appWindows()[0]?.id ?? null;
+    }
+
+    if (appWindows().length === 0) {
+      browser?.destroy();
+      browser = undefined;
+    }
+  });
+
   dev.attachToWindow(win);
   win.on('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -65,9 +119,19 @@ export function createWindow(): void {
     return { action: 'deny' };
   });
 
+  const query = buildWindowQuery(options);
   if (process.env['ELECTRON_RENDERER_URL']) {
-    win.loadURL(process.env['ELECTRON_RENDERER_URL']);
+    const url = new URL(process.env['ELECTRON_RENDERER_URL']);
+    if (query) {
+      for (const [key, value] of Object.entries(query)) {
+        url.searchParams.set(key, value);
+      }
+    }
+
+    win.loadURL(url.toString());
   } else {
-    win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
+    win.loadFile(join(import.meta.dirname, '../renderer/index.html'), query ? { query } : undefined);
   }
+
+  return win;
 }
