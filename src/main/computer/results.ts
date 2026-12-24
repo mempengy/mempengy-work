@@ -171,10 +171,19 @@ const EFFECT: Record<number, string> = {
 export const SCREEN_LOCKED =
   'The screen is locked, so nothing can be done in other apps. Stop using the computer now, and ask the user to unlock the screen and tell you when it is done.';
 
+/** A menu may list a long history or every font. */
+const MAX_MENU = 2000;
+
 export function actionText(result: DriverResult): string {
   if (result.isError) {
     if (result.errorCode === 'screen_locked') {
       return `Error: ${SCREEN_LOCKED}`;
+    }
+
+    // The driver names what the menu does hold, which no view of the window shows.
+    const { message } = (result.data.refusal ?? {}) as { message?: unknown };
+    if (result.errorCode === 'menu_path_unavailable' && typeof message === 'string') {
+      return `Error: there is no such menu command now. Use the exact titles:\n${untrusted(message.replace(/^invoke_menu: /, '').slice(0, MAX_MENU))}`;
     }
 
     if (result.errorCode === 'background_unavailable') {

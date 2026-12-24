@@ -245,6 +245,15 @@ Real model, three runs of each task, all with the right answer (DeepSeek V4.1 Fl
 
 Checked on real apps: `read`, `set_value` with several lines, changes only. Not tested: `repeat` and `near` on a real app, and a partly listed window.
 
+### Ideas from Skyfall (built, 24 Dec 2026)
+
+[Skyfall](https://github.com/PycKamil/skyfall) is a local agent for macOS (MIT). Two of its ideas are here, written anew:
+
+- **Menu titles.** A wrong title in `computer_menu` is answered with the titles that are there. The driver always said them, but the model was told to look at the window, which leaves menus out.
+- **Dialogs about a loss.** A plan does not press OK, Return or Space in a dialog whose message warns of one, such as “can’t be undone” (`computer/risky-dialog.ts`). It may back out. English only.
+
+Not taken over: its model on the Neural Engine, which needs macOS 27, a 3.2 GB download and prompts under 4,096 tokens.
+
 ### 3. Later
 
 Windows, Linux X11, element-tree-only mode for models without vision, Anthropic native toolset, packaged-app signing (there is no packaging setup yet).

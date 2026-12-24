@@ -191,7 +191,8 @@ function planTools({ picture, act, acting }: ComputerSession) {
       {
         name: 'computer_menu',
         responseFormat: 'content_and_artifact',
-        description: 'Choose a command from the app’s menu bar by its exact titles, for example ["File", "Export…"].',
+        description:
+          'Choose a command from the app’s menu bar by its exact titles, for example ["File", "Export…"]. If a title is wrong, you are told the ones that are there.',
         schema: z.object({ ...target, path: z.array(z.string().min(1)).min(2).max(5) })
       }
     )

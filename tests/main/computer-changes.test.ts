@@ -256,3 +256,13 @@ test('a repeat is checked whole before its first step, and never sends or delete
   assert.match(await mail.plan({ action: 'repeat', names: ['b'], rows: [['Send']], steps: [{ action: 'click', label: '{b}' }] }), /may send, pay or delete/);
   assert.equal(mail.done.length, 0);
 });
+
+test('a plan does not say yes to a dialog about a loss, but may back out of it', async () => {
+  const dialog = ['AXWindow "Notes"', '  AXSheet', '    AXStaticText = "This can’t be undone."', '    AXButton (Cancel)', '    AXButton (OK)'];
+  const { run, plan, done } = app(dialog);
+  await run('computer_look');
+  assert.match(await plan({ action: 'click', label: 'OK' }), /Stopped at step 1 of 1 \(click\).*may not be undone\. Ask the user/);
+  assert.match(await plan({ action: 'key', key: 'return', isHarmless: true }), /may not be undone/);
+  assert.equal(done.length, 0);
+  assert.match(await plan({ action: 'click', label: 'Cancel' }), /Did all 1/);
+});

@@ -6,6 +6,7 @@ import { isConsequential } from '../../shared/consequential';
 import { errorMessage } from '../../shared/errors';
 import { fillIn, isAimed, isPoint, planned, type PlacedStep, type PlanStep, type SingleStep } from './plan-steps';
 import { contentOf, elementAt, targetOf, TEXT_FIELDS } from './plan-targets';
+import { isAgreeingToRisk } from './risky-dialog';
 import { actionText, untrusted, type Item, type Node, type Part } from './results';
 import { centreOf, newWindows, type Acting, type Target } from './session';
 import { timeWhole } from './timing';
@@ -175,16 +176,20 @@ function withValues(step: SingleStep, values: Map<string, string>): SingleStep {
 }
 
 /** Refuses a click that may send, pay or delete. */
-function checkConsequential(step: SingleStep, item: Item | undefined): void {
+function checkConsequential(step: SingleStep, item: Item | undefined, view: Shown | undefined): void {
   if (step.action === 'click' && isConsequential(`${item?.words} ${step.label ?? ''}`)) {
     throw new Error('This control may send, pay or delete. Ask the user, then use computer_click on it alone.');
+  }
+
+  if (view && isAgreeingToRisk(step, item, view.nodes)) {
+    throw new Error('This answers a dialog about something that may not be undone. Ask the user, then do this step alone, outside computer_do.');
   }
 }
 
 /** Shows what a step is about to do, unless it should not be done as part of a plan. */
 async function announce(plan: Plan, step: SingleStep, { item, place }: { item: Item | undefined; place: string }): Promise<void> {
   const { acting, threadId, target } = plan;
-  checkConsequential(step, item);
+  checkConsequential(step, item, viewOf(plan));
   const offset = item ? centreOf(viewOf(plan), item.token) : undefined;
   const text = `${place}: ${DOING[step.action]} in ${target.appName}`;
   await acting.show(acting.stepFor(threadId, target, { text, offset, isClick: step.action === 'click' }));

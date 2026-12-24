@@ -4,7 +4,7 @@ import type { Item, Node } from './results';
 import type { Shown } from './views';
 
 /** The names an element goes by: what is quoted or bracketed in its words, or the words themselves. */
-function namesOf({ words }: Pick<Node, 'words'>): string[] {
+export function namesOf({ words }: Pick<Node, 'words'>): string[] {
   const named = [...words.matchAll(/"([^"]*)"|\(([^()]*)\)/g)].map((found) => found[1] ?? found[2]);
 
   return (named.length ? named : [words]).map((name) => name.trim().toLowerCase());
@@ -13,7 +13,7 @@ function namesOf({ words }: Pick<Node, 'words'>): string[] {
 const sameRole = (node: Node, role: string) => node.role.toLowerCase() === role.toLowerCase().replace(/^ax/, '');
 
 /** A node and everything inside it, as positions in the list. */
-function insideOf(nodes: Node[], start: number): number[] {
+export function insideOf(nodes: Node[], start: number): number[] {
   let end = start + 1;
   while (end < nodes.length && nodes[end].indent > nodes[start].indent) {
     end++;
