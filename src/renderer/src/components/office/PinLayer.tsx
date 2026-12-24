@@ -7,7 +7,7 @@ import { DraftCard, ThreadCard, movePin } from './pin-cards';
 import { PinPuck } from './PinPuck';
 import { pinLabel, puckNumbers, slideOf } from './pin-labels';
 import { cancelPlacing, isPlacingPin, pinDraft } from './pin-state';
-import { useCanvasBox, useSlidePosition } from './use-deck-view';
+import { CANVAS, useCanvasBox, useSlidePosition } from './use-deck-view';
 
 /** Escape stops placing, and another slide or another file starts afresh. */
 function usePlacingEnds(docId: number, slide: number) {
@@ -31,6 +31,25 @@ function usePlacingEnds(docId: number, slide: number) {
   }, [slide]);
 }
 
+/** Scrolling the slide puts away whatever is open beside a puck. A card's own scrolling is outside `root`. */
+function useScrollDismiss(root: { current: HTMLElement | null }) {
+  useEffect(() => {
+    const element = root.current;
+    const onWheel = (e: WheelEvent) => {
+      const canvas = element?.querySelector(CANVAS);
+      if (canvas && (e.target === canvas || (e.target as Node).contains(canvas))) {
+        selectComment(null);
+        cancelPlacing();
+      }
+    };
+
+    element?.addEventListener('wheel', onWheel, { capture: true, passive: true });
+
+    return () => element?.removeEventListener('wheel', onWheel, { capture: true });
+    // oxlint-disable-next-line react/exhaustive-deps -- `root` is a ref
+  }, []);
+}
+
 /** Comment pucks over the slide on screen, and the click that places a new one. `root` holds the editor. */
 export function PinLayer({ threadId, docId, root }: { threadId: string; docId: number; root: { current: HTMLElement | null } }) {
   const { slide } = useSlidePosition();
@@ -40,6 +59,7 @@ export function PinLayer({ threadId, docId, root }: { threadId: string; docId: n
   const isPlacing = isPlacingPin.value;
   const box = useCanvasBox(root, isPlacing || !!draft || pucks.length > 0);
   usePlacingEnds(docId, slide);
+  useScrollDismiss(root);
 
   if (!box || !slide) {
     return null;

@@ -10,6 +10,7 @@ import { CommentThread } from '../comments/CommentThread';
 import { addComment } from '../comments/add-comment';
 import { loadComments, selectComment } from '../comments/store';
 import { Button } from '../ui/button';
+import { Popover, PopoverAnchor, PopoverContent } from '../ui/popover';
 import { placeOf } from './pin-labels';
 import { cancelPlacing } from './pin-state';
 import { slideQuote } from './slide-ref';
@@ -19,20 +20,45 @@ import type { useCanvasBox } from './use-deck-view';
 
 type SlideBox = NonNullable<ReturnType<typeof useCanvasBox>>;
 
-const CARD_WIDTH = 288;
+/** The puck is as large as this, and its lower left corner is the spot. */
+const PUCK_SIZE = 28;
 
-/** To the right of the spot, or to its left where there is no room. */
-function CardBeside({ at, box, children }: { at: Point; box: SlideBox; children: ComponentChildren }) {
-  const spot = box.left + at.x * box.width;
-  const left = spot + 36 + CARD_WIDTH > box.room ? spot - CARD_WIDTH - 10 : spot + 36;
+interface CardProps {
+  at: Point;
+  box: SlideBox;
+  onDismiss: () => void;
+  /** Whether a press elsewhere leaves it open, as when it holds words not yet sent. */
+  isKept?: boolean;
+  children: ComponentChildren;
+}
+
+/** A popover beside the puck, on whichever side the window has room for, and never taller than the window. */
+function CardBeside({ at, box, onDismiss, isKept, children }: CardProps) {
+  const stayOpen = (e: Event) => {
+    // Focus moves on its own as the editor redraws, and a puck opens and closes its own card.
+    if (isKept || e.type.endsWith('focusOutside') || (e.target as Element).closest('[data-pin-puck]')) {
+      e.preventDefault();
+    }
+  };
 
   return (
-    <div
-      class="pointer-events-auto absolute z-10 max-h-[60%] overflow-auto rounded-lg border bg-popover p-3 shadow-popover"
-      style={{ width: CARD_WIDTH, left: Math.max(4, left), top: Math.max(4, box.top + at.y * box.height - 40) }}
-    >
-      {children}
-    </div>
+    <Popover open onOpenChange={(isOpen) => !isOpen && onDismiss()}>
+      <PopoverAnchor asChild>
+        <div
+          class="absolute"
+          style={{ left: box.left + at.x * box.width, top: box.top + at.y * box.height - PUCK_SIZE, width: PUCK_SIZE, height: PUCK_SIZE }}
+        />
+      </PopoverAnchor>
+      <PopoverContent
+        side="right"
+        collisionPadding={8}
+        class="max-h-[var(--radix-popover-content-available-height)] overflow-auto p-3"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onInteractOutside={stayOpen}
+      >
+        {children}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -53,7 +79,7 @@ export function DraftCard({ threadId, docId, slide, at, box }: DraftCardProps) {
   };
 
   return (
-    <CardBeside at={at} box={box}>
+    <CardBeside at={at} box={box} onDismiss={cancelPlacing} isKept={!!text.trim()}>
       <CommentDraft
         quote={copy.editor.slides.where(slideQuote(slide), placeOf(at))}
         text={text}
@@ -85,7 +111,7 @@ export function ThreadCard({ threadId, thread, replies, box }: ThreadCardProps) 
   );
 
   return (
-    <CardBeside at={thread.pin!.at!} box={box}>
+    <CardBeside at={thread.pin!.at!} box={box} onDismiss={() => selectComment(null)}>
       <CommentThread
         id={threadId}
         thread={thread}

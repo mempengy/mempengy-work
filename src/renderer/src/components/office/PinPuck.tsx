@@ -27,6 +27,7 @@ export function PinPuck({ label, name, at, isSelected, onPick, onMove }: PuckPro
   return (
     <button
       type="button"
+      data-pin-puck
       aria-label={name}
       title={name}
       class={cn(

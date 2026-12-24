@@ -20,7 +20,7 @@ export function PopoverContent({
   children: ComponentChildren;
   class?: string;
   align?: 'start' | 'center' | 'end';
-  side?: 'top' | 'bottom';
+  side?: 'top' | 'bottom' | 'left' | 'right';
   /** False keeps the side asked for, however little room it has. */
   avoidCollisions?: boolean;
   onOpenAutoFocus?: (e: Event) => void;

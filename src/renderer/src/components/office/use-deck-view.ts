@@ -3,7 +3,8 @@ import { useEffect, useState } from 'preact/hooks';
 /** What is on screen of the deck, read back from the editor, which offers no callbacks for it. */
 
 const SLIDES = "[data-testid='pptx-worker-editor'] button[data-slide-id]";
-const CANVAS = "[data-testid='pptx-slide-canvas']";
+
+export const CANVAS = "[data-testid='pptx-slide-canvas']";
 
 /** Keeps `read` up to date, and draws again only when it changes. */
 function useWatched<Value>(read: () => Value, wait: (again: () => void) => () => void, isOn: boolean): Value {
