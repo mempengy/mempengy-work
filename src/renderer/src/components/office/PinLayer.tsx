@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { Comment } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import { flushEditors } from '../editor-state';
@@ -7,13 +7,16 @@ import { PinPuck } from './PinPuck';
 import { pinLabel, puckNumbers, slideOf } from './pin-labels';
 import { CANVAS, useCanvasBox, useSlidePosition } from './use-deck-view';
 import { useCommentsStore, usePinState } from '@/components/pane-view';
+import { useIsPaneFocused } from '@/pane-context';
 
-/** Escape stops placing, and another slide or another file starts afresh. */
+/** Escape stops placing in the focused split pane, and another slide or another file starts afresh. */
 function usePlacingEnds(docId: number, slide: number) {
   const { isPlacingPin, pinDraft, cancelPlacing } = usePinState();
+  const isFocused = useRef(true);
+  isFocused.current = useIsPaneFocused();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && (isPlacingPin.peek() || pinDraft.peek())) {
+      if (e.key === 'Escape' && isFocused.current && (isPlacingPin.peek() || pinDraft.peek())) {
         e.preventDefault();
         cancelPlacing();
       }

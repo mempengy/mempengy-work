@@ -108,7 +108,7 @@ export interface IpcInvoke {
   /** Notifies a source window that one of its panes was docked into another window. */
   'windows:paneMovedOut': (sourceWindowId: number, sourcePaneId: string) => void;
   /** Spawns a new full-shell window (sidebar collapsed) if the cursor was released outside all app windows. */
-  'windows:tearOut': (payload: { threadId: string | null; sourcePaneId: string | null; isCopy: boolean }) => boolean;
+  'windows:tearOut': (payload: { threadId: string | null; sourcePaneId: string | null; isCopy: boolean; paneState?: unknown }) => boolean;
   'cli:status': () => CliStatus;
   'cli:install': () => CliStatus;
   'cli:uninstall': () => CliStatus;

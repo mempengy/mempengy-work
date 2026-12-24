@@ -1,9 +1,9 @@
 /** The new chats being written: their text, project and modes, before they exist. */
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import type { ThreadMode } from '../../../shared/events';
 import { store, windowStore } from '@/lib/store';
 import { activeId, activeThread, appMode, projectById, setOpenProject } from './library';
-import { focusedPaneId } from './pane-workspace';
+import { focusedPaneId, keepPerPane, openPanes } from './pane-workspace';
 
 export const draftText = signal<string>(store.get('pengy.draftText') ?? '');
 /** What has been picked for a chat that does not exist yet. */
@@ -62,9 +62,56 @@ export function dropMissingProjects() {
 
 export const activeProject = () => projectById(activeId.value ? activeThread()?.projectId : focusedNewChat().projectId);
 
-export function setDraftText(text: string) {
+const COMPOSER_DRAFTS_KEY = 'pengy.composerDrafts';
+
+/** What has been typed and not sent yet, per split pane and chat, so that it stays with the chat it was typed in. */
+const composerDrafts = signal<Record<string, string>>(windowStore.json(COMPOSER_DRAFTS_KEY, {}));
+
+const draftSlot = (paneId: string, threadId: string | null) => `${paneId} ${threadId ?? '__new__'}`;
+
+function saveComposerDrafts(next: Record<string, string>) {
+  composerDrafts.value = next;
+  windowStore.set(COMPOSER_DRAFTS_KEY, JSON.stringify(next));
+}
+
+/** The text waiting in a pane's box for a chat; undefined when nothing was ever typed there. */
+export const composerDraftOf = (paneId: string, threadId: string | null): string | undefined => composerDrafts.value[draftSlot(paneId, threadId)];
+
+/** Keeps the text in a pane's box for a chat. A new chat keeps an emptied box, so that it does not fall back to the saved draft. */
+export function setComposerDraft(paneId: string, threadId: string | null, text: string) {
+  const slot = draftSlot(paneId, threadId);
+  if (composerDrafts.peek()[slot] === text) {
+    return;
+  }
+
+  const next = { ...composerDrafts.peek() };
+  if (text || threadId === null) {
+    next[slot] = text;
+  } else {
+    delete next[slot];
+  }
+
+  saveComposerDrafts(next);
+}
+
+/** Forgets what was typed in panes that are closed, and in chats that are gone. */
+export function pruneComposerDrafts(isKept: (paneId: string, threadId: string | null) => boolean) {
+  const drafts = composerDrafts.peek();
+  const keptSlots = Object.keys(drafts).filter((slot) => {
+    const [paneId, threadId] = slot.split(' ');
+
+    return isKept(paneId, threadId === '__new__' ? null : threadId);
+  });
+  if (keptSlots.length !== Object.keys(drafts).length) {
+    saveComposerDrafts(Object.fromEntries(keptSlots.map((slot) => [slot, drafts[slot]])));
+  }
+}
+
+/** Keeps the new chat's text for the next start of the app, and in the pane's box. */
+export function setDraftText(text: string, paneId = focusedPaneId.peek() ?? '') {
   draftText.value = text;
   store.set('pengy.draftText', text || null);
+  setComposerDraft(paneId, null, text);
 }
 
 export async function setDraftProject(projectId: string | null) {
@@ -76,3 +123,42 @@ export async function setDraftProject(projectId: string | null) {
 
 /** Incremented whenever the UI wants the chat composer focused (e.g. clicking New chat even when already on a draft). */
 export const composerFocusTick = signal(0);
+
+const isNewChat = (value: unknown): value is NewChat =>
+  !!value && typeof value === 'object' && ((value as NewChat).mode === 'work' || (value as NewChat).mode === 'code');
+
+keepPerPane('newChat', {
+  read: (paneId) => ({
+    picks: newChats.peek()[paneId],
+    drafts: Object.fromEntries(
+      Object.entries(composerDrafts.peek()).flatMap(([slot, text]) => (slot.startsWith(`${paneId} `) ? [[slot.slice(paneId.length + 1), text]] : []))
+    )
+  }),
+  write: (paneId, saved) => {
+    const { picks, drafts } = (saved ?? {}) as { picks?: unknown; drafts?: unknown };
+    if (isNewChat(picks)) {
+      changeNewChat(picks, paneId);
+    }
+
+    if (drafts && typeof drafts === 'object') {
+      const given = Object.entries(drafts).flatMap(([key, text]) => (typeof text === 'string' ? [[`${paneId} ${key}`, text]] : []));
+      saveComposerDrafts({ ...composerDrafts.peek(), ...Object.fromEntries(given) });
+    }
+  }
+});
+
+// A closed split pane has nothing left to write. Not before the panes are back after a reload: until then none are listed.
+effect(() => {
+  const open = new Set(openPanes.value.map((pane) => pane.paneId));
+  if (!open.size) {
+    return;
+  }
+
+  const kept = Object.entries(newChats.peek()).filter(([paneId]) => open.has(paneId));
+  if (kept.length !== Object.keys(newChats.peek()).length) {
+    newChats.value = Object.fromEntries(kept);
+    windowStore.set(NEW_CHATS_KEY, JSON.stringify(newChats.value));
+  }
+
+  pruneComposerDrafts((paneId) => open.has(paneId));
+});

@@ -1,7 +1,7 @@
 import { effect, signal } from '@preact/signals';
 import { isRecord } from '../../shared/guards';
 import { windowStore } from '@/lib/store';
-import { openPanes, paneFor } from './state/pane-workspace';
+import { keepPerPane, openPanes, paneFor } from './state/pane-workspace';
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
 export type CoreTab =
@@ -175,13 +175,36 @@ effect(() => {
   }
 });
 
+keepPerPane('tabs', {
+  read: (paneId) => {
+    const prefix = `${paneId} `;
+
+    return Object.fromEntries(
+      Object.entries(slotLayouts.peek()).flatMap(([slot, layout]) => (slot.startsWith(prefix) ? [[slot.slice(prefix.length), layout]] : []))
+    );
+  },
+  write: (paneId, saved) => {
+    if (!isRecord(saved)) {
+      return;
+    }
+
+    const given = Object.entries(saved).flatMap(([thread, raw]) => {
+      const layout = parseLayout(raw);
+
+      return layout ? [[slotOf(paneId, thread), layout]] : [];
+    });
+    putSlotLayouts({ ...slotLayouts.peek(), ...Object.fromEntries(given) });
+  }
+});
+
 /** Keys of the tabs the agent wrote to while the user was on another one, per chat. Not saved: a restart starts clean. */
 export const unreadTabs = signal<Record<string, string[]>>({});
 
-/** A tab stops being unread once it is the active one, or is no longer open. */
-function dropSeen(thread: string, layout: Layout) {
+/** A tab stops being unread once a split pane makes it the active one, or no pane has it open any more. */
+function dropSeen(thread: string, layout: Layout, paneId: string | null | undefined) {
   const unread = unreadTabs.value[thread];
-  const kept = unread?.filter((key) => key !== layout.active && layout.open.some((tab) => keyOf(tab) === key));
+  const isOpen = (key: string) => layout.open.some((tab) => keyOf(tab) === key) || isTabOpenElsewhere(thread, key, paneId);
+  const kept = unread?.filter((key) => key !== layout.active && isOpen(key));
   if (kept && kept.length !== unread.length) {
     unreadTabs.value = { ...unreadTabs.value, [thread]: kept };
   }
@@ -214,21 +237,27 @@ function migrateTab(raw: unknown): Tab | null {
 
 const isTab = (tab: Tab | null): tab is Tab => tab !== null;
 
+/** A layout as saved, checked: null when it is not one. */
+function parseLayout(j: unknown): Layout | null {
+  if (!isRecord(j) || !Array.isArray(j.open) || !Array.isArray(j.closed)) {
+    return null;
+  }
+
+  const open = j.open.map(migrateTab).filter(isTab);
+  const savedActive = typeof j.active === 'string' ? j.active : null;
+  let active = savedActive === 'browser' ? 'browser:legacy' : savedActive;
+  if (active && !open.some((tab: Tab) => keyOf(tab) === active)) {
+    active = open.length ? keyOf(open[open.length - 1]) : null;
+  }
+
+  return { open, active, closed: j.closed.map(migrateTab).filter(isTab) };
+}
+
 const read = (thread: string): Layout | null => {
   try {
     const raw = globalThis.localStorage?.getItem(KEY(thread));
-    const j = raw ? JSON.parse(raw) : null;
-    if (!j || !Array.isArray(j.open) || !Array.isArray(j.closed)) {
-      return null;
-    }
 
-    const open = j.open.map(migrateTab).filter(isTab);
-    let active = j.active === 'browser' ? 'browser:legacy' : (j.active ?? null);
-    if (active && !open.some((tab: Tab) => keyOf(tab) === active)) {
-      active = open.length ? keyOf(open[open.length - 1]) : null;
-    }
-
-    return { open, active, closed: j.closed.map(migrateTab).filter(isTab) };
+    return raw ? parseLayout(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
@@ -281,7 +310,7 @@ export function update(thread: string, change: (layout: Layout) => Layout, paneI
   }
 
   saveChatLayout(thread, next);
-  dropSeen(thread, next);
+  dropSeen(thread, next, paneId);
 }
 
 /** Whether another split pane of this window still has the tab open, so that what it shows must stay. */

@@ -31,6 +31,8 @@ export interface IpcEvents {
   'drag:active': boolean;
   /** Another window changed the chats, projects or workspaces: list them again. */
   'library:changed': null;
+  /** Another window changed the settings: read them again. */
+  'settings:changed': null;
   /** Tells a source window to remove a pane after it was moved to another window or torn out. */
   'pane:close': { paneId: string };
   /** Every `contrib/` feature's events (see `onContribEvent`). */

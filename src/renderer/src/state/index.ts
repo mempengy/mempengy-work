@@ -36,7 +36,7 @@ export {
   activeWorkspaceId,
   allThreads,
   appMode,
-  createdThreadId,
+  createdThreadIds,
   baseName,
   collapsedProjects,
   effectivePermission,
@@ -52,7 +52,20 @@ export {
   workspaceTree
 } from './library';
 export { actorColor, actorName } from './actors';
-export { activeProject, changeNewChat, composerFocusTick, draftText, focusedNewChat, newChatIn, setDraftProject, setDraftText, startNewChat } from './drafts';
+export {
+  activeProject,
+  changeNewChat,
+  composerDraftOf,
+  composerFocusTick,
+  draftText,
+  pruneComposerDrafts,
+  setComposerDraft,
+  focusedNewChat,
+  newChatIn,
+  setDraftProject,
+  setDraftText,
+  startNewChat
+} from './drafts';
 export { appPage, enterPane, goBack, goForward, newThread, openPlugins, pluginSection, searchOpen, selectThread, setAppMode } from './navigation';
 export {
   createProject,

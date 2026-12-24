@@ -10,6 +10,7 @@ import { withoutClaimLock } from '../doc-editor/claim-lock';
 import type { schema } from '../doc-editor/schema';
 import { revealChanges } from './reveal-changes';
 import { titleToFocus } from '../editor-state';
+import { focusedPaneId } from '@/state/pane-workspace';
 import { createSynced, hasUnsavedTyping, type Synced } from './synced';
 import type { DocLayout } from './use-doc-layout';
 import { useCommentsStore } from '@/components/pane-view';
@@ -39,6 +40,15 @@ function useDocTitle(editor: DocEditor) {
   const readIds = () => wordedBlockIds(editor.document);
 
   return { title, setTitle, read, readIds };
+}
+
+/** A document the user has just made: its title takes the cursor, in the split pane in use if it is open in two. */
+function focusNewTitle(body: HTMLElement | null, docId: number) {
+  const paneId = body?.closest<HTMLElement>('[data-pane]')?.dataset.pane;
+  if (titleToFocus.value === docId && (!paneId || paneId === focusedPaneId.peek())) {
+    titleToFocus.value = null;
+    body?.querySelector<HTMLElement>('[data-doc-title]')?.focus();
+  }
 }
 
 /** The stored document as the editor shows it, and the way to bring the editor to a newer one. */
@@ -107,10 +117,7 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
       }
 
       layout.measure();
-      if (titleToFocus.value === artifact.id) {
-        titleToFocus.value = null;
-        layout.body.current?.querySelector<HTMLElement>('[data-doc-title]')?.focus();
-      }
+      focusNewTitle(layout.body.current, artifact.id);
 
       if (first || !changed.length) {
         return;

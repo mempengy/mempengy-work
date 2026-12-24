@@ -38,7 +38,9 @@ export default {
     askArea: 'Ask about an area of the page',
     stopAgent: 'Stop the agent using this tab',
     noPage: 'There is no page to capture yet.',
-    captureFailed: 'Could not capture browser preview'
+    captureFailed: 'Could not capture browser preview',
+    shownElsewhere: 'This page is showing in the other pane.',
+    showHere: 'Show it here'
   },
   changes: {
     cleanOn: 'Clean on ',

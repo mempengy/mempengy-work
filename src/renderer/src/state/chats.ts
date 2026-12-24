@@ -4,11 +4,12 @@ import type { ThreadRow } from '../../../shared/ipc';
 import { api } from '../api';
 import { pruneNavThread, replaceNav } from '../history';
 import { copy } from '../../../themes/active';
-import { changeNewChat, focusedNewChat, resetNewChat, setDraftProject, setDraftText, type NewChat } from './drafts';
+import { changeNewChat, focusedNewChat, pruneComposerDrafts, resetNewChat, setComposerDraft, setDraftProject, setDraftText, type NewChat } from './drafts';
 import {
   activeId,
+  activeProjectId,
   activeWorkspaceId,
-  createdThreadId,
+  createdThreadIds,
   fullTree,
   projectById,
   refreshThreads,
@@ -19,8 +20,9 @@ import {
   workspaceTree
 } from './library';
 import { newThread, selectThread } from './navigation';
-import { closePanesOf, focusedPaneId, openPanes, setPaneThread } from './pane-workspace';
+import { closePanesOf, focusedPaneId, openPanes, setPaneThread, topLeftPaneId } from './pane-workspace';
 import { guarded, notice } from './notice';
+import { settings } from './settings';
 import { createProject, pickProjectFolder, refreshWorkspaces } from './projects';
 
 /** Turns plan mode on or off for a chat. The list refreshes so the toggle shows it. */
@@ -116,9 +118,15 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
 
   await applyDraftModes(created.id, newChat);
   await refreshThreads();
-  createdThreadId.value = created.id;
+  createdThreadIds.value = new Set([...createdThreadIds.peek(), created.id]);
   replaceNav({ kind: 'thread', threadId: created.id, mode }, paneId);
-  setDraftText('');
+  // What was typed went with the message.
+  if (paneId === topLeftPaneId.peek()) {
+    setDraftText('', paneId ?? '');
+  } else {
+    setComposerDraft(paneId ?? '', null, '');
+  }
+
   const isStillFocused = focusedPaneId.value === paneId;
   if (isStillFocused) {
     setActiveThread(created.id);
@@ -202,6 +210,7 @@ export async function removeThread(id: string) {
   await api.threads.delete(id);
   await refreshThreads();
   pruneNavThread(id);
+  pruneComposerDrafts((_, threadId) => threadId !== id);
   closePanesOf(id);
   if (activeId.value === id) {
     if (!threads.value.length) {
@@ -230,6 +239,38 @@ async function followOtherWindow() {
 }
 
 /** Keeps this window's lists in step with the other windows. Returns how to stop. */
+/**
+ * Reads the settings again after another window changed them. The open project is the main process's one for every window, so
+ * this window keeps showing its own until it is focused.
+ */
+async function followOtherWindowSettings() {
+  const latest = await api.settings.get().catch(() => null);
+  if (latest) {
+    settings.value = { ...latest, workspace: settings.peek()?.workspace ?? latest.workspace, recents: settings.peek()?.recents ?? latest.recents };
+  }
+}
+
+/** A focused window opens its own project again in the main process, which the last window focused may have changed. */
+async function reopenOwnProject() {
+  const latest = await api.settings.get().catch(() => null);
+  const ownProjectId = activeProjectId.peek();
+  const ownFolder = projectById(ownProjectId)?.folderPath ?? null;
+  if (latest && latest.workspace !== ownFolder) {
+    await setOpenProject(ownProjectId);
+  } else if (latest) {
+    settings.value = latest;
+  }
+}
+
 export function connectOtherWindows() {
-  return window.pengy?.on('library:changed', () => void followOtherWindow());
+  const offLibrary = window.pengy?.on('library:changed', () => void followOtherWindow());
+  const offSettings = window.pengy?.on('settings:changed', () => void followOtherWindowSettings());
+  const onFocus = () => void reopenOwnProject();
+  addEventListener('focus', onFocus);
+
+  return () => {
+    offLibrary?.();
+    offSettings?.();
+    removeEventListener('focus', onFocus);
+  };
 }

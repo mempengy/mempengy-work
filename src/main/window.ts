@@ -12,6 +12,8 @@ export interface CreateWindowOptions {
   initialThreadId?: string | null;
   hasInitialThread?: boolean;
   sidebarOpen?: boolean;
+  /** What the pane the window was torn out of had, for its first pane. Only the renderer reads it. */
+  paneState?: unknown;
   bounds?: Rectangle;
 }
 
@@ -65,6 +67,10 @@ function buildWindowQuery(options?: CreateWindowOptions): Record<string, string>
 
   if (options.sidebarOpen === false) {
     query['sidebar'] = '0';
+  }
+
+  if (options.paneState) {
+    query['paneState'] = JSON.stringify(options.paneState);
   }
 
   return Object.keys(query).length > 0 ? query : undefined;

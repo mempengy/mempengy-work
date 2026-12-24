@@ -1,7 +1,7 @@
 import type { ComponentChildren, RefObject } from 'preact';
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useMemo, useRef } from 'preact/hooks';
 import { stateOf } from '@/agent';
-import { activeId, createdThreadId, draftText, setDraftText } from '@/state';
+import { activeId, composerDraftOf, createdThreadIds, draftText, setComposerDraft, setDraftText } from '@/state';
 import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
 import { isPlanApproval, type Block, type TState } from '../../../shared/transcript';
 import { cn } from '@/lib/utils';
@@ -46,37 +46,33 @@ function scanBlocks(blocks: TState['blocks']) {
   return { hasAssistant: assistant, pendingAsk: ask };
 }
 
-/** Each pane keeps its own independent draft so two New-chat panes never share typed text; the primary pane also persists to storage. */
-function useDraft(id: string | null, shouldPersist: boolean) {
-  const [threadDraft, setThreadDraft] = useState('');
-  const [newChatDraft, setNewChatDraft] = useState(() => (shouldPersist ? draftText.value : ''));
-  const draft = id === null ? newChatDraft : threadDraft;
-  const setDraft = (value: string) => {
-    if (id === null) {
-      setNewChatDraft(value);
-      if (shouldPersist) {
-        setDraftText(value);
-      }
-
-      return;
+/**
+ * The text in the box: kept per split pane and chat, so that it stays with the chat it was typed in and two panes never share it.
+ * The top-left pane's new chat also keeps it for the next start of the app.
+ */
+function useDraft(paneId: string, id: string | null, shouldPersist: boolean) {
+  const saved = composerDraftOf(paneId, id);
+  const draft = saved ?? (id === null && shouldPersist ? draftText.value : '');
+  const setDraftOf = (threadId: string | null, value: string) => {
+    if (threadId === null && shouldPersist) {
+      setDraftText(value, paneId);
+    } else {
+      setComposerDraft(paneId, threadId, value);
     }
-
-    setThreadDraft(value);
   };
+
+  const setDraft = (value: string) => setDraftOf(id, value);
+  const setThreadDraft = (threadId: string, value: string) => setComposerDraft(paneId, threadId, value);
 
   /** The main process answered: a message it took is no longer a draft, unless the user has typed on. One it did not take stays, also in a chat just made for it. */
   const settleDraft = (submitted: string, wasTaken: boolean) => {
+    const current = composerDraftOf(paneId, id) ?? (id === null && shouldPersist ? draftText.peek() : '');
     if (wasTaken) {
-      if (id === null) {
-        setNewChatDraft((current) => (current === submitted ? '' : current));
-        if (shouldPersist && draftText.value === submitted) {
-          setDraftText('');
-        }
-      } else {
-        setThreadDraft((current) => (current === submitted ? '' : current));
+      if (current === submitted) {
+        setDraftOf(id, '');
       }
     } else if (id === null && activeId.value !== null) {
-      setThreadDraft(submitted);
+      setThreadDraft(activeId.value, submitted);
     }
   };
 
@@ -169,14 +165,14 @@ export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen:
   const { calmSeq, isLoaded } = useCalmSeq(id);
   const { scroller, follow, jump, atBottom, jumpLabel } = useChatScroll(id, isLoaded, st);
   const shouldPersistDraft = !pane || pane.isTopLeft;
-  const { draft, setDraft, setThreadDraft, settleDraft } = useDraft(id, shouldPersistDraft);
+  const { draft, setDraft, setThreadDraft, settleDraft } = useDraft(pane?.paneId ?? '', id, shouldPersistDraft);
   const input = useRef<HTMLTextAreaElement>(null);
   const curThread = usePaneThread();
   const running = st.status === 'running';
   const { hasAssistant, pendingAsk } = useMemo(() => scanBlocks(st.blocks), [st.blocks]);
   const compactNow = () => compact(id, st.status, follow);
   // A chat whose messages are still on their way is not a new one: it keeps the chat's layout until they arrive.
-  const isNewChatView = st.blocks.length === 0 && (id === null || id === createdThreadId.value || isLoaded);
+  const isNewChatView = st.blocks.length === 0 && (id === null || createdThreadIds.value.has(id) || isLoaded);
 
   useStopOnEscape(id, st.status, pane ? pane.isFocused : true);
   useComposerFocus(id, input, follow, pane ? pane.isFocused : true);

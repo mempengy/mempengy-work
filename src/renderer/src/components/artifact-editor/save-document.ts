@@ -1,5 +1,6 @@
 import { api } from '@/api';
 import { markSeen } from '@/docs';
+import { tellDocSaved } from '../editor-state';
 import { ipcErrorMessage } from '@/lib/errors';
 
 import { diffTextBlocks } from '../../../../shared/block-write';
@@ -42,6 +43,7 @@ async function writeText({ content, synced, text, ids, id, docId }: SaveJob) {
   synced.text = md;
   const saved = await sendText({ synced, md, from, ids, id, docId });
 
+  tellDocSaved(id, docId, content.sync);
   if (content.sync.current === synced) {
     content.failed.current = false;
     content.setSaveError('');

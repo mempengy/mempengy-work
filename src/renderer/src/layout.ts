@@ -1,6 +1,6 @@
-import { computed, effect, signal } from '@preact/signals';
+import { computed, effect, signal, untracked } from '@preact/signals';
 import { windowStore } from '@/lib/store';
-import { focusedPaneId, openPanes, paneFor } from './state/pane-workspace';
+import { focusedPaneId, keepPerPane, newChatStarted, openPanes, paneFor } from './state/pane-workspace';
 
 const load = (key: string, fallback: number) => {
   const value = Number(localStorage.getItem(key));
@@ -112,13 +112,28 @@ export const isPaneFullWidth = (thread: string | null, paneId = paneFor(thread))
 export function adoptPaneState(paneId: string, thread: string | null) {
   const slot = slotOf(paneId, thread);
   if (openBySlot.peek()[slot] === undefined) {
-    putSlot(slot, isChatShown(thread));
+    putSlot(slot, thread !== null && isChatShown(thread)); // a new chat starts with the pane closed
   }
 }
 
 function putSlot(slot: string, open: boolean) {
   openBySlot.value = { ...openBySlot.peek(), [slot]: open };
   windowStore.set(SLOTS_KEY, JSON.stringify(openBySlot.peek()));
+}
+
+const WIDTHS_KEY = 'pengy.rightPaneWidths';
+
+/** The right pane's width in each split pane, kept for this window across a reload. */
+const rightPaneWidths = signal<Record<string, number>>(windowStore.json(WIDTHS_KEY, {}));
+
+/** A split pane's right pane width: its own, or the one last chosen in any pane. */
+export const rightPaneWidthOf = (paneId: string) => rightPaneWidths.value[paneId] ?? paneW.value;
+
+/** Sets a split pane's right pane width. The next pane to open starts at it. */
+export function setRightPaneWidth(paneId: string, width: number) {
+  rightPaneWidths.value = { ...rightPaneWidths.peek(), [paneId]: width };
+  windowStore.set(WIDTHS_KEY, JSON.stringify(rightPaneWidths.peek()));
+  paneW.value = width;
 }
 
 // A closed split pane has nothing left to remember. Not before the panes are back after a reload: until then none are listed.
@@ -134,6 +149,48 @@ effect(() => {
     openBySlot.value = Object.fromEntries(Object.entries(slots).filter(([slot]) => isKept(slot)));
     windowStore.set(SLOTS_KEY, JSON.stringify(openBySlot.peek()));
   }
+
+  const widths = rightPaneWidths.peek();
+  if (Object.keys(widths).some((paneId) => !open.has(paneId))) {
+    rightPaneWidths.value = Object.fromEntries(Object.entries(widths).filter(([paneId]) => open.has(paneId)));
+    windowStore.set(WIDTHS_KEY, JSON.stringify(rightPaneWidths.peek()));
+  }
+});
+
+/** One split pane's part of a store keyed by pane and chat, keyed by chat alone. */
+function slotsOfPane<Value>(slots: Record<string, Value>, paneId: string) {
+  const prefix = `${paneId} `;
+
+  return Object.fromEntries(Object.entries(slots).flatMap(([slot, value]) => (slot.startsWith(prefix) ? [[slot.slice(prefix.length), value]] : [])));
+}
+
+/** The same, given to another split pane: only the values that pass `isValue`. */
+function slotsForPane<Value>(saved: unknown, paneId: string, isValue: (value: unknown) => value is Value): Record<string, Value> {
+  if (!saved || typeof saved !== 'object') {
+    return {};
+  }
+
+  return Object.fromEntries(Object.entries(saved).flatMap(([key, value]) => (isValue(value) ? [[`${paneId} ${key}`, value]] : [])));
+}
+
+const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+
+keepPerPane('rightPane', {
+  read: (paneId) => ({
+    open: slotsOfPane(openBySlot.peek(), paneId),
+    fullWidth: slotsOfPane(fullWidthBySlot.peek(), paneId),
+    width: rightPaneWidths.peek()[paneId]
+  }),
+  write: (paneId, saved) => {
+    const { open, fullWidth, width } = (saved ?? {}) as Record<string, unknown>;
+    openBySlot.value = { ...openBySlot.peek(), ...slotsForPane(open, paneId, isBoolean) };
+    windowStore.set(SLOTS_KEY, JSON.stringify(openBySlot.peek()));
+    fullWidthBySlot.value = { ...fullWidthBySlot.peek(), ...slotsForPane(fullWidth, paneId, isBoolean) };
+    if (typeof width === 'number' && Number.isFinite(width)) {
+      rightPaneWidths.value = { ...rightPaneWidths.peek(), [paneId]: width };
+      windowStore.set(WIDTHS_KEY, JSON.stringify(rightPaneWidths.peek()));
+    }
+  }
 });
 
 /** The chat in the focused split pane: the sidebar and the window's shortcuts go by its pane. */
@@ -148,9 +205,6 @@ export function focusPane(thread: string | null) {
   }
 
   focusedChat.value = thread;
-  if (!thread) {
-    setPane(null, false, focusedPaneId.peek()); // a new chat starts with the pane closed
-  }
 
   // Restoring a remembered-open pane follows the same drawer rule as an explicit open.
   if (paneOpen.peek()) {
@@ -177,6 +231,14 @@ export function setPane(thread: string | null, open: boolean, paneId = paneFor(t
     autoCloseSidebar();
   }
 }
+
+// A new chat starts with the right pane closed. Going back to a pane that already has one is not starting it.
+effect(() => {
+  const started = newChatStarted.value;
+  if (started) {
+    untracked(() => setPane(null, false, started.paneId));
+  }
+});
 
 /** Expand the right pane to the split pane's full width (opening it if needed) or restore its split width. */
 export function setPaneFullWidth(thread: string | null, full: boolean, paneId = paneFor(thread)) {

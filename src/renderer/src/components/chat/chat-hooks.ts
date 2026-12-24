@@ -8,6 +8,7 @@ import type { RewindPreview } from '../../../../shared/ipc';
 import { api } from '@/api';
 import { fitHeight } from './fit-height';
 import { useComposerKey } from '@/pane-context';
+import { usePaneView } from '../pane-view';
 
 type Input = RefObject<HTMLTextAreaElement | null>;
 
@@ -58,14 +59,30 @@ export function useStopOnEscape(threadId: string | null, status: TState['status'
   }, [threadId, status, isFocused]);
 }
 
+/** Whether a press went somewhere that takes the cursor itself: the right pane, or a field or editor. */
+function isPressElsewhere(target: EventTarget | null) {
+  if (!(target instanceof Element)) {
+    return false;
+  }
+
+  return !!target.closest('[data-right-pane], input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+}
+
 /** Focuses the composer when switching chats or starting a new chat (only in the focused split pane), re-pins to the bottom, and fits the textarea to a kept draft. */
 export function useComposerFocus(id: string | null, input: Input, follow: () => void, isFocused = true) {
   const composerKey = useComposerKey();
   // Quoted passages belong to the chat as it was opened: changing chats drops them.
   useEffect(() => clearQuotes(composerKey), [composerKey]);
   const focusTick = composerFocusTick.value;
+  const view = usePaneView();
+  const asked = useRef({ id, focusTick });
   useEffect(() => {
-    if (!isFocused) {
+    const focusedBy = view.focusedBy.current;
+    view.focusedBy.current = null;
+    const isOnlyFocused = asked.current.id === id && asked.current.focusTick === focusTick;
+    asked.current = { id, focusTick };
+    // A press that focused the pane on its right side, or on a field of its own, keeps the cursor where it went.
+    if (!isFocused || (isOnlyFocused && isPressElsewhere(focusedBy))) {
       return;
     }
 
@@ -108,7 +125,7 @@ interface HistoryActionOptions {
   id: string | null;
   input: Input;
   setDraft: (text: string) => void;
-  setThreadDraft: (text: string) => void;
+  setThreadDraft: (threadId: string, text: string) => void;
 }
 
 /** Rewinding to a message and forking from one, with the question asked first when a rewind would put files back. */
@@ -155,7 +172,7 @@ export function useHistoryActions({ id, input, setDraft, setThreadDraft }: Histo
         }
 
         const { question } = splitQuotes(text);
-        setThreadDraft(question || text);
+        setThreadDraft(forked.id, question || text);
         focusFitted(input);
       });
     },

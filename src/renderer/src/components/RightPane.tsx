@@ -25,6 +25,7 @@ import { Button } from './ui/button';
 import { ResizeHandle } from './ui/resize';
 import { Tip } from './ui/tooltip';
 import { cn } from '@/lib/utils';
+import { paneFor } from '@/state/pane-workspace';
 import { copy } from '../../../themes/active';
 import { EmptyState } from './rightpane/EmptyState';
 import { OpenMenu } from './rightpane/OpenMenu';
@@ -189,7 +190,8 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const maxWidth = isOverlay ? Math.min(PANE.max, Math.max(PANE.min, availableWidth - 48)) : Math.max(PANE.min, Math.min(paneMaxW(), availableWidth - 360));
   // Whole pixels: the native browser view can't sit on a fraction, and rounding it would overlap the border.
   const width = Math.round(fullWidth ? availableWidth : Math.min(rawWidth, maxWidth));
-  useDocSync(id);
+  // Two split panes on one chat check its documents once, in the pane that shows what the agent opens.
+  useDocSync(!paneId || paneFor(id) === paneId ? id : null);
   const lay = layoutOf(id, paneId);
   const active = lay.open.find((tab) => keyOf(tab) === lay.active) ?? null;
   useReopenTabShortcut(id, usePaneThread(), pane ? pane.isFocused : true);
@@ -205,7 +207,11 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const setFullWidth = (nextFull: boolean) => setPaneFullWidth(id, nextFull, paneId);
 
   return (
-    <div class={paneClass(open, isOverlay)} style={{ width: open ? width : 0, opacity: open ? 1 : 0, borderLeftWidth: open && !fullWidth ? 1 : 0 }}>
+    <div
+      data-right-pane
+      class={paneClass(open, isOverlay)}
+      style={{ width: open ? width : 0, opacity: open ? 1 : 0, borderLeftWidth: open && !fullWidth ? 1 : 0 }}
+    >
       {open && !fullWidth && (
         <ResizeHandle
           edge="left"
