@@ -12,7 +12,7 @@ import { MemberAvatar } from '../../actors/MemberAvatar';
 import { ProfilePopover, profileForName } from '../../actors/ProfilePopover';
 import { PERSONA_COLOR } from '../../actors/looks';
 import { ModeratorAvatar } from './huddle-messages';
-import { memberDot, moderatorDot } from '../members';
+import { memberDot, memberStatus, moderatorDot } from '../members';
 import { formatUsedTokens } from '../token-labels';
 
 /** A number that eases to its new value, so a token count climbs instead of jumping. */
@@ -65,20 +65,13 @@ function useActivity(members: HuddleMemberInfo[], working: boolean) {
   const busy = members.filter((member) => member.status === 'running' || member.status === 'queued');
   const latest = [...busy].sort((left, right) => changedAt(right) - changedAt(left))[0];
   if (latest) {
-    const waitingText = latest.status === 'queued' ? copy.huddle.status.waitingTurnLower : 'thinking';
+    const waitingText = latest.status === 'queued' ? copy.huddle.status.waitingTurn : copy.huddle.status.thinking;
+    const text = latest.doing ? latest.doing.charAt(0).toUpperCase() + latest.doing.slice(1) : waitingText;
 
-    return { who: latest.name, color: colorOf(latest.color), text: latest.doing || waitingText, more: busy.length - 1 };
+    return { who: latest.name, color: colorOf(latest.color), text, more: busy.length - 1 };
   }
 
-  return working ? { who: personaName(), color: PERSONA_COLOR, text: 'thinking', more: 0 } : null;
-}
-
-function statusOf(member: HuddleMemberInfo): string {
-  if (member.status === 'done') {
-    return copy.common.done;
-  }
-
-  return member.status === 'blocked' ? copy.huddle.status.blocked : member.doing || member.status;
+  return working ? { who: personaName(), color: PERSONA_COLOR, text: copy.huddle.status.thinking, more: 0 } : null;
 }
 
 /** The members in the chat header, with the token budget and End. A banner under it says what state the huddle is in. */
@@ -115,7 +108,7 @@ export function HuddleRoster({
             )}
             onScroll={measure}
           >
-            <span class="relative flex shrink-0" title={`${personaName()}: ${working ? copy.huddle.status.thinkingLower : copy.huddle.status.moderatingLower}`}>
+            <span class="relative flex shrink-0" title={`${personaName()}: ${working ? copy.huddle.status.thinking : copy.huddle.status.moderating}`}>
               <ModeratorAvatar size={34} working={working} />
               <span
                 class="pointer-events-none absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-card transition-colors duration-300"
@@ -178,8 +171,8 @@ function RosterMember({
       <ProfilePopover
         profile={profileForName(member.name)}
         class="group relative flex rounded-full"
-        title={copy.huddle.roster.memberMenu(member.name, statusOf(member))}
-        ariaLabel={copy.huddle.roster.memberOpen(member.name, statusOf(member))}
+        title={copy.huddle.roster.memberMenu(member.name, memberStatus(member))}
+        ariaLabel={copy.huddle.roster.memberOpen(member.name, memberStatus(member))}
         onContextMenu={(e) => {
           e.preventDefault();
           onToggleMenu();
@@ -196,7 +189,7 @@ function RosterMember({
       {isMenuOpen && (
         <div class="enter-soft absolute left-0 top-full z-20 mt-1.5 min-w-44 rounded-xl border bg-popover p-1 text-sm shadow-lg" role="menu">
           <div class="px-2.5 pb-1 pt-1.5 text-xs" style={{ color }}>
-            {member.name} <span class="text-muted-foreground">· {statusOf(member)}</span>
+            {member.name} <span class="text-muted-foreground">· {memberStatus(member)}</span>
           </div>
           {onOpenMember && (
             <button

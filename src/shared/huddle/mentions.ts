@@ -38,7 +38,9 @@ export function mentionItems(query: string, ctx: MentionContext): MentionItem[] 
   const items: MentionItem[] = [];
   for (const member of ctx.members) {
     if (starts(member.name)) {
-      items.push({ group: 'In this Huddle', name: member.name, hatId: member.hatId, hint: member.doing || member.status, active: true });
+      const rawHint = member.doing || member.status;
+      const hint = rawHint ? rawHint.charAt(0).toUpperCase() + rawHint.slice(1) : '';
+      items.push({ group: 'In this Huddle', name: member.name, hatId: member.hatId, hint, active: true });
     }
   }
 

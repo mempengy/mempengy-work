@@ -363,7 +363,7 @@ test("the window hears the huddle state, the members' messages, and what a membe
   assert.deepEqual(post.ev.mentions, ['Legal']);
   service.onEvent(legal, { type: 'tool_start', ns: [], call: { id: 'c1', name: 'huddle_ask', args: { member: 'Critic' } } } as never);
   const after = events.filter((e) => e.ev.type === 'huddle_state').pop()!.ev.huddle as unknown as { members: { name: string; doing: string }[] };
-  assert.equal(after.members.find((member) => member.name === 'Legal')!.doing, 'waiting on Critic');
+  assert.equal(after.members.find((member) => member.name === 'Legal')!.doing, 'Waiting on Critic');
 });
 
 test('the window reads the huddle, its member names, and can speak to one member', () => {

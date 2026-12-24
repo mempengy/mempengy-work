@@ -31,7 +31,7 @@ test('the menu groups members first, then past members, then experts, filtered b
     mentionItems('cf', { members: [], past: [], hats: PRESET_HATS }).map((i) => i.name),
     [finance.name]
   );
-  assert.equal(items[0].hint, 'editing "Pricing"');
+  assert.equal(items[0].hint, 'Editing "Pricing"');
 });
 
 test('choosing an item replaces the typed word, and a message names the experts it mentions', () => {

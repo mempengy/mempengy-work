@@ -100,7 +100,7 @@ test('a refused member waits in line, and is woken holding the part when the hol
   take('heading:Price', holder);
   assert.throws(() => take('heading:Price', waiter), /in line/);
   endTurn(finance);
-  assert.match(waitingFor(finance), /^waiting for /);
+  assert.match(waitingFor(finance), /^Waiting for /);
   const before = startsOf(finance).length;
 
   endTurn(critic);

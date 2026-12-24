@@ -40,14 +40,14 @@ function claimsOf(deps: InfoDeps, threadId: string): HuddleInfo['claims'] {
 function doingOf(deps: InfoDeps, member: MemberRow, heldPart: string | undefined, isWaitingForUser: boolean): string {
   const [holder] = deps.claims?.line?.holdersAhead(memberActor(member.threadId)) ?? [];
   if (holder && member.status !== 'running') {
-    return `waiting for ${deps.nameOf(holder)}`;
+    return `Waiting for ${deps.nameOf(holder)}`;
   }
 
   if (heldPart && !isWaitingForUser) {
-    return `editing "${heldPart.replace(/^(heading|block|slide|range|node):/, '')}"`;
+    return `Editing "${heldPart.replace(/^(heading|block|slide|range|node):/, '')}"`;
   }
 
-  return deps.doing(member.threadId) || (isWaitingForUser && member.status === 'idle' ? 'waiting for your answer' : '');
+  return deps.doing(member.threadId) || (isWaitingForUser && member.status === 'idle' ? 'Waiting for your answer' : '');
 }
 
 /** The huddle as the window shows it, or null once it has ended. */

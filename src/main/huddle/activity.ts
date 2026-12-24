@@ -36,7 +36,7 @@ export class MemberActivity {
       this.show(member, this.doingFor(member.huddleId, ev.call));
     } else if (ev.type === 'tool_end') {
       // The call is over: whatever the member does next, it is not still doing this. A status that outlives its call says "reading" while the log shows nothing.
-      this.showIfNew(member, 'thinking');
+      this.showIfNew(member, 'Thinking');
     } else if (ev.type === 'tool_draft') {
       // The call is still being written, and a long one takes minutes: say so under the avatar until it starts.
       this.showIfNew(member, this.writingFor(member.huddleId, ev));
@@ -63,7 +63,7 @@ export class MemberActivity {
 
     const name = this.deps.nameOf(memberActor(member.threadId));
     this.deps.emit?.(huddle.threadId, { ...ev, type: 'huddle_draft', from: memberActor(member.threadId), name });
-    this.showIfNew(member, ev.to ? `asking ${ev.to}` : 'writing a post');
+    this.showIfNew(member, ev.to ? `Asking ${ev.to}` : 'Writing a post');
   }
 
   private onRunEnd(member: MemberRow) {
@@ -81,20 +81,20 @@ export class MemberActivity {
     if (categoryOf(call.name) === 'artifact') {
       const title = this.titleOf(huddleId, Number(args.artifact_id));
 
-      return /^artifact_(read|list|lint|comments)/.test(call.name) ? `reading "${title ?? 'the documents'}"` : `editing "${title ?? 'a document'}"`;
+      return /^artifact_(read|list|lint|comments)/.test(call.name) ? `Reading "${title ?? 'the documents'}"` : `Editing "${title ?? 'a document'}"`;
     }
 
-    return call.name === 'huddle_ask' ? `waiting on ${String(args.member ?? 'a member')}` : 'thinking';
+    return call.name === 'huddle_ask' ? `Waiting on ${String(args.member ?? 'a member')}` : 'Thinking';
   }
 
   private writingFor(huddleId: string, ev: Extract<AgentEvent, { type: 'tool_draft' }>): string {
     if (categoryOf(ev.name) !== 'artifact') {
-      return `writing a ${ev.name.replace(/_/g, ' ')} call`;
+      return `Writing a ${ev.name.replace(/_/g, ' ')} call`;
     }
 
     const title = ev.artifactId !== undefined ? this.titleOf(huddleId, ev.artifactId) : undefined;
 
-    return `writing ${title ? `"${title}"` : 'a document'}`;
+    return `Writing ${title ? `"${title}"` : 'a document'}`;
   }
 
   private titleOf(huddleId: string, artifactId: number): string | undefined {

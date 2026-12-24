@@ -121,7 +121,7 @@ test('the answer wakes the one who asked and the facilitator, and every expert h
   const { id } = service.askUser(finance, DISCOUNT);
   assert.match(hooks.options?.(critic)?.role?.prompt ?? '', /has not answered yet.*How far may the discount go/s);
   endTurn(finance);
-  assert.equal(service.info(chat)!.members.find((member) => member.threadId === finance)!.doing, 'waiting for your answer');
+  assert.equal(service.info(chat)!.members.find((member) => member.threadId === finance)!.doing, 'Waiting for your answer');
   service.answerQuestions(chat, [{ id, selected: ['Up to 10%'], text: 'and no more' }]);
   assert.match(startsOf(finance).at(-1)!, /Sam answered your question "How far may the discount go\?": Up to 10%\. and no more/);
   assert.match(startsOf(chat).at(-1)!, /Sam answered CFO's question.*tell that expert with the huddle_tell tool/s);

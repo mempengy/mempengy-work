@@ -27,11 +27,9 @@ export default {
     idle: 'Idle',
     blocked: 'Blocked',
     thinking: 'Thinking',
+    moderating: 'Moderating',
     waitingTurn: 'Waiting for a turn',
-    waitingExperts: 'Waiting for the experts',
-    thinkingLower: 'thinking',
-    moderatingLower: 'moderating',
-    waitingTurnLower: 'waiting for a turn'
+    waitingExperts: 'Waiting for the experts'
   },
   experts: {
     title: 'Huddle',

@@ -87,14 +87,16 @@ export const memberDot = (member: HuddleMemberInfo): string => {
     return theme.colors.status.blocked;
   }
 
-  if (member.status === 'queued' || /^waiting/.test(member.doing)) {
+  if (member.status === 'queued' || /^waiting/i.test(member.doing)) {
     return theme.colors.status.waiting;
   }
 
   return member.status === 'running' ? colorOf(member.color) : 'var(--muted-foreground)';
 };
 
-const memberStatus = (member: HuddleMemberInfo): string => {
+const capitalize = (text: string): string => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);
+
+export const memberStatus = (member: HuddleMemberInfo): string => {
   if (member.status === 'done') {
     return copy.common.done;
   }
@@ -104,7 +106,7 @@ const memberStatus = (member: HuddleMemberInfo): string => {
   }
 
   if (member.doing) {
-    return member.doing;
+    return capitalize(member.doing);
   }
 
   if (member.status === 'queued') {
@@ -194,7 +196,7 @@ export function profileNamed(rawName: string): Profile | undefined {
     if (isWorking) {
       status = hasBusyExperts ? copy.huddle.status.waitingExperts : copy.huddle.status.thinking;
     } else if (isHuddleLive()) {
-      status = copy.huddle.status.moderatingLower;
+      status = copy.huddle.status.moderating;
     }
 
     return {
