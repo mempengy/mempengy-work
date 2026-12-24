@@ -14,6 +14,7 @@ import {
   overlayMode,
   paneW,
   setPaneFullWidth,
+  sidebarOpen,
   vw,
   windowResizing
 } from '@/layout';
@@ -234,7 +235,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
             open={open}
             fullWidth={fullWidth}
             isOverlay={isOverlay}
-            needsTrafficLightPad={pane ? pane.isTopLeft : true}
+            needsTrafficLightPad={!sidebarOpen.value && (pane ? pane.isTopLeft : true)}
             onToggleFullWidth={setFullWidth}
             onClosePane={pane ? () => pane.setRightPaneOpen(false) : undefined}
           />
