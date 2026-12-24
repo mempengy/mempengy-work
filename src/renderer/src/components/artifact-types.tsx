@@ -1,0 +1,34 @@
+/**
+ * What each kind of artifact looks like in the window: its icon and what it is called. A table typed by kind, so a new kind in
+ * `ARTIFACT_KINDS` fails the build here until it says how it appears in links, chips, search and the artifacts list.
+ */
+import { FileText, LayoutGrid, Monitor, Workflow } from 'lucide-preact';
+import { isArtifactKind, type ArtifactKind } from '../../../shared/artifact-kinds';
+import type { OfficeFormat } from '../../../shared/ipc';
+import { copy } from '../../../themes/active';
+import { officeMeta } from './rightpane/office-meta';
+
+export interface ArtifactTypeWindow {
+  Icon: (format?: OfficeFormat) => typeof FileText;
+  /** What the artifact is called in a link or a chip. */
+  noun: (format?: OfficeFormat) => string;
+  /** What it is called in the list of a chat's artifacts. */
+  listNoun: (format?: OfficeFormat) => string;
+}
+
+export const artifactTypes: Record<ArtifactKind, ArtifactTypeWindow> = {
+  doc: { Icon: () => FileText, noun: () => copy.editor.kind.document, listNoun: () => copy.editor.kind.document },
+  flow: { Icon: () => Workflow, noun: () => copy.editor.kind.flow, listNoun: () => copy.editor.kind.flow },
+  a2ui: { Icon: () => LayoutGrid, noun: () => copy.editor.kind.visual, listNoun: () => copy.editor.kind.visualArtifact },
+  html: { Icon: () => Monitor, noun: () => copy.editor.kind.canvas, listNoun: () => copy.editor.kind.canvas },
+  office: { Icon: (format) => officeMeta(format).icon, noun: (format) => officeMeta(format).noun, listNoun: (format) => officeMeta(format).noun }
+};
+
+/** The look of a kind. A kind this version does not know (from newer saved data) looks like a document. */
+export const artifactTypeOf = (kind: ArtifactKind | string): ArtifactTypeWindow => artifactTypes[isArtifactKind(kind) ? kind : 'doc'];
+
+export function ArtifactIcon({ kind, format, size = 13 }: { kind: ArtifactKind; format?: OfficeFormat; size?: number }) {
+  const Icon = artifactTypeOf(kind).Icon(format);
+
+  return <Icon size={size} />;
+}

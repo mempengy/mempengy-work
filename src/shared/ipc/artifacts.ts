@@ -1,8 +1,9 @@
 import type { SlidePin } from '../slide-pin';
 import type { QuoteAnchor } from '../quote-anchor';
 import type { Actor } from '../actor';
+import type { ArtifactKind } from '../artifact-kinds';
 
-export type ArtifactKind = 'doc' | 'flow' | 'a2ui' | 'html' | 'office';
+export type { ArtifactKind };
 
 /** What the user can start from the pane: a Markdown document, or a Word, Excel or PowerPoint file. */
 export type NewArtifact = 'doc' | OfficeFormat;

@@ -119,24 +119,8 @@ function flowNodeIds(markdown: string): string[] {
 }
 
 /** The parts an artifact has, in words, for a claim that names none of them. */
-function describeParts({ kind, format, markdown }: Claimable): string {
-  if (kind === 'doc') {
-    return `${['page', ...new Set(headings(markdown).map((heading) => `heading:${heading}`))].join(', ')}, or block:<some words of one paragraph>`;
-  }
-
-  if (kind === 'flow') {
-    return ['page', ...flowNodeIds(markdown).map((id) => `node:${id}`)].join(', ');
-  }
-
-  if (format === 'pptx') {
-    return `page, or slide:1 to slide:${slideCount(markdown)}`;
-  }
-
-  if (format === 'xlsx') {
-    return `page, or range:<Sheet>!<A1:C9> on one of these sheets: ${titlesOf(markdown).join(', ')}`;
-  }
-
-  return 'page';
+function describeParts(artifact: Claimable): string {
+  return PART_RULES[artifact.kind].describe(artifact);
 }
 
 function officePartOf(part: string, { format, markdown }: Claimable): string | null {
@@ -196,34 +180,83 @@ function findBlockPart(wanted: string, blocks: Identified[]): Named | null {
   return found.length ? { part: partOfBlock(found[0].text), blockIds: [found[0].id] } : null;
 }
 
+const placeless = (name: string): Named => ({ part: name, blockIds: [NO_BLOCK] });
+
+/** What each kind of artifact calls its parts. Typed by kind, so a new kind cannot be added without saying what its parts are. */
+interface PartRules {
+  /** The parts, in words, for a claim that names none of them. */
+  describe: (artifact: Claimable) => string;
+  /** The part a claim names (never `page`, which every kind has), or null. */
+  find: (part: string, artifact: Claimable, blocks: Identified[]) => Named | null;
+  /** The parts a rewrite changed. */
+  changed: (before: string, after: string, blocks: Identified[]) => Written[];
+  /** What to add to the message when a part is not found. */
+  hint?: string;
+}
+
+const PAGE_ONLY: Written[] = [{ part: 'page', blockId: NO_BLOCK }];
+
+const PART_RULES: Record<Artifact['kind'], PartRules> = {
+  doc: {
+    describe: ({ markdown }) =>
+      `${['page', ...new Set(headings(markdown).map((heading) => `heading:${heading}`))].join(', ')}, or block:<some words of one paragraph>`,
+    find(part, _artifact, blocks) {
+      const heading = /^heading:\s*(.+)$/i.exec(part)?.[1];
+      const quote = /^block:\s*([\s\S]+)$/i.exec(part)?.[1];
+
+      return (heading && findHeadingPart(heading, blocks)) || (quote && findBlockPart(quote, blocks)) || null;
+    },
+    changed: (before, _after, blocks) =>
+      changedBlockParts(
+        splitBlocks(before).map((block) => block.text),
+        blocks
+      ),
+    hint: ' Add #1, #2 and so on to a heading that is used twice.'
+  },
+  flow: {
+    describe: ({ markdown }) => ['page', ...flowNodeIds(markdown).map((id) => `node:${id}`)].join(', '),
+    find(part, { markdown }) {
+      const node = /^node:\s*(.+)$/i.exec(part)?.[1];
+
+      return node && flowNodeIds(markdown).includes(node) ? placeless(`node:${node}`) : null;
+    },
+    changed: (before, after) =>
+      flowNodeIds(after)
+        .filter((id) => nodeText(before, id) !== nodeText(after, id))
+        .map((id) => ({ part: `node:${id}`, blockId: NO_BLOCK }))
+  },
+  a2ui: { describe: () => 'page', find: () => null, changed: () => PAGE_ONLY },
+  html: { describe: () => 'page', find: () => null, changed: () => PAGE_ONLY },
+  office: {
+    describe({ format, markdown }) {
+      if (format === 'pptx') {
+        return `page, or slide:1 to slide:${slideCount(markdown)}`;
+      }
+
+      return format === 'xlsx' ? `page, or range:<Sheet>!<A1:C9> on one of these sheets: ${titlesOf(markdown).join(', ')}` : 'page';
+    },
+    find(part, artifact) {
+      const office = officePartOf(part, artifact);
+
+      return office ? placeless(office) : null;
+    },
+    changed: () => PAGE_ONLY
+  }
+};
+
 function findPart(part: string, artifact: Claimable, blocks: Identified[]): Named | null {
-  const placeless = (name: string): Named => ({ part: name, blockIds: [NO_BLOCK] });
   if (part.toLowerCase() === 'page') {
     return placeless('page');
   }
 
-  if (artifact.kind === 'doc') {
-    const heading = /^heading:\s*(.+)$/i.exec(part)?.[1];
-    const quote = /^block:\s*([\s\S]+)$/i.exec(part)?.[1];
-
-    return (heading && findHeadingPart(heading, blocks)) || (quote && findBlockPart(quote, blocks)) || null;
-  }
-
-  const node = /^node:\s*(.+)$/i.exec(part)?.[1];
-  if (artifact.kind === 'flow' && node) {
-    return flowNodeIds(artifact.markdown).includes(node) ? placeless(`node:${node}`) : null;
-  }
-
-  const office = artifact.kind === 'office' ? officePartOf(part, artifact) : null;
-
-  return office ? placeless(office) : null;
+  return PART_RULES[artifact.kind].find(part, artifact, blocks);
 }
 
 /** The parts a claim means, spelled as they are kept. Throws, saying what there is, when the artifact has no such part. */
 export function resolvePart(raw: string, artifact: Claimable, blocks: Identified[] = []): Named {
   const found = findPart(raw.trim(), artifact, blocks);
   if (!found) {
-    const repeated = artifact.kind === 'doc' ? ' Add #1, #2 and so on to a heading that is used twice.' : '';
+    const repeated = PART_RULES[artifact.kind].hint ?? '';
     throw new Error(`There is no part "${raw.trim()}" in this artifact. Its parts are: ${describeParts(artifact)}.${repeated}`);
   }
 
@@ -338,20 +371,7 @@ export function changedParts(kind: Artifact['kind'], before: string, after: stri
     return [];
   }
 
-  if (kind === 'doc') {
-    return changedBlockParts(
-      splitBlocks(before).map((block) => block.text),
-      blocks
-    );
-  }
-
-  if (kind === 'flow') {
-    return flowNodeIds(after)
-      .filter((id) => nodeText(before, id) !== nodeText(after, id))
-      .map((id) => ({ part: `node:${id}`, blockId: NO_BLOCK }));
-  }
-
-  return [{ part: 'page', blockId: NO_BLOCK }];
+  return PART_RULES[kind].changed(before, after, blocks);
 }
 
 /** Whether two parts of one artifact cover some of the same thing, so that two agents could not work on them side by side. */

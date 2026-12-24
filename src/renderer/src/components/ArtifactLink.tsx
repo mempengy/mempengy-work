@@ -1,43 +1,11 @@
-import { FileText, LayoutGrid, Monitor, Workflow } from 'lucide-preact';
-
 import { useDocs } from '@/docs';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
 import { cn } from '@/lib/utils';
-import { officeMeta } from './rightpane/office-meta';
+import { ArtifactIcon, artifactTypeOf } from './artifact-types';
 import type { ArtifactKind } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
 import { usePaneThreadId } from '@/pane-context';
-
-function kindNoun(kind: ArtifactKind, format: Parameters<typeof officeMeta>[0]): string {
-  switch (kind) {
-    case 'flow':
-      return copy.editor.kind.flow;
-    case 'a2ui':
-      return copy.editor.kind.visual;
-    case 'html':
-      return copy.editor.kind.canvas;
-    case 'office':
-      return officeMeta(format).noun;
-    default:
-      return copy.editor.kind.document;
-  }
-}
-
-export function kindIcon(kind: ArtifactKind, OfficeIcon: ReturnType<typeof officeMeta>['icon'], size = 13) {
-  switch (kind) {
-    case 'flow':
-      return <Workflow size={size} />;
-    case 'a2ui':
-      return <LayoutGrid size={size} />;
-    case 'html':
-      return <Monitor size={size} />;
-    case 'office':
-      return <OfficeIcon size={size} />;
-    default:
-      return <FileText size={size} />;
-  }
-}
 
 /** A link to an artifact in a message, drawn like the one in a document. */
 export function ArtifactLink({ artifactId, kind: fallbackKind, title: fallbackTitle }: { artifactId: number; kind: ArtifactKind; title?: string }) {
@@ -45,10 +13,9 @@ export function ArtifactLink({ artifactId, kind: fallbackKind, title: fallbackTi
   const docs = useDocs();
   const artifact = docs.find((candidate) => candidate.id === artifactId);
   const kind = artifact?.kind ?? fallbackKind;
-  const title = artifact?.title || fallbackTitle || `${kindNoun(kind, artifact?.format)} #${artifactId || '?'}`;
-  const OfficeIcon = officeMeta(artifact?.format).icon;
+  const title = artifact?.title || fallbackTitle || `${artifactTypeOf(kind).noun(artifact?.format)} #${artifactId || '?'}`;
   const missing = !artifact && docs.length > 0;
-  const icon = kindIcon(kind, OfficeIcon);
+  const icon = <ArtifactIcon kind={kind} format={artifact?.format} />;
 
   const open = () => {
     if (threadId && artifactId && !missing) {

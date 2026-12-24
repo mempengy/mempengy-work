@@ -1,6 +1,6 @@
 import { X } from 'lucide-preact';
 import { notice } from '@/state';
-import { activateTab, isUnread, keyOf, moveTab, type Tab } from '@/tabs';
+import { activateTab, isArtifactTab, isUnread, keyOf, moveTab, type Tab } from '@/tabs';
 import { cn } from '@/lib/utils';
 import { tabMeta, labelOf } from './tab-labels';
 import { renameArtifact } from './rename-artifact';
@@ -20,9 +20,6 @@ const focusSelect = (el: HTMLInputElement | null) => {
     });
   }
 };
-
-/** Only artifacts can be renamed. */
-const isRenamable = (tab: Tab) => tab.kind === 'doc' || tab.kind === 'flow' || tab.kind === 'a2ui' || tab.kind === 'html' || tab.kind === 'office';
 
 function RenameInput({ id, tab, onDone }: { id: string | null; tab: Tab; onDone: () => void }) {
   return (
@@ -142,13 +139,13 @@ export function TabChip(props: TabChipProps) {
       title={labelOf(tab, id)}
       class={chipClass(tab, isActive, drag, !following)}
       onClick={() => id && activateTab(id, tabKey)}
-      onDblClick={() => isRenamable(tab) && onRename(tabKey)}
+      onDblClick={() => isArtifactTab(tab) && onRename(tabKey)}
       onContextMenu={(e) => onContextMenu(tab, e)}
       onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), onClose(tab))}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, tabKey)}
     >
       <Icon size={14} class="shrink-0" />
-      {isRenaming && isRenamable(tab) ? <RenameInput id={id} tab={tab} onDone={() => onRename(null)} /> : <span class="truncate">{labelOf(tab, id)}</span>}
+      {isRenaming && isArtifactTab(tab) ? <RenameInput id={id} tab={tab} onDone={() => onRename(null)} /> : <span class="truncate">{labelOf(tab, id)}</span>}
       <span
         class={cn(
           'size-1.5 shrink-0 rounded-full bg-primary transition-[width,opacity,transform] duration-300',

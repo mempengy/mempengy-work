@@ -1,12 +1,9 @@
 import type { ArtifactStore } from '../../artifacts';
+import { artifactTypes } from '../../artifact-types';
 import type { ArtifactKind } from '../../../shared/ipc';
 import type { Actor } from '../../../shared/actor';
 import type { CommentStore } from '../../comments';
 import { BLANK_DOC } from '../../../shared/blank-doc';
-import { docLinkMarker } from '../../../shared/doc-link';
-import { flowLinkMarker } from '../../../shared/flow';
-import { a2uiLinkMarker } from '../../../shared/a2ui';
-import { htmlLinkMarker } from '../../../shared/html';
 import type { Identified } from '../../../shared/block-ids';
 import { threadOf, type ToolConfig } from './tool-helpers';
 import { formatFindings, lintDoc } from '../office/doc-lint';
@@ -16,17 +13,8 @@ import type { LostComment } from '../../comment-follow';
 
 export type { ClaimAccess } from './claim-guard';
 
-export function linkMarkerFor(artifact: { id: number; title: string; kind: ArtifactKind }): string {
-  if (artifact.kind === 'flow') {
-    return flowLinkMarker(artifact.id, artifact.title);
-  }
-
-  if (artifact.kind === 'a2ui') {
-    return a2uiLinkMarker(artifact.id, artifact.title);
-  }
-
-  return artifact.kind === 'html' ? htmlLinkMarker(artifact.id, artifact.title) : docLinkMarker(artifact.id, artifact.title);
-}
+export const linkMarkerFor = (artifact: { id: number; title: string; kind: ArtifactKind }): string =>
+  artifactTypes[artifact.kind].linkMarker(artifact.id, artifact.title);
 
 /** Said to the model whenever a change to a title line has renamed the document, so that it does not report the old name. */
 export const renameNote = (before: string | undefined, after: string) =>
