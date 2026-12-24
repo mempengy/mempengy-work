@@ -22,6 +22,7 @@ import { huddleAgentExtension } from './agent-extension';
 import { ChatHatStore, HatStore, TeamStore, hatLookup } from './hat-store';
 import { huddleHandlers } from './ipc';
 import { huddleRunHooks } from './run-hooks';
+import { readLimitsFrom } from './limits';
 import { HuddleService } from './service';
 import { HuddleStore } from './store';
 import { huddleThreadHooks } from './thread-hooks';
@@ -139,12 +140,10 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
         hatOf,
         chatHats,
         hatchEnabled: () => settings.huddleHatch,
-        hatchLimit: () => settings.huddleHatchLimit,
         usage: (ids, since) => deps.usage.spentBy(ids, since),
         personaName: () => settings.profile.personaName,
         userName: () => settings.profile.userName,
-        maxParallelAgents: () => settings.maxParallelAgents,
-        budget: () => settings.huddleBudget,
+        ...readLimitsFrom(settings),
         summaryOf: (id) => lastSaid.get(id) ?? '',
         recordUser: (id, text, replyTo, focusHatId) =>
           void deps.sessions.user(id, text, { attachments: [], checkpointId: null, quiet: true, replyTo, focusHatId }),

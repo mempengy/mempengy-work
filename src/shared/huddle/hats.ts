@@ -154,8 +154,14 @@ export const HATCH_LIMIT_CHOICES = [3, 6, 12, 24];
 export const SUGGESTED_START_MEMBERS = 5;
 /** Messages in one member-to-member thread: the question and 3 replies. */
 export const THREAD_MESSAGE_LIMIT = 4;
+/** The thread limits Settings offers, and the bounds a saved one may take. */
+export const THREAD_LIMIT_CHOICES = [2, 4, 6, 8, 10];
+export const THREAD_LIMIT_RANGE = { min: 2, max: 20 } as const;
 /** Mentions that may follow from one message before the bus refuses. */
 export const MENTION_DEPTH_LIMIT = 6;
+/** The depth limits Settings offers, and the bounds a saved one may take. */
+export const DEPTH_LIMIT_CHOICES = [4, 6, 10, 15, 20];
+export const DEPTH_LIMIT_RANGE = { min: 1, max: 30 } as const;
 /** A budget of 0 is no limit: the huddle never pauses for tokens. */
 export const UNLIMITED_BUDGET = 0;
 /** Token budget of a new huddle, unless the user sets another in Settings. */

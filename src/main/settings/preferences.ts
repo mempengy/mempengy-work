@@ -1,5 +1,15 @@
 import { type Profile, type SearchProviderId, type SettingsPatch, DEFAULT_PERSONA, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../../shared/ipc';
-import { DEFAULT_BUDGET_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE, UNLIMITED_BUDGET } from '../../shared/huddle/hats';
+import {
+  DEFAULT_BUDGET_TOKENS,
+  DEFAULT_HATCH_LIMIT,
+  DEFAULT_PARALLEL_AGENTS,
+  DEPTH_LIMIT_RANGE,
+  MENTION_DEPTH_LIMIT,
+  PARALLEL_AGENTS_RANGE,
+  THREAD_LIMIT_RANGE,
+  THREAD_MESSAGE_LIMIT,
+  UNLIMITED_BUDGET
+} from '../../shared/huddle/hats';
 import { COMPUTER_MODES, type ComputerMode } from '../../shared/computer';
 import { copy } from '../../themes/active';
 import type { PreferenceState } from './stored';
@@ -52,6 +62,18 @@ export class Preferences {
     return isWholeNumberWithin(huddleHatchLimit, HATCH_LIMIT_RANGE) ? huddleHatchLimit : DEFAULT_HATCH_LIMIT;
   }
 
+  get huddleThreadLimit(): number {
+    const { huddleThreadLimit } = this.state;
+
+    return isWholeNumberWithin(huddleThreadLimit, THREAD_LIMIT_RANGE) ? huddleThreadLimit : THREAD_MESSAGE_LIMIT;
+  }
+
+  get huddleDepthLimit(): number {
+    const { huddleDepthLimit } = this.state;
+
+    return isWholeNumberWithin(huddleDepthLimit, DEPTH_LIMIT_RANGE) ? huddleDepthLimit : MENTION_DEPTH_LIMIT;
+  }
+
   /** Asks unless the user chose otherwise. Whoever had switched computer use on keeps not being asked. */
   get computerAccess(): ComputerMode {
     return this.state.computerAccess ?? (this.state.computerUse === true ? 'always' : 'ask');
@@ -95,7 +117,7 @@ export class Preferences {
   }
 
   /** The numbers, each kept only when it is within its range. */
-  private updateLimits({ huddleBudget, maxParallelAgents, huddleHatchLimit }: SettingsPatch) {
+  private updateLimits({ huddleBudget, maxParallelAgents, huddleHatchLimit, huddleThreadLimit, huddleDepthLimit }: SettingsPatch) {
     if (isBudget(huddleBudget)) {
       this.state.huddleBudget = Math.round(huddleBudget);
     }
@@ -106,6 +128,14 @@ export class Preferences {
 
     if (isWholeNumberWithin(huddleHatchLimit, HATCH_LIMIT_RANGE)) {
       this.state.huddleHatchLimit = huddleHatchLimit;
+    }
+
+    if (isWholeNumberWithin(huddleThreadLimit, THREAD_LIMIT_RANGE)) {
+      this.state.huddleThreadLimit = huddleThreadLimit;
+    }
+
+    if (isWholeNumberWithin(huddleDepthLimit, DEPTH_LIMIT_RANGE)) {
+      this.state.huddleDepthLimit = huddleDepthLimit;
     }
   }
 

@@ -1,5 +1,5 @@
 import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
-import { MENTION_DEPTH_LIMIT } from '../../shared/huddle/hats';
+import { getDepthLimit, getThreadLimit } from './limits';
 import type { MessageRow } from './store';
 import { mentionedMembers } from '../../shared/huddle/mentions';
 import { withAlsoAsked } from '../../shared/comment-asks';
@@ -163,7 +163,7 @@ export class HuddleTalk extends HuddleEnding {
     this.heardComments.add(written.id);
     const depth = (this.depthOf.get(threadId) ?? 0) + 1;
     const named = mentionedMembers(body, this.d.huddles.members(huddle.id)).filter((member) => member.threadId !== threadId);
-    if (depth > MENTION_DEPTH_LIMIT) {
+    if (depth > getDepthLimit(this.d)) {
       return;
     }
 
@@ -215,7 +215,7 @@ export class HuddleTalk extends HuddleEnding {
 
     named.delete(me.threadId);
     const depth = (this.depthOf.get(me.threadId) ?? 0) + (named.size ? 1 : 0);
-    const isTooDeep = depth > MENTION_DEPTH_LIMIT;
+    const isTooDeep = depth > getDepthLimit(this.d);
 
     // An answer to the user goes to the user (the chat shows it) and waits quietly for the facilitator; only the experts it names are woken.
     const toUser = this.answeringUser.delete(me.threadId);
@@ -274,7 +274,7 @@ export class HuddleTalk extends HuddleEnding {
     }
 
     const depth = (this.depthOf.get(me.threadId) ?? 0) + 1;
-    if (depth > MENTION_DEPTH_LIMIT) {
+    if (depth > getDepthLimit(this.d)) {
       throw new Error('This exchange has gone too deep. Post to the floor with the huddle_post tool so the facilitator can decide.');
     }
 
@@ -316,7 +316,7 @@ export class HuddleTalk extends HuddleEnding {
       throw new Error(`There is no thread ${rootId} in this Huddle session.`);
     }
 
-    if (this.d.huddles.threadLength(root.id) >= this.options.threadLimit) {
+    if (this.d.huddles.threadLength(root.id) >= getThreadLimit(this.d, this.options.threadLimit)) {
       throw new Error(`Thread ${root.id} has reached its limit. If you still disagree, say so in one message to the facilitator with the huddle_post tool.`);
     }
 
@@ -338,7 +338,7 @@ export class HuddleTalk extends HuddleEnding {
     }
 
     const messages = this.d.huddles.thread(root.id);
-    if (messages.length >= this.options.threadLimit) {
+    if (messages.length >= getThreadLimit(this.d, this.options.threadLimit)) {
       if (root.commentId) {
         this.d.comments.resolve(huddle.threadId, root.commentId, true);
       }

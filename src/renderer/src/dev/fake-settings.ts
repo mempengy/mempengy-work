@@ -73,6 +73,8 @@ export const fakeSettings: PublicSettings = {
   maxParallelAgents: 2,
   huddleHatch: true,
   huddleHatchLimit: 12,
+  huddleThreadLimit: 4,
+  huddleDepthLimit: 6,
   huddleEnabled: true,
   search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',

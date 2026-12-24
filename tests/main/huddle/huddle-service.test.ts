@@ -25,7 +25,7 @@ class FakeRuns {
   }
 }
 
-function setup() {
+function setup(limits: { threadLimit?: () => number; depthLimit?: () => number } = {}) {
   const { db, threads } = openStores();
   const parent = threads.create(null, 'm', { title: 'Chat' });
   const runs = new FakeRuns();
@@ -42,7 +42,8 @@ function setup() {
     usage: () => spent.n,
     personaName: () => 'Pengy',
     summaryOf: () => summary.text,
-    emit: (threadId, ev) => events.push({ threadId, ev })
+    emit: (threadId, ev) => events.push({ threadId, ev }),
+    ...limits
   });
   const hat = (id: string) => PRESET_HATS.find((preset) => preset.id === id)!.id;
   /** The member thread for a hat, by name. */
@@ -150,6 +151,40 @@ test('a thread stops taking replies at its limit, and the facilitator is told on
     runs.starts.some(([threadId, text]) => threadId === parent.id && text.includes(`Thread ${root.id}`) && text.includes('is full')),
     'the facilitator was sent the full-thread notice'
   );
+});
+
+test('a changed thread limit applies to the next reply', () => {
+  let limit = 6;
+  const { parent, runs, service, hat, memberOf } = setup({ threadLimit: () => limit });
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
+  const legal = memberOf('Legal');
+  const critic = memberOf('Critic');
+  service.onTurnEnd(critic);
+  service.onTurnEnd(legal);
+  const root = service.ask(critic, 'Legal', 'q1');
+  service.reply(legal, root.id, 'a1');
+  limit = 3;
+  service.reply(critic, root.id, 'a2');
+  assert.throws(() => service.reply(legal, root.id, 'a3'), /has reached its limit/);
+  assert.ok(
+    runs.starts.some(([threadId, text]) => threadId === parent.id && text.includes('is full')),
+    'the facilitator was sent the full-thread notice'
+  );
+});
+
+test('a changed depth limit applies to the next question', () => {
+  let limit = 1;
+  const { parent, service, hat, memberOf } = setup({ depthLimit: () => limit });
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
+  const legal = memberOf('Legal');
+  const critic = memberOf('Critic');
+  service.onTurnEnd(critic);
+  service.onTurnEnd(legal);
+  service.ask(critic, 'Legal', 'q1');
+  service.inboxFor(legal);
+  assert.throws(() => service.ask(legal, 'Critic', 'q2'), /gone too deep/);
+  limit = 2;
+  service.ask(legal, 'Critic', 'q2');
 });
 
 test('a question deeper than the limit is refused', () => {

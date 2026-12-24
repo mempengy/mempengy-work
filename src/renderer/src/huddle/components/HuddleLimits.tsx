@@ -1,22 +1,43 @@
-import { BUDGET_CHOICES, HATCH_LIMIT_CHOICES, PARALLEL_AGENTS_RANGE, UNLIMITED_BUDGET } from '../../../../shared/huddle/hats';
+import {
+  BUDGET_CHOICES,
+  DEPTH_LIMIT_CHOICES,
+  HATCH_LIMIT_CHOICES,
+  PARALLEL_AGENTS_RANGE,
+  THREAD_LIMIT_CHOICES,
+  UNLIMITED_BUDGET
+} from '../../../../shared/huddle/hats';
 import { settings, updateSettings } from '@/state';
 import { cn } from '@/lib/utils';
 import { tokens } from '../../components/settings/advanced';
 import { Switch } from '../../components/ui/switch';
 import { copy } from '../../../../themes/active';
 
-/** How many tokens a huddle may use, counting every member, before it pauses and asks. */
-/** The huddle's limits: what it may spend, and how many agents work at once. */
+/** The huddle's limits: what it may spend, how many agents work at once, and how long they may go on with each other. */
 export function HuddleLimits() {
   return (
     <div class="space-y-3">
       <HuddleBudget />
       <ParallelAgents />
+      <NumberLimit
+        title={copy.huddle.budget.thread}
+        detail={copy.huddle.budget.threadDetail}
+        current={settings.value!.huddleThreadLimit}
+        choices={THREAD_LIMIT_CHOICES}
+        onChoose={(huddleThreadLimit) => void updateSettings({ huddleThreadLimit })}
+      />
+      <NumberLimit
+        title={copy.huddle.budget.depth}
+        detail={copy.huddle.budget.depthDetail}
+        current={settings.value!.huddleDepthLimit}
+        choices={DEPTH_LIMIT_CHOICES}
+        onChoose={(huddleDepthLimit) => void updateSettings({ huddleDepthLimit })}
+      />
       <HatchExperts />
     </div>
   );
 }
 
+/** How many tokens a huddle may use, counting every member, before it pauses and asks. */
 function HuddleBudget() {
   const budget = settings.value!.huddleBudget;
   const choices = [...new Set([...BUDGET_CHOICES, ...(budget === UNLIMITED_BUDGET ? [] : [budget])])].sort((left, right) => left - right);
@@ -89,6 +110,48 @@ function ParallelAgents() {
                   : 'text-muted-foreground hover:text-foreground'
               )}
               onClick={() => void updateSettings({ maxParallelAgents: choice })}
+            >
+              {choice}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface NumberLimitProps {
+  title: string;
+  detail: string;
+  current: number;
+  choices: number[];
+  onChoose: (choice: number) => void;
+}
+
+/** One limit picked from a few numbers. A saved number that is not among them is offered too. */
+function NumberLimit({ title, detail, current, choices, onChoose }: NumberLimitProps) {
+  const offered = [...new Set([...choices, current])].sort((left, right) => left - right);
+
+  return (
+    <div class="rounded-xl border bg-card p-4">
+      <div class="flex items-start gap-4">
+        <div class="min-w-0 flex-1">
+          <h4 class="text-[13px] font-medium">{title}</h4>
+          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{detail}</p>
+        </div>
+        <div role="radiogroup" aria-label={title} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
+          {offered.map((choice) => (
+            <button
+              key={choice}
+              role="radio"
+              aria-checked={current === choice}
+              class={cn(
+                'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-all',
+                current === choice
+                  ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+              onClick={() => onChoose(choice)}
             >
               {choice}
             </button>

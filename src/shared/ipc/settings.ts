@@ -122,6 +122,10 @@ export interface PublicSettings {
   huddleHatch: boolean;
   /** The most experts the facilitator may hatch in one chat. */
   huddleHatchLimit: number;
+  /** Messages in one expert-to-expert thread, counting the question. */
+  huddleThreadLimit: number;
+  /** How many messages may follow from one another before experts cannot ask or wake each other. */
+  huddleDepthLimit: number;
   /** Experimental feature switch: huddles are off until the user turns them on. */
   huddleEnabled: boolean;
   search: SearchSettings;
@@ -172,5 +176,7 @@ export type SettingsPatch = Partial<
     | 'maxParallelAgents'
     | 'huddleHatch'
     | 'huddleHatchLimit'
+    | 'huddleThreadLimit'
+    | 'huddleDepthLimit'
   >
 > & { helperModels?: Partial<HelperModels> };

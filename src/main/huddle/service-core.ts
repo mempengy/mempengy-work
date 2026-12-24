@@ -6,6 +6,7 @@ import type { HuddleInfo, ThreadItem } from '../../shared/ipc';
 import type { CommentStore } from '../comments';
 import type { ThreadStore } from '../db';
 import type { ClaimStore } from '../claims';
+import type { HuddleLimitDeps } from './limits';
 import { MemberActivity } from './activity';
 import type { ChatHatStore } from './hat-store';
 import { Consultations, type Question } from './consultations';
@@ -17,6 +18,7 @@ import type { HuddleRow, HuddleStore, MemberRow, NewMessage } from './store';
 import { copy } from '../../themes/active';
 
 /** The part of the run coordinator a huddle uses: starting a member or the facilitator, and asking whether one is busy. */
+
 export interface HuddleRunner {
   start(threadId: string, text: string): void;
   stop(threadId: string): void;
@@ -33,7 +35,7 @@ export interface HuddleOptions {
 
 export const DEFAULT_HUDDLE_OPTIONS: HuddleOptions = { directThreads: true, blindRound: true, threadLimit: THREAD_MESSAGE_LIMIT };
 
-export interface HuddleServiceDeps {
+export interface HuddleServiceDeps extends HuddleLimitDeps {
   huddles: HuddleStore;
   threads: Pick<ThreadStore, 'create' | 'get'> & Partial<Pick<ThreadStore, 'setHuddleMode'>>;
   artifacts: Pick<ArtifactStore, 'list'>;
@@ -44,10 +46,6 @@ export interface HuddleServiceDeps {
   personaName: () => string;
   /** The nickname the user gave in their profile; empty when there is none. */
   userName?: () => string;
-  /** How many agents may run at once; read at each start, so a change applies at once. */
-  maxParallelAgents?: () => number;
-  /** The token budget a new huddle starts with; the default when not given. */
-  budget?: () => number;
   /** The facilitator's latest answer: the summary, once a huddle is asked to end. */
   summaryOf?: (threadId: string) => string;
   /** Claims a member holds are dropped when its run ends and when the huddle ends. */
@@ -57,7 +55,6 @@ export interface HuddleServiceDeps {
   /** The experts hatched for each chat, and the settings that govern hatching; read at each call, so a change applies at once. */
   chatHats?: Pick<ChatHatStore, 'list' | 'create'>;
   hatchEnabled?: () => boolean;
-  hatchLimit?: () => number;
   /** Shows the user's own message in the chat, without sending it to the facilitator. */
   recordUser?: (threadId: string, text: string, replyTo?: string, focusHatId?: string) => void;
   /** Reads a chat's saved transcript so experts and the facilitator can catch up on missed exchanges. */

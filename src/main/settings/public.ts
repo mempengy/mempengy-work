@@ -39,6 +39,8 @@ export function publicSettings({ stored, secrets, catalog, preferences, sandbox 
     huddleEnabled: stored.huddleEnabled,
     huddleHatch: stored.huddleHatch,
     huddleHatchLimit: stored.huddleHatchLimit,
+    huddleThreadLimit: preferences.huddleThreadLimit,
+    huddleDepthLimit: preferences.huddleDepthLimit,
     onboarded: stored.onboarded,
     search: {
       provider: stored.searchProvider,

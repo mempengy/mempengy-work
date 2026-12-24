@@ -274,6 +274,14 @@ export class Settings {
     return this.preferences.huddleHatchLimit;
   }
 
+  get huddleThreadLimit() {
+    return this.preferences.huddleThreadLimit;
+  }
+
+  get huddleDepthLimit() {
+    return this.preferences.huddleDepthLimit;
+  }
+
   update(patch: SettingsPatch) {
     this.catalog.update(patch);
     const hasOtherTools = this.preferences.update(patch);

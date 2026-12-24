@@ -2,7 +2,7 @@ import { type CustomProvider, type HelperModels, type ModelEntry, type Profile, 
 import type { ComputerMode } from '../../shared/computer';
 import { readJson } from '../json-file';
 import type { PermissionMode, SandboxConfig } from '../../shared/events';
-import { DEFAULT_BUDGET_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS } from '../../shared/huddle/hats';
+import { DEFAULT_BUDGET_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, MENTION_DEPTH_LIMIT, THREAD_MESSAGE_LIMIT } from '../../shared/huddle/hats';
 
 /** What the settings file holds, the values it starts from, and how an old one is brought up to date. */
 
@@ -41,6 +41,8 @@ export interface Stored {
   /** Whether the facilitator may hatch experts of its own, kept in the chat. */
   huddleHatch: boolean;
   huddleHatchLimit: number;
+  huddleThreadLimit: number;
+  huddleDepthLimit: number;
 }
 
 export const DEFAULTS: Stored = {
@@ -65,6 +67,8 @@ export const DEFAULTS: Stored = {
   huddleEnabled: false,
   huddleHatch: true,
   huddleHatchLimit: DEFAULT_HATCH_LIMIT,
+  huddleThreadLimit: THREAD_MESSAGE_LIMIT,
+  huddleDepthLimit: MENTION_DEPTH_LIMIT,
   onboarded: false
 };
 

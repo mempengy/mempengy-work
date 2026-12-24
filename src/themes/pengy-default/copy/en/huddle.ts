@@ -87,12 +87,18 @@ export default {
   },
   limits: {
     title: 'Limits',
-    detail: 'How much a Huddle session may spend, and how many experts work at once.'
+    detail: 'How much a Huddle session may spend, how many experts work at once, and how long they go back and forth.'
   },
   budget: {
     label: 'Huddle token budget',
     parallel: 'Maximum parallel agents',
     hatch: 'Hatch experts on the fly',
+    thread: 'Messages per expert thread',
+    threadDetail:
+      'The most messages in one thread between two experts, counting the question. When a thread is full, the facilitator is told. A change applies at once.',
+    depth: 'Longest chain between experts',
+    depthDetail:
+      'How many messages may follow from one another before experts can no longer ask or wake each other. Thread replies count, so set this higher than the thread limit if experts should ask again after a full thread. A change applies at once.',
     title: 'Token budget per Huddle session',
     mostHatched: 'Most experts hatched in one chat',
     unlimited: 'Unlimited',
