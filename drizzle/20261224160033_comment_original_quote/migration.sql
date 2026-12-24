@@ -1,0 +1,1 @@
+ALTER TABLE `comments` ADD `original_quote` text;

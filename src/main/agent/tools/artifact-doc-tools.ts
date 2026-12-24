@@ -25,11 +25,13 @@ function artifactCreateTool(session: ArtifactSession) {
       const before = store.list(taskId).length;
       const same = store.list(taskId).find((other) => other.kind === 'doc' && other.title.toLowerCase() === title.trim().toLowerCase());
       const guard = same && claimGuard(cfg, same.id);
-      const artifact = store.create(taskId, title, body, { kind: 'doc', ...creating(cfg, taskId, author, fills), baseVersion: base_version, guard });
+      const lost = session.lostComments();
+      const written = { kind: 'doc' as const, ...creating(cfg, taskId, author, fills), baseVersion: base_version, guard, onLost: lost.onLost };
+      const artifact = store.create(taskId, title, body, written);
       const made = store.list(taskId).length > before;
       const left = pendingCount(artifact.markdown);
 
-      return `${made ? 'Created' : 'Replaced'} artifact #${artifact.id} "${artifact.title}" (version ${artifact.version}). If you link this document in chat, put ${docLinkMarker(artifact.id, artifact.title)} alone on a line.${left ? ` ${left} sections are pending: write them one by one with artifact_section.` : ''}${await lintNote(taskId, artifact)}`;
+      return `${made ? 'Created' : 'Replaced'} artifact #${artifact.id} "${artifact.title}" (version ${artifact.version}). If you link this document in chat, put ${docLinkMarker(artifact.id, artifact.title)} alone on a line.${left ? ` ${left} sections are pending: write them one by one with artifact_section.` : ''}${lost.note()}${await lintNote(taskId, artifact)}`;
     }),
     {
       name: 'artifact_create',
@@ -68,10 +70,12 @@ function artifactSectionTool(session: ArtifactSession) {
       }
 
       const guard = claimGuard(cfg, artifact.id);
-      const next = store.write(taskId, artifact.id, { markdown: fillSection(artifact.markdown, heading, markdown), actor: actorFor(cfg), guard });
+      const lost = session.lostComments();
+      const filled = fillSection(artifact.markdown, heading, markdown);
+      const next = store.write(taskId, artifact.id, { markdown: filled, actor: actorFor(cfg), guard, onLost: lost.onLost });
       const left = pendingCount(next.markdown);
 
-      return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}).${renameNote(artifact.title, next.title)} Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}${await lintNote(taskId, next)}`;
+      return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}).${renameNote(artifact.title, next.title)} Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}${lost.note()}${await lintNote(taskId, next)}`;
     }),
     {
       name: 'artifact_section',
@@ -216,10 +220,11 @@ function artifactEditTool(session: ArtifactSession) {
       const taskId = taskOf(cfg);
       const target = store.resolve(taskId, artifact_id);
       const guard = target ? claimGuard(cfg, target.id) : undefined;
-      const artifact = store.edit(taskId, artifact_id, { edits, actor: actorFor(cfg), guard });
+      const lost = session.lostComments();
+      const artifact = store.edit(taskId, artifact_id, { edits, actor: actorFor(cfg), guard, onLost: lost.onLost });
       const link = linkMarkerFor(artifact);
 
-      return `Artifact #${artifact.id} updated to version ${artifact.version}${edits.length > 1 ? ` with ${edits.length} edits` : ''}.${renameNote(target?.title, artifact.title)} Link it in chat with ${link} on its own line.${await lintNote(taskId, artifact)}`;
+      return `Artifact #${artifact.id} updated to version ${artifact.version}${edits.length > 1 ? ` with ${edits.length} edits` : ''}.${renameNote(target?.title, artifact.title)} Link it in chat with ${link} on its own line.${lost.note()}${await lintNote(taskId, artifact)}`;
     }),
     {
       name: 'artifact_edit',

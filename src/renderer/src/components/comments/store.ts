@@ -51,5 +51,9 @@ effect(() => {
 });
 
 export async function loadComments(threadId: string | null, docId: number | null) {
-  comments.value = threadId && docId ? await api.comments.list(threadId, docId) : [];
+  const next = threadId && docId ? await api.comments.list(threadId, docId) : [];
+  // A save reloads them in case its edit moved one. Most do not, and then nothing is drawn again.
+  if (JSON.stringify(next) !== JSON.stringify(comments.peek())) {
+    comments.value = next;
+  }
 }

@@ -4,6 +4,7 @@ import { toActor, type Actor } from '../shared/actor';
 import { splitTitle } from '../shared/doc-title';
 import { hasClash, mergeMarkdown } from '../shared/block-merge';
 import { copy } from '../themes/active';
+import type { LostComment } from './comment-follow';
 
 /** The columns of an artifact row and how they are read. */
 
@@ -19,6 +20,8 @@ export interface WriteOpts {
   reauthor?: boolean;
   /** Sees the text before and after a rewrite, and throws to refuse it. */
   guard?: (before: string, after: string) => void;
+  /** Told the open comments whose words the write took away. */
+  onLost?: (comments: LostComment[]) => void;
 }
 
 /** The people an artifact can be by, as the app knows them. */

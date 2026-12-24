@@ -21,9 +21,10 @@ function place(root: HTMLElement, id: string | null, comment: Comment) {
   }
 
   const isOwnDocument = root.dataset.shownDoc === String(comment.docId);
-  if (id && isOwnDocument && JSON.stringify(found.anchor) !== JSON.stringify(comment.anchor)) {
+  // Words followed through typing are not saved yet: the store moves the comment when they are.
+  if (id && isOwnDocument && !found.isFollowed && JSON.stringify(found.anchor) !== JSON.stringify(comment.anchor)) {
     comment.anchor = found.anchor;
-    void api.comments.anchor(id, comment.id, found.anchor).catch((e) => console.error('Could not save where a comment is', e));
+    void api.comments.anchor(id, comment.id, found.anchor, comment.quote).catch((e) => console.error('Could not save where a comment is', e));
   }
 
   return found.ranges;

@@ -2,6 +2,7 @@ import { api } from '@/api';
 import { markSeen } from '@/docs';
 import { ipcErrorMessage } from '@/lib/errors';
 import { activeId } from '@/state';
+import { loadComments } from '../comments/store';
 import type { Synced } from './synced';
 import type { DocContent } from './use-doc-content';
 
@@ -23,6 +24,7 @@ async function writeText({ content, synced, text, id, docId }: SaveJob) {
   if (content.sync.current === synced) {
     content.failed.current = false;
     content.setSaveError('');
+    void loadComments(id, docId); // the edit may have moved what a comment is on
   }
 
   const list = await api.artifacts.list(id);

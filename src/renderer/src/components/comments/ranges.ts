@@ -1,4 +1,5 @@
 /** Quotes in the document on screen: its text as one string, and the way from places in that string back to the page. */
+import { followQuotes } from '../../../../shared/follow-quote';
 import { anchorAt, placeQuote, type Placement, type QuoteAnchor, type Span } from '../../../../shared/quote-anchor';
 
 function walkText(root: HTMLElement) {
@@ -56,30 +57,69 @@ function toRange(nodes: ReturnType<typeof walkText>['nodes'], [start, end]: Span
   return range;
 }
 
-/** Where each quote was found in the last text searched: a click or a keystroke asks about every comment, again and again. */
-let searched = { text: '', placements: new Map<string, Placement | null>() };
+/** Where one comment was found, and on what words: not its own quote, once typing has changed them. */
+interface Found {
+  quote: string;
+  placement: Placement | null;
+  /** It was followed through an edit that is not saved yet. */
+  isFollowed: boolean;
+  /** Asked for since the text last changed: what nothing asks for is not carried on. */
+  isWanted: boolean;
+}
 
-function placeIn(text: string, quote: string, anchor: QuoteAnchor | null) {
-  if (searched.text !== text) {
-    searched = { text, placements: new Map() };
+/** Where each comment was found in the last text searched: a click or a keystroke asks about every one, again and again. */
+let searched = { page: '', text: '', found: new Map<string, Found>() };
+
+/** Carries the comments that were on words of the old text to where those words are now, comparing the two texts once. */
+function carryOver(before: Map<string, Found>, from: string, to: string) {
+  const entries = [...before].filter(([, entry]) => entry.isWanted && entry.placement);
+  const outcomes = followQuotes(
+    from,
+    to,
+    entries.map(([, entry]) => ({ quote: entry.quote, anchor: entry.placement!.anchor }))
+  );
+  const carried = new Map<string, Found>();
+  entries.forEach(([key, entry], i) => {
+    const outcome = outcomes[i];
+    if (outcome === 'lost') {
+      return;
+    }
+
+    const quote = outcome?.quote ?? entry.quote;
+    const placement = placeQuote(to, quote, outcome?.anchor ?? entry.placement!.anchor);
+    if (placement) {
+      carried.set(key, { quote, placement, isFollowed: entry.isFollowed || quote !== entry.quote, isWanted: false });
+    }
+  });
+
+  return carried;
+}
+
+/** The place of a comment in the text of a page. While the page is being typed in, the words are followed rather than looked for. */
+function findIn(page: string, text: string, quote: string, anchor: QuoteAnchor | null): Found {
+  if (searched.page !== page || searched.text !== text) {
+    const found = searched.page === page ? carryOver(searched.found, searched.text, text) : new Map<string, Found>();
+    searched = { page, text, found };
   }
 
   const key = JSON.stringify([quote, anchor]);
-  let placement = searched.placements.get(key);
-  if (placement === undefined) {
-    placement = placeQuote(text, quote, anchor);
-    searched.placements.set(key, placement);
+  let entry = searched.found.get(key);
+  if (!entry) {
+    entry = { quote, placement: placeQuote(text, quote, anchor), isFollowed: false, isWanted: true };
+    searched.found.set(key, entry);
   }
 
-  return placement;
+  entry.isWanted = true;
+
+  return entry;
 }
 
 /** Where a comment's words are on screen, one range per line of the quote, and their anchor as it reads now. */
-export function findQuote(root: HTMLElement, quote: string, anchor: QuoteAnchor | null): { ranges: Range[]; anchor: Placement['anchor'] } | null {
+export function findQuote(root: HTMLElement, quote: string, anchor: QuoteAnchor | null) {
   const { nodes, text } = readText(root);
-  const placement = placeIn(text, quote, anchor);
+  const { placement, isFollowed } = findIn(root.dataset.shownDoc ?? '', text, quote, anchor);
 
-  return placement && { ranges: placement.spans.map((span) => toRange(nodes, span)), anchor: placement.anchor };
+  return placement && { ranges: placement.spans.map((span) => toRange(nodes, span)), anchor: placement.anchor, isFollowed };
 }
 
 export const rangesFor = (root: HTMLElement, comment: { quote: string; anchor: QuoteAnchor | null }) =>

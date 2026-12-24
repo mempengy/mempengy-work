@@ -8,6 +8,7 @@ import { copy } from '../themes/active';
 import { ArtifactReader } from './artifact-reads';
 import { checkBytes, headingOf, mergeStaleWrite, nameAfterEdit, type WriteOpts } from './artifact-rows';
 import { applyTextEdits, type TextEdit } from './artifact-text-edits';
+import { followComments } from './comment-follow';
 
 export { headingOf, MAX_OFFICE_BYTES, type People, type WriteOpts } from './artifact-rows';
 /**
@@ -68,6 +69,22 @@ export class ArtifactStore extends ArtifactReader {
     this.onChange?.(threadId, artifactId, version, actor);
   }
 
+  /** Moves a document's comments with its words. A failure here never fails the write, which has been made. */
+  private keepComments(threadId: string, before: { id: number; kind: ArtifactKind; markdown: string }, after: string, opts: WriteOpts = {}) {
+    if (before.kind !== 'doc') {
+      return;
+    }
+
+    try {
+      const lost = followComments(this.orm, { threadId, docId: before.id }, before.markdown, after);
+      if (lost.length) {
+        opts.onLost?.(lost);
+      }
+    } catch (e) {
+      console.error('Could not move the comments with the text', e);
+    }
+  }
+
   /**
    * Agent create. A title that matches an existing artifact of the same kind (ignoring case) replaces that one, so rewriting
    * does not leave duplicates; a new title or a different kind starts a new artifact.
@@ -120,6 +137,7 @@ export class ArtifactStore extends ArtifactReader {
       .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, userEdited: 0 })
       .where(eq(artifacts.id, cur.id))
       .run();
+    this.keepComments(threadId, cur, text, opts);
     this.changed(threadId, cur.id, next.version, next.actor);
 
     return this.get(threadId, cur.id)!;
@@ -201,6 +219,7 @@ export class ArtifactStore extends ArtifactReader {
       .set({ markdown, title, ...this.edited('user'), userEdited: 1, actor: 'user' })
       .where(eq(artifacts.id, cur.id))
       .run();
+    this.keepComments(threadId, cur, markdown);
     this.changed(threadId, cur.id, cur.version, 'user');
 
     return this.get(threadId, docId);
@@ -256,6 +275,7 @@ export class ArtifactStore extends ArtifactReader {
       .set({ title: name, markdown, ...this.edited(opts.actor ?? 'persona') })
       .where(eq(artifacts.id, cur.id))
       .run();
+    this.keepComments(threadId, cur, markdown, opts);
 
     return this.need(threadId, docId);
   }

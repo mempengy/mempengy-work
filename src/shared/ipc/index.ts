@@ -230,7 +230,7 @@ export interface IpcInvoke {
   'artifacts:restore': (threadId: string, docId: number, versionId: number) => Artifact | null;
   'comments:list': (threadId: string, docId: number) => Comment[];
   'comments:add': (threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor }, body: string) => Comment;
-  'comments:anchor': (threadId: string, id: number, anchor: QuoteAnchor) => void;
+  'comments:anchor': (threadId: string, id: number, anchor: QuoteAnchor, quote: string) => void;
   'comments:reply': (threadId: string, parentId: number, body: string) => Comment;
   'comments:resolve': (threadId: string, id: number, resolved: boolean) => void;
   'comments:delete': (threadId: string, id: number) => void;

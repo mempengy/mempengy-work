@@ -275,6 +275,8 @@ export const comments = sqliteTable(
     quote: text().notNull().default(''),
     /** A QuoteAnchor as JSON: what surrounds the quote. */
     anchor: text(),
+    /** What the comment was made on, once edits have changed its quote: an earlier version may bring those words back. */
+    originalQuote: text('original_quote'),
     body: text().notNull(),
     author: text().notNull(),
     resolved: integer().notNull().default(0),

@@ -11,6 +11,7 @@ import { htmlLinkMarker } from '../../../shared/html';
 import { threadOf, type ToolConfig } from './tool-helpers';
 import { formatFindings, lintDoc } from '../office/doc-lint';
 import { changesPart, describeHeld, doPartsOverlap } from './claim-rules';
+import type { LostComment } from '../../comment-follow';
 
 export interface ClaimAccess {
   store: ClaimStore;
@@ -117,6 +118,20 @@ export class ArtifactSession {
     } catch {
       return '';
     }
+  };
+
+  /** Collects the comments a write takes the words from, to say so in the write's result: the writer knows where they belong. */
+  readonly lostComments = () => {
+    const lost: LostComment[] = [];
+    const describe = ({ id, quote }: LostComment) => `#${id} ("${quote.length > 80 ? `${quote.slice(0, 80)}…` : quote}")`;
+
+    return {
+      onLost: (found: LostComment[]) => void lost.push(...found),
+      note: () =>
+        lost.length
+          ? `\n\nYour change removed the text of ${lost.length === 1 ? 'comment' : 'comments'} ${lost.map(describe).join(', ')}. For each one that still applies, reply with the artifact_comment_reply tool and give the new wording as quote. Otherwise say in a reply why it no longer applies.`
+          : ''
+    };
   };
 
   /** A create with a title in use would swap out what the user may be editing, so it has to be asked for. An empty or untouched placeholder one can be filled. */

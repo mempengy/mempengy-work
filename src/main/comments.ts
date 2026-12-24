@@ -78,12 +78,15 @@ export class CommentStore {
     return this.row(row);
   }
 
-  /** Keeps a comment's anchor in step with the text around its quote. */
-  setAnchor(threadId: string, id: number, anchor: QuoteAnchor) {
+  /**
+   * Keeps a comment's anchor in step with the text around its quote, as the screen last saw it. Ignored when the comment has
+   * since been moved to other words, which that anchor says nothing about.
+   */
+  setAnchor(threadId: string, id: number, anchor: QuoteAnchor, quote: string) {
     this.orm
       .update(comments)
       .set({ anchor: JSON.stringify(anchor) })
-      .where(and(eq(comments.id, id), eq(comments.threadId, threadId)))
+      .where(and(eq(comments.id, id), eq(comments.threadId, threadId), eq(comments.quote, quote)))
       .run();
   }
 
@@ -126,7 +129,7 @@ export class CommentStore {
 
     this.orm
       .update(comments)
-      .set({ quote: kept, anchor: JSON.stringify(anchor) })
+      .set({ quote: kept, anchor: JSON.stringify(anchor), originalQuote: null })
       .where(eq(comments.id, id))
       .run();
   }
@@ -178,6 +181,7 @@ export class CommentStore {
             parentId,
             quote: row.quote,
             anchor: row.anchor,
+            originalQuote: row.originalQuote,
             body: row.body,
             author: row.author,
             resolved: row.resolved,
