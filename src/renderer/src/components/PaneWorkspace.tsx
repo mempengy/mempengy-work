@@ -219,6 +219,7 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
               sidebarOpen={sidebarOpen.value && isTopLeft && !extras.containerNarrow && !isFullWidth}
               paneOpen={rightPaneOpen && !isNarrowPane}
               obscured={isFullWidth}
+              isCovered={isNarrowPane && rightPaneOpen}
             />
             <RightPane open={rightPaneOpen} dark={extras.dark} />
           </div>

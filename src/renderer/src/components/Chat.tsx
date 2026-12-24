@@ -158,7 +158,8 @@ function compact(id: string | null, status: TState['status'], follow: () => void
   void api.agent.compact(id);
 }
 
-export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen: boolean; paneOpen: boolean; obscured?: boolean }) {
+/** `isCovered`: a right pane floats over the chat in a narrow split pane. `obscured`: a full-width right pane hides it. */
+export function Chat({ sidebarOpen, paneOpen, obscured, isCovered }: { sidebarOpen: boolean; paneOpen: boolean; obscured?: boolean; isCovered?: boolean }) {
   const pane = usePaneContext();
   const id = usePaneThreadId();
   const st = stateOf(id);
@@ -220,6 +221,7 @@ export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen:
         isNewChatView={isNewChatView}
         sidebarOpen={sidebarOpen}
         paneOpen={paneOpen}
+        canDragWindow={!obscured && !isCovered}
         follow={follow}
         onCompact={compactNow}
       />
