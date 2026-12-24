@@ -333,7 +333,7 @@ export const tokenUsage = sqliteTable(
   (table) => [index('token_usage_at').on(table.at), index('token_usage_thread').on(table.threadId)]
 );
 
-/** A member's claim on part of an artifact: "I am working on this section". Advice only; it expires unless renewed. */
+/** A member's claim on part of an artifact: "I am working on this section". It expires unless renewed, or its holder waits for an answer. */
 export const artifactClaims = sqliteTable(
   'artifact_claims',
   {

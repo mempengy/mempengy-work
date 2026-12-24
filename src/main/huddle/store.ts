@@ -312,6 +312,14 @@ export class HuddleStore {
   }
 
   /** A member-to-member thread in order: its first message, then the replies. */
+  /** The members one member has asked in a thread of their own and not heard back from. */
+  unansweredAsks(huddleId: string, from: Actor): string[] {
+    const messages = this.orm.select().from(huddleMessages).where(eq(huddleMessages.huddleId, huddleId)).all();
+    const isAnswered = (ask: MessageRow) => messages.some((reply) => reply.rootId === ask.id && reply.from === memberActor(ask.to!));
+
+    return messages.filter((ask) => ask.from === from && ask.rootId === null && ask.to !== null && !isAnswered(ask)).map((ask) => ask.to!);
+  }
+
   thread(rootId: number): MessageRow[] {
     return this.orm
       .select()

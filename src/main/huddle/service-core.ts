@@ -49,7 +49,7 @@ export interface HuddleServiceDeps extends HuddleLimitDeps {
   /** The facilitator's latest answer: the summary, once a huddle is asked to end. */
   summaryOf?: (threadId: string) => string;
   /** Claims a member holds are dropped when its run ends and when the huddle ends. */
-  claims?: Pick<ClaimStore, 'releaseAll' | 'list'>;
+  claims?: Pick<ClaimStore, 'releaseAll' | 'list' | 'renew'>;
   /** Finds an expert by id: a preset, one hatched in the chat, or one the user made. */
   hatOf?: (id: string, chatId?: string) => Hat | undefined;
   /** The experts hatched for each chat, and the settings that govern hatching; read at each call, so a change applies at once. */

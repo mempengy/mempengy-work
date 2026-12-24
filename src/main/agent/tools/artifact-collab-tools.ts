@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CLAIM_TTL_MS } from '../../claims';
 import { safe } from './tool-helpers';
 import { idArg } from './artifact-args';
+import { isSamePart, resolvePart } from './claim-rules';
 import type { ArtifactSession } from './artifact-session';
 
 function artifactClaimTool(session: ArtifactSession) {
@@ -19,8 +20,9 @@ function artifactClaimTool(session: ArtifactSession) {
         throw new Error('There is no artifact with that id in this chat.');
       }
 
-      session.assertNoOverlap(cfg, artifact, part.trim());
-      const claimed = claims.store.claim(artifact.id, part.trim(), actorFor(cfg), CLAIM_TTL_MS);
+      const wanted = resolvePart(part, artifact);
+      session.assertNoOverlap(cfg, artifact, wanted);
+      const claimed = claims.store.claim(artifact.id, wanted, actorFor(cfg), CLAIM_TTL_MS);
       claims.changed(taskOf(cfg));
 
       return `Claimed ${claimed.part} of #${artifact.id} "${artifact.title}" until ${new Date(claimed.expiresAt).toTimeString().slice(0, 5)}. Release it with artifact_release when done.`;
@@ -48,10 +50,17 @@ function artifactReleaseTool(session: ArtifactSession) {
         throw new Error('There is no artifact with that id in this chat.');
       }
 
-      claims.store.release(artifact.id, part.trim(), actorFor(cfg));
+      const mine = claims.store.list(artifact.id).filter((claim) => claim.actor === actorFor(cfg));
+      const held = mine.find((claim) => isSamePart(claim.part, part.replace(/:\s+/, ':').trim()));
+      if (!held) {
+        const holding = mine.map((claim) => claim.part).join(', ') || 'nothing';
+        throw new Error(`You hold no claim on "${part.trim()}" of #${artifact.id}. You hold: ${holding}.`);
+      }
+
+      claims.store.release(artifact.id, held.part, held.actor);
       claims.changed(taskOf(cfg));
 
-      return `Released ${part.trim()} of #${artifact.id}.`;
+      return `Released ${held.part} of #${artifact.id}.`;
     }),
     {
       name: 'artifact_release',
@@ -128,7 +137,7 @@ function artifactCommentResolveTool(session: ArtifactSession) {
 }
 
 function artifactCommentAddTool(session: ArtifactSession) {
-  const { store, comments, taskOf, actorFor } = session;
+  const { store, comments, taskOf, actorFor, guard } = session;
 
   return tool(
     safe(async ({ artifact_id, quote, text }, cfg) => {
@@ -138,6 +147,7 @@ function artifactCommentAddTool(session: ArtifactSession) {
         return 'There is no artifact to comment on. Create one first.';
       }
 
+      guard.renew(cfg, artifact.id);
       const comment = comments.add(taskId, artifact.id, { quote, body: text, author: actorFor(cfg) });
 
       return `Added comment #${comment.id} on artifact #${artifact.id}.`;

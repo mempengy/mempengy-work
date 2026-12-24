@@ -2,6 +2,8 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import { buildOutline, describeOutline, fillSection, pendingCount, readSections } from '../../../shared/outline';
 import { docLinkMarker } from '../../../shared/doc-link';
+import { retitle } from '../../../shared/doc-title';
+import { changesPart } from './claim-rules';
 import { safe, type ToolConfig } from './tool-helpers';
 import type { TextEdit } from '../../artifact-text-edits';
 import { formatFindings, lintDoc } from '../office/doc-lint';
@@ -11,7 +13,7 @@ import type { Artifact } from '../../../shared/ipc';
 import { linkMarkerFor, renameNote } from './artifact-session';
 
 function artifactCreateTool(session: ArtifactSession) {
-  const { store, taskOf, lintNote, guardReplace, creating, claimGuard } = session;
+  const { store, taskOf, lintNote, guardReplace, creating, replaceGuard } = session;
 
   return tool(
     safe(async ({ title, markdown, outline, replace, base_version, author }, cfg) => {
@@ -23,9 +25,12 @@ function artifactCreateTool(session: ArtifactSession) {
       const taskId = taskOf(cfg);
       const fills = guardReplace(taskId, { title, kind: 'doc', replace, edit: 'artifact_edit or artifact_section' });
       const before = store.list(taskId).length;
-      const same = store.list(taskId).find((other) => other.kind === 'doc' && other.title.toLowerCase() === title.trim().toLowerCase());
-      const guard = same && claimGuard(cfg, same.id);
-      const artifact = store.create(taskId, title, body, { kind: 'doc', ...creating(cfg, taskId, author, fills), baseVersion: base_version, guard });
+      const artifact = store.create(taskId, title, body, {
+        kind: 'doc',
+        ...creating(cfg, taskId, author, fills),
+        baseVersion: base_version,
+        guard: replaceGuard(cfg, title, 'doc')
+      });
       const made = store.list(taskId).length > before;
       const left = pendingCount(artifact.markdown);
 
@@ -57,7 +62,7 @@ function artifactCreateTool(session: ArtifactSession) {
 }
 
 function artifactSectionTool(session: ArtifactSession) {
-  const { store, taskOf, actorFor, lintNote, claimGuard } = session;
+  const { store, taskOf, actorFor, lintNote, guard } = session;
 
   return tool(
     safe(async ({ artifact_id, heading, markdown }, cfg) => {
@@ -67,8 +72,12 @@ function artifactSectionTool(session: ArtifactSession) {
         throw new Error('There is no artifact yet.');
       }
 
-      const guard = claimGuard(cfg, artifact.id);
-      const next = store.write(taskId, artifact.id, { markdown: fillSection(artifact.markdown, heading, markdown), actor: actorFor(cfg), guard });
+      const next = store.write(taskId, artifact.id, {
+        markdown: fillSection(artifact.markdown, heading, markdown),
+        actor: actorFor(cfg),
+        guard: guard.forWrite(cfg, artifact.id)
+      });
+      guard.takeChanged(cfg, artifact.markdown, next);
       const left = pendingCount(next.markdown);
 
       return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}).${renameNote(artifact.title, next.title)} Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}${await lintNote(taskId, next)}`;
@@ -123,7 +132,7 @@ function partOf(artifact: Artifact, { isOutline, sections }: { isOutline?: boole
 }
 
 function artifactReadTool(session: ArtifactSession) {
-  const { store, claims, taskOf, claimName, byLine } = session;
+  const { store, claims, taskOf, claimName, byLine, guard } = session;
 
   return tool(
     safe(async ({ artifact_id, outline, sections }, cfg) => {
@@ -133,6 +142,7 @@ function artifactReadTool(session: ArtifactSession) {
         return 'There is no artifact yet.';
       }
 
+      guard.renew(cfg, artifact.id);
       const text = partOf(artifact, { isOutline: outline, sections });
       const note =
         artifact.kind === 'office'
@@ -140,8 +150,7 @@ function artifactReadTool(session: ArtifactSession) {
           : '';
       const live = claims ? claims.store.list(artifact.id) : [];
       const lines = live.map(
-        (claim) =>
-          `Being edited: ${claim.part.replace(/^heading:/, '')} by ${claimName(claim.actor)} (until ${new Date(claim.expiresAt).toTimeString().slice(0, 5)}).`
+        (claim) => `Being edited: ${claim.part.replace(/^heading:/, '')} by ${claimName(claim.actor)} (${claims!.store.describeEnd(claim)}).`
       );
       const head = `# artifact #${artifact.id} "${artifact.title}" (version ${artifact.version}${byLine(artifact)})${note}`;
 
@@ -208,15 +217,18 @@ function editsOf({ edits = [], old_text, new_text }: EditArgs): TextEdit[] {
 }
 
 function artifactEditTool(session: ArtifactSession) {
-  const { store, taskOf, actorFor, lintNote, claimGuard } = session;
+  const { store, taskOf, actorFor, lintNote, guard } = session;
 
   return tool(
     safe(async ({ artifact_id, ...args }: EditArgs & { artifact_id?: number }, cfg: ToolConfig) => {
       const edits = editsOf(args);
       const taskId = taskOf(cfg);
       const target = store.resolve(taskId, artifact_id);
-      const guard = target ? claimGuard(cfg, target.id) : undefined;
-      const artifact = store.edit(taskId, artifact_id, { edits, actor: actorFor(cfg), guard });
+      const artifact = store.edit(taskId, artifact_id, { edits, actor: actorFor(cfg), guard: target ? guard.forWrite(cfg, target.id) : undefined });
+      if (target) {
+        guard.takeChanged(cfg, target.markdown, artifact);
+      }
+
       const link = linkMarkerFor(artifact);
 
       return `Artifact #${artifact.id} updated to version ${artifact.version}${edits.length > 1 ? ` with ${edits.length} edits` : ''}.${renameNote(target?.title, artifact.title)} Link it in chat with ${link} on its own line.${await lintNote(taskId, artifact)}`;
@@ -240,7 +252,7 @@ function artifactEditTool(session: ArtifactSession) {
 }
 
 function artifactRenameTool(session: ArtifactSession) {
-  const { store, taskOf, actorFor } = session;
+  const { store, taskOf, actorFor, guard } = session;
 
   return tool(
     safe(async ({ artifact_id, title }, cfg) => {
@@ -250,6 +262,9 @@ function artifactRenameTool(session: ArtifactSession) {
         return 'There is no artifact to rename.';
       }
 
+      // A new name rewrites a document's title line, and takes the whole page with it.
+      const renamed = cur.kind === 'doc' ? retitle(cur.markdown, title.replace(/\s+/g, ' ').trim()) : cur.markdown;
+      guard.assertFree(cfg, cur.id, (part) => part === 'page' || changesPart(part, cur.markdown, renamed));
       const artifact = store.rename(taskId, cur.id, title, { actor: actorFor(cfg) });
 
       return `Renamed artifact #${artifact.id} to "${artifact.title}".`;

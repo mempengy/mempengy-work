@@ -6,7 +6,7 @@ import { titleArg, authorArg, replaceArg, baseVersionArg, idArg, flowNodeArg, fl
 import type { ArtifactSession } from './artifact-session';
 
 function flowCreateTool(session: ArtifactSession) {
-  const { store, taskOf, guardReplace, creating } = session;
+  const { store, taskOf, guardReplace, creating, replaceGuard } = session;
 
   return tool(
     safe(async ({ title, direction, nodes, edges, replace, author }, cfg) => {
@@ -14,7 +14,11 @@ function flowCreateTool(session: ArtifactSession) {
       const taskId = taskOf(cfg);
       const fills = guardReplace(taskId, { title, kind: 'flow', replace, edit: 'flow_update' });
       const before = store.list(taskId).length;
-      const artifact = store.create(taskId, title, json, { kind: 'flow', ...creating(cfg, taskId, author, fills) });
+      const artifact = store.create(taskId, title, json, {
+        kind: 'flow',
+        ...creating(cfg, taskId, author, fills),
+        guard: replaceGuard(cfg, title, 'flow')
+      });
       const made = store.list(taskId).length > before;
 
       return `${made ? 'Created' : 'Replaced'} flow artifact #${artifact.id} "${artifact.title}" (version ${artifact.version}). Link it in chat or a doc with ${flowLinkMarker(artifact.id, artifact.title)} on its own line.`;
@@ -36,7 +40,7 @@ function flowCreateTool(session: ArtifactSession) {
 }
 
 function flowUpdateTool(session: ArtifactSession) {
-  const { store, taskOf, actorFor } = session;
+  const { store, taskOf, actorFor, pageRule, guard } = session;
 
   return tool(
     safe(async ({ artifact_id, title, direction, nodes, edges, reset_layout, base_version }, cfg) => {
@@ -50,6 +54,7 @@ function flowUpdateTool(session: ArtifactSession) {
         throw new Error(`Artifact #${cur.id} "${cur.title}" is a doc, not a flow. Use artifact_edit for docs.`);
       }
 
+      pageRule(cfg, cur.id);
       const prevPos = new Map<string, { x?: number; y?: number }>();
       if (!reset_layout) {
         try {
@@ -67,7 +72,14 @@ function flowUpdateTool(session: ArtifactSession) {
         return old && old.x !== undefined && old.y !== undefined ? { ...node, x: old.x, y: old.y } : node;
       });
       const json = serializeFlow({ direction, nodes: mergedNodes, edges });
-      const next = store.write(taskId, cur.id, { title, markdown: json, kind: 'flow', actor: actorFor(cfg), baseVersion: base_version });
+      const next = store.write(taskId, cur.id, {
+        title,
+        markdown: json,
+        kind: 'flow',
+        actor: actorFor(cfg),
+        baseVersion: base_version,
+        guard: guard.forWrite(cfg, cur.id)
+      });
 
       return `Updated flow artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${flowLinkMarker(next.id, next.title)} on its own line.`;
     }),
@@ -89,7 +101,7 @@ function flowUpdateTool(session: ArtifactSession) {
 }
 
 function flowPatchTool(session: ArtifactSession) {
-  const { store, taskOf, actorFor } = session;
+  const { store, taskOf, actorFor, guard } = session;
 
   return tool(
     safe(async ({ artifact_id, ops }, cfg) => {
@@ -105,7 +117,8 @@ function flowPatchTool(session: ArtifactSession) {
 
       // Read, change and write with nothing in between, so the flow cannot change under the patch.
       const json = serializeFlow(applyFlowOps(parseFlow(cur.markdown), ops));
-      const next = store.write(taskId, cur.id, { markdown: json, kind: 'flow', actor: actorFor(cfg) });
+      const next = store.write(taskId, cur.id, { markdown: json, kind: 'flow', actor: actorFor(cfg), guard: guard.forWrite(cfg, cur.id) });
+      guard.takeChanged(cfg, cur.markdown, next);
 
       return `Patched flow artifact #${next.id} "${next.title}" with ${ops.length} change${ops.length === 1 ? '' : 's'} (version ${next.version}). Link it in chat or a doc with ${flowLinkMarker(next.id, next.title)} on its own line.`;
     }),

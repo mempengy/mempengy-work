@@ -9,6 +9,7 @@ import { huddleRunHooks } from '../../../src/main/huddle/run-hooks';
 import { HuddleService } from '../../../src/main/huddle/service';
 import { HuddleStore } from '../../../src/main/huddle/store';
 import { huddleTools } from '../../../src/main/huddle/tools';
+import { ClaimStore } from '../../../src/main/claims';
 import { openStores } from '../../support/stores';
 
 const DISCOUNT = {
@@ -27,10 +28,12 @@ function setup() {
   const items: ThreadItem[] = [];
   const said: { text: string; replyTo?: string }[] = [];
   const chat = threads.create(null, 'm', { title: 'Chat' }).id;
+  const claims = new ClaimStore(db, () => 'Someone');
   const userSays = (text: string) => void items.push({ kind: 'user', text } as ThreadItem);
   const service: HuddleService = new HuddleService({
     huddles,
     threads,
+    claims,
     artifacts: { list: () => [] },
     comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
     runs: {
@@ -84,7 +87,7 @@ function setup() {
   const startsOf = (threadId: string) => starts.filter((start) => start.threadId === threadId).map((start) => start.text);
   const statusOf = () => huddles.get(huddle.id)!.status;
 
-  return { service, threads, huddles, hooks, huddle, chat, critic, finance, items, said, userSays, endTurn, finish, startsOf, statusOf };
+  return { db, claims, service, threads, huddles, hooks, huddle, chat, critic, finance, items, said, userSays, endTurn, finish, startsOf, statusOf };
 }
 
 test('a question shows on the card and in the chat, and nobody is stopped or woken for it', () => {
@@ -252,4 +255,41 @@ test('experts are told what is the user’s to decide, and have the tool to ask'
     assert.ok((MEMBER_TOOLS as readonly string[]).includes(name));
     assert.ok(!CONSULT_TOOLS.includes(name), 'a closed huddle has no card');
   }
+});
+
+test('claims are kept while a member waits for the user or a colleague, and dropped when it does not', () => {
+  const { db, claims, service, critic, finance, endTurn } = setup();
+  db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
+  const held = () => claims.list(1).map((claim) => claim.actor);
+  claims.claim(1, 'heading:Price', memberActor(finance), 60_000);
+  claims.claim(1, 'heading:Term', memberActor(critic), 60_000);
+
+  service.askUser(finance, DISCOUNT);
+  endTurn(finance);
+  assert.deepEqual(held().sort(), [memberActor(critic), memberActor(finance)].sort());
+  assert.equal(service.isWaiting(finance), true);
+
+  service.ask(critic, 'CFO', 'Which term?');
+  endTurn(critic);
+  assert.equal(service.isWaiting(critic), true, 'the one it asked can still answer');
+  assert.ok(held().includes(memberActor(critic)));
+});
+
+test('a member that ends its run waiting for nothing lets its claims go', () => {
+  const { db, claims, service, finance, endTurn } = setup();
+  db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
+  claims.claim(1, 'heading:Price', memberActor(finance), 60_000);
+  endTurn(finance);
+  assert.deepEqual(claims.list(1), []);
+  assert.equal(service.isWaiting(finance), false);
+});
+
+test('removing a member that waits lets its claims go', () => {
+  const { db, claims, service, chat, finance, endTurn } = setup();
+  db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
+  claims.claim(1, 'heading:Price', memberActor(finance), 60_000);
+  service.askUser(finance, DISCOUNT);
+  endTurn(finance);
+  service.remove(chat, 'CFO');
+  assert.deepEqual(claims.list(1), []);
 });

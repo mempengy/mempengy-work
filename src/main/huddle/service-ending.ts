@@ -24,7 +24,12 @@ type EffectOf<Type extends HuddleEffect['type']> = Extract<HuddleEffect, { type:
 export class HuddleEnding extends HuddleBus {
   /** How each effect of a transition is carried out. */
   private carryOut: { [Type in HuddleEffect['type']]: (huddle: HuddleRow, effect: EffectOf<Type>) => void } = {
-    setMember: (_, { threadId, status, reason }) => this.d.huddles.setMemberStatus(threadId, status, noteFor(reason)),
+    setMember: (_, { threadId, status, reason }) => {
+      this.d.huddles.setMemberStatus(threadId, status, noteFor(reason));
+      if (status === 'removed') {
+        this.d.claims?.releaseAll(memberActor(threadId));
+      }
+    },
     stopRun: (_, { threadId }) => this.d.runs.stop(threadId),
     stopFacilitator: ({ threadId }) => {
       if (this.d.runs.isBusy(threadId)) {

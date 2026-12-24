@@ -33,7 +33,7 @@ function claimsOf(deps: InfoDeps, threadId: string): HuddleInfo['claims'] {
 
 /** What a member is doing: the part it holds, its latest call, or, once its run is over, waiting for the user. */
 function doingOf(deps: InfoDeps, member: MemberRow, heldPart: string | undefined, isWaitingForUser: boolean): string {
-  if (heldPart) {
+  if (heldPart && !isWaitingForUser) {
     return `editing "${heldPart.replace(/^(heading|slide|range|node):/, '')}"`;
   }
 

@@ -5,7 +5,6 @@ import type { OfficeFormat } from '../../../shared/ipc';
 import { refuseAmbiguous } from './artifact-session';
 import { authorArg } from './artifact-tools';
 import { titleArg } from './artifact-args';
-import type { Actor } from '../../../shared/actor';
 import { officeLinkMarker } from '../../../shared/office';
 import type { OfficeLive } from '../../office-live';
 import { THEMES } from '../office/pptx';
@@ -28,7 +27,7 @@ import {
   writeCells
 } from '../office/office';
 import { inFolders } from './doc-tools';
-import { OfficeFiles } from './office-files';
+import { OfficeFiles, type Callers } from './office-files';
 import { seesImages } from '../../../shared/vision';
 import { safe, type ToolConfig } from './tool-helpers';
 
@@ -91,10 +90,16 @@ async function createFile(files: OfficeFiles, args: z.infer<typeof createSchema>
 
     const before = store.list(taskId).length;
     const { bytes, warnings } = await createOffice({ format, title, theme, brand, template, slides, sheets }, (path) => inFolders(cfg, path));
+    const markdown = await textOf(bytes, format);
+    // Creating over a file replaces all of it.
+    if (same) {
+      files.guard.assertFree(cfg, same.id, () => true);
+    }
+
     const artifact = store.createOffice(taskId, title, {
       format,
       bytes,
-      markdown: await textOf(bytes, format),
+      markdown,
       actor: files.actorFor(cfg),
       author: store.authorNamed(taskId, author),
       reauthor: blank
@@ -121,12 +126,10 @@ function createTool(files: OfficeFiles) {
 }
 
 function outlineTool(files: OfficeFiles) {
-  const { taskOf, read } = files;
+  const { read } = files;
 
   return tool(
-    safe(async ({ artifact_id, offset, limit, sheet }, cfg) =>
-      compact(await read(taskOf(cfg), artifact_id, (doc) => outlineOf(doc, { offset, limit, sheet })))
-    ),
+    safe(async ({ artifact_id, offset, limit, sheet }, cfg) => compact(await read(cfg, artifact_id, (doc) => outlineOf(doc, { offset, limit, sheet })))),
     {
       name: 'office_outline',
       description:
@@ -142,10 +145,10 @@ function outlineTool(files: OfficeFiles) {
 }
 
 function readPartTool(files: OfficeFiles) {
-  const { taskOf, read } = files;
+  const { read } = files;
 
   return tool(
-    safe(async ({ artifact_id, ...args }, cfg) => compact(await read(taskOf(cfg), artifact_id, (doc) => readPart(doc, args)))),
+    safe(async ({ artifact_id, ...args }, cfg) => compact(await read(cfg, artifact_id, (doc) => readPart(doc, args)))),
     {
       name: 'office_read',
       description:
@@ -164,12 +167,13 @@ function readPartTool(files: OfficeFiles) {
 }
 
 function previewTool(files: OfficeFiles) {
-  const { taskOf, target } = files;
+  const { taskOf, target, guard } = files;
 
   return tool(
     async ({ artifact_id, page }, cfg) => {
       try {
         const { artifact, bytes } = target(taskOf(cfg), artifact_id);
+        guard.renew(cfg, artifact.id);
         if (artifact.format === 'pptx' && !page && canSeeImages(cfg?.configurable)) {
           const sheetImage = await contactSheet(bytes);
           const head = `${sheetImage.shown} of ${sheetImage.count} slides of #${artifact.id} "${artifact.title}" (version ${artifact.version}). Pass page for one slide at full size.`;
@@ -210,10 +214,10 @@ function previewTool(files: OfficeFiles) {
 }
 
 function findTool(files: OfficeFiles) {
-  const { taskOf, read } = files;
+  const { read } = files;
 
   return tool(
-    safe(async ({ artifact_id, query, limit }, cfg) => compact(await read(taskOf(cfg), artifact_id, (doc) => findIn(doc, query, limit)))),
+    safe(async ({ artifact_id, query, limit }, cfg) => compact(await read(cfg, artifact_id, (doc) => findIn(doc, query, limit)))),
     {
       name: 'office_find',
       description:
@@ -224,7 +228,7 @@ function findTool(files: OfficeFiles) {
 }
 
 function replaceTool(files: OfficeFiles) {
-  const { taskOf, actorFor, change } = files;
+  const { taskOf, change } = files;
 
   return tool(
     safe(async ({ artifact_id, edits }, cfg) =>
@@ -236,7 +240,7 @@ function replaceTool(files: OfficeFiles) {
 
           return [`${replaced} replacement${replaced === 1 ? '' : 's'}:`, ...report];
         },
-        { opts: { actor: actorFor(cfg) } }
+        { cfg }
       )
     ),
     {
@@ -262,14 +266,14 @@ function replaceTool(files: OfficeFiles) {
 }
 
 function editTool(files: OfficeFiles) {
-  const { taskOf, actorFor, target, change } = files;
+  const { taskOf, target, change } = files;
 
   return tool(
     safe(async ({ artifact_id, edits }, cfg) => {
       const theme = await themeOfDeck(target(taskOf(cfg), artifact_id).bytes);
 
       return change(taskOf(cfg), artifact_id, (doc) => [compact(editDeck(doc, edits, (path) => inFolders(cfg, path), theme))], {
-        opts: { actor: actorFor(cfg) }
+        cfg
       });
     }),
     {
@@ -313,11 +317,11 @@ function replaceSlideTool(files: OfficeFiles) {
 }
 
 function writeTool(files: OfficeFiles) {
-  const { taskOf, actorFor, change } = files;
+  const { taskOf, change } = files;
 
   return tool(
     safe(async ({ artifact_id, sheet, cells }, cfg) =>
-      change(taskOf(cfg), artifact_id, (doc) => [compact(writeCells(doc, sheet, cells))], { writes: { sheet, cells }, opts: { actor: actorFor(cfg) } })
+      change(taskOf(cfg), artifact_id, (doc) => [compact(writeCells(doc, sheet, cells))], { writes: { sheet, cells }, cfg })
     ),
     {
       name: 'xlsx_write',
@@ -345,13 +349,8 @@ function writeTool(files: OfficeFiles) {
  * Tools for Excel and PowerPoint artifacts. The file lives in the chat's artifacts, the user edits it in the pane, and these
  * tools read and change the same file. Each change is one new version, so the user can undo it from the history.
  */
-export function officeTools(
-  store: ArtifactStore,
-  resourceThreadId: (threadId: string) => string = (id) => id,
-  live?: OfficeLive,
-  actorOf: (threadId: string) => Actor = () => 'persona'
-) {
-  const files = new OfficeFiles(store, resourceThreadId, live, actorOf);
+export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: string) => string = (id) => id, live?: OfficeLive, callers?: Callers) {
+  const files = new OfficeFiles(store, resourceThreadId, live, callers);
 
   return [
     createTool(files),
