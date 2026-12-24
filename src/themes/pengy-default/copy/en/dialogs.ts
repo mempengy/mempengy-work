@@ -60,6 +60,7 @@ export default {
     sidebar: 'Toggle sidebar',
     setup: 'Run setup again',
     panel: 'Toggle side panel',
+    panelFullWidth: 'Toggle full-width panel',
     noResults: (query: string | number | null | undefined) => `No results for “${query}”`,
     placeholder: 'Search chats, projects and actions',
     project: 'Project'

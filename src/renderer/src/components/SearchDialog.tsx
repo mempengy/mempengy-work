@@ -1,7 +1,7 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { memo } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { File, FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus, Puzzle, Search, Settings, Sparkles } from 'lucide-preact';
+import { Maximize2, File, FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus, Puzzle, Search, Settings, Sparkles } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import type { ArtifactHit, ContentHit, FileHit } from '../../../shared/ipc';
 import { matchesWords, splitSnippet } from '../../../shared/search';
@@ -9,7 +9,7 @@ import { kindIcon } from './ArtifactLink';
 import { officeMeta } from './rightpane/office-meta';
 import { findArtifacts, findFiles, findMessages, openArtifact, openFile, useFound } from './search-found';
 import { activeId, newThread, openPlugins, projectById, restartOnboarding, searchOpen, selectThread, settingsOpen, threads, workspaceTree } from '../state';
-import { overlays, paneOpen, setPane, setSidebarOpen, sidebarOpen } from '../layout';
+import { overlays, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from '../layout';
 import { cn } from '@/lib/utils';
 import { UNMOUNT_ON_CLOSE } from './ui/motion';
 import { copy } from '../../../themes/active';
@@ -22,7 +22,13 @@ const ACTIONS: { id: string; label: string; icon: ComponentChildren; run: () => 
   { id: 'settings', label: copy.dialogs.search.settings, icon: <Settings size={15} />, run: () => (settingsOpen.value = true) },
   { id: 'welcome', label: copy.dialogs.search.setup, icon: <Sparkles size={15} />, run: () => void restartOnboarding() },
   { id: 'sidebar', label: copy.dialogs.search.sidebar, icon: <PanelLeft size={15} />, run: () => setSidebarOpen(!sidebarOpen.value) },
-  { id: 'pane', label: copy.dialogs.search.panel, icon: <PanelRight size={15} />, run: () => setPane(activeId.value, !paneOpen.value) }
+  { id: 'pane', label: copy.dialogs.search.panel, icon: <PanelRight size={15} />, run: () => setPane(activeId.value, !paneOpen.value) },
+  {
+    id: 'pane-full-width',
+    label: copy.dialogs.search.panelFullWidth,
+    icon: <Maximize2 size={15} />,
+    run: () => setPaneFullWidth(activeId.value, !(paneOpen.value && paneFullWidth.value))
+  }
 ];
 
 const RECENT = 6;

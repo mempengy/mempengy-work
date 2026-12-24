@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, PanelLeft, PanelRight } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Sidebar } from './components/Sidebar';
 import { Chat } from './components/Chat';
-import { overlayMode, paneOpen, setPane, setSidebarOpen, sidebarOpen, TRAFFIC_LIGHT_W } from './layout';
+import { overlayMode, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen, TRAFFIC_LIGHT_W } from './layout';
 import { RightPane } from './components/RightPane';
 import {
   activeId,
@@ -38,8 +38,11 @@ function runCommandKey(e: KeyboardEvent) {
     setSidebarOpen(!sidebarOpen.value);
   }
 
-  if (e.key === '\\') {
+  if (e.key === '\\' && !e.shiftKey) {
     setPane(activeId.value, !paneOpen.value);
+  } else if (e.shiftKey && (e.code === 'Backslash' || e.key === '|')) {
+    e.preventDefault();
+    setPaneFullWidth(activeId.value, !(paneOpen.value && paneFullWidth.value));
   }
 
   if (searchOpen.value || settingsOpen.value || e.shiftKey || e.altKey) {
@@ -137,8 +140,10 @@ export function App() {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [activeId.value]);
 
+  const fullWidth = paneOpen.value && paneFullWidth.value && !narrow;
+
   return (
-    <div class="flex h-full">
+    <div class="flex h-full overflow-hidden">
       {narrow && (sidebarOpen.value || paneOpen.value) && (
         <div
           class="enter-soft fixed inset-0 z-30 bg-scrim/30"
@@ -148,12 +153,12 @@ export function App() {
           }}
         />
       )}
-      <Sidebar dark={dark} open={sidebarOpen.value} onToggleTheme={() => setDark((isDark) => !isDark)} />
+      <Sidebar dark={dark} open={sidebarOpen.value && !fullWidth} onToggleTheme={() => setDark((isDark) => !isDark)} />
       {appPage.value === 'plugins' ? (
         <PluginsWorkspace />
       ) : (
         <>
-          <Chat sidebarOpen={sidebarOpen.value && !narrow} paneOpen={paneOpen.value && !narrow} />
+          <Chat sidebarOpen={sidebarOpen.value && !narrow && !fullWidth} paneOpen={paneOpen.value && !narrow} obscured={fullWidth} />
           <RightPane open={paneOpen.value} dark={dark} />
         </>
       )}

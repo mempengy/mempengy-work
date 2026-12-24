@@ -63,6 +63,8 @@ export const overlays = signal(0);
 
 /** Right pane: collapsed by default; after that, whatever the user (or the agent showing something) last left it as, per chat. */
 export const paneOpen = signal(false);
+/** Right pane expanded to fill the app window width (not OS fullscreen). Session-only so reloads never hide the chat. */
+export const paneFullWidth = signal(false);
 
 const PANE_KEY = (thread: string) => `pengy.pane.${thread}`;
 let paneThread: string | null = null;
@@ -89,7 +91,9 @@ export function focusPane(thread: string | null) {
 
   // Restoring a remembered-open pane follows the same drawer rule as an explicit open.
   paneOpen.value = open;
-  if (open) {
+  if (!open) {
+    paneFullWidth.value = false;
+  } else {
     autoCloseSidebar();
   }
 }
@@ -100,6 +104,9 @@ export function setPane(thread: string | null, open: boolean) {
     // A chat not yet started has nothing to remember, but the pane must still toggle.
     if (paneThread === null) {
       paneOpen.value = open;
+      if (!open) {
+        paneFullWidth.value = false;
+      }
     }
 
     return;
@@ -113,6 +120,9 @@ export function setPane(thread: string | null, open: boolean) {
 
   if (thread === paneThread) {
     paneOpen.value = open;
+    if (!open) {
+      paneFullWidth.value = false;
+    }
   }
 
   if (open && paneOpen.value) {
@@ -120,9 +130,21 @@ export function setPane(thread: string | null, open: boolean) {
   }
 }
 
+/** Expand the right pane to full window width (opening it if needed) or restore its split width. */
+export function setPaneFullWidth(thread: string | null, full: boolean) {
+  paneFullWidth.value = full;
+  if (full) {
+    setPane(thread, true);
+  }
+}
+
 /** Open or collapse the sidebar. On a viewport too narrow for both, opening it closes the right pane. */
 export function setSidebarOpen(open: boolean) {
   sidebarOpen.value = open;
+  if (open && paneFullWidth.value) {
+    paneFullWidth.value = false;
+  }
+
   if (open && paneOpen.value && !bothFit()) {
     paneOpen.value = false;
   }

@@ -143,7 +143,7 @@ function compact(status: TState['status'], follow: () => void) {
   void api.agent.compact(id);
 }
 
-export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen: boolean }) {
+export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen: boolean; paneOpen: boolean; obscured?: boolean }) {
   const id = activeId.value;
   const st = stateOf(id);
   const { calmSeq, isLoaded } = useCalmSeq(id);
@@ -179,7 +179,13 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   );
 
   return (
-    <main class="flex min-w-0 flex-1 flex-col bg-background">
+    <main
+      aria-hidden={obscured}
+      class={cn(
+        'flex min-w-0 flex-1 flex-col overflow-hidden bg-background transition-[opacity,transform] duration-[320ms] ease-[var(--ease)] motion-reduce:transition-none',
+        obscured && 'pointer-events-none -translate-x-2 opacity-0'
+      )}
+    >
       <RewindDialog preview={rewindPreview} onChoose={chooseRewind} />
       <ChatHeader
         id={id}
