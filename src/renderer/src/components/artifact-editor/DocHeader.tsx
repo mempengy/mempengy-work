@@ -1,24 +1,13 @@
 import { Download, History, ListTree, MessageSquare, Search } from 'lucide-preact';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
-import { commentsShown, openCount, toggleComments } from '../doc-comments';
+import { commentsShown, toggleComments } from '../doc-comments';
+import { OpenCommentCount } from '../comments/OpenCommentCount';
 import { downloadArtifact } from '../downloads';
 import { docFindOpen, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } from '../editor-state';
 import { Button } from '../ui/button';
 import { Tip } from '../ui/tooltip';
 import { ModeMenu } from './ModeMenu';
-
-function OpenCommentCount() {
-  if (openCount.value <= 0) {
-    return null;
-  }
-
-  return (
-    <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">
-      {openCount.value}
-    </span>
-  );
-}
 
 /** The document's own header bar below the app shell header. */
 export function DocHeader({ docId }: { docId: number }) {

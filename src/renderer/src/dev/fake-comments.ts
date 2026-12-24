@@ -33,11 +33,11 @@ export const commentAnswers: Answers = {
     }
   },
   'comments:pin': async (...args) => {
-    const comment = fakeComments.find((candidate) => candidate.id === args[1]);
-    if (comment) {
-      comment.pin = { slide: args[2].slide, at: args[2].at };
-      comment.quote = copy.editor.slides.slideN(args[2].slide);
-    }
+    const [, id, spot] = args;
+    // A new object, as one that came over IPC would be, so that the change is noticed.
+    fakeComments = fakeComments.map((comment) =>
+      comment.id === id ? { ...comment, pin: { slide: spot.slide, at: spot.at }, quote: copy.editor.slides.slideN(spot.slide) } : comment
+    );
   },
   'comments:reply': async (...args) => {
     const comment = {

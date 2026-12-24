@@ -114,7 +114,7 @@ export default {
     commandFailed: (why: string) => `That change was not made. ${why}`.trim(),
     noFile: 'No file is stored for this artifact.',
     blankSlide: 'Start with a blank slide',
-    commentSlideHint: 'Use the comment button to comment on the slide.',
+    commentSlideHint: 'Use the comment button below the slide, then click what you want to point at.',
     commentCellHint: 'Select a cell and use the comment button to leave a comment.',
     changed: (name: string | number | null | undefined) => `${name} changed this file while you have unsaved edits.`,
     unsupported: 'This file type can no longer be opened here. Word documents are now written as Documents.',
@@ -282,6 +282,17 @@ export default {
     drawFailed: (error: string | number | null | undefined) => `This file could not be drawn here (${error}). Open it in its own app instead.`
   },
   slides: {
+    slideList: 'Slide list',
+    position: (slide: number, count: number) => `Slide ${slide} of ${count}`,
+    download: 'Download .pptx',
+    placeHint: 'Click the slide to place a comment · Esc to cancel',
+    wholeInstead: 'Whole slide instead',
+    wholeSlide: 'Whole slide',
+    shapeRemoved: (where: string) => `Shape removed · ${where}`,
+    removedSlides: 'Removed slides',
+    newPin: 'New comment',
+    puck: (label: number, where: string) => `Comment ${label}, ${where}`,
+    where: (slide: string, where: string) => `${slide} · ${where}`,
     background: {
       sky: 'Sky',
       sand: 'Sand',
