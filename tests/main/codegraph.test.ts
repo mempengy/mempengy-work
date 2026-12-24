@@ -175,6 +175,7 @@ test('the contrib feature starts off, toggles via IPC, and declares read-only co
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
+    databaseDir: join(dir, 'databases'),
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf: () => null,

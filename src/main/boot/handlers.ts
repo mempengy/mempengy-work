@@ -86,6 +86,7 @@ export function registerHandlers(parts: HandlerParts) {
     memory,
     paths,
     appVersion: app.getVersion(),
+    features: { exportData: features.exportData, importData: features.importData },
     onProgress: (progress) => broadcast('data:progress', progress)
   });
   registerIpc(

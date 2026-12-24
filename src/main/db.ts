@@ -155,6 +155,11 @@ export class ThreadStore {
       .run();
   }
 
+  /** The id of every chat, hidden ones too. */
+  allIds(): string[] {
+    return (this.orm.select({ id: threads.id }).from(threads).all() as { id: string }[]).map((row) => row.id);
+  }
+
   list(): ThreadRow[] {
     return this.orm
       .select(threadRow)

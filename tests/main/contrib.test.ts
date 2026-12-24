@@ -22,6 +22,7 @@ function fakeDeps() {
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
+    databaseDir: join(dir, 'databases'),
     chat: (id) => (id === 'c1' || id === 'side' ? { id, mode: 'work', title: id } : undefined),
     resourceIdOf: (id) => (id === 'side' ? 'c1' : id),
     rootOf: () => null,

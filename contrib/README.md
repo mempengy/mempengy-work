@@ -478,7 +478,8 @@ the tests, and would not follow dark mode.
 | What | Where | Cleared with chat data | In exports |
 | --- | --- | --- | --- |
 | The feature's settings | `context.settings` | no | no |
-| Data that belongs to chats | files in `context.dataDir()` | yes | yes |
+| Data that belongs to chats | files in `context.dataDir()` | yes | yes (as files) |
+| Data that needs queries, indexes or many rows | the feature's own SQLite file, `context.database(steps)` | yes | yes (as JSON, through `exportData`) |
 
 Use `readJson` and `writeJson` from `src/main/json-file`: `writeJson` replaces a file in one step, so a crash leaves the old one intact.
 `scratchpad/store.ts` is a small store to copy. For data that belongs to chats:
@@ -486,6 +487,29 @@ Use `readJson` and `writeJson` from `src/main/json-file`: `writeJson` replaces a
 - Name files after `resourceIdOf(threadId)`, and handle `onThreadDeleted` and `onThreadForked`.
 - Validate what you read. After an import, a file may come from someone else's export.
 - Do not put keys or passwords there: exports carry them.
+
+### A database of its own
+
+`context.database(steps)` opens a SQLite file that only the feature uses and returns the same handle every time. `steps` is a list of
+SQL strings, run in order, once each; never edit one that has shipped, add a step at the end. A file from a newer build is refused.
+
+```ts
+setup(context) {
+  const db = context.database(['CREATE TABLE note (chat TEXT NOT NULL, body TEXT NOT NULL)', 'CREATE INDEX note_chat ON note (chat)'])
+  return {
+    onThreadDeleted: (chatId) => void db.prepare('DELETE FROM note WHERE chat = ?').run(chatId),
+    sweepOrphans: (liveChatIds) => { /* delete rows of chats that are not in liveChatIds */ },
+    exportData: () => db.prepare('SELECT chat, body FROM note').all(),
+    importData: (data, importedChatIds) => { /* insert the rows of those chats, validating each */ }
+  }
+}
+```
+
+- The file is not part of the app's database, so no foreign key reaches a chat. Delete what belongs to a chat in `onThreadDeleted`;
+  `sweepOrphans` is called once at start with the ids of every chat, for what a crash left behind.
+- `exportData` returns JSON that goes into the export as `features/<id>.json`. On import, `importData` gets it back with the ids of the chats
+  the import added; chats that were already here are left alone, so ignore rows that belong to any other. Chat ids do not change.
+- A feature that throws in any of these is logged and skipped. It never stops an export, an import or the app.
 
 ## Rules
 

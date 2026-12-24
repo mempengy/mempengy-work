@@ -24,6 +24,7 @@ function library() {
     memory: new MemoryStore(join(top, 'memory.json')),
     paths,
     appVersion: '1.0.0',
+    features: { exportData: () => ({}), importData: () => undefined },
     onProgress: (progress) => seen.push(progress)
   });
 

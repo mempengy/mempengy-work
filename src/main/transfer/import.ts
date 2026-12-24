@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { Transform, Writable, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import yauzl from 'yauzl';
-import { ADDED_LATER, FORMAT, FORMAT_VERSION, MANIFEST, MEMORY, safeEntryName, tablePath, TABLES, type Manifest } from './format';
+import { ADDED_LATER, featureOfPath, FORMAT, FORMAT_VERSION, MANIFEST, MEMORY, safeEntryName, tablePath, TABLES, type Manifest } from './format';
 import type { Progress } from './export';
 import { copy } from '../../themes/active';
 import { ImportCancelled, ImportError } from './import-error';
@@ -224,6 +224,8 @@ export interface ImportOptions {
   dir: string;
   workspaceRoot: string;
   memory: { add(text: string): unknown };
+  /** Hands a feature its part of the file once the chats are in. Left out, the parts are not read. */
+  importFeature?: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>) => void;
   signal?: AbortSignal;
   onProgress?: (progress: Progress) => void;
 }
@@ -257,7 +259,8 @@ export async function applyImport(options: ImportOptions): Promise<ImportResult>
 
     // 2. All the rows in one go. Nothing here waits, so the rest of the app cannot write in between, and a failure undoes it all.
     report({ phase: copy.system.import.adding, finishing: true });
-    const result = insertRows(options, archive.manifest, temporaryDir);
+    const { result, importedChatIds } = insertRows(options, archive.manifest, temporaryDir);
+    importFeatureParts(options, archive.manifest, temporaryDir, importedChatIds);
 
     // 3. Files, then memory. Files already here are kept.
     report({ phase: copy.system.import.attachments, finishing: false });
@@ -268,6 +271,25 @@ export async function applyImport(options: ImportOptions): Promise<ImportResult>
   } finally {
     archive.zip.close();
     rmSync(temporaryDir, { recursive: true, force: true });
+  }
+}
+
+/** Where a part of the file is kept while the import runs. A feature's carries its folder in the name, so it cannot meet a table's. */
+const partFileOf = (name: string) => (featureOfPath(name) ? `feature-${featureOfPath(name)}.json` : basename(name));
+
+/** Each feature's part goes to the feature, which brings in what belongs to the chats that were added. One that fails does not undo the import. */
+function importFeatureParts(options: ImportOptions, manifest: Manifest, temporaryDir: string, importedChatIds: ReadonlySet<string>) {
+  for (const name of Object.keys(manifest.files)) {
+    const id = featureOfPath(name);
+    if (!id || !options.importFeature) {
+      continue;
+    }
+
+    try {
+      options.importFeature(id, JSON.parse(readFileSync(join(temporaryDir, partFileOf(name)), 'utf8')), importedChatIds);
+    } catch (e) {
+      console.warn(`[import] The part of ${id} could not be brought in:`, e);
+    }
   }
 }
 
@@ -286,7 +308,11 @@ async function checkContents(archive: Zip, temporaryDir: string, aborted: () => 
       }
     });
     const src = await streamOf(archive.zip, archive.entries.get(name)!);
-    await pipeline(src, tap, name.startsWith('data/') ? createWriteStream(join(temporaryDir, basename(name))) : new Writable({ write: (_c, _e, cb) => cb() }));
+    await pipeline(
+      src,
+      tap,
+      name.startsWith('data/') || featureOfPath(name) ? createWriteStream(join(temporaryDir, partFileOf(name))) : new Writable({ write: (_c, _e, cb) => cb() })
+    );
     if (hash.digest('hex') !== file.sha256) {
       throw new ImportError(copy.system.import.checksum);
     }

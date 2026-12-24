@@ -4,7 +4,19 @@ import { join, relative, sep } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import type { DatabaseSync } from 'node:sqlite';
 import yazl from 'yazl';
-import { encodeRow, FORMAT, FORMAT_VERSION, MANIFEST, MEMORY, tablePath, TABLES, type Manifest, type ManifestFile, type TableName } from './format';
+import {
+  encodeRow,
+  featurePath,
+  FORMAT,
+  FORMAT_VERSION,
+  MANIFEST,
+  MEMORY,
+  tablePath,
+  TABLES,
+  type Manifest,
+  type ManifestFile,
+  type TableName
+} from './format';
 import { copy } from '../../themes/active';
 
 export interface Progress {
@@ -31,6 +43,8 @@ export interface ExportOptions {
   onProgress?: (progress: Progress) => void;
   /** Plain-reading copies (Markdown) made from the database; the importer ignores them. */
   readable?: () => Iterable<{ path: string; content: string }>;
+  /** What each feature keeps in a database of its own, by feature id. Each goes in as `features/<id>.json`. */
+  features?: Record<string, unknown>;
 }
 
 const SKIP_DIRS = new Set(['node_modules']);
@@ -223,6 +237,14 @@ async function addTexts(run: ExportRun) {
   await text(MEMORY, JSON.stringify(run.options.memory, null, 2));
 }
 
+/** What the features keep in databases of their own. Each is one JSON file; the importer hands it back to the feature of that id. */
+async function addFeatureParts(run: ExportRun) {
+  for (const [id, part] of Object.entries(run.options.features ?? {})) {
+    run.aborted();
+    await run.add(Readable.from([Buffer.from(JSON.stringify(part))]), featurePath(id));
+  }
+}
+
 function buildManifest(
   run: ExportRun,
   files: Record<string, ManifestFile>,
@@ -292,6 +314,7 @@ export async function exportAll(options: ExportOptions): Promise<{ path: string;
     await addFiles(run, copy.system.export.chats, contrib);
     await addFiles(run, copy.system.import.workspaceFiles, workspace);
     await addTexts(run);
+    await addFeatureParts(run);
 
     aborted();
     report({ finishing: true });
