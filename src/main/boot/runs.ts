@@ -13,6 +13,7 @@ import type { Services } from './services';
 import type { Stores } from './stores';
 import { finishWorker } from './workers';
 import { getBrowser } from '../window';
+import { workerModelHooks } from '../workers/build-model';
 
 /** The window's view of each chat. */
 export function createSessions({ models, stores, extensions, agent }: { models: Models; stores: Stores; extensions: Extensions; agent: Agent['agent'] }) {
@@ -41,7 +42,7 @@ export function createRuns({ models, stores, services, agent: { agent, features,
   const { settings, threads, transcripts, providers } = models;
   const { workers, huddle, snapshots } = stores;
   const tracker = new ChangeTracker();
-  const hooks = composeHooks([huddle.hooks, ...features.hooks]);
+  const hooks = composeHooks([huddle.hooks, workerModelHooks(workers, () => settings.orchestrator), ...features.hooks]);
   const runs = new RunCoordinator({
     settings,
     threads,

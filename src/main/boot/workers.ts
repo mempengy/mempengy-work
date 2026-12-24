@@ -2,6 +2,7 @@ import { copy } from '../../themes/active';
 import type { TurnOutcome } from '../run-hooks';
 import type { ThreadHooks } from '../thread-hooks';
 import { workerBrief } from '../workers/tools';
+import { workerModelOf } from '../workers/build-model';
 import type { Models } from './models';
 import { notifyWhenAway } from './services';
 import type { Stores } from './stores';
@@ -22,7 +23,7 @@ export function workerStarter({ models, stores, startRun }: WorkerParts) {
       throw new Error(copy.system.notifications.workerParentGone);
     }
 
-    const child = threads.create(null, settings.activeModel, {
+    const child = threads.create(null, workerModelOf(settings.orchestrator) ?? settings.activeModel, {
       title: copy.system.notifications.workerTitle(name),
       projectId: parentThread.projectId,
       parentId: parent,
