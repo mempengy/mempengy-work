@@ -29,6 +29,8 @@ export interface IpcEvents {
   'providers:authState': ProviderAuthState;
   /** Broadcast while a conversation drag is in flight so windows freeze native browser views under drop overlays. */
   'drag:active': boolean;
+  /** Another window changed the chats, projects or workspaces: list them again. */
+  'library:changed': null;
   /** Tells a source window to remove a pane after it was moved to another window or torn out. */
   'pane:close': { paneId: string };
   /** Every `contrib/` feature's events (see `onContribEvent`). */

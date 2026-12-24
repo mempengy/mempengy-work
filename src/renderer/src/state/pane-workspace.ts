@@ -111,6 +111,16 @@ export function openCountForThread(threadId: string): number {
   return count;
 }
 
+/**
+ * The pane that shows a chat's browser page when several split panes show the chat. A page can only be in one place, so it is the
+ * focused pane, else the first.
+ */
+export function browserPaneOf(threadId: string | null): string | null {
+  const showing = openPanes.value.filter((pane) => pane.threadId === threadId);
+
+  return (showing.find((pane) => pane.paneId === focusedPaneId.value) ?? showing[0])?.paneId ?? null;
+}
+
 /** True when a thread is currently displayed inside the focused pane. */
 export function isThreadInFocusedPane(threadId: string): boolean {
   const focused = focusedPaneId.value;

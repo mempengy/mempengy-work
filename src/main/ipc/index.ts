@@ -1,4 +1,4 @@
-import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import type { Channel } from '../../shared/ipc';
 import { push } from '../push';
 import type { Sink } from '../sessions';
@@ -36,8 +36,41 @@ export function registerIpc(base: IpcDeps, huddle: HuddleHandlers) {
   };
 
   for (const ch of Object.keys(handlers) as Channel[]) {
-    ipcMain.handle(ch, (e, ...args) => (handlers[ch] as (e: IpcMainInvokeEvent, ...rest: unknown[]) => unknown)(e, ...args));
+    const handle = handlers[ch] as (e: IpcMainInvokeEvent, ...rest: unknown[]) => unknown;
+    ipcMain.handle(ch, LIBRARY_CHANGES.has(ch) ? async (e, ...args) => tellOtherWindows(e.sender, await handle(e, ...args)) : handle);
   }
+}
+
+/** The calls that change what the sidebar lists. The window that made one lists again itself; the others are told. */
+const LIBRARY_CHANGES = new Set<Channel>([
+  'threads:create',
+  'threads:rename',
+  'threads:delete',
+  'threads:move',
+  'threads:moveWorkspace',
+  'threads:setPlan',
+  'threads:setHuddleMode',
+  'threads:setPermission',
+  'threads:setSandbox',
+  'threads:fork',
+  'threads:createSideChat',
+  'threads:rewind',
+  'workspaces:create',
+  'workspaces:rename',
+  'workspaces:delete',
+  'projects:create',
+  'projects:update',
+  'projects:delete'
+]);
+
+function tellOtherWindows<Result>(sender: WebContents, result: Result): Result {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.webContents !== sender) {
+      push(win.webContents, 'library:changed', null);
+    }
+  }
+
+  return result;
 }
 
 /** A window is one sink for as long as it lives. A reload keeps the window, and the page attaches again on load. */

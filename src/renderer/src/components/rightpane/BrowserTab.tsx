@@ -1,8 +1,8 @@
 import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { appPage, notice, settings } from '@/state';
-import { isThreadDragging } from '@/state/pane-workspace';
-import { usePaneThread, usePaneThreadId } from '@/pane-context';
+import { browserPaneOf, isThreadDragging } from '@/state/pane-workspace';
+import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
 import { chatModelOf } from '../../../../shared/ipc/settings';
 import { ipcErrorMessage } from '@/lib/errors';
 import { seesImages } from '../../../../shared/vision';
@@ -241,6 +241,9 @@ function useAreaSelection(tabId: string, url: string, thread: string | null, isL
 /** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
 export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>; live: boolean }) {
   const thread = usePaneThreadId();
+  const pane = usePaneContext();
+  // The same chat in two split panes has one page to show between them.
+  const isPageHere = !pane || browserPaneOf(thread) === pane.paneId;
   const pageInfo = browserInfo.value[tab.id];
   const url = pageInfo?.url ?? tab.url ?? '';
   useEffect(() => {
@@ -272,7 +275,7 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
       </div>
       <div class="relative flex min-h-0 flex-1 flex-col">
         {window.pengy ? (
-          <BrowserSlot tabId={tab.id} visible={live && !overlay.mounted} title={browserLabel({ url, title: pageInfo?.title ?? tab.title })} />
+          <BrowserSlot tabId={tab.id} visible={live && !overlay.mounted && isPageHere} title={browserLabel({ url, title: pageInfo?.title ?? tab.title })} />
         ) : (
           <FakeBrowserPage />
         )}

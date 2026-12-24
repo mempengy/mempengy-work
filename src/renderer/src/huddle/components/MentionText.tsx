@@ -1,3 +1,4 @@
+import { usePaneThreadId } from '@/pane-context';
 import type { ComponentChildren } from 'preact';
 import { splitArtifactMarkers } from '../../../../shared/inline-artifact-links';
 import { ArtifactLink } from '../../components/ArtifactLink';
@@ -58,7 +59,7 @@ function renderMentions(text: string, experts: ReturnType<typeof knownNames>): C
  */
 export function MentionText({ text }: { text: string }) {
   loadHats();
-  const experts = knownNames();
+  const experts = knownNames(usePaneThreadId());
   const pieces = splitArtifactMarkers(text);
 
   return (

@@ -66,6 +66,7 @@ export {
 } from './projects';
 export {
   addCodeProjectFromFolder,
+  connectOtherWindows,
   materializeDraftThread,
   moveThread,
   moveThreadWorkspace,

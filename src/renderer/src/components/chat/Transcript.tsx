@@ -37,7 +37,7 @@ function LiveTodos({ id, st, todos }: { id: string | null; st: TState; todos: To
 /** The scrolling list of messages, with what the run is doing under them. */
 export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork, header }: TranscriptProps) {
   const isRunning = st.status === 'running';
-  const hasOwnStatus = isFeatureLive();
+  const hasOwnStatus = isFeatureLive(id);
   const { history, todos, tail } = useMemo(() => {
     const { blocks, isAnsweringComment } = quietCommentTurns(st.blocks);
 

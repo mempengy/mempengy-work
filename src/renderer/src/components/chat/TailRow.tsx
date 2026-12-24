@@ -32,7 +32,7 @@ export function TailRow({ tail, id, st }: { tail: Tail; id: string | null; st: T
     case 'activity':
       return <ActivityGroup key={tail.items[0].id} items={tail.items} threadId={id ?? undefined} runStartedAt={st.runStartedAt} active />;
     case 'status':
-      return isFeatureLive() ? null : <StatusRow id={id} st={st} />;
+      return isFeatureLive(id) ? null : <StatusRow id={id} st={st} />;
     case 'decision':
       return tail.block.kind === 'ask' ? <PlanApprovalCard b={tail.block} /> : <ApprovalCard b={tail.block} />;
     default:

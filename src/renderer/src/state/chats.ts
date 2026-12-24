@@ -19,9 +19,9 @@ import {
   workspaceTree
 } from './library';
 import { newThread, selectThread } from './navigation';
-import { closePanesOf, focusedPaneId, setPaneThread } from './pane-workspace';
+import { closePanesOf, focusedPaneId, openPanes, setPaneThread } from './pane-workspace';
 import { guarded, notice } from './notice';
-import { createProject, pickProjectFolder } from './projects';
+import { createProject, pickProjectFolder, refreshWorkspaces } from './projects';
 
 /** Turns plan mode on or off for a chat. The list refreshes so the toggle shows it. */
 export async function setPlanMode(id: string, on: boolean) {
@@ -210,4 +210,26 @@ export async function removeThread(id: string) {
       await selectThread(threads.value[0].id);
     }
   }
+}
+
+/** Lists the chats and projects again after another window changed them, and lets go of the chats it deleted. */
+async function followOtherWindow() {
+  await refreshWorkspaces();
+  await refreshThreads();
+  for (const { threadId } of openPanes.value) {
+    if (threadId && !threadById(threadId)) {
+      pruneNavThread(threadId);
+      closePanesOf(threadId);
+    }
+  }
+
+  const focused = activeId.value;
+  if (focused && !threadById(focused)) {
+    await (threads.value.length ? selectThread(threads.value[0].id) : newThread(null));
+  }
+}
+
+/** Keeps this window's lists in step with the other windows. Returns how to stop. */
+export function connectOtherWindows() {
+  return window.pengy?.on('library:changed', () => void followOtherWindow());
 }

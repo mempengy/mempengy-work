@@ -8,7 +8,7 @@ import { CommentThread } from './CommentThread';
 import { FloatingCard } from './FloatingCard';
 import { useCommentHover } from './use-comment-hover';
 import { useFollowPassage } from './use-selection-tracking';
-import { useCommentsStore } from '@/components/pane-view';
+import { useCommentsStore, usePaneDom } from '@/components/pane-view';
 
 type Props = {
   id: string | null;
@@ -21,6 +21,7 @@ type Props = {
 /** Marks the thread being looked at, in the text and in the pane, for as long as it is. */
 function useFocus(threadId: number | undefined) {
   const { commentsShown, focusedComment } = useCommentsStore();
+  const paneDom = usePaneDom();
 
   useEffect(() => {
     if (threadId === undefined) {
@@ -30,7 +31,7 @@ function useFocus(threadId: number | undefined) {
     const before = focusedComment.value;
     focusedComment.value = threadId;
     if (commentsShown.value) {
-      document.querySelector(`[data-comments] [data-thread="${threadId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      paneDom().querySelector(`[data-comments] [data-thread="${threadId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
 
     return () => {
@@ -38,7 +39,7 @@ function useFocus(threadId: number | undefined) {
         focusedComment.value = before;
       }
     };
-  }, [threadId, commentsShown, focusedComment]);
+  }, [threadId, commentsShown, focusedComment, paneDom]);
 }
 
 type PagerProps = { index: number; count: number; onPage: (index: number) => void };

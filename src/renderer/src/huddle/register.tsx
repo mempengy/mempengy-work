@@ -39,7 +39,7 @@ const HuddleCard = ({ threadId }: { threadId: string | null }) => (isBudgetCardS
 
 export function registerHuddle() {
   fillChatSlots({
-    isLive: isHuddleLive,
+    isLive: (threadId) => isHuddleLive(threadId),
     onMoment,
     onEvent,
     onStop,

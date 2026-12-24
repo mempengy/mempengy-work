@@ -10,7 +10,7 @@ import { CommentThread } from './CommentThread';
 import { ResolvedThreads } from './ResolvedThreads';
 import { rangesFor } from './ranges';
 import { useThreads } from './use-threads';
-import { useCommentsStore } from '@/components/pane-view';
+import { useCommentsStore, usePaneDom } from '@/components/pane-view';
 import { useIsPaneFocused } from '@/pane-context';
 
 function useCloseOnEscape() {
@@ -40,9 +40,10 @@ function useCloseOnEscape() {
 function useShowFocused(isMounted: boolean, threads: Comment[]) {
   const { focusedComment } = useCommentsStore();
   const focused = focusedComment.value;
+  const paneDom = usePaneDom();
   useEffect(() => {
-    document.querySelector(`[data-comments] [data-thread="${focused}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [isMounted, focused, threads]);
+    paneDom().querySelector(`[data-comments] [data-thread="${focused}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [isMounted, focused, threads, paneDom]);
 }
 
 /** How threads are gathered under headings, such as by slide. */

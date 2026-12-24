@@ -1,7 +1,7 @@
 import { colorOf } from '../actors/colors';
 import { PERSONA_COLOR } from '../actors/looks';
 import { personaName } from '../state';
-import { hatList, huddle, memberNames } from './state';
+import { hatList, huddleOf, memberNamesOf } from './state';
 
 interface Known {
   name: string;
@@ -10,7 +10,7 @@ interface Known {
 }
 
 /** Everyone a message may name, with their colour, and the thread to open for an expert that has one in this chat. The chat's agent comes first, then members of the huddle, then those the chat had before, then the rest. */
-export function knownNames(): Known[] {
+export function knownNames(threadId: string | null): Known[] {
   const out = new Map<string, Known>();
   const add = (known: Known) => {
     if (!out.has(known.name.toLowerCase())) {
@@ -20,15 +20,15 @@ export function knownNames(): Known[] {
 
   add({ name: personaName(), color: PERSONA_COLOR });
 
-  for (const member of huddle.value?.members ?? []) {
+  for (const member of huddleOf(threadId)?.members ?? []) {
     if (member.status !== 'removed') {
       add({ name: member.name, color: colorOf(member.color), threadId: member.threadId });
     }
   }
 
   const colorByName = (name: string) => colorOf(hatList.value.find((hat) => hat.name.toLowerCase() === name.toLowerCase())?.color ?? 2);
-  for (const [threadId, name] of Object.entries(memberNames.value)) {
-    add({ name, color: colorByName(name), threadId });
+  for (const [memberId, name] of Object.entries(memberNamesOf(threadId))) {
+    add({ name, color: colorByName(name), threadId: memberId });
   }
 
   for (const hat of hatList.value) {

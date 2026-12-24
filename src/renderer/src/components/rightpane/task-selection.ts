@@ -45,13 +45,15 @@ export function useSelection(jobs: JobInfo[], agents: Delegation[]) {
 
   // Asked for from outside the tab, as by the line above the message box.
   // It comes after the default above, so that on a newly opened tab the request is what stays.
+  // Only the panel of the job's own chat takes it: another split pane may have its panel open too.
   const requested = requestedJobId.value;
+  const isRequestedHere = !!requested && jobs.some((entry) => entry.id === requested);
   useEffect(() => {
-    if (requested) {
+    if (requested && isRequestedHere) {
       setChosen({ kind: 'job', id: requested });
       requestedJobId.value = null;
     }
-  }, [requested]);
+  }, [requested, isRequestedHere]);
 
   // A failure that is on screen is no longer news.
   useEffect(() => {

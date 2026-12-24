@@ -136,8 +136,8 @@ export interface ApprovalSlotProps {
 }
 
 export interface ChatSlots {
-  /** The feature runs in the open chat: its own view says who is working, and no document opens by itself. */
-  isLive?: () => boolean;
+  /** The feature runs in this chat: its own view says who is working, and no document opens by itself. */
+  isLive?: (threadId: string | null) => boolean;
   /** An event of a chat that is not kept in its transcript. */
   onMoment?: (threadId: string, ev: AgentEvent) => void;
   /** An event that joins a chat's transcript. */
@@ -172,7 +172,7 @@ export const chatSlots: ChatSlots = {};
 
 export const fillChatSlots = (slots: ChatSlots) => void Object.assign(chatSlots, slots);
 
-export const isFeatureLive = () => chatSlots.isLive?.() ?? false;
+export const isFeatureLive = (threadId: string | null) => chatSlots.isLive?.(threadId) ?? false;
 
 /** Whether the pane may list a tab of this kind. Only the feature's own tab can be withheld. */
 export const isTabOffered = (kind: string, thread: ThreadRow | undefined) => kind !== chatSlots.paneTab?.kind || chatSlots.paneTab.isOffered(thread);

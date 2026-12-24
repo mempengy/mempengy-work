@@ -70,7 +70,7 @@ export function useDocSync(id: string | null) {
         .sort((left, right) => left.updatedAt - right.updatedAt);
       // While a feature runs in the chat, nobody's documents open on their own, the persona's included: they are in the work logs and the Artifacts list.
       const written = changed.map((doc) => ({ kind: doc.kind, id: doc.id }));
-      if (written.length && !isFeatureLive() && addWritten(id, written, isPaneShown(id))) {
+      if (written.length && !isFeatureLive(id) && addWritten(id, written, isPaneShown(id))) {
         setPane(id, true);
       }
     });

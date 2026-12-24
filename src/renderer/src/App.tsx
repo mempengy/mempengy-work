@@ -13,6 +13,7 @@ import {
   goBack,
   goForward,
   connectOpenRequests,
+  connectOtherWindows,
   initState,
   newThread,
   notice,
@@ -152,6 +153,7 @@ function useAppConnections() {
     const off = connectAgent();
     const offUsage = connectProviderUsage();
     const offAuth = connectProviderAuthState();
+    const offWindows = connectOtherWindows();
     addEventListener('keydown', onKey);
     addEventListener('mouseup', onMouseUp);
 
@@ -162,6 +164,7 @@ function useAppConnections() {
       off?.();
       offUsage?.();
       offAuth?.();
+      offWindows?.();
     };
   }, []);
 }

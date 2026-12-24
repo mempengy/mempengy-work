@@ -9,7 +9,7 @@ import { openTab } from '../tabs';
 import { setPane } from '../layout';
 import { hatList, hatsByThread, huddle, huddlesByThread, loadHats, memberNames, memberNamesByThread, huddleOf } from './state';
 
-function findMemberById(memberId: string): HuddleMemberInfo | undefined {
+export function findMemberById(memberId: string): HuddleMemberInfo | undefined {
   const activeMember = huddle.value?.members.find((candidate) => candidate.threadId === memberId);
   if (activeMember) {
     return activeMember;
@@ -25,7 +25,7 @@ function findMemberById(memberId: string): HuddleMemberInfo | undefined {
   return undefined;
 }
 
-function findMemberName(memberId: string): string | undefined {
+export function findMemberName(memberId: string): string | undefined {
   if (memberNames.value[memberId]) {
     return memberNames.value[memberId];
   }

@@ -6,7 +6,7 @@ import { QuoteButton, ReplyQuote, revealInTranscript } from '../../components/ch
 import type { ReplyQuoteInfo } from '../../chat-slots';
 import type { HuddleInfo } from '../../../../shared/ipc';
 import type { Actor } from '../../../../shared/actor';
-import { hatList, huddle, loadHats, memberNames, huddleOf } from '../state';
+import { hatList, huddleOf, loadHats, memberNamesOf } from '../state';
 import { knownNames } from '../known-experts';
 import { memberLook, PERSONA_COLOR, personaLook } from '../../actors/looks';
 import { ProfilePopover, profileForActor, profileForName } from '../../actors/ProfilePopover';
@@ -27,16 +27,17 @@ import { copy } from '../../../../themes/active';
 import { usePaneThreadId } from '@/pane-context';
 
 /** The colour of each name, for the @mentions in a message. The same object until the names change, so a message is not redrawn for nothing. */
-let colorsFor: { sources: unknown[]; colors: Record<string, string> } | null = null;
+const colorsByChat = new Map<string | null, { sources: unknown[]; colors: Record<string, string> }>();
 
-function mentionColors(): Record<string, string> {
-  const sources = [personaName(), huddle.value?.members, memberNames.value, hatList.value];
-  if (colorsFor && colorsFor.sources.every((source, i) => source === sources[i])) {
-    return colorsFor.colors;
+function mentionColors(threadId: string | null): Record<string, string> {
+  const sources = [personaName(), huddleOf(threadId)?.members, memberNamesOf(threadId), hatList.value];
+  const cached = colorsByChat.get(threadId);
+  if (cached && cached.sources.every((source, i) => source === sources[i])) {
+    return cached.colors;
   }
 
-  const colors = Object.fromEntries(knownNames().map((expert) => [expert.name.toLowerCase(), expert.color]));
-  colorsFor = { sources, colors };
+  const colors = Object.fromEntries(knownNames(threadId).map((expert) => [expert.name.toLowerCase(), expert.color]));
+  colorsByChat.set(threadId, { sources, colors });
 
   return colors;
 }
@@ -99,7 +100,7 @@ function Quote({ quote }: { quote: HuddleQuote }) {
     revealInTranscript(from, `[data-huddle-message="${quote.messageId}"]`, block?.id);
   };
 
-  return <QuoteButton name={quote.name} text={quote.text} color={mentionColors()[quote.name.toLowerCase()]} onClick={jump} />;
+  return <QuoteButton name={quote.name} text={quote.text} color={mentionColors(threadId)[quote.name.toLowerCase()]} onClick={jump} />;
 }
 
 /** A message on the huddle floor or in a member's thread: the member's avatar and name, then its words in a bubble. A run of messages from one member shares the avatar and name. */
@@ -112,6 +113,7 @@ export function HuddleMessage({
   continued?: boolean;
   replyQuote?: ReplyQuoteInfo;
 }) {
+  const threadId = usePaneThreadId();
   loadHats(); // the names it may mention include experts who are not in this huddle
   const isFacilitator = b.from === 'persona';
   const look = isFacilitator ? personaLook() : memberLook(b.from);
@@ -139,7 +141,7 @@ export function HuddleMessage({
         {b.quote && <Quote quote={b.quote} />}
         {replyQuote && <ReplyQuote quote={replyQuote} />}
         <div class={`${BODY} ${text}`}>
-          <Markdown text={addressedText(b)} startAt={startAt} mentions={mentionColors()} />
+          <Markdown text={addressedText(b)} startAt={startAt} mentions={mentionColors(threadId)} />
         </div>
       </div>
     </div>
