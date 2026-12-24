@@ -23,6 +23,13 @@ const dropLiveCompaction = (state: TState) => {
 
 const endRun = (state: TState) => {
   dropLiveCompaction(state);
+  // A sub-agent's unfinished summary goes with the run too.
+  eachSub(state, (sub) => {
+    const ended = { ...sub };
+    dropLiveCompaction(ended);
+
+    return { ...ended, compacting: sub.compacting && false };
+  });
   state.compacting = false;
   state.compactingAt = undefined;
   state.runStartedAt = undefined;
@@ -285,6 +292,12 @@ const applySubModel: Handler<EventOf<'sub_model'>> = (state, ev) => {
   });
 };
 
+const applySubUsage: Handler<EventOf<'sub_usage'>> = (state, ev) => {
+  changeSub(state, ev.task, (sub) => {
+    sub.usage = { input: ev.input, limit: ev.limit };
+  });
+};
+
 /** Events that are shown somewhere else than in the transcript. */
 const ignore = () => {};
 
@@ -305,6 +318,7 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
   },
   sub_message: applySubMessage,
   sub_model: applySubModel,
+  sub_usage: applySubUsage,
   usage: (state, ev) => {
     state.usage = { input: ev.input, limit: ev.limit };
   },

@@ -31,14 +31,15 @@ export type AgentEvent =
   | HuddleEvent
   | { type: 'sub_message'; task: string; text: string } // the user's message reached the sub-agent of this `task` call
   | { type: 'sub_model'; task: string; model: string } // the "provider:model" the sub-agent of this `task` call runs on
+  | { type: 'sub_usage'; task: string; input: number; limit: number } // as `usage`, for the sub-agent of this `task` call
   | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
   | { type: 'title'; title: string } // the thread got a written title (not saved)
   | { type: 'thought'; ns: string[]; task?: string; text: string } // the model's reasoning, as it streams
   | { type: 'thought_end'; ns: string[]; task?: string } // the reasoning is over: the model has started to write a tool call
-  | { type: 'summary_token'; text: string } // the summary of older messages, as it is written (not saved)
+  | { type: 'summary_token'; text: string; ns?: string[]; task?: string } // the summary of older messages, as it is written (not saved)
   | { type: 'model_status'; phase: 'sent' | 'streaming' | 'retry' | 'failed' | 'done'; detail?: string; at: number } // where the current model call is (not saved)
   | { type: 'compacting' } // a summary is being written (not saved)
-  | { type: 'compacted'; summary?: string; checkpointId?: string | null } // older messages were summarized to make room (manual compacts record the pre-compaction checkpoint)
+  | { type: 'compacted'; summary?: string; checkpointId?: string | null; ns?: string[]; task?: string } // older messages were summarized to make room (manual compacts record the pre-compaction checkpoint)
   | { type: 'todos'; ns?: string[]; task?: string; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
   | { type: 'a2ui'; ns?: string[]; task?: string; surface: string } // a validated visual surface shown in chat
   | { type: 'show'; ns?: string[]; task?: string; show: Shown } // a picture or pre-built page shown in chat

@@ -51,3 +51,23 @@ export interface InterruptValue {
   reviewConfigs?: ReviewConfig[];
   review_configs?: ReviewConfig[];
 }
+
+export type CustomPayload = { steered?: () => void; subModel?: { task: string; model: string }; compacted?: { summary?: string } };
+
+export type PendingCall = {
+  index: number;
+  name: string;
+  args: string;
+  at: number;
+  /** Characters of arguments written so far. */ chars: number;
+  /** The first of them, enough to read an id from. */ head: string;
+  sentAt: number;
+};
+// oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
+export type VisualArgs = { title?: string; root?: string; components?: unknown[]; data?: Record<string, unknown> };
+
+/** How often a growing section is reported while its tool call is still being written. */
+export const DRAFT_EVERY_MS = 120;
+/** How often the size of any tool call being written is reported. */
+export const TOOL_DRAFT_EVERY_MS = 500;
+export const HEAD_CHARS = 400;

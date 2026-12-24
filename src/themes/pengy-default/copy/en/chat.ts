@@ -969,12 +969,14 @@ export default {
     detail: 'Create a copy of this conversation to explore a different path.'
   },
   context: {
+    subagent: 'the sub-agent',
     full: (pct: string | number) => `${pct}% full`,
     title: 'Context window',
     label: (pct: string | number) => `Context window: ${pct}% full`,
     summarizeNow: 'Summarize now',
     tokens: (used: string | number, limit: string | number, left: string | number) => `${used} of ${limit} tokens used, about ${left} left.`,
-    explain: (name: string) => `When the context gets full, ${name} summarizes older messages so the chat can continue. Your full history stays available.`
+    explain: (name: string) => `When the context gets full, ${name} summarizes older messages so the chat can continue. Your full history stays available.`,
+    explainAgent: (name: string) => `When the context gets full, ${name} summarizes older messages so the work can continue. The full log stays available.`
   },
   planMode: {
     title: 'Plan mode',

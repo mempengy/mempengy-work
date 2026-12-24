@@ -160,7 +160,18 @@ function delegationOf(state: TState, ev: { task?: string }): string | undefined 
 }
 
 /** Events that can come from a sub-agent, and then belong to its own transcript. */
-const SUB_AGENT_EVENTS = new Set<AgentEvent['type']>(['token', 'thought', 'thought_end', 'tool_start', 'tool_end', 'todos', 'a2ui', 'show']);
+const SUB_AGENT_EVENTS = new Set<AgentEvent['type']>([
+  'token',
+  'thought',
+  'thought_end',
+  'tool_start',
+  'tool_end',
+  'todos',
+  'a2ui',
+  'show',
+  'summary_token',
+  'compacted'
+]);
 
 /**
  * Pure reducer: a transcript is just a fold over persisted items followed by live events.

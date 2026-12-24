@@ -90,7 +90,21 @@ export function ForkButton({ disabled, onFork }: { disabled: boolean; onFork: ()
 }
 
 /** How full the model's context window is, as of the last model call. Opens a short explanation with a Summarize action. */
-export function ContextMeter({ used, limit, onCompact, disabled }: { used: number; limit: number; onCompact: () => void; disabled: boolean }) {
+export function ContextMeter({
+  used,
+  limit,
+  onCompact,
+  disabled,
+  owner
+}: {
+  used: number;
+  limit: number;
+  /** Without it the meter only reports, as in a work log. */
+  onCompact?: () => void;
+  disabled?: boolean;
+  /** Whose context it is, when not the chat's own. */
+  owner?: string;
+}) {
   const pct = Math.min(100, Math.max(0, Math.round((used / limit) * 100)));
   const left = Math.max(0, limit - used);
 
@@ -123,14 +137,18 @@ export function ContextMeter({ used, limit, onCompact, disabled }: { used: numbe
           <p class="mt-2 text-xs tabular-nums text-muted-foreground">
             {copy.chat.context.tokens(used.toLocaleString(), limit.toLocaleString(), left.toLocaleString())}
           </p>
-          <p class="mt-2 text-xs leading-relaxed text-muted-foreground">{copy.chat.context.explain(personaName())}</p>
+          <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
+            {owner ? copy.chat.context.explainAgent(owner) : copy.chat.context.explain(personaName())}
+          </p>
         </div>
-        <div class="p-2">
-          <MenuSeparator />
-          <MenuItem onSelect={onCompact} disabled={disabled} class="w-full justify-start">
-            {copy.chat.context.summarizeNow}
-          </MenuItem>
-        </div>
+        {onCompact && (
+          <div class="p-2">
+            <MenuSeparator />
+            <MenuItem onSelect={onCompact} disabled={disabled} class="w-full justify-start">
+              {copy.chat.context.summarizeNow}
+            </MenuItem>
+          </div>
+        )}
       </MenuContent>
     </Menu>
   );

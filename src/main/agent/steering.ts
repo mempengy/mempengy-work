@@ -1,3 +1,4 @@
+import { summaryText } from './summaries';
 import { createMiddleware, HumanMessage, ToolMessage } from 'langchain';
 import { AIMessage, type BaseMessage } from '@langchain/core/messages';
 import { getConfig } from '@langchain/langgraph';
@@ -87,6 +88,32 @@ export function subagentSteering(model: string | undefined) {
  */
 export function withSubagentSteering<Middleware extends object>(middleware: Middleware, model: string | undefined): Middleware {
   return { ...middleware, ...subagentHooks(model) };
+}
+
+/**
+ * Has a sub-agent say when it has summarized, with the summary. The stream's state updates carry that for the chat's own agent
+ * only, so without this a sub-agent's summary would never finish on screen.
+ */
+export function withSubagentSummaryReport<Middleware extends { wrapModelCall?: (request: never, handler: never) => unknown }>(
+  summarization: Middleware
+): Middleware {
+  const inner = summarization.wrapModelCall as ((request: unknown, handler: unknown) => unknown) | undefined;
+  if (!inner) {
+    return summarization;
+  }
+
+  return {
+    ...summarization,
+    wrapModelCall: async (request: { runtime?: unknown }, handler: unknown) => {
+      const result = await inner.call(summarization, request, handler);
+      const event = (result as { update?: { _summarizationEvent?: { summaryMessage?: unknown } } }).update?._summarizationEvent;
+      if (event && delegationId()) {
+        (request.runtime as SteeringRuntime | undefined)?.writer?.({ compacted: { summary: summaryText(event.summaryMessage) } });
+      }
+
+      return result;
+    }
+  };
 }
 
 /** Tells the chat's agent what the user said to a sub-agent, so it does not take the report for work gone astray. */

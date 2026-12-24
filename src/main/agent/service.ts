@@ -262,7 +262,7 @@ export class AgentService {
       folders: options.folders,
       readOnlyFolders: options.readOnlyFolders,
       model: options.model,
-      helpers: HELPER_ROLES.map((role) => (helpers[role] ? (chosen[role] ?? '') : '')),
+      helpers: HELPER_ROLES.map((role) => (helpers[role] ? `${chosen[role]}@${this.deps.contextLimit(chosen[role]!)}` : '')),
       variant: this.deps.variantOf(options.model),
       vision: this.deps.seesImages(options.model),
       contextLimit: limit,
@@ -282,6 +282,7 @@ export class AgentService {
     const { limit, chosen, helpers } = parts;
     const helperProfile = (role: 'explore' | 'research') =>
       helpers[role] ? this.deps.profileFor(chosen[role]!, this.deps.contextLimit(chosen[role]!)) : undefined;
+    const helperLimit = (role: 'explore' | 'research') => (helpers[role] ? this.deps.contextLimit(chosen[role]!) : undefined);
 
     return {
       workspace: options.workspace,
@@ -294,6 +295,7 @@ export class AgentService {
       // Which profile applies follows from the model and its window, both of which are in the key.
       profile: this.deps.profileFor(options.model, limit),
       helperProfiles: { explore: helperProfile('explore'), research: helperProfile('research') },
+      helperLimits: { explore: helperLimit('explore'), research: helperLimit('research') },
       modelIds: modelIdsFor(options.model, chosen, helpers),
       images: { vision: this.deps.seesImages(options.model), inToolResults: this.deps.takesImagesInToolResults(options.model) },
       permission: parts.permission,
@@ -347,6 +349,7 @@ export class AgentService {
       const { agent, limit } = await this.agentFor(options, compactNow);
       const normalizer = new StreamNormalizer({
         limit,
+        limitOf: this.deps.contextLimit,
         thread: this.threadStream(options.threadId),
         streamedText: options.role?.streamedText,
         emit,

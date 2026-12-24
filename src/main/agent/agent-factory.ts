@@ -1,16 +1,14 @@
-import { createDeepAgent, createSummarizationMiddleware, FilesystemBackend } from 'deepagents';
-import { AIMessage } from '@langchain/core/messages';
+import { createDeepAgent, FilesystemBackend } from 'deepagents';
 import { GuardedFilesystemBackend } from './guarded-backend';
 import { ProjectBackend } from './project-backend';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
-import { todoListMiddleware, countTokensApproximately } from 'langchain';
+import { todoListMiddleware } from 'langchain';
 import type { StructuredTool } from '@langchain/core/tools';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { mkdirSync } from 'node:fs';
 import type { PermissionMode, RunOptions, SandboxConfig, ThreadMode } from '../../shared/events';
 import { PLUGIN_SKILLS_ROUTE } from '../plugins';
 import { BUILTIN_SKILLS_ROUTE, USER_SKILLS_ROUTE } from '../skills';
-import { CODE_SUMMARY_PROMPT, summarizationFor } from './context';
 import { interruptFor } from './permissions';
 import { shellGuard } from '../computer/shell-guard';
 import type { ComputerAccess } from '../computer/access';
@@ -22,8 +20,8 @@ import { EXPLORER, REVIEWER } from './subagents';
 import { onlyTools, READ_TOOLS, withoutTools } from './tool-filters';
 import { ignoredArguments } from './arg-check';
 import { runNotes } from './run-notes';
+import { helperSummarizer, summarizerFor } from './history-limits';
 import { steering, subagentSteering, withSubagentSteering } from './steering';
-import { clearOldResults, clearThreshold, KEEP_RECENT, STEP } from './clear-results';
 import { dedupeReads } from './read-dedup';
 import { loopGuard } from './loop-guard';
 import { CONTRIB_GROUPS, deferTools, WORK_DEFERRED, withOptionalGroups } from './tool-groups';
@@ -58,6 +56,8 @@ export interface AgentBlueprint {
   profile?: ModelProfile;
   /** Profiles of the helpers' own models. A missing one means the helper follows `profile`. */
   helperProfiles?: { explore?: ModelProfile; research?: ModelProfile };
+  /** Windows of the helpers' own models. A missing one means the helper has `contextLimit`. */
+  helperLimits?: { explore?: number; research?: number };
   /** The "provider:model" behind `model` and each helper that has its own, shown in a sub-agent's trace. */
   modelIds?: { chat: string; explore?: string; research?: string };
   permission: PermissionMode;
@@ -134,45 +134,6 @@ function backendFor(blueprint: AgentBlueprint) {
   }
 
   return Object.keys(routes).length ? new ProjectBackend(workspace, routes) : workspace;
-}
-
-/**
- * The summarizer, with old tool results cleared first. It sits in the summarizer's own place in the stack, so what it measures against
- * its trigger is the history after clearing: most long runs then never need a summary, and one that does has less to read.
- */
-function withClearedResults<TMiddleware extends { wrapModelCall?: (request: never, handler: never) => unknown }>(
-  summarization: TMiddleware,
-  limit: number,
-  tuning: ProfileSettings,
-  skipReply = false
-): TMiddleware {
-  const inner = summarization.wrapModelCall as ((request: unknown, handler: unknown) => unknown) | undefined;
-  if (!inner) {
-    return summarization;
-  }
-
-  return {
-    ...summarization,
-    wrapModelCall: (request: { messages?: Parameters<typeof clearOldResults>[0] }, handler: unknown) => {
-      const nextHandler = skipReply
-        ? async (req: { messages?: unknown[] }) => {
-            const input = countTokensApproximately((req?.messages ?? []) as never);
-
-            return new AIMessage({ content: 'OK', usage_metadata: { input_tokens: input, output_tokens: 1, total_tokens: input + 1 } });
-          }
-        : handler;
-      const messages = request.messages ?? [];
-      const keep = tuning.keepRecent ?? KEEP_RECENT;
-      if (messages.length > keep + STEP && countTokensApproximately(messages as never) >= clearThreshold(limit, tuning.clearAt, tuning.clearMax)) {
-        const cleared = clearOldResults(messages, keep);
-        if (cleared !== messages) {
-          return inner.call(summarization, { ...request, messages: cleared }, nextHandler);
-        }
-      }
-
-      return inner.call(summarization, request, nextHandler);
-    }
-  };
 }
 
 /** The groups a chat starts without: the profile's list or the chat type's, and always the features'. Undefined means all of them. */
@@ -290,28 +251,14 @@ function workChecks({ blueprint, mode }: Build) {
 }
 
 /** What keeps the history the model reads within its window. */
-function historyLimits({ blueprint, mode, tuning, model }: Build, backend: ReturnType<typeof backendFor>) {
-  const compaction = summarizationFor(blueprint.contextLimit, tuning.compactAt, blueprint.compactNow);
+function historyLimits(build: Build, backend: ReturnType<typeof backendFor>) {
+  const { blueprint, tuning, model } = build;
+  const summarizer = summarizerFor(build.blueprint, backend, { mode: build.mode, model, limit: blueprint.contextLimit, tuning, isNow: blueprint.compactNow });
 
   return [
     // Same name as the built-in one, so this replaces it with limits that fit the model, here and in `general-purpose`, which
     // also gets its steering this way.
-    withSubagentSteering(
-      withClearedResults(
-        createSummarizationMiddleware({
-          model: blueprint.helpers?.quick ? streamSummaries(blueprint.helpers.quick) : model,
-          backend,
-          trigger: compaction.trigger,
-          keep: compaction.keep,
-          truncateArgsSettings: compaction.truncateArgsSettings,
-          ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {})
-        }),
-        blueprint.contextLimit,
-        tuning,
-        blueprint.compactNow
-      ),
-      blueprint.modelIds?.chat
-    ),
+    withSubagentSteering(summarizer, blueprint.modelIds?.chat),
     // Screenshots are large and soon stale: only the newest few are sent.
     pruneScreenshots(),
     // Last, so it works on exactly what is about to be sent.
@@ -320,7 +267,8 @@ function historyLimits({ blueprint, mode, tuning, model }: Build, backend: Retur
 }
 
 /** The researcher, and in code chats the two read-only helpers. An agent with a role has none. */
-function subagentsFor({ blueprint, mode, tuning }: Build, tools: StructuredTool[], interruptOn: ReturnType<typeof interruptFor>) {
+function subagentsFor(build: Build, backend: ReturnType<typeof backendFor>, tools: StructuredTool[], interruptOn: ReturnType<typeof interruptFor>) {
+  const { blueprint, mode, tuning } = build;
   const offered = (name: string) => tuning.subagents?.includes(name) ?? true;
   const suffixFor = (helper?: ModelProfile) => (helper ? helper.settings.promptSuffix : tuning.promptSuffix);
 
@@ -334,7 +282,11 @@ function subagentsFor({ blueprint, mode, tuning }: Build, tools: StructuredTool[
           tools: tools.filter((tool) => RESEARCHER.tools.includes(tool.name)),
           ...(blueprint.helpers?.research ? { model: blueprint.helpers.research } : {}),
           // Reading only: the sub-agent would otherwise inherit the file-writing and shell tools.
-          middleware: [onlyTools([...RESEARCHER.tools, ...READ_TOOLS]), subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat)],
+          middleware: [
+            onlyTools([...RESEARCHER.tools, ...READ_TOOLS]),
+            helperSummarizer(blueprint, backend, { role: 'research', mode, model: build.model, tuning }),
+            subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat)
+          ],
           interruptOn
         },
         // Code chats also get two helpers that only read: one to answer questions about the code, one to review a change.
@@ -345,7 +297,11 @@ function subagentsFor({ blueprint, mode, tuning }: Build, tools: StructuredTool[
               systemPrompt: withSuffix(subagent.systemPrompt, suffixFor(blueprint.helperProfiles?.explore)),
               tools: tools.filter((tool) => subagent.tools.includes(tool.name)),
               ...(blueprint.helpers?.explore ? { model: blueprint.helpers.explore } : {}),
-              middleware: [onlyTools(subagent.tools), subagentSteering(blueprint.modelIds?.explore ?? blueprint.modelIds?.chat)],
+              middleware: [
+                onlyTools(subagent.tools),
+                helperSummarizer(blueprint, backend, { role: 'explore', mode, model: build.model, tuning }),
+                subagentSteering(blueprint.modelIds?.explore ?? blueprint.modelIds?.chat)
+              ],
               interruptOn
             }))
           : [])
@@ -387,7 +343,7 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
     middleware: [...toolVisibility(build), ...runGuards(build), ...workChecks(build), ...historyLimits(build, backend)],
     ...(blueprint.skillSources.length ? { skills: blueprint.skillSources } : {}),
     tools: [...tools, ...blueprint.externalTools],
-    subagents: subagentsFor(build, tools, interruptOn),
+    subagents: subagentsFor(build, backend, tools, interruptOn),
     interruptOn,
     systemPrompt: promptFor({ ...blueprint, mode }, tools, tuning.promptSuffix)
   });

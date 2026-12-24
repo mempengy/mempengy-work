@@ -44,9 +44,9 @@ function idleWaitOf(member: Member, running: boolean) {
   return member?.status === 'idle' || member?.status === 'queued' ? member.status : null;
 }
 
-function logStateOf(working: boolean, member: Member): WorkLogState {
+function logStateOf(working: boolean, member: Member, compacting?: boolean): WorkLogState {
   if (working) {
-    return 'working';
+    return compacting ? 'summarizing' : 'working';
   }
 
   return member?.status === 'done' || member?.status === 'blocked' ? member.status : 'idle';
@@ -112,7 +112,8 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
           look={{ ...look, name }}
           role={memberId ? 'Expert' : 'Moderator'}
           line={memberId ? headLineOf(member) : copy.huddle.trace.label}
-          state={logStateOf(working, member)}
+          state={logStateOf(working, member, st.compacting)}
+          usage={st.usage}
         />
       }
       calm={calm}

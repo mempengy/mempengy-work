@@ -268,3 +268,24 @@ test('a call the user stopped is stopped; one cut off by an error failed', () =>
   assert.equal(stateAfter({ type: 'run_end', threadId: 't', reason: 'stopped' }), 'stopped');
   assert.equal(stateAfter({ type: 'error', message: 'boom' }), 'error');
 });
+
+test('a sub-agent keeps its own context usage, apart from the chat’s', () => {
+  const state = applyEvent(applyEvent(emptyState(), { type: 'usage', input: 10, limit: 100 }, 1), { type: 'sub_usage', task: 'a', input: 7, limit: 50 }, 2);
+
+  assert.deepEqual(state.usage, { input: 10, limit: 100 });
+  assert.deepEqual(state.subs?.a.usage, { input: 7, limit: 50 });
+});
+
+test('stopping a run drops the summary a sub-agent was still writing', () => {
+  const events: AgentEvent[] = [
+    { type: 'tool_start', ns: [], call: { id: 'delegate', name: 'task', args: {} } },
+    { type: 'summary_token', text: 'So far', ns: ['tools:1'], task: 'delegate' },
+    { type: 'run_end', threadId: 'thread', reason: 'stopped' }
+  ];
+  const writing = events.slice(0, 2).reduce((state, event) => applyEvent(state, event, 1), emptyState());
+  assert.equal(writing.subs?.delegate.compacting, true);
+  assert.equal(writing.compacting, undefined);
+  const stopped = applyEvent(writing, events[2], 2);
+  assert.equal(stopped.subs?.delegate.compacting, false);
+  assert.deepEqual(stopped.subs?.delegate.blocks, []);
+});

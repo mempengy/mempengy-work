@@ -6,6 +6,7 @@ import { emptyState, findTask, type TState } from '../../../shared/transcript';
 import { modelLabel } from '../../../shared/model-ref';
 import { SubagentInput } from './SubagentInput';
 import { Blocks } from '../components/chat/Blocks';
+import { ContextMeter } from '../components/chat/composer-parts';
 import { ReportCard, RunTrace } from '../components/chat/RunTrace';
 import { Badge } from '../components/ui/badge';
 import { copy } from '../../../themes/active';
@@ -25,8 +26,12 @@ function useCalmSeq(id: string | null, callId: string, running: boolean) {
   return { calmSeq: running ? (calm.current.seq ?? 0) : Infinity, isLoaded: !!loaded };
 }
 
-function statusOf(taskState: string, chatStatus: string) {
+function statusOf(taskState: string, chatStatus: string, compacting?: boolean) {
   if (taskState === 'running' || taskState === 'waiting') {
+    if (compacting) {
+      return { label: copy.chat.status.summarizing, icon: <Loader2 size={12} class="animate-spin text-primary" /> };
+    }
+
     return { label: copy.common.working, icon: <Loader2 size={12} class="animate-spin text-primary" /> };
   }
 
@@ -47,7 +52,17 @@ function repeatsReport(sub: TState, output: string | undefined): boolean {
   return lastText?.kind === 'text' && !!lastText.text.trim() && !!output?.trim().startsWith(lastText.text.trim());
 }
 
-function TraceHeader({ args, model, status }: { args: Record<string, unknown>; model?: string; status: ReturnType<typeof statusOf> }) {
+function TraceHeader({
+  args,
+  model,
+  usage,
+  status
+}: {
+  args: Record<string, unknown>;
+  model?: string;
+  usage?: TState['usage'];
+  status: ReturnType<typeof statusOf>;
+}) {
   return (
     <div class="shrink-0 border-b px-6 py-4">
       <div class="flex items-center gap-2 text-[13px]">
@@ -55,6 +70,7 @@ function TraceHeader({ args, model, status }: { args: Record<string, unknown>; m
         <span class="font-medium">{copy.pane.subagents.one}</span>
         <Badge>{String(args.subagent_type ?? 'general-purpose')}</Badge>
         <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {usage && <ContextMeter used={usage.input} limit={usage.limit} owner={copy.chat.context.subagent} />}
           {status.icon} {status.label}
         </span>
       </div>
@@ -89,7 +105,7 @@ export function TraceView({ callId }: { callId: string }) {
     );
   }
 
-  const header = <TraceHeader args={task.args} model={sub.model} status={statusOf(task.state, st.status)} />;
+  const header = <TraceHeader args={task.args} model={sub.model} usage={sub.usage} status={statusOf(task.state, st.status, sub.compacting)} />;
   const report = !running && task.output && !repeatsReport(sub, task.output) ? task.output : undefined;
 
   return (
