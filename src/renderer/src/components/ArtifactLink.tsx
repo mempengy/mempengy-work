@@ -23,18 +23,18 @@ function kindNoun(kind: ArtifactKind, format: Parameters<typeof officeMeta>[0]):
   }
 }
 
-function kindIcon(kind: ArtifactKind, OfficeIcon: ReturnType<typeof officeMeta>['icon']) {
+export function kindIcon(kind: ArtifactKind, OfficeIcon: ReturnType<typeof officeMeta>['icon'], size = 13) {
   switch (kind) {
     case 'flow':
-      return <Workflow size={13} />;
+      return <Workflow size={size} />;
     case 'a2ui':
-      return <LayoutGrid size={13} />;
+      return <LayoutGrid size={size} />;
     case 'html':
-      return <Monitor size={13} />;
+      return <Monitor size={size} />;
     case 'office':
-      return <OfficeIcon size={13} />;
+      return <OfficeIcon size={size} />;
     default:
-      return <FileText size={13} />;
+      return <FileText size={size} />;
   }
 }
 

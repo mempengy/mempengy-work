@@ -60,3 +60,16 @@ export interface ProjectPatch {
   extraFolders?: string[];
   workspaceId?: string;
 }
+
+/** A file, in the folders of any project or chat, whose name matches a search. */
+export interface FileHit {
+  /** As a file tab takes it: relative to the chat's main folder, or absolute in an added folder. */
+  path: string;
+  name: string;
+  /** Where it is inside its folder; empty at the top. */
+  directory: string;
+  /** The project whose folder holds it; null for the folder of a chat outside any project. */
+  projectId: string | null;
+  /** That chat; null for a project's folder, which any of its chats can open. */
+  threadId: string | null;
+}

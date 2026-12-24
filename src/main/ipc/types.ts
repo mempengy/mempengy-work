@@ -22,6 +22,7 @@ import type { Settings } from '../settings';
 import type { ProviderConnections } from '../provider-connections';
 import type { DataTransfer } from '../transfer/service';
 import type { WorkspaceFiles } from '../workspace-files';
+import type { FileSearch } from '../file-search';
 import type { SkillStore } from '../skills';
 import type { UsageStore } from '../usage';
 import type { TranscriptStore } from '../transcript-store';
@@ -35,6 +36,7 @@ export interface Deps {
   settings: Settings;
   connections: ProviderConnections;
   files: WorkspaceFiles;
+  fileSearch: FileSearch;
   transfer: DataTransfer;
   providers: ProviderRegistry;
   providerAuth: ProviderAuthManager;

@@ -6,6 +6,7 @@ import type { ContentHit, ThreadItem } from '../shared/ipc';
 import { HIT_END, HIT_START } from '../shared/search';
 import { and, asc, desc, eq, gte, like, lt, sql } from 'drizzle-orm';
 import { listed, type ThreadStore } from './db';
+import { toMatch } from './fts';
 import { orm } from './migrations';
 import { items } from './schema';
 import type { TurnRecord } from './snapshots';
@@ -316,13 +317,12 @@ export class TranscriptStore {
 
   /** Chats whose messages match `query`, best first, one hit per chat. Words match by prefix, so results follow the typing. */
   search(query: string, limit = 20): ContentHit[] {
-    const words = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-    if (!words.length) {
+    const match = toMatch(query);
+    if (!match) {
       return [];
     }
 
     this.flushAll();
-    const match = words.map((word, i) => `"${word}"${i === words.length - 1 ? '*' : ''}`).join(' ');
     // items_fts is a virtual table that the schema does not describe, so this one stays SQL.
     const rows = this.orm.all<ContentHit>(sql`
       SELECT f.thread_id AS threadId, snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet

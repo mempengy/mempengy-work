@@ -355,7 +355,7 @@ export class ProjectStore {
       throw new Error(copy.system.projects.chatNeedsFolder);
     }
 
-    const dir = project?.folderPath ?? (project ? join(this.dataDir, 'projects', project.id, 'files') : join(this.dataDir, 'scratch', taskId));
+    const dir = project ? this.mainFolderOf(project) : this.scratchFolderOf(taskId);
     if (project?.folderPath) {
       if (!existsSync(dir)) {
         throw new Error(copy.system.projects.folderGone(dir));
@@ -365,6 +365,15 @@ export class ProjectStore {
     }
 
     return dir;
+  }
+
+  /** A project's main folder: the linked one, else its storage in the app. */ mainFolderOf(project: ProjectInfo): string {
+    return project.folderPath ?? join(this.dataDir, 'projects', project.id, 'files');
+  }
+
+  /** Where a chat outside any project keeps its files. It is there once the chat has used it. */
+  scratchFolderOf(threadId: string): string {
+    return join(this.dataDir, 'scratch', threadId);
   }
 
   /** The added folders this chat can reach: those that exist, those that are missing, and whether it may only read them. */

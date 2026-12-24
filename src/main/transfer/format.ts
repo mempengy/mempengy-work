@@ -49,7 +49,7 @@ export const TABLES = [
 /** Tables made after the first exports: a file from before has no part for them, and is still whole. */
 export const ADDED_LATER: ReadonlySet<string> = new Set(['huddle_questions']);
 /** Claims expire by themselves, and the search index is rebuilt as rows are added. */
-export const NOT_EXPORTED: readonly string[] = ['artifact_claims', 'items_fts'];
+export const NOT_EXPORTED: readonly string[] = ['artifact_claims', 'items_fts', 'artifacts_fts'];
 export type TableName = (typeof TABLES)[number];
 
 /** Another row, named by its id. Numbers are given out again on import, so they move with the row they name; text ids stay the same. */

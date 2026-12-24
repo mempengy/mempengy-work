@@ -80,6 +80,8 @@ export const chatAnswers: Answers = {
       return it && it.kind === 'user' ? [{ threadId: thread.id, snippet: it.text.slice(0, 120) }] : [];
     });
   },
+  'artifacts:search': async () => [],
+  'files:search': async () => [],
   'threads:create': async (...args) => {
     const pid = (args[1] as string | null | undefined) ?? null;
     const proj = fakeTree.projects.find((project) => project.id === pid);

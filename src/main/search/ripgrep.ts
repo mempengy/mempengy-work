@@ -113,7 +113,7 @@ export class RipgrepBackend implements SearchBackend {
       .filter(Boolean)
       .map((path) => path.replace(/^\.\//, ''))
       .sort();
-    const limit = Math.min(query.limit ?? MAX_FILES, MAX_FILES);
+    const limit = Math.min(query.limit ?? MAX_FILES, query.maxLimit ?? MAX_FILES);
 
     return { files: all.slice(0, limit), truncated: all.length > limit };
   }

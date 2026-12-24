@@ -102,7 +102,7 @@ export class NodeBackend implements SearchBackend {
   }
 
   async files(root: string, query: FilesQuery): Promise<FilesResult> {
-    const limit = Math.min(query.limit ?? MAX_FILES, MAX_FILES);
+    const limit = Math.min(query.limit ?? MAX_FILES, query.maxLimit ?? MAX_FILES);
     const all: string[] = [];
     for (const path of walk(root, join(root, query.path || '.'))) {
       if (globOk(path, query.glob)) {
