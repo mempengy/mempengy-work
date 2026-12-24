@@ -2,7 +2,7 @@ import { Check, ChevronDown, ChevronRight } from 'lucide-preact';
 import type { HelperRole } from '../../../shared/ipc';
 import { useMemo, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { filterModels, OrchestratorRows, pickRoleModel, RoleHeader, SameAsDesignItem, useOrchestratorView, type OrchestratorView } from './OrchestratorPicker';
+import { filterModels, OrchestratorRows, pickRoleModel, RoleHeader, SameAsDesignItem, useOrchestratorView, type OrchestratorView } from './orchestrator-picker';
 import { providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state';
 import { Button } from './ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from './ui/command';
