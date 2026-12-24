@@ -5,28 +5,18 @@ import {
   type DefaultReactSuggestionItem,
   type SuggestionMenuProps
 } from '@blocknote/react';
-import { FileText, LayoutGrid, Monitor, Workflow } from 'lucide-preact';
 
 import { sortByUpdate, useDocs } from '@/docs';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
 import { cn } from '@/lib/utils';
-import { officeMeta } from './rightpane/office-meta';
+import { artifactTypeOf } from './artifact-types';
 import { chip, CHIP } from '../../../shared/doc-chips';
 import type { ArtifactKind, ArtifactSummary } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
 import { usePaneThreadId } from '@/pane-context';
 
-const NOUN: Record<Exclude<ArtifactKind, 'office'>, string> = {
-  doc: copy.editor.kind.document,
-  flow: copy.editor.kind.flow,
-  a2ui: copy.editor.kind.visual,
-  html: copy.editor.kind.canvas
-};
-const ICON = { doc: FileText, flow: Workflow, a2ui: LayoutGrid, html: Monitor };
-
-const look = (kind: ArtifactKind, format?: ArtifactSummary['format']) =>
-  kind === 'office' ? { noun: officeMeta(format).noun, Icon: officeMeta(format).icon } : { noun: NOUN[kind] ?? NOUN.doc, Icon: ICON[kind] ?? FileText };
+const look = (kind: ArtifactKind, format?: ArtifactSummary['format']) => ({ noun: artifactTypeOf(kind).noun(format), Icon: artifactTypeOf(kind).Icon(format) });
 
 function Chip({ artifactId, kind, title }: { artifactId: number; kind: ArtifactKind; title: string }) {
   const thread = usePaneThreadId();

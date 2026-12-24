@@ -1,4 +1,5 @@
 import { effect, signal } from '@preact/signals';
+import { isArtifactKind, type ArtifactKind } from '../../shared/artifact-kinds';
 import { isRecord } from '../../shared/guards';
 import { windowStore } from '@/lib/store';
 import { keepPerPane, openPanes, paneFor } from './state/pane-workspace';
@@ -23,6 +24,10 @@ export type CoreTab =
   | { kind: 'experts' }
   | { kind: 'expertLog'; id: string; title?: string }
   | { kind: 'diff'; id: string; start: string; end: string; path: string };
+
+/** A tab that views an artifact: its `id` is the artifact's. */
+export type ArtifactTab = Extract<CoreTab, { kind: ArtifactKind }>;
+export const isArtifactTab = (tab: Tab): tab is ArtifactTab => isArtifactKind(tab.kind);
 
 /** A tab a `contrib/` feature adds. Its kind starts with `contrib:`, so the features need no member of their own here. */
 export interface ContribTab {
@@ -135,8 +140,7 @@ export function retitledSideChat(layout: Layout, id: string, title: string): Lay
 
 /** Forget document/flow/a2ui/html/office tabs whose artifact no longer exists. */
 export function pruned(layout: Layout, docIds: Set<number>): Layout {
-  const keep = (tab: Tab) =>
-    (tab.kind !== 'doc' && tab.kind !== 'flow' && tab.kind !== 'a2ui' && tab.kind !== 'html' && tab.kind !== 'office') || docIds.has(tab.id);
+  const keep = (tab: Tab) => !isArtifactTab(tab) || docIds.has(tab.id);
   if (layout.open.every(keep) && layout.closed.every(keep)) {
     return layout;
   }

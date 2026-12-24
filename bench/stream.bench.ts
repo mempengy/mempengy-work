@@ -4,7 +4,7 @@
 import { performance } from 'node:perf_hooks';
 import { openStores } from '../tests/support/stores';
 import { SessionStore, type Sink } from '../src/main/sessions';
-import { foldItem, type ChatDelta } from '../src/shared/session';
+import { foldItem } from '../src/shared/session';
 import { emptyState } from '../src/shared/transcript';
 
 const TOKEN_COUNT = 2000;

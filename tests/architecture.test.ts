@@ -291,3 +291,43 @@ test('what the right pane draws belongs to its own split pane, not to the focuse
     []
   );
 });
+
+// What differs between kinds of artifact is said in tables typed by kind (`Record<ArtifactKind, …>`), so a new kind fails the build until
+// each table has a row. Code that asks "is this a flow?" in the middle of other work is how a new kind gets half-supported.
+const KIND_NAMES = 'flow|a2ui|html';
+const KIND_TESTS = new RegExp(`\\b[kK]ind\\s*[!=]==\\s*'(?:${KIND_NAMES})'|case\\s+'(?:${KIND_NAMES})'\\s*:`);
+const ONLY_FOR_ONE_KIND = [
+  // Tools and cards that exist for a single kind refuse the others.
+  'src/main/agent/tools/artifact-flow-tools.ts',
+  'src/main/agent/tools/artifact-visual-tools.ts',
+  'src/renderer/src/components/FlowLinkCard.tsx',
+  'src/renderer/src/components/A2UILinkCard.tsx',
+  'src/renderer/src/components/HtmlLinkCard.tsx',
+  // A transcript block called `a2ui` is not an artifact kind.
+  'src/renderer/src/components/chat/Blocks.tsx'
+];
+
+test('code outside the kind tables does not branch on a kind of artifact by name', () => {
+  const branching = [
+    ...files('src/main'),
+    ...files('src/shared'),
+    ...files('src/renderer/src/components'),
+    ...files('src/renderer/src/state'),
+    'src/renderer/src/tabs.ts'
+  ]
+    .filter((file) => !ONLY_FOR_ONE_KIND.includes(file) && !file.startsWith('src/renderer/src/dev/'))
+    .filter((file) => KIND_TESTS.test(readFileSync(join(root, file), 'utf8')));
+  assert.deepEqual(
+    branching,
+    [],
+    'Add a row to the tables typed by ArtifactKind (artifact-types.ts, claim-rules.ts PART_RULES, PaneActions.tsx CANVAS_ACTIONS) instead of branching on the kind.'
+  );
+});
+
+test('the tables that say what each kind of artifact does are typed by kind', () => {
+  const tables = ['src/main/artifact-types.ts', 'src/renderer/src/components/artifact-types.tsx', 'src/main/agent/tools/claim-rules.ts'];
+  assert.deepEqual(
+    tables.filter((file) => !/Record<(?:ArtifactKind|Artifact\['kind'\]),/.test(readFileSync(join(root, file), 'utf8'))),
+    []
+  );
+});

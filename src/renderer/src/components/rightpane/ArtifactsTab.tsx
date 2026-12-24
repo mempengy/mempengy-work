@@ -5,32 +5,15 @@ import { docsOf, markSeen, sortByUpdate } from '@/docs';
 import { openTab, pruneTabs, type Tab } from '@/tabs';
 import { ago } from '@/lib/format';
 import { actorName } from '@/state';
-import type { ArtifactKind, ArtifactSummary, OfficeFormat } from '../../../../shared/ipc';
+import type { ArtifactSummary } from '../../../../shared/ipc';
 import { errorMessage } from '../../../../shared/errors';
 import { Button } from '../ui/button';
 import { Modal } from '../ui/dialog';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
-import { officeMeta } from './office-meta';
+import { artifactTypeOf } from '../artifact-types';
 import { tabMeta } from './tab-labels';
 import { createArtifact, NEW_ITEMS } from './new-artifact';
 import { copy } from '../../../../themes/active';
-
-const typeOf = (kind: ArtifactKind, format?: OfficeFormat) => {
-  switch (kind) {
-    case 'doc':
-      return copy.editor.kind.document;
-    case 'flow':
-      return copy.editor.kind.flow;
-    case 'a2ui':
-      return copy.editor.kind.visualArtifact;
-    case 'html':
-      return copy.editor.kind.canvas;
-    case 'office':
-      return officeMeta(format).noun;
-    default:
-      return copy.editor.kind.artifact;
-  }
-};
 
 function NewArtifacts({ threadId }: { threadId: string }) {
   return (
@@ -74,7 +57,7 @@ function ArtifactCard({ threadId, artifact, onDelete }: ArtifactCardProps) {
             <Icon size={17} />
           </span>
           <span class="min-w-0 flex-1 truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            {typeOf(artifact.kind, artifact.format)}
+            {artifactTypeOf(artifact.kind).listNoun(artifact.format)}
           </span>
         </div>
         <span class="mt-4 line-clamp-2 min-h-10 w-full break-words text-[13px] font-medium text-foreground">{artifact.title}</span>

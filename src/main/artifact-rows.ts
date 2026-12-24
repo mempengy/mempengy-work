@@ -1,5 +1,6 @@
 import { artifacts } from './schema';
 import type { Artifact, ArtifactKind, Authorship, OfficeFormat } from '../shared/ipc';
+import { isArtifactKind } from '../shared/artifact-kinds';
 import { toActor, type Actor } from '../shared/actor';
 import { splitTitle } from '../shared/doc-title';
 import { copy } from '../themes/active';
@@ -72,7 +73,8 @@ export function nameAfterEdit(before: { markdown: string; title: string }, markd
   return splitTitle(before.markdown).title.text === before.title ? copy.system.artifacts.untitled : before.title;
 }
 
-export const toKind = (kind: unknown): ArtifactKind => (kind === 'flow' || kind === 'a2ui' || kind === 'html' || kind === 'office' ? kind : 'doc');
+/** The kind a stored row names; a value no kind goes by is read as a document. */
+export const toKind = (kind: unknown): ArtifactKind => (isArtifactKind(kind) ? kind : 'doc');
 export const toFormat = (format: unknown): OfficeFormat | undefined => (format === 'xlsx' || format === 'pptx' ? format : undefined);
 
 /** `bytes` stays out of this: the file travels on its own so listing and reading never haul megabytes around. */

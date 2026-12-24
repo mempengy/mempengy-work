@@ -5,8 +5,7 @@ import { Maximize2, File, FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus
 import type { ComponentChildren } from 'preact';
 import type { ArtifactHit, ContentHit, FileHit } from '../../../shared/ipc';
 import { matchesWords, splitSnippet } from '../../../shared/search';
-import { kindIcon } from './ArtifactLink';
-import { officeMeta } from './rightpane/office-meta';
+import { ArtifactIcon } from './artifact-types';
 import { findArtifacts, findFiles, findMessages, openArtifact, openFile, useFound } from './search-found';
 import { activeId, newThread, openPlugins, projectById, restartOnboarding, searchOpen, selectThread, settingsOpen, threads, workspaceTree } from '../state';
 import { overlays, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from '../layout';
@@ -121,7 +120,7 @@ function artifactRows(hits: ArtifactHit[]): Row[] {
           {
             key: `d:${hit.id}`,
             group: copy.dialogs.search.groups.artifacts,
-            icon: kindIcon(hit.kind, officeMeta(hit.format).icon, 15),
+            icon: <ArtifactIcon kind={hit.kind} format={hit.format} size={15} />,
             label: hit.title,
             detail: thread.title,
             snippet: hit.snippet,
