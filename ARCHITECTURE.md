@@ -19,7 +19,9 @@ Everything the window asks of the main process is a channel in the typed contrac
 The **core** is what every chat needs: chats and runs, the agent loop, storage, the permission policy, windows and panes. A **feature** adds to the app without the core knowing it by name: a tool, a tab, a settings page, a model provider.
 
 - `contrib/` holds features built on the extension API (`src/main/contrib-host/`, `src/renderer/src/contrib-host/`, `src/shared/contrib.ts`). Start with [`contrib/README.md`](contrib/README.md).
-- A few large parts (the huddle, side chats, workers) are still core code, joined to the core through hooks (`RunHooks`, `ThreadHooks`) instead of the extension API. `tests/architecture.test.ts` keeps those joins narrow.
+- First-party features (the huddle today) ship with the app and may do what `contrib/` features may not: own tables, sign documents as their members, hold claims, take messages. They implement `FirstPartyFeature` (`src/main/first-party.ts`) and are listed in `src/main/first-party-features.ts`, the only file outside the feature that imports it. Boot asks the joined list for tools, hooks, thread hooks, handlers and the single-provider parts (who signed a document, the agent's extension), never a feature by name. A new first-party feature adds one line to that list.
+- Side chats and workers are still core code, joined through hooks (`RunHooks`, `ThreadHooks`). `tests/architecture.test.ts` keeps those joins narrow.
+- What is left of the huddle in the core is its tables, named in a short list of files that may only shrink (see the test "the core names the huddle tables in these files only").
 - The direction is one extension API for everything that is not core. New work should go through the hooks and registries, never add a feature's name to the core.
 
 `tests/architecture.test.ts` enforces the rules: the core reaches `contrib/` only through three registry files, a feature does not import another feature, a half does not import the other half, and no files import each other in a circle.

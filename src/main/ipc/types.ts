@@ -59,7 +59,7 @@ export interface Deps {
   submission: MessageSubmission;
   commentAsks: CommentAsks;
   threadService: ThreadService;
-  isExpertName: (name: string) => boolean;
+  isReservedName: (name: string) => boolean;
   workers: WorkerStore;
   tracker: ChangeTracker;
   getBrowser: () => BrowserManager | undefined;

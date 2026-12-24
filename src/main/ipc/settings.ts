@@ -28,10 +28,10 @@ async function draftInstructions({ settings, agent }: Pick<Deps, 'settings' | 'a
   return draft.slice(0, MAX_INSTRUCTIONS);
 }
 
-function saveProfile({ settings, isExpertName }: Pick<Deps, 'settings' | 'isExpertName'>, patch: Partial<Profile>) {
+function saveProfile({ settings, isReservedName }: Pick<Deps, 'settings' | 'isReservedName'>, patch: Partial<Profile>) {
   const name = patch.personaName?.trim();
   // Only a new name is checked, so one that already clashes does not stop the rest of the profile from being saved.
-  if (name && name !== settings.profile.personaName && isExpertName(name)) {
+  if (name && name !== settings.profile.personaName && isReservedName(name)) {
     throw new Error(copy.system.settings.expertName(name));
   }
 
@@ -39,7 +39,7 @@ function saveProfile({ settings, isExpertName }: Pick<Deps, 'settings' | 'isExpe
 }
 
 /** The `settings` channels. */
-export const settingsHandlers = ({ settings, connections, providers, providerAuth, memory, usage, agent, rootIfAny, computerView, isExpertName }: Deps) =>
+export const settingsHandlers = ({ settings, connections, providers, providerAuth, memory, usage, agent, rootIfAny, computerView, isReservedName }: Deps) =>
   ({
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days),
@@ -83,7 +83,7 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
     'memory:list': () => memory.list(),
     'memory:remove': (_e, id) => memory.remove(id),
     'memory:clear': () => memory.clear(),
-    'profile:set': (_e, patch) => saveProfile({ settings, isExpertName }, patch),
+    'profile:set': (_e, patch) => saveProfile({ settings, isReservedName }, patch),
     'settings:finishOnboarding': () => settings.finishOnboarding(),
     'settings:restartOnboarding': () => settings.restartOnboarding(),
     'instructions:setGlobal': (_e, text) => settings.setInstructions(text),
