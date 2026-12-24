@@ -1082,9 +1082,14 @@ export default {
     larger: 'Make screenshot larger',
     smaller: 'Make screenshot smaller'
   },
+  /** A delegation's line, by the kind of helper: what it is doing, and what it did. */
   subagent: {
-    done: 'Delegated a task to subagent',
-    doing: 'Delegating a task to subagent'
+    builder: { doing: 'Building', done: 'Built' },
+    explorer: { doing: 'Exploring', done: 'Explored' },
+    reviewer: { doing: 'Reviewing', done: 'Reviewed' },
+    researcher: { doing: 'Researching', done: 'Researched' },
+    other: { doing: 'Delegating', done: 'Delegated' },
+    line: (verb: string, task: string) => (task ? `${verb}: ${task}` : verb)
   },
   groups: {
     ranFor: (time: string) => `Ran for ${time}`,
