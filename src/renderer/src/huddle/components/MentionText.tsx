@@ -1,28 +1,24 @@
 import type { ComponentChildren } from 'preact';
+import { splitArtifactMarkers } from '../../../../shared/inline-artifact-links';
+import { ArtifactLink } from '../../components/ArtifactLink';
 import { ProfilePopover, profileForName } from '../../actors/ProfilePopover';
 import { loadHats } from '../state';
 import { knownNames } from '../known-experts';
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/**
- * A message's words with each @Expert in that expert's colour and semibold. Clicking any mention opens its profile popover,
- * which includes a button to open its work log when it has a thread in this chat.
- */
-export function MentionText({ text }: { text: string }) {
-  loadHats();
-  const experts = knownNames();
+function renderMentions(text: string, experts: ReturnType<typeof knownNames>): ComponentChildren {
   if (!text.includes('@')) {
-    return <>{text}</>;
+    return text;
   }
 
-  const names = [...experts].sort((left, right) => right.name.length - left.name.length).map((e) => escape(e.name));
+  const names = [...experts].sort((left, right) => right.name.length - left.name.length).map((expert) => escape(expert.name));
   const re = new RegExp(`(?<![\\w-])@(${names.join('|')})(?![\\w-])`, 'gi');
   const parts: ComponentChildren[] = [];
   let at = 0;
   for (const match of text.matchAll(re)) {
-    const e = experts.find((expert) => expert.name.toLowerCase() === match[1].toLowerCase());
-    if (!e || match.index === undefined) {
+    const expert = experts.find((candidate) => candidate.name.toLowerCase() === match[1].toLowerCase());
+    if (!expert || match.index === undefined) {
       continue;
     }
 
@@ -31,14 +27,16 @@ export function MentionText({ text }: { text: string }) {
     }
 
     const label = `@${match[1]}`;
-    const profile = profileForName(e.name);
+    const profile = profileForName(expert.name);
     parts.push(
       profile ? (
-        <ProfilePopover key={match.index} profile={profile} class="inline font-semibold hover:underline">
-          <span style={{ color: e.color }}>{label}</span>
+        <ProfilePopover key={match.index} profile={profile} class="inline font-semibold">
+          <span class="hover:underline" style={{ color: expert.color }}>
+            {label}
+          </span>
         </ProfilePopover>
       ) : (
-        <span key={match.index} class="font-semibold" style={{ color: e.color }}>
+        <span key={match.index} class="font-semibold" style={{ color: expert.color }}>
           {label}
         </span>
       )
@@ -50,5 +48,24 @@ export function MentionText({ text }: { text: string }) {
     parts.push(text.slice(at));
   }
 
-  return <>{parts}</>;
+  return parts;
+}
+
+/**
+ * A message's words with each @Expert in that expert's colour and semibold, and each [[doc:id|title]] marker rendered as an
+ * ArtifactLink chip. Clicking any mention opens its profile popover, which includes a button to open its work log when it has
+ * a thread in this chat.
+ */
+export function MentionText({ text }: { text: string }) {
+  loadHats();
+  const experts = knownNames();
+  const pieces = splitArtifactMarkers(text);
+
+  return (
+    <>
+      {pieces.map((piece, i) =>
+        piece.type === 'artifact' ? <ArtifactLink key={i} artifactId={piece.id} kind={piece.kind} title={piece.title} /> : renderMentions(piece.value, experts)
+      )}
+    </>
+  );
 }

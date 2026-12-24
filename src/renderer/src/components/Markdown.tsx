@@ -156,8 +156,10 @@ const makeComponents = (dark: boolean, live: boolean, mentions?: Record<string, 
       const color = mentions?.[decodedName.toLowerCase()] ?? profile?.color;
       if (profile) {
         return (
-          <ProfilePopover profile={profile} class="inline font-semibold no-underline hover:underline">
-            <span style={{ color }}>{anchorProps.children}</span>
+          <ProfilePopover profile={profile} class="inline font-semibold no-underline">
+            <span class="hover:underline" style={{ color }}>
+              {anchorProps.children}
+            </span>
           </ProfilePopover>
         );
       }
