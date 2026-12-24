@@ -46,16 +46,35 @@ function scanBlocks(blocks: TState['blocks']) {
   return { hasAssistant: assistant, pendingAsk: ask };
 }
 
-/** The new-chat page keeps its draft in the window state; an open chat keeps it here. */
-function useDraft(id: string | null) {
+/** Each pane keeps its own independent draft so two New-chat panes never share typed text; the primary pane also persists to storage. */
+function useDraft(id: string | null, shouldPersist: boolean) {
   const [threadDraft, setThreadDraft] = useState('');
-  const draft = id === null ? draftText.value : threadDraft;
-  const setDraft = (value: string) => (id === null ? setDraftText(value) : setThreadDraft(value));
+  const [newChatDraft, setNewChatDraft] = useState(() => (shouldPersist ? draftText.value : ''));
+  const draft = id === null ? newChatDraft : threadDraft;
+  const setDraft = (value: string) => {
+    if (id === null) {
+      setNewChatDraft(value);
+      if (shouldPersist) {
+        setDraftText(value);
+      }
+
+      return;
+    }
+
+    setThreadDraft(value);
+  };
 
   /** The main process answered: a message it took is no longer a draft, unless the user has typed on. One it did not take stays, also in a chat just made for it. */
   const settleDraft = (submitted: string, wasTaken: boolean) => {
     if (wasTaken) {
-      setThreadDraft((current) => (current === submitted ? '' : current));
+      if (id === null) {
+        setNewChatDraft((current) => (current === submitted ? '' : current));
+        if (shouldPersist && draftText.value === submitted) {
+          setDraftText('');
+        }
+      } else {
+        setThreadDraft((current) => (current === submitted ? '' : current));
+      }
     } else if (id === null && activeId.value !== null) {
       setThreadDraft(submitted);
     }
@@ -150,7 +169,8 @@ export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen:
   const st = stateOf(id);
   const { calmSeq, isLoaded } = useCalmSeq(id);
   const { scroller, follow, jump, atBottom, jumpLabel } = useChatScroll(id, isLoaded, st);
-  const { draft, setDraft, setThreadDraft, settleDraft } = useDraft(id);
+  const shouldPersistDraft = !pane || pane.isTopLeft;
+  const { draft, setDraft, setThreadDraft, settleDraft } = useDraft(id, shouldPersistDraft);
   const input = useRef<HTMLTextAreaElement>(null);
   const curThread = threads.value.find((thread) => thread.id === id);
   const running = st.status === 'running';
