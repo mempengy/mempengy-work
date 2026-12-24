@@ -75,9 +75,9 @@ const DETAILS: Record<string, (str: ReadArgument, args: Record<string, unknown>)
   grep: searchDetail,
   find_files: findDetail,
   glob: findDetail,
-  symbols: symbolDetail,
-  definition: symbolDetail,
-  references: symbolDetail
+  lsp_symbols: symbolDetail,
+  lsp_definition: symbolDetail,
+  lsp_references: symbolDetail
 };
 
 /** Pulls a short, stable label for what a tool call targeted (file path, pattern, command) so the model remembers what was cleared. */

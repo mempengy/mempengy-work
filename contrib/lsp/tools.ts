@@ -1,10 +1,13 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import type { LspService, Place } from '../../lsp/service';
-import type { SearchService } from '../../search';
-import { inWorkspace, relativeTo } from '../workspace-path';
-import { foldersOf, rootFor } from '../roots';
-import type { ToolConfig } from './tool-helpers';
+import type { FeatureContext } from '../../src/main/contrib-host/types';
+import { inWorkspace, relativeTo } from '../../src/main/agent/workspace-path';
+import { foldersOf, rootFor } from '../../src/main/agent/roots';
+import type { ToolConfig } from '../../src/main/agent/tools/tool-helpers';
+import type { LspService, Place } from './service';
+
+/** What the outline needs of the app's code search. */
+type Search = Pick<FeatureContext, 'astGrep'>;
 
 const errorText = (e: unknown) => `Error: ${e instanceof Error ? e.message : String(e)}`;
 const SYMBOL_LIMIT = 80;
@@ -29,7 +32,7 @@ const at = (cfg: ToolConfig, path?: string) => {
 const show = (place: Place) => `${place.path}:${place.line}${place.text ? `  ${place.text}` : ''}`;
 
 /** The outline from the syntax tree, for languages no server here knows. Null when that cannot be had either. */
-async function astOutline(search: SearchService, workspace: string, path: string) {
+async function astOutline(search: Search, workspace: string, path: string) {
   const ast = await search.astGrep();
 
   return ast ? ast.outline(workspace, relativeTo(workspace, inWorkspace(workspace, path))) : null;
@@ -47,7 +50,7 @@ function formatOutline(outline: Outline, path: string | undefined): string {
   return `${rows.join('\n')}${outline.length > SYMBOL_LIMIT ? `\n\n[${outline.length - SYMBOL_LIMIT} more]` : ''}`;
 }
 
-function symbolsTool(lsp: LspService, search?: SearchService) {
+function symbolsTool(lsp: LspService, search?: Search) {
   return tool(
     async (input: { path?: string; query?: string }, cfg: ToolConfig): Promise<string> => {
       try {
@@ -81,7 +84,7 @@ function symbolsTool(lsp: LspService, search?: SearchService) {
       }
     },
     {
-      name: 'symbols',
+      name: 'lsp_symbols',
       description:
         'List symbols in a file or project. With path: the outline of that file (functions, classes, methods, types with line numbers) using a language server for TypeScript/JavaScript/Python and an AST outline for other languages (Java, Go, Rust, Kotlin, C/C++, C#, Ruby, Swift, PHP). With query: symbols matching a name across the project via a language server. Cheaper and more exact than reading whole files to find where something is declared.',
       schema: z.object({
@@ -108,7 +111,7 @@ function definitionTool(lsp: LspService) {
       }
     },
     {
-      name: 'definition',
+      name: 'lsp_definition',
       description:
         'Go to where a symbol is defined, using a language server. Give the symbol name and the file (and line) where it is used, and it returns the file and line of its definition. Without a file it looks the name up across the project. Follows imports, re-exports and types, which text search cannot.',
       schema: z.object({
@@ -142,7 +145,7 @@ function referencesTool(lsp: LspService) {
       }
     },
     {
-      name: 'references',
+      name: 'lsp_references',
       description:
         "Find every use of a symbol (calls, imports, type uses) with a language server, so you can see what a change would affect. Give the symbol name and the file (and line) where it is declared or used. Unlike text search it ignores other things with the same name, and it finds uses behind aliases and re-exports. Check this before renaming or changing a function's signature.",
       schema: z.object({
@@ -155,6 +158,6 @@ function referencesTool(lsp: LspService) {
 }
 
 /** Code navigation from language servers (TypeScript, JavaScript, Python), with an ast-grep file outline fallback for other languages. Read-only. */
-export function lspTools(lsp: LspService, search?: SearchService) {
+export function lspTools(lsp: LspService, search?: Search) {
   return [symbolsTool(lsp, search), definitionTool(lsp), referencesTool(lsp)];
 }

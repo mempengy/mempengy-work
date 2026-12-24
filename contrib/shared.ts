@@ -2,7 +2,8 @@
 import type { FeatureManifest } from '../src/shared/contrib';
 import { git } from './git/shared';
 import { codegraph } from './codegraph/shared';
+import { lsp } from './lsp/shared';
 import { meeting } from './meeting/shared';
 import { scratchpad } from './scratchpad/shared';
 
-export const manifests: FeatureManifest[] = [scratchpad, meeting, codegraph, git];
+export const manifests: FeatureManifest[] = [scratchpad, meeting, codegraph, git, lsp];

@@ -2,7 +2,8 @@
 import type { RendererFeature } from '../src/renderer/src/contrib-host/types';
 import { gitRenderer } from './git/renderer';
 import { codegraphRenderer } from './codegraph/renderer';
+import { lspRenderer } from './lsp/renderer';
 import { meetingRenderer } from './meeting/renderer';
 import { scratchpadRenderer } from './scratchpad/renderer';
 
-export const rendererFeatures: RendererFeature[] = [scratchpadRenderer, meetingRenderer, codegraphRenderer, gitRenderer];
+export const rendererFeatures: RendererFeature[] = [scratchpadRenderer, meetingRenderer, codegraphRenderer, gitRenderer, lspRenderer];

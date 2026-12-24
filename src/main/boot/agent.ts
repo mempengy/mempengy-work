@@ -16,6 +16,7 @@ import type { Models } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
 import { workerStarter } from './workers';
+import { scrubbedEnv } from '../sandbox';
 import { threadSandbox } from '../thread-sandbox';
 
 export interface AgentParts {
@@ -44,6 +45,9 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     chat: (id) => threads.get(id) ?? undefined,
     resourceIdOf: (id) => threads.resourceThreadId(id) ?? id,
     rootOf: stores.rootOfThread,
+    // Language servers and the like run where shell commands do, with no network.
+    spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),
+    astGrep: () => services.search.astGrep(),
     invalidateAgents,
     send: (event) => broadcast(CONTRIB_EVENT, event)
   });
@@ -64,7 +68,6 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     computer: computer.tools,
     networkApprovals: services.networkApprovals,
     search: services.search,
-    lsp: services.lsp,
     jobs: services.jobs,
     rootOf: stores.rootOfThread,
     stopRun: parts.stopRun,

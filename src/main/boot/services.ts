@@ -1,8 +1,6 @@
 import { Notification } from 'electron';
 import { NetworkApprovals } from '../agent/network-approvals';
-import { scrubbedEnv } from '../sandbox';
 import { JobManager } from '../jobs';
-import { LspService } from '../lsp/service';
 import { OfficeLive } from '../office-live';
 import { broadcast, push } from '../push';
 import { SearchService } from '../search';
@@ -28,7 +26,7 @@ function jobTitle(status: string): string {
 }
 
 /** The background services the agent's tools work through. */
-export function createServices({ sandbox, settings }: Models, shutdown: Shutdown) {
+export function createServices({ sandbox }: Models, shutdown: Shutdown) {
   const jobs = new JobManager((e) => {
     broadcast('jobs:event', e);
     // A job that ends while the user is elsewhere is worth a nudge.
@@ -38,14 +36,9 @@ export function createServices({ sandbox, settings }: Models, shutdown: Shutdown
   }, sandbox);
   shutdown.add('jobs', () => jobs.killAll());
   const search = new SearchService();
-  // Language servers run in the same sandbox as shell commands, with no network.
-  const lsp = new LspService({
-    spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false })
-  });
-  shutdown.add('language servers', () => lsp.dispose());
   const officeLive = new OfficeLive((liveUpdate) => appWindows().filter((win) => push(win.webContents, 'office:live', liveUpdate)).length);
 
-  return { jobs, search, lsp, officeLive, networkApprovals: new NetworkApprovals() };
+  return { jobs, search, officeLive, networkApprovals: new NetworkApprovals() };
 }
 
 export type Services = ReturnType<typeof createServices>;

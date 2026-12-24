@@ -517,20 +517,6 @@ export default {
       done: 'Searched the code',
       doing: 'Searching the code'
     },
-    symbols: {
-      done: 'Looked through the code outline',
-      doing: 'Looking through the code outline'
-    },
-    definition: {
-      done: 'Found where {x} is defined',
-      doing: 'Finding where {x} is defined',
-      unnamed: 'a name'
-    },
-    references: {
-      done: 'Found where {x} is used',
-      doing: 'Finding where {x} is used',
-      unnamed: 'a name'
-    },
     spawn_worker: {
       done: 'Started the worker {x}',
       doing: 'Starting the worker {x}'

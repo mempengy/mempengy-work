@@ -5,7 +5,7 @@ import { readJson, writeJson } from '../json-file';
 import type { RunHooks, RunOverrides } from '../run-hooks';
 import type { FeatureContext, FeatureHooks, FeatureRuntime, MainFeature } from './types';
 
-export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' | 'rootOf' | 'invalidateAgents'> {
+export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' | 'rootOf' | 'invalidateAgents' | 'spawnIsolated' | 'astGrep'> {
   settingsDir: string;
   dataDir: string;
   send: (event: ContribEvent) => void;
@@ -32,6 +32,8 @@ function contextFor(id: string, deps: HostDeps): FeatureContext {
     resourceIdOf: deps.resourceIdOf,
     rootOf: deps.rootOf,
     push: (contract, name, payload) => deps.send({ feature: contract.id, name, payload }),
+    spawnIsolated: deps.spawnIsolated,
+    astGrep: deps.astGrep,
     invalidateAgents: deps.invalidateAgents
   };
 }

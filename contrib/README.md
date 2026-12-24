@@ -291,6 +291,8 @@ error goes to the caller instead. `providers()` runs earlier and is not protecte
 | `resourceIdOf(id)` | The chat that owns the data. Side chats and helpers share their parent's, so store under this id. |
 | `rootOf(id)` | The folder the chat works in, or null. |
 | `push(contract, event, payload)` | Sends an event to every window. |
+| `spawnIsolated(cwd, command)` | Starts a program with stdin and stdout open, in the sandbox that shell commands use but with no network. `lsp/` runs language servers with it. |
+| `astGrep()` | The app's structural code search, or null when it does not work on this machine. |
 | `invalidateAgents()` | Call after `tools()` would return something different, so the next run picks it up. |
 
 ### Tools
