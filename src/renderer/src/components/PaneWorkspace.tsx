@@ -6,7 +6,18 @@ import { ipcErrorMessage } from '@/lib/errors';
 import { PANE, sidebarOpen } from '@/layout';
 import { PaneContext, type PaneContextValue } from '@/pane-context';
 import { activeId, notice, setActiveThread } from '@/state';
-import { closePaneById, createPaneId, currentWindowId, dockviewApi, isThreadDragging, openPanes, setPanelThread, syncOpenPanes } from '@/state/pane-workspace';
+import {
+  closePaneById,
+  createPaneId,
+  currentWindowId,
+  dockviewApi,
+  focusedPaneId,
+  isThreadDragging,
+  openPanes,
+  setPanelThread,
+  syncOpenPanes,
+  topLeftPaneId
+} from '@/state/pane-workspace';
 import {
   isPaneDragEvent,
   PANE_DRAG_MIME,
@@ -16,6 +27,7 @@ import {
   toSplitDirection,
   type PaneDropPosition
 } from '../../../shared/pane-drag';
+import { cn } from '@/lib/utils';
 import { Chat } from './Chat';
 import { RightPane } from './RightPane';
 
@@ -25,9 +37,6 @@ interface ConversationPanelParams {
 
 interface WorkspaceExtras {
   dark: boolean;
-  topLeftPaneId: string | null;
-  focusedPaneId: string | null;
-  paneCount: number;
   containerNarrow: boolean;
 }
 
@@ -163,8 +172,11 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams> &
     closePaneById(panelApi.id);
   }, [panelApi.id]);
 
-  const isFocused = extras.focusedPaneId === panelApi.id || extras.paneCount <= 1;
-  const isTopLeft = extras.topLeftPaneId === panelApi.id || extras.paneCount <= 1;
+  const paneCount = openPanes.value.length || 1;
+  const activePanelId = focusedPaneId.value;
+  const topLeftId = topLeftPaneId.value;
+  const isFocused = paneCount <= 1 || activePanelId === panelApi.id;
+  const isTopLeft = paneCount <= 1 || topLeftId === panelApi.id;
   const isNarrowPane = paneWidth < 620 || extras.containerNarrow;
   const isFullWidth = rightPaneOpen && rightPaneFullWidth;
 
@@ -174,7 +186,7 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams> &
       threadId,
       isFocused,
       isTopLeft,
-      paneCount: extras.paneCount,
+      paneCount,
       paneWidth,
       rightPaneOpen,
       rightPaneWidth,
@@ -191,7 +203,7 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams> &
       threadId,
       isFocused,
       isTopLeft,
-      extras.paneCount,
+      paneCount,
       paneWidth,
       rightPaneOpen,
       rightPaneWidth,
@@ -206,14 +218,23 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams> &
 
   return (
     <PaneContext.Provider value={contextValue}>
-      <div class="relative flex h-full w-full min-w-0 overflow-hidden bg-background" onPointerDown={handleFocusPane}>
-        {isNarrowPane && rightPaneOpen && !isFullWidth && <div class="enter-soft absolute inset-0 z-30 bg-scrim/25" onClick={() => setRightPaneOpen(false)} />}
-        <Chat
-          sidebarOpen={sidebarOpen.value && isTopLeft && !extras.containerNarrow && !isFullWidth}
-          paneOpen={rightPaneOpen && !isNarrowPane}
-          obscured={isFullWidth}
-        />
-        <RightPane open={rightPaneOpen} dark={extras.dark} />
+      <div class="relative flex h-full w-full min-w-0 overflow-hidden bg-background" onPointerDownCapture={handleFocusPane}>
+        <div
+          class={cn(
+            'relative flex h-full w-full min-w-0 overflow-hidden transition-opacity duration-200 ease-[var(--ease)] motion-reduce:transition-none',
+            paneCount > 1 && !isFocused && 'opacity-[0.62]'
+          )}
+        >
+          {isNarrowPane && rightPaneOpen && !isFullWidth && (
+            <div class="enter-soft absolute inset-0 z-30 bg-scrim/25" onClick={() => setRightPaneOpen(false)} />
+          )}
+          <Chat
+            sidebarOpen={sidebarOpen.value && isTopLeft && !extras.containerNarrow && !isFullWidth}
+            paneOpen={rightPaneOpen && !isNarrowPane}
+            obscured={isFullWidth}
+          />
+          <RightPane open={rightPaneOpen} dark={extras.dark} />
+        </div>
       </div>
     </PaneContext.Provider>
   );
@@ -221,22 +242,13 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams> &
 
 export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const extrasRef = useRef<WorkspaceExtras>({
-    dark,
-    topLeftPaneId: null,
-    focusedPaneId: null,
-    paneCount: 1,
-    containerNarrow: narrow
-  });
-  const [layoutTick, setLayoutTick] = useState(0);
-  const bumpLayout = useCallback(() => setLayoutTick((tick) => tick + 1), []);
+  const extrasRef = useRef<WorkspaceExtras>({ dark, containerNarrow: narrow });
+  extrasRef.current = { dark, containerNarrow: narrow };
 
-  const currentApi = dockviewApi.value;
-  const topLeftPaneId = useMemo(() => (currentApi ? findTopLeftPaneId(currentApi, hostRef.current) : null), [currentApi, layoutTick]);
-  const focusedPaneId = currentApi?.activePanel?.id ?? null;
-  const paneCount = openPanes.value.length || 1;
-
-  extrasRef.current = { dark, topLeftPaneId, focusedPaneId, paneCount, containerNarrow: narrow };
+  const syncLayout = useCallback((dvApi: DockviewApi | null) => {
+    syncOpenPanes(dvApi);
+    topLeftPaneId.value = dvApi ? findTopLeftPaneId(dvApi, hostRef.current) : null;
+  }, []);
 
   const components = useMemo(
     () => ({
@@ -262,7 +274,7 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
       }
 
       closePaneById(paneId);
-      bumpLayout();
+      syncLayout(dvApi);
     });
 
     const offDrag = window.pengy?.on('drag:active', (isActive) => {
@@ -273,7 +285,7 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
       offClose?.();
       offDrag?.();
     };
-  }, [bumpLayout]);
+  }, [syncLayout]);
 
   const handleDrop = useCallback(
     (event: DockviewDidDropEvent) => {
@@ -318,10 +330,9 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
         }
       }
 
-      syncOpenPanes(dvApi);
-      bumpLayout();
+      syncLayout(dvApi);
     },
-    [bumpLayout]
+    [syncLayout]
   );
 
   const handleReady = useCallback(
@@ -339,21 +350,17 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
 
       dvApi.onDidAddGroup((group) => {
         hideGroupHeader(group);
-        bumpLayout();
+        syncLayout(dvApi);
       });
-      dvApi.onDidRemoveGroup(() => bumpLayout());
-      dvApi.onDidLayoutChange(() => {
-        syncOpenPanes(dvApi);
-        bumpLayout();
-      });
+      dvApi.onDidRemoveGroup(() => syncLayout(dvApi));
+      dvApi.onDidLayoutChange(() => syncLayout(dvApi));
       dvApi.onDidActivePanelChange(() => {
-        syncOpenPanes(dvApi);
         const nextThreadId = (dvApi.activePanel?.params as ConversationPanelParams | undefined)?.threadId ?? null;
         if (activeId.value !== nextThreadId) {
           setActiveThread(nextThreadId);
         }
 
-        bumpLayout();
+        syncLayout(dvApi);
       });
       dvApi.onUnhandledDragOver((dragEvent) => {
         if (isPaneDragEvent(dragEvent.nativeEvent)) {
@@ -367,10 +374,9 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
         params: { threadId: activeId.value }
       });
       initialPanel.api.setActive();
-      syncOpenPanes(dvApi);
-      bumpLayout();
+      syncLayout(dvApi);
     },
-    [bumpLayout]
+    [syncLayout]
   );
 
   return (

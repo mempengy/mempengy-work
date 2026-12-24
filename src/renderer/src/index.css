@@ -400,22 +400,105 @@ h1, h2, h3 { font-family: var(--font-heading); letter-spacing: -0.025em; }
 }
 
 /* Dockview split-pane theme mapped onto Pengy semantic tokens. */
+@keyframes dv-overlay-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .pengy-dockview {
   --dv-background-color: var(--background);
   --dv-group-view-background-color: var(--background);
   --dv-separator-border: var(--border);
   --dv-paneview-header-border-color: var(--border);
-  --dv-paneview-active-outline-color: var(--primary);
+  --dv-paneview-active-outline-color: transparent;
   --dv-sash-color: transparent;
-  --dv-active-sash-color: color-mix(in oklch, var(--primary) 65%, transparent);
-  --dv-active-sash-transition-delay: 80ms;
-  --dv-active-sash-transition-duration: 180ms;
-  --dv-drag-over-background-color: color-mix(in oklch, var(--primary) 16%, transparent);
-  --dv-drag-over-border-color: var(--primary);
-  --dv-drag-over-border: 2px solid var(--primary);
+  --dv-active-sash-color: transparent;
+  --dv-drag-over-background-color: color-mix(in oklch, var(--primary) 14%, transparent);
+  --dv-drag-over-border-color: color-mix(in oklch, var(--primary) 72%, transparent);
+  --dv-drag-over-border: 1.5px solid color-mix(in oklch, var(--primary) 72%, transparent);
   --dv-border-radius: 0px;
 }
 
-.pengy-dockview .dv-drop-target-anchor {
+/* Crisp 1px separator line matching Sidebar and RightPane borders. */
+.pengy-dockview .dv-split-view-container.dv-separator-border .dv-view:not(:first-child)::before {
+  background-color: var(--border);
+}
+
+/* Invisible wider hit-area sash with a refined pill indicator on hover/drag. */
+.pengy-dockview .dv-split-view-container .dv-sash-container .dv-sash {
+  background-color: transparent !important;
+}
+
+.pengy-dockview .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash {
+  width: 8px;
+  margin-left: -4px;
+}
+
+.pengy-dockview .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash {
+  height: 8px;
+  margin-top: -4px;
+}
+
+.pengy-dockview .dv-split-view-container .dv-sash-container .dv-sash::after {
+  content: '';
+  position: absolute;
+  border-radius: 9999px;
+  background-color: transparent;
+  transition: background-color 160ms var(--ease);
+}
+
+.pengy-dockview .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash::after {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+}
+
+.pengy-dockview .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash::after {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.pengy-dockview .dv-split-view-container .dv-sash-container .dv-sash:not(.dv-disabled):hover::after {
+  background-color: color-mix(in oklch, var(--primary) 55%, transparent);
+}
+
+.pengy-dockview .dv-split-view-container .dv-sash-container .dv-sash:not(.dv-disabled):active::after {
+  background-color: var(--primary);
+}
+
+/* Drop target overlay: smooth fade-in, translucent accent tint, and centered "Move here" badge. */
+.pengy-dockview .dv-drop-target-container .dv-drop-target-anchor,
+.pengy-dockview .dv-drop-target > .dv-drop-target-dropzone > .dv-drop-target-selection {
+  background-color: color-mix(in oklch, var(--primary) 14%, transparent) !important;
+  border: 1.5px solid color-mix(in oklch, var(--primary) 72%, transparent) !important;
+  border-radius: 10px;
+  box-sizing: border-box;
+  animation: dv-overlay-fade-in 150ms var(--ease) both;
+}
+
+.pengy-dockview .dv-drop-target-container .dv-drop-target-anchor::after,
+.pengy-dockview .dv-drop-target > .dv-drop-target-dropzone > .dv-drop-target-selection::after {
+  content: 'Move here';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 5px 12px;
   border-radius: 8px;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px oklch(0.2 0.01 75 / 0.16);
 }

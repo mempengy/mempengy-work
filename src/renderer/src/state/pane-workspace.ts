@@ -32,6 +32,7 @@ export function createPaneId(): string {
 export const dockviewApi = signal<DockviewApi | null>(null);
 export const openPanes = signal<OpenPaneSummary[]>([]);
 export const focusedPaneId = signal<string | null>(null);
+export const topLeftPaneId = signal<string | null>(null);
 export const currentWindowId = signal<number>(0);
 export const isThreadDragging = signal<boolean>(false);
 
