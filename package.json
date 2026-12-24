@@ -59,6 +59,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "deepagents": "^1.17.3",
+    "dockview-react": "^8.11.1",
     "docx-preview": "^0.4.1",
     "drizzle-orm": "^1.0.0-rc.6",
     "highlight.js": "^11.13.0",

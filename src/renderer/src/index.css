@@ -1,4 +1,5 @@
 @import '../../themes/active.css';
+@import 'dockview-react/dist/styles/dockview.css';
 @import 'tailwindcss';
 
 @source "../../../node_modules/@blocknote/shadcn";
@@ -396,4 +397,25 @@ h1, h2, h3 { font-family: var(--font-heading); letter-spacing: -0.025em; }
 [data-testid^='pptx-'] :focus, [data-testid^='pptx-'] :focus-visible, [data-testid^='pptx-']:focus, [data-testid^='pptx-']:focus-visible,
 [data-testid^='docx-'] :focus, [data-testid^='docx-'] :focus-visible, [data-testid^='docx-']:focus, [data-testid^='docx-']:focus-visible {
   outline: none !important;
+}
+
+/* Dockview split-pane theme mapped onto Pengy semantic tokens. */
+.pengy-dockview {
+  --dv-background-color: var(--background);
+  --dv-group-view-background-color: var(--background);
+  --dv-separator-border: var(--border);
+  --dv-paneview-header-border-color: var(--border);
+  --dv-paneview-active-outline-color: var(--primary);
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: color-mix(in oklch, var(--primary) 65%, transparent);
+  --dv-active-sash-transition-delay: 80ms;
+  --dv-active-sash-transition-duration: 180ms;
+  --dv-drag-over-background-color: color-mix(in oklch, var(--primary) 16%, transparent);
+  --dv-drag-over-border-color: var(--primary);
+  --dv-drag-over-border: 2px solid var(--primary);
+  --dv-border-radius: 0px;
+}
+
+.pengy-dockview .dv-drop-target-anchor {
+  border-radius: 8px;
 }

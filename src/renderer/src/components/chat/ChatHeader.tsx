@@ -1,6 +1,10 @@
+import { PanelRight, X } from 'lucide-preact';
 import { forkThread } from '@/agent';
-import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout';
+import { HEADER_COLLAPSED_PL } from '@/layout';
+import { usePaneContext } from '@/pane-context';
 import { cn } from '@/lib/utils';
+import { Button } from '../ui/button';
+import { Tip } from '../ui/tooltip';
 import { GitBadge } from './GitBadge';
 import { EnvironmentMenu } from './EnvironmentMenu';
 import { ChatTitle } from './ChatTitle';
@@ -61,19 +65,21 @@ function HeaderMeters({ id, st, onCompact }: { id: string | null; st: TState; on
 
 /** The chat's title, where it came from, what it is doing, and how full its context is. */
 export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView, sidebarOpen, paneOpen, follow, onCompact }: ChatHeaderProps) {
+  const pane = usePaneContext();
   const title = thread?.title ?? copy.chat.header.newTitle;
   const running = st.status === 'running';
   const codeThreadId = thread?.mode === 'code' ? thread.id : null;
   const chip = statusChip(st, asking, hasAssistant);
+  const needsTrafficLightPad = !sidebarOpen && (pane ? pane.isTopLeft : true);
 
   return (
     <header
       class={cn(
-        '@container flex h-12 shrink-0 items-center gap-2 border-b transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]',
+        '@container flex h-12 shrink-0 items-center gap-2 border-b pr-3 transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]',
         'drag',
         isNewChatView ? 'border-transparent' : 'border-border'
       )}
-      style={{ paddingLeft: sidebarOpen ? 12 : HEADER_COLLAPSED_PL, paddingRight: paneOpen ? 12 : HEADER_RIGHT_CLEARANCE }}
+      style={{ paddingLeft: needsTrafficLightPad ? HEADER_COLLAPSED_PL : 12 }}
     >
       <ChatTitle id={id} thread={thread} title={title} />
       {codeThreadId && <GitBadge key={codeThreadId} threadId={codeThreadId} />}
@@ -82,6 +88,22 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView
       {chip && <StatusBadge key={chip} chip={chip} isRunning={running} follow={follow} />}
       <HeaderMeters id={id} st={st} onCompact={onCompact} />
       {codeThreadId && <EnvironmentMenu key={`e-${codeThreadId}`} threadId={codeThreadId} isRunning={running || st.status === 'approval'} />}
+      {pane && id !== null && (
+        <div class="no-drag flex shrink-0 items-center gap-0.5">
+          <Tip label={copy.app.panelTitle}>
+            <Button variant="ghost" size="icon" aria-label={copy.app.panel} onClick={() => pane.setRightPaneOpen(!pane.rightPaneOpen)}>
+              <PanelRight size={15} class={cn('transition-colors', paneOpen && 'text-primary')} />
+            </Button>
+          </Tip>
+          {pane.paneCount > 1 && (
+            <Tip label="Close pane">
+              <Button variant="ghost" size="icon" aria-label="Close pane" onClick={pane.closePane}>
+                <X size={14} />
+              </Button>
+            </Tip>
+          )}
+        </div>
+      )}
     </header>
   );
 }

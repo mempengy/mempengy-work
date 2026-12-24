@@ -98,6 +98,16 @@ export interface Connected {
 export interface IpcInvoke {
   /** The folder waiting to be opened, once; null when there is none. */
   'app:takeOpenRequest': () => OpenRequest | null;
+  /** The Electron window ID of the caller window. */
+  'windows:id': () => number;
+  /** Closes the calling window. */
+  'windows:close': () => void;
+  /** Broadcasts whether a conversation drag is currently active across all app windows. */
+  'windows:setDragActive': (isActive: boolean) => void;
+  /** Notifies a source window that one of its panes was docked into another window. */
+  'windows:paneMovedOut': (sourceWindowId: number, sourcePaneId: string) => void;
+  /** Spawns a new full-shell window (sidebar collapsed) if the cursor was released outside all app windows. */
+  'windows:tearOut': (payload: { threadId: string | null; sourcePaneId: string | null; isCopy: boolean }) => boolean;
   'cli:status': () => CliStatus;
   'cli:install': () => CliStatus;
   'cli:uninstall': () => CliStatus;

@@ -6,6 +6,7 @@ import { api } from '../api';
 import { store } from '@/lib/store';
 import { guarded } from './notice';
 import { settings } from './settings';
+import { setFocusedPaneThread } from './pane-workspace';
 
 export const threads = signal<ThreadRow[]>([]);
 export const activeId = signal<string | null>(null);
@@ -28,6 +29,7 @@ export const collapsedProjects = signal<Record<string, boolean>>(store.json('pen
 export function setActiveThread(id: string | null) {
   activeId.value = id;
   store.set('pengy.activeThreadId', id ?? ''); // empty = the app closed on a new-chat draft
+  setFocusedPaneThread(id);
 }
 
 export function setActiveWorkspace(id: string | null) {

@@ -9,12 +9,32 @@ import { guarded } from './notice';
 import { refreshWorkspaces } from './projects';
 import { refreshProviderUsage } from './providers';
 import { settings } from './settings';
+import { getBootOptions } from './pane-workspace';
 
 export async function initState() {
   settings.value = await api.settings.get();
   void refreshProviderUsage();
   await refreshWorkspaces();
   await refreshThreads();
+  const bootOptions = getBootOptions();
+  // Torn-out windows specify the exact thread they were opened with via URL query.
+  if (bootOptions.hasInitialThread) {
+    const bootThread = bootOptions.initialThreadId ? rawThreads.find((thread) => thread.id === bootOptions.initialThreadId) : undefined;
+    if (bootThread && bootThread.mode !== appMode.value) {
+      setAppModeSilently(bootThread.mode);
+    }
+
+    if (bootThread) {
+      await selectThread(bootThread.id, false);
+      resetNav({ kind: 'thread', threadId: bootThread.id, mode: bootThread.mode });
+    } else {
+      await newThread(null, false);
+      resetNav({ kind: 'draft', mode: appMode.value, projectId: null });
+    }
+
+    return;
+  }
+
   // sessionStorage survives a renderer reload but not an app launch: only a reload restores the open chat,
   // a fresh launch opens on the new-chat page.
   const isReload = globalThis.sessionStorage?.getItem('pengy.booted') === '1';

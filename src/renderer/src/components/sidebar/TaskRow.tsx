@@ -1,7 +1,10 @@
 import { Check, Download, Folder, GitFork, Layers, Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../../shared/ipc';
+import { api } from '@/api';
 import { activeId, appPage, ago, moveThread, moveThreadWorkspace, removeThread, renameThread, selectThread } from '@/state';
+import { currentWindowId, isThreadDragging, openCountForThread, splitPaneWithThread } from '@/state/pane-workspace';
+import { PANE_DRAG_MIME, serializePaneDrag } from '../../../../shared/pane-drag';
 import { cn } from '@/lib/utils';
 import { forkThread, statusOf } from '@/agent';
 import { runningJobs } from '@/jobs';
@@ -186,8 +189,25 @@ function RowTitle({ t, depth, parentTitle }: { t: ThreadRow; depth: number; pare
   );
 }
 
+function OpenPaneBadge({ openCount, isActive }: { openCount: number; isActive: boolean }) {
+  if (openCount > 1) {
+    return (
+      <span class="shrink-0 rounded-full bg-primary/15 px-1.5 text-[10px] font-medium text-primary" title={`Open in ${openCount} panes`}>
+        {openCount}×
+      </span>
+    );
+  }
+
+  if (!isActive && openCount === 1) {
+    return <span class="size-1.5 shrink-0 rounded-full bg-primary/70" title="Open in another pane" />;
+  }
+
+  return null;
+}
+
 export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: TaskRowProps) {
   const active = t.id === activeId.value && appPage.value === 'chat';
+  const openCount = openCountForThread(t.id);
   const st = statusOf(t.id);
   const [renaming, setRenaming] = useState(false);
 
@@ -195,11 +215,59 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
     return <RenameRow t={t} onDone={() => setRenaming(false)} />;
   }
 
+  const handleDragStart = (e: DragEvent) => {
+    if (!e.dataTransfer) {
+      return;
+    }
+
+    const payload = serializePaneDrag({
+      threadId: t.id,
+      sourceWindowId: currentWindowId.value,
+      sourcePaneId: null,
+      sourceType: 'sidebar',
+      isCopy: true
+    });
+    e.dataTransfer.setData(PANE_DRAG_MIME, payload);
+    e.dataTransfer.setData('text/plain', t.title);
+    e.dataTransfer.effectAllowed = 'copyMove';
+    isThreadDragging.value = true;
+    if (window.pengy) {
+      void api.windows.setDragActive(true);
+    }
+  };
+
+  const handleDragEnd = (e: DragEvent) => {
+    isThreadDragging.value = false;
+    if (window.pengy) {
+      void api.windows.setDragActive(false);
+    }
+
+    if (window.pengy && e.dataTransfer?.dropEffect === 'none') {
+      void api.windows.tearOut({
+        threadId: t.id,
+        sourcePaneId: null,
+        isCopy: true
+      });
+    }
+  };
+
   return (
     <div
       role="button"
       tabIndex={0}
-      onClick={() => void selectThread(t.id)}
+      draggable
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey) {
+          splitPaneWithThread(t.id, 'right');
+
+          return;
+        }
+
+        void selectThread(t.id);
+      }}
+      title="Drag to split or open in a new window (Cmd+Click to split right)"
       class={cn(
         'group relative flex min-h-8 w-full cursor-default items-center gap-2 rounded-md px-2.5 py-1 text-left transition-colors',
         active
@@ -216,6 +284,7 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
         </span>
       )}
       <RowTitle t={t} depth={depth} parentTitle={parentTitle} />
+      <OpenPaneBadge openCount={openCount} isActive={active} />
       <div class="relative ml-auto h-5 w-10 shrink-0">
         {rowIndicator(st, t.id, t.updatedAt)}
         <div

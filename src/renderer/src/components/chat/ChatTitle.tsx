@@ -1,7 +1,11 @@
-import { Pencil } from 'lucide-preact';
+import { GripVertical, Pencil } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { api } from '@/api';
+import { usePaneContext } from '@/pane-context';
 import { renameThread } from '@/state';
+import { currentWindowId, isThreadDragging } from '@/state/pane-workspace';
 import { cn } from '@/lib/utils';
+import { PANE_DRAG_MIME, serializePaneDrag } from '../../../../shared/pane-drag';
 import { copy } from '../../../../themes/active';
 import type { ThreadRow } from '../../../../shared/ipc';
 
@@ -62,13 +66,50 @@ function useTitleRename(id: string | null, thread: ThreadRow | undefined, title:
   return { renamingTitle, titleDraft, setTitleDraft, titleInputRef, startRename, commitTitleRename, cancelTitleRename };
 }
 
-/** The chat's title, edited in place from the pencil beside it. */
+/** The chat's title, draggable to split/move/tear out into a window, and edited in place from the pencil beside it. */
 export function ChatTitle({ id, thread, title }: { id: string | null; thread: ThreadRow | undefined; title: string }) {
+  const pane = usePaneContext();
   // The title fades only when it changes within the same chat (a written title replaces the first one), not when switching chats.
   const lastTitle = useRef({ id, title });
   const titleChanged = lastTitle.current.id === id && lastTitle.current.title !== title;
   lastTitle.current = { id, title };
   const { renamingTitle, titleDraft, setTitleDraft, titleInputRef, startRename, commitTitleRename, cancelTitleRename } = useTitleRename(id, thread, title);
+
+  const handleDragStart = (e: DragEvent) => {
+    if (!e.dataTransfer) {
+      return;
+    }
+
+    const payload = serializePaneDrag({
+      threadId: id,
+      sourceWindowId: currentWindowId.value,
+      sourcePaneId: pane?.paneId ?? null,
+      sourceType: 'pane',
+      isCopy: e.altKey
+    });
+    e.dataTransfer.setData(PANE_DRAG_MIME, payload);
+    e.dataTransfer.setData('text/plain', title);
+    e.dataTransfer.effectAllowed = e.altKey ? 'copy' : 'copyMove';
+    isThreadDragging.value = true;
+    if (window.pengy) {
+      void api.windows.setDragActive(true);
+    }
+  };
+
+  const handleDragEnd = (e: DragEvent) => {
+    isThreadDragging.value = false;
+    if (window.pengy) {
+      void api.windows.setDragActive(false);
+    }
+
+    if (window.pengy && e.dataTransfer?.dropEffect === 'none') {
+      void api.windows.tearOut({
+        threadId: id,
+        sourcePaneId: pane?.paneId ?? null,
+        isCopy: e.altKey
+      });
+    }
+  };
 
   return (
     <>
@@ -100,8 +141,19 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
         </span>
       ) : (
         <>
-          <span key={title} class={cn('min-w-[88px] truncate font-medium', titleChanged && 'enter-soft')}>
-            {title}
+          <span
+            key={title}
+            draggable
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            title="Drag to split, move, or open in a new window (Option+Drag to duplicate)"
+            class={cn(
+              'no-drag group -ml-1 flex min-w-[88px] cursor-grab items-center gap-0.5 truncate rounded-md px-1 py-0.5 font-medium transition-colors hover:bg-accent/50 active:cursor-grabbing',
+              titleChanged && 'enter-soft'
+            )}
+          >
+            <GripVertical size={12} class="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-70" />
+            <span class="truncate">{title}</span>
           </span>
           {thread && (
             <button

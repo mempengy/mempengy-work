@@ -1,0 +1,210 @@
+import { signal } from '@preact/signals';
+import type { DockviewApi, IDockviewPanel } from 'dockview-react';
+
+export interface OpenPaneSummary {
+  paneId: string;
+  threadId: string | null;
+}
+
+export interface BootOptions {
+  initialThreadId: string | null;
+  hasInitialThread: boolean;
+  sidebarOpen: boolean;
+}
+
+/** Parsed once from window.location.search for torn-out full-shell windows. */
+export function getBootOptions(): BootOptions {
+  const params = new URLSearchParams(globalThis.location?.search ?? '');
+  const hasInitialThread = params.has('threadId');
+  const rawThreadId = params.get('threadId');
+  const initialThreadId = rawThreadId && rawThreadId.length > 0 ? rawThreadId : null;
+  const sidebarOpen = params.get('sidebar') !== '0';
+
+  return { initialThreadId, hasInitialThread, sidebarOpen };
+}
+
+let nextPaneNumber = 1;
+
+export function createPaneId(): string {
+  return `pane-${Date.now().toString(36)}-${nextPaneNumber++}`;
+}
+
+export const dockviewApi = signal<DockviewApi | null>(null);
+export const openPanes = signal<OpenPaneSummary[]>([]);
+export const focusedPaneId = signal<string | null>(null);
+export const currentWindowId = signal<number>(0);
+export const isThreadDragging = signal<boolean>(false);
+
+/** Re-syncs reactive pane summaries from Dockview's live panel list. */
+export function syncOpenPanes(api: DockviewApi | null) {
+  if (!api) {
+    openPanes.value = [];
+    focusedPaneId.value = null;
+
+    return;
+  }
+
+  openPanes.value = api.panels.map((panel) => ({
+    paneId: panel.id,
+    threadId: (panel.params as { threadId?: string | null } | undefined)?.threadId ?? null
+  }));
+  focusedPaneId.value = api.activePanel?.id ?? null;
+}
+
+/** Returns how many panes in this window currently display a given thread. */
+export function openCountForThread(threadId: string): number {
+  let count = 0;
+  for (const pane of openPanes.value) {
+    if (pane.threadId === threadId) {
+      count++;
+    }
+  }
+
+  return count;
+}
+
+/** True when a thread is currently displayed inside the focused pane. */
+export function isThreadInFocusedPane(threadId: string): boolean {
+  const focused = focusedPaneId.value;
+  if (!focused) {
+    return false;
+  }
+
+  return openPanes.value.some((pane) => pane.paneId === focused && pane.threadId === threadId);
+}
+
+/** Updates the thread shown inside a specific Dockview panel. */
+export function setPanelThread(panel: IDockviewPanel | undefined, threadId: string | null) {
+  if (!panel) {
+    return;
+  }
+
+  const current = (panel.params as { threadId?: string | null } | undefined)?.threadId ?? null;
+  if (current === threadId) {
+    return;
+  }
+
+  panel.api.updateParameters({ threadId });
+  syncOpenPanes(dockviewApi.value);
+}
+
+/** Replaces the focused pane's thread without opening a new split. */
+export function setFocusedPaneThread(threadId: string | null) {
+  const api = dockviewApi.value;
+  if (!api) {
+    return;
+  }
+
+  const panel = api.activePanel ?? api.panels[0];
+  setPanelThread(panel, threadId);
+}
+
+/** Splits relative to the reference (or focused) pane and opens the thread in the new pane. */
+export function splitPaneWithThread(
+  threadId: string | null,
+  direction: 'left' | 'right' | 'above' | 'below' = 'right',
+  referencePaneId?: string
+): string | null {
+  const api = dockviewApi.value;
+  if (!api) {
+    return null;
+  }
+
+  const referencePanel = referencePaneId ? api.getPanel(referencePaneId) : (api.activePanel ?? api.panels[0]);
+  const id = createPaneId();
+  const panel = api.addPanel({
+    id,
+    component: 'conversation',
+    params: { threadId },
+    position: referencePanel?.group ? { referenceGroup: referencePanel.group, direction } : undefined
+  });
+  panel.api.setActive();
+  syncOpenPanes(api);
+
+  return id;
+}
+
+/** Closes a pane by ID. Returns true if closed, false if it was the last remaining pane. */
+export function closePaneById(paneId: string): boolean {
+  const api = dockviewApi.value;
+  if (!api || api.panels.length <= 1) {
+    return false;
+  }
+
+  const panel = api.getPanel(paneId);
+  if (!panel) {
+    return false;
+  }
+
+  panel.api.close();
+  syncOpenPanes(api);
+
+  return true;
+}
+
+/** Closes the currently focused pane. Returns false when only one pane remains. */
+export function closeFocusedPane(): boolean {
+  const api = dockviewApi.value;
+  if (!api || !api.activePanel || api.panels.length <= 1) {
+    return false;
+  }
+
+  return closePaneById(api.activePanel.id);
+}
+
+/** Moves focus to the nearest pane in a spatial direction (for Option+Cmd+Arrow shortcuts). */
+export function focusAdjacentPane(direction: 'left' | 'right' | 'up' | 'down'): boolean {
+  const api = dockviewApi.value;
+  const active = api?.activePanel;
+  if (!api || !active || api.panels.length <= 1) {
+    return false;
+  }
+
+  const activeEl = active.group?.element;
+  if (!activeEl) {
+    return false;
+  }
+
+  const origin = activeEl.getBoundingClientRect();
+  const originX = origin.left + origin.width / 2;
+  const originY = origin.top + origin.height / 2;
+
+  let bestPanel: IDockviewPanel | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const candidate of api.panels) {
+    if (candidate.id === active.id || !candidate.group?.element) {
+      continue;
+    }
+
+    const rect = candidate.group.element.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = cx - originX;
+    const dy = cy - originY;
+
+    const isMatch =
+      (direction === 'left' && dx < -10) || (direction === 'right' && dx > 10) || (direction === 'up' && dy < -10) || (direction === 'down' && dy > 10);
+
+    if (!isMatch) {
+      continue;
+    }
+
+    const primary = direction === 'left' || direction === 'right' ? Math.abs(dx) : Math.abs(dy);
+    const secondary = direction === 'left' || direction === 'right' ? Math.abs(dy) : Math.abs(dx);
+    const score = primary + secondary * 2;
+    if (score < bestScore) {
+      bestScore = score;
+      bestPanel = candidate;
+    }
+  }
+
+  if (bestPanel) {
+    bestPanel.api.setActive();
+    syncOpenPanes(api);
+
+    return true;
+  }
+
+  return false;
+}
