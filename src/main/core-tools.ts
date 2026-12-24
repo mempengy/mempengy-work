@@ -3,6 +3,7 @@ import type { AgentDeps } from './agent/service';
 import { artifactTools } from './agent/tools/artifact-tools';
 import type { NetworkApprovals } from './agent/network-approvals';
 import { askTools } from './agent/tools/ask-tools';
+import { chatTools } from './agent/tools/chat-tools';
 import { checkTools } from './agent/tools/check-tools';
 import { documentTools } from './agent/tools/doc-tools';
 import { editTools } from './agent/tools/edit-tools';
@@ -23,6 +24,8 @@ import { browserTools } from './browser/tools';
 import type { CommentStore } from './comments';
 import type { computerTools } from './computer/tools';
 import type { ThreadStore } from './db';
+import type { TranscriptStore } from './transcript-store';
+import type { Status } from '../shared/transcript';
 import type { Huddle } from './huddle/feature';
 import type { JobManager } from './jobs';
 import type { LspService } from './lsp/service';
@@ -41,6 +44,8 @@ import { threadSandbox } from './thread-sandbox';
 export interface CoreToolDeps {
   settings: Settings;
   threads: ThreadStore;
+  transcripts: TranscriptStore;
+  sessionStatus: (threadId: string) => Status | null;
   sandbox: SandboxManager;
   networkApprovals: NetworkApprovals;
   artifacts: ArtifactStore;
@@ -89,6 +94,7 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...gitTools(),
     ...gitWriteTools(),
     ...workerTools({ workers: deps.workers, rootOf, stop: deps.stopRun, startChat: deps.startWorker }),
+    ...chatTools({ threads, transcripts: deps.transcripts, workers: deps.workers, sessionStatus: deps.sessionStatus }),
     ...planTools({ isPlanning: (id) => !!threads.get(id)?.plan, setPlanning: (id, on) => threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
     ...memoryTools(deps.memory),

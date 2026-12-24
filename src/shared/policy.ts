@@ -92,6 +92,9 @@ const CORE: Record<string, Entry> = {
   git_show: entry('read', CODE, true),
   git_blame: entry('read', CODE, true),
   worker_status: entry('read', CODE),
+  chat_list: entry('read', BOTH),
+  chat_search: entry('read', BOTH),
+  chat_read: entry('read', BOTH),
   bash_output: entry('read'),
   bash_status: entry('read'),
 

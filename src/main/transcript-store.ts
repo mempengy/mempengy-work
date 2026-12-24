@@ -1,14 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { provisionalTitle } from '../shared/title';
-import type { AgentEvent } from '../shared/events';
+import type { AgentEvent, ThreadMode } from '../shared/events';
 import type { Attachment } from '../shared/attachments';
 import type { ContentHit, ThreadItem } from '../shared/ipc';
 import { HIT_END, HIT_START } from '../shared/search';
 import { and, asc, desc, eq, gte, like, lt, sql } from 'drizzle-orm';
-import { listed, type ThreadStore } from './db';
+import { listed, userChatsOnly, type ThreadStore } from './db';
 import { toMatch } from './fts';
 import { orm } from './migrations';
-import { items } from './schema';
+import { items, type ThreadKind } from './schema';
 import type { TurnRecord } from './snapshots';
 
 /** What is kept of a message the user sent. */
@@ -21,6 +21,13 @@ interface SavedUserMessage {
   focusHatId?: string;
   /** What the folder looked like around the turn this message started. */
   turn?: Partial<TurnRecord>;
+}
+
+export interface ScopedContentHit extends ContentHit {
+  title: string;
+  kind: ThreadKind | null;
+  mode: ThreadMode;
+  updatedAt: number;
 }
 
 /** What was said in each chat, user messages and agent events in order: appending, reading back, searching, and cutting or copying at an earlier message. */
@@ -328,6 +335,62 @@ export class TranscriptStore {
       SELECT f.thread_id AS threadId, snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
       FROM items_fts f JOIN threads t ON t.id = f.thread_id
       WHERE items_fts MATCH ${match} AND ${listed(sql`t.kind`)}
+      ORDER BY rank LIMIT ${limit * 5}`);
+    const seen = new Set<string>();
+
+    return rows.filter((row) => !seen.has(row.threadId) && !!seen.add(row.threadId)).slice(0, limit);
+  }
+
+  /** Searches chat transcripts with optional scope filters for project, workspace, parent thread, or a single thread. */
+  searchScoped(
+    query: string,
+    {
+      projectId,
+      workspaceId,
+      parentThreadId,
+      threadId,
+      includeInternal = false,
+      limit = 10
+    }: {
+      projectId?: string | null;
+      workspaceId?: string | null;
+      parentThreadId?: string | null;
+      threadId?: string | null;
+      includeInternal?: boolean;
+      limit?: number;
+    } = {}
+  ): ScopedContentHit[] {
+    const match = toMatch(query);
+    if (!match) {
+      return [];
+    }
+
+    this.flushAll();
+    const conditions = [sql`items_fts MATCH ${match}`];
+    if (threadId) {
+      conditions.push(sql`f.thread_id = ${threadId}`);
+    } else if (parentThreadId) {
+      conditions.push(
+        sql`(t.parent_thread_id = ${parentThreadId} OR EXISTS (SELECT 1 FROM workers w WHERE w.thread_id = t.id AND w.parent_thread_id = ${parentThreadId}) OR EXISTS (SELECT 1 FROM huddle_members hm JOIN huddles h ON h.id = hm.huddle_id WHERE hm.thread_id = t.id AND h.thread_id = ${parentThreadId}))`
+      );
+    } else {
+      if (projectId) {
+        conditions.push(sql`t.project_id = ${projectId}`);
+      } else if (workspaceId) {
+        conditions.push(sql`t.workspace_id = ${workspaceId}`);
+      }
+
+      if (!includeInternal) {
+        conditions.push(userChatsOnly(sql`t.kind`));
+      }
+    }
+
+    const where = sql.join(conditions, sql` AND `);
+    const rows = this.orm.all<ScopedContentHit>(sql`
+      SELECT f.thread_id AS threadId, t.title AS title, t.kind AS kind, t.mode AS mode, t.updated_at AS updatedAt,
+             snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
+      FROM items_fts f JOIN threads t ON t.id = f.thread_id
+      WHERE ${where}
       ORDER BY rank LIMIT ${limit * 5}`);
     const seen = new Set<string>();
 

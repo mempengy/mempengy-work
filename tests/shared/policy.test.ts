@@ -100,6 +100,7 @@ test('every tool the app registers has an entry in the table', () => {
     'agent/tools/artifact-tools',
     'agent/tools/office-tools',
     'agent/tools/ask-tools',
+    'agent/tools/chat-tools',
     'agent/tools/doc-tools',
     'agent/tools/edit-tools',
     'agent/tools/git-tools',

@@ -6,6 +6,7 @@ import { modelInfo, profileFor } from '../agent/profiles';
 import { AgentService } from '../agent/service';
 import { createFeatureHost } from '../contrib-host/host';
 import { coreTools } from '../core-tools';
+import type { Status } from '../../shared/transcript';
 import type { AppPaths } from '../paths';
 import type { Shutdown } from '../shutdown';
 import { broadcast } from '../push';
@@ -27,6 +28,7 @@ export interface AgentParts {
   startRun: (threadId: string, text: string) => void;
   stopRun: (threadId: string) => void;
   canWake: (threadId: string) => boolean;
+  sessionStatus: (threadId: string) => Status | null;
   shutdown: Shutdown;
 }
 
@@ -49,6 +51,8 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const appTools = coreTools({
     settings,
     threads,
+    transcripts: models.transcripts,
+    sessionStatus: parts.sessionStatus,
     sandbox,
     artifacts: stores.artifacts,
     comments: stores.comments,

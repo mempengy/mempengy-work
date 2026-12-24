@@ -7,6 +7,7 @@ import { registerHandlers } from './boot/handlers';
 import { browserAccess } from './boot/browser';
 import { setBrowserAccess } from './window';
 import { createModels, type Models } from './boot/models';
+import type { SessionStore } from './sessions';
 import { createRuns, createSessions, type Runs } from './boot/runs';
 import { createServices } from './boot/services';
 import { createStores } from './boot/stores';
@@ -44,6 +45,8 @@ export async function boot(paths: AppPaths): Promise<void> {
   setBrowserAccess(browserAccess(models, stores, services));
   // oxlint-disable-next-line prefer-const -- the agent's callbacks name the run coordinator before it is made
   let runs: Runs | undefined;
+  // oxlint-disable-next-line prefer-const -- the chat tools query live session state after sessions is made
+  let sessions: SessionStore | undefined;
   const agent = createAgent({
     paths,
     models,
@@ -53,9 +56,10 @@ export async function boot(paths: AppPaths): Promise<void> {
     startRun: (id, text) => runs!.runs.start(id, text),
     stopRun: (id) => runs!.runs.stop(id),
     canWake: (id) => runs!.runs.canWake(id),
+    sessionStatus: (id) => sessions?.statusOf(id) ?? null,
     shutdown
   });
-  const sessions = createSessions({ models, stores, extensions, agent: agent.agent });
+  sessions = createSessions({ models, stores, extensions, agent: agent.agent });
   runs = createRuns({ paths, models, stores, services, agent, sessions });
   registerHandlers({ paths, models, stores, extensions, services, agent, sessions, runs });
   // Chores run once the window has had time to paint, so they never delay it.

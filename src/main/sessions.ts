@@ -2,7 +2,7 @@ import type { Attachment } from '../shared/attachments';
 import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, release, resume, take, type Queue, type Queued } from '../shared/queue';
 import type { AgentEvent } from '../shared/events';
 import { foldItem, type ChatDelta, type ChatSnapshot, type LiveChat, type SessionItem } from '../shared/session';
-import { fromItems, type TState } from '../shared/transcript';
+import { fromItems, type Status, type TState } from '../shared/transcript';
 import { randomUUID } from 'node:crypto';
 import type { ThreadStore } from './db';
 import type { TranscriptStore } from './transcript-store';
@@ -77,6 +77,11 @@ export class SessionStore {
   /** How many chats are held in memory. */
   get loaded() {
     return this.sessions.size;
+  }
+
+  /** Live status of a chat if currently held in memory, without loading idle chats from disk. */
+  statusOf(threadId: string): Status | null {
+    return this.sessions.get(threadId)?.state.status ?? null;
   }
 
   /**

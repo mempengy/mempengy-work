@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { PermissionMode, ThreadMode } from '../shared/events';
 import type { Queue } from '../shared/queue';
 import type { SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
-import { and, desc, eq, isNotNull, isNull, notExists, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, notExists, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { ownerChatOf } from './chat-owner';
 import { orm } from './migrations';
 import { huddleMembers, huddles, sideChats, threadMeta, threads, workers, type ThreadKind, type TitleSource } from './schema';
@@ -26,11 +26,48 @@ export const threadRow = {
   updatedAt: threads.updatedAt
 };
 
+/** What a chat summary row carries for cross-chat inspection, including optional worker or huddle member metadata. */
+export interface ChatSummaryRow {
+  id: string;
+  title: string;
+  kind: ThreadKind | null;
+  mode: ThreadMode;
+  projectId: string | null;
+  workspaceId: string | null;
+  parentId: string | null;
+  updatedAt: number;
+  workerName: string | null;
+  workerBranch: string | null;
+  workerStatus: string | null;
+  memberName: string | null;
+  memberStatus: string | null;
+}
+
+const chatSummaryRow = {
+  id: threads.id,
+  title: threads.title,
+  kind: threads.kind,
+  mode: threads.mode,
+  projectId: threads.projectId,
+  workspaceId: threads.workspaceId,
+  parentId: threads.parentThreadId,
+  updatedAt: threads.updatedAt,
+  workerName: workers.name,
+  workerBranch: workers.branch,
+  workerStatus: workers.status,
+  memberName: huddleMembers.name,
+  memberStatus: huddleMembers.status
+};
+
 /** A chat of one of these kinds belongs to another chat: it is left out of the chat list and of search. */
 const HIDDEN_KINDS: ThreadKind[] = ['side', 'member'];
+const INTERNAL_KINDS: ThreadKind[] = ['side', 'member', 'worker'];
 
 /** The condition that a chat of this kind is one of the user's own, not hidden. `IS NOT` keeps a chat whose kind is not known yet. */
 export const listed = (kind: SQLWrapper) => and(...HIDDEN_KINDS.map((hidden) => sql`${kind} IS NOT ${hidden}`))!;
+
+/** Excludes side chats, huddle members, and background workers. `IS NOT` keeps rows whose kind is not known yet. */
+export const userChatsOnly = (kind: SQLWrapper) => and(...INTERNAL_KINDS.map((hidden) => sql`${kind} IS NOT ${hidden}`))!;
 
 /** The chats: what each is, what it is called, how it is set up and what waits in it. What was said in them is in `TranscriptStore`. */
 export class ThreadStore {
@@ -124,6 +161,65 @@ export class ThreadStore {
       .from(threads)
       .where(listed(threads.kind))
       .orderBy(desc(threads.updatedAt), desc(sql`rowid`))
+      .all();
+  }
+
+  /** Summary metadata for one chat, including worker or huddle member info when applicable. */
+  summary(id: string): ChatSummaryRow | null {
+    return (
+      this.orm
+        .select(chatSummaryRow)
+        .from(threads)
+        .leftJoin(workers, eq(workers.threadId, threads.id))
+        .leftJoin(huddleMembers, eq(huddleMembers.threadId, threads.id))
+        .where(eq(threads.id, id))
+        .get() ?? null
+    );
+  }
+
+  /** Lists chats scoped by project, workspace, or parent thread, optionally including internal threads (workers, huddle members, side chats). */
+  listScoped({
+    projectId,
+    workspaceId,
+    parentThreadId,
+    includeInternal = false,
+    limit = 50
+  }: {
+    projectId?: string | null;
+    workspaceId?: string | null;
+    parentThreadId?: string | null;
+    includeInternal?: boolean;
+    limit?: number;
+  } = {}): ChatSummaryRow[] {
+    const conditions = [];
+    if (parentThreadId !== undefined && parentThreadId !== null) {
+      conditions.push(
+        or(
+          eq(threads.parentThreadId, parentThreadId),
+          eq(workers.parentThreadId, parentThreadId),
+          sql`EXISTS (SELECT 1 FROM ${huddles} h WHERE h.id = ${huddleMembers.huddleId} AND h.thread_id = ${parentThreadId})`
+        )!
+      );
+    } else {
+      if (projectId) {
+        conditions.push(eq(threads.projectId, projectId));
+      } else if (workspaceId) {
+        conditions.push(eq(threads.workspaceId, workspaceId));
+      }
+
+      if (!includeInternal) {
+        conditions.push(userChatsOnly(threads.kind));
+      }
+    }
+
+    return this.orm
+      .select(chatSummaryRow)
+      .from(threads)
+      .leftJoin(workers, eq(workers.threadId, threads.id))
+      .leftJoin(huddleMembers, eq(huddleMembers.threadId, threads.id))
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(threads.updatedAt), desc(sql`${threads}.rowid`))
+      .limit(limit)
       .all();
   }
 
