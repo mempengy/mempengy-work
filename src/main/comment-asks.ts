@@ -1,6 +1,8 @@
 import { askedComment, askMessage, withAlsoAsked } from '../shared/comment-asks';
 import { mentionedNames, unanswered } from '../shared/comment-rules';
 import type { Block } from '../shared/transcript';
+import { pinLine } from '../shared/pin-words';
+import type { SlidePin } from '../shared/slide-pin';
 import { isHuddleLine } from '../shared/huddle/lines';
 import type { QuoteAnchor } from '../shared/quote-anchor';
 import { copy } from '../themes/active';
@@ -44,10 +46,10 @@ export class CommentAsks {
 
   constructor(private deps: CommentAsksDeps) {}
 
-  add(threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor }, body: string) {
+  add(threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor; pin?: SlidePin }, body: string) {
     this.check(threadId, body);
     const comment = this.deps.comments.add(threadId, docId, { ...passage, body, author: 'user' });
-    this.ask(threadId, { id: comment.id, quote: comment.quote, body });
+    this.ask(threadId, { id: comment.id, quote: comment.quote, pin: comment.pin, body });
 
     return comment;
   }
@@ -55,8 +57,8 @@ export class CommentAsks {
   reply(threadId: string, parentId: number, body: string) {
     this.check(threadId, body);
     const reply = this.deps.comments.reply(threadId, parentId, body, 'user');
-    const quote = this.deps.comments.list(threadId).find((comment) => comment.id === parentId)?.quote;
-    this.ask(threadId, { id: parentId, quote, body });
+    const root = this.deps.comments.list(threadId).find((comment) => comment.id === parentId);
+    this.ask(threadId, { id: parentId, quote: root?.quote, pin: root?.pin, body });
 
     return reply;
   }
@@ -79,7 +81,7 @@ export class CommentAsks {
     if (request) {
       this.check(threadId, request.body);
       this.dismissedAnswers.delete(`${threadId}:${commentId}`);
-      this.deps.submission.deliver(threadId, askMessage({ id: commentId, quote: thread[0].quote, body: request.body }));
+      this.deps.submission.deliver(threadId, askMessage({ id: commentId, quote: thread[0].quote, pin: thread[0].pin, body: request.body }));
     }
   }
 
@@ -136,8 +138,8 @@ export class CommentAsks {
     }
   }
 
-  private ask(threadId: string, asked: { id: number; quote?: string; body: string }) {
-    const experts = this.deps.hooks.onComment?.(threadId, asked.id, asked.body) ?? [];
+  private ask(threadId: string, asked: { id: number; quote?: string; pin?: SlidePin | null; body: string }) {
+    const experts = this.deps.hooks.onComment?.(threadId, asked.id, asked.body, asked.pin ? pinLine(asked.pin) : '') ?? [];
     if (this.isForPersona(asked.body)) {
       this.dismissedAnswers.delete(`${threadId}:${asked.id}`);
       this.pendingAsks.add(`${threadId}:${asked.id}`);

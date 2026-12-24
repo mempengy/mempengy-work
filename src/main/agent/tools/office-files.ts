@@ -190,6 +190,7 @@ export class OfficeFiles {
         return [
           `Updated #${next.id} "${next.title}" to version ${next.version}.`,
           ...edited.notes,
+          ...(await this.lostPins(taskId, next.id)),
           `Link it in chat with ${officeLinkMarker(next.id, next.title)} on its own line.`
         ].join('\n');
       } catch (e) {
@@ -281,8 +282,20 @@ export class OfficeFiles {
     return [
       `${redo.insert ? 'Inserted' : 'Replaced'} slide ${slide} of #${next.id} "${next.title}" (theme ${redone.theme}), now version ${next.version}.`,
       ...lint,
+      ...(await this.lostPins(taskId, next.id)),
       `Link it in chat with ${officeLinkMarker(next.id, next.title)} on its own line.`
     ].join('\n');
+  }
+
+  /** Says which comments a change took the target from: the writer knows what became of it. */
+  private async lostPins(taskId: string, id: number): Promise<string[]> {
+    const lost = (await this.store.pins?.settled(taskId, id)) ?? [];
+
+    return lost.length
+      ? [
+          `Your change removed what ${lost.length === 1 ? 'comment' : 'comments'} ${lost.map((comment) => `#${comment.id} (${comment.quote})`).join(', ')} pointed at. For each one that still applies, say in a reply with artifact_comment_reply where it went or why it no longer applies.`
+        ]
+      : [];
   }
 
   /** A file the user just started, with nothing in it yet. */

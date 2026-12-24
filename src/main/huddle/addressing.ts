@@ -135,7 +135,7 @@ export class HuddleAddressing {
    * Each expert a comment names hears it and answers in the comment's thread. In a huddle, one that is not a member joins it. Without
    * one, each is asked alone, and a huddle starts only for one that cannot be. Returns the names asked.
    */
-  onComment(threadId: string, commentId: number, text: string): string[] {
+  onComment(threadId: string, commentId: number, text: string, pinned = ''): string[] {
     const { hats, members } = this.askedIn(threadId, text);
     const names = [...members, ...hats.map((hat) => hat.name)];
     if (this.deps.huddles.active(threadId)) {
@@ -151,7 +151,7 @@ export class HuddleAddressing {
     }
 
     for (const hat of hats) {
-      this.askAlone(threadId, hat, { commentId, text, names });
+      this.askAlone(threadId, hat, { commentId, text, pinned, names });
     }
 
     return names;
@@ -161,9 +161,11 @@ export class HuddleAddressing {
     this.deps.service.mentionInComment(threadId, name, { commentId, others: names.filter((other) => other !== name) });
   }
 
-  private askAlone(threadId: string, hat: Hat, { commentId, text, names }: { commentId: number; text: string; names: string[] }) {
+  private askAlone(threadId: string, hat: Hat, { commentId, text, pinned, names }: { commentId: number; text: string; pinned: string; names: string[] }) {
+    // An expert asked alone has not seen the comment, so it is told where it points.
+    const asked = pinned ? `${text}\n${pinned}` : text;
     const others = names.filter((other) => other !== hat.name);
-    if (this.deps.service.askInThread(threadId, hat.id, withAlsoAsked(text, others), commentId)) {
+    if (this.deps.service.askInThread(threadId, hat.id, withAlsoAsked(asked, others), commentId)) {
       return;
     }
 
@@ -171,7 +173,7 @@ export class HuddleAddressing {
     if (this.deps.huddles.active(threadId)) {
       this.deps.service.addMember(threadId, hat.id);
     } else {
-      this.deps.service.start(threadId, `@${hat.name} ${askMessage({ id: commentId, body: text })}`, [hat.id]);
+      this.deps.service.start(threadId, `@${hat.name} ${askMessage({ id: commentId, body: asked })}`, [hat.id]);
     }
 
     this.mention(threadId, hat.name, { commentId, names });

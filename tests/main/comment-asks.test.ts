@@ -86,3 +86,10 @@ test('a reply of the agent that the user deleted is not put back', () => {
     ['@Pengy try again', 'Lowered it.']
   );
 });
+
+test('a request about a pinned comment says where the puck is, and only then', () => {
+  const pin = { slide: 256, at: { x: 0.5, y: 0.9 } };
+
+  assert.match(askMessage({ id: 1, quote: 'Slide 2', body: 'Fix', pin }), /Pinned to empty space/);
+  assert.doesNotMatch(askMessage({ id: 1, quote: 'Slide 2', body: 'Fix' }), /Pinned/);
+});

@@ -18,12 +18,14 @@ import {
   brandSchema,
   contactSheet,
   previewOf,
+  type Preview,
   readPart,
   replaceText,
   themeOfDeck,
   sheetSchema,
   slideSchema,
   textOf,
+  withPuck,
   writeCells
 } from '../office/office';
 import { inFolders } from './doc-tools';
@@ -166,14 +168,33 @@ function readPartTool(files: OfficeFiles) {
   );
 }
 
+/** The slide to show and what to draw on it: the page asked for, or a pinned comment's slide with its puck. A string says why not. */
+function pinnedView(files: OfficeFiles, threadId: string, artifactId: number, { page, comment }: { page?: number; comment?: number }) {
+  if (!comment) {
+    return { page, draw: async (preview: Preview) => preview.png };
+  }
+
+  const spot = files.store.pins?.spotOf(threadId, artifactId, comment);
+
+  return spot
+    ? { page: spot.slide, draw: (preview: Preview) => withPuck(preview, spot.at, String(comment)) }
+    : `Error: comment #${comment} is not pinned to a spot on a slide of #${artifactId}.`;
+}
+
 function previewTool(files: OfficeFiles) {
   const { taskOf, target, guard } = files;
 
   return tool(
-    async ({ artifact_id, page }, cfg) => {
+    async ({ artifact_id, page: asked, comment }, cfg) => {
       try {
         const { artifact, bytes } = target(taskOf(cfg), artifact_id);
         guard.renew(cfg, artifact.id);
+        const view = pinnedView(files, taskOf(cfg), artifact.id, { page: asked, comment });
+        if (typeof view === 'string') {
+          return view;
+        }
+
+        const { page } = view;
         if (artifact.format === 'pptx' && !page && canSeeImages(cfg?.configurable)) {
           const sheetImage = await contactSheet(bytes);
           const head = `${sheetImage.shown} of ${sheetImage.count} slides of #${artifact.id} "${artifact.title}" (version ${artifact.version}). Pass page for one slide at full size.`;
@@ -191,7 +212,7 @@ function previewTool(files: OfficeFiles) {
           return `${head}\nThis model cannot be shown pictures from tools, so there is no image. Check the layout from the text: office_read slide ${preview.page} for shapes and positions.`;
         }
 
-        const url = `data:image/png;base64,${Buffer.from(preview.png).toString('base64')}`;
+        const url = `data:image/png;base64,${Buffer.from(await view.draw(preview)).toString('base64')}`;
 
         return [
           { type: 'text', text: head },
@@ -204,10 +225,11 @@ function previewTool(files: OfficeFiles) {
     {
       name: 'office_preview',
       description:
-        'Look at a PowerPoint artifact as a picture, the way the user sees it: all slides as thumbnails, or one slide with page. Use it after creating or editing a deck or document to check the layout: text that overflows or is cut off, crowded or empty slides, overlapping shapes, a chart that is hard to read. Fix what you see with pptx_replace_slide, pptx_edit or office_replace. Pages and slides are 1-based. Start with the thumbnails, then open a slide that looks wrong. Excel has no page view.',
+        'Look at a PowerPoint artifact as a picture, the way the user sees it: all slides as thumbnails, or one slide with page. Use it after creating or editing a deck or document to check the layout: text that overflows or is cut off, crowded or empty slides, overlapping shapes, a chart that is hard to read. Fix what you see with pptx_replace_slide, pptx_edit or office_replace. Pages and slides are 1-based. Start with the thumbnails, then open a slide that looks wrong. Pass comment to see where a pinned comment points. Excel has no page view.',
       schema: z.object({
         artifact_id: idArg,
-        page: z.number().int().min(1).max(500).optional().describe('One slide, from 1. Leave out for all slides at once.')
+        page: z.number().int().min(1).max(500).optional().describe('One slide, from 1. Leave out for all slides at once.'),
+        comment: z.number().int().optional().describe('A comment id: shows its slide with a puck numbered by that id where it points.')
       })
     }
   );
