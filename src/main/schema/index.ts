@@ -354,6 +354,43 @@ export const artifactBlocks = sqliteTable(
   (table) => [index('artifact_blocks_artifact').on(table.artifactId, table.position)]
 );
 
+/**
+ * The blocks of a document, in order: the only stored form of a `doc` artifact's text. A block's ID is given when it is made and kept
+ * from then on. `text` is a Markdown fragment; `tight` says the next block follows with no blank line.
+ */
+export const docBlocks = sqliteTable(
+  'doc_blocks',
+  {
+    id: text().primaryKey(),
+    artifactId: integer('artifact_id')
+      .notNull()
+      .references(() => artifacts.id, { onDelete: 'cascade' }),
+    /** A sortable key (see shared/position-keys): an insert or a move writes this one row. */
+    position: text().notNull(),
+    text: text().notNull(),
+    tight: integer({ mode: 'boolean' }).notNull().default(false),
+    /** The artifact version whose write last changed this block. */
+    changedIn: integer('changed_in').notNull().default(1)
+  },
+  (table) => [index('doc_blocks_artifact').on(table.artifactId, table.position)]
+);
+
+/** A version of a document: a copy of its ordered block list. Restoring one brings back the same block IDs. */
+export const docBlockVersions = sqliteTable(
+  'doc_block_versions',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    versionId: integer('version_id')
+      .notNull()
+      .references(() => artifactVersions.id, { onDelete: 'cascade' }),
+    blockId: text('block_id').notNull(),
+    position: integer().notNull(),
+    text: text().notNull(),
+    tight: integer({ mode: 'boolean' }).notNull().default(false)
+  },
+  (table) => [index('doc_block_versions_version').on(table.versionId, table.position)]
+);
+
 /** The members waiting for a part another holds, in the order they asked. */
 export const artifactClaimWaits = sqliteTable(
   'artifact_claim_waits',

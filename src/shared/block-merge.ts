@@ -43,7 +43,7 @@ export function diffBlocks<Item>(left: Item[], right: Item[], same: (first: Item
   return out;
 }
 
-interface Block {
+export interface Block {
   text: string;
   /** The next block followed with no blank line between. */
   tight: boolean;
@@ -159,7 +159,7 @@ const clash = (left: Hunk<Block>, right: Hunk<Block>) => {
   return left.from < right.to && right.from < left.to;
 };
 
-function join(blocks: Block[]): string {
+export function joinBlocks(blocks: Block[]): string {
   return blocks
     .map((block, i) =>
       i === blocks.length - 1 ? block.text : block.text + (block.tight && ITEM.test(block.text) && ITEM.test(blocks[i + 1].text) ? '\n' : '\n\n')
@@ -241,5 +241,5 @@ export function mergeMarkdown(base: string, mine: string, theirs: string): strin
   const bullet = theirBlocks.map((right) => BULLET.exec(right.text)?.[1]).find(Boolean);
   const spelled = bullet ? out.map((right) => ({ ...right, text: right.text.replace(BULLET, `${bullet} `) })) : out;
 
-  return join(spelled) + (theirs.endsWith('\n') ? '\n' : '');
+  return joinBlocks(spelled) + (theirs.endsWith('\n') ? '\n' : '');
 }
