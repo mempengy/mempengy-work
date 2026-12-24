@@ -39,7 +39,13 @@ function setup({ hold = false, isWorker = false } = {}) {
     title: async () => 'A written title'
   };
   const deps: RunDeps = {
-    settings: { activeModel: 'p:m', helperFor: () => '', permissionMode: 'ask', sandbox: { enabled: true, network: false } },
+    settings: {
+      activeModel: 'p:m',
+      helperFor: () => '',
+      orchestrator: { isOn: false, design: '', build: '', explore: '' },
+      permissionMode: 'ask',
+      sandbox: { enabled: true, network: false }
+    },
     threads,
     transcripts,
     sessions,

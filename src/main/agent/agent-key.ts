@@ -13,6 +13,8 @@ export interface AgentInputs {
   model: string;
   /** The models chosen for helpers (explore, research, quick), "" for the chat's own. */
   helpers: string[];
+  /** Whether Orchestrator offers a builder, which it can do on the chat's own model. */
+  hasBuilder?: boolean;
   variant: string;
   vision?: boolean;
   contextLimit: number;
@@ -37,6 +39,7 @@ export function agentKey(i: AgentInputs): string {
     i.workspace,
     i.model,
     i.helpers,
+    !!i.hasBuilder,
     i.variant,
     !!i.vision,
     i.contextLimit,

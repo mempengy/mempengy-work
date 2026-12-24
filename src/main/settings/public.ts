@@ -25,6 +25,7 @@ export function publicSettings({ stored, secrets, catalog, preferences, sandbox 
     models: stored.models,
     activeModel: stored.activeModel,
     helperModels: stored.helperModels,
+    orchestrator: stored.orchestrator,
     workspace: stored.workspace,
     recents: stored.recents,
     contextLimits: stored.contextLimits,

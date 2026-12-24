@@ -1,7 +1,8 @@
 import { rememberForChat } from './agent/network-approvals';
 import { recordAccessAnswers } from './computer/access';
 import type { Attachment } from '../shared/attachments';
-import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions } from '../shared/events';
+import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions, ThreadMode } from '../shared/events';
+import { chatModelOf } from '../shared/ipc/settings';
 import { type RunOverrides, capped } from './run-hooks';
 import { splitQuotes } from '../shared/quotes';
 import { findTask, pendingApproval, pendingAsk } from '../shared/transcript';
@@ -286,13 +287,16 @@ export class RunCoordinator extends RunSteering {
   }
 
   /** What a feature changes about a chat's runs, over the chat's own choices. */
-  private hookedOptions(hooked: RunOverrides | undefined, chosen: PermissionMode | null | undefined) {
+  private hookedOptions(hooked: RunOverrides | undefined, { chosen, mode }: { chosen: PermissionMode | null | undefined; mode: ThreadMode }) {
     const { settings } = this.deps;
+    // A feature that gave the chat a part or a model of its own keeps it: Orchestrator is for the app's own assistant.
+    const isOrchestrated = mode === 'code' && !!settings.orchestrator?.isOn && !hooked?.model && !hooked?.role;
 
     return {
       promptExtra: hooked?.promptExtra,
       // An agent whose feature chose a model for it runs on that; the chat's model is the default.
-      model: hooked?.model || settings.activeModel,
+      model: hooked?.model || chatModelOf(settings, mode),
+      isOrchestrated,
       permission: capped(hooked?.permission ?? chosen ?? settings.permissionMode, hooked?.permissionCap),
       role: hooked?.role
     };
@@ -303,14 +307,14 @@ export class RunCoordinator extends RunSteering {
     const { projects, settings } = this.deps;
     try {
       const row = this.deps.threads.get(threadId);
-      const mode = row?.mode ?? 'work';
+      const mode: ThreadMode = row?.mode ?? 'work';
       const added = projects.foldersOf(threadId);
       const folders = added.readOnly ? [] : added.folders;
       const hooked = this.deps.hooks?.options?.(threadId);
 
       return {
         threadId,
-        ...this.hookedOptions(hooked, row?.permission),
+        ...this.hookedOptions(hooked, { chosen: row?.permission, mode }),
         workspace: projects.rootOf(threadId),
         folders: added.folders,
         readOnlyFolders: added.readOnly,

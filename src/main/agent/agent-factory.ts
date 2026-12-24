@@ -16,13 +16,13 @@ import { REQUEST_ACCESS } from '../../shared/computer';
 import { toolsForMode } from './modes';
 import { planGuard } from './plan-mode';
 import { describeBash, toolNudges } from './nudges';
-import { EXPLORER, REVIEWER } from './subagents';
-import { generalPurposeHelper } from './general-purpose';
-import { onlyTools, READ_TOOLS, withoutTools } from './tool-filters';
+import { onlyTools, withoutBuilder, withoutTools } from './tool-filters';
 import { ignoredArguments } from './arg-check';
 import { runNotes } from './run-notes';
-import { helperSummarizer, summarizerFor } from './history-limits';
-import { steering, subagentSteering, withSubagentSteering } from './steering';
+import { summarizerFor } from './history-limits';
+import { type Build, editDiagnostics, subagentsFor, withSuffix } from './helpers';
+import type { DiagnosticsDeps } from './diagnostics-middleware';
+import { steering, withSubagentSteering } from './steering';
 import { dedupeReads } from './read-dedup';
 import { loopGuard } from './loop-guard';
 import { CONTRIB_GROUPS, deferTools, WORK_DEFERRED, withOptionalGroups } from './tool-groups';
@@ -30,13 +30,12 @@ import { pruneScreenshots } from './screenshots';
 import { RUN_LIMITS } from '../../shared/limits';
 import { runBudget } from './run-budget';
 import { callGate } from './call-gate';
-import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware';
 import { toolImages, type ImageSupport } from './tool-images';
 import type { AgentExtension } from './extension';
-import { codingPrompt, COMPUTER_NOTE, RESEARCHER, SKILL_SHELL_NOTE, systemPrompt } from './prompts';
+import { BUILDER_RULES, codingPrompt, COMPUTER_NOTE, SKILL_SHELL_NOTE, systemPrompt } from './prompts';
 import type { NetworkApprovals } from './network-approvals';
 import { streamSummaries } from './summaries';
-import { base, type ModelProfile, type ProfileSettings } from './profiles';
+import { base, type ModelProfile } from './profiles';
 
 export interface AgentBlueprint {
   /** What the model can do with pictures from tools. */
@@ -52,15 +51,17 @@ export interface AgentBlueprint {
   /** The model, as the provider made it. */
   model: BaseLanguageModel;
   /** Models of their own for helper work. A missing one means the helper uses `model`. */
-  helpers?: { explore?: BaseLanguageModel; research?: BaseLanguageModel; quick?: BaseLanguageModel };
+  helpers?: { explore?: BaseLanguageModel; research?: BaseLanguageModel; quick?: BaseLanguageModel; build?: BaseLanguageModel };
+  /** Orchestrator offers a builder to edit on the chat's behalf. It runs on `helpers.build`, or on `model` when that is missing. */
+  hasBuilder?: boolean;
   /** How the harness is tuned for `model`; `base` when not given. */
   profile?: ModelProfile;
   /** Profiles of the helpers' own models. A missing one means the helper follows `profile`. */
-  helperProfiles?: { explore?: ModelProfile; research?: ModelProfile };
+  helperProfiles?: { explore?: ModelProfile; research?: ModelProfile; build?: ModelProfile };
   /** Windows of the helpers' own models. A missing one means the helper has `contextLimit`. */
-  helperLimits?: { explore?: number; research?: number };
+  helperLimits?: { explore?: number; research?: number; build?: number };
   /** The "provider:model" behind `model` and each helper that has its own, shown in a sub-agent's trace. */
-  modelIds?: { chat: string; explore?: string; research?: string };
+  modelIds?: { chat: string; explore?: string; research?: string; build?: string };
   permission: PermissionMode;
   /** `code` drops the document and artifact tools and uses the coding prompt. Defaults to `work`. */
   mode?: ThreadMode;
@@ -95,8 +96,10 @@ export interface AgentBlueprint {
 }
 
 /** The ids to show for the chat's model and for each helper that resolved to one of its own. */
-export function modelIdsFor(chat: string, chosen: { explore?: string; research?: string }, helpers: AgentBlueprint['helpers']) {
-  return { chat, explore: helpers?.explore ? chosen.explore : undefined, research: helpers?.research ? chosen.research : undefined };
+export function modelIdsFor(chat: string, chosen: { explore?: string; research?: string; build?: string }, helpers: AgentBlueprint['helpers']) {
+  const own = (role: 'explore' | 'research' | 'build') => (helpers?.[role] ? chosen[role] : undefined);
+
+  return { chat, explore: own('explore'), research: own('research'), build: own('build') };
 }
 
 export type BuiltAgent = { agent: ReturnType<typeof createDeepAgent>; limit: number };
@@ -144,8 +147,6 @@ const deferredGroups = (mode: ThreadMode, tuned: readonly string[] | undefined):
   return own && [...own, ...CONTRIB_GROUPS];
 };
 
-const withSuffix = (text: string, suffix: string | undefined) => (suffix ? `${text}\n\n${suffix}` : text);
-
 /** The system prompt: the chat's kind, what the user added, and what its role adds. */
 function promptFor(blueprint: AgentBlueprint, tools: StructuredTool[], promptSuffix: string | undefined): string {
   const instructions = blueprint.skillSources.length
@@ -153,10 +154,9 @@ function promptFor(blueprint: AgentBlueprint, tools: StructuredTool[], promptSuf
         .filter(Boolean)
         .join('\n\n')
     : blueprint.instructions;
-  const basePrompt = withSuffix(
-    blueprint.mode === 'code' ? codingPrompt(blueprint.sandbox, instructions, blueprint.personaName) : workPrompt(blueprint, tools, instructions),
-    promptSuffix
-  );
+  const kindPrompt =
+    blueprint.mode === 'code' ? codingPrompt(blueprint.sandbox, instructions, blueprint.personaName) : workPrompt(blueprint, tools, instructions);
+  const basePrompt = withSuffix(blueprint.hasBuilder ? `${kindPrompt}\n\n${BUILDER_RULES}` : kindPrompt, promptSuffix);
   if (!blueprint.role) {
     return tools.some((tool) => tool.name === REQUEST_ACCESS) ? `${basePrompt}\n\n${COMPUTER_NOTE}` : basePrompt;
   }
@@ -170,17 +170,6 @@ function workPrompt(blueprint: AgentBlueprint, tools: StructuredTool[], instruct
   return blueprint.role ? prompt : prompt + (blueprint.extension?.promptNote?.(new Set(tools.map((tool) => tool.name))) ?? '');
 }
 
-/** What every layer of middleware is built from. */
-interface Build {
-  blueprint: AgentBlueprint;
-  mode: ThreadMode;
-  tuning: ProfileSettings;
-  /** The chat's model, wrapped so its summaries stream. */
-  model: BaseLanguageModel;
-  /** This build offers the computer tools. */
-  hasComputer: boolean;
-}
-
 /** Which tools the model sees, and what it is told when it asks for one it may not have. */
 function toolVisibility({ blueprint, mode, tuning, hasComputer }: Build) {
   const { role, extension } = blueprint;
@@ -190,6 +179,8 @@ function toolVisibility({ blueprint, mode, tuning, hasComputer }: Build) {
     ...(hasComputer ? [shellGuard()] : []),
     // An agent with a role sees only the tools it needs; the rest are hidden and refused.
     ...(role ? [onlyTools(role.tools)] : []),
+    // A builder call left waiting on an approval when Orchestrator was turned off has no builder to run it.
+    ...(mode === 'code' && !blueprint.hasBuilder ? [withoutBuilder()] : []),
     // Says which arguments a tool dropped because it does not declare them.
     ignoredArguments(),
     // Code chats find things with search and find_files; the framework's grep (plain text only) and glob (no ignore rules) mislead.
@@ -233,21 +224,15 @@ function runGuards({ blueprint, mode, tuning }: Build) {
 }
 
 /** The plan, and the checks a code chat runs on what it does. */
-function workChecks({ blueprint, mode }: Build) {
+function workChecks(build: Build) {
+  const { blueprint, mode } = build;
+
   return [
     // createDeepAgent does not add this itself (deepagents 1.17.3 only does for Codex profiles), so write_todos needs it here.
     todoListMiddleware(),
     // Code chats can be put in plan mode: the guard refuses changes while the chat's flag is on.
     ...(mode === 'code' && blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
-    // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
-    ...(mode === 'code' && blueprint.diagnostics
-      ? [
-          diagnosticsMiddleware({
-            ...blueprint.diagnostics,
-            allowed: (id) => blueprint.permission !== 'ask' || !!blueprint.allowedCommands?.(id).includes('run_checks')
-          })
-        ]
-      : [])
+    ...editDiagnostics(build)
   ];
 }
 
@@ -264,80 +249,6 @@ function historyLimits(build: Build, backend: ReturnType<typeof backendFor>) {
     pruneScreenshots(),
     // Last, so it works on exactly what is about to be sent.
     ...(blueprint.images ? [toolImages(blueprint.images)] : [])
-  ];
-}
-
-/**
- * A code chat's `general-purpose` helper, under the chat's own guards. It is offered whatever the model's profile lists: left out here,
- * the framework would add one without them.
- */
-function guardedHelpers(
-  { blueprint, mode, tuning, model, hasComputer }: Build,
-  backend: ReturnType<typeof backendFor>,
-  interruptOn: ReturnType<typeof interruptFor>
-) {
-  if (mode !== 'code') {
-    return [];
-  }
-
-  const helper = generalPurposeHelper(model, {
-    middleware: [
-      ...(hasComputer ? [shellGuard()] : []),
-      ...(blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
-      summarizerFor(blueprint, backend, { mode, model, limit: blueprint.contextLimit, tuning }),
-      subagentSteering(blueprint.modelIds?.chat)
-    ],
-    ...(blueprint.skillSources.length ? { skills: blueprint.skillSources } : {}),
-    interruptOn
-  });
-
-  return helper ? [helper] : [];
-}
-
-/** The helpers: the researcher, and in code chats `general-purpose` and the two read-only ones. An agent with a role has none. */
-function subagentsFor(build: Build, backend: ReturnType<typeof backendFor>, tools: StructuredTool[], interruptOn: ReturnType<typeof interruptFor>) {
-  const { blueprint, mode, tuning } = build;
-  const offered = (name: string) => tuning.subagents?.includes(name) ?? true;
-  const suffixFor = (helper?: ModelProfile) => (helper ? helper.settings.promptSuffix : tuning.promptSuffix);
-
-  if (blueprint.role) {
-    return [];
-  }
-
-  return [
-    ...guardedHelpers(build, backend, interruptOn),
-    ...[
-      {
-        name: RESEARCHER.name,
-        description: RESEARCHER.description,
-        systemPrompt: withSuffix(RESEARCHER.systemPrompt, suffixFor(blueprint.helperProfiles?.research)),
-        tools: tools.filter((tool) => RESEARCHER.tools.includes(tool.name)),
-        ...(blueprint.helpers?.research ? { model: blueprint.helpers.research } : {}),
-        // Reading only: the sub-agent would otherwise inherit the file-writing and shell tools.
-        middleware: [
-          onlyTools([...RESEARCHER.tools, ...READ_TOOLS]),
-          helperSummarizer(blueprint, backend, { role: 'research', mode, model: build.model, tuning }),
-          subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat)
-        ],
-        interruptOn
-      },
-      // Code chats also get two helpers that only read: one to answer questions about the code, one to review a change.
-      ...(mode === 'code'
-        ? [EXPLORER, REVIEWER].map((subagent) => ({
-            name: subagent.name,
-            description: subagent.description,
-            systemPrompt: withSuffix(subagent.systemPrompt, suffixFor(blueprint.helperProfiles?.explore)),
-            tools: tools.filter((tool) => subagent.tools.includes(tool.name)),
-            ...(blueprint.helpers?.explore ? { model: blueprint.helpers.explore } : {}),
-            middleware: [
-              onlyTools(subagent.tools),
-              helperSummarizer(blueprint, backend, { role: 'explore', mode, model: build.model, tuning }),
-              subagentSteering(blueprint.modelIds?.explore ?? blueprint.modelIds?.chat)
-            ],
-            interruptOn
-          }))
-        : [])
-    ].filter((subagent) => offered(subagent.name))
   ];
 }
 

@@ -16,6 +16,7 @@ export type Block =
   /** `replyTo`: the expert(s) this message was sent to alone. */
   | { id: number; kind: 'user'; text: string; attachments?: Attachment[]; at?: number; replyTo?: string }
   | { id: number; kind: 'model_change'; from: string; to: string }
+  | { id: number; kind: 'build_fallback'; model: string; fallback: string }
   | {
       id: number;
       kind: 'text';

@@ -82,6 +82,7 @@ export function createAgent(parts: AgentParts) {
     extension: stores.huddle.agentExtension,
     resolveModel: (id, variant) => providers.resolveModel(id, variant),
     helperModels: () => settings.public().helperModels,
+    orchestrator: () => settings.orchestrator,
     tools: () => [...appTools(), ...features.tools()],
     profileFor: (model, window) => profileFor(modelInfo(model, window), contributedProfiles),
     checkpointer: new SqliteSaver(db),

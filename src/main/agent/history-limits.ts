@@ -81,7 +81,7 @@ export function summarizerFor(
 export function helperSummarizer(
   blueprint: AgentBlueprint,
   backend: Backend,
-  { role, mode, model, tuning }: { role: 'explore' | 'research'; mode: ThreadMode; model: BaseLanguageModel; tuning: ProfileSettings }
+  { role, mode, model, tuning }: { role: 'explore' | 'research' | 'build'; mode: ThreadMode; model: BaseLanguageModel; tuning: ProfileSettings }
 ) {
   const own = blueprint.helpers?.[role];
   const limit = blueprint.helperLimits?.[role] ?? blueprint.contextLimit;

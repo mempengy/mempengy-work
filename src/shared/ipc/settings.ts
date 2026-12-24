@@ -66,6 +66,21 @@ export type HelperRole = (typeof HELPER_ROLES)[number];
 
 export type HelperModels = Record<HelperRole, string>;
 
+/** The roles Orchestrator gives a model to: the one that leads, the one that edits and the one that reads code. */
+export const ORCHESTRATOR_ROLES = ['design', 'build', 'explore'] as const;
+
+export type OrchestratorRole = (typeof ORCHESTRATOR_ROLES)[number];
+
+/** A model for each role in Code chats; '' for Build or Explore means the Design model. The choices are kept while it is off. */
+export type Orchestrator = { isOn: boolean } & Record<OrchestratorRole, string>;
+
+export const ORCHESTRATOR_OFF: Orchestrator = { isOn: false, design: '', build: '', explore: '' };
+
+/** The model a chat of this kind runs on, unless a feature chose one for it. */
+export function chatModelOf({ activeModel, orchestrator }: { activeModel: string; orchestrator?: Orchestrator }, mode: string | undefined): string {
+  return mode === 'code' && orchestrator?.isOn && orchestrator.design ? orchestrator.design : activeModel;
+}
+
 export type ComputerPermission = 'accessibility' | 'screen';
 
 /** Whether this computer can be controlled, and which of the macOS permissions Mempengy has. */
@@ -103,6 +118,7 @@ export interface PublicSettings {
   activeModel: string; // "provider:model"
   /** The model for each kind of helper work ("provider:model"); empty means the chat's own model. */
   helperModels: HelperModels;
+  orchestrator: Orchestrator;
   workspace: string | null;
   recents: string[];
   contextLimits: Record<string, number>;
@@ -179,4 +195,4 @@ export type SettingsPatch = Partial<
     | 'huddleThreadLimit'
     | 'huddleDepthLimit'
   >
-> & { helperModels?: Partial<HelperModels> };
+> & { helperModels?: Partial<HelperModels>; orchestrator?: Partial<Orchestrator> };

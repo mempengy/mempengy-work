@@ -43,3 +43,15 @@ export const haltRunning = (state: TState, at: number, toolState: 'error' | 'sto
     return copy;
   });
 };
+
+export const addBlockId = (state: TState) => ++state.seq;
+
+/** A line across the transcript, after whatever text was being written. */
+export function addDivider(
+  state: TState,
+  at: number,
+  divider: { kind: 'model_change'; from: string; to: string } | { kind: 'build_fallback'; model: string; fallback: string }
+) {
+  closeText(state, at);
+  state.blocks.push({ id: addBlockId(state), ...divider });
+}

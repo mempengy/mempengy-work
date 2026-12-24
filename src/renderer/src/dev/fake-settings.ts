@@ -58,6 +58,7 @@ export const fakeSettings: PublicSettings = {
   ollamaUrl: 'http://127.0.0.1:11434',
   customProviders: [],
   models: [],
+  orchestrator: { isOn: false, design: '', build: '', explore: '' },
   activeModel: '',
   helperModels: { explore: '', research: '', quick: '' },
   workspace: '/Users/demo/pengy-harness',

@@ -5,12 +5,12 @@ import { initChatModel } from 'langchain/chat_models/universal';
 import type { AskAnswer, Decision, RunOptions } from '../../shared/events';
 import { compactionNote } from './internal-messages';
 import { cleanTitle, titlePrompt } from '../../shared/title';
-import { profileBlock } from '../instructions';
-import { pinnedRepoMap, promptContext } from './prompt-context';
+import { pinnedRepoMap } from './prompt-context';
 import { runInThread } from './providers/thread-context';
-import { type AgentDeps, HELPER_ROLES, type AgentParts, memoryDatabase, roleKey, type PassedThroughDeps } from './agent-deps';
-import { agentKey } from './agent-key';
-import { buildAgent, modelIdsFor, type AgentBlueprint, type BuiltAgent } from './agent-factory';
+import { type AgentDeps, type AgentParts, memoryDatabase, type ServiceDeps } from './agent-deps';
+import { blueprintFor, keyFor, personalInputs, resolveHelpers } from './agent-inputs';
+import { ORCHESTRATOR_OFF } from '../../shared/ipc';
+import { buildAgent, type BuiltAgent } from './agent-factory';
 import { NetworkApprovals } from './network-approvals';
 import { SqliteSaver, type ThreadCheckpointer } from './checkpointer';
 import { seesImages, takesImagesInToolResults } from '../../shared/vision';
@@ -34,22 +34,9 @@ export class AgentService {
   private threadRepoMaps = new Map<string, string>(); // pinned per thread+workspace so new subfolders mid-chat never bust the prompt cache
   private aborts = new Map<string, AbortController>();
   private checkpointer: ThreadCheckpointer;
-  private deps: Required<
-    Pick<
-      AgentDeps,
-      | 'resolveModel'
-      | 'tools'
-      | 'externalTools'
-      | 'contextOverrides'
-      | 'contextLimit'
-      | 'variantOf'
-      | 'helperModels'
-      | 'seesImages'
-      | 'takesImagesInToolResults'
-      | 'profileFor'
-    >
-  > &
-    PassedThroughDeps;
+  private deps: ServiceDeps;
+  /** Chats already told that the Build model is unavailable: once is enough. */
+  private toldBuildFallback = new Set<string>();
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase());
@@ -65,6 +52,7 @@ export class AgentService {
       seesImages: deps.seesImages ?? ((model) => seesImages(model)),
       takesImagesInToolResults: deps.takesImagesInToolResults ?? ((model) => takesImagesInToolResults(model)),
       helperModels: deps.helperModels ?? (() => ({})),
+      orchestrator: deps.orchestrator ?? (() => ORCHESTRATOR_OFF),
       spillDir: deps.spillDir,
       holdExternalTools: deps.holdExternalTools,
       allowedCommands: deps.allowedCommands,
@@ -201,16 +189,12 @@ export class AgentService {
 
   // ---- building and running ----
 
-  private async agentFor(options: RunOptions, compactNow: boolean): Promise<BuiltAgent> {
+  private async agentFor(options: RunOptions, compactNow: boolean): Promise<BuiltAgent & Pick<AgentParts, 'buildFallback'>> {
     const limit = this.deps.contextLimit(options.model);
     const externalTools = await this.deps.externalTools().catch(() => [] as StructuredToolInterface[]);
-    // Instructions and skills are part of what the agent is built from: when they change, so does the key.
-    const memory = this.deps.personal?.memory?.() ?? '';
-    const profile = this.deps.personal?.profile ? profileBlock(this.deps.personal.profile()) : '';
     const map = options.mode === 'code' ? await pinnedRepoMap(this.threadRepoMaps, options) : '';
-    const instructions = promptContext(options, { profile, standing: this.deps.personal?.instructions() ?? '', map, memory });
-    const skillSources = this.deps.personal?.skillSources(options.workspace) ?? [];
-    const { chosen, helpers } = await this.helpersFor(limit);
+    const { instructions, skillSources } = personalInputs(this.deps, options, map);
+    const { chosen, helpers, hasBuilder, buildFallback } = await resolveHelpers(this.deps, limit, options);
     const parts: AgentParts = {
       limit,
       permission: options.permission ?? 'ask',
@@ -222,102 +206,18 @@ export class AgentService {
       instructions,
       skillSources,
       chosen,
-      helpers
+      helpers,
+      hasBuilder
     };
-    const key = this.keyFor(options, parts);
+    const key = keyFor(this.deps, options, parts);
     let built = this.agents.get(key);
     if (!built) {
-      built = buildAgent(this.blueprintFor(options, parts, await this.deps.resolveModel(options.model)));
+      const model = await this.deps.resolveModel(options.model, options.isOrchestrated ? '' : undefined);
+      built = buildAgent(blueprintFor(this.deps, options, parts, { model, checkpointer: this.checkpointer }));
       this.agents.set(key, built);
     }
 
-    return built;
-  }
-
-  /** Helper models: each is used only while it can be built. Summaries also need a window at least as big as the chat's, since they read all of it. */
-  private async helpersFor(limit: number): Promise<Pick<AgentParts, 'chosen' | 'helpers'>> {
-    const chosen = this.deps.helperModels();
-    const helpers: AgentParts['helpers'] = {};
-    for (const role of HELPER_ROLES) {
-      const id = chosen[role];
-      if (!id || (role === 'quick' && this.deps.contextLimit(id) < limit)) {
-        continue;
-      }
-
-      try {
-        helpers[role] = await this.deps.resolveModel(id, '');
-      } catch {
-        // No key or unknown provider: that helper does its work on the chat's model.
-      }
-    }
-
-    return { chosen, helpers };
-  }
-
-  private keyFor(options: RunOptions, parts: AgentParts): string {
-    const { limit, permission, mode, sandbox, compactNow, instructions, skillSources, chosen, helpers } = parts;
-
-    return agentKey({
-      workspace: options.workspace,
-      folders: options.folders,
-      readOnlyFolders: options.readOnlyFolders,
-      model: options.model,
-      helpers: HELPER_ROLES.map((role) => (helpers[role] ? `${chosen[role]}@${this.deps.contextLimit(chosen[role]!)}` : '')),
-      variant: this.deps.variantOf(options.model),
-      vision: this.deps.seesImages(options.model),
-      contextLimit: limit,
-      permission,
-      mode,
-      sandbox,
-      tools: parts.tools.map((tool) => tool.name),
-      externalTools: parts.externalTools.map((tool) => tool.name as string),
-      compactNow,
-      instructions,
-      skillSources,
-      role: roleKey(options)
-    });
-  }
-
-  private blueprintFor(options: RunOptions, parts: AgentParts, model: BaseLanguageModel): AgentBlueprint {
-    const { limit, chosen, helpers } = parts;
-    const helperProfile = (role: 'explore' | 'research') =>
-      helpers[role] ? this.deps.profileFor(chosen[role]!, this.deps.contextLimit(chosen[role]!)) : undefined;
-    const helperLimit = (role: 'explore' | 'research') => (helpers[role] ? this.deps.contextLimit(chosen[role]!) : undefined);
-
-    return {
-      workspace: options.workspace,
-      folders: options.folders,
-      readOnlyFolders: options.readOnlyFolders,
-      role: options.role,
-      personaName: this.deps.personal?.profile?.().personaName,
-      model,
-      helpers,
-      // Which profile applies follows from the model and its window, both of which are in the key.
-      profile: this.deps.profileFor(options.model, limit),
-      helperProfiles: { explore: helperProfile('explore'), research: helperProfile('research') },
-      helperLimits: { explore: helperLimit('explore'), research: helperLimit('research') },
-      modelIds: modelIdsFor(options.model, chosen, helpers),
-      images: { vision: this.deps.seesImages(options.model), inToolResults: this.deps.takesImagesInToolResults(options.model) },
-      permission: parts.permission,
-      mode: parts.mode,
-      sandbox: parts.sandbox,
-      contextLimit: limit,
-      compactNow: parts.compactNow,
-      tools: parts.tools,
-      externalTools: parts.externalTools,
-      allowedCommands: this.deps.allowedCommands,
-      networkApprovals: this.deps.networkApprovals,
-      computerAccess: this.deps.computerAccess,
-      isPlanning: this.deps.isPlanning,
-      diagnostics: this.deps.diagnostics,
-      instructions: parts.instructions,
-      skillSources: parts.skillSources,
-      checkpointer: this.checkpointer,
-      spillDir: this.deps.spillDir,
-      runBudget: this.deps.runBudget,
-      extension: this.deps.extension,
-      skillDirs: this.deps.personal
-    };
+    return { ...built, buildFallback };
   }
 
   /** What the chat's stream remembers. After a restart, a copy or a rewind it is read back from the saved chat. */
@@ -348,7 +248,12 @@ export class AgentService {
     emit({ type: 'run_start', threadId: options.threadId });
     const release = this.deps.holdExternalTools?.();
     try {
-      const { agent, limit } = await this.agentFor(options, compactNow);
+      const { agent, limit, buildFallback } = await this.agentFor(options, compactNow);
+      if (buildFallback && !this.toldBuildFallback.has(options.threadId)) {
+        this.toldBuildFallback.add(options.threadId);
+        emit({ type: 'build_fallback', ...buildFallback });
+      }
+
       const normalizer = new StreamNormalizer({
         limit,
         limitOf: this.deps.contextLimit,

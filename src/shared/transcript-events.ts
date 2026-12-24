@@ -1,13 +1,11 @@
 /** What each event of a run does to the transcript it belongs to. Sub-agent routing is in `applyEvent`. */
 import type { AgentEvent } from './events';
 import type { Todo, TState } from './transcript';
-import { closeText, eachSub, haltRunning } from './transcript-blocks';
+import { addBlockId, addDivider, closeText, eachSub, haltRunning } from './transcript-blocks';
 
 type EventOf<Type extends AgentEvent['type']> = Extract<AgentEvent, { type: Type }>;
 /** Edits `state`, which is already a copy. */
 type Handler<Event> = (state: TState, ev: Event, at: number) => void;
-
-const addBlockId = (state: TState) => ++state.seq;
 
 const startCompaction = (state: TState, at: number) => {
   state.compacting = true;
@@ -306,10 +304,8 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
     state.status = 'running';
     state.runStartedAt = at;
   },
-  model_change: (state, ev, at) => {
-    closeText(state, at);
-    state.blocks.push({ id: addBlockId(state), kind: 'model_change', from: ev.from, to: ev.to });
-  },
+  model_change: (state, ev, at) => addDivider(state, at, { kind: 'model_change', from: ev.from, to: ev.to }),
+  build_fallback: (state, ev, at) => addDivider(state, at, { kind: 'build_fallback', model: ev.model, fallback: ev.fallback }),
   wake: (state, ev, at) => {
     closeText(state, at);
     state.blocks.push({ id: addBlockId(state), kind: 'wake', finished: ev.finished });

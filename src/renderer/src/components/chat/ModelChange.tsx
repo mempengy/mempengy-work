@@ -31,3 +31,17 @@ export function ModelChange({ b }: { b: Extract<Block, { kind: 'model_change' }>
     </div>
   );
 }
+
+/** Said once in a chat: the builder's model could not be created, so it runs on the Design model. */
+export function BuildFallback({ b }: { b: Extract<Block, { kind: 'build_fallback' }> }) {
+  return (
+    <div class={cn(useEnter(b.id, 'enter-soft'), 'flex items-center gap-2 py-1 text-[11px] text-muted-foreground')} role="note">
+      <Separator class="flex-1" />
+      <span class="flex items-center gap-1.5 text-center">
+        <Sparkles size={12} class="shrink-0" />
+        <span>{copy.chat.model.buildUnavailable(modelName(b.model), modelName(b.fallback))}</span>
+      </span>
+      <Separator class="flex-1" />
+    </div>
+  );
+}

@@ -40,7 +40,13 @@ function setup(
     latestCheckpointId: () => null,
     title: async () => 'A written title'
   };
-  const settings = { activeModel: 'p:m', helperFor: () => '', permissionMode: 'ask' as const, sandbox: { enabled: true, network: false } };
+  const settings = {
+    activeModel: 'p:m',
+    helperFor: () => '',
+    orchestrator: { isOn: false, design: '', build: '', explore: '' },
+    permissionMode: 'ask' as const,
+    sandbox: { enabled: true, network: false }
+  };
   const snapshots: string[] = [];
   const deps: RunDeps = {
     settings,
@@ -561,4 +567,27 @@ test('a message for a sub-agent waits for it alone, and can be sent to the chat 
   await tick();
   assert.deepEqual(calls, ['send:first', 'stop', 'send:look here']);
   assert.equal(sessions.snapshot(id).state.queue?.items.length, 0);
+});
+
+test('with Orchestrator on a code chat runs on Design, and a work chat or a feature with its own model does not', async () => {
+  const seen: { model?: string; isOrchestrated?: boolean }[] = [];
+  const { deps, threads, settings } = setup();
+  settings.orchestrator = { isOn: true, design: 'p:design', build: 'p:build', explore: '' };
+  const hooked: { model?: string } = {};
+  const agent = { ...deps.agent, send: async (options: { model: string; isOrchestrated?: boolean }) => void seen.push(options) };
+  const runs = new RunCoordinator({ ...deps, agent: agent as unknown as RunDeps['agent'], hooks: { options: () => hooked } });
+  const code = threads.create(null, 'p:m', { mode: 'code' }).id;
+  runs.start(code, 'go', []);
+  runs.start(threads.create(null, 'p:m').id, 'go', []);
+  hooked.model = 'p:hat';
+  runs.start(threads.create(null, 'p:m', { mode: 'code' }).id, 'go', []);
+  await tick();
+  assert.deepEqual(
+    seen.map(({ model, isOrchestrated }) => [model, isOrchestrated]),
+    [
+      ['p:design', true],
+      ['p:m', false],
+      ['p:hat', false]
+    ]
+  );
 });

@@ -10,6 +10,7 @@ export type ToolCall = { id: string; name: string; args: Record<string, unknown>
 export type AgentEvent =
   | { type: 'run_start'; threadId: string }
   | { type: 'model_change'; from: string; to: string }
+  | { type: 'build_fallback'; model: string; fallback: string } // Orchestrator's Build model could not be created, so the builder runs on `fallback`
   // `ns` is non-empty for a sub-agent's events; `task` is then the id of the `task` tool call that delegated the work.
   | { type: 'token'; ns: string[]; task?: string; text: string }
   | { type: 'tool_start'; ns: string[]; task?: string; call: ToolCall }
@@ -169,6 +170,8 @@ export interface RunOptions {
   permission?: PermissionMode; // defaults to ask
   mode?: ThreadMode; // defaults to work
   sandbox?: SandboxConfig;
+  /** A Code chat with Orchestrator on: `model` is its Design model, and helpers run on the other roles' models. */
+  isOrchestrated?: boolean;
   /** The chat's agent has a part to play in a feature, instead of being the app's own assistant. */
   role?: RunRole;
   /**

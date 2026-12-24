@@ -1,0 +1,132 @@
+// What one agent is built from: the models it uses, the key it is cached under and the blueprint handed to the factory.
+import type { BaseLanguageModel } from '@langchain/core/language_models/base';
+import type { RunOptions } from '../../shared/events';
+import { profileBlock } from '../instructions';
+import { type AgentParts, HELPER_ROLES, roleKey, type ServiceDeps } from './agent-deps';
+import { type AgentBlueprint, modelIdsFor } from './agent-factory';
+import { agentKey } from './agent-key';
+import type { ThreadCheckpointer } from './checkpointer';
+import { promptContext } from './prompt-context';
+
+/** The kinds of model an agent is given beside the chat's own. */
+const MODEL_ROLES = [...HELPER_ROLES, 'build'] as const;
+
+/** The user's own additions to the prompt and the skills. Both are part of what the agent is built from: when they change, so does the key. */
+export function personalInputs(deps: ServiceDeps, options: RunOptions, map: string): Pick<AgentParts, 'instructions' | 'skillSources'> {
+  const memory = deps.personal?.memory?.() ?? '';
+  const profile = deps.personal?.profile ? profileBlock(deps.personal.profile()) : '';
+  const instructions = promptContext(options, { profile, standing: deps.personal?.instructions() ?? '', map, memory });
+
+  return { instructions, skillSources: deps.personal?.skillSources(options.workspace) ?? [] };
+}
+
+/**
+ * The models for helper work, with Orchestrator's in place of the Settings choice where the run is orchestrated. Each is used only
+ * while it can be built. Summaries also need a window at least as big as the chat's, since they read all of it.
+ */
+export async function resolveHelpers(
+  deps: ServiceDeps,
+  limit: number,
+  options: RunOptions
+): Promise<Pick<AgentParts, 'chosen' | 'helpers' | 'hasBuilder' | 'buildFallback'>> {
+  const orchestrator = options.isOrchestrated ? deps.orchestrator() : undefined;
+  // Build is offered only when it is a model of its own: the same one as Design would only add a hand-over.
+  const hasBuilder = !!orchestrator?.build && orchestrator.build !== options.model && !options.role;
+  const chosen = {
+    ...deps.helperModels(),
+    ...(orchestrator ? { explore: orchestrator.explore, build: hasBuilder ? orchestrator.build : '' } : {})
+  };
+  const helpers: AgentParts['helpers'] = {};
+  for (const role of MODEL_ROLES) {
+    const id = chosen[role];
+    if (!id || (role === 'quick' && deps.contextLimit(id) < limit)) {
+      continue;
+    }
+
+    try {
+      helpers[role] = await deps.resolveModel(id, '');
+    } catch {
+      // No key or unknown provider: that helper does its work on the chat's model.
+    }
+  }
+
+  const buildFallback = hasBuilder && !helpers.build ? { model: orchestrator.build, fallback: options.model } : undefined;
+
+  return { chosen, helpers, hasBuilder, buildFallback };
+}
+
+/** The reasoning effort of the chat's model. Design runs on its model's default, not the variant saved for single use. */
+export const variantFor = (deps: ServiceDeps, options: RunOptions) => (options.isOrchestrated ? '' : deps.variantOf(options.model));
+
+export function keyFor(deps: ServiceDeps, options: RunOptions, parts: AgentParts): string {
+  const { limit, permission, mode, sandbox, compactNow, instructions, skillSources, chosen, helpers, hasBuilder } = parts;
+
+  return agentKey({
+    workspace: options.workspace,
+    folders: options.folders,
+    readOnlyFolders: options.readOnlyFolders,
+    model: options.model,
+    helpers: MODEL_ROLES.map((role) => (helpers[role] ? `${chosen[role]}@${deps.contextLimit(chosen[role]!)}` : '')),
+    hasBuilder,
+    variant: variantFor(deps, options),
+    vision: deps.seesImages(options.model),
+    contextLimit: limit,
+    permission,
+    mode,
+    sandbox,
+    tools: parts.tools.map((tool) => tool.name),
+    externalTools: parts.externalTools.map((tool) => tool.name as string),
+    compactNow,
+    instructions,
+    skillSources,
+    role: roleKey(options)
+  });
+}
+
+export function blueprintFor(
+  deps: ServiceDeps,
+  options: RunOptions,
+  parts: AgentParts,
+  { model, checkpointer }: { model: BaseLanguageModel; checkpointer: ThreadCheckpointer }
+): AgentBlueprint {
+  const { limit, chosen, helpers } = parts;
+  const helperProfile = (role: 'explore' | 'research' | 'build') =>
+    helpers[role] ? deps.profileFor(chosen[role]!, deps.contextLimit(chosen[role]!)) : undefined;
+  const helperLimit = (role: 'explore' | 'research' | 'build') => (helpers[role] ? deps.contextLimit(chosen[role]!) : undefined);
+
+  return {
+    workspace: options.workspace,
+    folders: options.folders,
+    readOnlyFolders: options.readOnlyFolders,
+    role: options.role,
+    personaName: deps.personal?.profile?.().personaName,
+    model,
+    helpers,
+    hasBuilder: parts.hasBuilder,
+    // Which profile applies follows from the model and its window, both of which are in the key.
+    profile: deps.profileFor(options.model, limit),
+    helperProfiles: { explore: helperProfile('explore'), research: helperProfile('research'), build: helperProfile('build') },
+    helperLimits: { explore: helperLimit('explore'), research: helperLimit('research'), build: helperLimit('build') },
+    modelIds: modelIdsFor(options.model, chosen, helpers),
+    images: { vision: deps.seesImages(options.model), inToolResults: deps.takesImagesInToolResults(options.model) },
+    permission: parts.permission,
+    mode: parts.mode,
+    sandbox: parts.sandbox,
+    contextLimit: limit,
+    compactNow: parts.compactNow,
+    tools: parts.tools,
+    externalTools: parts.externalTools,
+    allowedCommands: deps.allowedCommands,
+    networkApprovals: deps.networkApprovals,
+    computerAccess: deps.computerAccess,
+    isPlanning: deps.isPlanning,
+    diagnostics: deps.diagnostics,
+    instructions: parts.instructions,
+    skillSources: parts.skillSources,
+    checkpointer,
+    spillDir: deps.spillDir,
+    runBudget: deps.runBudget,
+    extension: deps.extension,
+    skillDirs: deps.personal
+  };
+}

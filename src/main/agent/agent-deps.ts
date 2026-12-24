@@ -6,7 +6,7 @@ import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { RunOptions } from '../../shared/events';
-import type { HelperModels, Profile } from '../../shared/ipc';
+import type { HelperModels, Orchestrator, Profile } from '../../shared/ipc';
 import { type AgentBlueprint } from './agent-factory';
 import type { AgentExtension } from './extension';
 import { type ThreadCheckpointer } from './checkpointer';
@@ -60,6 +60,8 @@ export interface AgentDeps {
   variantOf?: (model: string) => string;
   /** The models chosen for helper work; empty means the chat's own model. */
   helperModels?: () => Partial<HelperModels>;
+  /** Orchestrator's role models, read for a run that is orchestrated. */
+  orchestrator?: () => Orchestrator;
   /** Tokens one run in a code chat may use before it asks whether to go on. */
   runBudget?: number;
   /** What a feature adds to every agent. */
@@ -74,9 +76,31 @@ export const HELPER_ROLES = ['explore', 'research', 'quick'] as const;
 export type AgentParts = Pick<AgentBlueprint, 'permission' | 'sandbox' | 'compactNow' | 'tools' | 'externalTools' | 'instructions' | 'skillSources'> & {
   limit: number;
   mode: NonNullable<AgentBlueprint['mode']>;
-  chosen: Partial<HelperModels>;
+  chosen: Partial<HelperModels> & { build?: string };
   helpers: NonNullable<AgentBlueprint['helpers']>;
+  hasBuilder: boolean;
+  /** Set when Orchestrator's Build model could not be created. */
+  buildFallback?: { model: string; fallback: string };
 };
+
+/** What an AgentService works with: the deps it was given, with a stand-in for each one it cannot do without. */
+export type ServiceDeps = Required<
+  Pick<
+    AgentDeps,
+    | 'resolveModel'
+    | 'tools'
+    | 'externalTools'
+    | 'contextOverrides'
+    | 'contextLimit'
+    | 'variantOf'
+    | 'helperModels'
+    | 'orchestrator'
+    | 'seesImages'
+    | 'takesImagesInToolResults'
+    | 'profileFor'
+  >
+> &
+  PassedThroughDeps;
 
 /** A role's part of the key: everything of it an agent is built from. */
 export const roleKey = ({ role }: RunOptions) => (role ? JSON.stringify([role.id, role.prompt, role.tools]) : '');

@@ -1,4 +1,13 @@
-import { type CustomProvider, type HelperModels, type ModelEntry, type Profile, type SearchProviderId, DEFAULT_PERSONA } from '../../shared/ipc';
+import {
+  type CustomProvider,
+  type HelperModels,
+  type ModelEntry,
+  type Orchestrator,
+  type Profile,
+  type SearchProviderId,
+  DEFAULT_PERSONA,
+  ORCHESTRATOR_OFF
+} from '../../shared/ipc';
 import type { ComputerMode } from '../../shared/computer';
 import { readJson } from '../json-file';
 import type { PermissionMode, SandboxConfig } from '../../shared/events';
@@ -14,6 +23,7 @@ export interface Stored {
   activeModel: string;
   /** "provider:model" for each kind of helper work; empty means the chat's own model. */
   helperModels: HelperModels;
+  orchestrator: Orchestrator;
   workspace: string | null;
   recents: string[];
   /** Context window overrides by "provider:model", in tokens. */
@@ -51,6 +61,7 @@ export const DEFAULTS: Stored = {
   models: [], // nothing is available until a provider is connected
   activeModel: '',
   helperModels: { explore: '', research: '', quick: '' },
+  orchestrator: ORCHESTRATOR_OFF,
   workspace: null,
   recents: [],
   contextLimits: {},
@@ -73,13 +84,22 @@ export const DEFAULTS: Stored = {
 };
 
 /** The part of the file that says what the agent's models are made from. `ProviderCatalog` changes it. */
-export type CatalogState = Pick<Stored, 'ollamaUrl' | 'customProviders' | 'models' | 'activeModel' | 'helperModels' | 'contextLimits' | 'activeVariants'>;
+export type CatalogState = Pick<
+  Stored,
+  'ollamaUrl' | 'customProviders' | 'models' | 'activeModel' | 'helperModels' | 'orchestrator' | 'contextLimits' | 'activeVariants'
+>;
 /** Everything else the user chose. `Preferences` changes it. */
 export type PreferenceState = Omit<Stored, keyof CatalogState>;
 
 export function readStored(file: string): Stored {
   const raw = readJson<Partial<Stored>>(file, {});
-  const stored = { ...DEFAULTS, ...raw, sandbox: { ...DEFAULTS.sandbox, ...raw.sandbox }, profile: { ...DEFAULTS.profile, ...raw.profile } };
+  const stored = {
+    ...DEFAULTS,
+    ...raw,
+    sandbox: { ...DEFAULTS.sandbox, ...raw.sandbox },
+    profile: { ...DEFAULTS.profile, ...raw.profile },
+    orchestrator: { ...DEFAULTS.orchestrator, ...raw.orchestrator }
+  };
   // Settings saved before onboarding existed belong to someone already using the app.
   if (raw.onboarded === undefined && Object.keys(raw).length > 0) {
     stored.onboarded = true;

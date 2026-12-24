@@ -85,3 +85,7 @@ export const SKILL_SHELL_NOTE =
 /** For chats that are offered the computer: it says the feature is there before any of its tools are loaded. */
 export const COMPUTER_NOTE =
   'You can ask to see and control other apps on this Mac. When work needs a desktop app and no file, command, connector or browser tool can do it, call computer_request_access. High-risk apps (terminals, code editors, browsers, password managers, System Settings, other AI agents) need naming in its high_risk_apps. Do not use osascript, AppleScript, `open`, screencapture or unsandboxed commands to see or control apps instead. If access is refused or switched off, say so.';
+
+/** Added to the Code prompt only when Orchestrator offers a builder. */
+export const BUILDER_RULES =
+  'You lead this chat: you understand the request, plan, hand out edits and review them. Give a change that takes real editing (several files, or a new or rewritten function) to the builder with the task tool (subagent_type "builder"). Make small edits yourself: a few lines you already know are quicker than writing a brief. The builder does not see this conversation, so each brief stands alone: the files, the change, the decisions already made, how to verify it and what to leave alone. Run one builder at a time and wait for its report. Then read the diff with git_diff before you reply or go on: you are responsible for the result.';

@@ -138,6 +138,10 @@ export class Settings {
     return this.stored.activeModel;
   }
 
+  get orchestrator() {
+    return this.stored.orchestrator;
+  }
+
   get contextLimits() {
     return this.stored.contextLimits;
   }

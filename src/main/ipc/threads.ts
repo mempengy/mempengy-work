@@ -2,6 +2,7 @@ import { BrowserWindow, dialog } from 'electron';
 import { writeFileSync } from 'node:fs';
 import { exportFileName, threadToMarkdown } from '../../shared/export';
 import { PERMISSION_MODES, type PermissionMode } from '../../shared/events';
+import { chatModelOf } from '../../shared/ipc/settings';
 import type { Deps, Handlers } from './types';
 import { copy } from '../../themes/active';
 
@@ -21,7 +22,7 @@ const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfA
         throw new Error(copy.system.chats.needProject);
       }
 
-      return threads.create(null, settings.activeModel, {
+      return threads.create(null, chatModelOf(settings, chosenMode), {
         title,
         projectId: projectId ?? null,
         parentId: null,

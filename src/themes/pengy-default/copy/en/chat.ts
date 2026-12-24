@@ -772,6 +772,7 @@ export default {
   model: {
     changedTo: ' to ',
     changedFrom: 'Model changed from ',
+    buildUnavailable: (build: string, fallback: string) => `${build} is unavailable, so the builder runs on ${fallback}`,
     connect: 'Connect a provider',
     needed: (name: string) => `${name} needs a model to think with. Connect a provider to start.`
   },

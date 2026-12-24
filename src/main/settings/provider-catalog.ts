@@ -1,5 +1,15 @@
 import { randomBytes } from 'node:crypto';
-import { type CustomProvider, type ModelEntry, type ProviderAuthStatus, type ProviderMeta, type SettingsPatch, HELPER_ROLES } from '../../shared/ipc';
+import {
+  type CustomProvider,
+  type ModelEntry,
+  type Orchestrator,
+  type ProviderAuthStatus,
+  type ProviderMeta,
+  type SettingsPatch,
+  HELPER_ROLES,
+  ORCHESTRATOR_OFF,
+  ORCHESTRATOR_ROLES
+} from '../../shared/ipc';
 import { findModel, formatModelRef } from '../../shared/model-ref';
 import { copy } from '../../themes/active';
 import type { SecretStore } from './secrets';
@@ -53,11 +63,50 @@ export class ProviderCatalog {
     }
 
     state.helperModels = helpers;
+    this.normalizeOrchestrator();
     // A chosen variant survives only while its model exists and the provider still offers that variant.
     const byKey = new Map(state.models.map((model) => [formatModelRef(model), model]));
     state.activeVariants = Object.fromEntries(
       Object.entries(state.activeVariants ?? {}).filter(([ref, variant]) => variant && byKey.get(ref)?.variants?.includes(variant))
     );
+  }
+
+  /** A role whose model is gone goes back: Build and Explore to the Design model, Design to the single model. */
+  private normalizeOrchestrator() {
+    const { state } = this;
+    const orchestrator = { ...ORCHESTRATOR_OFF, ...state.orchestrator };
+    for (const role of ORCHESTRATOR_ROLES) {
+      if (orchestrator[role] && !findModel(state.models, orchestrator[role])) {
+        orchestrator[role] = '';
+      }
+    }
+
+    if (orchestrator.isOn) {
+      orchestrator.design ||= state.activeModel;
+      orchestrator.isOn = !!orchestrator.design;
+    }
+
+    state.orchestrator = orchestrator;
+  }
+
+  /** Takes the known models of a change. Design is never empty while Orchestrator is on: it starts as the single model. */
+  private updateOrchestrator(patch: Partial<Orchestrator>) {
+    const next = { ...this.state.orchestrator, isOn: patch.isOn ?? this.state.orchestrator.isOn };
+    for (const role of ORCHESTRATOR_ROLES) {
+      const ref = patch[role];
+      const isClear = ref === '' && role !== 'design';
+      if (isClear || (ref && findModel(this.state.models, ref))) {
+        next[role] = ref;
+      }
+    }
+
+    this.state.orchestrator = next;
+  }
+
+  /** Picking a single model is going back to one model. The role choices are kept for next time. */
+  private useSingleModel(model: string) {
+    this.state.activeModel = model;
+    this.state.orchestrator = { ...this.state.orchestrator, isOn: false };
   }
 
   customProvider(id: string): CustomProvider | undefined {
@@ -204,12 +253,16 @@ export class ProviderCatalog {
     }
 
     this.setVariant(model, variant);
-    this.state.activeModel = model;
+    this.useSingleModel(model);
   }
 
-  update({ activeModel, helperModels }: SettingsPatch) {
+  update({ activeModel, helperModels, orchestrator }: SettingsPatch) {
     if (activeModel) {
-      this.state.activeModel = activeModel;
+      this.useSingleModel(activeModel);
+    }
+
+    if (orchestrator) {
+      this.updateOrchestrator(orchestrator);
     }
 
     const next = { ...this.state.helperModels };

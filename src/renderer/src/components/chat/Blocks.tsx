@@ -20,7 +20,7 @@ import { TextBlock } from './TextBlock';
 import { chatSlots, type RowMarks } from '../../chat-slots';
 import { personaName } from '../../state';
 import { WakeNote } from './WakeNote';
-import { ModelChange } from './ModelChange';
+import { BuildFallback, ModelChange } from './ModelChange';
 import { PlanCard } from './PlanCard';
 import { ThoughtBlock } from './ThoughtBlock';
 import { CompactNote } from './CompactNote';
@@ -81,10 +81,16 @@ function LivePlan({ block, isLatest, status }: { block: Extract<Block, { kind: '
 }
 
 /** The blocks that need nothing but themselves. */
-function PlainContent({ b }: { b: Extract<Block, { kind: 'model_change' | 'wake' | 'thought' | 'a2ui' | 'show' | 'compacted' | 'error' }> }) {
+function PlainContent({
+  b
+}: {
+  b: Extract<Block, { kind: 'model_change' | 'build_fallback' | 'wake' | 'thought' | 'a2ui' | 'show' | 'compacted' | 'error' }>;
+}) {
   switch (b.kind) {
     case 'model_change':
       return <ModelChange b={b} />;
+    case 'build_fallback':
+      return <BuildFallback b={b} />;
     case 'wake':
       return <WakeNote b={b} />;
     case 'thought':
@@ -126,6 +132,7 @@ const ROW_HEIGHT: Record<Exclude<Block['kind'], 'text' | 'show'>, number> = {
   tool: 36,
   thought: 36,
   model_change: 36,
+  build_fallback: 36,
   wake: 36,
   compacted: 36,
   huddle_marker: 36,
