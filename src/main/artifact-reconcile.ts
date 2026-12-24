@@ -2,13 +2,11 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { orm as ormOf } from './migrations';
 import { artifactVersions, artifacts } from './schema';
 import type { Artifact } from '../shared/ipc';
-import { mergeStaleWrite } from './artifact-rows';
 
 type Orm = ReturnType<typeof ormOf>;
 
 /**
- * A write that says which version it was based on must not silently overwrite a newer one. A document merges the change with what is
- * stored now (the user's edits included), as far as the blocks allow. Anything else is refused, so the agent reads the text again.
+ * A write that says which version it was based on must not silently overwrite a newer one. A document is not written this way. Anything else is refused, so the agent reads the text again.
  */
 export function reconcileWrite(orm: Orm, cur: Artifact, base: number, incoming: string): string {
   if (base > cur.version) {
@@ -29,10 +27,6 @@ export function reconcileWrite(orm: Orm, cur: Artifact, base: number, incoming: 
     .get();
   if (base === cur.version && !baseRow) {
     return incoming;
-  }
-
-  if (cur.kind === 'doc' && baseRow) {
-    return mergeStaleWrite({ id: cur.id, base, current: cur.version }, baseRow.markdown, incoming, cur.markdown);
   }
 
   throw new Error(

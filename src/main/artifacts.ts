@@ -2,14 +2,18 @@ import { and, eq } from 'drizzle-orm';
 import { artifactVersions, artifacts, comments } from './schema';
 import type { Artifact, ArtifactKind, OfficeFormat } from '../shared/ipc';
 import type { Actor } from '../shared/actor';
-import { mergeMarkdown } from '../shared/block-merge';
+import { splitBlocks } from '../shared/block-merge';
+import { headingOf as blockHeading } from '../shared/block-ids';
+import type { BlockWrite } from '../shared/block-write';
 import { decodeReferences, retitle } from '../shared/doc-title';
 import { copy } from '../themes/active';
 import { copyArtifacts } from './artifact-copy';
 import { ArtifactWriter } from './artifact-writer';
 import { reconcileWrite } from './artifact-reconcile';
-import { checkBytes, headingOf, nameAfterEdit, type WriteOpts } from './artifact-rows';
+import { checkBytes, headingOf, type WriteOpts } from './artifact-rows';
 import { applyTextEdits, type TextEdit } from './artifact-text-edits';
+import { editsAsWrites } from './doc-block-edits';
+import { renderBlocks } from './doc-blocks';
 
 export { headingOf, MAX_OFFICE_BYTES, type People, type WriteOpts } from './artifact-rows';
 /**
@@ -54,12 +58,17 @@ export class ArtifactStore extends ArtifactWriter {
     }
 
     const born = this.born(opts);
+    // A document's text comes in once, as the blocks it is made of; what is stored of it is what those blocks render to.
+    const pieces = kind === 'doc' ? splitBlocks(markdown) : [];
     const row = this.orm
       .insert(artifacts)
-      .values({ threadId, title: name, markdown, version: 1, kind, ...born })
+      .values({ threadId, title: name, markdown: kind === 'doc' ? renderBlocks(pieces) : markdown, version: 1, kind, ...born })
       .returning({ id: artifacts.id })
       .get();
-    this.syncBlocks(row.id, kind, markdown, 1);
+    if (pieces.length) {
+      this.blocks.replaceWith(row.id, pieces, 1);
+    }
+
     this.changed(threadId, row.id, 1, born.actor);
 
     return this.need(threadId, row.id);
@@ -74,6 +83,10 @@ export class ArtifactStore extends ArtifactWriter {
     const cur = this.need(threadId, docId);
     if (cur.kind === 'office' || kind === 'office') {
       throw new Error(`#${cur.id} is an Office file; its text cannot be rewritten as markdown.`);
+    }
+
+    if (cur.kind === 'doc' && (kind ?? 'doc') === 'doc') {
+      return this.replaceDocument(threadId, cur, { markdown, title }, opts);
     }
 
     const text = opts.baseVersion === undefined ? markdown : reconcileWrite(this.orm, cur, opts.baseVersion, markdown);
@@ -91,11 +104,49 @@ export class ArtifactStore extends ArtifactWriter {
       .set({ ...next, revision: cur.revision + 1, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, userEdited: 0 })
       .where(eq(artifacts.id, cur.id))
       .run();
-    this.syncBlocks(cur.id, nextKind, text, cur.revision + 1);
-    this.keepUp(threadId, cur, text, opts);
+    if (cur.kind === 'doc') {
+      this.blocks.clear(cur.id);
+    }
+
+    if (nextKind === 'doc') {
+      // A file of another kind becoming a document: its text is split into blocks, once.
+      const pieces = splitBlocks(text);
+      this.blocks.replaceWith(cur.id, pieces, cur.revision + 1);
+      this.orm
+        .update(artifacts)
+        .set({ markdown: renderBlocks(pieces) })
+        .where(eq(artifacts.id, cur.id))
+        .run();
+    }
+
+    this.keepUp(threadId, cur, opts);
     this.changed(threadId, cur.id, next.version, next.actor);
 
     return this.get(threadId, cur.id)!;
+  }
+
+  /**
+   * A whole text written over a document. Its blocks are all new: nothing is matched with the old ones, so a lock or an open comment of
+   * the old ones is gone with them. A write that says the version it was made on is refused when the document has moved on since.
+   */
+  private replaceDocument(threadId: string, cur: Artifact, { markdown, title }: { markdown: string; title?: string }, opts: WriteOpts): Artifact {
+    if (opts.baseVersion !== undefined) {
+      if (opts.baseVersion > cur.version) {
+        throw new Error(`Version ${opts.baseVersion} of #${cur.id} does not exist; it is at version ${cur.version}. Call artifact_read.`);
+      }
+
+      const isUserEdited = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 1;
+      if (opts.baseVersion < cur.version || isUserEdited) {
+        throw new Error(
+          `#${cur.id} changed since you read it (you read version ${opts.baseVersion}, it is now version ${cur.version}${isUserEdited ? ", with the user's edits" : ''}). Call artifact_read and change it with artifact_edit or artifact_block, which keep what others wrote.`
+        );
+      }
+    }
+
+    const pieces = splitBlocks(markdown);
+    const name = decodeReferences(title ?? '').trim() || headingOf(renderBlocks(pieces)) || cur.title;
+
+    return this.swapBlocks(threadId, cur, { pieces, title: name }, opts);
   }
 
   /** Agent edit: replaces exact pieces of text as one new version, or changes nothing. Throws a message the model can act on. */
@@ -105,27 +156,34 @@ export class ArtifactStore extends ArtifactWriter {
       throw new Error(`#${cur.id} is an Office file. Change it with the Office tools, not artifact_edit.`);
     }
 
+    if (cur.kind === 'doc') {
+      // Each edit changes the blocks it falls in, so a block it does not touch keeps its ID, and what the user wrote elsewhere stays.
+      return this.applyOperations(threadId, cur, { operations: editsAsWrites(this.blocks.list(cur.id), edits) }, { ...opts, baseRevision: undefined });
+    }
+
     return this.write(threadId, cur.id, { markdown: applyTextEdits(cur.markdown, edits), ...opts });
   }
 
   /**
-   * User edit from the editor: updates in place. Only the first edit after an agent write snapshots, so typing does not flood the history.
-   * A document editor also gives `base`, its text when it was last in step with the store, and its changes since are merged into what
-   * is stored now, so a save never undoes a write it has not seen. The other kinds cannot be merged: when `base` is not what is stored,
-   * nothing is written and the stored artifact comes back, for the editor to ask the user.
+   * User edit of a flow, a surface or a canvas from its editor: updates in place. Only the first edit after an agent write snapshots, so
+   * typing does not flood the history. `base` is the text the editor last saw: when it is not what is stored, nothing is written and the
+   * stored artifact comes back, for the editor to ask the user. A document is saved by `saveBlocks`, and a file by `saveBytes`.
    */
   save(threadId: string, docId: number, edited: string, base?: string): Artifact | null {
     const cur = this.get(threadId, docId);
     if (!cur || cur.kind === 'office') {
       return null;
-    } // a file is saved with saveBytes
+    }
 
-    if (cur.kind !== 'doc' && base !== undefined && base !== cur.markdown) {
+    if (cur.kind === 'doc') {
+      throw new Error(`#${cur.id} is a document: it is saved as operations on its blocks.`);
+    }
+
+    if (base !== undefined && base !== cur.markdown) {
       return cur;
     }
 
-    const markdown = cur.kind === 'doc' && base !== undefined ? mergeMarkdown(base, edited, cur.markdown) : edited;
-    if (markdown === cur.markdown) {
+    if (edited === cur.markdown) {
       return cur;
     }
 
@@ -134,14 +192,11 @@ export class ArtifactStore extends ArtifactWriter {
       this.snapshot(cur);
     }
 
-    const title = cur.kind === 'doc' ? nameAfterEdit(cur, markdown) : cur.title;
     this.orm
       .update(artifacts)
-      .set({ markdown, title, revision: cur.revision + 1, ...this.edited('user'), userEdited: 1, actor: 'user' })
+      .set({ markdown: edited, revision: cur.revision + 1, ...this.edited('user'), userEdited: 1, actor: 'user' })
       .where(eq(artifacts.id, cur.id))
       .run();
-    this.syncBlocks(cur.id, cur.kind, markdown, cur.revision + 1);
-    this.keepUp(threadId, cur, markdown);
     this.changed(threadId, cur.id, cur.version, 'user');
 
     return this.get(threadId, docId);
@@ -191,17 +246,45 @@ export class ArtifactStore extends ArtifactWriter {
       throw new Error(copy.system.artifacts.nameTooLong);
     }
 
-    const markdown = cur.kind === 'doc' ? retitle(cur.markdown, name) : cur.markdown;
-    this.assertFree(cur, markdown, opts, { isRename: true });
+    if (cur.kind === 'doc') {
+      return this.renameDocument(threadId, cur, name, opts);
+    }
+
+    this.assertFree(cur, cur.markdown, opts, { isRename: true });
     this.orm
       .update(artifacts)
-      .set({ title: name, markdown, revision: cur.revision + 1, ...this.edited(opts.actor ?? 'persona') })
+      .set({ title: name, revision: cur.revision + 1, ...this.edited(opts.actor ?? 'persona') })
       .where(eq(artifacts.id, cur.id))
       .run();
-    this.syncBlocks(cur.id, cur.kind, markdown, cur.revision + 1);
-    this.keepUp(threadId, cur, markdown, opts);
 
     return this.need(threadId, docId);
+  }
+
+  /** A document is named by its first block, a level one heading: renaming it changes that block, or adds one. It is no new version. */
+  private renameDocument(threadId: string, cur: Artifact, name: string, opts: WriteOpts): Artifact {
+    const [first] = this.blocks.list(cur.id);
+    const isTitled = !!first && blockHeading(first.text)?.level === 1;
+    const titled = retitle(isTitled ? first.text : '', name).trim();
+    const operations: BlockWrite[] = isTitled
+      ? [{ kind: 'update', id: first.id, text: titled }]
+      : [{ kind: 'insert', after: null, text: titled, tight: false }];
+    const revision = cur.revision + 1;
+    const markdown = this.orm.transaction(() => {
+      const before = this.blocks.list(cur.id);
+      const blocks = this.blocks.apply(cur.id, operations, { revision, isLenient: true });
+      const text = renderBlocks(blocks);
+      this.assertFree(cur, text, opts, { isRename: true, blocks: { before, after: blocks } });
+
+      return text;
+    });
+    this.orm
+      .update(artifacts)
+      .set({ title: name, markdown, revision, ...this.edited(opts.actor ?? 'persona') })
+      .where(eq(artifacts.id, cur.id))
+      .run();
+    this.keepUp(threadId, cur, opts);
+
+    return this.need(threadId, cur.id);
   }
 
   /** The user deletes an artifact, with its history and comments. The agent cannot do this. */
@@ -287,15 +370,12 @@ export class ArtifactStore extends ArtifactWriter {
       return row.bytes ? this.writeOffice(threadId, docId, { bytes: row.bytes, markdown: row.markdown, title: row.title, ...opts }) : cur;
     }
 
-    const written = this.write(threadId, docId, { title: row.title, markdown: row.markdown, ...opts });
-    // The version's blocks come back with their own IDs, so what hangs on them (locks, comments) is on the same blocks again.
-    if (written.kind === 'doc' && this.blocks.versionBlocks(versionId).length) {
-      this.blocks.restore(docId, versionId, written.revision);
-
-      return this.get(threadId, docId); // read again: the block IDs are the version's now
+    if (cur?.kind === 'doc') {
+      // The version's own blocks come back with the IDs they had, so what hangs on them (locks, comments) is on the same blocks again.
+      return this.swapBlocks(threadId, cur, { pieces: this.blocks.versionBlocks(versionId), title: row.title }, opts);
     }
 
-    return written;
+    return this.write(threadId, docId, { title: row.title, markdown: row.markdown, ...opts });
   }
 
   /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */

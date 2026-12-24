@@ -74,7 +74,7 @@ function locate(row: Row, blocks: CommentBlock[], documentText: string): { quote
   // The blocks are gone or apart, or the words are not in them: look for the words themselves.
   const found = findIn(documentText, [row.quote, row.originalQuote]);
 
-  return found ?? (outcome === 'lost' ? 'lost' : null);
+  return found ?? (outcome === 'lost' || !present.length ? 'lost' : null);
 }
 
 /**

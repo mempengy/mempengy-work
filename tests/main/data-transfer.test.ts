@@ -36,7 +36,7 @@ test('what one library exports another brings in, once the file was looked at', 
   from.artifacts.create(chat.id, 'Plan', '# Plan', { kind: 'doc', actor: 'user' });
   assert.deepEqual(
     from.artifacts.allDocuments().map((document) => [document.title, document.markdown]),
-    [['Plan', '# Plan']]
+    [['Plan', '# Plan\n']]
   );
   const out = join(from.top, 'out.zip');
   const running = from.transfer.export(out);

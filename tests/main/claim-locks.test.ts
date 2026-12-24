@@ -1,4 +1,5 @@
 // Locks on document sections stay with their section as the text changes, and the store itself refuses another agent's change.
+import { saveText } from './save-text';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -36,7 +37,7 @@ function setup() {
   const claim = (part: string, thread = 'm1') => call('artifact_claim', { artifact_id: id, part }, thread);
   const edit = (oldText: string, newText: string, thread = 'm2') => call('artifact_edit', { artifact_id: id, old_text: oldText, new_text: newText }, thread);
   const text = () => store.get('t1', id)!.markdown;
-  const userSaves = (change: (markdown: string) => string) => store.save('t1', id, change(text()), text());
+  const userSaves = (change: (markdown: string) => string) => saveText(store, 't1', id, change(text()));
   const partsOf = () => claims.list(id).map((held) => `${held.actor} ${held.part}`);
 
   return { store, claims, id, call, claim, edit, text, userSaves, partsOf };

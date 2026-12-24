@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { saveText } from './save-text';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -131,7 +132,7 @@ test('the user can rename and delete artifacts', async () => {
   assert.equal(store.rename('t1', otherArtifact.id, 'Budget 2027').title, 'Budget 2027');
   // a Markdown document is named by its first heading, so the heading is renamed with it
   const document = store.create('t1', 'Notes', '# Notes\n\nBody');
-  assert.equal(store.rename('t1', document.id, 'Meeting notes').markdown, '# Meeting notes\n\nBody');
+  assert.equal(store.rename('t1', document.id, 'Meeting notes').markdown, '# Meeting notes\n\nBody\n');
   assert.equal(store.get('t1', document.id)!.title, 'Meeting notes');
   // deleting takes the history and the file with it; another chat's ids are out of reach
   store.writeOffice('t1', otherArtifact.id, { bytes: new Uint8Array([9, 9]), markdown: 'w' });
@@ -150,11 +151,11 @@ test('the user can rename and delete artifacts', async () => {
   assert.doesNotThrow(() => store.saveBytes('t1', otherArtifact.id, { bytes: new Uint8Array([1]) }));
 });
 
-test('a document save is merged with what the agent wrote meanwhile, and the agent text stays in history', () => {
+test('a document save keeps what the agent wrote meanwhile, and the agent text stays in history', () => {
   const { store } = setup();
   const artifact = store.create('t1', 'Doc', '# Doc\n\none\n\ntwo\n');
   store.edit('t1', artifact.id, { edits: [{ oldText: 'two', newText: 'two by agent' }] });
-  const saved = store.save('t1', artifact.id, '# Doc\n\none typed\n\ntwo\n', '# Doc\n\none\n\ntwo\n');
+  const saved = saveText(store, 't1', artifact.id, '# Doc\n\none typed\n\ntwo by agent\n');
   assert.equal(saved?.markdown, '# Doc\n\none typed\n\ntwo by agent\n');
   assert.equal(saved?.version, 2);
   assert.ok(store.versions('t1', artifact.id).some((version) => version.version === 2));

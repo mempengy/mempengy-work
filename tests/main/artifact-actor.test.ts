@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { saveText } from './save-text';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -57,7 +58,7 @@ test('an agent write records the actor it was given, and the default is the pers
 test('a user save is recorded as the user, and the earlier text keeps the agent that wrote it', () => {
   const { store } = setup();
   const doc = store.create('t1', 'Plan', '# Plan\n\nOne', { kind: 'doc', actor: 'member:m1' });
-  const saved = store.save('t1', doc.id, '# Plan\n\nTwo')!;
+  const saved = saveText(store, 't1', doc.id, '# Plan\n\nTwo')!;
   assert.equal(saved.actor, 'user');
   assert.equal(store.versions('t1', doc.id)[0].actor, 'member:m1');
 });
@@ -68,7 +69,7 @@ test('each change tells the window the chat, artifact, version and actor', () =>
   store.onChange = (threadId, id, version, actor) => seen.push([threadId, id, version, actor]);
   const doc = store.create('t1', 'Plan', '# Plan\n\nOne', { kind: 'doc', actor: 'member:m1' });
   store.edit('t1', doc.id, { edits: [{ oldText: 'One', newText: 'Two' }] });
-  store.save('t1', doc.id, '# Plan\n\nThree');
+  saveText(store, 't1', doc.id, '# Plan\n\nThree');
   assert.deepEqual(seen, [
     ['t1', doc.id, 1, 'member:m1'],
     ['t1', doc.id, 2, 'persona'],

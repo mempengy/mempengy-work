@@ -38,29 +38,20 @@ export class ArtifactWriter extends ArtifactReader {
     return { author, authorName: this.nameFor(author) };
   }
 
-  /** Keeps the blocks in step with the text just stored: a document's blocks follow it, any other kind has none. */
-  protected syncBlocks(artifactId: number, kind: ArtifactKind, markdown: string, revision: number) {
-    if (kind === 'doc') {
-      this.blocks.replaceAll(artifactId, markdown, revision);
-    } else {
-      this.blocks.clear(artifactId);
-    }
-  }
-
   protected changed(threadId: string, artifactId: number, version: number, actor: Actor) {
     this.onChange?.(threadId, artifactId, version, actor);
   }
 
-  /** Moves what hangs on the text with it: the parts agents hold, and a document's comments. A failure with the comments never fails the write, which has been made. */
-  protected keepUp(threadId: string, before: { id: number; kind: ArtifactKind; markdown: string }, after: string, opts: WriteOpts = {}) {
-    if (before.kind !== 'doc') {
+  /** Moves what hangs on the blocks with them: the parts agents hold, and a document's comments. A failure with the comments never fails the write, which has been made. */
+  protected keepUp(threadId: string, document: { id: number; kind: ArtifactKind }, opts: WriteOpts = {}) {
+    if (document.kind !== 'doc') {
       return;
     }
 
-    this.locks?.follow(threadId, before.id);
+    this.locks?.follow(threadId, document.id);
 
     try {
-      const lost = followComments(this.orm, { threadId, docId: before.id }, this.blocks.list(before.id));
+      const lost = followComments(this.orm, { threadId, docId: document.id }, this.blocks.list(document.id));
       if (lost.length) {
         opts.onLost?.(lost);
       }
@@ -89,8 +80,6 @@ export class ArtifactWriter extends ArtifactReader {
         this.snapshot(cur);
       }
 
-      this.keepBlocks(cur);
-
       return renderBlocks(this.blocks.apply(cur.id, operations, { revision, isLenient: true }));
     });
     const title = nameAfterEdit(cur, markdown);
@@ -99,19 +88,27 @@ export class ArtifactWriter extends ArtifactReader {
       .set({ markdown, title, revision, ...this.edited('user'), userEdited: 1, actor: 'user' })
       .where(eq(artifacts.id, cur.id))
       .run();
-    this.keepUp(threadId, cur, markdown);
+    this.keepUp(threadId, cur);
     this.changed(threadId, cur.id, cur.version, 'user');
 
     return this.get(threadId, docId);
   }
 
   /**
-   * An agent's change to a document as operations on blocks named by ID. Another actor's hold, or the user's cursor, on a block it
-   * touches refuses the whole write, as does a block that changed after `baseRevision`. Other blocks may have changed freely. The
-   * write is one new version.
+   * An agent's change as operations on blocks, by ID, written as one new version. A block another actor holds, or the user is typing in,
+   * refuses the whole write, as does a block that changed after `baseRevision`. Other blocks may have changed freely.
    */
   applyBlocks(threadId: string, docId: number | undefined, operations: BlockWrite[], opts: WriteOpts = {}): Artifact {
-    const cur = this.need(threadId, docId);
+    return this.applyOperations(threadId, this.need(threadId, docId), { operations }, opts);
+  }
+
+  /** `applyBlocks` for a change the store makes itself, which may also set the name or be a rename. */
+  protected applyOperations(
+    threadId: string,
+    cur: Artifact,
+    { operations, title, isRename }: { operations: BlockWrite[]; title?: string; isRename?: boolean },
+    opts: WriteOpts
+  ): Artifact {
     if (cur.kind !== 'doc') {
       throw new Error(`#${cur.id} is not a document, so it has no blocks.`);
     }
@@ -123,20 +120,50 @@ export class ArtifactWriter extends ArtifactReader {
     const next = { version: cur.version + 1, revision: cur.revision + 1, actor: opts.actor ?? 'persona' };
     const text = this.orm.transaction(() => {
       this.snapshot(cur);
-      this.keepBlocks(cur);
       const before = this.blocks.list(cur.id);
       const blocks = this.blocks.apply(cur.id, operations, { baseRevision: opts.baseRevision, revision: next.revision });
       const after = renderBlocks(blocks);
-      this.assertFree(cur, after, opts, { blocks: { before, after: blocks } });
+      this.assertFree(cur, after, opts, { isRename, blocks: { before, after: blocks } });
 
       return after;
     });
     this.orm
       .update(artifacts)
-      .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, title: nameAfterEdit(cur, text), userEdited: 0 })
+      .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, title: title ?? nameAfterEdit(cur, text), userEdited: 0 })
       .where(eq(artifacts.id, cur.id))
       .run();
-    this.keepUp(threadId, cur, text, opts);
+    this.keepUp(threadId, cur, opts);
+    this.changed(threadId, cur.id, next.version, next.actor);
+
+    return this.get(threadId, cur.id)!;
+  }
+
+  /**
+   * Swaps every block of a document for `pieces`, as one new version: a whole text written, or a version brought back (its pieces
+   * carry the IDs they had). Pieces without an ID are new blocks. Nothing is matched with the old blocks, so holding any of them refuses it.
+   */
+  protected swapBlocks(
+    threadId: string,
+    cur: Artifact,
+    { pieces, title }: { pieces: { id?: string; text: string; tight: boolean }[]; title?: string },
+    opts: WriteOpts
+  ): Artifact {
+    const next = { version: cur.version + 1, revision: cur.revision + 1, actor: opts.actor ?? 'persona' };
+    const text = renderBlocks(pieces);
+    const name = title ?? nameAfterEdit(cur, text);
+    this.assertFree(cur, text, opts, {
+      blocks: { before: this.blocks.list(cur.id), after: pieces.map((piece, i) => ({ id: piece.id ?? `new:${i}`, text: piece.text })) }
+    });
+    this.orm.transaction(() => {
+      this.snapshot(cur);
+      this.blocks.replaceWith(cur.id, pieces, next.revision);
+      this.orm
+        .update(artifacts)
+        .set({ ...next, title: name, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, userEdited: 0 })
+        .where(eq(artifacts.id, cur.id))
+        .run();
+    });
+    this.keepUp(threadId, cur, opts);
     this.changed(threadId, cur.id, next.version, next.actor);
 
     return this.get(threadId, cur.id)!;

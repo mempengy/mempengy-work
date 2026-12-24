@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { saveText } from './save-text';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ArtifactStore } from '../../src/main/artifacts';
@@ -40,7 +41,7 @@ test('the index follows edits, renames and deletes, and a deleted chat', () => {
   const { artifacts, chat, threads, found } = setup();
   const threadId = chat();
   const { id } = artifacts.create(threadId, 'Plan', 'about otters');
-  artifacts.save(threadId, id, 'about badgers');
+  saveText(artifacts, threadId, id, 'about badgers');
   assert.deepEqual(found('otters'), []);
   assert.deepEqual(found('badgers'), ['Plan']);
   artifacts.rename(threadId, id, 'Roadmap');

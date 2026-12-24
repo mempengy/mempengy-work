@@ -17,7 +17,7 @@ test('a create with a title in use changes nothing unless replace is passed', as
   store.create('t1', 'Untitled document', '');
   assert.match(await call({ title: 'Untitled document', markdown: 'filled' }), /^Replaced/);
   assert.match(await call({ title: 'untitled document', markdown: 'again' }), /already exists, so nothing was changed/);
-  assert.equal(store.get('t1', 1)!.markdown, 'filled');
+  assert.equal(store.get('t1', 1)!.markdown, 'filled\n');
   assert.match(await call({ title: 'Untitled document', markdown: 'again', replace: true }), /^Replaced/);
 });
 

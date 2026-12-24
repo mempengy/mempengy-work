@@ -61,7 +61,7 @@ export class ArtifactReader {
   /** The block of each document the user is typing in. */
   protected readonly cursors: CursorHolds;
 
-  /** The blocks of documents, the stored form of their text. `artifacts.markdown` is kept in step as what they render to. */
+  /** The blocks of documents: their only stored form. `artifacts.markdown` of a document is what they render to, kept for search and reading, and never read back into blocks. */
   protected readonly blocks: DocBlockStore;
 
   constructor(db: DatabaseSync, now: () => number = Date.now) {
@@ -76,9 +76,8 @@ export class ArtifactReader {
       return;
     }
 
-    // A change that names blocks says which they are; a whole text written is matched with the stored blocks, which is a guess.
-    this.keepBlocks(current);
-    const named = change.blocks ?? { before: this.blocks.list(current.id), after: this.blocks.preview(current.id, after) };
+    // A document's change says which blocks it goes from and to; the other kinds have no blocks.
+    const named = change.blocks ?? { before: [], after: [] };
     this.cursors.assertFree(current.id, named.before, named.after);
     this.locks?.assertFree({ artifactId: current.id, actor, before: current.markdown, after, blocks: named, isRename: change.isRename });
   }
@@ -185,8 +184,6 @@ export class ArtifactReader {
       return artifact;
     }
 
-    this.keepBlocks(artifact);
-
     return { ...artifact, blockIds: this.blocks.list(artifact.id).map((block) => block.id) };
   }
 
@@ -278,16 +275,8 @@ export class ArtifactReader {
   /** The blocks of a document with their IDs, for an agent that changes them by ID. */
   listBlocks(threadId: string, docId?: number): { id: string; text: string; tight: boolean }[] {
     const artifact = this.need(threadId, docId);
-    this.keepBlocks(artifact);
 
     return this.blocks.list(artifact.id).map(({ id, text, tight }) => ({ id, text, tight }));
-  }
-
-  /** A document made before blocks were stored gets them from its text, the first time they are needed. */
-  protected keepBlocks(artifact: Artifact) {
-    if (artifact.kind === 'doc' && artifact.markdown && !this.blocks.list(artifact.id).length) {
-      this.blocks.replaceAll(artifact.id, artifact.markdown, artifact.revision);
-    }
   }
 
   protected snapshot(artifact: Artifact) {
@@ -309,7 +298,6 @@ export class ArtifactReader {
       .returning({ id: artifactVersions.id })
       .get();
     if (artifact.kind === 'doc') {
-      this.keepBlocks(artifact);
       this.blocks.snapshot(artifact.id, saved.id);
     }
 

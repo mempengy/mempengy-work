@@ -2,10 +2,9 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { DatabaseSync } from 'node:sqlite';
 import { docBlockVersions, docBlocks } from './schema';
 import { orm } from './migrations';
-import { matchBlocks } from '../shared/block-ids';
-import { joinBlocks, splitBlocks } from '../shared/block-merge';
+import { joinBlocks } from '../shared/block-merge';
 import type { BlockWrite } from '../shared/block-write';
-import { positionBetween, positionsBetween } from '../shared/position-keys';
+import { positionsBetween } from '../shared/position-keys';
 import { BlockDraft, BlockRefusal, newBlockId, type ApplyOptions, type StoredBlock, type Transaction } from './doc-block-draft';
 
 export { BlockRefusal, newBlockId, type ApplyOptions, type StoredBlock };
@@ -37,68 +36,34 @@ export class DocBlockStore {
   }
 
   /** The document as Markdown. */
-  /** The blocks `markdown` would have if it were written whole, with the IDs `replaceAll` would give, but nothing stored. A new block is `new:<n>`. */
-  preview(artifactId: number, markdown: string): { id: string; text: string }[] {
-    const old = this.list(artifactId);
-    const texts = splitBlocks(markdown).map((block) => block.text);
-    const kept = matchBlocks(old, texts);
-
-    return texts.map((text, i) => ({ id: kept[i] ?? `new:${i}`, text }));
-  }
-
   render(artifactId: number): string {
     return renderBlocks(this.list(artifactId));
   }
 
   /**
-   * Replaces the whole document with `markdown`. Blocks that go on keep their IDs (the guess `matchBlocks` makes); the rest get new
-   * ones. Only blocks whose text changed, or that are new, are marked as changed in `revision`.
+   * Replaces every block with `pieces`, in order. A piece with an `id` keeps it (a version coming back); the rest get new IDs. Nothing is
+   * matched with what was there: a block that is not named again is gone, so what hung on it (a lock, a comment's block) is too.
    */
-  replaceAll(artifactId: number, markdown: string, revision: number): StoredBlock[] {
-    const old = this.list(artifactId);
-    const incoming = splitBlocks(markdown);
-    const kept = matchBlocks(
-      old.map((block, i) => ({ id: i, text: block.text })),
-      incoming.map((block) => block.text)
-    );
+  replaceWith(artifactId: number, pieces: { id?: string; text: string; tight: boolean }[], revision: number): StoredBlock[] {
+    const positions = positionsBetween(null, null, pieces.length);
+    const rows = pieces.map((piece, i) => ({
+      id: piece.id ?? newBlockId(),
+      position: positions[i],
+      text: piece.text,
+      tight: piece.tight,
+      changedIn: revision
+    }));
 
     return this.atomic((transaction) => {
-      const next: StoredBlock[] = [];
-      const gone = new Set(old.map((block) => block.id));
-      let previous: string | null = null;
-      incoming.forEach((block, i) => {
-        const before = kept[i] === null ? undefined : old[kept[i]!];
-        // A block keeps its place while the places of the blocks kept so far still rise.
-        let position = before && (previous === null || before.position > previous) ? before.position : null;
-        if (position === null) {
-          const upper = kept
-            .slice(i + 1)
-            .map((index) => (index === null ? undefined : old[index]?.position))
-            .find((candidate) => candidate !== undefined && (previous === null || candidate > previous));
-          position = positionBetween(previous, upper ?? null);
-        }
-
-        const id = before?.id ?? newBlockId();
-        gone.delete(id);
-        const changedIn = before && before.text === block.text ? before.changedIn : revision;
-        const row = { id, position, text: block.text, tight: block.tight, changedIn };
-        if (!before) {
-          transaction
-            .insert(docBlocks)
-            .values({ ...row, artifactId })
-            .run();
-        } else if (before.position !== position || before.text !== block.text || before.tight !== block.tight) {
-          transaction.update(docBlocks).set(row).where(eq(docBlocks.id, id)).run();
-        }
-
-        next.push(row);
-        previous = position;
-      });
-      for (const id of gone) {
-        transaction.delete(docBlocks).where(eq(docBlocks.id, id)).run();
+      transaction.delete(docBlocks).where(eq(docBlocks.artifactId, artifactId)).run();
+      if (rows.length) {
+        transaction
+          .insert(docBlocks)
+          .values(rows.map((row) => ({ ...row, artifactId })))
+          .run();
       }
 
-      return next;
+      return rows;
     });
   }
 
@@ -140,21 +105,7 @@ export class DocBlockStore {
 
   /** Brings a version's blocks back with the IDs they had. Blocks made since are removed. */
   restore(artifactId: number, versionId: number, revision: number): StoredBlock[] {
-    const saved = this.versionBlocks(versionId);
-    const positions = positionsBetween(null, null, saved.length);
-
-    return this.atomic((transaction) => {
-      transaction.delete(docBlocks).where(eq(docBlocks.artifactId, artifactId)).run();
-      const restored = saved.map((block, i) => ({ id: block.id, position: positions[i], text: block.text, tight: block.tight, changedIn: revision }));
-      if (restored.length) {
-        transaction
-          .insert(docBlocks)
-          .values(restored.map((row) => ({ ...row, artifactId })))
-          .run();
-      }
-
-      return restored;
-    });
+    return this.replaceWith(artifactId, this.versionBlocks(versionId), revision);
   }
 
   /** Takes away every block of a document, for an artifact that is not a document (any more). */

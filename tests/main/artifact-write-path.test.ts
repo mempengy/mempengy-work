@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { saveText } from './save-text';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -16,28 +17,28 @@ function setup() {
 
 const THREE = '# Plan\n\nAlpha\n\nBeta\n\nGamma\n';
 
-test('two writes on different paragraphs both land when the second was based on an older version', () => {
+test('a whole text written from an older version is refused, and the agent is pointed to edits that keep what others wrote', () => {
   const store = setup();
   const doc = store.create('t1', 'Plan', THREE);
-  store.write('t1', doc.id, { markdown: '# Plan\n\nAlpha\n\nBeta two\n\nGamma\n' });
-  const next = store.write('t1', doc.id, { markdown: '# Plan\n\nAlpha\n\nBeta\n\nGamma three\n', baseVersion: 1 });
-  assert.equal(next.markdown, '# Plan\n\nAlpha\n\nBeta two\n\nGamma three\n');
+  store.edit('t1', doc.id, { edits: [{ oldText: 'Beta', newText: 'Beta two' }] });
+  assert.throws(() => store.write('t1', doc.id, { markdown: '# Plan\n\nGamma three\n', baseVersion: 1 }), /changed since you read it/);
+  assert.equal(store.get('t1', doc.id)!.markdown, '# Plan\n\nAlpha\n\nBeta two\n\nGamma\n');
 });
 
-test('a user edit saved after the agent read the text is kept by the agent write', () => {
+test('a whole text written after the user edited is refused, though the version did not move', () => {
   const store = setup();
   const doc = store.create('t1', 'Plan', THREE);
-  store.save('t1', doc.id, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma\n');
-  const next = store.write('t1', doc.id, { markdown: '# Plan\n\nAlpha\n\nBeta\n\nGamma agent\n', baseVersion: 1 });
-  assert.equal(next.markdown, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma agent\n');
-});
-
-test('a write from an old version is refused when both changed the same paragraph', () => {
-  const store = setup();
-  const doc = store.create('t1', 'Plan', THREE);
-  store.save('t1', doc.id, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma\n');
-  assert.throws(() => store.write('t1', doc.id, { markdown: '# Plan\n\nAlpha agent\n\nBeta\n\nGamma\n', baseVersion: 1 }), /changed in the same place/);
+  saveText(store, 't1', doc.id, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma\n');
+  assert.throws(() => store.write('t1', doc.id, { markdown: '# Plan\n\nAlpha agent\n', baseVersion: 1 }), /user's edits/);
   assert.equal(store.get('t1', doc.id)!.markdown, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma\n');
+});
+
+test('an edit made after the user edited keeps the user edit', () => {
+  const store = setup();
+  const doc = store.create('t1', 'Plan', THREE);
+  saveText(store, 't1', doc.id, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma\n');
+  const next = store.edit('t1', doc.id, { edits: [{ oldText: 'Gamma', newText: 'Gamma agent' }] });
+  assert.equal(next.markdown, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma agent\n');
 });
 
 test('a flow written from an old version is refused, and the message says to read again', () => {
@@ -97,14 +98,14 @@ test('a document whose title the user removes is untitled', () => {
   for (const edited of ['Alpha\n', '# \n\nAlpha\n']) {
     const store = setup();
     const doc = store.create('t1', 'Plan', THREE);
-    assert.equal(store.save('t1', doc.id, edited, doc.markdown)?.title, 'Untitled');
+    assert.equal(saveText(store, 't1', doc.id, edited)?.title, 'Untitled');
   }
 });
 
 test('editing a document that never had a title heading keeps its name', () => {
   const store = setup();
   const doc = store.create('t1', 'Notes', 'Alpha\n');
-  assert.equal(store.save('t1', doc.id, 'Beta\n', doc.markdown)?.title, 'Notes');
+  assert.equal(saveText(store, 't1', doc.id, 'Beta\n')?.title, 'Notes');
 });
 
 test('a # or a formatting mark in a title is handled as Markdown means it', () => {

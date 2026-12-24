@@ -49,7 +49,7 @@ export const TABLES = [
 /** Tables made after the first exports: a file from before has no part for them, and is still whole. */
 export const ADDED_LATER: ReadonlySet<string> = new Set(['huddle_questions']);
 /** Claims expire by themselves, and the search index is rebuilt as rows are added. */
-// doc_blocks and doc_block_versions are not used yet: once documents are stored as blocks, transfer must carry them.
+// A file carries a document's text; the importing side builds its blocks (and those of its versions) from it, with IDs of its own.
 export const NOT_EXPORTED: readonly string[] = ['doc_blocks', 'doc_block_versions', 'artifact_claim_waits', 'artifact_claims', 'items_fts', 'artifacts_fts'];
 export type TableName = (typeof TABLES)[number];
 

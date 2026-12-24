@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { saveText } from './save-text';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -24,7 +25,7 @@ function setup() {
 
 test("a comment follows the user's save", () => {
   const { artifacts, doc, quote } = setup();
-  artifacts.save('t1', doc.id, TEXT.replace('1,340', '1,500'), TEXT);
+  saveText(artifacts, 't1', doc.id, TEXT.replace('1,340', '1,500'));
   assert.equal(quote(), '1,500 engineering hours');
 });
 
@@ -50,7 +51,7 @@ test('a write that takes the words away says so, and undoing it brings the comme
 
 test('an anchor seen for other words is not stored', () => {
   const { artifacts, comments, doc, comment } = setup();
-  artifacts.save('t1', doc.id, TEXT.replace('1,340', '1,500'), TEXT);
+  saveText(artifacts, 't1', doc.id, TEXT.replace('1,340', '1,500'));
   const moved = comments.list('t1', doc.id)[0].anchor!;
   comments.setAnchor('t1', comment.id, { ...moved, offset: 999 }, '1,340 engineering hours');
   assert.equal(comments.list('t1', doc.id)[0].anchor!.offset, moved.offset);

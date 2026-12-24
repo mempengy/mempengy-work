@@ -46,29 +46,27 @@ test('rendering the stored blocks gives back the Markdown they were split from',
   for (const markdown of FIXTURES) {
     assert.equal(renderBlocks(splitBlocks(markdown)), markdown);
     const { store, artifactId } = setup();
-    store.replaceAll(artifactId, markdown, 1);
+    store.replaceWith(artifactId, splitBlocks(markdown), 1);
     assert.equal(store.render(artifactId), markdown);
   }
 });
 
-test('a whole-document write keeps the IDs of blocks that go on, and marks only what changed', () => {
+test('a whole text written gives every block a new ID, and marks all of them as changed', () => {
   const { store, artifactId } = setup();
-  const [heading, alpha, beta] = store.replaceAll(artifactId, '# Plan\n\nAlpha\n\nBeta\n', 1);
-  const next = store.replaceAll(artifactId, '# Plan\n\nAlpha\n\nBeta changed\n\nNew\n', 2);
-  assert.deepEqual(
-    next.slice(0, 3).map((block) => block.id),
-    [heading.id, alpha.id, beta.id]
-  );
+  const first = store.replaceWith(artifactId, splitBlocks('# Plan\n\nAlpha\n'), 1);
+  const next = store.replaceWith(artifactId, splitBlocks('# Plan\n\nAlpha\n\nNew\n'), 2);
+  assert.equal(next.length, 3);
+  assert.ok(next.every((block) => !first.some((old) => old.id === block.id)));
   assert.deepEqual(
     next.map((block) => block.changedIn),
-    [1, 1, 2, 2]
+    [2, 2, 2]
   );
-  assert.equal(store.render(artifactId), '# Plan\n\nAlpha\n\nBeta changed\n\nNew\n');
+  assert.equal(store.render(artifactId), '# Plan\n\nAlpha\n\nNew\n');
 });
 
 test('operations by ID insert, update, move and delete, and the render follows', () => {
   const { store, artifactId } = setup();
-  const [first, second, third] = store.replaceAll(artifactId, 'A\n\nB\n\nC\n', 1);
+  const [first, second, third] = store.replaceWith(artifactId, splitBlocks('A\n\nB\n\nC\n'), 1);
   store.apply(
     artifactId,
     [
@@ -88,7 +86,7 @@ test('operations by ID insert, update, move and delete, and the render follows',
 
 test('a refused operation leaves the whole write unapplied', () => {
   const { store, artifactId } = setup();
-  const [first, second] = store.replaceAll(artifactId, 'A\n\nB\n', 1);
+  const [first, second] = store.replaceWith(artifactId, splitBlocks('A\n\nB\n'), 1);
   assert.throws(
     () =>
       store.apply(
@@ -106,7 +104,7 @@ test('a refused operation leaves the whole write unapplied', () => {
 
 test('a stale operation is refused only for the block that changed since the writer read', () => {
   const { store, artifactId } = setup();
-  const [first, second] = store.replaceAll(artifactId, 'A\n\nB\n', 1);
+  const [first, second] = store.replaceWith(artifactId, splitBlocks('A\n\nB\n'), 1);
   store.apply(artifactId, [{ kind: 'update', id: first.id, text: 'A by user' }], { revision: 2 });
   store.apply(artifactId, [{ kind: 'update', id: second.id, text: 'B by agent' }], { revision: 3, baseRevision: 1 });
   assert.throws(
@@ -118,14 +116,14 @@ test('a stale operation is refused only for the block that changed since the wri
 
 test('a missing block and a taken ID are refused', () => {
   const { store, artifactId } = setup();
-  const [first] = store.replaceAll(artifactId, 'A\n', 1);
+  const [first] = store.replaceWith(artifactId, splitBlocks('A\n'), 1);
   assert.throws(() => store.apply(artifactId, [{ kind: 'delete', id: 'nope' }], { revision: 2 }), { reason: 'missing' });
   assert.throws(() => store.apply(artifactId, [{ kind: 'insert', id: first.id, after: null, text: 'x' }], { revision: 2 }), { reason: 'taken' });
 });
 
 test('a version is a copy of the block list, and restoring it brings back the same IDs', () => {
   const { db, store, artifactId } = setup();
-  const [first, second] = store.replaceAll(artifactId, 'A\n\nB\n', 1);
+  const [first, second] = store.replaceWith(artifactId, splitBlocks('A\n\nB\n'), 1);
   db.prepare("INSERT INTO artifact_versions (doc_id, version, title, markdown, at) VALUES (1, 1, 'Doc', 'A\n\nB\n', 1)").run();
   store.snapshot(artifactId, 1);
   store.apply(
@@ -147,7 +145,7 @@ test('a version is a copy of the block list, and restoring it brings back the sa
 
 test('deleting the document deletes its blocks and their versions', () => {
   const { db, store, artifactId } = setup();
-  store.replaceAll(artifactId, 'A\n', 1);
+  store.replaceWith(artifactId, splitBlocks('A\n'), 1);
   db.prepare("INSERT INTO artifact_versions (doc_id, version, title, markdown, at) VALUES (1, 1, 'Doc', 'A\n', 1)").run();
   store.snapshot(artifactId, 1);
   db.prepare('DELETE FROM artifacts WHERE id = 1').run();

@@ -26,9 +26,9 @@ function seed(db: DatabaseSync, id = 't1') {
     "INSERT INTO threads (id, title, model, created_at, updated_at, project_id, workspace_id, workspace) VALUES (?, 'Plan', 'm', 1, 2, 'p1', 'w1', ?)"
   ).run(id, `/old/root/${id}`);
   const artifactRow = db
-    .prepare("INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, bytes) VALUES (?, 'Doc', '# hi', 1, 3, ?)")
+    .prepare("INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, bytes) VALUES (?, 'Doc', '# hi\n', 1, 3, ?)")
     .run(id, Buffer.from([0, 1, 2, 255])).lastInsertRowid;
-  db.prepare("INSERT INTO artifact_versions (doc_id, version, title, markdown, at) VALUES (?, 1, 'Doc', '# hi', 3)").run(artifactRow);
+  db.prepare("INSERT INTO artifact_versions (doc_id, version, title, markdown, at) VALUES (?, 1, 'Doc', '# hi\n', 3)").run(artifactRow);
   db.prepare("INSERT INTO comments (thread_id, body, author, created_at, doc_id) VALUES (?, 'nice', 'user', 4, ?)").run(id, artifactRow);
   db.prepare("INSERT INTO items (thread_id, kind, json, at) VALUES (?, 'user', ?, 5)").run(id, JSON.stringify({ text: 'hello' }));
   db.prepare("INSERT INTO items (thread_id, kind, json, at) VALUES (?, 'event', ?, 6)").run(
@@ -294,7 +294,7 @@ test('everything a huddle names still names the same rows after an import that s
   await applyImport(options);
   const document = dump(targetDb, "SELECT id, markdown FROM artifacts WHERE thread_id = 't1'")[0] as { id: number; markdown: string };
   assert.equal(document.id, 2);
-  assert.equal(document.markdown, 'see [[doc:2|Doc]]');
+  assert.equal(document.markdown, 'see [[doc:2|Doc]]\n');
   assert.deepEqual(dump(targetDb, "SELECT id, parent_id, doc_id FROM comments WHERE thread_id = 't1' ORDER BY id"), [
     { id: 3, parent_id: null, doc_id: 2 },
     { id: 4, parent_id: 3, doc_id: 0 }

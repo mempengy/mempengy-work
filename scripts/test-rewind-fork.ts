@@ -132,7 +132,7 @@ async function checkMidFork({ threads, artifacts, comments, saver, src, transcri
 
   // Mutating forked artifact does not affect source artifact
   artifacts.write(forkMid.id, forkDocId, { title: 'Brief', markdown: '# Brief\n\nForked edit' });
-  assert.equal(artifacts.get(src.id, doc.id)?.markdown, '# Brief\n\nVersion 2');
+  assert.equal(artifacts.get(src.id, doc.id)?.markdown, '# Brief\n\nVersion 2\n');
 
   return forkMid;
 }
