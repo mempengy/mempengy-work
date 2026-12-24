@@ -1,6 +1,7 @@
 export default {
   comments: 'Comments',
   mode: { title: 'Document mode', editing: 'Editing', readOnly: 'Read only' },
+  find: 'Find in document',
   contents: 'Contents',
   closeTab: 'Close tab',
   downloadCanvas: 'Download canvas',

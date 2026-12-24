@@ -6,6 +6,8 @@ import type { OfficeLiveRequest } from '../../../shared/office';
 // What the editors share with the rest of the app. It lives apart from them so the app does not load an editor just to read it.
 
 export const historyOpen = signal(false);
+export const docFindOpen = signal(false);
+export const docReplaceExpanded = signal(false);
 export const flowHistoryOpen = signal(false);
 /** The open document's list of headings: whether there is one to show, and whether the pane is wide enough to keep it beside the text. */
 export const outlineListed = signal(false);

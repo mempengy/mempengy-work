@@ -15,6 +15,23 @@ export default {
     writingLeft: (count: number) => `Writing · ${count} section${count > 1 ? 's' : ''} left`,
     edited: (name: string | number | null | undefined, where: string | number | null | undefined) => `${name} edited ${where}`
   },
+  find: {
+    label: 'Find and replace',
+    findPlaceholder: 'Find in document…',
+    replacePlaceholder: 'Replace with…',
+    toggleReplace: 'Toggle replace',
+    matchCase: 'Match case',
+    matchCaseShort: 'Aa',
+    wholeWord: 'Whole word',
+    wholeWordShort: 'ab',
+    previous: 'Previous match',
+    next: 'Next match',
+    replace: 'Replace',
+    replaceAll: 'Replace all',
+    close: 'Close find bar',
+    noMatches: 'No matches',
+    count: (index: number, total: number) => `${index} of ${total}`
+  },
   flow: {
     label: 'Label',
     kind: {

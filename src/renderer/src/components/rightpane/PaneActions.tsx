@@ -1,4 +1,4 @@
-import { History, Download, ListTree, MessageSquare } from 'lucide-preact';
+import { History, Download, ListTree, MessageSquare, Search } from 'lucide-preact';
 import { docList } from '@/docs';
 import { isContribTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { ModeMenu } from '../artifact-editor/ModeMenu';
 import { commentsOpen, commentsShown, openCount, toggleComments } from '../doc-comments';
 import { downloadArtifact, downloadFlow } from '../downloads';
-import { flowHistoryOpen, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } from '../editor-state';
+import { docFindOpen, flowHistoryOpen, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } from '../editor-state';
 import { a2uiHistoryOpen, downloadA2UI } from '../A2UIEditor';
 import { downloadHtml, htmlHistoryOpen } from '../HtmlPreview';
 import { Button } from '../ui/button';
@@ -48,6 +48,18 @@ function DocActions({ docId }: { docId: number }) {
   return (
     <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
       <ModeMenu docId={docId} />
+      <Button
+        variant="ghost"
+        size="icon"
+        data-popover="find"
+        class={cn(docFindOpen.value && 'bg-accent text-foreground')}
+        title={copy.pane.find}
+        aria-label={copy.pane.find}
+        aria-pressed={docFindOpen.value}
+        onClick={() => (docFindOpen.value = !docFindOpen.value)}
+      >
+        <Search size={14} />
+      </Button>
       {/* Always there, so the header does not shift as a document's headings load. */}
       <Button
         variant="ghost"

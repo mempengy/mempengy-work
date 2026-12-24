@@ -7,6 +7,7 @@ import { api } from '@/api';
 import { AwayButton } from './artifact-editor/ChangeMarks';
 import { DocBanners } from './artifact-editor/DocBanners';
 import { DocPage } from './artifact-editor/DocPage';
+import { FindReplaceBar } from './artifact-editor/FindReplaceBar';
 import { HistoryMenu } from './artifact-editor/HistoryMenu';
 import { OutlinePanels } from './artifact-editor/OutlinePanels';
 import { useCommentsDock } from './artifact-editor/use-comments-dock';
@@ -15,6 +16,7 @@ import { useDocLayout, useLayoutWatch } from './artifact-editor/use-doc-layout';
 import { useDocLoad } from './artifact-editor/use-doc-load';
 import { useDocSave } from './artifact-editor/use-doc-save';
 import { useDraftSection } from './artifact-editor/use-draft-section';
+import { useFindReplace } from './artifact-editor/use-find-replace';
 import { useOutlinePanels } from './artifact-editor/use-outline-panels';
 import { DocFormatBar } from './DocFormatBar';
 import { CommentColumn, CommentsLayer, CommentsPanel, loadComments, ResolvedPill } from './doc-comments';
@@ -48,7 +50,13 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   useDraftSection({ editor, content, layout, id, docId });
   useDocLoad({ content, layout, id, docId, tick });
   useEffect(() => void loadComments(id, docId), [id, docId, tick]);
-  const onChange = useDocSave({ content, id, docId });
+  const onSaveChange = useDocSave({ content, id, docId });
+  const findReplace = useFindReplace({ editor, layout, has, docId, tick, isReadOnly });
+  const onChange = () => {
+    onSaveChange();
+    findReplace.notifyChange();
+  };
+
   useLayoutWatch(layout, id, docId);
   const isRailShown = useOutlinePanels(layout, has, id, docId);
   const isColumnShown = useCommentsDock(layout.width);
@@ -83,6 +91,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       {has && <CommentsPanel id={id} doc={docId} root={layout.body} />}
       {has && isColumnShown && <ResolvedPill id={id} doc={docId} root={layout.body} />}
       <HistoryMenu id={id} docId={docId} isReadOnly={isReadOnly} onRestore={(versionId) => restoreVersion(content, id, docId, versionId)} />
+      <FindReplaceBar findReplace={findReplace} />
     </div>
   );
 }
