@@ -29,3 +29,12 @@ test('the parts every feature may have are gathered in order', () => {
   assert.equal(joined.isReservedName('Bob'), false);
   assert.deepEqual(joined.tools(), []);
 });
+
+test('what features say about a chat comes from the first that has something to say', () => {
+  const joined = joinFirstParty([
+    { id: 'one', describeChat: () => undefined },
+    { id: 'two', describeChat: (threadId) => (threadId === 'a' ? 'member:Ada [idle]' : undefined) }
+  ]);
+  assert.equal(joined.describeChat('a'), 'member:Ada [idle]');
+  assert.equal(joined.describeChat('b'), undefined);
+});

@@ -56,6 +56,8 @@ export interface CoreToolDeps {
   firstParty: FirstParty;
   computer: ReturnType<typeof computerTools>;
   rootOf: (threadId: string) => string | null;
+  /** What features say about the chats they made. */
+  describeChat: (threadId: string) => string | undefined;
   stopRun: (threadId: string) => void;
   canWake: (threadId: string) => boolean;
   startWorker: Parameters<typeof workerTools>[0]['startChat'];
@@ -87,7 +89,7 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...settingsTools({ ...deps.extensions, isWorker: (id) => deps.workers.isWorker(id) }),
     ...editTools(),
     ...workerTools({ workers: deps.workers, rootOf, stop: deps.stopRun, startChat: deps.startWorker }),
-    ...chatTools({ threads, transcripts: deps.transcripts, workers: deps.workers, sessionStatus: deps.sessionStatus }),
+    ...chatTools({ threads, transcripts: deps.transcripts, workers: deps.workers, sessionStatus: deps.sessionStatus, describeChat: deps.describeChat }),
     ...planTools({ isPlanning: (id) => !!threads.get(id)?.plan, setPlanning: (id, on) => threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
     ...memoryTools(deps.memory),

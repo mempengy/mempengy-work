@@ -371,7 +371,7 @@ export class TranscriptStore {
       conditions.push(sql`f.thread_id = ${threadId}`);
     } else if (parentThreadId) {
       conditions.push(
-        sql`(t.parent_thread_id = ${parentThreadId} OR EXISTS (SELECT 1 FROM workers w WHERE w.thread_id = t.id AND w.parent_thread_id = ${parentThreadId}) OR EXISTS (SELECT 1 FROM huddle_members hm JOIN huddles h ON h.id = hm.huddle_id WHERE hm.thread_id = t.id AND h.thread_id = ${parentThreadId}))`
+        sql`(t.parent_thread_id = ${parentThreadId} OR EXISTS (SELECT 1 FROM workers w WHERE w.thread_id = t.id AND w.parent_thread_id = ${parentThreadId}))`
       );
     } else {
       if (projectId) {

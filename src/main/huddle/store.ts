@@ -122,7 +122,7 @@ export class HuddleStore {
           status: member.status === 'running' || member.status === 'queued' ? 'idle' : member.status
         })
         .run();
-      tx.update(threads).set({ kind: 'member' }).where(eq(threads.id, threadId)).run();
+      tx.update(threads).set({ kind: 'agent' }).where(eq(threads.id, threadId)).run();
     }
   }
 
@@ -223,7 +223,7 @@ export class HuddleStore {
   /** A member joins a huddle with its hat. Its thread must already exist. */
   addMember(huddleId: string, memberThreadId: string, hat: Hat, onCall = false): MemberRow {
     return this.orm.transaction((tx) => {
-      tx.update(threads).set({ kind: 'member' }).where(eq(threads.id, memberThreadId)).run();
+      tx.update(threads).set({ kind: 'agent' }).where(eq(threads.id, memberThreadId)).run();
 
       return tx
         .insert(huddleMembers)

@@ -371,14 +371,7 @@ test('only the list of first-party features imports the huddle into the main pro
 // What is left of the huddle in the core is its tables: chats are joined to their members to find owners, names and hidden chats. The list
 // may only shrink; a feature that owns its tables (see ARCHITECTURE.md) would take these with it.
 test('the core names the huddle tables in these files only', () => {
-  const stillNamingTables = [
-    'src/main/chat-owner.ts',
-    'src/main/db.ts',
-    'src/main/schema/index.ts',
-    'src/main/thread-identity.ts',
-    'src/main/transcript-store.ts',
-    'src/main/transfer/format.ts'
-  ];
+  const stillNamingTables = ['src/main/schema/index.ts', 'src/main/transfer/format.ts'];
   const naming = files('src/main')
     .filter((file) => !file.startsWith(join('src/main', 'huddle')))
     .filter((file) =>

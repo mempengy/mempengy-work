@@ -158,3 +158,21 @@ test("a feature's data travels in an export and comes back for the chats that we
   });
   assert.deepEqual(bodiesIn(targetFeature.db()), ['t1:from the file']);
 });
+
+test('what a feature says about a chat it made is asked of every feature, and one that throws is skipped', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'feature-db-'));
+  const features: MainFeature[] = [
+    {
+      manifest: { id: 'broken', tools: {} },
+      setup: () => ({
+        describeChat: () => {
+          throw new Error('no');
+        }
+      })
+    },
+    { manifest: { id: 'experts', tools: {} }, setup: () => ({ describeChat: (chatId) => (chatId === 'a' ? 'member:Ada [idle]' : undefined) }) }
+  ];
+  const host = createFeatureHost(features, hostDeps(dir));
+  assert.equal(host.describeChat('a'), 'member:Ada [idle]');
+  assert.equal(host.describeChat('b'), undefined);
+});

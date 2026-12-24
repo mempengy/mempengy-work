@@ -128,6 +128,8 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
         guarded(id, 'importData', () => feature.importData?.(exported, importedChatIds), undefined);
       }
     },
+    describeChat: (threadId: string) =>
+      running.map((feature) => guarded(feature.id, 'describeChat', () => feature.describeChat?.(threadId), undefined)).find(Boolean),
     sweepOrphans: (liveChatIds: ReadonlySet<string>) => void each('sweepOrphans', (feature) => feature.sweepOrphans?.(liveChatIds)),
     dispose() {
       for (const feature of running) {

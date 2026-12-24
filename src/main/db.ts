@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import type { PermissionMode, ThreadMode } from '../shared/events';
 import type { Queue } from '../shared/queue';
 import type { SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
-import { and, desc, eq, isNotNull, isNull, notExists, or, sql, type SQLWrapper } from 'drizzle-orm';
-import { ownerChatOf } from './chat-owner';
+import { and, desc, eq, inArray, isNotNull, isNull, notExists, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { OWNED_KINDS, ownerChatOf } from './chat-owner';
 import { orm } from './migrations';
-import { huddleMembers, huddles, sideChats, threadMeta, threads, workers, type ThreadKind, type TitleSource } from './schema';
+import { sideChats, threadMeta, threads, workers, type ThreadKind, type TitleSource } from './schema';
 import { copy } from '../themes/active';
 
 /** What a chat list row carries. */
@@ -26,7 +26,7 @@ export const threadRow = {
   updatedAt: threads.updatedAt
 };
 
-/** What a chat summary row carries for cross-chat inspection, including optional worker or huddle member metadata. */
+/** What a chat summary row carries for cross-chat inspection, including optional worker metadata. */
 export interface ChatSummaryRow {
   id: string;
   title: string;
@@ -39,8 +39,6 @@ export interface ChatSummaryRow {
   workerName: string | null;
   workerBranch: string | null;
   workerStatus: string | null;
-  memberName: string | null;
-  memberStatus: string | null;
 }
 
 const chatSummaryRow = {
@@ -54,19 +52,17 @@ const chatSummaryRow = {
   updatedAt: threads.updatedAt,
   workerName: workers.name,
   workerBranch: workers.branch,
-  workerStatus: workers.status,
-  memberName: huddleMembers.name,
-  memberStatus: huddleMembers.status
+  workerStatus: workers.status
 };
 
 /** A chat of one of these kinds belongs to another chat: it is left out of the chat list and of search. */
-const HIDDEN_KINDS: ThreadKind[] = ['side', 'member'];
-const INTERNAL_KINDS: ThreadKind[] = ['side', 'member', 'worker'];
+const HIDDEN_KINDS: ThreadKind[] = ['side', 'agent'];
+const INTERNAL_KINDS: ThreadKind[] = ['side', 'agent', 'worker'];
 
 /** The condition that a chat of this kind is one of the user's own, not hidden. `IS NOT` keeps a chat whose kind is not known yet. */
 export const listed = (kind: SQLWrapper) => and(...HIDDEN_KINDS.map((hidden) => sql`${kind} IS NOT ${hidden}`))!;
 
-/** Excludes side chats, huddle members, and background workers. `IS NOT` keeps rows whose kind is not known yet. */
+/** Excludes side chats, chats that features run for others, and background workers. `IS NOT` keeps rows whose kind is not known yet. */
 export const userChatsOnly = (kind: SQLWrapper) => and(...INTERNAL_KINDS.map((hidden) => sql`${kind} IS NOT ${hidden}`))!;
 
 /** The chats: what each is, what it is called, how it is set up and what waits in it. What was said in them is in `TranscriptStore`. */
@@ -169,20 +165,12 @@ export class ThreadStore {
       .all();
   }
 
-  /** Summary metadata for one chat, including worker or huddle member info when applicable. */
+  /** Summary metadata for one chat, including worker info when applicable. */
   summary(id: string): ChatSummaryRow | null {
-    return (
-      this.orm
-        .select(chatSummaryRow)
-        .from(threads)
-        .leftJoin(workers, eq(workers.threadId, threads.id))
-        .leftJoin(huddleMembers, eq(huddleMembers.threadId, threads.id))
-        .where(eq(threads.id, id))
-        .get() ?? null
-    );
+    return this.orm.select(chatSummaryRow).from(threads).leftJoin(workers, eq(workers.threadId, threads.id)).where(eq(threads.id, id)).get() ?? null;
   }
 
-  /** Lists chats scoped by project, workspace, or parent thread, optionally including internal threads (workers, huddle members, side chats). */
+  /** Lists chats scoped by project, workspace, or parent thread, optionally including internal threads (workers, agents, side chats). */
   listScoped({
     projectId,
     workspaceId,
@@ -198,13 +186,7 @@ export class ThreadStore {
   } = {}): ChatSummaryRow[] {
     const conditions = [];
     if (parentThreadId !== undefined && parentThreadId !== null) {
-      conditions.push(
-        or(
-          eq(threads.parentThreadId, parentThreadId),
-          eq(workers.parentThreadId, parentThreadId),
-          sql`EXISTS (SELECT 1 FROM ${huddles} h WHERE h.id = ${huddleMembers.huddleId} AND h.thread_id = ${parentThreadId})`
-        )!
-      );
+      conditions.push(or(eq(threads.parentThreadId, parentThreadId), eq(workers.parentThreadId, parentThreadId))!);
     } else {
       if (projectId) {
         conditions.push(eq(threads.projectId, projectId));
@@ -221,7 +203,6 @@ export class ThreadStore {
       .select(chatSummaryRow)
       .from(threads)
       .leftJoin(workers, eq(workers.threadId, threads.id))
-      .leftJoin(huddleMembers, eq(huddleMembers.threadId, threads.id))
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(desc(threads.updatedAt), desc(sql`${threads}.rowid`))
       .limit(limit)
@@ -229,26 +210,21 @@ export class ThreadStore {
   }
 
   /**
-   * Chats that were a huddle member's work log whose parent chat is gone: their huddle records went with the parent. A fork also has a
-   * missing parent, but is a chat of its own.
+   * Chats a feature ran for a chat that is gone (an expert's work log): they are deleted with it, and this finds those that were not. A
+   * fork also has a missing parent, but is a chat of its own.
    */
-  orphanedMemberChats(): string[] {
+  orphanedAgentChats(): string[] {
     return this.orm
       .select({ id: threads.id })
       .from(threads)
       .where(
-        and(
-          eq(threads.kind, 'member'),
-          isNotNull(threads.parentThreadId),
-          notExists(sql`(SELECT 1 FROM threads p WHERE p.id = ${threads.parentThreadId})`),
-          notExists(sql`(SELECT 1 FROM ${huddleMembers} WHERE ${huddleMembers.threadId} = ${threads.id})`)
-        )
+        and(eq(threads.kind, 'agent'), isNotNull(threads.parentThreadId), notExists(sql`(SELECT 1 FROM threads p WHERE p.id = ${threads.parentThreadId})`))
       )
       .all()
       .map((row) => row.id);
   }
 
-  /** Side chats and huddle members have their own transcript and checkpoints, but share the resources of the chat they belong to. */
+  /** Side chats and agents have their own transcript and checkpoints, but share the resources of the chat they belong to. */
   resourceThreadId(threadId: string): string {
     return ownerChatOf(this.orm, threadId);
   }
@@ -303,7 +279,7 @@ export class ThreadStore {
   }
 
   /**
-   * The sandbox choice that applies to a chat: its own, else that of the chat it works for (a side chat's or huddle member's owner,
+   * The sandbox choice that applies to a chat: its own, else that of the chat it works for (a side chat's or agent's owner,
    * a worker's parent). Null when none of them chose, so the setting applies.
    */
   sandboxChoice(id: string): boolean | null {
@@ -327,17 +303,10 @@ export class ThreadStore {
   sandboxFollowers(id: string): string[] {
     const found = new Set([id]);
     for (const current of found) {
-      const sides = this.orm
-        .select({ id: sideChats.threadId })
-        .from(sideChats)
-        .innerJoin(threads, eq(threads.id, sideChats.threadId))
-        .where(eq(threads.parentThreadId, current))
-        .all();
-      const members = this.orm
-        .select({ id: huddleMembers.threadId })
-        .from(huddleMembers)
-        .innerJoin(huddles, eq(huddles.id, huddleMembers.huddleId))
-        .where(eq(huddles.threadId, current))
+      const owned = this.orm
+        .select({ id: threads.id })
+        .from(threads)
+        .where(and(eq(threads.parentThreadId, current), inArray(threads.kind, [...OWNED_KINDS])))
         .all();
       const helpers = this.orm
         .select({ id: workers.threadId })
@@ -345,7 +314,7 @@ export class ThreadStore {
         .innerJoin(threads, eq(threads.id, workers.threadId))
         .where(and(eq(workers.parentThreadId, current), isNull(threads.sandbox)))
         .all();
-      for (const follower of [...sides, ...members, ...helpers]) {
+      for (const follower of [...owned, ...helpers]) {
         if (follower.id) {
           found.add(follower.id);
         }

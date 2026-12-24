@@ -74,6 +74,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     search: services.search,
     jobs: services.jobs,
     rootOf: stores.rootOfThread,
+    describeChat: (id) => stores.firstParty.describeChat(id) ?? features.describeChat(id),
     stopRun: parts.stopRun,
     canWake: parts.canWake,
     startWorker: workerStarter(parts),

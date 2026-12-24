@@ -85,6 +85,13 @@ const claimingOf = (huddles: HuddleStore, store: ClaimStore, publish: (huddleId:
   }
 });
 
+/** How the tools that list and read chats say a chat is a member's. */
+const describeChatOf = (huddles: HuddleStore) => (threadId: string) => {
+  const member = huddles.member(threadId);
+
+  return member ? `member:${member.name}${member.status ? ` [${member.status}]` : ''}` : undefined;
+};
+
 /** A member's writes are signed by the member; everything else is the persona's. */
 const actorFor =
   (huddles: HuddleStore) =>
@@ -111,14 +118,14 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
   let service: HuddleService | undefined;
   let addressing: HuddleAddressing | undefined;
   const hatsOf = (id?: string) => [...PRESET_HATS, ...hats.list(), ...(id ? chatHats.list(id) : [])];
-  const actorOf = actorFor(huddles);
 
   return {
     id: 'huddle',
-    actorOf,
+    actorOf: actorFor(huddles),
     isReservedName: expertNamesOf(hats, chatHats),
     people: peopleOf(huddles, settings),
     claiming,
+    describeChat: describeChatOf(huddles),
     tools: () => (service && settings.huddleEnabled ? huddleTools(service, { hatch: settings.huddleHatch }) : []),
     hooks: huddleRunHooks({
       huddles,
