@@ -12,7 +12,7 @@ import { activeId, personaName } from '../../state';
 import { selectComment, showComments } from '../comments/store';
 import { Button } from '../ui/button';
 
-const EDITS = new Set(['artifact_edit', 'artifact_section', 'office_replace', 'pptx_edit', 'pptx_replace_slide', 'xlsx_write']);
+const EDITS = new Set(['artifact_edit', 'artifact_section', 'artifact_block', 'office_replace', 'pptx_edit', 'pptx_replace_slide', 'xlsx_write']);
 
 /** How the turn that began with this message went. */
 function turnOf({ blocks, status }: TState, messageId: number) {

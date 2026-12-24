@@ -462,6 +462,10 @@ export default {
       doing: 'Writing {x}',
       unnamed: 'a section'
     },
+    artifact_block: {
+      done: 'Changed parts of the document',
+      doing: 'Changing parts of the document'
+    },
     artifact_edit: {
       done: 'Edited the document',
       doing: 'Editing the document'

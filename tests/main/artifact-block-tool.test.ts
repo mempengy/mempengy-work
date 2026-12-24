@@ -1,0 +1,83 @@
+// The agent reads a document's blocks with their IDs and changes them by ID.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../../src/main/migrations';
+import { ArtifactStore } from '../../src/main/artifacts';
+import { CommentStore } from '../../src/main/comments';
+import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
+
+const DOC = '# Plan\n\nAlpha\n\nBeta\n\nGamma\n';
+
+function setup() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  migrateDatabase(db);
+  db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
+  const store = new ArtifactStore(db);
+  const tools = Object.fromEntries(artifactTools(store, new CommentStore(db)).map((tool) => [tool.name, tool]));
+  const call = async (name: string, args: Record<string, unknown>) =>
+    String(
+      await (tools[name] as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: 't1' } })
+    );
+  const doc = store.create('t1', 'Plan', DOC);
+
+  return { store, call, doc };
+}
+
+test('reading with block_ids shows the revision and each block under its ID', async () => {
+  const { store, call, doc } = setup();
+  const text = await call('artifact_read', { artifact_id: doc.id, block_ids: true });
+  assert.match(text, /revision 1/);
+  for (const block of store.listBlocks('t1', doc.id)) {
+    assert.ok(text.includes(`[${block.id}] ${block.text}`));
+  }
+});
+
+test('artifact_block changes the blocks it names and leaves the others, even ones the user edited since', async () => {
+  const { store, call, doc } = setup();
+  const [, alpha, beta] = store.listBlocks('t1', doc.id);
+  store.saveBlocks('t1', doc.id, [{ kind: 'update', id: alpha.id, text: 'Alpha, by the user' }]);
+  const result = await call('artifact_block', {
+    artifact_id: doc.id,
+    base_revision: 1,
+    operations: [
+      { op: 'update', block_id: beta.id, markdown: 'Beta changed' },
+      { op: 'insert', after: beta.id, markdown: 'One\n\nTwo' }
+    ]
+  });
+  assert.match(result, /Changed 2 blocks of artifact #\d+ \(version 2, revision 3\)/);
+  assert.equal(store.get('t1', doc.id)!.markdown, '# Plan\n\nAlpha, by the user\n\nBeta changed\n\nOne\n\nTwo\n\nGamma\n');
+});
+
+test('a block the user changed after base_revision is refused and nothing is written', async () => {
+  const { store, call, doc } = setup();
+  const [, alpha, beta] = store.listBlocks('t1', doc.id);
+  store.saveBlocks('t1', doc.id, [{ kind: 'update', id: beta.id, text: 'Beta, by the user' }]);
+  const before = store.get('t1', doc.id)!;
+  const result = await call('artifact_block', {
+    artifact_id: doc.id,
+    base_revision: 1,
+    operations: [
+      { op: 'update', block_id: alpha.id, markdown: 'Alpha changed' },
+      { op: 'delete', block_id: beta.id }
+    ]
+  });
+  assert.doesNotMatch(result, /^Changed/);
+  assert.equal(store.get('t1', doc.id)!.markdown, before.markdown);
+});
+
+test('move and delete work by ID, and an update of several blocks of text adds the rest below', async () => {
+  const { store, call, doc } = setup();
+  const [title, alpha, beta, gamma] = store.listBlocks('t1', doc.id);
+  await call('artifact_block', {
+    artifact_id: doc.id,
+    base_revision: 1,
+    operations: [
+      { op: 'move', block_id: gamma.id, after: title.id },
+      { op: 'delete', block_id: beta.id },
+      { op: 'update', block_id: alpha.id, markdown: 'Alpha\n\nAlpha two' }
+    ]
+  });
+  assert.equal(store.get('t1', doc.id)!.markdown, '# Plan\n\nGamma\n\nAlpha\n\nAlpha two\n');
+});

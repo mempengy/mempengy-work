@@ -130,6 +130,7 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
     copy.chat.tools.artifact_section.doing,
     (arg) => quoteOr(arg('heading'), copy.chat.tools.artifact_section.unnamed)
   ],
+  artifact_block: [copy.chat.tools.artifact_block.done, copy.chat.tools.artifact_block.doing],
   artifact_edit: [copy.chat.tools.artifact_edit.done, copy.chat.tools.artifact_edit.doing],
   artifact_rename: [copy.chat.tools.artifact_rename.done, copy.chat.tools.artifact_rename.doing],
   artifact_read: [copy.chat.tools.artifact_read.done, copy.chat.tools.artifact_read.doing],

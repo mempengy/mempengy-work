@@ -31,6 +31,7 @@ export const MEMBER_TOOLS = [
   'artifact_read',
   'artifact_edit',
   'artifact_section',
+  'artifact_block',
   'artifact_create',
   'artifact_comments',
   'artifact_comment_add',

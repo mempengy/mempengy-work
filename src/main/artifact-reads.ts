@@ -264,6 +264,14 @@ export class ArtifactReader {
       .map((version) => ({ ...version, actor: toActor(version.actor) }));
   }
 
+  /** The blocks of a document with their IDs, for an agent that changes them by ID. */
+  listBlocks(threadId: string, docId?: number): { id: string; text: string; tight: boolean }[] {
+    const artifact = this.need(threadId, docId);
+    this.keepBlocks(artifact);
+
+    return this.blocks.list(artifact.id).map(({ id, text, tight }) => ({ id, text, tight }));
+  }
+
   /** A document made before blocks were stored gets them from its text, the first time they are needed. */
   protected keepBlocks(artifact: Artifact) {
     if (artifact.kind === 'doc' && artifact.markdown && !this.blocks.list(artifact.id).length) {

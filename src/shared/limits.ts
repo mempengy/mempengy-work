@@ -88,6 +88,7 @@ const CORE: Record<string, Limits> = {
   artifact_edit: edits(),
   artifact_rename: edits(),
   artifact_section: edits(),
+  artifact_block: edits(),
   artifact_comment_add: edits(),
   artifact_comment_reply: edits(),
   artifact_comment_resolve: edits(),

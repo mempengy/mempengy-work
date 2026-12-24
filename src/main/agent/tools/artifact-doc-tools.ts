@@ -9,6 +9,7 @@ import { titleArg, authorArg, replaceArg, baseVersionArg, idArg } from './artifa
 import type { ArtifactSession } from './artifact-session';
 import type { Artifact } from '../../../shared/ipc';
 import { linkMarkerFor, renameNote } from './artifact-session';
+import { artifactBlockTool } from './artifact-block-tool';
 
 function artifactCreateTool(session: ArtifactSession) {
   const { store, taskOf, lintNote, guardReplace, creating } = session;
@@ -115,9 +116,9 @@ function artifactListTool(session: ArtifactSession) {
 }
 
 /** The whole text, or the part of it that was asked for. */
-function partOf(artifact: Artifact, { isOutline, sections }: { isOutline?: boolean; sections?: string[] }): string {
+function partOf(artifact: Artifact, { isOutline, sections }: { isOutline?: boolean; sections?: string[] }, blocks?: { id: string; text: string }[]): string {
   if (!isOutline && !sections?.length) {
-    return artifact.markdown;
+    return blocks ? blocks.map((block) => `[${block.id}] ${block.text}`).join('\n\n') : artifact.markdown;
   }
 
   if (artifact.kind !== 'doc' && artifact.kind !== 'office') {
@@ -135,7 +136,7 @@ function artifactReadTool(session: ArtifactSession) {
   const { store, claims, taskOf, claimName, byLine, guard } = session;
 
   return tool(
-    safe(async ({ artifact_id, outline, sections }, cfg) => {
+    safe(async ({ artifact_id, outline, sections, block_ids }, cfg) => {
       const taskId = taskOf(cfg);
       const artifact = store.resolve(taskId, artifact_id);
       if (!artifact) {
@@ -143,7 +144,8 @@ function artifactReadTool(session: ArtifactSession) {
       }
 
       guard.renew(cfg, artifact.id);
-      const text = partOf(artifact, { isOutline: outline, sections });
+      const blocks = block_ids && artifact.kind === 'doc' ? store.listBlocks(taskId, artifact.id) : undefined;
+      const text = partOf(artifact, { isOutline: outline, sections }, blocks);
       const note =
         artifact.kind === 'office'
           ? ` — text of a ${String(artifact.format).toUpperCase()} file; change the file with the office_*, pptx_* and xlsx_write tools`
@@ -152,7 +154,7 @@ function artifactReadTool(session: ArtifactSession) {
       const lines = live.map(
         (claim) => `Being edited: ${claim.part.replace(/^heading:/, '')} by ${claimName(claim.actor)} (${claims!.store.describeEnd(claim)}).`
       );
-      const head = `# artifact #${artifact.id} "${artifact.title}" (version ${artifact.version}${byLine(artifact)})${note}`;
+      const head = `# artifact #${artifact.id} "${artifact.title}" (version ${artifact.version}${blocks ? `, revision ${artifact.revision}` : ''}${byLine(artifact)})${note}`;
 
       return `${head}${lines.length ? `\n${lines.join('\n')}` : ''}\n\n${text}`;
     }),
@@ -163,7 +165,8 @@ function artifactReadTool(session: ArtifactSession) {
       schema: z.object({
         artifact_id: idArg,
         outline: z.boolean().optional().describe('Only the headings, each with the length of its section.'),
-        sections: z.array(z.string()).optional().describe('Only these sections, by their heading text, subsections included. Name all the ones you need.')
+        sections: z.array(z.string()).optional().describe('Only these sections, by their heading text, subsections included. Name all the ones you need.'),
+        block_ids: z.boolean().optional().describe('Show each block of a document with its ID in [brackets], to change blocks with artifact_block.')
       })
     }
   );
@@ -281,6 +284,7 @@ export function artifactDocTools(session: ArtifactSession) {
   return [
     artifactCreateTool(session),
     artifactSectionTool(session),
+    artifactBlockTool(session),
     artifactListTool(session),
     artifactReadTool(session),
     artifactLintTool(session),

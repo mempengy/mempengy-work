@@ -111,6 +111,7 @@ const CORE: Record<string, Entry> = {
   artifact_list: artifact(),
   artifact_rename: artifact(),
   artifact_section: artifact(),
+  artifact_block: artifact(),
   artifact_comments: artifact(),
   artifact_comment_add: artifact(),
   artifact_comment_reply: artifact(),
