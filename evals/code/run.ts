@@ -2,9 +2,7 @@
  * Runs one task on the real code agent (the same AgentService, tools and middleware the app uses) in a throwaway git folder, and
  * records what it cost and whether the result passes the task's own check. The model is the only thing swapped in.
  */
-import { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
-import type { ChatGeneration, LLMResult } from '@langchain/core/outputs';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,6 +23,8 @@ import { LspService } from '../../src/main/lsp/service';
 import { SandboxManager, scrubbedEnv } from '../../src/main/sandbox';
 import { SearchService } from '../../src/main/search';
 import type { AgentEvent } from '../../src/shared/events';
+import { HELPER_ROLES, type HelperModels } from '../../src/shared/ipc/settings';
+import { Meter, sumUsage, type ModelUsage } from './meter';
 import type { EvalTask } from './tasks';
 
 export interface RunResult {
@@ -42,6 +42,10 @@ export interface RunResult {
   inputTokens: number;
   outputTokens: number;
   cachedTokens: number;
+  /** What each model used; the token and call totals above are its sum. Missing in results saved before it. */
+  usage?: Record<string, ModelUsage>;
+  /** The models helpers ran on, when not the run's own. */
+  helpers?: Partial<HelperModels>;
   toolCalls: number;
   toolErrors: number;
   tools: Record<string, number>;
@@ -53,11 +57,15 @@ export interface RunResult {
   peakInput: number;
   error?: string;
   at: string;
+  /** The working folder, when it was kept. */
+  folder?: string;
 }
 
 export interface RunOptions {
   model: string;
   resolveModel: (id: string) => Promise<BaseLanguageModel> | BaseLanguageModel;
+  /** Models of their own for helper work, as the app's Settings has them. */
+  helperModels?: Partial<HelperModels>;
   rep?: number;
   /** What the app knows about the model (window, images). Without it, guesses from the model's name. */
   facts?: Pick<AppModels, 'contextLimit' | 'seesImages' | 'takesImagesInToolResults'>;
@@ -69,34 +77,6 @@ export interface RunOptions {
   runBudget?: number;
   /** Leave the folder behind, to look at what the agent did. */
   keep?: boolean;
-}
-
-interface Usage {
-  input_tokens?: number;
-  output_tokens?: number;
-  input_token_details?: { cache_read?: number };
-}
-
-/** Adds up what every model call of the run used, sub-agents included. */
-export class Meter extends BaseCallbackHandler {
-  name = 'eval-meter';
-  calls = 0;
-  input = 0;
-  output = 0;
-  cached = 0;
-  handleLLMEnd(out: LLMResult) {
-    this.calls++;
-    for (const generation of out.generations.flat() as Partial<ChatGeneration>[]) {
-      const usage = (generation.message as { usage_metadata?: Usage } | undefined)?.usage_metadata;
-      if (!usage) {
-        continue;
-      }
-
-      this.input += usage.input_tokens ?? 0;
-      this.output += usage.output_tokens ?? 0;
-      this.cached += usage.input_token_details?.cache_read ?? 0;
-    }
-  }
 }
 
 function lay(dir: string, files: Record<string, string>) {
@@ -123,7 +103,9 @@ function createCodeAgent(task: EvalTask, options: RunOptions, run: { dir: string
   // Matched on the model's real window: a task that shrinks the window to force summaries must not turn every model into `local`.
   const profile = options.profile ?? profileFor(modelInfo(options.model, windowOf(options.model)));
   const svc = new AgentService({
-    profileFor: () => profile,
+    // The profile asked for is the run's model's; a helper's own model is tuned as the app would tune it.
+    profileFor: (id, window) => (id === options.model ? profile : profileFor(modelInfo(id, window))),
+    helperModels: () => options.helperModels ?? {},
     ...(options.facts ? { seesImages: options.facts.seesImages, takesImagesInToolResults: options.facts.takesImagesInToolResults } : {}),
     resolveModel: options.resolveModel,
     callbacks: [meter],
@@ -152,6 +134,7 @@ function blankResult(task: EvalTask, options: RunOptions, profileId: string): Ru
   return {
     task: task.id,
     model: options.model,
+    ...(options.helperModels ? { helpers: options.helperModels } : {}),
     profile: profileId,
     rep: options.rep ?? 0,
     pass: false,
@@ -212,7 +195,8 @@ export async function runTask(task: EvalTask, options: RunOptions): Promise<RunR
   const dir = mkdtempSync(join(tmpdir(), `pengy-eval-${task.id}-`));
   const spill = mkdtempSync(join(tmpdir(), 'pengy-eval-spill-'));
   lay(dir, task.files);
-  const meter = new Meter();
+  const helperIds = HELPER_ROLES.map((role) => options.helperModels?.[role]).filter((id): id is string => !!id);
+  const meter = new Meter([...new Set([options.model, ...helperIds])]);
   const { svc, lsp, profile } = createCodeAgent(task, options, { dir, spill, meter });
 
   const result = blankResult(task, options, profile.id);
@@ -253,10 +237,12 @@ export async function runTask(task: EvalTask, options: RunOptions): Promise<RunR
   }
 
   result.seconds = Math.round((Date.now() - t0) / 100) / 10;
-  result.modelCalls = meter.calls;
-  result.inputTokens = meter.input;
-  result.outputTokens = meter.output;
-  result.cachedTokens = meter.cached;
+  result.usage = meter.snapshot();
+  const total = sumUsage(Object.values(result.usage));
+  result.modelCalls = total.calls;
+  result.inputTokens = total.input;
+  result.outputTokens = total.output;
+  result.cachedTokens = total.cached;
   try {
     const verdict = await task.verify(dir, answer);
     result.pass = verdict.pass && result.ended !== 'error' && result.ended !== 'timeout';
@@ -265,7 +251,9 @@ export async function runTask(task: EvalTask, options: RunOptions): Promise<RunR
     result.detail = `check failed to run: ${(e as Error).message}`;
   }
 
-  if (!options.keep) {
+  if (options.keep) {
+    result.folder = dir;
+  } else {
     rmSync(dir, { recursive: true, force: true });
     rmSync(spill, { recursive: true, force: true });
   }

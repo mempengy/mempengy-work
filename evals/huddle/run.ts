@@ -29,7 +29,7 @@ import { memberActor, memberIdOf, type Actor } from '../../src/shared/actor';
 import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '../../src/shared/huddle/hats';
 import type { AgentEvent } from '../../src/shared/events';
 import type { AppModels } from '../code/models';
-import { Meter } from '../code/run';
+import { Meter, sumUsage } from '../code/meter';
 import { hatsOf, startingDocument, type HuddleTask } from './tasks';
 
 export type Setup = 'solo' | 'hub' | 'threads';
@@ -158,7 +158,7 @@ const skipQuestions = (currentHuddle: () => HuddleService | undefined) => (id: s
 /** The app's own services over a fresh in-memory database, with the model swapped in. */
 function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, folders: { dir: string; spill: string }) {
   const { dir, spill } = folders;
-  const meter = new Meter();
+  const meter = new Meter([options.model]);
   const stores = createStores();
   const { threads, transcripts, artifacts, comments, huddles, claims } = stores;
   const sessions = new SessionStore(threads, transcripts);
@@ -326,6 +326,7 @@ export async function runHuddle(task: HuddleTask, setup: Setup, options: HuddleR
   }
 
   const { floor, members } = readFloor(world, huddleId);
+  const used = sumUsage(Object.values(meter.snapshot()));
   const result: HuddleRun = {
     task: task.id,
     model: options.model,
@@ -338,9 +339,9 @@ export async function runHuddle(task: HuddleTask, setup: Setup, options: HuddleR
     summary: lastAnswer.get(parent.id) ?? runText.get(parent.id) ?? '',
     floor,
     members,
-    modelCalls: meter.calls,
-    inputTokens: meter.input,
-    outputTokens: meter.output,
+    modelCalls: used.calls,
+    inputTokens: used.input,
+    outputTokens: used.output,
     at: new Date().toISOString()
   };
   if (huddleId) {

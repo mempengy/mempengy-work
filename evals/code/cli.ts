@@ -2,7 +2,8 @@
  * Measures the code agent on real models.
  *
  *   npx tsx evals/code/cli.ts run --model anthropic:claude-sonnet-5-5 [--model openai:gpt-5] [--task fix-off-by-one] [--reps 3] [--profile base] [--keep]
- *   npx tsx evals/code/cli.ts report evals/results/a.jsonl [evals/results/b.jsonl ...]
+ *     [--explore <model>] [--research <model>] [--quick <model>] [--prices prices.json]
+ *   npx tsx evals/code/cli.ts report evals/results/a.jsonl [evals/results/b.jsonl ...] [--prices prices.json]
  *   npx tsx evals/code/cli.ts list
  *
  * Keys come from the environment (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, OPENROUTER_API_KEY,
@@ -16,6 +17,8 @@ import { PROFILES, profileById } from '../../src/main/agent/profiles';
 import { appModels } from './models';
 import { runTask, type RunResult } from './run';
 import { summarize } from './report';
+import { readPrices } from './prices';
+import { HELPER_ROLES, type HelperModels } from '../../src/shared/ipc/settings';
 import { TASKS } from './tasks';
 
 const here = import.meta.dirname;
@@ -42,7 +45,8 @@ function listTasks() {
 }
 
 function printReport(rest: string[]) {
-  const files = rest.filter((arg) => !arg.startsWith('--'));
+  const priceFile = flags(rest).prices?.[0];
+  const files = rest.filter((arg, index) => !arg.startsWith('--') && rest[index - 1] !== '--prices');
   if (!files.length) {
     throw new Error('Give one or more result files.');
   }
@@ -60,7 +64,8 @@ function printReport(rest: string[]) {
 
             return { ...result, model: result.model + tag(file) };
           })
-      )
+      ),
+      priceFile ? readPrices(priceFile) : undefined
     )
   );
 }
@@ -97,12 +102,31 @@ function parseRunFlags(rest: string[]) {
   const reps = Number(options.reps?.[0] ?? 1);
   const profiles = profilesNamed(options.profile ?? ['auto']);
 
-  return { models, tasks, reps, profiles, keep: options.keep?.[0] === 'true' };
+  const helpers: Partial<HelperModels> = {};
+  for (const role of HELPER_ROLES) {
+    const id = options[role]?.[0];
+    if (id) {
+      helpers[role] = id;
+    }
+  }
+
+  // Read before any run, so a mistake in the file does not surface after the money is spent.
+  const prices = options.prices ? readPrices(options.prices[0]) : undefined;
+
+  return {
+    models,
+    tasks,
+    reps,
+    profiles,
+    keep: options.keep?.[0] === 'true',
+    helperModels: Object.keys(helpers).length ? helpers : undefined,
+    prices
+  };
 }
 
 async function runEvals(rest: string[]) {
-  const { models, tasks, reps, profiles, keep } = parseRunFlags(rest);
-  const facts = await appModels(models);
+  const { models, tasks, reps, profiles, keep, helperModels, prices } = parseRunFlags(rest);
+  const facts = await appModels([...models, ...Object.values(helperModels ?? {})]);
   mkdirSync(join(here, '..', 'results'), { recursive: true });
   const file = join(here, '..', 'results', `${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`);
   const all: RunResult[] = [];
@@ -113,15 +137,18 @@ async function runEvals(rest: string[]) {
 
   const cases = models.flatMap((model) => profiles.flatMap((profile) => tasks.flatMap((task) => repetitions.map((rep) => ({ model, profile, task, rep })))));
   for (const { model, profile, task, rep } of cases) {
-    const result = await runTask(task, { model, rep, profile, facts, resolveModel: facts.resolveModel, keep });
+    const result = await runTask(task, { model, helperModels, rep, profile, facts, resolveModel: facts.resolveModel, keep });
     all.push(result);
     appendFileSync(file, `${JSON.stringify(result)}\n`);
     console.log(
       `${result.pass ? 'PASS' : 'FAIL'}  ${task.id}  ${model} [${result.profile}] #${rep}  ${result.seconds}s  ${result.modelCalls} calls  ${result.inputTokens}+${result.outputTokens} tokens  ${result.ended}${result.pass ? '' : `  ${(result.error ?? result.detail).replace(/\s+/g, ' ').slice(0, 120)}`}`
     );
+    if (result.folder) {
+      console.log(`      kept ${result.folder}`);
+    }
   }
 
-  console.log(`\n${summarize(all)}\n\nSaved to ${file}`);
+  console.log(`\n${summarize(all, prices)}\n\nSaved to ${file}`);
   process.exit(0);
 }
 
@@ -140,7 +167,9 @@ async function main() {
   }
 
   if (cmd !== 'run') {
-    console.log('Usage: cli.ts run --model <provider:model> [--task <id>] [--reps N] [--profile <id>] [--keep] | report <files> | list');
+    console.log(
+      'Usage: cli.ts run --model <provider:model> [--task <id>] [--reps N] [--profile <id>] [--keep] [--explore|--research|--quick <p:m>] [--prices <file>] | report <files> [--prices <file>] | list'
+    );
     process.exit(2);
   }
 

@@ -3,53 +3,11 @@
  * check that looks at the finished folder, not at what the model said. Keep them small and unambiguous: a task a good model fails
  * 3 times in 5 says more about the task than about the model.
  */
-import { execFile } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { featureTasks } from './feature-tasks';
+import { repairTasks } from './repair-tasks';
+import { all, check, nodeTests, pkg, read, withHiddenTests, type EvalTask } from './checks';
 
-export interface EvalTask {
-  id: string;
-  /** What it checks, in a line, for the report. */
-  about: string;
-  files: Record<string, string>;
-  prompt: string;
-  /** Judges the folder after the run. `answer` is the model's final text. */
-  verify: (dir: string, answer: string) => Promise<Verdict> | Verdict;
-  /** Smaller than the model's real window, to make clearing and summarizing happen on a short task. */
-  contextLimit?: number;
-  /** A correct solution, as the files it changes. The tests lay it over the start to prove the task can be passed. */
-  solution: Record<string, string>;
-}
-export interface Verdict {
-  pass: boolean;
-  detail: string;
-}
-
-/** Runs the project's own tests the way a person would: `node --test`. */
-export function nodeTests(dir: string): Promise<Verdict> {
-  // Inside `node --test` this variable makes a nested run report success without running anything.
-  const { NODE_TEST_CONTEXT: _skip, ...env } = process.env;
-
-  return new Promise((resolve) =>
-    execFile('node', ['--test'], { cwd: dir, env, timeout: 60_000 }, (err, stdout, stderr) =>
-      resolve({ pass: !err, detail: err ? tail(String(stdout) + String(stderr)) : 'tests pass' })
-    )
-  );
-}
-
-/** Runs the project's tests plus checks the agent never saw, so a fix shaped to the visible test is not enough. */
-function withHiddenTests(dir: string, body: string): Promise<Verdict> {
-  writeFileSync(join(dir, 'test', 'zz-hidden.test.js'), `const test = require('node:test')\nconst assert = require('node:assert/strict')\n${body}`);
-
-  return nodeTests(dir);
-}
-
-const tail = (output: string) => output.trim().split('\n').slice(-8).join('\n');
-const read = (dir: string, file: string) => readFileSync(join(dir, file), 'utf8');
-const all = (...vs: Verdict[]): Verdict => ({ pass: vs.every((verdict) => verdict.pass), detail: vs.map((verdict) => verdict.detail).join('; ') });
-const check = (pass: boolean, detail: string): Verdict => ({ pass, detail: pass ? 'ok' : detail });
-
-const pkg = '{"name":"fixture","version":"1.0.0","type":"commonjs"}\n';
+export { nodeTests, type EvalTask, type Verdict } from './checks';
 
 const rangeTask: EvalTask = {
   id: 'fix-off-by-one',
@@ -238,4 +196,16 @@ const conventionTask: EvalTask = {
     )
 };
 
-export const TASKS: EvalTask[] = [rangeTask, slugTask, renameTask, needleTask, answerTask, stateTask, cacheTask, raceTask, conventionTask];
+export const TASKS: EvalTask[] = [
+  rangeTask,
+  slugTask,
+  renameTask,
+  needleTask,
+  answerTask,
+  stateTask,
+  cacheTask,
+  raceTask,
+  conventionTask,
+  ...featureTasks,
+  ...repairTasks
+];

@@ -10,6 +10,7 @@ import { summarize } from '../../evals/code/report';
 import { appModels } from '../../evals/code/models';
 import { base as baseProfile } from '../../src/main/agent/profiles';
 import { TASKS } from '../../evals/code/tasks';
+import { costOf, type Prices } from '../../evals/code/prices';
 import type { ChatResult } from '@langchain/core/outputs';
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0];
@@ -205,6 +206,7 @@ test("a run uses the app's provider settings, is metered, and records its profil
   assert.equal(own.modelCalls, 1);
   assert.ok(own.inputTokens >= 50);
   assert.equal(own.profile, 'claude-small');
+  assert.deepEqual(Object.keys(own.usage!), ['anthropic:claude-haiku-5-5'], 'the provider class says which model it is');
   const report = await run({ profile: baseProfile });
   assert.equal(report.profile, 'base');
 });
@@ -219,4 +221,104 @@ test('a task that shrinks the window does not change which profile applies', asy
 
 test('a model the runner has no key for is refused before any run', async () => {
   await assert.rejects(appModels(['openai:gpt-5'], {}), /Set OPENAI_API_KEY/);
+});
+
+/** A scripted model that says which model it is, as the providers' own do. */
+class Named extends Scripted {
+  constructor(
+    private modelName: string,
+    steps: Chunk[][]
+  ) {
+    super(steps);
+  }
+
+  getLsParams() {
+    return { ls_provider: 'scripted', ls_model_name: this.modelName, ls_model_type: 'chat' as const };
+  }
+}
+
+test("tokens are kept apart by model, and the models add up to the run's totals", async () => {
+  const lead = new Named('large', [
+    [call('1', 'task', { description: 'how many times does send call?', subagent_type: 'explorer' })],
+    [say('5 calls.', usage(300, 30))]
+  ]);
+  const helper = new Named('small', [[say('5', usage(40, 4))]]);
+  const result = await runTask(task('answer-from-code'), {
+    model: 'p:large',
+    helperModels: { explore: 'p:small' },
+    resolveModel: (id) => (id === 'p:small' ? helper : lead)
+  });
+  assert.equal(result.ended, 'done', result.error);
+  assert.deepEqual(result.helpers, { explore: 'p:small' });
+  assert.deepEqual(Object.keys(result.usage!).sort(), ['p:large', 'p:small']);
+  assert.equal(result.usage!['p:large'].input, 400);
+  assert.equal(result.usage!['p:small'].input, 40);
+  assert.equal(result.inputTokens, 440);
+  assert.equal(result.outputTokens, 44);
+  assert.equal(result.modelCalls, 3);
+});
+
+test('a model that does not say what it is is counted as unknown, not lost', async () => {
+  const result = await runTask(task('answer-from-code'), { model: 'm', resolveModel: () => new Scripted([[say('5 calls.')]]) });
+  assert.deepEqual(Object.keys(result.usage!), ['unknown']);
+  assert.equal(result.usage!.unknown.input, result.inputTokens);
+});
+
+const used = { calls: 1, input: 1_000_000, output: 100_000, cached: 500_000, cacheWrite: 100_000, unreported: 0 };
+
+test('cached and cache-writing tokens are charged at their own price', () => {
+  const prices: Prices = { 'p:one': { input: 10, cachedInput: 1, cacheWrite: 12, output: 50 } };
+  // 400k plain, 500k read from the cache, 100k written to it, 100k out.
+  assert.equal(costOf({ 'p:one': used }, prices), 4 + 0.5 + 1.2 + 5);
+  assert.equal(costOf({ 'p:one': used, 'p:other': used }, prices), undefined, 'a partial sum would look cheap');
+});
+
+test('with prices the report gives the cost of each passed task, failed runs included', () => {
+  const run = {
+    task: 'a',
+    model: 'p:one',
+    detail: 'ok',
+    ended: 'done',
+    seconds: 7,
+    modelCalls: 1,
+    inputTokens: used.input,
+    outputTokens: used.output,
+    cachedTokens: used.cached,
+    usage: { 'p:one': used },
+    toolCalls: 0,
+    toolErrors: 0,
+    tools: {},
+    loopWarnings: 0,
+    loopRefusals: 0,
+    compactions: 0,
+    peakInput: 0,
+    at: ''
+  } as const;
+  const text = summarize(
+    [
+      { ...run, rep: 0, pass: true },
+      { ...run, rep: 1, pass: false }
+    ],
+    { 'p:one': { input: 1, output: 1 } }
+  );
+  assert.match(text, /cost\/pass/);
+  assert.match(text, /50%.*\s7\s+\$2\.2000$/m);
+  assert.match(text, /p:one: 2 calls, 2000\.0k in \(1000\.0k cached\), 200\.0k out, \$2\.2000/);
+});
+
+test('a fix to the cache alone does not pass the task that blames it', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { dirname, join } = await import('node:path');
+  const evalTask = task('wrong-suspect');
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-ref-'));
+  const uncached = 'const createCache = (store) => ({ get: (key) => store.get(key), invalidate() {} })\nmodule.exports = { createCache }\n';
+  for (const [file, body] of Object.entries({ ...evalTask.files, 'src/cache.js': uncached })) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), body);
+  }
+
+  const verdict = await evalTask.verify(dir, '');
+  assert.equal(verdict.pass, false);
+  assert.match(verdict.detail, /failed: a new price shows|failed: admin/, 'the failed tests are named');
 });
