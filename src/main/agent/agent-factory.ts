@@ -33,6 +33,7 @@ import { runBudget } from './run-budget';
 import type { HelperUsage } from './helper-usage';
 import { callGate } from './call-gate';
 import { toolImages, type ImageSupport } from './tool-images';
+import { toolResultOrder } from './tool-results';
 import type { AgentExtension } from './extension';
 import { BUILDER_RULES, codingPrompt, COMPUTER_NOTE, SKILL_SHELL_NOTE, systemPrompt, WRITE_TODOS_DESCRIPTION, WRITE_TODOS_PROMPT } from './prompts';
 import type { NetworkApprovals } from './network-approvals';
@@ -254,6 +255,8 @@ function historyLimits(build: Build, backend: ReturnType<typeof backendFor>) {
     withSubagentSteering(summarizer, blueprint.modelIds?.chat),
     // Screenshots are large and soon stale: only the newest few are sent.
     pruneScreenshots(),
+    // The API refuses a call whose answers do not directly follow it: put them there, whatever the history holds.
+    toolResultOrder(),
     // Last, so it works on exactly what is about to be sent.
     ...(blueprint.images ? [toolImages(blueprint.images)] : [])
   ];
