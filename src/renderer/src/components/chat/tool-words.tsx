@@ -1,6 +1,7 @@
 import { FileText, Globe, Monitor, SquareTerminal, Users, Wrench } from 'lucide-preact';
 import { isFileEdit, isShellTool } from '@/tool-kinds';
 import { featureToolWords } from '@/contrib-host/registry';
+import { chatSlots } from '../../chat-slots';
 import { copy } from '../../../../themes/active';
 
 /** How a tool call reads: its icon, its words, and what went in. */
@@ -164,18 +165,6 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
     (arg) => (arg('query') ? copy.chat.tools.web_search.query(arg('query')) : copy.chat.tools.web_search.unnamed)
   ],
   web_fetch: [copy.chat.tools.web_fetch.done, copy.chat.tools.web_fetch.doing, (arg) => (arg('url') && host(arg('url'))) || copy.chat.tools.web_fetch.unnamed],
-  huddle_start: [copy.chat.tools.huddle_start.done, copy.chat.tools.huddle_start.doing],
-  huddle_add: [copy.chat.tools.huddle_add.done, copy.chat.tools.huddle_add.doing],
-  huddle_remove: [copy.chat.tools.huddle_remove.done, copy.chat.tools.huddle_remove.doing, (arg) => arg('member') || copy.chat.tools.huddle_remove.unnamed],
-  huddle_end: [copy.chat.tools.huddle_end.done, copy.chat.tools.huddle_end.doing],
-  huddle_tell: [copy.chat.tools.huddle_tell.done, copy.chat.tools.huddle_tell.doing, (arg) => arg('member') || copy.chat.tools.huddle_tell.unnamed],
-  huddle_post: [copy.chat.tools.huddle_post.done, copy.chat.tools.huddle_post.doing],
-  huddle_ask: [copy.chat.tools.huddle_ask.done, copy.chat.tools.huddle_ask.doing, (arg) => arg('member') || copy.chat.tools.huddle_ask.unnamed],
-  huddle_reply: [copy.chat.tools.huddle_reply.done, copy.chat.tools.huddle_reply.doing],
-  huddle_ask_user: [copy.chat.tools.huddle_ask_user.done, copy.chat.tools.huddle_ask_user.doing],
-  huddle_user_answered: [copy.chat.tools.huddle_user_answered.done, copy.chat.tools.huddle_user_answered.doing],
-  huddle_done: [copy.chat.tools.huddle_done.done, copy.chat.tools.huddle_done.doing],
-  huddle_suggest: [copy.chat.tools.huddle_suggest.done, copy.chat.tools.huddle_suggest.doing],
   memory_forget: [copy.chat.tools.memory_forget.done, copy.chat.tools.memory_forget.doing],
   artifact_claim: [
     copy.chat.tools.artifact_claim.done,
@@ -190,8 +179,6 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   artifact_comments: [copy.chat.tools.artifact_comments.done, copy.chat.tools.artifact_comments.doing],
   artifact_comment_reply: [copy.chat.tools.artifact_comment_reply.done, copy.chat.tools.artifact_comment_reply.doing],
   artifact_comment_resolve: [copy.chat.tools.artifact_comment_resolve.done, copy.chat.tools.artifact_comment_resolve.doing],
-  huddle_hatch: [copy.chat.tools.huddle_hatch.done, copy.chat.tools.huddle_hatch.doing, (arg) => arg('name') || copy.chat.tools.huddle_hatch.unnamed],
-  huddle_experts: [copy.chat.tools.huddle_experts.done, copy.chat.tools.huddle_experts.doing],
   artifact_comment_add: [copy.chat.tools.artifact_comment_add.done, copy.chat.tools.artifact_comment_add.doing]
 };
 
@@ -227,7 +214,7 @@ export function toolIcon(name: string) {
 export function toolMeta(name: string, args: Record<string, unknown>, running = false) {
   const str = (key: string) => (typeof args[key] === 'string' ? (args[key] as string) : '');
   const icon = toolIcon(name);
-  const words = WORDS[name] ?? featureToolWords(name);
+  const words = WORDS[name] ?? chatSlots.toolWords?.[name] ?? featureToolWords(name);
   if (!words) {
     return { icon, label: humanize(name) };
   }

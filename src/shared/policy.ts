@@ -38,7 +38,6 @@ export type Decision = 'allow' | 'ask' | 'deny';
 
 const BOTH: ThreadMode[] = ['work', 'code'];
 const CODE: ThreadMode[] = ['code'];
-const WORK: ThreadMode[] = ['work'];
 
 /** Groups of tools that are handled alike beyond what they may do, so no list of names is kept elsewhere. */
 export type Category =
@@ -158,22 +157,6 @@ const CORE: Record<string, Entry> = {
   worker_merge: entry('repo-change', CODE),
   worker_discard: entry('repo-change', CODE),
   propose_instructions: entry('repo-change', CODE),
-
-  // Huddles: the members' calls, and the facilitator's. Starting, adding or removing an expert always asks.
-  huddle_post: entry('internal', WORK),
-  huddle_ask: entry('internal', WORK),
-  huddle_reply: entry('internal', WORK),
-  huddle_ask_user: entry('internal', WORK),
-  huddle_user_answered: entry('internal', WORK),
-  huddle_done: entry('internal', WORK),
-  huddle_suggest: entry('internal', WORK),
-  huddle_start: entry('spend', WORK),
-  huddle_add: entry('spend', WORK),
-  huddle_experts: entry('internal', WORK),
-  huddle_hatch: entry('internal', WORK), // only defines an expert; the start or the add that brings it in asks
-  huddle_tell: entry('internal', WORK),
-  huddle_remove: entry('spend', WORK), // the user decides who is in the session, both ways
-  huddle_end: entry('internal', WORK),
 
   // Kept across chats
   memory_save: entry('persist'),

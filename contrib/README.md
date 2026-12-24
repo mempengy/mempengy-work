@@ -45,63 +45,63 @@ The `id` is the folder's name. Every tool is named `<id>_…`.
 
 ```ts
 // contrib/dice/shared.ts
-import { defineContract, type FeatureManifest } from '../../src/shared/contrib'
+import { defineContract, type FeatureManifest } from '../../src/shared/contrib';
 
 export const dice: FeatureManifest = {
   id: 'dice',
   tools: {
     dice_roll: { effect: 'internal', limits: { repeat: 'free' } }
   }
-}
+};
 
 export interface DiceApi {
-  list: (threadId: string) => number[]
+  list: (threadId: string) => number[];
 }
 
 export interface DiceEvents {
-  rolled: { threadId: string; value: number }
+  rolled: { threadId: string; value: number };
 }
 
-export const diceContract = defineContract<DiceApi, DiceEvents>(dice.id)
+export const diceContract = defineContract<DiceApi, DiceEvents>(dice.id);
 ```
 
 ### 2. Write the main half
 
 ```ts
 // contrib/dice/main.ts
-import { tool } from 'langchain'
-import { z } from 'zod'
-import { safe, threadOf } from '../../src/main/agent/tools/tool-helpers'
-import { implement, type MainFeature } from '../../src/main/contrib-host/types'
-import { dice, diceContract } from './shared'
+import { tool } from 'langchain';
+import { z } from 'zod';
+import { safe, threadOf } from '../../src/main/agent/tools/tool-helpers';
+import { implement, type MainFeature } from '../../src/main/contrib-host/types';
+import { dice, diceContract } from './shared';
 
 export const diceMain: MainFeature = {
   manifest: dice,
   setup(context) {
-    const rolls = new Map<string, number[]>()
+    const rolls = new Map<string, number[]>();
     const roll = tool(
       safe(({ sides }: { sides: number }, cfg) => {
-        const threadId = threadOf(cfg, context.resourceIdOf)
-        const value = 1 + Math.floor(Math.random() * sides)
-        rolls.set(threadId, [...(rolls.get(threadId) ?? []), value])
-        context.push(diceContract, 'rolled', { threadId, value })
-        return `Rolled ${value}.`
+        const threadId = threadOf(cfg, context.resourceIdOf);
+        const value = 1 + Math.floor(Math.random() * sides);
+        rolls.set(threadId, [...(rolls.get(threadId) ?? []), value]);
+        context.push(diceContract, 'rolled', { threadId, value });
+        return `Rolled ${value}.`;
       }),
       {
         name: 'dice_roll',
         description: 'Roll one die and return the number.',
         schema: z.object({ sides: z.number().int().min(2).max(1000).describe('How many sides the die has.') })
       }
-    )
+    );
     return {
       tools: () => [roll],
       ipc: implement(diceContract, {
         list: (threadId) => (context.chat(threadId) ? (rolls.get(context.resourceIdOf(threadId)) ?? []) : [])
       }),
       onThreadDeleted: (threadId) => void rolls.delete(threadId)
-    }
+    };
   }
-}
+};
 ```
 
 The rolls are lost when the app quits. See [storing data](#storing-data) to keep them.
@@ -116,45 +116,45 @@ export const copy = {
   title: 'Dice',
   empty: 'No rolls in this chat yet.',
   rolled: ['Rolled a die', 'Rolling a die']
-} as const
+} as const;
 ```
 
 ```tsx
 // contrib/dice/DiceTab.tsx
-import { useEffect, useState } from 'preact/hooks'
-import type { BodyProps } from '@/components/rightpane/tab-def'
-import { contribClient, onContribEvent } from '@/contrib-host/client'
-import type { ContribTab } from '@/tabs'
-import { copy } from './copy'
-import { diceContract } from './shared'
+import { useEffect, useState } from 'preact/hooks';
+import type { BodyProps } from '@/components/rightpane/tab-def';
+import { contribClient, onContribEvent } from '@/contrib-host/client';
+import type { ContribTab } from '@/tabs';
+import { copy } from './copy';
+import { diceContract } from './shared';
 
-const api = contribClient(diceContract)
+const api = contribClient(diceContract);
 
 export default function DiceTab({ threadId }: BodyProps<ContribTab>) {
-  const [rolls, setRolls] = useState<number[]>([])
+  const [rolls, setRolls] = useState<number[]>([]);
 
   useEffect(() => {
-    if (!threadId) return setRolls([])
-    let current = true
-    const load = () => void api.list(threadId).then((list) => current && setRolls(list ?? []))
-    load()
-    const off = onContribEvent(diceContract, 'rolled', load)
+    if (!threadId) return setRolls([]);
+    let current = true;
+    const load = () => void api.list(threadId).then((list) => current && setRolls(list ?? []));
+    load();
+    const off = onContribEvent(diceContract, 'rolled', load);
     return () => {
-      current = false
-      off()
-    }
-  }, [threadId])
+      current = false;
+      off();
+    };
+  }, [threadId]);
 
-  return <div class="p-4 text-[13px]">{rolls.length ? rolls.join(', ') : copy.empty}</div>
+  return <div class="p-4 text-[13px]">{rolls.length ? rolls.join(', ') : copy.empty}</div>;
 }
 ```
 
 ```ts
 // contrib/dice/renderer.ts
-import { Dices } from 'lucide-preact'
-import type { RendererFeature } from '@/contrib-host/types'
-import { copy } from './copy'
-import { dice } from './shared'
+import { Dices } from 'lucide-preact';
+import type { RendererFeature } from '@/contrib-host/types';
+import { copy } from './copy';
+import { dice } from './shared';
 
 export const diceRenderer: RendererFeature = {
   manifest: dice,
@@ -170,17 +170,17 @@ export const diceRenderer: RendererFeature = {
   ],
   toolWords: { dice_roll: [...copy.rolled] },
   preview: { list: () => [4, 2, 6] }
-}
+};
 ```
 
 ### 4. Register it
 
 Add the feature to the list in each registry it has a half for:
 
-| File | Add |
-| --- | --- |
-| `contrib/shared.ts` | `import { dice } from './dice/shared'`, and `dice` in `manifests` |
-| `contrib/main.ts` | `import { diceMain } from './dice/main'`, and `diceMain` in `mainFeatures` |
+| File                  | Add                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| `contrib/shared.ts`   | `import { dice } from './dice/shared'`, and `dice` in `manifests`                          |
+| `contrib/main.ts`     | `import { diceMain } from './dice/main'`, and `diceMain` in `mainFeatures`                 |
 | `contrib/renderer.ts` | `import { diceRenderer } from './dice/renderer'`, and `diceRenderer` in `rendererFeatures` |
 
 ### 5. Check it
@@ -200,20 +200,20 @@ with temporary folders, and the test calls its tools, handlers and hooks directl
 
 ## Choosing an extension point
 
-| You want to… | Use |
-| --- | --- |
-| Give the agent a new ability | [`tools`](#tools) and a manifest entry |
-| Keep rarely used tools out of the agent's way | [`toolGroups`](#tool-groups) |
-| Tell the agent something when a turn starts | [`hooks.notes`](#hooks) |
-| Send the agent a message while it works | [`hooks.inbox`](#hooks) |
-| Change the model, extend the prompt, or make a chat stricter | [`hooks.options`](#hooks) |
-| React to what happens in a run | [`hooks.onEvent`, `hooks.onTurnEnd`](#hooks) |
-| Show something beside the chat | [`tabs`](#tabs) |
-| Draw a tool's result in the chat | [`toolViews`](#tool-views) |
-| Let the user configure the feature | [`settings`](#settings-page) in the window, `context.settings` in the main process |
-| Call the main process from the window, or push to it | [IPC](#ipc) |
-| Connect another model service | [`providers`](#providers) |
-| Tune how the agent works with a model | [`profiles`](#profiles) |
+| You want to…                                                 | Use                                                                                |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Give the agent a new ability                                 | [`tools`](#tools) and a manifest entry                                             |
+| Keep rarely used tools out of the agent's way                | [`toolGroups`](#tool-groups)                                                       |
+| Tell the agent something when a turn starts                  | [`hooks.notes`](#hooks)                                                            |
+| Send the agent a message while it works                      | [`hooks.inbox`](#hooks)                                                            |
+| Change the model, extend the prompt, or make a chat stricter | [`hooks.options`](#hooks)                                                          |
+| React to what happens in a run                               | [`hooks.onEvent`, `hooks.onTurnEnd`](#hooks)                                       |
+| Show something beside the chat                               | [`tabs`](#tabs)                                                                    |
+| Draw a tool's result in the chat                             | [`toolViews`](#tool-views)                                                         |
+| Let the user configure the feature                           | [`settings`](#settings-page) in the window, `context.settings` in the main process |
+| Call the main process from the window, or push to it         | [IPC](#ipc)                                                                        |
+| Connect another model service                                | [`providers`](#providers)                                                          |
+| Tune how the agent works with a model                        | [`profiles`](#profiles)                                                            |
 
 ## Manifest
 
@@ -223,28 +223,28 @@ Defined in `src/shared/contrib.ts`.
 
 Each tool the feature provides needs an entry in `tools`:
 
-| Field | Meaning |
-| --- | --- |
-| `effect` | What the tool can do, which decides when the user is asked. |
-| `chats` | `['work']` or `['code']` to offer it in one kind of chat. Leave out for both. |
-| `subagentRead` | `true` if helpers that only read may use it. |
-| `view` | `true` if the window draws a component for it. See [tool views](#tool-views). |
-| `limits.repeat` | `'guard'` if the same call with the same result again and again means the agent is stuck, `'free'` if repeating is normal. |
-| `limits.changes` | `true` if a successful call makes earlier results out of date. |
-| `limits.rereadable` | `true` if the result can be fetched again, so an old one may be dropped to save room. |
+| Field               | Meaning                                                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `effect`            | What the tool can do, which decides when the user is asked.                                                                |
+| `chats`             | `['work']` or `['code']` to offer it in one kind of chat. Leave out for both.                                              |
+| `subagentRead`      | `true` if helpers that only read may use it.                                                                               |
+| `view`              | `true` if the window draws a component for it. See [tool views](#tool-views).                                              |
+| `limits.repeat`     | `'guard'` if the same call with the same result again and again means the agent is stuck, `'free'` if repeating is normal. |
+| `limits.changes`    | `true` if a successful call makes earlier results out of date.                                                             |
+| `limits.rereadable` | `true` if the result can be fetched again, so an old one may be dropped to save room.                                      |
 
 Pick the effect that matches the most the tool can do. These are the ones a feature is likely to need; the full table is `MATRIX` in
 `src/shared/policy.ts`.
 
-| Effect | For | Ask first | Auto-approve edits | Auto-approve everything | Plan mode |
-| --- | --- | --- | --- | --- | --- |
-| `read` | looking at the workspace | runs | runs | runs | runs |
-| `internal` | content the app itself keeps | runs | runs | runs | runs |
-| `web` | reading the internet | runs | runs | runs | runs |
-| `workspace-write` | writing files in the workspace | asks | runs, asks for sensitive files | runs | refused |
-| `persist` | saving something beyond this chat | asks | asks | runs | runs as the mode allows |
-| `external` | anything whose effect is unknown | asks | asks | runs | asks |
-| `spend` | work that costs the user money | asks | asks | asks | refused |
+| Effect            | For                               | Ask first | Auto-approve edits             | Auto-approve everything | Plan mode               |
+| ----------------- | --------------------------------- | --------- | ------------------------------ | ----------------------- | ----------------------- |
+| `read`            | looking at the workspace          | runs      | runs                           | runs                    | runs                    |
+| `internal`        | content the app itself keeps      | runs      | runs                           | runs                    | runs                    |
+| `web`             | reading the internet              | runs      | runs                           | runs                    | runs                    |
+| `workspace-write` | writing files in the workspace    | asks      | runs, asks for sensitive files | runs                    | refused                 |
+| `persist`         | saving something beyond this chat | asks      | asks                           | runs                    | runs as the mode allows |
+| `external`        | anything whose effect is unknown  | asks      | asks                           | runs                    | asks                    |
+| `spend`           | work that costs the user money    | asks      | asks                           | asks                    | refused                 |
 
 The effect is a promise, not a sandbox: a tool runs in the main process with full access. A tool without an entry counts as
 `external`. Names taken by the core or another feature stop the app at start and fail the tests.
@@ -273,9 +273,9 @@ export const myFeature: MainFeature = {
   providers: () => [],
   profiles: [],
   setup(context) {
-    return { tools, hooks, ipc, onThreadDeleted, onThreadForked, onQuit }
+    return { tools, hooks, ipc, onThreadDeleted, onThreadForked, onQuit };
   }
-}
+};
 ```
 
 An error in `setup` or in what it returns is logged as `[contrib] <id>: …` and the feature is skipped for that call. An IPC handler's
@@ -283,17 +283,17 @@ error goes to the caller instead. `providers()` runs earlier and is not protecte
 
 ### Context
 
-| Member | Use |
-| --- | --- |
-| `settings.read(defaults)`, `settings.write(value)` | The feature's own settings file. `write` replaces it whole. |
-| `dataDir()` | The folder for what belongs to chats. See [storing data](#storing-data). |
-| `chat(id)` | The chat's id, mode and title, or undefined. Check every id that comes from the window with it. |
-| `resourceIdOf(id)` | The chat that owns the data. Side chats and helpers share their parent's, so store under this id. |
-| `rootOf(id)` | The folder the chat works in, or null. |
-| `push(contract, event, payload)` | Sends an event to every window. |
-| `spawnIsolated(cwd, command)` | Starts a program with stdin and stdout open, in the sandbox that shell commands use but with no network. `lsp/` runs language servers with it. |
-| `astGrep()` | The app's structural code search, or null when it does not work on this machine. |
-| `invalidateAgents()` | Call after `tools()` would return something different, so the next run picks it up. |
+| Member                                             | Use                                                                                                                                            |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings.read(defaults)`, `settings.write(value)` | The feature's own settings file. `write` replaces it whole.                                                                                    |
+| `dataDir()`                                        | The folder for what belongs to chats. See [storing data](#storing-data).                                                                       |
+| `chat(id)`                                         | The chat's id, mode and title, or undefined. Check every id that comes from the window with it.                                                |
+| `resourceIdOf(id)`                                 | The chat that owns the data. Side chats and helpers share their parent's, so store under this id.                                              |
+| `rootOf(id)`                                       | The folder the chat works in, or null.                                                                                                         |
+| `push(contract, event, payload)`                   | Sends an event to every window.                                                                                                                |
+| `spawnIsolated(cwd, command)`                      | Starts a program with stdin and stdout open, in the sandbox that shell commands use but with no network. `lsp/` runs language servers with it. |
+| `astGrep()`                                        | The app's structural code search, or null when it does not work on this machine.                                                               |
+| `invalidateAgents()`                               | Call after `tools()` would return something different, so the next run picks it up.                                                            |
 
 ### Tools
 
@@ -307,13 +307,13 @@ them in the zod schema.
 
 Hooks take part in every chat's runs, so return quickly and only for chats you care about.
 
-| Hook | When | Returns |
-| --- | --- | --- |
-| `options(threadId)` | as a run is prepared | `model`, `promptExtra`, `permissionCap`, or undefined |
-| `notes(threadId)` | as a turn starts | lines added to the user's message for the agent; the user does not see them |
-| `inbox(threadId)` | between steps of a run | messages that join the run and show in the transcript |
-| `onEvent(threadId, event)` | on every event of a run | nothing |
-| `onTurnEnd(threadId, outcome)` | when a turn is over: `done`, `failed` or `stopped` | nothing |
+| Hook                           | When                                               | Returns                                                                     |
+| ------------------------------ | -------------------------------------------------- | --------------------------------------------------------------------------- |
+| `options(threadId)`            | as a run is prepared                               | `model`, `promptExtra`, `permissionCap`, or undefined                       |
+| `notes(threadId)`              | as a turn starts                                   | lines added to the user's message for the agent; the user does not see them |
+| `inbox(threadId)`              | between steps of a run                             | messages that join the run and show in the transcript                       |
+| `onEvent(threadId, event)`     | on every event of a run                            | nothing                                                                     |
+| `onTurnEnd(threadId, outcome)` | when a turn is over: `done`, `failed` or `stopped` | nothing                                                                     |
 
 - `promptExtra` goes in the system prompt. Keep it the same from turn to turn, or the prompt cache is lost. Put news in `notes`.
 - `permissionCap` runs the chat under that permission mode or a stricter one. A feature can never loosen a chat's permission.
@@ -335,7 +335,7 @@ Hooks take part in every chat's runs, so return quickly and only for chats you c
 For a service with an OpenAI-compatible API, the built-in class is enough:
 
 ```ts
-providers: () => [new CustomOpenAIProvider({ id: 'acme', name: 'Acme', baseUrl: 'https://api.acme.example/v1' })]
+providers: () => [new CustomOpenAIProvider({ id: 'acme', name: 'Acme', baseUrl: 'https://api.acme.example/v1' })];
 ```
 
 For anything else, implement `ModelProvider` (`src/main/agent/providers/types.ts`): `meta`, `listModels`, `createChatModel`,
@@ -358,7 +358,7 @@ profiles: [
     appliesTo: ({ name }) => name.startsWith('acme-'),
     settings: { promptSuffix: 'Answer briefly.' }
   }
-]
+];
 ```
 
 A model gets one profile: the first that applies. The `local` profile, for Ollama and small context windows, is asked first, then
@@ -370,16 +370,16 @@ Declare the types once in `shared.ts`. Nothing changes in `src/shared/ipc/` or t
 
 ```ts
 // shared.ts
-export const contract = defineContract<MyApi, MyEvents>(manifest.id)
+export const contract = defineContract<MyApi, MyEvents>(manifest.id);
 
 // main half: a missing or mistyped handler is a compile error
-ipc: implement(contract, { read: (threadId) => store.read(threadId) })
-context.push(contract, 'changed', { threadId })
+ipc: implement(contract, { read: (threadId) => store.read(threadId) });
+context.push(contract, 'changed', { threadId });
 
 // window half
-const api = contribClient(contract)
-const text = await api.read(threadId)
-const off = onContribEvent(contract, 'changed', (e) => reload(e.threadId))
+const api = contribClient(contract);
+const text = await api.read(threadId);
+const off = onContribEvent(contract, 'changed', (e) => reload(e.threadId));
 ```
 
 Arguments and results are copied between processes: plain data only, no functions or class instances. Types are not checked at runtime,
@@ -393,21 +393,21 @@ Defined in `src/renderer/src/contrib-host/types.ts`. The window uses Preact and 
 
 Tabs in the side pane.
 
-| Field | Meaning |
-| --- | --- |
-| `kind` | `contrib:<id>`, or `contrib:<id>.<name>` when the feature has several. |
-| `meta`, `label` | Icon, fallback title, and the title in the strip. |
-| `busy(tab, run)` | Whether to show that the agent is using it, for example `run.toolRunning('dice_')`. |
-| `load` | Imports the body, a default export, when the tab first opens. Keep heavy packages behind it. |
-| `Actions` | Buttons in the pane's header. |
-| `inMenu` | Return true to offer the tab in the + menu and the empty pane. Read a signal here to follow a setting. |
-| `onClose` | Runs when the tab is closed. |
+| Field            | Meaning                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------ |
+| `kind`           | `contrib:<id>`, or `contrib:<id>.<name>` when the feature has several.                                 |
+| `meta`, `label`  | Icon, fallback title, and the title in the strip.                                                      |
+| `busy(tab, run)` | Whether to show that the agent is using it, for example `run.toolRunning('dice_')`.                    |
+| `load`           | Imports the body, a default export, when the tab first opens. Keep heavy packages behind it.           |
+| `Actions`        | Buttons in the pane's header.                                                                          |
+| `inMenu`         | Return true to offer the tab in the + menu and the empty pane. Read a signal here to follow a setting. |
+| `onClose`        | Runs when the tab is closed.                                                                           |
 
 The body gets `tab`, `threadId` (null on the new-chat page), `open` and `dark`. Open a tab yourself with `openTab` from `@/tabs`. Give it
 an `id` to have several of one kind:
 
 ```ts
-openTab(threadId, { kind: 'contrib:dice', id: 'd20', title: 'D20' })
+openTab(threadId, { kind: 'contrib:dice', id: 'd20', title: 'D20' });
 ```
 
 ### Settings page and experimental switch
@@ -420,7 +420,9 @@ openTab(threadId, { kind: 'contrib:dice', id: 'd20', title: 'D20' })
 `arg` reads one of the call's text arguments; for a number or anything else it returns an empty string, and `{x}` is dropped.
 
 ```ts
-toolWords: { notes_save: ['Saved “{x}”', 'Saving “{x}”', (arg) => arg('title')] }
+toolWords: {
+  notes_save: ['Saved “{x}”', 'Saving “{x}”', (arg) => arg('title')];
+}
 ```
 
 ### Tool views
@@ -438,19 +440,19 @@ toolViews: { dice_roll: { load: () => import('./DiceResult') } }
 
 ```tsx
 // DiceResult.tsx
-import type { ToolViewProps } from '@/contrib-host/types'
+import type { ToolViewProps } from '@/contrib-host/types';
 
 export default function DiceResult({ output }: ToolViewProps) {
-  const value = output.match(/\d+/)?.[0]
-  return value ? <div class="grid size-12 place-items-center rounded-lg border bg-card text-xl">{value}</div> : null
+  const value = output.match(/\d+/)?.[0];
+  return value ? <div class="grid size-12 place-items-center rounded-lg border bg-card text-xl">{value}</div> : null;
 }
 ```
 
-| Prop | Meaning |
-| --- | --- |
-| `args` | What the agent called the tool with. |
-| `output` | The text the tool returned, the same text the agent reads. For structured data, return JSON and parse it here. |
-| `threadId` | The chat the call is in. |
+| Prop       | Meaning                                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `args`     | What the agent called the tool with.                                                                           |
+| `output`   | The text the tool returned, the same text the agent reads. For structured data, return JSON and parse it here. |
+| `threadId` | The chat the call is in.                                                                                       |
 
 - The view appears when the call finishes. While it runs, waits for approval or fails, only the row shows. An error from `safe` counts
   as a failure, so do not start a normal result with `Error: `.
@@ -475,11 +477,11 @@ the tests, and would not follow dark mode.
 
 ## Storing data
 
-| What | Where | Cleared with chat data | In exports |
-| --- | --- | --- | --- |
-| The feature's settings | `context.settings` | no | no |
-| Data that belongs to chats | files in `context.dataDir()` | yes | yes (as files) |
-| Data that needs queries, indexes or many rows | the feature's own SQLite file, `context.database(steps)` | yes | yes (as JSON, through `exportData`) |
+| What                                          | Where                                                    | Cleared with chat data | In exports                          |
+| --------------------------------------------- | -------------------------------------------------------- | ---------------------- | ----------------------------------- |
+| The feature's settings                        | `context.settings`                                       | no                     | no                                  |
+| Data that belongs to chats                    | files in `context.dataDir()`                             | yes                    | yes (as files)                      |
+| Data that needs queries, indexes or many rows | the feature's own SQLite file, `context.database(steps)` | yes                    | yes (as JSON, through `exportData`) |
 
 Use `readJson` and `writeJson` from `src/main/json-file`: `writeJson` replaces a file in one step, so a crash leaves the old one intact.
 `scratchpad/store.ts` is a small store to copy. For data that belongs to chats:
@@ -524,16 +526,16 @@ Tests enforce these, most of them in `tests/architecture.test.ts`:
 
 ## Troubleshooting
 
-| What you see | Likely cause |
-| --- | --- |
-| "… is not listed in contrib/…ts" | A half is missing from its registry. |
-| `Tool "x" is defined twice.` | The name is taken. Start it with your feature's id. |
-| The agent never uses the tool | It is in a group that is not loaded, `chats` leaves out this kind of chat, or `invalidateAgents()` was not called after switching it on. |
-| The user is asked before every call | The tool has no entry in the manifest, or its effect asks in this permission mode. |
-| A tool view does not appear | `view: true` or the `toolViews` entry is missing (a test checks that they match), the call failed, or the view threw: look in the window's console. |
-| The tab is not in the + menu | `inMenu` is missing or returns false. |
-| The feature does nothing | Look for `[contrib] <id>: … failed` in the terminal running `npm run dev`. |
-| A call to the main process returns undefined in a browser | Add the method to `preview`. |
+| What you see                                              | Likely cause                                                                                                                                        |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "… is not listed in contrib/…ts"                          | A half is missing from its registry.                                                                                                                |
+| `Tool "x" is defined twice.`                              | The name is taken. Start it with your feature's id.                                                                                                 |
+| The agent never uses the tool                             | It is in a group that is not loaded, `chats` leaves out this kind of chat, or `invalidateAgents()` was not called after switching it on.            |
+| The user is asked before every call                       | The tool has no entry in the manifest, or its effect asks in this permission mode.                                                                  |
+| A tool view does not appear                               | `view: true` or the `toolViews` entry is missing (a test checks that they match), the call failed, or the view threw: look in the window's console. |
+| The tab is not in the + menu                              | `inMenu` is missing or returns false.                                                                                                               |
+| The feature does nothing                                  | Look for `[contrib] <id>: … failed` in the terminal running `npm run dev`.                                                                          |
+| A call to the main process returns undefined in a browser | Add the method to `preview`.                                                                                                                        |
 
 ## What is not covered
 

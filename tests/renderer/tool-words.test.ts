@@ -5,6 +5,10 @@ import { TOOLS } from '../../src/shared/policy';
 import { featureToolWords } from '../../src/renderer/src/contrib-host/registry';
 import { toolMeta, WORDS } from '../../src/renderer/src/components/chat/tool-words';
 import { draftLabel } from '../../src/renderer/src/components/chat/draft-words';
+import { fillChatSlots } from '../../src/renderer/src/chat-slots';
+import { HUDDLE_TOOL_SLOTS } from '../../src/renderer/src/huddle/tool-words';
+
+fillChatSlots(HUDDLE_TOOL_SLOTS); // the huddle fills these when the window starts
 
 test('a call whose title is not known yet says what it makes, without empty quotes', () => {
   assert.equal(toolMeta('artifact_create', {}, true).label, 'Creating a document');
@@ -31,7 +35,7 @@ test('reserving part of a document names the part when it has a name the user kn
 
 test('every tool has words of its own, so none shows its raw name', () => {
   assert.deepEqual(
-    Object.keys(TOOLS).filter((name) => !WORDS[name] && !featureToolWords(name)),
+    Object.keys(TOOLS).filter((name) => !WORDS[name] && !HUDDLE_TOOL_SLOTS.toolWords?.[name] && !featureToolWords(name)),
     []
   );
 });

@@ -1,5 +1,6 @@
 import { STANDALONE_TOOLS, type Block } from '../../shared/transcript';
 import { copy } from '../../themes/active';
+import { chatSlots } from './chat-slots';
 import { duration } from './lib/format';
 import { isFileEdit, isShellTool } from './tool-kinds';
 
@@ -91,9 +92,11 @@ const KINDS: Kind[] = [
   { test: (tool) => isFileEdit(tool.name), label: copy.chat.groups.changed, count: countPaths },
   { test: isOneOf('read_file', 'read_document'), label: copy.chat.groups.read, count: countPaths },
   { test: isOneOf('grep', 'glob', 'search', 'find_files', 'ast_search'), label: copy.chat.groups.searched },
-  { test: isOneOf('ls'), label: copy.chat.groups.listed, count: countPaths },
-  { test: isOneOf('huddle_hatch'), label: copy.chat.groups.hatched }
+  { test: isOneOf('ls'), label: copy.chat.groups.listed, count: countPaths }
 ];
+
+/** The kinds of the core, then those the features name. */
+const kindsNow = (): Kind[] => [...KINDS, ...(chatSlots.toolGroups ?? []).map(({ tools, label }) => ({ test: isOneOf(...tools), label }))];
 
 /** What the calls of no kind did: the words of a lone call when it has some, else how many there were. */
 function describeOthers(tools: Tool[]): string {
@@ -139,12 +142,12 @@ function describeTime(items: GroupItem[]): string | undefined {
 /** "Ran for 1m 6s · Ran 2 commands · Changed 1 file · 1 failed" for a finished group. */
 export function summarize(items: GroupItem[]): string {
   const tools = items.filter((item): item is Tool => item.kind === 'tool');
-  const counted = KINDS.map(({ test, label, count = (calls: Tool[]) => calls.length, includesFailed }) => {
+  const counted = kindsNow().map(({ test, label, count = (calls: Tool[]) => calls.length, includesFailed }) => {
     const calls = tools.filter((tool) => test(tool) && (includesFailed || !isCutShort(tool)));
 
     return calls.length ? label(count(calls)) : undefined;
   });
-  const others = tools.filter((tool) => !isCutShort(tool) && !KINDS.some((kind) => kind.test(tool)));
+  const others = tools.filter((tool) => !isCutShort(tool) && !kindsNow().some((kind) => kind.test(tool)));
   const failed = tools.filter((tool) => tool.state === 'error').length;
   const stopped = tools.filter((tool) => tool.state === 'stopped').length;
 

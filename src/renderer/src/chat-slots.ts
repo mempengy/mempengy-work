@@ -8,6 +8,7 @@ import type { Actor } from '../../shared/actor';
 import type { AgentEvent, ThreadMode, ToolCall } from '../../shared/events';
 import type { ThreadRow } from '../../shared/ipc';
 import type { Block } from '../../shared/transcript';
+import type { ToolWords } from './contrib-host/types';
 import type { Item } from './groups';
 import type { CoreTab } from './tabs';
 import type { AvatarLook } from '../../themes/avatar-ids';
@@ -143,6 +144,12 @@ export interface ExperimentalSlot {
   setEnabled: (isOn: boolean) => void;
 }
 
+/** Calls of the feature's tools that the transcript folds into one line, named `label`: "Hatched 3 experts". */
+export interface ToolGroupSlot {
+  tools: string[];
+  label: (count: number) => string;
+}
+
 export interface ApprovalSlotProps {
   call: ToolCall;
   threadId?: string;
@@ -180,6 +187,11 @@ export interface ChatSlots {
   paneTab?: PaneTabSlot;
   settings?: SettingsSlot;
   experimental?: ExperimentalSlot;
+  /** How the transcript says each of the feature's tool calls, by tool. */
+  toolWords?: Readonly<Record<string, ToolWords>>;
+  toolGroups?: readonly ToolGroupSlot[];
+  /** What the interface says while the model writes a call, for a tool that has its own words. */
+  draftLabels?: Readonly<Record<string, string>>;
 }
 
 export const chatSlots: ChatSlots = {};
