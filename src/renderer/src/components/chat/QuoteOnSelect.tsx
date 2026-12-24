@@ -35,14 +35,20 @@ function readSelection(el: HTMLElement | null): Selected | null {
   const node = selection.anchorNode?.nodeType === Node.ELEMENT_NODE ? (selection.anchorNode as Element) : selection.anchorNode?.parentElement;
   const source = node?.closest<HTMLElement>('[data-side-chat-index]');
   const rect = selection.getRangeAt(0).getBoundingClientRect();
+  const bounds = findBounds(el);
 
   return {
-    x: clamp(rect.left + rect.width / 2, 60, window.innerWidth - 60),
-    y: clamp(rect.bottom + 8, 56, window.innerHeight - 56),
+    x: clamp(rect.left + rect.width / 2, bounds.left + 60, bounds.right - 60),
+    y: clamp(rect.bottom + 8, bounds.top + 56, bounds.bottom - 56),
     text,
     userIndex: source?.dataset.sideChatIndex ? Number(source.dataset.sideChatIndex) : undefined,
     label: source?.dataset.sideChatLabel || copy.chat.history.label
   };
+}
+
+/** Where the quote button may go: inside the split pane the text is in, not just the window. */
+function findBounds(el: HTMLElement) {
+  return el.closest('[data-pane]')?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
 }
 
 function clearSelectionIn(el: HTMLElement | null) {

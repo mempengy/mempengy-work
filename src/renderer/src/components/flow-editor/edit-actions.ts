@@ -19,7 +19,9 @@ function createAnchoring({ panels, canvasRef }: Context) {
     if (rect) {
       anchorPopover(rect.left + rect.width / 2, rect.top + rect.height);
     } else {
-      anchorPopover(window.innerWidth / 2, window.innerHeight / 2);
+      // The middle of the canvas, which in a split pane is not the middle of the window.
+      const canvas = canvasRef.current?.getBoundingClientRect();
+      anchorPopover(canvas ? canvas.left + canvas.width / 2 : window.innerWidth / 2, canvas ? canvas.top + canvas.height / 2 : window.innerHeight / 2);
     }
   };
 
