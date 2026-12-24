@@ -191,7 +191,7 @@ Timed on Calculator and TextEdit (real driver, no model, no overlay; medians of 
 | Calculator, 7 clicks | 5312 ms | 4373 ms | settle 1865, act 1507, read 567, find 422 |
 | TextEdit, 5 steps | 2875 ms | 2219 ms | act 884, settle 826, find 270, read 237 |
 
-A background click takes the driver about 215 ms, and filling in or typing about 300 ms. In these runs, Calculator steps that changed only a number waited the full 350 ms. They no longer do, unless the number was already changing by itself or is a time of day (not timed yet).
+A background click takes the driver about 215 ms, and filling in or typing about 300 ms. In these runs, Calculator steps that changed only a number waited the full 350 ms. They no longer do, unless the number was already changing by itself or is a time of day: in Calculator they now wait about 150 ms.
 
 With a real model (DeepSeek V4.1 Flash, only the computer tools, no overlay; every finished run was right):
 
@@ -214,7 +214,7 @@ Not tested: the full app with all its tools, and the overlay.
 - `computer_do` takes x and y for a click. The point is turned into the named control under it, so the check for sending, paying and deleting holds. Nothing certain there, or an open dialog: the plan is refused.
 - `screen_locked` ends the use of the computer until the next turn, and the model is told to ask the user to unlock.
 
-Not tested: real apps and a real model, since the screen was locked. `set_value` with several lines has only run against the stand-in driver.
+Run on real apps and with a real model later that day; see “The driver's own delay”.
 
 ### Changes only, repeats and partial windows (built, 24 Dec 2026)
 
@@ -224,9 +224,26 @@ Not tested: real apps and a real model, since the screen was locked. `set_value`
 - **Nothing happened.** The check compared text with tokens in it, so it never fired. It now compares the outlines, for clicks on controls, typing and filling in.
 - **Plans** take `read` (keeps a value for later steps and tells the model), `repeat` (the same steps for rows of values, up to 200 steps in all) and `near` (text in the same row, for alike elements). A value read from the window cannot choose a target, and cannot be typed if it has a line break.
 
-Not done: the driver's own delay (about 215 ms a click). `fast_path` and `verify_state` need timing on an unlocked Mac first.
+### The driver's own delay (24 Dec 2026)
 
-Not tested: real apps and a real model.
+Timed in Calculator, five runs each of a plan with seven clicks and a `read`. Every run gave the right result.
+
+| Setting | One click | Whole plan |
+|---|---|---|
+| As it was (three rounds) | 215 to 218 ms | 4.02 to 4.07 s |
+| `fast_path` on (two rounds) | 257 to 263 ms | 4.32 to 4.57 s |
+| `CUA_DRIVER_WINDOW_CHANGE_TIMEOUT_MS=0` (one round) | 118 ms | 3.31 s |
+
+- `fast_path` is slower here, so it stays off.
+- The driver watches for a new window after each action. We turn that off (`computer/driver.ts`), since the tools look for one themselves once the window has settled. In TextEdit, Cmd+P followed by typing stopped at the print dialog in four of four tries, and nothing was typed.
+- `verify_state` was not timed.
+
+Real model, three runs of each task, all with the right answer (DeepSeek V4.1 Flash):
+
+- Calculator: 17.4 s, 5.4 s and 87.4 s. The second only read the result the first had left. The third waited 65 s for the model's first call.
+- TextEdit, three lines in a note: 13.2 s, 32.8 s and 14.7 s. The second named the app `TextEdit` instead of its bundle id, was refused, and took more steps. It also saved the file without being asked.
+
+Checked on real apps: `read`, `set_value` with several lines, changes only. Not tested: `repeat` and `near` on a real app, and a partly listed window.
 
 ### 3. Later
 

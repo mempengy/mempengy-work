@@ -71,6 +71,8 @@ export function cuaDriver(): ComputerDriver {
       // Set before the library loads. A source read found no telemetry in the in-process SDK; this keeps it that way.
       process.env.DO_NOT_TRACK = '1';
       process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED = '0';
+      // After each action the driver watches for a new window, about 100 ms. The tools look for one themselves, once the window has settled.
+      process.env.CUA_DRIVER_WINDOW_CHANGE_TIMEOUT_MS = '0';
       // Load from app.asar.unpacked so the SDK resolves libcua_driver_sdk.dylib outside the archive; dlopen() fails with ENOTDIR inside asar.
       const resolved = fileURLToPath(import.meta.resolve('@trycua/cua-driver'));
       const unpacked = resolved.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
