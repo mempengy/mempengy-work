@@ -1,6 +1,7 @@
 import { FileText, ListTodo, Search, Terminal } from 'lucide-preact';
 import { useMemo, useState } from 'preact/hooks';
-import { appMode, settings } from '@/state';
+import { settings } from '@/state';
+import { usePaneMode } from '@/pane-context';
 import { cn } from '@/lib/utils';
 import type { ThreadMode } from '../../../../shared/events';
 import { Setup } from './composer-parts';
@@ -43,10 +44,11 @@ export function EmptyChat({
   onSuggestion: (text: string) => void;
   children: ComponentChildren;
 }) {
+  const mode = usePaneMode();
   const [hop, setHop] = useState(0);
   const userName = settings.value?.profile.userName;
   // oxlint-disable-next-line react/exhaustive-deps -- `id` and the mode pick a new greeting on purpose
-  const welcomeLine = useMemo(() => pickGreeting(appMode.value, userName), [id, appMode.value, userName]);
+  const welcomeLine = useMemo(() => pickGreeting(mode, userName), [id, mode, userName]);
 
   return (
     <div ref={scroller} class="scroll-y flex flex-1 flex-col items-center justify-center px-6 pb-[8vh] pt-4">
@@ -69,11 +71,11 @@ export function EmptyChat({
           {welcomeLine}
         </h1>
         <p class="enter mt-1 text-center text-[14px] text-muted-foreground" style={{ '--d': '60ms' }}>
-          {appMode.value === 'code' ? copy.chat.empty.askCode : copy.chat.empty.askWork}
+          {mode === 'code' ? copy.chat.empty.askCode : copy.chat.empty.askWork}
         </p>
 
         <div class="enter mt-6 flex w-full items-center gap-2 px-1" style={{ '--d': '85ms' }}>
-          <span class="text-xs text-muted-foreground">{appMode.value === 'code' ? copy.chat.empty.workingIn : copy.chat.empty.project}</span>
+          <span class="text-xs text-muted-foreground">{mode === 'code' ? copy.chat.empty.workingIn : copy.chat.empty.project}</span>
           <ProjectPicker id={id} />
         </div>
 
@@ -84,7 +86,7 @@ export function EmptyChat({
         <Setup class="mt-3 mb-0 w-full max-w-2xl" />
 
         <div class="mt-4 grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
-          {SUGGESTIONS[appMode.value].map((suggestion, idx) => (
+          {SUGGESTIONS[mode].map((suggestion, idx) => (
             <button
               key={suggestion.text}
               style={{ '--d': `${135 + idx * 35}ms` }}

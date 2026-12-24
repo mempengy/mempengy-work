@@ -1,6 +1,7 @@
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
-import { activeId, draftProjectId, projectById, threads } from '@/state';
+import { activeId, appMode, focusedNewChat, newChatIn, projectById, threadById } from '@/state';
+import type { ThreadMode } from '../../shared/events';
 import type { ThreadRow } from '../../shared/ipc';
 
 export interface PaneContextValue {
@@ -28,6 +29,9 @@ export function usePaneContext(): PaneContextValue | null {
   return useContext(PaneContext);
 }
 
+/** Whether the keys pressed are for the current pane. */
+export const useIsPaneFocused = () => useContext(PaneContext)?.isFocused ?? true;
+
 /** Reads the current pane's thread ID, falling back to the window's active thread ID outside a pane. */
 export function usePaneThreadId(): string | null {
   const pane = useContext(PaneContext);
@@ -37,16 +41,31 @@ export function usePaneThreadId(): string | null {
 
 /** Reads the current pane's ThreadRow, falling back to the window's active thread outside a pane. */
 export function usePaneThread(): ThreadRow | undefined {
-  const id = usePaneThreadId();
+  return threadById(usePaneThreadId());
+}
 
-  return threads.value.find((thread) => thread.id === id);
+/** What has been picked on the current pane's new-chat page. */
+export function usePaneNewChat() {
+  const pane = useContext(PaneContext);
+
+  return pane ? newChatIn(pane.paneId) : focusedNewChat();
+}
+
+/** Whether the current pane is for work or code. The window's own mode is that of the focused pane. */
+export function usePaneMode(): ThreadMode {
+  const id = usePaneThreadId();
+  const thread = usePaneThread();
+  const newChat = usePaneNewChat();
+
+  return id ? (thread?.mode ?? appMode.value) : newChat.mode;
 }
 
 /** The project of the current pane's chat; on the new-chat page, the one picked for it. */
 export function usePaneProject() {
   const thread = usePaneThread();
+  const newChat = usePaneNewChat();
 
-  return projectById(usePaneThreadId() ? thread?.projectId : draftProjectId.value);
+  return projectById(usePaneThreadId() ? thread?.projectId : newChat.projectId);
 }
 
 /**

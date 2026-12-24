@@ -1,22 +1,23 @@
 import { Users } from 'lucide-preact';
 import { cn } from '@/lib/utils';
-import { draftHuddle } from '@/state';
 import { Button } from '../../components/ui/button';
 import { Tip } from '../../components/ui/tooltip';
 import { copy } from '../../../../themes/active';
 import { isHuddleLive } from '../members';
 import { hasHuddleMode, toggleHuddle } from '../mode';
-import { usePaneThread } from '@/pane-context';
+import { usePaneMode, usePaneNewChat, usePaneThread } from '@/pane-context';
 
 /** Huddle mode switch for work chats: the agent decides who joins and starts the huddle; you approve it. Off-limits while a huddle runs. */
 export function HuddleToggle() {
   const thread = usePaneThread();
-  if (!hasHuddleMode(thread)) {
+  const mode = usePaneMode();
+  const newChat = usePaneNewChat();
+  if (!hasHuddleMode(mode)) {
     return null;
   }
 
   const live = !!thread && isHuddleLive(thread.id);
-  const on = !live && (thread ? thread.huddle : draftHuddle.value);
+  const on = !live && (thread ? thread.huddle : newChat.isHuddled);
   const idleTitle = on ? copy.chat.huddleMode.on : copy.chat.huddleMode.off;
   const title = live ? copy.chat.huddleMode.running : idleTitle;
 

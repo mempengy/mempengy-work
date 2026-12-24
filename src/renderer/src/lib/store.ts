@@ -1,11 +1,11 @@
 /**
- * Small wrapper over localStorage. Storage can be missing (tests, plain web page) or full, and nothing here is
+ * Small wrapper over the page's storage. Storage can be missing (tests, plain web page) or full, and nothing here is
  * worth failing over: a value that cannot be saved just will not survive a restart.
  */
-export const store = {
+const createStore = (storage: () => Storage | undefined) => ({
   get(key: string): string | null {
     try {
-      return globalThis.localStorage?.getItem(key) ?? null;
+      return storage()?.getItem(key) ?? null;
     } catch {
       return null;
     }
@@ -14,9 +14,9 @@ export const store = {
   set(key: string, value: string | null): void {
     try {
       if (value !== null) {
-        globalThis.localStorage?.setItem(key, value);
+        storage()?.setItem(key, value);
       } else {
-        globalThis.localStorage?.removeItem(key);
+        storage()?.removeItem(key);
       }
     } catch {
       /* storage full or unavailable */
@@ -24,7 +24,7 @@ export const store = {
   },
   /** A JSON value, or the fallback when it is missing or unreadable. */
   json<Value>(key: string, fallback: Value): Value {
-    const raw = store.get(key);
+    const raw = this.get(key);
     if (!raw) {
       return fallback;
     }
@@ -35,4 +35,10 @@ export const store = {
       return fallback;
     }
   }
-};
+});
+
+/** Shared by every window, and kept when the app closes. */
+export const store = createStore(() => globalThis.localStorage);
+
+/** This window's own. It survives a reload of the page, not the window closing. */
+export const windowStore = createStore(() => globalThis.sessionStorage);

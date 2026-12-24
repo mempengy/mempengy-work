@@ -7,6 +7,7 @@ import { api } from '@/api';
 import { areaMessage, boxBetween, cropOf, isSelection, popupAt, type Box, type Point, type Size } from '@/lib/area';
 import { ipcErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
+import { useIsPaneFocused } from '@/pane-context';
 import { notice, settings } from '@/state';
 import { Button } from '../ui/button';
 import { useAnimatedPresence } from '../ui/motion';
@@ -98,9 +99,10 @@ function useAreaBox(slotElement: RefObject<HTMLDivElement | null>, isSending: bo
 
 /** Ends the selection on Escape, and when the slot changes size. */
 function useLeaveArea(slotElement: RefObject<HTMLDivElement | null>, isOpen: boolean, onClose: () => void) {
+  const isFocused = useIsPaneFocused();
   // Escape leaves the mode. Caught first, so it does not also stop the agent's run.
   useEffect(() => {
-    if (!isOpen) {
+    if (!isOpen || !isFocused) {
       return;
     }
 
@@ -117,7 +119,7 @@ function useLeaveArea(slotElement: RefObject<HTMLDivElement | null>, isOpen: boo
     addEventListener('keydown', handleKey, true);
 
     return () => removeEventListener('keydown', handleKey, true);
-  }, [isOpen, onClose]);
+  }, [isOpen, isFocused, onClose]);
 
   // The picture and the box no longer line up once the slot changes size.
   useEffect(() => {

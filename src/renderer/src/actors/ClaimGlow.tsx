@@ -1,3 +1,4 @@
+import { usePaneThreadId } from '@/pane-context';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { ActorMark } from './ActorMark';
@@ -33,8 +34,8 @@ function paragraphBox(editor: HTMLElement, excerpt: string) {
 }
 
 /** Where a claimed part sits in the editor: a heading and what follows it up to the next heading, or a paragraph, or the whole page. Other parts have no place to draw. */
-function boxesOf(body: HTMLElement, artifactId: number): Box[] {
-  const claims = claimsOn(artifactId);
+function boxesOf(body: HTMLElement, threadId: string | null, artifactId: number): Box[] {
+  const claims = claimsOn(threadId, artifactId);
   if (!claims.length) {
     return [];
   }
@@ -90,7 +91,8 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
   const [boxes, setBoxes] = useState<Box[]>([]);
   const [done, setDone] = useState<Box[]>([]);
   const last = useRef<Box[]>([]);
-  const claims = claimsOn(artifactId);
+  const threadId = usePaneThreadId();
+  const claims = claimsOn(threadId, artifactId);
   const sig = claims.map((claim) => `${claim.part}:${claim.blockId ?? ''}:${claim.actor}`).join('|');
 
   useEffect(() => {
@@ -99,7 +101,7 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
         return;
       }
 
-      const next = boxesOf(body.current, artifactId);
+      const next = boxesOf(body.current, threadId, artifactId);
       const gone = last.current.filter((box) => !next.some((other) => other.key === box.key));
       last.current = next;
       setBoxes((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
@@ -117,7 +119,7 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
     const timer = setInterval(measure, 400); // the text moves as it is written, so keep the boxes on it
 
     return () => clearInterval(timer);
-  }, [sig, artifactId, body]);
+  }, [sig, threadId, artifactId, body]);
 
   return (
     <>

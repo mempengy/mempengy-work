@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { notice, settings } from '@/state';
+import { appPage, notice, settings } from '@/state';
 import { isThreadDragging } from '@/state/pane-workspace';
 import { usePaneThread, usePaneThreadId } from '@/pane-context';
 import { chatModelOf } from '../../../../shared/ipc/settings';
@@ -56,7 +56,7 @@ function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolea
     const tick = () => {
       freeze.tick({
         rect: el.getBoundingClientRect(),
-        visible: visible && overlays.value === 0 && !isThreadDragging.value,
+        visible: visible && appPage.value === 'chat' && overlays.value === 0 && !isThreadDragging.value,
         dragging: dragging.value || isThreadDragging.value,
         intent: resizeIntent.value
       });

@@ -1,5 +1,6 @@
 import { computed, signal } from '@preact/signals';
 import type { ThreadMode } from '../../shared/events';
+import { focusedPaneId } from './state/pane-workspace';
 
 export type NavEntry =
   { kind: 'thread'; threadId: string; mode: ThreadMode } | { kind: 'draft'; mode: ThreadMode; projectId: string | null } | { kind: 'plugins' };
@@ -148,29 +149,46 @@ export function stepHistory(
 
 // --- Reactive app history ---
 
-export const historyState = signal<HistoryState>(createHistory());
+/** Each split pane has its own back and forward, as the tabs of a browser do. The buttons act on the focused one. */
+const histories = signal<Record<string, HistoryState>>({});
+const NO_HISTORY = createHistory();
+
+const historyOf = (paneId: string | null) => histories.value[paneId ?? ''] ?? NO_HISTORY;
+
+function putHistory(paneId: string | null, state: HistoryState) {
+  histories.value = { ...histories.value, [paneId ?? '']: state };
+}
+
+export const historyState = computed(() => historyOf(focusedPaneId.value));
 export const canGoBack = computed(() => historyState.value.index > 0);
 export const canGoForward = computed(() => historyState.value.index >= 0 && historyState.value.index < historyState.value.entries.length - 1);
 
 export function recordNav(entry: NavEntry) {
-  historyState.value = pushHistory(historyState.value, entry);
+  putHistory(focusedPaneId.value, pushHistory(historyState.value, entry));
 }
 
-export function replaceNav(entry: NavEntry) {
-  historyState.value = replaceHistory(historyState.value, entry);
+export function replaceNav(entry: NavEntry, paneId = focusedPaneId.value) {
+  putHistory(paneId, replaceHistory(historyOf(paneId), entry));
 }
 
 export function resetNav(entry: NavEntry) {
-  historyState.value = resetHistory(entry);
+  putHistory(focusedPaneId.value, resetHistory(entry));
+}
+
+/** The first place of a split pane that has been nowhere yet. */
+export function startNav(entry: NavEntry) {
+  if (historyState.value.index < 0) {
+    resetNav(entry);
+  }
 }
 
 export function pruneNavThread(threadId: string) {
-  historyState.value = pruneHistoryThread(historyState.value, threadId);
+  histories.value = Object.fromEntries(Object.entries(histories.value).map(([paneId, state]) => [paneId, pruneHistoryThread(state, threadId)]));
 }
 
 export function stepNav(delta: -1 | 1, isValid?: (entry: NavEntry) => boolean): NavEntry | null {
   const { state, entry } = stepHistory(historyState.value, delta, isValid);
-  historyState.value = state;
+  putHistory(focusedPaneId.value, state);
 
   return entry;
 }

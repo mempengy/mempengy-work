@@ -1,3 +1,4 @@
+import { usePaneThreadId } from '@/pane-context';
 import { ActorMark } from './ActorMark';
 import { ProfilePopover, profileForActor } from './ProfilePopover';
 import { X } from 'lucide-preact';
@@ -36,7 +37,8 @@ export const partLabel = (part: string): string => {
 /** Who is working on which part of this artifact right now, in each member's colour. Empty when nobody has a claim here. */
 export function ClaimNote({ artifactId, class: cls }: { artifactId: number; class?: string }) {
   // Two sections with one heading read the same, so they are said once.
-  const claims = [...new Map(claimsOn(artifactId).map((claim) => [`${claim.part}:${claim.actor}`, claim])).values()];
+  const threadId = usePaneThreadId();
+  const claims = [...new Map(claimsOn(threadId, artifactId).map((claim) => [`${claim.part}:${claim.actor}`, claim])).values()];
   if (!claims.length) {
     return null;
   }

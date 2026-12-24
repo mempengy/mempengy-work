@@ -8,9 +8,9 @@ export class OfficeLive {
   private last = 0;
   private waiting = new Map<number, (value: unknown) => void>();
 
-  /** `send` returns false when there is no window to send to. */
+  /** `send` asks every window, since any of them may have the file open, and returns how many it asked. */
   constructor(
-    private send: (request: OfficeLiveRequest) => boolean,
+    private send: (request: OfficeLiveRequest) => number,
     private timeoutMs = 5000
   ) {}
 
@@ -35,10 +35,20 @@ export class OfficeLive {
       };
 
       const timer = setTimeout(done, this.timeoutMs, null);
-      this.waiting.set(rid, done);
-      if (!this.send({ ...request, rid } as OfficeLiveRequest)) {
-        done(null);
-      }
+      let answers = 0;
+      let asked = Number.POSITIVE_INFINITY;
+      // The first window with an editor on the file answers for all; without one, it takes every window to say so.
+      const settle = () => answers >= asked && done(null);
+      this.waiting.set(rid, (value) => {
+        if (value !== null && value !== undefined) {
+          return done(value);
+        }
+
+        answers++;
+        settle();
+      });
+      asked = this.send({ ...request, rid } as OfficeLiveRequest);
+      settle();
     });
   }
 }

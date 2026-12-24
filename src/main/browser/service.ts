@@ -100,6 +100,27 @@ export class BrowserService {
     }
   }
 
+  isIn(win: BrowserWindow) {
+    return this.win === win;
+  }
+
+  /** Puts the page in another window. */
+  moveTo(win: BrowserWindow) {
+    if (this.isIn(win)) {
+      return;
+    }
+
+    this.leaveWindow();
+    win.contentView.addChildView(this.view);
+    this.win = win;
+  }
+
+  private leaveWindow() {
+    if (!this.win.isDestroyed()) {
+      this.win.contentView.removeChildView(this.view);
+    }
+  }
+
   setBounds(bounds: Rectangle | null) {
     this.isInPane = !!bounds;
     if (!bounds) {
@@ -145,7 +166,7 @@ export class BrowserService {
       this.wc.debugger.detach();
     }
 
-    this.win.contentView.removeChildView(this.view);
+    this.leaveWindow();
     this.wc.close();
   }
 

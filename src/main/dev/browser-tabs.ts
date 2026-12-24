@@ -122,12 +122,14 @@ async function checkOwnership({ check, mgr, base }: Spike, { firstTabId }: Tabs)
 
     return again.id === firstTabId && blocked;
   });
-  await check('bounds show one tab at a time', async () => {
+  await check('two panes each show their own tab, and hide only that', async () => {
     const opened = mgr.open('T1', 'b_cccccc', `${base}/`);
     mgr.setBounds(firstTabId, { x: 0, y: 0, width: 400, height: 300 });
-    mgr.setBounds(opened.id, { x: 0, y: 0, width: 400, height: 300 });
+    mgr.setBounds(opened.id, { x: 400, y: 0, width: 400, height: 300 });
+    const areBothShown = mgr.service(firstTabId)!.view.getVisible() && mgr.service(opened.id)!.view.getVisible();
+    mgr.setBounds(firstTabId, null);
 
-    return !mgr.service(firstTabId)!.view.getVisible() && mgr.service(opened.id)!.view.getVisible();
+    return areBothShown && !mgr.service(firstTabId)!.view.getVisible() && mgr.service(opened.id)!.view.getVisible();
   });
   await check('closing a task closes its tabs', async () => {
     mgr.closeThread('T1');

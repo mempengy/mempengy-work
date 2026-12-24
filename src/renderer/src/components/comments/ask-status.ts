@@ -28,8 +28,8 @@ function personaStatus(threadId: string, rootId: number): AskStatus | null {
   return { name, state: states[status] };
 }
 
-function expertStatus(name: string): AskStatus | null {
-  const activity = chatSlots.members?.activityOf(name);
+function expertStatus(threadId: string, name: string): AskStatus | null {
+  const activity = chatSlots.members?.activityOf(threadId, name);
   if (!activity) {
     return null;
   }
@@ -51,5 +51,5 @@ export function askStatuses(threadId: string | null, thread: Comment, replies: C
   }));
   const asked = [...unanswered(entries, names).values()].flat();
 
-  return asked.map((name) => (name === personaName() ? personaStatus(threadId, thread.id) : expertStatus(name))).filter((status) => !!status);
+  return asked.map((name) => (name === personaName() ? personaStatus(threadId, thread.id) : expertStatus(threadId, name))).filter((status) => !!status);
 }

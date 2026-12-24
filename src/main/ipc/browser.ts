@@ -1,3 +1,4 @@
+import { BrowserWindow } from 'electron';
 import type { Deps, Handlers } from './types';
 import { copy } from '../../themes/active';
 
@@ -13,7 +14,7 @@ export const browserHandlers = ({ getBrowser, capture }: Deps) =>
       return manager.open(threadId, tabId, url);
     },
     'browser:close': (_e, tabId) => getBrowser()?.close(tabId),
-    'browser:bounds': (_e, tabId, rect) => getBrowser()?.setBounds(tabId, rect),
+    'browser:bounds': (e, tabId, rect) => getBrowser()?.setBounds(tabId, rect, BrowserWindow.fromWebContents(e.sender) ?? undefined),
     'browser:screenshot': (_e, tabId) => getBrowser()?.service(tabId)?.screenshot() ?? Promise.resolve(''),
     'browser:still': (_e, tabId, size) => getBrowser()?.service(tabId)?.still(size) ?? Promise.resolve(''),
     'browser:navigate': async (_e, tabId, url) => {

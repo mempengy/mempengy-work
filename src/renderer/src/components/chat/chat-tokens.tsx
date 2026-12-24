@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { settings, threads } from '@/state';
+import { settings, threadById } from '@/state';
 import { api } from '@/api';
 import { copy } from '../../../../themes/active';
 import { formatModelRef, modelLabel } from '../../../../shared/model-ref';
@@ -23,7 +23,7 @@ export function ChatTokens({ threadId }: { threadId: string }) {
   }, [threadId]);
 
   const orchestrator = settings.value?.orchestrator;
-  const isOrchestrated = orchestrator?.isOn && threads.value.find((thread) => thread.id === threadId)?.mode === 'code';
+  const isOrchestrated = orchestrator?.isOn && threadById(threadId)?.mode === 'code';
   if (!models.length) {
     return null;
   }

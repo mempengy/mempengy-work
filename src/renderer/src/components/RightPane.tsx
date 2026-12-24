@@ -2,6 +2,7 @@ import { Maximize2, Minimize2, PanelRight } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 import { isTabOffered } from '@/chat-slots';
 import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
+import { usePaneView } from './pane-view';
 import {
   clamp,
   dragging,
@@ -168,6 +169,7 @@ function PaneHeader({ id, layout, active, width, open, fullWidth, isOverlay, nee
 
 export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const pane = usePaneContext();
+  const view = usePaneView();
   const id = usePaneThreadId();
   const fullWidth = open && isPaneFullWidth(id);
   const availableWidth = pane ? pane.paneWidth : vw.value;
@@ -197,7 +199,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
         <ResizeHandle
           edge="left"
           onDrag={(clientX) => {
-            const containerRight = pane ? window.innerWidth : vw.value;
+            const containerRight = view.dom.current?.getBoundingClientRect().right ?? vw.value;
             setWidth(clamp(containerRight - clientX, PANE.min, maxWidth));
           }}
           onReset={() => setWidth(PANE.def)}

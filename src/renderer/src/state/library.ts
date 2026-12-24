@@ -19,10 +19,12 @@ export const createdThreadId = signal<string | null>(null);
 /** The app-wide mode. Work and code each have their own chats and projects; workspaces are shared. */
 export const appMode = signal<ThreadMode>(store.get('pengy.appMode') === 'code' ? 'code' : 'work');
 
-/** Everything the app has, in every mode; `threads` and `workspaceTree` show only the current mode's. */
-export let rawThreads: ThreadRow[] = [];
-
-export let rawTree: WorkspaceTree = { workspaces: [], projects: [] };
+/**
+ * Everything the app has, in every mode; `threads` and `workspaceTree` show only the current mode's. A split pane can show a chat
+ * of the other mode, so what is drawn in a pane looks its chat up here.
+ */
+export const allThreads = signal<ThreadRow[]>([]);
+export const fullTree = signal<WorkspaceTree>({ workspaces: [], projects: [] });
 export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}));
 
 /** Remember which chat is open across reloads; an empty value means a new-chat draft. */
@@ -43,26 +45,28 @@ export function toggleProjectCollapsed(id: string) {
   store.set('pengy.collapsedProjects', JSON.stringify(next));
 }
 
-export const projectById = (id: string | null | undefined) => (id ? workspaceTree.value.projects.find((project) => project.id === id) : undefined);
+export const projectById = (id: string | null | undefined) => (id ? fullTree.value.projects.find((project) => project.id === id) : undefined);
 
-export const activeThread = () => threads.value.find((thread) => thread.id === activeId.value);
+export const threadById = (id: string | null | undefined) => (id ? allThreads.value.find((thread) => thread.id === id) : undefined);
+
+export const activeThread = () => threadById(activeId.value);
 
 /** The mode in force for the open chat; on the new-chat page, the default a new chat starts with. */
 export const effectivePermission = (): PermissionMode => activeThread()?.permission ?? settings.value?.permissionMode ?? 'ask';
 
 /** Shows the current mode's chats and projects. */
 function applyMode() {
-  threads.value = rawThreads.filter((thread) => thread.mode === appMode.value);
-  workspaceTree.value = { workspaces: rawTree.workspaces, projects: rawTree.projects.filter((project) => project.mode === appMode.value) };
+  threads.value = allThreads.value.filter((thread) => thread.mode === appMode.value);
+  workspaceTree.value = { workspaces: fullTree.value.workspaces, projects: fullTree.value.projects.filter((project) => project.mode === appMode.value) };
 }
 
 export function showTree(full: WorkspaceTree) {
-  rawTree = full;
+  fullTree.value = full;
   applyMode();
 }
 
 export async function refreshThreads() {
-  rawThreads = await api.threads.list();
+  allThreads.value = await api.threads.list();
   applyMode();
 }
 
@@ -76,9 +80,7 @@ export const baseName = (path: string | null) => (path ? (path.split(/[\\/]/).fi
 
 /** A file's path as people read it: an added folder's files start with that folder's name, not its full location. */
 export const shortPath = (path: string) => {
-  const folder = workspaceTree.value.projects
-    .flatMap((project) => project.extraFolders)
-    .find((candidate) => path === candidate || path.startsWith(`${candidate}/`));
+  const folder = fullTree.value.projects.flatMap((project) => project.extraFolders).find((candidate) => path === candidate || path.startsWith(`${candidate}/`));
 
   return folder ? baseName(folder) + path.slice(folder.length) : path;
 };

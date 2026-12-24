@@ -1,5 +1,5 @@
 import { useEffect } from 'preact/hooks';
-import { draft } from '@/agent';
+import { liveSections } from '@/agent';
 import { fillSection } from '../../../../shared/outline';
 import { splitTitle } from '../../../../shared/doc-title';
 import { fadeWords } from '../doc-editor/fade';
@@ -15,7 +15,7 @@ type Options = { editor: DocEditor; content: DocContent; layout: DocLayout; id: 
  * finished write replaces it.
  */
 export function useDraftSection({ editor, content, layout, id, docId }: Options) {
-  const draftDoc = draft.value;
+  const draftDoc = id ? liveSections.value[id] : undefined;
 
   useEffect(() => {
     if (!draftDoc) {
@@ -23,7 +23,7 @@ export function useDraftSection({ editor, content, layout, id, docId }: Options)
     }
 
     const synced = content.sync.current;
-    if (draftDoc.threadId !== id || (draftDoc.artifactId && draftDoc.artifactId !== docId) || !synced.stored) {
+    if ((draftDoc.artifactId && draftDoc.artifactId !== docId) || !synced.stored) {
       return;
     }
 

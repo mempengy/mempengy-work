@@ -3,7 +3,8 @@ import { addFiles, pendingOf } from '@/attachments';
 import { queueOf } from '@/agent';
 import { runningJobs } from '@/jobs';
 import { forChat } from '../../../../shared/queue';
-import { appMode, draftFolderPath, draftPlan, notice, personaName, setPlanMode } from '@/state';
+import { changeNewChat, focusedNewChat, notice, personaName, setPlanMode } from '@/state';
+import type { ThreadMode } from '../../../../shared/events';
 import type { SkillInfo, ThreadRow } from '../../../../shared/ipc';
 import { cn } from '@/lib/utils';
 import { api } from '@/api';
@@ -23,7 +24,8 @@ import { fitHeight } from './fit-height';
 import { QueuedMessages } from './QueuedMessages';
 import { submitDraft } from './submit-message';
 import { useComposerDrop, useWindowFileDrop } from './use-file-drop';
-import { useComposerKey, usePaneProject } from '@/pane-context';
+import { focusedPaneId } from '@/state/pane-workspace';
+import { useComposerKey, usePaneContext, usePaneMode, usePaneNewChat, usePaneProject } from '@/pane-context';
 
 interface ComposerProps {
   /** Null on the new-chat page. */
@@ -41,13 +43,14 @@ interface ComposerProps {
 }
 
 interface PlaceholderState {
+  mode: ThreadMode;
   blocked: boolean;
   asking: boolean;
   running: boolean;
   hasJobs: boolean;
 }
 
-function composerPlaceholder({ blocked, asking, running, hasJobs }: PlaceholderState): string {
+function composerPlaceholder({ mode, blocked, asking, running, hasJobs }: PlaceholderState): string {
   if (blocked) {
     return asking ? copy.chat.composer.waitingAnswer : copy.chat.composer.waitingApproval;
   }
@@ -60,7 +63,7 @@ function composerPlaceholder({ blocked, asking, running, hasJobs }: PlaceholderS
     return copy.chat.composer.placeholderJobs;
   }
 
-  return appMode.value === 'code' ? copy.chat.composer.placeholderCode : copy.chat.composer.placeholderWork;
+  return mode === 'code' ? copy.chat.composer.placeholderCode : copy.chat.composer.placeholderWork;
 }
 
 /** Typing "/" at the start offers the commands and skills that match so far. */
@@ -137,6 +140,8 @@ interface SubmitOptions {
   draft: string;
   settleDraft: (submitted: string, wasTaken: boolean) => void;
   input: Input;
+  /** Whether the user is still in this split pane. */
+  isInUse: () => boolean;
   /** True while a message is on its way to the main process: a second Enter must not send it twice. */
   isSubmitting: { current: boolean };
   isBusy: boolean;
@@ -145,7 +150,7 @@ interface SubmitOptions {
   runCommand: (command: Command) => void;
 }
 
-function createSubmit({ id, composerKey, draft, settleDraft, input, isSubmitting, isBusy, modes, needsFolder, runCommand }: SubmitOptions) {
+function createSubmit({ id, composerKey, draft, settleDraft, input, isInUse, isSubmitting, isBusy, modes, needsFolder, runCommand }: SubmitOptions) {
   return () => {
     if (isSubmitting.current || (!draft.trim() && !pendingOf(composerKey).length)) {
       return;
@@ -164,7 +169,7 @@ function createSubmit({ id, composerKey, draft, settleDraft, input, isSubmitting
     void submitDraft(id, composerKey, draft).then((wasTaken) => {
       isSubmitting.current = false;
       settleDraft(draft, wasTaken);
-      if (wasTaken) {
+      if (wasTaken && isInUse()) {
         focusFitted(input);
       }
     });
@@ -184,20 +189,16 @@ interface KeyHandlerOptions {
 }
 
 /** Plan mode is for code chats. */
-function canUsePlan(thread: ThreadRow | undefined) {
-  return (thread?.mode ?? appMode.value) === 'code';
-}
+const canUsePlan = (mode: ThreadMode) => mode === 'code';
 
 /** A code chat works in a project folder: until one is chosen, nothing can be sent. */
-function isMissingFolder(id: string | null, folderPath: string | null | undefined) {
-  return appMode.value === 'code' && !folderPath && !(id === null && draftFolderPath.value);
-}
+const isMissingFolder = (mode: ThreadMode, folderPath: string | null | undefined) => mode === 'code' && !folderPath;
 
 function togglePlan(thread: ThreadRow | undefined) {
   if (thread) {
     void setPlanMode(thread.id, !thread.plan);
   } else {
-    draftPlan.value = !draftPlan.value;
+    changeNewChat({ isPlanned: !focusedNewChat().isPlanned });
   } // no chat yet: applied when the first message creates it
 }
 
@@ -293,7 +294,8 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
   const wholeQueue = queueOf(id);
   // Messages for a sub-agent are shown in its tab.
   const queue = { ...wholeQueue, items: forChat(wholeQueue) };
-  const modes = { hasFeatureMode: chatSlots.mode?.isOffered(thread) ?? false, canPlan: canUsePlan(thread) };
+  const mode = usePaneMode();
+  const modes = { hasFeatureMode: chatSlots.mode?.isOffered(thread, mode) ?? false, canPlan: canUsePlan(mode) };
   const isUsable = (command: Command) => isCommandUsable(command, modes, isBusy);
   const runCommand = createCommandRunner({ thread, input, setDraft, onCompact });
   const { slashing, matches } = useCommandMatches(id, draft, isUsable);
@@ -301,9 +303,12 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
   // An @ word at the end of the draft offers whoever a feature lets the user name.
   const mentionList = useComposerMentions(draft, slashing, menuOpen);
   const mentionOpen = !menuOpen && mentionList.length > 0;
-  const needsFolder = isMissingFolder(id, usePaneProject()?.folderPath);
+  const pickedFolder = usePaneNewChat().folderPath;
+  const needsFolder = isMissingFolder(mode, usePaneProject()?.folderPath ?? (id === null ? pickedFolder : null));
   const composerKey = useComposerKey();
-  const submit = createSubmit({ id, composerKey, draft, settleDraft, input, isSubmitting, isBusy, modes, needsFolder, runCommand });
+  const pane = usePaneContext();
+  const isInUse = () => !pane || focusedPaneId.value === pane.paneId;
+  const submit = createSubmit({ id, composerKey, draft, settleDraft, input, isInUse, isSubmitting, isBusy, modes, needsFolder, runCommand });
   const { pickMention, onKeyDown } = createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentionOpen, matches, runCommand, submit });
 
   useWindowFileDrop();
@@ -331,7 +336,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
         input={input}
         draft={draft}
         setDraft={setDraft}
-        placeholder={composerPlaceholder({ blocked, asking, running, hasJobs: runningJobs(id) > 0 })}
+        placeholder={composerPlaceholder({ mode, blocked, asking, running, hasJobs: runningJobs(id) > 0 })}
         setPick={setPick}
         onKeyDown={onKeyDown}
       />

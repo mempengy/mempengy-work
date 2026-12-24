@@ -1,21 +1,66 @@
-/** The new chat being written: its text, project and modes, before it exists. */
+/** The new chats being written: their text, project and modes, before they exist. */
 import { signal } from '@preact/signals';
-import { store } from '@/lib/store';
-import { activeId, activeThread, projectById, setOpenProject } from './library';
+import type { ThreadMode } from '../../../shared/events';
+import { store, windowStore } from '@/lib/store';
+import { activeId, activeThread, appMode, projectById, setOpenProject } from './library';
+import { focusedPaneId } from './pane-workspace';
 
 export const draftText = signal<string>(store.get('pengy.draftText') ?? '');
-export const draftProjectId = signal<string | null>(store.get('pengy.draftProjectId'));
+/** What has been picked for a chat that does not exist yet. */
+export interface NewChat {
+  mode: ThreadMode;
+  projectId: string | null;
+  /** A folder chosen for a code chat that does not have a project yet. */
+  folderPath: string | null;
+  /** Plan and huddle mode are applied when the first message creates the chat. */
+  isPlanned: boolean;
+  isHuddled: boolean;
+}
 
-/** Plan mode chosen on the new-chat page, before the chat exists; it is applied when the chat is created. */
-export const draftPlan = signal(false);
+const NEW_CHATS_KEY = 'pengy.newChats';
 
-/** Huddle mode chosen on the new-chat page, applied when the first message creates the chat. */
-export const draftHuddle = signal(false);
+/** The new chat of each split pane, so that two side by side stay apart. */
+const newChats = signal<Record<string, NewChat>>(windowStore.json(NEW_CHATS_KEY, {}));
 
-/** A folder chosen for a code chat that does not have a project yet. */
-export const draftFolderPath = signal<string | null>(store.get('pengy.draftFolderPath'));
+const createNewChat = (): NewChat => ({ mode: appMode.value, projectId: null, folderPath: null, isPlanned: false, isHuddled: false });
 
-export const activeProject = () => projectById(activeId.value ? activeThread()?.projectId : draftProjectId.value);
+export const newChatIn = (paneId: string | null): NewChat => newChats.value[paneId ?? ''] ?? createNewChat();
+
+/** The new chat of the focused split pane. */
+export const focusedNewChat = () => newChatIn(focusedPaneId.value);
+
+export function changeNewChat(changes: Partial<NewChat>, paneId = focusedPaneId.value) {
+  const next = { ...newChatIn(paneId), ...changes };
+  newChats.value = { ...newChats.value, [paneId ?? '']: next };
+  windowStore.set(NEW_CHATS_KEY, JSON.stringify(newChats.value));
+  // The next window to open starts from the last pick.
+  store.set('pengy.draftProjectId', next.projectId);
+  store.set('pengy.draftFolderPath', next.folderPath);
+}
+
+/** Forgets what was picked in a pane. */
+export const resetNewChat = (paneId = focusedPaneId.value) => changeNewChat(createNewChat(), paneId);
+
+/** Fixes the mode of a pane's new chat, so that it stays when the window goes to a chat of the other mode. */
+export function startNewChat(paneId: string) {
+  if (!newChats.peek()[paneId]) {
+    newChats.value = { ...newChats.peek(), [paneId]: createNewChat() };
+  }
+}
+
+/** What was picked when the app last closed. */
+export const lastPicked = () => ({ projectId: store.get('pengy.draftProjectId'), folderPath: store.get('pengy.draftFolderPath') });
+
+/** Takes a deleted project out of the new chats that were to start in it. */
+export function dropMissingProjects() {
+  for (const [paneId, { projectId, mode }] of Object.entries(newChats.peek())) {
+    if (projectId && projectById(projectId)?.mode !== mode) {
+      changeNewChat({ projectId: null, folderPath: null }, paneId);
+    }
+  }
+}
+
+export const activeProject = () => projectById(activeId.value ? activeThread()?.projectId : focusedNewChat().projectId);
 
 export function setDraftText(text: string) {
   draftText.value = text;
@@ -23,10 +68,7 @@ export function setDraftText(text: string) {
 }
 
 export async function setDraftProject(projectId: string | null) {
-  draftFolderPath.value = null;
-  store.set('pengy.draftFolderPath', null);
-  draftProjectId.value = projectId;
-  store.set('pengy.draftProjectId', projectId);
+  changeNewChat({ projectId, folderPath: null });
   if (activeId.value === null) {
     await setOpenProject(projectId);
   }

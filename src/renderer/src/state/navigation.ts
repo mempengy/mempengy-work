@@ -2,22 +2,22 @@
 import { signal } from '@preact/signals';
 import type { ThreadMode } from '../../../shared/events';
 import type { OpenRequest } from '../../../shared/ipc';
-import { store } from '@/lib/store';
-import { recordNav, stepNav, type NavEntry } from '../history';
-import { composerFocusTick, draftFolderPath, draftProjectId, setDraftProject } from './drafts';
+import { recordNav, startNav, stepNav, type NavEntry } from '../history';
+import { changeNewChat, composerFocusTick, focusedNewChat, resetNewChat, setDraftProject } from './drafts';
 import { settingsOpen } from './settings';
 import {
   activeId,
+  activeProjectId,
   activeThread,
   activeWorkspaceId,
   appMode,
+  fullTree,
   projectById,
-  rawThreads,
-  rawTree,
   setActiveThread,
   setActiveWorkspace,
   setAppModeSilently,
   setOpenProject,
+  threadById,
   threads
 } from './library';
 
@@ -29,21 +29,56 @@ export const searchOpen = signal(false);
 const workspaceOf = (projectId: string | null, ownWorkspaceId: string | null) =>
   projectId ? (projectById(projectId)?.workspaceId ?? ownWorkspaceId) : ownWorkspaceId;
 
-export async function selectThread(id: string, record = true) {
-  appPage.value = 'chat';
-  setActiveThread(id);
-  const thread = threads.value.find((item) => item.id === id);
-  if (record) {
-    recordNav({ kind: 'thread', threadId: id, mode: thread?.mode ?? appMode.value });
+/** The place the focused split pane is at. */
+function currentEntry(): NavEntry {
+  const threadId = activeId.value;
+  if (threadId) {
+    return { kind: 'thread', threadId, mode: activeThread()?.mode ?? appMode.value };
   }
 
-  const pid = thread?.projectId ?? null;
+  const { mode, projectId } = focusedNewChat();
+
+  return { kind: 'draft', mode, projectId };
+}
+
+/** Takes the sidebar, the workspace and the open project to where the focused split pane is. */
+async function followFocusedPane() {
+  const thread = activeThread();
+  const newChat = activeId.value ? null : focusedNewChat();
+  const mode = thread?.mode ?? newChat?.mode ?? appMode.value;
+  if (mode !== appMode.value) {
+    setAppModeSilently(mode);
+  }
+
+  const pid = (newChat ? newChat.projectId : thread?.projectId) ?? null;
   const wid = workspaceOf(pid, thread?.workspaceId ?? null);
   if (wid && wid !== activeWorkspaceId.value) {
     setActiveWorkspace(wid);
   }
 
-  await setOpenProject(pid);
+  if (pid !== activeProjectId.value) {
+    await setOpenProject(pid);
+  }
+}
+
+/** The user went to another split pane, which shows this chat (null: a new one). */
+export async function enterPane(threadId: string | null) {
+  if (activeId.value !== threadId) {
+    setActiveThread(threadId);
+  }
+
+  startNav(currentEntry());
+  await followFocusedPane();
+}
+
+export async function selectThread(id: string, record = true) {
+  appPage.value = 'chat';
+  setActiveThread(id);
+  if (record) {
+    recordNav(currentEntry());
+  }
+
+  await followFocusedPane();
 }
 
 export function openPlugins(record = true) {
@@ -53,7 +88,7 @@ export function openPlugins(record = true) {
   }
 }
 
-const isNavValid = (entry: NavEntry) => entry.kind !== 'thread' || rawThreads.some((thread) => thread.id === entry.threadId);
+const isNavValid = (entry: NavEntry) => entry.kind !== 'thread' || !!threadById(entry.threadId);
 
 async function applyNavEntry(entry: NavEntry) {
   if (entry.kind === 'plugins') {
@@ -97,10 +132,7 @@ export async function setAppMode(mode: ThreadMode) {
 
   setAppModeSilently(mode);
   appPage.value = 'chat';
-  draftProjectId.value = null;
-  store.set('pengy.draftProjectId', null);
-  draftFolderPath.value = null;
-  store.set('pengy.draftFolderPath', null);
+  resetNewChat();
   if (!threads.value.length) {
     await newThread(null);
   } else {
@@ -113,8 +145,9 @@ export async function newThread(projectId?: string | null, record = true) {
   appPage.value = 'chat';
   setActiveThread(null);
   const openPid = openThread?.projectId && projectById(openThread.projectId) ? openThread.projectId : null;
-  const inheritedPid = openThread ? openPid : draftProjectId.value;
+  const inheritedPid = openThread ? openPid : focusedNewChat().projectId;
   const pid = projectId !== undefined ? projectId : inheritedPid;
+  changeNewChat({ mode: appMode.value });
   if (record) {
     recordNav({ kind: 'draft', mode: appMode.value, projectId: pid });
   }
@@ -122,7 +155,7 @@ export async function newThread(projectId?: string | null, record = true) {
   // Focus immediately rather than waiting on the projects:activate IPC round-trip.
   composerFocusTick.value++;
   // Keep a newly chosen folder on the draft when already drafting a new chat.
-  if (projectId !== undefined || openThread || !draftFolderPath.value) {
+  if (projectId !== undefined || openThread || !focusedNewChat().folderPath) {
     await setDraftProject(pid);
   }
 
@@ -137,12 +170,11 @@ export async function openCodeFolder({ folder, projectIds }: OpenRequest) {
   setAppModeSilently('code');
   settingsOpen.value = false;
   searchOpen.value = false;
-  const matches = rawTree.projects.filter((project) => projectIds.includes(project.id));
+  const matches = fullTree.value.projects.filter((project) => projectIds.includes(project.id));
   const existing = matches.find((project) => project.workspaceId === activeWorkspaceId.value) ?? matches[0];
   await newThread(existing?.id ?? null);
   if (!existing) {
     // The project is made with the first message, as for a folder picked on the new-chat page.
-    draftFolderPath.value = folder;
-    store.set('pengy.draftFolderPath', folder);
+    changeNewChat({ folderPath: folder });
   }
 }

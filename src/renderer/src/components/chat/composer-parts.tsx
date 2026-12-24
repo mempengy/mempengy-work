@@ -3,8 +3,7 @@ import { useThreadSandbox } from './use-thread-environment';
 import { useRef, useState } from 'preact/hooks';
 import { PERMISSION_MODES, type PermissionMode } from '../../../../shared/events';
 import {
-  appMode,
-  draftPlan,
+  changeNewChat,
   providerLabel,
   providerUsage,
   refreshProviderUsage,
@@ -28,7 +27,7 @@ import { UsageWindowRows, barTone, peakWindow, textTone } from '../usage-windows
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 import { parseModelRef } from '../../../../shared/model-ref';
-import { usePaneThread } from '@/pane-context';
+import { usePaneMode, usePaneNewChat, usePaneThread } from '@/pane-context';
 
 /** Header fork button with an anchored confirmation popover to prevent accidental forks. */
 export function ForkButton({ disabled, onFork }: { disabled: boolean; onFork: () => void | Promise<unknown> }) {
@@ -161,7 +160,7 @@ export function ContextMeter({
 
 /** Quota / rate-limit summary for the active model's provider. Shown as a circular ring using the max percentage across all windows. */
 export function ProviderUsageMeter() {
-  const mode = useComposerMode();
+  const mode = usePaneMode();
   const current = settings.value;
   if (!current?.activeModel) {
     return null;
@@ -213,26 +212,21 @@ export function ProviderUsageMeter() {
 }
 
 // ---------- chrome ----------
-/** The kind of the chat being written in; on the new-chat page, of the one the first message will create. */
-function useComposerMode() {
-  const thread = usePaneThread();
-
-  return thread ? thread.mode : appMode.value;
-}
-
 export function ModelPicker() {
-  return <ModelSelect variant="toolbar" canOrchestrate={useComposerMode() === 'code'} />;
+  return <ModelSelect variant="toolbar" canOrchestrate={usePaneMode() === 'code'} />;
 }
 
 /** Plan mode switch for code chats: the agent looks around and proposes a plan, and nothing changes until you approve it. */
 export function PlanToggle() {
   const thread = usePaneThread();
+  const mode = usePaneMode();
+  const newChat = usePaneNewChat();
   // On the new-chat page there is no chat yet: the choice is kept and applied when the first message creates it.
-  if (thread ? thread.mode !== 'code' : appMode.value !== 'code') {
+  if (mode !== 'code') {
     return null;
   }
 
-  const on = thread ? thread.plan : draftPlan.value;
+  const on = thread ? thread.plan : newChat.isPlanned;
 
   return (
     <Button
@@ -242,7 +236,7 @@ export function PlanToggle() {
       aria-label={copy.chat.planMode.title}
       title={on ? copy.chat.planMode.on : copy.chat.planMode.off}
       class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')}
-      onClick={() => (thread ? void setPlanMode(thread.id, !thread.plan) : (draftPlan.value = !draftPlan.value))}
+      onClick={() => (thread ? void setPlanMode(thread.id, !thread.plan) : changeNewChat({ isPlanned: !on }))}
     >
       <ClipboardList size={12} class="shrink-0" />
       <span class="@max-md:hidden">{copy.chat.plan.title}</span>

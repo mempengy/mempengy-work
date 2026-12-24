@@ -5,7 +5,7 @@
 import type { ComponentChildren, ComponentType } from 'preact';
 import type { LucideIcon } from 'lucide-preact';
 import type { Actor } from '../../shared/actor';
-import type { AgentEvent, ToolCall } from '../../shared/events';
+import type { AgentEvent, ThreadMode, ToolCall } from '../../shared/events';
 import type { ThreadRow } from '../../shared/ipc';
 import type { Block } from '../../shared/transcript';
 import type { Item } from './groups';
@@ -50,15 +50,15 @@ export interface MemberSource {
   lookNamed: (name: string) => Look;
   profileOf: (memberId: string) => Profile;
   profileNamed: (name: string) => Profile | undefined;
-  claims: () => readonly Claim[];
+  claims: (threadId: string | null) => readonly Claim[];
   /** The user takes a part back from the member that holds it. */
   release: (claim: Claim) => void;
   /** The names a message may call on: the members of this chat and those who could be brought in. */
   allNames: () => string[];
   /** Fetches the names that are not at hand yet. */
   loadNames: () => void;
-  /** Whether the one with this name is at work for the user, or waiting to start. */
-  activityOf: (name: string) => 'replying' | 'queued' | undefined;
+  /** Whether the one with this name is at work for the user in a chat, or waiting to start. */
+  activityOf: (threadId: string, name: string) => 'replying' | 'queued' | undefined;
 }
 
 /** The message of the user's that a reply answers, as it is shown above the reply. */
@@ -109,7 +109,8 @@ export interface MentionEntry {
 /** A way for the next message to be handled, switched on and off with a button or a slash command. */
 export interface ModeSlot {
   command: string;
-  isOffered: (thread: ThreadRow | undefined) => boolean;
+  /** `mode` is what a chat that does not exist yet will be for. */
+  isOffered: (thread: ThreadRow | undefined, mode: ThreadMode) => boolean;
   toggle: (thread: ThreadRow | undefined) => void;
   Toggle: ComponentType;
 }

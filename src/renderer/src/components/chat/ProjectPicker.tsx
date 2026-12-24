@@ -1,25 +1,28 @@
 import { Check, ChevronDown, Folder, FolderPlus } from 'lucide-preact';
-import { activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, draftFolderPath, moveThread, setDraftProject, workspaceTree } from '@/state';
+import { activeWorkspaceId, addCodeProjectFromFolder, baseName, fullTree, moveThread, setDraftProject } from '@/state';
 import { cn } from '@/lib/utils';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { copy } from '../../../../themes/active';
-import { usePaneProject } from '@/pane-context';
+import { usePaneMode, usePaneNewChat, usePaneProject } from '@/pane-context';
 
 /** The picker's label while the chat has no project yet. */
-function unsavedProjectLabel(pendingFolder: string | null | undefined): string {
+function useUnsavedProjectLabel(pendingFolder: string | null | undefined): string {
+  const mode = usePaneMode();
   if (pendingFolder) {
     return copy.chat.empty.newProject(baseName(pendingFolder));
   }
 
-  return appMode.value === 'code' ? copy.chat.empty.chooseFolder : copy.chat.empty.noProject;
+  return mode === 'code' ? copy.chat.empty.chooseFolder : copy.chat.empty.noProject;
 }
 
 /** What the picker's button shows: the project, and its folders when they say more than its name. */
 function PickedProject({ project, pendingFolder }: { project: ReturnType<typeof usePaneProject>; pendingFolder: string | null | undefined }) {
+  const unsavedLabel = useUnsavedProjectLabel(pendingFolder);
+
   return (
     <>
       <Folder size={12} class={cn(project?.folderPath || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
-      <span class="max-w-[220px] truncate font-medium">{project ? project.name : unsavedProjectLabel(pendingFolder)}</span>
+      <span class="max-w-[220px] truncate font-medium">{project ? project.name : unsavedLabel}</span>
       {project?.folderPath && (baseName(project.folderPath) !== project.name || project.extraFolders.length > 0) && (
         <span class="text-muted-foreground">
           ({baseName(project.folderPath)}
@@ -34,10 +37,12 @@ function PickedProject({ project, pendingFolder }: { project: ReturnType<typeof 
 /** The project a new chat works in, and the menu to change it. */
 export function ProjectPicker({ id }: { id: string | null }) {
   const project = usePaneProject();
-  const pendingFolder = id === null ? draftFolderPath.value : null;
-  const tree = workspaceTree.value;
-  const wsId = activeWorkspaceId.value ?? tree.workspaces[0]?.id;
-  const wsProjects = wsId ? tree.projects.filter((project) => project.workspaceId === wsId) : tree.projects;
+  const mode = usePaneMode();
+  const newChat = usePaneNewChat();
+  const pendingFolder = id === null ? newChat.folderPath : null;
+  const { workspaces, projects } = fullTree.value;
+  const wsId = activeWorkspaceId.value ?? workspaces[0]?.id;
+  const wsProjects = projects.filter((candidate) => candidate.mode === mode && (!wsId || candidate.workspaceId === wsId));
   const pickProject = (pid: string | null) => (id === null ? void setDraftProject(pid) : void moveThread(id, pid));
 
   return (
@@ -64,7 +69,7 @@ export function ProjectPicker({ id }: { id: string | null }) {
           </MenuItem>
         ))}
         <MenuSeparator />
-        {appMode.value === 'code' ? (
+        {mode === 'code' ? (
           <MenuItem onSelect={() => void addCodeProjectFromFolder()}>
             <FolderPlus size={13} class="text-muted-foreground" />
             <span class="flex-1 truncate">{copy.chat.empty.addFolder}</span>

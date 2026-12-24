@@ -2,24 +2,41 @@
 import { api } from '../api';
 import { store } from '@/lib/store';
 import { resetNav } from '../history';
-import { draftFolderPath, draftProjectId, setDraftProject } from './drafts';
-import { appMode, rawThreads, refreshThreads, setActiveThread, setAppModeSilently, setOpenProject, threads } from './library';
-import { newThread, openCodeFolder, selectThread } from './navigation';
+import { changeNewChat, focusedNewChat, lastPicked } from './drafts';
+import { activeId, appMode, projectById, refreshThreads, setActiveThread, setAppModeSilently, setOpenProject, threadById, threads } from './library';
+import { enterPane, newThread, openCodeFolder, selectThread } from './navigation';
 import { guarded } from './notice';
 import { refreshWorkspaces } from './projects';
 import { refreshProviderUsage } from './providers';
 import { settings } from './settings';
-import { getBootOptions } from './pane-workspace';
+import { arePanesRestored, closePanesOf, getBootOptions, openPanes } from './pane-workspace';
+
+/** After a reload the split panes are back where they were; a chat deleted meanwhile, in another window, is not. */
+async function resumePanes() {
+  for (const { threadId } of openPanes.value) {
+    if (threadId && !threadById(threadId)) {
+      closePanesOf(threadId);
+    }
+  }
+
+  await enterPane(threadById(activeId.value)?.id ?? null);
+}
 
 export async function initState() {
   settings.value = await api.settings.get();
   void refreshProviderUsage();
   await refreshWorkspaces();
   await refreshThreads();
+  if (arePanesRestored) {
+    await resumePanes();
+
+    return;
+  }
+
   const bootOptions = getBootOptions();
   // Torn-out windows specify the exact thread they were opened with via URL query.
   if (bootOptions.hasInitialThread) {
-    const bootThread = bootOptions.initialThreadId ? rawThreads.find((thread) => thread.id === bootOptions.initialThreadId) : undefined;
+    const bootThread = threadById(bootOptions.initialThreadId);
     if (bootThread && bootThread.mode !== appMode.value) {
       setAppModeSilently(bootThread.mode);
     }
@@ -41,7 +58,7 @@ export async function initState() {
   globalThis.sessionStorage?.setItem('pengy.booted', '1');
   const saved = isReload ? store.get('pengy.activeThreadId') : '';
   // The app closed in a chat of the other mode: reopen in that mode.
-  const savedRow = saved ? rawThreads.find((thread) => thread.id === saved) : undefined;
+  const savedRow = threadById(saved);
   if (savedRow && savedRow.mode !== appMode.value) {
     setAppModeSilently(savedRow.mode);
   }
@@ -49,13 +66,11 @@ export async function initState() {
   if (saved === '') {
     // The app closed on a new-chat draft: restore it, draft text and project already persisted.
     setActiveThread(null);
-    if (draftFolderPath.value) {
-      await setOpenProject(null);
-    } else {
-      await setDraftProject(draftProjectId.value);
-    }
-
-    resetNav({ kind: 'draft', mode: appMode.value, projectId: draftProjectId.value });
+    const { projectId, folderPath } = lastPicked();
+    const project = projectById(projectId);
+    changeNewChat({ folderPath, projectId: !folderPath && project?.mode === appMode.value ? project.id : null });
+    await setOpenProject(focusedNewChat().projectId);
+    resetNav({ kind: 'draft', mode: appMode.value, projectId: focusedNewChat().projectId });
 
     return;
   }

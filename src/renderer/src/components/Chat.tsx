@@ -1,8 +1,8 @@
 import type { ComponentChildren, RefObject } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
-import { activeId, createdThreadId, draftText, setDraftText, threads } from '@/state';
-import { usePaneContext, usePaneThreadId } from '@/pane-context';
+import { activeId, createdThreadId, draftText, setDraftText } from '@/state';
+import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
 import { isPlanApproval, type Block, type TState } from '../../../shared/transcript';
 import { cn } from '@/lib/utils';
 import { useStickToBottom } from './ui/motion';
@@ -171,7 +171,7 @@ export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen:
   const shouldPersistDraft = !pane || pane.isTopLeft;
   const { draft, setDraft, setThreadDraft, settleDraft } = useDraft(id, shouldPersistDraft);
   const input = useRef<HTMLTextAreaElement>(null);
-  const curThread = threads.value.find((thread) => thread.id === id);
+  const curThread = usePaneThread();
   const running = st.status === 'running';
   const { hasAssistant, pendingAsk } = useMemo(() => scanBlocks(st.blocks), [st.blocks]);
   const compactNow = () => compact(id, st.status, follow);

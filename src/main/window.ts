@@ -101,6 +101,14 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
   win.on('focus', () => {
     lastFocusedWindowId = win.id;
   });
+  win.webContents.on('did-navigate', () => browser?.hideIn(win));
+  // Before it has closed: a page cannot be taken out of a window that is gone.
+  win.on('close', () => {
+    const next = appWindows().find((window) => window !== win);
+    if (next) {
+      browser?.leaveWindow(win, next);
+    }
+  });
   win.on('closed', () => {
     if (lastFocusedWindowId === win.id) {
       lastFocusedWindowId = appWindows()[0]?.id ?? null;

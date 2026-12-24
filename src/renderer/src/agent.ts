@@ -32,7 +32,7 @@ const held = new Map<string, ChatDelta[]>();
 export const filesTick = signal(0);
 
 /** A section the agent is writing right now, shown in the editor before the tool call finishes. */
-export const draft = signal<{ threadId: string; artifactId?: number; heading: string; markdown: string } | null>(null);
+export const liveSections = signal<Record<string, { artifactId?: number; heading: string; markdown: string }>>({});
 
 /** Fetch the chat's current state and carry on from there. Used for a first look, and whenever the copy cannot be trusted (a delta was missed). */
 function sync(id: string, early: ChatDelta[] = []): Promise<void> {
@@ -118,7 +118,7 @@ function showTransient(delta: ChatDelta) {
   }
 
   if (ev.type === 'artifact_draft') {
-    draft.value = { threadId: delta.threadId, ...ev };
+    liveSections.value = { ...liveSections.value, [delta.threadId]: ev };
   }
 }
 
@@ -137,8 +137,9 @@ function clearProgress(id: string, ev: AgentEvent) {
     setModelStatus(id, null);
   }
 
-  if (ev.type === 'tool_end' || isRunOver) {
-    draft.value = null;
+  if ((ev.type === 'tool_end' || isRunOver) && liveSections.value[id]) {
+    const { [id]: _, ...others } = liveSections.value;
+    liveSections.value = others;
   }
 }
 

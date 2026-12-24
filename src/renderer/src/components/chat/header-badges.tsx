@@ -1,5 +1,5 @@
 import { GitFork } from 'lucide-preact';
-import { selectThread, threads } from '@/state';
+import { selectThread, threadById } from '@/state';
 import { cn } from '@/lib/utils';
 import { Badge } from '../ui/badge';
 import { Tip } from '../ui/tooltip';
@@ -8,7 +8,7 @@ import { copy } from '../../../../themes/active';
 
 /** Where a forked chat came from. */
 export function ForkOrigin({ parentId }: { parentId: string }) {
-  const parentThread = threads.value.find((parent) => parent.id === parentId);
+  const parentThread = threadById(parentId);
   if (!parentThread) {
     return (
       <Badge shape="pill" class="h-6 gap-1">

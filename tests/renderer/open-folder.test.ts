@@ -9,7 +9,7 @@ import type { WorkspaceTree } from '../../src/shared/ipc';
 
 const { openCodeFolder } = await import('../../src/renderer/src/state/navigation');
 const { activeId, activeWorkspaceId, appMode, setActiveWorkspace, showTree } = await import('../../src/renderer/src/state/library');
-const { draftFolderPath, draftProjectId } = await import('../../src/renderer/src/state/drafts');
+const { focusedNewChat } = await import('../../src/renderer/src/state/drafts');
 
 const project = (id: string, workspaceId: string) => ({ id, workspaceId, mode: 'code', folderPath: '/code/app', extraFolders: [] });
 const tree = {
@@ -27,18 +27,18 @@ test('a folder with a project opens a new chat in it, preferring the current wor
   await openCodeFolder({ folder: '/code/app', projectIds: ['in-first', 'in-second'] });
   assert.equal(appMode.value, 'code');
   assert.equal(activeId.value, null);
-  assert.equal(draftProjectId.value, 'in-second');
-  assert.equal(draftFolderPath.value, null);
+  assert.equal(focusedNewChat().projectId, 'in-second');
+  assert.equal(focusedNewChat().folderPath, null);
 });
 
 test('a project in another workspace takes the window there', async () => {
   await openCodeFolder({ folder: '/code/app', projectIds: ['in-first'] });
-  assert.equal(draftProjectId.value, 'in-first');
+  assert.equal(focusedNewChat().projectId, 'in-first');
   assert.equal(activeWorkspaceId.value, 'first');
 });
 
 test('a new folder is held by the new chat until its first message', async () => {
   await openCodeFolder({ folder: '/code/new', projectIds: [] });
-  assert.equal(draftProjectId.value, null);
-  assert.equal(draftFolderPath.value, '/code/new');
+  assert.equal(focusedNewChat().projectId, null);
+  assert.equal(focusedNewChat().folderPath, '/code/new');
 });

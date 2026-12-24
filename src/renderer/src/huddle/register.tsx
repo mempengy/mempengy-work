@@ -3,7 +3,7 @@ import { api } from '../api';
 import { Users } from 'lucide-preact';
 import { copy } from '../../../themes/active';
 import { fillChatSlots } from '../chat-slots';
-import { activeId, settings } from '../state';
+import { focusedNewChat, activeId, settings } from '../state';
 import { loadFocus, loadHuddle } from './api';
 import { BudgetCard, isBudgetCardShown } from './components/BudgetCard';
 import { FocusChip } from './components/FocusChip';
@@ -21,17 +21,17 @@ import { isHuddleLive, lookNamed, lookOf, profileNamed, profileOf } from './memb
 import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
 import { findReplyQuotes } from './reply-quotes';
 import { createRowMarker } from './rows';
-import { hatList, huddle, loadHats, memberNames, replying } from './state';
+import { hatList, huddleOf, loadHats, memberNames, replyingOf } from './state';
 import { useMentionList } from './use-mention-list';
 
 /** A member says for itself; an expert asked outside a huddle is in the list of those the user waits for. */
-function activityOf(name: string) {
-  const member = huddle.value?.members.find((other) => other.name === name && other.status !== 'removed');
+function activityOf(threadId: string, name: string) {
+  const member = huddleOf(threadId)?.members.find((other) => other.name === name && other.status !== 'removed');
   if (member?.status === 'queued') {
     return 'queued';
   }
 
-  return member?.status === 'running' || replying.value.includes(name) ? 'replying' : undefined;
+  return member?.status === 'running' || replyingOf(threadId).includes(name) ? 'replying' : undefined;
 }
 
 /** What waits for the user in a huddle. A used-up budget comes first: nothing goes on until it is settled. */
@@ -52,7 +52,7 @@ export function registerHuddle() {
       lookNamed,
       profileOf,
       profileNamed,
-      claims: () => huddle.value?.claims ?? [],
+      claims: (threadId) => huddleOf(threadId)?.claims ?? [],
       release: ({ artifactId, part, actor, blockId }) => {
         const threadId = activeId.value;
         if (threadId) {
@@ -71,7 +71,7 @@ export function registerHuddle() {
     ComposerChip: FocusChip,
     useMentions: useMentionList,
     mode: { command: '/huddle', isOffered: canStartHuddle, toggle: toggleHuddle, Toggle: HuddleToggle },
-    paneTab: { kind: 'experts', isOffered: hasHuddleMode },
+    paneTab: { kind: 'experts', isOffered: (thread) => hasHuddleMode(thread?.mode ?? focusedNewChat().mode) },
     settings: {
       id: 'huddle',
       label: copy.settings.tabs.huddle.label,

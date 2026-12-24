@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
-import type { DockviewApi, IDockviewPanel } from 'dockview-react';
+import type { DockviewApi, IDockviewPanel, SerializedDockview } from 'dockview-react';
+import { windowStore } from '@/lib/store';
 
 export interface OpenPaneSummary {
   paneId: string;
@@ -45,6 +46,7 @@ export function getBootOptions(): BootOptions {
   return { initialThreadId, hasInitialThread, sidebarOpen };
 }
 
+const LAYOUT_KEY = 'pengy.panes';
 let nextPaneNumber = 1;
 
 export function createPaneId(): string {
@@ -72,7 +74,30 @@ export function syncOpenPanes(api: DockviewApi | null) {
     threadId: (panel.params as { threadId?: string | null } | undefined)?.threadId ?? null
   }));
   focusedPaneId.value = api.activePanel?.id ?? null;
+  windowStore.set(LAYOUT_KEY, JSON.stringify(api.toJSON()));
 }
+
+/** Puts back the split panes a reload of the page took down. False when there were none. */
+export function restorePanes(api: DockviewApi): boolean {
+  const saved = windowStore.json<SerializedDockview | null>(LAYOUT_KEY, null);
+  if (!saved) {
+    return false;
+  }
+
+  try {
+    api.fromJSON(saved);
+  } catch (e) {
+    console.error('Could not restore the split panes', e);
+    api.clear();
+  }
+
+  arePanesRestored = api.panels.length > 0;
+
+  return arePanesRestored;
+}
+
+/** Whether this page started with the split panes of before a reload. */
+export let arePanesRestored = false;
 
 /** Returns how many panes in this window currently display a given thread. */
 export function openCountForThread(threadId: string): number {
@@ -109,6 +134,11 @@ export function setPanelThread(panel: IDockviewPanel | undefined, threadId: stri
 
   panel.api.updateParameters({ threadId });
   syncOpenPanes(dockviewApi.value);
+}
+
+/** As `setPanelThread`, for a pane known by its ID. A pane closed since is left alone. */
+export function setPaneThread(paneId: string | null, threadId: string | null) {
+  setPanelThread(paneId ? dockviewApi.value?.getPanel(paneId) : undefined, threadId);
 }
 
 /** Replaces the focused pane's thread without opening a new split. */
@@ -167,6 +197,15 @@ export function closePaneById(paneId: string): boolean {
   syncOpenPanes(api);
 
   return true;
+}
+
+/** Closes every unfocused pane that shows a chat which is gone. The focused one is for the caller to give another chat. */
+export function closePanesOf(threadId: string) {
+  for (const pane of openPanes.value) {
+    if (pane.threadId === threadId && pane.paneId !== focusedPaneId.value) {
+      closePaneById(pane.paneId);
+    }
+  }
 }
 
 /** Closes the currently focused pane. Returns false when only one pane remains. */

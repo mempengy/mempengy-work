@@ -12,6 +12,7 @@ import { useCardPositions } from './use-card-positions';
 import { useHeightMotion } from './use-height-motion';
 import { useThreads } from './use-threads';
 import { useCommentsStore } from '@/components/pane-view';
+import { useIsPaneFocused } from '@/pane-context';
 
 type Props = {
   id: string | null;
@@ -24,6 +25,7 @@ type Props = {
 /** A click on commented words selects their thread, a click elsewhere in the text or Escape lets it go. */
 function useSelectFromText(root: RefObject<HTMLElement | null>) {
   const { comments, selectComment } = useCommentsStore();
+  const isFocused = useIsPaneFocused();
   useEffect(() => {
     const click = (e: PointerEvent) => {
       const body = root.current;
@@ -34,7 +36,7 @@ function useSelectFromText(root: RefObject<HTMLElement | null>) {
 
     const key = (e: KeyboardEvent) => {
       // A reply being typed keeps its thread, and so does an Escape that a menu has taken.
-      if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLTextAreaElement).value) {
+      if (isFocused && e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLTextAreaElement).value) {
         selectComment(null);
       }
     };
@@ -46,7 +48,7 @@ function useSelectFromText(root: RefObject<HTMLElement | null>) {
       document.removeEventListener('pointerup', click);
       document.removeEventListener('keydown', key);
     };
-  }, [root, comments, selectComment]);
+  }, [root, comments, selectComment, isFocused]);
 }
 
 type CardProps = { threadId: number; top: number | undefined; children: ComponentChildren };

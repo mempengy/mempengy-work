@@ -8,7 +8,7 @@ import { broadcast, push } from '../push';
 import { SearchService } from '../search';
 import type { Shutdown } from '../shutdown';
 import { copy } from '../../themes/active';
-import { mainWindow } from '../window';
+import { appWindows, mainWindow } from '../window';
 import type { Models } from './models';
 
 /** A notification, when the user is elsewhere and the system can show one. */
@@ -43,7 +43,7 @@ export function createServices({ sandbox, settings }: Models, shutdown: Shutdown
     spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false })
   });
   shutdown.add('language servers', () => lsp.dispose());
-  const officeLive = new OfficeLive((liveUpdate) => push(mainWindow()?.webContents, 'office:live', liveUpdate));
+  const officeLive = new OfficeLive((liveUpdate) => appWindows().filter((win) => push(win.webContents, 'office:live', liveUpdate)).length);
 
   return { jobs, search, lsp, officeLive, networkApprovals: new NetworkApprovals() };
 }

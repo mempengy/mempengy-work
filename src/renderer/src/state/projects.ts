@@ -2,13 +2,13 @@
 import type { ThreadMode } from '../../../shared/events';
 import type { ProjectPatch, WorkspaceTree } from '../../../shared/ipc';
 import { api } from '../api';
-import { activeProject, draftProjectId, setDraftProject } from './drafts';
+import { activeProject, dropMissingProjects } from './drafts';
 import {
   activeId,
   activeProjectId,
   activeWorkspaceId,
   appMode,
-  rawTree,
+  fullTree,
   refreshThreads,
   setActiveWorkspace,
   setOpenProject,
@@ -26,9 +26,7 @@ function syncWorkspaceSelection(full: WorkspaceTree) {
     setActiveWorkspace(tree.workspaces[0]?.id ?? null);
   }
 
-  if (draftProjectId.value && !tree.projects.some((project) => project.id === draftProjectId.value)) {
-    void setDraftProject(null);
-  }
+  dropMissingProjects();
 }
 
 export async function refreshWorkspaces() {
@@ -78,7 +76,7 @@ export async function createProject(
   mode: ThreadMode = appMode.value,
   extraFolders: string[] = []
 ) {
-  const prev = new Set(rawTree.projects.map((project) => project.id));
+  const prev = new Set(fullTree.value.projects.map((project) => project.id));
   const tree = await guarded(api.projects.create(workspaceId, name, instructions, folderPath, mode, extraFolders));
   if (!tree) {
     return undefined;

@@ -11,12 +11,14 @@ import { ResolvedThreads } from './ResolvedThreads';
 import { rangesFor } from './ranges';
 import { useThreads } from './use-threads';
 import { useCommentsStore } from '@/components/pane-view';
+import { useIsPaneFocused } from '@/pane-context';
 
 function useCloseOnEscape() {
   const { commentsOpen, commentsDocked } = useCommentsStore();
+  const isFocused = useIsPaneFocused();
   useEffect(() => {
     // The column covers nothing, so Escape leaves it.
-    if (!commentsOpen.value || commentsDocked.value) {
+    if (!isFocused || !commentsOpen.value || commentsDocked.value) {
       return;
     }
 
@@ -31,7 +33,7 @@ function useCloseOnEscape() {
 
     return () => document.removeEventListener('keydown', key);
     // oxlint-disable-next-line react/exhaustive-deps -- reading the signal here re-runs the effect when the panel opens
-  }, [commentsOpen.value, commentsDocked.value]);
+  }, [isFocused, commentsOpen.value, commentsDocked.value]);
 }
 
 /** Scrolls to the thread being looked at, as when the pane is opened on one from the chat. */

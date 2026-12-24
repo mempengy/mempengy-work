@@ -4,9 +4,9 @@ import { createContext } from 'preact';
 import { ensureLoaded } from '@/agent';
 import { api } from '@/api';
 import { ipcErrorMessage } from '@/lib/errors';
-import { isPaneFullWidth, isPaneShown, PANE, setPane, setPaneFullWidth, sidebarOpen } from '@/layout';
+import { isPaneFullWidth, isPaneShown, paneW, setPane, setPaneFullWidth, sidebarOpen } from '@/layout';
 import { PaneContext, type PaneContextValue } from '@/pane-context';
-import { activeId, notice, setActiveThread } from '@/state';
+import { activeId, appPage, changeNewChat, enterPane, newChatIn, notice, setActiveThread, startNewChat } from '@/state';
 import {
   closePaneById,
   createPaneId,
@@ -15,6 +15,7 @@ import {
   focusedPaneId,
   isThreadDragging,
   openPanes,
+  restorePanes,
   setPanelThread,
   syncOpenPanes,
   topLeftPaneId
@@ -85,7 +86,7 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
   const extras = useContext(WorkspaceExtrasContext);
   const threadId = params?.threadId ?? null;
   const rightPaneOpen = isPaneShown(threadId);
-  const [rightPaneWidth, setRightPaneWidth] = useState(PANE.def);
+  const [rightPaneWidth, setRightPaneWidth] = useState(paneW.value);
   const rightPaneFullWidth = isPaneFullWidth(threadId);
   const [paneWidth, setPaneWidth] = useState(panelApi.width || 900);
 
@@ -104,6 +105,18 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
       ensureLoaded(threadId).catch((e) => (notice.value = ipcErrorMessage(e)));
     }
   }, [threadId]);
+
+  useLayoutEffect(() => {
+    if (!threadId) {
+      startNewChat(panelApi.id);
+    }
+  }, [threadId, panelApi.id]);
+
+  // The next pane to open starts at the width last chosen.
+  const handleSetRightPaneWidth = useCallback((width: number) => {
+    setRightPaneWidth(width);
+    paneW.value = width;
+  }, []);
 
   const setRightPaneOpen = useCallback((isOpen: boolean) => setPane(threadId, isOpen), [threadId]);
   const handleSetRightPaneFullWidth = useCallback((isFull: boolean) => setPaneFullWidth(threadId, isFull), [threadId]);
@@ -133,7 +146,8 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
   const paneCount = openPanes.value.length || 1;
   const activePanelId = focusedPaneId.value;
   const topLeftId = topLeftPaneId.value;
-  const isFocused = paneCount <= 1 || activePanelId === panelApi.id;
+  // Behind another page of the app no pane is in use, so none takes the keys.
+  const isFocused = appPage.value === 'chat' && (paneCount <= 1 || activePanelId === panelApi.id);
   const isTopLeft = paneCount <= 1 || topLeftId === panelApi.id;
   const isNarrowPane = paneWidth < 620 || extras.containerNarrow;
   const isFullWidth = rightPaneOpen && rightPaneFullWidth;
@@ -150,7 +164,7 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
       rightPaneWidth,
       rightPaneFullWidth,
       setRightPaneOpen,
-      setRightPaneWidth,
+      setRightPaneWidth: handleSetRightPaneWidth,
       setRightPaneFullWidth: handleSetRightPaneFullWidth,
       setThreadId: handleSetThreadId,
       focusPane: handleFocusPane,
@@ -167,6 +181,7 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
       rightPaneWidth,
       rightPaneFullWidth,
       setRightPaneOpen,
+      handleSetRightPaneWidth,
       handleSetRightPaneFullWidth,
       handleSetThreadId,
       handleFocusPane,
@@ -275,6 +290,11 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
           params: { threadId: payload.threadId },
           position: targetPanel?.group ? { referenceGroup: targetPanel.group, direction } : undefined
         });
+        // A new chat being written moves with what has been picked for it.
+        if (!payload.threadId && payload.sourcePaneId) {
+          changeNewChat(newChatIn(payload.sourcePaneId), added.id);
+        }
+
         added.api.setActive();
       }
 
@@ -311,27 +331,32 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
       });
       dvApi.onDidRemoveGroup(() => syncLayout(dvApi));
       dvApi.onDidLayoutChange(() => syncLayout(dvApi));
-      dvApi.onDidActivePanelChange(() => {
-        const nextThreadId = (dvApi.activePanel?.params as ConversationPanelParams | undefined)?.threadId ?? null;
-        if (activeId.value !== nextThreadId) {
-          setActiveThread(nextThreadId);
-        }
-
-        syncLayout(dvApi);
-      });
       dvApi.onUnhandledDragOver((dragEvent) => {
         if (isPaneDragEvent(dragEvent.nativeEvent)) {
           dragEvent.accept();
         }
       });
 
-      const initialPanel = dvApi.addPanel({
-        id: createPaneId(),
-        component: 'conversation',
-        params: { threadId: activeId.value }
-      });
-      initialPanel.api.setActive();
+      const focusedThreadId = () => (dvApi.activePanel?.params as ConversationPanelParams | undefined)?.threadId ?? null;
+      if (restorePanes(dvApi)) {
+        setActiveThread(focusedThreadId());
+      } else {
+        const initialPanel = dvApi.addPanel({
+          id: createPaneId(),
+          component: 'conversation',
+          params: { threadId: activeId.value }
+        });
+        initialPanel.api.setActive();
+      }
+
       syncLayout(dvApi);
+      // Listened to only now: the panes above are where the window starts, not somewhere the user went.
+      dvApi.onDidActivePanelChange(() => {
+        syncLayout(dvApi);
+        if (dvApi.activePanel) {
+          void enterPane(focusedThreadId());
+        }
+      });
     },
     [syncLayout]
   );

@@ -2,23 +2,24 @@
 import type { PermissionMode } from '../../../shared/events';
 import type { ThreadRow } from '../../../shared/ipc';
 import { api } from '../api';
-import { store } from '@/lib/store';
 import { pruneNavThread, replaceNav } from '../history';
 import { copy } from '../../../themes/active';
-import { draftFolderPath, draftHuddle, draftPlan, draftProjectId, setDraftProject, setDraftText } from './drafts';
+import { changeNewChat, focusedNewChat, resetNewChat, setDraftProject, setDraftText, type NewChat } from './drafts';
 import {
   activeId,
   activeWorkspaceId,
-  appMode,
   createdThreadId,
+  fullTree,
   projectById,
   refreshThreads,
   setActiveThread,
   setOpenProject,
+  threadById,
   threads,
   workspaceTree
 } from './library';
 import { newThread, selectThread } from './navigation';
+import { closePanesOf, focusedPaneId, setPaneThread } from './pane-workspace';
 import { guarded, notice } from './notice';
 import { createProject, pickProjectFolder } from './projects';
 
@@ -48,7 +49,7 @@ export async function setThreadSandbox(id: string, isEnabled: boolean) {
 
 /** The code project for a newly picked folder: the one that has it, else a new one. */
 async function projectForFolder(folder: string, wid: string | null | undefined) {
-  const existing = workspaceTree.value.projects.find((project) => project.mode === 'code' && project.folderPath === folder && project.workspaceId === wid);
+  const existing = fullTree.value.projects.find((project) => project.mode === 'code' && project.folderPath === folder && project.workspaceId === wid);
   if (existing || !wid) {
     return existing;
   }
@@ -77,7 +78,7 @@ async function attachToFolder(created: ThreadRow, folder: string, wid: string | 
   if (created.projectId !== project.id) {
     await moveThread(created.id, project.id);
     await refreshThreads();
-    if (!threads.value.some((thread) => thread.id === created.id && thread.projectId === project.id)) {
+    if (threadById(created.id)?.projectId !== project.id) {
       return discard();
     }
   }
@@ -86,24 +87,25 @@ async function attachToFolder(created: ThreadRow, folder: string, wid: string | 
 }
 
 /** Turns on the modes picked before the chat existed. */
-async function applyDraftModes(id: string) {
-  if (draftPlan.value) {
-    draftPlan.value = false;
+async function applyDraftModes(id: string, { isPlanned, isHuddled }: NewChat) {
+  if (isPlanned) {
     await guarded(api.threads.setPlan(id, true));
   }
 
-  if (draftHuddle.value) {
-    draftHuddle.value = false;
+  if (isHuddled) {
     await guarded(api.threads.setHuddleMode(id, true));
   }
 }
 
+/** Makes the focused split pane's new chat a real one. The user may go to another pane meanwhile, so it opens in the pane it was written in. */
 export async function materializeDraftThread(): Promise<ThreadRow | null> {
-  const pendingFolder = draftFolderPath.value;
-  const pid = pendingFolder ? null : draftProjectId.value;
+  const paneId = focusedPaneId.value;
+  const newChat = focusedNewChat();
+  const { mode, folderPath: pendingFolder } = newChat;
+  const pid = pendingFolder ? null : newChat.projectId;
   const wid = pid ? (projectById(pid)?.workspaceId ?? activeWorkspaceId.value) : activeWorkspaceId.value;
   // Create the chat first. A newly selected folder becomes a project only after this succeeds.
-  const created = await api.threads.create(undefined, pid, wid, appMode.value, !!pendingFolder);
+  const created = await api.threads.create(undefined, pid, wid, mode, !!pendingFolder);
   let projectId = pid;
   if (pendingFolder) {
     projectId = await attachToFolder(created, pendingFolder, wid);
@@ -112,18 +114,22 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
     }
   }
 
-  await applyDraftModes(created.id);
+  await applyDraftModes(created.id, newChat);
   await refreshThreads();
   createdThreadId.value = created.id;
-  setActiveThread(created.id);
-  replaceNav({ kind: 'thread', threadId: created.id, mode: appMode.value });
+  replaceNav({ kind: 'thread', threadId: created.id, mode }, paneId);
   setDraftText('');
-  // Not setDraftProject(null): that would re-activate a project, but the new chat already carries its own.
-  draftProjectId.value = null;
-  store.set('pengy.draftProjectId', null);
-  draftFolderPath.value = null;
-  store.set('pengy.draftFolderPath', null);
-  await setOpenProject(projectId);
+  const isStillFocused = focusedPaneId.value === paneId;
+  if (isStillFocused) {
+    setActiveThread(created.id);
+  } else {
+    setPaneThread(paneId, created.id);
+  }
+
+  resetNewChat(paneId);
+  if (isStillFocused) {
+    await setOpenProject(projectId);
+  }
 
   return { ...created, projectId };
 }
@@ -142,7 +148,7 @@ export async function renameThread(id: string, title: string) {
     return;
   }
 
-  const cur = threads.value.find((thread) => thread.id === id);
+  const cur = threadById(id);
   if (cur && cur.title === name) {
     return;
   }
@@ -189,14 +195,14 @@ export async function addCodeProjectFromFolder() {
   }
 
   await setDraftProject(null);
-  draftFolderPath.value = folder;
-  store.set('pengy.draftFolderPath', folder);
+  changeNewChat({ folderPath: folder });
 }
 
 export async function removeThread(id: string) {
   await api.threads.delete(id);
   await refreshThreads();
   pruneNavThread(id);
+  closePanesOf(id);
   if (activeId.value === id) {
     if (!threads.value.length) {
       await newThread(null);

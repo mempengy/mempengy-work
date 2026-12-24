@@ -35,4 +35,5 @@ export const isMemberHere = (actor: Actor): boolean => !!chatSlots.members?.name
 /** The parts of a document agents work on now. */
 export const releaseClaim = (claim: Claim) => chatSlots.members?.release(claim);
 
-export const claimsOn = (artifactId: number): Claim[] => (chatSlots.members?.claims() ?? []).filter((claim) => claim.artifactId === artifactId);
+export const claimsOn = (threadId: string | null, artifactId: number): Claim[] =>
+  (chatSlots.members?.claims(threadId) ?? []).filter((claim) => claim.artifactId === artifactId);

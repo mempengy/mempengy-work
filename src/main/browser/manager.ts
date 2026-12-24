@@ -26,12 +26,11 @@ export interface WorkingTab {
 
 /**
  * Owns every browser tab. A tab belongs to one chat, so an agent can only see and drive its own chat's tabs.
- * Each tab is its own native view; only the one in the pane's slot is visible.
+ * Each tab is its own native view, in the window that shows it. The page reports where each of its panes has room for one.
  */
 export class BrowserManager {
   private tabs = new Map<string, Entry>();
   private current = new Map<string, string>(); // chat -> the tab the agent or user used last
-  private shown: string | null = null;
   private busyN = new Map<string, number>(); // tab -> agent calls in flight
   private controlled = new Set<string>(); // tabs the user has taken over
   private turns = new Map<string, Promise<unknown>>(); // tab -> the last agent call queued on it
@@ -150,10 +149,6 @@ export class BrowserManager {
     this.busyN.delete(id);
     this.turns.delete(id);
     this.controlled.delete(id);
-    if (this.shown === id) {
-      this.shown = null;
-    }
-
     if (this.current.get(tab.threadId) === id) {
       this.current.delete(tab.threadId);
     }
@@ -279,31 +274,50 @@ export class BrowserManager {
     return { id: made.id, svc: this.tabs.get(made.id)!.svc };
   }
 
-  /** Show one tab in the pane's slot (hiding the rest), or hide it. */
-  setBounds(id: string, rect: Rectangle | null) {
+  /**
+   * Shows a tab in a pane of this window, or hides it. Other tabs are left as they are: each split pane has its own, and hides it
+   * itself. A tab that has gone on to another window is not hidden by the one it left.
+   */
+  setBounds(id: string, rect: Rectangle | null, win = this.win) {
     const tab = this.tabs.get(id);
     if (!tab) {
       return;
     }
 
     if (!rect) {
-      tab.svc.setBounds(null);
-      if (this.shown === id) {
-        this.shown = null;
+      if (tab.svc.isIn(win)) {
+        tab.svc.setBounds(null);
       }
 
       return;
     }
 
-    for (const [other, e] of this.tabs) {
-      if (other !== id) {
-        e.svc.setBounds(null);
+    tab.svc.moveTo(win);
+    tab.svc.setBounds(rect);
+    this.current.set(tab.threadId, id);
+  }
+
+  /** The window's page was loaded anew, so nothing is left in it to hide the tabs it was showing. */
+  hideIn(win: BrowserWindow) {
+    for (const { svc } of this.tabs.values()) {
+      if (svc.isIn(win)) {
+        svc.setBounds(null);
       }
     }
+  }
 
-    tab.svc.setBounds(rect);
-    this.shown = id;
-    this.current.set(tab.threadId, id);
+  /** A window is closing: its tabs go on, out of sight, in another. */
+  leaveWindow(closing: BrowserWindow, next: BrowserWindow) {
+    if (this.win === closing) {
+      this.win = next;
+    }
+
+    for (const { svc } of this.tabs.values()) {
+      if (svc.isIn(closing)) {
+        svc.setBounds(null);
+        svc.moveTo(next);
+      }
+    }
   }
 
   service(id: string) {

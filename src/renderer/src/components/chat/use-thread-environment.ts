@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
-import { settings, threads } from '@/state';
+import { allThreads, settings } from '@/state';
 import type { ThreadEnvironment } from '../../../../shared/ipc';
 import { usePaneThreadId } from '@/pane-context';
 
 /** A chat's folder and sandbox choice, read again when chats change or `refreshKey` does. Null until known, or with no chat. */
 export function useThreadEnvironment(threadId: string | null | undefined, refreshKey?: unknown): ThreadEnvironment | null {
   const [environment, setEnvironment] = useState<ThreadEnvironment | null>(null);
-  const rows = threads.value;
+  const rows = allThreads.value;
   useEffect(() => {
     let isStale = false;
     if (!threadId) {

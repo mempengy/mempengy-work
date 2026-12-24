@@ -29,12 +29,13 @@ import { PluginsWorkspace, SettingsDialog } from './components/SettingsDialog';
 import { Button } from './components/ui/button';
 import { Tip } from './components/ui/tooltip';
 import { ipcErrorMessage } from './lib/errors';
+import { cn } from './lib/utils';
 import { finishSplash, splashUp } from './splash';
 import { copy } from '../../themes/active';
 
 /** Dispatches Cmd+Alt+Arrow to focus the nearest split pane in that direction. */
 function runPaneFocusKey(e: KeyboardEvent): boolean {
-  if (!e.altKey || e.shiftKey) {
+  if (!e.altKey || e.shiftKey || appPage.value !== 'chat') {
     return false;
   }
 
@@ -70,7 +71,7 @@ function runCommandKey(e: KeyboardEvent) {
   }
 
   if (e.key.toLowerCase() === 'w' && !e.shiftKey && !e.altKey) {
-    if (closeFocusedPane()) {
+    if (appPage.value === 'chat' && closeFocusedPane()) {
       e.preventDefault();
     }
 
@@ -181,6 +182,7 @@ export function App() {
   }, [narrow]);
 
   useAppConnections();
+  const isOnPlugins = appPage.value === 'plugins';
 
   useEffect(() => {
     if (activeId.value) {
@@ -197,7 +199,17 @@ export function App() {
     <div class="flex h-full overflow-hidden">
       {narrow && sidebarOpen.value && <div class="enter-soft fixed inset-0 z-30 bg-scrim/30" onClick={() => setSidebarOpen(false)} />}
       <Sidebar dark={dark} open={sidebarOpen.value} onToggleTheme={() => setDark((isDark) => !isDark)} />
-      {appPage.value === 'plugins' ? <PluginsWorkspace /> : <PaneWorkspace dark={dark} narrow={narrow} />}
+      <div class="relative flex min-w-0 flex-1">
+        {/* The chats stay in place behind the plugins page: taking them down would lose how the window is split. */}
+        <div class={cn('flex min-w-0 flex-1', isOnPlugins && 'opacity-0')} inert={isOnPlugins}>
+          <PaneWorkspace dark={dark} narrow={narrow} />
+        </div>
+        {isOnPlugins && (
+          <div class="absolute inset-0 flex">
+            <PluginsWorkspace />
+          </div>
+        )}
+      </div>
       <TitleBarControls />
       <SettingsDialog />
       <SearchDialog />
