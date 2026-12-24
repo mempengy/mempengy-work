@@ -42,9 +42,9 @@ import { getBrowser } from './window';
 import { threadSandbox } from './thread-sandbox';
 
 export interface CoreToolDeps {
-  settings: Settings;
-  threads: ThreadStore;
-  transcripts: TranscriptStore;
+  settings: Pick<Settings, 'sandbox' | 'searchProvider' | 'getSearchKey' | 'searxngUrl'>;
+  threads: Pick<ThreadStore, 'get' | 'summary' | 'listScoped' | 'resourceThreadId' | 'sandboxChoice' | 'setPlan'>;
+  transcripts: Pick<TranscriptStore, 'load' | 'searchScoped'>;
   sessionStatus: (threadId: string) => Status | null;
   sandbox: SandboxManager;
   networkApprovals: NetworkApprovals;
