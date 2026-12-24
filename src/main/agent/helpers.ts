@@ -9,6 +9,7 @@ import { diagnosticsMiddleware } from './diagnostics-middleware';
 import { generalPurposeHelper } from './general-purpose';
 import { helperMeter } from './helper-usage';
 import { helperSummarizer, summarizerFor } from './history-limits';
+import { toolResultOrder } from './tool-results';
 import type { interruptFor } from './permissions';
 import { planGuard } from './plan-mode';
 import { loopGuard } from './loop-guard';
@@ -70,6 +71,7 @@ function guardedHelpers({ blueprint, mode, tuning, model, hasComputer }: Build, 
       ...(hasComputer ? [shellGuard()] : []),
       ...(blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
       summarizerFor(blueprint, backend, { mode, model, limit: blueprint.contextLimit, tuning }),
+      toolResultOrder(),
       subagentSteering(blueprint.modelIds?.chat)
     ],
     ...(blueprint.skillSources.length ? { skills: blueprint.skillSources } : {}),
@@ -106,6 +108,7 @@ function builderHelpers(build: Build, backend: Backend, tools: StructuredTool[],
         loopGuard(mode, tuning.loop),
         ...editDiagnostics(build),
         helperSummarizer(blueprint, backend, { role: 'build', mode, model, tuning }),
+        toolResultOrder(),
         subagentSteering(blueprint.modelIds?.build ?? blueprint.modelIds?.chat)
       ],
       interruptOn
@@ -138,6 +141,7 @@ export function subagentsFor(build: Build, backend: Backend, tools: StructuredTo
           ...metered(build),
           onlyTools([...RESEARCHER.tools, ...READ_TOOLS]),
           helperSummarizer(blueprint, backend, { role: 'research', mode, model: build.model, tuning }),
+          toolResultOrder(),
           subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat)
         ],
         interruptOn
@@ -154,6 +158,7 @@ export function subagentsFor(build: Build, backend: Backend, tools: StructuredTo
               ...metered(build),
               onlyTools(subagent.tools),
               helperSummarizer(blueprint, backend, { role: 'explore', mode, model: build.model, tuning }),
+              toolResultOrder(),
               subagentSteering(blueprint.modelIds?.explore ?? blueprint.modelIds?.chat)
             ],
             interruptOn
