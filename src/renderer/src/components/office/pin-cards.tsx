@@ -22,6 +22,18 @@ type SlideBox = NonNullable<ReturnType<typeof useCanvasBox>>;
 
 /** The puck is as large as this, and its lower left corner is the spot. */
 const PUCK_SIZE = 28;
+/** A card's width and its gap from the puck. */
+const CARD_ROOM = 302;
+
+/** Beside the puck where there is room for it, and otherwise under or over it, where it can be slid along. */
+function sideFor(at: Point, box: SlideBox) {
+  const spot = box.left + at.x * box.width;
+  if (spot >= CARD_ROOM || box.room - spot - PUCK_SIZE >= CARD_ROOM) {
+    return 'right';
+  }
+
+  return at.y < 0.5 ? 'bottom' : 'top';
+}
 
 interface CardProps {
   at: Point;
@@ -29,11 +41,13 @@ interface CardProps {
   onDismiss: () => void;
   /** Whether a press elsewhere leaves it open, as when it holds words not yet sent. */
   isKept?: boolean;
+  /** The editor, which the card stays inside. */
+  within: Element | null;
   children: ComponentChildren;
 }
 
-/** A popover beside the puck, on whichever side the window has room for, and never taller than the window. */
-function CardBeside({ at, box, onDismiss, isKept, children }: CardProps) {
+/** A popover beside the puck, on whichever side the editor has room for, and never taller than the editor. */
+function CardBeside({ at, box, onDismiss, isKept, within, children }: CardProps) {
   const stayOpen = (e: Event) => {
     // Focus moves on its own as the editor redraws, and a puck opens and closes its own card.
     if (isKept || e.type.endsWith('focusOutside') || (e.target as Element).closest('[data-pin-puck]')) {
@@ -50,7 +64,8 @@ function CardBeside({ at, box, onDismiss, isKept, children }: CardProps) {
         />
       </PopoverAnchor>
       <PopoverContent
-        side="right"
+        side={sideFor(at, box)}
+        collisionBoundary={within}
         collisionPadding={8}
         class="max-h-[var(--radix-popover-content-available-height)] overflow-auto p-3"
         onOpenAutoFocus={(e) => e.preventDefault()}
@@ -68,9 +83,10 @@ interface DraftCardProps {
   slide: number;
   at: Point;
   box: SlideBox;
+  within: Element | null;
 }
 
-export function DraftCard({ threadId, docId, slide, at, box }: DraftCardProps) {
+export function DraftCard({ threadId, docId, slide, at, box, within }: DraftCardProps) {
   const [text, setText] = useState('');
   const add = async (spot: { slide: number; at?: Point }) => {
     if (text.trim()) {
@@ -79,7 +95,7 @@ export function DraftCard({ threadId, docId, slide, at, box }: DraftCardProps) {
   };
 
   return (
-    <CardBeside at={at} box={box} onDismiss={cancelPlacing} isKept={!!text.trim()}>
+    <CardBeside at={at} box={box} within={within} onDismiss={cancelPlacing} isKept={!!text.trim()}>
       <CommentDraft
         quote={copy.editor.slides.where(slideQuote(slide), placeOf(at))}
         text={text}
@@ -101,9 +117,10 @@ interface ThreadCardProps {
   thread: Comment;
   replies: Comment[];
   box: SlideBox;
+  within: Element | null;
 }
 
-export function ThreadCard({ threadId, thread, replies, box }: ThreadCardProps) {
+export function ThreadCard({ threadId, thread, replies, box, within }: ThreadCardProps) {
   const close = (
     <Button variant="ghost" size="icon" title={copy.common.close} aria-label={copy.common.close} onClick={() => selectComment(null)}>
       <X size={14} />
@@ -111,7 +128,7 @@ export function ThreadCard({ threadId, thread, replies, box }: ThreadCardProps) 
   );
 
   return (
-    <CardBeside at={thread.pin!.at!} box={box} onDismiss={() => selectComment(null)}>
+    <CardBeside at={thread.pin!.at!} box={box} within={within} onDismiss={() => selectComment(null)}>
       <CommentThread
         id={threadId}
         thread={thread}

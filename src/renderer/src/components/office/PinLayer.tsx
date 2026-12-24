@@ -107,7 +107,7 @@ export function PinLayer({ threadId, docId, root }: { threadId: string; docId: n
         ))}
         {draft && <PinPuck label="+" name={copy.editor.slides.newPin} at={draft.at} />}
       </div>
-      {draft && <DraftCard threadId={threadId} docId={docId} slide={draft.slide} at={draft.at} box={box} />}
+      {draft && <DraftCard threadId={threadId} docId={docId} slide={draft.slide} at={draft.at} box={box} within={root.current} />}
       {!draft && selected && (
         <ThreadCard
           key={selected.id}
@@ -115,6 +115,7 @@ export function PinLayer({ threadId, docId, root }: { threadId: string; docId: n
           thread={selected}
           replies={comments.value.filter((comment) => comment.parentId === selected.id)}
           box={box}
+          within={root.current}
         />
       )}
     </div>

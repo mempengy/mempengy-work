@@ -15,7 +15,8 @@ export function PopoverContent({
   avoidCollisions,
   onOpenAutoFocus,
   onInteractOutside,
-  collisionPadding
+  collisionPadding,
+  collisionBoundary
 }: {
   children: ComponentChildren;
   class?: string;
@@ -26,6 +27,8 @@ export function PopoverContent({
   onOpenAutoFocus?: (e: Event) => void;
   onInteractOutside?: (e: Event) => void;
   collisionPadding?: number;
+  /** The element to stay within, in place of the window. */
+  collisionBoundary?: Element | null;
 }) {
   return (
     <RadixPopover.Portal forceMount>
@@ -36,6 +39,7 @@ export function PopoverContent({
         avoidCollisions={avoidCollisions}
         sideOffset={6}
         collisionPadding={collisionPadding}
+        {...(collisionBoundary ? ({ collisionBoundary } as object) : {})}
         {...(onOpenAutoFocus ? ({ onOpenAutoFocus } as object) : {})}
         {...(onInteractOutside ? ({ onInteractOutside } as object) : {})}
         class={cn(
