@@ -67,14 +67,22 @@ test('the facilitator settles the scope before it hatches experts or proposes a 
   }
 
   assert.doesNotMatch(HUDDLE_MODE_NOTE, /first action/);
-  const [scope, hatch, start] = ['1. Scope first', '2. If you have the huddle_hatch tool', '3. Call the huddle_start tool'].map((step) =>
+  const [scope, hatch, start] = ['1. Scope first', '2. If you have the huddle_hatch tool', '3. Then call the huddle_start tool'].map((step) =>
     HUDDLE_MODE_NOTE.indexOf(step)
   );
   assert.ok(scope >= 0 && scope < hatch && hatch < start);
 });
 
-test('scoping asks once, stops when the user skips, and puts the answers in the goal', () => {
-  assert.match(SCOPE_FIRST, /ask_user tool once/);
-  assert.match(SCOPE_FIRST, /If the user skips the questions, go on/);
+test('scoping asks about what the facilitator would have to assume, also when the user leaves the experts to it', () => {
+  assert.match(SCOPE_FIRST, /Your own guess is not an answer/);
+  assert.match(SCOPE_FIRST, /Leaving the choice of experts to you does not settle the scope/);
+  assert.match(SCOPE_FIRST, /If nothing that matters is left to assume, ask nothing/);
+});
+
+test('scoping may ask again, stops when the user skips or has a proposal, and puts the answers in the goal', () => {
+  assert.match(SCOPE_FIRST, /ask again/);
+  assert.doesNotMatch(SCOPE_FIRST, /ask_user tool once|only once/);
+  assert.match(SCOPE_FIRST, /If the user skips the questions, ask no more and go on/);
+  assert.match(SCOPE_FIRST, /revise it without new questions/);
   assert.match(SCOPE_FIRST, /into the goal argument of the huddle_start tool/);
 });

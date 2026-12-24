@@ -29,6 +29,16 @@ Each run is appended to `evals/results/huddle-<time>.jsonl`. To write the table:
 npx tsx evals/huddle/cli.ts report evals/results/huddle-<time>.jsonl --write evals/huddle/RESULTS.md
 ```
 
+## Does the facilitator ask first?
+
+`scope-cli.ts` checks whether the facilitator asks clarifying questions before it hatches experts or proposes a huddle. Half of its requests (`scope-tasks.ts`) leave out something that matters, so it should ask; the other half say everything, so it should not. Each run stops at the first hatch or proposal, so no expert starts.
+
+```bash
+npx tsx evals/huddle/scope-cli.ts --model anthropic:claude-sonnet-5-5 --reps 3
+```
+
+To compare with an older wording, check out that version of `src/main/huddle/prompts.ts`, run it again, and restore the file.
+
 ## Limits
 
 - The token budget of a huddle is not enforced in the eval (the usage meter is not wired to threads), so a run is limited by its time only.

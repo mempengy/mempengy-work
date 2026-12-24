@@ -105,12 +105,13 @@ interface AgentParts {
   meter: Meter;
   /** The huddle service is made after the agent, so it is read when needed. */
   currentHuddle: () => HuddleService | undefined;
+  canHatch?: boolean;
 }
 
-const huddleToolsFor = (service: HuddleService | undefined) => (service ? huddleTools(service) : []);
+const huddleToolsFor = (service: HuddleService | undefined, canHatch = false) => (service ? huddleTools(service, { hatch: canHatch }) : []);
 
 function createAgent({ threads, artifacts, comments, huddles, claims }: ReturnType<typeof createStores>, parts: AgentParts) {
-  const { profile, windowOf, options, spill, meter, currentHuddle } = parts;
+  const { profile, windowOf, options, spill, meter, currentHuddle, canHatch } = parts;
   const actorOf = (id: string): Actor => (huddles.member(id) ? memberActor(id) : 'persona');
 
   return new AgentService({
@@ -133,7 +134,7 @@ function createAgent({ threads, artifacts, comments, huddles, claims }: ReturnTy
           }
         }
       }),
-      ...huddleToolsFor(currentHuddle()),
+      ...huddleToolsFor(currentHuddle(), canHatch),
       ...askTools(),
       ...toolGroupTools()
     ],
@@ -155,8 +156,16 @@ const skipQuestions = (currentHuddle: () => HuddleService | undefined) => (id: s
   }
 };
 
+/** What an eval may change about the world it runs in. */
+export interface WorldExtras {
+  /** The facilitator may define its own experts, as the app allows by default. */
+  canHatch?: boolean;
+  /** Sees each event first. True when it dealt with an approval or a question itself, so the world does not approve or skip it. */
+  handleEvent?: (threadId: string, event: AgentEvent) => boolean;
+}
+
 /** The app's own services over a fresh in-memory database, with the model swapped in. */
-function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, folders: { dir: string; spill: string }) {
+export function createWorld(setup: Setup, options: HuddleRunOptions, folders: { dir: string; spill: string }, extras: WorldExtras = {}) {
   const { dir, spill } = folders;
   const meter = new Meter([options.model]);
   const stores = createStores();
@@ -180,9 +189,10 @@ function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, 
     service: () => service,
     addressing: () => undefined
   });
-  const agent = createAgent(stores, { profile, windowOf, options, spill, meter, currentHuddle: () => service });
+  const agent = createAgent(stores, { profile, windowOf, options, spill, meter, currentHuddle: () => service, canHatch: extras.canHatch });
 
   const onEvent = (id: string, ev: AgentEvent) => {
+    const isHandled = extras.handleEvent?.(id, ev) ?? false;
     if (ev.type === 'run_start') {
       runText.set(id, '');
     } else if (ev.type === 'token' && !ev.ns.length) {
@@ -191,14 +201,14 @@ function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, 
       lastAnswer.set(id, runText.get(id) ?? '');
     }
     // The eval has no one to ask: it approves what the agent asks to do, and skips questions.
-    else if (ev.type === 'interrupt') {
+    else if (ev.type === 'interrupt' && !isHandled) {
       setImmediate(() =>
         runs.resume(
           id,
           ev.requests.map(() => ({ type: 'approve' as const }))
         )
       );
-    } else if (ev.type === 'ask') {
+    } else if (ev.type === 'ask' && !isHandled) {
       setImmediate(() => runs.answer(id, ev.callId, null));
     }
 
@@ -298,7 +308,7 @@ function readFloor({ huddles }: World, huddleId: string | undefined): Pick<Huddl
 export async function runHuddle(task: HuddleTask, setup: Setup, options: HuddleRunOptions): Promise<HuddleRun> {
   const dir = mkdtempSync(join(tmpdir(), `pengy-huddle-${task.id}-`));
   const spill = mkdtempSync(join(tmpdir(), 'pengy-huddle-spill-'));
-  const world = createWorld(task, setup, options, { dir, spill });
+  const world = createWorld(setup, options, { dir, spill });
   const { meter, threads, artifacts, runs, service, runText, lastAnswer } = world;
 
   const parent = threads.create(null, options.model, { title: task.id });
