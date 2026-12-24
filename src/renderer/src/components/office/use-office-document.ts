@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '@/api';
-import { onFlushEditors, onOfficeRequest } from '../editor-state';
+import { onDocSaved, onFlushEditors, onOfficeRequest, tellDocSaved } from '../editor-state';
 import { canTakeEdit, dropIncoming, receiveFile, showIncoming, type FileSlots } from './file-slots';
 import { slidePlace, type SlidePlace } from './slide-ref';
 import type { PaneLive, PaneProps, SaveState } from './types';
@@ -41,10 +41,13 @@ function useSaveState(tid: string | null, docId: number) {
 
     const byUser = userEdited.current;
     userEdited.current = false;
-    saving.current = api.artifacts.saveBytes(tid, docId, bytes, byUser).catch((e) => {
-      userEdited.current ||= byUser; // credited with the next save
-      throw e;
-    });
+    saving.current = api.artifacts.saveBytes(tid, docId, bytes, byUser).then(
+      () => tellDocSaved(tid, docId, saving),
+      (e) => {
+        userEdited.current ||= byUser; // credited with the next save
+        throw e;
+      }
+    );
   };
 
   const onState: PaneProps['onState'] = (saveState: SaveState, error) => {
@@ -283,6 +286,19 @@ export function useOfficeDocument(tid: string | null, docId: number, meta: { for
   }, [tid, docId, tick, shown === null, behind, dirty]);
 
   useEditorBridge({ tid, docId, slots, update, live, state });
+
+  // The same file saved in another split pane: open what it saved, so that this pane never saves its older copy over it.
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(
+    () =>
+      onDocSaved((threadId, savedDocId, savedBy) => {
+        if (threadId === tid && savedDocId === docId && savedBy !== state.saving && slots.current.shown && !dirtyRef.current) {
+          void openRef.current(true);
+        }
+      }),
+    [tid, docId, state.saving, dirtyRef]
+  );
 
   const paneEvents = usePaneEvents({ slots, update, live, state, setEmpty, setFailedVersion });
 

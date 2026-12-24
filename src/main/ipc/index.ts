@@ -37,7 +37,8 @@ export function registerIpc(base: IpcDeps, huddle: HuddleHandlers) {
 
   for (const ch of Object.keys(handlers) as Channel[]) {
     const handle = handlers[ch] as (e: IpcMainInvokeEvent, ...rest: unknown[]) => unknown;
-    ipcMain.handle(ch, LIBRARY_CHANGES.has(ch) ? async (e, ...args) => tellOtherWindows(e.sender, await handle(e, ...args)) : handle);
+    const change = changeOf(ch);
+    ipcMain.handle(ch, change ? async (e, ...args) => tellOtherWindows(e.sender, change, await handle(e, ...args)) : handle);
   }
 }
 
@@ -63,10 +64,41 @@ const LIBRARY_CHANGES = new Set<Channel>([
   'projects:delete'
 ]);
 
-function tellOtherWindows<Result>(sender: WebContents, result: Result): Result {
+/**
+ * The calls that change the settings every window shows. Opening a project is left out: each window has its own open, and sets it
+ * again when it is focused.
+ */
+const SETTINGS_CHANGES = new Set<Channel>([
+  'settings:setKey',
+  'settings:clearKey',
+  'settings:setSearchKey',
+  'settings:clearSearchKey',
+  'settings:setSearch',
+  'settings:connectOllama',
+  'settings:update',
+  'settings:finishOnboarding',
+  'settings:setContextLimit',
+  'settings:setVariant',
+  'settings:selectModelVariant',
+  'profile:set',
+  'instructions:setGlobal',
+  'providers:addCustom',
+  'providers:removeCustom'
+]);
+
+/** What the other windows are told after a call, if anything. */
+function changeOf(ch: Channel) {
+  if (LIBRARY_CHANGES.has(ch)) {
+    return 'library:changed';
+  }
+
+  return SETTINGS_CHANGES.has(ch) ? 'settings:changed' : null;
+}
+
+function tellOtherWindows<Result>(sender: WebContents, change: 'library:changed' | 'settings:changed', result: Result): Result {
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.webContents !== sender) {
-      push(win.webContents, 'library:changed', null);
+      push(win.webContents, change, null);
     }
   }
 

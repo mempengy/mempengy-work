@@ -11,6 +11,8 @@ export interface BootOptions {
   initialThreadId: string | null;
   hasInitialThread: boolean;
   sidebarOpen: boolean;
+  /** What the pane this window was torn out of had, for its first pane. */
+  paneState: unknown;
 }
 
 // A preloaded 1x1 transparent PNG data URI: Chromium on macOS ignores unattached or empty canvases in setDragImage().
@@ -35,6 +37,14 @@ export function suppressNativeDragImage(dataTransfer: DataTransfer) {
   dataTransfer.setDragImage(ensureBlankDragImage(), 0, 0);
 }
 
+function parsePaneState(raw: string | null): unknown {
+  try {
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Parsed once from window.location.search for torn-out full-shell windows. */
 export function getBootOptions(): BootOptions {
   const params = new URLSearchParams(globalThis.location?.search ?? '');
@@ -43,7 +53,39 @@ export function getBootOptions(): BootOptions {
   const initialThreadId = rawThreadId && rawThreadId.length > 0 ? rawThreadId : null;
   const sidebarOpen = params.get('sidebar') !== '0';
 
-  return { initialThreadId, hasInitialThread, sidebarOpen };
+  return { initialThreadId, hasInitialThread, sidebarOpen, paneState: parsePaneState(params.get('paneState')) };
+}
+
+/**
+ * A store that keeps something for each split pane: what it has for one pane, and how to give that to another. A pane that moves,
+ * by dragging it within the window, to another window or out into a new one, is a new pane and takes the old one's state this way.
+ * What is read must survive JSON, to reach another window.
+ */
+export interface PaneKeeper {
+  read: (paneId: string) => unknown;
+  write: (paneId: string, saved: unknown) => void;
+}
+
+const paneKeepers = new Map<string, PaneKeeper>();
+
+export const keepPerPane = (name: string, keeper: PaneKeeper) => void paneKeepers.set(name, keeper);
+
+/** Everything the stores keep for a split pane. */
+export const readPaneState = (paneId: string): Record<string, unknown> =>
+  Object.fromEntries([...paneKeepers].map(([name, keeper]) => [name, keeper.read(paneId)]));
+
+/** Gives a split pane what another had, as `readPaneState` read it, possibly in another window. */
+export function writePaneState(paneId: string, saved: unknown) {
+  if (!saved || typeof saved !== 'object') {
+    return;
+  }
+
+  for (const [name, keeper] of paneKeepers) {
+    const value = (saved as Record<string, unknown>)[name];
+    if (value !== undefined) {
+      keeper.write(paneId, value);
+    }
+  }
 }
 
 const LAYOUT_KEY = 'pengy.panes';
@@ -57,6 +99,8 @@ export const dockviewApi = signal<DockviewApi | null>(null);
 export const openPanes = signal<OpenPaneSummary[]>([]);
 export const focusedPaneId = signal<string | null>(null);
 export const topLeftPaneId = signal<string | null>(null);
+/** Set each time a split pane starts a new chat, for what a new chat starts without (the right pane). */
+export const newChatStarted = signal<{ paneId: string | null } | null>(null);
 export const currentWindowId = signal<number>(0);
 export const isThreadDragging = signal<boolean>(false);
 

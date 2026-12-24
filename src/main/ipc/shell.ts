@@ -63,6 +63,7 @@ export const shellHandlers = ({ projects }: Deps) => {
         initialThreadId: payload.threadId,
         hasInitialThread: true,
         sidebarOpen: false,
+        paneState: payload.paneState,
         bounds
       });
       spawned.focus();

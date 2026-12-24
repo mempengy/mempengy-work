@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '@/api';
 import { usePaneContext } from '@/pane-context';
 import { renameThread } from '@/state';
-import { currentWindowId, isThreadDragging, suppressNativeDragImage } from '@/state/pane-workspace';
+import { currentWindowId, isThreadDragging, readPaneState, suppressNativeDragImage } from '@/state/pane-workspace';
 import { cn } from '@/lib/utils';
 import { PANE_DRAG_MIME, serializePaneDrag } from '../../../../shared/pane-drag';
 import { copy } from '../../../../themes/active';
@@ -85,7 +85,8 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
       sourceWindowId: currentWindowId.value,
       sourcePaneId: pane?.paneId ?? null,
       sourceType: 'pane',
-      isCopy: e.altKey
+      isCopy: e.altKey,
+      paneState: pane ? readPaneState(pane.paneId) : undefined
     });
     e.dataTransfer.setData(PANE_DRAG_MIME, payload);
     e.dataTransfer.effectAllowed = e.altKey ? 'copy' : 'copyMove';
@@ -104,7 +105,8 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
       void api.windows.tearOut({
         threadId: id,
         sourcePaneId: pane?.paneId ?? null,
-        isCopy: e.altKey
+        isCopy: e.altKey,
+        paneState: pane ? readPaneState(pane.paneId) : undefined
       });
     }
   };

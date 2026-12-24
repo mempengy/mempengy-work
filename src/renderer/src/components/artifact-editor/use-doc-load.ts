@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { api } from '@/api';
 import { createSynced } from './synced';
+import { onDocSaved } from '../editor-state';
 import type { DocContent } from './use-doc-content';
 import type { DocLayout } from './use-doc-layout';
 
@@ -35,4 +36,17 @@ export function useDocLoad({ content, layout, id, docId, tick }: Options) {
     return () => void (dead = true);
     // oxlint-disable-next-line react/exhaustive-deps -- `show` is a new function every render; reload only for another document or version tick
   }, [id, docId, tick]);
+
+  // The same document saved in another split pane: show what it saved. Unsaved typing here is merged by its own save, never replaced.
+  const show = useRef(content.show);
+  show.current = content.show;
+  useEffect(
+    () =>
+      onDocSaved((threadId, savedDocId, savedBy) => {
+        if (threadId === id && savedDocId === docId && savedBy !== content.sync) {
+          void api.artifacts.get(threadId, savedDocId).then((artifact) => show.current(artifact));
+        }
+      }),
+    [id, docId, content.sync]
+  );
 }

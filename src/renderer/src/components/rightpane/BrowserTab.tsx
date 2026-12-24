@@ -238,6 +238,18 @@ function useAreaSelection(tabId: string, url: string, thread: string | null, isL
   return { shot, lastShot, overlay, startSelect, endSelect };
 }
 
+/** In place of a page that another split pane on the same chat is showing: there is one page between them. */
+function ShownElsewhere({ onShowHere }: { onShowHere: () => void }) {
+  return (
+    <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-[13px] text-muted-foreground">
+      <span>{copy.pane.browser.shownElsewhere}</span>
+      <Button variant="outline" size="sm" onClick={onShowHere}>
+        {copy.pane.browser.showHere}
+      </Button>
+    </div>
+  );
+}
+
 /** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
 export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>; live: boolean }) {
   const thread = usePaneThreadId();
@@ -279,6 +291,7 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
         ) : (
           <FakeBrowserPage />
         )}
+        {!isPageHere && pane && <ShownElsewhere onShowHere={pane.focusPane} />}
         {overlay.mounted && thread && (
           <AreaAsk key={lastShot.current!.id} shot={lastShot.current!} threadId={thread} tabId={tab.id} presence={overlay} onClose={endSelect} />
         )}

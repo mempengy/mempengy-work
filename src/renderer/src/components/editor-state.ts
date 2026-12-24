@@ -40,6 +40,24 @@ export function onFlushEditors(flush: () => Promise<void>): () => void {
 /** Saves what is unsaved in every open editor. One that cannot save says so itself, and does not hold up the rest. */
 export const flushEditors = async () => void (await Promise.allSettled([...flushers].map((flush) => flush())));
 
+type SavedListener = (threadId: string, docId: number, savedBy: object) => void;
+
+const savedListeners = new Set<SavedListener>();
+
+/** An open editor hears when an editor of the same document in another split pane has saved it, to show what it saved. */
+export function onDocSaved(listener: SavedListener): () => void {
+  savedListeners.add(listener);
+
+  return () => void savedListeners.delete(listener);
+}
+
+/** Tells the other editors of a document that `savedBy`, an editor's own token, has just saved it. */
+export function tellDocSaved(threadId: string, docId: number, savedBy: object) {
+  for (const listener of savedListeners) {
+    listener(threadId, docId, savedBy);
+  }
+}
+
 type OfficeAnswerer = (request: OfficeLiveRequest) => Promise<unknown>;
 
 const officeAnswerers = new Set<OfficeAnswerer>();

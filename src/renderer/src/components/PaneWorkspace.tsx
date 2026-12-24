@@ -4,22 +4,24 @@ import { createContext } from 'preact';
 import { ensureLoaded } from '@/agent';
 import { api } from '@/api';
 import { ipcErrorMessage } from '@/lib/errors';
-import { adoptPaneState, isPaneFullWidth, isPaneShown, paneW, setPane, setPaneFullWidth, sidebarOpen } from '@/layout';
+import { adoptPaneState, isPaneFullWidth, isPaneShown, rightPaneWidthOf, setPane, setPaneFullWidth, setRightPaneWidth, sidebarOpen } from '@/layout';
 import { adoptTabs } from '@/tabs';
 import { PaneContext, type PaneContextValue } from '@/pane-context';
-import { activeId, appPage, changeNewChat, enterPane, newChatIn, notice, setActiveThread, startNewChat } from '@/state';
+import { activeId, appPage, enterPane, notice, setActiveThread, startNewChat } from '@/state';
 import {
   closePaneById,
   createPaneId,
   currentWindowId,
   dockviewApi,
   focusedPaneId,
+  getBootOptions,
   isThreadDragging,
   openPanes,
   restorePanes,
   setPanelThread,
   syncOpenPanes,
-  topLeftPaneId
+  topLeftPaneId,
+  writePaneState
 } from '@/state/pane-workspace';
 import {
   isPaneDragEvent,
@@ -87,7 +89,7 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
   const extras = useContext(WorkspaceExtrasContext);
   const threadId = params?.threadId ?? null;
   const rightPaneOpen = isPaneShown(threadId, panelApi.id);
-  const [rightPaneWidth, setRightPaneWidth] = useState(paneW.value);
+  const rightPaneWidth = rightPaneWidthOf(panelApi.id);
   const rightPaneFullWidth = isPaneFullWidth(threadId, panelApi.id);
   const [paneWidth, setPaneWidth] = useState(panelApi.width || 900);
 
@@ -116,11 +118,7 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
     adoptTabs(panelApi.id, threadId);
   }, [threadId, panelApi.id]);
 
-  // The next pane to open starts at the width last chosen.
-  const handleSetRightPaneWidth = useCallback((width: number) => {
-    setRightPaneWidth(width);
-    paneW.value = width;
-  }, []);
+  const handleSetRightPaneWidth = useCallback((width: number) => setRightPaneWidth(panelApi.id, width), [panelApi.id]);
 
   const setRightPaneOpen = useCallback((isOpen: boolean) => setPane(threadId, isOpen, panelApi.id), [threadId, panelApi.id]);
   const handleSetRightPaneFullWidth = useCallback((isFull: boolean) => setPaneFullWidth(threadId, isFull, panelApi.id), [threadId, panelApi.id]);
@@ -137,11 +135,15 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
     [panelApi]
   );
 
-  const handleFocusPane = useCallback(() => {
-    if (!panelApi.isActive) {
-      panelApi.setActive();
-    }
-  }, [panelApi]);
+  const handleFocusPane = useCallback(
+    (e?: Event) => {
+      if (!panelApi.isActive) {
+        view.focusedBy.current = e?.target ?? null;
+        panelApi.setActive();
+      }
+    },
+    [panelApi, view]
+  );
 
   const handleClosePane = useCallback(() => {
     closePaneById(panelApi.id);
@@ -230,7 +232,13 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
   const hostRef = useRef<HTMLDivElement>(null);
   const extras = useMemo(() => ({ dark, containerNarrow: narrow }), [dark, narrow]);
 
+  /** While the panes of before a reload come back one by one, the list waits for all of them, so nothing kept for the rest is let go. */
+  const isRestoring = useRef(false);
   const syncLayout = useCallback((dvApi: DockviewApi | null) => {
+    if (isRestoring.current) {
+      return;
+    }
+
     syncOpenPanes(dvApi);
     topLeftPaneId.value = dvApi ? findTopLeftPaneId(dvApi, hostRef.current) : null;
   }, []);
@@ -284,6 +292,7 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
       }
 
       if (action === 'replace' && targetPanel) {
+        writePaneState(targetPanel.id, payload.paneState);
         setPanelThread(targetPanel, payload.threadId);
         targetPanel.api.setActive();
       } else {
@@ -294,11 +303,8 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
           params: { threadId: payload.threadId },
           position: targetPanel?.group ? { referenceGroup: targetPanel.group, direction } : undefined
         });
-        // A new chat being written moves with what has been picked for it.
-        if (!payload.threadId && payload.sourcePaneId) {
-          changeNewChat(newChatIn(payload.sourcePaneId), added.id);
-        }
-
+        // A moved or copied pane keeps what it had: its tabs, history, picks for a new chat and the like.
+        writePaneState(added.id, payload.paneState);
         added.api.setActive();
       }
 
@@ -342,11 +348,17 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
       });
 
       const focusedThreadId = () => (dvApi.activePanel?.params as ConversationPanelParams | undefined)?.threadId ?? null;
-      if (restorePanes(dvApi)) {
+      isRestoring.current = true;
+      const isRestored = restorePanes(dvApi);
+      isRestoring.current = false;
+      if (isRestored) {
         setActiveThread(focusedThreadId());
       } else {
+        const initialPaneId = createPaneId();
+        // A window torn out of a pane starts with what that pane had.
+        writePaneState(initialPaneId, getBootOptions().paneState);
         const initialPanel = dvApi.addPanel({
-          id: createPaneId(),
+          id: initialPaneId,
           component: 'conversation',
           params: { threadId: activeId.value }
         });

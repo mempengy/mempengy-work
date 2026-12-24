@@ -10,6 +10,8 @@ export interface PaneDragPayload {
   sourcePaneId: string | null;
   sourceType: 'sidebar' | 'pane';
   isCopy?: boolean;
+  /** What the dragged pane kept (its tabs, history and the like), for the pane it becomes. Opaque here. */
+  paneState?: unknown;
 }
 
 export interface ScreenPoint {
@@ -65,7 +67,8 @@ export function parsePaneDrag(raw: string | null | undefined): PaneDragPayload |
       sourceWindowId: parsed.sourceWindowId,
       sourcePaneId: parsed.sourcePaneId,
       sourceType: parsed.sourceType,
-      isCopy: Boolean(parsed.isCopy)
+      isCopy: Boolean(parsed.isCopy),
+      ...(parsed.paneState && typeof parsed.paneState === 'object' ? { paneState: parsed.paneState } : {})
     };
   } catch {
     return null;

@@ -1,6 +1,7 @@
-import { computed, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals';
 import type { ThreadMode } from '../../shared/events';
-import { focusedPaneId } from './state/pane-workspace';
+import { windowStore } from '@/lib/store';
+import { focusedPaneId, keepPerPane, openPanes } from './state/pane-workspace';
 
 export type NavEntry =
   { kind: 'thread'; threadId: string; mode: ThreadMode } | { kind: 'draft'; mode: ThreadMode; projectId: string | null } | { kind: 'plugins' };
@@ -158,6 +159,55 @@ const historyOf = (paneId: string | null) => histories.value[paneId ?? ''] ?? NO
 function putHistory(paneId: string | null, state: HistoryState) {
   histories.value = { ...histories.value, [paneId ?? '']: state };
 }
+
+const isNavEntry = (entry: unknown): entry is NavEntry =>
+  !!entry && typeof entry === 'object' && ['thread', 'draft', 'plugins'].includes((entry as { kind?: unknown }).kind as string);
+
+/** A history as saved, checked: null when it is not one. */
+function parseHistory(raw: unknown): HistoryState | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+
+  const { entries, index } = raw as { entries?: unknown; index?: unknown };
+  if (!Array.isArray(entries) || !entries.every(isNavEntry) || typeof index !== 'number' || index < -1 || index >= entries.length) {
+    return null;
+  }
+
+  return { entries, index };
+}
+
+const HISTORIES_KEY = 'pengy.histories';
+
+// Kept for this window across a reload, like the split itself.
+histories.value = Object.fromEntries(
+  Object.entries(windowStore.json<Record<string, unknown>>(HISTORIES_KEY, {})).flatMap(([paneId, raw]) => {
+    const state = parseHistory(raw);
+
+    return state ? [[paneId, state]] : [];
+  })
+);
+
+effect(() => windowStore.set(HISTORIES_KEY, JSON.stringify(histories.value)));
+
+// A closed split pane has no history left to go back through. Not before the panes are back after a reload.
+effect(() => {
+  const open = new Set(openPanes.value.map((pane) => pane.paneId));
+  const kept = Object.entries(histories.peek()).filter(([paneId]) => open.has(paneId));
+  if (open.size && kept.length !== Object.keys(histories.peek()).length) {
+    histories.value = Object.fromEntries(kept);
+  }
+});
+
+keepPerPane('history', {
+  read: (paneId) => histories.peek()[paneId],
+  write: (paneId, saved) => {
+    const state = parseHistory(saved);
+    if (state) {
+      putHistory(paneId, state);
+    }
+  }
+});
 
 export const historyState = computed(() => historyOf(focusedPaneId.value));
 export const canGoBack = computed(() => historyState.value.index > 0);

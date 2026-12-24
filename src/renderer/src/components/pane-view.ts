@@ -13,6 +13,8 @@ export function createPaneView(paneId: string) {
     paneId,
     /** The split pane's element, so that what reads an editor back from the page reads its own. */
     dom: { current: null as HTMLDivElement | null },
+    /** What was pressed to focus the pane, until the box has decided whether to take the cursor. */
+    focusedBy: { current: null as EventTarget | null },
     comments: createCommentsStore(paneId),
     pins: createPinState(),
     historyOpen: signal(false),

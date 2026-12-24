@@ -20,6 +20,7 @@ import {
   threadById,
   threads
 } from './library';
+import { focusedPaneId, newChatStarted } from './pane-workspace';
 
 export const appPage = signal<'chat' | 'plugins'>('chat');
 export const pluginSection = signal<'discover' | 'installed' | 'connectors' | 'skills'>('discover');
@@ -144,6 +145,8 @@ export async function newThread(projectId?: string | null, record = true) {
   const openThread = activeId.value ? activeThread() : undefined;
   appPage.value = 'chat';
   setActiveThread(null);
+  // A new chat starts with the right pane closed. Focusing a pane that already has one is not starting it, and keeps it as it was.
+  newChatStarted.value = { paneId: focusedPaneId.peek() };
   const openPid = openThread?.projectId && projectById(openThread.projectId) ? openThread.projectId : null;
   const inheritedPid = openThread ? openPid : focusedNewChat().projectId;
   const pid = projectId !== undefined ? projectId : inheritedPid;
