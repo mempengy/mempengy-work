@@ -138,12 +138,13 @@ interface PaneHeaderProps {
   open: boolean;
   fullWidth: boolean;
   isOverlay: boolean;
-  needsTrafficLightPad: boolean;
+  /** Room before the tabs: enough to clear the window buttons when the pane reaches under them. */
+  startGap: number;
   onToggleFullWidth: (full: boolean) => void;
   onClosePane?: () => void;
 }
 
-function PaneHeader({ id, layout, active, width, open, fullWidth, isOverlay, needsTrafficLightPad, onToggleFullWidth, onClosePane }: PaneHeaderProps) {
+function PaneHeader({ id, layout, active, width, open, fullWidth, isOverlay, startGap, onToggleFullWidth, onClosePane }: PaneHeaderProps) {
   const paneId = usePaneId();
 
   return (
@@ -155,7 +156,7 @@ function PaneHeader({ id, layout, active, width, open, fullWidth, isOverlay, nee
           !dragging.value && !windowResizing.value && 'transition-[width] duration-[400ms] ease-[var(--ease)] motion-reduce:transition-none',
           open && 'drag'
         )}
-        style={{ width: fullWidth && needsTrafficLightPad ? HEADER_COLLAPSED_PL : 12 }}
+        style={{ width: startGap }}
       />
       <TabStrip
         id={id}
@@ -191,6 +192,10 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const maxWidth = isOverlay ? Math.min(PANE.max, Math.max(PANE.min, availableWidth - 48)) : Math.max(PANE.min, Math.min(paneMaxW(), availableWidth - 360));
   // Whole pixels: the native browser view can't sit on a fraction, and rounding it would overlap the border.
   const width = Math.round(fullWidth ? availableWidth : Math.min(rawWidth, maxWidth));
+  // The window buttons sit over the top-left pane while the sidebar is closed (or floats). A pane that reaches under them, full
+  // width or floating over a narrow chat, starts its tabs after them.
+  const isUnderWindowButtons = (!sidebarOpen.value || overlayMode()) && (pane ? pane.isTopLeft : true);
+  const startGap = isUnderWindowButtons ? Math.max(12, HEADER_COLLAPSED_PL - (availableWidth - width)) : 12;
   // Two split panes on one chat check its documents once, in the pane that shows what the agent opens.
   useDocSync(!paneId || paneFor(id) === paneId ? id : null);
   const lay = layoutOf(id, paneId);
@@ -235,7 +240,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
             open={open}
             fullWidth={fullWidth}
             isOverlay={isOverlay}
-            needsTrafficLightPad={!sidebarOpen.value && (pane ? pane.isTopLeft : true)}
+            startGap={startGap}
             onToggleFullWidth={setFullWidth}
             onClosePane={pane ? () => pane.setRightPaneOpen(false) : undefined}
           />
