@@ -14,7 +14,10 @@ import type { HuddleStats } from '../rows';
 import { colorOf } from '../../actors/colors';
 import { personaName, activeId } from '../../state';
 import { MemberAvatar } from '../../actors/MemberAvatar';
-import { useState } from 'preact/hooks';
+import type { Ref } from 'preact';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { ChevronDown } from 'lucide-preact';
+import { cn } from '@/lib/utils';
 import { openTab } from '../../tabs';
 import { setPane } from '../../layout';
 import { useCanAnimate, useEnter } from '../../components/chat/enter';
@@ -228,11 +231,56 @@ function EndedMarker({ stats, draw, fade }: { stats?: HuddleStats; draw: string;
   );
 }
 
+/** Huddles whose card is open, so that it stays open when the chat drops its row and draws it again. */
+const openedHuddleIds = new Set<number>();
+
+function useKeptOpen(blockId: number) {
+  const [isOpen, setOpen] = useState(() => openedHuddleIds.has(blockId));
+  const toggle = () => {
+    if (isOpen) {
+      openedHuddleIds.delete(blockId);
+    } else {
+      openedHuddleIds.add(blockId);
+    }
+
+    setOpen(!isOpen);
+  };
+
+  return [isOpen, toggle] as const;
+}
+
+/** Whether the closed card cuts off any of its words: the goal at two lines, or the names at one. */
+function useIsCutOff(isOpen: boolean, goal: string, names: string) {
+  const goalRef = useRef<HTMLParagraphElement>(null);
+  const namesRef = useRef<HTMLSpanElement>(null);
+  const [isCutOff, setCutOff] = useState(false);
+
+  // Measured again when the width changes what fits. An open card cuts off nothing, so it keeps the last answer.
+  useLayoutEffect(() => {
+    if (isOpen) {
+      return;
+    }
+
+    const elements = [goalRef.current, namesRef.current].filter((element) => element !== null);
+    const measure = () => setCutOff(elements.some((element) => element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth));
+    const observer = new ResizeObserver(measure);
+    elements.forEach((element) => observer.observe(element));
+    measure();
+
+    return () => observer.disconnect();
+  }, [isOpen, goal, names]);
+
+  return { goalRef, namesRef, isCutOff };
+}
+
 function StartedMarker({ b, live, draw, fade }: { b: Marker; live: LiveHuddle; draw: string; fade: string }) {
   const goal = b.goal || live?.goal || '';
   const { title, long } = huddleHeading(goal, b.title);
   const running = !!live && live.status !== 'ended';
   const at = b.ts ? new Date(b.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  const [isOpen, toggle] = useKeptOpen(b.id);
+  const names = live ? live.members.map((member) => member.name).join(', ') : '';
+  const { goalRef, namesRef, isCutOff } = useIsCutOff(isOpen, goal, names);
 
   return (
     <div class={`space-y-3 py-1 ${fade}`}>
@@ -252,19 +300,37 @@ function StartedMarker({ b, live, draw, fade }: { b: Marker; live: LiveHuddle; d
             </div>
           )}
           {long && (
-            <p class="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground" title={goal}>
+            <p
+              ref={goalRef}
+              class={cn('mt-1.5 select-text text-[13px] leading-relaxed text-muted-foreground', isOpen ? 'whitespace-pre-wrap' : 'line-clamp-2')}
+            >
               {goal}
             </p>
           )}
+          {(isCutOff || isOpen) && <BriefToggle isOpen={isOpen} onClick={toggle} />}
         </div>
-        {live && <MarkerRoster live={live} />}
+        {live && <MarkerRoster live={live} names={names} namesRef={namesRef} isOpen={isOpen} />}
       </div>
     </div>
   );
 }
 
+function BriefToggle({ isOpen, onClick }: { isOpen: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      class="mt-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"
+      aria-expanded={isOpen}
+      onClick={onClick}
+    >
+      <ChevronDown class={cn('size-3.5 transition-transform', isOpen && 'rotate-180')} />
+      {isOpen ? copy.chat.huddle.hideBrief : copy.chat.huddle.showBrief}
+    </button>
+  );
+}
+
 /** Who is in the running huddle, and its token budget. */
-function MarkerRoster({ live }: { live: HuddleInfo }) {
+function MarkerRoster({ live, names, namesRef, isOpen }: { live: HuddleInfo; names: string; namesRef: Ref<HTMLSpanElement>; isOpen: boolean }) {
   const members = live.members;
   const budget = live.budgetTokens;
 
@@ -280,7 +346,9 @@ function MarkerRoster({ live }: { live: HuddleInfo }) {
           </span>
         ))}
       </span>
-      <span class="min-w-0 flex-1 truncate">{members.map((member) => member.name).join(', ')}</span>
+      <span ref={namesRef} class={cn('min-w-0 flex-1', !isOpen && 'truncate')}>
+        {names}
+      </span>
       {budget > 0 && (
         <span class="shrink-0">
           {copy.huddle.messages.budget(budget >= 1_000_000 ? `${+(budget / 1_000_000).toFixed(1)}M` : `${Math.round(budget / 1000)}k`)}
