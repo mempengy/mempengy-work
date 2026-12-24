@@ -69,6 +69,10 @@ const CORE: Record<string, Limits> = {
   computer_set_value: free(),
   computer_do: free(),
   computer_menu: free(),
+  // Other chats: their status and latest turns move on, so looking again is normal
+  chat_list: polls(),
+  chat_search: reads(),
+  chat_read: polls(),
   // Documents, artifacts and Office files
   artifact_read: reads(),
   artifact_lint: reads(),

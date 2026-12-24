@@ -165,6 +165,9 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   exit_plan: [copy.chat.tools.exit_plan.done, copy.chat.tools.exit_plan.doing],
   a2ui_show: [copy.chat.tools.a2ui_show.done, copy.chat.tools.a2ui_show.doing],
   flow_patch: [copy.chat.tools.flow_patch.done, copy.chat.tools.flow_patch.doing],
+  chat_list: [copy.chat.tools.chat_list.done, copy.chat.tools.chat_list.doing],
+  chat_search: [copy.chat.tools.chat_search.done, copy.chat.tools.chat_search.doing],
+  chat_read: [copy.chat.tools.chat_read.done, copy.chat.tools.chat_read.doing],
   web_search: [
     copy.chat.tools.web_search.done,
     copy.chat.tools.web_search.doing,

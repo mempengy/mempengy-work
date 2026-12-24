@@ -482,6 +482,18 @@ export default {
       done: 'Checked the documents',
       doing: 'Checking the documents'
     },
+    chat_list: {
+      done: 'Checked the other chats',
+      doing: 'Checking the other chats'
+    },
+    chat_search: {
+      done: 'Searched past chats',
+      doing: 'Searching past chats'
+    },
+    chat_read: {
+      done: 'Read another chat',
+      doing: 'Reading another chat'
+    },
     read_document: {
       done: 'Read {x}',
       doing: 'Reading {x}',
