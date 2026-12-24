@@ -6,10 +6,10 @@ import { QuoteButton, ReplyQuote, revealInTranscript } from '../../components/ch
 import type { ReplyQuoteInfo } from '../../chat-slots';
 import type { HuddleInfo } from '../../../../shared/ipc';
 import type { Actor } from '../../../../shared/actor';
-import { memberIdOf } from '../../../../shared/actor';
 import { hatList, huddle, loadHats, memberNames } from '../state';
 import { knownNames } from '../known-experts';
 import { memberLook, PERSONA_COLOR, personaLook } from '../../actors/looks';
+import { ProfilePopover, profileForActor, profileForName } from '../../actors/ProfilePopover';
 import type { HuddleStats } from '../rows';
 import { colorOf } from '../../actors/colors';
 import { personaName, activeId } from '../../state';
@@ -57,29 +57,37 @@ export function openTrace(memberThreadId: string, name: string) {
   setPane(id, true);
 }
 
-/** The avatar of a member, which opens its trace. */
+/** The avatar of a member, which opens its profile popover. */
 function TraceAvatar({ actor, look, working }: { actor: Actor; look: ReturnType<typeof memberLook>; working?: boolean }) {
-  const memberId = memberIdOf(actor);
+  const profile = profileForActor(actor);
 
   return (
-    <button
-      type="button"
-      class="shrink-0 self-start rounded-full"
-      title={copy.huddle.openWorkLogNamed(look.name)}
-      aria-label={copy.huddle.openWorkLog(look.name)}
-      disabled={!memberId}
-      onClick={() => memberId && openTrace(memberId, look.name)}
-    >
+    <ProfilePopover profile={profile} class="shrink-0 self-start rounded-full" ariaLabel={look.name}>
       <MemberAvatar initials={look.initials} color={look.color} size={32} avatar={look.avatar} working={working} />
-    </button>
+    </ProfilePopover>
   );
 }
 
 /** A quiet line where an expert joined or left a huddle that had begun. */
 export function HuddleRosterLine({ b }: { b: Extract<Block, { kind: 'huddle_roster' }> }) {
   const fade = useEnter(b.id, 'enter-soft');
+  const text = copy.huddle.messages[b.change](b.name);
+  const index = text.indexOf(b.name);
+  const profile = profileForName(b.name);
 
-  return <div class={`py-1 text-center text-[13px] text-muted-foreground ${fade}`}>{copy.huddle.messages[b.change](b.name)}</div>;
+  if (index < 0 || !profile) {
+    return <div class={`py-1 text-center text-[13px] text-muted-foreground ${fade}`}>{text}</div>;
+  }
+
+  return (
+    <div class={`py-1 text-center text-[13px] text-muted-foreground ${fade}`}>
+      {text.slice(0, index)}
+      <ProfilePopover profile={profile} class="font-medium text-foreground">
+        {b.name}
+      </ProfilePopover>
+      {text.slice(index + b.name.length)}
+    </div>
+  );
 }
 
 /** The message a reply answers, above the reply, in its writer's colour. */
@@ -122,7 +130,7 @@ export function HuddleMessage({
       <div class="min-w-0 flex-1">
         {!continued && (
           <div class="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: look.color }}>
-            {b.name || look.name}
+            <ProfilePopover profile={profileForActor(b.from)}>{b.name || look.name}</ProfilePopover>
             {!isFacilitator && <ExpertTag />}
           </div>
         )}
@@ -147,20 +155,14 @@ export function openModerator() {
   setPane(id, true);
 }
 
-/** The moderator's avatar, like a member's: it opens its trace, and a ring turns while the chat is working. */
+/** The moderator's avatar, like a member's: it opens its profile popover, and a ring turns while the chat is working. */
 export function ModeratorAvatar({ size = 32, working = false }: { size?: number; working?: boolean }) {
   const name = personaName();
 
   return (
-    <button
-      type="button"
-      class="flex shrink-0 self-start rounded-full"
-      title={copy.huddle.openWorkLogNamed(name)}
-      aria-label={copy.huddle.openWorkLog(name)}
-      onClick={openModerator}
-    >
+    <ProfilePopover profile={profileForActor('persona')} class="flex shrink-0 self-start rounded-full" ariaLabel={name}>
       <MemberAvatar {...personaLook()} size={size} working={working} />
-    </button>
+    </ProfilePopover>
   );
 }
 
@@ -170,9 +172,11 @@ export const MESSAGE_BODY = BODY;
 
 /** The moderator's name with its tag, above its words. */
 export function ModeratorName() {
+  const name = personaName();
+
   return (
     <div class="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: PERSONA_COLOR }}>
-      {personaName()}
+      <ProfilePopover profile={profileForActor('persona')}>{name}</ProfilePopover>
       <Tag>{copy.huddle.moderator}</Tag>
     </div>
   );
@@ -338,16 +342,29 @@ function MarkerRoster({ live, names, namesRef, isOpen }: { live: HuddleInfo; nam
     <div class="flex items-center gap-3 border-t px-5 py-3 text-[13px] text-muted-foreground">
       <span class="flex shrink-0">
         <span class="rounded-full ring-2 ring-card">
-          <MemberAvatar {...personaLook()} size={24} />
+          <ProfilePopover profile={profileForActor('persona')} class="flex rounded-full">
+            <MemberAvatar {...personaLook()} size={24} />
+          </ProfilePopover>
         </span>
         {members.map((member) => (
           <span key={member.threadId} class="-ml-1.5 rounded-full ring-2 ring-card">
-            <MemberAvatar initials={member.initials} color={colorOf(member.color)} size={24} avatar={member.avatar} />
+            <ProfilePopover profile={profileForName(member.name)} class="flex rounded-full">
+              <MemberAvatar initials={member.initials} color={colorOf(member.color)} size={24} avatar={member.avatar} />
+            </ProfilePopover>
           </span>
         ))}
       </span>
       <span ref={namesRef} class={cn('min-w-0 flex-1', !isOpen && 'truncate')}>
-        {names}
+        {members.length > 0
+          ? members.map((member, i) => (
+              <span key={member.threadId}>
+                {i > 0 && ', '}
+                <ProfilePopover profile={profileForName(member.name)} class="hover:text-foreground">
+                  {member.name}
+                </ProfilePopover>
+              </span>
+            ))
+          : names}
       </span>
       {budget > 0 && (
         <span class="shrink-0">

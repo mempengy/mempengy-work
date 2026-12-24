@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cn } from '@/lib/utils';
-import { linkMentions, splitMentions } from '../../../../shared/comment-rules';
+import { splitMentions } from '../../../../shared/comment-rules';
 import { copy } from '../../../../themes/active';
+import { ProfilePopover, profileForName } from '../../actors/ProfilePopover';
 import { Markdown } from '../Markdown';
 
 /** The words of a comment, cut to a few lines until asked for. An agent's are Markdown; the user's are shown as typed. */
@@ -9,6 +10,17 @@ export function CommentBody({ body, names, isMarkdown }: { body: string; names: 
   const content = useRef<HTMLDivElement>(null);
   const [isLong, setLong] = useState(false);
   const [isExpanded, setExpanded] = useState(false);
+  const mentionColors = useMemo(() => {
+    const colors: Record<string, string> = {};
+    for (const name of names) {
+      const profile = profileForName(name);
+      if (profile) {
+        colors[name.toLowerCase()] = profile.color;
+      }
+    }
+
+    return colors;
+  }, [names]);
 
   // Measured again when the width changes the number of lines.
   useLayoutEffect(() => {
@@ -33,17 +45,25 @@ export function CommentBody({ body, names, isMarkdown }: { body: string; names: 
         )}
       >
         {isMarkdown ? (
-          <Markdown text={linkMentions(body, names)} />
+          <Markdown text={body} mentions={mentionColors} />
         ) : (
-          splitMentions(body, names).map((piece, i) =>
-            piece.isMention ? (
+          splitMentions(body, names).map((piece, i) => {
+            if (!piece.isMention) {
+              return piece.text;
+            }
+
+            const profile = profileForName(piece.text.slice(1));
+
+            return profile ? (
+              <ProfilePopover key={i} profile={profile} class="inline rounded-sm bg-primary/10 px-0.5 font-medium text-primary hover:underline">
+                {piece.text}
+              </ProfilePopover>
+            ) : (
               <span key={i} class="rounded-sm bg-primary/10 px-0.5 font-medium text-primary">
                 {piece.text}
               </span>
-            ) : (
-              piece.text
-            )
-          )
+            );
+          })
         )}
       </div>
       {(isLong || isExpanded) && (

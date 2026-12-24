@@ -4,6 +4,7 @@ import { actorColor, actorName } from '@/state';
 import type { Actor } from '../../../../shared/actor';
 import { copy } from '../../../../themes/active';
 import { ActorMark } from '../../actors/ActorMark';
+import { ProfilePopover, profileForActor } from '../../actors/ProfilePopover';
 import type { DocLayout } from './use-doc-layout';
 
 /** Where sections are still to be written, and what the agent has just changed. */
@@ -33,14 +34,13 @@ export function ChangeMarks({ marks, spots, who }: { marks: DocLayout['marks']; 
           }}
         >
           {spot.first && (
-            <span
-              class="absolute right-0 top-0 flex -translate-y-1/2 items-center gap-0.5 rounded-sm px-1.5 text-[10px] font-medium leading-4 text-on-color"
-              style={{ background: actorColor(who) }}
-            >
-              {who === 'persona' && <Sparkles size={9} aria-hidden />}
-              <ActorMark actor={who} size={14} />
-              {actorName(who)}
-            </span>
+            <ProfilePopover profile={profileForActor(who)} class="pointer-events-auto absolute right-0 top-0 flex -translate-y-1/2 items-center rounded-sm">
+              <span class="flex items-center gap-0.5 rounded-sm px-1.5 text-[10px] font-medium leading-4 text-on-color" style={{ background: actorColor(who) }}>
+                {who === 'persona' && <Sparkles size={9} aria-hidden />}
+                <ActorMark actor={who} size={14} />
+                {actorName(who)}
+              </span>
+            </ProfilePopover>
           )}
         </div>
       ))}

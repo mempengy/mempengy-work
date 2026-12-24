@@ -1,8 +1,73 @@
-import { copy } from '../../../themes/active';
-import { initialsOf } from '../actors/looks';
+import { copy, theme } from '../../../themes/active';
+import type { HuddleMemberInfo } from '../../../shared/ipc';
+import { initialsOf, personaLook } from '../actors/looks';
 import { colorOf } from '../actors/colors';
-import type { Look } from '../chat-slots';
+import type { Look, Profile } from '../chat-slots';
+import { statusOf } from '../agent';
+import { activeId, personaName } from '../state';
+import { openTab } from '../tabs';
+import { setPane } from '../layout';
 import { hatList, huddle, loadHats, memberNames } from './state';
+
+const openWorkLogTab = (memberThreadId: string, name: string) => {
+  const id = activeId.value;
+  if (!id) {
+    return;
+  }
+
+  openTab(id, { kind: 'expertLog', id: memberThreadId, title: copy.huddle.workLogOf(name) });
+  setPane(id, true);
+};
+
+const openModeratorTab = () => {
+  const id = activeId.value;
+  if (!id) {
+    return;
+  }
+
+  openTab(id, { kind: 'facilitatorLog' });
+  setPane(id, true);
+};
+
+const memberDot = (member: HuddleMemberInfo): string => {
+  if (member.status === 'done') {
+    return theme.colors.status.done;
+  }
+
+  if (member.status === 'blocked') {
+    return theme.colors.status.blocked;
+  }
+
+  if (member.status === 'queued' || /^waiting/.test(member.doing)) {
+    return theme.colors.status.waiting;
+  }
+
+  return member.status === 'running' ? colorOf(member.color) : 'var(--muted-foreground)';
+};
+
+const memberStatus = (member: HuddleMemberInfo): string => {
+  if (member.status === 'done') {
+    return copy.common.done;
+  }
+
+  if (member.status === 'blocked') {
+    return copy.huddle.status.blocked;
+  }
+
+  if (member.doing) {
+    return member.doing;
+  }
+
+  if (member.status === 'queued') {
+    return copy.huddle.status.waitingTurn;
+  }
+
+  if (member.status === 'running') {
+    return copy.common.working;
+  }
+
+  return copy.huddle.status.idle;
+};
 
 /** How a member is shown: as the huddle says while it is in it, and after that as its expert, found by name. */
 export function lookOf(memberId: string): Look {
@@ -23,6 +88,104 @@ export function lookNamed(name: string): Look {
   return shown
     ? { name, initials: shown.initials, color: colorOf(shown.color), avatar: shown.avatar }
     : { name, initials: initialsOf(name), color: colorOf(2) };
+}
+
+const roleOf = (isHatched: boolean | undefined) => (isHatched ? copy.huddle.profile.hatchedRole : copy.huddle.expert);
+
+const liveMemberProfile = (member: HuddleMemberInfo): Profile => {
+  const hat = hatList.value.find((candidate) => candidate.id === member.hatId);
+
+  return {
+    name: member.name,
+    initials: member.initials,
+    color: colorOf(member.color),
+    avatar: member.avatar,
+    role: roleOf(hat?.hatched),
+    status: memberStatus(member),
+    statusDot: memberDot(member),
+    bio: hat?.short,
+    action: { label: copy.huddle.profile.openLog, run: () => openWorkLogTab(member.threadId, member.name) }
+  };
+};
+
+/** Profile card data for a member thread id (live or from an earlier huddle). */
+export function profileOf(memberId: string): Profile {
+  loadHats();
+  const member = huddle.value?.members.find((candidate) => candidate.threadId === memberId && candidate.status !== 'removed');
+  if (member) {
+    return liveMemberProfile(member);
+  }
+
+  const name = memberNames.value[memberId] ?? copy.huddle.member;
+  const hat = hatList.value.find((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
+
+  return {
+    name,
+    initials: hat?.initials ?? initialsOf(name),
+    color: colorOf(hat?.color ?? 2),
+    avatar: hat?.avatar,
+    role: roleOf(hat?.hatched),
+    status: copy.huddle.profile.earlierStatus,
+    statusDot: theme.colors.status.done,
+    bio: hat?.short,
+    action: { label: copy.huddle.profile.openLog, run: () => openWorkLogTab(memberId, name) }
+  };
+}
+
+/** Profile card data for a display name (moderator, live member, earlier member, or known preset). */
+export function profileNamed(rawName: string): Profile | undefined {
+  const lowered = rawName.toLowerCase();
+  const currentPersona = personaName();
+  if (lowered === currentPersona.toLowerCase()) {
+    const look = personaLook();
+    const id = activeId.value;
+    const isWorking = id ? statusOf(id) === 'running' : false;
+    const hasBusyExperts = (huddle.value?.members ?? []).some((member) => member.status === 'running' || member.status === 'queued');
+    let status = copy.huddle.status.idle;
+    if (isWorking) {
+      status = hasBusyExperts ? copy.huddle.status.waitingExperts : copy.huddle.status.thinking;
+    } else if (isHuddleLive()) {
+      status = copy.huddle.status.moderatingLower;
+    }
+
+    return {
+      name: currentPersona,
+      initials: look.initials,
+      color: look.color,
+      avatar: look.avatar,
+      role: copy.huddle.moderator,
+      status,
+      statusDot: isWorking ? look.color : 'var(--muted-foreground)',
+      bio: copy.huddle.profile.moderatorBio,
+      action: { label: copy.huddle.profile.openLog, run: openModeratorTab }
+    };
+  }
+
+  const liveMember = huddle.value?.members.find((candidate) => candidate.status !== 'removed' && candidate.name.toLowerCase() === lowered);
+  if (liveMember) {
+    return profileOf(liveMember.threadId);
+  }
+
+  const earlierEntry = Object.entries(memberNames.value).find(([, name]) => name.toLowerCase() === lowered);
+  if (earlierEntry) {
+    return profileOf(earlierEntry[0]);
+  }
+
+  loadHats();
+  const hat = hatList.value.find((candidate) => candidate.name.toLowerCase() === lowered);
+  if (hat) {
+    return {
+      name: hat.name,
+      initials: hat.initials,
+      color: colorOf(hat.color),
+      avatar: hat.avatar,
+      role: hat.hatched ? copy.huddle.profile.hatchedRole : copy.huddle.expert,
+      status: copy.huddle.profile.notInChat,
+      bio: hat.short
+    };
+  }
+
+  return undefined;
 }
 
 export const isHuddleLive = (): boolean => !!huddle.value && huddle.value.status !== 'ended';

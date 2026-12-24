@@ -17,7 +17,7 @@ import { MentionText } from './components/MentionText';
 import { ReplyingLine } from './components/ReplyingLine';
 import { drawHuddleRow, ModeratorFrame } from './components/transcript-rows';
 import { awaitedExperts, onEvent, onMoment, onStop } from './events';
-import { isHuddleLive, lookNamed, lookOf } from './members';
+import { isHuddleLive, lookNamed, lookOf, profileNamed, profileOf } from './members';
 import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
 import { findReplyQuotes } from './reply-quotes';
 import { createRowMarker } from './rows';
@@ -50,6 +50,8 @@ export function registerHuddle() {
       nameOf: (memberId) => memberNames.value[memberId],
       lookOf,
       lookNamed,
+      profileOf,
+      profileNamed,
       claims: () => huddle.value?.claims ?? [],
       release: ({ artifactId, part, actor, blockId }) => {
         const threadId = activeId.value;

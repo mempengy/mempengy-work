@@ -20,6 +20,19 @@ export interface Look {
   avatar?: AvatarLook;
 }
 
+/** A simple profile card shown in a popover for an expert, moderator, or user. */
+export interface Profile {
+  name: string;
+  initials: string;
+  color: string;
+  avatar?: AvatarLook;
+  role?: string;
+  status?: string;
+  statusDot?: string;
+  bio?: string;
+  action?: { label: string; run: () => void };
+}
+
 /** A part of a document an agent works on now. */
 export interface Claim {
   artifactId: number;
@@ -37,6 +50,8 @@ export interface MemberSource {
   nameOf: (memberId: string) => string | undefined;
   lookOf: (memberId: string) => Look;
   lookNamed: (name: string) => Look;
+  profileOf: (memberId: string) => Profile;
+  profileNamed: (name: string) => Profile | undefined;
   claims: () => readonly Claim[];
   /** The user takes a part back from the member that holds it. */
   release: (claim: Claim) => void;

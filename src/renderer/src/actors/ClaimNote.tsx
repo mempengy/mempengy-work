@@ -1,4 +1,5 @@
 import { ActorMark } from './ActorMark';
+import { ProfilePopover, profileForActor } from './ProfilePopover';
 import { X } from 'lucide-preact';
 import { claimsOn, memberLook, releaseClaim } from './looks';
 import { copy } from '../../../themes/active';
@@ -51,10 +52,12 @@ export function ClaimNote({ artifactId, class: cls }: { artifactId: number; clas
             class="pop inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-on-color"
             style={{ background: who.color }}
           >
-            <ActorMark actor={claim.actor} size={16} />
-            <span key={partLabel(claim.part)} class="ticker-in">
-              {copy.huddle.claim.editing(who.name, partLabel(claim.part))}
-            </span>
+            <ProfilePopover profile={profileForActor(claim.actor)} class="inline-flex items-center gap-1">
+              <ActorMark actor={claim.actor} size={16} />
+              <span key={partLabel(claim.part)} class="ticker-in">
+                {copy.huddle.claim.editing(who.name, partLabel(claim.part))}
+              </span>
+            </ProfilePopover>
             <button
               type="button"
               class="-mr-1 rounded-full p-0.5 opacity-70 hover:bg-on-color/20 hover:opacity-100 focus-visible:opacity-100"

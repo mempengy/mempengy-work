@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { ActorMark } from './ActorMark';
+import { ProfilePopover, profileForActor } from './ProfilePopover';
 import { claimsOn, memberLook, releaseClaim } from './looks';
 import type { Claim } from '../chat-slots';
 import { copy } from '../../../themes/active';
@@ -125,8 +126,10 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
             class="absolute left-0 -top-3 flex items-center gap-1 rounded-full px-1.5 text-[10px] font-medium leading-4 text-on-color"
             style={{ background: box.color }}
           >
-            <ActorMark actor={box.actor as never} size={12} />
-            {copy.huddle.claim.editingBy(box.who)}
+            <ProfilePopover profile={profileForActor(box.actor as never)} class="pointer-events-auto inline-flex items-center gap-1">
+              <ActorMark actor={box.actor as never} size={12} />
+              {copy.huddle.claim.editingBy(box.who)}
+            </ProfilePopover>
             <button type="button" class="pointer-events-auto ml-0.5 rounded-full px-1 hover:bg-on-color/20" onClick={() => releaseClaim(box.claim)}>
               {copy.huddle.claim.release}
             </button>

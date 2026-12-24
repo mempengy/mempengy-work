@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { api } from '@/api';
 import { copy } from '../../../../themes/active';
 import { ReplyingRow } from '../../actors/ReplyingRow';
+import { ProfilePopover, profileForName } from '../../actors/ProfilePopover';
 import { personaLook } from '../../actors/looks';
 import { chatSlots, type Look } from '../../chat-slots';
 import { notice, personaName } from '../../state';
@@ -21,6 +22,25 @@ function Note({ children }: { children: ComponentChildren }) {
   );
 }
 
+/** Text with the named expert turned into a profile popover trigger. */
+function WithProfile({ text, name }: { text: string; name: string }) {
+  const index = text.indexOf(name);
+  const profile = profileForName(name);
+  if (index < 0 || !profile) {
+    return <>{text}</>;
+  }
+
+  return (
+    <>
+      {text.slice(0, index)}
+      <ProfilePopover profile={profile} class="font-medium text-foreground">
+        {name}
+      </ProfilePopover>
+      {text.slice(index + name.length)}
+    </>
+  );
+}
+
 /** Who is replying in a thread, shown as the chat shows it, and what holds up the others. */
 export function ThreadActivity({ threadId, commentId, statuses }: { threadId: string | null; commentId: number; statuses: AskStatus[] }) {
   const named = (state: AskStatus['state']) => statuses.filter((status) => status.state === state).map((status) => status.name);
@@ -35,13 +55,17 @@ export function ThreadActivity({ threadId, commentId, statuses }: { threadId: st
       {queued.length > 0 && (
         <Note>
           <Clock size={11} aria-hidden />
-          {copy.editor.comments.queued(queued.join(', '))}
+          <span>
+            <WithProfile text={copy.editor.comments.queued(queued.join(', '))} name={queued[0]} />
+          </span>
         </Note>
       )}
       {waiting.length > 0 && (
         <Note>
           <Lock size={11} aria-hidden />
-          <span class="min-w-0 flex-1">{copy.editor.comments.waitingPermission(waiting[0])}</span>
+          <span class="min-w-0 flex-1">
+            <WithProfile text={copy.editor.comments.waitingPermission(waiting[0])} name={waiting[0]} />
+          </span>
           {/* The card to answer is in the chat, under the pane. */}
           <Button variant="ghost" size="sm" onClick={() => (commentsOpen.value = false)}>
             {copy.editor.comments.goToChat}
@@ -51,7 +75,9 @@ export function ThreadActivity({ threadId, commentId, statuses }: { threadId: st
       {stopped.length > 0 && (
         <Note>
           <CircleAlert size={11} aria-hidden />
-          <span class="min-w-0 flex-1">{copy.editor.comments.unfinished(stopped[0])}</span>
+          <span class="min-w-0 flex-1">
+            <WithProfile text={copy.editor.comments.unfinished(stopped[0])} name={stopped[0]} />
+          </span>
           <Button variant="ghost" size="sm" onClick={retry}>
             {copy.editor.comments.retry}
           </Button>

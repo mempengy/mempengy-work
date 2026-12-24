@@ -7,6 +7,7 @@ import type { Comment } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import { MemberAvatar } from '../../actors/MemberAvatar';
 import { memberLook } from '../../actors/looks';
+import { ProfilePopover, profileForActor } from '../../actors/ProfilePopover';
 import { actorName, notice } from '../../state';
 import { Button } from '../ui/button';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
@@ -24,20 +25,27 @@ const timeOnly = (time: number) => new Date(time).toLocaleTimeString([], { hour:
 
 function AuthorInline({ comment }: { comment: Comment }) {
   const look = comment.author.startsWith('member:') ? memberLook(comment.author) : undefined;
+  const profile = comment.author === 'user' ? undefined : profileForActor(comment.author);
   const name = actorName(comment.author);
 
   return (
     <div class="flex min-w-0 items-center gap-1.5 text-[11px] leading-[14px] text-muted-foreground">
-      {look && <MemberAvatar initials={look.initials} color={look.color} size={18} avatar={look.avatar} />}
-      <span
+      {look && (
+        <ProfilePopover profile={profile} class="flex shrink-0 rounded-full">
+          <MemberAvatar initials={look.initials} color={look.color} size={18} avatar={look.avatar} />
+        </ProfilePopover>
+      )}
+      <ProfilePopover
+        profile={profile}
         class={cn('flex min-w-0 items-center gap-1 font-medium', comment.author === 'persona' ? 'text-primary' : 'text-foreground')}
-        style={look ? { color: look.color } : undefined}
       >
-        {comment.author === 'persona' && <Sparkles size={11} class="shrink-0" aria-hidden />}
-        <span class="truncate" title={name}>
-          {name}
+        <span class="flex min-w-0 items-center gap-1" style={look ? { color: look.color } : undefined}>
+          {comment.author === 'persona' && <Sparkles size={11} class="shrink-0" aria-hidden />}
+          <span class="truncate" title={name}>
+            {name}
+          </span>
         </span>
-      </span>
+      </ProfilePopover>
       <span class="shrink-0" title={when(comment.createdAt)}>
         · {timeOnly(comment.createdAt)}
       </span>
@@ -85,6 +93,7 @@ function ReplyActions({ onDelete }: { onDelete: () => Promise<void> }) {
 /** One comment or reply: who wrote it and when, then its words with the mentions marked. */
 function CommentEntry({ comment, names, onDelete, isUnderActions, hideHeader, isCardReply }: EntryProps) {
   const look = comment.author.startsWith('member:') ? memberLook(comment.author) : undefined;
+  const profile = comment.author === 'user' ? undefined : profileForActor(comment.author);
   const name = actorName(comment.author);
 
   if (hideHeader) {
@@ -110,17 +119,23 @@ function CommentEntry({ comment, names, onDelete, isUnderActions, hideHeader, is
   return (
     <div class="group mb-4">
       <div class={cn('mb-1 flex items-center gap-2 text-[11px] leading-[14px] text-muted-foreground', isUnderActions && 'pr-14')}>
-        {look && <MemberAvatar initials={look.initials} color={look.color} size={24} avatar={look.avatar} />}
+        {look && (
+          <ProfilePopover profile={profile} class="flex shrink-0 rounded-full">
+            <MemberAvatar initials={look.initials} color={look.color} size={24} avatar={look.avatar} />
+          </ProfilePopover>
+        )}
         <div class="min-w-0 flex-1">
-          <div
-            class={cn('flex items-center gap-1 font-medium', comment.author === 'persona' ? 'text-primary' : 'text-foreground')}
-            style={look ? { color: look.color } : undefined}
+          <ProfilePopover
+            profile={profile}
+            class={cn('flex max-w-full items-center gap-1 font-medium', comment.author === 'persona' ? 'text-primary' : 'text-foreground')}
           >
-            {comment.author === 'persona' && <Sparkles size={11} class="shrink-0" aria-hidden />}
-            <span class="truncate" title={name}>
-              {name}
+            <span class="flex min-w-0 items-center gap-1" style={look ? { color: look.color } : undefined}>
+              {comment.author === 'persona' && <Sparkles size={11} class="shrink-0" aria-hidden />}
+              <span class="truncate" title={name}>
+                {name}
+              </span>
             </span>
-          </div>
+          </ProfilePopover>
           <div class="truncate">{when(comment.createdAt)}</div>
         </div>
         {onDelete && <ReplyActions onDelete={onDelete} />}

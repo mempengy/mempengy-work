@@ -3,6 +3,7 @@ import type { HuddleQuestion } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import { api } from '../../api';
 import { AskPanel, type PanelAnswer } from '../../components/chat/ask-panel';
+import { ProfilePopover, profileForName } from '../../actors/ProfilePopover';
 import { ipcErrorMessage } from '@/lib/errors';
 import { activeId, notice } from '../../state';
 import { isHuddleLive } from '../members';
@@ -14,12 +15,26 @@ export const isQuestionCardShown = () => isHuddleLive() && !!huddle.value?.quest
 /** What the one who asked advises, and what depends on the answer. */
 function Advice({ question }: { question: HuddleQuestion }) {
   const words = copy.huddle.questionCard;
+  const label = words.advises(question.name);
+  const index = label.indexOf(question.name);
+  const profile = profileForName(question.name);
 
   return (
     <div class="mt-1.5 space-y-0.5 text-[13px] leading-snug text-muted-foreground">
       {question.recommendation && (
         <p>
-          <span class="font-medium text-foreground/80">{words.advises(question.name)}</span> {question.recommendation}
+          <span class="font-medium text-foreground/80">
+            {index >= 0 && profile ? (
+              <>
+                {label.slice(0, index)}
+                <ProfilePopover profile={profile}>{question.name}</ProfilePopover>
+                {label.slice(index + question.name.length)}
+              </>
+            ) : (
+              label
+            )}
+          </span>{' '}
+          {question.recommendation}
         </p>
       )}
       {question.why && (

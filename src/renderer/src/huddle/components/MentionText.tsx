@@ -1,14 +1,13 @@
 import type { ComponentChildren } from 'preact';
+import { ProfilePopover, profileForName } from '../../actors/ProfilePopover';
 import { loadHats } from '../state';
 import { knownNames } from '../known-experts';
-import { openTrace } from './huddle-messages';
-import { copy } from '../../../../themes/active';
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * A message's words with each @Expert in that expert's colour and semibold. A name of an expert that has a thread in this chat opens
- * its work log when clicked; elsewhere (a huddle that has not started, an expert not in it) it is only highlighted.
+ * A message's words with each @Expert in that expert's colour and semibold. Clicking any mention opens its profile popover,
+ * which includes a button to open its work log when it has a thread in this chat.
  */
 export function MentionText({ text }: { text: string }) {
   loadHats();
@@ -32,18 +31,12 @@ export function MentionText({ text }: { text: string }) {
     }
 
     const label = `@${match[1]}`;
+    const profile = profileForName(e.name);
     parts.push(
-      e.threadId ? (
-        <button
-          key={match.index}
-          type="button"
-          class="cursor-pointer font-semibold hover:underline"
-          style={{ color: e.color }}
-          title={copy.huddle.openWorkLog(e.name)}
-          onClick={() => openTrace(e.threadId!, e.name)}
-        >
-          {label}
-        </button>
+      profile ? (
+        <ProfilePopover key={match.index} profile={profile} class="inline font-semibold hover:underline">
+          <span style={{ color: e.color }}>{label}</span>
+        </ProfilePopover>
       ) : (
         <span key={match.index} class="font-semibold" style={{ color: e.color }}>
           {label}

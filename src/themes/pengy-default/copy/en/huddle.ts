@@ -192,6 +192,13 @@ export default {
   workLog: 'Work log',
   personaWorkLog: (name: string | number | null | undefined) => `${name} · Work log`,
   openWorkLogNamed: (name: string | number | null | undefined) => `${name}: open its work log`,
+  profile: {
+    openLog: 'Open work log',
+    hatchedRole: 'Hatched expert',
+    earlierStatus: 'Done · earlier huddle',
+    notInChat: 'Not in this chat',
+    moderatorBio: 'Coordinates the experts, tracks the budget, and summarizes decisions for you.'
+  },
   presets: {
     legal: {
       name: 'Legal',

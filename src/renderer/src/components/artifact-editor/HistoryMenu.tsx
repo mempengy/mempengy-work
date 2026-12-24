@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
+import { cn } from '@/lib/utils';
 import { actorName } from '@/state';
 import type { ArtifactVersion } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import { ActorMark } from '../../actors/ActorMark';
+import { ProfilePopover, profileForActor } from '../../actors/ProfilePopover';
 import { artifactTick, historyOpen } from '../editor-state';
 import { useAnimatedPresence } from '../ui/motion';
 
@@ -43,18 +45,24 @@ export function HistoryMenu({ id, docId, isReadOnly, onRestore }: Props) {
       {versions?.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">{copy.common.history.none}</div>}
       <div class="max-h-64 overflow-auto">
         {versions?.map((version) => (
-          <button
+          <div
             key={version.id}
-            class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent disabled:opacity-50"
-            disabled={isReadOnly}
-            onClick={() => void onRestore(version.id)}
+            class={cn(
+              'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent',
+              isReadOnly && 'opacity-50'
+            )}
           >
-            <span>{copy.common.versionN(version.version)}</span>
-            <span class="flex items-center gap-1 text-muted-foreground">
-              <ActorMark actor={version.actor} size={14} />
-              {actorName(version.actor)} · {ago(version.at)}
+            <button type="button" class="flex-1 text-left disabled:opacity-50" disabled={isReadOnly} onClick={() => void onRestore(version.id)}>
+              {copy.common.versionN(version.version)}
+            </button>
+            <span class="flex shrink-0 items-center gap-1 text-muted-foreground">
+              <ProfilePopover profile={profileForActor(version.actor)} class="flex items-center gap-1 hover:text-foreground">
+                <ActorMark actor={version.actor} size={14} />
+                {actorName(version.actor)}
+              </ProfilePopover>{' '}
+              · {ago(version.at)}
             </span>
-          </button>
+          </div>
         ))}
       </div>
     </div>

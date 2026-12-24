@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/button';
 import { useEdgeFade } from '@/components/ui/use-edge-fade';
 import { cn } from '@/lib/utils';
 import { MemberAvatar } from '../../actors/MemberAvatar';
+import { ProfilePopover, profileForName } from '../../actors/ProfilePopover';
 import { PERSONA_COLOR } from '../../actors/looks';
 import { ModeratorAvatar } from './huddle-messages';
 import { formatUsedTokens } from '../token-labels';
@@ -187,12 +188,11 @@ function RosterMember({
 
   return (
     <div class="relative shrink-0">
-      <button
-        type="button"
+      <ProfilePopover
+        profile={profileForName(member.name)}
         class={`relative flex rounded-full transition-opacity duration-200 ${finished ? 'opacity-55 hover:opacity-100' : ''}`}
         title={copy.huddle.roster.memberMenu(member.name, statusOf(member))}
-        aria-label={copy.huddle.roster.memberOpen(member.name, statusOf(member))}
-        onClick={() => onOpenMember?.(member)}
+        ariaLabel={copy.huddle.roster.memberOpen(member.name, statusOf(member))}
         onContextMenu={(e) => {
           e.preventDefault();
           onToggleMenu();
@@ -203,7 +203,7 @@ function RosterMember({
           class="pointer-events-none absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-card transition-colors duration-300"
           style={{ background: dotOf(member) }}
         />
-      </button>
+      </ProfilePopover>
       {isMenuOpen && (
         <div class="enter-soft absolute left-0 top-full z-20 mt-1.5 min-w-44 rounded-xl border bg-popover p-1 text-sm shadow-lg" role="menu">
           <div class="px-2.5 pb-1 pt-1.5 text-xs" style={{ color }}>
@@ -271,9 +271,9 @@ function ActivityLine({ activity }: { activity: ReturnType<typeof useActivity> }
       {activity ? (
         <span key={`${activity.who}:${activity.text}`} class="ticker-in flex min-w-0 items-center gap-1.5">
           <span class="size-1.5 shrink-0 animate-pulse rounded-full" style={{ background: activity.color }} />
-          <span class="shrink-0 whitespace-nowrap font-medium" style={{ color: activity.color }}>
-            {activity.who}
-          </span>
+          <ProfilePopover profile={profileForName(activity.who)} class="shrink-0 whitespace-nowrap font-medium">
+            <span style={{ color: activity.color }}>{activity.who}</span>
+          </ProfilePopover>
           <span class="truncate text-muted-foreground">{activity.text}</span>
         </span>
       ) : (

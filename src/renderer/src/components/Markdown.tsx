@@ -12,6 +12,7 @@ import { splitFreshWords } from '@/lib/fresh-words';
 import { splitMarkdown } from '@/lib/markdown-pieces';
 import { MermaidDiagram } from './MermaidDiagram';
 import { ArtifactLink } from './ArtifactLink';
+import { ProfilePopover, profileForName } from '../actors/ProfilePopover';
 import type { ArtifactKind } from '../../../shared/ipc';
 import { copy as catalog } from '../../../themes/active';
 
@@ -150,7 +151,18 @@ const makeComponents = (dark: boolean, live: boolean, mentions?: Record<string, 
   a: ({ node: _n, ...anchorProps }: ComponentProps<'a'> & { node?: unknown }) => {
     const name = typeof anchorProps.href === 'string' && anchorProps.href.startsWith(MENTION) ? anchorProps.href.slice(MENTION.length) : null;
     if (name !== null) {
-      return <span style={{ color: mentions?.[decodeURIComponent(name).toLowerCase()], fontWeight: 600 }}>{anchorProps.children}</span>;
+      const decodedName = decodeURIComponent(name);
+      const profile = profileForName(decodedName);
+      const color = mentions?.[decodedName.toLowerCase()] ?? profile?.color;
+      if (profile) {
+        return (
+          <ProfilePopover profile={profile} class="inline font-semibold no-underline hover:underline">
+            <span style={{ color }}>{anchorProps.children}</span>
+          </ProfilePopover>
+        );
+      }
+
+      return <span style={{ color, fontWeight: 600 }}>{anchorProps.children}</span>;
     }
 
     return <a {...anchorProps} target="_blank" rel="noreferrer noopener" />;
