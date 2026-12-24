@@ -41,7 +41,7 @@ export const shellHandlers = ({ projects }: Deps) => {
     },
     'windows:setDragActive': (_e, isActive, title) => {
       broadcast('drag:active', isActive);
-      setTearOutCueActive(isActive, title);
+      setTearOutCueActive(isActive, title, () => appWindows().map((window) => window.getBounds()));
     },
     'windows:paneMovedOut': (_e, sourceWindowId, sourcePaneId) => {
       const sourceWindow = appWindows().find((window) => window.id === sourceWindowId);

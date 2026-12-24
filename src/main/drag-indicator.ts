@@ -1,6 +1,6 @@
-import { BrowserWindow, nativeTheme, screen } from 'electron';
+import { BrowserWindow, nativeTheme, screen, type Rectangle } from 'electron';
 import { isPointOutsideAllRects } from '../shared/pane-drag';
-import { appWindows } from './window';
+import { theme } from '../themes/active';
 
 // Generous padding gives soft shadows full room without ever clipping against the window edge.
 const SHADOW_PAD = 24;
@@ -25,16 +25,8 @@ function escapeHtml(value: string): string {
 }
 
 function buildIndicatorDataUrl(title: string): string {
-  const isDark = nativeTheme.shouldUseDarkColors;
-  const pillBg = isDark ? 'rgba(36, 34, 31, 0.92)' : 'rgba(255, 255, 255, 0.95)';
-  const pillFg = isDark ? '#f5f2ed' : '#26231f';
-  const pillBorder = isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(38, 35, 31, 0.10)';
-  const ghostBg = isDark ? 'rgba(30, 28, 26, 0.80)' : 'rgba(255, 253, 250, 0.84)';
-  const ghostBorder = isDark ? 'rgba(244, 114, 48, 0.65)' : 'rgba(234, 102, 42, 0.58)';
-  const ghostBarBorder = isDark ? 'rgba(244, 114, 48, 0.25)' : 'rgba(234, 102, 42, 0.22)';
-  const dotMuted = isDark ? 'rgba(244, 114, 48, 0.45)' : 'rgba(234, 102, 42, 0.38)';
-  const mutedFg = isDark ? 'rgba(245, 242, 237, 0.7)' : 'rgba(38, 35, 31, 0.62)';
-  const accent = '#ea662a';
+  const palette = theme.colors.dragIndicator;
+  const surface = nativeTheme.shouldUseDarkColors ? palette.dark : palette.light;
   const safeTitle = escapeHtml(title || 'New chat');
 
   const html = `<!doctype html>
@@ -71,20 +63,20 @@ function buildIndicatorDataUrl(title: string): string {
     max-width: 260px;
     padding: 0 12px;
     border-radius: 9px;
-    background: ${pillBg};
-    border: 1px solid ${pillBorder};
-    color: ${pillFg};
+    background: ${surface.pillBg};
+    border: 1px solid ${surface.pillBorder};
+    color: ${surface.pillFg};
     font-size: 12.5px;
     font-weight: 500;
     letter-spacing: -0.01em;
-    box-shadow: 0 12px 26px -6px rgba(0, 0, 0, 0.14), 0 3px 8px -2px rgba(0, 0, 0, 0.06);
+    box-shadow: ${palette.shadowPill};
     white-space: nowrap;
   }
   .pill-dot {
     width: 7px;
     height: 7px;
     border-radius: 9999px;
-    background: ${accent};
+    background: ${palette.accent};
     flex-shrink: 0;
   }
   .pill-title {
@@ -99,17 +91,17 @@ function buildIndicatorDataUrl(title: string): string {
     width: 264px;
     height: 168px;
     border-radius: 12px;
-    background: ${ghostBg};
-    border: 1.5px solid ${ghostBorder};
+    background: ${surface.ghostBg};
+    border: 1.5px solid ${surface.ghostBorder};
     overflow: hidden;
-    box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.18), 0 4px 12px -2px rgba(0, 0, 0, 0.07);
+    box-shadow: ${palette.shadowGhost};
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }
   .ghost-bar {
     height: 28px;
     padding: 0 10px;
-    border-bottom: 1px solid ${ghostBarBorder};
+    border-bottom: 1px solid ${surface.ghostBarBorder};
     display: flex;
     align-items: center;
     gap: 6px;
@@ -119,7 +111,7 @@ function buildIndicatorDataUrl(title: string): string {
     width: 8px;
     height: 8px;
     border-radius: 9999px;
-    background: ${dotMuted};
+    background: ${surface.dotMuted};
   }
   .ghost-body {
     flex: 1;
@@ -137,12 +129,12 @@ function buildIndicatorDataUrl(title: string): string {
     gap: 5px;
     padding: 5px 11px;
     border-radius: 7px;
-    background: ${accent};
-    color: #fff;
+    background: ${palette.accent};
+    color: ${palette.onAccent};
     font-size: 12px;
     font-weight: 600;
     letter-spacing: -0.01em;
-    box-shadow: 0 4px 12px rgba(234, 102, 42, 0.28);
+    box-shadow: ${palette.shadowBadge};
   }
   .ghost-title {
     max-width: 100%;
@@ -151,7 +143,7 @@ function buildIndicatorDataUrl(title: string): string {
     white-space: nowrap;
     font-size: 12px;
     font-weight: 500;
-    color: ${mutedFg};
+    color: ${surface.mutedFg};
   }
   body.outside .pill { display: none; }
   body.outside .ghost { display: flex; }
@@ -225,12 +217,9 @@ function syncIndicatorTitle(win: BrowserWindow, title: string) {
     .catch(() => {});
 }
 
-function updateIndicatorPosition() {
+function updateIndicatorPosition(getAppWindowBounds: () => Rectangle[]) {
   const cursor = screen.getCursorScreenPoint();
-  const isOutside = isPointOutsideAllRects(
-    cursor,
-    appWindows().map((window) => window.getBounds())
-  );
+  const isOutside = isPointOutsideAllRects(cursor, getAppWindowBounds());
 
   const win = ensureIndicatorWindow(activeTitle);
 
@@ -254,7 +243,7 @@ function updateIndicatorPosition() {
 }
 
 /** Shows the clean floating chip inside app windows and the Option B window outline ghost outside all app windows. */
-export function setTearOutCueActive(isActive: boolean, title?: string): void {
+export function setTearOutCueActive(isActive: boolean, title?: string, getAppWindowBounds: () => Rectangle[] = () => []): void {
   if (pollTimer) {
     clearInterval(pollTimer);
     pollTimer = null;
@@ -273,6 +262,6 @@ export function setTearOutCueActive(isActive: boolean, title?: string): void {
   const win = ensureIndicatorWindow(activeTitle);
   syncIndicatorTitle(win, activeTitle);
   lastOutsideState = null;
-  updateIndicatorPosition();
-  pollTimer = setInterval(updateIndicatorPosition, POLL_INTERVAL_MS);
+  updateIndicatorPosition(getAppWindowBounds);
+  pollTimer = setInterval(() => updateIndicatorPosition(getAppWindowBounds), POLL_INTERVAL_MS);
 }

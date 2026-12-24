@@ -98,8 +98,8 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView
             </Tip>
           )}
           {pane.paneCount > 1 && (
-            <Tip label="Close pane">
-              <Button variant="ghost" size="icon" aria-label="Close pane" onClick={pane.closePane}>
+            <Tip label={copy.chat.header.closePane}>
+              <Button variant="ghost" size="icon" aria-label={copy.chat.header.closePane} onClick={pane.closePane}>
                 <X size={14} />
               </Button>
             </Tip>

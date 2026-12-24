@@ -500,5 +500,5 @@ h1, h2, h3 { font-family: var(--font-heading); letter-spacing: -0.025em; }
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
-  box-shadow: 0 4px 12px oklch(0.2 0.01 75 / 0.16);
+  box-shadow: 0 4px 12px color-mix(in oklch, var(--scrim) 16%, transparent);
 }

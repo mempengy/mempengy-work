@@ -192,14 +192,14 @@ function RowTitle({ t, depth, parentTitle }: { t: ThreadRow; depth: number; pare
 function OpenPaneBadge({ openCount, isActive }: { openCount: number; isActive: boolean }) {
   if (openCount > 1) {
     return (
-      <span class="shrink-0 rounded-full bg-primary/15 px-1.5 text-[10px] font-medium text-primary" title={`Open in ${openCount} panes`}>
+      <span class="shrink-0 rounded-full bg-primary/15 px-1.5 text-[10px] font-medium text-primary" title={copy.sidebar.row.openInPanes(openCount)}>
         {openCount}×
       </span>
     );
   }
 
   if (!isActive && openCount === 1) {
-    return <span class="size-1.5 shrink-0 rounded-full bg-primary/70" title="Open in another pane" />;
+    return <span class="size-1.5 shrink-0 rounded-full bg-primary/70" title={copy.sidebar.row.openInAnotherPane} />;
   }
 
   return null;
@@ -265,7 +265,7 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
 
         void selectThread(t.id);
       }}
-      title="Drag to split or open in a new window (Cmd+Click to split right)"
+      title={copy.sidebar.row.dragTitle}
       class={cn(
         'group relative flex min-h-8 w-full cursor-default items-center gap-2 rounded-md px-2.5 py-1 text-left transition-colors',
         active

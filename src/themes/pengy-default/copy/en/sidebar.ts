@@ -34,7 +34,10 @@ export default {
     delete: ' Delete chat',
     forkedFromTitle: (title: string) => `Forked from ${title}`,
     forkedFrom: (title: string) => `Forked from ${title}`,
-    export: ' Export chat…'
+    export: ' Export chat…',
+    dragTitle: 'Drag to split or open in a new window (Cmd+Click to split right)',
+    openInAnotherPane: 'Open in another pane',
+    openInPanes: (count: number) => `Open in ${count} panes`
   },
   workspaces: {
     title: 'Workspaces',

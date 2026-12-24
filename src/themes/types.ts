@@ -26,6 +26,34 @@ export interface Theme {
     pin: { fill: string; ink: string };
     /** Text on the plain pages a browser shows after signing in. */
     signInText: string;
+    /** Floating drag chip and tear-out window outline ghost rendered in a separate transparent BrowserWindow. */
+    dragIndicator: {
+      accent: string;
+      onAccent: string;
+      light: {
+        pillBg: string;
+        pillFg: string;
+        pillBorder: string;
+        ghostBg: string;
+        ghostBorder: string;
+        ghostBarBorder: string;
+        dotMuted: string;
+        mutedFg: string;
+      };
+      dark: {
+        pillBg: string;
+        pillFg: string;
+        pillBorder: string;
+        ghostBg: string;
+        ghostBorder: string;
+        ghostBarBorder: string;
+        dotMuted: string;
+        mutedFg: string;
+      };
+      shadowPill: string;
+      shadowGhost: string;
+      shadowBadge: string;
+    };
   };
 }
 

@@ -144,7 +144,7 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
             draggable
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
-            title="Drag to split, move, or open in a new window (Option+Drag to duplicate)"
+            title={copy.chat.header.dragTitle}
             class={cn(
               'no-drag group -ml-1 flex min-w-[88px] cursor-grab items-center gap-0.5 truncate rounded-md px-1 py-0.5 font-medium transition-colors hover:bg-accent/50 active:cursor-grabbing',
               titleChanged && 'enter-soft'

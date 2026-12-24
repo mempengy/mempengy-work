@@ -63,6 +63,8 @@ export default {
     newTitle: 'New chat',
     titleLabel: 'Chat title',
     rename: 'Rename chat',
+    closePane: 'Close pane',
+    dragTitle: 'Drag to split, move, or open in a new window (Option+Drag to duplicate)',
     from: (title: string) => `from ${title}`,
     openParent: (title: string) => `Open parent chat: ${title}`
   },
