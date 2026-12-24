@@ -2,6 +2,7 @@ import { ArrowLeft, Check, ChevronRight, Workflow } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { defaultFilter } from 'cmdk';
 import { updateSettings } from '@/state';
+import { Badge } from './ui/badge';
 import { CommandGroup, CommandItem, CommandSeparator } from './ui/command';
 import { copy } from '../../../themes/active';
 import { modelLabel } from '../../../shared/model-ref';
@@ -64,7 +65,10 @@ export function OrchestratorRows({ view, settings }: { view: OrchestratorView; s
         <CommandItem value={text.name} onSelect={() => void updateSettings({ orchestrator: { isOn: true } })}>
           <Workflow size={14} class="shrink-0 text-muted-foreground" />
           <span class="min-w-0 flex-1">
-            <span class="block text-xs font-medium">{text.name}</span>
+            <span class="flex items-center gap-1.5 text-xs font-medium">
+              {text.name}
+              <Badge>{text.tag}</Badge>
+            </span>
             <span class="block text-[11px] text-muted-foreground">{text.about}</span>
           </span>
           {orchestrator.isOn && <Check size={13} class="text-primary" />}
@@ -83,12 +87,9 @@ export function OrchestratorRows({ view, settings }: { view: OrchestratorView; s
             </CommandItem>
           ))}
       </CommandGroup>
-      {orchestrator.isOn && matchesName(search) && (
-        <p class="px-2 py-1 text-[11px] text-muted-foreground">
-          {orchestrator.build && orchestrator.build !== orchestrator.design
-            ? text.workChats(modelLabel(settings.models, settings.activeModel))
-            : text.pickBuild}
-        </p>
+      {/* Until Build has a model of its own, there is no one to hand the edits to. */}
+      {orchestrator.isOn && matchesName(search) && (!orchestrator.build || orchestrator.build === orchestrator.design) && (
+        <p class="px-2 py-1 text-[11px] text-muted-foreground">{text.pickBuild}</p>
       )}
       <CommandSeparator />
     </>

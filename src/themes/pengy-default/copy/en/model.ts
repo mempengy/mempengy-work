@@ -2,11 +2,12 @@ export default {
   default: 'Default',
   orchestrator: {
     name: 'Orchestrator',
+    /** Beside the name: the kind of chat it applies to. */
+    tag: 'Code',
     about: 'A model each for designing, building and exploring',
     back: 'Back to the models',
     sameAsDesign: 'Same as Design',
     pickBuild: 'Pick a smaller Build model to save cost. Until then, the Design model makes the edits.',
-    workChats: (model: string) => `For Code chats. Work chats use ${model}.`,
     roles: {
       design: { name: 'Design', does: 'Plans, reviews, talks to you', title: 'Design model', advice: 'Use your strongest model' },
       build: { name: 'Build', does: 'Makes the edits', title: 'Build model', advice: 'A mid-size model is usually enough' },
