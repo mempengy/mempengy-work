@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toolsForMode } from '../../src/main/agent/modes';
 import { codingPrompt, systemPrompt } from '../../src/main/agent/prompts';
+import { TOOL_GROUPS } from '../../src/main/agent/tool-groups';
 
 const names = [
   'bash',
@@ -50,6 +51,11 @@ test('the coding prompt is about code and says when to use an artifact instead o
   assert.match(prompt, /coding agent/);
   assert.match(prompt, /Project note\./);
   assert.match(prompt, /write_file/);
-  assert.match(prompt, /artifact_create/);
+  assert.match(prompt, /goes in an artifact, with the documents tools/);
+  // How to make and change one is in the documents group's guide, which a code chat reads when it loads the group.
+  assert.doesNotMatch(prompt, /artifact_section/);
+  assert.match(String(TOOL_GROUPS.documents.guide), /artifact_create/);
+  assert.match(String(TOOL_GROUPS.documents.guide), /Changing an artifact that already exists/);
   assert.match(systemPrompt(sb, ''), /artifact_create/);
+  assert.match(systemPrompt(sb, ''), /Changing an artifact that already exists/);
 });

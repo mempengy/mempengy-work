@@ -1,7 +1,7 @@
 import { MessageSquarePlus, Quote as QuoteIcon } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { addQuote } from '@/quotes';
-import { createSideChat, stateOf } from '@/agent';
+import { createSideChat, statusOf } from '@/agent';
 import { activeId } from '@/state';
 import { useAnimatedPresence } from '../ui/motion';
 import { copy } from '../../../../themes/active';
@@ -114,7 +114,7 @@ function askInSideChat(selected: Selected) {
 }
 
 function QuoteButtons({ selected, onQuote, onSide }: { selected: Selected; onQuote: () => void; onSide: () => void }) {
-  const isParentBusy = ['running', 'approval'].includes(stateOf(activeId.value).status);
+  const isParentBusy = ['running', 'approval'].includes(statusOf(activeId.value));
   const done = () => window.getSelection()?.removeAllRanges();
 
   return (

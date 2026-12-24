@@ -1,7 +1,7 @@
 import { ArrowRight, Square } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { threads } from '@/state';
-import { ensureLoaded, sendThreadMessage, stateOf, states, stopThread } from '@/agent';
+import { ensureLoaded, loadedStateOf, sendThreadMessage, stateOf, stopThread } from '@/agent';
 import type { SideChatInfo } from '../../../shared/ipc';
 import { updateSideChatTitle } from '@/tabs';
 import { Button } from '../components/ui/button';
@@ -54,7 +54,7 @@ function useSideChat(parentId: string, threadId: string) {
 
 /** How much of the chat was already there when it was opened: that part does not animate in. */
 function useCalmSeq(threadId: string, running: boolean) {
-  const loaded = states.value[threadId];
+  const loaded = loadedStateOf(threadId);
   const calm = useRef<{ id: string; seq: number | null }>({ id: threadId, seq: null });
   if (calm.current.id !== threadId) {
     calm.current = { id: threadId, seq: null };
@@ -71,7 +71,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
   const { detail, sourceLoaded } = useSideChat(parentId, threadId);
   const [draft, setDraft] = useState('');
   const st = stateOf(threadId);
-  const { ref: scrollRef, follow } = useStickToBottom<HTMLDivElement>(threadId, !!states.value[threadId], {
+  const { ref: scrollRef, follow } = useStickToBottom<HTMLDivElement>(threadId, !!loadedStateOf(threadId), {
     getNewestId: () => stateOf(threadId).blocks.at(-1)?.id ?? 0
   });
   useFollowOnSend(threadId, follow);

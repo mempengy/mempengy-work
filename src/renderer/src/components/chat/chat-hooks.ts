@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { clearQuotes, splitQuotes } from '@/quotes';
-import { forkThread, rewindTo, states, stopRun } from '@/agent';
+import { forkThread, loadedStateOf, rewindTo, stopRun } from '@/agent';
 import { composerFocusTick, settings } from '@/state';
 import type { TState } from '../../../../shared/transcript';
 import type { RewindPreview } from '../../../../shared/ipc';
@@ -26,7 +26,7 @@ export function useCalmSeq(id: string | null) {
     calm.current = { id, seq: null };
   }
 
-  const loaded = id ? states.value[id] : undefined;
+  const loaded = loadedStateOf(id);
   if (calm.current.seq === null && loaded) {
     calm.current.seq = loaded.status === 'running' && loaded.blocks.length <= 1 ? 0 : loaded.seq;
   } // a message just sent in a new chat still animates in

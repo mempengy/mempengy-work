@@ -1,13 +1,13 @@
-import { useVirtualizer } from '@tanstack/react-virtual';
-import type { ComponentChildren, RefObject } from 'preact';
+import type { RefObject } from 'preact';
 import { memo } from 'preact/compat';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
-import { isGroupable, isItemLive, type Item } from '@/groups';
-import { prepareRows, type PreparedRow, type TurnEnd, type Worked } from './block-rows';
+import { useMemo, useRef } from 'preact/hooks';
+import { isGroupable, isItemLive } from '@/groups';
+import { isSameRow, prepareRows, type PreparedRow, type TurnEnd, type Worked } from './block-rows';
 import { isPlanApproval, type Block, type Status, type TState } from '../../../../shared/transcript';
 import { assertNever } from '../../../../shared/assert-never';
 import { A2UISurfaceView } from '../A2UISurfaceView';
 import { ShownBlock } from './ShownBlock';
+import { VirtualRows } from './virtual-rows';
 import { ActivityGroup } from './activity-group';
 import { ToolCard } from './tool-display';
 import { AskSummary } from './ask';
@@ -29,7 +29,6 @@ import { ChangesCard } from './ChangesCard';
 import { LastWindowCard } from './ComputerCard';
 import { LastTabCard } from './BrowserCard';
 import { CardedShots } from './carded-shots';
-import { REVEAL_ROW } from './reveal-row';
 import { appName } from './tool-words';
 import { computerSession } from '@/state/computer';
 import { workingTabs } from '@/browser';
@@ -124,47 +123,15 @@ interface BlocksProps {
 }
 
 const VIRTUALIZE_THRESHOLD = 40;
-const ITEM_GAP = 12; // matches gap-3
 
-/** A first guess at each kind's height, before the row is measured. Text and shown content are sized from what they hold. */
-const ROW_HEIGHT: Record<Exclude<Block['kind'], 'text' | 'show'>, number> = {
-  user: 64,
-  tool: 36,
-  thought: 36,
-  model_change: 36,
-  build_fallback: 36,
-  wake: 36,
-  compacted: 36,
-  huddle_marker: 36,
-  huddle_stopped: 28,
-  huddle_roster: 28,
-  huddle_post: 64,
-  changes: 120,
-  plan: 140,
-  approval: 140,
-  ask: 140,
-  error: 140,
-  a2ui: 220
-};
-
-const estimateRowHeight = (it: Item): number => {
-  if (it.kind === 'group') {
-    return 36;
-  }
-
-  if (it.b.kind === 'text') {
-    return Math.min(480, Math.max(48, Math.ceil(it.b.text.length / 72) * 24));
-  }
-
-  return it.b.kind === 'show' ? (it.b.shown.height ?? 360) : ROW_HEIGHT[it.b.kind];
-};
-
-/** What drawing a row needs, beside the row. */
+/** What drawing a row needs, beside the row. Only what this row reads, so that a row whose context did not change is not drawn again. */
 interface RowContext {
   status: Status;
   isLast: boolean;
-  lastPlanId: number | undefined;
-  turnEnds: Map<number, TurnEnd>;
+  /** The row is the latest plan, the only one that can still be live. */
+  isLatestPlan: boolean;
+  /** The words of the turn this row ends, when it is the last text of one. */
+  turnEnd: TurnEnd | undefined;
   threadId?: string;
   actionsFor?: string;
   keepsLines: boolean;
@@ -199,7 +166,7 @@ function UserRow({ block, userIdx, context }: { block: Extract<Block, { kind: 'u
 /** The hover actions of the response that ends a turn. */
 function responseActions(row: PreparedRow, block: Block, context: RowContext): ResponseActions | undefined {
   const { actionsFor } = context;
-  const end = block.kind === 'text' ? context.turnEnds.get(block.id) : undefined;
+  const end = block.kind === 'text' ? context.turnEnd : undefined;
   if (!end || !actionsFor) {
     return undefined;
   }
@@ -249,7 +216,7 @@ function Row({ row, context }: { row: PreparedRow; context: RowContext }) {
     <BlockContent
       b={block}
       status={status}
-      livePlan={block.id === context.lastPlanId}
+      livePlan={context.isLatestPlan}
       threadId={threadId}
       sideChatIndex={sideChatIndex}
       actions={responseActions(row, block, context)}
@@ -285,7 +252,7 @@ function lastViews(row: PreparedRow, actionsFor: string | undefined): Worked[] {
  * A row, followed by the last view of what its turn worked in. What the turn under way works in has the live card instead. Only
  * the conversation itself has them: a sub-agent's trace does not.
  */
-function RowWithViews({ row, context }: { row: PreparedRow; context: RowContext }) {
+const RowWithViews = memo(function RowWithViews({ row, context }: { row: PreparedRow; context: RowContext }) {
   const { actionsFor } = context;
 
   return (
@@ -294,61 +261,26 @@ function RowWithViews({ row, context }: { row: PreparedRow; context: RowContext 
       {actionsFor && lastViews(row, actionsFor).map((target) => <LastView key={target.key} target={target} threadId={actionsFor} />)}
     </>
   );
-}
+}, isSameRowAndContext);
 
-/** Draws only the rows near the viewport of `scrollRef`. */
-function VirtualRows({
-  rows,
-  scrollRef,
-  renderRow
-}: {
-  rows: PreparedRow[];
-  scrollRef: RefObject<HTMLElement | null>;
-  renderRow: (row: PreparedRow) => ComponentChildren;
-}) {
-  const virtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => scrollRef.current,
-    getItemKey: (i) => rows[i].key,
-    estimateSize: (i) => estimateRowHeight(rows[i].it),
-    gap: ITEM_GAP,
-    overscan: 8
-  });
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = list.current;
-    const reveal = (e: Event) => {
-      const index = rows.findIndex((row) => row.it.kind === 'block' && row.it.b.id === (e as CustomEvent<number>).detail);
-      if (index >= 0) {
-        virtualizer.scrollToIndex(index, { align: 'center' });
-      }
-    };
+const isSameTurnEnd = (left?: TurnEnd, right?: TurnEnd) => left === right || (!!left && !!right && left.text === right.text && left.at === right.at);
 
-    element?.addEventListener(REVEAL_ROW, reveal);
-
-    return () => element?.removeEventListener(REVEAL_ROW, reveal);
-  }, [rows, virtualizer]);
+/** Whether a row draws the same as before. The callbacks are stable wrappers (see `Blocks`), so they are not compared. */
+function isSameRowAndContext(previous: { row: PreparedRow; context: RowContext }, next: { row: PreparedRow; context: RowContext }): boolean {
+  const left = previous.context;
+  const right = next.context;
 
   return (
-    <div ref={list} data-drawn-rows class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
-      {virtualizer.getVirtualItems().map((virtualRow) => {
-        const row = rows[virtualRow.index];
-
-        return (
-          <div
-            key={row.key}
-            data-index={virtualRow.index}
-            ref={virtualizer.measureElement}
-            class="absolute inset-x-0 top-0 flex flex-col gap-3"
-            style={{ transform: `translateY(${virtualRow.start}px)` }}
-            data-side-chat-index={row.sideChatIndex}
-            data-side-chat-label={row.sideChatLabel}
-          >
-            {renderRow(row)}
-          </div>
-        );
-      })}
-    </div>
+    isSameRow(previous.row, next.row) &&
+    left.status === right.status &&
+    left.isLast === right.isLast &&
+    left.isLatestPlan === right.isLatestPlan &&
+    isSameTurnEnd(left.turnEnd, right.turnEnd) &&
+    left.threadId === right.threadId &&
+    left.actionsFor === right.actionsFor &&
+    left.keepsLines === right.keepsLines &&
+    !left.onRewind === !right.onRewind &&
+    !left.onFork === !right.onFork
   );
 }
 
@@ -364,19 +296,40 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
   // Hidden rows draw nothing, so they must not take a slot: each one would still add a gap.
   const shownRows = useMemo(() => (isVirtual ? rows.filter((row) => !row.marks.hidden) : rows), [rows, isVirtual]);
 
+  // Rows are drawn again only when they change, so they are given wrappers that always call the newest callbacks.
+  const latest = useRef({ onRewind, onFork });
+  latest.current = { onRewind, onFork };
+  const stableRewind = useMemo(() => (userIndex: number) => latest.current.onRewind?.(userIndex), []);
+  const stableFork = useMemo(() => (userIndex: number, text: string) => latest.current.onFork?.(userIndex, text), []);
+
   const renderRow = (row: PreparedRow) => {
     const isLast = row === rows[rows.length - 1];
-    const context = { status, isLast, lastPlanId, turnEnds, threadId, actionsFor, keepsLines, onRewind, onFork };
+    const blockId = row.it.kind === 'block' ? row.it.b.id : undefined;
+    const context: RowContext = {
+      status,
+      isLast,
+      isLatestPlan: blockId !== undefined && blockId === lastPlanId,
+      turnEnd: blockId === undefined ? undefined : turnEnds.get(blockId),
+      threadId,
+      actionsFor,
+      keepsLines,
+      onRewind: onRewind ? stableRewind : undefined,
+      onFork: onFork ? stableFork : undefined
+    };
 
     return <RowWithViews key={row.key} row={row} context={context} />;
   };
 
-  const cardedShots = new Set(rows.flatMap((row) => lastViews(row, actionsFor)).flatMap((target) => target.imageBlockId ?? []));
+  const cardedIds = rows.flatMap((row) => lastViews(row, actionsFor)).flatMap((target) => target.imageBlockId ?? []);
+  // The same set while it holds the same ids, so the rows that read it are not all drawn again.
+  const cardedKey = cardedIds.join(',');
+  // oxlint-disable-next-line react/exhaustive-deps -- `cardedKey` stands for `cardedIds`
+  const cardedShots = useMemo(() => new Set(cardedIds), [cardedKey]);
 
   if (isVirtual) {
     return (
       <CardedShots.Provider value={cardedShots}>
-        <VirtualRows rows={shownRows} scrollRef={scrollRef} renderRow={renderRow} />
+        <VirtualRows rows={shownRows} scrollRef={scrollRef} renderRow={renderRow} transcriptKey={actionsFor ?? threadId} />
       </CardedShots.Provider>
     );
   }

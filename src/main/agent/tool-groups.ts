@@ -25,6 +25,17 @@ If the slide-deck-visual-design skill is listed, read it before you make or rede
 3. One idea per slide, at most 5 bullets under 12 words, detail in speaker notes. Do not use the same layout three times running. Open with a title slide and close with a closing slide; a longer deck gets an agenda and section slides.
 4. After building, look at all the slides together and fix the weakest ones with pptx_replace_slide: crowded or blank slides, hard-to-read charts, layouts that repeat.`;
 
+/** How to look at what was built. In the Work prompt, and in the browser group's guide for a Code chat. */
+export const BROWSING_NOTE =
+  'To look at what you built: for a page file, pass its path to the browser_navigate tool; for a server, start it with the bash_start tool with listen: true, keep it in the foreground of that job, and open its http://localhost address with the browser_navigate tool. No other local address opens in the browser. Do not take screenshots with a headless browser in the shell instead.';
+
+/** How to change an artifact that already exists. In the Work prompt, and in the documents group's guide for a Code chat. */
+export const ARTIFACT_EDITING =
+  "Changing an artifact that already exists: the user may have it open and be editing it with you, so change only the parts that need it; their work stays and they can see yours. Documents: artifact_read, then artifact_edit, or artifact_section for a pending section. A document's first # line is its name: there is no separate title, so changing that line renames the artifact. Excel, PowerPoint, flows, visuals and canvases: read the current one, then use the edit, write, replace or update tools of its group, never another create. Do not call a create tool with an existing title, and do not make a new file in its place (write_docx, write_xlsx, write_file or a script), unless the user asks you to start over or wants a separate copy. If the tool you need is not loaded, load it with use_tools.";
+
+/** What a Code chat reads when it loads the documents group. A Work chat has these tools from the start and its prompt says the same. */
+const DOCUMENTS_GUIDE = `A written deliverable that is not part of the project (a design doc, plan, review or report) goes in an artifact with artifact_create, refined with artifact_edit; draw inline diagrams in it with fenced \`\`\`mermaid blocks, or make an interactive diagram with flow_create (visuals group). Only when the user needs a Word or Excel file, use write_docx or write_xlsx.\n\n${ARTIFACT_EDITING}`;
+
 const CORE_GROUPS: Record<string, ToolGroup> = {
   documents: {
     summary: 'written deliverables that are not part of the project: design docs, plans, reports (artifacts, with comments), and Word, Excel or PDF files',
@@ -43,7 +54,8 @@ const CORE_GROUPS: Record<string, ToolGroup> = {
       'read_document',
       'write_docx',
       'write_xlsx'
-    ]
+    ],
+    guide: DOCUMENTS_GUIDE
   },
   visuals: {
     summary: 'diagrams and mockups: interactive flow diagrams, small UI panels (a2ui) and HTML prototypes',
@@ -90,6 +102,7 @@ const CORE_GROUPS: Record<string, ToolGroup> = {
       'browser_close_tab'
     ],
     guide:
+      `${BROWSING_NOTE} ` +
       'Actions return the page as it is afterwards. Use browser_do for several steps you can name up front, such as filling in a form. browser_snapshot is enough for text and controls; browser_screenshot shows what it cannot, such as layout or a chart. Reuse your existing browser tab with browser_navigate; open a new tab (browser_open_tab) only when you need two pages open side by side, and close tabs you no longer need. Browser tabs work in the background by default and the user does not see them; call browser_show only when the user needs to look at or act on a page (a result, a form to review, a sign-in), and browser_hide afterwards.'
   },
   computer: {

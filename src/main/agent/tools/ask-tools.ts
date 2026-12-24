@@ -17,9 +17,7 @@ const Question = z.object({
     )
     .max(4)
     .default([])
-    .describe(
-      'The choices (2 to 4). Leave empty for an open question the user answers by typing, such as a name or a number. With choices, the user can always write their own answer too, so do not add "Other".'
-    ),
+    .describe('The choices (2 to 4), or none for an open question. The user can always type their own answer, so do not add "Other".'),
   placeholder: z.string().optional().describe('For an open question: a hint shown in the empty text box, like "e.g. Acme Cloud".'),
   multiSelect: z.boolean().default(false).describe('True when several options can be chosen together.')
 });
@@ -58,7 +56,7 @@ export function askTools() {
       {
         name: 'ask_user',
         description:
-          'Ask the user one to four questions and wait for the answers: multiple choice (2-4 options, one or several can be picked) or open (no options; the user types an answer). Use it when the request is ambiguous, when a choice changes the work (audience, scope, format, tone, which of several approaches), or before something hard to undo. Do not use it for things you can find out yourself, for confirming ordinary steps, or for questions with an obvious default. Ask everything you need in a single call, and make each option a real, distinct choice. Use an open question only for something you cannot offer choices for, like a name, a number or a path. The user can always answer in their own words instead.',
+          'Ask the user one to four questions, all in one call, and wait for the answers. Each is multiple choice (2-4 real, distinct options) or open (no options: only for a name, a number or a path). Use it when a choice changes the work or before something hard to undo; not for what you can find out yourself, ordinary steps or questions with an obvious default.',
         schema: z.object({ questions: z.array(Question).min(1).max(4) })
       }
     )

@@ -48,6 +48,8 @@ export default {
       chats: 'Chats',
       recent: 'Recent',
       actions: 'Actions',
+      artifacts: 'Artifacts',
+      files: 'Files',
       projects: 'Projects'
     },
     plugins: 'Plugins',

@@ -1,6 +1,6 @@
 import { AlertCircle, Check, Cpu, Loader2, Square, Users } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
-import { stateOf, states } from '@/agent';
+import { loadedStateOf, stateOf } from '@/agent';
 import { cn } from '@/lib/utils';
 import { activeId, settings } from '@/state';
 import { emptyState, findTask, type TState } from '../../../shared/transcript';
@@ -14,7 +14,7 @@ import { copy } from '../../../themes/active';
 
 /** How many blocks of a running trace were already there when it was opened: those do not animate in. */
 function useCalmSeq(id: string | null, callId: string, running: boolean) {
-  const loaded = id ? states.value[id] : undefined;
+  const loaded = loadedStateOf(id);
   const calm = useRef<{ id: string | null; callId: string; seq: number | null }>({ id: null, callId: '', seq: null });
   if (calm.current.id !== id || calm.current.callId !== callId) {
     calm.current = { id, callId, seq: null };

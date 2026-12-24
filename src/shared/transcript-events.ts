@@ -1,10 +1,24 @@
 /** What each event of a run does to the transcript it belongs to. Sub-agent routing is in `applyEvent`. */
 import type { AgentEvent } from './events';
-import type { Todo, TState } from './transcript';
-import { addBlockId, addDivider, closeText, eachSub, haltRunning } from './transcript-blocks';
+import type { TState } from './transcript';
+import {
+  addBlockId,
+  addDivider,
+  closeText,
+  copyForEdit,
+  eachSub,
+  editBlock,
+  editFirst,
+  editLast,
+  editLastWhere,
+  haltRunning,
+  isNewList,
+  lastIndexWhere,
+  settleTodos
+} from './transcript-blocks';
 
 type EventOf<Type extends AgentEvent['type']> = Extract<AgentEvent, { type: Type }>;
-/** Edits `state`, which is already a copy. */
+/** Edits `state`, which is already a copy: its blocks are the previous state's until taken with `editBlock`. */
 type Handler<Event> = (state: TState, ev: Event, at: number) => void;
 
 const startCompaction = (state: TState, at: number) => {
@@ -43,8 +57,9 @@ const applyCompacting: Handler<EventOf<'compacting'>> = (state, _, at) => {
 };
 
 const applyThought: Handler<EventOf<'thought'>> = (state, ev, at) => {
-  const last = state.blocks[state.blocks.length - 1];
-  if (last?.kind === 'thought' && last.streaming) {
+  const current = state.blocks[state.blocks.length - 1];
+  if (current?.kind === 'thought' && current.streaming) {
+    const last = editLast(state) as typeof current;
     last.text += ev.text;
   } else {
     closeText(state, at);
@@ -61,9 +76,10 @@ const applyThoughtEnd: Handler<EventOf<'thought_end'>> = (state, _, at) => {
 
 const applySummaryToken: Handler<EventOf<'summary_token'>> = (state, ev, at) => {
   startCompaction(state, at);
-  const last = state.blocks[state.blocks.length - 1];
-  if (last?.kind === 'compacted' && last.streaming) {
-    if (last.summary || ev.text.trim()) {
+  const current = state.blocks[state.blocks.length - 1];
+  if (current?.kind === 'compacted' && current.streaming) {
+    if (current.summary || ev.text.trim()) {
+      const last = editLast(state) as typeof current;
       last.summary = (last.summary ?? '') + ev.text;
     }
   } else if (ev.text.trim()) {
@@ -75,7 +91,7 @@ const applySummaryToken: Handler<EventOf<'summary_token'>> = (state, ev, at) => 
 const applyCompacted: Handler<EventOf<'compacted'>> = (state, ev, at) => {
   state.compacting = false;
   state.compactingAt = undefined;
-  const live = [...state.blocks].reverse().find((block) => block.kind === 'compacted' && (block.streaming || block.startedAt !== undefined));
+  const live = editLastWhere(state, (block) => block.kind === 'compacted' && (block.streaming || block.startedAt !== undefined));
   if (live?.kind === 'compacted') {
     live.streaming = false;
     live.startedAt = undefined;
@@ -87,12 +103,13 @@ const applyCompacted: Handler<EventOf<'compacted'>> = (state, ev, at) => {
 };
 
 const applyToken: Handler<EventOf<'token'>> = (state, ev, at) => {
-  const last = state.blocks[state.blocks.length - 1];
-  if (last?.kind === 'thought') {
+  const current = state.blocks[state.blocks.length - 1];
+  if (current?.kind === 'thought') {
     closeText(state, at);
   } // the answer starts: the thought is done
 
-  if (last?.kind === 'text' && last.streaming) {
+  if (current?.kind === 'text' && current.streaming) {
+    const last = editLast(state) as typeof current;
     last.text += ev.text;
   } else {
     state.blocks.push({ id: addBlockId(state), kind: 'text', text: ev.text, streaming: true, at, ...(state.inHuddle ? { inHuddle: true } : {}) });
@@ -123,7 +140,7 @@ const applyToolStart: Handler<EventOf<'tool_start'>> = (state, ev, at) => {
 };
 
 const applyToolEnd: Handler<EventOf<'tool_end'>> = (state, ev, at) => {
-  const tool = state.blocks.find((block) => block.kind === 'tool' && block.callId === ev.id);
+  const tool = editFirst(state, (block) => block.kind === 'tool' && block.callId === ev.id);
   if (tool?.kind === 'tool') {
     tool.state = ev.error ? 'error' : 'done';
     tool.endedAt = at;
@@ -134,16 +151,11 @@ const applyToolEnd: Handler<EventOf<'tool_end'>> = (state, ev, at) => {
   }
 };
 
-/** A finished list is a record. Only the same list, perhaps with more on it, carries it on; anything else starts a new one. */
-function isNewList(previous: Todo[], next: Todo[]): boolean {
-  const isFinished = previous.every((todo) => todo.status === 'completed');
-
-  return isFinished && !previous.every((todo) => next.some((other) => other.content === todo.content));
-}
-
 const applyTodos: Handler<EventOf<'todos'>> = (state, ev, at) => {
-  const plan = [...state.blocks].reverse().find((block) => block.kind === 'plan');
-  if (plan?.kind === 'plan' && !isNewList(plan.todos, ev.todos)) {
+  const index = lastIndexWhere(state, (block) => block.kind === 'plan');
+  const current = state.blocks[index];
+  if (current?.kind === 'plan' && !isNewList(current.todos, ev.todos)) {
+    const plan = editBlock(state, index) as typeof current;
     plan.todos = ev.todos;
     plan.isCurrent = true;
 
@@ -156,20 +168,10 @@ const applyTodos: Handler<EventOf<'todos'>> = (state, ev, at) => {
   state.blocks.push({ id: addBlockId(state), kind: 'plan', todos: ev.todos, isCurrent: true });
 };
 
-/** Leaves the to-do list at the end of the turn that wrote it, not where it was first written. */
-function settleTodos(state: TState) {
-  const i = state.blocks.findIndex((block) => block.kind === 'plan' && block.isCurrent);
-  const plan = state.blocks[i];
-  if (plan?.kind === 'plan') {
-    state.blocks.splice(i, 1);
-    state.blocks.push({ ...plan, isCurrent: false });
-  }
-}
-
 const applyInterrupt: Handler<EventOf<'interrupt'>> = (state, ev, at) => {
   closeText(state, at);
   for (const request of ev.requests) {
-    const tool = state.blocks.find((block) => block.kind === 'tool' && block.callId === request.call.id);
+    const tool = editFirst(state, (block) => block.kind === 'tool' && block.callId === request.call.id);
     if (tool?.kind === 'tool') {
       tool.state = 'waiting';
       tool.wait = { from: at };
@@ -198,7 +200,7 @@ const applyAsk: Handler<EventOf<'ask'>> = (state, ev, at) => {
 };
 
 const applyAnswered: Handler<EventOf<'answered'>> = (state, ev) => {
-  const ask = state.blocks.find((block) => block.kind === 'ask' && block.callId === ev.callId);
+  const ask = editFirst(state, (block) => block.kind === 'ask' && block.callId === ev.callId);
   if (ask?.kind === 'ask') {
     ask.answers = ev.answers;
     ask.status = ev.answers ? 'answered' : 'skipped';
@@ -216,13 +218,15 @@ const decisionStatus = (decisions: EventOf<'decision'>['decisions']) => {
 };
 
 const applyDecision: Handler<EventOf<'decision'>> = (state, ev, at) => {
-  const approval = [...state.blocks].reverse().find((block) => block.kind === 'approval');
+  const approval = editLastWhere(state, (block) => block.kind === 'approval');
   if (approval?.kind === 'approval') {
     approval.status = decisionStatus(ev.decisions);
   }
 
-  for (const block of state.blocks) {
-    if (block.kind === 'tool' && block.state === 'waiting') {
+  for (let i = 0; i < state.blocks.length; i++) {
+    const current = state.blocks[i];
+    if (current.kind === 'tool' && current.state === 'waiting') {
+      const block = editBlock(state, i) as typeof current;
       block.state = 'running';
       if (block.wait) {
         block.wait = { ...block.wait, to: at };
@@ -272,7 +276,7 @@ const applyError: Handler<EventOf<'error'>> = (state, ev, at) => {
 /** Change the trace of one sub-agent, on a copy of it. */
 const changeSub = (state: TState, task: string, change: (sub: TState) => void) => {
   const previous: TState = state.subs?.[task] ?? { blocks: [], status: 'idle', seq: 0 };
-  const sub: TState = { ...previous, blocks: previous.blocks.map((block) => ({ ...block })) };
+  const sub = copyForEdit(previous);
   change(sub);
   state.subs = { ...state.subs, [task]: sub };
 };
@@ -284,11 +288,7 @@ const applySubMessage: Handler<EventOf<'sub_message'>> = (state, ev, at) => {
   });
 };
 
-const applySubModel: Handler<EventOf<'sub_model'>> = (state, ev) => {
-  changeSub(state, ev.task, (sub) => {
-    sub.model = ev.model;
-  });
-};
+const applySubModel: Handler<EventOf<'sub_model'>> = (state, ev) => changeSub(state, ev.task, (sub) => void (sub.model = ev.model));
 
 const applySubChecks: Handler<EventOf<'sub_checks'>> = (state, ev) => changeSub(state, ev.task, (sub) => void (sub.checks = ev.checks));
 

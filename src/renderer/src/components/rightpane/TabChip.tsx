@@ -148,7 +148,7 @@ export function TabChip(props: TabChipProps) {
       {isRenaming && isRenamable(tab) ? <RenameInput id={id} tab={tab} onDone={() => onRename(null)} /> : <span class="truncate">{labelOf(tab)}</span>}
       <span
         class={cn(
-          'size-1.5 shrink-0 rounded-full bg-primary transition-all duration-300',
+          'size-1.5 shrink-0 rounded-full bg-primary transition-[width,opacity,transform] duration-300',
           isBusy && (!isActive || tab.kind === 'browser') ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0'
         )}
       />

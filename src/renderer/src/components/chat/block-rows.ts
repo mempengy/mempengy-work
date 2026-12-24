@@ -159,3 +159,38 @@ export function prepareRows(blocks: Block[], keepsLines: boolean, replyQuotes?: 
 
   return { rows, turnEnds: findTurnEnds(blocks), lastPlanId: [...blocks].reverse().find((block) => block.kind === 'plan')?.id };
 }
+
+const isSameItem = (left: Item, right: Item): boolean => {
+  if (left.kind === 'block' || right.kind === 'block') {
+    return left.kind === right.kind && left.kind === 'block' && right.kind === 'block' && left.b === right.b;
+  }
+
+  return left.id === right.id && left.items.length === right.items.length && left.items.every((item, i) => item === right.items[i]);
+};
+
+const isSameWorked = (left: Worked[], right: Worked[]): boolean =>
+  left.length === right.length &&
+  left.every((target, i) => target.key === right[i].key && target.image === right[i].image && target.imageBlockId === right[i].imageBlockId);
+
+const isSameQuote = (left?: ReplyQuoteInfo, right?: ReplyQuoteInfo): boolean =>
+  left === right || (!!left && !!right && left.blockId === right.blockId && left.text === right.text);
+
+const isSameMarks = (left: RowMarks, right: RowMarks): boolean =>
+  left.hidden === right.hidden && left.isContinued === right.isContinued && left.note === right.note && isSameQuote(left.replyQuote, right.replyQuote);
+
+/**
+ * Whether two rows draw the same. Rows are made again from the blocks on every change, but a block that did not change is the
+ * same object (see `editBlock`), so only the row being written needs drawing again.
+ */
+export function isSameRow(left: PreparedRow, right: PreparedRow): boolean {
+  return (
+    left.key === right.key &&
+    left.userIdx === right.userIdx &&
+    left.sideChatIndex === right.sideChatIndex &&
+    left.sideChatLabel === right.sideChatLabel &&
+    left.isInLastTurn === right.isInLastTurn &&
+    isSameItem(left.it, right.it) &&
+    isSameMarks(left.marks, right.marks) &&
+    isSameWorked(left.worked, right.worked)
+  );
+}

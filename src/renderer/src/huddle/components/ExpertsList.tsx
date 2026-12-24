@@ -12,7 +12,7 @@ import { huddle, memberNames } from '../state';
 import { activeId, notice, personaName } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { loadHuddle } from '../api';
-import { stateOf } from '../../agent';
+import { statusOf } from '../../agent';
 import { MemberAvatar } from '../../actors/MemberAvatar';
 import { PERSONA_COLOR, initialsOf, personaLook } from '../../actors/looks';
 import { openModerator, openTrace } from './huddle-messages';
@@ -65,7 +65,7 @@ export function ExpertsList() {
   const live = snapshot && snapshot.status !== 'ended' ? snapshot.members.filter((member) => member.status !== 'removed') : [];
   const liveIds = new Set(live.map((member) => member.threadId));
   const earlierIds = Object.keys(memberNames.value).filter((tid) => !liveIds.has(tid));
-  const working = id ? stateOf(id).status === 'running' : false;
+  const working = id ? statusOf(id) === 'running' : false;
   const name = personaName();
   const busy = live.filter((member) => member.status === 'running' || member.status === 'queued');
   const empty = live.length === 0 && earlierIds.length === 0;

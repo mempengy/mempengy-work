@@ -32,14 +32,21 @@ export function Stream({
 }) {
   const [open, toggleOpen] = useRememberedOpen(openKey);
   const body = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  // Follow the newest words as they are revealed: whenever the text grows a line, in the same frame, and not otherwise.
   useEffect(() => {
-    if (!streaming || !open) {
+    const scroller = body.current;
+    const inner = content.current;
+    if (!streaming || !open || !scroller || !inner) {
       return;
     }
 
-    const timer = setInterval(() => body.current && (body.current.scrollTop = body.current.scrollHeight), 120); // follow the newest words as they are revealed
+    const follow = () => (scroller.scrollTop = scroller.scrollHeight);
+    const resizes = new ResizeObserver(follow);
+    resizes.observe(inner);
+    follow();
 
-    return () => clearInterval(timer);
+    return () => resizes.disconnect();
   }, [streaming, open]);
 
   return (
@@ -60,8 +67,10 @@ export function Stream({
       </button>
       <Collapse open={open} shouldUnmountClosed>
         <div ref={body} class="mt-1.5 max-h-56 select-text overflow-y-auto whitespace-pre-wrap border-l-2 pl-3 text-xs leading-relaxed text-muted-foreground">
-          <FadeText text={text} streaming={streaming} />
-          {streaming && <Caret />}
+          <div ref={content}>
+            <FadeText text={text} streaming={streaming} />
+            {streaming && <Caret />}
+          </div>
         </div>
         {children}
       </Collapse>

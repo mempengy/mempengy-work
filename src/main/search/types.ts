@@ -18,6 +18,8 @@ export interface FilesQuery {
   glob?: string;
   path?: string;
   limit?: number;
+  /** The most `limit` may ask for. The agent's tool keeps the default. */
+  maxLimit?: number;
 }
 
 /** What a structural (AST) search asks for. Paths are relative to the workspace and never leave it. */

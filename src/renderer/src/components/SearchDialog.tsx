@@ -1,11 +1,13 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { memo } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus, Puzzle, Search, Settings, Sparkles } from 'lucide-preact';
+import { File, FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus, Puzzle, Search, Settings, Sparkles } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
-import type { ContentHit } from '../../../shared/ipc';
+import type { ArtifactHit, ContentHit, FileHit } from '../../../shared/ipc';
 import { matchesWords, splitSnippet } from '../../../shared/search';
-import { api } from '../api';
+import { kindIcon } from './ArtifactLink';
+import { officeMeta } from './rightpane/office-meta';
+import { findArtifacts, findFiles, findMessages, openArtifact, openFile, useFound } from './search-found';
 import { activeId, newThread, openPlugins, projectById, restartOnboarding, searchOpen, selectThread, settingsOpen, threads, workspaceTree } from '../state';
 import { overlays, paneOpen, setPane, setSidebarOpen, sidebarOpen } from '../layout';
 import { cn } from '@/lib/utils';
@@ -102,14 +104,58 @@ function projectRows(query: string): Row[] {
     });
 }
 
-function buildRows(query: string, hits: ContentHit[]): Row[] {
+function artifactRows(hits: ArtifactHit[]): Row[] {
+  const threadsById = new Map(threads.value.map((thread) => [thread.id, thread]));
+
+  return hits.flatMap((hit) => {
+    const thread = threadsById.get(hit.threadId);
+
+    return thread
+      ? [
+          {
+            key: `d:${hit.id}`,
+            group: copy.dialogs.search.groups.artifacts,
+            icon: kindIcon(hit.kind, officeMeta(hit.format).icon, 15),
+            label: hit.title,
+            detail: thread.title,
+            snippet: hit.snippet,
+            run: go(() => void openArtifact(hit))
+          }
+        ]
+      : [];
+  });
+}
+
+/** The project or chat a file is in, and where inside it. */
+function fileRows(hits: FileHit[]): Row[] {
+  return hits.map<Row>((hit) => {
+    const owner = hit.projectId ? projectById(hit.projectId)?.name : threads.value.find((thread) => thread.id === hit.threadId)?.title;
+
+    return {
+      key: `f:${hit.projectId ?? hit.threadId}:${hit.path}`,
+      group: copy.dialogs.search.groups.files,
+      icon: <File size={15} />,
+      label: hit.name,
+      detail: [owner, hit.directory].filter(Boolean).join(' · ') || undefined,
+      run: go(() => void openFile(hit))
+    };
+  });
+}
+
+interface Found {
+  messages: ContentHit[];
+  artifacts: ArtifactHit[];
+  files: FileHit[];
+}
+
+function buildRows(query: string, found: Found): Row[] {
   if (!query) {
     const recent = threads.value.slice(0, RECENT).map((thread) => ({ ...chatRow(thread), group: copy.dialogs.search.groups.recent }));
 
     return [...recent, ...actionRows(query)];
   }
 
-  return [...actionRows(query), ...chatRows(query, hits), ...projectRows(query)];
+  return [...actionRows(query), ...chatRows(query, found.messages), ...artifactRows(found.artifacts), ...fileRows(found.files), ...projectRows(query)];
 }
 
 function Results({ rows, cursor, onCursor }: { rows: Row[]; cursor: number; onCursor: (cursor: number) => void }) {
@@ -180,35 +226,13 @@ function SearchField({ query, onQuery, onKeyDown, activeRow }: SearchFieldProps)
   );
 }
 
-/** Message search goes to the main process, a beat after typing stops; late answers to old queries are dropped. */
-function useMessageSearch(query: string) {
-  const [hits, setHits] = useState<ContentHit[]>([]);
-  const seq = useRef(0);
-  useEffect(() => {
-    const trimmedQuery = query.trim();
-    const mine = ++seq.current;
-    if (!trimmedQuery) {
-      return void setHits([]);
-    }
-
-    const timer = setTimeout(() => {
-      api.threads.search(trimmedQuery).then(
-        (found) => mine === seq.current && setHits(found),
-        () => mine === seq.current && setHits([])
-      );
-    }, 120);
-
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  return [hits, setHits] as const;
-}
-
-/** ⌘K: jump to a chat (by title or by what was said), a project, or a command. */
+/** ⌘K: jump to a chat (by title or by what was said), an artifact, a file, a project, or a command. */
 export function SearchDialog() {
   const open = searchOpen.value;
   const [query, setQuery] = useState('');
-  const [hits, setHits] = useMessageSearch(query);
+  const [messages, setMessages] = useFound(query, findMessages);
+  const [artifacts, setArtifacts] = useFound(query, findArtifacts);
+  const [files, setFiles] = useFound(query, findFiles);
   const [cursor, setCursor] = useState(0);
   const list = useRef<HTMLDivElement>(null);
 
@@ -219,16 +243,18 @@ export function SearchDialog() {
 
     overlays.value++;
     setQuery('');
-    setHits([]);
+    setMessages([]);
+    setArtifacts([]);
+    setFiles([]);
     setCursor(0);
 
     return () => void overlays.value--;
-  }, [open, setHits]);
+  }, [open, setMessages, setArtifacts, setFiles]);
 
   const rows = useMemo<Row[]>(
-    () => buildRows(query.trim(), hits),
+    () => buildRows(query.trim(), { messages, artifacts, files }),
     // oxlint-disable-next-line react/exhaustive-deps -- the signals are read inside, so their values are the triggers
-    [query, hits, threads.value, workspaceTree.value]
+    [query, messages, artifacts, files, threads.value, workspaceTree.value]
   );
 
   useEffect(() => setCursor(0), [query]);

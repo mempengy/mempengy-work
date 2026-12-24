@@ -34,8 +34,8 @@ import type {
   RewindPreview,
   JobInfo
 } from './chats';
-import type { FileNode, GitState, FileChange, WorkspaceTree, ProjectPatch } from './projects';
-import type { NewArtifact, OfficeFormat, Artifact, ArtifactSummary, ArtifactVersion, Comment } from './artifacts';
+import type { FileNode, FileHit, GitState, FileChange, WorkspaceTree, ProjectPatch } from './projects';
+import type { NewArtifact, OfficeFormat, Artifact, ArtifactHit, ArtifactSummary, ArtifactVersion, Comment } from './artifacts';
 import type { BrowserTabInfo } from './browser';
 import type { McpServerInfo, McpServerInput } from './connectors';
 import type { SkillInfo, GithubSkillPreview, PluginsState, PluginPreview } from './plugins';
@@ -238,6 +238,10 @@ export interface IpcInvoke {
   'comments:ask': (threadId: string, id: number) => void;
   'threads:list': () => ThreadRow[];
   'threads:search': (query: string) => ContentHit[];
+  /** Artifacts of any chat of the mode, by title and text. */
+  'artifacts:search': (query: string, mode: ThreadMode) => ArtifactHit[];
+  /** Files of any folder of the mode, by name; those of the open chat come first. */
+  'files:search': (query: string, mode: ThreadMode, currentThreadId: string | null) => FileHit[];
   // oxlint-disable-next-line max-params -- IPC contract shared with the main process
   'threads:create': (
     title?: string,

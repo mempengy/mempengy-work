@@ -33,6 +33,16 @@ export interface Artifact extends Authorship {
 export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> &
   Partial<Pick<Artifact, 'actor'> & Authorship> & { /** Sections still marked pending (outline-first writing). */ pending: number };
 
+/** An artifact of any chat that matches a search. The snippet is there when its text matched, with the words in HIT_START / HIT_END. */
+export interface ArtifactHit {
+  threadId: string;
+  id: number;
+  kind: ArtifactKind;
+  format?: OfficeFormat;
+  title: string;
+  snippet?: string;
+}
+
 export interface ArtifactVersion {
   id: number;
   version: number;

@@ -9,6 +9,7 @@ import { ThreadService } from '../thread-service';
 import { DataTransfer } from '../transfer/service';
 import { getBrowser, mainWindow } from '../window';
 import { WorkspaceFiles } from '../workspace-files';
+import { FileSearch } from '../file-search';
 import type { Agent } from './agent';
 import type { Extensions } from './extensions';
 import type { Models } from './models';
@@ -76,6 +77,7 @@ export function registerHandlers(parts: HandlerParts) {
 
   const connections = new ProviderConnections(settings, providers, providerAuth);
   const files = new WorkspaceFiles({ projects, snapshots, openFolder: () => settings.workspace });
+  const fileSearch = new FileSearch({ projects, threads, search: services.search });
   const transfer = new DataTransfer({
     db,
     threads,
@@ -91,6 +93,7 @@ export function registerHandlers(parts: HandlerParts) {
       settings,
       connections,
       files,
+      fileSearch,
       transfer,
       providers,
       providerAuth,

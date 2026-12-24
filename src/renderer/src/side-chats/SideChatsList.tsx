@@ -1,7 +1,7 @@
 import { MessageSquare, MessageSquarePlus, Trash2 } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { removeThread, threads } from '@/state';
-import { createSideChat, stateOf } from '@/agent';
+import { createSideChat, statusOf } from '@/agent';
 import type { SideChatInfo } from '../../../shared/ipc';
 import { forgetTab, openTab, updateSideChatTitle } from '@/tabs';
 import { Button } from '../components/ui/button';
@@ -10,7 +10,7 @@ import { copy } from '../../../themes/active';
 
 export function SideChatsList({ parentId }: { parentId: string }) {
   const [items, setItems] = useState<SideChatInfo[]>([]);
-  const busy = ['running', 'approval'].includes(stateOf(parentId).status);
+  const busy = ['running', 'approval'].includes(statusOf(parentId));
   useEffect(() => {
     let live = true;
     void api.sideChats.list(parentId).then((rows) => {

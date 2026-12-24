@@ -1,8 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { and, asc, desc, eq, notInArray } from 'drizzle-orm';
+import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm';
+import { listed } from './db';
+import { toMatch } from './fts';
 import { orm } from './migrations';
 import { artifactVersions, artifacts } from './schema';
-import type { Artifact, ArtifactKind, ArtifactSummary, ArtifactVersion, OfficeFormat } from '../shared/ipc';
+import type { Artifact, ArtifactHit, ArtifactKind, ArtifactSummary, ArtifactVersion, OfficeFormat } from '../shared/ipc';
+import type { ThreadMode } from '../shared/events';
+import { HIT_END, HIT_START } from '../shared/search';
 import { toActor, type Actor } from '../shared/actor';
 import { pendingCount } from '../shared/outline';
 import { authorship, type People, KEEP_VERSIONS, KEEP_OFFICE_VERSIONS, toKind, toFormat, toArtifact, META, toBytes } from './artifact-rows';
@@ -29,6 +33,35 @@ export class ArtifactReader {
       .where(eq(artifacts.kind, 'doc'))
       .orderBy(asc(artifacts.id))
       .all();
+  }
+
+  /** Artifacts of the mode's chats that match `query`, a match in the title ahead of one in the text. Hidden chats are left out. */
+  search(query: string, mode: ThreadMode, limit = 8): ArtifactHit[] {
+    const match = toMatch(query);
+    if (!match) {
+      return [];
+    }
+
+    // artifacts_fts is a virtual table that the schema does not describe, so this one stays SQL.
+    const rows = this.orm.all<{ threadId: string; id: number; kind: string; format: string | null; title: string; snippet: string }>(sql`
+      SELECT a.thread_id AS threadId, a.id, a.kind, a.format, a.title, snippet(artifacts_fts, 1, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
+      FROM artifacts_fts f JOIN artifacts a ON a.id = f.rowid JOIN threads t ON t.id = a.thread_id
+      WHERE artifacts_fts MATCH ${match} AND coalesce(t.mode, 'work') = ${mode} AND ${listed(sql`t.kind`)}
+      ORDER BY bm25(artifacts_fts, 10.0, 1.0), a.updated_at DESC LIMIT ${limit}`);
+
+    return rows.map((row) => {
+      const kind = toKind(row.kind);
+
+      return {
+        threadId: row.threadId,
+        id: row.id,
+        kind,
+        title: row.title,
+        ...(kind === 'office' ? { format: toFormat(row.format) } : {}),
+        // Heading marks are noise in a one-line snippet.
+        ...(row.snippet?.includes(HIT_START) ? { snippet: row.snippet.replace(/^#{1,6} /gm, '') } : {})
+      };
+    });
   }
 
   list(threadId: string): ArtifactSummary[] {

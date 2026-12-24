@@ -36,8 +36,9 @@ const folderHandlers = ({ rootIfAny }: Deps) => {
 };
 
 /** The channels for the files and repository a chat works in. */
-const workspaceHandlers = ({ threads, files, rootIfAny, tracker, workers, sessions }: Deps) =>
+const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker, workers, sessions }: Deps) =>
   ({
+    'files:search': (_e, ...[query, mode, currentThreadId]) => fileSearch.find(query, mode, currentThreadId),
     'files:read': (_e, path, threadId) => files.read(path, threadId),
     'files:open': async (_e, path, threadId) => {
       const abs = files.locate(path, threadId);
@@ -78,6 +79,7 @@ const workspaceHandlers = ({ threads, files, rootIfAny, tracker, workers, sessio
 const documentHandlers = ({ artifacts, officeLive, comments, commentAsks }: Deps) =>
   ({
     'artifacts:list': (_e, id) => artifacts.list(id),
+    'artifacts:search': (_e, query, mode) => artifacts.search(query, mode),
     'artifacts:get': (_e, id, doc) => artifacts.get(id, doc),
     'artifacts:new': async (_e, id, what) => {
       const made =

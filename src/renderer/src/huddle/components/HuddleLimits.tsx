@@ -56,7 +56,7 @@ function HuddleBudget() {
               role="radio"
               aria-checked={budget === choice}
               class={cn(
-                'h-7 min-w-11 rounded-md px-2.5 text-xs tabular-nums transition-all',
+                'h-7 min-w-11 rounded-md px-2.5 text-xs tabular-nums transition-[color,background-color,box-shadow]',
                 budget === choice
                   ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
                   : 'text-muted-foreground hover:text-foreground'
@@ -70,7 +70,7 @@ function HuddleBudget() {
             role="radio"
             aria-checked={budget === UNLIMITED_BUDGET}
             class={cn(
-              'h-7 rounded-md px-2.5 text-xs transition-all',
+              'h-7 rounded-md px-2.5 text-xs transition-[color,background-color,box-shadow]',
               budget === UNLIMITED_BUDGET
                 ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
                 : 'text-muted-foreground hover:text-foreground'
@@ -104,7 +104,7 @@ function ParallelAgents() {
               role="radio"
               aria-checked={current === choice}
               class={cn(
-                'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-all',
+                'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-[color,background-color,box-shadow]',
                 current === choice
                   ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
                   : 'text-muted-foreground hover:text-foreground'
@@ -146,7 +146,7 @@ function NumberLimit({ title, detail, current, choices, onChoose }: NumberLimitP
               role="radio"
               aria-checked={current === choice}
               class={cn(
-                'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-all',
+                'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-[color,background-color,box-shadow]',
                 current === choice
                   ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
                   : 'text-muted-foreground hover:text-foreground'
@@ -187,7 +187,7 @@ function HatchExperts() {
                 role="radio"
                 aria-checked={limit === choice}
                 class={cn(
-                  'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-all',
+                  'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-[color,background-color,box-shadow]',
                   limit === choice
                     ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
                     : 'text-muted-foreground hover:text-foreground'
