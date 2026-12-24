@@ -10,6 +10,7 @@ import { docFindOpen, flowHistoryOpen, historyOpen, outlineHidden, outlineListed
 import { a2uiHistoryOpen, downloadA2UI } from '../A2UIEditor';
 import { downloadHtml, htmlHistoryOpen } from '../HtmlPreview';
 import { Button } from '../ui/button';
+import { Tip } from '../ui/tooltip';
 import { copy } from '../../../../themes/active';
 
 function OpenCommentCount() {
@@ -48,18 +49,19 @@ function DocActions({ docId }: { docId: number }) {
   return (
     <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
       <ModeMenu docId={docId} />
-      <Button
-        variant="ghost"
-        size="icon"
-        data-popover="find"
-        class={cn(docFindOpen.value && 'bg-accent text-foreground')}
-        title={copy.pane.find}
-        aria-label={copy.pane.find}
-        aria-pressed={docFindOpen.value}
-        onClick={() => (docFindOpen.value = !docFindOpen.value)}
-      >
-        <Search size={14} />
-      </Button>
+      <Tip label={copy.pane.find} side="bottom">
+        <Button
+          variant="ghost"
+          size="icon"
+          data-popover="find"
+          class={cn(docFindOpen.value && 'bg-accent text-foreground')}
+          aria-label={copy.pane.find}
+          aria-pressed={docFindOpen.value}
+          onClick={() => (docFindOpen.value = !docFindOpen.value)}
+        >
+          <Search size={14} />
+        </Button>
+      </Tip>
       {/* Always there, so the header does not shift as a document's headings load. */}
       <Button
         variant="ghost"

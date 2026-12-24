@@ -112,7 +112,13 @@ function useMatchEngine(editor: DocEditor, layout: DocLayout, criteria: SearchCr
         return;
       }
 
-      if (!docFindOpen.value || !has || !query) {
+      if (!docFindOpen.value) {
+        clearFindDecorations(view);
+
+        return;
+      }
+
+      if (!has || !query) {
         clearFindDecorations(view);
         setMatches([]);
         setActiveIndex(0);

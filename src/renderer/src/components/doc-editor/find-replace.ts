@@ -1,6 +1,5 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model';
-import { Plugin, PluginKey } from 'prosemirror-state';
-import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
+import type { EditorView } from 'prosemirror-view';
 
 export interface FindOptions {
   isCaseSensitive: boolean;
@@ -23,22 +22,34 @@ export interface DocMatch {
   to: number;
 }
 
+/** The CSS Custom Highlight API's constructor, which the TypeScript DOM library does not declare yet. */
+interface HighlightWindow {
+  Highlight: new (...ranges: Range[]) => unknown;
+}
+
 const WORD_CHAR = /[\p{L}\p{N}_]/u;
 const INLINE_OBJECT_CHAR = '\uFFFC';
 const MAX_PREFILL_LENGTH = 200;
+const FIND_HIGHLIGHT_NAME = 'find';
+const FIND_ACTIVE_HIGHLIGHT_NAME = 'find-active';
 
-const findKey = new PluginKey<DecorationSet>('docFind');
-const findPlugin = new Plugin<DecorationSet>({
-  key: findKey,
-  state: {
-    init: () => DecorationSet.empty,
-    apply: (transaction, decorationSet) =>
-      (transaction.getMeta(findKey) as DecorationSet | undefined) ?? decorationSet.map(transaction.mapping, transaction.doc)
-  },
-  props: {
-    decorations: (state) => findKey.getState(state)
+function getHighlightRegistry(): Map<string, unknown> | undefined {
+  return (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
+}
+
+function createDomRange(view: EditorView, match: DocMatch): Range | null {
+  try {
+    const start = view.domAtPos(match.from);
+    const end = view.domAtPos(match.to);
+    const range = document.createRange();
+    range.setStart(start.node, start.offset);
+    range.setEnd(end.node, end.offset);
+
+    return range;
+  } catch {
+    return null;
   }
-});
+}
 
 function isWordBoundary(text: string, start: number, end: number): boolean {
   const before = start > 0 ? text[start - 1] : '';
@@ -150,30 +161,43 @@ export function findMatchesInDoc(doc: ProseMirrorNode, query: string, options: F
   return matches;
 }
 
-function ensureFindPlugin(view: EditorView): void {
-  if (!view.state.plugins.includes(findPlugin)) {
-    view.updateState(view.state.reconfigure({ plugins: [...view.state.plugins, findPlugin] }));
-  }
-}
-
-/** Highlights every match in the document and marks the active one distinctly. */
+/** Highlights every match using CSS Custom Highlights so DOM text nodes and comment ranges are never split. */
 export function applyFindDecorations(view: EditorView, matches: DocMatch[], activeIndex: number): void {
-  ensureFindPlugin(view);
-  const decorations = matches.map((match, i) =>
-    Decoration.inline(match.from, match.to, { class: i === activeIndex ? 'find-match find-match-active' : 'find-match' })
-  );
-  const transaction = view.state.tr.setMeta(findKey, DecorationSet.create(view.state.doc, decorations)).setMeta('addToHistory', false);
-  view.dispatch(transaction);
-}
-
-/** Removes all find highlight decorations from the document. */
-export function clearFindDecorations(view: EditorView): void {
-  if (!view.state.plugins.includes(findPlugin)) {
+  const registry = getHighlightRegistry();
+  if (!registry) {
     return;
   }
 
-  const transaction = view.state.tr.setMeta(findKey, DecorationSet.empty).setMeta('addToHistory', false);
-  view.dispatch(transaction);
+  const inactiveRanges: Range[] = [];
+  const activeRanges: Range[] = [];
+
+  for (let i = 0; i < matches.length; i++) {
+    const range = createDomRange(view, matches[i]);
+    if (!range) {
+      continue;
+    }
+
+    if (i === activeIndex) {
+      activeRanges.push(range);
+    } else {
+      inactiveRanges.push(range);
+    }
+  }
+
+  const HighlightCtor = (window as unknown as HighlightWindow).Highlight;
+  registry.set(FIND_HIGHLIGHT_NAME, new HighlightCtor(...inactiveRanges));
+  registry.set(FIND_ACTIVE_HIGHLIGHT_NAME, new HighlightCtor(...activeRanges));
+}
+
+/** Removes all find highlights without mutating the editor DOM. */
+export function clearFindDecorations(_view: EditorView): void {
+  const registry = getHighlightRegistry();
+  if (!registry) {
+    return;
+  }
+
+  registry.delete(FIND_HIGHLIGHT_NAME);
+  registry.delete(FIND_ACTIVE_HIGHLIGHT_NAME);
 }
 
 /** Scrolls the active match comfortably into view inside the document scroller. */

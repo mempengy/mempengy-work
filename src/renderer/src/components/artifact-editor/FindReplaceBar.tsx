@@ -1,11 +1,11 @@
-import { ChevronDown, ChevronRight, ChevronUp, Replace, ReplaceAll, X } from 'lucide-preact';
-import type { RefObject } from 'preact';
+import { ChevronDown, ChevronRight, ChevronUp, Replace, ReplaceAll, Search, X } from 'lucide-preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
 import { Button } from '../ui/button';
-import { Input } from '../ui/input';
 import { useAnimatedPresence } from '../ui/motion';
+import { Tip } from '../ui/tooltip';
 import type { FindReplaceState } from './use-find-replace';
 
 function formatCountLabel(query: string, matchCount: number, activeIndex: number): string {
@@ -47,89 +47,118 @@ function handleReplaceKeyDown(e: KeyboardEvent, findReplace: FindReplaceState): 
   }
 }
 
-function FindRow({ findReplace, findInputRef }: { findReplace: FindReplaceState; findInputRef: RefObject<HTMLInputElement | null> }) {
-  const hasMatches = findReplace.matchCount > 0;
-  const countLabel = formatCountLabel(findReplace.query, findReplace.matchCount, findReplace.activeIndex);
+interface ActionButtonProps {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  isPressed?: boolean;
+  isExpanded?: boolean;
+  class?: string;
+  children: ComponentChildren;
+}
 
+function ActionButton({ label, onClick, disabled, isPressed, isExpanded, class: cls, children }: ActionButtonProps) {
   return (
-    <div class="flex items-center gap-1">
-      {!findReplace.isReadOnly && (
+    <Tip label={label} side="bottom">
+      <span class="inline-flex shrink-0">
         <Button
           variant="ghost"
           size="icon"
-          class="size-6 shrink-0"
-          title={copy.editor.find.toggleReplace}
-          aria-label={copy.editor.find.toggleReplace}
-          aria-expanded={findReplace.isReplaceExpanded}
-          onClick={findReplace.toggleReplace}
+          disabled={disabled}
+          aria-label={label}
+          aria-pressed={isPressed}
+          aria-expanded={isExpanded}
+          onClick={onClick}
+          class={cn('size-7 rounded transition-colors duration-150', isPressed && 'bg-primary/12 text-primary hover:bg-primary/18 hover:text-primary', cls)}
         >
-          {findReplace.isReplaceExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          {children}
         </Button>
+      </span>
+    </Tip>
+  );
+}
+
+function OptionToggle({ label, isActive, onClick, children }: { label: string; isActive: boolean; onClick: () => void; children: ComponentChildren }) {
+  return (
+    <Tip label={label} side="bottom">
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={isActive}
+        onClick={onClick}
+        class={cn(
+          'inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded px-1 text-[11px] font-medium tracking-tight transition-all duration-150',
+          isActive ? 'bg-primary/12 text-primary ring-1 ring-primary/25' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+        )}
+      >
+        {children}
+      </button>
+    </Tip>
+  );
+}
+
+function FindInputWell({ findReplace, findInputRef }: { findReplace: FindReplaceState; findInputRef: RefObject<HTMLInputElement | null> }) {
+  const hasNoMatches = Boolean(findReplace.query) && findReplace.matchCount === 0;
+  const countLabel = formatCountLabel(findReplace.query, findReplace.matchCount, findReplace.activeIndex);
+
+  return (
+    <div
+      class={cn(
+        'flex h-8 min-w-0 flex-1 items-center gap-1 rounded-md border bg-background/85 pl-2 pr-1 transition-all duration-150',
+        'focus-within:border-foreground/30 focus-within:ring-2 focus-within:ring-primary/15 dark:focus-within:border-highlight/30',
+        hasNoMatches && 'border-destructive/45 focus-within:border-destructive/60 focus-within:ring-destructive/15'
       )}
-      <Input
+    >
+      <Search size={13} class="shrink-0 text-muted-foreground/70" />
+      <input
         ref={findInputRef}
         value={findReplace.query}
         placeholder={copy.editor.find.findPlaceholder}
         aria-label={copy.editor.find.findPlaceholder}
-        class="h-7 min-w-0 flex-1 px-2 text-xs"
+        class="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-foreground caret-primary outline-none placeholder:text-muted-foreground/60"
         onInput={(e) => findReplace.setQuery((e.currentTarget as HTMLInputElement).value)}
         onKeyDown={(e) => handleFindKeyDown(e, findReplace)}
       />
-      <Button
-        variant="ghost"
-        size="icon"
-        class={cn('size-6 shrink-0 text-[11px] font-semibold', findReplace.isCaseSensitive && 'bg-accent text-foreground')}
-        title={copy.editor.find.matchCase}
-        aria-label={copy.editor.find.matchCase}
-        aria-pressed={findReplace.isCaseSensitive}
-        onClick={findReplace.toggleCaseSensitive}
-      >
-        {copy.editor.find.matchCaseShort}
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        class={cn('size-6 shrink-0 text-[11px] font-semibold', findReplace.isWholeWord && 'bg-accent text-foreground')}
-        title={copy.editor.find.wholeWord}
-        aria-label={copy.editor.find.wholeWord}
-        aria-pressed={findReplace.isWholeWord}
-        onClick={findReplace.toggleWholeWord}
-      >
-        {copy.editor.find.wholeWordShort}
-      </Button>
-      <span class="min-w-[44px] shrink-0 text-center text-[10px] tabular-nums text-muted-foreground">{countLabel}</span>
-      <Button
-        variant="ghost"
-        size="icon"
-        class="size-6 shrink-0"
-        title={copy.editor.find.previous}
-        aria-label={copy.editor.find.previous}
-        disabled={!hasMatches}
-        onClick={findReplace.goToPrevious}
-      >
-        <ChevronUp size={13} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        class="size-6 shrink-0"
-        title={copy.editor.find.next}
-        aria-label={copy.editor.find.next}
-        disabled={!hasMatches}
-        onClick={findReplace.goToNext}
-      >
-        <ChevronDown size={13} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        class="size-6 shrink-0"
-        title={copy.editor.find.close}
-        aria-label={copy.editor.find.close}
-        onClick={findReplace.close}
-      >
-        <X size={13} />
-      </Button>
+      {countLabel && (
+        <span class={cn('shrink-0 select-none px-1 text-[11px] font-medium tabular-nums', hasNoMatches ? 'text-destructive' : 'text-muted-foreground')}>
+          {countLabel}
+        </span>
+      )}
+      <div class="flex shrink-0 items-center gap-0.5">
+        <OptionToggle label={copy.editor.find.matchCase} isActive={findReplace.isCaseSensitive} onClick={findReplace.toggleCaseSensitive}>
+          {copy.editor.find.matchCaseShort}
+        </OptionToggle>
+        <OptionToggle label={copy.editor.find.wholeWord} isActive={findReplace.isWholeWord} onClick={findReplace.toggleWholeWord}>
+          {copy.editor.find.wholeWordShort}
+        </OptionToggle>
+      </div>
+    </div>
+  );
+}
+
+function FindRow({ findReplace, findInputRef }: { findReplace: FindReplaceState; findInputRef: RefObject<HTMLInputElement | null> }) {
+  const hasMatches = findReplace.matchCount > 0;
+
+  return (
+    <div class="flex items-center gap-1">
+      {!findReplace.isReadOnly && (
+        <ActionButton label={copy.editor.find.toggleReplace} isExpanded={findReplace.isReplaceExpanded} onClick={findReplace.toggleReplace} class="size-6">
+          <ChevronRight size={13} class={cn('transition-transform duration-150', findReplace.isReplaceExpanded && 'rotate-90')} />
+        </ActionButton>
+      )}
+      <FindInputWell findReplace={findReplace} findInputRef={findInputRef} />
+      <div class="flex shrink-0 items-center gap-0.5">
+        <ActionButton label={copy.editor.find.previous} disabled={!hasMatches} onClick={findReplace.goToPrevious}>
+          <ChevronUp size={14} />
+        </ActionButton>
+        <ActionButton label={copy.editor.find.next} disabled={!hasMatches} onClick={findReplace.goToNext}>
+          <ChevronDown size={14} />
+        </ActionButton>
+        <span class="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+        <ActionButton label={copy.editor.find.close} onClick={findReplace.close}>
+          <X size={14} />
+        </ActionButton>
+      </div>
     </div>
   );
 }
@@ -138,37 +167,31 @@ function ReplaceRow({ findReplace }: { findReplace: FindReplaceState }) {
   const hasMatches = findReplace.matchCount > 0;
 
   return (
-    <div class="flex items-center gap-1 pl-7">
-      <Input
-        value={findReplace.replacement}
-        placeholder={copy.editor.find.replacePlaceholder}
-        aria-label={copy.editor.find.replacePlaceholder}
-        class="h-7 min-w-0 flex-1 px-2 text-xs"
-        onInput={(e) => findReplace.setReplacement((e.currentTarget as HTMLInputElement).value)}
-        onKeyDown={(e) => handleReplaceKeyDown(e, findReplace)}
-      />
-      <Button
-        variant="ghost"
-        size="icon"
-        class="size-7 shrink-0"
-        title={copy.editor.find.replace}
-        aria-label={copy.editor.find.replace}
-        disabled={!hasMatches}
-        onClick={findReplace.replaceCurrent}
+    <div class="enter-soft flex items-center gap-1 pl-7">
+      <div
+        class={cn(
+          'flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md border bg-background/85 pl-2 pr-2 transition-all duration-150',
+          'focus-within:border-foreground/30 focus-within:ring-2 focus-within:ring-primary/15 dark:focus-within:border-highlight/30'
+        )}
       >
-        <Replace size={13} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        class="size-7 shrink-0"
-        title={copy.editor.find.replaceAll}
-        aria-label={copy.editor.find.replaceAll}
-        disabled={!hasMatches}
-        onClick={findReplace.replaceAll}
-      >
-        <ReplaceAll size={13} />
-      </Button>
+        <Replace size={13} class="shrink-0 text-muted-foreground/70" />
+        <input
+          value={findReplace.replacement}
+          placeholder={copy.editor.find.replacePlaceholder}
+          aria-label={copy.editor.find.replacePlaceholder}
+          class="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-foreground caret-primary outline-none placeholder:text-muted-foreground/60"
+          onInput={(e) => findReplace.setReplacement((e.currentTarget as HTMLInputElement).value)}
+          onKeyDown={(e) => handleReplaceKeyDown(e, findReplace)}
+        />
+      </div>
+      <div class="flex shrink-0 items-center gap-0.5">
+        <ActionButton label={copy.editor.find.replace} disabled={!hasMatches} onClick={findReplace.replaceCurrent}>
+          <Replace size={14} />
+        </ActionButton>
+        <ActionButton label={copy.editor.find.replaceAll} disabled={!hasMatches} onClick={findReplace.replaceAll}>
+          <ReplaceAll size={14} />
+        </ActionButton>
+      </div>
     </div>
   );
 }
@@ -195,7 +218,7 @@ export function FindReplaceBar({ findReplace }: { findReplace: FindReplaceState 
       data-state={presence.state}
       data-side="bottom"
       onAnimationEnd={presence.onAnimationEnd}
-      class="popover-motion absolute right-3 top-2 z-[46] flex w-[340px] max-w-[calc(100%-24px)] origin-top-right flex-col gap-1.5 rounded-lg border bg-popover p-2 shadow-popover"
+      class="popover-motion absolute right-3 top-3 z-[46] flex w-[388px] max-w-[calc(100%-24px)] origin-top-right flex-col gap-1.5 rounded-lg border border-border/80 bg-popover/95 p-1.5 shadow-popover backdrop-blur-md"
       role="search"
       aria-label={copy.editor.find.label}
     >
