@@ -10,13 +10,9 @@ import { copy } from '../../themes/active';
 import type { ClaimAccess } from '../agent/tools/artifact-session';
 import type { ArtifactStore } from '../artifacts';
 import { ClaimStore, locksOf } from '../claims';
-import type { CommentStore } from '../comments';
 import type { ThreadStore } from '../db';
-import type { RunCoordinator } from '../runs';
-import type { SessionStore } from '../sessions';
 import type { Settings } from '../settings';
 import type { TranscriptStore } from '../transcript-store';
-import type { UsageStore } from '../usage';
 import { HuddleAddressing } from './addressing';
 import { huddleAgentExtension } from './agent-extension';
 import { ChatHatStore, HatStore, TeamStore, hatLookup } from './hat-store';
@@ -25,6 +21,7 @@ import { huddleRunHooks } from './run-hooks';
 import { readLimitsFrom } from './limits';
 import { HuddleService } from './service';
 import { HuddleStore } from './store';
+import type { FirstPartyFeature } from '../first-party';
 import { huddleThreadHooks } from './thread-hooks';
 import { huddleTools } from './tools';
 
@@ -88,6 +85,12 @@ const claimingOf = (huddles: HuddleStore, store: ClaimStore, publish: (huddleId:
   }
 });
 
+/** A member's writes are signed by the member; everything else is the persona's. */
+const actorFor =
+  (huddles: HuddleStore) =>
+  (id: string): Actor =>
+    huddles.member(id) ? memberActor(id) : 'persona';
+
 export interface HuddleParts {
   db: DatabaseSync;
   threads: ThreadStore;
@@ -95,7 +98,7 @@ export interface HuddleParts {
   settings: Settings;
 }
 
-export function createHuddle({ db, threads, transcripts, settings }: HuddleParts) {
+export function createHuddle({ db, threads, transcripts, settings }: HuddleParts): FirstPartyFeature {
   const huddles = new HuddleStore(db);
   const teams = new TeamStore(db);
   const { hats, chatHats } = expertStores(db, settings);
@@ -108,12 +111,12 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
   let service: HuddleService | undefined;
   let addressing: HuddleAddressing | undefined;
   const hatsOf = (id?: string) => [...PRESET_HATS, ...hats.list(), ...(id ? chatHats.list(id) : [])];
-  /** A member's writes are signed by the member; everything else is the persona's. */
-  const actorOf = (id: string): Actor => (huddles.member(id) ? memberActor(id) : 'persona');
+  const actorOf = actorFor(huddles);
 
   return {
+    id: 'huddle',
     actorOf,
-    isExpertName: expertNamesOf(hats, chatHats),
+    isReservedName: expertNamesOf(hats, chatHats),
     people: peopleOf(huddles, settings),
     claiming,
     tools: () => (service && settings.huddleEnabled ? huddleTools(service, { hatch: settings.huddleHatch }) : []),
@@ -139,7 +142,7 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
       }
     }),
     /** Makes the service, picks up what the last quit left, and returns the window's handlers. */
-    start(deps: { artifacts: ArtifactStore; comments: CommentStore; runs: RunCoordinator; sessions: SessionStore; usage: UsageStore }) {
+    start(deps) {
       deps.artifacts.locks = locksOf(claims, claiming.changed);
       const started = new HuddleService({
         huddles,
@@ -175,5 +178,3 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
     }
   };
 }
-
-export type Huddle = ReturnType<typeof createHuddle>;

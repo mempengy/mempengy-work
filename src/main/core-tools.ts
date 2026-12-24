@@ -24,7 +24,7 @@ import type { computerTools } from './computer/tools';
 import type { ThreadStore } from './db';
 import type { TranscriptStore } from './transcript-store';
 import type { Status } from '../shared/transcript';
-import type { Huddle } from './huddle/feature';
+import type { FirstParty } from './first-party';
 import type { JobManager } from './jobs';
 import { memoryTools, type MemoryStore } from './memory';
 import type { OfficeLive } from './office-live';
@@ -53,7 +53,7 @@ export interface CoreToolDeps {
   memory: MemoryStore;
   jobs: JobManager;
   workers: WorkerStore;
-  huddle: Huddle;
+  firstParty: FirstParty;
   computer: ReturnType<typeof computerTools>;
   rootOf: (threadId: string) => string | null;
   stopRun: (threadId: string) => void;
@@ -64,7 +64,7 @@ export interface CoreToolDeps {
 
 /** Read every time an agent is built, so a setting that switches tools on or off takes effect with the next run. */
 export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
-  const { settings, threads, artifacts, huddle, networkApprovals, rootOf } = deps;
+  const { settings, threads, artifacts, firstParty, networkApprovals, rootOf } = deps;
   const resourceOf = (id: string) => threads.resourceThreadId(id) ?? id;
   const getSandboxSettings = threadSandbox(settings, threads);
   const sandboxed = { sandboxManager: deps.sandbox, getSandboxSettings, rootOf };
@@ -74,9 +74,9 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...deps.computer,
     ...shellTools({ ...sandboxed, networkApprovals }),
     ...browserTools(getBrowser, thumbnail),
-    ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: huddle.actorOf, claims: huddle.claiming }),
-    ...officeTools(artifacts, resourceOf, deps.officeLive, { actorOf: huddle.actorOf, claims: huddle.claiming }),
-    ...huddle.tools(),
+    ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: firstParty.actorOf, claims: firstParty.claiming }),
+    ...officeTools(artifacts, resourceOf, deps.officeLive, { actorOf: firstParty.actorOf, claims: firstParty.claiming }),
+    ...firstParty.tools(),
     ...askTools(),
     ...showTools(deps.shown),
     ...toolGroupTools(),

@@ -2,7 +2,8 @@ import { join } from 'node:path';
 import { ArtifactStore } from '../artifacts';
 import { AttachmentStore } from '../attachments';
 import { CommentStore } from '../comments';
-import { createHuddle } from '../huddle/feature';
+import { joinFirstParty } from '../first-party';
+import { createFirstPartyFeatures } from '../first-party-features';
 import { MemoryStore } from '../memory';
 import { PinFollower } from '../pin-follow';
 import type { AppPaths } from '../paths';
@@ -14,7 +15,8 @@ import type { Models } from './models';
 import { SnapshotStore } from '../snapshots';
 
 /** What is saved for the chats. */
-export function createStores(paths: AppPaths, { db, threads, transcripts, settings }: Models) {
+export function createStores(paths: AppPaths, models: Models) {
+  const { db } = models;
   const artifacts = new ArtifactStore(db);
   const comments = new CommentStore(db);
   artifacts.pins = new PinFollower(comments, (threadId, docId) => {
@@ -25,7 +27,7 @@ export function createStores(paths: AppPaths, { db, threads, transcripts, settin
   });
   const projects = new ProjectStore(db, paths.workspaces, [paths.root, paths.cache]);
   const workers = new WorkerStore(db, paths.workspaces);
-  const huddle = createHuddle({ db, threads, transcripts, settings });
+  const firstParty = joinFirstParty(createFirstPartyFeatures(models));
   projects.worktreeOf = (id) => workers.pathOf(id);
   const attachments = new AttachmentStore(join(paths.history, 'attachments'));
   const shown = new ShownStore(join(paths.history, 'shown'));
@@ -42,7 +44,7 @@ export function createStores(paths: AppPaths, { db, threads, transcripts, settin
   // One for the app: two would write to the same private repository at once.
   const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
 
-  return { artifacts, comments, projects, workers, huddle, attachments, shown, memory, rootOfThread, snapshots };
+  return { artifacts, comments, projects, workers, firstParty, attachments, shown, memory, rootOfThread, snapshots };
 }
 
 export type Stores = ReturnType<typeof createStores>;

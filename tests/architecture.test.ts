@@ -341,3 +341,53 @@ test('a channel is declared in the file of its area, not in the joined contract'
   );
   assert.deepEqual(declaring.filter((file) => /huddle\/ipc\.ts$/.test(file)).length, 1, 'The huddle declares its own channels, in src/shared/huddle/ipc.ts.');
 });
+
+// A first-party feature hands the window's handlers over as `Partial<Handlers>`, so the compiler no longer proves that every channel has
+// one. This does: a channel that is declared and handled nowhere is a call from the window that never gets an answer.
+test('every channel the window can call has a handler in the main process', () => {
+  const declared = [...files('src/shared/ipc'), ...files('src/shared/huddle')]
+    .filter((file) => /(-channels|ipc)\.ts$/.test(file))
+    .flatMap((file) => [...readFileSync(join(root, file), 'utf8').matchAll(/^\s+'([a-zA-Z]+:[a-zA-Z]+)'\s*:/gm)].map((match) => match[1]));
+  const handled = files('src/main')
+    .filter((file) => /(^|\/)(ipc\/[^/]+|ipc)\.ts$/.test(file))
+    .map((file) => readFileSync(join(root, file), 'utf8'))
+    .join('\n');
+  assert.ok(declared.length > 100, 'the channels were found');
+  assert.deepEqual(
+    declared.filter((channel) => !handled.includes(`'${channel}'`)),
+    []
+  );
+});
+
+// The huddle is a first-party feature: boot lists it in one file and asks it through `FirstPartyFeature`, never by name.
+test('only the list of first-party features imports the huddle into the main process', () => {
+  const outside = files('src/main').filter((file) => !file.startsWith(join('src/main', 'huddle')) && file !== join('src/main', 'first-party-features.ts'));
+  assert.deepEqual(
+    offenders(outside, (source) => /^(\.\.?\/)+huddle\//.test(source)),
+    []
+  );
+});
+
+// What is left of the huddle in the core is its tables: chats are joined to their members to find owners, names and hidden chats. The list
+// may only shrink; a feature that owns its tables (see ARCHITECTURE.md) would take these with it.
+test('the core names the huddle tables in these files only', () => {
+  const stillNamingTables = [
+    'src/main/chat-owner.ts',
+    'src/main/db.ts',
+    'src/main/schema/index.ts',
+    'src/main/thread-identity.ts',
+    'src/main/transcript-store.ts',
+    'src/main/transfer/format.ts'
+  ];
+  const naming = files('src/main')
+    .filter((file) => !file.startsWith(join('src/main', 'huddle')))
+    .filter((file) =>
+      /\b(huddles|huddleMembers|huddleMessages|huddleQuestions|huddleInbox|huddleTeams)\b/.test(
+        readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
+      )
+    );
+  assert.deepEqual(
+    naming.filter((file) => !stillNamingTables.includes(file)),
+    []
+  );
+});

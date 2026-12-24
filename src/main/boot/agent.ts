@@ -37,7 +37,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const { paths, models, stores, services, extensions } = parts;
   const { threads, settings, sandbox } = models;
   const computer = createComputer({ settings, threads, workers: stores.workers, stopRun: parts.stopRun, shutdown: parts.shutdown });
-  stores.artifacts.people = stores.huddle.people;
+  stores.artifacts.people = stores.firstParty.people;
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
   const features = createFeatureHost(mainFeatures, {
     settingsDir: join(paths.config, 'contrib'),
@@ -64,7 +64,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     shown: stores.shown,
     memory: stores.memory,
     workers: stores.workers,
-    huddle: stores.huddle,
+    firstParty: stores.firstParty,
     computer: computer.tools,
     networkApprovals: services.networkApprovals,
     search: services.search,
@@ -86,7 +86,7 @@ export function createAgent(parts: AgentParts) {
   const { features, appTools, computerLock, computerAccess, computerView } = createTools(parts, () => agent.invalidate());
   const contributedProfiles = mainFeatures.flatMap((feature) => feature.profiles ?? []);
   const agent: AgentService = new AgentService({
-    extension: stores.huddle.agentExtension,
+    extension: stores.firstParty.agentExtension,
     resolveModel: (id, variant) => providers.resolveModel(id, variant),
     helperModels: () => settings.public().helperModels,
     orchestrator: () => settings.orchestrator,

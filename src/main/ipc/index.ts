@@ -7,7 +7,6 @@ import { chatHandlers } from './chat';
 import { dataHandlers } from './data';
 import { extensionsHandlers } from './extensions';
 import { filesHandlers } from './files';
-import type { HuddleHandlers } from '../huddle/ipc';
 import { settingsHandlers } from './settings';
 import { shellHandlers } from './shell';
 import { threadsHandlers } from './threads';
@@ -16,24 +15,24 @@ import type { Deps, Handlers } from './types';
 export type IpcDeps = Omit<Deps, 'rootIfAny' | 'sinkFor'>;
 
 /** Registers every channel in the contract. The combined type makes a missing handler a compile error. */
-export function registerIpc(base: IpcDeps, huddle: HuddleHandlers) {
+export function registerIpc(base: IpcDeps, featureHandlers: Partial<Handlers>) {
   const deps: Deps = {
     ...base,
     rootIfAny: (threadId) => base.files.root(threadId),
     sinkFor: sinkRegistry()
   };
 
-  const handlers: Handlers = {
+  const handlers = {
     ...chatHandlers(deps),
     ...settingsHandlers(deps),
     ...shellHandlers(deps),
     ...dataHandlers(deps),
     ...extensionsHandlers(deps),
     ...filesHandlers(deps),
-    ...huddle,
+    ...featureHandlers,
     ...threadsHandlers(deps),
     ...browserHandlers(deps)
-  };
+  } as Handlers;
 
   for (const ch of Object.keys(handlers) as Channel[]) {
     const handle = handlers[ch] as (e: IpcMainInvokeEvent, ...rest: unknown[]) => unknown;

@@ -1,0 +1,82 @@
+/**
+ * How a first-party feature joins the app. The huddle is one: it ships with the app, owns tables and handlers, signs documents as its
+ * members and holds claims on them, which a `contrib/` feature may not. The boot code knows this interface and the list in
+ * `first-party-features.ts`, and never a feature by name.
+ *
+ * Every part is optional. Where the app has room for only one of something (who signed a document, the agent's extension) at most
+ * one feature may provide it, and `joinFirstParty` refuses two.
+ */
+import type { StructuredToolInterface } from '@langchain/core/tools';
+import type { Actor } from '../shared/actor';
+import type { AgentExtension } from './agent/extension';
+import type { ClaimAccess } from './agent/tools/artifact-session';
+import type { ArtifactStore } from './artifacts';
+import type { CommentStore } from './comments';
+import type { Handlers } from './ipc/types';
+import type { RunHooks } from './run-hooks';
+import type { RunCoordinator } from './runs';
+import type { SessionStore } from './sessions';
+import type { ThreadHooks } from './thread-hooks';
+import type { UsageStore } from './usage';
+
+/** What exists only once the run coordinator does: it starts runs, so a feature that starts them is made in two steps. */
+export interface FirstPartyStartDeps {
+  artifacts: ArtifactStore;
+  comments: CommentStore;
+  runs: RunCoordinator;
+  sessions: SessionStore;
+  usage: UsageStore;
+}
+
+export interface FirstPartyFeature {
+  id: string;
+  /** Who a chat's writes to documents are signed by. */
+  actorOf?: (threadId: string) => Actor;
+  /** Who can be named in a chat's documents and comments. */
+  people?: ArtifactStore['people'];
+  /** Claims on documents' parts, enforced on every agent write. */
+  claiming?: ClaimAccess;
+  /** Read every time an agent is built. */
+  tools?: () => StructuredToolInterface[];
+  hooks?: RunHooks;
+  agentExtension?: AgentExtension;
+  threadHooks?: ThreadHooks;
+  /** Whether a name is taken by something of the feature, so the user cannot take it for their persona. */
+  isReservedName?: (name: string) => boolean;
+  /** A chat's turn ended for good, with the last thing it said. */
+  turnEnded?: (threadId: string, text: string) => void;
+  /** Called once the run coordinator exists. Returns the window's handlers for the feature's channels. */
+  start?: (deps: FirstPartyStartDeps) => Partial<Handlers>;
+}
+
+/** The one feature that provides a part, undefined when none does. */
+function onlyOne(features: readonly FirstPartyFeature[], part: keyof FirstPartyFeature): FirstPartyFeature | undefined {
+  const providers = features.filter((feature) => feature[part] !== undefined);
+  if (providers.length > 1) {
+    throw new Error(`Only one feature may provide "${part}", and ${providers.map((feature) => feature.id).join(' and ')} both do.`);
+  }
+
+  return providers[0] as FirstPartyFeature | undefined;
+}
+
+/** The first-party features as the boot code uses them. */
+export function joinFirstParty(features: readonly FirstPartyFeature[]) {
+  const single = <Part extends 'actorOf' | 'people' | 'claiming' | 'agentExtension'>(part: Part) => onlyOne(features, part)?.[part] as FirstPartyFeature[Part];
+  const actorOf = single('actorOf');
+
+  return {
+    /** A chat's writes are the persona's unless a feature says otherwise. */
+    actorOf: (threadId: string): Actor => actorOf?.(threadId) ?? 'persona',
+    people: single('people'),
+    claiming: single('claiming'),
+    agentExtension: single('agentExtension'),
+    tools: () => features.flatMap((feature) => feature.tools?.() ?? []),
+    hooks: features.flatMap((feature) => (feature.hooks ? [feature.hooks] : [])),
+    threadHooks: features.flatMap((feature) => (feature.threadHooks ? [feature.threadHooks] : [])),
+    isReservedName: (name: string) => features.some((feature) => feature.isReservedName?.(name)),
+    turnEnded: (threadId: string, text: string) => features.forEach((feature) => feature.turnEnded?.(threadId, text)),
+    start: (deps: FirstPartyStartDeps): Partial<Handlers> => Object.assign({}, ...features.map((feature) => feature.start?.(deps) ?? {}))
+  };
+}
+
+export type FirstParty = ReturnType<typeof joinFirstParty>;

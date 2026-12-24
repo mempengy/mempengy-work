@@ -40,9 +40,9 @@ export interface RunParts {
 
 export function createRuns({ models, stores, services, agent: { agent, features, computerLock, computerAccess }, sessions }: RunParts) {
   const { settings, threads, transcripts, providers } = models;
-  const { workers, huddle, snapshots } = stores;
+  const { workers, firstParty, snapshots } = stores;
   const tracker = new ChangeTracker();
-  const hooks = composeHooks([huddle.hooks, workerModelHooks(workers, () => settings.orchestrator), ...features.hooks]);
+  const hooks = composeHooks([...firstParty.hooks, workerModelHooks(workers, () => settings.orchestrator), ...features.hooks]);
   const runs = new RunCoordinator({
     settings,
     threads,
@@ -62,7 +62,7 @@ export function createRuns({ models, stores, services, agent: { agent, features,
       computerLock.release(id);
       computerAccess.endTurn(id);
       getBrowser()?.endTurn(id);
-      huddle.turnEnded(id, text);
+      firstParty.turnEnded(id, text);
       commentAsks.turnEnded(id, outcome);
       const model = threads.get(id)?.model || settings.activeModel;
       const providerId = model ? parseModelRef(model).provider : '';
