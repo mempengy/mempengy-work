@@ -6,18 +6,18 @@ const SLIDES = "[data-testid='pptx-worker-editor'] button[data-slide-id]";
 export const slideQuote = (slideNumber: number) => copy.editor.slides.slideN(slideNumber);
 
 /** The slide being shown, read back from the editor's slide list, which marks the current one. */
-export function currentSlide(): string {
-  const all = [...document.querySelectorAll<HTMLElement>(SLIDES)];
+export function currentSlide(root: ParentNode): string {
+  const all = [...root.querySelectorAll<HTMLElement>(SLIDES)];
   const i = all.findIndex((button) => button.getAttribute('aria-current') === 'page');
 
   return i >= 0 ? slideQuote(i + 1) : '';
 }
 
 /** Shows the slide a quote names. */
-export function goToSlide(quote: string): void {
+export function goToSlide(root: ParentNode, quote: string): void {
   const slideNumber = Number(/^Slide (\d+)/.exec(quote.trim())?.[1]);
   if (slideNumber) {
-    [...document.querySelectorAll<HTMLElement>(SLIDES)][slideNumber - 1]?.click();
+    [...root.querySelectorAll<HTMLElement>(SLIDES)][slideNumber - 1]?.click();
   }
 }
 
@@ -44,15 +44,15 @@ function slideList(root: ParentNode): HTMLElement | null {
 }
 
 /** Where the user is in the deck on screen. While a newer file loads behind it, the one on screen comes first in the document. */
-export function slidePlace(): SlidePlace | undefined {
-  const all = [...document.querySelectorAll<HTMLElement>(SLIDES)];
+export function slidePlace(root: ParentNode): SlidePlace | undefined {
+  const all = [...root.querySelectorAll<HTMLElement>(SLIDES)];
   const i = all.findIndex((button) => button.getAttribute('aria-current') === 'page');
 
   if (i < 0) {
     return undefined;
   }
 
-  const list = slideList(document);
+  const list = slideList(root);
 
   return { number: i + 1, key: slideKey(all[i]), listScroll: { top: list?.scrollTop ?? 0, left: list?.scrollLeft ?? 0 } };
 }

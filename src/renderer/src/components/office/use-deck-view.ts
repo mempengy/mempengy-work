@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { usePaneDom } from '@/components/pane-view';
 
 /** What is on screen of the deck, read back from the editor, which offers no callbacks for it. */
 
@@ -50,9 +51,11 @@ const nextFrame = (again: () => void) => {
 
 /** The slide being shown, from 1, and how many there are. 0 until the editor lists them. */
 export function useSlidePosition() {
+  const paneDom = usePaneDom();
+
   return useWatched(
     () => {
-      const slides = [...document.querySelectorAll<HTMLElement>(SLIDES)];
+      const slides = [...paneDom().querySelectorAll<HTMLElement>(SLIDES)];
 
       return { slide: slides.findIndex((button) => button.getAttribute('aria-current') === 'page') + 1, count: slides.length };
     },

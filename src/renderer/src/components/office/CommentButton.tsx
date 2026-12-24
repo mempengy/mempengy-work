@@ -4,16 +4,18 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { comments } from '../doc-comments';
 import { CommentDraft } from '../comments/CommentDraft';
 import { addComment } from '../comments/add-comment';
 import type { PaneProps } from './types';
+import { useCommentsStore } from '@/components/pane-view';
 
 /**
  * A toolbar button that comments on what is selected in an office editor (`current` names it: a cell, a slide). The thread is the same kind a
  * document has, so the agent can see it, reply, and change the file.
  */
 export function CommentButton({ comment, label, current }: { comment: NonNullable<PaneProps['comment']>; label: string; current: () => string }) {
+  const store = useCommentsStore();
+  const { comments } = store;
   const [open, setOpen] = useState(false);
   const [quote, setQuote] = useState('');
   const [text, setText] = useState('');
@@ -36,6 +38,7 @@ export function CommentButton({ comment, label, current }: { comment: NonNullabl
     }
 
     await addComment({
+      store,
       id: comment.threadId,
       doc: comment.docId,
       quote,

@@ -23,7 +23,6 @@ import {
 } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { usePptxCommand, type PptxCommandId } from '@betteroffice/pptx-react';
-import { isPlacingPin, togglePlacing } from './pin-state';
 import { runCommand } from './run-command';
 import type { PaneProps } from './types';
 import { Button } from '@/components/ui/button';
@@ -32,6 +31,7 @@ import { Separator } from '@/components/ui/separator';
 import { Tip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
+import { usePinState } from '@/components/pane-view';
 
 /** Colours offered for a slide background; anything else comes from the colour field. `null` goes back to the deck's own. */
 export const BACKGROUNDS: { name: string; rgb: string | null }[] = [
@@ -360,6 +360,8 @@ export function PptxToolbar({
   comment?: PaneProps['comment'];
   artifactId?: number;
 }) {
+  const { isPlacingPin, togglePlacing } = usePinState();
+
   return (
     <div class="flex items-center gap-0.5 whitespace-nowrap px-1 py-0" role="toolbar" aria-label={copy.editor.slides.presentation}>
       {artifactId !== undefined && <ClaimNote artifactId={artifactId} class="ml-2 flex items-center gap-1" />}

@@ -8,28 +8,28 @@ const TABS = "[role='tablist'][aria-label='Sheets']";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The sheet and cell the user has selected, read back from the editor's own tab strip and name box. */
-export function currentCell(): { sheet: string; ref: string } | null {
-  const sheet = document.querySelector(`${TABS} [role='tab'][aria-selected='true']`)?.textContent;
-  const ref = document.querySelector<HTMLInputElement>("[data-testid='xlsx-name-box']")?.value.trim();
+export function currentCell(root: ParentNode): { sheet: string; ref: string } | null {
+  const sheet = root.querySelector(`${TABS} [role='tab'][aria-selected='true']`)?.textContent;
+  const ref = root.querySelector<HTMLInputElement>("[data-testid='xlsx-name-box']")?.value.trim();
 
   return sheet && ref ? { sheet, ref } : null;
 }
 
 /** Selects the cells a quote names: switches to its sheet, then types the reference into the name box, as a user would. */
-export async function goToCell(quote: string): Promise<void> {
+export async function goToCell(root: ParentNode, quote: string): Promise<void> {
   const match = /^(?:'((?:[^']|'')+)'|([^!]+))!(.+)$/.exec(quote.trim());
   if (!match) {
     return;
   }
 
   const sheet = (match[1] ?? match[2]!).replace(/''/g, "'");
-  const tab = [...document.querySelectorAll<HTMLElement>(`${TABS} [role='tab']`)].find((tab) => tab.textContent === sheet);
+  const tab = [...root.querySelectorAll<HTMLElement>(`${TABS} [role='tab']`)].find((tab) => tab.textContent === sheet);
   if (tab && tab.getAttribute('aria-selected') !== 'true') {
     tab.click();
     await wait(80);
   }
 
-  const box = document.querySelector<HTMLInputElement>("[data-testid='xlsx-name-box']");
+  const box = root.querySelector<HTMLInputElement>("[data-testid='xlsx-name-box']");
   if (!box) {
     return;
   }

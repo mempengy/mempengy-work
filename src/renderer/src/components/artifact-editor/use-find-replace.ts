@@ -11,9 +11,10 @@ import {
   scrollToMatch,
   type DocMatch
 } from '../doc-editor/find-replace';
-import { docFindOpen, docReplaceExpanded } from '../editor-state';
 import type { DocEditor } from './use-doc-content';
 import type { DocLayout } from './use-doc-layout';
+import { usePaneView } from '@/components/pane-view';
+import { usePaneContext } from '@/pane-context';
 
 interface Options {
   editor: DocEditor;
@@ -49,8 +50,13 @@ function useFindShortcuts(
   onPrefill: (selected: string) => void,
   onFocus: () => void
 ): void {
+  // Every split pane's editor listens on the window, so only the focused one answers.
+  const isFocused = usePaneContext()?.isFocused ?? true;
+
+  const { docFindOpen, docReplaceExpanded } = usePaneView();
+
   useEffect(() => {
-    if (!has) {
+    if (!has || !isFocused) {
       return;
     }
 
@@ -80,7 +86,7 @@ function useFindShortcuts(
     window.addEventListener('keydown', onKeyDown, true);
 
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [has, isReadOnly, getView, onPrefill, onFocus]);
+  }, [docFindOpen, docReplaceExpanded, has, isFocused, isReadOnly, getView, onPrefill, onFocus]);
 }
 
 interface SearchCriteria {
@@ -93,6 +99,7 @@ interface SearchCriteria {
 }
 
 function useMatchEngine(editor: DocEditor, layout: DocLayout, criteria: SearchCriteria) {
+  const { docFindOpen } = usePaneView();
   const { has, query, isCaseSensitive, isWholeWord, docId, tick } = criteria;
   const [matches, setMatches] = useState<DocMatch[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -135,7 +142,7 @@ function useMatchEngine(editor: DocEditor, layout: DocLayout, criteria: SearchCr
         scrollToMatch(view, layout.scroller.current, found[nextIndex]);
       }
     },
-    [getView, has, query, isCaseSensitive, isWholeWord, layout.scroller]
+    [docFindOpen, getView, has, query, isCaseSensitive, isWholeWord, layout.scroller]
   );
 
   useEffect(() => {
@@ -160,7 +167,7 @@ function useMatchEngine(editor: DocEditor, layout: DocLayout, criteria: SearchCr
 
     clearTimeout(changeTimer.current);
     changeTimer.current = window.setTimeout(() => setDocRevision((value) => value + 1), 120);
-  }, []);
+  }, [docFindOpen]);
 
   const goToMatch = useCallback(
     (nextIndex: number) => {
@@ -181,8 +188,20 @@ function useMatchEngine(editor: DocEditor, layout: DocLayout, criteria: SearchCr
   return { getView, matches, activeIndex, matchesRef, activeIndexRef, recompute, notifyChange, goToMatch };
 }
 
+/** There is nothing to replace in a document that cannot be edited. */
+function useCloseReplaceWhenReadOnly(isReadOnly: boolean) {
+  const { docReplaceExpanded } = usePaneView();
+
+  useEffect(() => {
+    if (isReadOnly && docReplaceExpanded.value) {
+      docReplaceExpanded.value = false;
+    }
+  }, [isReadOnly, docReplaceExpanded]);
+}
+
 /** Manages find-and-replace state, keyboard shortcuts, and ProseMirror highlight decorations for a Doc body. */
 export function useFindReplace({ editor, layout, has, docId, tick, isReadOnly }: Options) {
+  const { docFindOpen, docReplaceExpanded } = usePaneView();
   const [query, setQuery] = useState('');
   const [replacement, setReplacement] = useState('');
   const [isCaseSensitive, setIsCaseSensitive] = useState(false);
@@ -191,11 +210,7 @@ export function useFindReplace({ editor, layout, has, docId, tick, isReadOnly }:
   const engine = useMatchEngine(editor, layout, { has, query, isCaseSensitive, isWholeWord, docId, tick });
   const bumpFocus = useCallback(() => setFocusTick((value) => value + 1), []);
 
-  useEffect(() => {
-    if (isReadOnly && docReplaceExpanded.value) {
-      docReplaceExpanded.value = false;
-    }
-  }, [isReadOnly]);
+  useCloseReplaceWhenReadOnly(isReadOnly);
 
   useFindShortcuts(has, isReadOnly, engine.getView, setQuery, bumpFocus);
 
@@ -206,7 +221,7 @@ export function useFindReplace({ editor, layout, has, docId, tick, isReadOnly }:
       clearFindDecorations(view);
       view.focus();
     }
-  }, [engine.getView]);
+  }, [engine.getView, docFindOpen]);
 
   const replaceCurrent = useCallback(() => {
     const view = engine.getView();
@@ -236,7 +251,7 @@ export function useFindReplace({ editor, layout, has, docId, tick, isReadOnly }:
     if (!isReadOnly) {
       docReplaceExpanded.value = !docReplaceExpanded.value;
     }
-  }, [isReadOnly]);
+  }, [isReadOnly, docReplaceExpanded]);
 
   return {
     isOpen: docFindOpen.value && has,

@@ -1,4 +1,3 @@
-import { signal } from '@preact/signals';
 import { ArtifactMeta } from './ArtifactMeta';
 import { useEffect, useState } from 'preact/hooks';
 import { Code2, Eye } from 'lucide-preact';
@@ -13,8 +12,7 @@ import { cn } from '@/lib/utils';
 import { api } from '@/api';
 import { copy } from '../../../themes/active';
 import { usePaneThreadId } from '@/pane-context';
-
-export const a2uiHistoryOpen = signal(false);
+import { usePaneView } from '@/components/pane-view';
 
 /** Download the active A2UI artifact as a .json file. */
 export async function downloadA2UI(id: string | null, docId: number) {
@@ -66,6 +64,7 @@ function ModeToggle({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void
 
 /** Standalone editor/viewer for `kind: 'a2ui'` artifacts. */
 export function A2UIEditor({ docId }: { docId: number }) {
+  const { a2uiHistoryOpen } = usePaneView();
   const tid = usePaneThreadId();
   const showHistory = a2uiHistoryOpen.value;
   const session = useArtifactSession(tid, docId);

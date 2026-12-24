@@ -30,6 +30,7 @@ import { Tip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
 import { keepFocus, IconButton, Cmd } from './xlsx-buttons';
+import { usePaneDom } from '@/components/pane-view';
 
 const COLORS = ['#111111', '#6B6B6B', '#C0392B', '#E67E22', '#D4A017', '#2E8B57', '#2F6FED', '#8E44AD'];
 const FILLS = ['#FFFFFF', '#F1EFEA', '#FDE9E7', '#FDF0E1', '#FBF3D0', '#E4F3EA', '#E3EEFB', '#EFE6F7'];
@@ -356,6 +357,8 @@ export function XlsxFormulaBar() {
 
 /** The formatting pill that floats over the bottom of the grid. Every button runs one editor command and reads its state from it, so only the look is ours. */
 export function XlsxToolbar({ comment, artifactId }: { comment?: PaneProps['comment']; artifactId?: number }) {
+  const paneDom = usePaneDom();
+
   return (
     <Floating bottom={52} plain>
       <div class="flex max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap px-1" role="toolbar" aria-label={copy.editor.sheet.label}>
@@ -383,7 +386,7 @@ export function XlsxToolbar({ comment, artifactId }: { comment?: PaneProps['comm
               comment={comment}
               label={copy.editor.sheet.comment}
               current={() => {
-                const cell = currentCell();
+                const cell = currentCell(paneDom());
 
                 return cell ? cellQuote(cell.sheet, cell.ref) : '';
               }}

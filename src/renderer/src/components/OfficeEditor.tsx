@@ -5,7 +5,6 @@ import { useDocs } from '@/docs';
 import { api } from '@/api';
 import { Button } from './ui/button';
 import { ArtifactMeta } from './ArtifactMeta';
-import { loadComments } from './doc-comments';
 import { PaneStage } from './office/PaneStage';
 import { PptxHeader } from './office/PptxHeader';
 import { useOfficeDocument } from './office/use-office-document';
@@ -13,6 +12,7 @@ import { artifactTick } from './editor-state';
 import { officeMeta } from './rightpane/office-meta';
 import { copy } from '../../../themes/active';
 import { usePaneThreadId } from '@/pane-context';
+import { useCommentsStore } from '@/components/pane-view';
 
 // Each editor is a large download (an engine and fonts), so only the format being opened is loaded.
 const PANES = {
@@ -25,6 +25,7 @@ const PANES = {
  * when the agent replaces it. Changes the user has not saved yet are never thrown away silently: the pane offers the reload instead.
  */
 export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) {
+  const { loadComments } = useCommentsStore();
   const tid = usePaneThreadId();
   const tick = artifactTick.value;
   const meta = useDocs().find((doc) => doc.id === docId);
@@ -37,7 +38,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
     if (sheet) {
       void loadComments(tid, docId);
     }
-  }, [sheet, tid, docId, tick]);
+  }, [sheet, tid, docId, tick, loadComments]);
 
   if (missing || !shown || !meta?.format) {
     return <Unavailable meta={meta} isMissing={missing} isLoaded={!!shown} />;

@@ -8,10 +8,10 @@ import { OrphanGroup } from './OrphanGroup';
 import { passageAt } from './passage-at';
 import { EDGE_GAP } from './place-cards';
 import { rangesFor } from './ranges';
-import { comments, loadComments, selectComment, selectedComment } from './store';
 import { useCardPositions } from './use-card-positions';
 import { useHeightMotion } from './use-height-motion';
 import { useThreads } from './use-threads';
+import { useCommentsStore } from '@/components/pane-view';
 
 type Props = {
   id: string | null;
@@ -23,11 +23,12 @@ type Props = {
 
 /** A click on commented words selects their thread, a click elsewhere in the text or Escape lets it go. */
 function useSelectFromText(root: RefObject<HTMLElement | null>) {
+  const { comments, selectComment } = useCommentsStore();
   useEffect(() => {
     const click = (e: PointerEvent) => {
       const body = root.current;
       if (body?.contains(e.target as Node) && window.getSelection()?.isCollapsed) {
-        selectComment(passageAt(body, e)?.threadIds[0] ?? null);
+        selectComment(passageAt(body, e, comments.value)?.threadIds[0] ?? null);
       }
     };
 
@@ -45,7 +46,7 @@ function useSelectFromText(root: RefObject<HTMLElement | null>) {
       document.removeEventListener('pointerup', click);
       document.removeEventListener('keydown', key);
     };
-  }, [root]);
+  }, [root, comments, selectComment]);
 }
 
 type CardProps = { threadId: number; top: number | undefined; children: ComponentChildren };
@@ -84,6 +85,7 @@ function ColumnCard({ threadId, top, children }: CardProps) {
 
 /** Comment cards level with the words they are on. It is drawn inside the scrolling page, so it moves with the text. */
 export function CommentColumn({ id, doc, root, state, onAnimationEnd }: Props) {
+  const { comments, loadComments, selectComment, selectedComment } = useCommentsStore();
   const column = useRef<HTMLDivElement>(null);
   const { openThreads, repliesByParent } = useThreads(root);
   const selected = selectedComment.value;
@@ -99,7 +101,7 @@ export function CommentColumn({ id, doc, root, state, onAnimationEnd }: Props) {
     // A thread whose words are gone is in the row at the top of the page.
     const target = range ? range.startContainer.parentElement : thread && column.current?.querySelector('[data-orphans]');
     target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [selected, root]);
+  }, [selected, root, comments]);
 
   return (
     <div
@@ -136,6 +138,7 @@ export function CommentColumn({ id, doc, root, state, onAnimationEnd }: Props) {
 
 /** The resolved threads, folded away: they need no place beside the text. */
 export function ResolvedPill({ id, doc, root }: Props) {
+  const { loadComments } = useCommentsStore();
   const { resolvedThreads, repliesByParent, foundById, contextById } = useThreads(root);
   if (!resolvedThreads.length) {
     return null;

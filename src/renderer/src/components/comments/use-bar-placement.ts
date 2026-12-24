@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { COMMENTS_COLUMN_W } from './dock';
-import { commentsDocked, commentsShown } from './store';
+import { useCommentsStore } from '@/components/pane-view';
 
 type Options = {
   card: RefObject<HTMLDivElement | null>;
@@ -36,6 +36,7 @@ function placeBar(at: DOMRect, view: DOMRect, size: { w: number; h: number }, cl
 
 /** The bar's place on screen, or null while there is nothing to place it against. */
 export function useBarPlacement({ card, wrap, range, isMounted, isPinned }: Options) {
+  const { commentsDocked, commentsShown } = useCommentsStore();
   const lastRect = useRef<DOMRect | null>(null);
   // The bar's own size, which its menus do not change: they hang off it.
   const [size, setSize] = useState({ w: 300, h: 80 });

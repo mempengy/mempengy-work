@@ -7,8 +7,8 @@ import { SlideListStyle } from './SlideListStyle';
 import { goToSlide, slideQuote } from './slide-ref';
 import { CommentsPanel } from '../doc-comments';
 import type { ThreadGroups } from '../comments/CommentsPanel';
-import { commentsDocked, selectComment } from '../comments/store';
 import { copy } from '../../../../themes/active';
+import { useCommentsStore, usePaneDom } from '@/components/pane-view';
 
 /** From this width a presentation has its comments beside the slide rather than over it. */
 const BESIDE_WIDTH = 900;
@@ -21,6 +21,7 @@ const BY_SLIDE: ThreadGroups = {
 };
 
 function useRoomBeside(root: { current: HTMLElement | null }, isDeck: boolean) {
+  const { commentsDocked } = useCommentsStore();
   useEffect(() => {
     if (!isDeck || !root.current) {
       return;
@@ -47,6 +48,8 @@ interface PaneStageProps {
 
 /** An office editor with what is laid over and beside it: its comments, and on a presentation their pucks. */
 export function PaneStage({ threadId, docId, format, children }: PaneStageProps) {
+  const paneDom = usePaneDom();
+  const { commentsDocked, selectComment } = useCommentsStore();
   const isDeck = format === 'pptx';
   const root = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLDivElement>(null);
@@ -66,10 +69,10 @@ export function PaneStage({ threadId, docId, format, children }: PaneStageProps)
         isBeside={isDeck && commentsDocked.value}
         onJump={(comment) => {
           if (isDeck) {
-            goToSlide(slideQuote(slideOf(comment)));
+            goToSlide(paneDom(), slideQuote(slideOf(comment)));
             selectComment(comment.id);
           } else {
-            void goToCell(comment.quote);
+            void goToCell(paneDom(), comment.quote);
           }
         }}
         empty={isDeck ? copy.editor.office.commentSlideHint : copy.editor.office.commentCellHint}

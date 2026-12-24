@@ -2,11 +2,11 @@ import { useMemo } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import type { Comment } from '../../../../shared/ipc';
 import { contextOf, rangesFor, type QuoteContext } from './ranges';
-import { comments } from './store';
+import { useCommentsStore } from '@/components/pane-view';
 
 /** The threads to list, their replies, and whether each quoted passage is still in the document, with the words around it. */
 export function useThreads(root: RefObject<HTMLElement | null> | undefined) {
-  const all = comments.value;
+  const all = useCommentsStore().comments.value;
   const { openThreads, resolvedThreads, repliesByParent } = useMemo(() => {
     const replies = new Map<number, Comment[]>();
     const stillOpen: Comment[] = [];

@@ -6,9 +6,9 @@ import { copy } from '../../../../themes/active';
 import { Button } from '../ui/button';
 import { CommentThread } from './CommentThread';
 import { FloatingCard } from './FloatingCard';
-import { comments, commentsShown, focusedComment, loadComments, showComments } from './store';
 import { useCommentHover } from './use-comment-hover';
 import { useFollowPassage } from './use-selection-tracking';
+import { useCommentsStore } from '@/components/pane-view';
 
 type Props = {
   id: string | null;
@@ -20,6 +20,8 @@ type Props = {
 
 /** Marks the thread being looked at, in the text and in the pane, for as long as it is. */
 function useFocus(threadId: number | undefined) {
+  const { commentsShown, focusedComment } = useCommentsStore();
+
   useEffect(() => {
     if (threadId === undefined) {
       return;
@@ -36,7 +38,7 @@ function useFocus(threadId: number | undefined) {
         focusedComment.value = before;
       }
     };
-  }, [threadId]);
+  }, [threadId, commentsShown, focusedComment]);
 }
 
 type PagerProps = { index: number; count: number; onPage: (index: number) => void };
@@ -62,6 +64,8 @@ function ThreadPager({ index, count, onPage }: PagerProps) {
 
 /** The ways out of the card: to the pane, or away. */
 function CardExits({ onClose }: { onClose: () => void }) {
+  const { showComments } = useCommentsStore();
+
   return (
     <div class="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
       <Button
@@ -83,10 +87,11 @@ function CardExits({ onClose }: { onClose: () => void }) {
   );
 }
 
-const repliesTo = (thread: Comment) => comments.value.filter((comment) => comment.parentId === thread.id);
+const repliesTo = (comments: Comment[], thread: Comment) => comments.filter((comment) => comment.parentId === thread.id);
 
 /** The comments on the passage under the pointer. With the pane open, the thread there is marked instead. */
 export function CommentPreview({ id, doc, root, wrap, isOff }: Props) {
+  const { comments, commentsShown, loadComments } = useCommentsStore();
   const card = useRef<HTMLDivElement>(null);
   const { passage, isPinned, close } = useCommentHover({ root, card, isOff });
   const [index, setIndex] = useState(0);
@@ -112,7 +117,7 @@ export function CommentPreview({ id, doc, root, wrap, isOff }: Props) {
               key={shown.id}
               id={id}
               thread={shown}
-              replies={repliesTo(shown)}
+              replies={repliesTo(comments.value, shown)}
               isFound
               card={{
                 lead: <ThreadPager index={Math.max(threads.indexOf(shown), 0)} count={threads.length} onPage={setIndex} />,

@@ -18,7 +18,7 @@ import { ThreadActivity } from './ThreadActivity';
 import { askStatuses } from './ask-status';
 import { useMentionNames } from './use-mentions';
 import type { QuoteContext } from './ranges';
-import { focusedComment } from './store';
+import { useCommentsStore } from '@/components/pane-view';
 
 const when = (time: number) => new Date(time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const timeOnly = (time: number) => new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -341,6 +341,7 @@ function ThreadEntries({ thread, replies, names, isCompact, isUnderActions, isCa
 
 /** A comment on a passage, with its replies. */
 export function CommentThread({ id, thread, replies, isFound, context, label, card, aligned, onJump, onChange }: Props) {
+  const { focusedComment } = useCommentsStore();
   const names = useMentionNames();
   const statuses = askStatuses(id, thread, replies, names);
   const isCompact = !!aligned && !aligned.isSelected;

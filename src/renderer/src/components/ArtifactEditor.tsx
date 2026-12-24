@@ -21,11 +21,12 @@ import { useDraftSection } from './artifact-editor/use-draft-section';
 import { useFindReplace } from './artifact-editor/use-find-replace';
 import { useOutlinePanels } from './artifact-editor/use-outline-panels';
 import { DocFormatBar } from './DocFormatBar';
-import { CommentColumn, CommentsLayer, CommentsPanel, loadComments, ResolvedPill } from './doc-comments';
+import { CommentColumn, CommentsLayer, CommentsPanel, ResolvedPill } from './doc-comments';
 import { useAnimatedPresence } from './ui/motion';
 import { editorDark, schema } from './doc-editor/schema';
-import { artifactTick, flushEditors, historyOpen, readOnlyDocs } from './editor-state';
+import { artifactTick, flushEditors, readOnlyDocs } from './editor-state';
 import { usePaneThreadId } from '@/pane-context';
+import { usePaneView } from '@/components/pane-view';
 
 /** Goes back to an earlier version and shows it. */
 async function restoreVersion(content: DocContent, id: string | null, docId: number, versionId: number) {
@@ -35,13 +36,14 @@ async function restoreVersion(content: DocContent, id: string | null, docId: num
 
   await flushEditors(); // so it is in the history too
   const restored = await api.artifacts.restore(id, docId, versionId);
-  historyOpen.value = false;
   content.sync.current.text = '';
   await content.show(restored);
 }
 
 /** Shows one document, the one in the active tab. Switching tabs swaps the content; unsaved typing is saved first. */
 export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }) {
+  const view = usePaneView();
+  const { loadComments } = view.comments;
   editorDark.value = dark;
   const editor = useCreateBlockNote({ schema });
   const id = usePaneThreadId();
@@ -53,7 +55,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
 
   useDraftSection({ editor, content, layout, id, docId });
   useDocLoad({ content, layout, id, docId, tick });
-  useEffect(() => void loadComments(id, docId), [id, docId, tick]);
+  useEffect(() => void loadComments(id, docId), [id, docId, tick, loadComments]);
   const onSaveChange = useDocSave({ content, id, docId });
   const findReplace = useFindReplace({ editor, layout, has, docId, tick, isReadOnly });
   const onChange = () => {
@@ -90,7 +92,16 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
         <OutlinePanels outline={layout.outline} isRailShown={isRailShown} />
         {has && <CommentsPanel id={id} doc={docId} root={layout.body} />}
         {has && isColumnShown && <ResolvedPill id={id} doc={docId} root={layout.body} />}
-        <HistoryMenu id={id} docId={docId} isReadOnly={isReadOnly} onRestore={(versionId) => restoreVersion(content, id, docId, versionId)} />
+        <HistoryMenu
+          id={id}
+          docId={docId}
+          isReadOnly={isReadOnly}
+          onRestore={(versionId) => {
+            view.historyOpen.value = false;
+
+            return restoreVersion(content, id, docId, versionId);
+          }}
+        />
         <FindReplaceBar findReplace={findReplace} />
       </div>
     </div>

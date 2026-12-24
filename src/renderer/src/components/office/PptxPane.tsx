@@ -6,10 +6,11 @@ import { PptxToolbar } from './PptxToolbar';
 import { scrollSlideList, slideNumberOf, slidePlace } from './slide-ref';
 import { AGENT, fading, type PaneProps } from './types';
 import { runCommand } from './run-command';
+import { usePaneDom } from '@/components/pane-view';
 
 /** The slide being shown. The editor offers no callback for it, but its slide list marks the current one. */
-const currentSlideId = (): string | undefined =>
-  document.querySelector<HTMLElement>("[data-testid='pptx-worker-editor'] button[data-slide-id][aria-current='page']")?.dataset['slideId'];
+const currentSlideId = (root: ParentNode): string | undefined =>
+  root.querySelector<HTMLElement>("[data-testid='pptx-worker-editor'] button[data-slide-id][aria-current='page']")?.dataset['slideId'];
 
 type Api = NonNullable<ReturnType<typeof useRef<Parameters<NonNullable<React.ComponentProps<typeof PptxEditor>['onReady']>>[0] | null>>['current']>;
 
@@ -45,8 +46,8 @@ function agentPresence() {
 }
 
 /** Sets (or, with `null`, clears) the current slide's own background through the editor, so it can be undone with the rest. */
-async function setBackground(api: Api | null, rgb: string | null) {
-  const slideId = currentSlideId();
+async function setBackground(root: ParentNode, api: Api | null, rgb: string | null) {
+  const slideId = currentSlideId(root);
   if (!api || !slideId) {
     return;
   }
@@ -129,6 +130,7 @@ const SETTLE_MS = 150;
 
 /** PowerPoint. The slide itself stays white, like a slide on a desk; the panels around it follow the app's light or dark theme. */
 export default function PptxPane(props: PaneProps) {
+  const paneDom = usePaneDom();
   const { file, place, onSave, onState, onUserEdit, onReady, onLive, onEmpty, onPainted, onFail, comment, artifactId } = props;
   const root = useRef<HTMLDivElement>(null);
   const paintedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -143,7 +145,7 @@ export default function PptxPane(props: PaneProps) {
   };
 
   const editor = useRef<PptxEditorHandle | null>(null);
-  const bar = makeBar((rgb) => void runCommand(setBackground(editor.current, rgb)), comment, artifactId);
+  const bar = makeBar((rgb) => void runCommand(setBackground(paneDom(), editor.current, rgb)), comment, artifactId);
 
   return (
     <div ref={root} class="h-full">
@@ -160,7 +162,7 @@ export default function PptxPane(props: PaneProps) {
           // Slides may have been added or removed before the one the user was on.
           // The user may have moved on in the old pane while this one loaded.
           if (place && root.current) {
-            const latest = slidePlace() ?? place;
+            const latest = slidePlace(paneDom()) ?? place;
             api.goToSlide(slideNumberOf(latest, root.current));
             scrollSlideList(root.current, latest.listScroll);
           }

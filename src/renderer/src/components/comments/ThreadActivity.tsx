@@ -9,7 +9,7 @@ import { chatSlots, type Look } from '../../chat-slots';
 import { notice, personaName } from '../../state';
 import { Button } from '../ui/button';
 import type { AskStatus } from './ask-status';
-import { commentsOpen } from './store';
+import { useCommentsStore } from '@/components/pane-view';
 
 const lookFor = (name: string): Look | undefined => (name === personaName() ? personaLook() : chatSlots.members?.lookNamed(name));
 
@@ -43,6 +43,7 @@ function WithProfile({ text, name }: { text: string; name: string }) {
 
 /** Who is replying in a thread, shown as the chat shows it, and what holds up the others. */
 export function ThreadActivity({ threadId, commentId, statuses }: { threadId: string | null; commentId: number; statuses: AskStatus[] }) {
+  const { commentsOpen } = useCommentsStore();
   const named = (state: AskStatus['state']) => statuses.filter((status) => status.state === state).map((status) => status.name);
   const [queued, waiting, stopped] = [named('queued'), named('waiting'), named('stopped')];
   const retry = () => {

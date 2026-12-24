@@ -1,19 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fitsSideColumns } from '../../src/renderer/src/components/comments/dock';
-import {
-  comments,
-  commentsDocked,
-  commentsHidden,
-  commentsOpen,
-  commentsShown,
-  hideComments,
-  showComments,
-  toggleComments
-} from '../../src/renderer/src/components/comments/store';
+import { createCommentsStore } from '../../src/renderer/src/components/comments/store';
 import { activateTab, openTab } from '../../src/renderer/src/tabs';
-import { activeId } from '../../src/renderer/src/state';
 
+const store = createCommentsStore();
+const { comments, commentsDocked, commentsHidden, commentsOpen, commentsShown, hideComments, showComments, toggleComments } = store;
 const openThread = { id: 1, parentId: null, resolved: false } as (typeof comments.value)[number];
 
 test('the columns beside a document show from one width', () => {
@@ -49,7 +41,8 @@ test('closing the comments over the text leaves the column alone', () => {
 });
 
 test('switching tabs closes the comments', () => {
-  activeId.value = 'chat';
+  store.threadId.value = 'chat';
+  const stopWatching = store.watchTab();
   openTab('chat', { kind: 'doc', id: 1 });
   openTab('chat', { kind: 'doc', id: 2 }, false);
   showComments();
@@ -58,4 +51,21 @@ test('switching tabs closes the comments', () => {
 
   activateTab('chat', 'doc:2');
   assert.equal(commentsOpen.value, false);
+  stopWatching();
+});
+
+test('each split pane keeps its own comments open', () => {
+  const left = createCommentsStore();
+  const right = createCommentsStore();
+  left.threadId.value = 'left';
+  right.threadId.value = 'right';
+  const stopWatching = [left.watchTab(), right.watchTab()];
+  openTab('left', { kind: 'doc', id: 1 });
+  openTab('right', { kind: 'doc', id: 2 });
+  left.showComments();
+  assert.equal(right.commentsOpen.value, false, 'opened in one pane only');
+
+  openTab('right', { kind: 'doc', id: 3 });
+  assert.equal(left.commentsOpen.value, true, 'another pane changing tabs changes nothing');
+  stopWatching.forEach((stop) => stop());
 });

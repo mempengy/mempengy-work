@@ -9,52 +9,10 @@ import { Tip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
 import { keepFocus, IconButton } from './xlsx-buttons';
+import { usePaneDom } from '@/components/pane-view';
+import { goToSheet, TABS, useSheets, type Sheet } from './sheet-tabs';
 
 /** The sheet tabs under the grid, and what is said about a refused edit. */
-
-export const TABS = "[role='tablist'][aria-label='Sheets']";
-
-export type Sheet = { index: number; name: string; active: boolean };
-
-/** The editor draws its own sheet tabs and offers no list of them, so read them back from there. */
-export function useSheets(): Sheet[] {
-  const [sheets, set] = useState<Sheet[]>([]);
-  useEffect(() => {
-    let raf = 0;
-    let last = '';
-    const read = () => {
-      raf = 0;
-      const next = [...document.querySelectorAll<HTMLElement>(`${TABS} [role='tab']`)].map((tab, i) => ({
-        index: Number(tab.dataset['sheetIndex'] ?? i),
-        name: tab.textContent ?? '',
-        active: tab.getAttribute('aria-selected') === 'true'
-      }));
-      const key = JSON.stringify(next);
-      if (key !== last) {
-        last = key;
-        set(next);
-      }
-    };
-
-    read();
-    // The editor swaps its whole tab list when the workbook changes, so watch the page, not one list.
-    const mo = new MutationObserver(() => {
-      if (!raf) {
-        raf = requestAnimationFrame(read);
-      }
-    });
-    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-selected'], characterData: true });
-
-    return () => {
-      mo.disconnect();
-      if (raf) {
-        cancelAnimationFrame(raf);
-      }
-    };
-  }, []);
-
-  return sheets;
-}
 
 /** The editor's own tab strip stays (it still holds the height and takes the clicks) but is hidden: ours replaces it, so the tabs can be dragged. */
 export const SHEET_CSS = `[role='application'][aria-label='Spreadsheet editor'] ${TABS} { height: 40px; visibility: hidden; }`;
@@ -74,11 +32,12 @@ export const REFUSAL = "[data-testid='xlsx-input-refusal']";
 
 /** The editor prints a refused edit (a bad sheet name, say) as a line of text under the grid. Hide that line and say it in a snackbar that can be dismissed, and goes by itself. */
 export function XlsxSnackbar() {
+  const paneDom = usePaneDom();
   const [msg, setMsg] = useState<string | null>(null);
   useEffect(() => {
     let last = '';
     const read = () => {
-      const text = document.querySelector(REFUSAL)?.textContent?.trim() ?? '';
+      const text = paneDom().querySelector(REFUSAL)?.textContent?.trim() ?? '';
       if (text && text !== last) {
         setMsg(text);
       }
@@ -87,15 +46,16 @@ export function XlsxSnackbar() {
     };
 
     const mo = new MutationObserver(read);
-    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const root = paneDom();
+    mo.observe(root, { childList: true, subtree: true, characterData: true });
     const notice = (e: Event) => setMsg((e as CustomEvent<string>).detail);
-    window.addEventListener(NOTICE, notice);
+    root.addEventListener(NOTICE, notice);
 
     return () => {
       mo.disconnect();
-      window.removeEventListener(NOTICE, notice);
+      root.removeEventListener(NOTICE, notice);
     };
-  }, []);
+  }, [paneDom]);
   useEffect(() => {
     if (!msg) {
       return;
@@ -134,12 +94,11 @@ export function XlsxSnackbar() {
   );
 }
 
-export const goToSheet = (index: number) => document.querySelector<HTMLElement>(`${TABS} [data-sheet-index='${index}']`)?.click();
-
-export const say = (notice: string) => window.dispatchEvent(new CustomEvent(NOTICE, { detail: notice }));
+export const say = (root: ParentNode, notice: string) => (root as Node).dispatchEvent(new CustomEvent(NOTICE, { detail: notice }));
 
 /** Renaming, deleting and moving a sheet. The editor's commands act on the active one, so each selects it first. */
 export function useSheetActions() {
+  const paneDom = usePaneDom();
   const store = useXlsxCommands();
 
   /** A refused name (empty, taken, bad characters) is said in the snackbar. */
@@ -149,20 +108,20 @@ export function useSheetActions() {
       return;
     }
 
-    goToSheet(index);
+    goToSheet(paneDom(), index);
     await sleep(40);
     const result = await store.execute('renameSheet', { name }).catch(() => null);
     if (result && !result.ok) {
-      say(copy.editor.sheet.badName);
+      say(paneDom(), copy.editor.sheet.badName);
     }
   };
 
   const remove = async (index: number) => {
-    goToSheet(index);
+    goToSheet(paneDom(), index);
     await sleep(40);
     const result = await store.execute('deleteSheet', null as never).catch(() => null);
     if (result && !result.ok) {
-      say(copy.editor.sheet.needOne);
+      say(paneDom(), copy.editor.sheet.needOne);
     }
   };
 
@@ -172,7 +131,7 @@ export function useSheetActions() {
       return;
     }
 
-    goToSheet(from);
+    goToSheet(paneDom(), from);
     await sleep(40);
     const direction = to > from ? 'right' : 'left';
     for (let remaining = Math.abs(to - from); remaining > 0; remaining--) {
@@ -189,6 +148,8 @@ export function useSheetActions() {
 
 /** A button that lists the sheets in a popover. */
 export function SheetList({ sheets }: { sheets: Sheet[] }) {
+  const paneDom = usePaneDom();
+
   return (
     <Popover>
       <Tip label={copy.editor.sheet.allSheets}>
@@ -206,7 +167,7 @@ export function SheetList({ sheets }: { sheets: Sheet[] }) {
               variant="ghost"
               size="sm"
               onMouseDown={keepFocus}
-              onClick={() => goToSheet(sheet.index)}
+              onClick={() => goToSheet(paneDom(), sheet.index)}
               class={cn('justify-start gap-2', sheet.active && 'bg-accent text-foreground')}
             >
               <Check size={14} class={sheet.active ? 'opacity-100' : 'opacity-0'} />
@@ -288,6 +249,8 @@ export interface SheetTabProps {
 }
 
 export function SheetTab({ sheet, drag, dragProps, onSelect, onRename, onMenu }: SheetTabProps) {
+  const paneDom = usePaneDom();
+
   const isDragged = drag?.from === sheet.index;
   const isDropTarget = !!drag && drag.over === sheet.index && !isDragged;
 
@@ -300,11 +263,11 @@ export function SheetTab({ sheet, drag, dragProps, onSelect, onRename, onMenu }:
       onClick={onSelect}
       onContextMenu={(e) => {
         e.preventDefault();
-        goToSheet(sheet.index);
+        goToSheet(paneDom(), sheet.index);
         onMenu(e.clientX, e.clientY);
       }}
       onDblClick={() => {
-        goToSheet(sheet.index);
+        goToSheet(paneDom(), sheet.index);
         onRename();
       }}
       class={cn(
@@ -348,6 +311,7 @@ export function TabMenu({ menu, onClose, onRename, onRemove }: TabMenuProps) {
 
 /** Bottom left, as in the reference: a button for a new sheet and one that lists the sheets in a popover. */
 export function XlsxSheetControls() {
+  const paneDom = usePaneDom();
   const add = useXlsxCommand('insertSheet');
   const sheets = useSheets();
   const { rename, remove, move } = useSheetActions();
@@ -382,7 +346,7 @@ export function XlsxSheetControls() {
               dragProps={dragProps(sheet.index)}
               onSelect={() => {
                 setRenaming(null);
-                goToSheet(sheet.index);
+                goToSheet(paneDom(), sheet.index);
               }}
               onRename={() => setRenaming(sheet.index)}
               onMenu={(left, top) => setMenu({ index: sheet.index, x: left, y: top })}

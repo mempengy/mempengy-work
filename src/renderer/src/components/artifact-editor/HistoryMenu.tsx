@@ -6,8 +6,9 @@ import type { ArtifactVersion } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import { ActorMark } from '../../actors/ActorMark';
 import { ProfilePopover, profileForActor } from '../../actors/ProfilePopover';
-import { artifactTick, historyOpen } from '../editor-state';
+import { artifactTick } from '../editor-state';
 import { useAnimatedPresence } from '../ui/motion';
+import { usePaneView } from '@/components/pane-view';
 
 const ago = (time: number) => new Date(time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -15,6 +16,7 @@ const ago = (time: number) => new Date(time).toLocaleString([], { month: 'short'
 type Props = { id: string | null; docId: number; isReadOnly: boolean; onRestore: (versionId: number) => Promise<void> };
 
 export function HistoryMenu({ id, docId, isReadOnly, onRestore }: Props) {
+  const { historyOpen } = usePaneView();
   const tick = artifactTick.value;
   const [versions, setVersions] = useState<ArtifactVersion[] | null>(null); // null while they load
 

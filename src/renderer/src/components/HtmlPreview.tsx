@@ -1,4 +1,3 @@
-import { signal } from '@preact/signals';
 import { VersionHistory } from './version-history';
 import { ArtifactMeta } from './ArtifactMeta';
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -13,8 +12,7 @@ import { cn } from '@/lib/utils';
 import { api } from '@/api';
 import { copy } from '../../../themes/active';
 import { usePaneThreadId } from '@/pane-context';
-
-export const htmlHistoryOpen = signal(false);
+import { usePaneView } from '@/components/pane-view';
 
 /** Download the active HTML mockup artifact as a standalone .html file. */
 export async function downloadHtml(id: string | null, docId: number) {
@@ -139,6 +137,7 @@ function Mockup({ artifact, mode, draft, width, onEdit }: MockupProps) {
  * so untrusted markup cannot access the Electron app origin or reach the network.
  */
 export function HtmlPreview({ docId }: { docId: number }) {
+  const { htmlHistoryOpen } = usePaneView();
   const tid = usePaneThreadId();
   const showHistory = htmlHistoryOpen.value;
   const session = useArtifactSession(tid, docId);

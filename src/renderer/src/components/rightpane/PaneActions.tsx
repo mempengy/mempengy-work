@@ -2,16 +2,17 @@ import { History, Download, MessageSquare } from 'lucide-preact';
 import { docsOf } from '@/docs';
 import { isContribTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
-import { commentsOpen } from '../doc-comments';
 import { OpenCommentCount } from '../comments/OpenCommentCount';
 import { downloadFlow } from '../downloads';
-import { flowHistoryOpen } from '../editor-state';
-import { a2uiHistoryOpen, downloadA2UI } from '../A2UIEditor';
-import { downloadHtml, htmlHistoryOpen } from '../HtmlPreview';
+import { downloadA2UI } from '../A2UIEditor';
+import { downloadHtml } from '../HtmlPreview';
 import { Button } from '../ui/button';
 import { copy } from '../../../../themes/active';
+import { useCommentsStore, usePaneView } from '@/components/pane-view';
 
 function OfficeActions() {
+  const { commentsOpen } = useCommentsStore();
+
   return (
     <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
       <Button
@@ -50,6 +51,8 @@ function HistoryDownloadActions({ downloadLabel, onHistory, onDownload }: Histor
 }
 
 function ArtifactActions({ active, threadId }: { active: Tab; threadId: string | null }) {
+  const { flowHistoryOpen, a2uiHistoryOpen, htmlHistoryOpen } = usePaneView();
+
   if (active.kind === 'office') {
     const format = docsOf(threadId).find((doc) => doc.id === active.id)?.format ?? '';
 

@@ -1,9 +1,9 @@
 import { useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import type { Heading } from '../DocOutline';
-import { outlineOpen } from '../editor-state';
 import { findHeadings } from '../doc-editor/positions';
 import { fitsSideColumns } from '../comments/dock';
+import { usePaneView } from '@/components/pane-view';
 
 type Refs = {
   wrap: RefObject<HTMLDivElement | null>;
@@ -15,6 +15,7 @@ type Refs = {
 
 /** The headings of the document on screen, the one being read, and whether the list fits beside the text. */
 export function useHeadingList({ wrap, body, scroller, manual }: Refs) {
+  const { outlineOpen } = usePaneView();
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [current, setCurrent] = useState<string | null>(null); // the heading being read
   const [rail, setRail] = useState(false);

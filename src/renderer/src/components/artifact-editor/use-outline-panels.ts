@@ -1,10 +1,11 @@
 import { useEffect } from 'preact/hooks';
-import { historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } from '../editor-state';
 import { useDismiss } from '../ui/use-dismiss';
 import type { DocLayout } from './use-doc-layout';
+import { usePaneView } from '@/components/pane-view';
 
 /** Tells the pane's header about the list of headings, and closes what was open over one document. Returns whether the rail shows. */
 export function useOutlinePanels(layout: DocLayout, has: boolean, id: string | null, docId: number) {
+  const { historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } = usePaneView();
   const { headings, rail, picked } = layout.outline;
   const listed = has && headings.length > 1;
 
@@ -16,7 +17,7 @@ export function useOutlinePanels(layout: DocLayout, has: boolean, id: string | n
     }
 
     return () => void (outlineListed.value = false);
-  }, [listed, rail]);
+  }, [listed, rail, outlineListed, outlineRail, outlineOpen]);
 
   // What was open over one document does not follow to the next.
   useEffect(() => {
@@ -24,7 +25,7 @@ export function useOutlinePanels(layout: DocLayout, has: boolean, id: string | n
     outlineOpen.value = false;
     historyOpen.value = false;
     // oxlint-disable-next-line react/exhaustive-deps -- only for another document; the ref is stable
-  }, [id, docId]);
+  }, [id, docId, outlineOpen, historyOpen]);
 
   useDismiss(outlineOpen.value, 'outline', () => (outlineOpen.value = false));
   useDismiss(historyOpen.value, 'history', () => (historyOpen.value = false));

@@ -3,7 +3,7 @@ import type { RefObject } from 'preact';
 import { api } from '@/api';
 import type { Comment } from '../../../../shared/ipc';
 import { findQuote } from './ranges';
-import { comments, focusedComment } from './store';
+import { useCommentsStore } from '@/components/pane-view';
 
 /** The CSS Custom Highlight API's constructor, which the TypeScript DOM library does not declare yet. */
 interface HighlightWindow {
@@ -32,6 +32,7 @@ function place(root: HTMLElement, id: string | null, comment: Comment) {
 
 /** Highlights follow the document as it is edited and as threads open or resolve. */
 export function useCommentHighlights(root: RefObject<HTMLElement | null>, id: string | null) {
+  const { comments, focusedComment } = useCommentsStore();
   useEffect(() => {
     const css = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
     const el = root.current;

@@ -9,10 +9,11 @@ import { useAnimatedPresence } from '../ui/motion';
 import { CommentThread } from './CommentThread';
 import { ResolvedThreads } from './ResolvedThreads';
 import { rangesFor } from './ranges';
-import { commentsDocked, commentsOpen, commentsShown, focusedComment, hideComments, loadComments } from './store';
 import { useThreads } from './use-threads';
+import { useCommentsStore } from '@/components/pane-view';
 
 function useCloseOnEscape() {
+  const { commentsOpen, commentsDocked } = useCommentsStore();
   useEffect(() => {
     // The column covers nothing, so Escape leaves it.
     if (!commentsOpen.value || commentsDocked.value) {
@@ -35,6 +36,7 @@ function useCloseOnEscape() {
 
 /** Scrolls to the thread being looked at, as when the pane is opened on one from the chat. */
 function useShowFocused(isMounted: boolean, threads: Comment[]) {
+  const { focusedComment } = useCommentsStore();
   const focused = focusedComment.value;
   useEffect(() => {
     document.querySelector(`[data-comments] [data-thread="${focused}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -84,6 +86,7 @@ export function CommentsPanel({
   /** It takes its own room next to what is commented on, instead of sliding over it. */
   isBeside?: boolean;
 }) {
+  const { commentsDocked, commentsShown, focusedComment, hideComments, loadComments } = useCommentsStore();
   const { openThreads, resolvedThreads, repliesByParent, foundById, contextById } = useThreads(root);
   const reload = () => loadComments(id, doc);
 

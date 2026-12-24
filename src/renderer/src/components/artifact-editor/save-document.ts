@@ -3,7 +3,6 @@ import { markSeen } from '@/docs';
 import { ipcErrorMessage } from '@/lib/errors';
 
 import { diffTextBlocks } from '../../../../shared/block-write';
-import { loadComments } from '../comments/store';
 import { readEditorBlocks } from '../doc-editor/block-sync';
 import type { Synced } from './synced';
 import type { DocContent } from './use-doc-content';
@@ -46,7 +45,7 @@ async function writeText({ content, synced, text, ids, id, docId }: SaveJob) {
   if (content.sync.current === synced) {
     content.failed.current = false;
     content.setSaveError('');
-    void loadComments(id, docId); // the edit may have moved what a comment is on
+    void content.loadComments(id, docId); // the edit may have moved what a comment is on
   }
 
   const list = await api.artifacts.list(id);

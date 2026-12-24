@@ -4,6 +4,7 @@ import { addComment } from './add-comment';
 import { anchorOfRange } from './ranges';
 import { useCommentHighlights } from './use-comment-highlights';
 import { useFollowPassage, useSelectionTracking, type Picked } from './use-selection-tracking';
+import { useCommentsStore } from '@/components/pane-view';
 
 type Options = {
   id: string | null;
@@ -31,6 +32,7 @@ function placeCursorAfter(range: Range) {
 
 /** The selected passage, and the comment being written about one. */
 export function useCommentDraft({ id, doc, root, wrap }: Options) {
+  const store = useCommentsStore();
   const [selection, setSelection] = useState<Picked | null>(null);
   const [passage, setPassage] = useState<Picked | null>(null); // what the comment being written is on
   const [isHeld, setHeld] = useState(false); // a field in the bar has focus, so the text selection is elsewhere for now
@@ -64,7 +66,7 @@ export function useCommentDraft({ id, doc, root, wrap }: Options) {
     }
 
     const anchor = root.current ? anchorOfRange(root.current, passage.range, passage.quote) : undefined;
-    await addComment({ id, doc, quote: passage.quote, anchor, body: text.trim(), onAdded: close });
+    await addComment({ store, id, doc, quote: passage.quote, anchor, body: text.trim(), onAdded: close });
   };
 
   useCommentHighlights(root, id);

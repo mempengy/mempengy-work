@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '@/api';
-import { onFlushEditors, setOfficeAnswer } from '../editor-state';
+import { onFlushEditors, onOfficeRequest } from '../editor-state';
 import { canTakeEdit, dropIncoming, receiveFile, showIncoming, type FileSlots } from './file-slots';
 import { slidePlace, type SlidePlace } from './slide-ref';
 import type { PaneLive, PaneProps, SaveState } from './types';
 import { copy } from '../../../../themes/active';
+import { usePaneDom } from '@/components/pane-view';
 
 /** The stored file behind an office pane: opening it, saving back, and merging the agent's changes. */
 
@@ -75,7 +76,7 @@ interface EditorBridge {
 function useEditorBridge({ tid, docId, slots, update, live, state }: EditorBridge) {
   const { dirtyRef, saveNow, saving } = state;
   useEffect(() => {
-    setOfficeAnswer(async (request) => {
+    const stopAnswering = onOfficeRequest(async (request) => {
       const pane = live.current;
       if (request.docId !== docId || !tid || !pane || !slots.current.shown) {
         return null;
@@ -107,7 +108,7 @@ function useEditorBridge({ tid, docId, slots, update, live, state }: EditorBridg
       return true;
     });
 
-    return () => void setOfficeAnswer(null);
+    return stopAnswering;
     // oxlint-disable-next-line react/exhaustive-deps -- `update` only writes a ref and its state
   }, [tid, docId, slots, live, dirtyRef, saveNow, saving]);
 
@@ -203,6 +204,7 @@ interface FileReader extends Pick<PaneBridge, 'slots' | 'update' | 'state' | 'se
 
 /** Reads the stored file into a new copy for a pane. */
 function useFileReader({ tid, docId, slots, update, state, setEmpty, setFailedVersion }: FileReader) {
+  const paneDom = usePaneDom();
   const [missing, setMissing] = useState(false);
   const epochs = useRef(0);
   const reads = useRef(0);
@@ -237,7 +239,7 @@ function useFileReader({ tid, docId, slots, update, state, setEmpty, setFailedVe
     }
 
     // Opening the same deck again keeps the user on their slide.
-    const place = canSwap ? slidePlace() : undefined;
+    const place = canSwap ? slidePlace(paneDom()) : undefined;
     const file = { bytes, version: artifact.version, epoch: ++epochs.current, place };
     update((current) => receiveFile(current, file, canSwap));
   };

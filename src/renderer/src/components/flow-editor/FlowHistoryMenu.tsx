@@ -4,14 +4,16 @@ import { api } from '@/api';
 import type { ArtifactVersion } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import type { ArtifactSession } from '../artifact-session';
-import { artifactTick, flowHistoryOpen } from '../editor-state';
+import { artifactTick } from '../editor-state';
 import { useAnimatedPresence } from '../ui/motion';
 import { usePaneThreadId } from '@/pane-context';
+import { usePaneView } from '@/components/pane-view';
 
 const ago = (time: number) => new Date(time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** The earlier versions of the diagram, over the canvas, to go back to one. */
 export function FlowHistoryMenu({ session, docId }: { session: ArtifactSession | null; docId: number }) {
+  const { flowHistoryOpen } = usePaneView();
   const id = usePaneThreadId();
   const tick = artifactTick.value;
   const [versions, setVersions] = useState<ArtifactVersion[]>([]);

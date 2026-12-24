@@ -1,6 +1,8 @@
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isOver, passageAt, type HoveredPassage } from './passage-at';
+import type { CommentsStore } from './store';
+import { useCommentsStore } from '@/components/pane-view';
 
 /** How long the pointer rests on a passage before its comments show, and how long it may be away before they go. */
 const OPEN_DELAY_MS = 300;
@@ -29,12 +31,13 @@ const isWithin = (card: HTMLElement | null, target: EventTarget | null) =>
   !!card?.contains(target as Node) || !!(target as Element | null)?.closest?.('[role="menu"], [role="listbox"]');
 
 interface Watch extends Omit<Options, 'isOff'> {
+  comments: CommentsStore['comments'];
   current: () => Hovered;
   show: (next: Hovered) => void;
 }
 
 /** Listens for the pointer and the keys that open, pin and close the preview. Returns how to stop. */
-function watchPointer({ root, card, current, show }: Watch): () => void {
+function watchPointer({ root, card, current, show, comments }: Watch): () => void {
   let timer: number | undefined;
   const later = (delay: number, act: () => void) => {
     clearTimeout(timer);
@@ -44,7 +47,7 @@ function watchPointer({ root, card, current, show }: Watch): () => void {
   const at = (e: PointerEvent) => {
     const element = root.current;
 
-    return element?.contains(e.target as Node) ? passageAt(element, e) : null;
+    return element?.contains(e.target as Node) ? passageAt(element, e, comments.value) : null;
   };
 
   const move = (e: PointerEvent) => {
@@ -102,6 +105,7 @@ function watchPointer({ root, card, current, show }: Watch): () => void {
 
 /** The commented passage whose comments are being looked at: hovered to read, clicked to keep open. */
 export function useCommentHover({ root, card, isOff }: Options) {
+  const { comments } = useCommentsStore();
   const [hovered, setHovered] = useState(NOTHING);
   const latest = useRef(hovered);
   latest.current = hovered;
@@ -116,7 +120,7 @@ export function useCommentHover({ root, card, isOff }: Options) {
       setHovered(next);
     };
 
-    return watchPointer({ root, card, current: () => latest.current, show });
+    return watchPointer({ root, card, current: () => latest.current, show, comments });
     // oxlint-disable-next-line react/exhaustive-deps -- `root` and `card` are refs
   }, [isOff]);
 

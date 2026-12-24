@@ -1,16 +1,16 @@
 import { useEffect } from 'preact/hooks';
 import type { Comment } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
-import { comments, selectComment, selectedComment } from '../comments/store';
 import { flushEditors } from '../editor-state';
 import { DraftCard, ThreadCard, movePin } from './pin-cards';
 import { PinPuck } from './PinPuck';
 import { pinLabel, puckNumbers, slideOf } from './pin-labels';
-import { cancelPlacing, isPlacingPin, pinDraft } from './pin-state';
 import { CANVAS, useCanvasBox, useSlidePosition } from './use-deck-view';
+import { useCommentsStore, usePinState } from '@/components/pane-view';
 
 /** Escape stops placing, and another slide or another file starts afresh. */
 function usePlacingEnds(docId: number, slide: number) {
+  const { isPlacingPin, pinDraft, cancelPlacing } = usePinState();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && (isPlacingPin.peek() || pinDraft.peek())) {
@@ -22,17 +22,19 @@ function usePlacingEnds(docId: number, slide: number) {
     document.addEventListener('keydown', onKey, true);
 
     return () => document.removeEventListener('keydown', onKey, true);
-  }, []);
-  useEffect(() => cancelPlacing, [docId]);
+  }, [isPlacingPin, pinDraft, cancelPlacing]);
+  useEffect(() => cancelPlacing, [docId, cancelPlacing]);
   useEffect(() => {
     if (pinDraft.peek() && pinDraft.peek()!.slide !== slide) {
       cancelPlacing();
     }
-  }, [slide]);
+  }, [slide, pinDraft, cancelPlacing]);
 }
 
 /** Scrolling the slide puts away whatever is open beside a puck. A card's own scrolling is outside `root`. */
 function useScrollDismiss(root: { current: HTMLElement | null }) {
+  const { selectComment } = useCommentsStore();
+  const { cancelPlacing } = usePinState();
   useEffect(() => {
     const element = root.current;
     const onWheel = (e: WheelEvent) => {
@@ -52,6 +54,9 @@ function useScrollDismiss(root: { current: HTMLElement | null }) {
 
 /** Comment pucks over the slide on screen, and the click that places a new one. `root` holds the editor. */
 export function PinLayer({ threadId, docId, root }: { threadId: string; docId: number; root: { current: HTMLElement | null } }) {
+  const store = useCommentsStore();
+  const { comments, selectComment, selectedComment } = store;
+  const { isPlacingPin, pinDraft } = usePinState();
   const { slide } = useSlidePosition();
   const numbers = puckNumbers(comments.value);
   const pucks = comments.value.filter((comment) => numbers.has(comment.id) && slideOf(comment) === slide);
@@ -68,7 +73,7 @@ export function PinLayer({ threadId, docId, root }: { threadId: string; docId: n
   const selected = pucks.find((comment) => comment.id === selectedComment.value);
   const move = async (comment: Comment, at: { x: number; y: number }) => {
     await flushEditors();
-    await movePin(threadId, comment, { slide, at });
+    await movePin(store, threadId, comment, { slide, at });
   };
 
   return (

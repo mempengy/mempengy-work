@@ -8,13 +8,13 @@ import { copy } from '../../../../themes/active';
 import { CommentDraft } from '../comments/CommentDraft';
 import { CommentThread } from '../comments/CommentThread';
 import { addComment } from '../comments/add-comment';
-import { loadComments, selectComment } from '../comments/store';
 import { Button } from '../ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '../ui/popover';
 import { placeOf } from './pin-labels';
-import { cancelPlacing } from './pin-state';
 import { slideQuote } from './slide-ref';
 import type { useCanvasBox } from './use-deck-view';
+import type { CommentsStore } from '../comments/store';
+import { useCommentsStore, usePinState } from '@/components/pane-view';
 
 /** The boxes that open beside a puck: the thread it belongs to, or the field for a new comment. */
 
@@ -87,10 +87,12 @@ interface DraftCardProps {
 }
 
 export function DraftCard({ threadId, docId, slide, at, box, within }: DraftCardProps) {
+  const store = useCommentsStore();
+  const { cancelPlacing } = usePinState();
   const [text, setText] = useState('');
   const add = async (spot: { slide: number; at?: Point }) => {
     if (text.trim()) {
-      await addComment({ id: threadId, doc: docId, quote: slideQuote(slide), spot, body: text.trim(), onAdded: cancelPlacing });
+      await addComment({ store, id: threadId, doc: docId, quote: slideQuote(slide), spot, body: text.trim(), onAdded: cancelPlacing });
     }
   };
 
@@ -121,6 +123,7 @@ interface ThreadCardProps {
 }
 
 export function ThreadCard({ threadId, thread, replies, box, within }: ThreadCardProps) {
+  const { loadComments, selectComment } = useCommentsStore();
   const close = (
     <Button variant="ghost" size="icon" title={copy.common.close} aria-label={copy.common.close} onClick={() => selectComment(null)}>
       <X size={14} />
@@ -143,7 +146,7 @@ export function ThreadCard({ threadId, thread, replies, box, within }: ThreadCar
 }
 
 /** Keeps a dragged puck where it was let go. The agent is not asked again. */
-export async function movePin(threadId: string, comment: Comment, spot: { slide: number; at: Point }) {
+export async function movePin({ loadComments }: CommentsStore, threadId: string, comment: Comment, spot: { slide: number; at: Point }) {
   await api.comments.pin(threadId, comment.id, spot);
   await loadComments(threadId, comment.docId);
 }

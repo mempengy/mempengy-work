@@ -4,7 +4,6 @@ import type { Actor } from '../../../../shared/actor';
 import type { Artifact } from '../../../../shared/ipc';
 import { pendingCount } from '../../../../shared/outline';
 import { joinTitle, NO_TITLE, splitTitle, type Title } from '../../../../shared/doc-title';
-import { currentDoc } from '../doc-comments';
 import { pairedState, readStoreBlocks } from '../doc-editor/block-sync';
 import { applyMarkdown, toMarkdown, wordedBlockIds } from '../doc-editor/markdown';
 import type { schema } from '../doc-editor/schema';
@@ -12,6 +11,7 @@ import { revealChanges } from './reveal-changes';
 import { titleToFocus } from '../editor-state';
 import { createSynced, hasUnsavedTyping, type Synced } from './synced';
 import type { DocLayout } from './use-doc-layout';
+import { useCommentsStore } from '@/components/pane-view';
 
 export type DocEditor = BlockNoteEditor<typeof schema.blockSchema, typeof schema.inlineContentSchema, typeof schema.styleSchema>;
 export type DocContent = ReturnType<typeof useDocContent>;
@@ -42,6 +42,7 @@ function useDocTitle(editor: DocEditor) {
 
 /** The stored document as the editor shows it, and the way to bring the editor to a newer one. */
 export function useDocContent(editor: DocEditor, layout: DocLayout) {
+  const { loadComments } = useCommentsStore();
   const [has, setHas] = useState(false);
   // Who made the text just loaded: its edits and the 'edited above/below' note are signed by that actor.
   const [who, setWho] = useState<Actor>('persona');
@@ -55,7 +56,6 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
 
   /** `isForced` shows the document even when the editor already has its text: for the block IDs, which the store may have named differently. */
   const show = async (artifact: Artifact | null, isForced = false) => {
-    currentDoc.value = artifact?.id ?? null;
     if (artifact) {
       setWho(artifact.actor);
     }
@@ -119,5 +119,5 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
     });
   };
 
-  return { has, who, sync, saveError, setSaveError, failed, streaming, seq, pending, show, title, setTitle, read, readIds };
+  return { has, who, sync, saveError, setSaveError, failed, streaming, seq, pending, show, title, setTitle, read, readIds, loadComments };
 }

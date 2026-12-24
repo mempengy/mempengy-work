@@ -1,7 +1,9 @@
-import { openCount } from './store';
+import { useCommentsStore } from '@/components/pane-view';
 
 /** How many comments are still open, on the corner of the button that shows them. */
 export function OpenCommentCount() {
+  const { openCount } = useCommentsStore();
+
   if (openCount.value <= 0) {
     return null;
   }

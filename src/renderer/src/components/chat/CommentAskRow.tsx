@@ -9,9 +9,10 @@ import type { Block, TState } from '../../../../shared/transcript';
 import type { Comment } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import { personaName } from '../../state';
-import { selectComment, showComments } from '../comments/store';
 import { Button } from '../ui/button';
 import { usePaneThreadId } from '@/pane-context';
+import type { CommentsStore } from '../comments/store';
+import { useCommentsStore } from '@/components/pane-view';
 
 const EDITS = new Set(['artifact_edit', 'artifact_section', 'artifact_block', 'office_replace', 'pptx_edit', 'pptx_replace_slide', 'xlsx_write']);
 
@@ -42,7 +43,7 @@ function useComment(threadId: string | null, commentId: number) {
   return comment;
 }
 
-function openThread(threadId: string, comment: Comment) {
+function openThread({ selectComment, showComments }: CommentsStore, threadId: string, comment: Comment) {
   const artifact = docsOf(threadId).find((candidate) => candidate.id === comment.docId);
   if (artifact) {
     openTab(threadId, { kind: artifact.kind, id: artifact.id });
@@ -54,6 +55,7 @@ function openThread(threadId: string, comment: Comment) {
 
 /** A comment the chat's agent was asked about: one line in the chat, since what is said is said in the thread. */
 export function CommentAskRow({ messageId, commentId }: { messageId: number; commentId: number }) {
+  const store = useCommentsStore();
   const threadId = usePaneThreadId();
   const comment = useComment(threadId, commentId);
   const { isWorking, isUnfinished, hasEdited } = turnOf(stateOf(threadId ?? ''), messageId);
@@ -73,7 +75,7 @@ export function CommentAskRow({ messageId, commentId }: { messageId: number; com
         </div>
       </div>
       {threadId && comment && (
-        <Button variant="ghost" size="sm" onClick={() => openThread(threadId, comment)}>
+        <Button variant="ghost" size="sm" onClick={() => openThread(store, threadId, comment)}>
           {copy.editor.comments.view}
         </Button>
       )}

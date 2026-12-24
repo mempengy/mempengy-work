@@ -1,6 +1,6 @@
 import { rangesFor } from './ranges';
-import { comments } from './store';
 import type { Picked } from './use-selection-tracking';
+import type { Comment } from '../../../../shared/ipc';
 
 /** A commented passage under the pointer, and every open thread on the words there. */
 export interface HoveredPassage extends Picked {
@@ -22,8 +22,8 @@ function span(ranges: Range[]): Range {
 }
 
 /** The highlights are painted, not elements of the page, so which one is at a point is worked out from where their words are. */
-export function passageAt(root: HTMLElement, point: Point): HoveredPassage | null {
-  const found = comments.value
+export function passageAt(root: HTMLElement, point: Point, comments: Comment[]): HoveredPassage | null {
+  const found = comments
     .filter((comment) => comment.parentId === null && !comment.resolved)
     .map((comment) => ({ comment, ranges: rangesFor(root, comment) }))
     .filter(({ ranges }) => ranges.some((range) => isOver(range, point)));

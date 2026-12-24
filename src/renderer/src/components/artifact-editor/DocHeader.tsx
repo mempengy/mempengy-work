@@ -1,17 +1,18 @@
 import { Download, History, ListTree, MessageSquare, Search } from 'lucide-preact';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
-import { commentsShown, toggleComments } from '../doc-comments';
 import { OpenCommentCount } from '../comments/OpenCommentCount';
 import { downloadArtifact } from '../downloads';
-import { docFindOpen, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } from '../editor-state';
 import { Button } from '../ui/button';
 import { Tip } from '../ui/tooltip';
 import { ModeMenu } from './ModeMenu';
 import { usePaneThreadId } from '@/pane-context';
+import { useCommentsStore, usePaneView } from '@/components/pane-view';
 
 /** The document's own header bar below the app shell header. */
 export function DocHeader({ docId }: { docId: number }) {
+  const { commentsShown, toggleComments } = useCommentsStore();
+  const { docFindOpen, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } = usePaneView();
   const threadId = usePaneThreadId();
   const isOutlineShown = outlineListed.value && (outlineRail.value ? !outlineHidden.value : outlineOpen.value);
 

@@ -1,5 +1,5 @@
 import { DockviewReact, type DockviewApi, type DockviewDidDropEvent, type DockviewReadyEvent, type IDockviewPanelProps } from 'dockview-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ensureLoaded } from '@/agent';
 import { api } from '@/api';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -30,6 +30,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Chat } from './Chat';
 import { RightPane } from './RightPane';
+import { createPaneView, PaneViewContext } from './pane-view';
 
 interface ConversationPanelParams {
   threadId: string | null;
@@ -99,6 +100,10 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams> &
   const setRightPaneOpen = useCallback((isOpen: boolean) => setPane(threadId, isOpen), [threadId]);
   const handleSetRightPaneFullWidth = useCallback((isFull: boolean) => setPaneFullWidth(threadId, isFull), [threadId]);
 
+  const view = useMemo(() => createPaneView(panelApi.id), [panelApi.id]);
+  useLayoutEffect(() => void (view.comments.threadId.value = threadId), [view, threadId]);
+  useEffect(() => view.comments.watchTab(), [view]);
+
   const handleSetThreadId = useCallback(
     (nextThreadId: string | null) => {
       panelApi.updateParameters({ threadId: nextThreadId });
@@ -163,24 +168,31 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams> &
 
   return (
     <PaneContext.Provider value={contextValue}>
-      <div class="relative flex h-full w-full min-w-0 overflow-hidden bg-background" onPointerDownCapture={handleFocusPane}>
+      <PaneViewContext.Provider value={view}>
         <div
-          class={cn(
-            'relative flex h-full w-full min-w-0 overflow-hidden transition-opacity duration-200 ease-[var(--ease)] motion-reduce:transition-none',
-            paneCount > 1 && !isFocused && 'opacity-[0.62]'
-          )}
+          ref={view.dom}
+          data-pane={panelApi.id}
+          class="relative flex h-full w-full min-w-0 overflow-hidden bg-background"
+          onPointerDownCapture={handleFocusPane}
         >
-          {isNarrowPane && rightPaneOpen && !isFullWidth && (
-            <div class="enter-soft absolute inset-0 z-30 bg-scrim/25" onClick={() => setRightPaneOpen(false)} />
-          )}
-          <Chat
-            sidebarOpen={sidebarOpen.value && isTopLeft && !extras.containerNarrow && !isFullWidth}
-            paneOpen={rightPaneOpen && !isNarrowPane}
-            obscured={isFullWidth}
-          />
-          <RightPane open={rightPaneOpen} dark={extras.dark} />
+          <div
+            class={cn(
+              'relative flex h-full w-full min-w-0 overflow-hidden transition-opacity duration-200 ease-[var(--ease)] motion-reduce:transition-none',
+              paneCount > 1 && !isFocused && 'opacity-[0.62]'
+            )}
+          >
+            {isNarrowPane && rightPaneOpen && !isFullWidth && (
+              <div class="enter-soft absolute inset-0 z-30 bg-scrim/25" onClick={() => setRightPaneOpen(false)} />
+            )}
+            <Chat
+              sidebarOpen={sidebarOpen.value && isTopLeft && !extras.containerNarrow && !isFullWidth}
+              paneOpen={rightPaneOpen && !isNarrowPane}
+              obscured={isFullWidth}
+            />
+            <RightPane open={rightPaneOpen} dark={extras.dark} />
+          </div>
         </div>
-      </div>
+      </PaneViewContext.Provider>
     </PaneContext.Provider>
   );
 }

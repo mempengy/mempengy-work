@@ -1,11 +1,12 @@
 import { copy } from '../../../../themes/active';
 import { DocOutline } from '../DocOutline';
-import { outlineOpen } from '../editor-state';
 import { useAnimatedPresence } from '../ui/motion';
 import type { DocLayout } from './use-doc-layout';
+import { usePaneView } from '@/components/pane-view';
 
 /** The list of headings beside the text, or over it when the pane is narrow. */
 export function OutlinePanels({ outline, isRailShown }: { outline: DocLayout['outline']; isRailShown: boolean }) {
+  const { outlineOpen } = usePaneView();
   const { headings, current, rail, goTo } = outline;
   const railPresence = useAnimatedPresence(isRailShown);
   const outlinePresence = useAnimatedPresence(outlineOpen.value);

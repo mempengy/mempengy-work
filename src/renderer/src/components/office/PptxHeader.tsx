@@ -2,15 +2,16 @@ import { Download, MessageSquare, PanelLeft } from 'lucide-preact';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
 import { OpenCommentCount } from '../comments/OpenCommentCount';
-import { commentsShown, toggleComments } from '../comments/store';
 import { downloadDeck } from '../downloads';
 import { Button } from '../ui/button';
-import { isSlideListHidden } from './pin-state';
 import { useSlidePosition } from './use-deck-view';
 import { usePaneThreadId } from '@/pane-context';
+import { useCommentsStore, usePinState } from '@/components/pane-view';
 
 /** The presentation's own header bar, as a document has. */
 export function PptxHeader({ docId }: { docId: number }) {
+  const { commentsShown, toggleComments } = useCommentsStore();
+  const { isSlideListHidden } = usePinState();
   const threadId = usePaneThreadId();
   const { slide, count } = useSlidePosition();
 
