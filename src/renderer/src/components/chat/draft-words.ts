@@ -1,14 +1,16 @@
 import { isShellTool } from '@/tool-kinds';
 import { toolDrafts, type ToolDraft } from '@/tool-drafts';
 import { copy } from '../../../../themes/active';
+import { chatSlots } from '../../chat-slots';
 import { toolMeta } from './tool-words';
 
 /** What the interface says while the model writes a tool call. */
 
 /** "Hatching Security Reviewer". It changes only when the subject becomes known, so the line stays still while a long call is written. */
 export function draftLabel({ name, subject }: Pick<ToolDraft, 'name' | 'subject'>): string {
-  if (name === 'huddle_start') {
-    return copy.chat.drafts.plan;
+  const featureLabel = chatSlots.draftLabels?.[name];
+  if (featureLabel) {
+    return featureLabel;
   }
 
   // The command does not run until it is whole, and perhaps approved.

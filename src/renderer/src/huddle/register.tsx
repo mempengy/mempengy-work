@@ -21,6 +21,7 @@ import { findMemberName, isHuddleLive, lookNamed, lookOf, profileNamed, profileO
 import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
 import { findReplyQuotes } from './reply-quotes';
 import { createRowMarker } from './rows';
+import { HUDDLE_TOOL_SLOTS } from './tool-words';
 import { isHuddleEnabled, loadHuddleSettings, updateHuddleSettings } from './settings';
 import { hatList, huddleOf, loadHats, memberNames, replyingOf } from './state';
 import { useMentionList } from './use-mention-list';
@@ -83,6 +84,7 @@ export function registerHuddle() {
       isShown: isHuddleEnabled,
       Component: () => <Hats header={<HuddleLimits />} />
     },
+    ...HUDDLE_TOOL_SLOTS,
     experimental: {
       icon: Users,
       title: copy.settings.features.huddle,
