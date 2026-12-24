@@ -25,9 +25,9 @@ function setup() {
   return { store, call, doc };
 }
 
-test('reading with block_ids shows the revision and each block under its ID', async () => {
+test('reading a document always shows the revision and each block under its ID', async () => {
   const { store, call, doc } = setup();
-  const text = await call('artifact_read', { artifact_id: doc.id, block_ids: true });
+  const text = await call('artifact_read', { artifact_id: doc.id });
   assert.match(text, /revision 1/);
   for (const block of store.listBlocks('t1', doc.id)) {
     assert.ok(text.includes(`[${block.id}] ${block.text}`));
@@ -110,5 +110,48 @@ test('the first block is the name of the document: it cannot be deleted or moved
   assert.match(
     await call('artifact_block', { artifact_id: doc.id, base_revision: 1, operations: [{ op: 'update', block_id: title.id, markdown: '# Plan B' }] }),
     /renamed the document/
+  );
+});
+
+test('replace changes words inside one block, and several in one call apply in order', async () => {
+  const { store, call, doc } = setup();
+  const [, alpha, beta] = store.listBlocks('t1', doc.id);
+  const result = await call('artifact_block', {
+    artifact_id: doc.id,
+    base_revision: 1,
+    operations: [
+      { op: 'replace', block_id: alpha.id, old_text: 'Alp', new_text: 'Sal' },
+      { op: 'replace', block_id: alpha.id, old_text: 'Salha', new_text: 'Salad' },
+      { op: 'replace', block_id: beta.id, old_text: 'Beta', new_text: 'Bet' }
+    ]
+  });
+  assert.match(result, /^Changed 3 blocks/);
+  assert.equal(store.get('t1', doc.id)!.markdown, '# Plan\n\nSalad\n\nBet\n\nGamma\n');
+});
+
+test('replace refuses words that are not in the block, or are in it more than once, and writes nothing', async () => {
+  const { store, call, doc } = setup();
+  store.applyBlocks('t1', doc.id, [{ kind: 'update', id: store.listBlocks('t1', doc.id)[1].id, text: 'one two one' }]);
+  const [, alpha, beta] = store.listBlocks('t1', doc.id);
+  const replace = (blockId: string, oldText: string) =>
+    call('artifact_block', {
+      artifact_id: doc.id,
+      base_revision: store.get('t1', doc.id)!.revision,
+      operations: [
+        { op: 'replace', block_id: beta.id, old_text: 'Beta', new_text: 'Changed' },
+        { op: 'replace', block_id: blockId, old_text: oldText, new_text: 'x' }
+      ]
+    });
+  assert.match(await replace(alpha.id, 'one'), /is in block .* 2 times/);
+  assert.match(await replace(alpha.id, 'three'), /was not found in block/);
+  assert.match(await replace('nope', 'one'), /There is no block nope/);
+  assert.doesNotMatch(store.get('t1', doc.id)!.markdown, /Changed/);
+});
+
+test('artifact_edit no longer changes a document', async () => {
+  const { call, doc } = setup();
+  assert.match(
+    await call('artifact_edit', { artifact_id: doc.id, edits: [{ old_text: 'Alpha', new_text: 'A' }] }),
+    /is a document: change it with artifact_block/
   );
 });

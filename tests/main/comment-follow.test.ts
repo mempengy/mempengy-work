@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import { saveText } from './save-text';
+import { editText } from './edit-text';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -31,7 +32,7 @@ test("a comment follows the user's save", () => {
 
 test("a comment follows an agent's edit, and a restored version", () => {
   const { artifacts, doc, quote } = setup();
-  artifacts.edit('t1', doc.id, { edits: [{ oldText: 'engineering hours', newText: 'developer hours' }] });
+  editText(artifacts, 't1', doc.id, [{ oldText: 'engineering hours', newText: 'developer hours' }]);
   assert.equal(quote(), '1,340 developer hours');
   const [version] = artifacts.versions('t1', doc.id);
   artifacts.restore('t1', doc.id, version.id);

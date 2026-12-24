@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { replaceByTool } from './edit-text';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -49,7 +50,10 @@ test('artifact_read names who is editing each claimed part', async () => {
   const doc = store.create('t1', 'Brief', '# Pricing\n\nText.\n');
   await call('artifact_claim', { artifact_id: doc.id, part: 'heading:Pricing' }, 'm1');
   const read = await call('artifact_read', { artifact_id: doc.id }, 'm2');
-  assert.match(read, /^# artifact #\d+ "Brief" \(version 1, by [^)]+\)\nBeing edited: Pricing by Critic \(until \d\d:\d\d\)\.\n\n# Pricing/);
+  assert.match(
+    read,
+    /^# artifact #\d+ "Brief" \(version 1, revision 1, by [^)]+\)\nBeing edited: Pricing by Critic \(until \d\d:\d\d\)\.\n\n\[[^\]]+\] # Pricing/
+  );
 });
 
 test('while a huddle runs, a member must hold the page claim before it replaces a canvas', async () => {
@@ -91,17 +95,16 @@ test('a write to a section another member holds changes nothing', async () => {
   const doc = store.create('t1', 'Brief', '# Brief\n\n## Pricing\n\nTen.\n\n## Risks\n\nChurn.\n');
   await call('artifact_claim', { artifact_id: doc.id, part: 'heading:Pricing' }, 'm1');
   const before = store.get('t1', doc.id)!.markdown;
-  for (const [name, args] of [
-    ['artifact_edit', { artifact_id: doc.id, old_text: 'Ten.', new_text: 'Twelve.' }],
-    ['artifact_edit', { artifact_id: doc.id, old_text: '## Pricing', new_text: '## Cost' }],
-    ['artifact_create', { title: 'Brief', markdown: '# Brief\n\nRewritten.\n', replace: true }]
-  ] as const) {
-    assert.match(await call(name, args, 'm2'), /heading:Pricing of #\d+ is being edited by Critic until/);
-  }
+  const held = /heading:Pricing of #\d+ is being edited by Critic until/;
+  const replace = (oldText: string, newText: string, thread: string) =>
+    replaceByTool(call, store, { threadId: 't1', docId: doc.id, thread }, { oldText, newText });
+  assert.match(await replace('Ten.', 'Twelve.', 'm2'), held);
+  assert.match(await replace('## Pricing', '## Cost', 'm2'), held);
+  assert.match(await call('artifact_create', { title: 'Brief', markdown: '# Brief\n\nRewritten.\n', replace: true }, 'm2'), held);
 
   assert.equal(store.get('t1', doc.id)!.markdown, before);
-  assert.match(await call('artifact_edit', { artifact_id: doc.id, old_text: 'Churn.', new_text: 'Churn and price.' }, 'm2'), /updated/);
-  assert.match(await call('artifact_edit', { artifact_id: doc.id, old_text: 'Ten.', new_text: 'Twelve.' }, 'm1'), /updated/);
+  assert.match(await replace('Churn.', 'Churn and price.', 'm2'), /Changed/);
+  assert.match(await replace('Ten.', 'Twelve.', 'm1'), /Changed/);
 });
 
 test("a claim that overlaps another member's is refused, whether it is wider or spelled differently", async () => {

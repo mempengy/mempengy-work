@@ -12,7 +12,6 @@ import { ArtifactWriter } from './artifact-writer';
 import { reconcileWrite } from './artifact-reconcile';
 import { checkBytes, headingOf, type WriteOpts } from './artifact-rows';
 import { applyTextEdits, type TextEdit } from './artifact-text-edits';
-import { editsAsWrites } from './doc-block-edits';
 import { renderBlocks } from './doc-blocks';
 
 export { headingOf, MAX_OFFICE_BYTES, type People, type WriteOpts } from './artifact-rows';
@@ -157,8 +156,7 @@ export class ArtifactStore extends ArtifactWriter {
     }
 
     if (cur.kind === 'doc') {
-      // Each edit changes the blocks it falls in, so a block it does not touch keeps its ID, and what the user wrote elsewhere stays.
-      return this.applyOperations(threadId, cur, { operations: editsAsWrites(this.blocks.list(cur.id), edits) }, { ...opts, baseRevision: undefined });
+      throw new Error(`#${cur.id} is a document: change it with artifact_block, by block ID.`);
     }
 
     return this.write(threadId, cur.id, { markdown: applyTextEdits(cur.markdown, edits), ...opts });

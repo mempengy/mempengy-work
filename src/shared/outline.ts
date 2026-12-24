@@ -132,7 +132,7 @@ export function fillSection(md: string, heading: string, body: string): string {
 
   const current = md.slice(section.bodyStart, section.end).trim();
   if (current && !new RegExp(`^${PENDING.source}$`).test(current)) {
-    throw new Error(`Section "${heading}" already has content (the user may have written it). Use artifact_edit to change it.`);
+    throw new Error(`Section "${heading}" already has content (the user may have written it). Use artifact_block to change it.`);
   }
 
   const text = body

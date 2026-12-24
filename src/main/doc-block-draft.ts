@@ -86,7 +86,7 @@ export class BlockDraft {
     }
 
     const { baseRevision } = this.options;
-    if (baseRevision !== undefined && block.changedIn > baseRevision) {
+    if (baseRevision !== undefined && block.changedIn > baseRevision && block.changedIn !== this.options.revision) {
       throw new BlockRefusal(
         'stale',
         id,

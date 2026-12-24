@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import { saveText } from './save-text';
+import { editText } from './edit-text';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -154,7 +155,7 @@ test('the user can rename and delete artifacts', async () => {
 test('a document save keeps what the agent wrote meanwhile, and the agent text stays in history', () => {
   const { store } = setup();
   const artifact = store.create('t1', 'Doc', '# Doc\n\none\n\ntwo\n');
-  store.edit('t1', artifact.id, { edits: [{ oldText: 'two', newText: 'two by agent' }] });
+  editText(store, 't1', artifact.id, [{ oldText: 'two', newText: 'two by agent' }]);
   const saved = saveText(store, 't1', artifact.id, '# Doc\n\none typed\n\ntwo by agent\n');
   assert.equal(saved?.markdown, '# Doc\n\none typed\n\ntwo by agent\n');
   assert.equal(saved?.version, 2);

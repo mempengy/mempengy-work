@@ -50,7 +50,7 @@ function flowUpdateTool(session: ArtifactSession) {
       }
 
       if (cur.kind !== 'flow') {
-        throw new Error(`Artifact #${cur.id} "${cur.title}" is a doc, not a flow. Use artifact_edit for docs.`);
+        throw new Error(`Artifact #${cur.id} "${cur.title}" is a doc, not a flow. Use artifact_block for docs.`);
       }
 
       pageRule(cfg, cur.id);

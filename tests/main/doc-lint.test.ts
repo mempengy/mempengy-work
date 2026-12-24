@@ -107,7 +107,11 @@ test('writes report broken syntax, and artifact_lint checks what is there', asyn
   const broken = fence('mermaid', 'flowchart LR\n  A[Start --> B');
   assert.match(await call('artifact_create', { title: 'D', markdown: `# D\n\n${broken}` }), /Problems found[\s\S]*line 3 \(under "D"\)/);
   assert.match(await call('artifact_lint', {}), /does not parse/);
-  assert.doesNotMatch(await call('artifact_edit', { old_text: 'A[Start', new_text: 'A[Start]' }), /Problems found/);
+  const fenceId = (await call('artifact_read', {})).match(/\[([^\]]+)\] ```mermaid/)![1];
+  assert.doesNotMatch(
+    await call('artifact_block', { base_revision: 1, operations: [{ op: 'replace', block_id: fenceId, old_text: 'A[Start', new_text: 'A[Start]' }] }),
+    /Problems found/
+  );
   assert.match(await call('artifact_lint', {}), /^No problems found/);
   assert.doesNotMatch(await call('artifact_create', { title: 'Outline', outline: [{ heading: 'One' }] }), /Problems found/);
 });

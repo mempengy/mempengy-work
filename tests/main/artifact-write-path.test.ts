@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import { saveText } from './save-text';
+import { editText } from './edit-text';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -20,7 +21,7 @@ const THREE = '# Plan\n\nAlpha\n\nBeta\n\nGamma\n';
 test('a whole text written from an older version is refused, and the agent is pointed to edits that keep what others wrote', () => {
   const store = setup();
   const doc = store.create('t1', 'Plan', THREE);
-  store.edit('t1', doc.id, { edits: [{ oldText: 'Beta', newText: 'Beta two' }] });
+  editText(store, 't1', doc.id, [{ oldText: 'Beta', newText: 'Beta two' }]);
   assert.throws(() => store.write('t1', doc.id, { markdown: '# Plan\n\nGamma three\n', baseVersion: 1 }), /changed since you read it/);
   assert.equal(store.get('t1', doc.id)!.markdown, '# Plan\n\nAlpha\n\nBeta two\n\nGamma\n');
 });
@@ -37,7 +38,7 @@ test('an edit made after the user edited keeps the user edit', () => {
   const store = setup();
   const doc = store.create('t1', 'Plan', THREE);
   saveText(store, 't1', doc.id, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma\n');
-  const next = store.edit('t1', doc.id, { edits: [{ oldText: 'Gamma', newText: 'Gamma agent' }] });
+  const next = editText(store, 't1', doc.id, [{ oldText: 'Gamma', newText: 'Gamma agent' }]);
   assert.equal(next.markdown, '# Plan\n\nAlpha by user\n\nBeta\n\nGamma agent\n');
 });
 
@@ -126,7 +127,7 @@ test('renaming a document replaces a title that ends in #', () => {
 test('an agent write names a document by its first line only', () => {
   const store = setup();
   const doc = store.create('t1', 'Heklko', '# Heklko\n\nBody');
-  assert.equal(store.edit('t1', doc.id, { edits: [{ oldText: '# Heklko', newText: '# Hello' }] }).title, 'Hello');
+  assert.equal(editText(store, 't1', doc.id, [{ oldText: '# Heklko', newText: '# Hello' }]).title, 'Hello');
   assert.equal(store.write('t1', doc.id, { markdown: 'Body\n\n# Section' }).title, 'Hello', 'a heading further down does not name it');
 });
 

@@ -1,5 +1,6 @@
 // Locks on document sections stay with their section as the text changes, and the store itself refuses another agent's change.
 import { saveText } from './save-text';
+import { replaceByTool } from './edit-text';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -35,7 +36,7 @@ function setup() {
     );
   const { id } = store.create('t1', 'Brief', DOC);
   const claim = (part: string, thread = 'm1') => call('artifact_claim', { artifact_id: id, part }, thread);
-  const edit = (oldText: string, newText: string, thread = 'm2') => call('artifact_edit', { artifact_id: id, old_text: oldText, new_text: newText }, thread);
+  const edit = (oldText: string, newText: string, thread = 'm2') => replaceByTool(call, store, { threadId: 't1', docId: id, thread }, { oldText, newText });
   const text = () => store.get('t1', id)!.markdown;
   const userSaves = (change: (markdown: string) => string) => saveText(store, 't1', id, change(text()));
   const partsOf = () => claims.list(id).map((held) => `${held.actor} ${held.part}`);
@@ -56,7 +57,7 @@ test('renaming a heading keeps its lock, whether the holder or the user renames 
 test('two sections with one heading lock apart', async () => {
   const { claim, edit, call, id, partsOf } = setup();
   assert.match(await claim('heading:Notes#2'), /^Claimed/);
-  assert.match(await edit('A.', 'Alpha.'), /updated/);
+  assert.match(await edit('A.', 'Alpha.'), /Changed/);
   assert.match(await edit('B.', 'Beta.'), HELD);
   assert.match(await claim('heading:Notes#1', 'm2'), /^Claimed/);
   assert.match(await claim('heading:Notes', 'm2'), HELD);
@@ -68,7 +69,7 @@ test('two sections with one heading lock apart', async () => {
 test('writing one of two equal sections takes only that one', async () => {
   const { edit } = setup();
   await edit('B.', 'Beta.', 'm1');
-  assert.match(await edit('A.', 'Alpha.'), /updated/);
+  assert.match(await edit('A.', 'Alpha.'), /Changed/);
   assert.match(await edit('Beta.', 'Gamma.'), HELD);
 });
 
@@ -112,10 +113,12 @@ test('a canvas under a page lock is not renamed by another agent', async () => {
 });
 
 test('a paragraph is locked on its own, and the rest of its section stays free', async () => {
-  const { claim, edit, partsOf, userSaves } = setup();
+  const { store, call, id, claim, edit, partsOf, userSaves } = setup();
   assert.match(await claim('block:Ten dollars'), /There is no part/);
   assert.match(await claim('block:Ten.'), /^Claimed block:Ten\./);
-  assert.match(await edit('## Pricing\n\nTen.', '## Pricing\n\nTen.\n\nPer seat.'), /updated/);
+  const ten = store.listBlocks('t1', id).find((block) => block.text === 'Ten.')!;
+  const added = { artifact_id: id, base_revision: store.get('t1', id)!.revision, operations: [{ op: 'insert', after: ten.id, markdown: 'Per seat.' }] };
+  assert.match(await call('artifact_block', added, 'm2'), /Changed/);
   assert.match(await edit('Ten.', 'Twelve.'), HELD);
   userSaves((markdown) => markdown.replace('Ten.', 'Eleven a seat.'));
   assert.deepEqual(
@@ -123,7 +126,7 @@ test('a paragraph is locked on its own, and the rest of its section stays free',
     ['member:m1 block:Eleven a seat.']
   );
   assert.match(await edit('Eleven a seat.', 'Nine.'), HELD);
-  assert.match(await edit('Per seat.', 'Per user.'), /updated/);
+  assert.match(await edit('Per seat.', 'Per user.'), /Changed/);
 });
 
 test('a paragraph lock and the lock of its section do not live side by side', async () => {
@@ -138,8 +141,8 @@ test('a paragraph lock and the lock of its section do not live side by side', as
 
 test('words that two paragraphs share do not name one', async () => {
   const { claim, edit } = setup();
-  await edit('A.\n', 'Same words.\n', 'm1');
-  await edit('B.\n', 'Same words.\n', 'm1');
+  await edit('A.', 'Same words.', 'm1');
+  await edit('B.', 'Same words.', 'm1');
   assert.match(await claim('block:Same words'), /2 paragraphs/);
 });
 
@@ -147,7 +150,7 @@ test('a member that cannot take a section takes the paragraph it wrote in it', a
   const { claim, edit, userSaves, partsOf } = setup();
   userSaves((markdown) => markdown.replace('Ten.', 'Ten.\n\nMonthly.'));
   await claim('block:Ten.');
-  assert.match(await edit('Monthly.', 'Yearly.'), /updated/);
+  assert.match(await edit('Monthly.', 'Yearly.'), /Changed/);
   assert.deepEqual(partsOf(), ['member:m1 block:Ten.', 'member:m2 block:Yearly.']);
 });
 

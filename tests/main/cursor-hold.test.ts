@@ -5,6 +5,7 @@ import { ArtifactStore } from '../../src/main/artifacts';
 import { CURSOR_HOLD_MS } from '../../src/main/cursor-hold';
 import { openStores } from '../support/stores';
 import { saveText } from './save-text';
+import { editText } from './edit-text';
 
 const DOC = '# Brief\n\n## Price\n\nTen per seat.\n\n## Term\n\n- One year\n- One year\n';
 const HELD = /user is editing/;
@@ -16,7 +17,13 @@ function setup() {
   const chat = threads.create(null, 'm', { title: 'Chat' }).id;
   const { id } = store.create(chat, 'Brief', DOC);
   /** An agent's edit: each pair is the words and what they become. */
-  const write = (...changes: [string, string][]) => store.edit(chat, id, { edits: changes.map(([oldText, newText]) => ({ oldText, newText })) });
+  const write = (...changes: [string, string][]) =>
+    editText(
+      store,
+      chat,
+      id,
+      changes.map(([oldText, newText]) => ({ oldText, newText }))
+    );
   /** The cursor in the nth block that reads `text`, as the editor reports it: by the block's ID. */
   const hold = (text: string | null, { nth = 0, key }: { nth?: number; key?: string } = {}) =>
     store.holdCursor(chat, id, text === null ? null : { key: key ?? store.listBlocks(chat, id).filter((block) => block.text === text)[nth].id });
@@ -26,11 +33,12 @@ function setup() {
 }
 
 test('a write to the block being typed in is refused; other blocks are not', () => {
-  const { write, hold } = setup();
+  const { store, chat, id, write, hold } = setup();
   hold('Ten per seat.');
   assert.throws(() => write(['Ten', 'Nine']), HELD);
-  assert.throws(() => write(['Ten per seat.\n\n', '']), HELD);
-  write(['## Price', '## Cost'], ['- One year\n- One year', '- Two years\n- One year']);
+  const [, , price] = store.listBlocks(chat, id);
+  assert.throws(() => store.applyBlocks(chat, id, [{ kind: 'delete', id: price.id }]), HELD);
+  write(['## Price', '## Cost']);
 });
 
 test('the hold ends when the cursor leaves, and after a minute without typing', () => {
@@ -44,10 +52,11 @@ test('the hold ends when the cursor leaves, and after a minute without typing', 
 });
 
 test('of two equal blocks only the one with the cursor is held', () => {
-  const { write, hold } = setup();
+  const { store, chat, id, hold } = setup();
   hold('- One year', { nth: 1 });
-  write(['## Term\n\n- One year', '## Term\n\n- Two years']);
-  assert.throws(() => write(['- Two years\n- One year', '- Two years\n- Three years']), HELD);
+  const [first, second] = store.listBlocks(chat, id).filter((block) => block.text === '- One year');
+  store.applyBlocks(chat, id, [{ kind: 'update', id: first.id, text: '- Two years' }]);
+  assert.throws(() => store.applyBlocks(chat, id, [{ kind: 'update', id: second.id, text: '- Three years' }]), HELD);
 });
 
 test('a block the editor made is held once the user has saved it', () => {

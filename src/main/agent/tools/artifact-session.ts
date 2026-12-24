@@ -101,7 +101,9 @@ export class ArtifactSession {
       const findings = await lintDoc(artifact.markdown, this.store.list(taskId));
       const problems = findings.filter((finding) => finding.level !== 'note');
 
-      return problems.length ? `\n\nProblems found in this document; fix them with artifact_edit:\n${formatFindings(problems)}` : '';
+      return problems.length
+        ? `\n\nProblems found in this document; fix them with artifact_block (or artifact_edit for a file that is not a document):\n${formatFindings(problems)}`
+        : '';
     } catch {
       return '';
     }

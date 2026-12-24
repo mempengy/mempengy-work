@@ -2,6 +2,7 @@ import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert';
 import { openStores } from '../tests/support/stores';
 import { saveText } from '../tests/main/save-text';
+import { editText } from '../tests/main/edit-text';
 import { ArtifactStore } from '../src/main/artifacts';
 import { CommentStore } from '../src/main/comments';
 import { artifactTools } from '../src/main/agent/tools/artifact-tools';
@@ -38,9 +39,9 @@ assert.ok(store.get(thread.id, brief.id)!.markdown.includes('rewritten'), 'other
 
 // edit rules, versions
 store.write(thread.id, brief.id, { title: 'Brief', markdown: '# Brief\n\nHello world.\nHello again.\n' });
-store.edit(thread.id, brief.id, { edits: [{ oldText: 'world', newText: 'there' }] });
-assert.throws(() => store.edit(thread.id, brief.id, { edits: [{ oldText: 'Hello', newText: 'Bye' }] }), /2 places/);
-assert.throws(() => store.edit(thread.id, brief.id, { edits: [{ oldText: 'nope', newText: 'x' }] }), /not found/);
+editText(store, thread.id, brief.id, [{ oldText: 'world', newText: 'there' }]);
+assert.throws(() => editText(store, thread.id, brief.id, [{ oldText: 'nope', newText: 'x' }]), /not found/);
+assert.throws(() => store.edit(thread.id, brief.id, { edits: [{ oldText: 'there', newText: 'x' }] }), /is a document/);
 assert.ok(store.get(thread.id, brief.id)!.markdown.includes('Hello there.'));
 assert.equal(store.versions(thread.id, plan.id).length, 0, 'versions are per document');
 saveText(store, thread.id, brief.id, '# Renamed\n\nbody');
@@ -73,15 +74,21 @@ assert.equal(artifactLines.split('\n').length, 2);
 const one = store.list(t2.id).find((artifact) => artifact.title === 'One')!;
 const readOne = await tools.artifact_read.invoke({ artifact_id: one.id }, cfg);
 assert.ok(readOne.includes('body'));
-assert.match(await tools.artifact_edit.invoke({ artifact_id: one.id, old_text: 'body', new_text: 'done' }, cfg), /updated/);
+const body = store.listBlocks(t2.id, one.id).find((block) => block.text.includes('body'))!;
+const replaceBody = (blockId: string, oldText: string) => ({
+  artifact_id: one.id,
+  base_revision: store.get(t2.id, one.id)!.revision,
+  operations: [{ op: 'replace', block_id: blockId, old_text: oldText, new_text: 'done' }]
+});
+assert.match(await tools.artifact_block.invoke(replaceBody(body.id, 'body'), cfg), /^Changed 1 block/);
 assert.match(
-  await tools.artifact_edit.invoke({ artifact_id: brief.id, old_text: 'x', new_text: 'y' }, cfg),
+  await tools.artifact_block.invoke({ artifact_id: brief.id, base_revision: 1, operations: [{ op: 'delete', block_id: 'x' }] }, cfg),
   /^Error: There is no artifact #/,
   'a failing tool returns its error to the model'
 );
-assert.match(await tools.artifact_edit.invoke({ old_text: 'x', new_text: 'y' }, cfg), /pass artifact_id/, 'several artifacts need an id');
+assert.match(await tools.artifact_edit.invoke({ edits: [{ old_text: 'x', new_text: 'y' }] }, cfg), /pass artifact_id/, 'several artifacts need an id');
 assert.match(await tools.artifact_read.invoke({}, cfg), /pass artifact_id/);
-assert.match(await tools.artifact_edit.invoke({ artifact_id: one.id, old_text: 'zzz', new_text: 'y' }, cfg), /^Error: old_text was not found/);
+assert.match(await tools.artifact_block.invoke(replaceBody(body.id, 'zzz'), cfg), /^Error: old_text was not found/);
 
 // Side-chat tools resolve to the parent's artifacts and comments without copying them.
 const side = threads.clone(thread.id, { title: 'Side chat' });

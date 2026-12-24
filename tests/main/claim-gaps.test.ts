@@ -1,4 +1,5 @@
 // Each way a claim used to let another member's change through, or failed to hold.
+import { replaceByTool } from './edit-text';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -48,7 +49,7 @@ function setup({ isHuddle = true } = {}) {
   const doc = () => store.create('t1', 'Brief', DOC);
   const claim = (artifactId: number, part: string, thread = 'm1') => call('artifact_claim', { artifact_id: artifactId, part }, thread);
   const edit = (artifactId: number, oldText: string, newText: string, thread = 'm2') =>
-    call('artifact_edit', { artifact_id: artifactId, old_text: oldText, new_text: newText }, thread);
+    replaceByTool(call, store, { threadId: 't1', docId: artifactId, thread }, { oldText, newText });
   const partsOf = (artifactId: number) => claims.list(artifactId).map((held) => `${held.actor} ${held.part}`);
 
   return { store, claims, clock, waiting, call, doc, claim, edit, partsOf };
@@ -98,7 +99,7 @@ test('a member holds the section it writes during a huddle, without claiming it 
   await edit(id, 'Ten.', 'Twelve.', 'm1');
   assert.deepEqual(partsOf(id), ['member:m1 heading:Pricing']);
   assert.match(await edit(id, 'Twelve.', 'Nine.', 'm2'), HELD);
-  assert.match(await edit(id, 'Churn.', 'Churn and price.', 'm2'), /updated/);
+  assert.match(await edit(id, 'Churn.', 'Churn and price.', 'm2'), /Changed/);
 });
 
 test('outside a huddle a write claims nothing, and neither does the facilitator', async () => {
@@ -206,5 +207,5 @@ test('the claim of a member that waits for an answer holds past its time', async
   clock.now += CLAIM_TTL_MS * 3;
   assert.match(await edit(id, 'Ten.', 'Twelve.'), /Critic until they have their answer/);
   waiting.delete('member:m1');
-  assert.match(await edit(id, 'Ten.', 'Twelve.'), /updated/);
+  assert.match(await edit(id, 'Ten.', 'Twelve.'), /Changed/);
 });

@@ -35,47 +35,50 @@ function setup() {
   return { store, tools, document, call, text: () => store.get('t1', document.id)!.markdown };
 }
 
-test('one artifact_edit call makes several changes, in order, as one new version', async () => {
+test('one artifact_block call makes several changes, in order, as one new version', async () => {
   const { store, document, call, text } = setup();
-  const edits = [
-    { old_text: 'Churn.', new_text: 'Churn and price.' },
-    { old_text: 'and price', new_text: 'and cost' },
-    { old_text: 'Three tiers.', new_text: '' }
+  const block = (words: string) => store.listBlocks('t1', document.id).find((candidate) => candidate.text === words)!.id;
+  const operations = [
+    { op: 'replace', block_id: block('Churn.'), old_text: 'Churn.', new_text: 'Churn and price.' },
+    { op: 'replace', block_id: block('Churn.'), old_text: 'and price', new_text: 'and cost' },
+    { op: 'delete', block_id: block('Three tiers.') }
   ];
-  assert.match(await call('artifact_edit', { edits }), /updated to version 2 with 3 edits/);
+  assert.match(await call('artifact_block', { base_revision: 1, operations }), /^Changed 3 blocks of artifact #1 \(version 2/);
   assert.match(text(), /Churn and cost\./);
   assert.doesNotMatch(text(), /Three tiers/);
   assert.equal(store.get('t1', document.id)!.version, 2);
 });
 
-test('when one edit fails none are made, and the message names it', async () => {
+test('when one operation fails none are made, and the message names it', async () => {
   const { store, document, call, text } = setup();
-  const edits = [
-    { old_text: 'Churn.', new_text: 'Price.' },
-    { old_text: 'Churn.', new_text: 'Cost.' }
+  const churn = store.listBlocks('t1', document.id).find((candidate) => candidate.text === 'Churn.')!.id;
+  const operations = [
+    { op: 'replace', block_id: churn, old_text: 'Churn.', new_text: 'Price.' },
+    { op: 'replace', block_id: churn, old_text: 'Churn.', new_text: 'Cost.' }
   ];
-  assert.match(await call('artifact_edit', { edits }), /^Error: Edit 2 of 2 failed, so none were made: old_text was not found.*earlier edit/);
+  assert.match(await call('artifact_block', { base_revision: 1, operations }), new RegExp(`^Error: old_text was not found in block ${churn}`));
   assert.equal(text(), BRIEF);
   assert.equal(store.get('t1', document.id)!.version, 1);
 });
 
-test('the older form with one old_text still works, and a call with no edit is refused', async () => {
-  const { call, text } = setup();
-  assert.match(await call('artifact_edit', { old_text: 'Churn.', new_text: 'Price.' }), /updated to version 2\./);
-  assert.match(text(), /Price\./);
+test('artifact_edit refuses a document and points to artifact_block', async () => {
+  const { call } = setup();
+  assert.match(await call('artifact_edit', { edits: [{ old_text: 'Churn.', new_text: 'Price.' }] }), /is a document: change it with artifact_block/);
   assert.match(await call('artifact_edit', {}), /^Error: Give edits/);
-  assert.match(await call('artifact_edit', { old_text: 'Price.' }), /^Error: Give edits/);
 });
 
 test('artifact_read gives the outline or only the named sections', async () => {
   const { call } = setup();
   const outline = await call('artifact_read', { outline: true });
-  assert.match(outline, /^# artifact #1 "Brief" \(version 1/);
+  assert.match(outline, /^# artifact #1 "Brief" \(version 1, revision 1/);
   assert.match(outline, /\n### Tiers \(12 characters\)\n## Risks \(6 characters\)\n## Later \(pending\)$/);
   assert.doesNotMatch(outline, /Prices rise/);
 
   const sections = await call('artifact_read', { sections: ['Risks', 'pricing'] });
-  assert.match(sections, /\n\n## Risks\n\nChurn\.\n\n## Pricing\n\nPrices rise[\s\S]*### Tiers\n\nThree tiers\.$/);
+  assert.match(
+    sections,
+    /\n\n\[[^\]]+\] ## Risks\n\n\[[^\]]+\] Churn\.\n\n\[[^\]]+\] ## Pricing\n\n\[[^\]]+\] Prices rise[\s\S]*\[[^\]]+\] ### Tiers\n\n\[[^\]]+\] Three tiers\.$/
+  );
   assert.doesNotMatch(sections, /Intro\.|Later/);
   assert.match(await call('artifact_read', { sections: ['Nope'] }), /^Error: There is no heading "Nope"\. Headings: "Brief", "Pricing"/);
 });
@@ -83,7 +86,10 @@ test('artifact_read gives the outline or only the named sections', async () => {
 test('a heading used twice gives both sections, and a canvas has none', async () => {
   const { store, call } = setup();
   const twice = store.create('t1', 'Twice', '# Twice\n\n## Notes\n\nOne.\n\n## Notes\n\nTwo.\n');
-  assert.match(await call('artifact_read', { artifact_id: twice.id, sections: ['Notes'] }), /## Notes\n\nOne\.\n\n## Notes\n\nTwo\.$/);
+  assert.match(
+    await call('artifact_read', { artifact_id: twice.id, sections: ['Notes'] }),
+    /\] ## Notes\n\n\[[^\]]+\] One\.\n\n\[[^\]]+\] ## Notes\n\n\[[^\]]+\] Two\.$/
+  );
   const canvas = store.create('t1', 'Page', '<p>Hi</p>', { kind: 'html' });
   assert.match(await call('artifact_read', { artifact_id: canvas.id, outline: true }), /^Error: .*has no sections/);
 });

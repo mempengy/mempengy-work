@@ -18,14 +18,66 @@ const operationArg = z.discriminatedUnion('op', [
     markdown: z.string().describe('The new text. Several paragraphs, list items or headings become several blocks.')
   }),
   z.object({ op: z.literal('update'), block_id: z.string(), markdown: z.string().describe('The whole new text of this block.') }),
+  z.object({
+    op: z.literal('replace'),
+    block_id: z.string(),
+    old_text: z.string().describe('Exact words inside this block. They must appear in this block exactly once.'),
+    new_text: z.string().describe('What to put there.')
+  }),
   z.object({ op: z.literal('delete'), block_id: z.string() }),
   z.object({ op: z.literal('move'), block_id: z.string(), after: afterArg })
 ]);
 
 type Operation = z.infer<typeof operationArg>;
 
+/** Words changed inside one block: they must be in that block, once. Throws a message the model can act on. */
+function replaceIn(text: string, { block_id: id, old_text: oldText, new_text: newText }: Extract<Operation, { op: 'replace' }>): string {
+  if (!oldText) {
+    throw new Error(`old_text for block ${id} must not be empty.`);
+  }
+
+  const occurrences = text.split(oldText).length - 1;
+  if (occurrences === 0) {
+    throw new Error(`old_text was not found in block ${id}. Copy it exactly from the block as artifact_read shows it, or use update.`);
+  }
+
+  if (occurrences > 1) {
+    throw new Error(`old_text is in block ${id} ${occurrences} times. Include more of the block around it, or use update.`);
+  }
+
+  return text.replace(oldText, () => newText);
+}
+
+/**
+ * The block writes the operations stand for, in order. A `replace` is applied to the block's text as the operations before it left
+ * it, and is written as an update of that block.
+ */
+function writesFor(operations: Operation[], blocks: { id: string; text: string }[]): BlockWrite[] {
+  const texts = new Map(blocks.map((block) => [block.id, block.text]));
+
+  return operations.flatMap((operation) => {
+    if (operation.op === 'replace') {
+      const text = texts.get(operation.block_id);
+      if (text === undefined) {
+        throw new Error(`There is no block ${operation.block_id}.`);
+      }
+
+      const next = replaceIn(text, operation);
+      texts.set(operation.block_id, next);
+
+      return writesOf({ op: 'update', block_id: operation.block_id, markdown: next });
+    }
+
+    if (operation.op === 'update') {
+      texts.set(operation.block_id, operation.markdown);
+    }
+
+    return writesOf(operation);
+  });
+}
+
 /** The block writes an operation stands for. Text of several blocks becomes several, each placed below the one before. */
-function writesFor(operation: Operation): BlockWrite[] {
+function writesOf(operation: Exclude<Operation, { op: 'replace' }>): BlockWrite[] {
   if (operation.op === 'delete') {
     return [{ kind: 'delete', id: operation.block_id }];
   }
@@ -91,9 +143,10 @@ export function artifactBlockTool(session: ArtifactSession) {
         throw new Error(`Artifact #${artifact.id} "${artifact.title}" is a ${artifact.kind} artifact; only documents have blocks.`);
       }
 
-      assertTitleStays(store.listBlocks(taskId, artifact.id), operations);
+      const blocks = store.listBlocks(taskId, artifact.id);
+      assertTitleStays(blocks, operations);
       const lost = session.lostComments();
-      const next = store.applyBlocks(taskId, artifact.id, operations.flatMap(writesFor), {
+      const next = store.applyBlocks(taskId, artifact.id, writesFor(operations, blocks), {
         actor: actorFor(cfg),
         baseRevision: base_revision,
         onLost: lost.onLost
@@ -105,7 +158,7 @@ export function artifactBlockTool(session: ArtifactSession) {
     {
       name: 'artifact_block',
       description:
-        'Change a document by its blocks, each named by the ID artifact_read shows when you pass block_ids. A block is a heading, a paragraph, a table, a code fence, or one list item with what is nested under it. Put every change you have in one call, as a list of operations: insert (below a block ID, or null for the top), update (the whole new text of a block), delete, move (below another block ID). Only the blocks you name are touched, so the rest of the document may have changed since you read it. A block that was changed after base_revision is refused, and nothing is written: read it again and retry. Prefer this to artifact_edit when you change a few blocks of a long document.',
+        'Change a document by its blocks, each named by the [ID] artifact_read shows. This is the only way to change a document that exists. A block is a heading, a paragraph, a table, a code fence, or one list item with what is nested under it. Put every change you have in one call, as a list of operations: replace (exact words inside one block, for a small change), update (the whole new text of a block), insert (below a block ID, or null for the top), delete, move (below another block ID). Only the blocks you name are touched, so the rest of the document may have changed since you read it. A block that was changed after base_revision is refused, and nothing is written: read it again and retry. The first block is the name of the document.',
       schema: z.object({
         artifact_id: idArg,
         base_revision: z.number().int().describe('The revision artifact_read showed when you read the blocks.'),

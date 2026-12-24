@@ -10,7 +10,7 @@ import type { ArtifactSession } from './artifact-session';
 import type { Artifact } from '../../../shared/ipc';
 import { linkMarkerFor, renameNote } from './artifact-session';
 import { artifactBlockTool } from './artifact-block-tool';
-import { fillSectionWrites } from './section-writes';
+import { fillSectionWrites, readSectionBlocks } from './section-writes';
 
 function artifactCreateTool(session: ArtifactSession) {
   const { store, taskOf, lintNote, guardReplace, creating } = session;
@@ -23,7 +23,7 @@ function artifactCreateTool(session: ArtifactSession) {
 
       const body = markdown ?? buildOutline(title, outline!);
       const taskId = taskOf(cfg);
-      const fills = guardReplace(taskId, { title, kind: 'doc', replace, edit: 'artifact_edit or artifact_section' });
+      const fills = guardReplace(taskId, { title, kind: 'doc', replace, edit: 'artifact_block or artifact_section' });
       const before = store.list(taskId).length;
       const lost = session.lostComments();
       const artifact = store.create(taskId, title, body, {
@@ -40,7 +40,7 @@ function artifactCreateTool(session: ArtifactSession) {
     {
       name: 'artifact_create',
       description:
-        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. Inside docs, draw inline diagrams (flowcharts, sequence, ER, state, class, Gantt) with fenced ```mermaid code blocks. Small contextual visuals never go into docs or chat as fenced code: show one in chat with a2ui_show, and put one inside a doc by creating it with a2ui_create (or a2ui_show plus a2ui_create) and placing [[a2ui:<id>|<title>]] on its own line. For standalone artifacts: use flow_create for pan/zoom node-and-edge diagrams (link with [[flow:<id>|<title>]]), a2ui_create for standalone structured visual artifacts/wireframes (link with [[a2ui:<id>|<title>]]), and html_create for standalone Canvases (bespoke freeform visual designs/prototypes rendered in a sandboxed iframe; link with [[html:<id>|<title>]]). In chat, link documents with [[doc:<id>|<title>]] and visuals with their matching marker on its own line; these render as compact clickable links. The same visual markers inside documents render as preview cards. Use artifact_create for substantial written output instead of pasting it in chat. A chat can have several artifacts: a new title makes a new one, and a title that already exists for the same kind is refused: change that artifact with its edit or update tool instead. Prefer artifact_edit for small changes. For anything longer than a couple of sections, pass an outline instead of markdown: the document appears with every section marked pending, and you then write each section with artifact_section so the user watches it take shape.',
+        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. Inside docs, draw inline diagrams (flowcharts, sequence, ER, state, class, Gantt) with fenced ```mermaid code blocks. Small contextual visuals never go into docs or chat as fenced code: show one in chat with a2ui_show, and put one inside a doc by creating it with a2ui_create (or a2ui_show plus a2ui_create) and placing [[a2ui:<id>|<title>]] on its own line. For standalone artifacts: use flow_create for pan/zoom node-and-edge diagrams (link with [[flow:<id>|<title>]]), a2ui_create for standalone structured visual artifacts/wireframes (link with [[a2ui:<id>|<title>]]), and html_create for standalone Canvases (bespoke freeform visual designs/prototypes rendered in a sandboxed iframe; link with [[html:<id>|<title>]]). In chat, link documents with [[doc:<id>|<title>]] and visuals with their matching marker on its own line; these render as compact clickable links. The same visual markers inside documents render as preview cards. Use artifact_create for substantial written output instead of pasting it in chat. A chat can have several artifacts: a new title makes a new one, and a title that already exists for the same kind is refused: change that artifact with its edit or update tool instead. Change a document that exists with artifact_block. For anything longer than a couple of sections, pass an outline instead of markdown: the document appears with every section marked pending, and you then write each section with artifact_section so the user watches it take shape.',
       schema: z.object({
         title: titleArg('Short document title'),
         markdown: z.string().optional().describe('The full document in Markdown. Omit when giving an outline.'),
@@ -118,10 +118,13 @@ function artifactListTool(session: ArtifactSession) {
   );
 }
 
-/** The whole text, or the part of it that was asked for. */
+/** A document as the model reads it: each block with its ID. */
+const showBlocks = (blocks: { id: string; text: string }[]) => blocks.map((block) => `[${block.id}] ${block.text}`).join('\n\n');
+
+/** The whole text, or the part of it that was asked for. A document comes as blocks with their IDs, the others as text. */
 function partOf(artifact: Artifact, { isOutline, sections }: { isOutline?: boolean; sections?: string[] }, blocks?: { id: string; text: string }[]): string {
   if (!isOutline && !sections?.length) {
-    return blocks ? blocks.map((block) => `[${block.id}] ${block.text}`).join('\n\n') : artifact.markdown;
+    return blocks ? showBlocks(blocks) : artifact.markdown;
   }
 
   if (artifact.kind !== 'doc' && artifact.kind !== 'office') {
@@ -129,7 +132,7 @@ function partOf(artifact: Artifact, { isOutline, sections }: { isOutline?: boole
   }
 
   if (sections?.length) {
-    return readSections(artifact.markdown, sections);
+    return blocks ? showBlocks(readSectionBlocks(blocks, sections)) : readSections(artifact.markdown, sections);
   }
 
   return describeOutline(artifact.markdown) || 'There are no headings, so read it without outline.';
@@ -139,7 +142,7 @@ function artifactReadTool(session: ArtifactSession) {
   const { store, claims, taskOf, claimName, byLine, guard } = session;
 
   return tool(
-    safe(async ({ artifact_id, outline, sections, block_ids }, cfg) => {
+    safe(async ({ artifact_id, outline, sections }, cfg) => {
       const taskId = taskOf(cfg);
       const artifact = store.resolve(taskId, artifact_id);
       if (!artifact) {
@@ -147,7 +150,7 @@ function artifactReadTool(session: ArtifactSession) {
       }
 
       guard.renew(cfg, artifact.id);
-      const blocks = block_ids && artifact.kind === 'doc' ? store.listBlocks(taskId, artifact.id) : undefined;
+      const blocks = artifact.kind === 'doc' ? store.listBlocks(taskId, artifact.id) : undefined;
       const text = partOf(artifact, { isOutline: outline, sections }, blocks);
       const note =
         artifact.kind === 'office'
@@ -164,12 +167,11 @@ function artifactReadTool(session: ArtifactSession) {
     {
       name: 'artifact_read',
       description:
-        "Read an artifact, including any edits the user made. Do this before editing it. Read a document whole the first time you need all of it. When you need only a part, or want to see a part again, pass sections; pass outline to find out what is in a long one. A document's first # line is its name: there is no separate title.",
+        "Read an artifact, including any edits the user made. Do this before editing it. A document comes as its blocks, each with its [ID] and the document's revision: change it with artifact_block, naming those IDs and passing the revision as base_revision. Read a document whole the first time you need all of it. When you need only a part, or want to see a part again, pass sections; pass outline to find out what is in a long one. A document's first block, a # line, is its name: there is no separate title.",
       schema: z.object({
         artifact_id: idArg,
         outline: z.boolean().optional().describe('Only the headings, each with the length of its section.'),
-        sections: z.array(z.string()).optional().describe('Only these sections, by their heading text, subsections included. Name all the ones you need.'),
-        block_ids: z.boolean().optional().describe('Show each block of a document with its ID in [brackets], to change blocks with artifact_block.')
+        sections: z.array(z.string()).optional().describe('Only these sections, by their heading text, subsections included. Name all the ones you need.')
       })
     }
   );
@@ -199,35 +201,27 @@ function artifactLintTool(session: ArtifactSession) {
     {
       name: 'artifact_lint',
       description:
-        'Check a document artifact for faulty syntax: Mermaid diagrams that do not parse, unclosed code fences, broken or misplaced [[flow:]], [[a2ui:]] and [[html:]] links, unsupported blocks, table rows with extra cells, and sections still pending. artifact_create, artifact_section and artifact_edit already report these, so use this after the user has edited the document or when asked to check it.',
+        'Check a document artifact for faulty syntax: Mermaid diagrams that do not parse, unclosed code fences, broken or misplaced [[flow:]], [[a2ui:]] and [[html:]] links, unsupported blocks, table rows with extra cells, and sections still pending. artifact_create, artifact_section, artifact_block and artifact_edit already report these, so use this after the user has edited the document or when asked to check it.',
       schema: z.object({ artifact_id: idArg })
     }
   );
 }
 
-interface EditArgs {
-  edits?: { old_text: string; new_text: string }[];
-  old_text?: string;
-  new_text?: string;
-}
-
-/** The edits of a call, in either form. Chats from before `edits` hold calls with a single old_text, and models repeat what they see. */
-function editsOf({ edits = [], old_text, new_text }: EditArgs): TextEdit[] {
-  const single = old_text !== undefined && new_text !== undefined ? [{ old_text, new_text }] : [];
-  const all = [...edits, ...single];
-  if (!all.length) {
+/** The edits of a call. */
+function editsOf(edits: { old_text: string; new_text: string }[] = []): TextEdit[] {
+  if (!edits.length) {
     throw new Error('Give edits: a list of { old_text, new_text }.');
   }
 
-  return all.map((edit) => ({ oldText: edit.old_text, newText: edit.new_text }));
+  return edits.map((edit) => ({ oldText: edit.old_text, newText: edit.new_text }));
 }
 
 function artifactEditTool(session: ArtifactSession) {
   const { store, taskOf, actorFor, lintNote, guard } = session;
 
   return tool(
-    safe(async ({ artifact_id, ...args }: EditArgs & { artifact_id?: number }, cfg: ToolConfig) => {
-      const edits = editsOf(args);
+    safe(async ({ artifact_id, edits: given }: { artifact_id?: number; edits?: { old_text: string; new_text: string }[] }, cfg: ToolConfig) => {
+      const edits = editsOf(given);
       const taskId = taskOf(cfg);
       const target = store.resolve(taskId, artifact_id);
       const lost = session.lostComments();
@@ -244,16 +238,14 @@ function artifactEditTool(session: ArtifactSession) {
     {
       name: 'artifact_edit',
       description:
-        "Replace exact pieces of an artifact's text with new text. Put every change you have for this artifact in one call, as a list of edits, not one call for each. They apply in order, each to the result of the one before; if one fails, none are made. Each old_text must appear exactly once; include surrounding text if needed. To append, replace the last line with itself plus the new content. A document's first # line is its name: there is no separate title, so changing that line renames the artifact. When linking the updated document in chat, use [[doc:<id>|<title>]] alone on a line.",
+        'Replace exact pieces of the text of a flow, a visual or a canvas (not a document: change a document with artifact_block). Put every change you have for this artifact in one call, as a list of edits, not one call for each. They apply in order, each to the result of the one before; if one fails, none are made. Each old_text must appear exactly once; include surrounding text if needed. To append, replace the last line with itself plus the new content. When linking the updated artifact in chat, use its link marker alone on a line.',
       schema: z.object({
         artifact_id: idArg,
         edits: z
           .array(z.object({ old_text: z.string().describe('The exact text to replace'), new_text: z.string().describe('What to put there') }))
           .max(50)
           .optional()
-          .describe('All the changes to make. Always use this.'),
-        old_text: z.string().optional().describe('Older form for a single change; use edits.'),
-        new_text: z.string().optional().describe('Older form for a single change; use edits.')
+          .describe('All the changes to make.')
       })
     }
   );
