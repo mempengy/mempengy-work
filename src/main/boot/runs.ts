@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import { parseModelRef } from '../../shared/model-ref';
 import { ChangeTracker } from '../change-tracker';
 import { composeHooks } from '../run-hooks';
@@ -7,7 +6,6 @@ import { MessageSubmission } from '../message-submission';
 import { RunCoordinator } from '../runs';
 import type { AppPaths } from '../paths';
 import { SessionStore } from '../sessions';
-import { SnapshotStore } from '../snapshots';
 import type { Agent } from './agent';
 import type { Extensions } from './extensions';
 import type { Models } from './models';
@@ -39,11 +37,10 @@ export interface RunParts {
   sessions: SessionStore;
 }
 
-export function createRuns({ paths, models, stores, services, agent: { agent, features, computerLock, computerAccess }, sessions }: RunParts) {
+export function createRuns({ models, stores, services, agent: { agent, features, computerLock, computerAccess }, sessions }: RunParts) {
   const { settings, threads, transcripts, providers } = models;
-  const { workers, huddle } = stores;
+  const { workers, huddle, snapshots } = stores;
   const tracker = new ChangeTracker();
-  const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
   const hooks = composeHooks([huddle.hooks, ...features.hooks]);
   const runs = new RunCoordinator({
     settings,

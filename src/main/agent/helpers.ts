@@ -33,6 +33,10 @@ type InterruptOn = ReturnType<typeof interruptFor>;
 
 export const withSuffix = (text: string, suffix: string | undefined) => (suffix ? `${text}\n\n${suffix}` : text);
 
+/** Whether this chat's own checks may run a command in this chat without asking. */
+export const mayRunChecks = ({ permission, allowedCommands }: Pick<AgentBlueprint, 'permission' | 'allowedCommands'>, threadId: string | undefined) =>
+  permission !== 'ask' || !!allowedCommands?.(threadId).includes('run_checks');
+
 /** Edited source files are checked in the sandbox, only where the chat may run commands without asking. */
 export function editDiagnostics({ blueprint, mode }: Build) {
   if (mode !== 'code' || !blueprint.diagnostics) {
@@ -42,7 +46,7 @@ export function editDiagnostics({ blueprint, mode }: Build) {
   return [
     diagnosticsMiddleware({
       ...blueprint.diagnostics,
-      allowed: (id) => blueprint.permission !== 'ask' || !!blueprint.allowedCommands?.(id).includes('run_checks')
+      allowed: (id) => mayRunChecks(blueprint, id)
     })
   ];
 }

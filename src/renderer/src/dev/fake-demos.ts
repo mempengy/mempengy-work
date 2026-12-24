@@ -1,5 +1,6 @@
 // The canned runs of the stand-in agent: what each demo message plays. See fakeAgent.
 import type { AgentEvent } from '../../../shared/events';
+import { playBuild } from './fake-build';
 import { playHatch } from './fake-hatch';
 import { playHuddleQuestions } from './fake-huddle-questions';
 
@@ -379,6 +380,7 @@ const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bhuddle demo\b/i, playHuddle],
   [/\bsummarize demo\b/i, playSummary],
   [/\bdelegate demo\b/i, playDelegation],
+  [/\bbuild demo\b/i, playBuild],
   [/\bcomputer demo\b/i, playComputer],
   [/\bplan demo\b/i, playPlan],
   [/\bbrowse demo\b/i, playBrowse],

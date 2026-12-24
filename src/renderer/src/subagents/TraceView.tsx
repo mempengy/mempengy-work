@@ -1,6 +1,7 @@
 import { AlertCircle, Check, Cpu, Loader2, Square, Users } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { stateOf, states } from '@/agent';
+import { cn } from '@/lib/utils';
 import { activeId, settings } from '@/state';
 import { emptyState, findTask, type TState } from '../../../shared/transcript';
 import { modelLabel } from '../../../shared/model-ref';
@@ -56,11 +57,13 @@ function TraceHeader({
   args,
   model,
   usage,
+  checks,
   status
 }: {
   args: Record<string, unknown>;
   model?: string;
   usage?: TState['usage'];
+  checks?: TState['checks'];
   status: ReturnType<typeof statusOf>;
 }) {
   return (
@@ -79,6 +82,11 @@ function TraceHeader({
           <Cpu size={12} class="shrink-0" aria-label={copy.pane.subagents.model} />
           <span class="truncate">{modelLabel(settings.value?.models ?? [], model)}</span>
         </div>
+      )}
+      {checks && (
+        <p class={cn('mt-1.5 select-text whitespace-pre-wrap text-xs', checks.state === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
+          {copy.chat.subagent.checks[checks.state]}: {checks.summary}
+        </p>
       )}
       {args.description != null && (
         <p class="mt-2 max-h-28 select-text overflow-auto whitespace-pre-wrap text-[13px] text-muted-foreground">{String(args.description)}</p>
@@ -105,7 +113,9 @@ export function TraceView({ callId }: { callId: string }) {
     );
   }
 
-  const header = <TraceHeader args={task.args} model={sub.model} usage={sub.usage} status={statusOf(task.state, st.status, sub.compacting)} />;
+  const header = (
+    <TraceHeader args={task.args} model={sub.model} usage={sub.usage} checks={sub.checks} status={statusOf(task.state, st.status, sub.compacting)} />
+  );
   const report = !running && task.output && !repeatsReport(sub, task.output) ? task.output : undefined;
 
   return (

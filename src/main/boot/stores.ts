@@ -10,6 +10,7 @@ import { ShownStore } from '../shown';
 import { serveFrames } from '../shown-protocol';
 import { WorkerStore } from '../workers/store';
 import type { Models } from './models';
+import { SnapshotStore } from '../snapshots';
 
 /** What is saved for the chats. */
 export function createStores(paths: AppPaths, { db, threads, transcripts, settings }: Models) {
@@ -31,7 +32,10 @@ export function createStores(paths: AppPaths, { db, threads, transcripts, settin
     }
   };
 
-  return { artifacts, comments, projects, workers, huddle, attachments, shown, memory, rootOfThread };
+  // One for the app: two would write to the same private repository at once.
+  const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
+
+  return { artifacts, comments, projects, workers, huddle, attachments, shown, memory, rootOfThread, snapshots };
 }
 
 export type Stores = ReturnType<typeof createStores>;

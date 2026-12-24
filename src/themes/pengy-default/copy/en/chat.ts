@@ -1089,6 +1089,7 @@ export default {
     reviewer: { doing: 'Reviewing', done: 'Reviewed' },
     researcher: { doing: 'Researching', done: 'Researched' },
     other: { doing: 'Delegating', done: 'Delegated' },
+    checks: { passed: 'Checks passed', failed: 'Checks failed', skipped: 'Checks not run' },
     line: (verb: string, task: string) => (task ? `${verb}: ${task}` : verb)
   },
   groups: {

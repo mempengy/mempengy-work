@@ -1,31 +1,19 @@
 import { DRAFT_EVERY_MS, HEAD_CHARS, TOOL_DRAFT_EVERY_MS } from './stream-payloads';
 import type * as Payloads from './stream-payloads';
 import { partialString } from '../../shared/partial';
-import type { AgentEvent, RunRole, StreamedText, ToolCall } from '../../shared/events';
+import type { AgentEvent, StreamedText, ToolCall } from '../../shared/events';
 import { messageKind, reasoningOf, textOf } from './messages';
 import { toolDraftEvent } from './tool-draft-event';
 import { SilentFilter } from './silent';
 import { SUMMARY_TAG, summaryText } from './summaries';
 import { ThreadStream } from './thread-stream';
+import type { NormalizerOptions } from './stream-payloads';
 
 export type Emit = (e: AgentEvent) => void;
 
 /** One piece of a LangGraph stream: where it came from (empty: the main agent), what kind, and the data. */
 export type StreamChunk = [string[], string, unknown];
 export { ThreadStream };
-
-interface Options {
-  /** The model's context window, reported with each usage figure. */
-  limit: number;
-  /** The window of a sub-agent's model. Without it, a sub-agent's usage is not reported. */
-  limitOf?: (model: string) => number;
-  thread: ThreadStream;
-  /** The tools whose text is reported while it is written. */
-  streamedText?: RunRole['streamedText'];
-  emit: Emit;
-  /** A summary of older messages was just reported. */
-  onCompacted?: (summary?: string) => void;
-}
 
 /**
  * Turns LangGraph's streams (message chunks, state updates, task starts) into the AgentEvents the interface understands.
@@ -46,7 +34,7 @@ export class StreamNormalizer {
   /** Keeps the marker for "nothing to say" out of the main agent's text. */
   private silentFilter = new SilentFilter();
 
-  constructor(private options: Options) {}
+  constructor(private options: NormalizerOptions) {}
 
   accept([ns, mode, payload]: StreamChunk) {
     if (mode === 'tasks') {
@@ -69,6 +57,10 @@ export class StreamNormalizer {
     payload?.steered?.();
     if (payload?.compacted) {
       this.options.emit({ type: 'compacted', ...this.whose(ns), summary: payload.compacted.summary });
+    }
+
+    if (payload?.subChecks) {
+      this.options.emit({ type: 'sub_checks', ...payload.subChecks });
     }
 
     if (payload?.subModel) {

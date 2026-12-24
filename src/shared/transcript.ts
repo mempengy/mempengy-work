@@ -1,7 +1,7 @@
 import type { HuddleQuote } from './huddle/events';
 import { manifests } from '../../contrib/shared';
 import type { Attachment } from './attachments';
-import type { AskAnswer, AskQuestion, AgentEvent, Decision, FinishedWork, TurnChanges } from './events';
+import type { AskAnswer, AskQuestion, AgentEvent, Decision, FinishedWork, TurnChanges, ChecksResult } from './events';
 import type { Queue } from './queue';
 import type { Shown } from './shown';
 import type { ThreadItem } from './ipc';
@@ -77,6 +77,8 @@ export interface TState {
   /** In a sub-agent's trace: the "provider:model" it runs on. Traces from before this was recorded have none. */
   model?: string;
   /** What each sub-agent did, keyed by the id of the `task` tool call that delegated the work. Read-only traces. */
+  /** In a sub-agent's trace: how the checks on its edits went. */
+  checks?: ChecksResult;
   subs?: Record<string, TState>;
 }
 

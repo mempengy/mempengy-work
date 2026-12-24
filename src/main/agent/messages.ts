@@ -1,3 +1,4 @@
+import { ToolMessage } from '@langchain/core/messages';
 /** Reading what a model sends back. Providers disagree on where things go, so these look in every place they use. */
 
 /** The text in message content, which is a string or a list of parts. */
@@ -52,3 +53,10 @@ export const messageKind = (message: unknown): string | undefined => {
 
   return typed?.getType?.() ?? typed?._getType?.();
 };
+
+/** The tool messages of a tool call's result: the message itself, or those inside the `Command` that `task` returns. */
+export function toolMessagesOf(result: unknown): ToolMessage[] {
+  const messages = ToolMessage.isInstance(result) ? [result] : ((result as { update?: { messages?: unknown[] } } | undefined)?.update?.messages ?? []);
+
+  return messages.filter((message): message is ToolMessage => ToolMessage.isInstance(message));
+}

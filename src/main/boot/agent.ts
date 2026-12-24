@@ -107,6 +107,7 @@ export function createAgent(parts: AgentParts) {
     computerAccess,
     allowedCommands: (id) => stores.projects.allowedCommandsOf(id),
     isPlanning: (id) => !!threads.get(id)?.plan,
+    snapshots: stores.snapshots,
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: threadSandbox(settings, threads) }
   });
 

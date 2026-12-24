@@ -7,6 +7,12 @@ import { copy } from '../themes/active';
 // One event union shared by main and renderer. The UI only ever sees these.
 export type ToolCall = { id: string; name: string; args: Record<string, unknown> };
 
+/** The checks run after a delegated edit. `summary` says how each went, or why none ran. */
+export interface ChecksResult {
+  state: 'passed' | 'failed' | 'skipped';
+  summary: string;
+}
+
 export type AgentEvent =
   | { type: 'run_start'; threadId: string }
   | { type: 'model_change'; from: string; to: string }
@@ -32,6 +38,7 @@ export type AgentEvent =
   | HuddleEvent
   | { type: 'sub_message'; task: string; text: string } // the user's message reached the sub-agent of this `task` call
   | { type: 'sub_model'; task: string; model: string } // the "provider:model" the sub-agent of this `task` call runs on
+  | { type: 'sub_checks'; task: string; checks: ChecksResult } // how the project's checks went after the builder of this `task` call
   | { type: 'sub_usage'; task: string; input: number; limit: number } // as `usage`, for the sub-agent of this `task` call
   | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
   | { type: 'title'; title: string } // the thread got a written title (not saved)

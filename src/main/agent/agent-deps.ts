@@ -1,3 +1,4 @@
+import type { FolderSnapshots } from './delegation-gate';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../migrations';
 import type { ComputerAccess } from '../computer/access';
@@ -46,6 +47,8 @@ export interface AgentDeps {
   diagnostics?: AgentBlueprint['diagnostics'];
   /** Whether a chat is in plan mode. */
   isPlanning?: (threadId: string) => boolean;
+  /** Tells which files a delegated edit changed; without it, or where a folder has no snapshots, its checks run anyway. */
+  snapshots?: FolderSnapshots;
   /** Command prefixes always allowed in the project of a chat. */
   allowedCommands?: (threadId: string | undefined) => string[];
   /** Where the user's OKs for network access are kept. The shell tools must be given the same one. */
@@ -115,6 +118,7 @@ export type PassedThroughDeps = Pick<
   | 'networkApprovals'
   | 'computerAccess'
   | 'isPlanning'
+  | 'snapshots'
   | 'diagnostics'
   | 'runBudget'
   | 'extension'

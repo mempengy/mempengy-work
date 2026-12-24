@@ -1,3 +1,4 @@
+import { toolMessagesOf } from './messages';
 import { summaryText } from './summaries';
 import { createMiddleware, HumanMessage, ToolMessage } from 'langchain';
 import { AIMessage, type BaseMessage } from '@langchain/core/messages';
@@ -119,12 +120,7 @@ export function withSubagentSummaryReport<Middleware extends { wrapModelCall?: (
 /** Tells the chat's agent what the user said to a sub-agent, so it does not take the report for work gone astray. */
 function noteSteering(result: unknown, sent: string[]) {
   const note = `While this helper ran, the user sent it these messages, so its report may reflect them:\n${sent.map((text) => `- ${text}`).join('\n')}`;
-  const messages = ToolMessage.isInstance(result) ? [result] : ((result as { update?: { messages?: unknown[] } }).update?.messages ?? []);
-  for (const message of messages) {
-    if (!ToolMessage.isInstance(message)) {
-      continue;
-    }
-
+  for (const message of toolMessagesOf(result)) {
     message.content = typeof message.content === 'string' ? `${message.content}\n\n${note}` : [...message.content, { type: 'text' as const, text: note }];
   }
 }

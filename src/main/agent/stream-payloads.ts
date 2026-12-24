@@ -1,4 +1,5 @@
-import type { AgentEvent } from '../../shared/events';
+import type { ThreadStream } from './thread-stream';
+import type { AgentEvent, ChecksResult, RunRole } from '../../shared/events';
 
 /** The parts of LangGraph's stream payloads that are read here. */
 
@@ -52,7 +53,12 @@ export interface InterruptValue {
   review_configs?: ReviewConfig[];
 }
 
-export type CustomPayload = { steered?: () => void; subModel?: { task: string; model: string }; compacted?: { summary?: string } };
+export type CustomPayload = {
+  steered?: () => void;
+  subModel?: { task: string; model: string };
+  subChecks?: { task: string; checks: ChecksResult };
+  compacted?: { summary?: string };
+};
 
 export type PendingCall = {
   index: number;
@@ -71,3 +77,16 @@ export const DRAFT_EVERY_MS = 120;
 /** How often the size of any tool call being written is reported. */
 export const TOOL_DRAFT_EVERY_MS = 500;
 export const HEAD_CHARS = 400;
+
+export interface NormalizerOptions {
+  /** The model's context window, reported with each usage figure. */
+  limit: number;
+  /** The window of a sub-agent's model. Without it, a sub-agent's usage is not reported. */
+  limitOf?: (model: string) => number;
+  thread: ThreadStream;
+  /** The tools whose text is reported while it is written. */
+  streamedText?: RunRole['streamedText'];
+  emit: (e: AgentEvent) => void;
+  /** A summary of older messages was just reported. */
+  onCompacted?: (summary?: string) => void;
+}

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findJdk, javaHomeFor, requiredJava } from '../../src/main/checks/java';
 import { detectChecks } from '../../src/main/checks/detect';
-import { withCheckEnv } from '../../src/main/agent/tools/check-tools';
+import { withCheckEnv } from '../../src/main/checks/run';
 import { withJavaTmp } from '../../src/main/sandbox/java-tmp';
 import { blockedHintMessage } from '../../src/main/agent/tools/shell-tools';
 

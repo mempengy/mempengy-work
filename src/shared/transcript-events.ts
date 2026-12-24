@@ -290,6 +290,8 @@ const applySubModel: Handler<EventOf<'sub_model'>> = (state, ev) => {
   });
 };
 
+const applySubChecks: Handler<EventOf<'sub_checks'>> = (state, ev) => changeSub(state, ev.task, (sub) => void (sub.checks = ev.checks));
+
 const applySubUsage: Handler<EventOf<'sub_usage'>> = (state, ev) => {
   changeSub(state, ev.task, (sub) => {
     sub.usage = { input: ev.input, limit: ev.limit };
@@ -314,6 +316,7 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
   },
   sub_message: applySubMessage,
   sub_model: applySubModel,
+  sub_checks: applySubChecks,
   sub_usage: applySubUsage,
   usage: (state, ev) => {
     state.usage = { input: ev.input, limit: ev.limit };

@@ -15,6 +15,7 @@ import type { ComputerAccess } from '../computer/access';
 import { REQUEST_ACCESS } from '../../shared/computer';
 import { toolsForMode } from './modes';
 import { planGuard } from './plan-mode';
+import { delegationGate, type DelegationState, type FolderSnapshots } from './delegation-gate';
 import { describeBash, toolNudges } from './nudges';
 import { onlyTools, withoutBuilder, withoutTools } from './tool-filters';
 import { ignoredArguments } from './arg-check';
@@ -81,6 +82,8 @@ export interface AgentBlueprint {
   diagnostics?: Pick<DiagnosticsDeps, 'sandboxManager' | 'getSandboxSettings'>;
   /** Whether a chat is in plan mode right now, read on every tool call. */
   isPlanning?: (threadId: string) => boolean;
+  /** Orchestrator's hold on the editing helpers, set when the builder is offered. */
+  delegation?: { state: DelegationState; snapshots?: FolderSnapshots };
   /** The user's standing instructions, project notes and memory, as they go into the prompt. */
   instructions: string;
   skillSources: string[];
@@ -232,6 +235,7 @@ function workChecks(build: Build) {
     todoListMiddleware(),
     // Code chats can be put in plan mode: the guard refuses changes while the chat's flag is on.
     ...(mode === 'code' && blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
+    ...(blueprint.delegation ? [delegationGate(blueprint, blueprint.delegation)] : []),
     ...editDiagnostics(build)
   ];
 }

@@ -1,7 +1,8 @@
-import { createMiddleware, ToolMessage } from 'langchain';
+import { createMiddleware } from 'langchain';
 import { limitsOf } from '../../shared/limits';
 import { categoryOf, editedPath, effectOf } from '../../shared/policy';
-import { textOf } from './messages';
+import type { HelperEdits } from './delegation-gate';
+import { textOf, toolMessagesOf } from './messages';
 
 /** Tools that look at things without changing them. */
 const LOOKUPS = new Set([
@@ -76,6 +77,20 @@ const UNSANDBOXED_NOTE = "This command ran outside the sandbox, with the user's 
 
 type CallArgs = { command?: unknown; unsandboxed?: unknown; subagent_type?: unknown };
 
+/** Counts what a helper changed as the chat's own edits, so the review note still comes. */
+function trackHelperEdits(state: ChatState, { files, lines }: HelperEdits): void {
+  state.edited = true;
+  state.reviewed = false;
+  for (const file of files) {
+    state.files.add(file);
+  }
+
+  state.lines += lines;
+  state.reviewNotes = 0;
+  state.lookups = 0;
+  state.budgetNotes = 0;
+}
+
 /** Records what a finished call changed about the run so far. */
 function trackProgress(state: ChatState, name: string, args: CallArgs, failed: boolean): void {
   if (name === 'task' && args.subagent_type === 'reviewer') {
@@ -104,7 +119,7 @@ const isLookup = (name: string, runsVerification: boolean): boolean =>
   LOOKUPS.has(name) || (effectOf(name) === 'read' && limitsOf(name).repeat === 'guard') || (name === 'bash' && !runsVerification);
 
 /** The notes this call has earned, counted so each is given only a few times. */
-function dueNotes(state: ChatState, name: string, args: CallArgs, call: { failed: boolean; output: string }): string[] {
+function dueNotes(state: ChatState, name: string, args: CallArgs, call: { failed: boolean; output: string; wasChecked: boolean }): string[] {
   const notes: string[] = [];
   const runsVerification = name === 'bash' && VERIFYING.test(String(args.command ?? ''));
   if (!call.failed && args.unsandboxed === true && effectOf(name) === 'shell' && !/^(Plan mode is on|Error)/.test(call.output)) {
@@ -119,7 +134,7 @@ function dueNotes(state: ChatState, name: string, args: CallArgs, call: { failed
     }
   }
 
-  if ((name === 'run_checks' || runsVerification) && needsReview(state)) {
+  if ((name === 'run_checks' || runsVerification || call.wasChecked) && needsReview(state)) {
     state.reviewNotes++;
     notes.push(REVIEW_NOTE);
   }
@@ -145,7 +160,9 @@ export function runNotes() {
     wrapToolCall: async (request, handler) => {
       const result = await handler(request);
       try {
-        if (!(result instanceof ToolMessage)) {
+        // `task` returns a `Command` that holds its message.
+        const [message] = toolMessagesOf(result);
+        if (!message) {
           return result;
         }
 
@@ -153,20 +170,19 @@ export function runNotes() {
         const args = (request.toolCall.args ?? {}) as { command?: unknown; unsandboxed?: unknown; subagent_type?: unknown };
         const thread = String((request.runtime as { configurable?: { thread_id?: unknown } } | undefined)?.configurable?.thread_id ?? '');
         const state = stateFor(chats, thread);
-        const failed = result.status === 'error';
+        const failed = message.status === 'error';
         trackProgress(state, name, args, failed);
-        const notes = dueNotes(state, name, args, { failed, output: textOf(result.content) });
-
-        if (!notes.length) {
-          return result;
+        const helperEdits = message.additional_kwargs.helperEdits as HelperEdits | undefined;
+        if (helperEdits) {
+          trackHelperEdits(state, helperEdits);
         }
 
-        return new ToolMessage({
-          content: `${textOf(result.content)}\n\n${notes.map((note) => `[${note}]`).join('\n')}`,
-          tool_call_id: result.tool_call_id,
-          name: result.name,
-          status: result.status
-        });
+        const notes = dueNotes(state, name, args, { failed, output: textOf(message.content), wasChecked: !!message.additional_kwargs.wasChecked });
+        if (notes.length) {
+          message.content = `${textOf(message.content)}\n\n${notes.map((note) => `[${note}]`).join('\n')}`;
+        }
+
+        return result;
       } catch {
         return result;
       }

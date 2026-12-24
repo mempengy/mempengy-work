@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import type { BlockedHint, ExecRequest, ExecResult, SandboxHandle, SandboxPolicy, SandboxProvider } from './types';
 
 const DEFAULT_TIMEOUT_SEC = 60;
@@ -149,6 +149,29 @@ export function spawnShellHandle({ file, args, req, sandboxed, policy, onCleanup
   };
 }
 
+/** Ends a command's processes when its time runs out or its run is stopped. Returns what stops watching. */
+function endOnLimit(proc: ChildProcess, { timeoutSec, signal, onTimeout }: { timeoutSec: number; signal?: AbortSignal; onTimeout: () => void }) {
+  const stop = () => {
+    killProcessGroup(proc.pid, (name) => proc.kill(name), 'SIGTERM');
+    setTimeout(() => killProcessGroup(proc.pid, (name) => proc.kill(name), 'SIGKILL'), 3000).unref();
+  };
+
+  const timer = setTimeout(() => {
+    onTimeout();
+    stop();
+  }, timeoutSec * 1000);
+  if (signal?.aborted) {
+    stop();
+  } else {
+    signal?.addEventListener('abort', stop, { once: true });
+  }
+
+  return () => {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+  };
+}
+
 export function executeShellCommand({ file, args, req, sandboxed, policy, onCleanup }: ShellRun): Promise<ExecResult> {
   const timeoutSec = req.timeoutSec ?? DEFAULT_TIMEOUT_SEC;
   const maxBytes = req.maxOutputBytes ?? DEFAULT_MAX_OUTPUT;
@@ -164,11 +187,7 @@ export function executeShellCommand({ file, args, req, sandboxed, policy, onClea
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe']
     });
-    const timer = setTimeout(() => {
-      timedOut = true;
-      killProcessGroup(proc.pid, (signal) => proc.kill(signal), 'SIGTERM');
-      setTimeout(() => killProcessGroup(proc.pid, (signal) => proc.kill(signal), 'SIGKILL'), 3000).unref();
-    }, timeoutSec * 1000);
+    const unwatch = endOnLimit(proc, { timeoutSec, signal: req.signal, onTimeout: () => (timedOut = true) });
 
     const done = (result: ExecResult) => {
       if (settled) {
@@ -176,7 +195,7 @@ export function executeShellCommand({ file, args, req, sandboxed, policy, onClea
       }
 
       settled = true;
-      clearTimeout(timer);
+      unwatch();
       onCleanup?.();
       resolve(result);
     };

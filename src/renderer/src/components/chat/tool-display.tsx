@@ -5,6 +5,7 @@ import { activeId, settings } from '@/state';
 import { modelLabel } from '../../../../shared/model-ref';
 import { isShellTool } from '@/tool-kinds';
 import type { Block } from '../../../../shared/transcript';
+import type { ChecksResult } from '../../../../shared/events';
 import { openTab, layoutOf } from '@/tabs';
 import { setPane } from '@/layout';
 import { cn } from '@/lib/utils';
@@ -55,6 +56,27 @@ const HELPER_KINDS = ['builder', 'explorer', 'reviewer', 'researcher'] as const;
 
 const helperKind = (type: unknown) => HELPER_KINDS.find((kind) => kind === type) ?? 'other';
 
+/** A delegation's line, and the whole brief it was cut from. A brief can run to many lines: its first one names the task. */
+function describeDelegation(args: Record<string, unknown>, isRunning: boolean) {
+  const description = String(args.description ?? '');
+  const words = copy.chat.subagent[helperKind(args.subagent_type)];
+
+  return { description, line: copy.chat.subagent.line(isRunning ? words.doing : words.done, description.trim().split('\n')[0]) };
+}
+
+/** How the project's checks went after a delegated edit. */
+function ChecksNote({ checks }: { checks?: ChecksResult }) {
+  if (!checks) {
+    return null;
+  }
+
+  return (
+    <span class={cn('shrink-0', checks.state === 'failed' ? 'text-danger' : 'opacity-70')} title={checks.summary}>
+      · {copy.chat.subagent.checks[checks.state]}
+    </span>
+  );
+}
+
 /** A delegation to a sub-agent: one line in the conversation. Clicking it opens what the sub-agent did, in the right pane. */
 export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadId?: string }) {
   const running = b.state === 'running' || b.state === 'waiting';
@@ -70,11 +92,9 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
   };
 
   const on = !!thread && layoutOf(thread).active === `trace:${b.callId}`;
-  const model = stateOf(thread).subs?.[b.callId]?.model;
-  const description = String(b.args.description ?? '');
-  const words = copy.chat.subagent[helperKind(b.args.subagent_type)];
-  // A brief can run to many lines: its first one names the task.
-  const line = copy.chat.subagent.line(running ? words.doing : words.done, description.trim().split('\n')[0]);
+  const sub = stateOf(thread).subs?.[b.callId];
+  const model = sub?.model;
+  const { description, line } = describeDelegation(b.args, running);
   const canAnimate = useCanAnimate(b.id);
 
   return (
@@ -92,8 +112,9 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
           <Users size={14} />
         </span>
         <span class="min-w-0 truncate">{line}</span>
+        <ChecksNote checks={sub?.checks} />
         {/* Outside the cut-off part: the model is the last thing to lose when the task is long. */}
-        <span class="max-w-40 shrink-0 truncate opacity-70">{model ? `· ${modelLabel(settings.value?.models ?? [], model)}` : ''}</span>
+        <span class="min-w-16 max-w-40 truncate opacity-70">{model ? `· ${modelLabel(settings.value?.models ?? [], model)}` : ''}</span>
         <span class="flex-1" />
         <CallState state={b.state} />
         <PanelRight size={12} class="shrink-0 opacity-0 transition-opacity group-hover:opacity-70" />
