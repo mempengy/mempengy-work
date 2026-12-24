@@ -331,3 +331,12 @@ test('the tables that say what each kind of artifact does are typed by kind', ()
     []
   );
 });
+
+test('a channel is declared in the file of its area, not in the joined contract', () => {
+  const declaring = files('src/shared').filter((file) => /^\s+'[a-zA-Z]+:[a-zA-Z]+':\s*\(/m.test(readFileSync(join(root, file), 'utf8')));
+  assert.deepEqual(
+    declaring.filter((file) => !/(-channels\.ts|huddle\/ipc\.ts)$/.test(file)),
+    []
+  );
+  assert.deepEqual(declaring.filter((file) => /huddle\/ipc\.ts$/.test(file)).length, 1, 'The huddle declares its own channels, in src/shared/huddle/ipc.ts.');
+});
