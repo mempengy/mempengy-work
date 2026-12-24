@@ -58,7 +58,7 @@ export function renderProgress({ component, props, surfaceData }: NodeContext) {
         </div>
       )}
       <div class="h-2 w-full overflow-hidden rounded-full bg-muted">
-        <div class="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+        <div class="h-full rounded-full bg-primary transition-[width]" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );

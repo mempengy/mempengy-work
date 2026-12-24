@@ -11,7 +11,9 @@ import { onBrowserEvent, loadWorkingTabs } from './browser';
 import { loadJobs, onJobEvent } from './jobs';
 import { openTab } from './tabs';
 import { setPane } from './layout';
-import { emptyState, type TState } from '../../shared/transcript';
+import { putState, stateOf, STREAMED_EVENTS } from './state/chat-states';
+
+export { loadedStateOf, stateOf, states, statusOf } from './state/chat-states';
 import { categoryOf } from '../../shared/policy';
 import { emptyQueue, type Queue } from '../../shared/queue';
 import { api } from './api';
@@ -19,16 +21,6 @@ import { announceSend } from './chat-sends';
 import { clearToolDrafts, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../themes/active';
-
-/**
- * Per-thread transcript state. The main process owns it: this is a copy, made from a snapshot and kept current by the
- * deltas that follow. It can be thrown away at any time (a reload does) and fetched again.
- */
-export const states = signal<Record<string, TState>>({});
-
-const put = (id: string, next: TState) => (states.value = { ...states.value, [id]: next });
-
-export const stateOf = (id: string | null) => (id && states.value[id]) || emptyState();
 
 /** The last delta applied to each chat's copy. Absent: no snapshot yet. */
 const seqs = new Map<string, number>();
@@ -54,7 +46,7 @@ function sync(id: string, early: ChatDelta[] = []): Promise<void> {
     try {
       const snap = await api.chat.snapshot(id);
       seqs.set(id, snap.seq);
-      put(id, snap.state);
+      putState(id, snap.state);
       const later = (held.get(id) ?? []).filter((delta) => delta.seq > snap.seq).sort((left, right) => left.seq - right.seq);
       inflight.delete(id);
       held.delete(id);
@@ -96,7 +88,7 @@ export function onDelta(delta: ChatDelta) {
     react(id, delta.item.event);
   }
 
-  put(id, foldItem(stateOf(id), delta.item, delta.at));
+  putState(id, foldItem(stateOf(id), delta.item, delta.at), delta.item.kind === 'event' && STREAMED_EVENTS.has(delta.item.event.type));
   if (delta.item.kind === 'event' && (delta.item.event.type === 'run_end' || delta.item.event.type === 'error')) {
     void refreshThreads();
   }

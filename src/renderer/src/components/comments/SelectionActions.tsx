@@ -1,5 +1,5 @@
 import { MessageSquarePlus, Quote } from 'lucide-preact';
-import { createSideChat, stateOf } from '@/agent';
+import { createSideChat, statusOf } from '@/agent';
 import { docList } from '@/docs';
 import { addQuote } from '@/quotes';
 import { copy } from '../../../../themes/active';
@@ -14,7 +14,7 @@ type Props = {
 
 /** Comment, Quote and Side chat, under the formatting buttons. */
 export function SelectionActions({ id, doc, quote, onComment, onDone }: Props) {
-  const parentBusy = !!id && ['running', 'approval'].includes(stateOf(id).status);
+  const parentBusy = !!id && ['running', 'approval'].includes(statusOf(id));
   const dropSelection = () => {
     window.getSelection()?.removeAllRanges();
     onDone();

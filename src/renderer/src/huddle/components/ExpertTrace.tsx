@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { Square } from 'lucide-preact';
 import { huddle, memberNames } from '../state';
-import { ensureLoaded, stateOf, stopThread, states } from '@/agent';
+import { ensureLoaded, loadedStateOf, stateOf, stopThread } from '@/agent';
 import { activeId, personaName } from '@/state';
 import { api } from '@/api';
 import { memberActor } from '../../../../shared/actor';
@@ -117,7 +117,7 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
         />
       }
       calm={calm}
-      ready={!!states.value[threadId ?? '']}
+      ready={!!loadedStateOf(threadId ?? null)}
       bottom={<LogFooter memberId={memberId} st={st} canStop={running} name={name} />}
     >
       {(ref) => (

@@ -9,6 +9,7 @@ import remarkGfm from 'remark-gfm';
 import { remarkArtifactLinks } from '../../../shared/inline-artifact-links';
 import { linkMentions } from '../../../shared/comment-rules';
 import { splitFreshWords } from '@/lib/fresh-words';
+import { splitMarkdown } from '@/lib/markdown-pieces';
 import { MermaidDiagram } from './MermaidDiagram';
 import { ArtifactLink } from './ArtifactLink';
 import type { ArtifactKind } from '../../../shared/ipc';
@@ -308,7 +309,21 @@ export function useReveal(full: string, streaming: boolean, startAt?: number, ke
   return { shown: full.slice(0, count), live: streaming || !caughtUp };
 }
 
-/** Renders model output as Markdown. Raw HTML in the text is not rendered (react-markdown escapes it). */
+type MarkdownComponents = ReturnType<typeof makeComponents>;
+
+/** One top-level piece of a reply. A finished piece keeps its text, so it is not parsed again while later words arrive. */
+const MarkdownPiece = memo(function MarkdownPiece({ text, live, components }: { text: string; live: boolean; components: MarkdownComponents }) {
+  return (
+    <ReactMarkdown remarkPlugins={remark} rehypePlugins={live ? rehypeLive : undefined} components={components}>
+      {text}
+    </ReactMarkdown>
+  );
+});
+
+/**
+ * Renders model output as Markdown. Raw HTML in the text is not rendered (react-markdown escapes it). The text is drawn in
+ * top-level pieces: while it streams, only the last pieces are parsed again and have their words wrapped to fade in.
+ */
 export const Markdown = memo(function Markdown({
   text,
   streaming = false,
@@ -325,13 +340,19 @@ export const Markdown = memo(function Markdown({
   const { shown: raw, live } = useReveal(text, streaming, startAt, revealKey);
   const shown = mentions ? linkMentions(raw, Object.keys(mentions)) : raw;
   const dark = useIsDark();
-  const components = useMemo(() => makeComponents(dark, live, mentions), [dark, live, mentions]);
+  const settledComponents = useMemo(() => makeComponents(dark, false, mentions), [dark, mentions]);
+  const liveComponents = useMemo(() => makeComponents(dark, true, mentions), [dark, mentions]);
+  const pieces = useMemo(() => splitMarkdown(shown), [shown]);
+  const lastIndex = pieces.length - 1;
 
   return (
     <div class={`md select-text${live ? ' live' : ''}`}>
-      <ReactMarkdown remarkPlugins={remark} rehypePlugins={live ? rehypeLive : undefined} components={components}>
-        {shown}
-      </ReactMarkdown>
+      {pieces.map((piece, i) => {
+        // The piece before the last is still live too, so its newest words finish fading in when the next piece begins.
+        const isLivePiece = live && i >= lastIndex - 1;
+
+        return <MarkdownPiece key={i} text={piece} live={isLivePiece} components={isLivePiece ? liveComponents : settledComponents} />;
+      })}
     </div>
   );
 });

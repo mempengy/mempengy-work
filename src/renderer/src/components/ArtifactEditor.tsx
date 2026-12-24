@@ -2,7 +2,7 @@ import { useCreateBlockNote } from '@blocknote/react';
 import '@blocknote/shadcn/style.css';
 import { useEffect } from 'preact/hooks';
 import { activeId } from '@/state';
-import { stateOf } from '@/agent';
+import { statusOf } from '@/agent';
 import { api } from '@/api';
 import { AwayButton } from './artifact-editor/ChangeMarks';
 import { DocBanners } from './artifact-editor/DocBanners';
@@ -52,7 +52,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
 
   return (
     <div ref={layout.wrap} class="relative h-full">
-      <DocBanners has={has} saveError={content.saveError} pending={content.pending} isWriting={stateOf(id ?? '').status === 'running'} />
+      <DocBanners has={has} saveError={content.saveError} pending={content.pending} isWriting={statusOf(id ?? null) === 'running'} />
       <DocPage editor={editor} content={content} layout={layout} docId={docId} dark={dark} isRailShown={isRailShown} onChange={onChange} />
       {has && layout.away && <AwayButton away={layout.away} who={who} body={layout.body} />}
       {has && (

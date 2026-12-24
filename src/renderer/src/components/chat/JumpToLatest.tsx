@@ -17,7 +17,7 @@ export function JumpToLatest({ atBottom, label, onJump }: { atBottom: boolean; l
         aria-label={label ?? copy.chat.list.jumpToLatest}
         onClick={onJump}
         class={cn(
-          'flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-full border bg-card/90 text-xs font-medium text-muted-foreground shadow-popover backdrop-blur-md transition-colors hover:bg-accent hover:text-foreground',
+          'flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-full border bg-card/95 text-xs font-medium text-muted-foreground shadow-popover transition-colors hover:bg-accent hover:text-foreground',
           label && 'px-3',
           !atBottom && 'pointer-events-auto'
         )}

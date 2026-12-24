@@ -68,7 +68,7 @@ function rowStatus(plugin: CatalogPlugin, isUnavailable: boolean) {
   return isUnavailable ? (
     <Badge title={plugin.unsupported}>{copy.settings.plugins.unavailable}</Badge>
   ) : (
-    <ChevronRight size={15} class="text-muted-foreground/40 transition-all group-hover:translate-x-0.5 group-hover:text-muted-foreground" />
+    <ChevronRight size={15} class="text-muted-foreground/40 transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-muted-foreground" />
   );
 }
 

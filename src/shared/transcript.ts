@@ -6,7 +6,7 @@ import type { Queue } from './queue';
 import type { Shown } from './shown';
 import type { ThreadItem } from './ipc';
 import type { Actor } from './actor';
-import { closeText, eachSub } from './transcript-blocks';
+import { closeText, copyForEdit, eachSub } from './transcript-blocks';
 import { applyOwnEvent } from './transcript-events';
 
 export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' };
@@ -191,7 +191,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
     return { ...prev, subs: { ...prev.subs, [key]: applyEvent(inner, { ...ev, ns: [], task: undefined } as AgentEvent, at) } };
   }
 
-  const state: TState = { ...prev, blocks: prev.blocks.map((block) => ({ ...block }) as Block) };
+  const state = copyForEdit(prev);
   applyOwnEvent(state, ev, at);
 
   return state;
@@ -200,7 +200,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
 /** A user message. It starts a run, so the chat reads as running, unless it is `quiet`: a message to huddle experts, which no run of this chat follows. */
 // oxlint-disable-next-line max-params -- exported signature used by the main process
 export function applyUser(prev: TState, text: string, attachments?: Attachment[], at: number = Date.now(), quiet = false, replyTo?: string): TState {
-  const state: TState = { ...prev, blocks: prev.blocks.map((block) => ({ ...block }) as Block) };
+  const state = copyForEdit(prev);
   closeText(state, at);
   state.blocks.push({ id: ++state.seq, kind: 'user', text, attachments: attachments?.length ? attachments : undefined, at, ...(replyTo ? { replyTo } : {}) });
   if (!quiet) {

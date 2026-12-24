@@ -289,3 +289,30 @@ test('stopping a run drops the summary a sub-agent was still writing', () => {
   assert.equal(stopped.subs?.delegate.compacting, false);
   assert.deepEqual(stopped.subs?.delegate.blocks, []);
 });
+
+test('a token copies only the block it adds to: the others stay the same objects, and the state before is unchanged', () => {
+  const started = fold([{ type: 'run_start', threadId: 't' }], applyUser(emptyState(), 'hello', undefined, 0));
+  const before = fold([{ type: 'token', ns: [], text: 'Hi' }], started);
+  const beforeText = before.blocks[1];
+  const after = applyEvent(before, { type: 'token', ns: [], text: ' there' }, 0);
+
+  assert.equal(after.blocks[0], before.blocks[0]);
+  assert.notEqual(after.blocks[1], beforeText);
+  assert.ok(beforeText.kind === 'text' && beforeText.text === 'Hi');
+  assert.ok(after.blocks[1].kind === 'text' && after.blocks[1].text === 'Hi there');
+});
+
+test('ending a run copies the blocks it closes and keeps the finished ones', () => {
+  const running = fold(
+    [
+      { type: 'run_start', threadId: 't' },
+      { type: 'token', ns: [], text: 'Done.' }
+    ],
+    applyUser(emptyState(), 'hello', undefined, 0)
+  );
+  const ended = applyEvent(running, { type: 'run_end', threadId: 't', reason: 'done' }, 0);
+
+  assert.equal(ended.blocks[0], running.blocks[0]);
+  assert.ok(running.blocks[1].kind === 'text' && running.blocks[1].streaming);
+  assert.ok(ended.blocks[1].kind === 'text' && !ended.blocks[1].streaming);
+});

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../../shared/ipc';
 import { activeId, appPage, ago, moveThread, moveThreadWorkspace, removeThread, renameThread, selectThread } from '@/state';
 import { cn } from '@/lib/utils';
-import { states, forkThread } from '@/agent';
+import { forkThread, statusOf } from '@/agent';
 import { runningJobs } from '@/jobs';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -188,7 +188,7 @@ function RowTitle({ t, depth, parentTitle }: { t: ThreadRow; depth: number; pare
 
 export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: TaskRowProps) {
   const active = t.id === activeId.value && appPage.value === 'chat';
-  const st = states.value[t.id]?.status;
+  const st = statusOf(t.id);
   const [renaming, setRenaming] = useState(false);
 
   if (renaming) {
