@@ -1,5 +1,6 @@
 import { DockviewReact, type DockviewApi, type DockviewDidDropEvent, type DockviewReadyEvent, type IDockviewPanelProps } from 'dockview-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { createContext } from 'preact';
 import { ensureLoaded } from '@/agent';
 import { api } from '@/api';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -41,6 +42,12 @@ interface WorkspaceExtras {
   containerNarrow: boolean;
 }
 
+/**
+ * What every pane takes from the window. It is a context because Dockview draws a panel once: a prop given then would keep its
+ * first value, and a window opened narrow would go on being treated as narrow after it was widened.
+ */
+const WorkspaceExtrasContext = createContext<WorkspaceExtras>({ dark: false, containerNarrow: false });
+
 function findTopLeftPaneId(dvApi: DockviewApi, host: HTMLElement | null): string | null {
   if (dvApi.panels.length === 0) {
     return null;
@@ -73,8 +80,9 @@ function findTopLeftPaneId(dvApi: DockviewApi, host: HTMLElement | null): string
   return bestId ?? dvApi.panels[0].id;
 }
 
-function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams> & { extras: WorkspaceExtras }) {
-  const { api: panelApi, params, extras } = props;
+function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) {
+  const { api: panelApi, params } = props;
+  const extras = useContext(WorkspaceExtrasContext);
   const threadId = params?.threadId ?? null;
   const rightPaneOpen = isPaneShown(threadId);
   const [rightPaneWidth, setRightPaneWidth] = useState(PANE.def);
@@ -197,24 +205,16 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams> &
   );
 }
 
+const PANEL_COMPONENTS = { conversation: ConversationPanel };
+
 export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const extrasRef = useRef<WorkspaceExtras>({ dark, containerNarrow: narrow });
-  extrasRef.current = { dark, containerNarrow: narrow };
+  const extras = useMemo(() => ({ dark, containerNarrow: narrow }), [dark, narrow]);
 
   const syncLayout = useCallback((dvApi: DockviewApi | null) => {
     syncOpenPanes(dvApi);
     topLeftPaneId.value = dvApi ? findTopLeftPaneId(dvApi, hostRef.current) : null;
   }, []);
-
-  const components = useMemo(
-    () => ({
-      conversation: (panelProps: IDockviewPanelProps<ConversationPanelParams>) => <ConversationPanel {...panelProps} extras={extrasRef.current} />
-    }),
-    // Re-registering components would remount Dockview panels; extras are read via ref and re-rendered via layoutTick.
-    // oxlint-disable-next-line react/exhaustive-deps
-    []
-  );
 
   useEffect(() => {
     const offClose = window.pengy?.on('pane:close', ({ paneId }) => {
@@ -338,7 +338,9 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
 
   return (
     <div ref={hostRef} class="pengy-dockview relative min-w-0 flex-1 overflow-hidden">
-      <DockviewReact className="h-full w-full" components={components} onReady={handleReady} onDidDrop={handleDrop} disableFloatingGroups />
+      <WorkspaceExtrasContext.Provider value={extras}>
+        <DockviewReact className="h-full w-full" components={PANEL_COMPONENTS} onReady={handleReady} onDidDrop={handleDrop} disableFloatingGroups />
+      </WorkspaceExtrasContext.Provider>
     </div>
   );
 }
