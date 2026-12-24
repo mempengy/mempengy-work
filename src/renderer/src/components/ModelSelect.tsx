@@ -1,6 +1,8 @@
 import { Check, ChevronDown, ChevronRight } from 'lucide-preact';
 import type { HelperRole } from '../../../shared/ipc';
 import { useMemo, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { filterModels, OrchestratorRows, pickRoleModel, RoleHeader, SameAsDesignItem, useOrchestratorView, type OrchestratorView } from './OrchestratorPicker';
 import { providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state';
 import { Button } from './ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from './ui/command';
@@ -115,6 +117,26 @@ function triggerButton(variant: 'toolbar' | 'field', active: Model | undefined, 
   );
 }
 
+/** What the button says for a single model; `plain` lists show no variant and fall back to the chat's model. */
+function modelTriggerLabel(
+  appSettings: AppSettings,
+  model: Model | undefined,
+  { current, plain, emptyLabel }: { current: string; plain: boolean; emptyLabel: string }
+) {
+  if (!model) {
+    if (!plain) {
+      return copy.model.choose;
+    }
+
+    return current ? modelLabel(appSettings.models, current) : emptyLabel;
+  }
+
+  const variant = appSettings.activeVariants?.[formatModelRef(model)] ?? '';
+  const title = modelLabel(appSettings.models, formatModelRef(model));
+
+  return model.variants?.length && !plain ? `${title} · ${variant || copy.model.default}` : title;
+}
+
 interface PickerOptions {
   helper?: HelperRole;
   onChange?: (value: string | null) => void;
@@ -152,15 +174,20 @@ interface ModelListProps extends Pick<ModelOptionProps, 'current' | 'isPlain' | 
   expandedModel: string | null;
   /** Given when the pick can go back to the chat's own model. */
   onUseChat?: () => void;
+  /** Shown above the models. */
+  header?: ComponentChildren;
+  /** Takes the place of the last entries. */
+  footer?: ComponentChildren;
 }
 
 function ModelList(props: ModelListProps) {
-  const { settings: appSettings, grouped, current, isPlain, expandedModel, onToggle, onPickPlain, onUseChat, onClose } = props;
+  const { settings: appSettings, grouped, current, isPlain, expandedModel, onToggle, onPickPlain, onUseChat, onClose, header, footer } = props;
 
   return (
     <CommandList>
       {appSettings.models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">{copy.model.none}</div>}
       {appSettings.models.length > 0 && <CommandEmpty>{copy.model.noMatch}</CommandEmpty>}
+      {header}
       {grouped.map(({ provider, items }) => (
         <CommandGroup key={provider} heading={providerLabel(provider)}>
           {items.map((model) => (
@@ -185,8 +212,54 @@ function ModelList(props: ModelListProps) {
           {copy.model.useChat}
         </CommandItem>
       )}
-      <ConnectItem onClose={onClose} />
+      {footer ?? <ConnectItem onClose={onClose} />}
     </CommandList>
+  );
+}
+
+interface PickerPanelProps {
+  settings: AppSettings;
+  view: OrchestratorView;
+  canOrchestrate: boolean;
+  /** The single model in effect, "" when there is none. */
+  current: string;
+  /** A list of plain models: no variants. */
+  isPlain: boolean;
+  onPickPlain: (key: string) => void;
+  onUseChat: () => void;
+  onClose: () => void;
+}
+
+/** What the dropdown holds: the search box and the models, or one Orchestrator role's own list. */
+function PickerPanel({ settings: appSettings, view, canOrchestrate, current, isPlain, onPickPlain, onUseChat, onClose }: PickerPanelProps) {
+  const [expandedModel, setExpandedModel] = useState<string | null>(null);
+  const grouped = useMemo(() => groupByProvider(appSettings.models), [appSettings.models]);
+  const role = canOrchestrate ? view.role : null;
+  // With Orchestrator on no single model is the chosen one.
+  const singleModel = canOrchestrate && view.orchestrator.isOn ? '' : current;
+
+  return (
+    <div ref={view.container}>
+      {/* A list of its own for each role, so it starts with an empty search. The search box keeps its own text: handing it one
+          makes the list lose its highlight as rows come and go. */}
+      <Command key={role ?? 'models'} filter={filterModels}>
+        {role && <RoleHeader view={view} role={role} />}
+        <CommandInput onValueChange={view.setSearch} placeholder={copy.model.searchPlaceholder} aria-label={copy.model.search} autoFocus />
+        <ModelList
+          settings={appSettings}
+          grouped={grouped}
+          current={role ? view.orchestrator[role] : singleModel}
+          isPlain={isPlain || !!role}
+          expandedModel={expandedModel}
+          onToggle={setExpandedModel}
+          onPickPlain={role ? (model) => pickRoleModel(view, role, model) : onPickPlain}
+          onUseChat={isPlain && current ? onUseChat : undefined}
+          onClose={onClose}
+          header={canOrchestrate && !role && <OrchestratorRows view={view} settings={appSettings} />}
+          footer={role && (role === 'design' ? <></> : <SameAsDesignItem view={view} role={role} />)}
+        />
+      </Command>
+    </div>
   );
 }
 
@@ -199,19 +272,21 @@ export function ModelSelect({
   helper,
   value,
   onChange,
-  emptyLabel = copy.model.sameAsChat
+  emptyLabel = copy.model.sameAsChat,
+  canOrchestrate = false
 }: {
   variant: 'toolbar' | 'field';
   helper?: HelperRole;
   value?: string | null;
   onChange?: (value: string | null) => void;
   emptyLabel?: string;
+  /** Offers Orchestrator: only the composer of a Code chat does. */
+  canOrchestrate?: boolean;
 }) {
   const currentSettings = settings.value;
   const [open, setOpen] = useState(false);
-  const [expandedModel, setExpandedModel] = useState<string | null>(null);
   const models = useMemo(() => currentSettings?.models ?? [], [currentSettings?.models]);
-  const grouped = useMemo(() => groupByProvider(models), [models]);
+  const view = useOrchestratorView(currentSettings);
   if (!currentSettings) {
     return null;
   }
@@ -220,23 +295,11 @@ export function ModelSelect({
   const plain = Boolean(helper) || controlled;
   // A blank helper or controlled model means "same as the chat model".
   const settingsModel = helper ? currentSettings.helperModels[helper] : currentSettings.activeModel;
+  const isOrchestrating = canOrchestrate && view.orchestrator.isOn;
   const current = controlled ? (value ?? '') : settingsModel;
   const active = findModel(models, current);
-  const label = (model: typeof active) => {
-    if (!model) {
-      if (!plain) {
-        return copy.model.choose;
-      }
-
-      return current ? modelLabel(models, current) : emptyLabel;
-    }
-
-    const variant = currentSettings.activeVariants?.[formatModelRef(model)] ?? '';
-
-    const title = modelLabel(models, formatModelRef(model));
-
-    return model.variants?.length && !plain ? `${title} · ${variant || copy.model.default}` : title;
-  };
+  const label = (model: typeof active) =>
+    isOrchestrating ? copy.model.orchestrator.name : modelTriggerLabel(currentSettings, model, { current, plain, emptyLabel });
 
   const { pickPlain, clearModel } = createPickers({ helper, onChange, close: () => setOpen(false) });
 
@@ -246,26 +309,22 @@ export function ModelSelect({
       onOpenChange={(next) => {
         setOpen(next);
         if (!next) {
-          setExpandedModel(null);
+          view.open(null);
         }
       }}
     >
       <PopoverTrigger asChild>{triggerButton(variant, active, label)}</PopoverTrigger>
       <PopoverContent align={variant === 'field' ? 'end' : 'start'} class={variant === 'field' ? 'min-w-72 w-(--radix-popover-trigger-width)' : 'w-80'}>
-        <Command>
-          <CommandInput placeholder={copy.model.searchPlaceholder} aria-label={copy.model.search} autoFocus />
-          <ModelList
-            settings={currentSettings}
-            grouped={grouped}
-            current={current}
-            isPlain={plain}
-            expandedModel={expandedModel}
-            onToggle={setExpandedModel}
-            onPickPlain={pickPlain}
-            onUseChat={plain && current ? clearModel : undefined}
-            onClose={() => setOpen(false)}
-          />
-        </Command>
+        <PickerPanel
+          settings={currentSettings}
+          view={view}
+          canOrchestrate={canOrchestrate}
+          current={current}
+          isPlain={plain}
+          onPickPlain={pickPlain}
+          onUseChat={clearModel}
+          onClose={() => setOpen(false)}
+        />
       </PopoverContent>
     </Popover>
   );

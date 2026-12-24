@@ -301,8 +301,20 @@ export const settingsAnswers: Answers = {
   'computer:showApp': async () => undefined,
   'computer:openPermission': async () => ({ supported: true, accessibility: true, screen: true }),
   'settings:update': async (...args) => {
-    const { helperModels, ...rest } = args[0] as { helperModels?: Partial<typeof settings.helperModels> } & Record<string, unknown>;
+    const { helperModels, orchestrator, ...rest } = args[0] as {
+      helperModels?: Partial<typeof settings.helperModels>;
+      orchestrator?: Partial<typeof settings.orchestrator>;
+    } & Record<string, unknown>;
     Object.assign(settings, rest);
+    if (rest.activeModel) {
+      settings.orchestrator = { ...settings.orchestrator, isOn: false };
+    }
+
+    if (orchestrator) {
+      const next = { ...settings.orchestrator, ...orchestrator };
+      settings.orchestrator = { ...next, design: next.design || settings.activeModel };
+    }
+
     if (helperModels) {
       settings.helperModels = { ...settings.helperModels, ...helperModels };
     }
@@ -335,6 +347,7 @@ export const settingsAnswers: Answers = {
   'settings:selectModelVariant': async (...args) => {
     const [model, variant] = args;
     settings.activeModel = model;
+    settings.orchestrator = { ...settings.orchestrator, isOn: false };
     settings.activeVariants = { ...(settings.activeVariants ?? {}) };
     if (variant) {
       settings.activeVariants[model] = variant;

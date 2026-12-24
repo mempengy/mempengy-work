@@ -23,6 +23,7 @@ import { Button } from '../ui/button';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Tip } from '../ui/tooltip';
+import { chatModelOf } from '../../../../shared/ipc/settings';
 import { ModelSelect } from '../ModelSelect';
 import { UsageWindowRows, barTone, peakWindow, textTone } from '../usage-windows';
 import { personaName } from '../../state';
@@ -161,7 +162,7 @@ export function ProviderUsageMeter() {
     return null;
   }
 
-  const { provider: providerId } = parseModelRef(current.activeModel);
+  const { provider: providerId } = parseModelRef(chatModelOf(current, composerMode()));
   const meta = current.providers.find((provider) => provider.id === providerId);
   if (!meta?.supportsUsageLimits) {
     return null;
@@ -207,8 +208,15 @@ export function ProviderUsageMeter() {
 }
 
 // ---------- chrome ----------
+/** The kind of the chat being written in; on the new-chat page, of the one the first message will create. */
+function composerMode() {
+  const thread = activeThread();
+
+  return thread ? thread.mode : appMode.value;
+}
+
 export function ModelPicker() {
-  return <ModelSelect variant="toolbar" />;
+  return <ModelSelect variant="toolbar" canOrchestrate={composerMode() === 'code'} />;
 }
 
 /** Plan mode switch for code chats: the agent looks around and proposes a plan, and nothing changes until you approve it. */
