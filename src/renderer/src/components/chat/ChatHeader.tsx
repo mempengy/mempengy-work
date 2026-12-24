@@ -25,6 +25,11 @@ interface ChatHeaderProps {
   isNewChatView: boolean;
   sidebarOpen: boolean;
   paneOpen: boolean;
+  /**
+   * The header moves the window when dragged. Not while a right pane lies over it: the desktop app finds drag areas whatever is
+   * drawn on top, so the right pane's tabs over it would move the window instead of taking the click.
+   */
+  canDragWindow: boolean;
   /** Scrolls to the newest message, where a request waits. */
   follow: () => void;
   onCompact: () => void;
@@ -64,7 +69,7 @@ function HeaderMeters({ id, st, onCompact }: { id: string | null; st: TState; on
 }
 
 /** The chat's title, where it came from, what it is doing, and how full its context is. */
-export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView, sidebarOpen, paneOpen, follow, onCompact }: ChatHeaderProps) {
+export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView, sidebarOpen, paneOpen, canDragWindow, follow, onCompact }: ChatHeaderProps) {
   const pane = usePaneContext();
   const title = thread?.title ?? copy.chat.header.newTitle;
   const running = st.status === 'running';
@@ -76,7 +81,7 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView
     <header
       class={cn(
         '@container flex h-12 shrink-0 items-center gap-2 border-b pr-3 transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]',
-        'drag',
+        canDragWindow && 'drag',
         isNewChatView ? 'border-transparent' : 'border-border'
       )}
       style={{ paddingLeft: needsTrafficLightPad ? HEADER_COLLAPSED_PL : 12 }}
