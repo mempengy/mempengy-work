@@ -1,5 +1,4 @@
 export default {
-  seconds: (seconds: string | number) => `${seconds}s`,
   cancel: 'Cancel',
   send: 'Send',
   done: 'Done',

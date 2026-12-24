@@ -6,7 +6,7 @@ import { FadeText } from '../Markdown';
 import { Separator } from '../ui/separator';
 import { Caret, Collapse } from '../ui/motion';
 import { useEnter } from './enter';
-import { useElapsed } from './use-elapsed';
+import { ElapsedTime } from './ElapsedTime';
 import { copy } from '../../../../themes/active';
 
 export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> }) {
@@ -14,7 +14,6 @@ export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> })
   const body = useRef<HTMLDivElement>(null);
   const enter = useEnter(b.id);
   const streaming = !!b.streaming;
-  const secs = useElapsed(b.startedAt, streaming);
   const hasSummary = !!b.summary?.trim();
 
   useEffect(() => {
@@ -41,7 +40,7 @@ export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> })
         >
           {streaming && <Loader2 size={12} class="shrink-0 animate-spin text-primary" />}
           {streaming ? <span class="shimmer font-medium">{copy.chat.status.summarizing}</span> : <span>{copy.chat.compact.done}</span>}
-          {streaming && secs >= 1 && <span class="tabular-nums text-muted-foreground/70">{copy.common.seconds(secs)}</span>}
+          {streaming && <ElapsedTime startedAt={b.startedAt} />}
           {hasSummary && <ChevronRight size={11} class={cn('transition-transform duration-200', open && 'rotate-90')} />}
         </button>
         <Separator class="flex-1" />
