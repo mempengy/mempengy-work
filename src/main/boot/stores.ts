@@ -27,7 +27,7 @@ export function createStores(paths: AppPaths, models: Models) {
   });
   const projects = new ProjectStore(db, paths.workspaces, [paths.root, paths.cache]);
   const workers = new WorkerStore(db, paths.workspaces);
-  const firstParty = joinFirstParty(createFirstPartyFeatures(models));
+  const firstParty = joinFirstParty(createFirstPartyFeatures(paths, models));
   projects.worktreeOf = (id) => workers.pathOf(id);
   const attachments = new AttachmentStore(join(paths.history, 'attachments'));
   const shown = new ShownStore(join(paths.history, 'shown'));

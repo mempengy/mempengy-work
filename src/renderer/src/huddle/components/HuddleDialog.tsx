@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
-import { DEFAULT_BUDGET_TOKENS, PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../../../shared/huddle/hats';
+import { PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../../../shared/huddle/hats';
 import type { HuddleTeam } from '../../../../shared/ipc';
 import { api } from '../../api';
 import { sendThreadMessage } from '../../agent';
 import { huddleOf } from '../state';
 import { colorOf } from '../../actors/colors';
-import { materializeDraftThread, notice, personaName, selectThread, settings } from '../../state';
+import { materializeDraftThread, notice, personaName, selectThread } from '../../state';
+import { huddleSettingsNow } from '../settings';
 import { ipcErrorMessage } from '@/lib/errors';
 import { Button } from '../../components/ui/button';
 import { Modal } from '../../components/ui/dialog';
@@ -142,7 +143,7 @@ function useDialogForm(open: boolean, threadId: string | null, start: HuddleDial
 
 /** What the footer says: how many experts, what it costs and where the budget stops it. */
 function costLine(total: number): string {
-  const budget = settings.value?.huddleBudget ?? DEFAULT_BUDGET_TOKENS;
+  const budget = huddleSettingsNow().budget;
   const limit = budget === UNLIMITED_BUDGET ? copy.huddle.dialog.noLimit : copy.huddle.dialog.stopsAt(formatBudget(budget));
 
   return copy.huddle.dialog.summary(total, total + 1, limit);

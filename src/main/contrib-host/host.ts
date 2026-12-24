@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '../../shared/contrib';
-import { readJson, writeJson } from '../json-file';
+import { createSettingsFile } from '../settings-file';
 import type { RunHooks, RunOverrides } from '../run-hooks';
 import { openFeatureDatabase } from './feature-database';
 import type { FeatureContext, FeatureHooks, FeatureRuntime, MainFeature } from './types';
@@ -16,16 +16,8 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
 }
 
 function contextFor(id: string, deps: HostDeps, opened: Map<string, DatabaseSync>): FeatureContext {
-  const settingsFile = join(deps.settingsDir, `${id}.json`);
-
   return {
-    settings: {
-      read: (defaults) => ({ ...defaults, ...readJson(settingsFile, {}) }),
-      write: (value) => {
-        mkdirSync(deps.settingsDir, { recursive: true });
-        writeJson(settingsFile, value, { pretty: true });
-      }
-    },
+    settings: createSettingsFile(deps.settingsDir, id),
     dataDir: () => {
       const dir = join(deps.dataDir, id);
       mkdirSync(dir, { recursive: true });

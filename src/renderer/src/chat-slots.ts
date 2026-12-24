@@ -44,6 +44,8 @@ export interface Claim {
 
 /** Who else works in the open chat, beside the persona. */
 export interface MemberSource {
+  /** Whether the feature is on, so that a message may name its members. Reads a signal. */
+  isEnabled: () => boolean;
   /** Undefined for a member no chat open in this window has. */
   nameOf: (memberId: string) => string | undefined;
   lookOf: (memberId: string) => Look;
@@ -132,6 +134,15 @@ export interface SettingsSlot {
   Component: ComponentType;
 }
 
+/** The feature's switch among the experimental ones. */
+export interface ExperimentalSlot {
+  icon: LucideIcon;
+  title: string;
+  body: (personaName: string) => string;
+  isEnabled: () => boolean;
+  setEnabled: (isOn: boolean) => void;
+}
+
 export interface ApprovalSlotProps {
   call: ToolCall;
   threadId?: string;
@@ -168,6 +179,7 @@ export interface ChatSlots {
   mode?: ModeSlot;
   paneTab?: PaneTabSlot;
   settings?: SettingsSlot;
+  experimental?: ExperimentalSlot;
 }
 
 export const chatSlots: ChatSlots = {};

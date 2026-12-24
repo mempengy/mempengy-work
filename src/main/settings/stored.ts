@@ -11,7 +11,7 @@ import {
 import type { ComputerMode } from '../../shared/computer';
 import { readJson } from '../json-file';
 import type { PermissionMode, SandboxConfig } from '../../shared/events';
-import { DEFAULT_BUDGET_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, MENTION_DEPTH_LIMIT, THREAD_MESSAGE_LIMIT } from '../../shared/huddle/hats';
+import { DEFAULT_PARALLEL_AGENTS } from '../../shared/parallel-agents';
 
 /** What the settings file holds, the values it starts from, and how an old one is brought up to date. */
 
@@ -43,16 +43,7 @@ export interface Stored {
   onboarded: boolean;
   /** Skill ids ("user:name" / "project:name") the user switched off. */
   disabledSkills: string[];
-  /** Tokens a new huddle may spend before it pauses and asks. */
-  huddleBudget: number;
   maxParallelAgents: number;
-  /** Experimental: whether huddles are available at all. */
-  huddleEnabled: boolean;
-  /** Whether the facilitator may hatch experts of its own, kept in the chat. */
-  huddleHatch: boolean;
-  huddleHatchLimit: number;
-  huddleThreadLimit: number;
-  huddleDepthLimit: number;
 }
 
 export const DEFAULTS: Stored = {
@@ -73,13 +64,7 @@ export const DEFAULTS: Stored = {
   instructions: '',
   profile: { personaName: DEFAULT_PERSONA, tone: '', userName: '' },
   disabledSkills: [],
-  huddleBudget: DEFAULT_BUDGET_TOKENS,
   maxParallelAgents: DEFAULT_PARALLEL_AGENTS,
-  huddleEnabled: false,
-  huddleHatch: true,
-  huddleHatchLimit: DEFAULT_HATCH_LIMIT,
-  huddleThreadLimit: THREAD_MESSAGE_LIMIT,
-  huddleDepthLimit: MENTION_DEPTH_LIMIT,
   onboarded: false
 };
 

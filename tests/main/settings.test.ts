@@ -65,12 +65,3 @@ test("disconnecting a provider takes its models, and the chat's choice of them, 
   assert.equal(changes, 1);
   assert.deepEqual([shown.models, shown.activeModel, shown.activeVariants], [[], '', {}]);
 });
-
-test('a huddle limit out of range is not kept, and one in the file reads as the default', () => {
-  const { settings } = openSettings({ huddleThreadLimit: 500, huddleDepthLimit: 0 });
-  assert.deepEqual([settings.huddleThreadLimit, settings.huddleDepthLimit], [4, 6]);
-  settings.update({ huddleThreadLimit: 8, huddleDepthLimit: 15 });
-  settings.update({ huddleThreadLimit: 1, huddleDepthLimit: 2.5 });
-  const shown = settings.public();
-  assert.deepEqual([shown.huddleThreadLimit, shown.huddleDepthLimit], [8, 15]);
-});

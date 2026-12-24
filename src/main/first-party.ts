@@ -11,6 +11,7 @@ import type { Actor } from '../shared/actor';
 import type { AgentExtension } from './agent/extension';
 import type { ClaimAccess } from './agent/tools/artifact-session';
 import type { ArtifactStore } from './artifacts';
+import type { Changed } from './changes';
 import type { CommentStore } from './comments';
 import type { Handlers } from './ipc/types';
 import type { RunHooks } from './run-hooks';
@@ -36,6 +37,8 @@ export interface FirstPartyFeature {
   people?: ArtifactStore['people'];
   /** Claims on documents' parts, enforced on every agent write. */
   claiming?: ClaimAccess;
+  /** Says when something the feature's tools or hooks depend on changed, so the agents already built are dropped. */
+  changed?: Changed;
   /** Read every time an agent is built. */
   tools?: () => StructuredToolInterface[];
   hooks?: RunHooks;
@@ -72,6 +75,7 @@ export function joinFirstParty(features: readonly FirstPartyFeature[]) {
     people: single('people'),
     claiming: single('claiming'),
     agentExtension: single('agentExtension'),
+    changed: features.flatMap((feature) => (feature.changed ? [feature.changed] : [])),
     tools: () => features.flatMap((feature) => feature.tools?.() ?? []),
     hooks: features.flatMap((feature) => (feature.hooks ? [feature.hooks] : [])),
     threadHooks: features.flatMap((feature) => (feature.threadHooks ? [feature.threadHooks] : [])),

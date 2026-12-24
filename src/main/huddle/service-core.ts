@@ -1,5 +1,6 @@
 import { memberIdOf, type Actor } from '../../shared/actor';
-import { DEFAULT_PARALLEL_AGENTS, PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '../../shared/huddle/hats';
+import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '../../shared/huddle/hats';
+import { DEFAULT_PARALLEL_AGENTS } from '../../shared/parallel-agents';
 import type { ArtifactStore } from '../artifacts';
 import type { AgentEvent } from '../../shared/events';
 import type { HuddleInfo, ThreadItem } from '../../shared/ipc';

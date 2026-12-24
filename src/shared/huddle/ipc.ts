@@ -1,5 +1,6 @@
 import type { Actor } from '../actor';
 import type { Hat } from './hats';
+import type { HuddleSettings } from './settings';
 import type { HuddleAnswer, HuddleInfo, HuddleTeam } from './types';
 import type { HatInput } from '../ipc/chats';
 
@@ -15,6 +16,10 @@ export interface HuddleIpc {
   'teams:list': () => HuddleTeam[];
   'teams:save': (team: { id?: string; name: string; hatIds: string[] }) => HuddleTeam;
   'teams:remove': (id: string) => void;
+  /** What the user chose about huddles, kept in the huddle's own file. */
+  'huddle:settings': () => HuddleSettings;
+  /** Keeps each field of the patch that is valid, and answers with all of them. */
+  'huddle:updateSettings': (patch: Partial<HuddleSettings>) => HuddleSettings;
   /** The chat's running huddle, or null. */
   'huddle:get': (threadId: string) => HuddleInfo | null;
   /** Member thread id to name, for every member the chat has had. */

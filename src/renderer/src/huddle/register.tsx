@@ -3,7 +3,7 @@ import { api } from '../api';
 import { Users } from 'lucide-preact';
 import { copy } from '../../../themes/active';
 import { fillChatSlots } from '../chat-slots';
-import { focusedNewChat, activeId, settings } from '../state';
+import { focusedNewChat, activeId } from '../state';
 import { loadFocus, loadHuddle } from './api';
 import { BudgetCard, isBudgetCardShown } from './components/BudgetCard';
 import { FocusChip } from './components/FocusChip';
@@ -21,6 +21,7 @@ import { findMemberName, isHuddleLive, lookNamed, lookOf, profileNamed, profileO
 import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
 import { findReplyQuotes } from './reply-quotes';
 import { createRowMarker } from './rows';
+import { isHuddleEnabled, loadHuddleSettings, updateHuddleSettings } from './settings';
 import { hatList, huddleOf, loadHats, memberNames, replyingOf } from './state';
 import { useMentionList } from './use-mention-list';
 
@@ -38,6 +39,7 @@ function activityOf(threadId: string, name: string) {
 const HuddleCard = ({ threadId }: { threadId: string | null }) => (isBudgetCardShown(threadId) ? <BudgetCard /> : <QuestionCard />);
 
 export function registerHuddle() {
+  void loadHuddleSettings();
   fillChatSlots({
     isLive: (threadId) => isHuddleLive(threadId),
     onMoment,
@@ -47,6 +49,7 @@ export function registerHuddle() {
     onRewound: (threadId) => void loadHuddle(threadId), // who the chat is replying to goes back as it was
     onSubmitted: (threadId) => void loadFocus(threadId), // the message may have changed who the user is talking to
     members: {
+      isEnabled: isHuddleEnabled,
       nameOf: (memberId) => findMemberName(memberId),
       lookOf,
       lookNamed,
@@ -77,8 +80,15 @@ export function registerHuddle() {
       label: copy.settings.tabs.huddle.label,
       blurb: copy.settings.tabs.huddle.blurb,
       icon: Users,
-      isShown: () => !!settings.value?.huddleEnabled,
+      isShown: isHuddleEnabled,
       Component: () => <Hats header={<HuddleLimits />} />
+    },
+    experimental: {
+      icon: Users,
+      title: copy.settings.features.huddle,
+      body: (name) => copy.settings.features.huddleDetail(name),
+      isEnabled: isHuddleEnabled,
+      setEnabled: (isEnabled) => void updateHuddleSettings({ isEnabled })
     }
   });
 }

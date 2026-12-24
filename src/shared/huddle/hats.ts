@@ -148,9 +148,6 @@ Answer at once. When that line asks for an answer and the answer needs work (sea
 Change your view only for evidence or a better argument, never to agree. When you disagree, say so plainly and give your reason. When you replace the whole text of an artifact, pass base_version. Other experts work on the same documents at the same time. Before you write or change a section of a document, claim it with the artifact_claim tool (part heading:<the heading>), and release it with the artifact_release tool when done; claim a slide, range or page the same way. A write to a section another expert holds is refused: work elsewhere, or leave a comment with the artifact_comment_add tool. Change only your own part, with the artifact_block or artifact_section tool, never by rewriting the whole document. Put all the changes you have for a document in one call of the artifact_block tool, and when you need only part of a document again, read just that part with the sections argument of the artifact_read tool. Messages that start with [Huddle] come from the huddle, not the user.
 Read other members’ documents and comments with the artifact_read and artifact_comments tools before you answer them.`;
 
-/** The default for how many agents may run at once (a setting), and the bounds it may take. */
-export const DEFAULT_PARALLEL_AGENTS = 2;
-export const PARALLEL_AGENTS_RANGE = { min: 1, max: 8 } as const;
 /** The default for how many experts the facilitator may hatch in one chat (a setting), and the limits Settings offers. */
 export const DEFAULT_HATCH_LIMIT = 12;
 export const HATCH_LIMIT_CHOICES = [3, 6, 12, 24];

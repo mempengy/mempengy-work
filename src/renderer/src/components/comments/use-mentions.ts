@@ -2,7 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { chatSlots, type MentionEntry } from '@/chat-slots';
 import { applyMention, mentionQuery } from '../../../../shared/comment-rules';
 import { copy } from '../../../../themes/active';
-import { personaName, settings } from '../../state';
+import { personaName } from '../../state';
 
 const useNoEntries = (): MentionEntry[] => [];
 /** The slots are filled before the first render, so this is the same hook on every one. */
@@ -25,7 +25,7 @@ function personaEntries(text: string): MentionEntry[] {
 export function useComposerMentions(draft: string, isSlashing: boolean, isSlashMenuOpen: boolean): MentionEntry[] {
   const experts = useExperts(draft, isSlashing, isSlashMenuOpen);
   // With the huddle off every message is the agent's, so naming it would change nothing.
-  const isOffered = !isSlashing && !isSlashMenuOpen && !!settings.value?.huddleEnabled;
+  const isOffered = !isSlashing && !isSlashMenuOpen && !!chatSlots.members?.isEnabled();
 
   return isOffered ? [...personaEntries(draft), ...experts] : experts;
 }
@@ -37,12 +37,12 @@ export function useMentionEntries(beforeCursor: string): MentionEntry[] {
     return [];
   }
 
-  return [...personaEntries(beforeCursor), ...(settings.value?.huddleEnabled ? experts : [])];
+  return [...personaEntries(beforeCursor), ...(chatSlots.members?.isEnabled() ? experts : [])];
 }
 
 /** Every name a comment may mention, the agent's first. */
 export function useMentionNames(): string[] {
   useEffect(() => chatSlots.members?.loadNames(), []);
 
-  return [personaName(), ...(settings.value?.huddleEnabled ? (chatSlots.members?.allNames() ?? []) : [])];
+  return [personaName(), ...(chatSlots.members?.isEnabled() ? chatSlots.members.allNames() : [])];
 }

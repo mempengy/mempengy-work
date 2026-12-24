@@ -130,20 +130,8 @@ export interface PublicSettings {
   sandboxLabel: string | null;
   /** Whether chats may see and control other apps (macOS). */
   computerAccess: ComputerMode;
-  /** Tokens a new huddle may spend before it pauses and asks. */
-  huddleBudget: number;
   /** Agents that may run at the same time; more wait their turn. */
   maxParallelAgents: number;
-  /** Whether the facilitator may hatch experts of its own for a chat (huddle_hatch). */
-  huddleHatch: boolean;
-  /** The most experts the facilitator may hatch in one chat. */
-  huddleHatchLimit: number;
-  /** Messages in one expert-to-expert thread, counting the question. */
-  huddleThreadLimit: number;
-  /** How many messages may follow from one another before experts cannot ask or wake each other. */
-  huddleDepthLimit: number;
-  /** Experimental feature switch: huddles are off until the user turns them on. */
-  huddleEnabled: boolean;
   search: SearchSettings;
   /** Standing instructions that apply to every chat. */
   instructions: string;
@@ -180,19 +168,7 @@ export const DEFAULT_PERSONA = theme.brand.persona;
 export const PROFILE_LIMITS = { name: 40, tone: 500 } as const;
 
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
-export type SettingsPatch = Partial<
-  Pick<
-    PublicSettings,
-    | 'activeModel'
-    | 'permissionMode'
-    | 'sandbox'
-    | 'computerAccess'
-    | 'huddleBudget'
-    | 'huddleEnabled'
-    | 'maxParallelAgents'
-    | 'huddleHatch'
-    | 'huddleHatchLimit'
-    | 'huddleThreadLimit'
-    | 'huddleDepthLimit'
-  >
-> & { helperModels?: Partial<HelperModels>; orchestrator?: Partial<Orchestrator> };
+export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'computerAccess' | 'maxParallelAgents'>> & {
+  helperModels?: Partial<HelperModels>;
+  orchestrator?: Partial<Orchestrator>;
+};
