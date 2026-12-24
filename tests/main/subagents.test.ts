@@ -3,15 +3,20 @@ import assert from 'node:assert/strict';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessageChunk } from '@langchain/core/messages';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
-import { ToolMessage } from 'langchain';
-import { mkdtempSync } from 'node:fs';
+import { tool, ToolMessage } from 'langchain';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService } from '../../src/main/agent/service';
 import { gitTools } from '../../src/main/agent/tools/git-tools';
 import { EXPLORER, REVIEWER } from '../../src/main/agent/subagents';
 import { onlyTools, READ_TOOLS } from '../../src/main/agent/tool-filters';
-import type { AgentEvent } from '../../src/shared/events';
+import { generalPurposeHelper } from '../../src/main/agent/general-purpose';
+import { base } from '../../src/main/agent/profiles';
+import { z } from 'zod';
+import type { BaseLanguageModel } from '@langchain/core/language_models/base';
+import type { AgentDeps } from '../../src/main/agent/service';
+import type { AgentEvent, PermissionMode } from '../../src/shared/events';
 import type { ChatResult } from '@langchain/core/outputs';
 
 /** The one hook these tests call, loosely typed so a fake request can be passed. */
@@ -25,7 +30,9 @@ class Recorder extends BaseChatModel {
   calls = 0;
   constructor(
     private sub: string,
-    private asks = true
+    private asks = true,
+    /** What each call after the delegating one answers, in order; "ok" once they run out. */
+    private replies: Chunk[] = []
   ) {
     super({});
   }
@@ -52,7 +59,7 @@ class Recorder extends BaseChatModel {
       ];
     }
 
-    return [{ content: 'ok' }];
+    return [this.replies[callIndex - 1] ?? { content: 'ok' }];
   }
 
   private get root(): Recorder {
@@ -151,4 +158,89 @@ test('a helper model that cannot be built is skipped: the chat model does the wo
   });
   await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'sub-')), model: 'main', permission: 'auto', mode: 'code' }, 'go', () => {});
   assert.ok(main.bindings.length >= 2, 'the explorer ran on the chat model');
+});
+
+const callTool = (id: string, name: string, args: object): Chunk => ({
+  content: '',
+  tool_call_chunks: [{ id, name, args: JSON.stringify(args), index: 0 }]
+});
+const writeCall = callTool('w1', 'write_file', { file_path: '/new.txt', content: 'hi' });
+
+/** Has a `general-purpose` helper in a code chat make one call, and says what came of it. */
+async function helperCalls(toolCall: Chunk, { permission = 'auto', ...deps }: AgentDeps & { permission?: PermissionMode } = {}) {
+  const workspace = mkdtempSync(join(tmpdir(), 'sub-'));
+  const model = new Recorder('general-purpose', true, [toolCall]);
+  const svc = new AgentService({ resolveModel: () => model, tools: () => gitTools(), ...deps });
+  const events: AgentEvent[] = [];
+  await svc.send({ threadId: 'T', workspace, model: 'x', permission, mode: 'code' }, 'go', (e) => events.push(e));
+  const result = events.find((event) => event.type === 'tool_end' && event.id === 'w1');
+
+  return { events, model, result: JSON.stringify(result), hasWritten: existsSync(join(workspace, 'new.txt')) };
+}
+
+test('in plan mode a general-purpose helper cannot change a file, in any permission mode', async () => {
+  for (const permission of ['ask', 'edits', 'auto'] as const) {
+    const { result, hasWritten } = await helperCalls(writeCall, { permission, isPlanning: () => true });
+    assert.equal(hasWritten, false, `${permission}: the file was written`);
+    assert.match(result, /Plan mode is on/, permission);
+  }
+});
+
+test('out of plan mode the helper writes, and asks first where the mode asks', async () => {
+  for (const permission of ['edits', 'auto'] as const) {
+    const { hasWritten } = await helperCalls(writeCall, { permission, isPlanning: () => false });
+    assert.equal(hasWritten, true, permission);
+  }
+
+  const asked = await helperCalls(writeCall, { permission: 'ask', isPlanning: () => false });
+  assert.equal(asked.hasWritten, false, 'nothing is written before the user approves');
+  assert.ok(asked.events.some((event) => event.type === 'interrupt'));
+});
+
+test("the helper is offered the chat's tools, connected servers' included, and none for delegating", async () => {
+  const external = tool(async () => 'posted', { name: 'slack_post', description: 'post', schema: z.object({}) });
+  const { model } = await helperCalls(writeCall, { externalTools: async () => [external] });
+  const offered = model.bindings[1];
+  for (const name of ['read_file', 'write_file', 'edit_file', 'git_diff', 'slack_post']) {
+    assert.ok(offered.includes(name), `${name}: ${offered.join(',')}`);
+  }
+
+  assert.ok(!offered.includes('task'), offered.join(','));
+});
+
+test("a profile that lists other helpers does not bring back the framework's unguarded one", async () => {
+  const { result, hasWritten } = await helperCalls(writeCall, {
+    isPlanning: () => true,
+    profileFor: () => ({ ...base, settings: { ...base.settings, subagents: ['researcher'] } })
+  });
+  assert.equal(hasWritten, false);
+  assert.match(result, /Plan mode is on/);
+});
+
+test('the helper cannot drive other apps through the shell, as the chat cannot', async () => {
+  let ran = 0;
+  const bash = tool(
+    async () => {
+      ran++;
+
+      return 'ran';
+    },
+    { name: 'bash', description: 'run', schema: z.object({ command: z.string() }) }
+  );
+  const access = tool(async () => 'ok', { name: 'computer_request_access', description: 'ask', schema: z.object({}) });
+  const { result } = await helperCalls(callTool('w1', 'bash', { command: 'osascript -e \'tell application "Mail" to activate\'' }), {
+    tools: () => [bash, access],
+    seesImages: () => true
+  });
+  assert.equal(ran, 0);
+  assert.match(result, /Do not see or control other apps/);
+});
+
+test("the helper keeps what the framework tunes for the chat's model", () => {
+  const modelOf = (name: string, id: string) => ({ getName: () => name, modelName: id }) as unknown as BaseLanguageModel;
+  const plain = generalPurposeHelper(modelOf('Other', 'x'), {})!;
+  const claude = generalPurposeHelper(modelOf('ChatAnthropic', 'claude-sonnet-4-6'), {})!;
+  assert.ok(String(claude.systemPrompt).startsWith(`${plain.systemPrompt}\n\n`), 'the suffix for this model is added');
+  const sol = generalPurposeHelper(modelOf('ChatOpenAI', 'gpt-6.1-sol'), {})!;
+  assert.notEqual(sol.description, plain.description);
 });
