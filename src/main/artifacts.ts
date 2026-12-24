@@ -1,17 +1,15 @@
 import { and, eq } from 'drizzle-orm';
 import { artifactVersions, artifacts, comments } from './schema';
 import type { Artifact, ArtifactKind, OfficeFormat } from '../shared/ipc';
-import { memberIdOf, type Actor } from '../shared/actor';
+import type { Actor } from '../shared/actor';
 import { mergeMarkdown } from '../shared/block-merge';
 import { decodeReferences, retitle } from '../shared/doc-title';
 import { copy } from '../themes/active';
 import { copyArtifacts } from './artifact-copy';
-import { ArtifactReader } from './artifact-reads';
-import { renderBlocks, type BlockWrite } from './doc-blocks';
+import { ArtifactWriter } from './artifact-writer';
 import { reconcileWrite } from './artifact-reconcile';
 import { checkBytes, headingOf, nameAfterEdit, type WriteOpts } from './artifact-rows';
 import { applyTextEdits, type TextEdit } from './artifact-text-edits';
-import { followComments } from './comment-follow';
 
 export { headingOf, MAX_OFFICE_BYTES, type People, type WriteOpts } from './artifact-rows';
 /**
@@ -19,7 +17,7 @@ export { headingOf, MAX_OFFICE_BYTES, type People, type WriteOpts } from './arti
  * saves back as markdown. Each agent write first stores the previous text as a version. Every method that takes a
  * doc id also checks it belongs to the chat, so one chat can never reach another's documents.
  */
-export class ArtifactStore extends ArtifactReader {
+export class ArtifactStore extends ArtifactWriter {
   /** Who a create call says the artifact is by: "user", the persona or a member of the chat. Undefined when it does not say. */
   authorNamed(threadId: string, name: string | undefined): Actor | undefined {
     const trimmedName = name?.trim();
@@ -38,65 +36,6 @@ export class ArtifactStore extends ArtifactReader {
 
     const others = (this.people?.names(threadId) ?? []).map((takenName) => `"${takenName}"`);
     throw new Error(`There is no one called "${trimmedName}" in this chat. Set author to ${['"user"', ...others].join(', ')}, or leave it out.`);
-  }
-
-  private nameFor(actor: Actor): string | null {
-    return (memberIdOf(actor) && this.people?.nameOf(actor)) || null;
-  }
-
-  /** The columns that say a change was made now, and by whom. */
-  private edited(actor: Actor) {
-    return { updatedAt: Date.now(), editor: actor, editorName: this.nameFor(actor) };
-  }
-
-  /** The columns of a new artifact. */
-  private born(opts: WriteOpts) {
-    const actor = opts.actor ?? 'persona';
-    const author = opts.author ?? actor;
-    const edited = this.edited(actor);
-
-    return { actor, author, authorName: this.nameFor(author), createdAt: edited.updatedAt, ...edited };
-  }
-
-  private reauthored(opts: WriteOpts) {
-    if (!opts.reauthor) {
-      return {};
-    }
-
-    const author = opts.author ?? opts.actor ?? 'persona';
-
-    return { author, authorName: this.nameFor(author) };
-  }
-
-  /** Keeps the blocks in step with the text just stored: a document's blocks follow it, any other kind has none. */
-  private syncBlocks(artifactId: number, kind: ArtifactKind, markdown: string, revision: number) {
-    if (kind === 'doc') {
-      this.blocks.replaceAll(artifactId, markdown, revision);
-    } else {
-      this.blocks.clear(artifactId);
-    }
-  }
-
-  private changed(threadId: string, artifactId: number, version: number, actor: Actor) {
-    this.onChange?.(threadId, artifactId, version, actor);
-  }
-
-  /** Moves what hangs on the text with it: the parts agents hold, and a document's comments. A failure with the comments never fails the write, which has been made. */
-  private keepUp(threadId: string, before: { id: number; kind: ArtifactKind; markdown: string }, after: string, opts: WriteOpts = {}) {
-    if (before.kind !== 'doc') {
-      return;
-    }
-
-    this.locks?.follow(threadId, before.id, before.markdown, after);
-
-    try {
-      const lost = followComments(this.orm, { threadId, docId: before.id }, before.markdown, after);
-      if (lost.length) {
-        opts.onLost?.(lost);
-      }
-    } catch (e) {
-      console.error('Could not move the comments with the text', e);
-    }
   }
 
   /**
@@ -355,40 +294,6 @@ export class ArtifactStore extends ArtifactReader {
     }
 
     return written;
-  }
-
-  /**
-   * An agent's change to a document as operations on blocks named by ID. Another actor's hold, or the user's cursor, on a block it
-   * touches refuses the whole write, as does a block that changed after `baseRevision`. Other blocks may have changed freely. The
-   * write is one new version.
-   */
-  applyBlocks(threadId: string, docId: number | undefined, operations: BlockWrite[], opts: WriteOpts = {}): Artifact {
-    const cur = this.need(threadId, docId);
-    if (cur.kind !== 'doc') {
-      throw new Error(`#${cur.id} is not a document, so it has no blocks.`);
-    }
-
-    if (opts.baseRevision !== undefined && opts.baseRevision > cur.revision) {
-      throw new Error(`Revision ${opts.baseRevision} of #${cur.id} does not exist; it is at revision ${cur.revision}. Call artifact_read.`);
-    }
-
-    const next = { version: cur.version + 1, revision: cur.revision + 1, actor: opts.actor ?? 'persona' };
-    const text = this.orm.transaction(() => {
-      this.snapshot(cur);
-      const after = renderBlocks(this.blocks.apply(cur.id, operations, { baseRevision: opts.baseRevision, revision: next.revision }));
-      this.assertFree(cur, after, opts);
-
-      return after;
-    });
-    this.orm
-      .update(artifacts)
-      .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, userEdited: 0 })
-      .where(eq(artifacts.id, cur.id))
-      .run();
-    this.keepUp(threadId, cur, text, opts);
-    this.changed(threadId, cur.id, next.version, next.actor);
-
-    return this.get(threadId, cur.id)!;
   }
 
   /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */

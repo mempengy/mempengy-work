@@ -1,5 +1,6 @@
 import type { Actor } from '../actor';
 /** The channels between the window and the main process. The types they carry are in the files beside this one, and can be imported from here. */
+import type { BlockWrite } from '../block-write';
 import type { CursorBlock } from '../cursor-block';
 import type { QuoteAnchor } from '../quote-anchor';
 import type { AskAnswer, Decision, PermissionMode, ThreadMode } from '../events';
@@ -235,6 +236,8 @@ export interface IpcInvoke {
   'artifacts:delete': (threadId: string, docId: number) => void;
   /** The user's edit. With `base` (the editor's text when last in step) it is merged into the stored document, or, for the kinds that cannot be merged, saved only if nothing changed since. Returns what is stored. */
   'artifacts:save': (threadId: string, docId: number, markdown: string, base?: string) => Artifact | null;
+  /** The user's edit as operations on blocks, by the IDs the editor and the store share. Never refused. Returns what is stored. */
+  'artifacts:saveBlocks': (threadId: string, docId: number, operations: BlockWrite[]) => Artifact | null;
   /** The file of an `office` artifact, or of one of its versions; null for other kinds or an unknown id. */
   'artifacts:getBytes': (threadId: string, docId: number, versionId?: number) => Uint8Array | null;
   /** The user's edit of an `office` artifact: the saved file. The main process makes the text rendering from it. */

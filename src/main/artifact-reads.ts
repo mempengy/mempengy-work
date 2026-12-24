@@ -165,7 +165,18 @@ export class ArtifactReader {
       ? query.where(and(eq(artifacts.id, docId), eq(artifacts.threadId, threadId))).get()
       : query.where(eq(artifacts.threadId, threadId)).orderBy(desc(artifacts.updatedAt), desc(artifacts.id)).limit(1).get();
 
-    return row ? toArtifact(row) : null;
+    if (!row) {
+      return null;
+    }
+
+    const artifact = toArtifact(row);
+    if (artifact.kind !== 'doc') {
+      return artifact;
+    }
+
+    this.keepBlocks(artifact);
+
+    return { ...artifact, blockIds: this.blocks.list(artifact.id).map((block) => block.id) };
   }
 
   /** The document a write refers to. With several documents the agent must say which, so a change never lands on the wrong one. */

@@ -5,7 +5,8 @@ import type { Artifact } from '../../../../shared/ipc';
 import { pendingCount } from '../../../../shared/outline';
 import { joinTitle, NO_TITLE, splitTitle, type Title } from '../../../../shared/doc-title';
 import { currentDoc } from '../doc-comments';
-import { applyMarkdown, toMarkdown } from '../doc-editor/markdown';
+import { pairedState, readStoreBlocks } from '../doc-editor/block-sync';
+import { applyMarkdown, toMarkdown, wordedBlockIds } from '../doc-editor/markdown';
 import type { schema } from '../doc-editor/schema';
 import { revealChanges } from './reveal-changes';
 import { titleToFocus } from '../editor-state';
@@ -33,7 +34,10 @@ function useDocTitle(editor: DocEditor) {
     return Promise.resolve(toMarkdown(editor)).then((body) => joinTitle(now, body));
   };
 
-  return { title, setTitle, read };
+  /** The IDs of the editor's blocks that have words: a save takes them with the text. */
+  const readIds = () => wordedBlockIds(editor.document);
+
+  return { title, setTitle, read, readIds };
 }
 
 /** The stored document as the editor shows it, and the way to bring the editor to a newer one. */
@@ -47,9 +51,10 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
   const streaming = useRef(false); // a draft section has been laid over the document since the last real load
   const seq = useRef(0); // orders concurrent loads so an older one never lands after a newer one
   const [pending, setPending] = useState(0);
-  const { title, setTitle, read } = useDocTitle(editor);
+  const { title, setTitle, read, readIds } = useDocTitle(editor);
 
-  const show = async (artifact: Artifact | null) => {
+  /** `isForced` shows the document even when the editor already has its text: for the block IDs, which the store may have named differently. */
+  const show = async (artifact: Artifact | null, isForced = false) => {
     currentDoc.value = artifact?.id ?? null;
     if (artifact) {
       setWho(artifact.actor);
@@ -58,14 +63,14 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
     setHas(!!artifact);
     const synced = sync.current;
     if (!artifact) {
-      Object.assign(synced, { text: '', stored: '', version: 0 });
+      Object.assign(synced, { text: '', stored: '', version: 0, blocks: null, titleId: null });
       editor.replaceBlocks(editor.document, [{ type: 'paragraph' }]);
       setTitle(NO_TITLE);
 
       return;
     }
 
-    if (artifact.markdown === synced.stored && artifact.version === synced.version && !streaming.current) {
+    if (!isForced && artifact.markdown === synced.stored && artifact.version === synced.version && !streaming.current) {
       return;
     }
 
@@ -75,7 +80,8 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
     const mine = ++seq.current;
     // Never laid over unsaved typing: the save that is due merges the two, then shows the result.
     const next = splitTitle(artifact.markdown);
-    const changed = await applyMarkdown(editor, next.body, async () => mine !== seq.current || (await hasUnsavedTyping(read, synced)));
+    const store = readStoreBlocks(artifact.markdown, artifact.blockIds);
+    const changed = await applyMarkdown(editor, next.body, async () => mine !== seq.current || (await hasUnsavedTyping(read, synced)), store?.bodyIds);
     if (changed === null) {
       return;
     }
@@ -91,6 +97,7 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
     setPending(pendingCount(artifact.markdown));
     synced.stored = artifact.markdown;
     synced.version = artifact.version;
+    Object.assign(synced, pairedState(store, wordedBlockIds(editor.document))); // paired: saves send only the blocks that changed
     // What the editor now holds counts as saved, so applying the agent's text never saves back over a newer write.
     synced.text = await read();
     requestAnimationFrame(() => {
@@ -112,5 +119,5 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
     });
   };
 
-  return { has, who, sync, saveError, setSaveError, failed, streaming, seq, pending, show, title, setTitle, read };
+  return { has, who, sync, saveError, setSaveError, failed, streaming, seq, pending, show, title, setTitle, read, readIds };
 }

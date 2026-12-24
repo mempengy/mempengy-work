@@ -129,3 +129,51 @@ test('every change to a document raises its revision: agent writes, saves, renam
   revisions.push(store.get(chat, id)!.revision);
   assert.deepEqual(revisions, [1, 2, 3, 4, 5]);
 });
+
+test('a read of a document names its blocks, one ID for each block of its text', () => {
+  const { store, chat, id, ids } = setup();
+  const read = store.get(chat, id)!;
+  assert.deepEqual(read.blockIds, ids());
+  assert.equal(read.blockIds!.length, 4);
+});
+
+test('the user saves block operations: never refused, one snapshot, and a revision that goes up', () => {
+  const { store, blocks, chat, id, ids } = setup();
+  const [, alpha, beta] = ids();
+  store.holdCursor(chat, id, { key: 'b1', text: 'Beta', nth: 0 });
+  const saved = store.saveBlocks(chat, id, [
+    { kind: 'update', id: beta, text: 'Beta typed' },
+    { kind: 'insert', id: 'from-editor', after: alpha, text: 'New' }
+  ])!;
+  assert.equal(saved.markdown, '# Plan\n\nAlpha\n\nNew\n\nBeta typed\n\nGamma\n');
+  assert.equal(saved.version, 1);
+  assert.equal(saved.revision, 2);
+  assert.equal(saved.actor, 'user');
+  assert.deepEqual(
+    saved.blockIds,
+    blocks.list(id).map((block) => block.id)
+  );
+  store.saveBlocks(chat, id, [{ kind: 'update', id: beta, text: 'Beta typed more' }]);
+  assert.equal(store.versions(chat, id).length, 1); // only the first edit after an agent write snapshots
+});
+
+test('a user save naming a block an agent removed brings it back, and one naming a gone block to delete is skipped', () => {
+  const { store, chat, id, ids } = setup();
+  const [, alpha, beta] = ids();
+  store.applyBlocks(chat, id, [{ kind: 'delete', id: beta }]);
+  const saved = store.saveBlocks(chat, id, [
+    { kind: 'update', id: beta, text: 'Beta typed' },
+    { kind: 'delete', id: 'never-there' },
+    { kind: 'insert', id: 'x', after: 'also-gone', text: 'Tail' }
+  ])!;
+  assert.match(saved.markdown, /Beta typed/);
+  assert.ok(saved.markdown.endsWith('Tail\n'));
+  assert.match(saved.markdown, /Alpha/);
+  assert.ok(saved.blockIds!.includes(alpha));
+});
+
+test('saving no operations changes nothing', () => {
+  const { store, chat, id } = setup();
+  const before = store.get(chat, id)!;
+  assert.equal(store.saveBlocks(chat, id, [])!.revision, before.revision);
+});

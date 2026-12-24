@@ -1,53 +1,14 @@
-import { randomBytes } from 'node:crypto';
 import { and, asc, eq } from 'drizzle-orm';
 import type { DatabaseSync } from 'node:sqlite';
 import { docBlockVersions, docBlocks } from './schema';
 import { orm } from './migrations';
 import { matchBlocks } from '../shared/block-ids';
 import { joinBlocks, splitBlocks } from '../shared/block-merge';
+import type { BlockWrite } from '../shared/block-write';
 import { positionBetween, positionsBetween } from '../shared/position-keys';
+import { BlockDraft, BlockRefusal, newBlockId, type ApplyOptions, type StoredBlock, type Transaction } from './doc-block-draft';
 
-type Transaction = Parameters<Parameters<ReturnType<typeof orm>['transaction']>[0]>[0];
-
-/** A block of a document as stored. */
-export interface StoredBlock {
-  id: string;
-  position: string;
-  text: string;
-  tight: boolean;
-  /** The artifact revision whose change last touched the block's text. */
-  changedIn: number;
-}
-
-/** One change to a document's blocks, naming the block by ID. `after` is the block to go below, or null for the top. */
-export type BlockWrite =
-  | { kind: 'insert'; id?: string; after: string | null; text: string; tight?: boolean }
-  | { kind: 'update'; id: string; text: string; tight?: boolean }
-  | { kind: 'delete'; id: string }
-  | { kind: 'move'; id: string; after: string | null };
-
-export interface ApplyOptions {
-  /** The revision the writer read. An update, delete or move of a block that changed after it is refused. */
-  baseRevision?: number;
-  /** The revision this write becomes. */
-  revision: number;
-  /** Whether another actor holds the block, so this write must not touch it. */
-  isHeld?: (id: string) => boolean;
-}
-
-/** A block operation was refused: the block changed since the writer read it, is held, or is not there. */
-export class BlockRefusal extends Error {
-  constructor(
-    readonly reason: 'stale' | 'held' | 'missing' | 'taken',
-    readonly blockId: string,
-    message: string
-  ) {
-    super(message);
-  }
-}
-
-/** A block ID for a block made by the store. The editor makes its own the same way: random, so that two writers never pick one twice. */
-export const newBlockId = (): string => randomBytes(9).toString('base64url');
+export { BlockRefusal, newBlockId, type ApplyOptions, type StoredBlock };
 
 /** The Markdown of a list of blocks, the way a document is read: blocks joined, and a newline at the end. */
 export const renderBlocks = (blocks: Pick<StoredBlock, 'text' | 'tight'>[]): string => (blocks.length ? `${joinBlocks(blocks)}\n` : '');
@@ -134,79 +95,14 @@ export class DocBlockStore {
 
   /**
    * Applies operations in order, as one change. If any is refused, none is applied. A block that is held by another actor, or that
-   * changed after `baseVersion`, refuses an update, delete or move; a block other than those can change freely.
+   * changed after `baseRevision`, refuses an update, delete or move; a block other than those can change freely.
    */
-  apply(artifactId: number, operations: BlockWrite[], { baseRevision, revision, isHeld }: ApplyOptions): StoredBlock[] {
+  apply(artifactId: number, operations: BlockWrite[], options: ApplyOptions): StoredBlock[] {
     return this.atomic((transaction) => {
-      const blocks = this.list(artifactId);
-      const byId = new Map(blocks.map((block) => [block.id, block]));
-      const need = (id: string, touches: boolean): StoredBlock => {
-        const block = byId.get(id);
-        if (!block) {
-          throw new BlockRefusal('missing', id, `There is no block ${id}.`);
-        }
+      const draft = new BlockDraft(transaction, artifactId, this.list(artifactId), options);
+      operations.forEach((operation) => draft.run(operation));
 
-        if (touches && isHeld?.(id)) {
-          throw new BlockRefusal('held', id, `Block ${id} is held by someone else.`);
-        }
-
-        if (touches && baseRevision !== undefined && block.changedIn > baseRevision) {
-          throw new BlockRefusal(
-            'stale',
-            id,
-            `Block ${id} changed in revision ${block.changedIn}, after the revision ${baseRevision} you read. Call artifact_read and make your change again on the current text.`
-          );
-        }
-
-        return block;
-      };
-
-      /** The position for a block that goes below `after`, before whatever is there now. */
-      const placeAfter = (after: string | null, skipping: string | null): string => {
-        const order = [...byId.values()].sort((first, second) => (first.position < second.position ? -1 : 1)).filter((block) => block.id !== skipping);
-        const index = after === null ? -1 : order.findIndex((block) => block.id === after);
-        if (after !== null && index < 0) {
-          throw new BlockRefusal('missing', after, `There is no block ${after} to go below.`);
-        }
-
-        return positionBetween(order[index]?.position ?? null, order[index + 1]?.position ?? null);
-      };
-
-      for (const operation of operations) {
-        if (operation.kind === 'insert') {
-          const id = operation.id ?? newBlockId();
-          if (byId.has(id)) {
-            throw new BlockRefusal('taken', id, `Block ${id} is already there.`);
-          }
-
-          if (operation.after !== null) {
-            need(operation.after, false);
-          }
-
-          const row = { id, position: placeAfter(operation.after, null), text: operation.text, tight: operation.tight ?? false, changedIn: revision };
-          transaction
-            .insert(docBlocks)
-            .values({ ...row, artifactId })
-            .run();
-          byId.set(id, row);
-        } else if (operation.kind === 'update') {
-          const block = need(operation.id, true);
-          const row = { ...block, text: operation.text, tight: operation.tight ?? block.tight, changedIn: revision };
-          transaction.update(docBlocks).set(row).where(eq(docBlocks.id, block.id)).run();
-          byId.set(block.id, row);
-        } else if (operation.kind === 'delete') {
-          need(operation.id, true);
-          transaction.delete(docBlocks).where(eq(docBlocks.id, operation.id)).run();
-          byId.delete(operation.id);
-        } else {
-          const block = need(operation.id, true);
-          const row = { ...block, position: placeAfter(operation.after, block.id) };
-          transaction.update(docBlocks).set({ position: row.position }).where(eq(docBlocks.id, block.id)).run();
-          byId.set(block.id, row);
-        }
-      }
-
-      return [...byId.values()].sort((first, second) => (first.position < second.position ? -1 : 1));
+      return draft.result();
     });
   }
 

@@ -29,6 +29,7 @@ export interface MarkdownEditor {
   replaceBlocks(remove: never, insert: never): { insertedBlocks: { id: string }[] };
   insertBlocks(blocks: never, reference: never, placement: 'before' | 'after'): { id: string }[];
   removeBlocks(remove: never): unknown;
+  getTextCursorPosition?(): { block: { id: string } };
 }
 
 const sig = (block: DocBlock): string => JSON.stringify([block.type, block.props, block.content, (block.children ?? []).map(sig)]);
@@ -141,13 +142,20 @@ export const toMarkdown = (editor: { readonly document: unknown[]; blocksToMarkd
 
 const emptyLine = (block: DocBlock) => block.type === 'paragraph' && !textOf(block) && !block.children?.length;
 
+/** The IDs of the editor's blocks that have words: the ones the store has a block for, in order. */
+export const wordedBlockIds = (document: unknown[]): string[] => (document as DocBlock[]).filter((block) => !emptyLine(block)).map((block) => block.id ?? '');
+
 /**
  * Bring the editor to new markdown by replacing only the blocks that changed, so the cursor, selection and
  * scroll stay where they are while the agent writes. Returns the blocks that changed, or null when `stale` says
+
  * the editor moved on while the markdown was being read (a newer version arrived, or the user typed).
+ * With `ids` (the store's IDs of the blocks of `md`, in order) the blocks come in under those IDs, and a block already there that has
+ * another ID is given the store's, unless the cursor is in it: the editor and the store then name each block alike.
  */
-export async function applyMarkdown(editor: MarkdownEditor, md: string, stale: () => Promise<boolean>): Promise<Changed[] | null> {
-  const next = await readMarkdown(editor, md);
+export async function applyMarkdown(editor: MarkdownEditor, md: string, stale: () => Promise<boolean>, ids?: string[]): Promise<Changed[] | null> {
+  const parsed = await readMarkdown(editor, md);
+  const next = ids && ids.length === parsed.length ? parsed.map((block, i) => ({ ...block, id: ids[i] })) : parsed;
   if (await stale()) {
     return null;
   }
@@ -180,5 +188,24 @@ export async function applyMarkdown(editor: MarkdownEditor, md: string, stale: (
     );
   }
 
+  if (ids?.length === next.length) {
+    adoptIds(editor, ids);
+  }
+
   return changed;
+}
+
+/** Gives the editor's blocks that have words the IDs in `ids`, leaving the one the cursor is in. */
+function adoptIds(editor: MarkdownEditor, ids: string[]) {
+  const worded = (editor.document as DocBlock[]).filter((block) => !emptyLine(block));
+  if (worded.length !== ids.length) {
+    return;
+  }
+
+  const cursorId = editor.getTextCursorPosition?.().block.id;
+  worded.forEach((block, i) => {
+    if (block.id !== ids[i] && block.id !== cursorId) {
+      editor.replaceBlocks([block] as never, [{ ...block, id: ids[i] }] as never);
+    }
+  });
 }
