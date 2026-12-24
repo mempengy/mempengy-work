@@ -1,4 +1,4 @@
-import { copy, theme } from '../../../../themes/active';
+import { copy } from '../../../../themes/active';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HuddleInfo, HuddleMemberInfo } from '../../../../shared/ipc';
 import { api } from '../../api';
@@ -12,6 +12,7 @@ import { MemberAvatar } from '../../actors/MemberAvatar';
 import { ProfilePopover, profileForName } from '../../actors/ProfilePopover';
 import { PERSONA_COLOR } from '../../actors/looks';
 import { ModeratorAvatar } from './huddle-messages';
+import { memberDot, moderatorDot } from '../members';
 import { formatUsedTokens } from '../token-labels';
 
 /** A number that eases to its new value, so a token count climbs instead of jumping. */
@@ -72,22 +73,6 @@ function useActivity(members: HuddleMemberInfo[], working: boolean) {
   return working ? { who: personaName(), color: PERSONA_COLOR, text: 'thinking', more: 0 } : null;
 }
 
-function dotOf(member: HuddleMemberInfo): string {
-  if (member.status === 'done') {
-    return theme.colors.status.done;
-  }
-
-  if (member.status === 'blocked') {
-    return theme.colors.status.blocked;
-  }
-
-  if (member.status === 'queued' || /^waiting/.test(member.doing)) {
-    return theme.colors.status.waiting;
-  }
-
-  return member.status === 'running' ? colorOf(member.color) : 'var(--muted-foreground)';
-}
-
 function statusOf(member: HuddleMemberInfo): string {
   if (member.status === 'done') {
     return copy.common.done;
@@ -132,7 +117,10 @@ export function HuddleRoster({
           >
             <span class="relative flex shrink-0" title={`${personaName()}: ${working ? copy.huddle.status.thinkingLower : copy.huddle.status.moderatingLower}`}>
               <ModeratorAvatar size={34} working={working} />
-              <span class="pointer-events-none absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-card bg-muted-foreground/50" />
+              <span
+                class="pointer-events-none absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-card transition-colors duration-300"
+                style={{ background: moderatorDot(working) }}
+              />
             </span>
             {members.length > 0 && <span class="h-6 w-px shrink-0 bg-border" aria-hidden="true" />}
             {members.map((member) => (
@@ -189,7 +177,7 @@ function RosterMember({
     <div class="relative shrink-0">
       <ProfilePopover
         profile={profileForName(member.name)}
-        class={`relative flex rounded-full transition-opacity duration-200 ${finished ? 'opacity-55 hover:opacity-100' : ''}`}
+        class="group relative flex rounded-full"
         title={copy.huddle.roster.memberMenu(member.name, statusOf(member))}
         ariaLabel={copy.huddle.roster.memberOpen(member.name, statusOf(member))}
         onContextMenu={(e) => {
@@ -197,10 +185,12 @@ function RosterMember({
           onToggleMenu();
         }}
       >
-        <MemberAvatar initials={member.initials} color={color} size={34} working={member.status === 'running'} avatar={member.avatar} />
+        <span class={`flex transition-opacity duration-200 ${finished ? 'opacity-55 group-hover:opacity-100' : ''}`}>
+          <MemberAvatar initials={member.initials} color={color} size={34} working={member.status === 'running'} avatar={member.avatar} />
+        </span>
         <span
-          class="pointer-events-none absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-card transition-colors duration-300"
-          style={{ background: dotOf(member) }}
+          class="pointer-events-none absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-card transition-colors duration-300"
+          style={{ background: memberDot(member) }}
         />
       </ProfilePopover>
       {isMenuOpen && (

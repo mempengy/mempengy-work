@@ -32,25 +32,21 @@ function ProfileCardBody({ profile, onAction }: { profile: Profile; onAction: ()
   return (
     <div onClick={(e) => e.stopPropagation()} class="space-y-3">
       <div class="flex items-center gap-3">
-        <div class="relative shrink-0">
-          <MemberAvatar initials={profile.initials} color={profile.color} size={40} avatar={profile.avatar} />
-          {profile.statusDot && (
-            <span
-              class="pointer-events-none absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-popover"
-              style={{ background: profile.statusDot }}
-            />
-          )}
-        </div>
+        <MemberAvatar initials={profile.initials} color={profile.color} size={40} avatar={profile.avatar} />
         <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="truncate text-sm font-semibold" style={{ color: profile.color }}>
-              {profile.name}
-            </span>
-            {profile.role && <span class="rounded-full border px-1.5 py-px text-[11px] font-normal text-muted-foreground">{profile.role}</span>}
+          <div class="truncate text-sm font-semibold leading-snug" style={{ color: profile.color }}>
+            {profile.name}
           </div>
-          {profile.status && <div class="mt-0.5 truncate text-xs text-muted-foreground">{profile.status}</div>}
+          {profile.role && <div class="mt-0.5 truncate text-xs text-muted-foreground">{profile.role}</div>}
         </div>
       </div>
+
+      {profile.status && (
+        <div class="flex items-center gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+          {profile.statusDot && <span class="size-2 shrink-0 rounded-full transition-colors duration-300" style={{ background: profile.statusDot }} />}
+          <span class="truncate">{profile.status}</span>
+        </div>
+      )}
 
       {profile.bio && <p class="text-xs leading-relaxed text-foreground/85">{profile.bio}</p>}
 
@@ -113,7 +109,7 @@ export function ProfilePopover({
           {children}
         </button>
       </PopoverTrigger>
-      <PopoverContent align={align} side={side} collisionPadding={8} class="w-80 space-y-3 rounded-xl p-3.5 shadow-lg">
+      <PopoverContent align={align} side={side} collisionPadding={8} class="w-80 space-y-3 rounded-2xl p-3.5 shadow-lg">
         <ProfileCardBody profile={profile} onAction={runAction} />
       </PopoverContent>
     </Popover>

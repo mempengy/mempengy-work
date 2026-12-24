@@ -16,9 +16,10 @@ import { statusOf } from '../../agent';
 import { MemberAvatar } from '../../actors/MemberAvatar';
 import { PERSONA_COLOR, initialsOf, personaLook } from '../../actors/looks';
 import { openModerator, openTrace } from './huddle-messages';
+import { memberDot, moderatorDot } from '../members';
 import { usePaneThreadId } from '@/pane-context';
 
-const { done: GREEN, waiting: AMBER, blocked: RED } = theme.colors.status;
+const GREEN = theme.colors.status.done;
 
 /** A status such as `reading "Pricing brief"` with the document title picked out. */
 function Status({ text }: { text: string }) {
@@ -98,7 +99,7 @@ export function ExpertsList() {
               color={PERSONA_COLOR}
               name={name}
               role="Runs Huddle"
-              dot="var(--muted-foreground)"
+              dot={moderatorDot(working)}
               line={moderatorLine(working, busy.length > 0)}
               avatar={<MemberAvatar {...personaLook()} size={36} working={working} />}
             />
@@ -123,22 +124,6 @@ function moderatorLine(working: boolean, hasBusyExperts: boolean): string {
   }
 
   return hasBusyExperts ? copy.huddle.status.waitingExperts : copy.huddle.status.thinking;
-}
-
-function dotColor(member: HuddleMemberInfo, color: string): string {
-  if (member.status === 'done') {
-    return GREEN;
-  }
-
-  if (member.status === 'blocked') {
-    return RED;
-  }
-
-  if (member.status === 'queued' || /^waiting/.test(member.doing)) {
-    return AMBER;
-  }
-
-  return member.status === 'running' ? color : 'var(--muted-foreground)';
 }
 
 function statusText(member: HuddleMemberInfo): string {
@@ -179,7 +164,7 @@ function LiveRow({ member, first, hats, onKeep }: ExpertRowProps & { member: Hud
       color={color}
       name={member.name}
       role={hatched ? 'Hatched expert' : 'Expert'}
-      dot={dotColor(member, color)}
+      dot={memberDot(member)}
       line={<Status text={statusText(member)} />}
       avatar={<MemberAvatar initials={member.initials} color={color} size={36} avatar={member.avatar} />}
       action={hatched ? { label: copy.huddle.experts.keep, run: () => onKeep(member.hatId, member.name) } : undefined}
@@ -247,10 +232,7 @@ function Row({
       >
         <span class="relative flex shrink-0">
           {avatar}
-          <span
-            class="absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-background transition-colors duration-300"
-            style={{ background: dot }}
-          />
+          <span class="absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-background transition-colors duration-300" style={{ background: dot }} />
         </span>
         <span class="min-w-0 flex-1">
           <span class="flex items-baseline gap-1.5 text-sm font-medium" style={{ color }}>

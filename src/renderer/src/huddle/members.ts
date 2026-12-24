@@ -76,7 +76,9 @@ const openModeratorTab = () => {
   setPane(id, true);
 };
 
-const memberDot = (member: HuddleMemberInfo): string => {
+export const moderatorDot = (isWorking: boolean): string => (isWorking ? personaLook().color : 'var(--muted-foreground)');
+
+export const memberDot = (member: HuddleMemberInfo): string => {
   if (member.status === 'done') {
     return theme.colors.status.done;
   }
@@ -202,7 +204,7 @@ export function profileNamed(rawName: string): Profile | undefined {
       avatar: look.avatar,
       role: copy.huddle.moderator,
       status,
-      statusDot: isWorking ? look.color : 'var(--muted-foreground)',
+      statusDot: moderatorDot(isWorking),
       bio: copy.huddle.profile.moderatorBio,
       action: { label: copy.huddle.profile.openLog, run: openModeratorTab }
     };
