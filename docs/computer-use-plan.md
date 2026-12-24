@@ -241,7 +241,7 @@ Timed in Calculator, five runs each of a plan with seven clicks and a `read`. Ev
 Real model, three runs of each task, all with the right answer (DeepSeek V4.1 Flash):
 
 - Calculator: 17.4 s, 5.4 s and 87.4 s. The second only read the result the first had left. The third waited 65 s for the model's first call.
-- TextEdit, three lines in a note: 13.2 s, 32.8 s and 14.7 s. The second named the app `TextEdit` instead of its bundle id, was refused, and took more steps. It also saved the file without being asked.
+- TextEdit, three lines in a note: 13.2 s, 32.8 s and 14.7 s. The second named the app `TextEdit` instead of its bundle id, was refused, and took more steps. Names are accepted since: permissions go by the bundle id of the app that owns the window, and an app is opened by name only when one app has it. It also saved the file without being asked.
 
 Checked on real apps: `read`, `set_value` with several lines, changes only. Not tested: `repeat` and `near` on a real app, and a partly listed window.
 

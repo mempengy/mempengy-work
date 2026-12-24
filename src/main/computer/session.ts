@@ -289,7 +289,9 @@ export function createSession(given: ComputerDeps) {
   const aim = async (threadId: string, args: { app: string; window: number }) => {
     checkApp(deps, threadId, args.app);
     const target = await targetWindow(deps.driver, args.app, args.window, deps.ownPid);
-    grant(threadId, args.app);
+    // The call may have given a name, which the first check knows nothing about.
+    checkApp(deps, threadId, target.bundleId);
+    grant(threadId, target.bundleId);
 
     return { ...target, ids: { pid: target.window.pid, window_id: target.window.windowId } };
   };

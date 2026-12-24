@@ -3,7 +3,7 @@
  * and the check that a call's window really belongs to the app it was approved for. No Electron here, so it can be tested.
  */
 import { isOffLimitsApp } from '../../shared/computer';
-import type { ComputerDriver, WindowInfo } from './driver';
+import type { AppInfo, ComputerDriver, WindowInfo } from './driver';
 import { theme } from '../../themes/active';
 
 /** What each chat has been allowed, for as long as Mempengy is running. A tool records it, and it only runs once allowed. */
@@ -60,15 +60,40 @@ export class ControlLock {
   }
 }
 
-/** The window a call names, if it still exists and belongs to the app the call names, and that app may be used. */
+const offLimits = (app: string) => new Error(`${app || 'That app'} is off limits to computer use. Do not try another way round; tell the user.`);
+
+const isSameText = (first: string, second: string) => first.trim().toLowerCase() === second.trim().toLowerCase();
+
+/**
+ * The bundle id of the app a call asks to open. The model is asked for the id but sometimes gives the name, which is taken when it
+ * can mean one app only. What matches nothing is given back as it is, for the system to look up.
+ */
+export function bundleIdOf(asked: string, apps: AppInfo[]): string {
+  const withId = apps.find((app) => isSameText(app.bundleId, asked));
+  if (withId) {
+    return withId.bundleId;
+  }
+
+  const ids = [...new Set(apps.filter((app) => app.bundleId && isSameText(app.name, asked)).map((app) => app.bundleId))];
+  if (ids.length > 1) {
+    throw new Error(`Several apps are called ${asked}: ${ids.join(', ')}. Give the bundle id.`);
+  }
+
+  return ids[0] ?? asked;
+}
+
+/**
+ * The window a call names, if it still exists and belongs to the app the call names, by bundle id or by name. What the app may do
+ * goes by the `bundleId` given back, never by what the call said: a name says nothing about risk.
+ */
 export async function targetWindow(
   driver: ComputerDriver,
   app: string,
   windowId: number,
   ownPid: number
-): Promise<{ window: WindowInfo; appName: string; windows: WindowInfo[] }> {
+): Promise<{ window: WindowInfo; appName: string; bundleId: string; windows: WindowInfo[] }> {
   if (isOffLimitsApp(app)) {
-    throw new Error(`${app || 'That app'} is off limits to computer use. Do not try another way round; tell the user.`);
+    throw offLimits(app);
   }
 
   const windows = await driver.windows();
@@ -83,11 +108,15 @@ export async function targetWindow(
 
   const apps = await driver.apps();
   const owner = apps.find((app) => app.pid === window.pid);
-  if (owner?.bundleId !== app) {
+  if (!owner || (!isSameText(owner.bundleId, app) && !isSameText(owner.name, app))) {
     throw new Error(`Window ${windowId} does not belong to ${app}. Call computer_list again.`);
   }
 
-  return { window, appName: owner.name, windows };
+  if (isOffLimitsApp(owner.bundleId)) {
+    throw offLimits(app);
+  }
+
+  return { window, appName: owner.name, bundleId: owner.bundleId, windows };
 }
 
 /** Key chords that act on the whole session (log out, lock, force quit), which an app would pass on to the system. */

@@ -2,7 +2,7 @@
 import { isOffLimitsApp, LIST_GRANT } from '../../shared/computer';
 import { errorMessage } from '../../shared/errors';
 import type { AppInfo, WindowInfo } from './driver';
-import { grant } from './guard';
+import { bundleIdOf, grant } from './guard';
 import { imageParts, untrusted, type Part } from './results';
 import { checkApp, mayUseApp, type ComputerDeps, type ComputerSession } from './session';
 import { lookAt } from './window-state';
@@ -103,7 +103,8 @@ function createOpening({ deps, shown }: Pick<ComputerSession, 'deps' | 'shown'>,
 export function createObservers({ deps, shown, show, stepFor, aim }: ComputerSession) {
   const lists = createLists(deps);
 
-  const open = async ({ app }: { app: string }, threadId: string) => {
+  const open = async ({ app: asked }: { app: string }, threadId: string) => {
+    const app = bundleIdOf(asked, await deps.driver.apps());
     if (isOffLimitsApp(app)) {
       throw new Error(`${app} is off limits to computer use.`);
     }
