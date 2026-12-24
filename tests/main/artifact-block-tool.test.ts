@@ -81,3 +81,14 @@ test('move and delete work by ID, and an update of several blocks of text adds t
   });
   assert.equal(store.get('t1', doc.id)!.markdown, '# Plan\n\nGamma\n\nAlpha\n\nAlpha two\n');
 });
+
+test('artifact_section fills only the pending marker block, so what the user wrote elsewhere stays', async () => {
+  const { store, call } = setup();
+  const brief = store.create('t1', 'Brief', '# Brief\n\n## Pricing\n\n[[pending: prices]]\n\n## Risks\n\n[[pending: risks]]\n');
+  const [, , , , risksBody] = store.listBlocks('t1', brief.id);
+  store.saveBlocks('t1', brief.id, [{ kind: 'update', id: risksBody.id, text: 'Churn, by the user.' }]);
+  const done = await call('artifact_section', { artifact_id: brief.id, heading: 'Pricing', markdown: 'Ten a seat.\n\nBilled yearly.' });
+  assert.match(done, /^Wrote "Pricing"/);
+  assert.equal(store.get('t1', brief.id)!.markdown, '# Brief\n\n## Pricing\n\nTen a seat.\n\nBilled yearly.\n\n## Risks\n\nChurn, by the user.\n');
+  assert.match(await call('artifact_section', { artifact_id: brief.id, heading: 'Risks', markdown: 'Overwritten.' }), /already has content/);
+});

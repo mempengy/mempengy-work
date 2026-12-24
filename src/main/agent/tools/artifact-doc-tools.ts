@@ -10,6 +10,7 @@ import type { ArtifactSession } from './artifact-session';
 import type { Artifact } from '../../../shared/ipc';
 import { linkMarkerFor, renameNote } from './artifact-session';
 import { artifactBlockTool } from './artifact-block-tool';
+import { fillSectionWrites } from './section-writes';
 
 function artifactCreateTool(session: ArtifactSession) {
   const { store, taskOf, lintNote, guardReplace, creating } = session;
@@ -73,11 +74,13 @@ function artifactSectionTool(session: ArtifactSession) {
       }
 
       const lost = session.lostComments();
-      const next = store.write(taskId, artifact.id, {
-        markdown: fillSection(artifact.markdown, heading, markdown),
-        actor: actorFor(cfg),
-        onLost: lost.onLost
-      });
+      const next =
+        artifact.kind === 'doc'
+          ? store.applyBlocks(taskId, artifact.id, fillSectionWrites(store.listBlocks(taskId, artifact.id), heading, markdown), {
+              actor: actorFor(cfg),
+              onLost: lost.onLost
+            })
+          : store.write(taskId, artifact.id, { markdown: fillSection(artifact.markdown, heading, markdown), actor: actorFor(cfg), onLost: lost.onLost });
       guard.takeChanged(cfg, artifact.markdown, next);
       const left = pendingCount(next.markdown);
 
