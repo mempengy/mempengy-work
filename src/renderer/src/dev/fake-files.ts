@@ -1,6 +1,5 @@
 // Files, artifacts and their comments, the browser and background jobs. Part of the stand-in backend, see fakeBackend.
 import { followQuotes } from '../../../shared/follow-quote';
-import { mergeMarkdown } from '../../../shared/block-merge';
 import { retitle } from '../../../shared/doc-title';
 import { BLANK_DOC } from '../../../shared/blank-doc';
 import { FIXTURE_BLANK_PPTX, FIXTURE_XLSX } from './fixture-xlsx';
@@ -199,7 +198,7 @@ export const fileAnswers: Answers = {
 
     if (doc) {
       const before = doc.markdown;
-      doc.markdown = args[3] === undefined || doc.kind !== 'doc' ? args[2] : mergeMarkdown(args[3], args[2], doc.markdown);
+      doc.markdown = args[2];
       const roots = fakeComments.filter((comment) => comment.docId === doc.id && comment.parentId === null);
       followQuotes(before, doc.markdown, roots).forEach((outcome, i) => {
         if (outcome && outcome !== 'lost') {
