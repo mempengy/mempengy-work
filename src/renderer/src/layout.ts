@@ -7,7 +7,7 @@ const load = (key: string, fallback: number) => {
 };
 
 export const SIDEBAR = { min: 200, max: 420, def: 256 };
-export const PANE = { min: 320, max: 1100, def: 640 };
+export const PANE = { min: 320, max: 1400, def: 640 };
 export const CHAT_MIN = 400;
 /** Left inset clearing the macOS traffic lights in the hiddenInset titlebar. */
 export const TRAFFIC_LIGHT_W = 84;
@@ -67,6 +67,17 @@ export const paneOpen = signal(false);
 const PANE_KEY = (thread: string) => `pengy.pane.${thread}`;
 let paneThread: string | null = null;
 
+const isRememberedOpen = (thread: string) => {
+  try {
+    return localStorage.getItem(PANE_KEY(thread)) === '1';
+  } catch {
+    return false; // storage unavailable: stay collapsed
+  }
+};
+
+/** Whether a chat's pane is open: as drawn for the chat on screen, as it was left for any other. */
+export const isPaneShown = (thread: string) => (thread === paneThread ? paneOpen.value : isRememberedOpen(thread));
+
 /** Switch the pane to a chat: show it the way that chat was left, or collapsed if it never was opened. */
 export function focusPane(thread: string | null) {
   if (thread === paneThread) {
@@ -74,12 +85,7 @@ export function focusPane(thread: string | null) {
   }
 
   paneThread = thread;
-  let open = false;
-  try {
-    open = !!thread && localStorage.getItem(PANE_KEY(thread)) === '1';
-  } catch {
-    /* storage unavailable: stay collapsed */
-  }
+  const open = !!thread && isRememberedOpen(thread);
 
   // Restoring a remembered-open pane follows the same drawer rule as an explicit open.
   paneOpen.value = open;

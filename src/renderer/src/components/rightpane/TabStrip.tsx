@@ -80,6 +80,7 @@ export function TabStrip({ id, layout, width, onClose }: TabStripProps) {
       {isOverflowing && (
         <div ref={listButton} class="flex shrink-0">
           <TabListMenu
+            threadId={id}
             tabs={layout.open}
             activeKey={layout.active}
             isBusy={isBusy}

@@ -46,3 +46,18 @@ test('a comment without an anchor takes the first copy, and a quote of two lines
   assert.equal(placeQuote(TEXT, 'team plan', null)?.spans[0][0], TEXT.indexOf('team plan'));
   assert.equal(matchQuote('one two one two', 'one\ntwo').length, 2);
 });
+
+test('a quote written as Markdown is found in the text it shows', () => {
+  const found = (shown: string, quote: string) => matchQuote(shown, quote).map(([[start, end]]) => shown.slice(start, end));
+  assert.deepEqual(found('The --confirm value must repeat.', 'The `--confirm` value must repeat.'), ['The --confirm value must repeat']);
+  assert.deepEqual(found('Orders transaction budget. Do we accept', '3. **Orders transaction budget.** Do we accept'), [
+    'Orders transaction budget. Do we accept'
+  ]);
+  assert.deepEqual(found('Read replicas$340$0', '| Read replicas | $340 | $0 |'), ['Read replicas$340$0']);
+  assert.deepEqual(found('See the runbook first.', 'See [the runbook](https://example.com/a) first.'), ['See the runbook first']);
+});
+
+test('words that are gone are not found by their letters either', () => {
+  assert.deepEqual(matchQuote('Acme raised prices.', '**Globex** added a tier'), []);
+  assert.deepEqual(matchQuote('There are 3 of them', '**3**'), [], 'too little to tell apart');
+});

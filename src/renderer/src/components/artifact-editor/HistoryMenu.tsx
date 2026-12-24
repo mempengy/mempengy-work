@@ -35,7 +35,7 @@ export function HistoryMenu({ id, docId, onRestore }: { id: string | null; docId
       data-state={historyPresence.state}
       data-side="bottom"
       onAnimationEnd={historyPresence.onAnimationEnd}
-      class="popover-motion absolute right-3 top-2 z-20 w-64 origin-top-right rounded-lg border bg-popover p-1 shadow-popover"
+      class="popover-motion absolute right-3 top-2 z-[46] w-64 origin-top-right rounded-lg border bg-popover p-1 shadow-popover"
     >
       <div class="px-2 py-1.5 text-xs font-medium text-muted-foreground">{copy.common.history.earlier}</div>
       {versions?.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">{copy.common.history.none}</div>}

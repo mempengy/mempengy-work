@@ -1,5 +1,6 @@
 import { Check, Menu as MenuIcon } from 'lucide-preact';
-import { keyOf, type Tab } from '@/tabs';
+import { isUnread, keyOf, type Tab } from '@/tabs';
+import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '../ui/menu';
 import { labelOf, tabMeta } from './tab-labels';
@@ -7,6 +8,7 @@ import { useMenuOverBrowser } from './use-menu-over-browser';
 import { copy } from '../../../../themes/active';
 
 interface TabListMenuProps {
+  threadId: string | null;
   tabs: Tab[];
   activeKey: string | null;
   isBusy: (tab: Tab) => boolean;
@@ -15,14 +17,17 @@ interface TabListMenuProps {
 }
 
 /** Every open tab in one list, for when the strip is too narrow to show them all. */
-export function TabListMenu({ tabs, activeKey, isBusy, onPick, browserTabId }: TabListMenuProps) {
+export function TabListMenu({ threadId, tabs, activeKey, isBusy, onPick, browserTabId }: TabListMenuProps) {
   const { open, onOpenChange, release } = useMenuOverBrowser(browserTabId);
+  const hasUnread = tabs.some((tab) => isUnread(threadId, keyOf(tab)));
 
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
       <MenuTrigger asChild>
-        <Button variant="ghost" size="icon" class="no-drag shrink-0" title={copy.pane.tabs.list}>
+        <Button variant="ghost" size="icon" class="no-drag relative shrink-0" title={copy.pane.tabs.list}>
           <MenuIcon size={14} />
+          {/* An unread tab can be scrolled out of the strip, so its dot shows here too. */}
+          {hasUnread && <span class="absolute right-1 top-1 size-1.5 rounded-full bg-primary" />}
         </Button>
       </MenuTrigger>
       <MenuContent class="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto" onExited={release}>
@@ -31,12 +36,13 @@ export function TabListMenu({ tabs, activeKey, isBusy, onPick, browserTabId }: T
           const tabKey = keyOf(tab);
           const isActive = tabKey === activeKey;
           const Icon = tabMeta(tab).icon;
+          const isPulsing = isBusy(tab) && (!isActive || tab.kind === 'browser');
 
           return (
             <MenuItem key={tabKey} onSelect={() => onPick(tabKey)}>
               <Icon size={13} class="shrink-0 text-muted-foreground" />
               <span class="min-w-0 flex-1 truncate">{labelOf(tab)}</span>
-              {isBusy(tab) && (!isActive || tab.kind === 'browser') && <span class="size-1.5 shrink-0 animate-pulse rounded-full bg-primary" />}
+              {(isPulsing || isUnread(threadId, tabKey)) && <span class={cn('size-1.5 shrink-0 rounded-full bg-primary', isPulsing && 'animate-pulse')} />}
               {isActive && <Check size={13} class="shrink-0" />}
             </MenuItem>
           );

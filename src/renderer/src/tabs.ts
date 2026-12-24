@@ -152,6 +152,20 @@ const KEY = (thread: string) => `pengy.tabs.${thread}`;
 
 export const layouts = signal<Record<string, Layout>>({});
 
+/** Keys of the tabs the agent wrote to while the user was on another one, per chat. Not saved: a restart starts clean. */
+export const unreadTabs = signal<Record<string, string[]>>({});
+
+/** A tab stops being unread once it is the active one, or is no longer open. */
+function dropSeen(thread: string, layout: Layout) {
+  const unread = unreadTabs.value[thread];
+  const kept = unread?.filter((key) => key !== layout.active && layout.open.some((tab) => keyOf(tab) === key));
+  if (kept && kept.length !== unread.length) {
+    unreadTabs.value = { ...unreadTabs.value, [thread]: kept };
+  }
+}
+
+export const isUnread = (thread: string | null, key: string) => !!thread && !!unreadTabs.value[thread]?.includes(key);
+
 /**
  * Layouts saved by older versions: the tag was called `k`, and before there were several browser tabs a
  * browser tab had no id. Entries without any tag would draw an empty tab, so they come back as null.
@@ -220,6 +234,7 @@ export function update(thread: string, change: (layout: Layout) => Layout) {
   } // nothing changed: do not save a layout the user never made
 
   layouts.value = { ...layouts.value, [thread]: next };
+  dropSeen(thread, next);
   try {
     globalThis.localStorage?.setItem(KEY(thread), JSON.stringify(next));
   } catch {
@@ -228,6 +243,28 @@ export function update(thread: string, change: (layout: Layout) => Layout) {
 }
 
 export const openTab = (thread: string, tab: Tab, activate = true) => update(thread, (layout) => opened(layout, tab, activate));
+/**
+ * Adds tabs for what the agent just wrote, oldest first. A user with a tab on screen stays on it, and the written tabs are
+ * marked unread. Otherwise the newest one takes focus. Returns true in that case: the caller then opens the pane.
+ */
+export function addWritten(thread: string, tabs: Tab[], isPaneShown: boolean): boolean {
+  const isReading = isPaneShown && layoutOf(thread).active !== null;
+  for (const tab of tabs) {
+    openTab(thread, tab, false);
+  }
+
+  const newest = tabs.at(-1);
+  if (!isReading && newest) {
+    activateTab(thread, keyOf(newest));
+  }
+
+  const { active } = layoutOf(thread);
+  const unread = new Set([...(unreadTabs.value[thread] ?? []), ...tabs.map(keyOf)]);
+  unread.delete(active ?? '');
+  unreadTabs.value = { ...unreadTabs.value, [thread]: [...unread] };
+
+  return !isReading;
+}
 export const closeTab = (thread: string, key: string) => update(thread, (layout) => closed(layout, key));
 export const forgetTab = (thread: string, key: string) => update(thread, (layout) => forgotten(layout, key));
 export const moveTab = (thread: string, key: string, before: string | null) => update(thread, (layout) => moved(layout, key, before));

@@ -2,8 +2,8 @@ import { computed, signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { activeId } from '@/state';
 import { artifactTick } from '@/components/editor-state';
-import { focusPane, setPane } from '@/layout';
-import { hasLayout, openTab, pruneTabs } from '@/tabs';
+import { focusPane, isPaneShown, setPane } from '@/layout';
+import { addWritten, hasLayout, openTab, pruneTabs } from '@/tabs';
 import type { ArtifactSummary } from '../../shared/ipc';
 import { api } from './api';
 import { isFeatureLive } from './chat-slots';
@@ -26,7 +26,8 @@ export function markSeen(list: ArtifactSummary[]) {
 
 /**
  * Keeps docList fresh and decides which document tabs open by themselves:
- * - a document the agent creates or changes opens as a tab and takes focus, even one you closed, since it just changed. Work
+ * - a document the agent creates or changes opens as a tab, even one you closed, since it just changed. It takes focus only
+ *   when the pane is closed or has no tab: otherwise you stay where you are and the tab is marked unread. Work
  *   in a feature that runs in the chat (a huddle) does not, whoever does it: its documents are in the Artifacts list and linked from its messages, and the pane stays where you left it;
  * - opening a chat with no saved layout shows its newest document; a chat with a layout is restored as you left it.
  */
@@ -65,10 +66,10 @@ export function useDocSync() {
 
       const changed = list
         .filter((doc) => (!prev.has(doc.id) || doc.updatedAt > prev.get(doc.id)!) && !(doc.actor && memberIdOf(doc.actor)))
-        .sort((left, right) => right.updatedAt - left.updatedAt)[0];
+        .sort((left, right) => left.updatedAt - right.updatedAt);
       // While a feature runs in the chat, nobody's documents open on their own, the persona's included: they are in the work logs and the Artifacts list.
-      if (changed && !isFeatureLive()) {
-        openTab(id, { kind: changed.kind, id: changed.id });
+      const written = changed.map((doc) => ({ kind: doc.kind, id: doc.id }));
+      if (written.length && !isFeatureLive() && addWritten(id, written, isPaneShown(id))) {
         setPane(id, true);
       }
     });

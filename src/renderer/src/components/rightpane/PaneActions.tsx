@@ -3,7 +3,7 @@ import { docList } from '@/docs';
 import { isContribTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
 import { cn } from '@/lib/utils';
-import { commentsOpen, openCount } from '../doc-comments';
+import { commentsOpen, commentsShown, openCount, toggleComments } from '../doc-comments';
 import { downloadArtifact, downloadFlow } from '../downloads';
 import { flowHistoryOpen, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } from '../editor-state';
 import { a2uiHistoryOpen, downloadA2UI } from '../A2UIEditor';
@@ -63,11 +63,11 @@ function DocActions() {
       <Button
         variant="ghost"
         size="icon"
-        class={cn('relative', commentsOpen.value && 'bg-accent text-foreground')}
+        class={cn('relative', commentsShown.value && 'bg-accent text-foreground')}
         title={copy.pane.comments}
         aria-label={copy.pane.comments}
-        aria-pressed={commentsOpen.value}
-        onClick={() => (commentsOpen.value = !commentsOpen.value)}
+        aria-pressed={commentsShown.value}
+        onClick={toggleComments}
       >
         <MessageSquare size={14} />
         <OpenCommentCount />

@@ -10,6 +10,7 @@ import { memberLook } from '../../actors/looks';
 import { actorName, notice } from '../../state';
 import { Button } from '../ui/button';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
+import { Clamp } from './Clamp';
 import { CommentBody } from './CommentBody';
 import { MentionField } from './MentionField';
 import { ThreadActivity } from './ThreadActivity';
@@ -121,6 +122,17 @@ function ReplyBox({ id, parent, onSent }: ReplyBoxProps) {
   );
 }
 
+/** The reply box of a thread, folded away while its card is compact. It is not removed, so a reply being written is kept. */
+function ThreadReply({ isTucked, ...props }: ReplyBoxProps & { isTucked: boolean }) {
+  return (
+    <div class="unfold" data-state={isTucked ? 'closed' : 'open'}>
+      <div>
+        <ReplyBox {...props} />
+      </div>
+    </div>
+  );
+}
+
 /** Resolve or reopen a thread, or delete it from the menu. */
 function ThreadActions({ id, thread, onDone }: { id: string | null; thread: Comment; onDone: () => Promise<void> }) {
   return (
@@ -179,14 +191,77 @@ type Props = {
   context?: QuoteContext;
   /** Given when the thread is all there is in a card beside its passage: no frame and no quote, and these go in its top row. */
   card?: { lead: ComponentChildren; trail: ComponentChildren };
+  /** Given beside the text: no quote, and until selected only the first comment. */
+  aligned?: { isSelected: boolean };
   onJump: (comment: Comment) => void;
   onChange: () => Promise<void>;
 };
 
+type HeaderProps = Pick<Props, 'id' | 'thread' | 'isFound' | 'context' | 'card' | 'aligned' | 'onChange'>;
+
+/** What tops a thread: the quoted words, or the pager of a card. Beside the text there is only the actions, in the corner. */
+function ThreadHeader({ id, thread, isFound, context, card, aligned, onChange }: HeaderProps) {
+  const actions = <ThreadActions id={id} thread={thread} onDone={onChange} />;
+  if (aligned) {
+    return <div class="absolute right-2 top-2">{actions}</div>;
+  }
+
+  return (
+    <div class="mb-3 flex items-start gap-2">
+      {card ? (
+        <div class="flex min-w-0 flex-1 items-center gap-1 self-center text-[11px] text-muted-foreground">{card.lead}</div>
+      ) : (
+        <div
+          class={cn(
+            'mt-1 line-clamp-2 min-w-0 flex-1 border-l-2 pl-2 text-[11px] text-muted-foreground',
+            isFound ? 'border-warning' : 'border-border line-through'
+          )}
+        >
+          {context?.before}
+          <span class={cn(isFound && 'rounded-sm bg-warning/20 text-foreground')}>{thread.quote}</span>
+          {context?.after}
+        </div>
+      )}
+      {actions}
+      {card?.trail}
+    </div>
+  );
+}
+
+type EntriesProps = {
+  thread: Comment;
+  replies: Comment[];
+  names: string[];
+  /** Only the first comment, cut short, and how many follow. */
+  isCompact: boolean;
+  onDelete: (replyId: number) => Promise<void>;
+};
+
+function ThreadEntries({ thread, replies, names, isCompact, onDelete }: EntriesProps) {
+  return (
+    <>
+      <Clamp isClamped={isCompact}>
+        <div class={cn(isCompact && '[&>*]:mb-0')}>
+          <CommentEntry comment={thread} names={names} />
+        </div>
+      </Clamp>
+      {isCompact && replies.length > 0 && <div class="mt-1 text-[11px] text-muted-foreground">{copy.editor.comments.moreReplies(replies.length)}</div>}
+      <div class="unfold" data-state={isCompact ? 'closed' : 'open'}>
+        <div>
+          {replies.map((reply) => (
+            <CommentEntry key={reply.id} comment={reply} names={names} onDelete={() => onDelete(reply.id)} />
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
 /** A comment on a passage, with its replies. */
-export function CommentThread({ id, thread, replies, isFound, context, card, onJump, onChange }: Props) {
+export function CommentThread({ id, thread, replies, isFound, context, card, aligned, onJump, onChange }: Props) {
   const names = useMentionNames();
   const statuses = askStatuses(id, thread, replies, names);
+  const isCompact = !!aligned && !aligned.isSelected;
   const deleteReply = async (replyId: number) => {
     await api.comments.delete(id!, replyId);
     await onChange();
@@ -197,35 +272,16 @@ export function CommentThread({ id, thread, replies, isFound, context, card, onJ
       class={cn(
         !card && 'rounded-lg border bg-card p-3 transition-colors',
         !card && focusedComment.value === thread.id && 'border-primary/60',
+        aligned && 'relative cursor-pointer',
         thread.resolved && 'opacity-60'
       )}
       data-thread={thread.id}
       onClick={() => onJump(thread)}
     >
-      <div class="mb-3 flex items-start gap-2">
-        {card ? (
-          <div class="flex min-w-0 flex-1 items-center gap-1 self-center text-[11px] text-muted-foreground">{card.lead}</div>
-        ) : (
-          <div
-            class={cn(
-              'mt-1 line-clamp-2 min-w-0 flex-1 border-l-2 pl-2 text-[11px] text-muted-foreground',
-              isFound ? 'border-warning' : 'border-border line-through'
-            )}
-          >
-            {context?.before}
-            <span class={cn(isFound && 'rounded-sm bg-warning/20 text-foreground')}>{thread.quote}</span>
-            {context?.after}
-          </div>
-        )}
-        <ThreadActions id={id} thread={thread} onDone={onChange} />
-        {card?.trail}
-      </div>
-      <CommentEntry comment={thread} names={names} />
-      {replies.map((reply) => (
-        <CommentEntry key={reply.id} comment={reply} names={names} onDelete={() => deleteReply(reply.id)} />
-      ))}
+      <ThreadHeader id={id} thread={thread} isFound={isFound} context={context} card={card} aligned={aligned} onChange={onChange} />
+      <ThreadEntries thread={thread} replies={replies} names={names} isCompact={isCompact} onDelete={deleteReply} />
       <ThreadActivity threadId={id} commentId={thread.id} statuses={statuses} />
-      <ReplyBox id={id} parent={thread.id} onSent={onChange} />
+      <ThreadReply id={id} parent={thread.id} onSent={onChange} isTucked={isCompact} />
     </div>
   );
 }

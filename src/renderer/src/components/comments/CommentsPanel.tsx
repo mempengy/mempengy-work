@@ -8,12 +8,13 @@ import { useAnimatedPresence } from '../ui/motion';
 import { CommentThread } from './CommentThread';
 import { ResolvedThreads } from './ResolvedThreads';
 import { rangesFor } from './ranges';
-import { commentsOpen, focusedComment, loadComments } from './store';
+import { commentsDocked, commentsOpen, commentsShown, focusedComment, hideComments, loadComments } from './store';
 import { useThreads } from './use-threads';
 
 function useCloseOnEscape() {
   useEffect(() => {
-    if (!commentsOpen.value) {
+    // The column covers nothing, so Escape leaves it.
+    if (!commentsOpen.value || commentsDocked.value) {
       return;
     }
 
@@ -28,14 +29,14 @@ function useCloseOnEscape() {
 
     return () => document.removeEventListener('keydown', key);
     // oxlint-disable-next-line react/exhaustive-deps -- reading the signal here re-runs the effect when the panel opens
-  }, [commentsOpen.value]);
+  }, [commentsOpen.value, commentsDocked.value]);
 }
 
 /** Scrolls to the thread being looked at, as when the pane is opened on one from the chat. */
 function useShowFocused(isMounted: boolean, threads: Comment[]) {
   const focused = focusedComment.value;
   useEffect(() => {
-    document.querySelector(`.side-panel [data-thread="${focused}"]`)?.scrollIntoView({ block: 'nearest' });
+    document.querySelector(`[data-comments] [data-thread="${focused}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [isMounted, focused, threads]);
 }
 
@@ -80,7 +81,7 @@ export function CommentsPanel({
     />
   );
 
-  const presence = useAnimatedPresence(commentsOpen.value);
+  const presence = useAnimatedPresence(commentsShown.value && !commentsDocked.value);
   useCloseOnEscape();
   useShowFocused(presence.mounted, openThreads);
 
@@ -92,11 +93,12 @@ export function CommentsPanel({
     <div
       data-state={presence.state}
       onAnimationEnd={presence.onAnimationEnd}
+      data-comments
       class="side-panel absolute inset-y-0 right-0 z-[45] flex w-96 max-w-full flex-col border-l bg-popover shadow-popover"
     >
       <div class="flex h-10 shrink-0 items-center justify-between border-b px-3">
         <span class="text-xs font-medium">{copy.editor.comments.title}</span>
-        <Button variant="ghost" size="icon" onClick={() => (commentsOpen.value = false)}>
+        <Button variant="ghost" size="icon" onClick={hideComments}>
           <X size={14} />
         </Button>
       </div>

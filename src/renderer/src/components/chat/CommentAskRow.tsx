@@ -9,7 +9,7 @@ import type { Block, TState } from '../../../../shared/transcript';
 import type { Comment } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import { activeId, personaName } from '../../state';
-import { commentsOpen, focusedComment } from '../comments/store';
+import { selectComment, showComments } from '../comments/store';
 import { Button } from '../ui/button';
 
 const EDITS = new Set(['artifact_edit', 'artifact_section', 'office_replace', 'pptx_edit', 'pptx_replace_slide', 'xlsx_write']);
@@ -46,8 +46,8 @@ function openThread(threadId: string, comment: Comment) {
   if (artifact) {
     openTab(threadId, { kind: artifact.kind, id: artifact.id });
     setPane(threadId, true);
-    commentsOpen.value = true;
-    focusedComment.value = comment.id;
+    showComments();
+    selectComment(comment.id);
   }
 }
 

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
+import { COMMENTS_COLUMN_W } from './dock';
+import { commentsDocked, commentsShown } from './store';
 
 type Options = {
   card: RefObject<HTMLDivElement | null>;
@@ -51,7 +53,10 @@ export function useBarPlacement({ card, wrap, range, isMounted, isPinned }: Opti
     return () => ro.disconnect();
   }, [card, isMounted]);
 
-  const view = wrap.current?.getBoundingClientRect();
+  const pane = wrap.current?.getBoundingClientRect();
+  // A card stays off the comments column.
+  const columnWidth = commentsDocked.value && commentsShown.value ? COMMENTS_COLUMN_W : 0;
+  const view = pane && new DOMRect(pane.x, pane.y, pane.width - columnWidth, pane.height);
   if (!isMounted || !range || !view) {
     return null;
   }

@@ -3,9 +3,7 @@ import type { RefObject } from 'preact';
 import type { Heading } from '../DocOutline';
 import { outlineOpen } from '../editor-state';
 import { findHeadings } from '../doc-editor/positions';
-
-/** The pane width from which the list of headings stays beside the text. */
-const RAIL_FROM = 900;
+import { fitsSideColumns } from '../comments/dock';
 
 type Refs = {
   wrap: RefObject<HTMLDivElement | null>;
@@ -52,7 +50,7 @@ export function useHeadingList({ wrap, body, scroller, manual }: Refs) {
     const found = findHeadings(body.current);
     setHeadings((cur) => (JSON.stringify(cur) === JSON.stringify(found) ? cur : found));
     follow(found);
-    setRail((wrap.current?.clientWidth ?? 0) >= RAIL_FROM);
+    setRail(fitsSideColumns(wrap.current?.clientWidth ?? 0));
   };
 
   return { headings, current, rail, picked, follow, goTo, measureHeadings };

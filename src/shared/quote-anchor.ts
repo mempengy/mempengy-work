@@ -21,27 +21,72 @@ const SURE_SHARE = 0.5;
 
 const toComparable = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
 
-/** Every place the quote stands. A quote of several lines is one place: its first line, then the following ones after it. */
-export function matchQuote(text: string, quote: string): Span[][] {
-  const lines = quote
-    .split(/\n+/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const first = lines.findIndex((line) => text.includes(line));
+/** The fewest letters and digits a line needs to be looked for by them alone: fewer would be found nearly anywhere. */
+const MIN_LOOSE = 4;
+
+/** The letters and digits of a text, and where each stood in it. */
+function indexLetters(text: string) {
+  let letters = '';
+  const spans: Span[] = [];
+  for (const { 0: character, index } of text.matchAll(/[\p{L}\p{N}]/gu)) {
+    for (const unit of character.toLowerCase()) {
+      letters += unit;
+      for (let i = 0; i < unit.length; i++) {
+        spans.push([index, index + character.length]);
+      }
+    }
+  }
+
+  return { letters, spans };
+}
+
+/** What a line of Markdown shows, as letters and digits: without link addresses and the number of a list item. */
+const toShown = (line: string) => toComparable(line.replace(/\]\([^)]*\)/g, ']').replace(/^\s*\d+[.)]\s+/, ''));
+
+/** Finds a line in a text from a place on. */
+type Finder = (line: string, from: number) => Span | null;
+
+const findExact =
+  (text: string): Finder =>
+  (line, from) => {
+    const at = text.indexOf(line, from);
+
+    return at < 0 ? null : [at, at + line.length];
+  };
+
+/** Finds a line by its letters and digits, so that a quote written as Markdown is found in the text it shows. */
+function findLoose(text: string): Finder {
+  const { letters, spans } = indexLetters(text);
+
+  return (line, from) => {
+    const wanted = toShown(line);
+    if (wanted.length < MIN_LOOSE) {
+      return null;
+    }
+
+    const start = spans.findIndex(([at]) => at >= from);
+    const at = start < 0 ? -1 : letters.indexOf(wanted, start);
+
+    return at < 0 ? null : [spans[at][0], spans[at + wanted.length - 1][1]];
+  };
+}
+
+function findPlaces(lines: string[], find: Finder): Span[][] {
+  const first = lines.findIndex((line) => find(line, 0));
   if (first < 0) {
     return [];
   }
 
   const [lead, ...rest] = lines.slice(first);
   const places: Span[][] = [];
-  for (let at = text.indexOf(lead); at >= 0; at = text.indexOf(lead, at + 1)) {
-    const spans: Span[] = [[at, at + lead.length]];
-    let end = at + lead.length;
+  for (let found = find(lead, 0); found; found = find(lead, found[0] + 1)) {
+    const spans: Span[] = [found];
+    let end = found[1];
     for (const line of rest) {
-      const next = text.indexOf(line, end);
-      if (next >= 0) {
-        end = next + line.length;
-        spans.push([next, end]);
+      const next = find(line, end);
+      if (next) {
+        end = next[1];
+        spans.push(next);
       }
     }
 
@@ -49,6 +94,20 @@ export function matchQuote(text: string, quote: string): Span[][] {
   }
 
   return places;
+}
+
+/**
+ * Every place the quote stands. A quote of several lines is one place: its first line, then the following ones after it. A quote
+ * found nowhere as written is looked for by its letters and digits.
+ */
+export function matchQuote(text: string, quote: string): Span[][] {
+  const lines = quote
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const exact = findPlaces(lines, findExact(text));
+
+  return exact.length ? exact : findPlaces(lines, findLoose(text));
 }
 
 /** The anchor of the quote that runs from `start` to `end`. */

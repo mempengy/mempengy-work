@@ -9,6 +9,7 @@ import { DocBanners } from './artifact-editor/DocBanners';
 import { DocPage } from './artifact-editor/DocPage';
 import { HistoryMenu } from './artifact-editor/HistoryMenu';
 import { OutlinePanels } from './artifact-editor/OutlinePanels';
+import { useCommentsDock } from './artifact-editor/use-comments-dock';
 import { useDocContent, type DocContent } from './artifact-editor/use-doc-content';
 import { useDocLayout, useLayoutWatch } from './artifact-editor/use-doc-layout';
 import { useDocLoad } from './artifact-editor/use-doc-load';
@@ -16,7 +17,7 @@ import { useDocSave } from './artifact-editor/use-doc-save';
 import { useDraftSection } from './artifact-editor/use-draft-section';
 import { useOutlinePanels } from './artifact-editor/use-outline-panels';
 import { DocFormatBar } from './DocFormatBar';
-import { CommentsLayer, CommentsPanel, loadComments } from './doc-comments';
+import { CommentColumn, CommentsLayer, CommentsPanel, loadComments, ResolvedPill } from './doc-comments';
 import { editorDark, schema } from './doc-editor/schema';
 import { artifactTick, flushEditors, historyOpen } from './editor-state';
 
@@ -49,11 +50,23 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const onChange = useDocSave({ content, id, docId });
   useLayoutWatch(layout, id, docId);
   const isRailShown = useOutlinePanels(layout, has, id, docId);
+  const isColumnShown = useCommentsDock(layout.width);
 
   return (
     <div ref={layout.wrap} class="relative h-full">
       <DocBanners has={has} saveError={content.saveError} pending={content.pending} isWriting={statusOf(id ?? null) === 'running'} />
-      <DocPage editor={editor} content={content} layout={layout} docId={docId} dark={dark} isRailShown={isRailShown} onChange={onChange} />
+      <DocPage
+        editor={editor}
+        content={content}
+        layout={layout}
+        docId={docId}
+        dark={dark}
+        isRailShown={isRailShown}
+        isColumnShown={isColumnShown}
+        onChange={onChange}
+      >
+        {has && isColumnShown && <CommentColumn id={id} doc={docId} root={layout.body} />}
+      </DocPage>
       {has && layout.away && <AwayButton away={layout.away} who={who} body={layout.body} />}
       {has && (
         <CommentsLayer
@@ -66,6 +79,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       )}
       <OutlinePanels outline={layout.outline} isRailShown={isRailShown} />
       {has && <CommentsPanel id={id} doc={docId} root={layout.body} />}
+      {has && isColumnShown && <ResolvedPill id={id} doc={docId} root={layout.body} />}
       <HistoryMenu id={id} docId={docId} onRestore={(versionId) => restoreVersion(content, id, docId, versionId)} />
     </div>
   );

@@ -1,6 +1,6 @@
 import { X } from 'lucide-preact';
 import { notice } from '@/state';
-import { activateTab, keyOf, moveTab, type Tab } from '@/tabs';
+import { activateTab, isUnread, keyOf, moveTab, type Tab } from '@/tabs';
 import { cn } from '@/lib/utils';
 import { tabMeta, labelOf } from './tab-labels';
 import { renameArtifact } from './rename-artifact';
@@ -128,6 +128,7 @@ export function TabChip(props: TabChipProps) {
   const { id, tab, following, isActive, isRenaming, isBusy, drag, onRename, onClose } = props;
   const tabKey = keyOf(tab);
   const Icon = tabMeta(tab).icon;
+  const isPulsing = isBusy && (!isActive || tab.kind === 'browser');
 
   return (
     <div
@@ -149,7 +150,8 @@ export function TabChip(props: TabChipProps) {
       <span
         class={cn(
           'size-1.5 shrink-0 rounded-full bg-primary transition-[width,opacity,transform] duration-300',
-          isBusy && (!isActive || tab.kind === 'browser') ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0'
+          isPulsing || isUnread(id, tabKey) ? 'scale-100 opacity-100' : 'w-0 scale-0 opacity-0',
+          isPulsing && 'animate-pulse'
         )}
       />
       <button

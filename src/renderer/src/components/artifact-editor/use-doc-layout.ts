@@ -37,8 +37,10 @@ export function useDocLayout() {
   const [spots, setSpots] = useState<Spot[]>([]);
   const [away, setAway] = useState<Away | null>(null); // a marked change that is off screen
   const outline = useHeadingList({ wrap, body, scroller, manual });
+  const [width, setWidth] = useState(0); // of the pane
 
   const measure = () => {
+    setWidth(wrap.current?.clientWidth ?? 0);
     outline.measureHeadings();
     const next = findMarks(body.current);
     setMarks((cur) => (marksEqual(cur, next) ? cur : next));
@@ -70,12 +72,12 @@ export function useDocLayout() {
     setAway(null);
   };
 
-  return { scroller, wrap, body, manual, fresh, marks, spots, away, outline, measure, highlight, clearChangeMarks };
+  return { scroller, wrap, body, manual, fresh, marks, spots, away, width, outline, measure, highlight, clearChangeMarks };
 }
 
 /** A new document starts at its top, and the positions are kept up to date while the editor redraws. */
 export function useLayoutWatch(layout: DocLayout, id: string | null, docId: number) {
-  const { manual, scroller, body, clearChangeMarks, measure } = layout;
+  const { manual, scroller, wrap, body, clearChangeMarks, measure } = layout;
 
   useEffect(() => {
     manual.current = false;
@@ -107,6 +109,11 @@ export function useLayoutWatch(layout: DocLayout, id: string | null, docId: numb
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     const ro = new ResizeObserver(schedule);
     ro.observe(el);
+    // The text stops growing before the pane does.
+    if (wrap.current) {
+      ro.observe(wrap.current);
+    }
+
     measure();
 
     return () => {

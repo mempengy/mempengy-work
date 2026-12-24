@@ -9,8 +9,8 @@ import { artifactTick, flushEditors } from './components/editor-state';
 import { chatSlots } from './chat-slots';
 import { onBrowserEvent, loadWorkingTabs } from './browser';
 import { loadJobs, onJobEvent } from './jobs';
-import { openTab } from './tabs';
-import { setPane } from './layout';
+import { addWritten, openTab } from './tabs';
+import { isPaneShown, setPane } from './layout';
 import { putState, stateOf, STREAMED_EVENTS } from './state/chat-states';
 
 export { loadedStateOf, stateOf, states, statusOf } from './state/chat-states';
@@ -162,8 +162,7 @@ function refreshViews(ev: AgentEvent) {
 function revealInPane(id: string, ev: AgentEvent) {
   // A Word file the agent just wrote to the workspace opens in the pane. (Office artifacts open through the document list.)
   const written = ev.type === 'tool_end' && !ev.error ? ev.files?.find((file) => file.endsWith('.docx')) : undefined;
-  if (written) {
-    openTab(id, { kind: 'file', id: written });
+  if (written && addWritten(id, [{ kind: 'file', id: written }], isPaneShown(id))) {
     setPane(id, true);
   }
 }

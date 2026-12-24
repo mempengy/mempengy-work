@@ -1,6 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keyOf, moved, reopened, emptyLayout, type Layout, type Tab } from '../../src/renderer/src/tabs';
+import {
+  activateTab,
+  addWritten,
+  closeTab,
+  isUnread,
+  keyOf,
+  layoutOf,
+  moved,
+  openTab,
+  reopened,
+  emptyLayout,
+  type Layout,
+  type Tab
+} from '../../src/renderer/src/tabs';
 
 test('a tab with an id is one per kind and id; one without is one per kind', () => {
   const tabs: Tab[] = [
@@ -45,4 +58,43 @@ test('reopening skips a tab that is not offered, and leaves it closed', () => {
     reopened(next, (tab) => tab.kind !== 'experts'),
     next
   );
+});
+
+test('a written artifact does not take the user off the tab on screen', () => {
+  openTab('reading', { kind: 'doc', id: 1 });
+  assert.equal(addWritten('reading', [{ kind: 'doc', id: 2 }], true), false, 'the pane is left alone');
+  assert.equal(layoutOf('reading').active, 'doc:1');
+  assert.deepEqual(layoutOf('reading').open.map(keyOf), ['doc:1', 'doc:2']);
+  assert.equal(isUnread('reading', 'doc:2'), true);
+
+  activateTab('reading', 'doc:2');
+  assert.equal(isUnread('reading', 'doc:2'), false, 'seen once it is the active tab');
+});
+
+test('writing the artifact on screen marks nothing', () => {
+  openTab('same', { kind: 'doc', id: 1 });
+  addWritten('same', [{ kind: 'doc', id: 1 }], true);
+  assert.equal(isUnread('same', 'doc:1'), false);
+});
+
+test('with the pane closed or empty, the newest written artifact takes focus', () => {
+  openTab('closed', { kind: 'files' });
+  const written: Tab[] = [
+    { kind: 'doc', id: 1 },
+    { kind: 'doc', id: 2 }
+  ];
+  assert.equal(addWritten('closed', written, false), true);
+  assert.equal(layoutOf('closed').active, 'doc:2');
+  assert.equal(isUnread('closed', 'doc:1'), true);
+  assert.equal(isUnread('closed', 'doc:2'), false);
+
+  assert.equal(addWritten('empty', written, true), true);
+  assert.equal(layoutOf('empty').active, 'doc:2');
+});
+
+test('closing an unread tab forgets that it was unread', () => {
+  openTab('dismissed', { kind: 'files' });
+  addWritten('dismissed', [{ kind: 'doc', id: 1 }], true);
+  closeTab('dismissed', 'doc:1');
+  assert.equal(isUnread('dismissed', 'doc:1'), false);
 });

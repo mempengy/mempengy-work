@@ -23,7 +23,15 @@ export function CommentBody({ body, names, isMarkdown }: { body: string; names: 
 
   return (
     <>
-      <div ref={content} class={cn('select-text text-[13px]', !isExpanded && 'line-clamp-6', !isMarkdown && 'whitespace-pre-wrap')}>
+      <div
+        ref={content}
+        class={cn(
+          'select-text text-[13px]',
+          !isExpanded && 'line-clamp-6',
+          !isExpanded && isLong && '[mask-image:linear-gradient(to_bottom,black_65%,transparent)]',
+          !isMarkdown && 'whitespace-pre-wrap'
+        )}
+      >
         {isMarkdown ? (
           <Markdown text={linkMentions(body, names)} />
         ) : (

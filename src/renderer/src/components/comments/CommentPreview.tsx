@@ -6,7 +6,7 @@ import { copy } from '../../../../themes/active';
 import { Button } from '../ui/button';
 import { CommentThread } from './CommentThread';
 import { FloatingCard } from './FloatingCard';
-import { comments, commentsOpen, focusedComment, loadComments } from './store';
+import { comments, commentsShown, focusedComment, loadComments, showComments } from './store';
 import { useCommentHover } from './use-comment-hover';
 import { useFollowPassage } from './use-selection-tracking';
 
@@ -27,8 +27,8 @@ function useFocus(threadId: number | undefined) {
 
     const before = focusedComment.value;
     focusedComment.value = threadId;
-    if (commentsOpen.value) {
-      document.querySelector(`.side-panel [data-thread="${threadId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (commentsShown.value) {
+      document.querySelector(`[data-comments] [data-thread="${threadId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
 
     return () => {
@@ -70,7 +70,7 @@ function CardExits({ onClose }: { onClose: () => void }) {
         aria-label={copy.editor.comments.openInPane}
         title={copy.editor.comments.openInPane}
         onClick={() => {
-          commentsOpen.value = true;
+          showComments();
           onClose();
         }}
       >
@@ -104,7 +104,7 @@ export function CommentPreview({ id, doc, root, wrap, isOff }: Props) {
   const shown = last.current;
 
   return (
-    <FloatingCard passage={thread && !commentsOpen.value ? passage : null} wrap={wrap} card={card} isPinned={isPinned} class="w-80 p-2.5">
+    <FloatingCard passage={thread && !commentsShown.value ? passage : null} wrap={wrap} card={card} isPinned={isPinned} class="w-80 p-2.5">
       {() =>
         shown && (
           <div class="max-h-[28rem] overflow-y-auto">

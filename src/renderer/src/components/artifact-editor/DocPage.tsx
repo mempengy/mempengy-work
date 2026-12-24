@@ -1,4 +1,5 @@
 import { FormattingToolbarController } from '@blocknote/react';
+import type { ComponentChildren } from 'preact';
 import { BlockNoteView } from '@blocknote/shadcn';
 import { ClaimGlow } from '../../actors/ClaimGlow';
 import { ClaimNote } from '../../actors/ClaimNote';
@@ -21,11 +22,15 @@ type Props = {
   docId: number;
   dark: boolean;
   isRailShown: boolean;
+  /** The comments are beside the text. */
+  isColumnShown: boolean;
   onChange: () => void;
+  /** Drawn in the page's right margin, scrolling with it. */
+  children?: ComponentChildren;
 };
 
 /** The scrolling page: the editor and what is drawn over its text. */
-export function DocPage({ editor, content, layout, docId, dark, isRailShown, onChange }: Props) {
+export function DocPage({ editor, content, layout, docId, dark, isRailShown, isColumnShown, onChange, children }: Props) {
   const { has, who } = content;
   const titleField = useRef<HTMLDivElement>(null);
   const { scroller, body, manual, fresh, outline } = layout;
@@ -43,14 +48,20 @@ export function DocPage({ editor, content, layout, docId, dark, isRailShown, onC
       onKeyDown={takeOver}
       onPointerDown={() => (picked.current = false)}
       onScroll={() => (fresh.current.size ? layout.measure() : outline.follow(outline.headings))}
-      class={cn('scroll-y @container h-full transition-opacity duration-300', !has && 'pointer-events-none opacity-0', isRailShown && 'pl-52')}
+      class={cn(
+        'scroll-y @container relative h-full transition-opacity duration-300',
+        !has && 'pointer-events-none opacity-0',
+        // The left margin is kept beside the comments even with no list of headings, so that the text stays centred.
+        (isRailShown || isColumnShown) && 'pl-52',
+        isColumnShown && 'pr-80'
+      )}
     >
       {has && (
-        <div class="mx-auto flex max-w-[620px] justify-end">
+        <div class="mx-auto flex max-w-[720px] justify-end">
           <ClaimNote artifactId={docId} />
         </div>
       )}
-      <div ref={body} class="relative mx-auto max-w-[620px] select-text py-8">
+      <div ref={body} class="relative mx-auto max-w-[720px] select-text py-8">
         {has && <ClaimGlow artifactId={docId} body={body} />}
         {has && (
           <>
@@ -86,6 +97,7 @@ export function DocPage({ editor, content, layout, docId, dark, isRailShown, onC
         </div>
         <ChangeMarks marks={layout.marks} spots={layout.spots} who={who} />
       </div>
+      {children}
     </div>
   );
 }
