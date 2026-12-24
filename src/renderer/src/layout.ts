@@ -259,15 +259,14 @@ export function setPaneFullWidth(thread: string | null, full: boolean, paneId = 
   }
 }
 
-/** Open or collapse the sidebar. On a viewport too narrow for both, opening it closes the right pane. */
+/**
+ * Open or collapse the sidebar. On a viewport too narrow for both, opening it closes the right pane. A full-width right pane
+ * stays full width: it needs no room for the chat beside it.
+ */
 export function setSidebarOpen(open: boolean) {
   sidebarOpen.value = open;
   const { paneId, threadId } = sidePane.peek();
-  if (open && sidePaneFullWidth.peek()) {
-    setPaneFullWidth(threadId, false, paneId);
-  }
-
-  if (open && sidePaneOpen.peek() && !bothFit()) {
+  if (open && sidePaneOpen.peek() && !sidePaneFullWidth.peek() && !bothFit()) {
     // Only for now: the chat keeps what it remembers.
     putSlot(slotOf(paneId, threadId), false);
   }

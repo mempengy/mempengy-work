@@ -96,3 +96,14 @@ test('a comment added in one pane shows in another pane on the same document, an
     stop();
   }
 });
+
+test('a full-width right pane stays full width when the sidebar is closed and opened again', async () => {
+  const { isPaneFullWidth, setPaneFullWidth, setSidebarOpen } = await import('../../src/renderer/src/layout');
+  const { topLeftPaneId } = await import('../../src/renderer/src/state/pane-workspace');
+  openPanes.value = [{ paneId: 'only', threadId: 'wide' }];
+  topLeftPaneId.value = 'only';
+  setPaneFullWidth('wide', true, 'only');
+  setSidebarOpen(false);
+  setSidebarOpen(true);
+  assert.equal(isPaneFullWidth('wide', 'only'), true);
+});
