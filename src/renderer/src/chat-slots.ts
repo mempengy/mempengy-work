@@ -44,12 +44,13 @@ export interface Claim {
 
 /** Who else works in the open chat, beside the persona. */
 export interface MemberSource {
-  /** Undefined for a member this chat does not have. */
+  /** Undefined for a member no chat open in this window has. */
   nameOf: (memberId: string) => string | undefined;
   lookOf: (memberId: string) => Look;
-  lookNamed: (name: string) => Look;
+  /** `threadId` is the chat it is drawn in; the focused one when left out. */
+  lookNamed: (name: string, threadId?: string | null) => Look;
   profileOf: (memberId: string) => Profile;
-  profileNamed: (name: string) => Profile | undefined;
+  profileNamed: (name: string, threadId?: string | null) => Profile | undefined;
   claims: (threadId: string | null) => readonly Claim[];
   /** The user takes a part back from the member that holds it. */
   release: (claim: Claim) => void;
@@ -118,7 +119,8 @@ export interface ModeSlot {
 /** A right-pane tab of the feature's own, listed in the … menu and the empty pane while it is offered. */
 export interface PaneTabSlot {
   kind: Extract<CoreTab['kind'], 'experts'>;
-  isOffered: (thread: ThreadRow | undefined) => boolean;
+  /** `mode` is the pane's, for a new chat that has no thread yet. */
+  isOffered: (thread: ThreadRow | undefined, mode?: ThreadMode) => boolean;
 }
 
 export interface SettingsSlot {

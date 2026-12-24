@@ -5,6 +5,7 @@ import { materializeDraftThread, notice } from '@/state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../../../themes/active';
 import { chatSlots } from '../../chat-slots';
+import { composerKeyFor } from '@/pane-context';
 
 /**
  * Hands what is in the composer, with its quotes and attachments, to the main process, which decides who it is for. False when it was
@@ -21,8 +22,9 @@ export async function submitDraft(openId: string | null, key: string, draft: str
       return false;
     }
 
+    const sentKey = composerKeyFor(key, id);
     if (!openId) {
-      movePending(key, id);
+      movePending(key, sentKey);
       clearQuotes(key);
     }
 
@@ -33,14 +35,14 @@ export async function submitDraft(openId: string | null, key: string, draft: str
     }
 
     if (outcome === 'queueFull' || outcome === 'notSent') {
-      setQuotes(id, quoted); // opening the new chat cleared them
+      setQuotes(sentKey, quoted); // opening the new chat cleared them
 
       return false;
     }
 
-    releasePending(id, attachments);
-    if (quotesOf(id) === quoted || quotesOf(key) === quoted) {
-      clearQuotes(id);
+    releasePending(sentKey, attachments);
+    if (quotesOf(sentKey) === quoted || quotesOf(key) === quoted) {
+      clearQuotes(sentKey);
       clearQuotes(key);
     }
 

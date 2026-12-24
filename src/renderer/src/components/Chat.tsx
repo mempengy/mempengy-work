@@ -1,5 +1,5 @@
 import type { ComponentChildren, RefObject } from 'preact';
-import { useMemo, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { stateOf } from '@/agent';
 import { activeId, composerDraftOf, createdThreadIds, draftText, setComposerDraft, setDraftText } from '@/state';
 import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
@@ -173,6 +173,13 @@ export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen:
   const compactNow = () => compact(id, st.status, follow);
   // A chat whose messages are still on their way is not a new one: it keeps the chat's layout until they arrive.
   const isNewChatView = st.blocks.length === 0 && (id === null || createdThreadIds.value.has(id) || isLoaded);
+  const hasBlocks = st.blocks.length > 0;
+  // Once its first message is in, a chat made here no longer needs to be waited for.
+  useEffect(() => {
+    if (id && hasBlocks && createdThreadIds.peek().has(id)) {
+      createdThreadIds.value = new Set([...createdThreadIds.peek()].filter((created) => created !== id));
+    }
+  }, [id, hasBlocks]);
 
   useStopOnEscape(id, st.status, pane ? pane.isFocused : true);
   useComposerFocus(id, input, follow, pane ? pane.isFocused : true);

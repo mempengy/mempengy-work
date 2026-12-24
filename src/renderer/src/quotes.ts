@@ -1,4 +1,5 @@
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
+import { keepPerPane, keyedForPane, keyedOfPane, openPanes } from './state/pane-workspace';
 
 import type { Quote } from '../../shared/quotes';
 
@@ -31,3 +32,21 @@ export const removeQuote = (key: string, i: number) =>
   );
 
 export const clearQuotes = (key: string) => setQuotes(key, []);
+
+const isQuoteList = (value: unknown): Quote[] | null =>
+  Array.isArray(value) && value.every((quote) => typeof quote?.text === 'string') ? (value as Quote[]) : null;
+
+keepPerPane('quotes', {
+  read: (paneId) => keyedOfPane(quotesByKey.peek(), paneId, (quotes) => quotes),
+  write: (paneId, saved) => void (quotesByKey.value = { ...quotesByKey.peek(), ...keyedForPane(saved, paneId, isQuoteList) })
+});
+
+// A closed pane's quotes go with it.
+effect(() => {
+  const open = new Set(openPanes.value.map((pane) => pane.paneId));
+  const quotes = quotesByKey.peek();
+  const kept = Object.entries(quotes).filter(([key]) => !open.size || open.has(key.slice(0, key.indexOf(' '))));
+  if (kept.length !== Object.keys(quotes).length) {
+    quotesByKey.value = Object.fromEntries(kept);
+  }
+});

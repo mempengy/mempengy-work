@@ -35,7 +35,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Chat } from './Chat';
 import { RightPane } from './RightPane';
-import { createPaneView, PaneViewContext } from './pane-view';
+import { createPaneView, forgetPaneView, PaneViewContext } from './pane-view';
 
 interface ConversationPanelParams {
   threadId: string | null;
@@ -126,6 +126,8 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
   const view = useMemo(() => createPaneView(panelApi.id), [panelApi.id]);
   useLayoutEffect(() => void (view.comments.threadId.value = threadId), [view, threadId]);
   useEffect(() => view.comments.watchTab(), [view]);
+  useEffect(() => view.comments.listenToOtherPanes(), [view]);
+  useEffect(() => () => forgetPaneView(view.paneId), [view]);
 
   const handleSetThreadId = useCallback(
     (nextThreadId: string | null) => {

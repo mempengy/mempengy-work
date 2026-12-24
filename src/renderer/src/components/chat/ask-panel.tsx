@@ -129,9 +129,12 @@ type Answers = ReturnType<typeof useAnswers>;
 
 /** Whether the key belongs to something else: a shortcut, a field, or a handler that got there first. */
 function isKeyTaken(e: KeyboardEvent): boolean {
-  const tag = (e.target as HTMLElement | null)?.tagName;
+  const target = e.target as HTMLElement | null;
+  const tag = target?.tagName;
+  // Typing in a field or a document, such as a number in a paragraph, is never an answer.
+  const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!target?.isContentEditable;
 
-  return e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || tag === 'INPUT' || tag === 'TEXTAREA';
+  return e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTyping;
 }
 
 /** Keyboard-first answering: 1–9 selects an option, Enter advances, Left/Right steps between questions. */

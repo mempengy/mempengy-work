@@ -1,3 +1,4 @@
+import { usePaneThreadId } from '@/pane-context';
 import { useRef } from 'preact/hooks';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../themes/active';
@@ -7,6 +8,7 @@ import { ProfilePopover, profileForName } from './ProfilePopover';
 
 /** "A and 2 others are replying", with their faces. Plain text, no list; it folds away when nobody is left. */
 export function ReplyingRow({ people, class: className }: { people: Look[]; class?: string }) {
+  const threadId = usePaneThreadId();
   const kept = useKept(people);
   const shown = people.length ? people : kept;
   const [first, second] = shown;
@@ -28,14 +30,14 @@ export function ReplyingRow({ people, class: className }: { people: Look[]; clas
             <span class="flex shrink-0 items-center">
               {shown.slice(0, 3).map((person, i) => (
                 <span key={person.name} class={`rounded-full ring-2 ring-background ${i ? '-ml-1.5' : ''}`}>
-                  <ProfilePopover profile={profileForName(person.name)} class="flex rounded-full">
+                  <ProfilePopover profile={profileForName(person.name, threadId)} class="flex rounded-full">
                     <MemberAvatar initials={person.initials} color={person.color} size={18} avatar={person.avatar} />
                   </ProfilePopover>
                 </span>
               ))}
             </span>
             <span class="min-w-0 truncate">
-              <ProfilePopover profile={profileForName(first.name)} class="font-medium text-foreground">
+              <ProfilePopover profile={profileForName(first.name, threadId)} class="font-medium text-foreground">
                 {first.name}
               </ProfilePopover>{' '}
               {text}

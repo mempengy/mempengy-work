@@ -1,3 +1,4 @@
+import { usePaneThreadId } from '@/pane-context';
 import { CircleAlert, Clock, Lock } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { api } from '@/api';
@@ -11,7 +12,8 @@ import { Button } from '../ui/button';
 import type { AskStatus } from './ask-status';
 import { useCommentsStore } from '@/components/pane-view';
 
-const lookFor = (name: string): Look | undefined => (name === personaName() ? personaLook() : chatSlots.members?.lookNamed(name));
+const lookFor = (name: string, threadId: string | null): Look | undefined =>
+  name === personaName() ? personaLook() : chatSlots.members?.lookNamed(name, threadId);
 
 /** One line about a request that is not being answered just now. */
 function Note({ children }: { children: ComponentChildren }) {
@@ -25,7 +27,7 @@ function Note({ children }: { children: ComponentChildren }) {
 /** Text with the named expert turned into a profile popover trigger. */
 function WithProfile({ text, name }: { text: string; name: string }) {
   const index = text.indexOf(name);
-  const profile = profileForName(name);
+  const profile = profileForName(name, usePaneThreadId());
   if (index < 0 || !profile) {
     return <>{text}</>;
   }
@@ -52,7 +54,7 @@ export function ThreadActivity({ threadId, commentId, statuses }: { threadId: st
 
   return (
     <div onClick={(e) => e.stopPropagation()}>
-      <ReplyingRow people={named('replying').map((name) => lookFor(name)!)} />
+      <ReplyingRow people={named('replying').map((name) => lookFor(name, threadId)!)} />
       {queued.length > 0 && (
         <Note>
           <Clock size={11} aria-hidden />

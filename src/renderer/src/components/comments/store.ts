@@ -3,6 +3,47 @@ import type { Comment } from '../../../../shared/ipc';
 import { api } from '@/api';
 import { layoutOf } from '@/tabs';
 
+type CommentsListener = (chat: string, docId: number) => void;
+
+/** The comment stores of every split pane, told when one finds a document's comments changed. */
+const commentsListeners = new Set<CommentsListener>();
+
+/**
+ * Keeps one pane's comments in step with other split panes on the same document. A pane that finds them changed tells the
+ * others, which load them again. They find nothing new, and so tell no one back.
+ */
+function createPaneSync(load: (chat: string, docId: number) => Promise<void>) {
+  /** The document whose comments the pane holds. */
+  let loadedFor: { chat: string; docId: number } | null = null;
+  const reloadIfShowing: CommentsListener = (chat, docId) => {
+    if (loadedFor?.chat === chat && loadedFor.docId === docId) {
+      void load(chat, docId);
+    }
+  };
+
+  return {
+    noteLoading: (chat: string | null, docId: number | null) => (loadedFor = chat && docId ? { chat, docId } : null),
+    /** Called before the changed comments are put in place of `previous`. A pane switching documents has nothing to tell. */
+    tellOthers: (chat: string | null, docId: number | null, previous: Comment[]) => {
+      if (!chat || !docId || previous.some((comment) => comment.docId !== docId)) {
+        return;
+      }
+
+      for (const listener of commentsListeners) {
+        if (listener !== reloadIfShowing) {
+          listener(chat, docId);
+        }
+      }
+    },
+    /** Returns how to stop hearing about other panes' changes. */
+    listen: () => {
+      commentsListeners.add(reloadIfShowing);
+
+      return () => void commentsListeners.delete(reloadIfShowing);
+    }
+  };
+}
+
 /** The comments of the document in one split pane, and what the user has opened of them. */
 export function createCommentsStore(paneId?: string) {
   /** The chat the pane shows. */
@@ -44,10 +85,13 @@ export function createCommentsStore(paneId?: string) {
 
   const toggleComments = () => (commentsShown.value ? hideComments() : showComments());
 
+  const paneSync = createPaneSync((chat, docId) => loadComments(chat, docId));
   const loadComments = async (chat: string | null, docId: number | null) => {
+    paneSync.noteLoading(chat, docId);
     const next = chat && docId ? await api.comments.list(chat, docId) : [];
     // A save reloads them in case its edit moved one. Most do not, and then nothing is drawn again.
     if (JSON.stringify(next) !== JSON.stringify(comments.peek())) {
+      paneSync.tellOthers(chat, docId, comments.peek());
       comments.value = next;
     }
   };
@@ -77,6 +121,7 @@ export function createCommentsStore(paneId?: string) {
     hideComments,
     toggleComments,
     loadComments,
+    listenToOtherPanes: paneSync.listen,
     watchTab
   };
 }

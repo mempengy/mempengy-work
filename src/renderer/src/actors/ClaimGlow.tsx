@@ -161,7 +161,7 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
             class="absolute left-0 -top-3 flex items-center gap-1 rounded-full px-1.5 text-[10px] font-medium leading-4 text-on-color"
             style={{ background: box.color }}
           >
-            <ProfilePopover profile={profileForActor(box.actor as never)} class="pointer-events-auto inline-flex items-center gap-1">
+            <ProfilePopover profile={profileForActor(box.actor as never, threadId)} class="pointer-events-auto inline-flex items-center gap-1">
               <ActorMark actor={box.actor as never} size={12} />
               {copy.huddle.claim.editingBy(box.who)}
             </ProfilePopover>

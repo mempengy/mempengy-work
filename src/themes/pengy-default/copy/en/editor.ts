@@ -117,6 +117,7 @@ export default {
     commentSlideHint: 'Use the comment button below the slide, then click what you want to point at.',
     commentCellHint: 'Select a cell and use the comment button to leave a comment.',
     changed: (name: string | number | null | undefined) => `${name} changed this file while you have unsaved edits.`,
+    savedElsewhere: 'This file was saved in another pane or window while you have unsaved edits.',
     unsupported: 'This file type can no longer be opened here. Word documents are now written as Documents.',
     noSlides: 'This presentation has no slides. You can undo the delete, or start over with one blank slide.',
     center: 'Center',

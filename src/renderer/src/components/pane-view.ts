@@ -1,6 +1,7 @@
 import { createContext } from 'preact';
 import { useCallback, useContext } from 'preact/hooks';
-import { signal } from '@preact/signals';
+import { signal, type Signal } from '@preact/signals';
+import { keepPerPane } from '@/state/pane-workspace';
 import { createCommentsStore } from './comments/store';
 import { createPinState } from './office/pin-state';
 
@@ -9,7 +10,7 @@ import { createPinState } from './office/pin-state';
  * opening something in one says nothing about the other.
  */
 export function createPaneView(paneId: string) {
-  return {
+  const view = {
     paneId,
     /** The split pane's element, so that what reads an editor back from the page reads its own. */
     dom: { current: null as HTMLDivElement | null },
@@ -30,7 +31,64 @@ export function createPaneView(paneId: string) {
     outlineOpen: signal(false),
     outlineHidden: signal(false)
   };
+  if (paneId) {
+    views.set(paneId, view);
+    giveView(view, givenViews.get(paneId));
+    givenViews.delete(paneId);
+  }
+
+  return view;
 }
+
+type ViewState = Record<string, boolean | number | null>;
+
+/** What a moved pane keeps of its view: whether its comments, find bar and outline are open, and the comment opened. */
+const keptOf = (view: PaneView): Record<string, Signal<boolean> | Signal<number | null>> => ({
+  commentsOpen: view.comments.commentsOpen,
+  commentsHidden: view.comments.commentsHidden,
+  selectedComment: view.comments.selectedComment,
+  docFindOpen: view.docFindOpen,
+  docReplaceExpanded: view.docReplaceExpanded,
+  outlineOpen: view.outlineOpen,
+  outlineHidden: view.outlineHidden
+});
+
+function giveView(view: PaneView, given: ViewState | undefined) {
+  const kept = keptOf(view);
+  for (const [name, value] of Object.entries(given ?? {})) {
+    const isFlag = typeof kept[name]?.peek() === 'boolean';
+    if (kept[name] && (isFlag ? typeof value === 'boolean' : value === null || typeof value === 'number')) {
+      (kept[name] as Signal<boolean | number | null>).value = value;
+    }
+  }
+}
+
+/** The view of each pane drawn now, and what a pane about to be drawn is given. */
+const views = new Map<string, PaneView>();
+const givenViews = new Map<string, ViewState>();
+
+keepPerPane('view', {
+  read: (paneId) => {
+    const view = views.get(paneId);
+
+    return view ? Object.fromEntries(Object.entries(keptOf(view)).map(([name, kept]) => [name, kept.peek()])) : undefined;
+  },
+  write: (paneId, saved) => {
+    if (!saved || typeof saved !== 'object') {
+      return;
+    }
+
+    const view = views.get(paneId);
+    if (view) {
+      giveView(view, saved as ViewState); // a pane dropped onto another takes its place
+    } else {
+      givenViews.set(paneId, saved as ViewState);
+    }
+  }
+});
+
+/** Lets go of a pane's view once it is closed. */
+export const forgetPaneView = (paneId: string) => void views.delete(paneId);
 
 export type PaneView = ReturnType<typeof createPaneView>;
 

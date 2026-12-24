@@ -67,12 +67,16 @@ test('a moved pane takes its tabs, right pane, width, new-chat picks and unsent 
   assert.equal(composerDraftOf('after', 'plan'), 'still writing');
 });
 
-test('what a closed pane kept is let go', () => {
+test('what a closed pane kept is let go, but its unsent text waits for the next pane on the chat', () => {
   show({ gone: 'notes', kept: 'notes' });
-  setComposerDraft('gone', 'notes', 'lost words');
+  setComposerDraft('gone', 'notes', 'kept words');
   setRightPaneWidth('gone', 600);
   show({ kept: 'notes' });
-  assert.equal(composerDraftOf('gone', 'notes'), undefined);
+  assert.equal(readPaneState('gone').newChat && (readPaneState('gone').newChat as { drafts: object }).drafts.notes, undefined);
+  assert.equal(composerDraftOf('kept', 'notes'), 'kept words');
+  setComposerDraft('kept', 'notes', 'kept words, and more');
+  show({ kept: 'notes', later: 'notes' });
+  assert.equal(composerDraftOf('later', 'notes'), undefined); // taken up by the pane that typed on
   assert.notEqual(readPaneState('gone').rightPane, undefined);
   assert.deepEqual((readPaneState('gone').rightPane as { width?: number }).width, undefined);
 });
@@ -97,4 +101,14 @@ test('a tab stays unread while another pane on the chat still has it open', () =
   assert.equal(isUnread('report', 'doc:1'), true);
   activateTab('report', 'doc:1', 'left');
   assert.equal(isUnread('report', 'doc:1'), false);
+});
+
+test('text in a pane that moved is not left behind as well', () => {
+  show({ source: 'draft-chat' });
+  setComposerDraft('source', 'draft-chat', 'moving words');
+  writePaneState('target', JSON.parse(JSON.stringify(readPaneState('source'))));
+  show({ target: 'draft-chat' });
+  show({ target: 'draft-chat', third: 'draft-chat' });
+  assert.equal(composerDraftOf('third', 'draft-chat'), undefined);
+  assert.equal(composerDraftOf('target', 'draft-chat'), 'moving words');
 });

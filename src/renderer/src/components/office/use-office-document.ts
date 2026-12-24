@@ -287,18 +287,27 @@ export function useOfficeDocument(tid: string | null, docId: number, meta: { for
 
   useEditorBridge({ tid, docId, slots, update, live, state });
 
-  // The same file saved in another split pane: open what it saved, so that this pane never saves its older copy over it.
+  // The same file saved in another split pane or window: open what it saved, so that this pane never saves its older copy over it.
+  // With unsaved edits here it waits, and says so, as it does for the agent's changes.
   const openRef = useRef(open);
   openRef.current = open;
+  const [isSavedElsewhere, setSavedElsewhere] = useState(false);
   useEffect(
     () =>
       onDocSaved((threadId, savedDocId, savedBy) => {
-        if (threadId === tid && savedDocId === docId && savedBy !== state.saving && slots.current.shown && !dirtyRef.current) {
+        if (threadId !== tid || savedDocId !== docId || savedBy === state.saving || !slots.current.shown) {
+          return;
+        }
+
+        if (dirtyRef.current) {
+          setSavedElsewhere(true);
+        } else {
           void openRef.current(true);
         }
       }),
     [tid, docId, state.saving, dirtyRef]
   );
+  useEffect(() => setSavedElsewhere(false), [shown?.epoch, tid, docId]);
 
   const paneEvents = usePaneEvents({ slots, update, live, state, setEmpty, setFailedVersion });
 
@@ -313,6 +322,7 @@ export function useOfficeDocument(tid: string | null, docId: number, meta: { for
     missing,
     empty,
     isOutdated,
+    isSavedElsewhere: isSavedElsewhere && dirty,
     isLoadFailed: failedVersion > 0,
     /** The pane on screen takes no input while its replacement is on the way, so nothing old is saved over the newer file. */
     isFrozen: !!incoming || (isOutdated && !dirty),

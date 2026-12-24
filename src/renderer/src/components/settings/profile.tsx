@@ -1,5 +1,5 @@
 import { Check } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { DEFAULT_PERSONA, PROFILE_LIMITS } from '../../../../shared/ipc';
 import { restartOnboarding, settings } from '@/state';
 import { api } from '@/api';
@@ -136,6 +136,14 @@ export function ProfileTab() {
   const [flash, setFlash] = useState(false);
   const [err, setErr] = useState('');
   const dirty = draft.personaName !== saved.personaName || draft.tone !== saved.tone || draft.userName !== saved.userName;
+  // Changed in another window: shown here too, unless there is unsaved typing to keep.
+  useEffect(() => {
+    if (!dirty) {
+      setSaved(current.profile);
+      setDraft(current.profile);
+    }
+    // oxlint-disable-next-line react/exhaustive-deps -- only a change from outside matters; typing here must not re-run it
+  }, [current.profile]);
   const set = (key: keyof typeof draft) => (e: Event) => setDraft({ ...draft, [key]: (e.target as HTMLInputElement).value });
   const save = async () => {
     setBusy(true);

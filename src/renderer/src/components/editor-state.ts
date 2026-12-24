@@ -15,6 +15,13 @@ const READ_ONLY_KEY = 'pengy.readOnlyDocs';
 /** The documents the user has set to Read only. Every other document is in Editing. */
 export const readOnlyDocs = signal<ReadonlySet<number>>(new Set(store.json<number[]>(READ_ONLY_KEY, [])));
 
+// Set in another window: the same here, at once.
+globalThis.addEventListener?.('storage', (e: StorageEvent) => {
+  if (e.key === READ_ONLY_KEY) {
+    readOnlyDocs.value = new Set(store.json<number[]>(READ_ONLY_KEY, []));
+  }
+});
+
 export function setReadOnly(docId: number, isReadOnly: boolean) {
   const next = new Set(readOnlyDocs.value);
   if (isReadOnly) {
@@ -57,6 +64,11 @@ export function tellDocSaved(threadId: string, docId: number, savedBy: object) {
     listener(threadId, docId, savedBy);
   }
 }
+
+/** Stands for an editor in another window, which saved the document. */
+const OTHER_WINDOW = {};
+
+window.pengy?.on('artifact:saved', ({ threadId, docId }) => tellDocSaved(threadId, docId, OTHER_WINDOW));
 
 type OfficeAnswerer = (request: OfficeLiveRequest) => Promise<unknown>;
 

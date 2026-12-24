@@ -61,6 +61,15 @@ function runPaneFocusKey(e: KeyboardEvent): boolean {
 
 /** The shortcuts with no other modifier rules: sidebar, side pane, pane close, focus, back and forward. They take Cmd only. */
 function runCommandKey(e: KeyboardEvent) {
+  // Behind Search, Settings or another dialog, the panes are out of reach: Cmd+W must not close one the user cannot see.
+  if (searchOpen.value || settingsOpen.value || document.querySelector('[role=dialog][data-state=open]')) {
+    if (e.key.toLowerCase() === 'w') {
+      e.preventDefault(); // nor the window
+    }
+
+    return;
+  }
+
   if (runPaneFocusKey(e)) {
     e.preventDefault();
 
@@ -79,14 +88,16 @@ function runCommandKey(e: KeyboardEvent) {
     return;
   }
 
-  if (e.key === '\\' && !e.shiftKey) {
+  // Off the chat page the panes are not on screen.
+  const isChatPage = appPage.value === 'chat';
+  if (isChatPage && e.key === '\\' && !e.shiftKey) {
     setPane(activeId.value, !paneOpen.value);
-  } else if (e.shiftKey && (e.code === 'Backslash' || e.key === '|')) {
+  } else if (isChatPage && e.shiftKey && (e.code === 'Backslash' || e.key === '|')) {
     e.preventDefault();
     setPaneFullWidth(activeId.value, !(paneOpen.value && paneFullWidth.value));
   }
 
-  if (searchOpen.value || settingsOpen.value || e.shiftKey || e.altKey) {
+  if (e.shiftKey || e.altKey) {
     return;
   }
 

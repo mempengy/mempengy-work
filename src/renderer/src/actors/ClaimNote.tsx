@@ -142,7 +142,7 @@ function ClaimGroupRow({ group, isMultiAgent, onJump }: { group: ClaimGroup; isM
   return (
     <div class="py-1.5">
       <div class="flex items-center justify-between gap-2 px-3 py-1">
-        <ProfilePopover profile={profileForActor(group.actor)} class="flex min-w-0 items-center gap-1.5">
+        <ProfilePopover profile={profileForActor(group.actor, usePaneThreadId())} class="flex min-w-0 items-center gap-1.5">
           <ActorMark actor={group.actor} size={16} />
           <span class="truncate text-xs font-semibold text-foreground">{group.look.name}</span>
           <span class="shrink-0 text-xs tabular-nums text-muted-foreground">({group.claims.length})</span>

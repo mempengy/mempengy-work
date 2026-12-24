@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
 import type { FlowNodeKind } from '../../../../shared/flow';
 
 export type NodeDraft = { id: string; label: string; description: string; kind: FlowNodeKind };
@@ -6,7 +7,7 @@ export type EdgeDraft = { id: string; label: string; animated: boolean };
 export type FlowPanels = ReturnType<typeof useFlowPanels>;
 
 /** What is open for editing: an inline rename, the node popover or the connection popover. */
-export function useFlowPanels() {
+export function useFlowPanels(canvasRef: RefObject<HTMLElement | null>) {
   const [nodeOpen, setNodeOpen] = useState(false);
   const [nodeDraft, setNodeDraft] = useState<NodeDraft>({ id: '', label: '', description: '', kind: 'default' });
   const [editorAnchor, setEditorAnchor] = useState({ x: 0, y: 0 });
@@ -25,14 +26,21 @@ export function useFlowPanels() {
     }
 
     const dismiss = () => closeEditors();
+    // Only a scroll that moves the chart leaves the popover off its node: not the chat beside it, or another split pane.
+    const dismissOnScroll = (e: Event) => {
+      if (e.target instanceof Node && e.target.contains(canvasRef.current)) {
+        closeEditors();
+      }
+    };
+
     window.addEventListener('blur', dismiss);
-    document.addEventListener('scroll', dismiss, true);
+    document.addEventListener('scroll', dismissOnScroll, true);
 
     return () => {
       window.removeEventListener('blur', dismiss);
-      document.removeEventListener('scroll', dismiss, true);
+      document.removeEventListener('scroll', dismissOnScroll, true);
     };
-  }, [nodeOpen, edgeDraft]);
+  }, [nodeOpen, edgeDraft, canvasRef]);
 
   return {
     nodeOpen,
