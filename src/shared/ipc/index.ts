@@ -37,6 +37,7 @@ import type {
   JobInfo
 } from './chats';
 import type { FileNode, FileHit, GitState, FileChange, WorkspaceTree, ProjectPatch } from './projects';
+import type { SlideSpotPick } from '../slide-pin';
 import type { NewArtifact, OfficeFormat, Artifact, ArtifactHit, ArtifactSummary, ArtifactVersion, Comment } from './artifacts';
 import type { BrowserTabInfo } from './browser';
 import type { McpServerInfo, McpServerInput } from './connectors';
@@ -233,7 +234,9 @@ export interface IpcInvoke {
   'artifacts:versions': (threadId: string, docId: number) => ArtifactVersion[];
   'artifacts:restore': (threadId: string, docId: number, versionId: number) => Artifact | null;
   'comments:list': (threadId: string, docId: number) => Comment[];
-  'comments:add': (threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor }, body: string) => Comment;
+  'comments:add': (threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor; spot?: SlideSpotPick }, body: string) => Comment;
+  /** Moves a slide comment's pin to another place, or to the whole slide. */
+  'comments:pin': (threadId: string, id: number, spot: SlideSpotPick) => void;
   'comments:anchor': (threadId: string, id: number, anchor: QuoteAnchor, quote: string) => void;
   'comments:reply': (threadId: string, parentId: number, body: string) => Comment;
   'comments:resolve': (threadId: string, id: number, resolved: boolean) => void;

@@ -1,3 +1,4 @@
+import type { SlidePin } from '../slide-pin';
 import type { QuoteAnchor } from '../quote-anchor';
 import type { Actor } from '../actor';
 
@@ -58,6 +59,8 @@ export interface Comment {
   quote: string;
   /** What surrounds the quote. Null when it was never seen in a document. */
   anchor: QuoteAnchor | null;
+  /** Where on a presentation the comment points. Null elsewhere. */
+  pin: SlidePin | null;
   body: string;
   author: Actor;
   resolved: boolean;

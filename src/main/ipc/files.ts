@@ -5,6 +5,7 @@ import { BLANK_DOC } from '../../shared/blank-doc';
 import { gitState } from '../git-state';
 import { installedApps, openInApp, repositoryUrl } from '../folder-actions';
 import { copy } from '../../themes/active';
+import { pinFor } from '../pin-follow';
 
 /** The channels for what can be done with the folder a chat works in. */
 const folderHandlers = ({ rootIfAny }: Deps) => {
@@ -127,7 +128,18 @@ const documentHandlers = ({ artifacts, officeLive, comments, commentAsks }: Deps
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
     'artifacts:restore': (_e, id, doc, version) => artifacts.restore(id, doc, version, { actor: 'user' }),
     'comments:list': (_e, id, doc) => comments.list(id, doc),
-    'comments:add': (_e, ...[id, doc, passage, body]) => commentAsks.add(id, doc, passage, body),
+    'comments:add': async (_e, ...[id, doc, { spot, ...passage }, body]) => {
+      const pin = spot && (await pinFor(artifacts, id, doc, spot));
+
+      return commentAsks.add(id, doc, { ...passage, pin }, body);
+    },
+    'comments:pin': async (_e, id, commentId, spot) => {
+      const comment = comments.list(id).find((candidate) => candidate.id === commentId && candidate.parentId === null);
+      const pin = comment && (await pinFor(artifacts, id, comment.docId, spot));
+      if (pin) {
+        comments.setPin(id, commentId, pin, copy.editor.slides.slideN(spot.slide));
+      }
+    },
     'comments:reply': (_e, id, parent, body) => commentAsks.reply(id, parent, body),
     'comments:resolve': (_e, id, commentId, isResolved) => comments.resolve(id, commentId, isResolved),
     'comments:anchor': (_e, ...[id, commentId, anchor, quote]) => comments.setAnchor(id, commentId, anchor, quote),
