@@ -188,6 +188,7 @@ export const fileAnswers: Answers = {
 
     return versions.find((doc) => doc.id === args[1]) ?? versions[versions.length - 1] ?? null;
   },
+  'artifacts:holdCursor': async () => undefined,
   'artifacts:save': async (...args) => {
     const doc = fakeDoc(args[0]).find((item) => item.id === args[1]);
     if (doc && doc.kind !== 'doc' && args[3] !== undefined && args[3] !== doc.markdown) {

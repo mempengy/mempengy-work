@@ -4,6 +4,8 @@ export default {
   claim: {
     editingBy: (who: string | number | null | undefined) => `${who} is editing`,
     page: 'the page',
+    release: 'Release',
+    releaseFrom: (name: string, part: string | number | null | undefined) => `Release ${part} from ${name}`,
     node: (part: string | number | null | undefined) => `node ${part}`,
     slide: (part: string | number | null | undefined) => `slide ${part}`,
     editing: (name: string, part: string | number | null | undefined) => `${name} is editing ${part}`

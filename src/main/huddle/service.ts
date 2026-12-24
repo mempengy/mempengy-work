@@ -172,6 +172,15 @@ export class HuddleService extends HuddleQuestions {
   done(threadId: string, note: string, status: 'done' | 'blocked' = 'done', assumptions: string[] = []): void {
     const me = this.requireMember(threadId);
     const huddle = this.d.huddles.get(me.huddleId)!;
+    // In line for a part, its work is not over. A wind-up is different: the line is closed then.
+    const waits = huddle.status === 'running' ? (this.d.claims?.line.waitsOf(memberActor(threadId)) ?? []) : [];
+    if (waits.length) {
+      const [{ part, artifactId }] = waits;
+      throw new Error(
+        `You are still in line for ${part} of #${artifactId}: end your turn, and you will be woken. To give it up, call artifact_release for it first.`
+      );
+    }
+
     this.d.huddles.setMemberStatus(me.threadId, status, note);
     this.d.huddles.addAssumptions(me.threadId, assumptions);
     if (huddle.status === 'running') {
@@ -273,6 +282,9 @@ export class HuddleService extends HuddleQuestions {
     if (member) {
       this.announceFirstTakes(huddle.id);
     } else if (outcome === 'done') {
+      // The facilitator's run is over: what it claimed is free again.
+      const artifacts = this.d.artifacts.list(huddle.threadId).map((artifact) => artifact.id);
+      this.d.claims?.releaseIn(artifacts, 'persona');
       this.closeIfFinished(huddle.id);
     }
 
@@ -309,33 +321,9 @@ export class HuddleService extends HuddleQuestions {
     if (this.isWaiting(threadId)) {
       this.d.claims?.renew(memberActor(threadId));
     } else {
+      this.d.claims?.line.leave(null, memberActor(threadId));
       this.d.claims?.releaseAll(memberActor(threadId));
     }
-  }
-
-  /** Whether an answer is still to come to this member: from the user, or from a colleague that can still give it. */
-  isWaiting(threadId: string, seen = new Set<string>()): boolean {
-    const member = this.d.huddles.member(threadId);
-    const huddle = member && this.d.huddles.get(member.huddleId);
-    if (!member || !huddle || huddle.status === 'ended' || member.status === 'removed' || member.status === 'done') {
-      return false;
-    }
-
-    const actor = memberActor(threadId);
-    if (this.d.huddles.questions.open(huddle.id).some((question) => question.askedBy === actor)) {
-      return true;
-    }
-
-    // Two that wait only for each other are not waiting for anything that will come.
-    seen.add(threadId);
-
-    return this.d.huddles.unansweredAsks(huddle.id, actor).some((other) => !seen.has(other) && this.mayStillAnswer(other, seen));
-  }
-
-  private mayStillAnswer(threadId: string, seen: Set<string>): boolean {
-    const status = this.d.huddles.member(threadId)?.status;
-
-    return status === 'running' || status === 'queued' || this.d.huddles.hasInbox(threadId) || this.isWaiting(threadId, seen);
   }
 
   /** What becomes of a member whose run is over. */
@@ -347,6 +335,7 @@ export class HuddleService extends HuddleQuestions {
     if (isEnding) {
       // A member whose run ends while the huddle winds up is finished: it cannot go on, and what is waiting for it is dropped.
       this.d.huddles.takeInbox(threadId);
+      this.d.claims?.line.leave(null, memberActor(threadId));
       this.d.claims?.releaseAll(memberActor(threadId));
       if (isUnfinished) {
         this.d.huddles.setMemberStatus(threadId, 'done', member.note || copy.system.huddle.stoppedAtEnd);

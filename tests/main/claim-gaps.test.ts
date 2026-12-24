@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
-import { CLAIM_TTL_MS, ClaimStore } from '../../src/main/claims';
+import { CLAIM_TTL_MS, ClaimStore, locksOf } from '../../src/main/claims';
 import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
 import { officeTools } from '../../src/main/agent/tools/office-tools';
 import type { Actor } from '../../src/shared/actor';
@@ -33,6 +33,7 @@ function setup({ isHuddle = true } = {}) {
   );
   const actorOf = (id: string): Actor => (id.startsWith('m') ? `member:${id}` : 'persona');
   const resourceThreadId = (id: string) => (id.startsWith('m') ? 't1' : id);
+  store.locks = locksOf(claims, () => undefined);
   const access = { store: claims, areRequired: () => isHuddle, changed: () => undefined };
   const tools = Object.fromEntries(
     [

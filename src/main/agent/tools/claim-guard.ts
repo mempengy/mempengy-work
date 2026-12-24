@@ -2,8 +2,9 @@ import type { ClaimRow, ClaimStore } from '../../claims';
 import { CLAIM_TTL_MS } from '../../claims';
 import type { Actor } from '../../../shared/actor';
 import type { Artifact } from '../../../shared/ipc';
+import type { Identified } from '../../../shared/block-ids';
 import { threadOf, type ToolConfig } from './tool-helpers';
-import { changedParts, changesPart, doPartsOverlap } from './claim-rules';
+import { changedParts, doPartsOverlap, type Written } from './claim-rules';
 
 export interface ClaimAccess {
   store: ClaimStore;
@@ -49,33 +50,21 @@ export class ClaimGuard {
     this.claims?.store.renew(this.actorFor(cfg), artifactId);
   }
 
-  /** Throws when the change would touch a part another agent holds. */
+  /** For a change the store cannot see into, such as a file's slide or cells: the tool says which parts it touches. */
   assertFree(cfg: ToolConfig, artifactId: number, isTouched: (part: string) => boolean) {
-    this.renew(cfg, artifactId);
-    const held = this.heldByOthers(cfg, artifactId).find((claim) => isTouched(claim.part));
-    if (held) {
-      const { store } = this.claims!;
-      throw new Error(
-        `${held.part} of #${artifactId} is being edited by ${store.nameOf(held.actor)} ${store.describeEnd(held)}, so nothing was changed. Work on another part, leave a comment with the artifact_comment_add tool, or try again once it is released.`
-      );
-    }
+    this.claims?.store.assertUntouched(artifactId, this.actorFor(cfg), (claim) => isTouched(claim.part));
   }
 
-  /** For a write's `guard`. The user's own edits never pass through here. */
-  readonly forWrite = (cfg: ToolConfig, artifactId: number) => (before: string, after: string) =>
-    this.assertFree(cfg, artifactId, (part) => changesPart(part, before, after));
-
   /** While members work side by side, a member holds what it has just written, unless that would cover what another holds. */
-  take(cfg: ToolConfig, artifact: { id: number; markdown: string }, parts: string[]) {
+  take(cfg: ToolConfig, artifactId: number, parts: Written[], blocks: Identified[] = []) {
     if (!this.isMemberAmongOthers(cfg) || !parts.length) {
       return;
     }
 
-    const others = this.heldByOthers(cfg, artifact.id);
-    for (const part of parts) {
-      if (!others.some((claim) => doPartsOverlap(part, claim.part, artifact.markdown))) {
-        this.claims!.store.claim(artifact.id, part, this.actorFor(cfg), CLAIM_TTL_MS);
-      }
+    const others = this.heldByOthers(cfg, artifactId);
+    const isFree = (part: Written) => !others.some((claim) => doPartsOverlap(part, claim, blocks));
+    for (const part of parts.flatMap((wanted) => (isFree(wanted) ? [wanted] : (wanted.instead ?? []).filter(isFree)))) {
+      this.claims!.store.claim(artifactId, part, this.actorFor(cfg), CLAIM_TTL_MS);
     }
 
     this.claims!.changed(this.taskOf(cfg));
@@ -83,6 +72,8 @@ export class ClaimGuard {
 
   /** `take` for a rewrite of an artifact's text. */
   takeChanged(cfg: ToolConfig, before: string, after: Pick<Artifact, 'id' | 'kind' | 'markdown'>) {
-    this.take(cfg, after, changedParts(after.kind, before, after.markdown));
+    // Only a document's parts are blocks.
+    const blocks = after.kind === 'doc' && this.isMemberAmongOthers(cfg) ? this.claims!.store.blocks.sync(after.id, after.markdown) : [];
+    this.take(cfg, after.id, changedParts(after.kind, before, after.markdown, blocks), blocks);
   }
 }

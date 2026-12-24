@@ -1,4 +1,5 @@
-import { memberActor } from '../../shared/actor';
+import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
+import type { Wait } from '../claim-line';
 import { BUDGET_STEP_TOKENS, UNLIMITED_BUDGET, WRAP_UP_TIMEOUT_MS } from '../../shared/huddle/hats';
 import { copy } from '../../themes/active';
 import { SILENT_MARKER } from '../agent/silent';
@@ -27,6 +28,7 @@ export class HuddleEnding extends HuddleBus {
     setMember: (_, { threadId, status, reason }) => {
       this.d.huddles.setMemberStatus(threadId, status, noteFor(reason));
       if (status === 'removed') {
+        this.d.claims?.line.leave(null, memberActor(threadId));
         this.d.claims?.releaseAll(memberActor(threadId));
       }
     },
@@ -98,6 +100,11 @@ export class HuddleEnding extends HuddleBus {
   }
 
   private close({ id, threadId }: HuddleRow) {
+    // The line is emptied first, so that letting go gives nothing to anyone.
+    for (const member of this.d.huddles.members(id)) {
+      this.d.claims?.line.leave(null, memberActor(member.threadId));
+    }
+
     for (const member of this.d.huddles.members(id)) {
       this.d.claims?.releaseAll(memberActor(member.threadId));
     }
@@ -198,6 +205,23 @@ export class HuddleEnding extends HuddleBus {
   recover() {
     for (const huddle of this.d.huddles.unfinished()) {
       this.dispatch(huddle.id, { type: 'restarted' });
+      this.clearLine(huddle.id);
+    }
+  }
+
+  /** A lock left by the last run only times out, which would move no line: those in one are told to claim again. */
+  private clearLine(huddleId: string) {
+    for (const { threadId } of this.d.huddles.members(huddleId)) {
+      const actor = memberActor(threadId);
+      const [wait] = this.d.claims?.line.waitsOf(actor) ?? [];
+      if (wait) {
+        this.d.claims?.line.leave(null, actor);
+        this.tellMember(
+          huddleId,
+          threadId,
+          `[Huddle] The app restarted, so you are no longer in line for ${wait.part} of #${wait.artifactId}. Claim it again if you still need it.`
+        );
+      }
     }
   }
 
@@ -250,6 +274,71 @@ export class HuddleEnding extends HuddleBus {
     return true;
   }
 
+  constructor(...args: ConstructorParameters<typeof HuddleBus>) {
+    super(...args);
+    if (this.d.claims) {
+      this.d.claims.line.keeper = {
+        canWait: (actor) => this.d.huddles.get(this.member(memberIdOf(actor) ?? '')?.huddleId ?? '')?.status === 'running',
+        granted: (wait, isGone) => this.tellGranted(wait, isGone)
+      };
+    }
+  }
+
+  /** Wakes a member that reached the head of the line. */
+  private tellGranted({ artifactId, part, actor }: Wait, isGone: boolean) {
+    const threadId = memberIdOf(actor) ?? '';
+    const member = this.member(threadId);
+    if (!member) {
+      return;
+    }
+
+    const body = isGone
+      ? `[Huddle] ${part} of #${artifactId}, which you waited for, was removed. Read #${artifactId} again.`
+      : `[Huddle] ${part} of #${artifactId} is yours now, held for you for a short time. Read it, then make your change.`;
+    this.send(member.huddleId, { from: 'persona', to: threadId, rootId: null, artifactId, quote: '', body, depth: 0 }, [threadId]);
+  }
+
+  /** The user takes a lock from a member of this chat's huddle. */
+  releaseClaim(chatId: string, { artifactId, part, actor, blockId }: { artifactId: number; part: string; actor: Actor; blockId?: number }) {
+    const huddle = this.d.huddles.active(chatId);
+    if (huddle) {
+      this.d.claims?.take(artifactId, part, actor, blockId);
+      this.publish(huddle.id);
+    }
+  }
+
+  /** Whether an answer is still to come to this member: from the user, or from a colleague that can still give it. */
+  isWaiting(threadId: string, seen = new Set<string>()): boolean {
+    const member = this.d.huddles.member(threadId);
+    const huddle = member && this.d.huddles.get(member.huddleId);
+    if (!member || !huddle || huddle.status === 'ended' || member.status === 'removed' || member.status === 'done') {
+      return false;
+    }
+
+    const actor = memberActor(threadId);
+    if (this.d.huddles.questions.open(huddle.id).some((question) => question.askedBy === actor)) {
+      return true;
+    }
+
+    // Two that wait only for each other are not waiting for anything that will come.
+    seen.add(threadId);
+
+    // In line, it waits for whoever holds the part, while that one can still let go.
+    const isInLine = (this.d.claims?.line.holdersAhead(actor) ?? []).some((holder) => {
+      const other = memberIdOf(holder);
+
+      return !other || (!seen.has(other) && this.mayStillAnswer(other, seen));
+    });
+
+    return isInLine || this.d.huddles.unansweredAsks(huddle.id, actor).some((other) => !seen.has(other) && this.mayStillAnswer(other, seen));
+  }
+
+  private mayStillAnswer(threadId: string, seen: Set<string>): boolean {
+    const status = this.d.huddles.member(threadId)?.status;
+
+    return status === 'running' || status === 'queued' || this.d.huddles.hasInbox(threadId) || this.isWaiting(threadId, seen);
+  }
+
   /** The facilitator ends its chat's huddle, after the members have wrapped up. */
   endFor(threadId: string) {
     const huddle = this.d.huddles.active(threadId);
@@ -265,6 +354,15 @@ export class HuddleEnding extends HuddleBus {
     if (silent.length) {
       throw new Error(
         `The Huddle session cannot end yet: ${silent.map((member) => member.name).join(', ')} ${silent.length === 1 ? 'has' : 'have'} not weighed in. This is not news for the user: do not mention it, do not answer the question yourself, and end your turn now with ${SILENT_MARKER}. Their [Huddle] messages wake you; call the huddle_end tool again once they have all weighed in.`
+      );
+    }
+
+    const inLine = this.d.huddles
+      .members(huddle.id)
+      .filter((member) => this.d.claims?.line.holdersAhead(memberActor(member.threadId)).length && this.isWaiting(member.threadId));
+    if (inLine.length) {
+      throw new Error(
+        `The Huddle session cannot end yet: ${inLine.map((member) => member.name).join(', ')} still waits for a part another is editing. End your turn now with ${SILENT_MARKER}.`
       );
     }
 

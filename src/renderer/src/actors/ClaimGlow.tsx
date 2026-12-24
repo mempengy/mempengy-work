@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { ActorMark } from './ActorMark';
-import { claimsOn, memberLook } from './looks';
+import { claimsOn, memberLook, releaseClaim } from './looks';
+import type { Claim } from '../chat-slots';
 import { copy } from '../../../themes/active';
 
 interface Box {
@@ -11,11 +12,22 @@ interface Box {
   color: string;
   actor: string;
   who: string;
+  claim: Claim;
 }
 
 const norm = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
-/** Where a claimed part sits in the editor: a heading and what follows it up to the next heading, or the whole page. Other parts have no place to draw. */
+/** A locked paragraph, found by how it starts. Spaces and the bars of a table are left out: the editor has neither between cells. */
+function paragraphBox(editor: HTMLElement, excerpt: string) {
+  const squash = (text: string) => text.replace(/[\s|]/g, '').toLowerCase();
+  const found = [...editor.querySelectorAll<HTMLElement>('[data-content-type]:not([data-content-type="heading"])')].find((element) =>
+    squash(element.textContent ?? '').startsWith(squash(excerpt))
+  );
+
+  return found?.getBoundingClientRect();
+}
+
+/** Where a claimed part sits in the editor: a heading and what follows it up to the next heading, or a paragraph, or the whole page. Other parts have no place to draw. */
 function boxesOf(body: HTMLElement, artifactId: number): Box[] {
   const claims = claimsOn(artifactId);
   if (!claims.length) {
@@ -32,10 +44,19 @@ function boxesOf(body: HTMLElement, artifactId: number): Box[] {
   const out: Box[] = [];
   for (const claim of claims) {
     const look = memberLook(claim.actor);
-    const base = { key: `${claim.part}:${claim.actor}`, color: look.color, actor: claim.actor, who: look.name };
+    const base = { key: `${claim.part}:${claim.nth ?? 0}:${claim.actor}`, color: look.color, actor: claim.actor, who: look.name, claim };
     if (claim.part === 'page') {
       const editorBox = editor.getBoundingClientRect();
       out.push({ ...base, top: editorBox.top - origin.top, height: editorBox.height });
+      continue;
+    }
+
+    if (claim.part.startsWith('block:')) {
+      const paragraph = paragraphBox(editor, claim.part.slice('block:'.length));
+      if (paragraph) {
+        out.push({ ...base, top: paragraph.top - origin.top, height: paragraph.height });
+      }
+
       continue;
     }
 
@@ -44,7 +65,8 @@ function boxesOf(body: HTMLElement, artifactId: number): Box[] {
     }
 
     const want = norm(claim.part.slice('heading:'.length));
-    const i = heads.findIndex((heading) => norm(heading.textContent ?? '') === want);
+    const head = heads.filter((heading) => norm(heading.textContent ?? '') === want)[claim.nth ?? 0];
+    const i = head ? heads.indexOf(head) : -1;
     if (i < 0) {
       continue;
     }
@@ -63,7 +85,7 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
   const [done, setDone] = useState<Box[]>([]);
   const last = useRef<Box[]>([]);
   const claims = claimsOn(artifactId);
-  const sig = claims.map((claim) => `${claim.part}:${claim.actor}`).join('|');
+  const sig = claims.map((claim) => `${claim.part}:${claim.nth ?? 0}:${claim.actor}`).join('|');
 
   useEffect(() => {
     const measure = () => {
@@ -96,7 +118,7 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
       {boxes.map((box) => (
         <div
           key={box.key}
-          class="enter-soft pointer-events-none absolute -left-1 right-0 rounded-r-md border-l-[3px] transition-[top,height] duration-300 ease-[var(--ease)]"
+          class="enter-soft pointer-events-none absolute -left-1 right-0 z-10 rounded-r-md border-l-[3px] transition-[top,height] duration-300 ease-[var(--ease)]"
           style={{ top: box.top, height: box.height, borderColor: box.color, background: `${box.color}0f`, boxShadow: `0 0 18px ${box.color}22` }}
         >
           <span
@@ -105,6 +127,9 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
           >
             <ActorMark actor={box.actor as never} size={12} />
             {copy.huddle.claim.editingBy(box.who)}
+            <button type="button" class="pointer-events-auto ml-0.5 rounded-full px-1 hover:bg-on-color/20" onClick={() => releaseClaim(box.claim)}>
+              {copy.huddle.claim.release}
+            </button>
           </span>
         </div>
       ))}

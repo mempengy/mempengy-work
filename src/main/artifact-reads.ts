@@ -1,3 +1,6 @@
+import type { CursorBlock } from '../shared/cursor-block';
+import { BlockStore } from './artifact-blocks';
+import { CursorHolds } from './cursor-hold';
 import type { DatabaseSync } from 'node:sqlite';
 import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm';
 import { listed } from './db';
@@ -9,7 +12,19 @@ import type { ThreadMode } from '../shared/events';
 import { HIT_END, HIT_START } from '../shared/search';
 import { toActor, type Actor } from '../shared/actor';
 import { pendingCount } from '../shared/outline';
-import { authorship, type People, KEEP_VERSIONS, KEEP_OFFICE_VERSIONS, toKind, toFormat, toArtifact, META, toBytes } from './artifact-rows';
+import {
+  authorship,
+  type ArtifactLocks,
+  type People,
+  type WriteOpts,
+  KEEP_VERSIONS,
+  KEEP_OFFICE_VERSIONS,
+  toKind,
+  toFormat,
+  toArtifact,
+  META,
+  toBytes
+} from './artifact-rows';
 
 /** Reading the documents of a chat, and keeping their history. */
 export class ArtifactReader {
@@ -18,11 +33,34 @@ export class ArtifactReader {
   /** Set by the app: told after each change to a chat's documents or files, with the chat, the artifact, its new version and who changed it. */
   onChange?: (threadId: string, artifactId: number, version: number, actor: Actor) => void;
 
+  /** Set by the app: the parts agents hold. Without it nothing is held. */
+  locks?: ArtifactLocks;
+
   /** Set by the app: who else than the user and the persona can be an author. */
   people?: People;
 
-  constructor(db: DatabaseSync) {
+  /** The block of each document the user is typing in. */
+  protected readonly cursors: CursorHolds;
+
+  constructor(db: DatabaseSync, now: () => number = Date.now) {
     this.orm = orm(db);
+    this.cursors = new CursorHolds(new BlockStore(db), now);
+  }
+
+  /** An agent's change is refused when it touches the block being typed in, or what another agent holds. The user's never is. */
+  protected assertFree(current: Artifact, after: string, { actor = 'persona' }: WriteOpts, isRename = false) {
+    if (actor !== 'user') {
+      this.cursors.assertFree(current.id, current.markdown, after);
+      this.locks?.assertFree({ artifactId: current.id, actor, before: current.markdown, after, isRename });
+    }
+  }
+
+  /** Where the user's cursor is in a document, so that an agent leaves that block alone; null when it has left. */
+  holdCursor(threadId: string, docId: number, cursor: CursorBlock | null) {
+    const current = this.get(threadId, docId);
+    if (current?.kind === 'doc') {
+      this.cursors.set(docId, cursor, current.markdown);
+    }
   }
 
   /** Every written document of every chat, for a copy the user can read. */

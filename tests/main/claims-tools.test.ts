@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
-import { ClaimStore } from '../../src/main/claims';
+import { ClaimStore, locksOf } from '../../src/main/claims';
 import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
 import type { Actor } from '../../src/shared/actor';
 
@@ -18,6 +18,7 @@ function setup(areRequired: boolean) {
   const store = new ArtifactStore(db);
   const names: Record<string, string> = { 'member:m1': 'Critic', 'member:m2': 'Legal' };
   const claims = new ClaimStore(db, (actorId: Actor) => names[actorId] ?? 'Member');
+  store.locks = locksOf(claims, () => undefined);
   const tools = Object.fromEntries(
     artifactTools(store, new CommentStore(db), {
       resourceThreadId: (id) => (id.startsWith('m') ? 't1' : id),

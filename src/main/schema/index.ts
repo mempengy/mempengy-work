@@ -335,6 +335,38 @@ export const tokenUsage = sqliteTable(
   (table) => [index('token_usage_at').on(table.at), index('token_usage_thread').on(table.threadId)]
 );
 
+/**
+ * The blocks of a document (headings, paragraphs, list items, tables, code), so that a lock can name one however the text moves.
+ * AUTOINCREMENT, so that the ID of a removed block is never given to another.
+ */
+export const artifactBlocks = sqliteTable(
+  'artifact_blocks',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    artifactId: integer('artifact_id')
+      .notNull()
+      .references(() => artifacts.id, { onDelete: 'cascade' }),
+    position: integer().notNull(),
+    text: text().notNull()
+  },
+  (table) => [index('artifact_blocks_artifact').on(table.artifactId, table.position)]
+);
+
+/** The members waiting for a part another holds, in the order they asked. */
+export const artifactClaimWaits = sqliteTable(
+  'artifact_claim_waits',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    artifactId: integer('artifact_id')
+      .notNull()
+      .references(() => artifacts.id, { onDelete: 'cascade' }),
+    part: text().notNull(),
+    blockId: integer('block_id').notNull().default(-1),
+    actor: text().notNull()
+  },
+  (table) => [uniqueIndex('artifact_claim_waits_place').on(table.artifactId, table.actor, table.part, table.blockId)]
+);
+
 /** A member's claim on part of an artifact: "I am working on this section". It expires unless renewed, or its holder waits for an answer. */
 export const artifactClaims = sqliteTable(
   'artifact_claims',
@@ -345,11 +377,13 @@ export const artifactClaims = sqliteTable(
       .references(() => artifacts.id, { onDelete: 'cascade' }),
     /** heading:<text>, slide:<n>, range:<Sheet>!<A1:C9>, node:<id>, or page. */
     part: text().notNull(),
+    /** The block of `artifact_blocks` a section or paragraph lock is on. -1 for a part that is not a block of a document. */
+    blockId: integer('block_id').notNull().default(-1),
     /** The member, as an actor ('member:<thread id>'). */
     actor: text().notNull(),
     expiresAt: integer('expires_at').notNull()
   },
-  (table) => [uniqueIndex('artifact_claims_part').on(table.artifactId, table.part)]
+  (table) => [uniqueIndex('artifact_claims_block').on(table.artifactId, table.part, table.blockId)]
 );
 
 /** A custom expert the user made. Presets live in code (shared/hats). `model` null means the chat's own model. */

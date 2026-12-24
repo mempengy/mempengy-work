@@ -127,7 +127,7 @@ export function splitBlocks(md: string): Block[] {
 }
 
 /** A block with the differences between Markdown writers taken out: list markers, escapes, emphasis marks and spacing. */
-function loose(text: string): string {
+export function loose(text: string): string {
   if (RULE.test(text)) {
     return '---';
   }

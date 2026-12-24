@@ -1,5 +1,6 @@
 import { ActorMark } from './ActorMark';
-import { claimsOn, memberLook } from './looks';
+import { X } from 'lucide-preact';
+import { claimsOn, memberLook, releaseClaim } from './looks';
 import { copy } from '../../../themes/active';
 
 /** What a claim's part reads as to the user: a heading's text, "slide 3", a range, a node, or the whole page. */
@@ -10,6 +11,10 @@ export const partLabel = (part: string): string => {
 
   if (part.startsWith('heading:')) {
     return part.slice('heading:'.length);
+  }
+
+  if (part.startsWith('block:')) {
+    return `“${part.slice('block:'.length)}…”`;
   }
 
   if (part.startsWith('slide:')) {
@@ -29,7 +34,8 @@ export const partLabel = (part: string): string => {
 
 /** Who is working on which part of this artifact right now, in each member's colour. Empty when nobody has a claim here. */
 export function ClaimNote({ artifactId, class: cls }: { artifactId: number; class?: string }) {
-  const claims = claimsOn(artifactId);
+  // Two sections with one heading read the same, so they are said once.
+  const claims = [...new Map(claimsOn(artifactId).map((claim) => [`${claim.part}:${claim.actor}`, claim])).values()];
   if (!claims.length) {
     return null;
   }
@@ -49,6 +55,16 @@ export function ClaimNote({ artifactId, class: cls }: { artifactId: number; clas
             <span key={partLabel(claim.part)} class="ticker-in">
               {copy.huddle.claim.editing(who.name, partLabel(claim.part))}
             </span>
+            <button
+              type="button"
+              class="-mr-1 rounded-full p-0.5 opacity-70 hover:bg-on-color/20 hover:opacity-100 focus-visible:opacity-100"
+              title={copy.huddle.claim.release}
+              aria-label={copy.huddle.claim.releaseFrom(who.name, partLabel(claim.part))}
+              // Said once for every section with this heading, so all of them are let go.
+              onClick={() => releaseClaim({ ...claim, blockId: undefined })}
+            >
+              <X size={11} aria-hidden="true" />
+            </button>
           </span>
         );
       })}

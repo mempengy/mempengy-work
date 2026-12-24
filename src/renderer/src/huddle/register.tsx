@@ -1,8 +1,9 @@
 /** The huddle's one way into the window: it fills the chat's slots. Its tabs are listed with the other tabs of the right pane. */
+import { api } from '../api';
 import { Users } from 'lucide-preact';
 import { copy } from '../../../themes/active';
 import { fillChatSlots } from '../chat-slots';
-import { settings } from '../state';
+import { activeId, settings } from '../state';
 import { loadFocus, loadHuddle } from './api';
 import { BudgetCard, isBudgetCardShown } from './components/BudgetCard';
 import { FocusChip } from './components/FocusChip';
@@ -50,6 +51,12 @@ export function registerHuddle() {
       lookOf,
       lookNamed,
       claims: () => huddle.value?.claims ?? [],
+      release: ({ artifactId, part, actor, blockId }) => {
+        const threadId = activeId.value;
+        if (threadId) {
+          void api.huddle.release(threadId, { artifactId, part, actor, blockId });
+        }
+      },
       allNames: () => [...new Set([...Object.values(memberNames.value), ...hatList.value.map((hat) => hat.name)])],
       loadNames: loadHats,
       activityOf

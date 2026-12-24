@@ -7,9 +7,10 @@ import { docLinkMarker } from '../../../shared/doc-link';
 import { flowLinkMarker } from '../../../shared/flow';
 import { a2uiLinkMarker } from '../../../shared/a2ui';
 import { htmlLinkMarker } from '../../../shared/html';
+import type { Identified } from '../../../shared/block-ids';
 import { threadOf, type ToolConfig } from './tool-helpers';
 import { formatFindings, lintDoc } from '../office/doc-lint';
-import { doPartsOverlap } from './claim-rules';
+import { doPartsOverlap, labelOf, type Part } from './claim-rules';
 import { ClaimGuard, type ClaimAccess, type Identity } from './claim-guard';
 import type { LostComment } from '../../comment-follow';
 
@@ -77,21 +78,15 @@ export class ArtifactSession {
     }
   };
 
-  /** The guard of a create that replaces the artifact of the same kind and title; none when it makes a new one. */
-  readonly replaceGuard = (cfg: ToolConfig, title: string, kind: ArtifactKind) => {
-    const same = this.store.list(this.taskOf(cfg)).find((doc) => doc.kind === kind && doc.title.toLowerCase() === title.trim().toLowerCase());
-
-    return same && this.guard.forWrite(cfg, same.id);
-  };
-
   /** Refuses a claim that covers some of what another agent already holds, under another name. */
-  readonly assertNoOverlap = (cfg: ToolConfig, artifact: { id: number; markdown: string }, part: string) => {
+  readonly assertNoOverlap = (cfg: ToolConfig, artifactId: number, part: Part, blocks: Identified[]) => {
     const actor = this.actorFor(cfg);
-    const held = this.claims?.store.list(artifact.id).find((claim) => claim.actor !== actor && doPartsOverlap(part, claim.part, artifact.markdown));
+    const held = this.claims?.store.list(artifactId).find((claim) => claim.actor !== actor && doPartsOverlap(part, claim, blocks));
     if (held) {
       const { store } = this.claims!;
+      const advice = store.line.join({ artifactId, ...part, actor }, held.actor) || 'Claim another part.';
       throw new Error(
-        `${held.part} of #${artifact.id} is being edited by ${store.nameOf(held.actor)} ${store.describeEnd(held)}, and it overlaps ${part}. Claim another part.`
+        `${labelOf(held, blocks)} of #${artifactId} is being edited by ${store.nameOf(held.actor)} ${store.describeEnd(held)}, and it overlaps ${labelOf(part, blocks)}. ${advice}`
       );
     }
   };

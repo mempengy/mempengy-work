@@ -2,13 +2,26 @@
  * What the parts of an artifact are called, and what a claim on one keeps others from doing. A claim on a document section covers the
  * section under that heading, its subsections included (and every section so headed); a claim on the page covers everything.
  */
-import { findSections, headings, normalizeHeading, ownSections } from '../../../shared/outline';
+import { findSections, headings, normalizeHeading } from '../../../shared/outline';
+import { excerptOf, extentOf, headingOf, type Identified } from '../../../shared/block-ids';
+import { loose, splitBlocks } from '../../../shared/block-merge';
 import { parseFlow } from '../../../shared/flow';
 import type { CellWrite } from '../../../shared/office';
 import type { Artifact } from '../../../shared/ipc';
 
 type Claimable = Pick<Artifact, 'kind' | 'format' | 'markdown'>;
 
+/** A part as it is locked. `blockId` is the document block it is on; -1 for a part that is not one. */
+export interface Part {
+  part: string;
+  blockId: number;
+}
+
+/** A claim means these parts: several when a document uses a heading more than once. */
+export interface Named {
+  part: string;
+  blockIds: number[];
+}
 const headingOfPart = (part: string) => (part.startsWith('heading:') ? part.slice('heading:'.length) : null);
 const nameOfPart = (part: string, prefix: string) => (part.startsWith(prefix) ? part.slice(prefix.length) : null);
 
@@ -108,7 +121,7 @@ function flowNodeIds(markdown: string): string[] {
 /** The parts an artifact has, in words, for a claim that names none of them. */
 function describeParts({ kind, format, markdown }: Claimable): string {
   if (kind === 'doc') {
-    return ['page', ...new Set(headings(markdown).map((heading) => `heading:${heading}`))].join(', ');
+    return `${['page', ...new Set(headings(markdown).map((heading) => `heading:${heading}`))].join(', ')}, or block:<some words of one paragraph>`;
   }
 
   if (kind === 'flow') {
@@ -146,34 +159,98 @@ function officePartOf(part: string, { format, markdown }: Claimable): string | n
     : null;
 }
 
-function findPart(part: string, artifact: Claimable): string | null {
-  if (part.toLowerCase() === 'page') {
-    return 'page';
+/** What the lock on a block is called. */
+export function partOfBlock(text: string): string {
+  const heading = headingOf(text);
+
+  return heading ? `heading:${heading.title}` : `block:${excerptOf(text)}`;
+}
+
+const headingBlocks = (blocks: Identified[], name: string) =>
+  blocks.filter((block) => {
+    const heading = headingOf(block.text);
+
+    return !!heading && normalizeHeading(heading.title) === normalizeHeading(name);
+  });
+
+/** `Notes` for every section so headed, or `Notes#2` for the second alone. */
+function findHeadingPart(wanted: string, blocks: Identified[]): Named | null {
+  let found = headingBlocks(blocks, wanted);
+  const numbered = /^(.*?)\s*#(\d+)$/.exec(wanted);
+  if (!found.length && numbered) {
+    const one = headingBlocks(blocks, numbered[1])[Number(numbered[2]) - 1];
+    found = one ? [one] : [];
   }
 
-  const heading = /^heading:\s*(.+)$/i.exec(part)?.[1];
-  if (artifact.kind === 'doc' && heading) {
-    const found = headings(artifact.markdown).find((candidate) => normalizeHeading(candidate) === normalizeHeading(heading));
+  return found.length ? { part: partOfBlock(found[0].text), blockIds: found.map((block) => block.id) } : null;
+}
 
-    return found === undefined ? null : `heading:${found}`;
+/** The paragraph, list item, table or code block that says this. */
+function findBlockPart(wanted: string, blocks: Identified[]): Named | null {
+  const quote = loose(wanted).toLowerCase();
+  const found = blocks.filter((block) => !headingOf(block.text) && loose(block.text).toLowerCase().includes(quote));
+  if (found.length > 1) {
+    throw new Error(`"${wanted}" is in ${found.length} paragraphs. Give more of the words of the one you mean.`);
+  }
+
+  return found.length ? { part: partOfBlock(found[0].text), blockIds: [found[0].id] } : null;
+}
+
+function findPart(part: string, artifact: Claimable, blocks: Identified[]): Named | null {
+  const placeless = (name: string): Named => ({ part: name, blockIds: [-1] });
+  if (part.toLowerCase() === 'page') {
+    return placeless('page');
+  }
+
+  if (artifact.kind === 'doc') {
+    const heading = /^heading:\s*(.+)$/i.exec(part)?.[1];
+    const quote = /^block:\s*([\s\S]+)$/i.exec(part)?.[1];
+
+    return (heading && findHeadingPart(heading, blocks)) || (quote && findBlockPart(quote, blocks)) || null;
   }
 
   const node = /^node:\s*(.+)$/i.exec(part)?.[1];
   if (artifact.kind === 'flow' && node) {
-    return flowNodeIds(artifact.markdown).includes(node) ? `node:${node}` : null;
+    return flowNodeIds(artifact.markdown).includes(node) ? placeless(`node:${node}`) : null;
   }
 
-  return artifact.kind === 'office' ? officePartOf(part, artifact) : null;
+  const office = artifact.kind === 'office' ? officePartOf(part, artifact) : null;
+
+  return office ? placeless(office) : null;
 }
 
-/** The part a claim means, spelled as it is kept. Throws, saying what there is, when the artifact has no such part. */
-export function resolvePart(raw: string, artifact: Claimable): string {
-  const found = findPart(raw.trim(), artifact);
+/** The parts a claim means, spelled as they are kept. Throws, saying what there is, when the artifact has no such part. */
+export function resolvePart(raw: string, artifact: Claimable, blocks: Identified[] = []): Named {
+  const found = findPart(raw.trim(), artifact, blocks);
   if (!found) {
-    throw new Error(`There is no part "${raw.trim()}" in this artifact. Its parts are: ${describeParts(artifact)}.`);
+    const repeated = artifact.kind === 'doc' ? ' Add #1, #2 and so on to a heading that is used twice.' : '';
+    throw new Error(`There is no part "${raw.trim()}" in this artifact. Its parts are: ${describeParts(artifact)}.${repeated}`);
   }
 
   return found;
+}
+
+/** The part as an agent can name it back: numbered when its heading is used more than once. */
+export function labelOf({ part, blockId }: Part, blocks: Identified[]): string {
+  const heading = headingOfPart(part);
+  if (heading === null || blockId < 0) {
+    return part;
+  }
+
+  const same = headingBlocks(blocks, heading);
+  const index = same.findIndex((block) => block.id === blockId);
+
+  return same.length > 1 && index >= 0 ? `${part}#${index + 1}` : part;
+}
+
+/** Whether a rewrite changes what the lock on a block covers, or takes the block away. */
+export function isLockChanged(blockId: number, before: Identified[], after: Identified[]): boolean {
+  const text = (blocks: Identified[]) =>
+    extentOf(blocks, blockId)
+      .map((block) => block.text)
+      .join('\n\n');
+
+  return text(before) !== text(after);
 }
 
 const sectionsText = (markdown: string, heading: string) =>
@@ -195,6 +272,10 @@ function nodeText(markdown: string, id: string): string {
 
 /** Whether a rewrite of an artifact's text from `before` to `after` changes the claimed part. */
 export function changesPart(part: string, before: string, after: string): boolean {
+  if (before === after) {
+    return false;
+  }
+
   const heading = headingOfPart(part);
   if (heading !== null) {
     return sectionsText(before, heading) !== sectionsText(after, heading);
@@ -205,51 +286,90 @@ export function changesPart(part: string, before: string, after: string): boolea
     return nodeText(before, node) !== nodeText(after, node);
   }
 
-  return part === 'page' && before !== after;
+  return part === 'page';
+}
+
+/** A part a rewrite changed, and what to hold `instead` when another holds some of it. */
+export interface Written extends Part {
+  instead?: Part[];
+}
+
+/** The section each changed block is in, or the block itself before the first section (the title's holds the whole document). */
+function changedBlockParts(old: string[], blocks: Identified[]): Written[] {
+  const unchanged = [...old];
+  const sections = new Map<number, Written>();
+  const loners: Written[] = [];
+  let section: Identified | undefined;
+  for (const block of blocks) {
+    const heading = headingOf(block.text);
+    if (heading) {
+      section = heading.level > 1 ? block : undefined;
+    }
+
+    const same = unchanged.indexOf(block.text);
+    if (same >= 0) {
+      unchanged.splice(same, 1);
+      continue;
+    }
+
+    const own = { part: partOfBlock(block.text), blockId: block.id };
+    if (!section) {
+      if (!heading && own.part !== 'block:') {
+        loners.push(own);
+      }
+
+      continue;
+    }
+
+    const held = sections.get(section.id) ?? { part: partOfBlock(section.text), blockId: section.id, instead: [] };
+    held.instead!.push(own);
+    sections.set(section.id, held);
+  }
+
+  return [...loners, ...sections.values()];
 }
 
 /**
- * The parts a rewrite changed, for the writer to hold: the sections whose own text changed (the title's is left out, since holding it
- * holds the whole document), the nodes, or the page.
+ * The parts a rewrite changed, for the writer to hold: a document's sections, the nodes, or the page. `old` is a document's
+ * blocks before the rewrite, and `blocks` its blocks now.
  */
-export function changedParts(kind: Artifact['kind'], before: string, after: string): string[] {
+export function changedParts(kind: Artifact['kind'], before: string, after: string, blocks: Identified[] = []): Written[] {
   if (before === after) {
     return [];
   }
 
   if (kind === 'doc') {
-    const old = ownSections(before);
-
-    return ownSections(after)
-      .filter(({ heading, level, body }) => level > 1 && !old.some((section) => section.heading === heading && section.body === body))
-      .map(({ heading }) => `heading:${heading}`);
+    return changedBlockParts(
+      splitBlocks(before).map((block) => block.text),
+      blocks
+    );
   }
 
   if (kind === 'flow') {
     return flowNodeIds(after)
       .filter((id) => nodeText(before, id) !== nodeText(after, id))
-      .map((id) => `node:${id}`);
+      .map((id) => ({ part: `node:${id}`, blockId: -1 }));
   }
 
-  return ['page'];
+  return [{ part: 'page', blockId: -1 }];
 }
 
 /** Whether two parts of one artifact cover some of the same thing, so that two agents could not work on them side by side. */
-export function doPartsOverlap(first: string, second: string, markdown: string): boolean {
-  if (first === 'page' || second === 'page' || isSamePart(first, second)) {
+export function doPartsOverlap(first: Part, second: Part, blocks: Identified[]): boolean {
+  if (first.part === 'page' || second.part === 'page') {
     return true;
   }
 
-  const [cells, others] = [first, second].map((part) => cellsOf(nameOfPart(part, 'range:') ?? ''));
+  const [cells, others] = [first, second].map(({ part }) => cellsOf(nameOfPart(part, 'range:') ?? ''));
   if (cells && others) {
     return doCellsMeet(cells, others);
   }
 
-  const [spans, otherSpans] = [first, second].map((part) => {
-    const heading = headingOfPart(part);
+  if (first.blockId < 0 || second.blockId < 0) {
+    return isSamePart(first.part, second.part);
+  }
 
-    return heading === null ? [] : findSections(markdown, heading);
-  });
+  const covered = new Set(extentOf(blocks, first.blockId).map((block) => block.id));
 
-  return spans.some((one) => otherSpans.some((other) => one.start < other.end && other.start < one.end));
+  return extentOf(blocks, second.blockId).some((block) => covered.has(block.id));
 }

@@ -9,7 +9,7 @@ import { DEFAULT_PERSONA } from '../../shared/ipc';
 import { copy } from '../../themes/active';
 import type { ClaimAccess } from '../agent/tools/artifact-session';
 import type { ArtifactStore } from '../artifacts';
-import { ClaimStore } from '../claims';
+import { ClaimStore, locksOf } from '../claims';
 import type { CommentStore } from '../comments';
 import type { ThreadStore } from '../db';
 import type { RunCoordinator } from '../runs';
@@ -100,7 +100,8 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
   const teams = new TeamStore(db);
   const { hats, chatHats } = expertStores(db, settings);
   const hatOf = hatLookup(hats, chatHats);
-  const claims = claimStoreOf(db, huddles, (threadId) => !!service?.isWaiting(threadId));
+  const claims = claimStoreOf(db, huddles, (threadId) => !!service?.isWaiting(threadId) || huddles.hasInbox(threadId));
+  const claiming = claimingOf(huddles, claims, (huddleId) => service?.publish(huddleId));
   // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
   const lastSaid = new Map<string, string>();
   // The service is made once the run coordinator exists (it starts runs); tools and hooks reach it through this.
@@ -114,7 +115,7 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
     actorOf,
     isExpertName: expertNamesOf(hats, chatHats),
     people: peopleOf(huddles, settings),
-    claiming: claimingOf(huddles, claims, (huddleId) => service?.publish(huddleId)),
+    claiming,
     tools: () => (service && settings.huddleEnabled ? huddleTools(service, { hatch: settings.huddleHatch }) : []),
     hooks: huddleRunHooks({
       huddles,
@@ -139,6 +140,7 @@ export function createHuddle({ db, threads, transcripts, settings }: HuddleParts
     }),
     /** Makes the service, picks up what the last quit left, and returns the window's handlers. */
     start(deps: { artifacts: ArtifactStore; comments: CommentStore; runs: RunCoordinator; sessions: SessionStore; usage: UsageStore }) {
+      deps.artifacts.locks = locksOf(claims, claiming.changed);
       const started = new HuddleService({
         huddles,
         threads,

@@ -1,6 +1,6 @@
 # Plan: block locking for multi-agent editing
 
-Status: written on 2026-12-24. Phase 0 (Editing / Read only) and phase 1 are built, not yet committed and not tried with a real model. Phases 2 to 4 are not built. "What exists" below describes the code before phase 1.
+Status: written on 2026-12-24. Phases 0 and 1 are committed. Phases 2, 3 and 4 are built, not yet committed. None of it has been tried with a real model. "What exists" below describes the code before phase 1.
 
 ## Goal
 
@@ -118,8 +118,8 @@ Sub-agents of a chat write as the chat today. Each needs its own actor before lo
 | 0 (built) | Editing / Read only for documents | See below |
 | 1 | Close the gaps in today's claims | Each case under "What exists" has a test that now refuses the write |
 | 2 | Block IDs; locks by ID; store enforcement | Renaming a heading keeps its lock; two equal headings lock apart |
-| 3 | Queue, wake-up, Release control | A refused member finishes its work after the holder releases, with no polling |
-| 4 | Cursor hold for the user | An agent's write to the block being typed in is refused |
+| 3 (built) | Queue, wake-up, Release control | A refused member finishes its work after the holder releases, with no polling |
+| 4 (built) | Cursor hold for the user | An agent's write to the block being typed in is refused |
 
 Phase 1 in detail:
 
@@ -138,7 +138,17 @@ As built:
 - A slide is compared by its whole content, formatting included. Adding or removing a slide counts as changing every slide after it.
 - A member waits while its question to the user is open, or while a colleague it asked can still answer. Members that wait only for each other do not count.
 - With `directThreads` off, a question to a colleague goes through the facilitator and is not counted as waiting.
-- Claims are still checked by the tools (`agent/tools/claim-guard.ts`). Moving the check into the store is phase 2.
+- Claims were checked by the tools. Phase 2 moved the check for text into the store.
+
+Phase 2 as built:
+
+- `artifact_blocks` holds the blocks of a document (headings, paragraphs, list items, tables, code). `shared/block-ids.ts` matches old blocks with new ones after every change, your saves included: an unchanged or edited block keeps its ID, a renamed heading keeps its ID, and a block moved word for word keeps its ID. This last one differs from the design above, where a moved block loses it.
+- A document gets its IDs when they are first needed, and they are kept in step from then on. They are not exported with a chat.
+- A block that is moved and edited in the same change is read as removed and added, so its lock is dropped.
+- A section lock is `heading:<text>` (`#2` for the second of two equal headings; without a number, both). A paragraph lock is `block:<some of its words>`, which must match one block.
+- While members work side by side, a write takes the sections it changed. If another holds a paragraph in such a section, it takes only the paragraphs it wrote. Text before the first section is taken by paragraph.
+- The store checks agent writes and renames of documents, flows and canvases. Office files are still checked by their tools, and so is creating over an Office file.
+- Claiming several parts in one `artifact_claim` call is not built. A holder is not told when your edit removes what it holds.
 
 ## Editing / Read only (built)
 
@@ -153,3 +163,21 @@ It covers documents only, not Excel, PowerPoint, flows or canvases.
 1. **Does a waiting member keep its lock?** Proposed: yes, with the Release control as the way out.
 2. **Is a lock required outside a Huddle?** Proposed: no.
 3. **How does the editor name the cursor's block to the store?** The editor's block IDs are its own. Phase 4 needs a mapping, by position and text, and it needs a trial before it is relied on.
+
+Phase 3 as built:
+
+- `artifact_claim_waits` holds the line, first come first served. Only a member of a running Huddle is put in it: the facilitator and the user are refused as before.
+- A refused claim or write joins the line. `artifact_release` on a part you wait for leaves it, and `huddle_done` is refused while a member is in line.
+- The line moves when a part is released, when a member finishes or is removed, when a locked block is removed, and when the facilitator's run ends. A lease that only times out moves no line.
+- The next in line is given the part for 2 minutes and gets a message that wakes it. If the block it waited for is gone, it is told that instead.
+- A restart empties the line and tells those who were in it to claim again. Ending the Huddle empties it and gives nothing away.
+- **Release** is on the label beside the locked text and on the chip above the page or toolbar. The holder's next write to that artifact is refused once, saying you released it. That notice is not kept across a restart.
+- A section renamed while someone waits for it is given under its old name.
+
+Phase 4 as built:
+
+- The editor tells the store which top-level block the cursor is in, the title included (`artifacts:holdCursor`). A list item is held with what is nested under it.
+- An agent's write or rename that changes or removes that block is refused, inside a Huddle or not. Moving it word for word, and changing any other block, are allowed. A heading holds its own line, not its section.
+- The hold ends when the focus leaves the document, the page is hidden, the document is closed, Read only is chosen, or 60 seconds pass without a change of block or typing.
+- A refused agent is not put in line: nothing tells it when the hold ends.
+- The hold is not stored, and not shown to you. Office files, flows and canvases have none.

@@ -24,6 +24,10 @@ export interface Look {
 export interface Claim {
   artifactId: number;
   part: string;
+  /** Which section so headed, counting from 0, when the part is a section. */
+  nth?: number;
+  /** The document block the lock is on, when it is on one. */
+  blockId?: number;
   actor: Actor;
 }
 
@@ -34,6 +38,8 @@ export interface MemberSource {
   lookOf: (memberId: string) => Look;
   lookNamed: (name: string) => Look;
   claims: () => readonly Claim[];
+  /** The user takes a part back from the member that holds it. */
+  release: (claim: Claim) => void;
   /** The names a message may call on: the members of this chat and those who could be brought in. */
   allNames: () => string[];
   /** Fetches the names that are not at hand yet. */

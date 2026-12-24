@@ -115,6 +115,7 @@ const documentHandlers = ({ artifacts, officeLive, comments, commentAsks }: Deps
     },
     'artifacts:delete': (_e, id, doc) => artifacts.remove(id, doc),
     'artifacts:save': (_e, ...[id, doc, md, base]) => artifacts.save(id, doc, md, base),
+    'artifacts:holdCursor': (_e, ...[id, doc, cursor]) => artifacts.holdCursor(id, doc, cursor),
     'artifacts:getBytes': (_e, id, doc, version) => artifacts.getBytes(id, doc, version),
     'artifacts:saveBytes': async (_e, ...[id, doc, bytes, byUser]) => {
       const artifact = artifacts.get(id, doc);

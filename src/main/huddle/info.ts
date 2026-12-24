@@ -8,8 +8,8 @@ import type { HuddleStore, MemberRow } from './store';
 export interface InfoDeps {
   huddles: Pick<HuddleStore, 'get' | 'members' | 'questions'>;
   nameOf: (actor: Actor) => string;
-  artifacts: Pick<ArtifactStore, 'list'>;
-  claims?: Pick<ClaimStore, 'list'>;
+  artifacts: Pick<ArtifactStore, 'list'> & Partial<Pick<ArtifactStore, 'get'>>;
+  claims?: Pick<ClaimStore, 'list'> & Partial<Pick<ClaimStore, 'sectionNumber' | 'line'>>;
   /** Tokens spent by these chats since a time. */
   usage: (threadIds: string[], since: number) => number;
   hatOf?: (id: string, chatId?: string) => Hat | undefined;
@@ -24,17 +24,28 @@ function claimsOf(deps: InfoDeps, threadId: string): HuddleInfo['claims'] {
     return [];
   }
 
-  return deps.artifacts
-    .list(threadId)
-    .flatMap((member) =>
-      deps.claims!.list(member.id).map((claim) => ({ artifactId: claim.artifactId, part: claim.part, actor: claim.actor, expiresAt: claim.expiresAt }))
-    );
+  return deps.artifacts.list(threadId).flatMap((artifact) => {
+    const held = deps.claims!.list(artifact.id);
+    const markdown = held.some((claim) => claim.blockId >= 0) ? (deps.artifacts.get?.(threadId, artifact.id)?.markdown ?? '') : '';
+
+    return held.map((claim) => {
+      const { artifactId, part, actor, expiresAt } = claim;
+      const nth = deps.claims!.sectionNumber?.(claim, markdown);
+
+      return { artifactId, part, actor, expiresAt, blockId: claim.blockId, ...(nth === undefined ? {} : { nth }) };
+    });
+  });
 }
 
 /** What a member is doing: the part it holds, its latest call, or, once its run is over, waiting for the user. */
 function doingOf(deps: InfoDeps, member: MemberRow, heldPart: string | undefined, isWaitingForUser: boolean): string {
+  const [holder] = deps.claims?.line?.holdersAhead(memberActor(member.threadId)) ?? [];
+  if (holder && member.status !== 'running') {
+    return `waiting for ${deps.nameOf(holder)}`;
+  }
+
   if (heldPart && !isWaitingForUser) {
-    return `editing "${heldPart.replace(/^(heading|slide|range|node):/, '')}"`;
+    return `editing "${heldPart.replace(/^(heading|block|slide|range|node):/, '')}"`;
   }
 
   return deps.doing(member.threadId) || (isWaitingForUser && member.status === 'idle' ? 'waiting for your answer' : '');

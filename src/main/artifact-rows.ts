@@ -18,10 +18,16 @@ export interface WriteOpts {
   baseVersion?: number;
   author?: Actor;
   reauthor?: boolean;
-  /** Sees the text before and after a rewrite, and throws to refuse it. */
-  guard?: (before: string, after: string) => void;
   /** Told the open comments whose words the write took away. */
   onLost?: (comments: LostComment[]) => void;
+}
+
+/** Who holds which part of an artifact, as the store asks about it. */
+export interface ArtifactLocks {
+  /** Throws when the change would touch a part another agent holds. A rename also takes the whole page. */
+  assertFree: (change: { artifactId: number; actor: Actor; before: string; after: string; isRename?: boolean }) => void;
+  /** The text changed, whoever changed it: what is held moves with it. */
+  follow: (threadId: string, artifactId: number, before: string, after: string) => void;
 }
 
 /** The people an artifact can be by, as the app knows them. */

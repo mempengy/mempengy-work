@@ -7,7 +7,7 @@ import type { Redo } from '../office/pptx-replace';
 import { blankOffice, explain, firstSheet, redoSlide, slideContents, textOf, withDocument, withReplica, type DeckSlide, type Doc } from '../office/office';
 import { inFolders } from './doc-tools';
 import { ClaimGuard, type ClaimAccess } from './claim-guard';
-import { isCellWriteIn, rangePartOf } from './claim-rules';
+import { isCellWriteIn, rangePartOf, type Part } from './claim-rules';
 import { threadOf, type ToolConfig } from './tool-helpers';
 
 type OfficeArtifact = Artifact & { format: OfficeFormat };
@@ -43,13 +43,13 @@ interface SlideRequest {
 /** What a change to a file touches, as claims name it, and what its maker then holds. */
 interface Touched {
   isTouched: (part: string) => boolean;
-  parts: string[];
+  parts: Part[];
 }
 
 function touchedCells(sheet: string, { cells }: Writes): Touched {
   const range = rangePartOf(sheet, cells);
 
-  return { isTouched: (part) => isCellWriteIn(part, sheet, cells), parts: range ? [range] : [] };
+  return { isTouched: (part) => isCellWriteIn(part, sheet, cells), parts: range ? [{ part: range, blockId: -1 }] : [] };
 }
 
 /** By slide. A slide added or removed moves the ones after it, so those count as changed, and nothing is taken. */
@@ -59,7 +59,10 @@ async function touchedSlides(before: Uint8Array, after: Uint8Array): Promise<Tou
     .filter((i) => old[i] !== now[i])
     .map((i) => `slide:${i + 1}`);
 
-  return { isTouched: (part) => changed.length > 0 && (part === 'page' || changed.includes(part)), parts: old.length === now.length ? changed : [] };
+  return {
+    isTouched: (part) => changed.length > 0 && (part === 'page' || changed.includes(part)),
+    parts: old.length === now.length ? changed.map((part) => ({ part, blockId: -1 })) : []
+  };
 }
 
 const CHANGED_MEANWHILE = 'The file changed while this edit was prepared. Read it again with office_outline and retry.';
@@ -221,7 +224,7 @@ export class OfficeFiles {
 
     const next = this.store.writeOffice(taskId, artifactId, { bytes, markdown, actor: this.actorFor(cfg) });
     if (touched) {
-      this.guard.take(cfg, next, touched.parts);
+      this.guard.take(cfg, next.id, touched.parts);
     }
 
     return next;

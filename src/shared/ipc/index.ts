@@ -1,4 +1,6 @@
+import type { Actor } from '../actor';
 /** The channels between the window and the main process. The types they carry are in the files beside this one, and can be imported from here. */
+import type { CursorBlock } from '../cursor-block';
 import type { QuoteAnchor } from '../quote-anchor';
 import type { AskAnswer, Decision, PermissionMode, ThreadMode } from '../events';
 import type { Hat } from '../huddle/hats';
@@ -202,6 +204,7 @@ export interface IpcInvoke {
   'huddle:stop': (threadId: string) => void;
   'huddle:resume': (threadId: string) => void;
   'huddle:keepGoing': (threadId: string) => void;
+  'huddle:release': (threadId: string, claim: { artifactId: number; part: string; actor: Actor; blockId?: number }) => void;
   'huddle:removeLimit': (threadId: string) => void;
   /** Stops every run of the huddle at once and ends it with no summary, so no more tokens are spent. */
   'huddle:forceStop': (threadId: string) => void;
@@ -217,6 +220,7 @@ export interface IpcInvoke {
   /** An empty file of that kind (a deck has one blank slide), for starting over in the editor. */
   'office:blank': (format: OfficeFormat) => Promise<Uint8Array>;
   'artifacts:rename': (threadId: string, docId: number, title: string) => ArtifactSummary;
+  'artifacts:holdCursor': (threadId: string, docId: number, cursor: CursorBlock | null) => void;
   'artifacts:delete': (threadId: string, docId: number) => void;
   /** The user's edit. With `base` (the editor's text when last in step) it is merged into the stored document, or, for the kinds that cannot be merged, saved only if nothing changed since. Returns what is stored. */
   'artifacts:save': (threadId: string, docId: number, markdown: string, base?: string) => Artifact | null;

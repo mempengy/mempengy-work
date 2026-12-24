@@ -6,7 +6,7 @@ import { titleArg, authorArg, replaceArg, baseVersionArg, idArg, flowNodeArg, fl
 import type { ArtifactSession } from './artifact-session';
 
 function flowCreateTool(session: ArtifactSession) {
-  const { store, taskOf, guardReplace, creating, replaceGuard } = session;
+  const { store, taskOf, guardReplace, creating } = session;
 
   return tool(
     safe(async ({ title, direction, nodes, edges, replace, author }, cfg) => {
@@ -16,8 +16,7 @@ function flowCreateTool(session: ArtifactSession) {
       const before = store.list(taskId).length;
       const artifact = store.create(taskId, title, json, {
         kind: 'flow',
-        ...creating(cfg, taskId, author, fills),
-        guard: replaceGuard(cfg, title, 'flow')
+        ...creating(cfg, taskId, author, fills)
       });
       const made = store.list(taskId).length > before;
 
@@ -40,7 +39,7 @@ function flowCreateTool(session: ArtifactSession) {
 }
 
 function flowUpdateTool(session: ArtifactSession) {
-  const { store, taskOf, actorFor, pageRule, guard } = session;
+  const { store, taskOf, actorFor, pageRule } = session;
 
   return tool(
     safe(async ({ artifact_id, title, direction, nodes, edges, reset_layout, base_version }, cfg) => {
@@ -77,8 +76,7 @@ function flowUpdateTool(session: ArtifactSession) {
         markdown: json,
         kind: 'flow',
         actor: actorFor(cfg),
-        baseVersion: base_version,
-        guard: guard.forWrite(cfg, cur.id)
+        baseVersion: base_version
       });
 
       return `Updated flow artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${flowLinkMarker(next.id, next.title)} on its own line.`;
@@ -117,7 +115,7 @@ function flowPatchTool(session: ArtifactSession) {
 
       // Read, change and write with nothing in between, so the flow cannot change under the patch.
       const json = serializeFlow(applyFlowOps(parseFlow(cur.markdown), ops));
-      const next = store.write(taskId, cur.id, { markdown: json, kind: 'flow', actor: actorFor(cfg), guard: guard.forWrite(cfg, cur.id) });
+      const next = store.write(taskId, cur.id, { markdown: json, kind: 'flow', actor: actorFor(cfg) });
       guard.takeChanged(cfg, cur.markdown, next);
 
       return `Patched flow artifact #${next.id} "${next.title}" with ${ops.length} change${ops.length === 1 ? '' : 's'} (version ${next.version}). Link it in chat or a doc with ${flowLinkMarker(next.id, next.title)} on its own line.`;

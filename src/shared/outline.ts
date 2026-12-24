@@ -63,13 +63,6 @@ function headingLines(md: string): Heading[] {
   return found;
 }
 
-/** Each heading with the text directly under it, up to the next heading of any level. */
-export function ownSections(md: string): { heading: string; level: number; body: string }[] {
-  const found = headingLines(md);
-
-  return found.map(({ text, level, end }, index) => ({ heading: text, level, body: md.slice(end, found[index + 1]?.at ?? md.length).trim() }));
-}
-
 /** From the heading line to the next heading of the same or a higher level. */
 function spanOf(md: string, found: Heading[], index: number): Span {
   const { at, end, level } = found[index];

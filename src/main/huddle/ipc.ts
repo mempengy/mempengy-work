@@ -64,6 +64,7 @@ export function huddleHandlers({
     'huddle:stop': onActive((huddleId) => service.stopAll(huddleId)),
     'huddle:resume': onActive((huddleId) => service.resume(huddleId)),
     'huddle:forceStop': onActive((huddleId) => service.forceStop(huddleId)),
+    'huddle:release': (_e, threadId, claim) => service.releaseClaim(threadId, claim),
     'huddle:keepGoing': onActive((huddleId) => service.keepGoing(huddleId)),
     'huddle:removeLimit': onActive((huddleId) => service.removeLimit(huddleId))
   };

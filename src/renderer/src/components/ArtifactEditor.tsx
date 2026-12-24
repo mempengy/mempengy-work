@@ -11,6 +11,7 @@ import { FindReplaceBar } from './artifact-editor/FindReplaceBar';
 import { HistoryMenu } from './artifact-editor/HistoryMenu';
 import { OutlinePanels } from './artifact-editor/OutlinePanels';
 import { useCommentsDock } from './artifact-editor/use-comments-dock';
+import { useCursorHold } from './artifact-editor/use-cursor-hold';
 import { useDocContent, type DocContent } from './artifact-editor/use-doc-content';
 import { useDocLayout, useLayoutWatch } from './artifact-editor/use-doc-layout';
 import { useDocLoad } from './artifact-editor/use-doc-load';
@@ -58,6 +59,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   };
 
   useLayoutWatch(layout, id, docId);
+  useCursorHold({ editor, wrap: layout.wrap, id, docId, isOff: isReadOnly || !has });
   const isRailShown = useOutlinePanels(layout, has, id, docId);
   const isColumnShown = useCommentsDock(layout.width);
 

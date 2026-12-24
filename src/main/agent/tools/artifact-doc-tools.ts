@@ -2,8 +2,6 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import { buildOutline, describeOutline, fillSection, pendingCount, readSections } from '../../../shared/outline';
 import { docLinkMarker } from '../../../shared/doc-link';
-import { retitle } from '../../../shared/doc-title';
-import { changesPart } from './claim-rules';
 import { safe, type ToolConfig } from './tool-helpers';
 import type { TextEdit } from '../../artifact-text-edits';
 import { formatFindings, lintDoc } from '../office/doc-lint';
@@ -13,7 +11,7 @@ import type { Artifact } from '../../../shared/ipc';
 import { linkMarkerFor, renameNote } from './artifact-session';
 
 function artifactCreateTool(session: ArtifactSession) {
-  const { store, taskOf, lintNote, guardReplace, creating, replaceGuard } = session;
+  const { store, taskOf, lintNote, guardReplace, creating } = session;
 
   return tool(
     safe(async ({ title, markdown, outline, replace, base_version, author }, cfg) => {
@@ -30,7 +28,6 @@ function artifactCreateTool(session: ArtifactSession) {
         kind: 'doc',
         ...creating(cfg, taskId, author, fills),
         baseVersion: base_version,
-        guard: replaceGuard(cfg, title, 'doc'),
         onLost: lost.onLost
       });
       const made = store.list(taskId).length > before;
@@ -78,7 +75,6 @@ function artifactSectionTool(session: ArtifactSession) {
       const next = store.write(taskId, artifact.id, {
         markdown: fillSection(artifact.markdown, heading, markdown),
         actor: actorFor(cfg),
-        guard: guard.forWrite(cfg, artifact.id),
         onLost: lost.onLost
       });
       guard.takeChanged(cfg, artifact.markdown, next);
@@ -229,7 +225,7 @@ function artifactEditTool(session: ArtifactSession) {
       const taskId = taskOf(cfg);
       const target = store.resolve(taskId, artifact_id);
       const lost = session.lostComments();
-      const written = { edits, actor: actorFor(cfg), guard: target ? guard.forWrite(cfg, target.id) : undefined, onLost: lost.onLost };
+      const written = { edits, actor: actorFor(cfg), onLost: lost.onLost };
       const artifact = store.edit(taskId, artifact_id, written);
       if (target) {
         guard.takeChanged(cfg, target.markdown, artifact);
@@ -258,7 +254,7 @@ function artifactEditTool(session: ArtifactSession) {
 }
 
 function artifactRenameTool(session: ArtifactSession) {
-  const { store, taskOf, actorFor, guard } = session;
+  const { store, taskOf, actorFor } = session;
 
   return tool(
     safe(async ({ artifact_id, title }, cfg) => {
@@ -268,9 +264,6 @@ function artifactRenameTool(session: ArtifactSession) {
         return 'There is no artifact to rename.';
       }
 
-      // A new name rewrites a document's title line, and takes the whole page with it.
-      const renamed = cur.kind === 'doc' ? retitle(cur.markdown, title.replace(/\s+/g, ' ').trim()) : cur.markdown;
-      guard.assertFree(cfg, cur.id, (part) => part === 'page' || changesPart(part, cur.markdown, renamed));
       const artifact = store.rename(taskId, cur.id, title, { actor: actorFor(cfg) });
 
       return `Renamed artifact #${artifact.id} to "${artifact.title}".`;
