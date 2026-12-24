@@ -531,39 +531,6 @@ export default {
       doing: 'Finding where {x} is used',
       unnamed: 'a name'
     },
-    git_status: {
-      done: 'Checked for changed files',
-      doing: 'Checking for changed files'
-    },
-    git_diff: {
-      done: 'Looked at the changes',
-      doing: 'Looking at the changes'
-    },
-    git_log: {
-      done: 'Looked at the commit history',
-      doing: 'Looking at the commit history'
-    },
-    git_show: {
-      done: 'Looked at a commit',
-      doing: 'Looking at a commit'
-    },
-    git_blame: {
-      done: 'Checked who last changed {x}',
-      doing: 'Checking who last changed {x}',
-      unnamed: 'a file'
-    },
-    git_add: {
-      done: 'Staged changes',
-      doing: 'Staging changes'
-    },
-    git_commit: {
-      done: 'Committed changes',
-      doing: 'Committing changes'
-    },
-    git_switch: {
-      done: 'Switched to the branch {x}',
-      doing: 'Switching to the branch {x}'
-    },
     spawn_worker: {
       done: 'Started the worker {x}',
       doing: 'Starting the worker {x}'

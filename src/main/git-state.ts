@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FileChange, GitState } from '../shared/ipc';
-import { gitRaw } from './agent/tools/git-tools';
+import { gitRaw } from './git';
 
 const MAX_FILES = 100;
 const MAX_BYTES = 300_000;

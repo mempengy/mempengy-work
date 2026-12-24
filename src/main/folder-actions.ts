@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { FolderApp } from '../shared/ipc';
-import { gitRaw } from './agent/tools/git-tools';
+import { gitRaw } from './git';
 
 /** Applications that open a folder, offered when they are installed. */
 const APPS = [

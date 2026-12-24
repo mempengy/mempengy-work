@@ -86,11 +86,6 @@ const CORE: Record<string, Entry> = {
   symbols: entry('read', CODE, true),
   definition: entry('read', CODE, true),
   references: entry('read', CODE, true),
-  git_status: entry('read', CODE, true),
-  git_diff: entry('read', CODE, true),
-  git_log: entry('read', CODE, true),
-  git_show: entry('read', CODE, true),
-  git_blame: entry('read', CODE, true),
   worker_status: entry('read', CODE),
   chat_list: entry('read', BOTH),
   chat_search: entry('read', BOTH),
@@ -162,9 +157,6 @@ const CORE: Record<string, Entry> = {
   bash_kill: entry('process'),
 
   // The repository
-  git_add: entry('repo-change', CODE),
-  git_commit: entry('repo-change', CODE),
-  git_switch: entry('repo-change', CODE),
   spawn_worker: entry('repo-change', CODE),
   worker_merge: entry('repo-change', CODE),
   worker_discard: entry('repo-change', CODE),

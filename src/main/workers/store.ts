@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { WorkerInfo, WorkerStatus } from '../../shared/ipc';
-import { gitRaw } from '../agent/tools/git-tools';
+import { gitRaw } from '../git';
 import { orm } from '../migrations';
 import { threads, workers } from '../schema';
 import { theme } from '../../themes/active';
