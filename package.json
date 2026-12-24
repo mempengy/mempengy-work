@@ -12,13 +12,16 @@
     "release": "sh scripts/release.sh",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p .",
+    "bench": "tsx --expose-gc bench/run.ts",
+    "bench:record": "tsx --expose-gc bench/run.ts record",
+    "bench:check": "tsx --expose-gc bench/run.ts check",
     "test": "tsx --test \"tests/**/*.test.ts\"",
     "db:generate": "drizzle-kit generate",
     "db:migration": "drizzle-kit generate --custom",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
-    "format": "prettier --write \"{src,contrib,tests,evals,scripts}/**/*.{ts,tsx,js,mjs,cjs}\" \"*.ts\"",
-    "format:check": "prettier --check \"{src,contrib,tests,evals,scripts}/**/*.{ts,tsx,js,mjs,cjs}\" \"*.ts\""
+    "format": "prettier --write \"{src,contrib,tests,evals,scripts,bench}/**/*.{ts,tsx,js,mjs,cjs}\" \"*.ts\"",
+    "format:check": "prettier --check \"{src,contrib,tests,evals,scripts,bench}/**/*.{ts,tsx,js,mjs,cjs}\" \"*.ts\""
   },
   "dependencies": {
     "@ast-grep/cli": "^0.51.4",

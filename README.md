@@ -129,6 +129,7 @@ npm run dev
 | `npm run lint` | Lint with Oxlint |
 | `npm run format` | Format with Prettier |
 | `npm run build` | Build main, preload and renderer into `out/` |
+| `npm run bench` | Measure streaming, opening a chat and memory (see [`bench/`](bench/README.md)) |
 
 The app is built with Electron, Vite, Preact, Tailwind CSS, LangGraph and [Deep Agents](https://github.com/langchain-ai/deepagentsjs).
 
@@ -139,8 +140,11 @@ src/shared/    Types and logic used by both
 src/themes/    Branding, colors and interface text
 contrib/       Self-contained features
 tests/         Tests
+bench/         Performance benchmarks
 evals/         Agent evaluations against real models
 ```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code fits together and [CONTRIBUTING.md](CONTRIBUTING.md) for how to work in it.
 
 ### Adding a feature
 
