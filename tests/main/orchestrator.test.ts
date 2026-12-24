@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService, type AgentDeps } from '../../src/main/agent/service';
-import { gitTools } from '../../src/main/agent/tools/git-tools';
+import { gitTools } from '../../contrib/git/tools';
 import { createBuiltinProviders } from '../../src/main/agent/providers/registry';
 import { Settings, type Cipher } from '../../src/main/settings';
 import { chatModelOf, ORCHESTRATOR_OFF, type Orchestrator } from '../../src/shared/ipc/settings';

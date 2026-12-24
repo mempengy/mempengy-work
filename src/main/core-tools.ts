@@ -7,7 +7,6 @@ import { chatTools } from './agent/tools/chat-tools';
 import { checkTools } from './agent/tools/check-tools';
 import { documentTools } from './agent/tools/doc-tools';
 import { editTools } from './agent/tools/edit-tools';
-import { gitTools, gitWriteTools } from './agent/tools/git-tools';
 import { instructionTools } from './agent/tools/instruction-tools';
 import { jobTools } from './agent/tools/job-tools';
 import { lspTools } from './agent/tools/lsp-tools';
@@ -91,8 +90,6 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...instructionTools(),
     ...settingsTools({ ...deps.extensions, isWorker: (id) => deps.workers.isWorker(id) }),
     ...editTools(),
-    ...gitTools(),
-    ...gitWriteTools(),
     ...workerTools({ workers: deps.workers, rootOf, stop: deps.stopRun, startChat: deps.startWorker }),
     ...chatTools({ threads, transcripts: deps.transcripts, workers: deps.workers, sessionStatus: deps.sessionStatus }),
     ...planTools({ isPlanning: (id) => !!threads.get(id)?.plan, setPlanning: (id, on) => threads.setPlan(id, on) }),

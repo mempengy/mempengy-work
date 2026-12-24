@@ -1,6 +1,7 @@
 {
   "contrib/codegraph/service.ts": 3,
   "contrib/codegraph/tools.ts": 2,
+  "contrib/git/tools.ts": 9,
   "contrib/scratchpad/tools.ts": 6,
   "src/main/agent/checkpointer.ts": 1,
   "src/main/agent/diagnostics-middleware.ts": 3,
@@ -46,7 +47,6 @@
   "src/main/agent/tools/doc-tools.ts": 9,
   "src/main/agent/tools/edit-hints.ts": 2,
   "src/main/agent/tools/edit-tools.ts": 4,
-  "src/main/agent/tools/git-tools.ts": 15,
   "src/main/agent/tools/instruction-tools.ts": 1,
   "src/main/agent/tools/job-tools.ts": 11,
   "src/main/agent/tools/lsp-tools.ts": 10,

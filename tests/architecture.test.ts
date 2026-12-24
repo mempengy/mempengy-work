@@ -149,6 +149,7 @@ const OPEN_TO_CONTRIB = [
   'src/main/agent/roots',
   'src/main/agent/tools/tool-helpers',
   'src/main/agent/workspace-path',
+  'src/main/git',
   'src/main/json-file',
   'src/renderer/src/contrib-host/',
   'src/renderer/src/components/rightpane/tab-def',

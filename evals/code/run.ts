@@ -11,7 +11,7 @@ import { AgentService } from '../../src/main/agent/service';
 import { askTools } from '../../src/main/agent/tools/ask-tools';
 import { checkTools } from '../../src/main/agent/tools/check-tools';
 import { editTools } from '../../src/main/agent/tools/edit-tools';
-import { gitTools, gitWriteTools } from '../../src/main/agent/tools/git-tools';
+import { gitTools, gitWriteTools } from '../../contrib/git/tools';
 import { lspTools } from '../../src/main/agent/tools/lsp-tools';
 import { searchTools } from '../../src/main/agent/tools/search-tools';
 import { shellTools } from '../../src/main/agent/tools/shell-tools';

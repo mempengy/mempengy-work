@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService } from '../../src/main/agent/service';
-import { gitTools } from '../../src/main/agent/tools/git-tools';
+import { gitTools } from '../../contrib/git/tools';
 import { EXPLORER, REVIEWER } from '../../src/main/agent/subagents';
 import { onlyTools, READ_TOOLS } from '../../src/main/agent/tool-filters';
 import { generalPurposeHelper } from '../../src/main/agent/general-purpose';
