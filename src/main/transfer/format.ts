@@ -121,6 +121,10 @@ export const COLUMN_RULES: Partial<Record<TableName, Record<string, ColumnRule>>
 
 export const tablePath = (table: TableName) => `data/${table}.jsonl`;
 export const MANIFEST = 'manifest.json';
+/** A feature's part of the export: what it keeps in its own database. */
+export const featurePath = (id: string) => `features/${id}.json`;
+/** The id of the feature a part belongs to, or undefined when the name is not a feature's part. */
+export const featureOfPath = (name: string) => /^features\/([a-z][a-z0-9-]*)\.json$/.exec(name)?.[1];
 export const MEMORY = 'memory.json';
 
 function encodeValue(value: SQLOutputValue): unknown {

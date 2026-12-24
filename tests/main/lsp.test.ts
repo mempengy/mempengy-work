@@ -140,6 +140,7 @@ test('the language server feature offers its three tools by their prefixed names
   const host = createFeatureHost([lspMain], {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
+    databaseDir: join(dir, 'databases'),
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf: () => null,

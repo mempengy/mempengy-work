@@ -42,6 +42,8 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const features = createFeatureHost(mainFeatures, {
     settingsDir: join(paths.config, 'contrib'),
     dataDir: join(paths.history, 'contrib'),
+    // Under history, so "Clear data" removes them, but apart from `contrib/`, which an export copies as plain files.
+    databaseDir: join(paths.history, 'feature-databases'),
     chat: (id) => threads.get(id) ?? undefined,
     resourceIdOf: (id) => threads.resourceThreadId(id) ?? id,
     rootOf: stores.rootOfThread,
@@ -51,6 +53,8 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     invalidateAgents,
     send: (event) => broadcast(CONTRIB_EVENT, event)
   });
+  // A crash between deleting a chat and a feature removing what it kept for it leaves rows behind: they go now.
+  void features.sweepOrphans(new Set(threads.allIds()));
   parts.shutdown.add('features', () => features.dispose());
   const appTools = coreTools({
     settings,

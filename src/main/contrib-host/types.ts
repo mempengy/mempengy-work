@@ -1,4 +1,5 @@
 /** What a `contrib/<feature>/main.ts` is given, and what it gives back. Features import their types from here. */
+import type { DatabaseSync } from 'node:sqlite';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { Contract, FeatureManifest } from '../../shared/contrib';
 import type { ThreadMode } from '../../shared/events';
@@ -21,6 +22,13 @@ export interface FeatureContext {
    * A file may therefore come from someone else's export: validate what you read. Created when first asked for.
    */
   dataDir(): string;
+  /**
+   * The feature's own SQLite database, a file only it opens. `steps` are SQL, run in order once each and never edited after release: a
+   * change is a new step at the end. The same handle comes back on every call. Nothing here is a foreign key to the app's tables, so
+   * the feature removes what belongs to a deleted chat itself (`onThreadDeleted`, and `sweepOrphans` for a crash in between).
+   * "Clear data" deletes it with the chats' history.
+   */
+  database(steps: readonly string[]): DatabaseSync;
   /** The chat with this id, or undefined when there is none. Check ids that come from the window with it. */
   chat(threadId: string): { id: string; mode: ThreadMode; title: string } | undefined;
   /** The chat that owns what this one works on: its own id, or for a side chat or helper the chat it shares documents with. */
@@ -68,6 +76,15 @@ export interface FeatureRuntime {
   onThreadDeleted?: (threadId: string) => void | Promise<void>;
   /** A chat was forked: copy what you keep for it. Side chats share the original's documents and are not forks. */
   onThreadForked?: (fromThreadId: string, toThreadId: string) => void | Promise<void>;
+  /** What of the feature's own data goes into an export: JSON-serializable. Leave out for a feature that keeps nothing worth moving. */
+  exportData?: () => unknown;
+  /**
+   * What `exportData` gave, from an export being imported. `importedChatIds` are the chats the import brought in: chats already here
+   * are left as they are, so ignore what belongs to any other. Whoever wrote the file may not be this app: validate what you read.
+   */
+  importData?: (exported: unknown, importedChatIds: ReadonlySet<string>) => void;
+  /** Called once at start with the ids of every chat that exists: delete what belongs to any other (a crash can leave rows behind). */
+  sweepOrphans?: (liveChatIds: ReadonlySet<string>) => void;
   /** The app is quitting. Called before the database closes. */
   onQuit?: () => void;
 }

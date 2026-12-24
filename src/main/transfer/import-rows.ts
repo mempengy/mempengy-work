@@ -154,7 +154,7 @@ function insertTable(run: RowImport, table: TableName, temporaryDir: string) {
 }
 
 /** All the rows of the export in one transaction. */
-export function insertRows(options: ImportOptions, manifest: Manifest, temporaryDir: string): ImportResult {
+export function insertRows(options: ImportOptions, manifest: Manifest, temporaryDir: string): { result: ImportResult; importedChatIds: ReadonlySet<string> } {
   const { db } = options;
   const run = startRowImport(options, manifest);
   db.exec('BEGIN IMMEDIATE');
@@ -178,5 +178,5 @@ export function insertRows(options: ImportOptions, manifest: Manifest, temporary
     throw new ImportError(copy.system.import.failed(e instanceof Error ? e.message : String(e)));
   }
 
-  return run.result;
+  return { result: run.result, importedChatIds: new Set([...run.added.get('threads')!].map(String)) };
 }

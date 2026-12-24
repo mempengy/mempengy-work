@@ -21,6 +21,8 @@ export interface DataTransferOptions {
   memory: MemoryStore;
   paths: AppPaths;
   appVersion: string;
+  /** What features keep in databases of their own: given to an export, and taken back from an import. */
+  features: { exportData: () => Record<string, unknown>; importData: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>) => void };
   /** Told where the export or import stands, a few times a second. */
   onProgress: (progress: DataProgress) => void;
 }
@@ -65,7 +67,8 @@ export class DataTransfer {
         out,
         signal,
         onProgress,
-        readable: () => this.readable()
+        readable: () => this.readable(),
+        features: this.options.features.exportData()
       });
 
       return { path: exported.path, bytes: exported.bytes, totalBytes: exported.bytes };
@@ -98,7 +101,16 @@ export class DataTransfer {
     const { db, memory, paths } = this.options;
 
     return this.run('import', async (signal, onProgress) => {
-      const imported = await applyImport({ path, db, dir: paths.history, workspaceRoot: paths.workspaces, memory, signal, onProgress });
+      const imported = await applyImport({
+        path,
+        db,
+        dir: paths.history,
+        workspaceRoot: paths.workspaces,
+        memory,
+        importFeature: this.options.features.importData,
+        signal,
+        onProgress
+      });
 
       return { message: copy.system.data.imported(imported.chats, imported.skippedChats) };
     });
