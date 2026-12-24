@@ -30,7 +30,6 @@ function useTabIndicator(layout: Layout, width: number) {
 
     const measure = () => setInd({ x: el.offsetLeft, w: el.offsetWidth, ready: true });
     measure();
-    el.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
     // A tab also changes size on its own, as while it is being renamed.
     const resized = new ResizeObserver(measure);
     resized.observe(el);
@@ -38,6 +37,12 @@ function useTabIndicator(layout: Layout, width: number) {
     return () => resized.disconnect();
     // oxlint-disable-next-line react/exhaustive-deps -- the joined key and the doc list are what move the indicator
   }, [layout.active, layout.open.length, layout.open.map(keyOf).join('\0'), tabLabels, docList.value, width]);
+
+  // Only smooth-scroll when the active tab or tab count changes, not on every resize tick.
+  useLayoutEffect(() => {
+    const el = strip.current?.querySelector<HTMLElement>(`[data-key="${layout.active}"]`);
+    el?.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+  }, [layout.active, layout.open.length]);
 
   return { strip, ind };
 }

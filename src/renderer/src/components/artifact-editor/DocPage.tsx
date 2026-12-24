@@ -55,8 +55,8 @@ export function DocPage({ editor, content, layout, docId, dark, onChange, isRead
       class={cn(
         'scroll-y @container relative h-full transition-opacity duration-300',
         !has && 'pointer-events-none opacity-0',
-        // Keep both side margins reserved whenever the pane fits the side columns, so hiding contents or comments never shifts or widens the text.
-        isWide && 'px-80'
+        // Keep both side margins reserved whenever the pane fits the side columns (w-64 left rail + w-80 comments column).
+        isWide && 'pl-64 pr-80'
       )}
     >
       {has && (

@@ -6,6 +6,7 @@ import { statusOf } from '@/agent';
 import { api } from '@/api';
 import { AwayButton } from './artifact-editor/ChangeMarks';
 import { DocBanners } from './artifact-editor/DocBanners';
+import { DocHeader } from './artifact-editor/DocHeader';
 import { DocPage } from './artifact-editor/DocPage';
 import { FindReplaceBar } from './artifact-editor/FindReplaceBar';
 import { HistoryMenu } from './artifact-editor/HistoryMenu';
@@ -66,34 +67,37 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const columnPresence = useAnimatedPresence(has && isColumnShown);
 
   return (
-    <div ref={layout.wrap} class="relative h-full">
-      <DocBanners has={has} saveError={content.saveError} pending={content.pending} isWriting={statusOf(id ?? null) === 'running'} />
-      <DocPage editor={editor} content={content} layout={layout} docId={docId} dark={dark} onChange={onChange} isReadOnly={isReadOnly}>
-        {columnPresence.mounted && (
-          <CommentColumn
+    <div class="flex h-full flex-col">
+      <DocHeader docId={docId} />
+      <div ref={layout.wrap} class="relative min-h-0 flex-1">
+        <DocBanners has={has} saveError={content.saveError} pending={content.pending} isWriting={statusOf(id ?? null) === 'running'} />
+        <DocPage editor={editor} content={content} layout={layout} docId={docId} dark={dark} onChange={onChange} isReadOnly={isReadOnly}>
+          {columnPresence.mounted && (
+            <CommentColumn
+              id={id}
+              doc={docId}
+              root={layout.body}
+              state={columnPresence.state}
+              onAnimationEnd={columnPresence.onAnimationEnd}
+            />
+          )}
+        </DocPage>
+        {has && layout.away && <AwayButton away={layout.away} who={who} body={layout.body} />}
+        {has && (
+          <CommentsLayer
             id={id}
             doc={docId}
             root={layout.body}
-            state={columnPresence.state}
-            onAnimationEnd={columnPresence.onAnimationEnd}
+            wrap={layout.wrap}
+            format={isReadOnly ? undefined : (hold, room) => <DocFormatBar editor={editor} hold={hold} room={room} />}
           />
         )}
-      </DocPage>
-      {has && layout.away && <AwayButton away={layout.away} who={who} body={layout.body} />}
-      {has && (
-        <CommentsLayer
-          id={id}
-          doc={docId}
-          root={layout.body}
-          wrap={layout.wrap}
-          format={isReadOnly ? undefined : (hold, room) => <DocFormatBar editor={editor} hold={hold} room={room} />}
-        />
-      )}
-      <OutlinePanels outline={layout.outline} isRailShown={isRailShown} />
-      {has && <CommentsPanel id={id} doc={docId} root={layout.body} />}
-      {has && isColumnShown && <ResolvedPill id={id} doc={docId} root={layout.body} />}
-      <HistoryMenu id={id} docId={docId} isReadOnly={isReadOnly} onRestore={(versionId) => restoreVersion(content, id, docId, versionId)} />
-      <FindReplaceBar findReplace={findReplace} />
+        <OutlinePanels outline={layout.outline} isRailShown={isRailShown} />
+        {has && <CommentsPanel id={id} doc={docId} root={layout.body} />}
+        {has && isColumnShown && <ResolvedPill id={id} doc={docId} root={layout.body} />}
+        <HistoryMenu id={id} docId={docId} isReadOnly={isReadOnly} onRestore={(versionId) => restoreVersion(content, id, docId, versionId)} />
+        <FindReplaceBar findReplace={findReplace} />
+      </div>
     </div>
   );
 }

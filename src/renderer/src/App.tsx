@@ -140,11 +140,11 @@ export function App() {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [activeId.value]);
 
-  const fullWidth = paneOpen.value && paneFullWidth.value && !narrow;
+  const fullWidth = paneOpen.value && paneFullWidth.value;
 
   return (
     <div class="flex h-full overflow-hidden">
-      {narrow && (sidebarOpen.value || paneOpen.value) && (
+      {narrow && (sidebarOpen.value || (paneOpen.value && !fullWidth)) && (
         <div
           class="enter-soft fixed inset-0 z-30 bg-scrim/30"
           onClick={() => {

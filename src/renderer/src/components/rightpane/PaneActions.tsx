@@ -1,16 +1,13 @@
-import { History, Download, ListTree, MessageSquare, Search } from 'lucide-preact';
+import { History, Download, MessageSquare } from 'lucide-preact';
 import { docList } from '@/docs';
 import { isContribTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
-import { cn } from '@/lib/utils';
-import { ModeMenu } from '../artifact-editor/ModeMenu';
-import { commentsOpen, commentsShown, openCount, toggleComments } from '../doc-comments';
-import { downloadArtifact, downloadFlow } from '../downloads';
-import { docFindOpen, flowHistoryOpen, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } from '../editor-state';
+import { commentsOpen, openCount } from '../doc-comments';
+import { downloadFlow } from '../downloads';
+import { flowHistoryOpen } from '../editor-state';
 import { a2uiHistoryOpen, downloadA2UI } from '../A2UIEditor';
 import { downloadHtml, htmlHistoryOpen } from '../HtmlPreview';
 import { Button } from '../ui/button';
-import { Tip } from '../ui/tooltip';
 import { copy } from '../../../../themes/active';
 
 function OpenCommentCount() {
@@ -43,70 +40,6 @@ function OfficeActions() {
   );
 }
 
-function DocActions({ docId }: { docId: number }) {
-  const isOutlineShown = outlineListed.value && (outlineRail.value ? !outlineHidden.value : outlineOpen.value);
-
-  return (
-    <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-      <ModeMenu docId={docId} />
-      <Tip label={copy.pane.find} side="bottom">
-        <Button
-          variant="ghost"
-          size="icon"
-          data-popover="find"
-          class={cn(docFindOpen.value && 'bg-accent text-foreground')}
-          aria-label={copy.pane.find}
-          aria-pressed={docFindOpen.value}
-          onClick={() => (docFindOpen.value = !docFindOpen.value)}
-        >
-          <Search size={14} />
-        </Button>
-      </Tip>
-      {/* Always there, so the header does not shift as a document's headings load. */}
-      <Button
-        variant="ghost"
-        size="icon"
-        data-popover="outline"
-        class={cn(isOutlineShown && 'bg-accent text-foreground')}
-        title={outlineListed.value ? copy.pane.contents : copy.pane.contentsNeeds}
-        aria-label={copy.pane.contents}
-        aria-pressed={isOutlineShown}
-        disabled={!outlineListed.value}
-        onClick={() => (outlineRail.value ? (outlineHidden.value = !outlineHidden.value) : (outlineOpen.value = !outlineOpen.value))}
-      >
-        <ListTree size={14} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        class={cn('relative', commentsShown.value && 'bg-accent text-foreground')}
-        title={copy.pane.comments}
-        aria-label={copy.pane.comments}
-        aria-pressed={commentsShown.value}
-        onClick={toggleComments}
-      >
-        <MessageSquare size={14} />
-        <OpenCommentCount />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        data-popover="history"
-        class={cn(historyOpen.value && 'bg-accent text-foreground')}
-        title={copy.common.history.title}
-        aria-label={copy.common.history.title}
-        aria-pressed={historyOpen.value}
-        onClick={() => (historyOpen.value = !historyOpen.value)}
-      >
-        <History size={14} />
-      </Button>
-      <Button variant="ghost" size="icon" title={copy.pane.downloadMarkdown} aria-label={copy.pane.downloadMarkdown} onClick={() => void downloadArtifact()}>
-        <Download size={14} />
-      </Button>
-    </div>
-  );
-}
-
 interface HistoryDownloadProps {
   downloadLabel: string;
   onHistory: () => void;
@@ -132,10 +65,6 @@ function ArtifactActions({ active }: { active: Tab }) {
     const format = docList.value.find((doc) => doc.id === active.id)?.format ?? '';
 
     return ['xlsx', 'pptx'].includes(format) ? <OfficeActions /> : null;
-  }
-
-  if (active.kind === 'doc') {
-    return <DocActions docId={active.id} />;
   }
 
   if (active.kind === 'flow') {

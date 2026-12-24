@@ -19,8 +19,7 @@ export function ModeMenu({ docId }: { docId: number }) {
       <MenuTrigger asChild>
         <Button variant="ghost" size="sm" class="gap-1 px-2" title={copy.pane.mode.title} aria-label={`${copy.pane.mode.title}: ${label}`}>
           <Icon size={14} />
-          {/* Named only when it matters: the header's room is for the tabs. */}
-          {isReadOnly && <span>{label}</span>}
+          <span>{label}</span>
           <ChevronDown size={12} />
         </Button>
       </MenuTrigger>

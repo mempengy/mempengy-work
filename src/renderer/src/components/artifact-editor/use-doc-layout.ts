@@ -40,7 +40,8 @@ export function useDocLayout() {
   const [width, setWidth] = useState(0); // of the pane
 
   const measure = () => {
-    setWidth(wrap.current?.clientWidth ?? 0);
+    const nextWidth = wrap.current?.clientWidth ?? 0;
+    setWidth((cur) => (cur === nextWidth ? cur : nextWidth));
     outline.measureHeadings();
     const next = findMarks(body.current);
     setMarks((cur) => (marksEqual(cur, next) ? cur : next));

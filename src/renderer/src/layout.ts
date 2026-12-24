@@ -22,7 +22,15 @@ const DRAWER_GAP = 48;
 
 /** Reactive viewport width: clamps and fit checks re-run on window resize. */
 export const vw = signal(innerWidth);
-addEventListener('resize', () => (vw.value = innerWidth));
+/** True while the OS window is being resized: disables width transitions so panes track the window edge without lagging. */
+export const windowResizing = signal(false);
+let resizeTimer: number | undefined;
+addEventListener('resize', () => {
+  windowResizing.value = true;
+  vw.value = innerWidth;
+  window.clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(() => (windowResizing.value = false), 120);
+});
 
 export const sidebarW = signal(load('pengy.sidebarW', SIDEBAR.def));
 export const paneW = signal(load('pengy.paneW', PANE.def));

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../shared/ipc';
 import { activeWorkspaceId, threads, workspaceTree } from '@/state';
 import { cn } from '@/lib/utils';
-import { clamp, dragging, effSidebarW, overlayMode, SIDEBAR, sidebarMaxW, sidebarW } from '@/layout';
+import { clamp, dragging, effSidebarW, overlayMode, SIDEBAR, sidebarMaxW, sidebarW, windowResizing } from '@/layout';
 import { ResizeHandle } from './ui/resize';
 import { ProjectDialog, WorkspaceDialog } from './ProjectDialog';
 import { ExportDialog } from './ExportDialog';
@@ -51,7 +51,7 @@ function sidebarClass(open: boolean) {
     !open && 'pointer-events-none',
     isOverlay && 'fixed inset-y-0 left-0 z-40 bg-sidebar',
     isOverlay && open && 'shadow-2xl',
-    !dragging.value && 'transition-[width,opacity] duration-[400ms] ease-[var(--ease)]'
+    !dragging.value && !windowResizing.value && 'transition-[width,opacity] duration-[400ms] ease-[var(--ease)]'
   );
 }
 

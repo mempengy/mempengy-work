@@ -28,7 +28,7 @@ export function OutlinePanels({ outline, isRailShown }: { outline: DocLayout['ou
           data-state={outlinePresence.state}
           data-side="bottom"
           onAnimationEnd={outlinePresence.onAnimationEnd}
-          class="popover-motion absolute right-3 top-2 z-[46] max-h-[70%] w-64 origin-top-right overflow-auto rounded-lg border bg-popover p-1 shadow-popover"
+          class="popover-motion absolute left-3 top-2 z-[46] max-h-[70%] w-64 origin-top-left overflow-auto rounded-lg border bg-popover p-1 shadow-popover"
         >
           <DocOutline headings={headings} current={current} onPick={goTo} />
         </div>
