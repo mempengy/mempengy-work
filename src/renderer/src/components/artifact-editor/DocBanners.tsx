@@ -1,7 +1,24 @@
 import { copy } from '../../../../themes/active';
+import { ActorMark } from '../../actors/ActorMark';
+import { memberLook, releaseClaim } from '../../actors/looks';
+import type { Claim } from '../../chat-slots';
 
-/** What lies over the document: that it was deleted, that a save failed, or how much is still to be written. */
-export function DocBanners({ has, saveError, pending, isWriting }: { has: boolean; saveError: string; pending: number; isWriting: boolean }) {
+/** What lies over the document: that it was deleted, that a save failed, a blocked edit notice, or how much is still to be written. */
+export function DocBanners({
+  has,
+  saveError,
+  pending,
+  isWriting,
+  blockedClaim
+}: {
+  has: boolean;
+  saveError: string;
+  pending: number;
+  isWriting: boolean;
+  blockedClaim?: Claim | null;
+}) {
+  const blockedLook = blockedClaim ? memberLook(blockedClaim.actor) : undefined;
+
   return (
     <>
       {!has && (
@@ -15,7 +32,24 @@ export function DocBanners({ has, saveError, pending, isWriting }: { has: boolea
           {copy.editor.save.failed(saveError)}
         </div>
       )}
-      {has && pending > 0 && (
+      {has && blockedClaim && blockedLook && (
+        <div
+          role="status"
+          aria-live="polite"
+          class="enter-soft absolute left-1/2 top-2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-popover/95 py-1 pl-2.5 pr-1.5 text-xs font-medium text-foreground shadow-popover backdrop-blur"
+        >
+          <ActorMark actor={blockedClaim.actor} size={15} />
+          <span>{copy.huddle.claim.lockedNotice(blockedLook.name)}</span>
+          <button
+            type="button"
+            class="cursor-pointer rounded-full border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-accent hover:text-destructive"
+            onClick={() => releaseClaim({ ...blockedClaim, blockId: undefined })}
+          >
+            {copy.huddle.claim.release}
+          </button>
+        </div>
+      )}
+      {has && !blockedClaim && pending > 0 && (
         <div class="enter-soft absolute left-1/2 top-2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border bg-popover/95 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-popover backdrop-blur">
           {isWriting && <span class="size-1.5 animate-pulse rounded-full bg-primary" />}
           {isWriting ? copy.editor.doc.writingLeft(pending) : copy.editor.doc.notWritten(pending)}

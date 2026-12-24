@@ -5,6 +5,7 @@ import { CHIP, chipMarker, chipsToMarkers, mapContent, markersToChips, type Inli
 import { flowLinkMarker, parseFlowLink } from '../../../../shared/flow';
 import { htmlLinkMarker, parseHtmlLink } from '../../../../shared/html';
 import { escapeMarkerPipes } from '../../../../shared/inline-artifact-links';
+import { withoutClaimLock } from './claim-lock';
 
 /** The block properties read here. A block has others too, which are carried along. */
 type BlockProps = Record<string, unknown> & { title?: string };
@@ -167,30 +168,36 @@ export async function applyMarkdown(editor: MarkdownEditor, md: string, stale: (
   );
   const changed: Changed[] = [];
   // Last first, so the positions of the earlier runs still hold.
-  for (const hunk of hunks.reverse()) {
-    const old = cur.slice(hunk.from, hunk.to);
-    let added: { id: string }[] = [];
-    if (old.length && hunk.insert.length) {
-      added = editor.replaceBlocks(old as never, hunk.insert as never).insertedBlocks;
-    } else if (hunk.insert.length) {
-      added = editor.insertBlocks(hunk.insert as never, (cur[hunk.from - 1] ?? cur[0]) as never, hunk.from ? 'after' : 'before');
-    } else {
-      editor.removeBlocks(old as never);
+  withoutClaimLock(() => {
+    for (const hunk of hunks.reverse()) {
+      const old = cur.slice(hunk.from, hunk.to);
+      let added: { id: string }[] = [];
+      if (old.length && hunk.insert.length) {
+        added = editor.replaceBlocks(old as never, hunk.insert as never).insertedBlocks;
+      } else if (hunk.insert.length) {
+        added = editor.insertBlocks(hunk.insert as never, (cur[hunk.from - 1] ?? cur[0]) as never, hunk.from ? 'after' : 'before');
+      } else {
+        editor.removeBlocks(old as never);
+      }
+
+      changed.unshift(
+        ...added.map((blk, i): Changed => {
+          const now = textOf(hunk.insert[i]);
+          const was = textOf(old[i]);
+
+          return {
+            id: blk.id,
+            plain: now !== null,
+            from: now !== null && was && now.startsWith(was) && hunk.insert[i].type === old[i].type ? was.length : 0
+          };
+        })
+      );
     }
 
-    changed.unshift(
-      ...added.map((blk, i): Changed => {
-        const now = textOf(hunk.insert[i]);
-        const was = textOf(old[i]);
-
-        return { id: blk.id, plain: now !== null, from: now !== null && was && now.startsWith(was) && hunk.insert[i].type === old[i].type ? was.length : 0 };
-      })
-    );
-  }
-
-  if (ids?.length === next.length) {
-    adoptIds(editor, ids);
-  }
+    if (ids?.length === next.length) {
+      adoptIds(editor, ids);
+    }
+  });
 
   return changed;
 }

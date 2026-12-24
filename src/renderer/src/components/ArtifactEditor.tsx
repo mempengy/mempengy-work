@@ -4,6 +4,8 @@ import { useEffect } from 'preact/hooks';
 
 import { statusOf } from '@/agent';
 import { api } from '@/api';
+import { findClaimElement } from '../actors/ClaimGlow';
+import type { Claim } from '../chat-slots';
 import { AwayButton } from './artifact-editor/ChangeMarks';
 import { DocBanners } from './artifact-editor/DocBanners';
 import { DocHeader } from './artifact-editor/DocHeader';
@@ -11,6 +13,7 @@ import { DocPage } from './artifact-editor/DocPage';
 import { FindReplaceBar } from './artifact-editor/FindReplaceBar';
 import { HistoryMenu } from './artifact-editor/HistoryMenu';
 import { OutlinePanels } from './artifact-editor/OutlinePanels';
+import { useClaimLock } from './artifact-editor/use-claim-lock';
 import { useCommentsDock } from './artifact-editor/use-comments-dock';
 import { useCursorHold } from './artifact-editor/use-cursor-hold';
 import { useDocContent, type DocContent } from './artifact-editor/use-doc-content';
@@ -40,6 +43,17 @@ async function restoreVersion(content: DocContent, id: string | null, docId: num
   await content.show(restored);
 }
 
+/** Scrolls the document smoothly to the DOM element held by `claim`. */
+function scrollToClaim(layout: ReturnType<typeof useDocLayout>, claim: Claim) {
+  const targetElement = findClaimElement(layout.body.current, claim);
+  if (!targetElement) {
+    return;
+  }
+
+  layout.manual.current = true;
+  targetElement.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
 /** Shows one document, the one in the active tab. Switching tabs swaps the content; unsaved typing is saved first. */
 export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }) {
   const view = usePaneView();
@@ -65,16 +79,33 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
 
   useLayoutWatch(layout, id, docId);
   useCursorHold({ editor, wrap: layout.wrap, id, docId, isOff: isReadOnly || !has });
+  const claimLock = useClaimLock({ editor, threadId: id, docId, has });
   const isRailShown = useOutlinePanels(layout, has, id, docId);
   const isColumnShown = useCommentsDock(layout.width);
   const columnPresence = useAnimatedPresence(has && isColumnShown);
 
   return (
     <div class="flex h-full flex-col">
-      <DocHeader docId={docId} />
+      <DocHeader docId={docId} onJumpToClaim={(claim) => scrollToClaim(layout, claim)} />
       <div ref={layout.wrap} class="relative min-h-0 flex-1">
-        <DocBanners has={has} saveError={content.saveError} pending={content.pending} isWriting={statusOf(id ?? null) === 'running'} />
-        <DocPage editor={editor} content={content} layout={layout} docId={docId} dark={dark} onChange={onChange} isReadOnly={isReadOnly}>
+        <DocBanners
+          has={has}
+          saveError={content.saveError}
+          pending={content.pending}
+          isWriting={statusOf(id ?? null) === 'running'}
+          blockedClaim={claimLock.blockedClaim}
+        />
+        <DocPage
+          editor={editor}
+          content={content}
+          layout={layout}
+          docId={docId}
+          dark={dark}
+          onChange={onChange}
+          isReadOnly={isReadOnly}
+          isPageLocked={claimLock.isPageLocked}
+          lockedBlockIds={claimLock.lockedBlockIds}
+        >
           {columnPresence.mounted && (
             <CommentColumn id={id} doc={docId} root={layout.body} state={columnPresence.state} onAnimationEnd={columnPresence.onAnimationEnd} />
           )}
@@ -89,7 +120,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
             format={isReadOnly ? undefined : (hold, room) => <DocFormatBar editor={editor} hold={hold} room={room} />}
           />
         )}
-        <OutlinePanels outline={layout.outline} isRailShown={isRailShown} />
+        <OutlinePanels outline={layout.outline} isRailShown={isRailShown} docId={docId} />
         {has && <CommentsPanel id={id} doc={docId} root={layout.body} />}
         {has && isColumnShown && <ResolvedPill id={id} doc={docId} root={layout.body} />}
         <HistoryMenu

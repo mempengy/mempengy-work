@@ -1,6 +1,8 @@
 import { Download, History, ListTree, MessageSquare, Search } from 'lucide-preact';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
+import { ClaimNote } from '../../actors/ClaimNote';
+import type { Claim } from '../../chat-slots';
 import { OpenCommentCount } from '../comments/OpenCommentCount';
 import { downloadArtifact } from '../downloads';
 import { Button } from '../ui/button';
@@ -10,7 +12,7 @@ import { usePaneThreadId } from '@/pane-context';
 import { useCommentsStore, usePaneView } from '@/components/pane-view';
 
 /** The document's own header bar below the app shell header. */
-export function DocHeader({ docId }: { docId: number }) {
+export function DocHeader({ docId, onJumpToClaim }: { docId: number; onJumpToClaim?: (claim: Claim) => void }) {
   const { commentsShown, toggleComments } = useCommentsStore();
   const { docFindOpen, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } = usePaneView();
   const threadId = usePaneThreadId();
@@ -18,7 +20,7 @@ export function DocHeader({ docId }: { docId: number }) {
 
   return (
     <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b bg-card px-3">
-      <div class="flex min-w-0 items-center gap-1">
+      <div class="flex min-w-0 items-center gap-1.5">
         {/* Always there, so the bar does not shift as a document's headings load. */}
         <Button
           variant="ghost"
@@ -33,6 +35,7 @@ export function DocHeader({ docId }: { docId: number }) {
         >
           <ListTree size={14} />
         </Button>
+        <ClaimNote artifactId={docId} onJump={onJumpToClaim} />
       </div>
       <div class="flex shrink-0 items-center gap-0.5">
         <ModeMenu docId={docId} />

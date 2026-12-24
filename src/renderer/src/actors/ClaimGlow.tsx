@@ -21,16 +21,44 @@ interface Box {
 const blockById = (editor: HTMLElement, id: string | undefined) =>
   id ? (editor.querySelector<HTMLElement>(`.bn-block-outer[data-id="${CSS.escape(id)}"] [data-content-type]`) ?? undefined) : undefined;
 
-const norm = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+export const normalizeClaimHeading = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
-/** A locked paragraph, found by how it starts. Spaces and the bars of a table are left out: the editor has neither between cells. */
-function paragraphBox(editor: HTMLElement, excerpt: string) {
+/** A locked paragraph element, found by how it starts. Spaces and the bars of a table are left out: the editor has neither between cells. */
+function findParagraphElement(editor: HTMLElement, excerpt: string): HTMLElement | undefined {
   const squash = (text: string) => text.replace(/[\s|]/g, '').toLowerCase();
-  const found = [...editor.querySelectorAll<HTMLElement>('[data-content-type]:not([data-content-type="heading"])')].find((element) =>
+
+  return [...editor.querySelectorAll<HTMLElement>('[data-content-type]:not([data-content-type="heading"])')].find((element) =>
     squash(element.textContent ?? '').startsWith(squash(excerpt))
   );
+}
 
-  return found?.getBoundingClientRect();
+/** Finds the DOM element corresponding to a claim in the BlockNote document body. */
+export function findClaimElement(body: HTMLElement | null, claim: Claim): HTMLElement | undefined {
+  if (!body) {
+    return undefined;
+  }
+
+  const editor = body.querySelector<HTMLElement>('.bn-editor');
+  if (!editor) {
+    return undefined;
+  }
+
+  if (claim.part === 'page') {
+    return editor;
+  }
+
+  if (claim.part.startsWith('block:')) {
+    return blockById(editor, claim.blockId) ?? findParagraphElement(editor, claim.part.slice('block:'.length));
+  }
+
+  if (claim.part.startsWith('heading:')) {
+    const wantedHeading = normalizeClaimHeading(claim.part.slice('heading:'.length));
+    const headings = [...editor.querySelectorAll<HTMLElement>('[data-content-type="heading"]')];
+
+    return blockById(editor, claim.blockId) ?? headings.find((heading) => normalizeClaimHeading(heading.textContent ?? '') === wantedHeading);
+  }
+
+  return undefined;
 }
 
 /** Where a claimed part sits in the editor: a heading and what follows it up to the next heading, or a paragraph, or the whole page. Other parts have no place to draw. */
@@ -59,7 +87,7 @@ function boxesOf(body: HTMLElement, threadId: string | null, artifactId: number)
 
     if (claim.part.startsWith('block:')) {
       const own = blockById(editor, claim.blockId)?.getBoundingClientRect();
-      const paragraph = own ?? paragraphBox(editor, claim.part.slice('block:'.length));
+      const paragraph = own ?? findParagraphElement(editor, claim.part.slice('block:'.length))?.getBoundingClientRect();
       if (paragraph) {
         out.push({ ...base, top: paragraph.top - origin.top, height: paragraph.height });
       }
@@ -71,8 +99,8 @@ function boxesOf(body: HTMLElement, threadId: string | null, artifactId: number)
       continue;
     }
 
-    const want = norm(claim.part.slice('heading:'.length));
-    const head = blockById(editor, claim.blockId) ?? heads.find((heading) => norm(heading.textContent ?? '') === want);
+    const want = normalizeClaimHeading(claim.part.slice('heading:'.length));
+    const head = blockById(editor, claim.blockId) ?? heads.find((heading) => normalizeClaimHeading(heading.textContent ?? '') === want);
     const i = head ? heads.indexOf(head) : -1;
     if (i < 0) {
       continue;

@@ -6,6 +6,7 @@ import { pendingCount } from '../../../../shared/outline';
 import { joinTitle, NO_TITLE, splitTitle, type Title } from '../../../../shared/doc-title';
 import { pairedState, readStoreBlocks } from '../doc-editor/block-sync';
 import { applyMarkdown, toMarkdown, wordedBlockIds } from '../doc-editor/markdown';
+import { withoutClaimLock } from '../doc-editor/claim-lock';
 import type { schema } from '../doc-editor/schema';
 import { revealChanges } from './reveal-changes';
 import { titleToFocus } from '../editor-state';
@@ -64,7 +65,7 @@ export function useDocContent(editor: DocEditor, layout: DocLayout) {
     const synced = sync.current;
     if (!artifact) {
       Object.assign(synced, { text: '', stored: '', version: 0, blocks: null, titleId: null });
-      editor.replaceBlocks(editor.document, [{ type: 'paragraph' }]);
+      withoutClaimLock(() => editor.replaceBlocks(editor.document, [{ type: 'paragraph' }]));
       setTitle(NO_TITLE);
 
       return;

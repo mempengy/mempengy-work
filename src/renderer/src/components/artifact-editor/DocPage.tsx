@@ -2,7 +2,6 @@ import { FormattingToolbarController } from '@blocknote/react';
 import type { ComponentChildren } from 'preact';
 import { BlockNoteView } from '@blocknote/shadcn';
 import { ClaimGlow } from '../../actors/ClaimGlow';
-import { ClaimNote } from '../../actors/ClaimNote';
 import { ArtifactMeta } from '../ArtifactMeta';
 import { useRef } from 'preact/hooks';
 import { DocSideMenu } from '../DocSideMenu';
@@ -25,15 +24,17 @@ type Props = {
   dark: boolean;
   onChange: () => void;
   isReadOnly: boolean;
+  isPageLocked?: boolean;
+  lockedBlockIds?: ReadonlySet<string>;
   /** Drawn in the page's right margin, scrolling with it. */
   children?: ComponentChildren;
 };
 
 /** The scrolling page: the editor and what is drawn over its text. */
-export function DocPage({ editor, content, layout, docId, dark, onChange, isReadOnly, children }: Props) {
+export function DocPage({ editor, content, layout, docId, dark, onChange, isReadOnly, isPageLocked = false, lockedBlockIds, children }: Props) {
   const { has, who } = content;
   const titleField = useRef<HTMLDivElement>(null);
-  useCheckboxMode(layout.body, isReadOnly);
+  useCheckboxMode(layout.body, isReadOnly, lockedBlockIds);
   const { scroller, body, manual, fresh, outline } = layout;
   const { picked } = outline;
   const takeOver = () => {
@@ -59,11 +60,6 @@ export function DocPage({ editor, content, layout, docId, dark, onChange, isRead
         isWide && 'pl-64 pr-80'
       )}
     >
-      {has && (
-        <div class={cn('mx-auto flex justify-end', contentMaxW)}>
-          <ClaimNote artifactId={docId} />
-        </div>
-      )}
       <div ref={body} class={cn('relative mx-auto select-text py-8', contentMaxW)}>
         {has && <ClaimGlow artifactId={docId} body={body} />}
         {has && (
@@ -71,7 +67,7 @@ export function DocPage({ editor, content, layout, docId, dark, onChange, isRead
             <DocTitle
               editor={editor}
               field={titleField}
-              isReadOnly={isReadOnly}
+              isReadOnly={isReadOnly || isPageLocked}
               value={content.title.text ?? ''}
               onInput={(value) => {
                 content.setTitle({ ...content.title, text: value });
