@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import type { ComputerDriver, DriverResult, WindowInfo } from '../../src/main/computer/driver';
 import { ControlLock } from '../../src/main/computer/guard';
 import { computerTools } from '../../src/main/computer/tools';
-import { readSettled, type Shown } from '../../src/main/computer/window-state';
+import { Views } from '../../src/main/computer/views';
+import { readSettled } from '../../src/main/computer/window-state';
 
 const APP = 'com.example.notes';
 const WINDOW: WindowInfo = { windowId: 1, pid: 10, appName: 'Notes', title: 'Form', layer: 0, onScreen: true, z: 1, x: 0, y: 0, width: 400, height: 300 };
@@ -36,7 +37,7 @@ function scripted(linesNow: (read: number) => string[], onAction: (name: string,
 
 const settleOn = async (linesNow: (read: number) => string[], settling: { delays: number[]; before?: string }) => {
   const { driver, readCount } = scripted(linesNow);
-  const settled = await readSettled({ driver, shown: new Map<string, Shown>(), key: 'k', window: WINDOW }, { signal: undefined, ...settling });
+  const settled = await readSettled({ driver, shown: new Views(), key: 'k', window: WINDOW }, { signal: undefined, ...settling });
 
   return { text: settled?.text ?? '', reads: readCount() };
 };

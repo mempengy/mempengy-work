@@ -80,8 +80,8 @@ test('steps run in order, finding their targets again though every read renames 
   await run('computer_look', {});
   const result = await run('computer_do', {
     steps: [
-      { action: 'set_value', element: 's1:1', value: 'Ada' },
-      { action: 'set_value', element: 's1:2', value: 'London' },
+      { action: 'set_value', element: 'e2', value: 'Ada' },
+      { action: 'set_value', element: 'e3', value: 'London' },
       { action: 'click', role: 'Button', label: 'Save' },
       { action: 'expect', text: 'saved' }
     ]
@@ -116,7 +116,7 @@ test('steps stop at the first that fails, and say which', async () => {
 test('a control that may delete is left for the user to agree to', async () => {
   const { run, done } = form();
   await run('computer_look', {});
-  assert.match(await run('computer_do', { steps: [{ action: 'click', element: 's1:4' }] }), /Ask the user/);
+  assert.match(await run('computer_do', { steps: [{ action: 'click', element: 'e5' }] }), /Ask the user/);
   assert.equal(done().length, 0);
 });
 

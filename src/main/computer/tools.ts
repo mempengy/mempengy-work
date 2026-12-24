@@ -6,7 +6,8 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { accessTool } from './access-tool';
 import { blockedMenu, systemChord } from './guard';
-import { createRunSteps, MAX_STEPS, stepSchema } from './steps';
+import { MAX_STEPS, stepSchema } from './plan-steps';
+import { createRunSteps } from './steps';
 import { createObservers } from './observe';
 import { timedDriver } from './timing';
 import { createSession, type ComputerDeps, type ComputerSession } from './session';
@@ -17,7 +18,7 @@ export { MAX_IMAGE } from './window-state';
 const app = z.string().describe('Bundle id of the app, as computer_list shows it, for example com.apple.calculator.');
 const window = z.number().int().describe('Window id from computer_list.');
 const target = { app, window };
-const element = z.string().optional().describe('Element token from the latest computer_look of this window, like s00000001:4. Preferred over x and y.');
+const element = z.string().optional().describe('Element id as last shown for this window, like e12. Preferred over x and y.');
 const xSchema = z.number().optional().describe('X in pixels of the latest screenshot of this window.');
 const ySchema = z.number().optional().describe('Y in pixels of the latest screenshot of this window.');
 const modifiers = z.array(z.enum(['cmd', 'shift', 'option', 'ctrl', 'fn'])).optional();
@@ -42,7 +43,7 @@ function lookTools(session: ComputerSession) {
       name: 'computer_look',
       responseFormat: 'content_and_artifact',
       description:
-        'The elements of one window with their tokens. A screenshot comes too the first time, when the elements say little, or with screenshot: true, which you need to act by x and y or to see layout, colour or pictures. query keeps only the lines with those words.',
+        'All elements of one window with their ids. A screenshot comes too the first time, when the elements say little, or with screenshot: true, which you need to act by x and y or to see layout, colour or pictures. query keeps only the lines with those words.',
       schema: z.object({ ...target, screenshot: z.boolean().optional(), query: z.string().optional().describe('Words to look for, separated by |.') })
     }),
     tool(picture(zoom), {
@@ -176,7 +177,7 @@ function planTools({ picture, act, acting }: ComputerSession) {
       name: 'computer_do',
       responseFormat: 'content_and_artifact',
       description:
-        'Do several steps in one window, in order, and get the window back at the end. It stops at the first step that fails, or when a dialog or another window opens. Name a target by element token, or by label (with role if needed) for one that is not there yet; a click may take x and y instead. To write several lines in a field, use set_value. Use expect to wait for text to appear. Do not include sending, buying or deleting: ask the user, then do that step on its own. An Enter key, or a line break in typed text, needs isHarmless: true on its step, such as for running a search or starting a new line in a note. Never set it for an Enter that may send, pay or delete, and leave it off when unsure.',
+        'Do several steps in one window, in order, and get the window back at the end. It stops at the first step that fails, or when a dialog or another window opens. Name a target by element id, or by label (with role if needed) for one that is not there yet; a click may take x and y instead. To write several lines in a field, use set_value. For alike elements in a list, near names text in the same row. Use expect to wait for text to appear. Use read to get what an element or text holds: you are told each value, and later steps can use it. Use repeat to do the same steps for many rows of values, instead of many calls. Do not include sending, buying or deleting: ask the user, then do that step on its own. An Enter key, or a line break in typed text, needs isHarmless: true on its step, such as for running a search or starting a new line in a note. Never set it for an Enter that may send, pay or delete, and leave it off when unsure.',
       schema: z.object({ ...target, steps: z.array(stepSchema).min(1).max(MAX_STEPS) })
     }),
     tool(

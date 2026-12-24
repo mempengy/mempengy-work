@@ -7,13 +7,15 @@ import { imageParts, untrusted, type Part } from './results';
 import { checkApp, mayUseApp, type ComputerDeps, type ComputerSession } from './session';
 import { lookAt } from './window-state';
 
-function zoomWith({ deps, aim }: Pick<ComputerSession, 'deps' | 'aim'>) {
+function zoomWith({ deps, aim, shown }: Pick<ComputerSession, 'deps' | 'aim' | 'shown'>) {
   return async (args: { app: string; window: number; x1: number; y1: number; x2: number; y2: number }, threadId: string): Promise<Part[]> => {
     const { ids } = await aim(threadId, args);
     const result = await deps.driver.call('zoom', { ...ids, x1: args.x1, y1: args.y1, x2: args.x2, y2: args.y2 });
     if (result.isError || !result.images.length) {
       throw new Error(`Could not zoom (${result.errorCode ?? 'no image'}). Look at the window with screenshot: true first.`);
     }
+
+    shown.countOther(`${threadId}\0${args.window}`);
 
     return [{ type: 'text', text: 'Zoomed. Coordinates for other tools are still those of the full screenshot.' }, ...imageParts(result)];
   };
@@ -65,7 +67,7 @@ type Look = (args: { app: string; window: number }, threadId: string) => Promise
  * What there is to work with in the apps access was asked for, so the model need not list and look first: their windows, and what
  * is in it when there is only one.
  */
-function createOpening(deps: ComputerDeps, { survey, linesFor }: ReturnType<typeof createLists>, look: Look) {
+function createOpening({ deps, shown }: Pick<ComputerSession, 'deps' | 'shown'>, { survey, linesFor }: ReturnType<typeof createLists>, look: Look) {
   return async ({ names }: { names: string[] }, threadId: string): Promise<Part[]> => {
     const asked = new Set(names.map((name) => name.trim().toLowerCase()));
     const { apps, windows } = await survey();
@@ -84,6 +86,8 @@ function createOpening(deps: ComputerDeps, { survey, linesFor }: ReturnType<type
       .filter((app) => app.running && mayUseApp(deps, threadId, app.bundleId))
       .flatMap((app) => windows.filter((window) => window.pid === app.pid).map((window) => ({ app: app.bundleId, window: window.windowId })));
     if (usable.length !== 1) {
+      shown.countOther(threadId);
+
       return parts;
     }
 
@@ -124,5 +128,5 @@ export function createObservers({ deps, shown, show, stepFor, aim }: ComputerSes
     return lookAt(read, { wantsScreenshot: args.screenshot, query: args.query });
   };
 
-  return { list: lists.list, open, look, opening: createOpening(deps, lists, look), zoom: zoomWith({ deps, aim }) };
+  return { list: lists.list, open, look, opening: createOpening({ deps, shown }, lists, look), zoom: zoomWith({ deps, aim, shown }) };
 }

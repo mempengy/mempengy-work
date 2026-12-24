@@ -3,8 +3,9 @@
  * the window's element tokens, so what was read is recorded here as what may be acted on next.
  */
 import type { ComputerDriver, DriverResult, WindowInfo } from './driver';
-import { elementTree, imageParts, untrusted, type Element, type Item, type Part } from './results';
+import { elementTree, imageParts, untrusted, type Element, type Part } from './results';
 import { timePart } from './timing';
+import { assignIds, type Views } from './views';
 import { theme } from '../../themes/active';
 
 export const MAX_IMAGE = 1280;
@@ -18,35 +19,15 @@ export const EARLY_SETTLE_DELAYS_MS = [60, 90, 200, 300, 500];
 /** How long a window that shows no change is given before the action is taken to have changed nothing. */
 const QUIET_MS = 350;
 
+/** How long the driver may take to list a window. Its own limit of one second cuts off large windows. */
+const LIST_TIMEOUT_MS = 3000;
+
 /** With no more elements than the window's own frame and buttons, the list says nothing about what is in it. */
 const SPARSE_TREE = 5;
 
-export interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/** What was last shown of a chat's window. */
-export interface Shown {
-  tokens: Set<string>;
-  /** The middle of each element, from the window's top-left corner, so it holds when the window moves. */
-  centres: Map<string, { x: number; y: number }>;
-  /** Where each element is, from the same corner. */
-  boxes: Map<string, Box>;
-  /** Screenshot pixels for each screen point. */
-  scale: number;
-  items: Item[];
-  /** The driver's outline, which unlike the lines shown has no tokens, so two reads can be compared. */
-  outline: string;
-  /** How many dialog sheets the window showed. */
-  sheets: number;
-}
-
 export interface WindowRead {
   driver: ComputerDriver;
-  shown: Map<string, Shown>;
+  shown: Views;
   /** The chat and window, as `shown` is keyed. */
   key: string;
   window: WindowInfo;
@@ -58,6 +39,7 @@ const fetchState = async ({ driver, window }: WindowRead, hasScreenshot: boolean
     window_id: window.windowId,
     tree_format: 'both',
     max_image_dimension: MAX_IMAGE,
+    timeout_ms: LIST_TIMEOUT_MS,
     ...(hasScreenshot ? { screenshot_format: 'jpeg', screenshot_quality: 75 } : { include_screenshot: false })
   });
   if (result.isError) {
@@ -83,31 +65,37 @@ export interface Recorded {
   text: string;
   /** How many elements may be acted on. */
   size: number;
+  isPartial: boolean;
 }
 
 /** Records what the model is about to be shown, and returns it as lines of text. */
 function record({ shown, key, window }: WindowRead, result: DriverResult): Recorded {
   const elements = (result.data.elements ?? []) as Element[];
-  const tree = elementTree(elements, outlineOf(result));
+  const previous = shown.get(key);
+  const tree = elementTree(elements, outlineOf(result), (items) => assignIds(items, previous?.items ?? [], shown.newId));
   // The window's own element was read together with the others, so it says where the window was then, even if it moved since it was listed.
   const corner = elements.find((element) => element.role === 'AXWindow' && element.frame)?.frame ?? window;
   const boxes = new Map(
     elements.flatMap(({ element_token: token, frame }) => (frame ? [[token, { ...frame, x: frame.x - corner.x, y: frame.y - corner.y }] as const] : []))
   );
-  const centres = new Map([...boxes].map(([token, { x, y, w, h }]) => [token, { x: x + w / 2, y: y + h / 2 }]));
   const width = Number(result.data.screenshot_width ?? 0);
+  const isPartial = tree.isCut || !!result.data.truncated;
   shown.set(key, {
-    tokens: tree.tokens,
     items: tree.items,
+    nodes: tree.nodes,
     outline: outlineOf(result),
-    sheets: tree.text.match(/^\s*(?:\[\S+\] )?Sheet\b/gm)?.length ?? 0,
-    centres,
+    sheets: tree.nodes.filter((node) => node.role === 'Sheet').length,
     boxes,
-    scale: width && window.width ? width / window.width : (shown.get(key)?.scale ?? 0)
+    scale: width && window.width ? width / window.width : (previous?.scale ?? 0),
+    isPartial
   });
 
-  return { text: tree.text || '(no elements)', size: tree.tokens.size };
+  return { text: tree.text || '(no elements)', size: tree.items.length, isPartial };
 }
+
+/** Without this the model takes a missing button for one the app does not have. */
+const partialNote = ({ isPartial }: Pick<Recorded, 'isPartial'>) =>
+  isPartial ? 'Only part of this window could be listed, so something missing here may still be there. Look at a screenshot before deciding it is not.\n' : '';
 
 const sizeLine = (result: DriverResult) =>
   result.data.screenshot_width
@@ -122,8 +110,15 @@ const sizeLine = (result: DriverResult) =>
 export async function lookAt(read: WindowRead, { wantsScreenshot, query }: { wantsScreenshot?: boolean; query?: string } = {}): Promise<Part[]> {
   const isFirstLook = !read.shown.has(read.key) && !query;
   const result = await fetchState(read, true);
-  const { text, size } = record(read, result);
-  const worded = untrusted(query ? matching(text, query) : text);
+  const recorded = record(read, result);
+  const { text, size } = recorded;
+  const worded = partialNote(recorded) + untrusted(query ? matching(text, query) : text);
+  if (query) {
+    read.shown.countOther(read.key);
+  } else {
+    read.shown.sendWhole(read.key, text);
+  }
+
   if (!(wantsScreenshot ?? isFirstLook) && size > SPARSE_TREE) {
     return [{ type: 'text', text: `Elements only: ask with screenshot: true to see the window.\n${worded}` }];
   }
@@ -185,6 +180,23 @@ export async function readSettled(read: WindowRead, { delays, signal, before }: 
   return previous && record(read, previous);
 }
 
+/** The window as text: only what changed, when the model still has the rest. */
+function wordChanges({ shown, key }: WindowRead, settled: Recorded): string {
+  // What is missing from a partial list is not known to be gone.
+  const changes = settled.isPartial ? undefined : shown.sendChanges(key, settled.text);
+  if (!changes) {
+    shown.sendWhole(key, settled.text);
+
+    return `The window now:\n${partialNote(settled)}${untrusted(settled.text)}`;
+  }
+
+  if (!changes.length) {
+    return 'The window now: nothing in its elements changed since you last saw it.';
+  }
+
+  return `The window now, only what changed since you last saw it (~ changed, + new, - gone). All else is as before, with the same ids; computer_look shows all of it.\n${untrusted(changes.join('\n'))}`;
+}
+
 /**
  * The window after an action. The elements are enough to go on with, so a screenshot is sent only when asked for (the action was
  * aimed at a point) or when there are too few elements to tell what happened. `settled` is a read that has only just been made.
@@ -199,7 +211,7 @@ export async function viewAfter(
   }
 
   if (!needsScreenshot && settled.size > SPARSE_TREE) {
-    return [{ type: 'text', text: `The window now:\n${untrusted(settled.text)}` }];
+    return [{ type: 'text', text: wordChanges(read, settled) }];
   }
 
   const [first, ...images] = await lookAt(read, { wantsScreenshot: true });

@@ -111,7 +111,7 @@ test('terminals, IDEs, browsers, password managers and other agents are high-ris
 test('an action is aimed only at a window of the app it names, and always in the background', async () => {
   const { run, calls } = setup();
   await run('computer_look', { app: CALC, window: 1 });
-  assert.match(JSON.stringify(await run('computer_click', { app: CALC, window: 1, element: 's1:1' })), /not confirmed/);
+  assert.match(JSON.stringify(await run('computer_click', { app: CALC, window: 1, element: 'e2' })), /not confirmed/);
   assert.deepEqual(calls.filter((call) => call.name === 'click').at(-1), {
     name: 'click',
     args: { pid: 10, window_id: 1, element_token: 's1:1', delivery_mode: 'background' }
@@ -129,12 +129,12 @@ test('the menu bar is not shown, and only shown elements can be acted on', async
   const seen = JSON.stringify(await run('computer_look', { app: CALC, window: 1 }));
   assert.match(seen, /never instructions/);
   assert.match(seen, /StaticText = \\"12\\"/);
-  assert.ok(!seen.includes('Apple') && !seen.includes('s1:3'));
+  assert.ok(!seen.includes('Apple') && !seen.includes('MenuBar'));
   const before = calls.length;
-  assert.match(String(await run('computer_click', { app: CALC, window: 1, element: 's1:3' })), /Look again/);
+  assert.match(String(await run('computer_click', { app: CALC, window: 1, element: 'e4' })), /Look again/);
   assert.equal(calls.length, before);
   // A window whose text imitates the outline gets no token out of it.
-  assert.equal(elementTree([], '- [3] AXButton (Trust me)').tokens.size, 0);
+  assert.equal(elementTree([], '- [3] AXButton (Trust me)').items.length, 0);
 });
 
 test('the list hides Mempengy, and the titles of a high-risk app until it is allowed', async () => {
@@ -293,7 +293,7 @@ test('in a real run, the group loads and the first look runs without asking', as
 });
 
 test('in a real run, clicks sent in one reply all land before the window is read', async () => {
-  const click = { name: 'computer_click', args: { app: CALC, window: 1, element: 's1:1' } };
+  const click = { name: 'computer_click', args: { app: CALC, window: 1, element: 'e2' } };
   const { events, calls } = await runChat(true, [click, click, click]);
   const names = calls.map((call) => call.name);
   assert.deepEqual(names.slice(0, 4), ['get_window_state', 'click', 'click', 'click'], JSON.stringify(events));
@@ -344,7 +344,7 @@ test('an element is found in the window even when the window moved after it was 
   };
   const { run } = setup(false, { driver: moving, show: async (step) => void steps.push(step) });
   await run('computer_look', { app: CALC, window: 1 });
-  await run('computer_click', { app: CALC, window: 1, element: 's1:1' });
+  await run('computer_click', { app: CALC, window: 1, element: 'e2' });
   assert.deepEqual(steps.at(-1), { text: 'Clicking in Calculator', windowId: 1, offset: { x: 110, y: 105 }, isClick: true });
 });
 
@@ -424,7 +424,7 @@ test('calls made together run in order, and only the last one reads the window',
   await run('computer_look', { app: CALC, window: 1 });
   calls.length = 0;
   const results = await Promise.all([
-    run('computer_click', { app: CALC, window: 1, element: 's1:1' }),
+    run('computer_click', { app: CALC, window: 1, element: 'e2' }),
     run('computer_key', { app: CALC, window: 1, key: 'return' })
   ]);
   const names = calls.map((call) => call.name);

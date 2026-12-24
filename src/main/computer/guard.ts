@@ -20,6 +20,8 @@ export function grant(threadId: string, app: string): void {
 /** One chat controls the computer at a time. */
 export class ControlLock {
   private holder: string | null = null;
+  /** Counts how often the computer was taken, so it differs from one turn to the next. */
+  turn = 0;
   /** Why the holder may do nothing more until its turn ends. */
   private blockedBecause: string | null = null;
   constructor(private onChange: (threadId: string | null) => void = () => {}) {}
@@ -38,6 +40,7 @@ export class ControlLock {
     }
 
     this.holder = threadId;
+    this.turn++;
     this.onChange(threadId);
   }
 

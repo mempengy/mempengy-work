@@ -216,6 +216,18 @@ Not tested: the full app with all its tools, and the overlay.
 
 Not tested: real apps and a real model, since the screen was locked. `set_value` with several lines has only run against the stand-in driver.
 
+### Changes only, repeats and partial windows (built, 24 Dec 2026)
+
+- **Ids.** Elements are shown with ids of ours (`e12`) that hold from one read to the next (`computer/views.ts`). The driver's own tokens change at every read. Lookalikes get new ids once there are more or fewer of them.
+- **Changes only.** After an action the model gets the lines that changed. It gets the whole window when a turn starts, when its last whole view may have been dropped from the chat (only the newest 3 are kept), when over half changed, and when the list is partial. The driver's `since` is not used: its rows name elements by tokens that change.
+- **Partial windows.** The driver gets 3 s to list a window instead of 1. When it still runs out, or there are over 400 lines, the model is told that something missing may be there.
+- **Nothing happened.** The check compared text with tokens in it, so it never fired. It now compares the outlines, for clicks on controls, typing and filling in.
+- **Plans** take `read` (keeps a value for later steps and tells the model), `repeat` (the same steps for rows of values, up to 200 steps in all) and `near` (text in the same row, for alike elements). A value read from the window cannot choose a target, and cannot be typed if it has a line break.
+
+Not done: the driver's own delay (about 215 ms a click). `fast_path` and `verify_state` need timing on an unlocked Mac first.
+
+Not tested: real apps and a real model.
+
 ### 3. Later
 
 Windows, Linux X11, element-tree-only mode for models without vision, Anthropic native toolset, packaged-app signing (there is no packaging setup yet).

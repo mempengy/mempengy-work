@@ -9,7 +9,8 @@ import { grant, targetWindow, type ControlLock } from './guard';
 import type { Step } from './overlay';
 import { actionText, SCREEN_LOCKED, untrusted, type Part } from './results';
 import { timePart, timeWhole, type CallTiming } from './timing';
-import { SETTLE_DELAYS_MS, viewAfter, type Shown } from './window-state';
+import { SETTLE_DELAYS_MS, viewAfter } from './window-state';
+import { Views, type Shown } from './views';
 
 export interface ComputerDeps {
   driver: ComputerDriver;
@@ -75,10 +76,17 @@ function toOffset(last: Shown | undefined, px: number | undefined, py: number | 
   return px !== undefined && py !== undefined && last?.scale ? { x: px / last.scale, y: py / last.scale } : undefined;
 }
 
+/** The middle of an element, by the driver's token for it. */
+export function centreOf(last: Shown | undefined, token: string): Point | undefined {
+  const box = last?.boxes.get(token);
+
+  return box && { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+}
+
 /** Where in the window the cursor would be for what is about to be done. */
 function offsetOf(last: Shown | undefined, args: Record<string, unknown>): Point | undefined {
   if (typeof args.element_token === 'string') {
-    return last?.centres.get(args.element_token);
+    return centreOf(last, args.element_token);
   }
 
   return toOffset(last, (args.x ?? args.from_x) as number | undefined, (args.y ?? args.from_y) as number | undefined);
@@ -159,7 +167,7 @@ export type Target = Awaited<ReturnType<typeof targetWindow>> & { ids: { pid: nu
 /** What acting on a window needs of its session. */
 export interface Acting {
   deps: ComputerDeps;
-  shown: Map<string, Shown>;
+  shown: Views;
   signalled: Map<string, AbortSignal>;
   hasMoreFor: (key: string) => boolean;
   show: (step: Step) => Promise<void>;
@@ -246,7 +254,7 @@ export function createSession(given: ComputerDeps) {
   const deps: ComputerDeps = { ...given, driver: stoppingAtLock(given) };
 
   /** What was last shown of each chat's window: only those elements can be acted on. The rest places the cursor. */
-  const shown = new Map<string, Shown>();
+  const shown = new Views(() => deps.lock.turn);
 
   /** Where the cursor was last put in each chat's window, from the window's corner, so it stays there between pointer actions. */
   const cursors = new Map<string, Point>();
@@ -289,11 +297,12 @@ export function createSession(given: ComputerDeps) {
   /** Either a shown element or a point, as the driver takes it. */
   const at = (threadId: string, args: { window: number; element?: string; x?: number; y?: number }, needed = true) => {
     if (args.element) {
-      if (!shown.get(`${threadId}\0${args.window}`)?.tokens.has(args.element)) {
-        throw new Error(`Element ${args.element} is not from the latest view of window ${args.window}. Look again.`);
+      const found = shown.get(`${threadId}\0${args.window}`)?.items.find((item) => item.id === args.element);
+      if (!found) {
+        throw new Error(`Element ${args.element} is not in the latest view of window ${args.window}. Look again.`);
       }
 
-      return { element_token: args.element };
+      return { element_token: found.token };
     }
 
     if (args.x !== undefined && args.y !== undefined) {

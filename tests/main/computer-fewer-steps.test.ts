@@ -102,9 +102,9 @@ test('access brings the only window of the app along, ready to act on', async ()
   const answer = await run('computer_request_access', ask(['notes']));
   assert.match(answer, /You may use the computer/);
   assert.match(answer, /window 1 \\"Form\\"/);
-  assert.match(answer, /\[s1:3\] Button \(Save\)/);
+  assert.match(answer, /\[e4\] Button \(Save\)/);
   assert.match(answer, /image_url/);
-  await run('computer_click', { app: NOTES, window: 1, element: 's1:3' });
+  await run('computer_click', { app: NOTES, window: 1, element: 'e4' });
   assert.equal(done()[0].args.element_token, 's1:3');
 });
 
@@ -145,7 +145,7 @@ test('several lines go into a field in one step, and an unmarked Enter stops a p
   const refused = await plan({ action: 'click', label: 'Save' }, { action: 'type', text: 'a\nb' });
   assert.match(refused, /none of the steps was done.*set_value/);
   assert.equal(done().length, 0);
-  assert.match(await plan({ action: 'set_value', element: 's1:2', value: 'Milk\nEggs\nBread' }), /Did all 1 steps/);
+  assert.match(await plan({ action: 'set_value', element: 'e3', value: 'Milk\nEggs\nBread' }), /Did all 1 steps/);
   assert.equal(done()[0].args.value, 'Milk\nEggs\nBread');
 });
 
@@ -187,7 +187,7 @@ test('a locked screen ends the use of the computer until the next turn', async (
   const { driver, calls } = desktop({ isLocked: true });
   const { run, plan, lock } = toolsFor(driver);
   await run('computer_look', { app: NOTES, window: 1 });
-  assert.match(await run('computer_click', { app: NOTES, window: 1, element: 's1:3' }), /ask the user to unlock/);
+  assert.match(await run('computer_click', { app: NOTES, window: 1, element: 'e4' }), /ask the user to unlock/);
   const before = calls.length;
   assert.match(await run('computer_look', { app: NOTES, window: 1 }), /screen is locked/);
   assert.match(await plan({ action: 'key', key: 'tab' }), /screen is locked/);
