@@ -88,13 +88,15 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView
       {chip && <StatusBadge key={chip} chip={chip} isRunning={running} follow={follow} />}
       <HeaderMeters id={id} st={st} onCompact={onCompact} />
       {codeThreadId && <EnvironmentMenu key={`e-${codeThreadId}`} threadId={codeThreadId} isRunning={running || st.status === 'approval'} />}
-      {pane && id !== null && (
+      {pane && (
         <div class="no-drag flex shrink-0 items-center gap-0.5">
-          <Tip label={copy.app.panelTitle}>
-            <Button variant="ghost" size="icon" aria-label={copy.app.panel} onClick={() => pane.setRightPaneOpen(!pane.rightPaneOpen)}>
-              <PanelRight size={15} class={cn('transition-colors', paneOpen && 'text-primary')} />
-            </Button>
-          </Tip>
+          {id !== null && (
+            <Tip label={copy.app.panelTitle}>
+              <Button variant="ghost" size="icon" aria-label={copy.app.panel} onClick={() => pane.setRightPaneOpen(!pane.rightPaneOpen)}>
+                <PanelRight size={15} class={cn('transition-colors', paneOpen && 'text-primary')} />
+              </Button>
+            </Tip>
+          )}
           {pane.paneCount > 1 && (
             <Tip label="Close pane">
               <Button variant="ghost" size="icon" aria-label="Close pane" onClick={pane.closePane}>

@@ -2,7 +2,7 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
 import { activeId, createdThreadId, draftText, setDraftText, threads } from '@/state';
-import { usePaneThreadId } from '@/pane-context';
+import { usePaneContext, usePaneThreadId } from '@/pane-context';
 import { isPlanApproval, type Block, type TState } from '../../../shared/transcript';
 import { cn } from '@/lib/utils';
 import { useStickToBottom } from './ui/motion';
@@ -145,6 +145,7 @@ function compact(status: TState['status'], follow: () => void) {
 }
 
 export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen: boolean; paneOpen: boolean; obscured?: boolean }) {
+  const pane = usePaneContext();
   const id = usePaneThreadId();
   const st = stateOf(id);
   const { calmSeq, isLoaded } = useCalmSeq(id);
@@ -159,7 +160,7 @@ export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen:
   const isNewChatView = st.blocks.length === 0 && (id === null || id === createdThreadId.value || isLoaded);
 
   useStopOnEscape(st.status);
-  useComposerFocus(id, input, follow);
+  useComposerFocus(id, input, follow, pane ? pane.isFocused : true);
   useFollowOnSend(id, follow);
   const { rewindPreview, chooseRewind, handleRewind, handleFork } = useHistoryActions({ id, input, setDraft, setThreadDraft });
 

@@ -119,6 +119,10 @@ export function setFocusedPaneThread(threadId: string | null) {
   }
 
   const panel = api.activePanel ?? api.panels[0];
+  if (panel && !panel.api.isActive) {
+    panel.api.setActive();
+  }
+
   setPanelThread(panel, threadId);
 }
 

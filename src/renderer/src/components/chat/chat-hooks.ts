@@ -53,10 +53,14 @@ export function useStopOnEscape(status: TState['status']) {
   }, [status]);
 }
 
-/** Focuses the composer when switching chats or starting a new chat, re-pins to the bottom, and fits the textarea to a kept draft. */
-export function useComposerFocus(id: string | null, input: Input, follow: () => void) {
+/** Focuses the composer when switching chats or starting a new chat (only in the focused split pane), re-pins to the bottom, and fits the textarea to a kept draft. */
+export function useComposerFocus(id: string | null, input: Input, follow: () => void, isFocused = true) {
   const focusTick = composerFocusTick.value;
   useEffect(() => {
+    if (!isFocused) {
+      return;
+    }
+
     follow();
     const fitAndFocus = () => {
       const el = input.current;
@@ -78,7 +82,7 @@ export function useComposerFocus(id: string | null, input: Input, follow: () => 
 
     return () => cancelAnimationFrame(raf);
     // oxlint-disable-next-line react/exhaustive-deps -- focus and follow only when the chat changes or focus is asked for
-  }, [id, focusTick]);
+  }, [id, focusTick, isFocused]);
 }
 
 /** Focuses the composer and fits it to the text just put into it, once that text has rendered. */
