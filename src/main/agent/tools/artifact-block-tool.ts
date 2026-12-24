@@ -4,6 +4,7 @@ import { docLinkMarker } from '../../../shared/doc-link';
 import { splitBlocks } from '../../../shared/block-merge';
 import type { BlockWrite } from '../../../shared/block-write';
 import { newBlockId } from '../../doc-blocks';
+import { headingOf } from '../../../shared/block-ids';
 import { safe } from './tool-helpers';
 import { idArg } from './artifact-args';
 import { renameNote, type ArtifactSession } from './artifact-session';
@@ -60,6 +61,20 @@ function insertsAfter(after: string | null, pieces: { text: string; tight: boole
   return writes;
 }
 
+/** The document's name is its first block, a level 1 heading: it stays first, and is changed with artifact_rename or an update. */
+function assertTitleStays(blocks: { id: string; text: string }[], operations: Operation[]) {
+  const title = headingOf(blocks[0]?.text ?? '')?.level === 1 ? blocks[0] : undefined;
+  for (const operation of operations) {
+    if (title && 'block_id' in operation && operation.block_id === title.id && (operation.op === 'delete' || operation.op === 'move')) {
+      throw new Error('The first block is the name of the document: it stays where it is. Change its text with update, or use artifact_rename.');
+    }
+
+    if (title && (operation.op === 'insert' || operation.op === 'move') && operation.after === null) {
+      throw new Error('Nothing goes above the first block, which is the name of the document. Insert below it.');
+    }
+  }
+}
+
 /** Changes a document block by block, by ID: only the blocks named are touched, so what the user or another agent wrote elsewhere stays. */
 export function artifactBlockTool(session: ArtifactSession) {
   const { store, taskOf, actorFor, lintNote, guard } = session;
@@ -76,6 +91,7 @@ export function artifactBlockTool(session: ArtifactSession) {
         throw new Error(`Artifact #${artifact.id} "${artifact.title}" is a ${artifact.kind} artifact; only documents have blocks.`);
       }
 
+      assertTitleStays(store.listBlocks(taskId, artifact.id), operations);
       const lost = session.lostComments();
       const next = store.applyBlocks(taskId, artifact.id, operations.flatMap(writesFor), {
         actor: actorFor(cfg),

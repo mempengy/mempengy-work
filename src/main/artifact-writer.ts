@@ -133,7 +133,7 @@ export class ArtifactWriter extends ArtifactReader {
     });
     this.orm
       .update(artifacts)
-      .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, userEdited: 0 })
+      .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, title: nameAfterEdit(cur, text), userEdited: 0 })
       .where(eq(artifacts.id, cur.id))
       .run();
     this.keepUp(threadId, cur, text, opts);

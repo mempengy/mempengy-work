@@ -92,3 +92,23 @@ test('artifact_section fills only the pending marker block, so what the user wro
   assert.equal(store.get('t1', brief.id)!.markdown, '# Brief\n\n## Pricing\n\nTen a seat.\n\nBilled yearly.\n\n## Risks\n\nChurn, by the user.\n');
   assert.match(await call('artifact_section', { artifact_id: brief.id, heading: 'Risks', markdown: 'Overwritten.' }), /already has content/);
 });
+
+test('the first block is the name of the document: it cannot be deleted or moved, and nothing goes above it', async () => {
+  const { store, call, doc } = setup();
+  const [title, alpha] = store.listBlocks('t1', doc.id);
+  const before = store.get('t1', doc.id)!.markdown;
+  for (const operation of [
+    { op: 'delete', block_id: title.id },
+    { op: 'move', block_id: title.id, after: alpha.id },
+    { op: 'move', block_id: alpha.id, after: null },
+    { op: 'insert', after: null, markdown: 'Above' }
+  ]) {
+    assert.doesNotMatch(await call('artifact_block', { artifact_id: doc.id, base_revision: 1, operations: [operation] }), /^Changed/);
+  }
+
+  assert.equal(store.get('t1', doc.id)!.markdown, before);
+  assert.match(
+    await call('artifact_block', { artifact_id: doc.id, base_revision: 1, operations: [{ op: 'update', block_id: title.id, markdown: '# Plan B' }] }),
+    /renamed the document/
+  );
+});
