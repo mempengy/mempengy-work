@@ -21,7 +21,7 @@ const gone: TabInfo<ContribTab> = {
 const infoOf = <Kind extends Tab>(tab: Kind) =>
   (isContribTab(tab) ? (featureTab(tab.kind) ?? gone) : tabInfo[(tab as CoreTab).kind]) as unknown as TabInfo<Kind>;
 
-export const tabMeta = (tab: Tab) => infoOf(tab).meta(tab);
-export const labelOf = (tab: Tab): string => infoOf(tab).label(tab);
+export const tabMeta = (tab: Tab, threadId: string | null) => infoOf(tab).meta(tab, threadId);
+export const labelOf = (tab: Tab, threadId: string | null): string => infoOf(tab).label(tab, threadId);
 /** Whether the agent is using this tab now (it gets a dot while it is in the background). */
 export const tabBusy = (tab: Tab, run: RunInfo): boolean => infoOf(tab).busy(tab, run);

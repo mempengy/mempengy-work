@@ -1,8 +1,8 @@
 import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { activeThread, notice, settings } from '@/state';
+import { notice, settings } from '@/state';
 import { isThreadDragging } from '@/state/pane-workspace';
-import { usePaneThreadId } from '@/pane-context';
+import { usePaneThread, usePaneThreadId } from '@/pane-context';
 import { chatModelOf } from '../../../../shared/ipc/settings';
 import { ipcErrorMessage } from '@/lib/errors';
 import { seesImages } from '../../../../shared/vision';
@@ -149,7 +149,8 @@ function AddressBar({ url, onGo }: { url: string; onGo: (address: string) => voi
 }
 
 function AskAreaButton({ isSelecting, hasPage, onStart, onCancel }: { isSelecting: boolean; hasPage: boolean; onStart: () => void; onCancel: () => void }) {
-  const model = settings.value ? chatModelOf(settings.value, activeThread()?.mode) : undefined;
+  const mode = usePaneThread()?.mode;
+  const model = settings.value ? chatModelOf(settings.value, mode) : undefined;
   const canSee = seesImages(model, findModel(settings.value?.models ?? [], model)?.vision);
   const selectLabel = isSelecting ? copy.pane.browser.cancelSelection : copy.pane.browser.askArea;
   const label = canSee ? selectLabel : copy.pane.browser.noImages;

@@ -1,6 +1,6 @@
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
-import { activeId, threads } from '@/state';
+import { activeId, draftProjectId, projectById, threads } from '@/state';
 import type { ThreadRow } from '../../shared/ipc';
 
 export interface PaneContextValue {
@@ -40,4 +40,11 @@ export function usePaneThread(): ThreadRow | undefined {
   const id = usePaneThreadId();
 
   return threads.value.find((thread) => thread.id === id);
+}
+
+/** The project of the current pane's chat; on the new-chat page, the one picked for it. */
+export function usePaneProject() {
+  const thread = usePaneThread();
+
+  return projectById(usePaneThreadId() ? thread?.projectId : draftProjectId.value);
 }

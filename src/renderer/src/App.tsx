@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Sidebar } from './components/Sidebar';
 import { PaneWorkspace } from './components/PaneWorkspace';
 import { api } from './api';
-import { overlayMode, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen, TRAFFIC_LIGHT_W } from './layout';
+import { focusPane, overlayMode, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen, TRAFFIC_LIGHT_W } from './layout';
 import {
   activeId,
   appPage,
@@ -189,6 +189,9 @@ export function App() {
     // `activeId.value` is a signal read, listed so the chat is loaded when it changes.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [activeId.value]);
+
+  // oxlint-disable-next-line react/exhaustive-deps -- the signal is a real trigger: the sidebar and shortcuts follow the focused chat
+  useEffect(() => focusPane(activeId.value), [activeId.value]);
 
   return (
     <div class="flex h-full overflow-hidden">

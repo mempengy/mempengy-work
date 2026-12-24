@@ -17,8 +17,8 @@ export interface RunInfo {
 
 /** How a tab looks in the strip. Kept apart from its body so the strip and the pickers never load the editors. */
 export interface TabInfo<Kind extends Tab> {
-  meta: (tab: Kind) => { icon: LucideIcon; fallback: string };
-  label: (tab: Kind) => string;
+  meta: (tab: Kind, threadId: string | null) => { icon: LucideIcon; fallback: string };
+  label: (tab: Kind, threadId: string | null) => string;
   busy: (tab: Kind, run: RunInfo) => boolean;
 }
 

@@ -1,5 +1,5 @@
 import { Files, GitCompareArrows, Globe, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
-import { activeThread } from '@/state';
+
 import { chatSlots, isTabOffered } from '@/chat-slots';
 import { runningBackground } from '@/background';
 import { keyOf, layoutOf, openTab } from '@/tabs';
@@ -7,12 +7,14 @@ import { labelOf, tabMeta } from './tab-labels';
 import { menuTabs } from '@/contrib-host/registry';
 import { Badge } from '../ui/badge';
 import { copy } from '../../../../themes/active';
+import { usePaneThread } from '@/pane-context';
 
 /** The empty pane: the tabs you can open, mirroring the … menu. */
 export function EmptyState({ id }: { id: string }) {
-  const closed = layoutOf(id).closed.filter((tab) => isTabOffered(tab.kind, activeThread()));
+  const thread = usePaneThread();
+  const closed = layoutOf(id).closed.filter((tab) => isTabOffered(tab.kind, thread));
   // The tab of a feature that plugs into the chat, then those from `contrib/`.
-  const featureTabs = [...(chatSlots.paneTab?.isOffered(activeThread()) ? [{ kind: chatSlots.paneTab.kind }] : []), ...menuTabs()];
+  const featureTabs = [...(chatSlots.paneTab?.isOffered(thread) ? [{ kind: chatSlots.paneTab.kind }] : []), ...menuTabs()];
   const row =
     'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground';
   const head = 'px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground';
@@ -33,7 +35,7 @@ export function EmptyState({ id }: { id: string }) {
           <Files size={14} class="shrink-0" />
           <span class="flex-1">{copy.pane.tabs.files}</span>
         </button>
-        {activeThread()?.mode === 'code' && (
+        {thread?.mode === 'code' && (
           <button class={row} onClick={() => openTab(id, { kind: 'changes' })}>
             <GitCompareArrows size={14} class="shrink-0" />
             <span class="flex-1">{copy.pane.tabs.changes}</span>
@@ -53,12 +55,12 @@ export function EmptyState({ id }: { id: string }) {
           <span class="flex-1">{copy.pane.tabs.sideChats}</span>
         </button>
         {featureTabs.map(({ kind }) => {
-          const Icon = tabMeta({ kind }).icon;
+          const Icon = tabMeta({ kind }, id).icon;
 
           return (
             <button key={kind} class={row} onClick={() => openTab(id, { kind })}>
               <Icon size={14} class="shrink-0" />
-              <span class="flex-1">{labelOf({ kind })}</span>
+              <span class="flex-1">{labelOf({ kind }, id)}</span>
             </button>
           );
         })}
@@ -66,9 +68,9 @@ export function EmptyState({ id }: { id: string }) {
           <>
             <div class={head}>{copy.pane.tabs.recent}</div>
             {closed.slice(0, 5).map((tab) => (
-              <button key={keyOf(tab)} class={row} title={labelOf(tab)} onClick={() => openTab(id, tab)}>
+              <button key={keyOf(tab)} class={row} title={labelOf(tab, id)} onClick={() => openTab(id, tab)}>
                 <Undo2 size={14} class="shrink-0 text-muted-foreground" />
-                <span class="min-w-0 flex-1 truncate">{labelOf(tab)}</span>
+                <span class="min-w-0 flex-1 truncate">{labelOf(tab, id)}</span>
               </button>
             ))}
           </>

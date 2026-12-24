@@ -1,5 +1,5 @@
 import { Users } from 'lucide-preact';
-import { activeId } from '@/state';
+
 import { stateOf } from '@/agent';
 import { findTask } from '../../../shared/transcript';
 import type { TabInfoSlice } from '@/components/rightpane/tab-def';
@@ -17,7 +17,7 @@ const traceLabel = (threadId: string | null, callId: string): string => {
 export const subagentTabInfo: TabInfoSlice<'trace'> = {
   trace: {
     meta: () => ({ icon: Users, fallback: copy.pane.subagents.one }),
-    label: (tab) => traceLabel(activeId.value, tab.id),
+    label: (tab, threadId) => traceLabel(threadId, tab.id),
     busy: (tab, run) => findTask(stateOf(run.threadId), tab.id)?.state === 'running'
   }
 };

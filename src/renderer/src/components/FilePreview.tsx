@@ -2,13 +2,14 @@ import { ExternalLink, FileText, FolderOpen } from 'lucide-preact';
 import type { RefObject } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { filesTick } from '@/agent';
-import { activeId } from '@/state';
+
 import { Button } from './ui/button';
 import { Alert } from './ui/alert';
 import { api } from '@/api';
 import { copy } from '../../../themes/active';
 import { classify } from './file-format';
 import { FileBody, type LoadedFile } from './file-views';
+import { usePaneThreadId } from '@/pane-context';
 
 export const PREVIEWABLE =
   /\.(pptx|docx|pdf|png|jpe?g|gif|webp|svg|bmp|ico|avif|mp4|webm|mov|ogv|m4v|mp3|wav|ogg|m4a|flac|aac|md|markdown|mdx|csv|tsv|txt|log|json|jsonl|ya?ml|toml|ini|cfg|conf|xml|html?|css|scss|less|js|jsx|mjs|cjs|ts|tsx|py|java|kt|go|rs|c|h|cc|cpp|hpp|cs|rb|php|swift|scala|sql|sh|bash|zsh|graphql|gql|diff|patch)$/i;
@@ -170,7 +171,7 @@ function FileHeader({ path, file, busy, onOpen, onReveal }: FileHeaderProps) {
 export function FilePreview({ path }: { path: string }) {
   const host = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const id = activeId.value ?? undefined;
+  const id = usePaneThreadId() ?? undefined;
   const { file, err, setErr } = useWorkspaceFile(path, id);
   const width = usePaneWidth(box);
   const fileKind = useMemo(() => classify(path, file?.bytes), [path, file]);

@@ -1,9 +1,10 @@
 import { Loader2, Square, TriangleAlert, Check } from 'lucide-preact';
-import { activeId } from '@/state';
+
 import { TaskGroup, TaskListRow } from '@/components/rightpane/task-list-parts';
 import { cn } from '@/lib/utils';
 import { delegationsOf, isActive, type Delegation } from '@/background';
 import { copy } from '../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 const kind = (type: unknown) => (typeof type === 'string' && type && type !== 'general-purpose' ? type : 'subagent');
 
@@ -53,7 +54,7 @@ function statusLabel(delegation: Delegation): string {
 
 /** The sub-agents the chat delegated work to, with what each was asked. */
 export function SubagentsSection({ selectedId, onSelect }: { selectedId: string | null; onSelect: (callId: string) => void }) {
-  const list = delegationsOf(activeId.value);
+  const list = delegationsOf(usePaneThreadId());
   if (!list.length) {
     return null;
   }

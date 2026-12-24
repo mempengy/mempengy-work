@@ -2,7 +2,7 @@ import { AlertCircle, Check, Cpu, Loader2, Square, Users } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { loadedStateOf, stateOf } from '@/agent';
 import { cn } from '@/lib/utils';
-import { activeId, settings } from '@/state';
+import { settings } from '@/state';
 import { emptyState, findTask, type TState } from '../../../shared/transcript';
 import { modelLabel } from '../../../shared/model-ref';
 import { SubagentInput } from './SubagentInput';
@@ -11,6 +11,7 @@ import { ContextMeter } from '../components/chat/composer-parts';
 import { ReportCard, RunTrace } from '../components/chat/RunTrace';
 import { Badge } from '../components/ui/badge';
 import { copy } from '../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 /** How many blocks of a running trace were already there when it was opened: those do not animate in. */
 function useCalmSeq(id: string | null, callId: string, running: boolean) {
@@ -97,7 +98,7 @@ function TraceHeader({
 
 /** What a sub-agent did, drawn like the conversation but with nothing to answer, approve or edit. While it works, it can be sent messages. */
 export function TraceView({ callId }: { callId: string }) {
-  const id = activeId.value;
+  const id = usePaneThreadId();
   const st = stateOf(id);
   const task = findTask(st, callId);
   const sub = st.subs?.[callId] ?? emptyState();

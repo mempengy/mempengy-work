@@ -1,12 +1,13 @@
 import { FileCode } from 'lucide-preact';
 import { useState } from 'preact/hooks';
-import { activeId, shortPath } from '@/state';
+import { shortPath } from '@/state';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
 import type { Block } from '../../../../shared/transcript';
 import { cn } from '@/lib/utils';
 import { useEnter } from './enter';
 import { copy } from '../../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 const SHOWN = 3;
 const num = (count: number) => count.toLocaleString('en-US');
@@ -32,7 +33,8 @@ function Bar({ additions, deletions }: { additions: number | null; deletions: nu
 
 /** What a turn changed in the workspace. A file opens its diff in the right pane. */
 export function ChangesCard({ b, threadId: given }: { b: Extract<Block, { kind: 'changes' }>; threadId?: string }) {
-  const threadId = given ?? activeId.value ?? undefined;
+  const paneThreadId = usePaneThreadId();
+  const threadId = given ?? paneThreadId ?? undefined;
   const [all, setAll] = useState(false);
   const files = all ? b.files : b.files.slice(0, SHOWN);
   const show = ({ path, start = b.start, end = b.end }: (typeof b.files)[number]) => {

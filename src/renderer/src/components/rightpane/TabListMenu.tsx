@@ -35,13 +35,13 @@ export function TabListMenu({ threadId, tabs, activeKey, isBusy, onPick, browser
         {tabs.map((tab) => {
           const tabKey = keyOf(tab);
           const isActive = tabKey === activeKey;
-          const Icon = tabMeta(tab).icon;
+          const Icon = tabMeta(tab, threadId).icon;
           const isPulsing = isBusy(tab) && (!isActive || tab.kind === 'browser');
 
           return (
             <MenuItem key={tabKey} onSelect={() => onPick(tabKey)}>
               <Icon size={13} class="shrink-0 text-muted-foreground" />
-              <span class="min-w-0 flex-1 truncate">{labelOf(tab)}</span>
+              <span class="min-w-0 flex-1 truncate">{labelOf(tab, threadId)}</span>
               {(isPulsing || isUnread(threadId, tabKey)) && <span class={cn('size-1.5 shrink-0 rounded-full bg-primary', isPulsing && 'animate-pulse')} />}
               {isActive && <Check size={13} class="shrink-0" />}
             </MenuItem>

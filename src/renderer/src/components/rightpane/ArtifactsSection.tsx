@@ -1,8 +1,8 @@
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '@/api';
-import { docList, markSeen, sortedDocList } from '@/docs';
-import { activeId } from '@/state';
+import { markSeen, sortByUpdate, useDocs } from '@/docs';
+
 import { openTab, pruneTabs, type Tab } from '@/tabs';
 import { when } from '@/lib/format';
 import { errorMessage } from '../../../../shared/errors';
@@ -13,11 +13,13 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
 import { tabMeta } from './tab-labels';
 import { renameArtifact } from './rename-artifact';
 import { copy } from '../../../../themes/active';
+import type { ArtifactSummary } from '../../../../shared/ipc';
+import { usePaneThreadId } from '@/pane-context';
 
 const head = 'px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground';
 
 interface ArtifactRowProps {
-  doc: (typeof sortedDocList.value)[number];
+  doc: ArtifactSummary;
   icon: preact.ComponentChildren;
   onOpen: () => void;
   onRename: () => void;
@@ -75,12 +77,13 @@ function ConfirmDelete({ open, title, onClose, onConfirm }: { open: boolean; tit
 
 /** The chat's artifacts (documents, Office files and the rest): open, rename or delete them. The agent sees the same list. */
 export function ArtifactsSection() {
-  const id = activeId.value;
+  const id = usePaneThreadId();
   const [renaming, setRenaming] = useState<number | null>(null);
   const [confirming, setConfirming] = useState<number | null>(null);
   const [error, setError] = useState('');
   const asked = useRef(''); // the name in the dialog, kept while it fades out
-  const list = sortedDocList.value;
+  const docs = useDocs();
+  const list = sortByUpdate(docs);
   if (!id || list.length === 0) {
     return null;
   }
@@ -94,8 +97,8 @@ export function ArtifactsSection() {
     setConfirming(null);
     try {
       await api.artifacts.delete(id, docId);
-      const rest = docList.value.filter((doc) => doc.id !== docId);
-      markSeen(rest);
+      const rest = docs.filter((doc) => doc.id !== docId);
+      markSeen(id, rest);
       pruneTabs(id, new Set(rest.map((doc) => doc.id))); // closes its tab
       setError('');
     } catch (e) {
@@ -115,7 +118,7 @@ export function ArtifactsSection() {
       />
       {list.map((doc) => {
         const tab = { kind: doc.kind, id: doc.id } as Tab;
-        const Icon = tabMeta(tab).icon;
+        const Icon = tabMeta(tab, id).icon;
         if (renaming === doc.id) {
           return (
             <RenameRow

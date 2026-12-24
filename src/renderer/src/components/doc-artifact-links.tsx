@@ -6,8 +6,8 @@ import {
   type SuggestionMenuProps
 } from '@blocknote/react';
 import { FileText, LayoutGrid, Monitor, Workflow } from 'lucide-preact';
-import { activeId } from '@/state';
-import { docList, sortedDocList } from '@/docs';
+
+import { sortByUpdate, useDocs } from '@/docs';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
 import { cn } from '@/lib/utils';
@@ -15,6 +15,7 @@ import { officeMeta } from './rightpane/office-meta';
 import { chip, CHIP } from '../../../shared/doc-chips';
 import type { ArtifactKind, ArtifactSummary } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 const NOUN: Record<Exclude<ArtifactKind, 'office'>, string> = {
   doc: copy.editor.kind.document,
@@ -28,12 +29,13 @@ const look = (kind: ArtifactKind, format?: ArtifactSummary['format']) =>
   kind === 'office' ? { noun: officeMeta(format).noun, Icon: officeMeta(format).icon } : { noun: NOUN[kind] ?? NOUN.doc, Icon: ICON[kind] ?? FileText };
 
 function Chip({ artifactId, kind, title }: { artifactId: number; kind: ArtifactKind; title: string }) {
-  const artifact = docList.value.find((candidate) => candidate.id === artifactId);
-  const missing = !artifact && docList.value.length > 0;
+  const thread = usePaneThreadId();
+  const docs = useDocs();
+  const artifact = docs.find((candidate) => candidate.id === artifactId);
+  const missing = !artifact && docs.length > 0;
   const { noun, Icon } = look(artifact?.kind ?? kind, artifact?.format);
   const name = artifact?.title || title || `${noun} #${artifactId}`;
   const open = () => {
-    const thread = activeId.value;
     if (!thread || !artifact) {
       return;
     }
@@ -65,10 +67,12 @@ interface Item extends DefaultReactSuggestionItem {
 }
 
 function Menu({ items, selectedIndex, onItemClick }: SuggestionMenuProps<Item>) {
+  const docs = useDocs();
+
   return (
     <div class="bn-suggestion-menu pengy-mentions" id="bn-suggestion-menu" role="listbox">
       {!items.length && (
-        <div class="px-2 py-1.5 text-[13px] text-muted-foreground">{docList.value.length > 1 ? copy.editor.link.noneFound : copy.editor.link.nothing}</div>
+        <div class="px-2 py-1.5 text-[13px] text-muted-foreground">{docs.length > 1 ? copy.editor.link.noneFound : copy.editor.link.nothing}</div>
       )}
       {items.map((item, i) => (
         <button
@@ -135,10 +139,11 @@ function insert(editor: Writer, artifact: ArtifactSummary) {
 /** The "@" menu: links to the other artifacts of this chat. `current` is the document being edited. */
 export function ArtifactMentions({ current }: { current: number }) {
   const editor = useBlockNoteEditor() as unknown as Writer;
+  const docs = useDocs();
   const getItems = async (query: string): Promise<Item[]> => {
     const want = query.trim().toLowerCase();
 
-    return sortedDocList.value
+    return sortByUpdate(docs)
       .filter((artifact) => artifact.id !== current && artifact.title.toLowerCase().includes(want))
       .map((artifact) => {
         const { noun, Icon } = look(artifact.kind, artifact.format);

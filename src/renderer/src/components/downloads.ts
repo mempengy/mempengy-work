@@ -1,6 +1,5 @@
-import { activeId } from '@/state';
 import { api } from '@/api';
-import { currentDoc } from './doc-comments';
+
 import { flushEditors } from './editor-state';
 
 const save = (blob: Blob, name: string) => {
@@ -13,14 +12,13 @@ const save = (blob: Blob, name: string) => {
 };
 
 /** The document being shown as a .md download. */
-export async function downloadArtifact() {
-  const id = activeId.value;
+export async function downloadArtifact(id: string | null, docId: number) {
   if (!id) {
     return;
   }
 
   await flushEditors();
-  const artifact = await api.artifacts.get(id, currentDoc.value ?? undefined);
+  const artifact = await api.artifacts.get(id, docId);
   if (!artifact) {
     return;
   }
@@ -29,8 +27,7 @@ export async function downloadArtifact() {
 }
 
 /** The presentation being shown as the .pptx file it is. */
-export async function downloadDeck(docId: number) {
-  const id = activeId.value;
+export async function downloadDeck(id: string | null, docId: number) {
   if (!id) {
     return;
   }
@@ -46,8 +43,7 @@ export async function downloadDeck(docId: number) {
 }
 
 /** Download the active flow artifact as a .json file. */
-export async function downloadFlow(docId: number) {
-  const id = activeId.value;
+export async function downloadFlow(id: string | null, docId: number) {
   if (!id) {
     return;
   }

@@ -1,12 +1,13 @@
 import { FileText, LayoutGrid, Monitor, Workflow } from 'lucide-preact';
-import { activeId } from '@/state';
-import { docList } from '@/docs';
+
+import { useDocs } from '@/docs';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
 import { cn } from '@/lib/utils';
 import { officeMeta } from './rightpane/office-meta';
 import type { ArtifactKind } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 function kindNoun(kind: ArtifactKind, format: Parameters<typeof officeMeta>[0]): string {
   switch (kind) {
@@ -40,12 +41,13 @@ export function kindIcon(kind: ArtifactKind, OfficeIcon: ReturnType<typeof offic
 
 /** A link to an artifact in a message, drawn like the one in a document. */
 export function ArtifactLink({ artifactId, kind: fallbackKind, title: fallbackTitle }: { artifactId: number; kind: ArtifactKind; title?: string }) {
-  const threadId = activeId.value;
-  const artifact = docList.value.find((candidate) => candidate.id === artifactId);
+  const threadId = usePaneThreadId();
+  const docs = useDocs();
+  const artifact = docs.find((candidate) => candidate.id === artifactId);
   const kind = artifact?.kind ?? fallbackKind;
   const title = artifact?.title || fallbackTitle || `${kindNoun(kind, artifact?.format)} #${artifactId || '?'}`;
   const OfficeIcon = officeMeta(artifact?.format).icon;
-  const missing = !artifact && docList.value.length > 0;
+  const missing = !artifact && docs.length > 0;
   const icon = kindIcon(kind, OfficeIcon);
 
   const open = () => {

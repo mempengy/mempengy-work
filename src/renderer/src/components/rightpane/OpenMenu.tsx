@@ -1,5 +1,5 @@
 import { Files, GitCompareArrows, Globe, MoreHorizontal, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
-import { activeThread } from '@/state';
+
 import { chatSlots, isTabOffered } from '@/chat-slots';
 import { runningBackground } from '@/background';
 import { keyOf, layoutOf, openTab } from '@/tabs';
@@ -10,6 +10,7 @@ import { labelOf, tabMeta } from './tab-labels';
 import { menuTabs } from '@/contrib-host/registry';
 import { useMenuOverBrowser } from './use-menu-over-browser';
 import { copy } from '../../../../themes/active';
+import { usePaneThread } from '@/pane-context';
 
 function JobsItem({ id }: { id: string }) {
   return (
@@ -27,24 +28,26 @@ function JobsItem({ id }: { id: string }) {
 
 /** The tab of a feature that plugs into the chat, while it is offered. */
 function PaneTabItem({ id }: { id: string }) {
+  const thread = usePaneThread();
   const slot = chatSlots.paneTab;
-  if (!slot?.isOffered(activeThread())) {
+  if (!slot?.isOffered(thread)) {
     return null;
   }
 
   const tab = { kind: slot.kind };
-  const Icon = tabMeta(tab).icon;
+  const Icon = tabMeta(tab, id).icon;
 
   return (
     <MenuItem onSelect={() => openTab(id, tab)}>
       <Icon size={13} />
-      <span class="flex-1">{labelOf(tab)}</span>
+      <span class="flex-1">{labelOf(tab, id)}</span>
     </MenuItem>
   );
 }
 
 function RecentlyClosed({ id }: { id: string }) {
-  const closed = layoutOf(id).closed.filter((tab) => isTabOffered(tab.kind, activeThread()));
+  const thread = usePaneThread();
+  const closed = layoutOf(id).closed.filter((tab) => isTabOffered(tab.kind, thread));
   if (closed.length === 0) {
     return null;
   }
@@ -56,7 +59,7 @@ function RecentlyClosed({ id }: { id: string }) {
       {closed.slice(0, 5).map((tab) => (
         <MenuItem key={keyOf(tab)} onSelect={() => openTab(id, tab)}>
           <Undo2 size={13} class="shrink-0 text-muted-foreground" />
-          <span class="min-w-0 flex-1 truncate">{labelOf(tab)}</span>
+          <span class="min-w-0 flex-1 truncate">{labelOf(tab, id)}</span>
         </MenuItem>
       ))}
     </>
@@ -65,6 +68,7 @@ function RecentlyClosed({ id }: { id: string }) {
 
 /** The … menu: everything that exists (open or not) and what was closed recently. */
 export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: string }) {
+  const thread = usePaneThread();
   const { open, onOpenChange, release } = useMenuOverBrowser(browserTabId);
 
   return (
@@ -88,7 +92,7 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
           <Files size={13} />
           <span class="flex-1">{copy.pane.tabs.files}</span>
         </MenuItem>
-        {activeThread()?.mode === 'code' && (
+        {thread?.mode === 'code' && (
           <MenuItem onSelect={() => openTab(id, { kind: 'changes' })}>
             <GitCompareArrows size={13} />
             <span class="flex-1">{copy.pane.tabs.changes}</span>
@@ -101,12 +105,12 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
         </MenuItem>
         <PaneTabItem id={id} />
         {menuTabs().map(({ kind }) => {
-          const Icon = tabMeta({ kind }).icon;
+          const Icon = tabMeta({ kind }, id).icon;
 
           return (
             <MenuItem key={kind} onSelect={() => openTab(id, { kind })}>
               <Icon size={13} />
-              <span class="flex-1">{labelOf({ kind })}</span>
+              <span class="flex-1">{labelOf({ kind }, id)}</span>
             </MenuItem>
           );
         })}

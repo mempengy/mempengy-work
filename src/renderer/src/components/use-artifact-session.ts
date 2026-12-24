@@ -2,19 +2,15 @@ import { useEffect, useMemo } from 'preact/hooks';
 import type { Artifact } from '../../../shared/ipc';
 import { api } from '@/api';
 import { markSeen } from '@/docs';
-import { activeId } from '@/state';
+
 import { ArtifactSession, type SessionStore } from './artifact-session';
 import { artifactTick, onFlushEditors } from './editor-state';
 
 const storeOf = (threadId: string, docId: number): SessionStore => {
   const seen = async (artifact: Artifact | null) => {
-    // The editor's own saves are not agent changes. A save on leaving a chat finishes when another one is open, whose list this is not.
+    // The editor's own saves are not agent changes.
     void api.artifacts.list(threadId).then(
-      (list) => {
-        if (activeId.value === threadId) {
-          markSeen(list);
-        }
-      },
+      (list) => markSeen(threadId, list),
       () => undefined
     );
 

@@ -1,11 +1,11 @@
 import { LayoutGrid, MoreHorizontal, Trash2 } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { api } from '@/api';
-import { docList, markSeen, sortedDocList } from '@/docs';
+import { docsOf, markSeen, sortByUpdate } from '@/docs';
 import { openTab, pruneTabs, type Tab } from '@/tabs';
 import { ago } from '@/lib/format';
 import { actorName } from '@/state';
-import type { ArtifactKind, OfficeFormat } from '../../../../shared/ipc';
+import type { ArtifactKind, ArtifactSummary, OfficeFormat } from '../../../../shared/ipc';
 import { errorMessage } from '../../../../shared/errors';
 import { Button } from '../ui/button';
 import { Modal } from '../ui/dialog';
@@ -54,13 +54,13 @@ function NewArtifacts({ threadId }: { threadId: string }) {
 
 interface ArtifactCardProps {
   threadId: string;
-  artifact: (typeof sortedDocList.value)[number];
+  artifact: ArtifactSummary;
   onDelete: () => void;
 }
 
 function ArtifactCard({ threadId, artifact, onDelete }: ArtifactCardProps) {
   const tab = { kind: artifact.kind, id: artifact.id } as Tab;
-  const Icon = tabMeta(tab).icon;
+  const Icon = tabMeta(tab, threadId).icon;
 
   return (
     <div class="group relative min-h-36 rounded-xl border bg-card transition-colors hover:border-primary/40 hover:bg-accent/50">
@@ -106,7 +106,8 @@ function ArtifactCard({ threadId, artifact, onDelete }: ArtifactCardProps) {
 }
 
 export function ArtifactsTab({ threadId }: { threadId: string }) {
-  const artifacts = sortedDocList.value;
+  const docs = docsOf(threadId);
+  const artifacts = sortByUpdate(docs);
   const [confirming, setConfirming] = useState<number | null>(null);
   const [error, setError] = useState('');
 
@@ -114,8 +115,8 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
     setConfirming(null);
     try {
       await api.artifacts.delete(threadId, id);
-      const rest = docList.value.filter((artifact) => artifact.id !== id);
-      markSeen(rest);
+      const rest = docs.filter((artifact) => artifact.id !== id);
+      markSeen(threadId, rest);
       pruneTabs(threadId, new Set(rest.map((artifact) => artifact.id)));
       setError('');
     } catch (e) {

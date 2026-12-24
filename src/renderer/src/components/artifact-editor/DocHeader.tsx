@@ -8,9 +8,11 @@ import { docFindOpen, historyOpen, outlineHidden, outlineListed, outlineOpen, ou
 import { Button } from '../ui/button';
 import { Tip } from '../ui/tooltip';
 import { ModeMenu } from './ModeMenu';
+import { usePaneThreadId } from '@/pane-context';
 
 /** The document's own header bar below the app shell header. */
 export function DocHeader({ docId }: { docId: number }) {
+  const threadId = usePaneThreadId();
   const isOutlineShown = outlineListed.value && (outlineRail.value ? !outlineHidden.value : outlineOpen.value);
 
   return (
@@ -70,7 +72,13 @@ export function DocHeader({ docId }: { docId: number }) {
         >
           <History size={14} />
         </Button>
-        <Button variant="ghost" size="icon" title={copy.pane.downloadMarkdown} aria-label={copy.pane.downloadMarkdown} onClick={() => void downloadArtifact()}>
+        <Button
+          variant="ghost"
+          size="icon"
+          title={copy.pane.downloadMarkdown}
+          aria-label={copy.pane.downloadMarkdown}
+          onClick={() => void downloadArtifact(threadId, docId)}
+        >
           <Download size={14} />
         </Button>
       </div>

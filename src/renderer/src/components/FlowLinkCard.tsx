@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ArrowUpRight, Workflow } from 'lucide-preact';
-import { activeId } from '@/state';
-import { docList } from '@/docs';
+
+import { useDocs } from '@/docs';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
 import { parseFlow, type FlowData } from '../../../shared/flow';
@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { cardClass } from './ui/card';
 import { api } from '@/api';
 import { copy } from '../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 function flowStatusLine(isMissing: boolean, flowId: number, flow: FlowData | null): string {
   if (isMissing) {
@@ -100,10 +101,11 @@ function FlowPreview({ flow }: { flow: FlowData | null }) {
  * Reused in doc artifacts (BlockNote `flowLink` block) and in chat for automatic flow tool-result previews.
  */
 export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flowId: number; title?: string; className?: string }) {
-  const tid = activeId.value;
-  const flow = docList.value.find((doc) => doc.id === flowId && doc.kind === 'flow');
+  const tid = usePaneThreadId();
+  const docs = useDocs();
+  const flow = docs.find((doc) => doc.id === flowId && doc.kind === 'flow');
   const title = flow?.title || fallbackTitle || copy.editor.card.flowNumber(flowId || '?');
-  const missing = !flow && docList.value.length > 0;
+  const missing = !flow && docs.length > 0;
   const flowData = useFlowData({ tid, flowId, isMissing: missing, version: flow?.version });
 
   return (

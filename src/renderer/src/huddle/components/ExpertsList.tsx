@@ -7,15 +7,16 @@ import type { HuddleMemberInfo } from '../../../../shared/ipc';
 import { memberActor } from '../../../../shared/actor';
 import { api } from '../../api';
 import { colorOf } from '../../actors/colors';
-import { docList } from '../../docs';
+import { useDocs } from '@/docs';
 import { huddle, memberNames } from '../state';
-import { activeId, notice, personaName } from '../../state';
+import { notice, personaName } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { loadHuddle } from '../api';
 import { statusOf } from '../../agent';
 import { MemberAvatar } from '../../actors/MemberAvatar';
 import { PERSONA_COLOR, initialsOf, personaLook } from '../../actors/looks';
 import { openModerator, openTrace } from './huddle-messages';
+import { usePaneThreadId } from '@/pane-context';
 
 const { done: GREEN, waiting: AMBER, blocked: RED } = theme.colors.status;
 
@@ -36,7 +37,7 @@ function Status({ text }: { text: string }) {
 
 /** Everyone who has been in this conversation's huddles, grouped: the moderator, the experts in the running huddle, and earlier ones. Opening one shows its work log. */
 export function ExpertsList() {
-  const id = activeId.value;
+  const id = usePaneThreadId();
   const [hats, setHats] = useState<Hat[]>(PRESET_HATS);
   useEffect(() => {
     void api.hats.list(id ?? undefined).then(
@@ -190,7 +191,7 @@ function EarlierRow({ threadId, first, hats, onKeep }: ExpertRowProps & { thread
   const name = memberNames.value[threadId] ?? copy.huddle.expert;
   const hat = hats.find((match) => match.name === name);
   const color = colorOf(hat?.color ?? 2);
-  const edits = docList.value.filter((doc) => doc.actor === memberActor(threadId)).length;
+  const edits = useDocs().filter((doc) => doc.actor === memberActor(threadId)).length;
 
   return (
     <Row

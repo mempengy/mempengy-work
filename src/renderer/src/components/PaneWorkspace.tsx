@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ensureLoaded } from '@/agent';
 import { api } from '@/api';
 import { ipcErrorMessage } from '@/lib/errors';
-import { PANE, sidebarOpen } from '@/layout';
+import { isPaneFullWidth, isPaneShown, PANE, setPane, setPaneFullWidth, sidebarOpen } from '@/layout';
 import { PaneContext, type PaneContextValue } from '@/pane-context';
 import { activeId, notice, setActiveThread } from '@/state';
 import {
@@ -38,32 +38,6 @@ interface ConversationPanelParams {
 interface WorkspaceExtras {
   dark: boolean;
   containerNarrow: boolean;
-}
-
-const PANE_OPEN_KEY = (threadId: string) => `pengy.pane.${threadId}`;
-
-function readRememberedPaneOpen(threadId: string | null): boolean {
-  if (!threadId) {
-    return false;
-  }
-
-  try {
-    return localStorage.getItem(PANE_OPEN_KEY(threadId)) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function saveRememberedPaneOpen(threadId: string | null, isOpen: boolean) {
-  if (!threadId) {
-    return;
-  }
-
-  try {
-    localStorage.setItem(PANE_OPEN_KEY(threadId), isOpen ? '1' : '0');
-  } catch {
-    /* ignore storage errors */
-  }
 }
 
 function findTopLeftPaneId(dvApi: DockviewApi, host: HTMLElement | null): string | null {
@@ -101,10 +75,9 @@ function findTopLeftPaneId(dvApi: DockviewApi, host: HTMLElement | null): string
 function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams> & { extras: WorkspaceExtras }) {
   const { api: panelApi, params, extras } = props;
   const threadId = params?.threadId ?? null;
-  const lastThreadRef = useRef<string | null>(threadId);
-  const [rightPaneOpen, setRightPaneOpenState] = useState(() => readRememberedPaneOpen(threadId));
+  const rightPaneOpen = isPaneShown(threadId);
   const [rightPaneWidth, setRightPaneWidth] = useState(PANE.def);
-  const [rightPaneFullWidth, setRightPaneFullWidth] = useState(false);
+  const rightPaneFullWidth = isPaneFullWidth(threadId);
   const [paneWidth, setPaneWidth] = useState(panelApi.width || 900);
 
   useEffect(() => {
@@ -118,41 +91,13 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams> &
   }, [panelApi]);
 
   useEffect(() => {
-    if (lastThreadRef.current !== threadId) {
-      lastThreadRef.current = threadId;
-      const remembered = readRememberedPaneOpen(threadId);
-      setRightPaneOpenState(remembered);
-      if (!remembered) {
-        setRightPaneFullWidth(false);
-      }
-    }
-
     if (threadId) {
       ensureLoaded(threadId).catch((e) => (notice.value = ipcErrorMessage(e)));
     }
   }, [threadId]);
 
-  const setRightPaneOpen = useCallback(
-    (isOpen: boolean) => {
-      setRightPaneOpenState(isOpen);
-      if (!isOpen) {
-        setRightPaneFullWidth(false);
-      }
-
-      saveRememberedPaneOpen(threadId, isOpen);
-    },
-    [threadId]
-  );
-
-  const handleSetRightPaneFullWidth = useCallback(
-    (isFull: boolean) => {
-      setRightPaneFullWidth(isFull);
-      if (isFull) {
-        setRightPaneOpen(true);
-      }
-    },
-    [setRightPaneOpen]
-  );
+  const setRightPaneOpen = useCallback((isOpen: boolean) => setPane(threadId, isOpen), [threadId]);
+  const handleSetRightPaneFullWidth = useCallback((isFull: boolean) => setPaneFullWidth(threadId, isFull), [threadId]);
 
   const handleSetThreadId = useCallback(
     (nextThreadId: string | null) => {

@@ -1,6 +1,6 @@
 import { MessageSquarePlus, Quote } from 'lucide-preact';
 import { createSideChat, statusOf } from '@/agent';
-import { docList } from '@/docs';
+import { docsOf } from '@/docs';
 import { addQuote } from '@/quotes';
 import { copy } from '../../../../themes/active';
 
@@ -21,12 +21,12 @@ export function SelectionActions({ id, doc, quote, onComment, onDone }: Props) {
   };
 
   const addToChat = () => {
-    addQuote(quote, docList.value.find((candidate) => candidate.id === doc)?.title);
+    addQuote(quote, docsOf(id).find((candidate) => candidate.id === doc)?.title);
     dropSelection();
   };
 
   const openSideChat = () => {
-    const title = docList.value.find((candidate) => candidate.id === doc)?.title ?? copy.editor.comments.document;
+    const title = docsOf(id).find((candidate) => candidate.id === doc)?.title ?? copy.editor.comments.document;
     if (id) {
       void createSideChat(id, { type: 'doc', label: title, quote });
     }

@@ -2,15 +2,16 @@ import { Check, CircleAlert, LoaderCircle, MessageSquare } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
 import { api } from '@/api';
-import { docList } from '@/docs';
+import { docsOf } from '@/docs';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
 import type { Block, TState } from '../../../../shared/transcript';
 import type { Comment } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
-import { activeId, personaName } from '../../state';
+import { personaName } from '../../state';
 import { selectComment, showComments } from '../comments/store';
 import { Button } from '../ui/button';
+import { usePaneThreadId } from '@/pane-context';
 
 const EDITS = new Set(['artifact_edit', 'artifact_section', 'artifact_block', 'office_replace', 'pptx_edit', 'pptx_replace_slide', 'xlsx_write']);
 
@@ -42,7 +43,7 @@ function useComment(threadId: string | null, commentId: number) {
 }
 
 function openThread(threadId: string, comment: Comment) {
-  const artifact = docList.value.find((candidate) => candidate.id === comment.docId);
+  const artifact = docsOf(threadId).find((candidate) => candidate.id === comment.docId);
   if (artifact) {
     openTab(threadId, { kind: artifact.kind, id: artifact.id });
     setPane(threadId, true);
@@ -53,7 +54,7 @@ function openThread(threadId: string, comment: Comment) {
 
 /** A comment the chat's agent was asked about: one line in the chat, since what is said is said in the thread. */
 export function CommentAskRow({ messageId, commentId }: { messageId: number; commentId: number }) {
-  const threadId = activeId.value;
+  const threadId = usePaneThreadId();
   const comment = useComment(threadId, commentId);
   const { isWorking, isUnfinished, hasEdited } = turnOf(stateOf(threadId ?? ''), messageId);
   const name = personaName();

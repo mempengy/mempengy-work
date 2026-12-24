@@ -1,7 +1,7 @@
 import '@xyflow/react/dist/style.css';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { useRef, useState } from 'preact/hooks';
-import { activeId } from '@/state';
+
 import { copy } from '../../../themes/active';
 import { ArtifactMeta } from './ArtifactMeta';
 import { SaveNotice } from './SaveNotice';
@@ -23,6 +23,7 @@ import { useFlowPanels, type FlowPanels } from './flow-editor/use-flow-panels';
 import { useFlowSource } from './flow-editor/use-flow-source';
 import { useNodeContext } from './flow-editor/use-node-context';
 import { useNotice } from './flow-editor/use-notice';
+import { usePaneThreadId } from '@/pane-context';
 
 /** Undo and redo of the whole canvas, direction included. */
 function createHistoryActions(graph: FlowGraph, panels: FlowPanels) {
@@ -42,7 +43,7 @@ function createHistoryActions(graph: FlowGraph, panels: FlowPanels) {
 /** The state of one flow editor and everything that can be done with it. */
 function useFlowEditor(docId: number) {
   const { fitView, screenToFlowPosition } = useReactFlow();
-  const session = useArtifactSession(activeId.value, docId);
+  const session = useArtifactSession(usePaneThreadId(), docId);
   const canvasRef = useRef<HTMLDivElement>(null);
   const panels = useFlowPanels();
   const graph = useFlowGraph(session, canvasRef, () => panels.setEditingId(null));

@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
-import { activeId } from '@/state';
+
 import type { ArtifactVersion } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import type { ArtifactSession } from '../artifact-session';
 import { artifactTick, flowHistoryOpen } from '../editor-state';
 import { useAnimatedPresence } from '../ui/motion';
+import { usePaneThreadId } from '@/pane-context';
 
 const ago = (time: number) => new Date(time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** The earlier versions of the diagram, over the canvas, to go back to one. */
 export function FlowHistoryMenu({ session, docId }: { session: ArtifactSession | null; docId: number }) {
-  const id = activeId.value;
+  const id = usePaneThreadId();
   const tick = artifactTick.value;
   const [versions, setVersions] = useState<ArtifactVersion[]>([]);
 

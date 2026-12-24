@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { activeId, activeThread } from '@/state';
+
 import { jobs, jobsOf, runningJobs } from '@/jobs';
 import { TasksPanel } from './TasksPanel';
 import { useWorkers, WorkersSection } from '../../workers/WorkersSection';
@@ -8,6 +8,7 @@ import { TraceView } from '../../subagents/TraceView';
 import type { FeatureViews } from './task-selection';
 import { delegationsOf } from '@/background';
 import { copy } from '../../../../themes/active';
+import { usePaneThread, usePaneThreadId } from '@/pane-context';
 
 const views = (hasWorkers: boolean): FeatureViews => ({
   renderSections: (selectedId, onSelect) => (
@@ -20,11 +21,11 @@ const views = (hasWorkers: boolean): FeatureViews => ({
 });
 
 export function JobsTab() {
-  const id = activeId.value;
+  const id = usePaneThreadId();
   const list = jobsOf(id);
   const workers = useWorkers(id);
   const agents = delegationsOf(id);
-  const shownWorkers = activeThread()?.mode === 'code' ? workers : [];
+  const shownWorkers = usePaneThread()?.mode === 'code' ? workers : [];
   const [, tick] = useState(0);
   useEffect(() => {
     if (!runningJobs(id)) {

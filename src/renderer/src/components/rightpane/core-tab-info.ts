@@ -1,6 +1,6 @@
 import { FileDiff, GitCompareArrows, FileText, Files, Globe, LayoutGrid, ListTodo, Monitor, Workflow } from 'lucide-preact';
 import { stateOf } from '@/agent';
-import { docList } from '@/docs';
+import { docsOf } from '@/docs';
 import { browserInfo, browserLabel } from '@/browser';
 import { runningBackground } from '@/background';
 import { officeMeta } from './office-meta';
@@ -9,38 +9,38 @@ import { copy } from '../../../../themes/active';
 
 type Core = 'doc' | 'flow' | 'a2ui' | 'html' | 'office' | 'browser' | 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff';
 
-const docTitle = (id: number, fallback: string) => docList.value.find((doc) => doc.id === id)?.title ?? fallback;
+const docOf = (threadId: string | null, id: number) => docsOf(threadId).find((doc) => doc.id === id);
+const docTitle = (threadId: string | null, id: number, fallback: string) => docOf(threadId, id)?.title ?? fallback;
 
 /** The tabs the pane itself provides: documents, files, changes, the browser and background tasks. */
 export const coreTabInfo: TabInfoSlice<Core> = {
   doc: {
     meta: () => ({ icon: FileText, fallback: copy.editor.kind.document }),
-    label: (tab) => docTitle(tab.id, copy.editor.kind.document),
-    busy: (tab, run) =>
-      run.toolRunning('artifact_') || (stateOf(run.threadId).status === 'running' && (docList.value.find((doc) => doc.id === tab.id)?.pending ?? 0) > 0)
+    label: (tab, threadId) => docTitle(threadId, tab.id, copy.editor.kind.document),
+    busy: (tab, run) => run.toolRunning('artifact_') || (stateOf(run.threadId).status === 'running' && (docOf(run.threadId, tab.id)?.pending ?? 0) > 0)
   },
   flow: {
     meta: () => ({ icon: Workflow, fallback: copy.editor.kind.flow }),
-    label: (tab) => docTitle(tab.id, copy.editor.kind.flow),
+    label: (tab, threadId) => docTitle(threadId, tab.id, copy.editor.kind.flow),
     busy: (_, run) => run.toolRunning('flow_')
   },
   a2ui: {
     meta: () => ({ icon: LayoutGrid, fallback: copy.editor.kind.visual }),
-    label: (tab) => docTitle(tab.id, copy.editor.kind.visual),
+    label: (tab, threadId) => docTitle(threadId, tab.id, copy.editor.kind.visual),
     busy: (_, run) => run.toolRunning('a2ui_')
   },
   html: {
     meta: () => ({ icon: Monitor, fallback: copy.editor.kind.canvas }),
-    label: (tab) => docTitle(tab.id, copy.editor.kind.canvas),
+    label: (tab, threadId) => docTitle(threadId, tab.id, copy.editor.kind.canvas),
     busy: (_, run) => run.toolRunning('html_')
   },
   office: {
-    meta: (tab) => {
-      const formatMeta = officeMeta(docList.value.find((doc) => doc.id === tab.id)?.format);
+    meta: (tab, threadId) => {
+      const formatMeta = officeMeta(docOf(threadId, tab.id)?.format);
 
       return { icon: formatMeta.icon, fallback: formatMeta.noun };
     },
-    label: (tab) => docTitle(tab.id, officeMeta(docList.value.find((doc) => doc.id === tab.id)?.format).noun),
+    label: (tab, threadId) => docTitle(threadId, tab.id, officeMeta(docOf(threadId, tab.id)?.format).noun),
     busy: (_, run) => run.toolRunning('office_')
   },
   browser: {

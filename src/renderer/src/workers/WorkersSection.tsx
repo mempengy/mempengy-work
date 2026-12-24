@@ -1,11 +1,12 @@
 import { GitBranch, Loader2, ShieldAlert } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
-import { activeId, refreshThreads, selectThread } from '@/state';
+import { refreshThreads, selectThread } from '@/state';
 import type { WorkerInfo, WorkerStatus } from '../../../shared/ipc';
 import { cn } from '@/lib/utils';
 import { TaskGroup, TaskListRow } from '@/components/rightpane/task-list-parts';
 import { copy } from '../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 const LABEL: Record<WorkerStatus, string> = {
   running: copy.common.working,
@@ -105,7 +106,7 @@ function WorkerIcon({ worker }: { worker: WorkerInfo }) {
 
 /** The background workers a code chat started: each is a chat of its own, in its own git worktree. Shown only when there are some. */
 export function WorkersSection() {
-  const shown = useWorkers(activeId.value);
+  const shown = useWorkers(usePaneThreadId());
   if (!shown.length) {
     return null;
   }

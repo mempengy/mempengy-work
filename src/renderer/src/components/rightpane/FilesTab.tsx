@@ -1,6 +1,6 @@
 import { RefreshCw } from 'lucide-preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { activeId, activeProject, activeThread, baseName } from '@/state';
+import { baseName } from '@/state';
 import { filesTick } from '@/agent';
 import type { FileChange, FileNode } from '../../../../shared/ipc';
 import { cn } from '@/lib/utils';
@@ -12,8 +12,9 @@ import { changedCount, useGitState } from '../chat/GitBadge';
 import { copy } from '../../../../themes/active';
 import { FileTree, NoFiles, type RowMenu } from './files-tree';
 import { DeleteFileDialog, FileMenu } from './file-actions';
+import { usePaneProject, usePaneThread, usePaneThreadId } from '@/pane-context';
 
-function treeHeading(project: ReturnType<typeof activeProject>): string {
+function treeHeading(project: ReturnType<typeof usePaneProject>): string {
   if (!project) {
     return copy.pane.files.chatFiles;
   }
@@ -29,7 +30,7 @@ function useFiles(threadId: string | null, isCode: boolean) {
   const [reloadTick, setReloadTick] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const tick = filesTick.value;
-  const project = activeProject();
+  const project = usePaneProject();
 
   const refresh = useCallback(() => setReloadTick((current) => current + 1), []);
 
@@ -77,10 +78,10 @@ function useExpandedFolders(threadId: string | null) {
 }
 
 export function FilesTab() {
-  const id = activeId.value;
-  const isCode = activeThread()?.mode === 'code';
+  const id = usePaneThreadId();
+  const isCode = usePaneThread()?.mode === 'code';
   const git = useGitState(isCode ? id : null);
-  const proj = activeProject();
+  const proj = usePaneProject();
   const { tree, changes, repo, refreshing, refresh } = useFiles(id, isCode);
   const { expanded, toggle } = useExpandedFolders(id);
   const [menu, setMenu] = useState<RowMenu | null>(null);

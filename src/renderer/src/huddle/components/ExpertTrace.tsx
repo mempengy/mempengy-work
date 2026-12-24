@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { Square } from 'lucide-preact';
 import { huddle, memberNames } from '../state';
 import { ensureLoaded, loadedStateOf, stateOf, stopThread } from '@/agent';
-import { activeId, personaName } from '@/state';
+import { personaName } from '@/state';
 import { api } from '@/api';
 import { memberActor } from '../../../../shared/actor';
 import { moderatorBlocks } from '../../../../shared/huddle/lines';
@@ -20,6 +20,7 @@ import { Button } from '../../components/ui/button';
 import { memberLook, personaLook } from '../../actors/looks';
 import { WorkLogHeader, type WorkLogState } from './WorkLogHeader';
 import { copy } from '../../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 type Member = HuddleMemberInfo | null | undefined;
 
@@ -73,7 +74,7 @@ function identityOf(memberId: string | undefined, member: Member) {
 
 /** The thread the log shows: the expert's own, or the moderator's lines from the chat. */
 function useExpertLog(memberId: string | undefined) {
-  const parentId = activeId.value;
+  const parentId = usePaneThreadId();
   const threadId = memberId ?? parentId;
   const st = stateOf(threadId);
   useEffect(() => {
@@ -159,7 +160,7 @@ function LogFooter({ memberId, st, canStop, name }: { memberId: string | undefin
  * answers a follow-up, and the chat's huddle service stops it, so that its queued questions do not start.
  */
 function StopBar({ memberId, name }: { memberId: string; name: string }) {
-  const threadId = activeId.value;
+  const threadId = usePaneThreadId();
   const isFollowUp = !huddle.value;
   const stop = () => void (isFollowUp && threadId ? api.huddle.stopFollowUp(threadId, memberId) : stopThread(memberId));
 

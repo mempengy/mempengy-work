@@ -1,18 +1,20 @@
 import { ArrowUpRight, Monitor } from 'lucide-preact';
-import { activeId } from '@/state';
-import { docList } from '@/docs';
+
+import { useDocs } from '@/docs';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
 import { cn } from '@/lib/utils';
 import { cardClass } from './ui/card';
 import { copy } from '../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 /** Clickable preview card for a `kind: 'html'` sandboxed visual mockup artifact. */
 export function HtmlLinkCard({ htmlId, title: fallbackTitle, className }: { htmlId: number; title?: string; className?: string }) {
-  const tid = activeId.value;
-  const item = docList.value.find((candidate) => candidate.id === htmlId && candidate.kind === 'html');
+  const tid = usePaneThreadId();
+  const docs = useDocs();
+  const item = docs.find((candidate) => candidate.id === htmlId && candidate.kind === 'html');
   const title = item?.title || fallbackTitle || copy.editor.card.canvasNumber(htmlId || '?');
-  const missing = !item && docList.value.length > 0;
+  const missing = !item && docs.length > 0;
 
   return (
     <button

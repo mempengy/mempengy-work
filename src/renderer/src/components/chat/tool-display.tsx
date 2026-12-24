@@ -1,7 +1,7 @@
 import { PanelRight, Square, TriangleAlert, Users } from 'lucide-preact';
 import { useContext, useMemo, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
-import { activeId, settings } from '@/state';
+import { settings } from '@/state';
 import { modelLabel } from '../../../../shared/model-ref';
 import { isShellTool } from '@/tool-kinds';
 import type { Block } from '../../../../shared/transcript';
@@ -25,6 +25,7 @@ import { ElapsedTime, StepTime } from './ElapsedTime';
 import { RowArrow } from './RowArrow';
 import { StepSpinner } from './StepSpinner';
 import { SLOW_STEP_SECONDS } from './step-time';
+import { usePaneThreadId } from '@/pane-context';
 
 /** Long output is cut: a shell's from the start (the end is what matters), anything else from the end. */
 function clipOutput(output: string, isShell: boolean): string {
@@ -80,8 +81,9 @@ function ChecksNote({ checks }: { checks?: ChecksResult }) {
 /** A delegation to a sub-agent: one line in the conversation. Clicking it opens what the sub-agent did, in the right pane. */
 export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadId?: string }) {
   const running = b.state === 'running' || b.state === 'waiting';
-  const thread = threadId ?? activeId.value;
-  const canOpen = !threadId || threadId === activeId.value;
+  const paneThreadId = usePaneThreadId();
+  const thread = threadId ?? paneThreadId;
+  const canOpen = !threadId || threadId === paneThreadId;
   const open = () => {
     if (!thread) {
       return;
@@ -249,6 +251,7 @@ function CallBody({ input, output, isShell }: { input: string; output: string; i
 }
 
 function ToolRow({ b, threadId, isTakingOver = false }: ToolCardProps) {
+  const paneThreadId = usePaneThreadId();
   const running = b.state === 'running' || b.state === 'waiting';
   const meta = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running]);
   const [open, toggleOpen] = useRememberedOpen(`tool:${b.callId}`);
@@ -273,7 +276,7 @@ function ToolRow({ b, threadId, isTakingOver = false }: ToolCardProps) {
       </button>
       <ArtifactCards b={b} />
       <AddedConnectorCard b={b} />
-      <FeatureToolView b={b} threadId={threadId ?? activeId.value} />
+      <FeatureToolView b={b} threadId={threadId ?? paneThreadId} />
       {b.image && !cardedShots.has(b.id) && <Screenshot src={b.image} label={meta.label} />}
       <Collapse open={open && hasBody} shouldUnmountClosed>
         <CallBody input={input} output={output} isShell={shell} />

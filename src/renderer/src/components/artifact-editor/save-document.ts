@@ -1,7 +1,7 @@
 import { api } from '@/api';
 import { markSeen } from '@/docs';
 import { ipcErrorMessage } from '@/lib/errors';
-import { activeId } from '@/state';
+
 import { diffTextBlocks } from '../../../../shared/block-write';
 import { loadComments } from '../comments/store';
 import { readEditorBlocks } from '../doc-editor/block-sync';
@@ -50,9 +50,7 @@ async function writeText({ content, synced, text, ids, id, docId }: SaveJob) {
   }
 
   const list = await api.artifacts.list(id);
-  if (activeId.value === id) {
-    markSeen(list);
-  } // the title may have followed the first heading
+  markSeen(id, list); // the title may have followed the first heading
 
   if (!saved) {
     return;

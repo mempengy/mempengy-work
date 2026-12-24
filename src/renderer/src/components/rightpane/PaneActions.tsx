@@ -1,5 +1,5 @@
 import { History, Download, MessageSquare } from 'lucide-preact';
-import { docList } from '@/docs';
+import { docsOf } from '@/docs';
 import { isContribTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
 import { commentsOpen } from '../doc-comments';
@@ -49,9 +49,9 @@ function HistoryDownloadActions({ downloadLabel, onHistory, onDownload }: Histor
   );
 }
 
-function ArtifactActions({ active }: { active: Tab }) {
+function ArtifactActions({ active, threadId }: { active: Tab; threadId: string | null }) {
   if (active.kind === 'office') {
-    const format = docList.value.find((doc) => doc.id === active.id)?.format ?? '';
+    const format = docsOf(threadId).find((doc) => doc.id === active.id)?.format ?? '';
 
     // A presentation has a header of its own, with its comments there.
     return format === 'xlsx' ? <OfficeActions /> : null;
@@ -63,7 +63,7 @@ function ArtifactActions({ active }: { active: Tab }) {
         key="flow"
         downloadLabel={copy.pane.downloadJson}
         onHistory={() => (flowHistoryOpen.value = !flowHistoryOpen.value)}
-        onDownload={() => void downloadFlow(active.id)}
+        onDownload={() => void downloadFlow(threadId, active.id)}
       />
     );
   }
@@ -74,7 +74,7 @@ function ArtifactActions({ active }: { active: Tab }) {
         key="a2ui"
         downloadLabel={copy.pane.downloadJson}
         onHistory={() => (a2uiHistoryOpen.value = !a2uiHistoryOpen.value)}
-        onDownload={() => void downloadA2UI(active.id)}
+        onDownload={() => void downloadA2UI(threadId, active.id)}
       />
     );
   }
@@ -85,7 +85,7 @@ function ArtifactActions({ active }: { active: Tab }) {
         key="html"
         downloadLabel={copy.pane.downloadCanvas}
         onHistory={() => (htmlHistoryOpen.value = !htmlHistoryOpen.value)}
-        onDownload={() => void downloadHtml(active.id)}
+        onDownload={() => void downloadHtml(threadId, active.id)}
       />
     );
   }
@@ -100,7 +100,7 @@ export function PaneActions({ active, threadId }: { active: Tab | null; threadId
   }
 
   if (!isContribTab(active)) {
-    return <ArtifactActions active={active} />;
+    return <ArtifactActions active={active} threadId={threadId} />;
   }
 
   const FeatureActions = featureTab(active.kind)?.Actions;

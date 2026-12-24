@@ -1,16 +1,18 @@
 import { GitCommitHorizontal } from 'lucide-preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { api } from '@/api';
-import { activeProject } from '@/state';
+
 import { filesTick } from '@/agent';
 import { changedCount, useGitState } from '../chat/GitBadge';
 import type { FileChange } from '../../../../shared/ipc';
 import { ChangeList, Delta, totalDelta } from './ChangeList';
 import { copy } from '../../../../themes/active';
+import { usePaneProject } from '@/pane-context';
 
 /** Everything uncommitted in a code chat's project, against HEAD: a summary, then each file with its diff. */
 export function ChangesTab({ threadId }: { threadId: string }) {
   const git = useGitState(threadId);
+  const project = usePaneProject();
   const tick = filesTick.value;
   const [changes, setChanges] = useState<FileChange[] | null>(null);
   useEffect(() => {
@@ -30,7 +32,7 @@ export function ChangesTab({ threadId }: { threadId: string }) {
   }
 
   // With added folders the branch and counts below are the main folder's; the list covers every folder.
-  const several = !!activeProject()?.extraFolders.length;
+  const several = !!project?.extraFolders.length;
   const count = changedCount(git);
 
   return (

@@ -1,7 +1,7 @@
 import { useCreateBlockNote } from '@blocknote/react';
 import '@blocknote/shadcn/style.css';
 import { useEffect } from 'preact/hooks';
-import { activeId } from '@/state';
+
 import { statusOf } from '@/agent';
 import { api } from '@/api';
 import { AwayButton } from './artifact-editor/ChangeMarks';
@@ -25,6 +25,7 @@ import { CommentColumn, CommentsLayer, CommentsPanel, loadComments, ResolvedPill
 import { useAnimatedPresence } from './ui/motion';
 import { editorDark, schema } from './doc-editor/schema';
 import { artifactTick, flushEditors, historyOpen, readOnlyDocs } from './editor-state';
+import { usePaneThreadId } from '@/pane-context';
 
 /** Goes back to an earlier version and shows it. */
 async function restoreVersion(content: DocContent, id: string | null, docId: number, versionId: number) {
@@ -43,7 +44,7 @@ async function restoreVersion(content: DocContent, id: string | null, docId: num
 export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }) {
   editorDark.value = dark;
   const editor = useCreateBlockNote({ schema });
-  const id = activeId.value;
+  const id = usePaneThreadId();
   const tick = artifactTick.value;
   const layout = useDocLayout();
   const content = useDocContent(editor, layout);
@@ -73,13 +74,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
         <DocBanners has={has} saveError={content.saveError} pending={content.pending} isWriting={statusOf(id ?? null) === 'running'} />
         <DocPage editor={editor} content={content} layout={layout} docId={docId} dark={dark} onChange={onChange} isReadOnly={isReadOnly}>
           {columnPresence.mounted && (
-            <CommentColumn
-              id={id}
-              doc={docId}
-              root={layout.body}
-              state={columnPresence.state}
-              onAnimationEnd={columnPresence.onAnimationEnd}
-            />
+            <CommentColumn id={id} doc={docId} root={layout.body} state={columnPresence.state} onAnimationEnd={columnPresence.onAnimationEnd} />
           )}
         </DocPage>
         {has && layout.away && <AwayButton away={layout.away} who={who} body={layout.body} />}

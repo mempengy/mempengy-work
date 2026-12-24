@@ -1,7 +1,7 @@
 import { X } from 'lucide-preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
-import { docList } from '@/docs';
+import { docsOf } from '@/docs';
 import { activateTab, keyOf, type layoutOf, type Tab } from '@/tabs';
 import { isFileEdit } from '@/tool-kinds';
 import { cn } from '@/lib/utils';
@@ -17,10 +17,11 @@ import { copy } from '../../../../themes/active';
 type Layout = ReturnType<typeof layoutOf>;
 
 /** Where the highlight behind the active tab sits. It moves with the tabs, their names and the pane's width. */
-function useTabIndicator(layout: Layout, width: number) {
+function useTabIndicator(threadId: string | null, layout: Layout, width: number) {
   const strip = useRef<HTMLDivElement>(null);
   const [ind, setInd] = useState({ x: 0, w: 0, ready: false });
-  const tabLabels = layout.open.map(labelOf).join('\0');
+  const tabLabels = layout.open.map((tab) => labelOf(tab, threadId)).join('\0');
+  const docs = docsOf(threadId);
 
   useLayoutEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>(`[data-key="${layout.active}"]`);
@@ -36,7 +37,7 @@ function useTabIndicator(layout: Layout, width: number) {
 
     return () => resized.disconnect();
     // oxlint-disable-next-line react/exhaustive-deps -- the joined key and the doc list are what move the indicator
-  }, [layout.active, layout.open.length, layout.open.map(keyOf).join('\0'), tabLabels, docList.value, width]);
+  }, [layout.active, layout.open.length, layout.open.map(keyOf).join('\0'), tabLabels, docs, width]);
 
   // Only smooth-scroll when the active tab or tab count changes, not on every resize tick.
   useLayoutEffect(() => {
@@ -71,7 +72,7 @@ export function TabStrip({ id, layout, width, onClose, onCloseOther }: TabStripP
   const [drag, setDrag] = useState<TabDrag>({ key: '', over: undefined });
   const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number } | null>(null);
   const isBusy = useTabBusy(id);
-  const { strip, ind } = useTabIndicator(layout, width);
+  const { strip, ind } = useTabIndicator(id, layout, width);
   const { hasMoreBefore, hasMoreAfter, measure } = useEdgeFade(strip);
   const listButton = useRef<HTMLDivElement>(null);
   const isOverflowing = useTabOverflow(strip, listButton);

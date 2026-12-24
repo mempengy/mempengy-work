@@ -28,7 +28,7 @@ function RenameInput({ id, tab, onDone }: { id: string | null; tab: Tab; onDone:
   return (
     <input
       ref={focusSelect}
-      defaultValue={labelOf(tab)}
+      defaultValue={labelOf(tab, id)}
       maxLength={120}
       aria-label={copy.common.rename}
       class="h-6 min-w-16 max-w-36 [field-sizing:content] rounded border border-foreground/30 bg-background px-1.5 text-[13px] text-foreground caret-primary outline-none dark:border-highlight/25"
@@ -128,7 +128,7 @@ function dragHandlers({ id, tab, following, drag, onDrag }: TabChipProps) {
 export function TabChip(props: TabChipProps) {
   const { id, tab, following, isActive, isRenaming, isBusy, drag, onRename, onClose, onContextMenu } = props;
   const tabKey = keyOf(tab);
-  const Icon = tabMeta(tab).icon;
+  const Icon = tabMeta(tab, id).icon;
   const isPulsing = isBusy && (!isActive || tab.kind === 'browser');
 
   return (
@@ -139,7 +139,7 @@ export function TabChip(props: TabChipProps) {
       tabIndex={0}
       draggable={!isRenaming}
       {...dragHandlers(props)}
-      title={labelOf(tab)}
+      title={labelOf(tab, id)}
       class={chipClass(tab, isActive, drag, !following)}
       onClick={() => id && activateTab(id, tabKey)}
       onDblClick={() => isRenamable(tab) && onRename(tabKey)}
@@ -148,7 +148,7 @@ export function TabChip(props: TabChipProps) {
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, tabKey)}
     >
       <Icon size={14} class="shrink-0" />
-      {isRenaming && isRenamable(tab) ? <RenameInput id={id} tab={tab} onDone={() => onRename(null)} /> : <span class="truncate">{labelOf(tab)}</span>}
+      {isRenaming && isRenamable(tab) ? <RenameInput id={id} tab={tab} onDone={() => onRename(null)} /> : <span class="truncate">{labelOf(tab, id)}</span>}
       <span
         class={cn(
           'size-1.5 shrink-0 rounded-full bg-primary transition-[width,opacity,transform] duration-300',

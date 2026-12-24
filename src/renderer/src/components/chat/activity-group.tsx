@@ -2,7 +2,7 @@ import { ChevronDown, Loader2, Sparkles, TriangleAlert, Wrench } from 'lucide-pr
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { STANDALONE_TOOLS } from '../../../../shared/transcript';
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups';
-import { activeId } from '@/state';
+
 import { computerSession } from '@/state/computer';
 import { workingTabs } from '@/browser';
 import type { ToolDraft } from '@/tool-drafts';
@@ -18,6 +18,7 @@ import { useRememberedOpen } from './open-rows';
 import { copy } from '../../../../themes/active';
 import { toolIcon, toolMeta } from './tool-words';
 import { Screenshot, ToolCard } from './tool-display';
+import { usePaneThreadId } from '@/pane-context';
 
 /** The fold of consecutive thoughts and tool calls. */
 
@@ -148,9 +149,8 @@ function DraftRow({ draft }: { draft: ToolDraft }) {
  * While a tool that takes screenshots is at work, the newest one stays in view even with the list closed. Where a live card shows
  * the window or tab itself, it needs no copy here.
  */
-function findPeekedShot(items: GroupItem[], isWorking: boolean, threadId: string | undefined) {
+function findPeekedShot(items: GroupItem[], isWorking: boolean, chat: string | null) {
   const shot = isWorking ? [...items].reverse().find((item) => item.kind === 'tool' && !!item.image) : undefined;
-  const chat = threadId ?? activeId.value;
   if (shot?.kind !== 'tool' || !chat) {
     return shot;
   }
@@ -215,11 +215,18 @@ interface ActivityGroupProps {
   runStartedAt?: number;
 }
 
+/** The chat a group of steps belongs to: the one it was given, or its pane's. */
+function useGroupThread(threadId: string | undefined) {
+  const paneThreadId = usePaneThreadId();
+
+  return threadId ?? paneThreadId;
+}
+
 /** Uninterrupted thoughts and tool calls folded into one expandable line. Collapsed by default; user can toggle. */
 export function ActivityGroup({ items, active = false, threadId, runStartedAt }: ActivityGroupProps) {
   const group = useMemo(() => readGroup(items), [items]);
   const isWorking = !!group.current || active;
-  const latest = findPeekedShot(items, isWorking, threadId);
+  const latest = findPeekedShot(items, isWorking, useGroupThread(threadId));
   const [open, toggleOpen] = useRememberedOpen(`group:${items[0].kind === 'tool' ? items[0].callId : items[0].startedAt}`);
   const drafts = draftsOf(active ? threadId : undefined);
   const peek = useGroupPeek(group, isWorking, drafts.at(-1));

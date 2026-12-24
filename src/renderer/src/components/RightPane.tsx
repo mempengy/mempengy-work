@@ -1,17 +1,16 @@
 import { Maximize2, Minimize2, PanelRight } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
-import { activeThread } from '@/state';
 import { isTabOffered } from '@/chat-slots';
-import { usePaneContext, usePaneThreadId } from '@/pane-context';
+import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
 import {
   clamp,
   dragging,
   HEADER_COLLAPSED_PL,
   PANE,
-  paneFullWidth,
+  isPaneFullWidth,
+  isPaneShown,
   paneMaxW,
   overlayMode,
-  paneOpen,
   paneW,
   setPaneFullWidth,
   vw,
@@ -31,21 +30,22 @@ import { OpenMenu } from './rightpane/OpenMenu';
 import { PaneActions } from './rightpane/PaneActions';
 import { TabStrip } from './rightpane/TabStrip';
 import { TabBody } from './rightpane/TabBody';
+import type { ThreadRow } from '../../../shared/ipc';
 
 /** Shift+Cmd+T brings back the last closed tab, like a browser. */
-function useReopenTabShortcut(id: string | null) {
+function useReopenTabShortcut(id: string | null, thread: ThreadRow | undefined, isFocused: boolean) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 't' && id && paneOpen.value) {
+      if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 't' && id && isFocused && isPaneShown(id)) {
         e.preventDefault();
-        reopenTab(id, (tab) => isTabOffered(tab.kind, activeThread()));
+        reopenTab(id, (tab) => isTabOffered(tab.kind, thread));
       }
     };
 
     window.addEventListener('keydown', onKey);
 
     return () => window.removeEventListener('keydown', onKey);
-  }, [id]);
+  }, [id, thread, isFocused]);
 }
 
 function closePaneTab(id: string | null, tab: Tab) {
@@ -169,17 +169,17 @@ function PaneHeader({ id, layout, active, width, open, fullWidth, isOverlay, nee
 export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const pane = usePaneContext();
   const id = usePaneThreadId();
-  const fullWidth = open && (pane ? pane.rightPaneFullWidth : paneFullWidth.value);
+  const fullWidth = open && isPaneFullWidth(id);
   const availableWidth = pane ? pane.paneWidth : vw.value;
   const isOverlay = availableWidth < 620 || overlayMode();
   const rawWidth = pane ? pane.rightPaneWidth : paneW.value;
   const maxWidth = isOverlay ? Math.min(PANE.max, Math.max(PANE.min, availableWidth - 48)) : Math.max(PANE.min, Math.min(paneMaxW(), availableWidth - 360));
   // Whole pixels: the native browser view can't sit on a fraction, and rounding it would overlap the border.
   const width = Math.round(fullWidth ? availableWidth : Math.min(rawWidth, maxWidth));
-  useDocSync();
+  useDocSync(id);
   const lay = layoutOf(id);
   const active = lay.open.find((tab) => keyOf(tab) === lay.active) ?? null;
-  useReopenTabShortcut(id);
+  useReopenTabShortcut(id, usePaneThread(), pane ? pane.isFocused : true);
 
   const setWidth = (nextWidth: number) => {
     if (pane) {
@@ -189,13 +189,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
     }
   };
 
-  const setFullWidth = (nextFull: boolean) => {
-    if (pane) {
-      pane.setRightPaneFullWidth(nextFull);
-    } else {
-      setPaneFullWidth(id, nextFull);
-    }
-  };
+  const setFullWidth = (nextFull: boolean) => setPaneFullWidth(id, nextFull);
 
   return (
     <div class={paneClass(open, isOverlay)} style={{ width: open ? width : 0, opacity: open ? 1 : 0, borderLeftWidth: open && !fullWidth ? 1 : 0 }}>

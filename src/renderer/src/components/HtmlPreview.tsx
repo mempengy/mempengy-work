@@ -3,7 +3,7 @@ import { VersionHistory } from './version-history';
 import { ArtifactMeta } from './ArtifactMeta';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Code2, Eye, Maximize2, Monitor, Smartphone, Tablet } from 'lucide-preact';
-import { activeId } from '@/state';
+
 import { useArtifactSession } from './use-artifact-session';
 import { flushEditors } from './editor-state';
 import { SaveNotice } from './SaveNotice';
@@ -12,12 +12,12 @@ import type { ArtifactVersion } from '../../../shared/ipc';
 import { cn } from '@/lib/utils';
 import { api } from '@/api';
 import { copy } from '../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 export const htmlHistoryOpen = signal(false);
 
 /** Download the active HTML mockup artifact as a standalone .html file. */
-export async function downloadHtml(docId: number) {
-  const id = activeId.value;
+export async function downloadHtml(id: string | null, docId: number) {
   if (!id) {
     return;
   }
@@ -139,7 +139,7 @@ function Mockup({ artifact, mode, draft, width, onEdit }: MockupProps) {
  * so untrusted markup cannot access the Electron app origin or reach the network.
  */
 export function HtmlPreview({ docId }: { docId: number }) {
-  const tid = activeId.value;
+  const tid = usePaneThreadId();
   const showHistory = htmlHistoryOpen.value;
   const session = useArtifactSession(tid, docId);
   const { artifact = null, draft = '', saving = false } = session?.state.value ?? {};

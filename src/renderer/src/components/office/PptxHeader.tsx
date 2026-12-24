@@ -7,9 +7,11 @@ import { downloadDeck } from '../downloads';
 import { Button } from '../ui/button';
 import { isSlideListHidden } from './pin-state';
 import { useSlidePosition } from './use-deck-view';
+import { usePaneThreadId } from '@/pane-context';
 
 /** The presentation's own header bar, as a document has. */
 export function PptxHeader({ docId }: { docId: number }) {
+  const threadId = usePaneThreadId();
   const { slide, count } = useSlidePosition();
 
   return (
@@ -46,7 +48,7 @@ export function PptxHeader({ docId }: { docId: number }) {
           size="icon"
           title={copy.editor.slides.download}
           aria-label={copy.editor.slides.download}
-          onClick={() => void downloadDeck(docId)}
+          onClick={() => void downloadDeck(threadId, docId)}
         >
           <Download size={14} />
         </Button>

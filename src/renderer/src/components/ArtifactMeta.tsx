@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { docList } from '@/docs';
+import { useDocs } from '@/docs';
 import { actorName } from '@/state';
 import { ago, when } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -32,7 +32,7 @@ export function ArtifactMeta({
   side?: 'top' | 'bottom';
 }) {
   useMinute();
-  const doc = docList.value.find((candidate) => candidate.id === docId);
+  const doc = useDocs().find((candidate) => candidate.id === docId);
   if (!doc?.editor) {
     return null;
   }

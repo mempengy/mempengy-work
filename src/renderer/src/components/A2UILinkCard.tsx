@@ -1,18 +1,20 @@
 import { ArrowUpRight, LayoutGrid } from 'lucide-preact';
-import { activeId } from '@/state';
-import { docList } from '@/docs';
+
+import { useDocs } from '@/docs';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
 import { cn } from '@/lib/utils';
 import { cardClass } from './ui/card';
 import { copy } from '../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 /** Clickable preview card for a `kind: 'a2ui'` artifact. */
 export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2uiId: number; title?: string; className?: string }) {
-  const tid = activeId.value;
-  const item = docList.value.find((candidate) => candidate.id === a2uiId && candidate.kind === 'a2ui');
+  const tid = usePaneThreadId();
+  const docs = useDocs();
+  const item = docs.find((candidate) => candidate.id === a2uiId && candidate.kind === 'a2ui');
   const title = item?.title || fallbackTitle || copy.editor.card.uiNumber(a2uiId || '?');
-  const missing = !item && docList.value.length > 0;
+  const missing = !item && docs.length > 0;
 
   return (
     <button

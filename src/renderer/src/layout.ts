@@ -1,4 +1,4 @@
-import { effect, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals';
 
 const load = (key: string, fallback: number) => {
   const value = Number(localStorage.getItem(key));
@@ -69,13 +69,14 @@ export const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Mat
 /** Count of open HTML overlays (dialogs, menus). The native browser view paints above HTML, so it hides while this is > 0. */
 export const overlays = signal(0);
 
-/** Right pane: collapsed by default; after that, whatever the user (or the agent showing something) last left it as, per chat. */
-export const paneOpen = signal(false);
-/** Right pane expanded to fill the app window width (not OS fullscreen). Session-only so reloads never hide the chat. */
-export const paneFullWidth = signal(false);
-
 const PANE_KEY = (thread: string) => `pengy.pane.${thread}`;
-let paneThread: string | null = null;
+/** A chat not yet started has nothing to remember, but its pane still toggles. */
+const NEW_CHAT = '__draft__';
+
+/** What has been opened or closed since start-up, by chat. A chat not listed is as it was left. */
+const openByChat = signal<Record<string, boolean>>({});
+/** Right pane expanded to fill the app window width (not OS fullscreen). Session-only so reloads never hide the chat. */
+const fullWidthByChat = signal<Record<string, boolean>>({});
 
 const isRememberedOpen = (thread: string) => {
   try {
@@ -85,62 +86,58 @@ const isRememberedOpen = (thread: string) => {
   }
 };
 
-/** Whether a chat's pane is open: as drawn for the chat on screen, as it was left for any other. */
-export const isPaneShown = (thread: string) => (thread === paneThread ? paneOpen.value : isRememberedOpen(thread));
+/**
+ * Right pane: collapsed by default; after that, whatever the user (or the agent showing something) last left it as, per chat.
+ * Every split pane showing the chat draws from this, so whoever opens it does not need to know where the chat is on screen.
+ */
+export const isPaneShown = (thread: string | null) => openByChat.value[thread ?? NEW_CHAT] ?? (!!thread && isRememberedOpen(thread));
 
-/** Switch the pane to a chat: show it the way that chat was left, or collapsed if it never was opened. */
+export const isPaneFullWidth = (thread: string | null) => isPaneShown(thread) && !!fullWidthByChat.value[thread ?? NEW_CHAT];
+
+/** The chat in the focused split pane: the sidebar and the window's shortcuts go by its pane. */
+const focusedChat = signal<string | null>(null);
+
+export const paneOpen = computed(() => isPaneShown(focusedChat.value));
+export const paneFullWidth = computed(() => isPaneFullWidth(focusedChat.value));
+
 export function focusPane(thread: string | null) {
-  if (thread === paneThread) {
+  if (thread === focusedChat.peek()) {
     return;
   }
 
-  paneThread = thread;
-  const open = !!thread && isRememberedOpen(thread);
+  focusedChat.value = thread;
+  if (!thread) {
+    setPane(null, false); // a new chat starts with the pane closed
+  }
 
   // Restoring a remembered-open pane follows the same drawer rule as an explicit open.
-  paneOpen.value = open;
-  if (!open) {
-    paneFullWidth.value = false;
-  } else {
+  if (paneOpen.peek()) {
     autoCloseSidebar();
   }
 }
 
-/** Open or collapse a chat's pane and remember it. Only the chat on screen changes what is drawn. */
+/** Open or collapse a chat's pane and remember it. */
 export function setPane(thread: string | null, open: boolean) {
-  if (!thread) {
-    // A chat not yet started has nothing to remember, but the pane must still toggle.
-    if (paneThread === null) {
-      paneOpen.value = open;
-      if (!open) {
-        paneFullWidth.value = false;
-      }
-    }
-
-    return;
-  }
-
-  try {
-    localStorage.setItem(PANE_KEY(thread), open ? '1' : '0');
-  } catch {
-    /* remembered for this session only */
-  }
-
-  if (thread === paneThread) {
-    paneOpen.value = open;
-    if (!open) {
-      paneFullWidth.value = false;
+  const key = thread ?? NEW_CHAT;
+  if (thread) {
+    try {
+      localStorage.setItem(PANE_KEY(thread), open ? '1' : '0');
+    } catch {
+      /* remembered for this session only */
     }
   }
 
-  if (open && paneOpen.value) {
+  openByChat.value = { ...openByChat.peek(), [key]: open };
+  if (!open) {
+    fullWidthByChat.value = { ...fullWidthByChat.peek(), [key]: false };
+  } else if (thread === focusedChat.peek()) {
     autoCloseSidebar();
   }
 }
 
 /** Expand the right pane to full window width (opening it if needed) or restore its split width. */
 export function setPaneFullWidth(thread: string | null, full: boolean) {
-  paneFullWidth.value = full;
+  fullWidthByChat.value = { ...fullWidthByChat.peek(), [thread ?? NEW_CHAT]: full };
   if (full) {
     setPane(thread, true);
   }
@@ -150,11 +147,12 @@ export function setPaneFullWidth(thread: string | null, full: boolean) {
 export function setSidebarOpen(open: boolean) {
   sidebarOpen.value = open;
   if (open && paneFullWidth.value) {
-    paneFullWidth.value = false;
+    setPaneFullWidth(focusedChat.peek(), false);
   }
 
   if (open && paneOpen.value && !bothFit()) {
-    paneOpen.value = false;
+    // Only for now: the chat keeps what it remembers.
+    openByChat.value = { ...openByChat.peek(), [focusedChat.peek() ?? NEW_CHAT]: false };
   }
 }
 

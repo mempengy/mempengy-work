@@ -1,7 +1,7 @@
 import { Globe } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { browserInfo, browserLabel, showBrowserTab, workingTabs } from '@/browser';
-import { paneOpen } from '@/layout';
+import { isPaneShown } from '@/layout';
 import { layoutOf } from '@/tabs';
 import { frameKey, lastFrames } from '@/state/previews';
 import { tabOf } from '../../../../shared/browser';
@@ -31,7 +31,7 @@ function readBlocks(blocks: Block[], tabId: string) {
 }
 
 /** The tab, when the right pane already shows it, so the card does not show the page twice. */
-const isInPane = (threadId: string, tabId: string) => paneOpen.value && layoutOf(threadId).active === `browser:${tabId}`;
+const isInPane = (threadId: string, tabId: string) => isPaneShown(threadId) && layoutOf(threadId).active === `browser:${tabId}`;
 
 function LiveCard({ threadId, tabId, blocks }: { threadId: string; tabId: string; blocks: Block[] }) {
   const card = useRef<HTMLDivElement>(null);

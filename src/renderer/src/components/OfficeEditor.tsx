@@ -1,7 +1,7 @@
 import { Suspense, lazy } from 'preact/compat';
 import { useEffect } from 'preact/hooks';
-import { activeId, personaName } from '@/state';
-import { docList } from '@/docs';
+import { personaName } from '@/state';
+import { useDocs } from '@/docs';
 import { api } from '@/api';
 import { Button } from './ui/button';
 import { ArtifactMeta } from './ArtifactMeta';
@@ -12,6 +12,7 @@ import { useOfficeDocument } from './office/use-office-document';
 import { artifactTick } from './editor-state';
 import { officeMeta } from './rightpane/office-meta';
 import { copy } from '../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 // Each editor is a large download (an engine and fonts), so only the format being opened is loaded.
 const PANES = {
@@ -24,9 +25,9 @@ const PANES = {
  * when the agent replaces it. Changes the user has not saved yet are never thrown away silently: the pane offers the reload instead.
  */
 export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) {
-  const tid = activeId.value;
+  const tid = usePaneThreadId();
   const tick = artifactTick.value;
-  const meta = docList.value.find((doc) => doc.id === docId);
+  const meta = useDocs().find((doc) => doc.id === docId);
   const stored = useOfficeDocument(tid, docId, meta, tick);
   const { shown, incoming, missing, isOutdated, isLoadFailed, isFrozen, dirty, saveError, open } = stored;
 
