@@ -5,12 +5,13 @@ import { api } from '../../api';
 import { AskPanel, type PanelAnswer } from '../../components/chat/ask-panel';
 import { ProfilePopover, profileForName } from '../../actors/ProfilePopover';
 import { ipcErrorMessage } from '@/lib/errors';
-import { activeId, notice } from '../../state';
+import { notice } from '../../state';
 import { isHuddleLive } from '../members';
-import { huddle } from '../state';
+import { huddleOf } from '../state';
+import { usePaneThreadId } from '@/pane-context';
 
-/** Experts of the open chat's huddle wait for an answer from the user. */
-export const isQuestionCardShown = () => isHuddleLive() && !!huddle.value?.questions?.length;
+/** Experts of a chat's huddle wait for an answer from the user. */
+export const isQuestionCardShown = (threadId: string | null) => isHuddleLive(threadId) && !!huddleOf(threadId)?.questions?.length;
 
 /** What the one who asked advises, and what depends on the answer. */
 function Advice({ question }: { question: HuddleQuestion }) {
@@ -61,8 +62,9 @@ function useCardKey(questions: HuddleQuestion[]): number {
 
 /** Everything the experts have asked the user, on one card, a question at a time. The experts work on meanwhile. */
 export function QuestionCard() {
-  const questions = huddle.value?.questions ?? [];
-  const threadId = activeId.value;
+  const threadId = usePaneThreadId();
+  const huddle = huddleOf(threadId);
+  const questions = huddle?.questions ?? [];
   const cardKey = useCardKey(questions);
   if (!threadId || !questions.length) {
     return null;
@@ -82,7 +84,7 @@ export function QuestionCard() {
 
   return (
     <AskPanel
-      key={`${huddle.value?.id}-${cardKey}`}
+      key={`${huddle?.id}-${cardKey}`}
       b={{
         id: 0,
         kind: 'ask',

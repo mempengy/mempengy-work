@@ -3,11 +3,12 @@ import { useEffect, useState } from 'preact/hooks';
 import { highRiskApps, type AccessScope } from '../../../../shared/computer';
 import type { Decision } from '../../../../shared/events';
 import type { ComputerPermission, ComputerStatus } from '../../../../shared/ipc';
-import { decide, decideThread } from '@/agent';
+import { decideThread } from '@/agent';
 import { api } from '@/api';
 import { personaName, updateSettings } from '@/state';
 import { Button } from '../ui/button';
 import { copy } from '../../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 /** The macOS permissions still missing, looked at again whenever the user comes back from System Settings. */
 function useMissingPermissions(): ComputerPermission[] {
@@ -42,7 +43,8 @@ function MissingPermissions() {
 
 /** The agent asks for the computer: how long to allow it for, or not at all. */
 export function ComputerAccessCard({ threadId, args }: { threadId?: string; args: Record<string, unknown> }) {
-  const send = (decision: Decision) => void (threadId ? decideThread(threadId, [decision]) : decide([decision]));
+  const paneThreadId = usePaneThreadId();
+  const send = (decision: Decision) => void decideThread(threadId ?? paneThreadId, [decision]);
   const allow = (scope: AccessScope) => {
     // The app records it as the run resumes; saved from here as well, so Settings shows it at once.
     if (scope === 'always') {

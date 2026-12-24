@@ -7,7 +7,7 @@ import { statusOf } from '../agent';
 import { activeId, personaName } from '../state';
 import { openTab } from '../tabs';
 import { setPane } from '../layout';
-import { hatList, hatsByThread, huddle, huddlesByThread, loadHats, memberNames, memberNamesByThread } from './state';
+import { hatList, hatsByThread, huddle, huddlesByThread, loadHats, memberNames, memberNamesByThread, huddleOf } from './state';
 
 function findMemberById(memberId: string): HuddleMemberInfo | undefined {
   const activeMember = huddle.value?.members.find((candidate) => candidate.threadId === memberId);
@@ -235,4 +235,8 @@ export function profileNamed(rawName: string): Profile | undefined {
   return undefined;
 }
 
-export const isHuddleLive = (): boolean => !!huddle.value && huddle.value.status !== 'ended';
+export function isHuddleLive(threadId: string | null = activeId.value): boolean {
+  const current = huddleOf(threadId);
+
+  return !!current && current.status !== 'ended';
+}

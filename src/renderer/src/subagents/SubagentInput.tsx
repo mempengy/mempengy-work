@@ -24,7 +24,13 @@ function Waiting({ threadId, message, isWorking }: { threadId: string; message: 
           </button>
         </>
       )}
-      <Button variant="ghost" size="icon-xs" class="shrink-0 text-foreground" aria-label={copy.chat.queue.remove} onClick={() => void unqueue(message.id)}>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        class="shrink-0 text-foreground"
+        aria-label={copy.chat.queue.remove}
+        onClick={() => void unqueue(threadId, message.id)}
+      >
         <X size={12} />
       </Button>
     </div>

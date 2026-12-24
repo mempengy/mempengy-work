@@ -1,6 +1,6 @@
-import { computed, signal } from '@preact/signals';
+import { signal } from '@preact/signals';
 import { classify, MAX_PER_MESSAGE, type Attachment } from '../../shared/attachments';
-import { activeId, notice } from './state';
+import { notice } from './state';
 import { api } from './api';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../themes/active';
@@ -13,16 +13,14 @@ export interface Pending {
   preview?: string;
 }
 const pendingByKey = signal<Record<string, Pending[]>>({});
-/** Where the files of a chat that does not exist yet are kept. */
-const NEW_CHAT = '__draft__';
-const keyOf = () => activeId.value ?? NEW_CHAT;
 
-export const pending = computed(() => pendingByKey.value[keyOf()] ?? []);
+/** `key` names a chat, or the composer of one that does not exist yet (`useComposerKey`). */
+export const pendingOf = (key: string) => pendingByKey.value[key] ?? [];
 
 /** Read files the user picked, dropped or pasted, and hand them to the main process. Problems go to the notice bar. */
-export async function addFiles(files: File[]) {
+export async function addFiles(key: string, files: File[]) {
   for (const file of files) {
-    if (pending.value.length >= MAX_PER_MESSAGE) {
+    if (pendingOf(key).length >= MAX_PER_MESSAGE) {
       notice.value = copy.app.tooManyFiles(MAX_PER_MESSAGE);
       break;
     }
@@ -36,7 +34,6 @@ export async function addFiles(files: File[]) {
       }
 
       const att = await api.attachments.add(file.name || 'pasted-image.png', file.type, bytes);
-      const key = keyOf();
       const cur = pendingByKey.value[key] ?? [];
       pendingByKey.value = { ...pendingByKey.value, [key]: [...cur, { att, preview: att.kind === 'image' ? URL.createObjectURL(file) : undefined }] };
     } catch (e) {
@@ -45,8 +42,7 @@ export async function addFiles(files: File[]) {
   }
 }
 
-export function removePending(id: string) {
-  const key = keyOf();
+export function removePending(key: string, id: string) {
   const cur = pendingByKey.value[key] ?? [];
   const pendingItem = cur.find((item) => item.att.id === id);
   if (pendingItem?.preview) {
@@ -58,8 +54,8 @@ export function removePending(id: string) {
 }
 
 /** Files picked before the chat existed go with it once it is made. */
-export function movePending(from: string | null, to: string) {
-  const { [from ?? NEW_CHAT]: moved = [], ...rest } = pendingByKey.value;
+export function movePending(from: string, to: string) {
+  const { [from]: moved = [], ...rest } = pendingByKey.value;
   pendingByKey.value = { ...rest, [to]: [...(rest[to] ?? []), ...moved] };
 }
 

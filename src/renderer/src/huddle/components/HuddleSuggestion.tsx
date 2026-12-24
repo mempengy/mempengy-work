@@ -6,15 +6,16 @@ import { colorOf } from '../../actors/colors';
 import { ChevronDown } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type Decision } from '../../../../shared/events';
-import { decide, decideThread } from '@/agent';
+import { decideThread } from '@/agent';
 import { api } from '@/api';
 import { cn } from '@/lib/utils';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
 import { Input } from '../../components/ui/input';
 import { Collapse } from '../../components/ui/motion';
-import { activeId, personaName } from '../../state';
+import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 /** The prompt of an expert hatched for this chat: a line or two, and the rest opens on request. */
 function HatchedPrompt({ prompt }: { prompt: string }) {
@@ -253,8 +254,9 @@ function useKnownHats(chatId: string | undefined) {
 export function HuddleSuggestion({ threadId, call }: ApprovalSlotProps) {
   const hatIds = proposedHatIds(call);
   // Experts the facilitator hatched for this chat are not presets: they come from the chat.
-  // The main chat's card has no thread id of its own: it is the open chat.
-  const known = useKnownHats(threadId ?? activeId.value ?? undefined);
+  // The main chat's card has no thread id of its own: it is the chat of its pane.
+  const paneThreadId = usePaneThreadId();
+  const known = useKnownHats(threadId ?? paneThreadId ?? undefined);
   // Edit hats: tick and untick experts right on the card; Start then goes ahead with the chosen ones.
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<string[]>(hatIds);
@@ -262,7 +264,7 @@ export function HuddleSuggestion({ threadId, call }: ApprovalSlotProps) {
   const changed = picked.length !== hatIds.length || picked.some((id) => !hatIds.includes(id));
   const shown = editing ? known : picked.map((id) => known.find((hat) => hat.id === id)).filter((hat): hat is Hat => !!hat);
   const firstTake = Array.isArray(call.args.first_take) && call.args.first_take.length ? (call.args.first_take as string[]) : null;
-  const send = (decisions: Decision[]) => void (threadId ? decideThread(threadId, decisions) : decide(decisions));
+  const send = (decisions: Decision[]) => void decideThread(threadId ?? paneThreadId, decisions);
   const adding = call.name !== 'huddle_start';
   const cost = Math.max(picked.length, 1) + 1;
   const start = () =>

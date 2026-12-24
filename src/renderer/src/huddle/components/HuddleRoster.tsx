@@ -1,6 +1,5 @@
 import { copy, theme } from '../../../../themes/active';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { huddle } from '../state';
 import type { HuddleInfo, HuddleMemberInfo } from '../../../../shared/ipc';
 import { api } from '../../api';
 import { colorOf } from '../../actors/colors';
@@ -161,7 +160,7 @@ export function HuddleRoster({
             )}
           </div>
         </div>
-        {huddleInfo.status === 'running' ? <ActivityLine activity={activity} /> : null}
+        {huddleInfo.status === 'running' ? <ActivityLine activity={activity} hasQuestions={!!huddleInfo.questions?.length} /> : null}
         <HuddleBanner threadId={threadId} info={huddleInfo} />
       </div>
     </div>
@@ -265,7 +264,7 @@ function TokenBudget({ used, budget }: { used: number; budget: number }) {
   );
 }
 
-function ActivityLine({ activity }: { activity: ReturnType<typeof useActivity> }) {
+function ActivityLine({ activity, hasQuestions }: { activity: ReturnType<typeof useActivity>; hasQuestions: boolean }) {
   return (
     <div class="mt-2.5 flex h-9 items-center gap-2 rounded-b-2xl border-t bg-muted/30 px-4 text-xs" aria-live="polite">
       {activity ? (
@@ -277,7 +276,7 @@ function ActivityLine({ activity }: { activity: ReturnType<typeof useActivity> }
           <span class="truncate text-muted-foreground">{activity.text}</span>
         </span>
       ) : (
-        <span class="text-muted-foreground/70">{huddle.value?.questions?.length ? copy.huddle.roster.waitingForYou : copy.huddle.roster.allIdle}</span>
+        <span class="text-muted-foreground/70">{hasQuestions ? copy.huddle.roster.waitingForYou : copy.huddle.roster.allIdle}</span>
       )}
       {activity && activity.more > 0 && <span class="ml-auto shrink-0 text-muted-foreground/70">{copy.huddle.roster.moreWorking(activity.more)}</span>}
     </div>

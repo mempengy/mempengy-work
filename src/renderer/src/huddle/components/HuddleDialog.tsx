@@ -3,7 +3,7 @@ import { DEFAULT_BUDGET_TOKENS, PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '
 import type { HuddleTeam } from '../../../../shared/ipc';
 import { api } from '../../api';
 import { sendThreadMessage } from '../../agent';
-import { huddle } from '../state';
+import { huddleOf } from '../state';
 import { colorOf } from '../../actors/colors';
 import { materializeDraftThread, notice, personaName, selectThread, settings } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -91,8 +91,9 @@ function useTeams() {
 }
 
 /** The huddle that experts would be added to, with the ones already in it. None when the dialog starts a new one. */
-function runningHuddle(draft: boolean) {
-  const current = !draft && huddle.value && huddle.value.status !== 'ended' ? huddle.value : null;
+function runningHuddle(draft: boolean, threadId: string | null) {
+  const huddle = huddleOf(threadId);
+  const current = !draft && huddle && huddle.status !== 'ended' ? huddle : null;
   const present = new Set((current?.members ?? []).filter((member) => member.status !== 'removed').map((member) => member.hatId));
 
   return { current, present };
@@ -156,7 +157,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
   const { hats, teams, goal, setGoal, picked, setPicked, teamName, setTeamName, saveTeam, removeTeam } = useDialogForm(open, threadId, start);
   const [busy, setBusy] = useState(false);
   const draft = !!start?.draft;
-  const { current, present } = runningHuddle(draft);
+  const { current, present } = runningHuddle(draft, threadId);
 
   const toggle = (id: string) => setPicked((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
   const adding = picked.filter((id) => !present.has(id));

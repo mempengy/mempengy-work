@@ -1,5 +1,5 @@
-import { movePending, pending, releasePending } from '@/attachments';
-import { clearQuotes, quotes, withQuotes } from '@/quotes';
+import { movePending, pendingOf, releasePending } from '@/attachments';
+import { clearQuotes, quotesOf, setQuotes, withQuotes } from '@/quotes';
 import { submitMessage } from '@/agent';
 import { materializeDraftThread, notice } from '@/state';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -10,10 +10,10 @@ import { chatSlots } from '../../chat-slots';
  * Hands what is in the composer, with its quotes and attachments, to the main process, which decides who it is for. False when it was
  * not taken: the composer then keeps everything, for the user to send again.
  */
-export async function submitDraft(openId: string | null, draft: string): Promise<boolean> {
-  const quoted = quotes.value;
+export async function submitDraft(openId: string | null, key: string, draft: string): Promise<boolean> {
+  const quoted = quotesOf(key);
   const text = withQuotes(draft.trim(), quoted);
-  const attachments = pending.value.map((attached) => attached.att);
+  const attachments = pendingOf(key).map((attached) => attached.att);
   try {
     const created = openId ? null : await materializeDraftThread();
     const id = openId ?? created?.id;
@@ -22,7 +22,8 @@ export async function submitDraft(openId: string | null, draft: string): Promise
     }
 
     if (!openId) {
-      movePending(null, id);
+      movePending(key, id);
+      clearQuotes(key);
     }
 
     const outcome = await submitMessage(id, text, attachments);
@@ -32,14 +33,15 @@ export async function submitDraft(openId: string | null, draft: string): Promise
     }
 
     if (outcome === 'queueFull' || outcome === 'notSent') {
-      quotes.value = quoted; // opening the new chat cleared them
+      setQuotes(id, quoted); // opening the new chat cleared them
 
       return false;
     }
 
     releasePending(id, attachments);
-    if (quotes.value === quoted) {
-      clearQuotes();
+    if (quotesOf(id) === quoted || quotesOf(key) === quoted) {
+      clearQuotes(id);
+      clearQuotes(key);
     }
 
     return true;

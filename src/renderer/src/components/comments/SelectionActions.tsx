@@ -3,6 +3,7 @@ import { createSideChat, statusOf } from '@/agent';
 import { docsOf } from '@/docs';
 import { addQuote } from '@/quotes';
 import { copy } from '../../../../themes/active';
+import { useComposerKey } from '@/pane-context';
 
 type Props = {
   id: string | null;
@@ -14,6 +15,7 @@ type Props = {
 
 /** Comment, Quote and Side chat, under the formatting buttons. */
 export function SelectionActions({ id, doc, quote, onComment, onDone }: Props) {
+  const composerKey = useComposerKey();
   const parentBusy = !!id && ['running', 'approval'].includes(statusOf(id));
   const dropSelection = () => {
     window.getSelection()?.removeAllRanges();
@@ -21,7 +23,7 @@ export function SelectionActions({ id, doc, quote, onComment, onDone }: Props) {
   };
 
   const addToChat = () => {
-    addQuote(quote, docsOf(id).find((candidate) => candidate.id === doc)?.title);
+    addQuote(composerKey, quote, docsOf(id).find((candidate) => candidate.id === doc)?.title);
     dropSelection();
   };
 

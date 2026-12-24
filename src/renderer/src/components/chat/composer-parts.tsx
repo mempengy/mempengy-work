@@ -3,10 +3,8 @@ import { useThreadSandbox } from './use-thread-environment';
 import { useRef, useState } from 'preact/hooks';
 import { PERMISSION_MODES, type PermissionMode } from '../../../../shared/events';
 import {
-  activeThread,
   appMode,
   draftPlan,
-  effectivePermission,
   providerLabel,
   providerUsage,
   refreshProviderUsage,
@@ -30,6 +28,7 @@ import { UsageWindowRows, barTone, peakWindow, textTone } from '../usage-windows
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 import { parseModelRef } from '../../../../shared/model-ref';
+import { usePaneThread } from '@/pane-context';
 
 /** Header fork button with an anchored confirmation popover to prevent accidental forks. */
 export function ForkButton({ disabled, onFork }: { disabled: boolean; onFork: () => void | Promise<unknown> }) {
@@ -162,12 +161,13 @@ export function ContextMeter({
 
 /** Quota / rate-limit summary for the active model's provider. Shown as a circular ring using the max percentage across all windows. */
 export function ProviderUsageMeter() {
+  const mode = useComposerMode();
   const current = settings.value;
   if (!current?.activeModel) {
     return null;
   }
 
-  const { provider: providerId } = parseModelRef(chatModelOf(current, composerMode()));
+  const { provider: providerId } = parseModelRef(chatModelOf(current, mode));
   const meta = current.providers.find((provider) => provider.id === providerId);
   if (!meta?.supportsUsageLimits) {
     return null;
@@ -214,19 +214,19 @@ export function ProviderUsageMeter() {
 
 // ---------- chrome ----------
 /** The kind of the chat being written in; on the new-chat page, of the one the first message will create. */
-function composerMode() {
-  const thread = activeThread();
+function useComposerMode() {
+  const thread = usePaneThread();
 
   return thread ? thread.mode : appMode.value;
 }
 
 export function ModelPicker() {
-  return <ModelSelect variant="toolbar" canOrchestrate={composerMode() === 'code'} />;
+  return <ModelSelect variant="toolbar" canOrchestrate={useComposerMode() === 'code'} />;
 }
 
 /** Plan mode switch for code chats: the agent looks around and proposes a plan, and nothing changes until you approve it. */
 export function PlanToggle() {
-  const thread = activeThread();
+  const thread = usePaneThread();
   // On the new-chat page there is no chat yet: the choice is kept and applied when the first message creates it.
   if (thread ? thread.mode !== 'code' : appMode.value !== 'code') {
     return null;
@@ -252,13 +252,13 @@ export function PlanToggle() {
 
 export function PermissionPicker() {
   const currentSettings = settings.value;
-  const sandbox = useThreadSandbox(activeThread()?.id);
+  const thread = usePaneThread();
+  const sandbox = useThreadSandbox(thread?.id);
   if (!currentSettings) {
     return null;
   }
 
-  const thread = activeThread();
-  const current = effectivePermission();
+  const current: PermissionMode = thread?.permission ?? currentSettings.permissionMode ?? 'ask';
   // In a chat the choice belongs to that chat; on the new-chat page it is the default the next chat starts with.
   const setPermissionFor = (mode: PermissionMode) => (thread ? void setThreadPermission(thread.id, mode) : void updateSettings({ permissionMode: mode }));
   const cur = PERMISSION_MODES.find((mode) => mode.id === current) ?? PERMISSION_MODES[0];

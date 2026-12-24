@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
-import { addQuote, clearQuotes, quotes, splitQuotes, withQuotes } from '../src/renderer/src/quotes';
+import { addQuote, clearQuotes, quotesOf, splitQuotes, withQuotes } from '../src/renderer/src/quotes';
 
-clearQuotes();
-addQuote('  Acme raised prices 12%  ', 'Pricing brief');
-addQuote('Acme raised prices 12%', 'Pricing brief'); // duplicate
-addQuote('line one\n\nline three');
-addQuote('   ');
-assert.equal(quotes.value.length, 2);
+const chat = 'chat';
+clearQuotes(chat);
+addQuote(chat, '  Acme raised prices 12%  ', 'Pricing brief');
+addQuote(chat, 'Acme raised prices 12%', 'Pricing brief'); // duplicate
+addQuote(chat, 'line one\n\nline three');
+addQuote(chat, '   ');
+assert.equal(quotesOf(chat).length, 2);
+assert.equal(quotesOf('another chat').length, 0);
 
-const msg = withQuotes('Why did they do that?', quotes.value);
+const msg = withQuotes('Why did they do that?', quotesOf(chat));
 assert.ok(msg.startsWith('**From “Pricing brief”**\n> Acme raised prices 12%\n\n> line one\n>\n> line three\n\nWhy did they do that?'));
 const back = splitQuotes(msg);
 assert.deepEqual(back.quotes, [

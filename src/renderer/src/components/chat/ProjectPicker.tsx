@@ -1,18 +1,9 @@
 import { Check, ChevronDown, Folder, FolderPlus } from 'lucide-preact';
-import {
-  activeProject,
-  activeWorkspaceId,
-  addCodeProjectFromFolder,
-  appMode,
-  baseName,
-  draftFolderPath,
-  moveThread,
-  setDraftProject,
-  workspaceTree
-} from '@/state';
+import { activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, draftFolderPath, moveThread, setDraftProject, workspaceTree } from '@/state';
 import { cn } from '@/lib/utils';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { copy } from '../../../../themes/active';
+import { usePaneProject } from '@/pane-context';
 
 /** The picker's label while the chat has no project yet. */
 function unsavedProjectLabel(pendingFolder: string | null | undefined): string {
@@ -24,7 +15,7 @@ function unsavedProjectLabel(pendingFolder: string | null | undefined): string {
 }
 
 /** What the picker's button shows: the project, and its folders when they say more than its name. */
-function PickedProject({ project, pendingFolder }: { project: ReturnType<typeof activeProject>; pendingFolder: string | null | undefined }) {
+function PickedProject({ project, pendingFolder }: { project: ReturnType<typeof usePaneProject>; pendingFolder: string | null | undefined }) {
   return (
     <>
       <Folder size={12} class={cn(project?.folderPath || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
@@ -42,7 +33,7 @@ function PickedProject({ project, pendingFolder }: { project: ReturnType<typeof 
 
 /** The project a new chat works in, and the menu to change it. */
 export function ProjectPicker({ id }: { id: string | null }) {
-  const project = activeProject();
+  const project = usePaneProject();
   const pendingFolder = id === null ? draftFolderPath.value : null;
   const tree = workspaceTree.value;
   const wsId = activeWorkspaceId.value ?? tree.workspaces[0]?.id;

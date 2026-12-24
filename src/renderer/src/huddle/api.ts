@@ -1,7 +1,7 @@
 import { effect } from '@preact/signals';
 import { api } from '../api';
 import { activeId } from '../state';
-import { focus, hatList, hatsByThread, huddle, huddlesByThread, memberNames, memberNamesByThread, replying } from './state';
+import { focusByThread, hatList, hatsByThread, huddlesByThread, setFocus, setHuddle, setMemberNames, setReplying } from './state';
 import { PRESET_HATS } from '../../../shared/huddle/hats';
 
 /** The experts the open chat knows: the presets, the user's own, and the ones hatched in this chat. */
@@ -26,14 +26,9 @@ export async function refreshHats(threadId: string | null) {
   }
 }
 
-/** Loads the open chat's huddle and member names. A failure leaves them empty: a chat without huddle features still works. */
+/** Loads a chat's huddle and member names. A failure leaves them empty: a chat without huddle features still works. */
 export async function loadHuddle(threadId: string | null) {
   if (!threadId) {
-    huddle.value = null;
-    memberNames.value = {};
-    focus.value = null;
-    replying.value = [];
-
     return;
   }
 
@@ -44,36 +39,23 @@ export async function loadHuddle(threadId: string | null) {
       api.huddle.focus(threadId),
       api.huddle.replying(threadId)
     ]);
-    huddlesByThread.value = { ...huddlesByThread.value, [threadId]: allHats };
-    memberNamesByThread.value = { ...memberNamesByThread.value, [threadId]: names };
-    if (activeId.value !== threadId) {
-      return;
-    } // the chat changed while loading
-
-    huddle.value = allHats;
-    memberNames.value = names;
-    focus.value = flags;
-    replying.value = rest;
+    setHuddle(threadId, allHats);
+    setMemberNames(threadId, names);
+    setFocus(threadId, flags);
+    setReplying(threadId, rest);
     void refreshHats(threadId);
   } catch {
-    if (activeId.value === threadId) {
-      huddle.value = null;
-      memberNames.value = {};
-      focus.value = null;
-      replying.value = [];
-    }
+    setHuddle(threadId, null);
+    setMemberNames(threadId, {});
+    setFocus(threadId, null);
+    setReplying(threadId, []);
   }
 }
 
-/** Refreshes only the member names, when a huddle reports a change to a chat that is open. */
+/** Refreshes only the member names, when a huddle reports a change to a chat. */
 export async function loadMemberNames(threadId: string) {
   try {
-    const names = await api.huddle.names(threadId);
-    memberNamesByThread.value = { ...memberNamesByThread.value, [threadId]: names };
-    if (activeId.value === threadId) {
-      memberNames.value = names;
-    }
-
+    setMemberNames(threadId, await api.huddle.names(threadId));
     void refreshHats(threadId);
   } catch {
     // keep the names we have
@@ -83,10 +65,7 @@ export async function loadMemberNames(threadId: string) {
 /** Refreshes who the user is talking to, after a message that may have changed it. */
 export async function loadFocus(threadId: string) {
   try {
-    const current = await api.huddle.focus(threadId);
-    if (activeId.value === threadId) {
-      focus.value = current;
-    }
+    setFocus(threadId, await api.huddle.focus(threadId));
   } catch {
     // keep what we have
   }
@@ -99,7 +78,9 @@ effect(() => {
 
 // A Huddle session takes over the conversation: nobody is talked to alone once one runs (the main process clears it when it starts).
 effect(() => {
-  if (huddle.value && huddle.value.status !== 'ended') {
-    focus.value = null;
+  for (const [threadId, current] of Object.entries(huddlesByThread.value)) {
+    if (current && current.status !== 'ended' && focusByThread.peek()[threadId]) {
+      setFocus(threadId, null);
+    }
   }
 });

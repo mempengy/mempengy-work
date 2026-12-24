@@ -6,7 +6,7 @@ import { isHuddleLive } from './members';
 export const hasHuddleMode = (thread: ThreadRow | undefined): boolean => !!settings.value?.huddleEnabled && (thread?.mode ?? appMode.value) === 'work';
 
 /** It cannot be switched while a huddle runs. */
-export const canStartHuddle = (thread: ThreadRow | undefined): boolean => hasHuddleMode(thread) && !isHuddleLive();
+export const canStartHuddle = (thread: ThreadRow | undefined): boolean => hasHuddleMode(thread) && !isHuddleLive(thread?.id ?? null);
 
 export function toggleHuddle(thread: ThreadRow | undefined) {
   if (thread) {

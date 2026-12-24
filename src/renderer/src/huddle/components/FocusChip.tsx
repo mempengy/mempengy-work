@@ -4,16 +4,17 @@ import { ProfilePopover, profileForName } from '../../actors/ProfilePopover';
 import { copy } from '../../../../themes/active';
 import { isHuddleLive } from '../members';
 import { clearFocus } from '../mention';
-import { focus } from '../state';
+import { focusOf } from '../state';
 
 /** The expert the next message goes to. */
 export function FocusChip({ threadId }: { threadId: string }) {
-  if (!focus.value || isHuddleLive()) {
+  const focus = focusOf(threadId);
+  if (!focus || isHuddleLive(threadId)) {
     return null;
   }
 
-  const label = copy.chat.focus.talkingTo(focus.value.name);
-  const name = focus.value.name;
+  const label = copy.chat.focus.talkingTo(focus.name);
+  const name = focus.name;
   const index = label.indexOf(name);
   const profile = profileForName(name);
 
@@ -31,13 +32,7 @@ export function FocusChip({ threadId }: { threadId: string }) {
         ) : (
           label
         )}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          class="size-4 text-primary"
-          aria-label={copy.chat.focus.stop(focus.value.name)}
-          onClick={() => clearFocus(threadId)}
-        >
+        <Button variant="ghost" size="icon-xs" class="size-4 text-primary" aria-label={copy.chat.focus.stop(focus.name)} onClick={() => clearFocus(threadId)}>
           <X size={10} />
         </Button>
       </span>

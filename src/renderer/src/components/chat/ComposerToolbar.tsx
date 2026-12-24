@@ -1,6 +1,6 @@
 import { ArrowUp, ListPlus, Paperclip, Square } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
-import { addFiles, pending } from '@/attachments';
+import { addFiles, pendingOf } from '@/attachments';
 import { stopRun } from '@/agent';
 import { chatSlots } from '@/chat-slots';
 import { cn } from '@/lib/utils';
@@ -8,6 +8,7 @@ import { Button } from '../ui/button';
 import { Tip } from '../ui/tooltip';
 import { ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter } from './composer-parts';
 import { copy } from '../../../../themes/active';
+import { useComposerKey, usePaneThreadId } from '@/pane-context';
 
 function sendTitle(needsFolder: boolean, hasContent: boolean): string | undefined {
   if (needsFolder) {
@@ -18,12 +19,12 @@ function sendTitle(needsFolder: boolean, hasContent: boolean): string | undefine
 }
 
 /** What the send button stops instead of sending: the run, or else the agents the user waits for while there is nothing to send. */
-function stopButtonOf(isBusy: boolean, hasContent: boolean) {
+function stopButtonOf(threadId: string | null, isBusy: boolean, hasContent: boolean) {
   if (isBusy) {
-    return { label: copy.chat.composer.stop, title: copy.chat.composer.stopTitle, run: () => void stopRun() };
+    return { label: copy.chat.composer.stop, title: copy.chat.composer.stopTitle, run: () => void stopRun(threadId) };
   }
 
-  const awaited = hasContent ? null : (chatSlots.awaited?.() ?? null);
+  const awaited = hasContent ? null : (chatSlots.awaited?.(threadId) ?? null);
 
   return awaited && { label: awaited.stopLabel, title: awaited.stopLabel, run: awaited.stop };
 }
@@ -39,10 +40,12 @@ interface ComposerToolbarProps {
 /** The row under the message box: attach, the choices for the run, and send or stop. */
 export function ComposerToolbar({ draft, isBusy, needsFolder, onSubmit }: ComposerToolbarProps) {
   const picker = useRef<HTMLInputElement>(null);
+  const composerKey = useComposerKey();
+  const threadId = usePaneThreadId();
   const FeatureToggle = chatSlots.mode?.Toggle;
-  const hasContent = !!(draft.trim() || pending.value.length);
+  const hasContent = !!(draft.trim() || pendingOf(composerKey).length);
   // With nothing to send, the button stops whoever the user waits for.
-  const stop = stopButtonOf(isBusy, hasContent);
+  const stop = stopButtonOf(threadId, isBusy, hasContent);
 
   return (
     <div class="mt-3 flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
@@ -53,7 +56,7 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, onSubmit }: Compos
         hidden
         onChange={(e) => {
           const el = e.target as HTMLInputElement;
-          void addFiles([...(el.files ?? [])]);
+          void addFiles(composerKey, [...(el.files ?? [])]);
           el.value = '';
         }}
       />

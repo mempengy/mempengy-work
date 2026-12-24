@@ -2,9 +2,10 @@ import { MessageSquarePlus, Quote as QuoteIcon } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { addQuote } from '@/quotes';
 import { createSideChat, statusOf } from '@/agent';
-import { activeId } from '@/state';
+
 import { useAnimatedPresence } from '../ui/motion';
 import { copy } from '../../../../themes/active';
+import { useComposerKey, usePaneThreadId } from '@/pane-context';
 
 type Root = { current: HTMLElement | null };
 
@@ -106,15 +107,16 @@ function watchSelection(root: Root, onSelect: (selected: Selected | null) => voi
   };
 }
 
-function askInSideChat(selected: Selected) {
-  const id = activeId.value;
+function askInSideChat(id: string | null, selected: Selected) {
   if (id) {
     void createSideChat(id, { type: 'chat', label: selected.label, quote: selected.text }, selected.userIndex);
   }
 }
 
 function QuoteButtons({ selected, onQuote, onSide }: { selected: Selected; onQuote: () => void; onSide: () => void }) {
-  const isParentBusy = ['running', 'approval'].includes(statusOf(activeId.value));
+  const id = usePaneThreadId();
+  const composerKey = useComposerKey();
+  const isParentBusy = ['running', 'approval'].includes(statusOf(id));
   const done = () => window.getSelection()?.removeAllRanges();
 
   return (
@@ -122,7 +124,7 @@ function QuoteButtons({ selected, onQuote, onSide }: { selected: Selected; onQuo
       <button
         class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent"
         onClick={() => {
-          addQuote(selected.text);
+          addQuote(composerKey, selected.text);
           done();
           onQuote();
         }}
@@ -136,7 +138,7 @@ function QuoteButtons({ selected, onQuote, onSide }: { selected: Selected; onQuo
         title={isParentBusy ? copy.chat.quote.waitFirst : copy.chat.quote.sideTitle}
         class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent disabled:opacity-40"
         onClick={() => {
-          askInSideChat(selected);
+          askInSideChat(id, selected);
           done();
           onSide();
         }}

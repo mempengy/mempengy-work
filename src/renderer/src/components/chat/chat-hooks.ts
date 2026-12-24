@@ -7,6 +7,7 @@ import type { TState } from '../../../../shared/transcript';
 import type { RewindPreview } from '../../../../shared/ipc';
 import { api } from '@/api';
 import { fitHeight } from './fit-height';
+import { useComposerKey } from '@/pane-context';
 
 type Input = RefObject<HTMLTextAreaElement | null>;
 
@@ -34,27 +35,34 @@ export function useCalmSeq(id: string | null) {
   return { calmSeq: calm.current.seq ?? 0, isLoaded: !!loaded };
 }
 
-/** Esc stops a run from anywhere, unless a menu or dialog is using it. */
-export function useStopOnEscape(status: TState['status']) {
+/** Esc stops the focused chat's run from anywhere, unless a menu or dialog is using it. */
+export function useStopOnEscape(threadId: string | null, status: TState['status'], isFocused: boolean) {
   useEffect(() => {
+    if (!isFocused) {
+      return;
+    }
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role=menu],[role=dialog]')) {
         return;
       }
 
       if (status === 'running' || status === 'approval') {
-        void stopRun();
+        void stopRun(threadId);
       }
     };
 
     addEventListener('keydown', handleKeyDown);
 
     return () => removeEventListener('keydown', handleKeyDown);
-  }, [status]);
+  }, [threadId, status, isFocused]);
 }
 
 /** Focuses the composer when switching chats or starting a new chat (only in the focused split pane), re-pins to the bottom, and fits the textarea to a kept draft. */
 export function useComposerFocus(id: string | null, input: Input, follow: () => void, isFocused = true) {
+  const composerKey = useComposerKey();
+  // Quoted passages belong to the chat as it was opened: changing chats drops them.
+  useEffect(() => clearQuotes(composerKey), [composerKey]);
   const focusTick = composerFocusTick.value;
   useEffect(() => {
     if (!isFocused) {
@@ -78,7 +86,6 @@ export function useComposerFocus(id: string | null, input: Input, follow: () => 
 
     fitAndFocus();
     const raf = requestAnimationFrame(fitAndFocus);
-    clearQuotes();
 
     return () => cancelAnimationFrame(raf);
     // oxlint-disable-next-line react/exhaustive-deps -- focus and follow only when the chat changes or focus is asked for

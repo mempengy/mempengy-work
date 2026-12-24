@@ -1,15 +1,17 @@
 import { ClipboardCheck } from 'lucide-preact';
 import { useState } from 'preact/hooks';
-import { answerQuestions, answerThreadQuestions } from '@/agent';
+import { answerThreadQuestions } from '@/agent';
 import type { Block } from '../../../../shared/transcript';
 import { copy } from '../../../../themes/active';
 import { Button } from '../ui/button';
+import { usePaneThreadId } from '@/pane-context';
 
 /** What is typed for each request, so it survives the row being scrolled out of a long conversation and back. */
 const drafts = new Map<string, string>();
 
 /** Asks to approve the plan written above it: approve, keep planning, or say what to change. */
 export function PlanApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; threadId?: string }) {
+  const paneThreadId = usePaneThreadId();
   const [text, setText] = useState(() => drafts.get(b.callId) ?? '');
   const question = b.questions[0];
   const [approve, keepPlanning] = question.options;
@@ -23,7 +25,7 @@ export function PlanApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'a
   const answer = (label: string | undefined) => {
     drafts.delete(b.callId);
     const answers = [{ question: question.question, selected: label ? [label] : [], text: words || undefined }];
-    void (threadId ? answerThreadQuestions(threadId, b.callId, answers) : answerQuestions(b.callId, answers));
+    void answerThreadQuestions(threadId ?? paneThreadId, b.callId, answers);
   };
 
   return (

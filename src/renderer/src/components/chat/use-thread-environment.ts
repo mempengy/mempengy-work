@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
-import { activeId, settings, threads } from '@/state';
+import { settings, threads } from '@/state';
 import type { ThreadEnvironment } from '../../../../shared/ipc';
+import { usePaneThreadId } from '@/pane-context';
 
 /** A chat's folder and sandbox choice, read again when chats change or `refreshKey` does. Null until known, or with no chat. */
 export function useThreadEnvironment(threadId: string | null | undefined, refreshKey?: unknown): ThreadEnvironment | null {
@@ -24,8 +25,12 @@ export function useThreadEnvironment(threadId: string | null | undefined, refres
   return environment;
 }
 
-/** As `useThreadSandbox`, for an approval card: one given no chat belongs to the chat on screen. */
-export const useApprovalSandbox = (threadId: string | undefined) => useThreadSandbox(threadId ?? activeId.value);
+/** As `useThreadSandbox`, for an approval card: one given no chat belongs to the chat of its pane. */
+export function useApprovalSandbox(threadId: string | undefined) {
+  const paneThreadId = usePaneThreadId();
+
+  return useThreadSandbox(threadId ?? paneThreadId);
+}
 
 /** The sandbox settings a chat's commands run under. With no chat, or before its choice is known, the app's. */
 export function useThreadSandbox(threadId: string | null | undefined) {

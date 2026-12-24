@@ -5,18 +5,29 @@ import type { Quote } from '../../shared/quotes';
 export { splitQuotes, withQuotes } from '../../shared/quotes';
 export type { Quote };
 
-export const quotes = signal<Quote[]>([]);
+const quotesByKey = signal<Record<string, Quote[]>>({});
 
 const MAX = 2000;
 
-export function addQuote(text: string, from?: string) {
+/** The passages quoted into one composer. `key` is as for attachments (`useComposerKey`). */
+export const quotesOf = (key: string): Quote[] => quotesByKey.value[key] ?? [];
+
+export const setQuotes = (key: string, next: Quote[]) => void (quotesByKey.value = { ...quotesByKey.peek(), [key]: next });
+
+export function addQuote(key: string, text: string, from?: string) {
   const quoted = text.trim().slice(0, MAX);
-  if (!quoted || quotes.value.some((quote) => quote.text === quoted && quote.from === from)) {
+  const current = quotesByKey.peek()[key] ?? [];
+  if (!quoted || current.some((quote) => quote.text === quoted && quote.from === from)) {
     return;
   }
 
-  quotes.value = [...quotes.value, { text: quoted, from }];
+  setQuotes(key, [...current, { text: quoted, from }]);
 }
 
-export const removeQuote = (i: number) => (quotes.value = quotes.value.filter((_, j) => j !== i));
-export const clearQuotes = () => (quotes.value = []);
+export const removeQuote = (key: string, i: number) =>
+  setQuotes(
+    key,
+    quotesOf(key).filter((_, j) => j !== i)
+  );
+
+export const clearQuotes = (key: string) => setQuotes(key, []);

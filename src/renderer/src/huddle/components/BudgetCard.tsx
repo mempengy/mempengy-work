@@ -2,20 +2,25 @@ import { useState } from 'preact/hooks';
 import { BUDGET_STEP_TOKENS } from '../../../../shared/huddle/hats';
 import { copy } from '../../../../themes/active';
 import { api } from '../../api';
-import { activeId, notice } from '../../state';
+import { notice } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { isHuddleLive } from '../members';
-import { huddle } from '../state';
+import { huddleOf } from '../state';
 import { formatBudget, formatUsedTokens } from '../token-labels';
+import { usePaneThreadId } from '@/pane-context';
 
-/** The open chat's huddle has used its budget and waits for the user. */
-export const isBudgetCardShown = () => isHuddleLive() && huddle.value?.status === 'paused' && huddle.value.budgetReached;
+/** A chat's huddle has used its budget and waits for the user. */
+export function isBudgetCardShown(threadId: string | null) {
+  const current = huddleOf(threadId);
+
+  return isHuddleLive(threadId) && current?.status === 'paused' && current.budgetReached;
+}
 
 /** What to do about a used-up budget, asked where the agent's questions are. Each choice acts on one click; none is picked beforehand. */
 export function BudgetCard() {
   const [isBusy, setIsBusy] = useState(false);
-  const threadId = activeId.value;
-  const running = huddle.value;
+  const threadId = usePaneThreadId();
+  const running = huddleOf(threadId);
   if (!threadId || !running) {
     return null;
   }

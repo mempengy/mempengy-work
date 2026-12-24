@@ -48,3 +48,14 @@ export function usePaneProject() {
 
   return projectById(usePaneThreadId() ? thread?.projectId : draftProjectId.value);
 }
+
+/**
+ * Where the composer of this pane keeps what waits to be sent: its chat, or on the new-chat page the pane itself, so that two new
+ * chats side by side stay apart.
+ */
+export function useComposerKey(): string {
+  const id = usePaneThreadId();
+  const pane = useContext(PaneContext);
+
+  return id ?? `__draft__:${pane?.paneId ?? ''}`;
+}

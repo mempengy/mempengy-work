@@ -1,10 +1,11 @@
 import { Folder } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
-import { activeProject, baseName, pickProjectFolder, updateProject } from '@/state';
+import { baseName, pickProjectFolder, updateProject } from '@/state';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from '../ui/menu';
 import type { FolderDetails, ProjectInfo, ProjectPatch } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
+import { usePaneProject } from '@/pane-context';
 
 /** Picks a folder and makes it the project's main one, or adds it to the project's further folders. */
 async function pickInto(project: ProjectInfo, patchWith: (folder: string) => ProjectPatch) {
@@ -39,7 +40,7 @@ interface FolderMenuProps {
 /** The working folder's row: a menu of what can be done with the folder. */
 export function FolderMenu({ threadId, folder, isRunning, rowClass }: FolderMenuProps) {
   const details = useFolderDetails(threadId, folder);
-  const project = activeProject();
+  const project = usePaneProject();
   const words = copy.chat.folderMenu;
   // A worker's folder is its worktree, not the project's: changing the project from there would not move it.
   const canEditFolders = !!project && project.folderPath === folder;

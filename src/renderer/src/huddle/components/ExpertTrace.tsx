@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { Square } from 'lucide-preact';
-import { huddle, memberNames } from '../state';
+import { huddleOf, memberNamesOf } from '../state';
 import { ensureLoaded, loadedStateOf, stateOf, stopThread } from '@/agent';
 import { personaName } from '@/state';
 import { api } from '@/api';
@@ -27,8 +27,16 @@ type Member = HuddleMemberInfo | null | undefined;
 const isFinished = (member: Member) => member?.status === 'done' || member?.status === 'blocked';
 
 /** Whether the log's owner is at work: the expert's own turn, or the chat's run for the moderator. */
-function isWorking(memberId: string | undefined, member: Member, running: boolean, status: Status): boolean {
-  const live = huddle.value?.status !== 'paused';
+interface Working {
+  memberId: string | undefined;
+  member: Member;
+  running: boolean;
+  status: Status;
+  isPaused: boolean;
+}
+
+function isWorking({ memberId, member, running, status, isPaused }: Working): boolean {
+  const live = !isPaused;
   if (!memberId) {
     return status === 'running' && live;
   }
@@ -37,8 +45,8 @@ function isWorking(memberId: string | undefined, member: Member, running: boolea
 }
 
 /** An expert between runs is not stuck: it is idle until someone writes to it, or queued behind another expert. */
-function idleWaitOf(member: Member, running: boolean) {
-  if (running || huddle.value?.status === 'paused') {
+function idleWaitOf(member: Member, running: boolean, isPaused: boolean) {
+  if (running || isPaused) {
     return null;
   }
 
@@ -62,14 +70,14 @@ function headLineOf(member: Member): string {
   return member?.doing || copy.huddle.trace.label;
 }
 
-function identityOf(memberId: string | undefined, member: Member) {
+function identityOf(memberId: string | undefined, member: Member, chatId: string | null) {
   if (!memberId) {
     return { look: personaLook(), name: personaName() };
   }
 
   const look = memberLook(memberActor(memberId));
 
-  return { look, name: memberNames.value[memberId] ?? member?.name ?? look.name };
+  return { look, name: memberNamesOf(chatId)[memberId] ?? member?.name ?? look.name };
 }
 
 /** The thread the log shows: the expert's own, or the moderator's lines from the chat. */
@@ -77,21 +85,23 @@ function useExpertLog(memberId: string | undefined) {
   const parentId = usePaneThreadId();
   const threadId = memberId ?? parentId;
   const st = stateOf(threadId);
+  const huddle = huddleOf(parentId);
   useEffect(() => {
     if (memberId) {
       void ensureLoaded(memberId);
     }
   }, [memberId]);
-  const member = memberId ? (huddle.value?.members.find((item) => item.threadId === memberId) ?? null) : null;
+  const member = memberId ? (huddle?.members.find((item) => item.threadId === memberId) ?? null) : null;
   const blocks = memberId ? st.blocks : moderatorBlocks(st.blocks);
   const running = st.status === 'running' || st.status === 'approval';
-  const working = isWorking(memberId, member, running, st.status);
+  const isPaused = huddle?.status === 'paused';
+  const working = isWorking({ memberId, member, running, status: st.status, isPaused });
   const calm = useRef(-1);
   if (calm.current < 0) {
     calm.current = blocks.length ? blocks[blocks.length - 1].id : 0;
   }
 
-  return { threadId, st, member, blocks, running, working, calm: working ? calm.current : Infinity };
+  return { threadId, parentId, isPaused, st, member, blocks, running, working, calm: working ? calm.current : Infinity };
 }
 
 /**
@@ -99,11 +109,11 @@ function useExpertLog(memberId: string | undefined) {
  * the chat itself shows only what it said, and the trace is read-only. For an expert it is its own thread, and a bar under it stops it while it runs.
  */
 export function ExpertTrace({ memberId }: { memberId?: string }) {
-  const { threadId, st, member, blocks, running, working, calm } = useExpertLog(memberId);
-  const { look, name } = identityOf(memberId, member);
+  const { threadId, parentId, isPaused, st, member, blocks, running, working, calm } = useExpertLog(memberId);
+  const { look, name } = identityOf(memberId, member, parentId);
   // Before the model's first words arrive the log has nothing to draw; say so, with how long it has waited, instead of a blank pane.
   const waiting = working && shouldShowInitialThinking(st);
-  const idleWait = memberId ? idleWaitOf(member, running) : null;
+  const idleWait = memberId ? idleWaitOf(member, running, isPaused) : null;
   const reported = !working && member && isFinished(member) ? member.note : '';
 
   return (
@@ -161,7 +171,7 @@ function LogFooter({ memberId, st, canStop, name }: { memberId: string | undefin
  */
 function StopBar({ memberId, name }: { memberId: string; name: string }) {
   const threadId = usePaneThreadId();
-  const isFollowUp = !huddle.value;
+  const isFollowUp = !huddleOf(threadId);
   const stop = () => void (isFollowUp && threadId ? api.huddle.stopFollowUp(threadId, memberId) : stopThread(memberId));
 
   return (

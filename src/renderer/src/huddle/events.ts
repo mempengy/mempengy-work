@@ -3,18 +3,14 @@ import type { HuddleInfo } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
 import { api } from '../api';
 import { setPane } from '../layout';
-import { activeId, refreshThreads } from '../state';
+import { refreshThreads } from '../state';
 import { openTab } from '../tabs';
 import { loadMemberNames } from './api';
-import { huddle, replying } from './state';
+import { huddleOf, replyingOf, setHuddle, setReplying } from './state';
 
 /** The roster changed. */
 function onHuddleState(threadId: string, huddleState: HuddleInfo | null) {
-  if (activeId.value !== threadId) {
-    return;
-  } // another chat is open: its roster is loaded when it opens
-
-  huddle.value = huddleState;
+  setHuddle(threadId, huddleState);
   void refreshThreads(); // starting a huddle turns huddle mode off
   void loadMemberNames(threadId);
 }
@@ -22,8 +18,8 @@ function onHuddleState(threadId: string, huddleState: HuddleInfo | null) {
 export function onMoment(threadId: string, ev: AgentEvent) {
   if (ev.type === 'huddle_state') {
     onHuddleState(threadId, ev.huddle);
-  } else if (ev.type === 'huddle_replying' && activeId.value === threadId) {
-    replying.value = ev.names;
+  } else if (ev.type === 'huddle_replying') {
+    setReplying(threadId, ev.names);
   }
 }
 
@@ -37,18 +33,18 @@ export function onEvent(threadId: string, ev: AgentEvent) {
 
 /** While a huddle runs, stopping the chat pauses the members too. Without one, it stops the experts answering a follow-up. */
 export function onStop(threadId: string) {
-  if (huddle.value?.status === 'running') {
+  const current = huddleOf(threadId);
+  if (current?.status === 'running') {
     void api.huddle.stop(threadId);
-  } else if (!huddle.value && replying.value.length) {
+  } else if (!current && replyingOf(threadId).length) {
     void api.huddle.stopFollowUp(threadId);
   }
 }
 
 /** The experts answering a follow-up, which the message box can stop. A huddle has its own controls. */
-export function awaitedExperts() {
-  const threadId = activeId.value;
-  const [first, ...others] = replying.value;
-  if (!threadId || huddle.value || !first) {
+export function awaitedExperts(threadId: string | null) {
+  const [first, ...others] = replyingOf(threadId);
+  if (!threadId || huddleOf(threadId) || !first) {
     return null;
   }
 

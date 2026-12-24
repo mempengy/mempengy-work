@@ -103,7 +103,7 @@ function findJumpLabel(st: TState, heldId: number | null): string | undefined {
 /** The chat's scroller: it follows new messages, and holds at the start of a long reply. */
 function useChatScroll(id: string | null, isLoaded: boolean, st: TState) {
   const { ref, follow, jump, atBottom, heldId } = useStickToBottom<HTMLDivElement>(id, !id || isLoaded, {
-    getNewestId: () => stateOf(activeId.value).blocks.at(-1)?.id ?? 0
+    getNewestId: () => stateOf(id).blocks.at(-1)?.id ?? 0
   });
 
   return { scroller: ref, follow, jump, atBottom, jumpLabel: findJumpLabel(st, heldId) };
@@ -121,17 +121,17 @@ interface ChatFooterProps {
 /** The composer under the messages, with what waits for an answer above it: the agent's question, or else a feature's card. */
 function ChatFooter({ threadId, atBottom, jumpLabel, jump, pendingAsk, children }: ChatFooterProps) {
   const { ComposerNote, composerCard } = chatSlots;
-  const FeatureCard = !pendingAsk && composerCard?.isShown() ? composerCard.Component : undefined;
+  const FeatureCard = !pendingAsk && composerCard?.isShown(threadId) ? composerCard.Component : undefined;
 
   return (
     <div class="relative shrink-0 px-6 pb-5 pt-1">
       <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
       <JumpToLatest atBottom={atBottom} label={jumpLabel} onJump={jump} />
       {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
-      {FeatureCard && <FeatureCard />}
+      {FeatureCard && <FeatureCard threadId={threadId} />}
       {/* One line for what is going on now: who is replying on the left, background jobs on the right. */}
       <div class="@container mx-auto flex w-full max-w-3xl items-end gap-3">
-        <div class="min-w-0 flex-1">{ComposerNote && <ComposerNote />}</div>
+        <div class="min-w-0 flex-1">{ComposerNote && <ComposerNote threadId={threadId} />}</div>
         {threadId && <BackgroundStatus key={threadId} threadId={threadId} />}
       </div>
       <div class={cn((pendingAsk || FeatureCard) && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>{children}</div>
@@ -153,8 +153,7 @@ function renderStrip(threadId: string | null, isRunning: boolean) {
 }
 
 /** Summarizes the open chat's earlier messages, unless its agent is working. */
-function compact(status: TState['status'], follow: () => void) {
-  const id = activeId.value;
+function compact(id: string | null, status: TState['status'], follow: () => void) {
   if (!id || status === 'running' || status === 'approval') {
     return;
   }
@@ -175,11 +174,11 @@ export function Chat({ sidebarOpen, paneOpen, obscured = false }: { sidebarOpen:
   const curThread = threads.value.find((thread) => thread.id === id);
   const running = st.status === 'running';
   const { hasAssistant, pendingAsk } = useMemo(() => scanBlocks(st.blocks), [st.blocks]);
-  const compactNow = () => compact(st.status, follow);
+  const compactNow = () => compact(id, st.status, follow);
   // A chat whose messages are still on their way is not a new one: it keeps the chat's layout until they arrive.
   const isNewChatView = st.blocks.length === 0 && (id === null || id === createdThreadId.value || isLoaded);
 
-  useStopOnEscape(st.status);
+  useStopOnEscape(id, st.status, pane ? pane.isFocused : true);
   useComposerFocus(id, input, follow, pane ? pane.isFocused : true);
   useFollowOnSend(id, follow);
   const { rewindPreview, chooseRewind, handleRewind, handleFork } = useHistoryActions({ id, input, setDraft, setThreadDraft });

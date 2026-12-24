@@ -1,13 +1,14 @@
 import { Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { answerQuestions, answerThreadQuestions } from '@/agent';
+import { answerThreadQuestions } from '@/agent';
 import type { AskQuestion } from '../../../../shared/events';
 import type { Block } from '../../../../shared/transcript';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
+import { usePaneContext, usePaneThreadId } from '@/pane-context';
 
 function slideDirection(step: number, previousStep: number): 'next' | 'prev' | null {
   if (step > previousStep) {
@@ -57,6 +58,7 @@ export interface PanelOptions {
 
 /** What has been picked and typed for each question, and the way through them. */
 function useAnswers(block: AskBlock, threadId: string | undefined, options: PanelOptions | undefined) {
+  const paneThreadId = usePaneThreadId();
   const [step, setStep] = useState(0);
   const [savedSelected, setSelected] = useState<string[][]>([]);
   const [savedOwn, setOwn] = useState<string[]>([]);
@@ -102,7 +104,7 @@ function useAnswers(block: AskBlock, threadId: string | undefined, options: Pane
     const payload = isAnyAnswered
       ? block.questions.map((asked, i) => ({ question: asked.question, selected: nextSelected[i], text: nextOwn[i].trim() || undefined }))
       : null;
-    void (threadId ? answerThreadQuestions(threadId, block.callId, payload) : answerQuestions(block.callId, payload));
+    void answerThreadQuestions(threadId ?? paneThreadId, block.callId, payload);
   };
 
   const next = () => (isLast ? submitAnswers(selected, own, skipped) : setStep(step + 1));
@@ -329,7 +331,14 @@ export function AskPanel({ b, threadId, options }: { b: AskBlock; threadId?: str
   const direction = slideDirection(step, previousStep.current);
   previousStep.current = step;
 
+  // Every split pane listens on the window, so only the focused one answers to the keys.
+  const isFocused = usePaneContext()?.isFocused ?? true;
+
   useEffect(() => {
+    if (!isFocused) {
+      return;
+    }
+
     const handleKey = (e: KeyboardEvent) => {
       const action = isKeyTaken(e) ? undefined : actionFor(e, answers);
       if (action) {

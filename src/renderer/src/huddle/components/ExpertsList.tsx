@@ -8,7 +8,7 @@ import { memberActor } from '../../../../shared/actor';
 import { api } from '../../api';
 import { colorOf } from '../../actors/colors';
 import { useDocs } from '@/docs';
-import { huddle, memberNames } from '../state';
+import { huddleOf, memberNamesOf } from '../state';
 import { notice, personaName } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { loadHuddle } from '../api';
@@ -38,6 +38,8 @@ function Status({ text }: { text: string }) {
 /** Everyone who has been in this conversation's huddles, grouped: the moderator, the experts in the running huddle, and earlier ones. Opening one shows its work log. */
 export function ExpertsList() {
   const id = usePaneThreadId();
+  const snapshot = huddleOf(id);
+  const memberNames = memberNamesOf(id);
   const [hats, setHats] = useState<Hat[]>(PRESET_HATS);
   useEffect(() => {
     void api.hats.list(id ?? undefined).then(
@@ -46,7 +48,7 @@ export function ExpertsList() {
     );
     // Signal reads, listed so the hats reload when the roster changes.
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [id, huddle.value?.members.length, Object.keys(memberNames.value).length]);
+  }, [id, snapshot?.members.length, Object.keys(memberNames).length]);
   const makePermanent = (hatId: string, hatName: string) => {
     if (!id) {
       return;
@@ -62,10 +64,9 @@ export function ExpertsList() {
     );
   };
 
-  const snapshot = huddle.value;
   const live = snapshot && snapshot.status !== 'ended' ? snapshot.members.filter((member) => member.status !== 'removed') : [];
   const liveIds = new Set(live.map((member) => member.threadId));
-  const earlierIds = Object.keys(memberNames.value).filter((tid) => !liveIds.has(tid));
+  const earlierIds = Object.keys(memberNames).filter((tid) => !liveIds.has(tid));
   const working = id ? statusOf(id) === 'running' : false;
   const name = personaName();
   const busy = live.filter((member) => member.status === 'running' || member.status === 'queued');
@@ -188,7 +189,7 @@ function LiveRow({ member, first, hats, onKeep }: ExpertRowProps & { member: Hud
 
 /** An expert from an earlier huddle, known by the name of its thread. */
 function EarlierRow({ threadId, first, hats, onKeep }: ExpertRowProps & { threadId: string }) {
-  const name = memberNames.value[threadId] ?? copy.huddle.expert;
+  const name = memberNamesOf(usePaneThreadId())[threadId] ?? copy.huddle.expert;
   const hat = hats.find((match) => match.name === name);
   const color = colorOf(hat?.color ?? 2);
   const edits = useDocs().filter((doc) => doc.actor === memberActor(threadId)).length;

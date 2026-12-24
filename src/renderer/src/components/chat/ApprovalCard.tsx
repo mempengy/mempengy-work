@@ -2,8 +2,8 @@ import { Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldCheck, ShieldOff } fr
 import { useState } from 'preact/hooks';
 import { type Decision } from '../../../../shared/events';
 import { allowKey } from '../../../../shared/command-allow';
-import { decide, decideThread } from '@/agent';
-import { activeProject, personaName } from '@/state';
+import { decideThread } from '@/agent';
+import { personaName } from '@/state';
 import { type Block, type Request } from '../../../../shared/transcript';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
@@ -23,6 +23,7 @@ import { ComputerAccessCard } from './ComputerAccessCard';
 import { REQUEST_ACCESS } from '../../../../shared/computer';
 import { customDescription } from './RequestPreview';
 import { useApprovalSandbox, type useThreadSandbox } from './use-thread-environment';
+import { usePaneProject, usePaneThreadId } from '@/pane-context';
 
 type ApprovalBlock = Extract<Block, { kind: 'approval' }>;
 
@@ -72,7 +73,7 @@ function sandboxAsks(approval: ApprovalBlock, sandbox: Sandbox) {
 }
 
 /** What can be done with the request besides plain Allow and Deny. */
-function approvalOptions(approval: ApprovalBlock, single: Request | null, sandbox: Sandbox) {
+function useApprovalOptions(approval: ApprovalBlock, single: Request | null, sandbox: Sandbox) {
   const isSingleShell = !!single && isShellTool(single.call.name);
   const canEdit = !!single && single.allowed.includes('edit');
   const canChangeSandbox = isSingleShell && canEdit && sandbox.enabled;
@@ -81,13 +82,13 @@ function approvalOptions(approval: ApprovalBlock, single: Request | null, sandbo
   const canUnsandbox = canChangeSandbox && !single!.call.args.unsandboxed;
   // "Always allow" is remembered for the chat's project, so it needs one, and a call that can be allowed for good (not a network or unsandboxed run).
   const always = single && canEdit ? allowKey(single.call.name, single.call.args) : null;
-  const project = activeProject();
+  const project = usePaneProject();
   const canAlways = !!always && !!project;
 
   return { isSingleShell, canEdit, canNet, wantsNet, wantsListen, canUnsandbox, always, project, canAlways };
 }
 
-type ApprovalOptions = ReturnType<typeof approvalOptions>;
+type ApprovalOptions = ReturnType<typeof useApprovalOptions>;
 
 function statusLabel(status: ApprovalBlock['status']) {
   return {
@@ -284,13 +285,14 @@ function approvalWith(request: Request, extra: Record<string, unknown>, scope?: 
 }
 
 function ApprovalCardDefault({ b, threadId }: { b: ApprovalBlock; threadId?: string }) {
+  const paneThreadId = usePaneThreadId();
   const single = b.requests.length === 1 ? b.requests[0] : null;
   const editor = useRequestEdit(single);
   const sandbox = useApprovalSandbox(threadId);
-  const options = approvalOptions(b, single, sandbox);
+  const options = useApprovalOptions(b, single, sandbox);
   const { isSingleShell } = options;
   const { editing, setEditing, draft, netOpt, unsandboxedOpt } = editor;
-  const send = (decisions: Decision[]) => void (threadId ? decideThread(threadId, decisions) : decide(decisions));
+  const send = (decisions: Decision[]) => void decideThread(threadId ?? paneThreadId, decisions);
   const canAnimate = useCanAnimate(b.id);
   const enter = canAnimate ? 'enter' : '';
   const singleBadge = isSingleShell ? sandboxBadge(single!.call.args, sandbox) : null;

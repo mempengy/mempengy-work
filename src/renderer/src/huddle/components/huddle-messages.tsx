@@ -6,7 +6,7 @@ import { QuoteButton, ReplyQuote, revealInTranscript } from '../../components/ch
 import type { ReplyQuoteInfo } from '../../chat-slots';
 import type { HuddleInfo } from '../../../../shared/ipc';
 import type { Actor } from '../../../../shared/actor';
-import { hatList, huddle, loadHats, memberNames } from '../state';
+import { hatList, huddle, loadHats, memberNames, huddleOf } from '../state';
 import { knownNames } from '../known-experts';
 import { memberLook, PERSONA_COLOR, personaLook } from '../../actors/looks';
 import { ProfilePopover, profileForActor, profileForName } from '../../actors/ProfilePopover';
@@ -24,6 +24,7 @@ import { useCanAnimate, useEnter } from '../../components/chat/enter';
 import { Markdown, revealed } from '../../components/Markdown';
 import { huddleHeading } from '../title';
 import { copy } from '../../../../themes/active';
+import { usePaneThreadId } from '@/pane-context';
 
 /** The colour of each name, for the @mentions in a message. The same object until the names change, so a message is not redrawn for nothing. */
 let colorsFor: { sources: unknown[]; colors: Record<string, string> } | null = null;
@@ -92,8 +93,9 @@ export function HuddleRosterLine({ b }: { b: Extract<Block, { kind: 'huddle_rost
 
 /** The message a reply answers, above the reply, in its writer's colour. */
 function Quote({ quote }: { quote: HuddleQuote }) {
+  const threadId = usePaneThreadId();
   const jump = (from: HTMLElement) => {
-    const block = stateOf(activeId.value).blocks.find((other) => other.kind === 'huddle_post' && other.messageId === quote.messageId);
+    const block = stateOf(threadId).blocks.find((other) => other.kind === 'huddle_post' && other.messageId === quote.messageId);
     revealInTranscript(from, `[data-huddle-message="${quote.messageId}"]`, block?.id);
   };
 
@@ -205,7 +207,7 @@ const Rule = ({ side, draw }: { side: string; draw: string }) => <span class={`h
 
 /** Where a huddle began: a card with the goal, who is in it and the budget. Where it ended: a quiet line with what it came to and a way to the moderator's trace. */
 export function HuddleMarker({ b, stats }: { b: Marker; stats?: HuddleStats }) {
-  const current = huddle.value;
+  const current = huddleOf(usePaneThreadId());
   const live = current && current.id === b.huddleId ? current : null;
   const draw = useEnter(b.id, 'draw-line');
   const fade = useEnter(b.id, 'enter-soft');

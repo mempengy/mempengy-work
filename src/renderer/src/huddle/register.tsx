@@ -35,7 +35,7 @@ function activityOf(name: string) {
 }
 
 /** What waits for the user in a huddle. A used-up budget comes first: nothing goes on until it is settled. */
-const HuddleCard = () => (isBudgetCardShown() ? <BudgetCard /> : <QuestionCard />);
+const HuddleCard = ({ threadId }: { threadId: string | null }) => (isBudgetCardShown(threadId) ? <BudgetCard /> : <QuestionCard />);
 
 export function registerHuddle() {
   fillChatSlots({
@@ -66,7 +66,7 @@ export function registerHuddle() {
     transcript: { createMarker: createRowMarker, findReplyQuotes, drawRow: drawHuddleRow, TextFrame: ModeratorFrame, UserText: MentionText },
     approvalCards: { huddle_start: HuddleSuggestion, huddle_add: HuddleSuggestion },
     ChatStrip: HuddleStrip,
-    composerCard: { isShown: () => isBudgetCardShown() || isQuestionCardShown(), Component: HuddleCard },
+    composerCard: { isShown: (threadId) => isBudgetCardShown(threadId) || isQuestionCardShown(threadId), Component: HuddleCard },
     ComposerNote: ReplyingLine,
     ComposerChip: FocusChip,
     useMentions: useMentionList,

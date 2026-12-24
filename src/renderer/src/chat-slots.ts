@@ -145,7 +145,7 @@ export interface ChatSlots {
   onStop?: (threadId: string) => void;
   onRewound?: (threadId: string) => void;
   /** Agents beside the persona that the user waits for, and a way to stop them; null when none. Reads signals. */
-  awaited?: () => { stopLabel: string; stop: () => void } | null;
+  awaited?: (threadId: string | null) => { stopLabel: string; stop: () => void } | null;
   /** The main process answered a message the user sent. */
   onSubmitted?: (threadId: string) => void;
   members?: MemberSource;
@@ -155,9 +155,9 @@ export interface ChatSlots {
   /** Under the chat's header. */
   ChatStrip?: ComponentType<{ threadId: string | null; isRunning: boolean }>;
   /** Something the feature needs an answer to, where the agent's questions are asked; a question comes first. */
-  composerCard?: { isShown: () => boolean; Component: ComponentType };
+  composerCard?: { isShown: (threadId: string | null) => boolean; Component: ComponentType<{ threadId: string | null }> };
   /** Just above the message box. */
-  ComposerNote?: ComponentType;
+  ComposerNote?: ComponentType<{ threadId: string | null }>;
   /** Inside the message box, before what is attached. */
   ComposerChip?: ComponentType<{ threadId: string }>;
   /** Whom the @ word at the end of the draft may name. A hook, called on every render of the message box. */

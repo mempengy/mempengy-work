@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { addFiles, pending } from '@/attachments';
+import { addFiles, pendingOf } from '@/attachments';
 import { queueOf } from '@/agent';
 import { runningJobs } from '@/jobs';
 import { forChat } from '../../../../shared/queue';
-import { activeProject, appMode, draftFolderPath, draftPlan, notice, personaName, setPlanMode } from '@/state';
+import { appMode, draftFolderPath, draftPlan, notice, personaName, setPlanMode } from '@/state';
 import type { SkillInfo, ThreadRow } from '../../../../shared/ipc';
 import { cn } from '@/lib/utils';
 import { api } from '@/api';
@@ -23,6 +23,7 @@ import { fitHeight } from './fit-height';
 import { QueuedMessages } from './QueuedMessages';
 import { submitDraft } from './submit-message';
 import { useComposerDrop, useWindowFileDrop } from './use-file-drop';
+import { useComposerKey, usePaneProject } from '@/pane-context';
 
 interface ComposerProps {
   /** Null on the new-chat page. */
@@ -132,6 +133,7 @@ function createCommandRunner({ thread, input, setDraft, onCompact }: CommandRunn
 
 interface SubmitOptions {
   id: string | null;
+  composerKey: string;
   draft: string;
   settleDraft: (submitted: string, wasTaken: boolean) => void;
   input: Input;
@@ -143,9 +145,9 @@ interface SubmitOptions {
   runCommand: (command: Command) => void;
 }
 
-function createSubmit({ id, draft, settleDraft, input, isSubmitting, isBusy, modes, needsFolder, runCommand }: SubmitOptions) {
+function createSubmit({ id, composerKey, draft, settleDraft, input, isSubmitting, isBusy, modes, needsFolder, runCommand }: SubmitOptions) {
   return () => {
-    if (isSubmitting.current || (!draft.trim() && !pending.value.length)) {
+    if (isSubmitting.current || (!draft.trim() && !pendingOf(composerKey).length)) {
       return;
     }
 
@@ -159,7 +161,7 @@ function createSubmit({ id, draft, settleDraft, input, isSubmitting, isBusy, mod
     }
 
     isSubmitting.current = true;
-    void submitDraft(id, draft).then((wasTaken) => {
+    void submitDraft(id, composerKey, draft).then((wasTaken) => {
       isSubmitting.current = false;
       settleDraft(draft, wasTaken);
       if (wasTaken) {
@@ -187,8 +189,8 @@ function canUsePlan(thread: ThreadRow | undefined) {
 }
 
 /** A code chat works in a project folder: until one is chosen, nothing can be sent. */
-function isMissingFolder(id: string | null) {
-  return appMode.value === 'code' && !activeProject()?.folderPath && !(id === null && draftFolderPath.value);
+function isMissingFolder(id: string | null, folderPath: string | null | undefined) {
+  return appMode.value === 'code' && !folderPath && !(id === null && draftFolderPath.value);
 }
 
 function togglePlan(thread: ThreadRow | undefined) {
@@ -209,6 +211,7 @@ interface MessageBoxProps {
 }
 
 function MessageBox({ input, draft, setDraft, placeholder, setPick, onKeyDown }: MessageBoxProps) {
+  const composerKey = useComposerKey();
   // The text is also set from outside, as by a rewind, and the box can be a new element: fit it on every change.
   useLayoutEffect(() => {
     if (input.current) {
@@ -230,7 +233,7 @@ function MessageBox({ input, draft, setDraft, placeholder, setPick, onKeyDown }:
         } // plain text pastes as usual
 
         e.preventDefault();
-        void addFiles(files);
+        void addFiles(composerKey, files);
       }}
       onInput={(e) => {
         const textarea = e.target as HTMLTextAreaElement;
@@ -298,8 +301,9 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
   // An @ word at the end of the draft offers whoever a feature lets the user name.
   const mentionList = useComposerMentions(draft, slashing, menuOpen);
   const mentionOpen = !menuOpen && mentionList.length > 0;
-  const needsFolder = isMissingFolder(id);
-  const submit = createSubmit({ id, draft, settleDraft, input, isSubmitting, isBusy, modes, needsFolder, runCommand });
+  const needsFolder = isMissingFolder(id, usePaneProject()?.folderPath);
+  const composerKey = useComposerKey();
+  const submit = createSubmit({ id, composerKey, draft, settleDraft, input, isSubmitting, isBusy, modes, needsFolder, runCommand });
   const { pickMention, onKeyDown } = createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentionOpen, matches, runCommand, submit });
 
   useWindowFileDrop();

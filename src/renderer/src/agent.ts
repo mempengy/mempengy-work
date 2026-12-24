@@ -178,8 +178,7 @@ function react(id: string, ev: AgentEvent) {
 // ---- Messages typed while the agent is busy. The main process keeps them, hands them to the run between steps, and sends what is left when it ends. ----
 export const queueOf = (id: string | null): Queue => stateOf(id).queue ?? emptyQueue();
 
-export function sendNow(qid: string) {
-  const id = activeId.value;
+export function sendNow(id: string | null, qid: string) {
   if (!id) {
     return;
   }
@@ -189,11 +188,10 @@ export function sendNow(qid: string) {
   return api.queue.sendNow(id, qid);
 }
 
-export const unqueue = (qid: string) => activeId.value && api.queue.remove(activeId.value, qid);
-export const clearQueued = () => activeId.value && api.queue.clear(activeId.value);
+export const unqueue = (id: string | null, qid: string) => id && api.queue.remove(id, qid);
+export const clearQueued = (id: string | null) => id && api.queue.clear(id);
 
-export function resumeQueue() {
-  const id = activeId.value;
+export function resumeQueue(id: string | null) {
   if (!id) {
     return;
   }
@@ -263,8 +261,7 @@ export async function sendThreadMessage(id: string, text: string, attachments: A
 }
 
 /** Stop the run. At an approval prompt the run is paused, so reject the pending calls and stop before it goes on. */
-export async function stopRun() {
-  const id = activeId.value;
+export async function stopRun(id: string | null) {
   if (!id) {
     return;
   }
@@ -277,24 +274,16 @@ export async function stopRun() {
 /** The main process lets go of anything the run is waiting on, then stops it. */
 export const stopThread = (id: string) => api.agent.stop(id);
 
-export async function answerQuestions(callId: string, answers: AskAnswer[] | null) {
-  if (activeId.value) {
-    await api.agent.answer(activeId.value, callId, answers);
+export async function answerThreadQuestions(threadId: string | null, callId: string, answers: AskAnswer[] | null) {
+  if (threadId) {
+    await api.agent.answer(threadId, callId, answers);
   }
 }
 
-export async function answerThreadQuestions(threadId: string, callId: string, answers: AskAnswer[] | null) {
-  await api.agent.answer(threadId, callId, answers);
-}
-
-export async function decide(decisions: Decision[]) {
-  if (activeId.value) {
-    await api.agent.resume(activeId.value, decisions);
+export async function decideThread(threadId: string | null, decisions: Decision[]) {
+  if (threadId) {
+    await api.agent.resume(threadId, decisions);
   }
-}
-
-export async function decideThread(threadId: string, decisions: Decision[]) {
-  await api.agent.resume(threadId, decisions);
 }
 
 export async function createSideChat(parentId: string, source: SideChatSource, userIndex?: number) {

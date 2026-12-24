@@ -5,7 +5,7 @@ import { api } from '@/api';
 import { filesTick } from '@/agent';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
-import { activeProject, setThreadSandbox, settings, settingsOpen, settingsTab } from '@/state';
+import { setThreadSandbox, settings, settingsOpen, settingsTab } from '@/state';
 import { Button } from '../ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Switch } from '../ui/switch';
@@ -17,6 +17,7 @@ import { FolderMenu } from './FolderMenu';
 import { useGitState } from './GitBadge';
 import { useThreadEnvironment } from './use-thread-environment';
 import { copy } from '../../../../themes/active';
+import { usePaneProject } from '@/pane-context';
 
 const ROW = 'flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px]';
 
@@ -152,6 +153,7 @@ function keepForSubmenu(e: Event) {
 
 /** A code chat's surroundings: its sandbox switch, folder, branch, instructions, memory, connectors and changes. */
 export function EnvironmentMenu({ threadId, isRunning }: { threadId: string; isRunning: boolean }) {
+  const project = usePaneProject();
   const [isOpen, setOpen] = useState(false);
   const [isEditing, setEditing] = useState(false);
   const [connector, setConnector] = useState<string | null>(null);
@@ -200,7 +202,7 @@ export function EnvironmentMenu({ threadId, isRunning }: { threadId: string; isR
           }}
         />
       )}
-      {isEditing && <InstructionsDialog threadId={threadId} project={activeProject()} onClose={() => setEditing(false)} />}
+      {isEditing && <InstructionsDialog threadId={threadId} project={project} onClose={() => setEditing(false)} />}
     </>
   );
 }
