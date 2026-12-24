@@ -21,6 +21,7 @@ import { useFindReplace } from './artifact-editor/use-find-replace';
 import { useOutlinePanels } from './artifact-editor/use-outline-panels';
 import { DocFormatBar } from './DocFormatBar';
 import { CommentColumn, CommentsLayer, CommentsPanel, loadComments, ResolvedPill } from './doc-comments';
+import { useAnimatedPresence } from './ui/motion';
 import { editorDark, schema } from './doc-editor/schema';
 import { artifactTick, flushEditors, historyOpen, readOnlyDocs } from './editor-state';
 
@@ -62,22 +63,21 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   useCursorHold({ editor, wrap: layout.wrap, id, docId, isOff: isReadOnly || !has });
   const isRailShown = useOutlinePanels(layout, has, id, docId);
   const isColumnShown = useCommentsDock(layout.width);
+  const columnPresence = useAnimatedPresence(has && isColumnShown);
 
   return (
     <div ref={layout.wrap} class="relative h-full">
       <DocBanners has={has} saveError={content.saveError} pending={content.pending} isWriting={statusOf(id ?? null) === 'running'} />
-      <DocPage
-        editor={editor}
-        content={content}
-        layout={layout}
-        docId={docId}
-        dark={dark}
-        isRailShown={isRailShown}
-        isColumnShown={isColumnShown}
-        onChange={onChange}
-        isReadOnly={isReadOnly}
-      >
-        {has && isColumnShown && <CommentColumn id={id} doc={docId} root={layout.body} />}
+      <DocPage editor={editor} content={content} layout={layout} docId={docId} dark={dark} onChange={onChange} isReadOnly={isReadOnly}>
+        {columnPresence.mounted && (
+          <CommentColumn
+            id={id}
+            doc={docId}
+            root={layout.body}
+            state={columnPresence.state}
+            onAnimationEnd={columnPresence.onAnimationEnd}
+          />
+        )}
       </DocPage>
       {has && layout.away && <AwayButton away={layout.away} who={who} body={layout.body} />}
       {has && (

@@ -17,6 +17,8 @@ type Props = {
   id: string | null;
   doc: number;
   root: RefObject<HTMLElement | null>;
+  state?: 'open' | 'closed';
+  onAnimationEnd?: (e: AnimationEvent) => void;
 };
 
 /** A click on commented words selects their thread, a click elsewhere in the text or Escape lets it go. */
@@ -81,7 +83,7 @@ function ColumnCard({ threadId, top, children }: CardProps) {
 }
 
 /** Comment cards level with the words they are on. It is drawn inside the scrolling page, so it moves with the text. */
-export function CommentColumn({ id, doc, root }: Props) {
+export function CommentColumn({ id, doc, root, state, onAnimationEnd }: Props) {
   const column = useRef<HTMLDivElement>(null);
   const { openThreads, repliesByParent } = useThreads(root);
   const selected = selectedComment.value;
@@ -100,7 +102,14 @@ export function CommentColumn({ id, doc, root }: Props) {
   }, [selected, root]);
 
   return (
-    <div ref={column} data-comments class="absolute right-0 top-0 w-80" style={{ height: height && height + EDGE_GAP }}>
+    <div
+      ref={column}
+      data-comments
+      data-state={state}
+      onAnimationEnd={onAnimationEnd}
+      class="side-panel absolute right-0 top-0 w-80"
+      style={{ height: height && height + EDGE_GAP }}
+    >
       {orphans.length > 0 && (
         <div data-orphans class={cn('absolute left-2 right-3', orphanTop === undefined ? 'invisible' : 'enter-soft')} style={{ top: orphanTop ?? 0 }}>
           <OrphanGroup id={id} doc={doc} threads={orphans} repliesByParent={repliesByParent} selected={selected} />

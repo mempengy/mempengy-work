@@ -49,6 +49,19 @@ function closePaneTab(id: string | null, tab: Tab) {
   }
 }
 
+function closeOtherPaneTabs(id: string | null, layout: ReturnType<typeof layoutOf>, keep: Tab) {
+  if (!id) {
+    return;
+  }
+
+  const keepKey = keyOf(keep);
+  for (const tab of layout.open) {
+    if (keyOf(tab) !== keepKey) {
+      closePaneTab(id, tab);
+    }
+  }
+}
+
 function paneClass(open: boolean) {
   const isOverlay = overlayMode();
 
@@ -69,26 +82,32 @@ function FullWidthButton({ id, fullWidth }: { id: string | null; fullWidth: bool
     <Tip label={title} side="bottom">
       <Button
         variant="ghost"
-        size="icon"
-        class={cn('no-drag relative shrink-0', fullWidth && 'bg-accent text-primary')}
+        size={fullWidth ? 'sm' : 'icon'}
+        class={cn(
+          'no-drag relative shrink-0 transition-[padding,background-color,color] duration-200 ease-[var(--ease)] motion-reduce:transition-none',
+          fullWidth && 'h-7 gap-1.5 bg-accent px-2 text-xs font-medium text-primary hover:bg-accent/80'
+        )}
         aria-label={label}
         aria-pressed={fullWidth}
         onClick={() => setPaneFullWidth(id, !fullWidth)}
       >
-        <Maximize2
-          size={14}
-          class={cn(
-            'absolute transition-[opacity,transform] duration-200 ease-[var(--ease)] motion-reduce:transition-none',
-            fullWidth ? 'scale-75 rotate-45 opacity-0' : 'scale-100 rotate-0 opacity-100'
-          )}
-        />
-        <Minimize2
-          size={14}
-          class={cn(
-            'absolute transition-[opacity,transform] duration-200 ease-[var(--ease)] motion-reduce:transition-none',
-            fullWidth ? 'scale-100 rotate-0 opacity-100' : 'scale-75 -rotate-45 opacity-0'
-          )}
-        />
+        <span class="relative flex size-3.5 shrink-0 items-center justify-center">
+          <Maximize2
+            size={14}
+            class={cn(
+              'absolute transition-[opacity,transform] duration-200 ease-[var(--ease)] motion-reduce:transition-none',
+              fullWidth ? 'scale-75 rotate-45 opacity-0' : 'scale-100 rotate-0 opacity-100'
+            )}
+          />
+          <Minimize2
+            size={14}
+            class={cn(
+              'absolute transition-[opacity,transform] duration-200 ease-[var(--ease)] motion-reduce:transition-none',
+              fullWidth ? 'scale-100 rotate-0 opacity-100' : 'scale-75 -rotate-45 opacity-0'
+            )}
+          />
+        </span>
+        {fullWidth && <span class="enter-soft whitespace-nowrap">{copy.app.restorePanel}</span>}
       </Button>
     </Tip>
   );
@@ -111,7 +130,13 @@ function PaneHeader({ id, layout, active, width, open, fullWidth }: PaneHeaderPr
         class={cn('h-full shrink-0 transition-[width] duration-[400ms] ease-[var(--ease)] motion-reduce:transition-none', open && 'drag')}
         style={{ width: fullWidth ? HEADER_COLLAPSED_PL : 12 }}
       />
-      <TabStrip id={id} layout={layout} width={width} onClose={(tab) => closePaneTab(id, tab)} />
+      <TabStrip
+        id={id}
+        layout={layout}
+        width={width}
+        onClose={(tab) => closePaneTab(id, tab)}
+        onCloseOther={(tab) => closeOtherPaneTabs(id, layout, tab)}
+      />
       {id && <OpenMenu id={id} browserTabId={active?.kind === 'browser' ? active.id : undefined} />}
       <div class={cn('h-full min-w-2 flex-1', open && 'drag')} />
       <PaneActions active={active} threadId={id} />

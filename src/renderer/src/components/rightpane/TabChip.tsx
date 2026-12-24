@@ -83,6 +83,7 @@ interface TabChipProps {
   onDrag: (drag: TabDrag) => void;
   onRename: (key: string | null) => void;
   onClose: (tab: Tab) => void;
+  onContextMenu: (tab: Tab, e: MouseEvent) => void;
 }
 
 function dragHandlers({ id, tab, following, drag, onDrag }: TabChipProps) {
@@ -125,7 +126,7 @@ function dragHandlers({ id, tab, following, drag, onDrag }: TabChipProps) {
 }
 
 export function TabChip(props: TabChipProps) {
-  const { id, tab, following, isActive, isRenaming, isBusy, drag, onRename, onClose } = props;
+  const { id, tab, following, isActive, isRenaming, isBusy, drag, onRename, onClose, onContextMenu } = props;
   const tabKey = keyOf(tab);
   const Icon = tabMeta(tab).icon;
   const isPulsing = isBusy && (!isActive || tab.kind === 'browser');
@@ -142,6 +143,7 @@ export function TabChip(props: TabChipProps) {
       class={chipClass(tab, isActive, drag, !following)}
       onClick={() => id && activateTab(id, tabKey)}
       onDblClick={() => isRenamable(tab) && onRename(tabKey)}
+      onContextMenu={(e) => onContextMenu(tab, e)}
       onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), onClose(tab))}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, tabKey)}
     >

@@ -7,12 +7,17 @@ import type { DocLayout } from './use-doc-layout';
 /** The list of headings beside the text, or over it when the pane is narrow. */
 export function OutlinePanels({ outline, isRailShown }: { outline: DocLayout['outline']; isRailShown: boolean }) {
   const { headings, current, rail, goTo } = outline;
+  const railPresence = useAnimatedPresence(isRailShown);
   const outlinePresence = useAnimatedPresence(outlineOpen.value);
 
   return (
     <>
-      {isRailShown && (
-        <div class="enter-soft scroll-y absolute bottom-0 left-0 top-0 w-52 px-3 py-8">
+      {railPresence.mounted && (
+        <div
+          data-state={railPresence.state}
+          onAnimationEnd={railPresence.onAnimationEnd}
+          class="side-panel-left scroll-y scroll-hover absolute bottom-0 left-0 top-0 w-64 px-3 py-8"
+        >
           <div class="px-2 pb-1 text-xs font-medium text-muted-foreground">{copy.editor.doc.contents}</div>
           <DocOutline headings={headings} current={current} onPick={goTo} />
         </div>

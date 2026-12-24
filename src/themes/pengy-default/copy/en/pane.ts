@@ -4,6 +4,7 @@ export default {
   find: 'Find in document',
   contents: 'Contents',
   closeTab: 'Close tab',
+  closeOtherTabs: 'Close other tabs',
   downloadCanvas: 'Download canvas',
   downloadJson: 'Download as JSON',
   downloadMarkdown: 'Download as Markdown',

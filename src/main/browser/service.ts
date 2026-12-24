@@ -387,6 +387,10 @@ export class BrowserService {
   }
 
   async screenshot() {
+    if (this.wc.isDestroyed() || !this.wc.getURL()) {
+      return '';
+    }
+
     // oxlint-disable-next-line id-denylist -- the field name in the DevTools protocol's reply
     const screenshot = await this.cdp<{ data: string }>('Page.captureScreenshot', { format: 'png' });
 

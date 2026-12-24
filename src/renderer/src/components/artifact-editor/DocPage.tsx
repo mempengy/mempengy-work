@@ -11,6 +11,7 @@ import { FileToolbar } from '../DocFormatBar';
 import { ArtifactMentions } from '../doc-artifact-links';
 import { cn } from '@/lib/utils';
 import { ChangeMarks } from './ChangeMarks';
+import { fitsSideColumns } from '../comments/dock';
 import { DocTitle, leaveBodyUpwards } from './DocTitle';
 import { useCheckboxMode } from './use-checkbox-mode';
 import type { DocContent, DocEditor } from './use-doc-content';
@@ -22,9 +23,6 @@ type Props = {
   layout: DocLayout;
   docId: number;
   dark: boolean;
-  isRailShown: boolean;
-  /** The comments are beside the text. */
-  isColumnShown: boolean;
   onChange: () => void;
   isReadOnly: boolean;
   /** Drawn in the page's right margin, scrolling with it. */
@@ -32,7 +30,7 @@ type Props = {
 };
 
 /** The scrolling page: the editor and what is drawn over its text. */
-export function DocPage({ editor, content, layout, docId, dark, isRailShown, isColumnShown, onChange, isReadOnly, children }: Props) {
+export function DocPage({ editor, content, layout, docId, dark, onChange, isReadOnly, children }: Props) {
   const { has, who } = content;
   const titleField = useRef<HTMLDivElement>(null);
   useCheckboxMode(layout.body, isReadOnly);
@@ -42,6 +40,9 @@ export function DocPage({ editor, content, layout, docId, dark, isRailShown, isC
     manual.current = true;
     picked.current = false;
   };
+
+  const isWide = fitsSideColumns(layout.width);
+  const contentMaxW = isWide ? 'max-w-[clamp(640px,85cqw,920px)]' : 'max-w-[640px]';
 
   return (
     <div
@@ -54,17 +55,16 @@ export function DocPage({ editor, content, layout, docId, dark, isRailShown, isC
       class={cn(
         'scroll-y @container relative h-full transition-opacity duration-300',
         !has && 'pointer-events-none opacity-0',
-        // The left margin is kept beside the comments even with no list of headings, so that the text stays centred.
-        (isRailShown || isColumnShown) && 'pl-52',
-        isColumnShown && 'pr-80'
+        // Keep both side margins reserved whenever the pane fits the side columns, so hiding contents or comments never shifts or widens the text.
+        isWide && 'px-80'
       )}
     >
       {has && (
-        <div class="mx-auto flex max-w-[720px] justify-end">
+        <div class={cn('mx-auto flex justify-end', contentMaxW)}>
           <ClaimNote artifactId={docId} />
         </div>
       )}
-      <div ref={body} class="relative mx-auto max-w-[720px] select-text py-8">
+      <div ref={body} class={cn('relative mx-auto select-text py-8', contentMaxW)}>
         {has && <ClaimGlow artifactId={docId} body={body} />}
         {has && (
           <>
@@ -78,7 +78,7 @@ export function DocPage({ editor, content, layout, docId, dark, isRailShown, isC
                 onChange();
               }}
             />
-            <div data-unquotable class="mb-6 mt-2 flex px-[clamp(28px,6cqw,52px)]">
+            <div data-unquotable class="mb-6 mt-2 flex px-[clamp(16px,3cqw,28px)]">
               <ArtifactMeta docId={docId} />
             </div>
           </>

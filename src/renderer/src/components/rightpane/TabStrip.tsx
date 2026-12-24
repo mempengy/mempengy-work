@@ -1,14 +1,18 @@
+import { X } from 'lucide-preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
 import { docList } from '@/docs';
 import { activateTab, keyOf, type layoutOf, type Tab } from '@/tabs';
 import { isFileEdit } from '@/tool-kinds';
 import { cn } from '@/lib/utils';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
 import { labelOf, tabBusy } from './tab-labels';
 import { TabChip, type TabDrag } from './TabChip';
 import { TabListMenu } from './TabListMenu';
+import { useMenuOverBrowser } from './use-menu-over-browser';
 import { useTabOverflow } from './use-tab-overflow';
 import { useEdgeFade } from '@/components/ui/use-edge-fade';
+import { copy } from '../../../../themes/active';
 
 type Layout = ReturnType<typeof layoutOf>;
 
@@ -53,18 +57,28 @@ interface TabStripProps {
   layout: Layout;
   width: number;
   onClose: (tab: Tab) => void;
+  onCloseOther: (tab: Tab) => void;
 }
 
-export function TabStrip({ id, layout, width, onClose }: TabStripProps) {
+export function TabStrip({ id, layout, width, onClose, onCloseOther }: TabStripProps) {
   /** The tab whose title is being edited in place. */
   const [renaming, setRenaming] = useState<string | null>(null);
   const [drag, setDrag] = useState<TabDrag>({ key: '', over: undefined });
+  const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number } | null>(null);
   const isBusy = useTabBusy(id);
   const { strip, ind } = useTabIndicator(layout, width);
   const { hasMoreBefore, hasMoreAfter, measure } = useEdgeFade(strip);
   const listButton = useRef<HTMLDivElement>(null);
   const isOverflowing = useTabOverflow(strip, listButton);
   const activeTab = layout.open.find((tab) => keyOf(tab) === layout.active);
+  const ctxMenu = useMenuOverBrowser(activeTab?.kind === 'browser' ? activeTab.id : undefined);
+
+  const openContextMenu = (tab: Tab, e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setCtx({ tab, x: e.clientX, y: e.clientY });
+    ctxMenu.onOpenChange(true);
+  };
 
   const pickTab = (key: string) => {
     if (id) {
@@ -122,10 +136,35 @@ export function TabStrip({ id, layout, width, onClose }: TabStripProps) {
               onDrag={setDrag}
               onRename={setRenaming}
               onClose={onClose}
+              onContextMenu={openContextMenu}
             />
           );
         })}
       </div>
+      {ctx && (
+        <Menu open={ctxMenu.open} onOpenChange={ctxMenu.onOpenChange}>
+          <MenuTrigger asChild>
+            <span aria-hidden class="pointer-events-none fixed size-0" style={{ left: ctx.x, top: ctx.y }} />
+          </MenuTrigger>
+          <MenuContent
+            align="start"
+            class="min-w-44"
+            onExited={() => {
+              ctxMenu.release();
+              setCtx(null);
+            }}
+          >
+            <MenuItem onSelect={() => onClose(ctx.tab)}>
+              <X size={13} class="shrink-0 text-muted-foreground" />
+              <span>{copy.pane.closeTab}</span>
+            </MenuItem>
+            <MenuItem disabled={layout.open.length <= 1} onSelect={() => onCloseOther(ctx.tab)}>
+              <span class="w-[13px] shrink-0" />
+              <span>{copy.pane.closeOtherTabs}</span>
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+      )}
     </>
   );
 }

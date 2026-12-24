@@ -17,8 +17,8 @@ import { activeId } from '../../src/renderer/src/state';
 const openThread = { id: 1, parentId: null, resolved: false } as (typeof comments.value)[number];
 
 test('the columns beside a document show from one width', () => {
-  assert.equal(fitsSideColumns(1088), true);
-  assert.equal(fitsSideColumns(1087), false);
+  assert.equal(fitsSideColumns(1280), true);
+  assert.equal(fitsSideColumns(1279), false);
 });
 
 test('a docked pane shows open comments by itself, until the user puts them away', () => {

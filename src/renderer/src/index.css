@@ -162,8 +162,12 @@ body {
 /* A panel slides from the edge it lives on, and leaves the same way. */
 @keyframes panel-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
 @keyframes panel-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(16px); } }
+@keyframes panel-in-left { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@keyframes panel-out-left { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-16px); } }
 .side-panel { animation: panel-in 0.2s var(--ease) both; }
 .side-panel[data-state='closed'] { animation: panel-out 0.14s ease-in both; pointer-events: none; }
+.side-panel-left { animation: panel-in-left 0.2s var(--ease) both; }
+.side-panel-left[data-state='closed'] { animation: panel-out-left 0.14s ease-in both; pointer-events: none; }
 .popover-motion:is([data-state='open'], [data-state='delayed-open'], [data-state='instant-open'])[data-side='top'] { animation: pop-in-up 0.16s var(--ease) both; }
 .popover-motion:is([data-state='open'], [data-state='delayed-open'], [data-state='instant-open'])[data-side='bottom'],
 .popover-motion:is([data-state='open'], [data-state='delayed-open'], [data-state='instant-open']):not([data-side]) { animation: pop-in-down 0.16s var(--ease) both; }
@@ -210,7 +214,15 @@ button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus
 .activity-row { font-size: 14px; line-height: 1.45; }
 .activity-nested .activity-row { font-size: 13px; line-height: 1.4; }
 .activity-nested .activity-icon > svg { width: 13px; height: 13px; }
+@property --sb-thumb {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
 .scroll-y { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; will-change: scroll-position; }
+.scroll-hover { --sb-thumb: transparent; transition: --sb-thumb 200ms var(--ease); }
+.scroll-hover:hover { --sb-thumb: var(--border); }
+.scroll-hover::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
@@ -239,7 +251,7 @@ button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus
 /* BlockNote: blend into the pane */
 .pengy-editor, .pengy-editor .bn-editor, .pengy-editor .bn-container { background: transparent !important; }
 /* Set for reading: the app's own text colour, and a line of about 70 characters at the widest (see the column in DocPage). */
-.pengy-editor { --doc-pad: clamp(28px, 6cqw, 52px); }
+.pengy-editor { --doc-pad: clamp(16px, 3cqw, 28px); }
 .pengy-editor .bn-editor { font-family: var(--font-sans); font-size: 15px; color: var(--foreground); padding-inline: var(--doc-pad); }
 /* Line height goes on the block: BlockNote sets its own there, which beats one set on the editor. */
 .pengy-editor .bn-block-outer { line-height: 1.65; border-radius: var(--radius-sm); transition: background-color 0.2s; }

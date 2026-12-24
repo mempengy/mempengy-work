@@ -144,7 +144,7 @@ export function DocTitle({ editor, field, value, onInput, isReadOnly }: Props) {
       data-doc-title
       data-placeholder={copy.editor.doc.addTitle}
       aria-label={copy.editor.doc.title}
-      class="relative min-h-[1.3em] select-text whitespace-pre-wrap break-words px-[clamp(28px,6cqw,52px)] text-[24px] font-semibold leading-[1.3] tracking-[-0.01em] outline-none empty:before:pointer-events-none empty:before:absolute empty:before:text-muted-foreground/40 empty:before:content-[attr(data-placeholder)]"
+      class="relative min-h-[1.3em] select-text whitespace-pre-wrap break-words px-[clamp(16px,3cqw,28px)] text-[24px] font-semibold leading-[1.3] tracking-[-0.01em] outline-none empty:before:pointer-events-none empty:before:absolute empty:before:text-muted-foreground/40 empty:before:content-[attr(data-placeholder)]"
       onInput={(e) => readInput(e.currentTarget as HTMLDivElement)}
       onKeyDown={onKeyDown}
       onPaste={onPaste}

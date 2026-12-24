@@ -2,24 +2,26 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { overlays } from '@/layout';
 import { api } from '@/api';
 import { clearBrowserPreview, showBrowserPreview } from '@/browser';
-import { copy } from '../../../../themes/active';
 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-/** Puts a still picture of the page where the native browser view is, and hides the view. */
+/** Puts a still picture of the page where the native browser view is (when one can be captured), and hides the view. */
 async function freezeBrowser(tabId: string) {
-  const image = await api.browser.screenshot(tabId);
-  if (!image) {
-    throw new Error(copy.pane.browser.captureFailed);
+  try {
+    const image = await api.browser.screenshot(tabId);
+    if (image) {
+      const preview = new Image();
+      preview.src = `data:image/png;base64,${image}`;
+      await preview.decode();
+      showBrowserPreview(tabId, image);
+      await nextFrame();
+    }
+  } catch {
+    // No website open or capture unavailable: still hide the native view so the menu can open.
   }
 
-  const preview = new Image();
-  preview.src = `data:image/png;base64,${image}`;
-  await preview.decode();
-  showBrowserPreview(tabId, image);
-  await nextFrame();
-  await api.browser.bounds(tabId, null);
+  await api.browser.bounds(tabId, null).catch(() => {});
 }
 
 /** Opening the menu over the browser first swaps the native view for a picture of it. */
