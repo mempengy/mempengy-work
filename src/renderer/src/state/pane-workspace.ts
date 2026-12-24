@@ -88,6 +88,28 @@ export function writePaneState(paneId: string, saved: unknown) {
   }
 }
 
+/** One pane's part of a store keyed `<paneId> <rest>`, keyed by the rest alone, each value passed through `copyOf`. */
+export function keyedOfPane<Value, Copy>(keyed: Record<string, Value>, paneId: string, copyOf: (value: Value) => Copy): Record<string, Copy> {
+  const prefix = `${paneId} `;
+
+  return Object.fromEntries(Object.entries(keyed).flatMap(([key, value]) => (key.startsWith(prefix) ? [[key.slice(prefix.length), copyOf(value)]] : [])));
+}
+
+/** The same, given to another pane: only the values `check` returns, keyed for that pane. */
+export function keyedForPane<Value>(saved: unknown, paneId: string, check: (value: unknown) => Value | null): Record<string, Value> {
+  if (!saved || typeof saved !== 'object') {
+    return {};
+  }
+
+  return Object.fromEntries(
+    Object.entries(saved).flatMap(([key, value]) => {
+      const checked = check(value);
+
+      return checked === null ? [] : [[`${paneId} ${key}`, checked]];
+    })
+  );
+}
+
 const LAYOUT_KEY = 'pengy.panes';
 let nextPaneNumber = 1;
 

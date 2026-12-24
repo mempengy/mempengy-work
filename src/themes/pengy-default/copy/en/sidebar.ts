@@ -36,8 +36,8 @@ export default {
     forkedFrom: (title: string) => `Forked from ${title}`,
     export: ' Export chat…',
     dragTitle: 'Drag to split or open in a new window (Cmd+Click to split right)',
-    openInAnotherPane: 'Open in another pane',
-    openInPanes: (count: number) => `Open in ${count} panes`
+    openInAnotherPane: 'Open in another pane of this window',
+    openInPanes: (count: number) => `Open in ${count} panes of this window`
   },
   workspaces: {
     title: 'Workspaces',

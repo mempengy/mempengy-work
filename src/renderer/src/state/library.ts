@@ -28,9 +28,15 @@ export const fullTree = signal<WorkspaceTree>({ workspaces: [], projects: [] });
 export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}));
 
 /** Remember which chat is open across reloads; an empty value means a new-chat draft. */
+/** Whether this window is the one in use. The next start of the app opens where that one was, not where a window behind it went. */
+const isWindowInUse = () => globalThis.document?.hasFocus?.() !== false;
+
 export function setActiveThread(id: string | null) {
   activeId.value = id;
-  store.set('pengy.activeThreadId', id ?? ''); // empty = the app closed on a new-chat draft
+  if (isWindowInUse()) {
+    store.set('pengy.activeThreadId', id ?? ''); // empty = the app closed on a new-chat draft
+  }
+
   setFocusedPaneThread(id);
 }
 
@@ -72,7 +78,10 @@ export async function refreshThreads() {
 
 export function setAppModeSilently(mode: ThreadMode) {
   appMode.value = mode;
-  store.set('pengy.appMode', mode);
+  if (isWindowInUse()) {
+    store.set('pengy.appMode', mode);
+  }
+
   applyMode();
 }
 

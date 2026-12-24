@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { memberIdOf, type Actor } from '../../../shared/actor';
 import { cn } from '@/lib/utils';
+import { usePaneThreadId } from '@/pane-context';
 import { chatSlots, type Profile } from '../chat-slots';
 import { personaName } from '../state/settings';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
@@ -10,9 +11,9 @@ import { Button } from '../components/ui/button';
 import { MemberAvatar } from './MemberAvatar';
 
 /** Resolves a profile for an actor (persona or huddle member). */
-export function profileForActor(actor: Actor): Profile | undefined {
+export function profileForActor(actor: Actor, threadId?: string | null): Profile | undefined {
   if (actor === 'persona') {
-    return chatSlots.members?.profileNamed(personaName());
+    return chatSlots.members?.profileNamed(personaName(), threadId);
   }
 
   const memberId = memberIdOf(actor);
@@ -24,8 +25,28 @@ export function profileForActor(actor: Actor): Profile | undefined {
 }
 
 /** Resolves a profile by display name (persona, live member, earlier member, or known expert). */
-export function profileForName(name: string): Profile | undefined {
-  return chatSlots.members?.profileNamed(name);
+export function profileForName(name: string, threadId?: string | null): Profile | undefined {
+  return chatSlots.members?.profileNamed(name, threadId);
+}
+
+/**
+ * A "@Name" in the text: a huddle member of the chat in this split pane opens their card, drawn in their colour unless
+ * `color` gives one. Anyone else is drawn in bold.
+ */
+export function MentionName({ name, color, children }: { name: string; color?: string; children: ComponentChildren }) {
+  const profile = profileForName(name, usePaneThreadId());
+  const shownColor = color ?? profile?.color;
+  if (profile) {
+    return (
+      <ProfilePopover profile={profile} class="inline font-semibold no-underline">
+        <span class="hover:underline" style={{ color: shownColor }}>
+          {children}
+        </span>
+      </ProfilePopover>
+    );
+  }
+
+  return <span style={{ color: shownColor, fontWeight: 600 }}>{children}</span>;
 }
 
 function ProfileCardBody({ profile, onAction }: { profile: Profile; onAction: () => void }) {

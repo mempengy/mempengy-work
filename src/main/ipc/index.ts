@@ -38,7 +38,11 @@ export function registerIpc(base: IpcDeps, huddle: HuddleHandlers) {
   for (const ch of Object.keys(handlers) as Channel[]) {
     const handle = handlers[ch] as (e: IpcMainInvokeEvent, ...rest: unknown[]) => unknown;
     const change = changeOf(ch);
-    ipcMain.handle(ch, change ? async (e, ...args) => tellOtherWindows(e.sender, change, await handle(e, ...args)) : handle);
+    if (DOC_SAVES.has(ch)) {
+      ipcMain.handle(ch, async (e, ...args) => tellDocSaved(e.sender, args[0], args[1], await handle(e, ...args)));
+    } else {
+      ipcMain.handle(ch, change ? async (e, ...args) => tellOtherWindows(e.sender, change, await handle(e, ...args)) : handle);
+    }
   }
 }
 
@@ -85,6 +89,21 @@ const SETTINGS_CHANGES = new Set<Channel>([
   'providers:addCustom',
   'providers:removeCustom'
 ]);
+
+/** The user's own saves of a document. Another window showing it reloads it, or says it changed when it has unsaved edits. */
+const DOC_SAVES = new Set<Channel>(['artifacts:save', 'artifacts:saveBlocks', 'artifacts:saveBytes']);
+
+function tellDocSaved<Result>(sender: WebContents, threadId: unknown, docId: unknown, result: Result): Result {
+  if (typeof threadId === 'string' && typeof docId === 'number') {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (win.webContents !== sender) {
+        push(win.webContents, 'artifact:saved', { threadId, docId });
+      }
+    }
+  }
+
+  return result;
+}
 
 /** What the other windows are told after a call, if anything. */
 function changeOf(ch: Channel) {

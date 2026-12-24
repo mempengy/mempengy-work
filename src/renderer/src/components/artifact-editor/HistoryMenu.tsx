@@ -58,7 +58,7 @@ export function HistoryMenu({ id, docId, isReadOnly, onRestore }: Props) {
               {copy.common.versionN(version.version)}
             </button>
             <span class="flex shrink-0 items-center gap-1 text-muted-foreground">
-              <ProfilePopover profile={profileForActor(version.actor)} class="flex items-center gap-1 hover:text-foreground">
+              <ProfilePopover profile={profileForActor(version.actor, id)} class="flex items-center gap-1 hover:text-foreground">
                 <ActorMark actor={version.actor} size={14} />
                 {actorName(version.actor)}
               </ProfilePopover>{' '}

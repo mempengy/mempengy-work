@@ -71,13 +71,19 @@ export function usePaneProject() {
   return projectById(usePaneThreadId() ? thread?.projectId : newChat.projectId);
 }
 
+/** The key of a pane's composer for a chat: the pane, then the chat or `__new__`. Pane ids hold no space. */
+export const composerKeyOf = (paneId: string, threadId: string | null) => `${paneId} ${threadId ?? '__new__'}`;
+
+/** The same key, for another chat in the same pane, as when the new chat it was written in has been made. */
+export const composerKeyFor = (key: string, threadId: string) => `${key.slice(0, key.indexOf(' '))} ${threadId}`;
+
 /**
- * Where the composer of this pane keeps what waits to be sent: its chat, or on the new-chat page the pane itself, so that two new
- * chats side by side stay apart.
+ * Where the composer of this pane keeps what waits to be sent (quotes, attachments): per pane and chat, like its text, so that two
+ * panes, on one chat or on two new chats, stay apart.
  */
 export function useComposerKey(): string {
   const id = usePaneThreadId();
   const pane = useContext(PaneContext);
 
-  return id ?? `__draft__:${pane?.paneId ?? ''}`;
+  return composerKeyOf(pane?.paneId ?? '', id);
 }

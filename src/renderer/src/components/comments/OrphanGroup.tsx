@@ -5,7 +5,7 @@ import type { Comment } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { CommentThread } from './CommentThread';
-import { useCommentsStore } from '@/components/pane-view';
+import { useCommentsStore, usePaneDom } from '@/components/pane-view';
 
 type Props = {
   id: string | null;
@@ -18,6 +18,7 @@ type Props = {
 /** The comments on removed text, as one row that opens over the column, so that they push no other card down. */
 export function OrphanGroup({ id, doc, threads, repliesByParent, selected }: Props) {
   const { loadComments } = useCommentsStore();
+  const paneDom = usePaneDom();
   const [isOpen, setOpen] = useState(false);
   const isSelectedHere = threads.some((thread) => thread.id === selected);
 
@@ -28,10 +29,10 @@ export function OrphanGroup({ id, doc, threads, repliesByParent, selected }: Pro
     }
 
     setOpen(true);
-    const frame = requestAnimationFrame(() => document.querySelector(`[data-orphan-list] [data-thread="${selected}"]`)?.scrollIntoView({ block: 'nearest' }));
+    const frame = requestAnimationFrame(() => paneDom().querySelector(`[data-orphan-list] [data-thread="${selected}"]`)?.scrollIntoView({ block: 'nearest' }));
 
     return () => cancelAnimationFrame(frame);
-  }, [selected, isSelectedHere]);
+  }, [selected, isSelectedHere, paneDom]);
 
   return (
     <Popover open={isOpen} onOpenChange={setOpen}>

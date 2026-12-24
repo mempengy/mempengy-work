@@ -7,14 +7,15 @@ import { labelOf, tabMeta } from './tab-labels';
 import { menuTabs } from '@/contrib-host/registry';
 import { Badge } from '../ui/badge';
 import { copy } from '../../../../themes/active';
-import { usePaneId, usePaneThread } from '@/pane-context';
+import { usePaneId, usePaneMode, usePaneThread } from '@/pane-context';
 
 /** The empty pane: the tabs you can open, mirroring the … menu. */
 export function EmptyState({ id }: { id: string }) {
   const thread = usePaneThread();
   const closed = layoutOf(id, usePaneId()).closed.filter((tab) => isTabOffered(tab.kind, thread));
   // The tab of a feature that plugs into the chat, then those from `contrib/`.
-  const featureTabs = [...(chatSlots.paneTab?.isOffered(thread) ? [{ kind: chatSlots.paneTab.kind }] : []), ...menuTabs()];
+  const mode = usePaneMode();
+  const featureTabs = [...(chatSlots.paneTab?.isOffered(thread, mode) ? [{ kind: chatSlots.paneTab.kind }] : []), ...menuTabs()];
   const row =
     'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground';
   const head = 'px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground';

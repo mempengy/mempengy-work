@@ -7,7 +7,7 @@ import { statusOf } from '../agent';
 import { activeId, personaName } from '../state';
 import { openTab } from '../tabs';
 import { setPane } from '../layout';
-import { hatList, hatsByThread, huddle, huddlesByThread, loadHats, memberNames, memberNamesByThread, huddleOf } from './state';
+import { hatList, hatsByThread, huddle, huddlesByThread, loadHats, memberNames, memberNamesByThread, memberNamesOf, huddleOf } from './state';
 
 export function findMemberById(memberId: string): HuddleMemberInfo | undefined {
   const activeMember = huddle.value?.members.find((candidate) => candidate.threadId === memberId);
@@ -133,8 +133,8 @@ export function lookOf(memberId: string): Look {
 }
 
 /** The same for a member known only by name, as one who has been asked and has not answered is. */
-export function lookNamed(name: string): Look {
-  const shown = findHatByName(name) ?? huddle.value?.members.find((candidate) => candidate.name === name);
+export function lookNamed(name: string, threadId: string | null = activeId.value): Look {
+  const shown = findHatByName(name) ?? huddleOf(threadId)?.members.find((candidate) => candidate.name === name);
 
   return shown
     ? { name, initials: shown.initials, color: colorOf(shown.color), avatar: shown.avatar }
@@ -184,18 +184,17 @@ export function profileOf(memberId: string): Profile {
 }
 
 /** Profile card data for a display name (moderator, live member, earlier member, or known preset). */
-export function profileNamed(rawName: string): Profile | undefined {
+export function profileNamed(rawName: string, threadId: string | null = activeId.value): Profile | undefined {
   const lowered = rawName.toLowerCase();
   const currentPersona = personaName();
   if (lowered === currentPersona.toLowerCase()) {
     const look = personaLook();
-    const id = activeId.value;
-    const isWorking = id ? statusOf(id) === 'running' : false;
-    const hasBusyExperts = (huddle.value?.members ?? []).some((member) => member.status === 'running' || member.status === 'queued');
+    const isWorking = threadId ? statusOf(threadId) === 'running' : false;
+    const hasBusyExperts = (huddleOf(threadId)?.members ?? []).some((member) => member.status === 'running' || member.status === 'queued');
     let status = copy.huddle.status.idle;
     if (isWorking) {
       status = hasBusyExperts ? copy.huddle.status.waitingExperts : copy.huddle.status.thinking;
-    } else if (isHuddleLive()) {
+    } else if (isHuddleLive(threadId)) {
       status = copy.huddle.status.moderating;
     }
 
@@ -212,12 +211,12 @@ export function profileNamed(rawName: string): Profile | undefined {
     };
   }
 
-  const liveMember = huddle.value?.members.find((candidate) => candidate.status !== 'removed' && candidate.name.toLowerCase() === lowered);
+  const liveMember = huddleOf(threadId)?.members.find((candidate) => candidate.status !== 'removed' && candidate.name.toLowerCase() === lowered);
   if (liveMember) {
     return profileOf(liveMember.threadId);
   }
 
-  const earlierEntry = Object.entries(memberNames.value).find(([, name]) => name.toLowerCase() === lowered);
+  const earlierEntry = Object.entries(memberNamesOf(threadId)).find(([, name]) => name.toLowerCase() === lowered);
   if (earlierEntry) {
     return profileOf(earlierEntry[0]);
   }

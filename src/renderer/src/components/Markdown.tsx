@@ -12,7 +12,7 @@ import { splitFreshWords } from '@/lib/fresh-words';
 import { splitMarkdown } from '@/lib/markdown-pieces';
 import { MermaidDiagram } from './MermaidDiagram';
 import { ArtifactLink } from './ArtifactLink';
-import { ProfilePopover, profileForName } from '../actors/ProfilePopover';
+import { MentionName } from '../actors/ProfilePopover';
 import type { ArtifactKind } from '../../../shared/ipc';
 import { copy as catalog } from '../../../themes/active';
 
@@ -152,19 +152,12 @@ const makeComponents = (dark: boolean, live: boolean, mentions?: Record<string, 
     const name = typeof anchorProps.href === 'string' && anchorProps.href.startsWith(MENTION) ? anchorProps.href.slice(MENTION.length) : null;
     if (name !== null) {
       const decodedName = decodeURIComponent(name);
-      const profile = profileForName(decodedName);
-      const color = mentions?.[decodedName.toLowerCase()] ?? profile?.color;
-      if (profile) {
-        return (
-          <ProfilePopover profile={profile} class="inline font-semibold no-underline">
-            <span class="hover:underline" style={{ color }}>
-              {anchorProps.children}
-            </span>
-          </ProfilePopover>
-        );
-      }
 
-      return <span style={{ color, fontWeight: 600 }}>{anchorProps.children}</span>;
+      return (
+        <MentionName name={decodedName} color={mentions?.[decodedName.toLowerCase()]}>
+          {anchorProps.children}
+        </MentionName>
+      );
     }
 
     return <a {...anchorProps} target="_blank" rel="noreferrer noopener" />;

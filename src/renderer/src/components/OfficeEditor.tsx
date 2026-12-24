@@ -62,6 +62,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
       {meta.format === 'pptx' && <PptxHeader docId={docId} />}
       <Banners
         isStale={isOutdated && (dirty || isLoadFailed)}
+        isSavedElsewhere={stored.isSavedElsewhere}
         isEmptyDeck={stored.empty && meta.format === 'pptx'}
         saveError={saveError}
         onReload={() => void open(true)}
@@ -112,16 +113,18 @@ function Unavailable({ meta, isMissing, isLoaded }: { meta: { format?: string; t
 
 interface BannersProps {
   isStale: boolean;
+  isSavedElsewhere: boolean;
   isEmptyDeck: boolean;
   saveError: string;
   onReload: () => void;
   onBlankSlide: () => void;
 }
 
-function Banners({ isStale, isEmptyDeck, saveError, onReload, onBlankSlide }: BannersProps) {
+function Banners({ isStale, isSavedElsewhere, isEmptyDeck, saveError, onReload, onBlankSlide }: BannersProps) {
   return (
     <>
       {isStale && <Banner text={copy.editor.office.changed(personaName())} action={copy.editor.office.reload} onAction={onReload} />}
+      {isSavedElsewhere && !isStale && <Banner text={copy.editor.office.savedElsewhere} action={copy.editor.office.reload} onAction={onReload} />}
       {isEmptyDeck && <Banner text={copy.editor.office.noSlides} action={copy.editor.office.blankSlide} onAction={onBlankSlide} />}
       {saveError && <div class="border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive">{copy.editor.office.saveError(saveError)}</div>}
     </>

@@ -4,7 +4,7 @@ import { api } from '@/api';
 import { markSeen } from '@/docs';
 
 import { ArtifactSession, type SessionStore } from './artifact-session';
-import { artifactTick, onFlushEditors } from './editor-state';
+import { artifactTick, onDocSaved, onFlushEditors } from './editor-state';
 
 const storeOf = (threadId: string, docId: number): SessionStore => {
   const seen = async (artifact: Artifact | null) => {
@@ -62,6 +62,16 @@ export function useArtifactSession(threadId: string | null, docId: number): Arti
     };
   }, [open]);
   useEffect(() => void open?.entry.session.refresh().catch((e) => console.error('Could not load the artifact', e)), [open, tick]);
+  // Panes in this window share the session; another window saving the document is heard here, as the agent's changes are.
+  useEffect(
+    () =>
+      onDocSaved((savedThreadId, savedDocId) => {
+        if (open && savedThreadId === threadId && savedDocId === docId) {
+          void open.entry.session.refresh().catch((e) => console.error('Could not load the artifact', e));
+        }
+      }),
+    [open, threadId, docId]
+  );
 
   return open?.entry.session ?? null;
 }

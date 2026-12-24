@@ -1,6 +1,6 @@
 import { computed, effect, signal, untracked } from '@preact/signals';
 import { windowStore } from '@/lib/store';
-import { focusedPaneId, keepPerPane, newChatStarted, openPanes, paneFor } from './state/pane-workspace';
+import { focusedPaneId, keepPerPane, newChatStarted, openPanes, paneFor, topLeftPaneId } from './state/pane-workspace';
 
 const load = (key: string, fallback: number) => {
   const value = Number(localStorage.getItem(key));
@@ -54,7 +54,7 @@ export const sidebarOpen = signal(true);
 export const sidebarMaxW = () =>
   overlayMode()
     ? Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, vw.value - DRAWER_GAP))
-    : Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, vw.value - CHAT_MIN - (paneOpen.value ? PANE.min : 0)));
+    : Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, vw.value - CHAT_MIN - (sidePaneOpen.value ? PANE.min : 0)));
 /** Effective sidebar width while drawn: the user's width, clamped to what the viewport allows. */
 export const effSidebarW = () => Math.min(sidebarW.value, sidebarMaxW());
 /** Widest the right pane may be: leaves room for the sidebar (if open) and the chat minimum. */
@@ -199,6 +199,17 @@ const focusedChat = signal<string | null>(null);
 export const paneOpen = computed(() => isPaneShown(focusedChat.value, focusedPaneId.value));
 export const paneFullWidth = computed(() => isPaneFullWidth(focusedChat.value, focusedPaneId.value));
 
+/** The split pane beside the sidebar: the top-left one, or the focused one before the panes are listed. */
+const sidePane = computed(() => {
+  const topLeft = openPanes.value.find((pane) => pane.paneId === topLeftPaneId.value);
+
+  return topLeft ?? { paneId: focusedPaneId.value, threadId: focusedChat.value };
+});
+
+/** Whether the pane beside the sidebar has its right side open: the sidebar makes room for that one, not for the focused one. */
+const sidePaneOpen = computed(() => isPaneShown(sidePane.value.threadId, sidePane.value.paneId));
+const sidePaneFullWidth = computed(() => isPaneFullWidth(sidePane.value.threadId, sidePane.value.paneId));
+
 export function focusPane(thread: string | null) {
   if (thread === focusedChat.peek()) {
     return;
@@ -206,8 +217,8 @@ export function focusPane(thread: string | null) {
 
   focusedChat.value = thread;
 
-  // Restoring a remembered-open pane follows the same drawer rule as an explicit open.
-  if (paneOpen.peek()) {
+  // Restoring a remembered-open pane beside the sidebar follows the same drawer rule as an explicit open.
+  if (focusedPaneId.peek() === sidePane.peek().paneId && sidePaneOpen.peek()) {
     autoCloseSidebar();
   }
 }
@@ -227,8 +238,8 @@ export function setPane(thread: string | null, open: boolean, paneId = paneFor(t
   putSlot(slotOf(paneId, thread), open);
   if (!open) {
     fullWidthBySlot.value = { ...fullWidthBySlot.peek(), [slotOf(paneId, thread)]: false };
-  } else if (paneId === focusedPaneId.peek() && thread === focusedChat.peek()) {
-    autoCloseSidebar();
+  } else if (paneId === sidePane.peek().paneId && thread === sidePane.peek().threadId) {
+    autoCloseSidebar(); // only the pane beside the sidebar competes with it for room
   }
 }
 
@@ -251,13 +262,14 @@ export function setPaneFullWidth(thread: string | null, full: boolean, paneId = 
 /** Open or collapse the sidebar. On a viewport too narrow for both, opening it closes the right pane. */
 export function setSidebarOpen(open: boolean) {
   sidebarOpen.value = open;
-  if (open && paneFullWidth.value) {
-    setPaneFullWidth(focusedChat.peek(), false, focusedPaneId.peek());
+  const { paneId, threadId } = sidePane.peek();
+  if (open && sidePaneFullWidth.peek()) {
+    setPaneFullWidth(threadId, false, paneId);
   }
 
-  if (open && paneOpen.value && !bothFit()) {
+  if (open && sidePaneOpen.peek() && !bothFit()) {
     // Only for now: the chat keeps what it remembers.
-    putSlot(slotOf(focusedPaneId.peek(), focusedChat.peek()), false);
+    putSlot(slotOf(paneId, threadId), false);
   }
 }
 

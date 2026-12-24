@@ -110,10 +110,24 @@ function ProjectSection({ folder, proj, draft, onDraft, onSave, children }: Proj
   );
 }
 
+/** The saved text and the text being typed. A change from another window shows here too, unless there is unsaved typing to keep. */
+function useSyncedDraft(stored: string) {
+  const [saved, setSaved] = useState(stored);
+  const [draft, setDraft] = useState(stored);
+  useEffect(() => {
+    if (draft === saved) {
+      setSaved(stored);
+      setDraft(stored);
+    }
+    // oxlint-disable-next-line react/exhaustive-deps -- only a change from outside matters; typing here must not re-run it
+  }, [stored]);
+
+  return { saved, setSaved, draft, setDraft };
+}
+
 export function Instructions() {
   const current = settings.value!;
-  const [saved, setSaved] = useState(current.instructions);
-  const [draft, setDraft] = useState(current.instructions);
+  const { saved, setSaved, draft, setDraft } = useSyncedDraft(current.instructions);
   const [proj, setProj] = useState<ProjectInstructions | null | undefined>(undefined);
   const [pdraft, setPdraft] = useState('');
   const [busy, setBusy] = useState<'g' | 'p' | null>(null);

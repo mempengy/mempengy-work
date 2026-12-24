@@ -45,7 +45,7 @@ function useFlowEditor(docId: number) {
   const { fitView, screenToFlowPosition } = useReactFlow();
   const session = useArtifactSession(usePaneThreadId(), docId);
   const canvasRef = useRef<HTMLDivElement>(null);
-  const panels = useFlowPanels();
+  const panels = useFlowPanels(canvasRef);
   const graph = useFlowGraph(session, canvasRef, () => panels.setEditingId(null));
   const canvasW = useFlowFraming(canvasRef, graph.flowRef, graph.userMoved);
   const { notice, flash } = useNotice();

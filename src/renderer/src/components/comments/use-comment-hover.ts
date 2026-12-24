@@ -81,6 +81,12 @@ function watchPointer({ root, card, current, show, comments }: Watch): () => voi
 
   const key = (e: KeyboardEvent) => {
     const isInCard = isWithin(card.current, e.target);
+    // Typing somewhere else, such as the chat or another split pane, leaves the preview be.
+    const isElsewhere = e.target !== document.body && !isInCard && !root.current?.contains(e.target as Node);
+    if (isElsewhere) {
+      return;
+    }
+
     // Inside the card, Escape in a field is the field's own.
     const isLeaving = e.key === 'Escape' && !(e.target instanceof HTMLTextAreaElement);
     if (isLeaving || (!isInCard && !hasDraft(card.current))) {

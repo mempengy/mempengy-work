@@ -1,3 +1,4 @@
+import { usePaneId } from '@/pane-context';
 import type { RefObject } from 'preact';
 import { memo } from 'preact/compat';
 import { useMemo, useRef } from 'preact/hooks';
@@ -286,6 +287,7 @@ function isSameRowAndContext(previous: { row: PreparedRow; context: RowContext }
 
 export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId, scrollRef, keepsLines = false }: BlocksProps) {
   const persona = personaName();
+  const paneId = usePaneId();
   const { lastPlanId, turnEnds, rows } = useMemo(() => {
     // An agent's own chat has nothing to quote back: the user speaks in the main one.
     const replyQuotes = keepsLines ? undefined : chatSlots.transcript?.findReplyQuotes?.(st.blocks, persona);
@@ -320,6 +322,8 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
     return <RowWithViews key={row.key} row={row} context={context} />;
   };
 
+  // Heights are kept per split pane too: the same chat in a narrower pane has taller rows.
+  const transcriptKey = `${paneId ?? ''} ${actionsFor ?? threadId}`;
   const cardedIds = rows.flatMap((row) => lastViews(row, actionsFor)).flatMap((target) => target.imageBlockId ?? []);
   // The same set while it holds the same ids, so the rows that read it are not all drawn again.
   const cardedKey = cardedIds.join(',');
@@ -329,7 +333,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
   if (isVirtual) {
     return (
       <CardedShots.Provider value={cardedShots}>
-        <VirtualRows rows={shownRows} scrollRef={scrollRef} renderRow={renderRow} transcriptKey={actionsFor ?? threadId} />
+        <VirtualRows rows={shownRows} scrollRef={scrollRef} renderRow={renderRow} transcriptKey={transcriptKey} />
       </CardedShots.Provider>
     );
   }

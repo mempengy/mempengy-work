@@ -10,7 +10,7 @@ import { labelOf, tabMeta } from './tab-labels';
 import { menuTabs } from '@/contrib-host/registry';
 import { useMenuOverBrowser } from './use-menu-over-browser';
 import { copy } from '../../../../themes/active';
-import { usePaneId, usePaneThread } from '@/pane-context';
+import { usePaneId, usePaneMode, usePaneThread } from '@/pane-context';
 
 function JobsItem({ id }: { id: string }) {
   return (
@@ -29,8 +29,9 @@ function JobsItem({ id }: { id: string }) {
 /** The tab of a feature that plugs into the chat, while it is offered. */
 function PaneTabItem({ id }: { id: string }) {
   const thread = usePaneThread();
+  const mode = usePaneMode();
   const slot = chatSlots.paneTab;
-  if (!slot?.isOffered(thread)) {
+  if (!slot?.isOffered(thread, mode)) {
     return null;
   }
 

@@ -74,8 +74,9 @@ function saveComposerDrafts(next: Record<string, string>) {
   windowStore.set(COMPOSER_DRAFTS_KEY, JSON.stringify(next));
 }
 
-/** The text waiting in a pane's box for a chat; undefined when nothing was ever typed there. */
-export const composerDraftOf = (paneId: string, threadId: string | null): string | undefined => composerDrafts.value[draftSlot(paneId, threadId)];
+/** The text waiting in a pane's box for a chat; undefined when nothing was ever typed there. Else what a closed pane left for the chat. */
+export const composerDraftOf = (paneId: string, threadId: string | null): string | undefined =>
+  composerDrafts.value[draftSlot(paneId, threadId)] ?? (threadId && paneId ? composerDrafts.value[draftSlot('', threadId)] : undefined);
 
 /** Keeps the text in a pane's box for a chat. A new chat keeps an emptied box, so that it does not fall back to the saved draft. */
 export function setComposerDraft(paneId: string, threadId: string | null, text: string) {
@@ -89,6 +90,10 @@ export function setComposerDraft(paneId: string, threadId: string | null, text: 
     next[slot] = text;
   } else {
     delete next[slot];
+  }
+
+  if (threadId && paneId) {
+    delete next[draftSlot('', threadId)]; // what a closed pane left is taken up here
   }
 
   saveComposerDrafts(next);
@@ -160,5 +165,19 @@ effect(() => {
     windowStore.set(NEW_CHATS_KEY, JSON.stringify(newChats.value));
   }
 
-  pruneComposerDrafts((paneId) => open.has(paneId));
+  // Text typed in a closed pane for a chat is not thrown away: the next pane to open that chat finds it. Not when a pane it
+  // was moved to has it already.
+  const drafts = composerDrafts.peek();
+  const isHeldOpen = (threadId: string, text: string) =>
+    Object.entries(drafts).some(([slot, held]) => held === text && slot.endsWith(` ${threadId}`) && open.has(slot.split(' ')[0]));
+  const orphaned = Object.entries(drafts).filter(([slot, text]) => {
+    const [paneId, threadId] = slot.split(' ');
+
+    return text && paneId && !open.has(paneId) && threadId !== '__new__' && drafts[draftSlot('', threadId)] === undefined && !isHeldOpen(threadId, text);
+  });
+  if (orphaned.length) {
+    saveComposerDrafts({ ...drafts, ...Object.fromEntries(orphaned.map(([slot, text]) => [draftSlot('', slot.split(' ')[1]), text])) });
+  }
+
+  pruneComposerDrafts((paneId) => !paneId || open.has(paneId));
 });

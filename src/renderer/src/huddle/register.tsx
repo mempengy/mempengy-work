@@ -17,7 +17,7 @@ import { MentionText } from './components/MentionText';
 import { ReplyingLine } from './components/ReplyingLine';
 import { drawHuddleRow, ModeratorFrame } from './components/transcript-rows';
 import { awaitedExperts, onEvent, onMoment, onStop } from './events';
-import { isHuddleLive, lookNamed, lookOf, profileNamed, profileOf } from './members';
+import { findMemberName, isHuddleLive, lookNamed, lookOf, profileNamed, profileOf } from './members';
 import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
 import { findReplyQuotes } from './reply-quotes';
 import { createRowMarker } from './rows';
@@ -47,7 +47,7 @@ export function registerHuddle() {
     onRewound: (threadId) => void loadHuddle(threadId), // who the chat is replying to goes back as it was
     onSubmitted: (threadId) => void loadFocus(threadId), // the message may have changed who the user is talking to
     members: {
-      nameOf: (memberId) => memberNames.value[memberId],
+      nameOf: (memberId) => findMemberName(memberId),
       lookOf,
       lookNamed,
       profileOf,
@@ -71,7 +71,7 @@ export function registerHuddle() {
     ComposerChip: FocusChip,
     useMentions: useMentionList,
     mode: { command: '/huddle', isOffered: canStartHuddle, toggle: toggleHuddle, Toggle: HuddleToggle },
-    paneTab: { kind: 'experts', isOffered: (thread) => hasHuddleMode(thread?.mode ?? focusedNewChat().mode) },
+    paneTab: { kind: 'experts', isOffered: (thread, mode) => hasHuddleMode(thread?.mode ?? mode ?? focusedNewChat().mode) },
     settings: {
       id: 'huddle',
       label: copy.settings.tabs.huddle.label,

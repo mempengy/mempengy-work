@@ -1,9 +1,10 @@
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import { classify, MAX_PER_MESSAGE, type Attachment } from '../../shared/attachments';
 import { notice } from './state';
 import { api } from './api';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../themes/active';
+import { keepPerPane, keyedForPane, keyedOfPane, openPanes } from './state/pane-workspace';
 
 export type { Attachment };
 
@@ -60,9 +61,9 @@ export function movePending(from: string, to: string) {
 }
 
 /** After sending, the files belong to the message: forget them here without deleting them. */
-export function releasePending(chatId: string, sent: Attachment[]) {
+export function releasePending(key: string, sent: Attachment[]) {
   const isSent = (item: Pending) => sent.some((attachment) => attachment.id === item.att.id);
-  const waiting = pendingByKey.value[chatId] ?? [];
+  const waiting = pendingByKey.value[key] ?? [];
   for (const { preview } of waiting.filter(isSent)) {
     if (preview) {
       URL.revokeObjectURL(preview);
@@ -70,9 +71,41 @@ export function releasePending(chatId: string, sent: Attachment[]) {
   }
 
   if (waiting.some(isSent)) {
-    pendingByKey.value = { ...pendingByKey.value, [chatId]: waiting.filter((item) => !isSent(item)) };
+    pendingByKey.value = { ...pendingByKey.value, [key]: waiting.filter((item) => !isSent(item)) };
   }
 }
+
+const isAttachment = (value: unknown): value is Pending =>
+  !!value && typeof value === 'object' && typeof (value as Pending).att?.id === 'string' && typeof (value as Pending).att?.name === 'string';
+
+// A pane that moves takes its files, also to another window, where only the file, not its local picture, can go.
+keepPerPane('attachments', {
+  read: (paneId) => keyedOfPane(pendingByKey.peek(), paneId, (items) => items.map(({ att }) => ({ att }))),
+  write: (paneId, saved) => {
+    const given = keyedForPane(saved, paneId, (value) => (Array.isArray(value) && value.every(isAttachment) ? value : null));
+    pendingByKey.value = { ...pendingByKey.peek(), ...given };
+  }
+});
+
+// A closed pane's files are let go here. Not deleted: a pane moved to another place, or another window, still has them.
+effect(() => {
+  const open = new Set(openPanes.value.map((pane) => pane.paneId));
+  const pending = pendingByKey.peek();
+  const closedKeys = Object.keys(pending).filter((key) => open.size && !open.has(key.slice(0, key.indexOf(' '))));
+  if (!closedKeys.length) {
+    return;
+  }
+
+  for (const key of closedKeys) {
+    for (const { preview } of pending[key]) {
+      if (preview) {
+        URL.revokeObjectURL(preview);
+      }
+    }
+  }
+
+  pendingByKey.value = Object.fromEntries(Object.entries(pending).filter(([key]) => !closedKeys.includes(key)));
+});
 
 const thumbs = new Map<string, Promise<string | null>>();
 

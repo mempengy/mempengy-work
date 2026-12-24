@@ -33,6 +33,12 @@ function cursorIn(wrap: HTMLElement, editor: DocEditor): CursorBlock | null {
   return focused.closest('.pengy-editor [contenteditable="true"]') ? bodyBlock(editor) : null;
 }
 
+/**
+ * The editor that last told the store where the cursor is, per document. With one document in two split panes, only that one may
+ * say the cursor has gone: the pane the user left must not end the hold of the pane they are typing in.
+ */
+const holders = new Map<string, object>();
+
 type Options = { editor: DocEditor; wrap: RefObject<HTMLDivElement | null>; id: string | null; docId: number; isOff: boolean };
 
 /** Tells the store which block the user is typing in, so that no agent writes over it. */
@@ -46,13 +52,25 @@ export function useCursorHold({ editor, wrap, id, docId, isOff }: Options) {
     let sent = '';
     let timer: number | undefined;
     let isOver = false;
+    const docKey = `${id}:${docId}`;
+    const self = {};
     const send = (cursor: CursorBlock | null) => {
       // Only a change is sent: a cursor left where it is lets the hold run out.
       const next = JSON.stringify(cursor);
-      if (next !== (sent || 'null')) {
-        sent = next;
-        void api.artifacts.holdCursor(id, docId, cursor);
+      if (next === (sent || 'null')) {
+        return;
       }
+
+      sent = next;
+      if (cursor) {
+        holders.set(docKey, self);
+      } else if (holders.get(docKey) === self) {
+        holders.delete(docKey);
+      } else {
+        return; // another editor of this document holds the cursor now
+      }
+
+      void api.artifacts.holdCursor(id, docId, cursor);
     };
 
     const report = async () => {
