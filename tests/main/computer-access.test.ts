@@ -5,9 +5,9 @@ import { ComputerAccess, recordAccessAnswers, type AccessDeps } from '../../cont
 import { computerTools } from '../../contrib/computer/server/tools';
 import { ControlLock } from '../../contrib/computer/server/guard';
 import type { ComputerDriver } from '../../contrib/computer/server/driver';
-import type { ComputerMode } from '../../src/shared/computer';
+import type { ComputerMode } from '../../contrib/computer/common/rules';
 import { computer } from '../../contrib/computer/shared';
-import { highRiskApps, REQUEST_ACCESS } from '../../src/shared/computer';
+import { highRiskApps, REQUEST_ACCESS } from '../../contrib/computer/common/rules';
 import { drivesDesktop } from '../../contrib/computer/common/desktop-control';
 
 /** The names of the computer tools, as the agent has them. */

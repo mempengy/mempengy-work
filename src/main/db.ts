@@ -267,23 +267,6 @@ export class ThreadStore {
       .get();
   }
 
-  isComputerAllowed(id: string): boolean {
-    return !!this.orm.select({ isAllowed: threads.computerAccess }).from(threads).where(eq(threads.id, id)).get()?.isAllowed;
-  }
-
-  allowComputer(id: string) {
-    this.orm.update(threads).set({ computerAccess: true }).where(eq(threads.id, id)).run();
-  }
-
-  computerApps(id: string): string[] {
-    return this.orm.select({ apps: threads.computerApps }).from(threads).where(eq(threads.id, id)).get()?.apps ?? [];
-  }
-
-  allowComputerApps(id: string, apps: string[]) {
-    const computerApps = [...new Set([...this.computerApps(id), ...apps])];
-    this.orm.update(threads).set({ computerApps }).where(eq(threads.id, id)).run();
-  }
-
   setPermission(id: string, permission: PermissionMode) {
     this.orm.update(threads).set({ permission }).where(eq(threads.id, id)).run();
   }

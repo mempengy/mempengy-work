@@ -16,5 +16,4 @@ import { scratchpad } from './scratchpad/shared';
 
 export const manifests: FeatureManifest[] = [scratchpad, meeting, codegraph, git, lsp, huddle, worker, computer, office, flow, a2ui, html, browser];
 
-/** The contract the window's browser tab calls: the core's window still draws that tab, so it reaches the contract here. */
-export { browserContract } from './browser/shared';
+export type { ComputerMode, AccessScope } from './computer/common/rules';

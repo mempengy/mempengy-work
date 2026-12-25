@@ -53,6 +53,36 @@ test('the window is looked up at each step, so one that moved in between is foun
   cursor.close();
 });
 
+test('a window the caller has just seen is not looked up again, and the follow-up look still corrects the cursor', async () => {
+  const { cursor, state, target } = setup();
+  let lookups = 0;
+  const counting = new WindowCursor(
+    {
+      place: (tip) => void state.tips.push(tip),
+      stackAbove: () => {},
+      setLabel: () => {},
+      press: () => {},
+      hide: () => {},
+      close: () => {}
+    },
+    async () => {
+      lookups++;
+
+      return [{ ...target }];
+    }
+  );
+  cursor.close();
+  await counting.show({ windowId: 1, offset: { x: 40, y: 50 }, text: '', seen: { x: 100, y: 100, onScreen: true } });
+  assert.equal(lookups, 0);
+  await sleep(250);
+  assert.deepEqual(state.tips.at(-1), { x: 140, y: 150 });
+  Object.assign(target, { x: 300, y: 300 });
+  await sleep(350);
+  assert.ok(lookups > 0);
+  assert.deepEqual(state.tips.at(-1), { x: 340, y: 350 });
+  counting.close();
+});
+
 test('the cursor hides with its window and comes back with it', async () => {
   const { cursor, state, target } = setup();
   await cursor.show({ windowId: 1, offset: { x: 1, y: 1 }, text: '' });

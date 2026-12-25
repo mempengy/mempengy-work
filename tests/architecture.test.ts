@@ -363,10 +363,12 @@ test('the core does not name a kind of artifact that a feature adds', () => {
 // The browser's tab, cards and tools are the feature's: the window asks the tab, chat and tool slots, and a layout saved before the
 // browser became a feature is migrated in the one file that reads layouts.
 test('the window does not name the browser or its tools, nor the computer tools', () => {
-  const naming = files('src/renderer/src')
+  const naming = [...files('src/renderer/src'), ...files('src/shared')]
     .filter((file) => !file.startsWith('src/renderer/src/dev/') && file !== 'src/renderer/src/tabs.ts')
     .filter((file) =>
-      /'browser'|contrib:browser|\bbrowser_[a-z]|\bcomputer_[a-z]|\bBrowserTab\b|\bbrowserInfo\b|\bworkingTabs\b/.test(readFileSync(join(root, file), 'utf8'))
+      /'browser'|contrib:browser|\bbrowser_[a-z]|\bcomputer_[a-z]|\bBrowserTab\b|\bbrowserInfo\b|\bworkingTabs\b|\bcomputerSession\b|\bComputerStatus\b/.test(
+        readFileSync(join(root, file), 'utf8')
+      )
     );
   assert.deepEqual(naming, []);
 });

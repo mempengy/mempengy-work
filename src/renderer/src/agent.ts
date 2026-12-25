@@ -1,5 +1,4 @@
 import type { SideChatSource, SubmitResult } from '../../shared/ipc';
-import { connectComputer } from '@/state/computer';
 import type { Attachment } from '../../shared/attachments';
 import { signal } from '@preact/signals';
 import type { AgentEvent, AskAnswer, Decision } from '../../shared/events';
@@ -204,13 +203,11 @@ export function resumeQueue(id: string | null) {
 export function connectAgent() {
   const offAgent = window.pengy?.on('chat:delta', onDelta);
   const offJobs = window.pengy?.on('jobs:event', onJobEvent);
-  const offComputer = connectComputer();
   // Listening first, then attaching: runs already under way (the page was reloaded) are loaded and carry on live.
   void api.chat.attach().then((live) => live.forEach((chat) => void ensureLoaded(chat.threadId)));
 
   return () => {
     offAgent?.();
-    offComputer?.();
 
     return offJobs?.();
   };

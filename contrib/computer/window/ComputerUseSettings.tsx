@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
-import { COMPUTER_MODES, type ComputerMode } from '../../../../shared/computer';
-import type { ComputerPermission, ComputerStatus } from '../../../../shared/ipc';
-import { personaName } from '@/state';
-import { computerClient } from '@/state/computer';
-import { Button } from '../ui/button';
-import { Select } from '../ui/select';
-import { Dot } from './shared';
-import { copy } from '../../../../themes/active';
+import { COMPUTER_MODES, type ComputerMode, type ComputerPermission, type ComputerStatus } from '../common/rules';
+import { personaName } from '../../../src/renderer/src/state';
+import { computerClient } from './state';
+import { Button } from '../../../src/renderer/src/components/ui/button';
+import { Select } from '../../../src/renderer/src/components/ui/select';
+import { Dot } from '../../../src/renderer/src/components/settings/shared';
+import { copy } from '../../../src/themes/active';
 
 const PERMISSIONS: { id: ComputerPermission; label: string; why: string }[] = [
   { id: 'accessibility', label: copy.settings.computer.accessibility, why: copy.settings.computer.accessibilityDetail },

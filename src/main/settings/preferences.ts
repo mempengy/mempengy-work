@@ -1,6 +1,6 @@
 import { type Profile, type SearchProviderId, type SettingsPatch, DEFAULT_PERSONA, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../../shared/ipc';
 import { DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE } from '../../shared/parallel-agents';
-import type { ComputerMode } from '../../shared/computer';
+import type { ComputerMode } from '../../../contrib/shared';
 import { copy } from '../../themes/active';
 import type { PreferenceState } from './stored';
 
