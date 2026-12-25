@@ -12,8 +12,8 @@ export function ReplyingRow({ people, class: className }: { people: Look[]; clas
   const kept = useKept(people);
   const shown = people.length ? people : kept;
   const [first, second] = shown;
-  const several = shown.length === 2 ? copy.huddle.replying.two(second?.name) : copy.huddle.replying.more(shown.length - 1);
-  const text = shown.length === 1 ? copy.huddle.replying.one : several;
+  const several = shown.length === 2 ? copy.agents.replying.two(second?.name) : copy.agents.replying.more(shown.length - 1);
+  const text = shown.length === 1 ? copy.agents.replying.one : several;
 
   return (
     <div

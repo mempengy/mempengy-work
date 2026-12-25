@@ -1,12 +1,12 @@
 import { agentActor, agentIdOf, type Actor } from '../../../src/shared/actor';
 import type { Wait } from '../../../src/main/claim-line';
 import { BUDGET_STEP_TOKENS, UNLIMITED_BUDGET, WRAP_UP_TIMEOUT_MS } from '../common/hats';
-import { copy } from '../../../src/themes/active';
 import { SILENT_MARKER } from '../../../src/main/agent/silent';
 import { formatMessage, RESUMED, summaryRequest, waitingForUser, WRAP_UP } from './prompts';
 import { HuddleBus } from './service-bus';
 import { transition, type HuddleEffect, type HuddleEvent, type StatusReason } from './state';
 import type { HuddleRow } from './store';
+import { huddleCopy } from '../copy';
 
 /** What a member's status says when the member did not report it itself. */
 const noteFor = (reason: StatusReason | undefined): string | undefined => {
@@ -14,7 +14,7 @@ const noteFor = (reason: StatusReason | undefined): string | undefined => {
     return undefined;
   }
 
-  const notes = { notNeeded: copy.system.huddle.notNeeded, unfinished: copy.system.huddle.unfinished, stoppedByUser: copy.system.huddle.stoppedByUser };
+  const notes = { notNeeded: huddleCopy.errors.notNeeded, unfinished: huddleCopy.errors.unfinished, stoppedByUser: huddleCopy.errors.stoppedByUser };
 
   return notes[reason];
 };

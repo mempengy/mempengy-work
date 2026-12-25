@@ -41,7 +41,7 @@ export function MentionMenu({
     <div
       ref={list}
       role="listbox"
-      aria-label={copy.huddle.mention.title}
+      aria-label={copy.agents.mention.title}
       class={cn('overflow-y-auto overflow-x-hidden rounded-lg border bg-popover p-1.5', PLACEMENTS[placement])}
     >
       {items.map((item, i) => (
@@ -72,7 +72,7 @@ export function MentionMenu({
         </Fragment>
       ))}
       <div class="px-3 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">
-        {items[pick]?.id === PERSONA_ENTRY_ID ? copy.huddle.mention.personaHint(items[pick].name) : copy.huddle.mention.hint}
+        {items[pick]?.id === PERSONA_ENTRY_ID ? copy.agents.mention.personaHint(items[pick].name) : copy.agents.mention.hint}
       </div>
     </div>
   );

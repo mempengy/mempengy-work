@@ -1,7 +1,6 @@
 import type { AgentEvent } from '../../../src/shared/events';
 import { huddleEventOf } from '../common/events';
 import type { HuddleInfo } from '../common/types';
-import { copy } from '../../../src/themes/active';
 import { setPane } from '../../../src/renderer/src/layout';
 import { refreshThreads } from '../../../src/renderer/src/state';
 import { openTab } from '../../../src/renderer/src/tabs';
@@ -9,6 +8,7 @@ import { loadMemberNames } from './api';
 import { huddleOf, replyingOf, setHuddle, setReplying } from './state';
 import { huddleClient } from './client';
 import { EXPERTS_TAB } from './tab-kinds';
+import { huddleCopy } from '../copy';
 
 /** The roster changed. */
 function onHuddleState(threadId: string, huddleState: HuddleInfo | null) {
@@ -53,7 +53,7 @@ export function awaitedExperts(threadId: string | null) {
   }
 
   return {
-    stopLabel: others.length ? copy.huddle.replying.stopMany(others.length + 1) : copy.huddle.trace.stopNamed(first),
+    stopLabel: others.length ? huddleCopy.replying.stopMany(others.length + 1) : huddleCopy.trace.stopNamed(first),
     stop: () => void huddleClient.stopFollowUp(threadId)
   };
 }

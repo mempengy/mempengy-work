@@ -8,7 +8,7 @@ import { guessField, pickLook } from '../../../src/themes/avatar-looks';
 import type { AvatarLook } from '../../../src/themes/avatar-ids';
 import { DEFAULT_PERSONA, type HatInput } from '../../../src/shared/ipc';
 import type { HuddleTeam } from '../common/types';
-import { copy } from '../../../src/themes/active';
+import { huddleCopy } from '../copy';
 
 const fail = (msg: string): never => {
   throw new Error(msg);
@@ -28,7 +28,7 @@ export class HatStore {
   /** An @ name finds one of them: an expert with the agent's name could not be told apart from it. */
   assertNotPersona(name: string) {
     if (name.toLowerCase() === this.personaName().toLowerCase()) {
-      fail(copy.system.experts.personaName(name));
+      fail(huddleCopy.expertErrors.personaName(name));
     }
   }
 
@@ -46,7 +46,7 @@ export class HatStore {
   save(input: HatInput): Hat {
     const row = cleanHat(input);
     if (input.id && PRESET_HATS.some((hat) => hat.id === input.id)) {
-      fail(copy.system.experts.presetReadOnly);
+      fail(huddleCopy.expertErrors.presetReadOnly);
     }
 
     this.assertNotPersona(row.name);
@@ -69,7 +69,7 @@ export class HatStore {
 
   remove(id: string) {
     if (PRESET_HATS.some((hat) => hat.id === id)) {
-      fail(copy.system.experts.presetKeep);
+      fail(huddleCopy.expertErrors.presetKeep);
     }
 
     this.orm.delete(hats).where(eq(hats.id, id)).run();
@@ -81,24 +81,24 @@ function cleanHat(input: HatInput) {
   const name = input.name.trim();
   const prompt = input.prompt.trim();
   if (!name) {
-    fail(copy.system.experts.needName);
+    fail(huddleCopy.expertErrors.needName);
   }
 
   if (name.length > 40) {
-    fail(copy.system.experts.nameLimit);
+    fail(huddleCopy.expertErrors.nameLimit);
   }
 
   const short = input.short.trim();
   if (short.length > SHORT_LIMIT) {
-    fail(copy.system.experts.shortLimit(SHORT_LIMIT));
+    fail(huddleCopy.expertErrors.shortLimit(SHORT_LIMIT));
   }
 
   if (!prompt) {
-    fail(copy.system.experts.needPrompt);
+    fail(huddleCopy.expertErrors.needPrompt);
   }
 
   if (!Number.isInteger(input.color) || input.color < 2 || input.color > 8) {
-    fail(copy.system.experts.pickColour);
+    fail(huddleCopy.expertErrors.pickColour);
   }
 
   const initials = (
@@ -206,7 +206,7 @@ export class ChatHatStore {
     this.custom.assertNotPersona(row.name);
     const taken = [...PRESET_HATS, ...this.custom.list(), ...this.list(threadId)].some((hat) => hat.name.toLowerCase() === row.name.toLowerCase());
     if (taken) {
-      fail(copy.system.experts.nameTaken(row.name));
+      fail(huddleCopy.expertErrors.nameTaken(row.name));
     }
 
     if (this.list(threadId).length >= limit) {
@@ -229,13 +229,13 @@ export class ChatHatStore {
   promote(threadId: string, id: string): Hat {
     const hatched = this.get(threadId, id);
     if (!hatched) {
-      fail(copy.system.experts.notHatched);
+      fail(huddleCopy.expertErrors.notHatched);
     }
 
     const hat = hatched!;
     const clash = [...PRESET_HATS, ...this.custom.list()].some((existing) => existing.name.toLowerCase() === hat.name.toLowerCase());
     if (clash) {
-      fail(copy.system.experts.nameClash(hat.name));
+      fail(huddleCopy.expertErrors.nameClash(hat.name));
     }
 
     const saved = this.custom.save({
@@ -294,11 +294,11 @@ export class TeamStore {
   save(input: { id?: string; name: string; hatIds: string[] }): HuddleTeam {
     const name = input.name.trim();
     if (!name) {
-      fail(copy.system.experts.teamName);
+      fail(huddleCopy.expertErrors.teamName);
     }
 
     if (!input.hatIds.length) {
-      fail(copy.system.experts.teamMembers);
+      fail(huddleCopy.expertErrors.teamMembers);
     }
 
     const hatIds = JSON.stringify([...new Set(input.hatIds)]);

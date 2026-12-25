@@ -3,11 +3,11 @@ import { getDepthLimit, getThreadLimit } from './limits';
 import type { MessageRow } from './store';
 import { mentionedMembers } from '../common/mentions';
 import { withAlsoAsked } from '../../../src/shared/comment-asks';
-import { copy } from '../../../src/themes/active';
 import { pinLine } from '../../../src/shared/pin-words';
 import { commentMention, facilitatorMessage, FIRST_TAKES_IN, HOW_TO_ANSWER, sayWithContext } from './prompts';
 import type { AgentEvent } from '../../../src/shared/events';
 import { HuddleEnding } from './service-ending';
+import { huddleCopy } from '../copy';
 
 /** What members, the facilitator and the user say to each other. */
 export class HuddleTalk extends HuddleEnding {
@@ -18,7 +18,7 @@ export class HuddleTalk extends HuddleEnding {
   direct(threadId: string, name: string, text: string, { isForChat = false, commentId }: { isForChat?: boolean; commentId?: number } = {}): void {
     const huddle = this.d.huddles.active(threadId);
     if (!huddle) {
-      throw new Error(copy.system.huddle.none);
+      throw new Error(huddleCopy.errors.none);
     }
 
     const member = this.d.huddles.memberByName(huddle.id, name);
@@ -83,7 +83,7 @@ export class HuddleTalk extends HuddleEnding {
   say(threadId: string, names: string[], text: string): void {
     const huddle = this.d.huddles.active(threadId);
     if (!huddle) {
-      throw new Error(copy.system.huddle.none);
+      throw new Error(huddleCopy.errors.none);
     }
 
     const members = names.map((name) => {

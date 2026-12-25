@@ -9,6 +9,7 @@ import { openTab } from '../../../src/renderer/src/tabs';
 import { setPane } from '../../../src/renderer/src/layout';
 import { hatList, hatsByThread, huddle, huddlesByThread, loadHats, memberNames, memberNamesByThread, memberNamesOf, huddleOf } from './state';
 import { EXPERT_TAB, FACILITATOR_TAB } from './tab-kinds';
+import { huddleCopy } from '../copy';
 
 export function findMemberById(memberId: string): HuddleMemberInfo | undefined {
   const activeMember = huddle.value?.members.find((candidate) => candidate.threadId === memberId);
@@ -63,7 +64,7 @@ const openWorkLogTab = (memberThreadId: string, name: string) => {
     return;
   }
 
-  openTab(id, { kind: EXPERT_TAB, id: memberThreadId, title: copy.huddle.workLogOf(name) });
+  openTab(id, { kind: EXPERT_TAB, id: memberThreadId, title: huddleCopy.workLogOf(name) });
   setPane(id, true);
 };
 
@@ -103,7 +104,7 @@ export const memberStatus = (member: HuddleMemberInfo): string => {
   }
 
   if (member.status === 'blocked') {
-    return copy.huddle.status.blocked;
+    return huddleCopy.status.blocked;
   }
 
   if (member.doing) {
@@ -111,20 +112,20 @@ export const memberStatus = (member: HuddleMemberInfo): string => {
   }
 
   if (member.status === 'queued') {
-    return copy.huddle.status.waitingTurn;
+    return huddleCopy.status.waitingTurn;
   }
 
   if (member.status === 'running') {
     return copy.common.working;
   }
 
-  return copy.huddle.status.idle;
+  return huddleCopy.status.idle;
 };
 
 /** How a member is shown: as the huddle says while it is in it, and after that as its expert, found by name. */
 export function lookOf(memberId: string): Look {
   const member = findMemberById(memberId);
-  const name = findMemberName(memberId) ?? member?.name ?? copy.huddle.member;
+  const name = findMemberName(memberId) ?? member?.name ?? huddleCopy.member;
   loadHats();
   const shown = member ?? findHatByName(name);
 
@@ -142,7 +143,7 @@ export function lookNamed(name: string, threadId: string | null = activeId.value
     : { name, initials: initialsOf(name), color: colorOf(2) };
 }
 
-const roleOf = (isHatched: boolean | undefined) => (isHatched ? copy.huddle.profile.hatchedRole : copy.huddle.expert);
+const roleOf = (isHatched: boolean | undefined) => (isHatched ? huddleCopy.profile.hatchedRole : huddleCopy.expert);
 
 const liveMemberProfile = (member: HuddleMemberInfo): Profile => {
   const hat = hatList.value.find((candidate) => candidate.id === member.hatId);
@@ -156,7 +157,7 @@ const liveMemberProfile = (member: HuddleMemberInfo): Profile => {
     status: memberStatus(member),
     statusDot: memberDot(member),
     bio: hat?.short,
-    action: { label: copy.huddle.profile.openLog, run: () => openWorkLogTab(member.threadId, member.name) }
+    action: { label: huddleCopy.profile.openLog, run: () => openWorkLogTab(member.threadId, member.name) }
   };
 };
 
@@ -168,7 +169,7 @@ export function profileOf(memberId: string): Profile {
     return liveMemberProfile(member);
   }
 
-  const name = findMemberName(memberId) ?? copy.huddle.member;
+  const name = findMemberName(memberId) ?? huddleCopy.member;
   const hat = findHatByName(name);
 
   return {
@@ -177,10 +178,10 @@ export function profileOf(memberId: string): Profile {
     color: colorOf(hat?.color ?? 2),
     avatar: hat?.avatar,
     role: roleOf(hat?.hatched),
-    status: copy.huddle.profile.earlierStatus,
+    status: huddleCopy.profile.earlierStatus,
     statusDot: theme.colors.status.done,
     bio: hat?.short,
-    action: { label: copy.huddle.profile.openLog, run: () => openWorkLogTab(memberId, name) }
+    action: { label: huddleCopy.profile.openLog, run: () => openWorkLogTab(memberId, name) }
   };
 }
 
@@ -192,11 +193,11 @@ export function profileNamed(rawName: string, threadId: string | null = activeId
     const look = personaLook();
     const isWorking = threadId ? statusOf(threadId) === 'running' : false;
     const hasBusyExperts = (huddleOf(threadId)?.members ?? []).some((member) => member.status === 'running' || member.status === 'queued');
-    let status = copy.huddle.status.idle;
+    let status = huddleCopy.status.idle;
     if (isWorking) {
-      status = hasBusyExperts ? copy.huddle.status.waitingExperts : copy.huddle.status.thinking;
+      status = hasBusyExperts ? huddleCopy.status.waitingExperts : huddleCopy.status.thinking;
     } else if (isHuddleLive(threadId)) {
-      status = copy.huddle.status.moderating;
+      status = huddleCopy.status.moderating;
     }
 
     return {
@@ -204,11 +205,11 @@ export function profileNamed(rawName: string, threadId: string | null = activeId
       initials: look.initials,
       color: look.color,
       avatar: look.avatar,
-      role: copy.huddle.moderator,
+      role: huddleCopy.moderator,
       status,
       statusDot: moderatorDot(isWorking),
-      bio: copy.huddle.profile.moderatorBio,
-      action: { label: copy.huddle.profile.openLog, run: openModeratorTab }
+      bio: huddleCopy.profile.moderatorBio,
+      action: { label: huddleCopy.profile.openLog, run: openModeratorTab }
     };
   }
 
@@ -230,8 +231,8 @@ export function profileNamed(rawName: string, threadId: string | null = activeId
       initials: hat.initials,
       color: colorOf(hat.color),
       avatar: hat.avatar,
-      role: hat.hatched ? copy.huddle.profile.hatchedRole : copy.huddle.expert,
-      status: copy.huddle.profile.notInChat,
+      role: hat.hatched ? huddleCopy.profile.hatchedRole : huddleCopy.expert,
+      status: huddleCopy.profile.notInChat,
       bio: hat.short
     };
   }

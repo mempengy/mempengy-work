@@ -14,10 +14,11 @@ import { normalizeLook } from '../../../../src/themes/avatar-ids';
 import { LookPicker } from './LookPicker';
 import { MemberAvatar } from '../../../../src/renderer/src/actors/MemberAvatar';
 import { copy } from '../../../../src/themes/active';
+import { huddleCopy } from '../../copy';
 
 export const NEW_LOOK = { headwear: 'none', outfit: 'none' };
 
-export const modelName = (model?: string | null) => (model ? modelLabel(settings.value?.models ?? [], model) : copy.huddle.hats.chatModel);
+export const modelName = (model?: string | null) => (model ? modelLabel(settings.value?.models ?? [], model) : huddleCopy.hats.chatModel);
 
 /** A preset expert, read only. */
 export function HatView({ hat, onBack, onDuplicate }: { hat: Hat; onBack: () => void; onDuplicate: (hat: Hat) => void }) {
@@ -28,7 +29,7 @@ export function HatView({ hat, onBack, onDuplicate }: { hat: Hat; onBack: () => 
       <BackBar onBack={onBack}>
         <Button variant="outline" size="sm" onClick={() => onDuplicate(hat)}>
           <Copy size={14} />
-          {copy.huddle.hats.duplicate}
+          {huddleCopy.hats.duplicate}
         </Button>
       </BackBar>
       <div class="grid gap-7 pt-5 md:grid-cols-[1fr_220px]">
@@ -40,28 +41,28 @@ export function HatView({ hat, onBack, onDuplicate }: { hat: Hat; onBack: () => 
               <div class="mt-0.5 text-[13px] text-muted-foreground">{hat.short}</div>
             </div>
           </div>
-          <Label>{copy.huddle.hats.instructions}</Label>
+          <Label>{huddleCopy.hats.instructions}</Label>
           <div class="rounded-[10px] border bg-muted/50 px-3.5 py-3 text-[13px] leading-relaxed text-muted-foreground">{hat.prompt}</div>
           <p class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground/80">
             <Lock size={12} />
-            {copy.huddle.hats.presetNote}
+            {huddleCopy.hats.presetNote}
           </p>
         </div>
         <div class="space-y-4 text-sm">
           <div>
-            <Label first>{copy.huddle.hats.model}</Label>
+            <Label first>{huddleCopy.hats.model}</Label>
             <div class="rounded-md border px-3 py-2">{modelName(hat.model)}</div>
           </div>
           <div>
-            <Label first>{copy.huddle.hats.look}</Label>
+            <Label first>{huddleCopy.hats.look}</Label>
             <div class="rounded-md border px-3 py-2 text-[13px] leading-relaxed text-muted-foreground">
-              {copy.huddle.hats.headwearIs(look.headwear)}
+              {huddleCopy.hats.headwearIs(look.headwear)}
               <br />
-              {copy.huddle.hats.eyewearIs(look.eyewear)}
+              {huddleCopy.hats.eyewearIs(look.eyewear)}
               <br />
-              {copy.huddle.hats.outfitIs(look.outfit)}
+              {huddleCopy.hats.outfitIs(look.outfit)}
               <br />
-              {copy.huddle.hats.propIs(look.prop)}
+              {huddleCopy.hats.propIs(look.prop)}
             </div>
           </div>
         </div>
@@ -107,7 +108,7 @@ export function HatEditor({
           {copy.common.cancel}
         </Button>
         <Button type="submit" disabled={busy}>
-          {copy.huddle.hats.save}
+          {huddleCopy.hats.save}
         </Button>
       </div>
     </form>
@@ -123,8 +124,8 @@ function HatText({ editing, onChange }: EditorProps) {
       <div class="flex items-center gap-4">
         <Avatar color={colorOf(editing.color)} look={avatar} size={72} />
         <div class="min-w-0">
-          <div class="font-serif text-2xl leading-tight">{editing.name || copy.huddle.hats.newExpertTitle}</div>
-          <div class="mt-0.5 text-[13px] text-muted-foreground">{editing.short || copy.huddle.hats.addRole}</div>
+          <div class="font-serif text-2xl leading-tight">{editing.name || huddleCopy.hats.newExpertTitle}</div>
+          <div class="mt-0.5 text-[13px] text-muted-foreground">{editing.short || huddleCopy.hats.addRole}</div>
         </div>
       </div>
       <label class="block text-sm">
@@ -132,11 +133,11 @@ function HatText({ editing, onChange }: EditorProps) {
         <Input value={editing.name} onInput={(e) => onChange({ ...editing, name: (e.currentTarget as HTMLInputElement).value })} />
       </label>
       <label class="block text-sm">
-        <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.role}</span>
+        <span class="mb-1 block text-muted-foreground">{huddleCopy.hats.role}</span>
         <Input value={editing.short} maxLength={SHORT_LIMIT} onInput={(e) => onChange({ ...editing, short: (e.currentTarget as HTMLInputElement).value })} />
       </label>
       <label class="block text-sm">
-        <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.instructionsHint}</span>
+        <span class="mb-1 block text-muted-foreground">{huddleCopy.hats.instructionsHint}</span>
         <Textarea rows={8} value={editing.prompt} onInput={(e) => onChange({ ...editing, prompt: (e.currentTarget as HTMLTextAreaElement).value })} />
       </label>
     </div>
@@ -148,17 +149,17 @@ function HatLook({ editing, onChange }: EditorProps) {
   return (
     <div class="space-y-4 text-sm">
       <div>
-        <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.model}</span>
-        <ModelSelect variant="field" value={editing.model} onChange={(model) => onChange({ ...editing, model })} emptyLabel={copy.huddle.hats.theChatModel} />
+        <span class="mb-1 block text-muted-foreground">{huddleCopy.hats.model}</span>
+        <ModelSelect variant="field" value={editing.model} onChange={(model) => onChange({ ...editing, model })} emptyLabel={huddleCopy.hats.theChatModel} />
       </div>
       <div>
-        <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.colour}</span>
+        <span class="mb-1 block text-muted-foreground">{huddleCopy.hats.colour}</span>
         <div class="flex flex-wrap gap-1.5">
           {HAT_COLORS.slice(1).map((color, i) => (
             <button
               key={color}
               type="button"
-              aria-label={copy.huddle.hats.colourN(i + 2)}
+              aria-label={huddleCopy.hats.colourN(i + 2)}
               aria-pressed={editing.color === i + 2}
               class={cn('size-6 rounded-full border-2', editing.color === i + 2 ? 'border-foreground' : 'border-transparent')}
               style={{ background: color }}
@@ -177,7 +178,7 @@ function BackBar({ onBack, children }: { onBack: () => void; children?: preact.C
     <div class="flex items-center gap-2 border-b pb-3">
       <button type="button" class="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground" onClick={onBack}>
         <ArrowLeft size={15} />
-        {copy.huddle.hats.all}
+        {huddleCopy.hats.all}
       </button>
       <span class="flex-1" />
       {children}

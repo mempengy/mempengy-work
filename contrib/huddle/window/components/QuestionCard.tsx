@@ -1,6 +1,5 @@
 import { useRef } from 'preact/hooks';
 import type { HuddleQuestion } from '../../common/types';
-import { copy } from '../../../../src/themes/active';
 import { AskPanel, type PanelAnswer } from '../../../../src/renderer/src/components/chat/ask-panel';
 import { ProfilePopover, profileForName } from '../../../../src/renderer/src/actors/ProfilePopover';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -9,13 +8,14 @@ import { isHuddleLive } from '../members';
 import { huddleOf } from '../state';
 import { usePaneThreadId } from '@/pane-context';
 import { huddleClient } from '../client';
+import { huddleCopy } from '../../copy';
 
 /** Experts of a chat's huddle wait for an answer from the user. */
 export const isQuestionCardShown = (threadId: string | null) => isHuddleLive(threadId) && !!huddleOf(threadId)?.questions?.length;
 
 /** What the one who asked advises, and what depends on the answer. */
 function Advice({ question }: { question: HuddleQuestion }) {
-  const words = copy.huddle.questionCard;
+  const words = huddleCopy.questionCard;
   const label = words.advises(question.name);
   const index = label.indexOf(question.name);
   const profile = profileForName(question.name);
@@ -70,7 +70,7 @@ export function QuestionCard() {
     return null;
   }
 
-  const words = copy.huddle.questionCard;
+  const words = huddleCopy.questionCard;
   const send = async (answers: PanelAnswer[]) => {
     try {
       await huddleClient.answer(

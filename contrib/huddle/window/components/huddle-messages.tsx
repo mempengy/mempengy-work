@@ -23,9 +23,9 @@ import { setPane } from '../../../../src/renderer/src/layout';
 import { useCanAnimate, useEnter } from '../../../../src/renderer/src/components/chat/enter';
 import { Markdown, revealed } from '../../../../src/renderer/src/components/Markdown';
 import { huddleHeading } from '../title';
-import { copy } from '../../../../src/themes/active';
 import { usePaneThreadId } from '@/pane-context';
 import { EXPERT_TAB, FACILITATOR_TAB } from '../tab-kinds';
+import { huddleCopy } from '../../copy';
 
 /** The colour of each name, for the @mentions in a message. The same object until the names change, so a message is not redrawn for nothing. */
 const colorsByChat = new Map<string | null, { sources: unknown[]; colors: Record<string, string> }>();
@@ -47,7 +47,7 @@ function mentionColors(threadId: string | null): Record<string, string> {
 const ROW = '-mx-2 flex gap-3 rounded-xl px-2 py-1.5 transition-colors duration-150 hover:bg-muted/50';
 const BODY = 'text-[15px] leading-relaxed text-foreground';
 const Tag = ({ children }: { children: string }) => <span class="rounded-full border px-1.5 text-[11px] font-normal text-muted-foreground">{children}</span>;
-const ExpertTag = () => <Tag>{copy.huddle.expert}</Tag>;
+const ExpertTag = () => <Tag>{huddleCopy.expert}</Tag>;
 
 /** Opens a member's own thread beside the chat: its thinking, tool calls and edits, read as a trace. */
 export function openTrace(memberThreadId: string, name: string) {
@@ -56,7 +56,7 @@ export function openTrace(memberThreadId: string, name: string) {
     return;
   }
 
-  openTab(id, { kind: EXPERT_TAB, id: memberThreadId, title: copy.huddle.workLogOf(name) });
+  openTab(id, { kind: EXPERT_TAB, id: memberThreadId, title: huddleCopy.workLogOf(name) });
   setPane(id, true);
 }
 
@@ -74,7 +74,7 @@ function TraceAvatar({ actor, look, working }: { actor: Actor; look: ReturnType<
 /** A quiet line where an expert joined or left a huddle that had begun. */
 export function HuddleRosterLine({ b }: { b: Extract<HuddleBlock, { kind: 'huddle_roster' }> }) {
   const fade = useEnter(b.id, 'enter-soft');
-  const text = copy.huddle.messages[b.change](b.name);
+  const text = huddleCopy.messages[b.change](b.name);
   const index = text.indexOf(b.name);
   const profile = profileForName(b.name);
 
@@ -186,7 +186,7 @@ export function ModeratorName() {
   return (
     <div class="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: PERSONA_COLOR }}>
       <ProfilePopover profile={profileForActor('persona')}>{name}</ProfilePopover>
-      <Tag>{copy.huddle.moderator}</Tag>
+      <Tag>{huddleCopy.moderator}</Tag>
     </div>
   );
 }
@@ -194,14 +194,14 @@ export function ModeratorName() {
 const duration = (ms: number): string => {
   const minutes = Math.round(ms / 60000);
   if (minutes < 1) {
-    return copy.huddle.messages.underMinute;
+    return huddleCopy.messages.underMinute;
   }
 
   if (minutes < 60) {
-    return copy.huddle.messages.minutes(minutes);
+    return huddleCopy.messages.minutes(minutes);
   }
 
-  return copy.huddle.messages.hours(Math.floor(minutes / 60), minutes % 60);
+  return huddleCopy.messages.hours(Math.floor(minutes / 60), minutes % 60);
 };
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -232,12 +232,12 @@ function EndedMarker({ stats, draw, fade }: { stats?: HuddleStats; draw: string;
     <div class={`py-1 ${fade}`}>
       <div class="flex items-center gap-3 text-[13px] text-muted-foreground">
         <Rule side="origin-right" draw={draw} />
-        <span>{copy.huddle.messages.ended(parts.join(' · '))}</span>
+        <span>{huddleCopy.messages.ended(parts.join(' · '))}</span>
         <Rule side="origin-left" draw={draw} />
       </div>
       <div class="mt-1 text-center text-[13px]">
         <button type="button" class="text-primary underline decoration-border underline-offset-4 hover:decoration-current" onClick={openModerator}>
-          {copy.huddle.messages.viewLog}
+          {huddleCopy.messages.viewLog}
         </button>
       </div>
     </div>
@@ -301,7 +301,7 @@ function StartedMarker({ b, live, draw, fade }: { b: Marker; live: LiveHuddle; d
         <Rule side="origin-right" draw={draw} />
         <span class="flex items-center gap-1.5">
           <span class={`size-1.5 rounded-full ${running ? 'bg-presence' : 'bg-muted-foreground/40'}`} />
-          {copy.huddle.messages.started(at && ` · ${at}`)}
+          {huddleCopy.messages.started(at && ` · ${at}`)}
         </span>
         <Rule side="origin-left" draw={draw} />
       </div>
@@ -337,7 +337,7 @@ function BriefToggle({ isOpen, onClick }: { isOpen: boolean; onClick: () => void
       onClick={onClick}
     >
       <ChevronDown class={cn('size-3.5 transition-transform', isOpen && 'rotate-180')} />
-      {isOpen ? copy.chat.huddle.hideBrief : copy.chat.huddle.showBrief}
+      {isOpen ? huddleCopy.chatDialog.hideBrief : huddleCopy.chatDialog.showBrief}
     </button>
   );
 }
@@ -377,7 +377,7 @@ function MarkerRoster({ live, names, namesRef, isOpen }: { live: HuddleInfo; nam
       </span>
       {budget > 0 && (
         <span class="shrink-0">
-          {copy.huddle.messages.budget(budget >= 1_000_000 ? `${+(budget / 1_000_000).toFixed(1)}M` : `${Math.round(budget / 1000)}k`)}
+          {huddleCopy.messages.budget(budget >= 1_000_000 ? `${+(budget / 1_000_000).toFixed(1)}M` : `${Math.round(budget / 1000)}k`)}
         </span>
       )}
     </div>

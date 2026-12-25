@@ -9,6 +9,7 @@ import { isHuddleLine } from '../common/lines';
 import { expertRoster, HUDDLE_MODE_NOTE, standingIntent } from './prompts';
 import type { HuddleService } from './service';
 import type { HuddleRow, HuddleStore, MemberRow } from './store';
+import { huddleCopy } from '../copy';
 
 /** A sentence for each expert the agent asked, added or removed, from the tool calls that worked. Empty when it did none of that. */
 export function whatWasDone(blocks: Block[]): string[] {
@@ -67,7 +68,7 @@ function rosterFor(deps: HuddleRunHooksDeps, member: MemberRow, huddle: HuddleRo
 function intentFor(deps: HuddleRunHooksDeps, huddle: HuddleRow): string {
   const service = deps.service();
   // An expert that was only ever asked questions sits in a huddle that never had a goal, only a name.
-  if (!service || huddle.goal === copy.system.huddle.expertQuestions) {
+  if (!service || huddle.goal === huddleCopy.errors.expertQuestions) {
     return '';
   }
 

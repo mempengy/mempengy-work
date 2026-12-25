@@ -24,7 +24,7 @@ export const personaLook = () => {
 
 /** How a member is shown: the feature it belongs to knows; without one it is a member with no name. */
 export const agentLook = (actor: Actor): Look => {
-  const name = copy.huddle.member;
+  const name = copy.agents.member;
 
   return chatSlots.agents?.lookOf(agentIdOf(actor) ?? '') ?? { name, initials: initialsOf(name), color: colorOf(2) };
 };

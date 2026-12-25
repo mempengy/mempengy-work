@@ -1,6 +1,5 @@
 /** The huddle's one way into the window: it fills the chat's slots. Its tabs are listed with the other tabs of the right pane. */
 import { Users } from 'lucide-preact';
-import { copy } from '../../../src/themes/active';
 import { fillChatSlots } from '../../../src/renderer/src/chat-slots';
 import { focusedNewChat, activeId } from '../../../src/renderer/src/state';
 import { loadFocus, loadHuddle } from './api';
@@ -26,6 +25,7 @@ import { hatList, huddleOf, loadHats, memberNames, replyingOf } from './state';
 import { useMentionList } from './use-mention-list';
 import { huddleClient } from './client';
 import { EXPERTS_TAB } from './tab-kinds';
+import { huddleCopy } from '../copy';
 
 /** A member says for itself; an expert asked outside a huddle is in the list of those the user waits for. */
 function activityOf(threadId: string, name: string) {
@@ -82,12 +82,12 @@ export function registerHuddle() {
     ComposerNote: ReplyingLine,
     ComposerChip: FocusChip,
     useMentions: useMentionList,
-    mode: { command: '/huddle', isOffered: canStartHuddle, toggle: toggleHuddle, Toggle: HuddleToggle },
+    mode: { command: '/huddle', hint: huddleCopy.commandHint, isOffered: canStartHuddle, toggle: toggleHuddle, Toggle: HuddleToggle },
     paneTab: { kind: EXPERTS_TAB, isOffered: (thread, mode) => hasHuddleMode(thread?.mode ?? mode ?? focusedNewChat().mode) },
     settings: {
       id: 'huddle',
-      label: copy.settings.tabs.huddle.label,
-      blurb: copy.settings.tabs.huddle.blurb,
+      label: huddleCopy.settingsTab.label,
+      blurb: huddleCopy.settingsTab.blurb,
       icon: Users,
       isShown: isHuddleEnabled,
       Component: () => <Hats header={<HuddleLimits />} />
@@ -95,8 +95,8 @@ export function registerHuddle() {
     ...HUDDLE_TOOL_SLOTS,
     experimental: {
       icon: Users,
-      title: copy.settings.features.huddle,
-      body: (name) => copy.settings.features.huddleDetail(name),
+      title: huddleCopy.featureTitle,
+      body: (name) => huddleCopy.featureDetail(name),
       isEnabled: isHuddleEnabled,
       setEnabled: (isEnabled) => void updateHuddleSettings({ isEnabled })
     }

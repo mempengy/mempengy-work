@@ -1,4 +1,3 @@
-import { copy } from '../../../../src/themes/active';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HuddleInfo, HuddleMemberInfo } from '../../common/types';
 import { colorOf } from '../../../../src/renderer/src/actors/colors';
@@ -14,6 +13,7 @@ import { ModeratorAvatar } from './huddle-messages';
 import { memberDot, memberStatus, moderatorDot } from '../members';
 import { formatUsedTokens } from '../token-labels';
 import { huddleClient } from '../client';
+import { huddleCopy } from '../../copy';
 
 /** A number that eases to its new value, so a token count climbs instead of jumping. */
 function useTween(target: number, ms = 600): number {
@@ -65,13 +65,13 @@ function useActivity(members: HuddleMemberInfo[], working: boolean) {
   const busy = members.filter((member) => member.status === 'running' || member.status === 'queued');
   const latest = [...busy].sort((left, right) => changedAt(right) - changedAt(left))[0];
   if (latest) {
-    const waitingText = latest.status === 'queued' ? copy.huddle.status.waitingTurn : copy.huddle.status.thinking;
+    const waitingText = latest.status === 'queued' ? huddleCopy.status.waitingTurn : huddleCopy.status.thinking;
     const text = latest.doing ? latest.doing.charAt(0).toUpperCase() + latest.doing.slice(1) : waitingText;
 
     return { who: latest.name, color: colorOf(latest.color), text, more: busy.length - 1 };
   }
 
-  return working ? { who: personaName(), color: PERSONA_COLOR, text: copy.huddle.status.thinking, more: 0 } : null;
+  return working ? { who: personaName(), color: PERSONA_COLOR, text: huddleCopy.status.thinking, more: 0 } : null;
 }
 
 /** The members in the chat header, with the token budget and End. A banner under it says what state the huddle is in. */
@@ -108,7 +108,7 @@ export function HuddleRoster({
             )}
             onScroll={measure}
           >
-            <span class="relative flex shrink-0" title={`${personaName()}: ${working ? copy.huddle.status.thinking : copy.huddle.status.moderating}`}>
+            <span class="relative flex shrink-0" title={`${personaName()}: ${working ? huddleCopy.status.thinking : huddleCopy.status.moderating}`}>
               <ModeratorAvatar size={34} working={working} />
               <span
                 class="pointer-events-none absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-card transition-colors duration-300"
@@ -136,7 +136,7 @@ export function HuddleRoster({
                 class="rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 onClick={() => void runAction(() => huddleClient.end(threadId))}
               >
-                {copy.huddle.roster.end}
+                {huddleCopy.roster.end}
               </button>
             )}
           </div>
@@ -171,8 +171,8 @@ function RosterMember({
       <ProfilePopover
         profile={profileForName(member.name)}
         class="group relative flex rounded-full"
-        title={copy.huddle.roster.memberMenu(member.name, memberStatus(member))}
-        ariaLabel={copy.huddle.roster.memberOpen(member.name, memberStatus(member))}
+        title={huddleCopy.roster.memberMenu(member.name, memberStatus(member))}
+        ariaLabel={huddleCopy.roster.memberOpen(member.name, memberStatus(member))}
         onContextMenu={(e) => {
           e.preventDefault();
           onToggleMenu();
@@ -202,7 +202,7 @@ function RosterMember({
                 return onOpenMember(member);
               }}
             >
-              {copy.huddle.messages.viewLog}
+              {huddleCopy.messages.viewLog}
             </button>
           )}
           <button
@@ -215,7 +215,7 @@ function RosterMember({
               return void runAction(() => huddleClient.remove(threadId, member.name));
             }}
           >
-            {copy.huddle.roster.remove}
+            {huddleCopy.roster.remove}
           </button>
         </div>
       )}
@@ -230,10 +230,10 @@ function TokenBudget({ used, budget }: { used: number; budget: number }) {
   const over = !unlimited && used > budget;
 
   return (
-    <span class="flex flex-col items-end gap-1.5 text-[11px] text-muted-foreground" title={copy.huddle.roster.tokensTitle}>
+    <span class="flex flex-col items-end gap-1.5 text-[11px] text-muted-foreground" title={huddleCopy.roster.tokensTitle}>
       <span class="tabular-nums">
         <span class={over ? 'font-medium text-warning' : 'font-medium text-foreground'}>{formatUsedTokens(shown)}</span>
-        {unlimited ? copy.huddle.roster.noLimit : ` / ${formatUsedTokens(budget)}`}
+        {unlimited ? huddleCopy.roster.noLimit : ` / ${formatUsedTokens(budget)}`}
       </span>
       {!unlimited && (
         <span class="h-[3px] w-20 overflow-hidden rounded-full bg-foreground/10">
@@ -259,9 +259,9 @@ function ActivityLine({ activity, hasQuestions }: { activity: ReturnType<typeof 
           <span class="truncate text-muted-foreground">{activity.text}</span>
         </span>
       ) : (
-        <span class="text-muted-foreground/70">{hasQuestions ? copy.huddle.roster.waitingForYou : copy.huddle.roster.allIdle}</span>
+        <span class="text-muted-foreground/70">{hasQuestions ? huddleCopy.roster.waitingForYou : huddleCopy.roster.allIdle}</span>
       )}
-      {activity && activity.more > 0 && <span class="ml-auto shrink-0 text-muted-foreground/70">{copy.huddle.roster.moreWorking(activity.more)}</span>}
+      {activity && activity.more > 0 && <span class="ml-auto shrink-0 text-muted-foreground/70">{huddleCopy.roster.moreWorking(activity.more)}</span>}
     </div>
   );
 }
@@ -275,7 +275,7 @@ export function HuddleBanner({ threadId, info: huddleInfo }: { threadId: string;
 
     return (
       <Banner>
-        {copy.huddle.roster.wrapping}
+        {huddleCopy.roster.wrapping}
         <span class="ml-auto flex items-center gap-2.5">
           <span class="h-[3px] w-16 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
             <span
@@ -284,16 +284,16 @@ export function HuddleBanner({ threadId, info: huddleInfo }: { threadId: string;
             />
           </span>
           <span class="tabular-nums text-muted-foreground" aria-live="polite">
-            {copy.huddle.roster.progress(done, live.length)}
+            {huddleCopy.roster.progress(done, live.length)}
           </span>
           <Button
             size="sm"
             variant="ghost"
             class="h-7 rounded-full border border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            title={copy.huddle.roster.stopNow}
+            title={huddleCopy.roster.stopNow}
             onClick={() => void runAction(() => huddleClient.forceStop(threadId))}
           >
-            {copy.huddle.roster.forceStop}
+            {huddleCopy.roster.forceStop}
           </Button>
         </span>
       </Banner>
@@ -302,19 +302,19 @@ export function HuddleBanner({ threadId, info: huddleInfo }: { threadId: string;
 
   // What to do about it is asked above the message box (see `BudgetCard`).
   if (huddleInfo.status === 'paused' && huddleInfo.budgetReached) {
-    return <Banner>{copy.huddle.roster.budgetUsed}</Banner>;
+    return <Banner>{huddleCopy.roster.budgetUsed}</Banner>;
   }
 
   if (huddleInfo.status === 'paused') {
     return (
       <Banner>
-        {copy.huddle.roster.paused}
+        {huddleCopy.roster.paused}
         <span class="ml-auto flex gap-2">
           <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => huddleClient.resume(threadId))}>
-            {copy.huddle.roster.resume}
+            {huddleCopy.roster.resume}
           </Button>
           <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => huddleClient.end(threadId))}>
-            {copy.huddle.roster.endSummary}
+            {huddleCopy.roster.endSummary}
           </Button>
         </span>
       </Banner>

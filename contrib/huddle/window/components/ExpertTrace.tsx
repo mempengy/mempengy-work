@@ -21,6 +21,7 @@ import { WorkLogHeader, type WorkLogState } from './WorkLogHeader';
 import { copy } from '../../../../src/themes/active';
 import { usePaneThreadId } from '@/pane-context';
 import { huddleClient } from '../client';
+import { huddleCopy } from '../../copy';
 
 type Member = HuddleMemberInfo | null | undefined;
 
@@ -67,7 +68,7 @@ function headLineOf(member: Member): string {
     return member.note || copy.common.finished;
   }
 
-  return member?.doing || copy.huddle.trace.label;
+  return member?.doing || huddleCopy.trace.label;
 }
 
 function identityOf(memberId: string | undefined, member: Member, chatId: string | null) {
@@ -122,7 +123,7 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
         <WorkLogHeader
           look={{ ...look, name }}
           role={memberId ? 'Expert' : 'Moderator'}
-          line={memberId ? headLineOf(member) : copy.huddle.trace.label}
+          line={memberId ? headLineOf(member) : huddleCopy.trace.label}
           state={logStateOf(working, member, st.compacting)}
           usage={st.usage}
         />
@@ -133,10 +134,10 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
     >
       {(ref) => (
         <>
-          {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">{copy.huddle.trace.empty(name)}</div>}
+          {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">{huddleCopy.trace.empty(name)}</div>}
           <Blocks st={{ ...st, blocks }} status={working ? 'running' : 'idle'} scrollRef={ref} threadId={memberId} keepsLines />
-          {idleWait === 'idle' && <ThinkingRow icon={<Waiting />} label={copy.huddle.trace.waiting(name)} />}
-          {idleWait === 'queued' && <ThinkingRow icon={<Queue />} label={copy.huddle.queue.waitingForTurn} />}
+          {idleWait === 'idle' && <ThinkingRow icon={<Waiting />} label={huddleCopy.trace.waiting(name)} />}
+          {idleWait === 'queued' && <ThinkingRow icon={<Queue />} label={huddleCopy.queue.waitingForTurn} />}
           {waiting && <ModelWait threadId={threadId} compacting={!!st.compacting} startedAt={thinkingStartedAt(st)} />}
           {reported && <ReportCard text={reported} />}
         </>
@@ -176,8 +177,8 @@ function StopBar({ memberId, name }: { memberId: string; name: string }) {
 
   return (
     <div class="flex shrink-0 items-center justify-between border-t px-4 py-2">
-      <span class="text-[11px] text-muted-foreground">{isFollowUp ? copy.huddle.trace.answering(name) : copy.huddle.trace.working(name)}</span>
-      <Button size="sm" variant="outline" title={copy.huddle.trace.stopNamed(name)} onClick={stop}>
+      <span class="text-[11px] text-muted-foreground">{isFollowUp ? huddleCopy.trace.answering(name) : huddleCopy.trace.working(name)}</span>
+      <Button size="sm" variant="outline" title={huddleCopy.trace.stopNamed(name)} onClick={stop}>
         <Square size={12} />
         {copy.common.stopInline}
       </Button>
@@ -188,10 +189,10 @@ function StopBar({ memberId, name }: { memberId: string; name: string }) {
 /** What to say when the provider is retrying or has failed. */
 function problemText({ phase, detail }: { phase: string; detail?: string }): string | undefined {
   if (phase === 'retry') {
-    return copy.huddle.trace.retry(detail);
+    return huddleCopy.trace.retry(detail);
   }
 
-  return phase === 'failed' ? copy.huddle.trace.failed(detail) : undefined;
+  return phase === 'failed' ? huddleCopy.trace.failed(detail) : undefined;
 }
 
 /** The same waiting line as the main chat. A provider retry or failure is worth saying, since it explains a long wait. */

@@ -2,11 +2,11 @@ import type { AgentEvent } from '../../../src/shared/events';
 import { huddleEventOf } from '../common/events';
 import { agentActor, agentIdOf, type Actor } from '../../../src/shared/actor';
 import type { HuddleAnswer } from '../common/types';
-import { copy } from '../../../src/themes/active';
 import { answerNotice, askedNotice, decisionNotice, type AskedQuestion } from './prompts';
 import type { NewQuestion, QuestionRow } from './question-store';
 import type { HuddleRow } from './store';
 import { HuddleTalk } from './service-talk';
+import { huddleCopy } from '../copy';
 
 type Asked = Pick<NewQuestion, 'header' | 'question' | 'options' | 'recommendation' | 'why'>;
 
@@ -88,7 +88,7 @@ export class HuddleQuestions extends HuddleTalk {
         continue;
       }
 
-      this.d.recordUser?.(threadId, text || copy.system.huddle.yourJudgment, this.nameOf(question.askedBy));
+      this.d.recordUser?.(threadId, text || huddleCopy.errors.yourJudgment, this.nameOf(question.askedBy));
       this.settleQuestion(huddle!, question, text);
     }
   }

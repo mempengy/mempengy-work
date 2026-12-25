@@ -33,7 +33,7 @@ export function QuoteButton({ name, text, color, onClick }: { name: string; text
       type="button"
       class="my-1 block w-full border-l-[3px] border-primary/50 bg-muted/60 px-2.5 py-1 text-left"
       style={{ borderColor: color }}
-      title={copy.huddle.messages.jumpToQuoted}
+      title={copy.agents.jumpToQuoted}
       onClick={(e) => onClick(e.currentTarget)}
     >
       <span class="block text-xs font-medium" style={{ color }}>

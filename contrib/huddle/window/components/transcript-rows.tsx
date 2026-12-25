@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import { huddleBlockOf } from '../../common/blocks';
 import type { Block } from '../../../../src/shared/transcript';
-import { copy } from '../../../../src/themes/active';
 import { HUDDLE_FEATURE } from '../../common/events';
 import type { RowMarks } from '../../../../src/renderer/src/chat-slots';
 import type { HuddleStats } from '../rows';
 import { HuddleMarker, HuddleMessage, HuddleRosterLine, MESSAGE_BODY, MODERATOR_ROW, ModeratorAvatar, ModeratorName } from './huddle-messages';
+import { huddleCopy } from '../../copy';
 
 /** The rows of a transcript that are the huddle's. */
 export function drawHuddleRow(row: Block, marks: RowMarks): ComponentChildren | undefined {
@@ -19,7 +19,7 @@ export function drawHuddleRow(row: Block, marks: RowMarks): ComponentChildren | 
   }
 
   if (block?.kind === 'huddle_stopped') {
-    return <div class="py-1 text-[13px] text-muted-foreground">{copy.huddle.replying.stopped(block.names)}</div>;
+    return <div class="py-1 text-[13px] text-muted-foreground">{huddleCopy.replying.stopped(block.names)}</div>;
   }
 
   if (block?.kind === 'huddle_marker') {

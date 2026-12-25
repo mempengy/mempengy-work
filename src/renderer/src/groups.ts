@@ -100,7 +100,8 @@ const kindsNow = (): Kind[] => [...KINDS, ...(chatSlots.toolGroups ?? []).map(({
 
 /** What the calls of no kind did: the words of a lone call when it has some, else how many there were. */
 function describeOthers(tools: Tool[]): string {
-  const words = (copy.chat.tools as Record<string, { done: string } | undefined>)[tools[0].name]?.done;
+  const name = tools[0].name;
+  const words = (copy.chat.tools as Record<string, { done: string } | undefined>)[name]?.done ?? chatSlots.toolWords?.[name]?.[0];
 
   return tools.length === 1 && words && !words.includes('{x}') ? words : copy.chat.groups.otherCalls(tools.length);
 }

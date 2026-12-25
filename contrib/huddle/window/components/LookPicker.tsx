@@ -4,17 +4,17 @@ import { guessField, pickLook } from '../../../../src/themes/avatar-looks';
 import type { HatInput } from '../../../../src/shared/ipc';
 import { EYEWEAR_IDS, HEADWEAR_IDS, OUTFIT_IDS, PROP_IDS, normalizeLook } from '../../../../src/themes/avatar-ids';
 import { Avatar } from '../../../../src/themes/active-visuals';
-import { copy } from '../../../../src/themes/active';
 import { cn } from '@/lib/utils';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { colorOf } from '../../../../src/renderer/src/actors/colors';
+import { huddleCopy } from '../../copy';
 
 const SLOTS = [
   // Glasses saved as headwear are worn as eyewear, so they are offered there only.
-  { slot: 'headwear', label: copy.huddle.hats.headwear, ids: HEADWEAR_IDS.filter((id) => id !== 'glasses') },
-  { slot: 'eyewear', label: copy.huddle.hats.eyewear, ids: EYEWEAR_IDS },
-  { slot: 'outfit', label: copy.huddle.hats.outfit, ids: OUTFIT_IDS },
-  { slot: 'prop', label: copy.huddle.hats.prop, ids: PROP_IDS }
+  { slot: 'headwear', label: huddleCopy.hats.headwear, ids: HEADWEAR_IDS.filter((id) => id !== 'glasses') },
+  { slot: 'eyewear', label: huddleCopy.hats.eyewear, ids: EYEWEAR_IDS },
+  { slot: 'outfit', label: huddleCopy.hats.outfit, ids: OUTFIT_IDS },
+  { slot: 'prop', label: huddleCopy.hats.prop, ids: PROP_IDS }
 ] as const;
 
 /** Dresses the expert: one slot at a time, each choice shown on its own penguin, or a whole look suggested from its name and role. */
@@ -33,7 +33,7 @@ export function LookPicker({ editing, onChange }: { editing: HatInput; onChange:
     <div class="space-y-2">
       <Button variant="outline" size="sm" type="button" onClick={suggest}>
         <Sparkles size={14} />
-        {copy.huddle.hats.suggestLook}
+        {huddleCopy.hats.suggestLook}
       </Button>
       <div class="flex flex-wrap gap-1">
         {SLOTS.map((entry) => (

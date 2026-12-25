@@ -6,6 +6,7 @@ import type { TurnOutcome } from '../../../src/main/run-hooks';
 import type { HuddleRow, MemberRow } from './store';
 import { copy } from '../../../src/themes/active';
 import { HuddleQuestions } from './service-questions';
+import { huddleCopy } from '../copy';
 
 export { type HuddleRunner, type HuddleOptions, DEFAULT_HUDDLE_OPTIONS, type HuddleServiceDeps } from './service-core';
 
@@ -24,7 +25,7 @@ export class HuddleService extends HuddleQuestions {
     }
 
     if (!hatIds.length) {
-      throw new Error(copy.system.huddle.pickOne);
+      throw new Error(huddleCopy.errors.pickOne);
     }
 
     for (const id of hatIds) {
@@ -76,7 +77,7 @@ export class HuddleService extends HuddleQuestions {
     const hat = this.hatById(hatId, threadId);
     const current = this.d.huddles.members(huddle.id);
     if (current.some((member) => member.hatId === hat.id)) {
-      throw new Error(copy.system.huddle.alreadyIn(hat.name));
+      throw new Error(huddleCopy.errors.alreadyIn(hat.name));
     }
 
     const past = this.d.huddles.pastMember(threadId, hat.id);
@@ -338,7 +339,7 @@ export class HuddleService extends HuddleQuestions {
       this.d.claims?.line.leave(null, agentActor(threadId));
       this.d.claims?.releaseAll(agentActor(threadId));
       if (isUnfinished) {
-        this.d.huddles.setMemberStatus(threadId, 'done', member.note || copy.system.huddle.stoppedAtEnd);
+        this.d.huddles.setMemberStatus(threadId, 'done', member.note || huddleCopy.errors.stoppedAtEnd);
       }
 
       this.dispatch(member.huddleId, { type: 'settled' });

@@ -18,6 +18,7 @@ import { openModerator, openTrace } from './huddle-messages';
 import { memberDot, moderatorDot } from '../members';
 import { usePaneThreadId } from '@/pane-context';
 import { huddleClient } from '../client';
+import { huddleCopy } from '../../copy';
 
 const GREEN = theme.colors.status.done;
 
@@ -57,7 +58,7 @@ export function ExpertsList() {
 
     huddleClient.promoteHat(id, hatId).then(
       () => {
-        notice.value = copy.huddle.experts.added(hatName);
+        notice.value = huddleCopy.experts.added(hatName);
         void huddleClient.listHats(id).then(setHats);
         void loadHuddle(id);
       },
@@ -72,28 +73,28 @@ export function ExpertsList() {
   const name = personaName();
   const busy = live.filter((member) => member.status === 'running' || member.status === 'queued');
   const empty = live.length === 0 && earlierIds.length === 0;
-  const sub = [live.length ? copy.huddle.experts.inHuddle(live.length) : '', earlierIds.length ? copy.huddle.experts.fromEarlier(earlierIds.length) : '']
+  const sub = [live.length ? huddleCopy.experts.inHuddle(live.length) : '', earlierIds.length ? huddleCopy.experts.fromEarlier(earlierIds.length) : '']
     .filter(Boolean)
     .join(' · ');
 
   return (
     <div class="flex h-full flex-col">
       <div class="px-4 pb-2 pt-3.5">
-        <div class="text-[15px] font-medium">{copy.huddle.experts.title}</div>
-        <div class="mt-0.5 text-xs text-muted-foreground">{sub || copy.huddle.experts.detail}</div>
+        <div class="text-[15px] font-medium">{huddleCopy.experts.title}</div>
+        <div class="mt-0.5 text-xs text-muted-foreground">{sub || huddleCopy.experts.detail}</div>
       </div>
       <div class="scroll-y flex-1 pb-3">
         {empty ? (
           <div class="grid h-full place-items-center px-6 text-center">
             <div>
               <Users size={20} class="mx-auto mb-2 text-muted-foreground" />
-              <div class="text-sm font-medium">{copy.huddle.experts.none}</div>
-              <div class="mt-1 max-w-56 text-xs text-muted-foreground">{copy.huddle.experts.noneDetail}</div>
+              <div class="text-sm font-medium">{huddleCopy.experts.none}</div>
+              <div class="mt-1 max-w-56 text-xs text-muted-foreground">{huddleCopy.experts.noneDetail}</div>
             </div>
           </div>
         ) : (
           <>
-            <Section label={copy.huddle.moderator} />
+            <Section label={huddleCopy.moderator} />
             <Row
               onOpen={openModerator}
               color={PERSONA_COLOR}
@@ -103,11 +104,11 @@ export function ExpertsList() {
               line={moderatorLine(working, busy.length > 0)}
               avatar={<MemberAvatar {...personaLook()} size={36} working={working} />}
             />
-            {live.length > 0 && <Section label={copy.huddle.experts.now} />}
+            {live.length > 0 && <Section label={huddleCopy.experts.now} />}
             {live.map((member, i) => (
               <LiveRow key={member.threadId} member={member} first={i === 0} hats={hats} onKeep={makePermanent} />
             ))}
-            {earlierIds.length > 0 && <Section label={copy.huddle.experts.earlier} />}
+            {earlierIds.length > 0 && <Section label={huddleCopy.experts.earlier} />}
             {earlierIds.map((tid, i) => (
               <EarlierRow key={tid} threadId={tid} first={i === 0} hats={hats} onKeep={makePermanent} />
             ))}
@@ -120,10 +121,10 @@ export function ExpertsList() {
 
 function moderatorLine(working: boolean, hasBusyExperts: boolean): string {
   if (!working) {
-    return copy.huddle.status.idle;
+    return huddleCopy.status.idle;
   }
 
-  return hasBusyExperts ? copy.huddle.status.waitingExperts : copy.huddle.status.thinking;
+  return hasBusyExperts ? huddleCopy.status.waitingExperts : huddleCopy.status.thinking;
 }
 
 function statusText(member: HuddleMemberInfo): string {
@@ -132,7 +133,7 @@ function statusText(member: HuddleMemberInfo): string {
   }
 
   if (member.status === 'blocked') {
-    return copy.huddle.status.blocked;
+    return huddleCopy.status.blocked;
   }
 
   if (member.doing) {
@@ -140,10 +141,10 @@ function statusText(member: HuddleMemberInfo): string {
   }
 
   if (member.status === 'idle') {
-    return copy.huddle.status.idle;
+    return huddleCopy.status.idle;
   }
 
-  return member.status === 'queued' ? copy.huddle.status.waitingTurn : copy.huddle.status.thinking;
+  return member.status === 'queued' ? huddleCopy.status.waitingTurn : huddleCopy.status.thinking;
 }
 
 interface ExpertRowProps {
@@ -167,14 +168,14 @@ function LiveRow({ member, first, hats, onKeep }: ExpertRowProps & { member: Hud
       dot={memberDot(member)}
       line={<Status text={statusText(member)} />}
       avatar={<MemberAvatar initials={member.initials} color={color} size={36} avatar={member.avatar} />}
-      action={hatched ? { label: copy.huddle.experts.keep, run: () => onKeep(member.hatId, member.name) } : undefined}
+      action={hatched ? { label: huddleCopy.experts.keep, run: () => onKeep(member.hatId, member.name) } : undefined}
     />
   );
 }
 
 /** An expert from an earlier huddle, known by the name of its thread. */
 function EarlierRow({ threadId, first, hats, onKeep }: ExpertRowProps & { threadId: string }) {
-  const name = memberNamesOf(usePaneThreadId())[threadId] ?? copy.huddle.expert;
+  const name = memberNamesOf(usePaneThreadId())[threadId] ?? huddleCopy.expert;
   const hat = hats.find((match) => match.name === name);
   const color = colorOf(hat?.color ?? 2);
   const edits = useDocs().filter((doc) => doc.actor === agentActor(threadId)).length;
@@ -187,9 +188,9 @@ function EarlierRow({ threadId, first, hats, onKeep }: ExpertRowProps & { thread
       color={color}
       name={name}
       role={hat?.hatched ? 'Hatched expert' : 'Expert'}
-      action={hat?.hatched ? { label: copy.huddle.experts.keep, run: () => onKeep(hat.id, name) } : undefined}
+      action={hat?.hatched ? { label: huddleCopy.experts.keep, run: () => onKeep(hat.id, name) } : undefined}
       dot={GREEN}
-      line={edits ? copy.huddle.experts.doneEdited(edits) : copy.common.done}
+      line={edits ? huddleCopy.experts.doneEdited(edits) : copy.common.done}
       avatar={<MemberAvatar initials={hat?.initials ?? initialsOf(name)} color={color} size={36} avatar={hat?.avatar} />}
     />
   );
@@ -227,7 +228,7 @@ function Row({
       <button
         type="button"
         onClick={onOpen}
-        title={copy.huddle.openWorkLog(name)}
+        title={huddleCopy.openWorkLog(name)}
         class={`group/row relative flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/60 ${first ? '' : 'before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border/70'} ${dim ? 'opacity-70 hover:opacity-100' : ''}`}
       >
         <span class="relative flex shrink-0">

@@ -115,6 +115,8 @@ export interface MentionEntry {
 /** A way for the next message to be handled, switched on and off with a button or a slash command. */
 export interface ModeSlot {
   command: string;
+  /** What the command does, as the list of commands says it. */
+  hint: string;
   /** `mode` is what a chat that does not exist yet will be for. */
   isOffered: (thread: ThreadRow | undefined, mode: ThreadMode) => boolean;
   toggle: (thread: ThreadRow | undefined) => void;

@@ -5,7 +5,7 @@ import { huddleSettingsNow, updateHuddleSettings } from '../settings';
 import { cn } from '@/lib/utils';
 import { tokens } from '../../../../src/renderer/src/components/settings/advanced';
 import { Switch } from '../../../../src/renderer/src/components/ui/switch';
-import { copy } from '../../../../src/themes/active';
+import { huddleCopy } from '../../copy';
 
 /** The huddle's limits: what it may spend, how many agents work at once, and how long they may go on with each other. */
 export function HuddleLimits() {
@@ -14,15 +14,15 @@ export function HuddleLimits() {
       <HuddleBudget />
       <ParallelAgents />
       <NumberLimit
-        title={copy.huddle.budget.thread}
-        detail={copy.huddle.budget.threadDetail}
+        title={huddleCopy.budget.thread}
+        detail={huddleCopy.budget.threadDetail}
         current={huddleSettingsNow().threadLimit}
         choices={THREAD_LIMIT_CHOICES}
         onChoose={(threadLimit) => void updateHuddleSettings({ threadLimit })}
       />
       <NumberLimit
-        title={copy.huddle.budget.depth}
-        detail={copy.huddle.budget.depthDetail}
+        title={huddleCopy.budget.depth}
+        detail={huddleCopy.budget.depthDetail}
         current={huddleSettingsNow().depthLimit}
         choices={DEPTH_LIMIT_CHOICES}
         onChoose={(depthLimit) => void updateHuddleSettings({ depthLimit })}
@@ -41,10 +41,10 @@ function HuddleBudget() {
     <div class="rounded-xl border bg-card p-4">
       <div class="flex items-start gap-4">
         <div class="min-w-0 flex-1">
-          <h4 class="text-[13px] font-medium">{copy.huddle.budget.title}</h4>
-          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{copy.huddle.budget.detail}</p>
+          <h4 class="text-[13px] font-medium">{huddleCopy.budget.title}</h4>
+          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{huddleCopy.budget.detail}</p>
         </div>
-        <div role="radiogroup" aria-label={copy.huddle.budget.label} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
+        <div role="radiogroup" aria-label={huddleCopy.budget.label} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
           {choices.map((choice) => (
             <button
               key={choice}
@@ -72,7 +72,7 @@ function HuddleBudget() {
             )}
             onClick={() => void updateHuddleSettings({ budget: UNLIMITED_BUDGET })}
           >
-            {copy.huddle.budget.unlimited}
+            {huddleCopy.budget.unlimited}
           </button>
         </div>
       </div>
@@ -89,10 +89,10 @@ function ParallelAgents() {
     <div class="rounded-xl border bg-card p-4">
       <div class="flex items-start gap-4">
         <div class="min-w-0 flex-1">
-          <h4 class="text-[13px] font-medium">{copy.huddle.budget.parallel}</h4>
-          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{copy.huddle.budget.parallelDetail}</p>
+          <h4 class="text-[13px] font-medium">{huddleCopy.budget.parallel}</h4>
+          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{huddleCopy.budget.parallelDetail}</p>
         </div>
-        <div role="radiogroup" aria-label={copy.huddle.budget.parallel} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
+        <div role="radiogroup" aria-label={huddleCopy.budget.parallel} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
           {choices.map((choice) => (
             <button
               key={choice}
@@ -167,15 +167,15 @@ function HatchExperts() {
     <div class="rounded-xl border bg-card p-4">
       <div class="flex items-start gap-4">
         <div class="min-w-0 flex-1">
-          <h4 class="text-[13px] font-medium">{copy.huddle.budget.hatch}</h4>
-          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{copy.huddle.budget.hatchDetail}</p>
+          <h4 class="text-[13px] font-medium">{huddleCopy.budget.hatch}</h4>
+          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{huddleCopy.budget.hatchDetail}</p>
         </div>
-        <Switch on={current.canHatch} onChange={(canHatch) => void updateHuddleSettings({ canHatch })} label={copy.huddle.budget.hatch} />
+        <Switch on={current.canHatch} onChange={(canHatch) => void updateHuddleSettings({ canHatch })} label={huddleCopy.budget.hatch} />
       </div>
       {current.canHatch && (
         <div class="mt-3 flex items-center gap-4 border-t pt-3">
-          <p class="min-w-0 flex-1 text-xs text-muted-foreground">{copy.huddle.budget.mostHatched}</p>
-          <div role="radiogroup" aria-label={copy.huddle.budget.mostHatched} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
+          <p class="min-w-0 flex-1 text-xs text-muted-foreground">{huddleCopy.budget.mostHatched}</p>
+          <div role="radiogroup" aria-label={huddleCopy.budget.mostHatched} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
             {choices.map((choice) => (
               <button
                 key={choice}

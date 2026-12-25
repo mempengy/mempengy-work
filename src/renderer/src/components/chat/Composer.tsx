@@ -13,7 +13,7 @@ import { copy } from '../../../../themes/active';
 import type { TState } from '../../../../shared/transcript';
 import type { RefObject } from 'preact';
 import { CommandMenu } from './CommandMenu';
-import { COMMANDS, skillCommands, type Command } from './commands';
+import { commands, skillCommands, type Command } from './commands';
 import { ComposerAttachments } from './ComposerAttachments';
 import { ComposerToolbar } from './ComposerToolbar';
 import { MentionMenu } from './MentionMenu';
@@ -77,7 +77,7 @@ function useCommandMatches(id: string | null, draft: string, isUsable: (command:
     }
   }, [slashing, id]);
   // Skills can be queued while a run is going.
-  const available = [...COMMANDS.filter(isUsable), ...skillCommands(skills)];
+  const available = [...commands().filter(isUsable), ...skillCommands(skills)];
   const matches = typed ? available.filter((command) => command.name.startsWith(typed)) : [];
 
   return { slashing, matches };
@@ -116,7 +116,7 @@ interface CommandRunnerOptions {
 function createCommandRunner({ thread, input, setDraft, onCompact }: CommandRunnerOptions) {
   return (command: Command) => {
     // A skill goes into the box, for the user to add their request to.
-    if (!COMMANDS.includes(command)) {
+    if (!commands().includes(command)) {
       setDraft(`${command.name} `);
       input.current?.focus();
 
@@ -160,7 +160,7 @@ function createSubmit({ id, composerKey, draft, settleDraft, input, isInUse, isS
       return void (notice.value = copy.chat.errors.needFolder);
     }
 
-    const cmd = COMMANDS.find((command) => command.name === draft.trim());
+    const cmd = commands().find((command) => command.name === draft.trim());
     if (cmd && isCommandOffered(cmd, modes)) {
       return isCommandUsable(cmd, modes, isBusy) ? runCommand(cmd) : undefined;
     }

@@ -22,7 +22,7 @@ export function MemberAvatar({
       <span
         class="relative inline-flex shrink-0 self-start rounded-full"
         style={{ width: `${size}px`, height: `${size}px` }}
-        aria-label={working ? copy.huddle.avatarWorking(initials) : initials}
+        aria-label={working ? copy.agents.avatarWorking(initials) : initials}
       >
         <Avatar color={color} look={avatar} size={size} />
         {working && <span class="ring-work pointer-events-none absolute -inset-[3px] rounded-full" style={{ border: `2px solid ${color}`, color }} />}
@@ -42,7 +42,7 @@ export function MemberAvatar({
         border: `1.5px solid ${color}`,
         boxSizing: 'border-box'
       }}
-      aria-label={working ? copy.huddle.avatarWorking(initials) : initials}
+      aria-label={working ? copy.agents.avatarWorking(initials) : initials}
     >
       {initials}
       {working && <span class="ring-work pointer-events-none absolute -inset-[3px] rounded-full" style={{ border: `2px solid ${color}`, color }} />}
