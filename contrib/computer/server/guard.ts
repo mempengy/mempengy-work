@@ -2,7 +2,7 @@
  * What stands between the agent and the desktop: which apps a chat has been allowed, which one chat holds the computer,
  * and the check that a call's window really belongs to the app it was approved for. No Electron here, so it can be tested.
  */
-import { isOffLimitsApp } from '../../../src/shared/computer';
+import { isOffLimitsApp } from '../common/rules';
 import type { AppInfo, ComputerDriver, WindowInfo } from './driver';
 import { theme } from '../../../src/themes/active';
 

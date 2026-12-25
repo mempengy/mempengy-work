@@ -8,7 +8,7 @@ import {
   DEFAULT_PERSONA,
   ORCHESTRATOR_OFF
 } from '../../shared/ipc';
-import type { ComputerMode } from '../../shared/computer';
+import type { ComputerMode } from '../../../contrib/shared';
 import { readJson } from '../json-file';
 import type { PermissionMode, SandboxConfig } from '../../shared/events';
 import { DEFAULT_PARALLEL_AGENTS } from '../../shared/parallel-agents';

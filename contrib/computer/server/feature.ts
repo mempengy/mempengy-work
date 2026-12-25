@@ -1,8 +1,16 @@
 import { execFile } from 'node:child_process';
 import type { DatabaseSync } from 'node:sqlite';
 import electron from 'electron';
-import { COMPUTER_MODES, computerContract, highRiskApps, isOffLimitsApp, REQUEST_ACCESS, type ComputerMode } from '../../../src/shared/computer';
-import type { ComputerPermission, ComputerStatus } from '../../../src/shared/ipc/settings';
+import {
+  COMPUTER_MODES,
+  computerContract,
+  highRiskApps,
+  isOffLimitsApp,
+  REQUEST_ACCESS,
+  type ComputerMode,
+  type ComputerPermission,
+  type ComputerStatus
+} from '../common/rules';
 import type { FirstPartyStartDeps } from '../../../src/main/first-party';
 import type { FeatureContext, FeatureRuntime } from '../../../src/main/contrib-host/types';
 import { implement } from '../../../src/main/contrib-host/types';

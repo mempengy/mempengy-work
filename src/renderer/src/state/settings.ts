@@ -21,7 +21,6 @@ export const settingsTab = signal<
   | 'profile'
   | 'instructions'
   | 'features'
-  | 'computer'
   | 'data'
   | 'advanced'
   | `contrib:${string}`

@@ -33,6 +33,8 @@ export interface FeatureTab extends TabInfo<ContribTab> {
 }
 
 export interface FeatureSettings {
+  /** Where the page sits in Settings: with the system pages, else under Experimental. */
+  group?: 'system';
   label: string;
   blurb: (personaName: string) => string;
   icon: LucideIcon;

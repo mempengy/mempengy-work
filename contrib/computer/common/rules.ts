@@ -1,5 +1,4 @@
-import { defineContract } from './contrib';
-import type { ComputerPermission, ComputerStatus } from './ipc/settings';
+import { defineContract } from '../../../src/shared/contrib';
 /** Rules about computer use that both the approval policy and the tools read. */
 
 /** The grant for listing apps and windows, which names no single app. */
@@ -83,3 +82,8 @@ export interface ComputerEvents {
 }
 
 export const computerContract = defineContract<ComputerApi, ComputerEvents>('computer');
+
+export type ComputerPermission = 'accessibility' | 'screen';
+
+/** Whether this computer can be controlled, and which of the macOS permissions Mempengy has. */
+export type ComputerStatus = { supported: boolean } & Record<ComputerPermission, boolean>;

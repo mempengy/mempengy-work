@@ -19,7 +19,7 @@ import type { Step } from '../../contrib/computer/server/overlay';
 import { actionText, elementTree } from '../../contrib/computer/server/results';
 import { dropOldScreenshots } from '../../src/main/agent/screenshots';
 import { interruptFor } from '../../src/main/agent/permissions';
-import { highRiskApps, isHighRiskApp, isOffLimitsApp, REQUEST_ACCESS } from '../../src/shared/computer';
+import { highRiskApps, isHighRiskApp, isOffLimitsApp, REQUEST_ACCESS } from '../../contrib/computer/common/rules';
 import { computer } from '../../contrib/computer/shared';
 import { decide, type Context } from '../../src/shared/policy';
 

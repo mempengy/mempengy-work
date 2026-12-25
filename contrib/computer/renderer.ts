@@ -1,11 +1,24 @@
 import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
 import { copy } from '../../src/themes/active';
 import { computer } from './shared';
+import { MonitorSmartphone } from 'lucide-preact';
+import { ComputerUseSettings } from './window/ComputerUseSettings';
+import { connectComputer } from './window/state';
 import { appNameOf as appName, registerComputer } from './window/register';
 
 export const computerRenderer: RendererFeature = {
   manifest: computer,
-  start: registerComputer,
+  start() {
+    registerComputer();
+    connectComputer();
+  },
+  settings: {
+    group: 'system',
+    label: copy.settings.tabs.computer.label,
+    blurb: copy.settings.tabs.computer.blurb,
+    icon: MonitorSmartphone,
+    Component: ComputerUseSettings
+  },
   toolWords: {
     computer_request_access: [copy.chat.tools.computer_request_access.done, copy.chat.tools.computer_request_access.doing],
     computer_list: [copy.chat.tools.computer_list.done, copy.chat.tools.computer_list.doing],

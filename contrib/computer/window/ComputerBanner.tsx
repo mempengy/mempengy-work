@@ -1,8 +1,8 @@
 import { MousePointer2 } from 'lucide-preact';
 import { stopRun } from '../../../src/renderer/src/agent';
 import { personaName } from '../../../src/renderer/src/state';
-import { computerSession } from '../../../src/renderer/src/state/computer';
-import { STOP_KEYS } from '../../../src/shared/computer';
+import { computerSession } from './state';
+import { STOP_KEYS } from '../common/rules';
 import { copy } from '../../../src/themes/active';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 
