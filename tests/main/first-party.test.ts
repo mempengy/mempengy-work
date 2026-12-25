@@ -20,7 +20,7 @@ test('two features cannot both say who signed a document', () => {
 
 test('the parts every feature may have are gathered in order', () => {
   const joined = joinFirstParty([
-    { id: 'one', hooks: { notes: () => ['a'] }, isReservedName: (name) => name === 'Ada', turnEnded: () => undefined },
+    { id: 'one', hooks: { notes: () => ['a'] }, isReservedName: (name) => name === 'Ada', listen: () => undefined },
     { id: 'two', hooks: { notes: () => ['b'] } }
   ]);
 

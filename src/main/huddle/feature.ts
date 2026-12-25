@@ -145,7 +145,7 @@ export function createHuddle({ db, threads, transcripts, settings, huddleSetting
       addressing: () => addressing
     }),
     agentExtension: huddleAgentExtension(() => service),
-    turnEnded: (id: string, text: string) => void lastSaid.set(id, text),
+    listen: (bus) => void bus.on('turnEnded', ({ threadId, text }) => lastSaid.set(threadId, text)),
     threadHooks: huddleThreadHooks({
       huddles,
       chatHats,
