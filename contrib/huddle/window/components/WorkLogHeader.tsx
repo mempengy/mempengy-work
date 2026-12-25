@@ -3,15 +3,16 @@ import { ContextMeter } from '../../../../src/renderer/src/components/chat/compo
 import { MemberAvatar } from '../../../../src/renderer/src/actors/MemberAvatar';
 import { copy } from '../../../../src/themes/active';
 import type { AvatarLook } from '../../../../src/themes/avatar-ids';
+import { huddleCopy } from '../../copy';
 
 export type WorkLogState = 'working' | 'summarizing' | 'idle' | 'done' | 'blocked';
 
 const STATE_LABEL: Record<WorkLogState, string> = {
   working: copy.common.working,
   summarizing: copy.chat.status.summarizing,
-  idle: copy.huddle.status.idle,
+  idle: huddleCopy.status.idle,
   done: copy.common.done,
-  blocked: copy.huddle.status.blocked
+  blocked: huddleCopy.status.blocked
 };
 
 /** The head of a work log, the same for the moderator and for each expert: the penguin, the name with its role, what it is doing, and where it stands. */

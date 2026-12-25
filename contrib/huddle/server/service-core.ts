@@ -18,7 +18,7 @@ import { huddleInfo } from './info';
 import { commentRequest, consultRequest, facilitatorCatchUpNote } from './prompts';
 import { newRuntime, type HuddleRuntime, type HuddleState } from './state';
 import type { HuddleRow, HuddleStore, MemberRow, NewMessage } from './store';
-import { copy } from '../../../src/themes/active';
+import { huddleCopy } from '../copy';
 
 /** The part of the run coordinator a huddle uses: starting a member or the facilitator, and asking whether one is busy. */
 
@@ -219,14 +219,14 @@ export class HuddleCore {
   /** What messages to agents call someone. A user who gave no name is "The user": "You", as the window says it, would mean the agent itself. */
   protected nameOf(actor: Actor): string {
     if (actor === 'user') {
-      return this.d.userName?.().trim() || copy.system.huddle.theUser;
+      return this.d.userName?.().trim() || huddleCopy.errors.theUser;
     }
 
     if (actor === 'persona') {
       return this.d.personaName();
     }
 
-    return this.d.huddles.member(agentIdOf(actor) ?? '')?.name ?? copy.system.huddle.member;
+    return this.d.huddles.member(agentIdOf(actor) ?? '')?.name ?? huddleCopy.errors.member;
   }
 
   /** The huddle as the window shows it, to the chat it works in. Nothing is shown once it has ended. */

@@ -1,6 +1,5 @@
 import { useState } from 'preact/hooks';
 import { BUDGET_STEP_TOKENS } from '../../common/hats';
-import { copy } from '../../../../src/themes/active';
 import { notice } from '../../../../src/renderer/src/state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { isHuddleLive } from '../members';
@@ -8,6 +7,7 @@ import { huddleOf } from '../state';
 import { formatBudget, formatUsedTokens } from '../token-labels';
 import { usePaneThreadId } from '@/pane-context';
 import { huddleClient } from '../client';
+import { huddleCopy } from '../../copy';
 
 /** A chat's huddle has used its budget and waits for the user. */
 export function isBudgetCardShown(threadId: string | null) {
@@ -25,7 +25,7 @@ export function BudgetCard() {
     return null;
   }
 
-  const words = copy.huddle.budgetCard;
+  const words = huddleCopy.budgetCard;
   const choices = [
     { label: words.addTokens(formatBudget(BUDGET_STEP_TOKENS)), detail: words.addTokensDetail, act: () => huddleClient.keepGoing(threadId) },
     { label: words.removeLimit, detail: words.removeLimitDetail, act: () => huddleClient.removeLimit(threadId) },

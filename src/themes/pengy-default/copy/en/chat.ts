@@ -82,7 +82,6 @@ export default {
     skillsGroup: 'Skills',
     group: 'Commands',
     compact: 'Summarize earlier messages now to free up space',
-    huddle: 'Turn Huddle mode on or off: experts join and work on your request',
     plan: 'Turn plan mode on or off: nothing changes until you approve the plan'
   },
   suggestions: {
@@ -589,57 +588,6 @@ export default {
       doing: 'Reading {x}',
       unnamed: 'a web page'
     },
-    huddle_start: {
-      done: 'Started a Huddle',
-      doing: 'Starting a Huddle'
-    },
-    huddle_add: {
-      done: 'Added an expert to the Huddle',
-      doing: 'Adding an expert to the Huddle'
-    },
-    huddle_remove: {
-      done: 'Removed {x} from the Huddle',
-      doing: 'Removing {x} from the Huddle',
-      unnamed: 'an expert'
-    },
-    huddle_end: {
-      done: 'Ended the Huddle',
-      doing: 'Ending the Huddle'
-    },
-    huddle_tell: {
-      done: 'Sent a message to {x}',
-      doing: 'Writing a message to {x}',
-      unnamed: 'an expert'
-    },
-    huddle_post: {
-      done: 'Posted to the Huddle',
-      doing: 'Writing a post for the Huddle'
-    },
-    huddle_ask: {
-      done: 'Asked {x} a question',
-      doing: 'Asking {x} a question',
-      unnamed: 'an expert'
-    },
-    huddle_reply: {
-      done: 'Replied to a question',
-      doing: 'Replying to a question'
-    },
-    huddle_ask_user: {
-      done: 'Asked you a question',
-      doing: 'Asking you a question'
-    },
-    huddle_user_answered: {
-      done: 'Noted your answer',
-      doing: 'Noting your answer'
-    },
-    huddle_done: {
-      done: 'Reported back',
-      doing: 'Reporting back'
-    },
-    huddle_suggest: {
-      done: 'Suggested a Huddle',
-      doing: 'Suggesting a Huddle'
-    },
     memory_forget: {
       done: 'Forgot a note',
       doing: 'Forgetting a note'
@@ -667,15 +615,6 @@ export default {
     artifact_comment_resolve: {
       done: 'Resolved a comment',
       doing: 'Resolving a comment'
-    },
-    huddle_hatch: {
-      done: 'Hatched {x}',
-      doing: 'Hatching {x}',
-      unnamed: 'an expert'
-    },
-    huddle_experts: {
-      done: 'Checked the experts',
-      doing: 'Checking the experts'
     },
     artifact_comment_add: {
       done: 'Commented on the document',
@@ -900,27 +839,6 @@ export default {
     allowNetwork: 'Allow network for this command',
     otherApp: (name: string) => `This is another app on your Mac. What ${name} sees of it is sent to your model provider.`
   },
-  huddle: {
-    who: 'Who joins',
-    editHats: 'Edit hats',
-    start: 'Start Huddle',
-    startLower: 'Start huddle',
-    addTo: 'Add to Huddle',
-    add: (name: string | undefined) => `Add ${name ?? 'expert'}`,
-    dontAdd: "Don't add",
-    session: 'Huddle session',
-    hideBrief: 'Hide full brief',
-    showBrief: 'Show full brief',
-    onCall: 'joins when called',
-    include: (name: string) => `Include ${name}`,
-    solo: (name: string) => `Just you and ${name}`,
-    cost: (cost: string | number) => `About ${cost}× a normal reply`,
-    nothingStarts: 'Nothing starts until you say so.',
-    tell: (name: string) => `Tell ${name} what to change`,
-    tellPlaceholder: (name: string) => `Tell ${name} what to change…`,
-    pick: 'Pick who joins',
-    proposes: (name: string, adding: boolean) => `${name} ${adding ? 'wants to add an expert' : 'proposes a Huddle session'}`
-  },
   ask: {
     q: 'Q',
     question: 'Question',
@@ -935,12 +853,6 @@ export default {
     ownAnswer: 'Or write your own answer…',
     from: (name: string) => `Question from ${name}`,
     keys: (max: string | number) => `1–${max} to choose · ↵ next`
-  },
-  huddleMode: {
-    title: 'Huddle',
-    running: 'A Huddle session is running in this chat',
-    on: 'Huddle mode is on: experts will join this request',
-    off: 'Turn on Huddle mode: experts join and work on your request'
   },
   fork: {
     forking: 'Forking…',
@@ -1068,7 +980,6 @@ export default {
   groups: {
     ranFor: (time: string) => `Ran for ${time}`,
     stopped: (count: number) => `${count} stopped`,
-    hatched: (count: number) => `Hatched ${count} expert${count > 1 ? 's' : ''}`,
     searched: (count: number) => (count > 1 ? `Searched ${count} times` : 'Searched once'),
     listed: (count: number) => `Listed ${count} folder${count > 1 ? 's' : ''}`,
     failed: (failed: string | number | null | undefined) => `${failed} failed`,
@@ -1083,7 +994,6 @@ export default {
     you: 'You'
   },
   drafts: {
-    plan: 'Drafting a Huddle plan',
     command: 'Writing a command'
   }
 };

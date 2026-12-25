@@ -1,8 +1,8 @@
 import type { Hat } from '../common/hats';
 import { mentionedMembers } from '../common/mentions';
-import { copy } from '../../../src/themes/active';
 import type { HuddleRunner, HuddleServiceDeps } from './service-core';
 import type { HuddleStore, MemberRow } from './store';
+import { huddleCopy } from '../copy';
 
 /** Something the user asked an expert: in the chat, or in the comment thread `commentId`. */
 export interface Question {
@@ -125,7 +125,7 @@ export class Consultations {
     }
 
     if (huddles.active(huddle.threadId)) {
-      throw new Error(copy.system.huddle.running);
+      throw new Error(huddleCopy.errors.running);
     }
 
     const names = experts.map((expert) => expert.trim()).filter(Boolean);
@@ -221,7 +221,7 @@ export class Consultations {
       return undefined;
     }
 
-    const closed = huddles.create(chatId, copy.system.huddle.expertQuestions);
+    const closed = huddles.create(chatId, huddleCopy.errors.expertQuestions);
     huddles.end(closed.id, '');
     const thread = threads.create(parent.workspace, parent.model, {
       title: hat.name,

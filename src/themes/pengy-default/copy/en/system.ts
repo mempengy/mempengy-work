@@ -298,35 +298,6 @@ export default {
     needName: 'Give it a name.',
     nameTooLong: 'That name is longer than 120 characters.'
   },
-  huddle: {
-    member: 'Member',
-    theUser: 'The user',
-    yourJudgment: 'Use your judgment.',
-    notNeeded: 'Was not needed.',
-    stoppedByUser: 'Stopped by the user.',
-    expertQuestions: 'Questions to an expert',
-    none: 'This chat has no huddle.',
-    pickOne: 'Pick at least one expert.',
-    stoppedAtEnd: 'Stopped at the end of the Huddle session.',
-    alreadyIn: (name: string) => `${name} is already in this Huddle session.`,
-    unfinished: 'Did not finish before the Huddle session ended.',
-    running: 'A Huddle session is already running in this chat.'
-  },
-  experts: {
-    teamName: 'A team needs a name.',
-    needName: 'An expert needs a name.',
-    teamMembers: 'A team needs at least one expert.',
-    presetKeep: 'A preset expert cannot be removed.',
-    notHatched: 'That expert was not hatched in this chat.',
-    nameLimit: 'An expert name can be at most 40 characters.',
-    shortLimit: (limit: number) => `An expert description can be at most ${limit} characters.`,
-    pickColour: 'Pick one of the eight colours for the expert.',
-    presetReadOnly: 'A preset expert cannot be changed. Make a new one instead.',
-    needPrompt: 'An expert needs a prompt: what it looks for and how it works.',
-    nameClash: (name: string) => `There is already an expert named "${name}". Rename one of them first.`,
-    nameTaken: (name: string) => `There is already an expert named "${name}". Pick another name, or use that expert.`,
-    personaName: (name: string) => `"${name}" is the main chat's name. Pick another name for the expert.`
-  },
   usage: {
     daily: 'Daily',
     weekly: 'Weekly',

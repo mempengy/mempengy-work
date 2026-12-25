@@ -16,6 +16,7 @@ import { personaName } from '../../../../src/renderer/src/state';
 import { copy } from '../../../../src/themes/active';
 import { usePaneThreadId } from '@/pane-context';
 import { huddleClient } from '../client';
+import { huddleCopy } from '../../copy';
 
 /** The prompt of an expert hatched for this chat: a line or two, and the rest opens on request. */
 function HatchedPrompt({ prompt }: { prompt: string }) {
@@ -54,7 +55,7 @@ function ProposalHeader({ args, adding }: { args: Record<string, unknown>; addin
   return (
     <div class={cn('px-6 pt-5', !adding && 'pb-1')}>
       <div class="flex items-center gap-2 text-xs tracking-wide text-muted-foreground">
-        <span>{copy.chat.huddle.proposes(personaName(), adding)}</span>
+        <span>{huddleCopy.chatDialog.proposes(personaName(), adding)}</span>
         <span class="ml-auto flex items-center gap-1.5">
           <span class="size-1.5 animate-pulse rounded-full bg-primary" />
           {copy.chat.status.waitingForYou}
@@ -63,7 +64,7 @@ function ProposalHeader({ args, adding }: { args: Record<string, unknown>; addin
       {!adding && (
         <>
           <div role="heading" aria-level={3} class="mt-3 font-serif text-[21px] font-normal leading-snug tracking-normal">
-            {title || copy.chat.huddle.start}
+            {title || huddleCopy.chatDialog.start}
           </div>
           {rest && (
             <>
@@ -76,7 +77,7 @@ function ProposalHeader({ args, adding }: { args: Record<string, unknown>; addin
                 onClick={() => setOpen(!open)}
               >
                 <ChevronDown class={cn('size-3.5 transition-transform', open && 'rotate-180')} />
-                {open ? copy.chat.huddle.hideBrief : copy.chat.huddle.showBrief}
+                {open ? huddleCopy.chatDialog.hideBrief : huddleCopy.chatDialog.showBrief}
               </button>
             </>
           )}
@@ -98,18 +99,20 @@ interface HatListProps {
 function HatList({ hats, picked, isEditing, adding, firstTake, onToggle }: HatListProps) {
   return (
     <div class="px-6 pt-2">
-      {!adding && <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">{isEditing ? copy.chat.huddle.pick : copy.chat.huddle.who}</div>}
+      {!adding && <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">{isEditing ? huddleCopy.chatDialog.pick : huddleCopy.chatDialog.who}</div>}
       <ul class="divide-y">
         {hats.map((hat) => (
           <li key={hat.id} class="flex items-start gap-3 py-2.5">
             {isEditing && (
-              <Checkbox class="mt-2" aria-label={copy.chat.huddle.include(hat.name)} checked={picked.includes(hat.id)} onChange={() => onToggle(hat.id)} />
+              <Checkbox class="mt-2" aria-label={huddleCopy.chatDialog.include(hat.name)} checked={picked.includes(hat.id)} onChange={() => onToggle(hat.id)} />
             )}
             <MemberAvatar initials={hat.initials} color={colorOf(hat.color)} size={30} avatar={hat.avatar} />
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium">
                 {hat.name}
-                {firstTake && !firstTake.includes(hat.id) && <span class="ml-1.5 text-xs font-normal text-muted-foreground">{copy.chat.huddle.onCall}</span>}
+                {firstTake && !firstTake.includes(hat.id) && (
+                  <span class="ml-1.5 text-xs font-normal text-muted-foreground">{huddleCopy.chatDialog.onCall}</span>
+                )}
               </div>
               <div class="line-clamp-2 text-[13px] leading-snug text-muted-foreground" title={hat.short}>
                 {hat.short}
@@ -127,8 +130,8 @@ function CostMeter({ cost }: { cost: number }) {
   return (
     <div class="mx-6 mt-3 flex items-center gap-4 rounded-[10px] bg-muted/60 px-3.5 py-3">
       <div class="min-w-0 flex-1">
-        <div class="text-[13px] font-medium">{copy.chat.huddle.cost(cost)}</div>
-        <div class="mt-0.5 text-xs text-muted-foreground">{copy.chat.huddle.nothingStarts}</div>
+        <div class="text-[13px] font-medium">{huddleCopy.chatDialog.cost(cost)}</div>
+        <div class="mt-0.5 text-xs text-muted-foreground">{huddleCopy.chatDialog.nothingStarts}</div>
       </div>
       <div class="flex w-28 gap-[3px]" aria-hidden="true">
         {Array.from({ length: Math.min(cost, 8) }, (_, i) => (
@@ -149,7 +152,7 @@ function ChangeRequest({ adding, send }: { adding: boolean; send: (decisions: De
       send([
         {
           type: 'reject',
-          message: `The user did not approve this ${adding ? 'addition' : copy.chat.huddle.session} as proposed and asks for a change: ${text}\nRevise the proposal accordingly and propose it again (hatch or look up experts if needed). Do not start anything without the user's approval.`
+          message: `The user did not approve this ${adding ? 'addition' : huddleCopy.chatDialog.session} as proposed and asks for a change: ${text}\nRevise the proposal accordingly and propose it again (hatch or look up experts if needed). Do not start anything without the user's approval.`
         }
       ]);
     }
@@ -159,8 +162,8 @@ function ChangeRequest({ adding, send }: { adding: boolean; send: (decisions: De
     <div class="mx-6 mt-3 flex items-center gap-2">
       <Input
         value={note}
-        placeholder={copy.chat.huddle.tellPlaceholder(persona)}
-        aria-label={copy.chat.huddle.tell(persona)}
+        placeholder={huddleCopy.chatDialog.tellPlaceholder(persona)}
+        aria-label={huddleCopy.chatDialog.tell(persona)}
         onInput={(e) => setNote((e.currentTarget as HTMLInputElement).value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.isComposing) {
@@ -196,12 +199,12 @@ function AddActions({ hatId, hatName, cost, onAdd, send }: AddActionsProps) {
 
   return (
     <div class="flex flex-wrap items-center justify-end gap-1.5 px-6 pb-5 pt-4">
-      <span class="mr-auto text-xs text-muted-foreground">{copy.chat.huddle.cost(cost)}</span>
+      <span class="mr-auto text-xs text-muted-foreground">{huddleCopy.chatDialog.cost(cost)}</span>
       <Button variant="ghost" size="sm" onClick={decline}>
-        {copy.chat.huddle.dontAdd}
+        {huddleCopy.chatDialog.dontAdd}
       </Button>
       <Button size="sm" disabled={!hatName} onClick={onAdd}>
-        {copy.chat.huddle.add(hatName)}
+        {huddleCopy.chatDialog.add(hatName)}
       </Button>
     </div>
   );
@@ -224,14 +227,14 @@ function StartActions({ isEditing, picked, onToggleEditing, onStart, send }: Sta
         class="-ml-2 text-muted-foreground"
         onClick={() => send([{ type: 'reject', message: `The user wants to continue without a huddle.` }])}
       >
-        {copy.chat.huddle.solo(personaName())}
+        {huddleCopy.chatDialog.solo(personaName())}
       </Button>
       <span class="flex-1" />
       <Button variant="outline" size="sm" onClick={onToggleEditing}>
-        {isEditing ? copy.common.done : copy.chat.huddle.editHats}
+        {isEditing ? copy.common.done : huddleCopy.chatDialog.editHats}
       </Button>
       <Button size="sm" disabled={picked.length === 0} onClick={onStart}>
-        {copy.chat.huddle.startLower}
+        {huddleCopy.chatDialog.startLower}
       </Button>
     </div>
   );

@@ -15,6 +15,7 @@ import { MemberAvatar } from '../../../../src/renderer/src/actors/MemberAvatar';
 import { copy } from '../../../../src/themes/active';
 import { formatBudget } from '../token-labels';
 import { huddleClient } from '../client';
+import { huddleCopy } from '../../copy';
 
 export interface HuddleDialogStart {
   goal?: string;
@@ -73,7 +74,7 @@ function useTeams() {
       const team = await huddleClient.saveTeam({ name: name.trim(), hatIds });
       onSaved();
       loadTeams();
-      notice.value = copy.huddle.dialog.savedTeam(team.name);
+      notice.value = huddleCopy.dialog.savedTeam(team.name);
     } catch (e) {
       notice.value = ipcErrorMessage(e);
     }
@@ -144,9 +145,9 @@ function useDialogForm(open: boolean, threadId: string | null, start: HuddleDial
 /** What the footer says: how many experts, what it costs and where the budget stops it. */
 function costLine(total: number): string {
   const budget = huddleSettingsNow().budget;
-  const limit = budget === UNLIMITED_BUDGET ? copy.huddle.dialog.noLimit : copy.huddle.dialog.stopsAt(formatBudget(budget));
+  const limit = budget === UNLIMITED_BUDGET ? huddleCopy.dialog.noLimit : huddleCopy.dialog.stopsAt(formatBudget(budget));
 
-  return copy.huddle.dialog.summary(total, total + 1, limit);
+  return huddleCopy.dialog.summary(total, total + 1, limit);
 }
 
 /**
@@ -186,8 +187,8 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
     <Modal
       open={open}
       onOpenChange={(isOpen) => !isOpen && onClose()}
-      title={current ? copy.chat.huddle.addTo : copy.chat.huddle.start}
-      description={copy.huddle.dialog.intro(personaName())}
+      title={current ? huddleCopy.chatDialog.addTo : huddleCopy.chatDialog.start}
+      description={huddleCopy.dialog.intro(personaName())}
     >
       {!current && <GoalField goal={goal} onGoal={setGoal} />}
       {!current && teams.length > 0 && <TeamList teams={teams} onPick={setPicked} onRemove={(id) => void removeTeam(id)} />}
@@ -203,7 +204,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
           {copy.common.cancel}
         </Button>
         <Button disabled={!canStart || busy} onClick={() => void submit()}>
-          {current ? copy.chat.huddle.addTo : copy.chat.huddle.start}
+          {current ? huddleCopy.chatDialog.addTo : huddleCopy.chatDialog.start}
         </Button>
       </div>
     </Modal>
@@ -213,8 +214,8 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
 function GoalField({ goal, onGoal }: { goal: string; onGoal: (goal: string) => void }) {
   return (
     <label class="mt-3 block text-sm">
-      <span class="mb-1 block text-muted-foreground">{copy.huddle.dialog.goal}</span>
-      <Input value={goal} placeholder={copy.huddle.dialog.goalHint} onInput={(e) => onGoal((e.currentTarget as HTMLInputElement).value)} />
+      <span class="mb-1 block text-muted-foreground">{huddleCopy.dialog.goal}</span>
+      <Input value={goal} placeholder={huddleCopy.dialog.goalHint} onInput={(e) => onGoal((e.currentTarget as HTMLInputElement).value)} />
     </label>
   );
 }
@@ -222,7 +223,7 @@ function GoalField({ goal, onGoal }: { goal: string; onGoal: (goal: string) => v
 function TeamList({ teams, onPick, onRemove }: { teams: HuddleTeam[]; onPick: (hatIds: string[]) => void; onRemove: (id: string) => void }) {
   return (
     <div class="mt-3">
-      <div class="mb-1 text-xs text-muted-foreground">{copy.huddle.dialog.teams}</div>
+      <div class="mb-1 text-xs text-muted-foreground">{huddleCopy.dialog.teams}</div>
       <div class="flex flex-wrap gap-1.5">
         {teams.map((team) => (
           <span key={team.id} class="inline-flex items-center rounded-full border text-xs">
@@ -231,7 +232,7 @@ function TeamList({ teams, onPick, onRemove }: { teams: HuddleTeam[]; onPick: (h
             </button>
             <button
               type="button"
-              aria-label={copy.huddle.dialog.deleteTeam(team.name)}
+              aria-label={huddleCopy.dialog.deleteTeam(team.name)}
               class="px-1.5 py-1 text-muted-foreground hover:text-foreground"
               onClick={() => onRemove(team.id)}
             >
@@ -261,7 +262,7 @@ function HatOption({ hat, isPresent, isPicked, onToggle }: { hat: Hat; isPresent
       <span class="min-w-0 flex-1">
         <span class="block text-sm font-medium">
           {hat.name}
-          {isPresent && <span class="ml-1 text-xs text-muted-foreground">{copy.huddle.dialog.inHuddle}</span>}
+          {isPresent && <span class="ml-1 text-xs text-muted-foreground">{huddleCopy.dialog.inHuddle}</span>}
         </span>
         <span class="block truncate text-xs text-muted-foreground">{hat.short}</span>
       </span>
@@ -280,9 +281,9 @@ function SaveTeamForm({ name, onName, onSave }: { name: string; onName: (name: s
         return onSave();
       }}
     >
-      <Input class="h-8 text-sm" value={name} placeholder={copy.huddle.dialog.saveAs} onInput={(e) => onName((e.currentTarget as HTMLInputElement).value)} />
+      <Input class="h-8 text-sm" value={name} placeholder={huddleCopy.dialog.saveAs} onInput={(e) => onName((e.currentTarget as HTMLInputElement).value)} />
       <Button variant="ghost" size="sm" type="submit" disabled={!name.trim()}>
-        {copy.huddle.dialog.saveTeam}
+        {huddleCopy.dialog.saveTeam}
       </Button>
     </form>
   );

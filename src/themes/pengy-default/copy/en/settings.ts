@@ -26,10 +26,6 @@ export default {
       label: 'Memory',
       blurb: (name: string | number | null | undefined) => `What ${name} remembers about you. Delete anything you’d rather it forgot.`
     },
-    huddle: {
-      label: 'Huddle',
-      blurb: (name: string | number | null | undefined) => `The experts ${name} brings into Huddle, and how much a Huddle session may spend.`
-    },
     profile: {
       label: 'Profile',
       blurb: (name: string | number | null | undefined) => `Give ${name} a name and a voice, and tell it what to call you.`
@@ -358,11 +354,8 @@ export default {
     local: 'Stored on this computer. Nothing is sent anywhere.'
   },
   features: {
-    huddle: 'Huddle',
     enable: (title: string | number | null | undefined) => `Enable ${title}`,
-    warning: 'These features are experimental. They may change, behave unexpectedly, or go away. They stay off until you turn them on.',
-    huddleDetail: (name: string | number | null | undefined) =>
-      `Let ${name} bring a team of experts into a chat. They work on your request together, in parallel. Uses noticeably more tokens than a normal reply.`
+    warning: 'These features are experimental. They may change, behave unexpectedly, or go away. They stay off until you turn them on.'
   },
   instructions: {
     global: 'For every chat',
