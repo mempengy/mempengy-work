@@ -1,12 +1,10 @@
 import { Square } from 'lucide-preact';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useMemo } from 'preact/hooks';
-import { isFeatureLive } from '@/chat-slots';
+import { chatSlots, isFeatureLive } from '@/chat-slots';
 import { workingTabs } from '@/browser';
-import { computerSession } from '@/state/computer';
 import type { TState } from '../../../../shared/transcript';
 import { Blocks } from './Blocks';
-import { ComputerCard } from './ComputerCard';
 import { BrowserCard } from './BrowserCard';
 import { PlanCard } from './PlanCard';
 import { Calm } from './enter';
@@ -29,7 +27,7 @@ interface TranscriptProps {
 
 /** Folded while something below it wants the room: a live window or tab, or a card waiting on the user. */
 function LiveTodos({ id, st, todos }: { id: string | null; st: TState; todos: TodoBlock }) {
-  const hasLiveCard = !!id && ((computerSession.value?.threadId === id && !!computerSession.value.window) || !!workingTabs.value[id]);
+  const hasLiveCard = !!id && (!!chatSlots.holdsRoom?.(id) || !!workingTabs.value[id]);
 
   return <PlanCard b={todos} live stopped={false} isCompact={hasLiveCard || st.status === 'approval'} />;
 }
@@ -69,7 +67,7 @@ export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork, header
             </div>
           )}
           {todos && <LiveTodos id={id} st={st} todos={todos} />}
-          <ComputerCard threadId={id} blocks={st.blocks} />
+          {chatSlots.TranscriptTail && <chatSlots.TranscriptTail threadId={id} blocks={st.blocks} />}
           <BrowserCard threadId={id} blocks={st.blocks} />
           <TailRow tail={tail} id={id} st={st} />
         </div>

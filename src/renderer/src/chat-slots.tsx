@@ -159,6 +159,13 @@ export interface ApprovalSlotProps {
   threadId?: string;
 }
 
+/** A warning on the card that asks about a call: a badge in its title and a line under the request. */
+export interface ApprovalWarning {
+  appliesTo: (toolName: string) => boolean;
+  badge: string;
+  note: (personaName: string) => string;
+}
+
 /** A section a feature adds to the Tasks list, for work it runs in the background for a chat. */
 export interface TasksSlot {
   /** A hook: how many the chat has, and how many of them are running. Called on every render of the Tasks tab. */
@@ -207,13 +214,54 @@ export interface ChatSlots {
   /** How the transcript says each of the feature's tool calls, by tool. */
   toolWords?: Readonly<Record<string, ToolWords>>;
   toolGroups?: readonly ToolGroupSlot[];
+  /** Under the transcript's rows, where a feature shows what the run is doing live. */
+  TranscriptTail?: ComponentType<{ threadId: string | null; blocks: Block[] }>;
+  /** Whether something the feature shows live below the rows wants the room, so the plan above it folds. Reads signals. */
+  holdsRoom?: (threadId: string | null) => boolean;
+  /** Calls that go beyond the app, which the approval card says so about. */
+  approvalWarnings?: readonly ApprovalWarning[];
   /** What the interface says while the model writes a call, for a tool that has its own words. */
   draftLabels?: Readonly<Record<string, string>>;
 }
 
 export const chatSlots: ChatSlots = {};
 
-export const fillChatSlots = (slots: ChatSlots) => void Object.assign(chatSlots, slots);
+/** Draws two components one after the other, for a slot that more than one feature fills. */
+function drawBoth<Props extends object>(first: ComponentType<Props>, second: ComponentType<Props>): ComponentType<Props> {
+  const First = first as ComponentType<object>;
+  const Second = second as ComponentType<object>;
+
+  return (props: Props) => (
+    <>
+      <First {...props} />
+      <Second {...props} />
+    </>
+  );
+}
+
+/** Slots that more than one feature may fill are joined; the others are the one feature's, and a second filling them replaces the first. */
+export function fillChatSlots(slots: ChatSlots) {
+  const { ChatStrip, TranscriptTail, approvalCards, toolWords, draftLabels, toolGroups, approvalWarnings, holdsRoom } = chatSlots;
+  Object.assign(chatSlots, slots);
+  if (ChatStrip && slots.ChatStrip) {
+    chatSlots.ChatStrip = drawBoth(ChatStrip, slots.ChatStrip);
+  }
+
+  if (TranscriptTail && slots.TranscriptTail) {
+    chatSlots.TranscriptTail = drawBoth(TranscriptTail, slots.TranscriptTail);
+  }
+
+  if (holdsRoom && slots.holdsRoom) {
+    const [before, after] = [holdsRoom, slots.holdsRoom];
+    chatSlots.holdsRoom = (threadId) => before(threadId) || after(threadId);
+  }
+
+  chatSlots.approvalCards = { ...approvalCards, ...slots.approvalCards };
+  chatSlots.toolWords = { ...toolWords, ...slots.toolWords };
+  chatSlots.draftLabels = { ...draftLabels, ...slots.draftLabels };
+  chatSlots.toolGroups = [...(toolGroups ?? []), ...(slots.toolGroups ?? [])];
+  chatSlots.approvalWarnings = [...(approvalWarnings ?? []), ...(slots.approvalWarnings ?? [])];
+}
 
 export const isFeatureLive = (threadId: string | null) => chatSlots.isLive?.(threadId) ?? false;
 

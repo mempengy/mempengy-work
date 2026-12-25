@@ -1,10 +1,10 @@
 import { MousePointer2 } from 'lucide-preact';
-import { stopRun } from '@/agent';
-import { personaName } from '@/state';
-import { computerSession } from '@/state/computer';
-import { STOP_KEYS } from '../../../../shared/computer';
-import { copy } from '../../../../themes/active';
-import { Button } from '../ui/button';
+import { stopRun } from '../../../src/renderer/src/agent';
+import { personaName } from '../../../src/renderer/src/state';
+import { computerSession } from '../../../src/renderer/src/state/computer';
+import { STOP_KEYS } from '../../../src/shared/computer';
+import { copy } from '../../../src/themes/active';
+import { Button } from '../../../src/renderer/src/components/ui/button';
 
 /** Says that this chat is using the computer, with a way to stop it. */
 export function ComputerBanner({ threadId }: { threadId: string | null }) {

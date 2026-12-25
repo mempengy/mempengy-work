@@ -1,12 +1,12 @@
 import { Monitor } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
-import { computerClient, computerSession } from '@/state/computer';
-import { frameKey, lastFrames } from '@/state/previews';
-import type { ComputerWindow } from '../../../../shared/computer';
-import type { Block } from '../../../../shared/transcript';
-import { copy } from '../../../../themes/active';
-import { PreviewCard } from './PreviewCard';
-import { useLiveStream } from './use-live-stream';
+import { computerClient, computerSession } from '../../../src/renderer/src/state/computer';
+import { frameKey, lastFrames } from '../../../src/renderer/src/state/previews';
+import type { ComputerWindow } from '../../../src/shared/computer';
+import type { Block } from '../../../src/shared/transcript';
+import { copy } from '../../../src/themes/active';
+import { PreviewCard } from '../../../src/renderer/src/components/chat/PreviewCard';
+import { useLiveStream } from '../../../src/renderer/src/components/chat/use-live-stream';
 
 /** The window the agent works in: live while it holds the computer, and its last view afterwards. */
 
@@ -71,18 +71,4 @@ export function ComputerCard({ threadId, blocks }: { threadId: string | null; bl
   }
 
   return <LiveCard key={session.window.windowId} threadId={threadId} target={session.window} doing={session.doing} blocks={blocks} />;
-}
-
-/** What stays in the conversation where the agent worked in a window. */
-export function LastWindowCard({ threadId, appName, windowId, image }: { threadId: string; appName: string; windowId: number; image?: string }) {
-  const still = lastFrames.value[frameKey(threadId, windowId)] ?? image;
-
-  return (
-    <PreviewCard
-      picture={still && <img src={still} alt={copy.chat.computer.preview(appName)} class="h-full w-full object-contain" />}
-      icon={<Monitor size={16} class="shrink-0" />}
-      title={appName}
-      detail={copy.chat.preview.lastView}
-    />
-  );
 }

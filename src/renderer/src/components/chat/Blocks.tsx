@@ -27,7 +27,7 @@ import { ThoughtBlock } from './ThoughtBlock';
 import { CompactNote } from './CompactNote';
 import { ErrorCard } from './ErrorCard';
 import { ChangesCard } from './ChangesCard';
-import { LastWindowCard } from './ComputerCard';
+import { LastWindowCard } from './LastWindowCard';
 import { LastTabCard } from './BrowserCard';
 import { CardedShots } from './carded-shots';
 import { appName } from './tool-words';

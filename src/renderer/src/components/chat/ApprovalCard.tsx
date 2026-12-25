@@ -19,8 +19,6 @@ import { useCanAnimate } from './enter';
 import { isShellTool } from '@/tool-kinds';
 import { copy } from '../../../../themes/active';
 import { chatSlots } from '../../chat-slots';
-import { ComputerAccessCard } from './ComputerAccessCard';
-import { REQUEST_ACCESS } from '../../../../shared/computer';
 import { customDescription } from './RequestPreview';
 import { useApprovalSandbox, type useThreadSandbox } from './use-thread-environment';
 import { usePaneProject, usePaneThreadId } from '@/pane-context';
@@ -296,7 +294,7 @@ function ApprovalCardDefault({ b, threadId }: { b: ApprovalBlock; threadId?: str
   const canAnimate = useCanAnimate(b.id);
   const enter = canAnimate ? 'enter' : '';
   const singleBadge = isSingleShell ? sandboxBadge(single!.call.args, sandbox) : null;
-  const usesComputer = b.requests.some((request) => request.call.name.startsWith('computer_'));
+  const warning = chatSlots.approvalWarnings?.find((candidate) => b.requests.some((request) => candidate.appliesTo(request.call.name)));
   const words = single ? describeRequest(single.call.name, single.call.args, personaName()) : null;
   if (b.status !== 'pending') {
     return <DecidedRow b={b} canAnimate={canAnimate} />;
@@ -329,9 +327,9 @@ function ApprovalCardDefault({ b, threadId }: { b: ApprovalBlock; threadId?: str
             {singleBadge.label}
           </Badge>
         )}
-        {usesComputer && (
+        {warning && (
           <Badge shape="pill" class="ml-auto bg-danger/15 text-danger">
-            {copy.chat.approval.outside}
+            {warning.badge}
           </Badge>
         )}
       </div>
@@ -341,7 +339,7 @@ function ApprovalCardDefault({ b, threadId }: { b: ApprovalBlock; threadId?: str
             <RequestItem sandbox={sandbox} key={request.call.id} request={request} isSingle={!!single} isSingleShell={isSingleShell} editor={editor} />
           ))}
         </div>
-        {usesComputer && <p class="mt-2 text-xs text-muted-foreground">{copy.chat.approval.otherApp(personaName())}</p>}
+        {warning && <p class="mt-2 text-xs text-muted-foreground">{warning.note(personaName())}</p>}
         <div class="mt-3 flex flex-wrap gap-2 pb-0.5">
           {editing ? (
             <>
@@ -368,10 +366,6 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
   const FeatureCard = request && b.status === 'pending' ? chatSlots.approvalCards?.[request.call.name] : undefined;
   if (request && FeatureCard) {
     return <FeatureCard threadId={threadId} call={request.call} />;
-  }
-
-  if (request && b.status === 'pending' && request.call.name === REQUEST_ACCESS) {
-    return <ComputerAccessCard threadId={threadId} args={request.call.args} />;
   }
 
   return <ApprovalCardDefault b={b} threadId={threadId} />;
