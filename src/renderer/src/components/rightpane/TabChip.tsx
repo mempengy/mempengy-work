@@ -1,4 +1,5 @@
 import { X } from 'lucide-preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { notice } from '@/state';
 import { activateTab, isArtifactTab, isContribTab, isUnread, keyOf, moveTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
@@ -60,7 +61,7 @@ function chipClass(tab: Tab, isActive: boolean, drag: TabDrag, isLast: boolean) 
   const isDropTarget = !!drag.key && drag.key !== tabKey;
 
   return cn(
-    'enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors',
+    'group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors',
     isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
     tab.kind !== 'files' && tab.kind !== 'jobs' && 'max-w-[190px]',
     drag.key === tabKey && 'opacity-50',
@@ -123,9 +124,75 @@ function dragHandlers({ id, tab, following, drag, onDrag }: TabChipProps) {
   };
 }
 
+/** The chats whose strip is on screen, and the tabs it shows, so a tab that arrives in a strip already showing can be told from the tabs of a chat just opened. */
+const strips = new Map<string, Set<string>>();
+
+/** Marks a chat's strip as on screen while its header is. The header calls it, so a strip with no tabs yet still counts. */
+export function useStripShown(id: string | null) {
+  useLayoutEffect(() => {
+    if (!id) {
+      return;
+    }
+
+    strips.set(id, strips.get(id) ?? new Set<string>());
+
+    return () => void strips.delete(id);
+  }, [id]);
+}
+
+/** Whether this tab was opened just now in a strip that was already showing, which is when it grows into place instead of fading in. */
+function useIsNewTab(id: string | null, tabKey: string): boolean {
+  const isNew = useRef(!!id && !!strips.get(id) && !strips.get(id)!.has(tabKey));
+  useLayoutEffect(() => {
+    if (!id) {
+      return;
+    }
+
+    const keys = strips.get(id) ?? new Set<string>();
+    keys.add(tabKey);
+    strips.set(id, keys);
+
+    return () => void keys.delete(tabKey);
+  }, [id, tabKey]);
+
+  return isNew.current;
+}
+
+/** How the tab moves: shrinking away when closed, growing in when just opened, fading in when the strip was just shown. */
+function motionClass(isLeaving: boolean, isNew: boolean): string {
+  if (isLeaving) {
+    return 'shrink-out';
+  }
+
+  return isNew ? 'grow-in' : 'enter-soft';
+}
+
+/** How long a closing tab takes to shrink away. Matches `shrink-out` in the style sheet. */
+const LEAVE_MS = 240;
+
+/** Closes the tab after it has shrunk away, so what sits after it glides along instead of jumping. */
+function useLeave(onClose: () => void) {
+  const [isLeaving, setIsLeaving] = useState(false);
+  useEffect(() => {
+    if (!isLeaving) {
+      return;
+    }
+
+    const timer = window.setTimeout(onClose, LEAVE_MS);
+
+    return () => window.clearTimeout(timer);
+    // oxlint-disable-next-line react/exhaustive-deps -- starts once, when the tab begins to leave
+  }, [isLeaving]);
+  const leave = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? onClose() : setIsLeaving(true));
+
+  return { isLeaving, leave };
+}
+
 export function TabChip(props: TabChipProps) {
   const { id, tab, following, isActive, isRenaming, isBusy, drag, onRename, onClose, onContextMenu } = props;
   const tabKey = keyOf(tab);
+  const isNew = useIsNewTab(id, tabKey);
+  const { isLeaving, leave } = useLeave(() => onClose(tab));
   const Icon = tabMeta(tab, id).icon;
   const isPulsing = isBusy && (!isActive || (isContribTab(tab) && !!featureTab(tab.kind)?.pulsesWhenActive));
 
@@ -138,11 +205,11 @@ export function TabChip(props: TabChipProps) {
       draggable={!isRenaming}
       {...dragHandlers(props)}
       title={labelOf(tab, id)}
-      class={chipClass(tab, isActive, drag, !following)}
+      class={cn(motionClass(isLeaving, isNew), chipClass(tab, isActive, drag, !following))}
       onClick={() => id && activateTab(id, tabKey)}
       onDblClick={() => isArtifactTab(tab) && onRename(tabKey)}
       onContextMenu={(e) => onContextMenu(tab, e)}
-      onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), onClose(tab))}
+      onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), leave())}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, tabKey)}
     >
       <Icon size={14} class="shrink-0" />
@@ -162,7 +229,7 @@ export function TabChip(props: TabChipProps) {
         )}
         onClick={(e) => {
           e.stopPropagation();
-          onClose(tab);
+          leave();
         }}
       >
         <X size={12} />

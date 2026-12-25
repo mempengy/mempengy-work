@@ -417,6 +417,48 @@ body {
 .enter-soft {
   animation: fade-in 0.2s var(--ease) both;
 }
+/* A tab opened in a strip that is already showing grows into its place, so what sits after it glides along instead of jumping. */
+@keyframes grow-in {
+  from {
+    width: 0;
+    padding-inline: 0;
+    gap: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+  99% {
+    overflow: hidden;
+  }
+  to {
+    overflow: visible;
+  }
+}
+.grow-in {
+  interpolate-size: allow-keywords;
+  animation: grow-in 0.24s var(--ease) backwards;
+}
+/* A tab being closed shrinks away the same way, and is removed when it is gone (see LEAVE_MS in TabChip). */
+@keyframes shrink-out {
+  to {
+    width: 0;
+    padding-inline: 0;
+    gap: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+}
+.shrink-out {
+  interpolate-size: allow-keywords;
+  overflow: hidden;
+  pointer-events: none;
+  animation: shrink-out 0.24s var(--ease) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .grow-in,
+  .shrink-out {
+    animation: none;
+  }
+}
 /* A panel slides from the edge it lives on, and leaves the same way. */
 @keyframes panel-in {
   from {

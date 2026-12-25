@@ -31,6 +31,7 @@ import { EmptyState } from './rightpane/EmptyState';
 import { OpenMenu } from './rightpane/OpenMenu';
 import { PaneActions } from './rightpane/PaneActions';
 import { TabStrip } from './rightpane/TabStrip';
+import { useStripShown } from './rightpane/TabChip';
 import { TabBody } from './rightpane/TabBody';
 import type { ThreadRow } from '../../../shared/ipc';
 
@@ -141,6 +142,7 @@ interface PaneHeaderProps {
 
 function PaneHeader({ id, layout, active, width, open, fullWidth, isOverlay, startGap, onToggleFullWidth, onClosePane }: PaneHeaderProps) {
   const paneId = usePaneId();
+  useStripShown(id);
 
   return (
     <div class="flex h-12 shrink-0 items-center gap-1 border-b pr-3">
