@@ -1,5 +1,5 @@
 import { X } from 'lucide-preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { notice } from '@/state';
 import { activateTab, isArtifactTab, isUnread, keyOf, moveTab, type Tab } from '@/tabs';
 import { cn } from '@/lib/utils';
@@ -144,10 +144,41 @@ function useIsNewTab(id: string | null, tabKey: string): boolean {
   return isNew.current;
 }
 
+/** How the tab moves: shrinking away when closed, growing in when just opened, fading in when the strip was just shown. */
+function motionClass(isLeaving: boolean, isNew: boolean): string {
+  if (isLeaving) {
+    return 'shrink-out';
+  }
+
+  return isNew ? 'grow-in' : 'enter-soft';
+}
+
+/** How long a closing tab takes to shrink away. Matches `shrink-out` in the style sheet. */
+const LEAVE_MS = 240;
+
+/** Closes the tab after it has shrunk away, so what sits after it glides along instead of jumping. */
+function useLeave(onClose: () => void) {
+  const [isLeaving, setIsLeaving] = useState(false);
+  useEffect(() => {
+    if (!isLeaving) {
+      return;
+    }
+
+    const timer = window.setTimeout(onClose, LEAVE_MS);
+
+    return () => window.clearTimeout(timer);
+    // oxlint-disable-next-line react/exhaustive-deps -- starts once, when the tab begins to leave
+  }, [isLeaving]);
+  const leave = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? onClose() : setIsLeaving(true));
+
+  return { isLeaving, leave };
+}
+
 export function TabChip(props: TabChipProps) {
   const { id, tab, following, isActive, isRenaming, isBusy, drag, onRename, onClose, onContextMenu } = props;
   const tabKey = keyOf(tab);
   const isNew = useIsNewTab(id, tabKey);
+  const { isLeaving, leave } = useLeave(() => onClose(tab));
   const Icon = tabMeta(tab, id).icon;
   const isPulsing = isBusy && (!isActive || tab.kind === 'browser');
 
@@ -160,11 +191,11 @@ export function TabChip(props: TabChipProps) {
       draggable={!isRenaming}
       {...dragHandlers(props)}
       title={labelOf(tab, id)}
-      class={cn(isNew ? 'grow-in' : 'enter-soft', chipClass(tab, isActive, drag, !following))}
+      class={cn(motionClass(isLeaving, isNew), chipClass(tab, isActive, drag, !following))}
       onClick={() => id && activateTab(id, tabKey)}
       onDblClick={() => isArtifactTab(tab) && onRename(tabKey)}
       onContextMenu={(e) => onContextMenu(tab, e)}
-      onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), onClose(tab))}
+      onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), leave())}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, tabKey)}
     >
       <Icon size={14} class="shrink-0" />
@@ -184,7 +215,7 @@ export function TabChip(props: TabChipProps) {
         )}
         onClick={(e) => {
           e.stopPropagation();
-          onClose(tab);
+          leave();
         }}
       >
         <X size={12} />

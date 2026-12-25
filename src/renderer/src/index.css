@@ -421,6 +421,8 @@ body {
 @keyframes grow-in {
   from {
     width: 0;
+    padding-inline: 0;
+    gap: 0;
     opacity: 0;
     overflow: hidden;
   }
@@ -435,8 +437,25 @@ body {
   interpolate-size: allow-keywords;
   animation: grow-in 0.24s var(--ease) backwards;
 }
+/* A tab being closed shrinks away the same way, and is removed when it is gone (see LEAVE_MS in TabChip). */
+@keyframes shrink-out {
+  to {
+    width: 0;
+    padding-inline: 0;
+    gap: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+}
+.shrink-out {
+  interpolate-size: allow-keywords;
+  overflow: hidden;
+  pointer-events: none;
+  animation: shrink-out 0.24s var(--ease) forwards;
+}
 @media (prefers-reduced-motion: reduce) {
-  .grow-in {
+  .grow-in,
+  .shrink-out {
     animation: none;
   }
 }
