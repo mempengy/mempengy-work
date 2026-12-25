@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { countMenuOverBrowser } from '@/layout';
-import { api } from '@/api';
+import { browserApi } from '@/browser-api';
 import { clearBrowserPreview, showBrowserPreview } from '@/browser';
 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -9,7 +9,7 @@ const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() 
 /** Puts a still picture of the page where the native browser view is (when one can be captured), and hides the view. */
 async function freezeBrowser(tabId: string) {
   try {
-    const image = await api.browser.screenshot(tabId);
+    const image = await browserApi.screenshot(tabId);
     if (image) {
       const preview = new Image();
       preview.src = `data:image/png;base64,${image}`;
@@ -21,7 +21,7 @@ async function freezeBrowser(tabId: string) {
     // No website open or capture unavailable: still hide the native view so the menu can open.
   }
 
-  await api.browser.bounds(tabId, null).catch(() => {});
+  await browserApi.bounds(tabId, null).catch(() => {});
 }
 
 /** Opening the menu over the browser first swaps the native view for a picture of it. */

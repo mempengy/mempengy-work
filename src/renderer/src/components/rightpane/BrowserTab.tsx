@@ -14,14 +14,14 @@ import { browserInfo, browserLabel, browserPreviews, navigateTab } from '@/brows
 import type { Tab } from '@/tabs';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
-import { api } from '@/api';
+import { browserApi } from '@/browser-api';
 import { createResizeFreeze, type Still } from './resize-freeze';
 import { FakeBrowserPage } from '../../dev/FakeBrowserPage';
 import { copy } from '../../../../themes/active';
 import { findModel } from '../../../../shared/model-ref';
 
 async function captureStill(tabId: string, size?: { width: number; height: number }) {
-  const src = await api.browser.still(tabId, size);
+  const src = await browserApi.still(tabId, size);
   if (!src) {
     return null;
   }
@@ -46,7 +46,7 @@ function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolea
 
     const freeze = createResizeFreeze({
       capture: (size) => captureStill(tabId, size),
-      bounds: (bounds) => api.browser.bounds(tabId, bounds),
+      bounds: (bounds) => browserApi.bounds(tabId, bounds),
       show: setStill,
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     });
@@ -192,7 +192,7 @@ function ControlButton({ tabId, pageInfo }: { tabId: string; pageInfo: PageInfo 
         size="icon"
         aria-label={label}
         aria-pressed={isControlled}
-        onClick={() => void api.browser.control(tabId, !isControlled)}
+        onClick={() => void browserApi.control(tabId, !isControlled)}
       >
         {!isControlled && pageInfo?.busy ? <CircleStop size={14} /> : <Hand size={14} />}
       </Button>
@@ -219,7 +219,7 @@ function useAreaSelection(tabId: string, url: string, thread: string | null, isL
   const startSelect = async () => {
     const mine = ++wanted.current;
     try {
-      const png = await api.browser.screenshot(tabId);
+      const png = await browserApi.screenshot(tabId);
       if (!png) {
         throw new Error(copy.pane.browser.noPage);
       }
@@ -260,7 +260,7 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
   const url = pageInfo?.url ?? tab.url ?? '';
   useEffect(() => {
     if (thread) {
-      void api.browser.open(thread, tab.id, tab.url).catch(() => {});
+      void browserApi.open(thread, tab.id, tab.url).catch(() => {});
     }
     // oxlint-disable-next-line react/exhaustive-deps -- `tab.url` only seeds the view; re-running on each navigation would reopen it
   }, [thread, tab.id]);
@@ -274,7 +274,7 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
 
   const nav = (action: 'back' | 'forward' | 'reload' | 'stop') => {
     endSelect();
-    void api.browser.nav(tab.id, action);
+    void browserApi.nav(tab.id, action);
   };
 
   return (

@@ -4,6 +4,7 @@ import { gitMain } from './git/main';
 import { codegraphMain } from './codegraph/main';
 import { computerMain } from './computer/main';
 import { a2uiMain } from './a2ui/main';
+import { browserMain } from './browser/main';
 import { htmlMain } from './html/main';
 import { flowMain } from './flow/main';
 import { officeMain } from './office/main';
@@ -25,5 +26,6 @@ export const mainFeatures: MainFeature[] = [
   officeMain,
   flowMain,
   a2uiMain,
-  htmlMain
+  htmlMain,
+  browserMain
 ];

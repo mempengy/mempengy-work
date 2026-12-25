@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { session, type BrowserWindow, type Rectangle } from 'electron';
-import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc';
+import type { BrowserEvent, BrowserTabInfo } from '../../../src/shared/ipc';
 import { BrowserService, type BrowserOptions } from './service';
 import type { TabGate } from './gate';
 import { NO_ACCESS, type BrowserAccess } from './access';
 import { isLocalHost, loopbackPort, parseWebAddress } from './address';
 import { BrowserFiles } from './files';
-import { FILE_SCHEME } from './file-scheme';
+import { FILE_SCHEME } from '../../../src/main/browser/file-scheme';
 import { guardSession, isNavigationAllowed } from './guard';
-import { copy } from '../../themes/active';
+import { copy } from '../../../src/themes/active';
 import { WorkingTabs } from './working';
 
 export const MAX_TABS_PER_TASK = 8;

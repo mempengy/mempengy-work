@@ -89,8 +89,11 @@ const featureOf = (path: string) => features.find((feature) => path === `contrib
 
 test('the core reaches contrib only through its three registry files', () => {
   assert.deepEqual(
-    // The dev fixtures build sample files with a feature's own codec; they are not shipped.
-    reaches(files('src'), (file, to) => to.startsWith('contrib/') && !SEAMS.includes(to) && !file.startsWith('src/renderer/src/dev/')),
+    // The dev fixtures and checks use a feature's own code; they are not shipped.
+    reaches(
+      files('src'),
+      (file, to) => to.startsWith('contrib/') && !SEAMS.includes(to) && !file.startsWith('src/renderer/src/dev/') && !file.startsWith('src/main/dev/')
+    ),
     []
   );
 });

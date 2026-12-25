@@ -1,11 +1,11 @@
-import type { BrowserAccess } from '../browser/access';
+import type { LocalAccess } from '../contrib-host/types';
 import { threadSandbox } from '../thread-sandbox';
 import type { Models } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
 
-/** What a chat's browser tabs may reach on this machine: its jobs' ports and its folders' files. */
-export function browserAccess({ settings, threads, sandbox }: Models, { projects, rootOfThread }: Stores, services: Services): BrowserAccess {
+/** What a chat's pages may reach on this machine: its jobs' ports and its folders' files. */
+export function localAccessOf({ settings, threads, sandbox }: Models, { projects, rootOfThread }: Stores, services: Services): LocalAccess {
   const sandboxOf = threadSandbox(settings, threads);
 
   return {

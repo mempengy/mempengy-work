@@ -11,7 +11,6 @@ import type { Extensions } from './extensions';
 import type { Models } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
-import { getBrowser } from '../window';
 
 /** The window's view of each chat. */
 export function createSessions({
@@ -75,7 +74,6 @@ export function createRuns({ models, stores, services, agent: { agent, features 
     snapshots,
     hooks,
     onTurnEnd: (id, outcome, text) => {
-      getBrowser()?.endTurn(id);
       stores.bus.emit('turnEnded', { threadId: id, text, outcome });
       commentAsks.turnEnded(id, outcome);
       const model = threads.get(id)?.model || settings.activeModel;

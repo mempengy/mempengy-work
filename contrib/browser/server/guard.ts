@@ -4,7 +4,7 @@
  */
 import { isLocalHost, loopbackPort } from './address';
 import type { BrowserAccess } from './access';
-import { FILE_SCHEME } from './file-scheme';
+import { FILE_SCHEME } from '../../../src/main/browser/file-scheme';
 
 const parse = (address: string) => {
   try {

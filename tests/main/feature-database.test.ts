@@ -25,6 +25,7 @@ const hostDeps = (dir: string): HostDeps => ({
   },
   astGrep: () => Promise.resolve(null),
   invalidateAgents: () => undefined,
+  windowOfSender: () => undefined,
   send: () => 0
 });
 

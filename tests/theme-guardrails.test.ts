@@ -17,6 +17,7 @@ const BRAND = /Mempengy|Pengy(?![A-Za-z])/g;
 /** The colours a file may hold. */
 const COLORS_ALLOWED: Record<string, { why: string; values: string[] }> = {
   'contrib/office/common/engine/office.ts': { why: 'the contact sheet of slides drawn for the model', values: ['#8a8f98', '#ffffff'] },
+  'contrib/browser/renderer.ts': { why: 'the stand-in page drawn when there is no main process (a plain browser tab)', values: ['#fff', '#222'] },
   'src/main/window.ts': { why: 'a transparent window', values: ['#00000000'] },
   'contrib/office/window/PptxPane.tsx': {
     why: "selectors that match the slide library's own inline styles",

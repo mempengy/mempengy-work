@@ -9,6 +9,7 @@ import type { RunHooks, RunOverrides } from '../run-hooks';
 import { joinFirstParty } from '../first-party';
 import { openFeatureDatabase } from './feature-database';
 import { grantedParts } from './privileged';
+import type { BrowserWindow } from 'electron';
 import { setFileEngine } from '../file-engine';
 import { registerPartRules } from '../agent/tools/claim-rules';
 import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature } from './types';
@@ -20,12 +21,15 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   databaseDir: string;
   /** The app's own stores, given to the features that have the `core-stores` capability. */
   core?: CoreAccess;
+  /** The app window that a call from the window came from. */
+  windowOfSender: (sender: unknown) => BrowserWindow | undefined;
   /** Tells every window of the app; gives how many it reached. */
   send: (event: ContribEvent) => number;
 }
 
-function contextFor(id: string, deps: HostDeps, opened: Map<string, DatabaseSync>, hasCoreStores: boolean): FeatureContext {
+function contextFor(id: string, deps: HostDeps, opened: Map<string, DatabaseSync>, hasCoreStores: boolean, sender: { current: unknown }): FeatureContext {
   return {
+    senderWindow: () => deps.windowOfSender(sender.current),
     ...(hasCoreStores && deps.core ? { core: deps.core } : {}),
     settings: createSettingsFile(deps.settingsDir, id),
     dataDir: () => {
@@ -80,9 +84,11 @@ function guardedHooks(id: string, hooks: FeatureHooks): RunHooks {
 /** Sets up every feature once and gathers what each one contributes. */
 export function createFeatureHost(features: readonly MainFeature[], deps: HostDeps) {
   const databases = new Map<string, DatabaseSync>();
+  /** Who sent the call being answered, for `senderWindow`. Handlers start synchronously, so nothing else can change it before they read it. */
+  const sender: { current: unknown } = { current: undefined };
   const running: (FeatureRuntime & { id: string })[] = features.map(({ manifest: { id, capabilities = [] }, setup }) => ({
     id,
-    ...guarded(id, 'setup', () => setup?.(contextFor(id, deps, databases, capabilities.includes('core-stores'))), undefined)
+    ...guarded(id, 'setup', () => setup?.(contextFor(id, deps, databases, capabilities.includes('core-stores'), sender)), undefined)
   }));
   const privileged = joinFirstParty(
     running.flatMap((runtime, i) => {
@@ -102,6 +108,7 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
         onQuit: _g,
         partRules: _h,
         fileEngine: _i,
+        windows: _j,
         ...parts
       } = runtime;
       const { granted, refused } = grantedParts(features[i].manifest.capabilities ?? [], { ...parts, ...(fullHooks ? { hooks: fullHooks } : {}) });
@@ -135,13 +142,19 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
 
   return {
     privileged,
+    /** What the features want to know about the app's windows. */
+    windowObservers: running.flatMap((feature) => (feature.windows ? [feature.windows] : [])),
     tools: () => running.flatMap((feature) => guarded(feature.id, 'tools', () => feature.tools?.() ?? [], [])),
     hooks: running.flatMap((feature) => (feature.hooks ? [guardedHooks(feature.id, feature.hooks)] : [])),
     /** `more` are the channels of what was made after setup (a feature that starts runs gives its handlers then). */
     registerIpc(handle: (channel: ContribChannel, listener: (event: unknown, ...args: unknown[]) => unknown) => void, more: FeatureIpc[] = []) {
       for (const ipc of [...running.map((feature) => feature.ipc), ...more]) {
         for (const [method, handler] of Object.entries(ipc?.handlers ?? {})) {
-          handle(channelOf(ipc!.id, method), (_e, ...args) => handler(...args));
+          handle(channelOf(ipc!.id, method), (e, ...args) => {
+            sender.current = (e as { sender?: unknown } | undefined)?.sender;
+
+            return handler(...args);
+          });
         }
       }
     },
