@@ -2,6 +2,7 @@ import * as dev from './dev';
 import { registerFrameScheme } from './shown-protocol';
 import { app, ipcMain, type BrowserWindow } from 'electron';
 import { mkdirSync } from 'node:fs';
+import { enableCompileCache, flushCompileCache } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { listenForOpenFolder } from './open-folder';
@@ -33,6 +34,9 @@ if (isFirstInstance) {
 
 registerFrameScheme();
 listenForOpenFolder();
+// Compiling `./bootstrap` is most of the time the window cannot be moved after it opens; from the second launch on the compiled
+// code comes from disk instead. Kept with Chromium's caches, which sandboxed commands cannot write, since this process runs it.
+enableCompileCache(join(paths.browser, 'compiled-code'));
 
 /**
  * This file stays small so the window can open before the rest of the main process is loaded: the agent, providers, stores
@@ -113,6 +117,8 @@ app.whenReady().then(async () => {
     const { boot } = await import('./bootstrap');
     const loaded = sinceStart();
     await boot(paths);
+    // Written now rather than at quit, which a crash or a forced quit would skip.
+    flushCompileCache();
     console.log(`[startup] window ${shown} ms, code loaded ${loaded} ms, ready ${sinceStart()} ms`);
   } catch (e) {
     console.error('[startup] The app failed to start:', e);
