@@ -71,6 +71,16 @@ function mapGitLabStatus(diff: GitLabDiffDto): DiffFileStatus {
   return 'modified';
 }
 
+function isInsufficientScopeError(text: string): boolean {
+  try {
+    const parsed = JSON.parse(text) as { error?: unknown };
+
+    return parsed.error === 'insufficient_scope';
+  } catch {
+    return false;
+  }
+}
+
 export class GitLabProvider {
   constructor(
     private auth: ReviewAuthManager,
@@ -305,6 +315,18 @@ export class GitLabProvider {
     if (response.status === 401) {
       this.auth.markNeedsReauth('gitlab', serverId);
       throw new Error(`${server.label} session expired. Please sign in again.`);
+    }
+
+    if (response.status === 403) {
+      const text = await response.text().catch(() => '');
+      if (isInsufficientScopeError(text)) {
+        this.auth.markNeedsReauth('gitlab', serverId);
+        throw new Error(
+          `${server.label} token is missing required API scopes (needs api or read_api). Sign in again with a Personal Access Token or an OAuth app that grants api access.`
+        );
+      }
+
+      throw new Error(`GitLab API error (${response.status}): ${text.slice(0, 240)}`);
     }
 
     if (!response.ok) {

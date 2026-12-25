@@ -64,6 +64,29 @@ const DEFAULT_SETTINGS: CodeReviewSettings = {
 const GITHUB_SECRET_KEY = 'github:oauth';
 const gitlabSecretKey = (serverId: string) => `gitlab:${serverId}:oauth`;
 
+function parseScopes(raw: unknown): Set<string> {
+  if (typeof raw !== 'string') {
+    return new Set();
+  }
+
+  return new Set(
+    raw
+      .split(/[\s,]+/)
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+  );
+}
+
+function hasGitLabApiReadScope(raw: string | undefined): boolean {
+  const scopes = parseScopes(raw);
+
+  return scopes.has('api') || scopes.has('read_api');
+}
+
+function hasGitLabFullApiScope(raw: string | undefined): boolean {
+  return parseScopes(raw).has('api');
+}
+
 function parseCredential(raw: string | undefined): ReviewOAuthCredential | null {
   if (!raw) {
     return null;
@@ -275,14 +298,16 @@ export class ReviewAuthManager {
 
     let clientId = this.effectiveGitLabClientId(server);
     if (!clientId) {
-      clientId = (await this.registerGitLabDynamicClient(server)) ?? '';
-      if (!clientId) {
+      const registration = await this.registerGitLabDynamicClient(server);
+      if (registration.clientId === null) {
         return {
           flowId: '',
           kind: 'pat_required',
-          reason: `${server.label} does not allow automatic OAuth registration. Sign in with a Personal Access Token instead.`
+          reason: registration.reason
         };
       }
+
+      clientId = registration.clientId;
     }
 
     const flowConfig: PkceFlowConfig = {
@@ -318,6 +343,12 @@ export class ReviewAuthManager {
           fetchFn: this.fetchFn,
           signal: controller.signal
         });
+        if (result.scope && !hasGitLabApiReadScope(result.scope)) {
+          throw new Error(
+            `${server.label} granted insufficient OAuth scopes (${result.scope}). Sign in with a Personal Access Token or an OAuth app that grants api access.`
+          );
+        }
+
         const account = await this.fetchGitLabAccount(server.baseUrl, result.accessToken, controller.signal);
         this.saveCredential(gitlabSecretKey(server.id), { ...result, account }, clientId);
         this.context.push(codeReviewContract, 'authState', {
@@ -558,10 +589,11 @@ export class ReviewAuthManager {
   }
 
   /** Attempts RFC 7591 Dynamic Client Registration for a self-hosted GitLab server and caches the issued client_id. */
-  private async registerGitLabDynamicClient(server: GitLabServerConfig): Promise<string | null> {
+  private async registerGitLabDynamicClient(server: GitLabServerConfig): Promise<{ clientId: string } | { clientId: null; reason: string }> {
+    const unavailableReason = `${server.label} does not allow automatic OAuth registration. Sign in with a Personal Access Token instead.`;
     const registrationEndpoint = await this.discoverGitLabRegistrationEndpoint(server.baseUrl);
     if (!registrationEndpoint) {
-      return null;
+      return { clientId: null, reason: unavailableReason };
     }
 
     try {
@@ -579,22 +611,29 @@ export class ReviewAuthManager {
         signal: AbortSignal.timeout(10_000)
       });
       if (!response.ok) {
-        return null;
+        return { clientId: null, reason: unavailableReason };
       }
 
-      const json = (await response.json()) as { client_id?: unknown };
+      const json = (await response.json()) as { client_id?: unknown; scope?: unknown };
       const clientId = typeof json.client_id === 'string' && json.client_id.trim() ? json.client_id.trim() : null;
       if (!clientId) {
-        return null;
+        return { clientId: null, reason: unavailableReason };
+      }
+
+      if (typeof json.scope === 'string' && json.scope.trim() && !hasGitLabFullApiScope(json.scope)) {
+        return {
+          clientId: null,
+          reason: `${server.label} did not grant the required api scope for automatic OAuth (granted: ${json.scope.trim()}). Sign in with a Personal Access Token or a manual OAuth app instead.`
+        };
       }
 
       const current = this.readSettings();
       const nextServers = current.gitlabServers.map((entry) => (entry.id === server.id ? { ...entry, clientId } : entry));
       this.writeSettings({ ...current, gitlabServers: nextServers });
 
-      return clientId;
+      return { clientId };
     } catch {
-      return null;
+      return { clientId: null, reason: unavailableReason };
     }
   }
 
@@ -651,6 +690,11 @@ export class ReviewAuthManager {
       throw new Error(
         response.status === 401 || response.status === 403 ? 'GitLab rejected this Personal Access Token.' : `GitLab returned ${response.status}.`
       );
+    }
+
+    const grantedScopes = response.headers.get('x-oauth-scopes');
+    if (grantedScopes && !hasGitLabApiReadScope(grantedScopes)) {
+      throw new Error(`This token is missing required API scopes (granted: ${grantedScopes}). Create a token with api and read_user scopes.`);
     }
 
     const json = (await response.json()) as { username?: string };
