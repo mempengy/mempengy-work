@@ -10,7 +10,7 @@ import type { ThreadRow } from '../../shared/ipc';
 import type { Block } from '../../shared/transcript';
 import type { ToolWords } from './contrib-host/types';
 import type { Item } from './groups';
-import type { CoreTab } from './tabs';
+import type { ContribTab } from './tabs';
 import type { AvatarLook } from '../../themes/avatar-ids';
 
 /** How an agent beside the persona is shown. */
@@ -123,7 +123,7 @@ export interface ModeSlot {
 
 /** A right-pane tab of the feature's own, listed in the … menu and the empty pane while it is offered. */
 export interface PaneTabSlot {
-  kind: Extract<CoreTab['kind'], 'experts'>;
+  kind: ContribTab['kind'];
   /** `mode` is the pane's, for a new chat that has no thread yet. */
   isOffered: (thread: ThreadRow | undefined, mode?: ThreadMode) => boolean;
 }

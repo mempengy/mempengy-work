@@ -44,7 +44,6 @@ export interface HuddleServiceDeps extends HuddleLimitDeps {
   artifacts: Pick<ArtifactStore, 'list'> & Partial<Pick<ArtifactStore, 'get'>>;
   comments: Pick<CommentStore, 'add' | 'reply' | 'resolve' | 'list'>;
   runs: HuddleRunner;
-  /** Tokens spent by these chats since a time. */
   usage: (threadIds: string[], since: number) => number;
   personaName: () => string;
   /** The nickname the user gave in their profile; empty when there is none. */

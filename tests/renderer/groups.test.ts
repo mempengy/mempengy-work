@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { activityPeekItem, groupBlocks, groupMs, summarize, toolMs, type GroupItem } from '../../src/renderer/src/groups';
 import type { Block } from '../../src/shared/transcript';
 import { fillChatSlots } from '../../src/renderer/src/chat-slots';
-import { HUDDLE_TOOL_SLOTS } from '../../src/renderer/src/huddle/tool-words';
+import { HUDDLE_TOOL_SLOTS } from '../../contrib/huddle/window/tool-words';
 
 fillChatSlots(HUDDLE_TOOL_SLOTS); // the huddle fills these when the window starts
 

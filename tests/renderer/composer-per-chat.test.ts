@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addQuote, quotesOf, removeQuote } from '../../src/renderer/src/quotes';
-import { focusOf, huddleOf, replyingOf, setFocus, setReplying } from '../../src/renderer/src/huddle/state';
+import { focusOf, huddleOf, replyingOf, setFocus, setReplying } from '../../contrib/huddle/window/state';
 
 test('a passage is quoted into one composer only', () => {
   addQuote('left', 'a passage');
