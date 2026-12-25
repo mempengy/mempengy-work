@@ -140,42 +140,37 @@ test('the registries hold nothing but features', () => {
 });
 
 /**
- * The core modules a feature may import. A core refactor has to keep these working, so add to the list deliberately.
- * A folder ends with a slash. Packages are free.
+ * What a feature may import from `src/`: the facade (`src/feature-api/`, which only re-exports) and the design system's parts. A core
+ * refactor has to keep the facade's names working and nothing else, so add to it deliberately, one name at a time. Packages are free.
  */
-const OPEN_TO_CONTRIB = [
-  'src/shared/contrib',
-  'src/shared/events',
-  'src/themes/active',
-  'src/main/contrib-host/types',
-  'src/main/agent/providers',
-  'src/main/agent/profiles',
-  'src/main/agent/roots',
-  'src/main/agent/tools/tool-helpers',
-  'src/main/agent/workspace-path',
-  'src/main/git',
-  'src/main/json-file',
-  'src/renderer/src/contrib-host/',
-  'src/renderer/src/components/rightpane/tab-def',
-  'src/renderer/src/components/ui/',
-  'src/renderer/src/lib/utils',
-  'src/renderer/src/tabs'
-];
+const OPEN_TO_CONTRIB = ['src/feature-api/', 'src/renderer/src/components/ui/'];
 
 const declaringFeatures: string[] = (await import('../contrib/shared')).manifests
   .filter((manifest) => manifest.capabilities?.length)
   .map((manifest) => manifest.id);
 
-test('a contrib feature imports only the core modules that are open to it', () => {
-  const open = (to: string) => OPEN_TO_CONTRIB.some((openPath) => (openPath.endsWith('/') ? to.startsWith(openPath) : to === openPath));
+test('a contrib feature imports only the facade and the design system from the core', () => {
+  const open = (to: string) => OPEN_TO_CONTRIB.some((openPath) => to.startsWith(openPath));
   assert.deepEqual(
     reaches(
-      // A feature that declares capabilities in its manifest may reach further.
+      // A feature that declares capabilities in its manifest asks for more of the core than the facade gives, and may reach further.
       features.filter((feature) => !declaringFeatures.includes(feature)).flatMap((feature) => files(`contrib/${feature}`)),
       (_, to) => to.startsWith('src/') && !open(to)
     ),
     []
   );
+});
+
+test('the facade only re-exports, so the core stays free to move what is behind it', () => {
+  const logic = files('src/feature-api').filter((file) => {
+    const code = readFileSync(join(root, file), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/[^\n]*/g, '')
+      .replace(/export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s+from\s+'[^']+';/g, '');
+
+    return code.trim() !== '';
+  });
+  assert.deepEqual(logic, []);
 });
 
 test('every half of a feature is listed in its registry', () => {

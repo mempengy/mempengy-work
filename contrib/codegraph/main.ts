@@ -1,4 +1,4 @@
-import { implement, type MainFeature } from '../../src/main/contrib-host/types';
+import { implement, type MainFeature } from '../../src/feature-api/main';
 import { CodeGraphService, loadGraphLib } from './service';
 import { codegraph, codegraphContract, DEFAULT_DIR_NAME, isValidDirName, type CodeGraphSettingsState } from './shared';
 import { codegraphTools } from './tools';

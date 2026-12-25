@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { readJson, writeJson } from '../../src/main/json-file';
+import { readJson, writeJson } from '../../src/feature-api/main';
 
 interface Note {
   text: string;

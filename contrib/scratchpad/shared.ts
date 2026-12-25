@@ -2,7 +2,7 @@
  * The reference feature: a note per chat that the user and the agent both edit. It is off until switched on in Settings,
  * and uses each extension point once, so copy this folder to start a new one.
  */
-import { defineContract, type FeatureManifest } from '../../src/shared/contrib';
+import { defineContract, type FeatureManifest } from '../../src/feature-api/shared';
 
 export const scratchpad: FeatureManifest = {
   id: 'scratchpad',

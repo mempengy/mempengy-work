@@ -1,5 +1,5 @@
 import { NotebookPen } from 'lucide-preact';
-import type { RendererFeature } from '@/contrib-host/types';
+import type { RendererFeature } from '../../src/feature-api/renderer';
 import { copy } from './copy';
 import { ScratchpadActions } from './ScratchpadActions';
 import { scratchpad } from './shared';

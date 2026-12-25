@@ -1,4 +1,4 @@
-import type { MainFeature } from '../../src/main/contrib-host/types';
+import type { MainFeature } from '../../src/feature-api/main';
 import { LspService } from './service';
 import { lsp } from './shared';
 import { lspTools } from './tools';

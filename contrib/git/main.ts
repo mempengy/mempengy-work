@@ -1,4 +1,4 @@
-import type { MainFeature } from '../../src/main/contrib-host/types';
+import type { MainFeature } from '../../src/feature-api/main';
 import { git } from './shared';
 import { gitTools, gitWriteTools } from './tools';
 

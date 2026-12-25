@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { contribClient } from '@/contrib-host/client';
+import { contribClient } from '../../src/feature-api/renderer';
 import { scratchpadContract } from './shared';
 
 export const api = contribClient(scratchpadContract);

@@ -1,8 +1,8 @@
 import { Check, Copy } from 'lucide-preact';
 import { useMemo, useState } from 'preact/hooks';
-import type { ToolViewProps } from '@/contrib-host/types';
+import type { ToolViewProps } from '../../src/feature-api/renderer';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { cn } from '../../src/feature-api/renderer';
 import { copy } from './copy';
 import { isWorking, type MeetingTimes } from './shared';
 

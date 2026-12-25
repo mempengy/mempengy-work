@@ -1,5 +1,5 @@
-import { implement, type MainFeature } from '../../src/main/contrib-host/types';
-import { theme } from '../../src/themes/active';
+import { implement, type MainFeature } from '../../src/feature-api/main';
+import { theme } from '../../src/feature-api/shared';
 import { scratchpad, scratchpadContract } from './shared';
 import { ScratchpadStore } from './store';
 import { scratchpadTools } from './tools';

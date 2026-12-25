@@ -1,9 +1,9 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { runGit } from '../../src/main/git';
-import { inWorkspace, relativeTo } from '../../src/main/agent/workspace-path';
-import { assertWritable, foldersOf, rootFor } from '../../src/main/agent/roots';
-import type { ToolConfig } from '../../src/main/agent/tools/tool-helpers';
+import { runGit } from '../../src/feature-api/main';
+import { inWorkspace, relativeTo } from '../../src/feature-api/main';
+import { assertWritable, foldersOf, rootFor } from '../../src/feature-api/main';
+import type { ToolConfig } from '../../src/feature-api/main';
 
 /** Lockfiles skipped from whole-repo `git_diff` by default so dependency churn does not flood context; still visible when named in `path`. */
 const LOCKFILE_EXCLUDES = [
