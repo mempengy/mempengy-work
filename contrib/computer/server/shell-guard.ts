@@ -1,6 +1,6 @@
 /** Turns back shell commands that reach other apps, so the model asks for the computer instead of going round it. */
 import { createMiddleware, ToolMessage } from 'langchain';
-import { drivesDesktop } from '../../../src/shared/desktop-control';
+import { drivesDesktop } from '../common/desktop-control';
 
 const REFUSAL =
   'Error: not run. Do not see or control other apps through the shell. Call computer_request_access and use the computer tools; if access is refused or switched off, tell the user.';
