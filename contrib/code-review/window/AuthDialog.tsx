@@ -9,6 +9,7 @@ import { AnimatedCheck, Collapse } from '@/components/ui/motion';
 import { copy } from '../copy';
 import { SegmentedControl } from './SegmentedControl';
 import { activeAuthFlow, authFlowError, refreshConfig, reviewApi, reviewConfig } from './state';
+import { forgetAsyncLists } from './useAsyncList';
 
 export interface AuthDialogProps {
   mode: null | { kind: 'github' } | { kind: 'gitlab'; serverId?: string; isAddingServer?: boolean };
@@ -168,6 +169,7 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
     authFlowError.value = null;
     try {
       await reviewApi.signInGitHubWithToken(patToken.trim());
+      forgetAsyncLists();
       await refreshConfig();
       handleClose();
     } catch (e) {
@@ -213,6 +215,7 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
       }
 
       await reviewApi.signInGitLabWithToken({ serverId: targetServerId, token: patToken.trim() });
+      forgetAsyncLists();
       await refreshConfig();
       handleClose();
     } catch (e) {
@@ -231,6 +234,7 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
         await reviewApi.signOutGitLab(existingServer.id);
       }
 
+      forgetAsyncLists();
       await refreshConfig();
       handleClose();
     } catch (e) {

@@ -1,11 +1,14 @@
+import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 const MAX_AGE_MS = 60_000;
 const answers = new Map<string, { items: unknown[]; at: number }>();
+const listVersion = signal(0);
 
-/** Forgets every remembered list, for when an account is connected or disconnected and the old answers are wrong. */
+/** Forgets every remembered list and forces mounted lists to reload, e.g. when an account is connected, added, or disconnected. */
 export function forgetAsyncLists(): void {
   answers.clear();
+  listVersion.value += 1;
 }
 
 /**
@@ -14,6 +17,7 @@ export function forgetAsyncLists(): void {
  */
 export function useAsyncList<Item>(load: (() => Promise<Item[]>) | null, inputs: readonly unknown[], cacheKey?: string): { items: Item[]; isLoading: boolean } {
   const key = JSON.stringify(inputs);
+  const version = listVersion.value;
   const remembered = cacheKey ? answers.get(`${cacheKey}:${key}`) : undefined;
   const [items, setItems] = useState<Item[]>((remembered?.items as Item[] | undefined) ?? []);
   const [isLoading, setIsLoading] = useState(false);
@@ -58,7 +62,7 @@ export function useAsyncList<Item>(load: (() => Promise<Item[]>) | null, inputs:
     return () => {
       isCancelled = true;
     };
-  }, [key, cacheKey]);
+  }, [key, cacheKey, version]);
 
   return { items, isLoading };
 }
