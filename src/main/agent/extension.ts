@@ -22,6 +22,11 @@ export interface AgentExtension {
   middleware?: (toolNames: ReadonlySet<string>) => AgentMiddleware[];
   /** Asked before every model call of a chat: why it may not go ahead, or undefined when it may. */
   refusalFor?: (threadId: string) => string | undefined;
+  /**
+   * Whether this call waits for an answer from the user that the feature takes itself, on a card of its own. Asked before each call of a
+   * tool whose effect asks for one; the feature remembers which calls it showed a card for, since the question is asked again when the run resumes.
+   */
+  awaitsAnswer?: (call: { tool: string; callId: string | undefined; args: Record<string, unknown>; threadId: string | undefined }) => boolean;
   /** Whether the tool is certain to refuse this call, so the user is not asked to approve it. */
   isSureToFail?: (threadId: string, call: ProposedCall) => boolean;
 }

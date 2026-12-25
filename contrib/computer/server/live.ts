@@ -2,7 +2,7 @@
  * Which window the chat that holds the computer is working in, for the banner and the live card. No Electron here, so it can be
  * tested.
  */
-import type { ComputerSessionState, ComputerWindow } from '../../shared/computer';
+import type { ComputerSessionState, ComputerWindow } from '../../../src/shared/computer';
 import type { ComputerDriver } from './driver';
 import type { Step } from './overlay';
 

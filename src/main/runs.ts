@@ -1,5 +1,4 @@
 import { rememberForChat } from './agent/network-approvals';
-import { recordAccessAnswers } from './computer/access';
 import type { Attachment } from '../shared/attachments';
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions, ThreadMode } from '../shared/events';
 import { chatModelOf } from '../shared/ipc/settings';
@@ -169,7 +168,7 @@ export class RunCoordinator extends RunSteering {
 
     const emit = this.emitter(threadId);
     const requests = pendingApproval(this.deps.sessions.snapshot(threadId).state)?.requests ?? [];
-    recordAccessAnswers(this.deps.computerAccess, { threadId, requests, decisions });
+    this.deps.hooks?.onAnswers?.(threadId, requests, decisions);
     rememberForChat(this.deps.networkApprovals, { threadId, requests, decisions });
 
     for (const decision of decisions) {

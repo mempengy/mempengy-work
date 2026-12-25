@@ -1,3 +1,5 @@
+import { defineContract } from './contrib';
+import type { ComputerPermission, ComputerStatus } from './ipc/settings';
 /** Rules about computer use that both the approval policy and the tools read. */
 
 /** The grant for listing apps and windows, which names no single app. */
@@ -44,23 +46,6 @@ export type AccessScope = 'turn' | 'chat' | 'always';
 /** The tool that asks the user to let a chat use the computer. */
 export const REQUEST_ACCESS = 'computer_request_access';
 
-/** What each computer tool can do, for the policy table. */
-export const COMPUTER_TOOL_EFFECTS = {
-  computer_request_access: 'computer-access',
-  computer_list: 'screen-read',
-  computer_look: 'screen-read',
-  computer_zoom: 'screen-read',
-  computer_open_app: 'computer-act',
-  computer_click: 'computer-act',
-  computer_drag: 'computer-act',
-  computer_scroll: 'computer-act',
-  computer_type: 'computer-act',
-  computer_key: 'computer-act',
-  computer_set_value: 'computer-act',
-  computer_do: 'computer-act',
-  computer_menu: 'computer-act'
-} as const;
-
 /** The keys that stop the run holding the computer, from whatever app is in front. */
 export const STOP_KEYS = '⌃⌥⌘⎋';
 
@@ -79,3 +64,22 @@ export interface ComputerSessionState {
   doing: string;
   window?: ComputerWindow;
 }
+
+/** What the window asks of the computer feature in the main process. */
+export interface ComputerApi {
+  /** Whether this computer can be controlled, and which macOS permissions the app has. */
+  status: () => ComputerStatus;
+  /** Who holds the computer now; changes arrive as the `session` event. */
+  session: () => ComputerSessionState | null;
+  showApp: () => void;
+  openPermission: (which: ComputerPermission) => ComputerStatus;
+  mode: () => ComputerMode;
+  setMode: (mode: ComputerMode) => ComputerMode;
+}
+
+export interface ComputerEvents {
+  /** Which chat holds the computer and the window it is working in, or null once it lets go. */
+  session: ComputerSessionState | null;
+}
+
+export const computerContract = defineContract<ComputerApi, ComputerEvents>('computer');

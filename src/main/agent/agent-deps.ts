@@ -1,7 +1,6 @@
 import type { FolderSnapshots } from './delegation-gate';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../migrations';
-import type { ComputerAccess } from '../computer/access';
 import type { NetworkApprovals } from './network-approvals';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
@@ -53,8 +52,6 @@ export interface AgentDeps {
   allowedCommands?: (threadId: string | undefined) => string[];
   /** Where the user's OKs for network access are kept. The shell tools must be given the same one. */
   networkApprovals?: NetworkApprovals;
-  /** Which chats may use the computer. Without it, no card is shown. */
-  computerAccess?: ComputerAccess;
   /** Whether "provider:model" can be shown pictures. */
   seesImages?: (model: string) => boolean;
   /** Whether the provider accepts images directly inside tool result messages. */
@@ -116,7 +113,6 @@ export type PassedThroughDeps = Pick<
   | 'personal'
   | 'allowedCommands'
   | 'networkApprovals'
-  | 'computerAccess'
   | 'isPlanning'
   | 'snapshots'
   | 'diagnostics'

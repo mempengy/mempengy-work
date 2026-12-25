@@ -2,10 +2,10 @@
  * What the user sees while a chat controls the computer: a pill at the top of the screen with a Stop button, and the agent's own
  * cursor moving to each target.
  */
-import { theme } from '../../themes/active';
-import { screen, type BrowserWindow } from 'electron';
-import { STOP_KEYS } from '../../shared/computer';
-import { AGENT_CURSOR_COLOR } from '../agent-cursor';
+import { theme } from '../../../src/themes/active';
+import electron, { type BrowserWindow } from 'electron';
+import { STOP_KEYS } from '../../../src/shared/computer';
+import { AGENT_CURSOR_COLOR } from '../../../src/main/agent-cursor';
 import { WindowCursor, type CursorAim } from './cursor';
 import { openCursorWindow } from './cursor-window';
 import type { WindowInfo } from './driver';
@@ -62,7 +62,7 @@ export class ComputerOverlay {
   }
 
   private async openPill(): Promise<BrowserWindow> {
-    const area = screen.getPrimaryDisplay().workArea;
+    const area = electron.screen.getPrimaryDisplay().workArea;
     const width = Math.min(460, area.width);
     const window = floating({ x: Math.round(area.x + (area.width - width) / 2), y: area.y, width, height: 46 });
     window.setAlwaysOnTop(true, 'screen-saver');

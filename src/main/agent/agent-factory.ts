@@ -10,8 +10,6 @@ import type { PermissionMode, RunOptions, SandboxConfig, ThreadMode } from '../.
 import { PLUGIN_SKILLS_ROUTE } from '../plugins';
 import { BUILTIN_SKILLS_ROUTE, USER_SKILLS_ROUTE } from '../skills';
 import { interruptFor } from './permissions';
-import type { ComputerAccess } from '../computer/access';
-import { REQUEST_ACCESS } from '../../shared/computer';
 import { toolsForMode } from './modes';
 import { planGuard } from './plan-mode';
 import { delegationGate, type DelegationState, type FolderSnapshots } from './delegation-gate';
@@ -78,7 +76,6 @@ export interface AgentBlueprint {
   /** Command prefixes the user chose to always allow, for the project of a chat. */
   allowedCommands?: (threadId: string | undefined) => string[];
   networkApprovals?: NetworkApprovals;
-  computerAccess?: ComputerAccess;
   /** Runs checks on edited files in code chats; absent in tests. */
   diagnostics?: Pick<DiagnosticsDeps, 'sandboxManager' | 'getSandboxSettings'>;
   /** Whether a chat is in plan mode right now, read on every tool call. */
@@ -268,18 +265,17 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const tools = describeBash(mode, withOptionalGroups(toolsForMode(mode, blueprint.tools), !!blueprint.images?.vision));
   const tuning = (blueprint.profile ?? base).settings;
   const model = streamSummaries(blueprint.model);
-  const hasComputer = tools.some((tool) => tool.name === REQUEST_ACCESS);
   const guards = blueprint.extension?.middleware?.(new Set(tools.map((tool) => tool.name))) ?? [];
-  const build: Build = { blueprint, mode, tuning, model, hasComputer, guards };
+  const build: Build = { blueprint, mode, tuning, model, guards };
   const interruptOn = interruptFor(blueprint.permission, {
     external: blueprint.externalTools.map((tool) => tool.name),
     sandbox: blueprint.sandbox,
     allowed: blueprint.allowedCommands,
     networkApprovals: blueprint.networkApprovals,
-    computerAccess: blueprint.computerAccess,
+    awaitsAnswer: blueprint.extension?.awaitsAnswer,
     chat: mode,
     isPlanning: blueprint.isPlanning,
-    computer: hasComputer,
+    offered: new Set(tools.map((tool) => tool.name)),
     isSureToFail: blueprint.extension?.isSureToFail
   });
   const agent = createDeepAgent({

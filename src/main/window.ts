@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import * as dev from './dev';
 import { NO_ACCESS, type BrowserAccess } from './browser/access';
 import { BrowserManager } from './browser/manager';
-import { isOverlay } from './computer/floating';
+import { isOverlay } from './overlay-windows';
 import { isDragIndicator } from './drag-indicator';
 import { broadcast } from './push';
 import { theme } from '../themes/active';

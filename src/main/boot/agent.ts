@@ -10,7 +10,6 @@ import type { Status } from '../../shared/transcript';
 import type { AppPaths } from '../paths';
 import type { Shutdown } from '../shutdown';
 import { broadcast } from '../push';
-import { createComputer } from './computer';
 import type { Extensions } from './extensions';
 import type { Models } from './models';
 import type { Services } from './services';
@@ -36,7 +35,6 @@ export interface AgentParts {
 function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const { paths, models, stores, services, extensions } = parts;
   const { threads, settings, sandbox } = models;
-  const computer = createComputer({ settings, threads, stopRun: parts.stopRun, shutdown: parts.shutdown });
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
   const features = createFeatureHost(mainFeatures, {
     settingsDir: join(paths.config, 'contrib'),
@@ -71,7 +69,6 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     shown: stores.shown,
     memory: stores.memory,
     firstParty: features.privileged,
-    computer: computer.tools,
     networkApprovals: services.networkApprovals,
     search: services.search,
     jobs: services.jobs,
@@ -82,14 +79,14 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     extensions: { skills: extensions.skills, plugins: extensions.plugins, mcp: extensions.mcp }
   });
 
-  return { features, appTools, computerLock: computer.lock, computerAccess: computer.access, computerView: computer.view };
+  return { features, appTools };
 }
 
 export function createAgent(parts: AgentParts) {
   const { paths, models, stores, extensions } = parts;
   const { db, threads, settings, providers, sandbox } = models;
   const { skills, plugins, mcp } = extensions;
-  const { features, appTools, computerLock, computerAccess, computerView } = createTools(parts, () => agent.invalidate());
+  const { features, appTools } = createTools(parts, () => agent.invalidate());
   const contributedProfiles = mainFeatures.flatMap((feature) => feature.profiles ?? []);
   const agent: AgentService = new AgentService({
     extension: features.privileged.agentExtension,
@@ -117,14 +114,13 @@ export function createAgent(parts: AgentParts) {
     seesImages: (model) => providers.seesImages(model),
     takesImagesInToolResults: (model) => providers.takesImagesInToolResults(model),
     networkApprovals: parts.services.networkApprovals,
-    computerAccess,
     allowedCommands: (id) => stores.projects.allowedCommandsOf(id),
     isPlanning: (id) => !!threads.get(id)?.plan,
     snapshots: stores.snapshots,
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: threadSandbox(settings, threads) }
   });
 
-  return { agent, features, computerLock, computerAccess, computerView };
+  return { agent, features };
 }
 
 export type Agent = ReturnType<typeof createAgent>;

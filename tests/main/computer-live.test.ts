@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AppInfo, WindowInfo } from '../../src/main/computer/driver';
-import { LiveComputer } from '../../src/main/computer/live';
+import type { AppInfo, WindowInfo } from '../../contrib/computer/server/driver';
+import { LiveComputer } from '../../contrib/computer/server/live';
 import type { ComputerSessionState } from '../../src/shared/computer';
 
 const calculator: WindowInfo = { windowId: 7, pid: 1, appName: 'Calculator', title: '', layer: 0, onScreen: true, z: 0, x: 0, y: 0, width: 200, height: 300 };

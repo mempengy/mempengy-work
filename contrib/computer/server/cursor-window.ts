@@ -3,9 +3,9 @@
  * directly above the one worked in, so macOS itself covers it with whatever covers that window. It is for show only: it lets every
  * click through, and never takes focus.
  */
-import { screen, type BrowserWindow } from 'electron';
-import { errorMessage } from '../../shared/errors';
-import { CURSOR_PAINTER } from '../agent-cursor';
+import electron, { type BrowserWindow } from 'electron';
+import { errorMessage } from '../../../src/shared/errors';
+import { CURSOR_PAINTER } from '../../../src/main/agent-cursor';
 import { frameFor, type CursorSurface, type Point } from './cursor';
 import { floating, page } from './floating';
 
@@ -40,7 +40,7 @@ export async function openCursorWindow(): Promise<CursorSurface> {
         return;
       }
 
-      const display = screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) });
+      const display = electron.screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) });
       const { corner, tip } = frameFor(point, display.bounds, SIZE);
       window.setBounds({ ...corner, width: SIZE.width, height: SIZE.height });
       // The tip only moves inside the window near the edges of a display.

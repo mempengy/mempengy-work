@@ -32,7 +32,7 @@ export interface Stored {
   activeVariants: Record<string, string>;
   permissionMode: PermissionMode;
   sandbox: SandboxConfig;
-  /** Unset until the user chooses; see `Preferences.computerAccess`. */
+  /** Unset until the user chooses; see `Preferences.legacyComputerAccess`. */
   computerAccess?: ComputerMode;
   /** The on/off switch this setting was before. Read, never written. */
   computerUse?: boolean;

@@ -2,7 +2,7 @@
  * What each chat was shown of each window. Elements keep their id from one read to the next, though the driver renames them every
  * time, so after an action the model can be sent only what changed.
  */
-import { KEEP_SCREENSHOTS } from '../agent/screenshots';
+import { KEEP_SCREENSHOTS } from '../../../src/main/agent/screenshots';
 import type { Item, Node } from './results';
 
 export interface Box {

@@ -13,7 +13,7 @@ export interface PublicParts {
 }
 
 /** What the window is shown of the settings. Every field is named, so a new one in the file stays here until it is added on purpose. */
-export function publicSettings({ stored, secrets, catalog, preferences, sandbox }: PublicParts): PublicSettings {
+export function publicSettings({ stored, secrets, catalog, sandbox }: PublicParts): PublicSettings {
   const providers = catalog.builtins();
 
   return {
@@ -32,7 +32,6 @@ export function publicSettings({ stored, secrets, catalog, preferences, sandbox 
     activeVariants: stored.activeVariants,
     permissionMode: stored.permissionMode,
     sandbox: stored.sandbox,
-    computerAccess: preferences.computerAccess,
     instructions: stored.instructions,
     profile: stored.profile,
     maxParallelAgents: stored.maxParallelAgents,

@@ -104,8 +104,7 @@ test('showing never asks, in any mode or while planning', () => {
     readOnly: false,
     allowlisted: false,
     destructive: false,
-    appGranted: false,
-    needsComputerAccess: false
+    awaitsAnswer: false
   };
   for (const tool of ['show_image', 'show_frame']) {
     for (const mode of ['ask', 'edits', 'auto'] as const) {

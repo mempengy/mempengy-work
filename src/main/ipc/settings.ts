@@ -1,18 +1,8 @@
-import { BrowserWindow, desktopCapturer, dialog, shell, systemPreferences } from 'electron';
+import { BrowserWindow, dialog } from 'electron';
 import type { Deps, Handlers } from './types';
-import type { ComputerStatus, InstructionScope, Profile } from '../../shared/ipc';
+import type { InstructionScope, Profile } from '../../shared/ipc';
 import { readProject, saveProject, draftPrompt, MAX_INSTRUCTIONS } from '../instructions';
 import { copy } from '../../themes/active';
-
-function computerStatus(): ComputerStatus {
-  const supported = process.platform === 'darwin';
-
-  return {
-    supported,
-    accessibility: supported && systemPreferences.isTrustedAccessibilityClient(false),
-    screen: supported && systemPreferences.getMediaAccessStatus('screen') === 'granted'
-  };
-}
 
 /** A suggestion for a chat's folder, written by the model in Settings. */
 async function draftInstructions({ settings, agent }: Pick<Deps, 'settings' | 'agent'>, threadId: string, folder: string | null, scope: InstructionScope) {
@@ -39,7 +29,7 @@ function saveProfile({ settings, isReservedName }: Pick<Deps, 'settings' | 'isRe
 }
 
 /** The `settings` channels. */
-export const settingsHandlers = ({ settings, connections, providers, providerAuth, memory, usage, agent, rootIfAny, computerView, isReservedName }: Deps) =>
+export const settingsHandlers = ({ settings, connections, providers, providerAuth, memory, usage, agent, rootIfAny, isReservedName }: Deps) =>
   ({
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days),
@@ -51,27 +41,6 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
     'settings:clearSearchKey': (_e, provider) => settings.clearSearchKey(provider),
     'settings:setSearch': (_e, patch) => settings.setSearch(patch),
     'settings:update': (_e, patch) => settings.update(patch),
-    'computer:status': () => computerStatus(),
-    'computer:session': () => computerView.session(),
-    'computer:showApp': () => computerView.showApp(),
-    'computer:openPermission': async (_e, which) => {
-      if (process.platform !== 'darwin') {
-        return computerStatus();
-      }
-
-      // Each of these puts Mempengy into the list in System Settings, where the user then switches it on.
-      if (which === 'accessibility') {
-        systemPreferences.isTrustedAccessibilityClient(true);
-      } else {
-        await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => []);
-      }
-
-      await shell.openExternal(
-        `x-apple.systempreferences:com.apple.preference.security?${which === 'accessibility' ? 'Privacy_Accessibility' : 'Privacy_ScreenCapture'}`
-      );
-
-      return computerStatus();
-    },
     'workspace:pick': async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender);
       const opts = { title: copy.system.workspaceFolder, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };

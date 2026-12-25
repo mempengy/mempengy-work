@@ -26,8 +26,6 @@ export interface Build {
   tuning: ProfileSettings;
   /** The chat's model, wrapped so its summaries stream. */
   model: BaseLanguageModel;
-  /** This build offers the computer tools. */
-  hasComputer: boolean;
   /** The guards the app's features add to every agent that has their tools. */
   guards: AgentMiddleware[];
 }
@@ -62,14 +60,14 @@ export function editDiagnostics({ blueprint, mode }: Build) {
  * A code chat's `general-purpose` helper, under the chat's own guards. It is offered whatever the model's profile lists: left out here,
  * the framework would add one without them.
  */
-function guardedHelpers({ blueprint, mode, tuning, model, hasComputer, guards }: Build, backend: Backend, interruptOn: InterruptOn) {
+function guardedHelpers({ blueprint, mode, tuning, model, guards }: Build, backend: Backend, interruptOn: InterruptOn) {
   if (mode !== 'code') {
     return [];
   }
 
   const helper = generalPurposeHelper(model, {
     middleware: [
-      ...metered({ blueprint, mode, tuning, model, hasComputer, guards }),
+      ...metered({ blueprint, mode, tuning, model, guards }),
       ...guards,
       ...(blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
       summarizerFor(blueprint, backend, { mode, model, limit: blueprint.contextLimit, tuning }),

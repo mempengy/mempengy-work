@@ -15,8 +15,7 @@ const base: Context = {
   readOnly: false,
   allowlisted: false,
   destructive: false,
-  appGranted: false,
-  needsComputerAccess: false
+  awaitsAnswer: false
 };
 const decideFor = (tool: string, overrides: Partial<Context> = {}, chat: 'work' | 'code' = 'code') => decide(tool, chat, { ...base, ...overrides });
 

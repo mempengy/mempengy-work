@@ -69,7 +69,6 @@ export const fakeSettings: PublicSettings = {
   sandbox: { enabled: true, network: false, registries: true },
   sandboxAvailable: true,
   sandboxLabel: 'macOS Seatbelt',
-  computerAccess: 'ask',
   maxParallelAgents: 2,
   search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',
@@ -294,10 +293,6 @@ export const settingsAnswers: Answers = {
   'cli:status': async () => ({ state: 'missing', path: '/usr/local/bin/mempengy' }),
   'cli:install': async () => ({ state: 'installed', path: '/usr/local/bin/mempengy' }),
   'cli:uninstall': async () => ({ state: 'missing', path: '/usr/local/bin/mempengy' }),
-  'computer:status': async () => ({ supported: true, accessibility: true, screen: false }),
-  'computer:session': async () => null,
-  'computer:showApp': async () => undefined,
-  'computer:openPermission': async () => ({ supported: true, accessibility: true, screen: true }),
   'settings:update': async (...args) => {
     const { helperModels, orchestrator, ...rest } = args[0] as {
       helperModels?: Partial<typeof settings.helperModels>;

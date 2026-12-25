@@ -1,7 +1,6 @@
 import { Monitor } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
-import { api } from '@/api';
-import { computerSession } from '@/state/computer';
+import { computerClient, computerSession } from '@/state/computer';
 import { frameKey, lastFrames } from '@/state/previews';
 import type { ComputerWindow } from '../../../../shared/computer';
 import type { Block } from '../../../../shared/transcript';
@@ -59,7 +58,7 @@ function LiveCard({ threadId, target, doing, blocks }: { threadId: string; targe
       icon={<Monitor size={16} class="shrink-0" />}
       title={target.appName}
       detail={target.isOnScreen ? doing : copy.chat.computer.notOnScreen}
-      open={{ label: copy.chat.computer.showApp, onClick: () => void api.computer.showApp() }}
+      open={{ label: copy.chat.computer.showApp, onClick: () => void computerClient.showApp() }}
     />
   );
 }

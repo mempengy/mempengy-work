@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { COMPUTER_MODES, type ComputerMode } from '../../../../shared/computer';
 import type { ComputerPermission, ComputerStatus } from '../../../../shared/ipc';
-import { api } from '@/api';
-import { settings, updateSettings, personaName } from '@/state';
+import { personaName } from '@/state';
+import { computerClient } from '@/state/computer';
 import { Button } from '../ui/button';
 import { Select } from '../ui/select';
 import { Dot } from './shared';
@@ -14,11 +14,12 @@ const PERMISSIONS: { id: ComputerPermission; label: string; why: string }[] = [
 ];
 
 export function ComputerUseSettings() {
-  const current = settings.value!;
+  const [mode, setMode] = useState<ComputerMode>('ask');
   const [status, setStatus] = useState<ComputerStatus | null>(null);
+  useEffect(() => void computerClient.mode().then(setMode), []);
   useEffect(() => {
     // The permissions are switched on in System Settings, so look again whenever the user comes back.
-    const refresh = () => void api.computer.status().then(setStatus);
+    const refresh = () => void computerClient.status().then(setStatus);
     refresh();
     window.addEventListener('focus', refresh);
 
@@ -37,8 +38,8 @@ export function ComputerUseSettings() {
           <Select
             class="w-40"
             aria-label={copy.settings.computer.enable}
-            value={current.computerAccess}
-            onChange={(e) => void updateSettings({ computerAccess: (e.currentTarget as HTMLSelectElement).value as ComputerMode })}
+            value={mode}
+            onChange={(e) => void computerClient.setMode((e.currentTarget as HTMLSelectElement).value as ComputerMode).then(setMode)}
             disabled={!supported}
           >
             {COMPUTER_MODES.map((mode) => (
@@ -62,7 +63,7 @@ export function ComputerUseSettings() {
                   <div class="text-xs text-muted-foreground">{status?.[permission.id] ? copy.settings.computer.allowed : permission.why}</div>
                 </div>
                 {!status?.[permission.id] && (
-                  <Button size="sm" variant="outline" onClick={() => void api.computer.openPermission(permission.id).then(setStatus)}>
+                  <Button size="sm" variant="outline" onClick={() => void computerClient.openPermission(permission.id).then(setStatus)}>
                     {copy.settings.computer.openSystem}
                   </Button>
                 )}

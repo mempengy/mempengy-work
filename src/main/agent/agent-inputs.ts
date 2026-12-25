@@ -126,7 +126,6 @@ export function blueprintFor(
     externalTools: parts.externalTools,
     allowedCommands: deps.allowedCommands,
     networkApprovals: deps.networkApprovals,
-    computerAccess: deps.computerAccess,
     isPlanning: deps.isPlanning,
     diagnostics: deps.diagnostics,
     delegation: parts.hasBuilder ? { state: kept.delegations, snapshots: deps.snapshots } : undefined,

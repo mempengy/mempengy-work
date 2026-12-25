@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { frameFor, WindowCursor, type CursorSurface, type Point } from '../../src/main/computer/cursor';
-import type { WindowInfo } from '../../src/main/computer/driver';
+import { frameFor, WindowCursor, type CursorSurface, type Point } from '../../contrib/computer/server/cursor';
+import type { WindowInfo } from '../../contrib/computer/server/driver';
 
 const SIZE = { width: 300, height: 96, margin: 28 };
 const sleep = (durationMs: number) => new Promise((done) => setTimeout(done, durationMs));

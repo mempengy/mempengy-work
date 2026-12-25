@@ -1,4 +1,3 @@
-import type { ComputerMode } from '../computer';
 import { copy, theme } from '../../themes/active';
 import type { PermissionMode, SandboxConfig } from '../events';
 import type { ModelModalities, ProviderAuthStatus, ProviderMeta } from '../provider';
@@ -129,7 +128,6 @@ export interface PublicSettings {
   sandboxAvailable: boolean;
   sandboxLabel: string | null;
   /** Whether chats may see and control other apps (macOS). */
-  computerAccess: ComputerMode;
   /** Agents that may run at the same time; more wait their turn. */
   maxParallelAgents: number;
   search: SearchSettings;
@@ -168,7 +166,7 @@ export const DEFAULT_PERSONA = theme.brand.persona;
 export const PROFILE_LIMITS = { name: 40, tone: 500 } as const;
 
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
-export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'computerAccess' | 'maxParallelAgents'>> & {
+export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'maxParallelAgents'>> & {
   helperModels?: Partial<HelperModels>;
   orchestrator?: Partial<Orchestrator>;
 };

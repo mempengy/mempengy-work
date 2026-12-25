@@ -1,9 +1,6 @@
-import type { ComputerSessionState } from '../computer';
 import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type { Connected } from './common';
 import type {
-  ComputerPermission,
-  ComputerStatus,
   InstructionScope,
   MemoryNote,
   Profile,
@@ -26,11 +23,6 @@ export interface SettingsIpc {
   'settings:setSearch': (patch: { provider?: SearchProviderId; searxngUrl?: string }) => PublicSettings;
   'settings:connectOllama': (url: string) => PublicSettings;
   'settings:update': (patch: SettingsPatch) => PublicSettings;
-  'computer:status': () => ComputerStatus;
-  /** Who holds the computer now; changes arrive as the `computer:session` event. */
-  'computer:session': () => ComputerSessionState | null;
-  'computer:showApp': () => void;
-  'computer:openPermission': (which: ComputerPermission) => ComputerStatus;
   'memory:list': () => MemoryNote[];
   'memory:remove': (id: number) => MemoryNote[];
   'memory:clear': () => MemoryNote[];

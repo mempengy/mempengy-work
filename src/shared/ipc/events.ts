@@ -1,7 +1,6 @@
 /** What the main process tells the windows without being asked. The counterpart of `IpcInvoke`: main sends through `push.ts`, a window listens with `window.pengy.on`. */
 import type { CONTRIB_EVENT, ContribEvent } from '../contrib';
 import type { OfficeLiveRequest } from '../office';
-import type { ComputerSessionState } from '../computer';
 import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type { ChatDelta } from '../session';
 import type { BrowserEvent } from './browser';
@@ -17,8 +16,6 @@ export interface IpcEvents {
   'browser:event': BrowserEvent;
   /** Requests from the agent's tools to the open Office editor; answer with `office:liveReply`. */
   'office:live': OfficeLiveRequest;
-  /** Which chat holds the computer and the window it is working in, or null once it lets go. */
-  'computer:session': ComputerSessionState | null;
   /** Background job changes. */
   'jobs:event': JobEvent;
   /** Progress of an export or import. */
