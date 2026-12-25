@@ -45,7 +45,8 @@ interface Insets {
 
 const NO_INSETS: Insets = { left: 0, top: 0, right: 0, bottom: 0 };
 
-const sameInsets = (a: Insets, b: Insets) => a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
+const sameInsets = (first: Insets, second: Insets) =>
+  first.left === second.left && first.top === second.top && first.right === second.right && first.bottom === second.bottom;
 
 /** How far the page stops short of each side of its slot. Between split panes the sides that are not the window's edge leave room for the dividers. */
 function insetsOf(rect: DOMRect, isSplit: boolean): Insets {
