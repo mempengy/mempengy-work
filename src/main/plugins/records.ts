@@ -22,7 +22,9 @@ export interface InstalledRecord {
 export interface StateFile {
   marketplaces: MarketplaceRecord[];
   installed: InstalledRecord[];
-  /** The official marketplace has been added once, so a user who removes it does not get it back. */
+  /** Built-in marketplaces that have been added once, so a user who removes one does not get it back. */
+  addedBuiltins?: string[];
+  /** Kept for older state files: means the original official marketplace was already added once. */
   hasAddedOfficial?: boolean;
 }
 

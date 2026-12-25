@@ -29,8 +29,8 @@ export const PLUGIN_SKILLS_ROUTE = '/skills/plugins/';
 
 const MAX_MARKETPLACE = 120 * 1024 * 1024;
 
-/** The marketplace every user starts with. */
-export const OFFICIAL_MARKETPLACE = 'mempengy/mempengy-official-plugins';
+/** Built-in marketplaces every user starts with. */
+export const BUILTIN_MARKETPLACES = ['mempengy/mempengy-official-plugins', 'mempengy/coding-skills'];
 
 /**
  * Marketplaces (catalogs on GitHub or at a URL) and the plugins installed from them. A plugin can bring skills and
@@ -118,19 +118,43 @@ export class PluginManager {
     return this.snapshot();
   }
 
-  /** Add the official marketplace the first time the app can reach it. A failure is left for the next launch. */
-  async addOfficialMarketplace(): Promise<void> {
+  /** Add built-in marketplaces the first time the app can reach each one. A failure is left for the next launch. */
+  async addBuiltinMarketplaces(): Promise<void> {
+    const added = new Set(this.state.addedBuiltins ?? []);
     if (this.state.hasAddedOfficial) {
-      return;
+      added.add('mempengy/mempengy-official-plugins');
     }
 
-    const isListed = this.state.marketplaces.some((marketplace) => marketplace.source.type === 'github' && marketplace.source.repo === OFFICIAL_MARKETPLACE);
-    if (!isListed) {
-      await this.addMarketplace(OFFICIAL_MARKETPLACE);
+    let changed = false;
+    const failures: unknown[] = [];
+
+    for (const repo of BUILTIN_MARKETPLACES) {
+      if (added.has(repo)) {
+        continue;
+      }
+
+      const isListed = this.state.marketplaces.some((marketplace) => marketplace.source.type === 'github' && marketplace.source.repo === repo);
+      if (!isListed) {
+        try {
+          await this.addMarketplace(repo);
+        } catch (e) {
+          failures.push(e);
+          continue;
+        }
+      }
+
+      added.add(repo);
+      changed = true;
     }
 
-    this.state.hasAddedOfficial = true;
-    this.save();
+    if (changed) {
+      this.state.addedBuiltins = [...added];
+      this.save();
+    }
+
+    if (failures.length > 0) {
+      throw new AggregateError(failures, `Could not add ${failures.length} built-in marketplace(s).`);
+    }
   }
 
   async refreshMarketplace(name: string): Promise<PluginsState> {

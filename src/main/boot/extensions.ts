@@ -12,7 +12,7 @@ import type { Models } from './models';
 export function createExtensions(paths: AppPaths, { settings, cipher }: Models, shutdown: Shutdown) {
   const plugins = new PluginManager(join(paths.user, 'plugins'));
   shutdown.add('plugins', () => plugins.dispose());
-  void plugins.addOfficialMarketplace().catch((e) => console.warn('[plugins] Could not add the official marketplace:', e));
+  void plugins.addBuiltinMarketplaces().catch((e) => console.warn('[plugins] Could not add the built-in marketplaces:', e));
   // Shipped beside app.asar when packaged (see electron-builder.yml), so that a shell and a plain copy can read them.
   const builtinDir = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'skills');
   const skills = new SkillStore(join(paths.user, 'skills'), {
