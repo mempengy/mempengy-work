@@ -8,12 +8,12 @@ import type { Claim, Look } from '../chat-slots';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
 import { ActorMark } from './ActorMark';
 import { ProfilePopover, profileForActor } from './ProfilePopover';
-import { claimsOn, memberLook, releaseClaim } from './looks';
+import { claimsOn, agentLook, releaseClaim } from './looks';
 
 /** What a claim's part reads as to the user: a heading's text, "slide 3", a range, a node, or the whole page. */
 export const partLabel = (part: string): string => {
   if (part === 'page') {
-    return copy.huddle.claim.page;
+    return copy.claims.page;
   }
 
   if (part.startsWith('heading:')) {
@@ -25,7 +25,7 @@ export const partLabel = (part: string): string => {
   }
 
   if (part.startsWith('slide:')) {
-    return copy.huddle.claim.slide(part.slice('slide:'.length));
+    return copy.claims.slide(part.slice('slide:'.length));
   }
 
   if (part.startsWith('range:')) {
@@ -33,7 +33,7 @@ export const partLabel = (part: string): string => {
   }
 
   if (part.startsWith('node:')) {
-    return copy.huddle.claim.node(part.slice('node:'.length));
+    return copy.claims.node(part.slice('node:'.length));
   }
 
   return part;
@@ -43,18 +43,18 @@ export const partLabel = (part: string): string => {
 function formatClaimUnitCount(claims: readonly Claim[]): string {
   const count = claims.length;
   if (claims.every((claim) => claim.part.startsWith('slide:'))) {
-    return copy.huddle.claim.slidesCount(count);
+    return copy.claims.slidesCount(count);
   }
 
   if (claims.every((claim) => claim.part.startsWith('range:'))) {
-    return copy.huddle.claim.rangesCount(count);
+    return copy.claims.rangesCount(count);
   }
 
   if (claims.every((claim) => claim.part.startsWith('heading:') || claim.part.startsWith('block:') || claim.part === 'page')) {
-    return copy.huddle.claim.sectionsCount(count);
+    return copy.claims.sectionsCount(count);
   }
 
-  return copy.huddle.claim.partsCount(count);
+  return copy.claims.partsCount(count);
 }
 
 interface ClaimGroup {
@@ -74,7 +74,7 @@ function groupClaimsByActor(claims: readonly Claim[]): ClaimGroup[] {
     }
   }
 
-  return [...groups.entries()].map(([actor, actorClaims]) => ({ actor, look: memberLook(actor), claims: actorClaims }));
+  return [...groups.entries()].map(([actor, actorClaims]) => ({ actor, look: agentLook(actor), claims: actorClaims }));
 }
 
 function releaseClaims(claims: readonly Claim[]): void {
@@ -88,8 +88,8 @@ function ClaimTrigger({ groups, claims, isOpen }: { groups: readonly ClaimGroup[
   const singleGroup = groups[0];
   const unitCount = formatClaimUnitCount(claims);
   const ariaLabel = isSingleAgent
-    ? copy.huddle.claim.editing(singleGroup.look.name, claims.length === 1 ? partLabel(claims[0].part) : unitCount)
-    : `${copy.huddle.claim.agentsCount(groups.length)} · ${unitCount}`;
+    ? copy.claims.editing(singleGroup.look.name, claims.length === 1 ? partLabel(claims[0].part) : unitCount)
+    : `${copy.claims.agentsCount(groups.length)} · ${unitCount}`;
 
   return (
     <PopoverTrigger asChild>
@@ -111,11 +111,11 @@ function ClaimTrigger({ groups, claims, isOpen }: { groups: readonly ClaimGroup[
             <span class="truncate text-muted-foreground">
               {claims.length === 1 ? (
                 <>
-                  {copy.huddle.claim.editingCount('')}
+                  {copy.claims.editingCount('')}
                   <span class="font-medium text-foreground">{partLabel(claims[0].part)}</span>
                 </>
               ) : (
-                copy.huddle.claim.editingCount(unitCount)
+                copy.claims.editingCount(unitCount)
               )}
             </span>
           </>
@@ -128,7 +128,7 @@ function ClaimTrigger({ groups, claims, isOpen }: { groups: readonly ClaimGroup[
                 </span>
               ))}
             </span>
-            <span class="truncate font-medium">{copy.huddle.claim.agentsCount(groups.length)}</span>
+            <span class="truncate font-medium">{copy.claims.agentsCount(groups.length)}</span>
             <span class="truncate text-muted-foreground">· {unitCount}</span>
           </>
         )}
@@ -151,10 +151,10 @@ function ClaimGroupRow({ group, isMultiAgent, onJump }: { group: ClaimGroup; isM
           <button
             type="button"
             class="shrink-0 cursor-pointer text-xs font-medium text-muted-foreground hover:text-destructive"
-            aria-label={copy.huddle.claim.releaseAllFrom(group.look.name)}
+            aria-label={copy.claims.releaseAllFrom(group.look.name)}
             onClick={() => releaseClaims(group.claims)}
           >
-            {copy.huddle.claim.releaseAll}
+            {copy.claims.releaseAll}
           </button>
         )}
       </div>
@@ -182,12 +182,12 @@ function ClaimGroupRow({ group, isMultiAgent, onJump }: { group: ClaimGroup; isM
               <button
                 type="button"
                 class="shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground opacity-75 transition-opacity hover:bg-card hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
-                title={copy.huddle.claim.release}
-                aria-label={copy.huddle.claim.releaseFrom(group.look.name, label)}
+                title={copy.claims.release}
+                aria-label={copy.claims.releaseFrom(group.look.name, label)}
                 // Said once for every section with this heading, so all of them are let go.
                 onClick={() => releaseClaim({ ...claim, blockId: undefined })}
               >
-                {copy.huddle.claim.release}
+                {copy.claims.release}
               </button>
             </div>
           );
@@ -234,14 +234,14 @@ function ClaimPopoverBody({
     <PopoverContent align="start" side="bottom" collisionPadding={8} class="w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden p-0 sm:w-[380px]">
       <div class="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2">
         <div class="flex min-w-0 items-center gap-2">
-          <span class="text-xs font-semibold text-foreground">{copy.huddle.claim.activeEdits}</span>
+          <span class="text-xs font-semibold text-foreground">{copy.claims.activeEdits}</span>
           <span class="rounded-full border bg-card px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-            {copy.huddle.claim.lockedCount(claims.length)}
+            {copy.claims.lockedCount(claims.length)}
           </span>
         </div>
         {claims.length > 1 && (
           <button type="button" class="shrink-0 cursor-pointer text-xs font-medium text-destructive hover:underline" onClick={onReleaseAll}>
-            {copy.huddle.claim.releaseAll}
+            {copy.claims.releaseAll}
           </button>
         )}
       </div>
@@ -254,7 +254,7 @@ function ClaimPopoverBody({
               type="text"
               value={filterQuery}
               onInput={(e) => onFilterChange((e.currentTarget as HTMLInputElement).value)}
-              placeholder={copy.huddle.claim.filterPlaceholder}
+              placeholder={copy.claims.filterPlaceholder}
               class="w-full rounded-md border bg-muted/40 py-1 pl-7 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
             />
           </div>
@@ -263,13 +263,13 @@ function ClaimPopoverBody({
 
       <div class="scroll-y max-h-[300px] divide-y">
         {filteredGroups.length === 0 ? (
-          <div class="px-3 py-4 text-center text-xs text-muted-foreground">{copy.huddle.claim.noMatching}</div>
+          <div class="px-3 py-4 text-center text-xs text-muted-foreground">{copy.claims.noMatching}</div>
         ) : (
           filteredGroups.map((group) => <ClaimGroupRow key={group.actor} group={group} isMultiAgent={groups.length > 1} onJump={onJump} />)
         )}
       </div>
 
-      {onJump && <div class="border-t bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">{copy.huddle.claim.clickToJump}</div>}
+      {onJump && <div class="border-t bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">{copy.claims.clickToJump}</div>}
     </PopoverContent>
   );
 }

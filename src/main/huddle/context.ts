@@ -1,4 +1,4 @@
-import { memberActor, type Actor } from '../../shared/actor';
+import { agentActor, type Actor } from '../../shared/actor';
 import { isHuddleLine } from '../../shared/huddle/lines';
 import { mentionedMembers } from '../../shared/huddle/mentions';
 import type { ThreadItem } from '../../shared/ipc';
@@ -155,7 +155,7 @@ function isExpertBoundary(turn: Turn, target: ExpertCatchUpTarget, actor: Actor)
  */
 export function recentChatForExpert(items: readonly ThreadItem[], target: ExpertCatchUpTarget, names: CatchUpNames, limits?: CatchUpLimits): string {
   const turns = extractTurns(items);
-  const actor = memberActor(target.memberThreadId);
+  const actor = agentActor(target.memberThreadId);
   if (target.activeHuddleId && target.blindRound && !hasPostedInHuddle(turns, target.activeHuddleId, actor)) {
     return '';
   }

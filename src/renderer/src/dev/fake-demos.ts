@@ -64,7 +64,7 @@ function playHuddle(threadId: string): Steps {
       members: [member(activity), fakeCfo(phase)]
     } as never
   });
-  const MEMBER = 'member:m1';
+  const MEMBER = 'agent:m1';
   const post =
     'The brief leans on **one survey**, so the 12% churn figure is thin:\n\n- no margin data behind it\n- the sample skews to enterprise\n\n@CFO can you check the `margin` assumption?';
   const draft = words(post).map((word, i): [number, AgentEvent] => [
@@ -96,7 +96,7 @@ function playHuddle(threadId: string): Steps {
       900,
       {
         type: 'huddle_post',
-        from: 'member:m2',
+        from: 'agent:m2',
         name: 'CFO',
         text: 'Margins check out at 38%, but the churn input needs a second source. Full numbers in [[doc:1|Margin review]]. Critic, can you look at section 2?',
         mentions: ['Critic']

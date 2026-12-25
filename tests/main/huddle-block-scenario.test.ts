@@ -19,13 +19,13 @@ function setup() {
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(db);
   const comments = new CommentStore(db);
-  const names: Record<string, string> = { 'member:m1': 'Writer', 'member:m2': 'Critic' };
+  const names: Record<string, string> = { 'agent:m1': 'Writer', 'agent:m2': 'Critic' };
   const claims = new ClaimStore(db, (actor) => names[actor] ?? 'Member');
   store.locks = locksOf(claims, () => undefined);
   const tools = Object.fromEntries(
     artifactTools(store, comments, {
       resourceThreadId: (id) => (id.startsWith('m') ? 't1' : id),
-      actorOf: (id) => (id.startsWith('m') ? (`member:${id}` as Actor) : 'persona'),
+      actorOf: (id) => (id.startsWith('m') ? (`agent:${id}` as Actor) : 'persona'),
       claims: { store: claims, areRequired: () => true, changed: () => undefined }
     }).map((tool) => [tool.name, tool])
   );

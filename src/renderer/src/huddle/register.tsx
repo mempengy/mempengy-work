@@ -49,7 +49,7 @@ export function registerHuddle() {
     awaited: awaitedExperts,
     onRewound: (threadId) => void loadHuddle(threadId), // who the chat is replying to goes back as it was
     onSubmitted: (threadId) => void loadFocus(threadId), // the message may have changed who the user is talking to
-    members: {
+    agents: {
       isEnabled: isHuddleEnabled,
       nameOf: (memberId) => findMemberName(memberId),
       lookOf,

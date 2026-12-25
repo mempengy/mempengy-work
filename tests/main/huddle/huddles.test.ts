@@ -92,7 +92,7 @@ test('messages queue for a recipient and are taken once, oldest first', () => {
   const { store } = setup();
   const huddle = store.create('chat', 'g');
   store.addMember(huddle.id, 'mA', CRITIC);
-  const m1 = store.post({ huddleId: huddle.id, from: 'member:mA', to: null, rootId: null, artifactId: null, quote: '', body: 'first', depth: 0 });
+  const m1 = store.post({ huddleId: huddle.id, from: 'agent:mA', to: null, rootId: null, artifactId: null, quote: '', body: 'first', depth: 0 });
   const m2 = store.post({ huddleId: huddle.id, from: 'persona', to: 'mA', rootId: null, artifactId: null, quote: '', body: 'second', depth: 0 });
   store.queue('mA', m1.id);
   store.queue('mA', m2.id);
@@ -108,10 +108,10 @@ test('messages queue for a recipient and are taken once, oldest first', () => {
 test('a thread counts its first message and its replies', () => {
   const { store } = setup();
   const huddle = store.create('chat', 'g');
-  const root = store.post({ huddleId: huddle.id, from: 'member:mA', to: 'mB', rootId: null, artifactId: null, quote: '', body: 'q', depth: 0 });
+  const root = store.post({ huddleId: huddle.id, from: 'agent:mA', to: 'mB', rootId: null, artifactId: null, quote: '', body: 'q', depth: 0 });
   assert.equal(store.threadLength(root.id), 1);
-  store.post({ huddleId: huddle.id, from: 'member:mB', to: 'mA', rootId: root.id, artifactId: null, quote: '', body: 'a', depth: 1 });
-  store.post({ huddleId: huddle.id, from: 'member:mA', to: 'mB', rootId: root.id, artifactId: null, quote: '', body: 'b', depth: 2 });
+  store.post({ huddleId: huddle.id, from: 'agent:mB', to: 'mA', rootId: root.id, artifactId: null, quote: '', body: 'a', depth: 1 });
+  store.post({ huddleId: huddle.id, from: 'agent:mA', to: 'mB', rootId: root.id, artifactId: null, quote: '', body: 'b', depth: 2 });
   assert.equal(store.threadLength(root.id), 3);
 });
 

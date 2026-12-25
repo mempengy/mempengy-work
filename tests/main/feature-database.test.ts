@@ -170,9 +170,9 @@ test('what a feature says about a chat it made is asked of every feature, and on
         }
       })
     },
-    { manifest: { id: 'experts', tools: {} }, setup: () => ({ describeChat: (chatId) => (chatId === 'a' ? 'member:Ada [idle]' : undefined) }) }
+    { manifest: { id: 'experts', tools: {} }, setup: () => ({ describeChat: (chatId) => (chatId === 'a' ? 'agent:Ada [idle]' : undefined) }) }
   ];
   const host = createFeatureHost(features, hostDeps(dir));
-  assert.equal(host.describeChat('a'), 'member:Ada [idle]');
+  assert.equal(host.describeChat('a'), 'agent:Ada [idle]');
   assert.equal(host.describeChat('b'), undefined);
 });

@@ -56,7 +56,7 @@ export class ArtifactSession {
    * rewriting the same page would lose one another's work.
    */
   readonly pageRule = (cfg: ToolConfig, artifactId: number) => {
-    if (!this.claims || !this.claims.areRequired(this.taskOf(cfg)) || !this.actorFor(cfg).startsWith('member:')) {
+    if (!this.claims || !this.claims.areRequired(this.taskOf(cfg)) || !this.actorFor(cfg).startsWith('agent:')) {
       return;
     }
 

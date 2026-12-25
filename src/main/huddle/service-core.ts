@@ -1,4 +1,4 @@
-import { memberIdOf, type Actor } from '../../shared/actor';
+import { agentIdOf, type Actor } from '../../shared/actor';
 import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '../../shared/huddle/hats';
 import { DEFAULT_PARALLEL_AGENTS } from '../../shared/parallel-agents';
 import type { ArtifactStore } from '../artifacts';
@@ -225,7 +225,7 @@ export class HuddleCore {
       return this.d.personaName();
     }
 
-    return this.d.huddles.member(memberIdOf(actor) ?? '')?.name ?? copy.system.huddle.member;
+    return this.d.huddles.member(agentIdOf(actor) ?? '')?.name ?? copy.system.huddle.member;
   }
 
   /** The huddle as the window shows it, to the chat it works in. Nothing is shown once it has ended. */

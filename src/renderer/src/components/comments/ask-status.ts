@@ -29,7 +29,7 @@ function personaStatus(threadId: string, rootId: number): AskStatus | null {
 }
 
 function expertStatus(threadId: string, name: string): AskStatus | null {
-  const activity = chatSlots.members?.activityOf(threadId, name);
+  const activity = chatSlots.agents?.activityOf(threadId, name);
   if (!activity) {
     return null;
   }

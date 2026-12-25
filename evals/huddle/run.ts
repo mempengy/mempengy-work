@@ -25,7 +25,7 @@ import { HuddleService, type HuddleOptions } from '../../src/main/huddle/service
 import { HuddleStore } from '../../src/main/huddle/store';
 import { RunCoordinator, type RunDeps } from '../../src/main/runs';
 import { SessionStore } from '../../src/main/sessions';
-import { memberActor, memberIdOf, type Actor } from '../../src/shared/actor';
+import { agentActor, agentIdOf, type Actor } from '../../src/shared/actor';
 import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '../../src/shared/huddle/hats';
 import type { AgentEvent } from '../../src/shared/events';
 import type { AppModels } from '../code/models';
@@ -89,7 +89,7 @@ function createStores() {
   const comments = new CommentStore(db);
   const huddles = new HuddleStore(db);
   const claims = new ClaimStore(db, (actor) => {
-    const member = huddles.member(memberIdOf(actor) ?? '');
+    const member = huddles.member(agentIdOf(actor) ?? '');
 
     return member ? member.name : 'a member';
   });
@@ -112,7 +112,7 @@ const huddleToolsFor = (service: HuddleService | undefined, canHatch = false) =>
 
 function createAgent({ threads, artifacts, comments, huddles, claims }: ReturnType<typeof createStores>, parts: AgentParts) {
   const { profile, windowOf, options, spill, meter, currentHuddle, canHatch } = parts;
-  const actorOf = (id: string): Actor => (huddles.member(id) ? memberActor(id) : 'persona');
+  const actorOf = (id: string): Actor => (huddles.member(id) ? agentActor(id) : 'persona');
 
   return new AgentService({
     profileFor: () => profile,
@@ -286,7 +286,7 @@ function readFloor({ huddles }: World, huddleId: string | undefined): Pick<Huddl
       return actor === 'persona' ? 'Pengy' : 'user';
     }
 
-    const member = huddles.member(memberIdOf(actor) ?? '');
+    const member = huddles.member(agentIdOf(actor) ?? '');
 
     return member ? member.name : 'a member';
   };
@@ -299,7 +299,7 @@ function readFloor({ huddles }: World, huddleId: string | undefined): Pick<Huddl
     floor: floorRows.map((message) => ({ name: name(message.from as Actor), body: message.body })),
     members: members.map((member) => ({
       name: member.name,
-      posts: floorRows.filter((entry) => (entry.from as Actor) === memberActor(member.threadId)).map((entry) => entry.body)
+      posts: floorRows.filter((entry) => (entry.from as Actor) === agentActor(member.threadId)).map((entry) => entry.body)
     }))
   };
 }

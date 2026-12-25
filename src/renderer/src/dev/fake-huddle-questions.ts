@@ -19,7 +19,7 @@ export const playHuddleQuestions = (threadId: string): [number, AgentEvent][] =>
         questions: [
           {
             id: 1,
-            askedBy: 'member:m2',
+            askedBy: 'agent:m2',
             name: 'CFO',
             header: 'Discount',
             question: 'How far may the annual discount go?',
@@ -32,7 +32,7 @@ export const playHuddleQuestions = (threadId: string): [number, AgentEvent][] =>
           },
           {
             id: 2,
-            askedBy: 'member:m1',
+            askedBy: 'agent:m1',
             name: 'Critic',
             header: 'Survey',
             question: 'Who ran the churn survey?',

@@ -8,7 +8,7 @@ import type { HuddleInfo } from '../../../../shared/ipc';
 import type { Actor } from '../../../../shared/actor';
 import { hatList, huddleOf, loadHats, memberNamesOf } from '../state';
 import { knownNames } from '../known-experts';
-import { memberLook, PERSONA_COLOR, personaLook } from '../../actors/looks';
+import { agentLook, PERSONA_COLOR, personaLook } from '../../actors/looks';
 import { ProfilePopover, profileForActor, profileForName } from '../../actors/ProfilePopover';
 import type { HuddleStats } from '../rows';
 import { colorOf } from '../../actors/colors';
@@ -60,7 +60,7 @@ export function openTrace(memberThreadId: string, name: string) {
 }
 
 /** The avatar of a member, which opens its profile popover. */
-function TraceAvatar({ actor, look, working }: { actor: Actor; look: ReturnType<typeof memberLook>; working?: boolean }) {
+function TraceAvatar({ actor, look, working }: { actor: Actor; look: ReturnType<typeof agentLook>; working?: boolean }) {
   const profile = profileForActor(actor);
 
   return (
@@ -116,7 +116,7 @@ export function HuddleMessage({
   const threadId = usePaneThreadId();
   loadHats(); // the names it may mention include experts who are not in this huddle
   const isFacilitator = b.from === 'persona';
-  const look = isFacilitator ? personaLook() : memberLook(b.from);
+  const look = isFacilitator ? personaLook() : agentLook(b.from);
   const enter = useEnter(b.id);
   const live = useCanAnimate(b.id);
   const text = useEnter(b.id, 'enter-soft');

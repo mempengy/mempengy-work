@@ -1,7 +1,7 @@
 import { FileText } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { memberIdOf, type Actor } from '../../../shared/actor';
+import { agentIdOf, type Actor } from '../../../shared/actor';
 import { cn } from '@/lib/utils';
 import { usePaneThreadId } from '@/pane-context';
 import { chatSlots, type Profile } from '../chat-slots';
@@ -13,20 +13,20 @@ import { MemberAvatar } from './MemberAvatar';
 /** Resolves a profile for an actor (persona or huddle member). */
 export function profileForActor(actor: Actor, threadId?: string | null): Profile | undefined {
   if (actor === 'persona') {
-    return chatSlots.members?.profileNamed(personaName(), threadId);
+    return chatSlots.agents?.profileNamed(personaName(), threadId);
   }
 
-  const memberId = memberIdOf(actor);
+  const memberId = agentIdOf(actor);
   if (!memberId) {
     return undefined;
   }
 
-  return chatSlots.members?.profileOf(memberId);
+  return chatSlots.agents?.profileOf(memberId);
 }
 
 /** Resolves a profile by display name (persona, live member, earlier member, or known expert). */
 export function profileForName(name: string, threadId?: string | null): Profile | undefined {
-  return chatSlots.members?.profileNamed(name, threadId);
+  return chatSlots.agents?.profileNamed(name, threadId);
 }
 
 /**

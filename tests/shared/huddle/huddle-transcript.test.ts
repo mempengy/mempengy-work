@@ -29,7 +29,7 @@ test('a huddle start and end are blocks, and the persona text between them is ma
 });
 
 test('a member message is a huddle_post block with its name and mentions', () => {
-  const state = run([{ type: 'huddle_post', from: 'member:t2', name: 'Critic', text: 'Check @Legal.', mentions: ['Legal'] }]);
+  const state = run([{ type: 'huddle_post', from: 'agent:t2', name: 'Critic', text: 'Check @Legal.', mentions: ['Legal'] }]);
   assert.deepEqual(
     state.blocks.map((block) => [block.kind, (block as { name: string }).name]),
     [['huddle_post', 'Critic']]

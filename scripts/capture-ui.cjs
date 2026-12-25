@@ -120,8 +120,8 @@ const HUDDLE = [
         ]
       }
     },
-    { type: 'huddle_post', from: 'member:m1', name: 'Critic', text: 'The churn figure is thin. @CFO can you check it?', mentions: ['CFO'] },
-    { type: 'huddle_post', from: 'member:m2', name: 'CFO', text: 'It needs a second source.', mentions: [] },
+    { type: 'huddle_post', from: 'agent:m1', name: 'Critic', text: 'The churn figure is thin. @CFO can you check it?', mentions: ['CFO'] },
+    { type: 'huddle_post', from: 'agent:m2', name: 'CFO', text: 'It needs a second source.', mentions: [] },
     { type: 'run_end', threadId: 't1', reason: 'done' }
   ].map((event) => ({ kind: 'event', event }))
 ];

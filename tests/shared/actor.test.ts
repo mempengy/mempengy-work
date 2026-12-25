@@ -1,22 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { memberActor, memberIdOf, toActor } from '../../src/shared/actor';
+import { agentActor, agentIdOf, toActor } from '../../src/shared/actor';
 
-test('a member actor carries the member thread id and reads back', () => {
-  assert.equal(memberActor('th-7'), 'member:th-7');
-  assert.equal(memberIdOf('member:th-7'), 'th-7');
+test('an agent actor carries the thread id of the agent and reads back', () => {
+  assert.equal(agentActor('th-7'), 'agent:th-7');
+  assert.equal(agentIdOf('agent:th-7'), 'th-7');
+  assert.equal(agentIdOf('member:th-7'), 'th-7'); // how rows saved before the rename say it
 });
 
-test('memberIdOf returns null for every actor that is not a member', () => {
-  assert.equal(memberIdOf('user'), null);
-  assert.equal(memberIdOf('persona'), null);
-  assert.equal(memberIdOf('agent'), null);
-  assert.equal(memberIdOf(''), null);
+test('agentIdOf returns null for every actor that is not an agent', () => {
+  assert.equal(agentIdOf('user'), null);
+  assert.equal(agentIdOf('persona'), null);
+  assert.equal(agentIdOf('agent'), null);
+  assert.equal(agentIdOf(''), null);
 });
 
-test('toActor keeps user and member actors', () => {
+test('toActor keeps user and agent actors', () => {
   assert.equal(toActor('user'), 'user');
-  assert.equal(toActor('member:th-7'), 'member:th-7');
+  assert.equal(toActor('agent:th-7'), 'agent:th-7');
+  assert.equal(toActor('member:th-7'), 'agent:th-7');
 });
 
 test('toActor turns agent, null, undefined and unknown text into the persona', () => {

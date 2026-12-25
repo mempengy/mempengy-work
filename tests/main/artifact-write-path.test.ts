@@ -65,9 +65,9 @@ test('a base version that does not exist yet is refused', () => {
 
 test('the version row made by a write has the actor of the text it replaced', () => {
   const store = setup();
-  const doc = store.create('t1', 'Plan', THREE, { kind: 'doc', actor: 'member:m1' });
+  const doc = store.create('t1', 'Plan', THREE, { kind: 'doc', actor: 'agent:m1' });
   store.write('t1', doc.id, { markdown: '# Plan\n', actor: 'persona' });
-  assert.equal(store.versions('t1', doc.id)[0].actor, 'member:m1');
+  assert.equal(store.versions('t1', doc.id)[0].actor, 'agent:m1');
 });
 
 test("the user's save of a flow based on an older text is not written, and returns what is stored", () => {

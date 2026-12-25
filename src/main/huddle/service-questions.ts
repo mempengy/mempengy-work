@@ -1,4 +1,4 @@
-import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
+import { agentActor, agentIdOf, type Actor } from '../../shared/actor';
 import type { HuddleAnswer } from '../../shared/huddle/types';
 import { copy } from '../../themes/active';
 import { answerNotice, askedNotice, decisionNotice, type AskedQuestion } from './prompts';
@@ -25,7 +25,7 @@ export class HuddleQuestions extends HuddleTalk {
    */
   askUser(threadId: string, asked: Asked): { id: number; others: AskedQuestion[] } {
     const huddle = this.askableHuddle(threadId);
-    const askedBy: Actor = this.member(threadId) ? memberActor(threadId) : 'persona';
+    const askedBy: Actor = this.member(threadId) ? agentActor(threadId) : 'persona';
     const question = asked.question.trim();
     if (!question) {
       throw new Error('A question needs some text.');
@@ -102,7 +102,7 @@ export class HuddleQuestions extends HuddleTalk {
       throw new Error(`There is no open question ${questionId}.`);
     }
 
-    if (this.member(threadId) && question.askedBy !== memberActor(threadId)) {
+    if (this.member(threadId) && question.askedBy !== agentActor(threadId)) {
       throw new Error('Only the one who asked, or the facilitator, can record the answer.');
     }
 
@@ -134,7 +134,7 @@ export class HuddleQuestions extends HuddleTalk {
     this.d.huddles.questions.settle(question.id, answer ? 'answered' : 'skipped', answer);
     const userName = this.nameOf('user');
     const decision = { question: question.question, answer };
-    const asker = memberIdOf(question.askedBy) ?? huddle.threadId;
+    const asker = agentIdOf(question.askedBy) ?? huddle.threadId;
     const isForFacilitator = asker === huddle.threadId;
     if (asker !== recordedBy) {
       this.send(huddle.id, this.newMessage('persona', asker, answerNotice(userName, decision, isForFacilitator)), [asker]);
@@ -152,7 +152,7 @@ export class HuddleQuestions extends HuddleTalk {
   override remove(threadId: string, name: string) {
     const huddle = this.d.huddles.active(threadId);
     const member = huddle && this.d.huddles.memberByName(huddle.id, name);
-    const asked = member && this.d.huddles.questions.open(huddle.id).find((question) => question.askedBy === memberActor(member.threadId));
+    const asked = member && this.d.huddles.questions.open(huddle.id).find((question) => question.askedBy === agentActor(member.threadId));
     if (asked) {
       this.d.huddles.questions.close(huddle.id, 'withdrawn', asked.askedBy);
     }

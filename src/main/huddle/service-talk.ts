@@ -1,4 +1,4 @@
-import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
+import { agentActor, agentIdOf, type Actor } from '../../shared/actor';
 import { getDepthLimit, getThreadLimit } from './limits';
 import type { MessageRow } from './store';
 import { mentionedMembers } from '../../shared/huddle/mentions';
@@ -156,7 +156,7 @@ export class HuddleTalk extends HuddleEnding {
     }
 
     const comments = this.d.comments.list(huddle.threadId);
-    const written = comments.filter((comment) => comment.author === memberActor(threadId) && comment.body === body).at(-1);
+    const written = comments.filter((comment) => comment.author === agentActor(threadId) && comment.body === body).at(-1);
     if (!written || this.heardComments.has(written.id)) {
       return;
     }
@@ -223,7 +223,7 @@ export class HuddleTalk extends HuddleEnding {
     // An answer to the user goes to the user (the chat shows it) and waits quietly for the facilitator; only the experts it names are woken.
     const toUser = this.answeringUser.delete(me.threadId);
     const recipients = [...(toUser ? [] : [huddle.threadId]), ...(isTooDeep ? [] : named.keys())];
-    const row = this.send(huddle.id, { from: memberActor(me.threadId), to: null, rootId: null, artifactId: null, quote: '', body, depth }, recipients, {
+    const row = this.send(huddle.id, { from: agentActor(me.threadId), to: null, rootId: null, artifactId: null, quote: '', body, depth }, recipients, {
       quiet: toUser ? [huddle.threadId] : [],
       beforeWaking: () => this.announceFirstTakes(huddle.id)
     });
@@ -251,7 +251,7 @@ export class HuddleTalk extends HuddleEnding {
     const posted = new Set(floor.filter((message) => !asking.has(message.id)).map((message) => message.from));
     const asked = this.d.huddles.members(huddleId).filter((member) => !member.onCall);
     // When everyone has finished, the facilitator is told that instead.
-    const isStillOut = asked.some((member) => !posted.has(memberActor(member.threadId)) && (member.status === 'running' || member.status === 'queued'));
+    const isStillOut = asked.some((member) => !posted.has(agentActor(member.threadId)) && (member.status === 'running' || member.status === 'queued'));
     const isAllFinished = this.d.huddles.members(huddleId).every((member) => member.status === 'done' || member.status === 'blocked');
     if (isStillOut || isAllFinished) {
       return;
@@ -293,7 +293,7 @@ export class HuddleTalk extends HuddleEnding {
           rootId: null,
           artifactId: null,
           quote: '',
-          body: `[Huddle] ${this.nameOf(memberActor(me.threadId))} wants to ask ${target.name}: ${body}`,
+          body: `[Huddle] ${this.nameOf(agentActor(me.threadId))} wants to ask ${target.name}: ${body}`,
           depth: 0
         },
         [huddle.threadId]
@@ -302,12 +302,12 @@ export class HuddleTalk extends HuddleEnding {
 
     const commentId =
       artifactId && quote
-        ? this.d.comments.add(huddle.threadId, artifactId, { quote, body: `@${target.name} ${body}`, author: memberActor(me.threadId) }).id
+        ? this.d.comments.add(huddle.threadId, artifactId, { quote, body: `@${target.name} ${body}`, author: agentActor(me.threadId) }).id
         : null;
 
     return this.send(
       huddle.id,
-      { from: memberActor(me.threadId), to: target.threadId, rootId: null, artifactId: artifactId ?? null, quote: quote ?? '', body, depth, commentId },
+      { from: agentActor(me.threadId), to: target.threadId, rootId: null, artifactId: artifactId ?? null, quote: quote ?? '', body, depth, commentId },
       [target.threadId]
     );
   }
@@ -330,8 +330,8 @@ export class HuddleTalk extends HuddleEnding {
       throw new Error('A reply needs some text.');
     }
 
-    const myActor = memberActor(me.threadId);
-    const partner = root.from === myActor ? root.to! : (memberIdOf(root.from) ?? huddle.threadId);
+    const myActor = agentActor(me.threadId);
+    const partner = root.from === myActor ? root.to! : (agentIdOf(root.from) ?? huddle.threadId);
     const row = this.send(
       huddle.id,
       { from: myActor, to: partner, rootId: root.id, artifactId: null, quote: '', body, depth: (this.depthOf.get(me.threadId) ?? 0) + 1 },
@@ -348,7 +348,7 @@ export class HuddleTalk extends HuddleEnding {
         this.d.comments.resolve(huddle.threadId, root.commentId, true);
       }
 
-      const other = this.nameOf(memberActor(partner) as Actor);
+      const other = this.nameOf(agentActor(partner) as Actor);
       const last = messages
         .slice(-2)
         .map((message) => `${this.nameOf(message.from as Actor)}: ${message.body}`)

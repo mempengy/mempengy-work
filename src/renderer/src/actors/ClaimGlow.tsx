@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { ActorMark } from './ActorMark';
 import { ProfilePopover, profileForActor } from './ProfilePopover';
-import { claimsOn, memberLook, releaseClaim } from './looks';
+import { claimsOn, agentLook, releaseClaim } from './looks';
 import type { Claim } from '../chat-slots';
 import { copy } from '../../../themes/active';
 
@@ -77,7 +77,7 @@ function boxesOf(body: HTMLElement, threadId: string | null, artifactId: number)
   const heads = [...editor.querySelectorAll('[data-content-type="heading"]')] as HTMLElement[];
   const out: Box[] = [];
   for (const claim of claims) {
-    const look = memberLook(claim.actor);
+    const look = agentLook(claim.actor);
     const base = { key: `${claim.part}:${claim.blockId ?? ''}:${claim.actor}`, color: look.color, actor: claim.actor, who: look.name, claim };
     if (claim.part === 'page') {
       const editorBox = editor.getBoundingClientRect();
@@ -163,10 +163,10 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
           >
             <ProfilePopover profile={profileForActor(box.actor as never, threadId)} class="pointer-events-auto inline-flex items-center gap-1">
               <ActorMark actor={box.actor as never} size={12} />
-              {copy.huddle.claim.editingBy(box.who)}
+              {copy.claims.editingBy(box.who)}
             </ProfilePopover>
             <button type="button" class="pointer-events-auto ml-0.5 rounded-full px-1 hover:bg-on-color/20" onClick={() => releaseClaim(box.claim)}>
-              {copy.huddle.claim.release}
+              {copy.claims.release}
             </button>
           </span>
         </div>

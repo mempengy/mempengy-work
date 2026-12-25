@@ -4,7 +4,7 @@ import { openStores } from '../../support/stores';
 import { HuddleStore } from '../../../src/main/huddle/store';
 import { HuddleService } from '../../../src/main/huddle/service';
 import { PRESET_HATS } from '../../../src/shared/huddle/hats';
-import { memberActor } from '../../../src/shared/actor';
+import { agentActor } from '../../../src/shared/actor';
 import type { ThreadItem } from '../../../src/shared/ipc';
 
 /** Records what the service starts and stops. A thread is busy only when a test says so. */
@@ -1048,7 +1048,7 @@ function commentedHuddle() {
   const write = (member: string, text: string, parentId: number | null = null) => {
     const name = parentId ? 'artifact_comment_reply' : 'artifact_comment_add';
     service.onEvent(member, { type: 'tool_start', ns: [], call: { id: 'call', name, args: { text } } } as never);
-    const id = comment(memberActor(member), text, parentId);
+    const id = comment(agentActor(member), text, parentId);
     service.onEvent(member, { type: 'tool_end', ns: [], id: 'call', name, output: '', error: false } as never);
 
     return id;
@@ -1077,8 +1077,8 @@ test('a comment that names nobody wakes nobody', () => {
 
 test('the last report lists the open comments the experts started, once', () => {
   const { parent, runs, service, critic, legal, comment } = commentedHuddle();
-  comment(memberActor(critic), 'Is the price fair?');
-  comment(memberActor(critic), 'Settled already.', null, true);
+  comment(agentActor(critic), 'Is the price fair?');
+  comment(agentActor(critic), 'Settled already.', null, true);
   comment('user', 'My own question.');
   service.done(critic, 'Checked.');
   service.done(legal, 'Checked too.');

@@ -241,7 +241,7 @@ test('forking copies the huddles in the copied transcript with their members, fl
   huddles.addMember(huddle.id, member.id, hatched);
   const msg = huddles.post({
     huddleId: huddle.id,
-    from: `member:${member.id}`,
+    from: `agent:${member.id}`,
     to: null,
     rootId: null,
     artifactId: null,
@@ -264,7 +264,7 @@ test('forking copies the huddles in the copied transcript with their members, fl
   assert.ok(log.includes(`fork ${member.id}>${copiedMember.threadId} undefined`));
   assert.equal(threads.get(copiedMember.threadId)?.parentId, forked.id);
   const [floor] = huddles.floor(copy[0].id);
-  assert.equal(floor.from, `member:${copiedMember.threadId}`);
+  assert.equal(floor.from, `agent:${copiedMember.threadId}`);
   assert.equal(huddles.takeInbox(copiedMember.threadId).length, 1);
   const [hat] = chatHats.list(forked.id);
   assert.equal(hat.name, 'Tax Guru');

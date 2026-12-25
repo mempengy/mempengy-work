@@ -16,7 +16,7 @@ function setup() {
   const artifacts = new ArtifactStore(db);
   const doc = artifacts.create('t1', 'Brief', '# Pricing\n\nText.\n');
   const clock = { now: Date.parse('2026-12-21T14:00:00') };
-  const names: Record<string, string> = { 'member:m1': 'Critic', 'member:m2': 'Legal' };
+  const names: Record<string, string> = { 'agent:m1': 'Critic', 'agent:m2': 'Legal' };
   const claims = new ClaimStore(
     db,
     (actorId: Actor) => names[actorId] ?? 'Member',
@@ -26,8 +26,8 @@ function setup() {
   return { doc, claims, clock };
 }
 
-const critic = 'member:m1' as Actor;
-const legal = 'member:m2' as Actor;
+const critic = 'agent:m1' as Actor;
+const legal = 'agent:m2' as Actor;
 
 test('a member takes a part; a second member is refused with who holds it and until when', () => {
   const { doc, claims } = setup();

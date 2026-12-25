@@ -44,7 +44,7 @@ export interface Claim {
 }
 
 /** Who else works in the open chat, beside the persona. */
-export interface MemberSource {
+export interface AgentSource {
   /** Whether the feature is on, so that a message may name its members. Reads a signal. */
   isEnabled: () => boolean;
   /** Undefined for a member no chat open in this window has. */
@@ -169,7 +169,7 @@ export interface ChatSlots {
   awaited?: (threadId: string | null) => { stopLabel: string; stop: () => void } | null;
   /** The main process answered a message the user sent. */
   onSubmitted?: (threadId: string) => void;
-  members?: MemberSource;
+  agents?: AgentSource;
   transcript?: TranscriptSlot;
   /** Cards for a single pending call that are the feature's own, by tool. */
   approvalCards?: Readonly<Record<string, ComponentType<ApprovalSlotProps>>>;

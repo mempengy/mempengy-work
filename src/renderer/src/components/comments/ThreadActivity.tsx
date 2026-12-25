@@ -13,7 +13,7 @@ import type { AskStatus } from './ask-status';
 import { useCommentsStore } from '@/components/pane-view';
 
 const lookFor = (name: string, threadId: string | null): Look | undefined =>
-  name === personaName() ? personaLook() : chatSlots.members?.lookNamed(name, threadId);
+  name === personaName() ? personaLook() : chatSlots.agents?.lookNamed(name, threadId);
 
 /** One line about a request that is not being answered just now. */
 function Note({ children }: { children: ComponentChildren }) {

@@ -3,7 +3,7 @@
  * handlers), and a few things only it needs: authorship of documents, and claims on them.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
+import { agentActor, agentIdOf, type Actor } from '../../shared/actor';
 import { PRESET_HATS } from '../../shared/huddle/hats';
 import { DEFAULT_PERSONA } from '../../shared/ipc';
 import { copy } from '../../themes/active';
@@ -31,7 +31,7 @@ function peopleOf(huddles: HuddleStore, settings: Settings): ArtifactStore['peop
   const membersOf = (chat: string) => huddles.ofThread(chat).flatMap((huddle) => huddles.everyMember(huddle.id));
 
   return {
-    nameOf: (actor) => (actor === 'persona' ? settings.profile.personaName : huddles.member(memberIdOf(actor) ?? '')?.name),
+    nameOf: (actor) => (actor === 'persona' ? settings.profile.personaName : huddles.member(agentIdOf(actor) ?? '')?.name),
     find: (chat, name) => {
       const wanted = name.toLowerCase();
       if (wanted === settings.profile.personaName.toLowerCase()) {
@@ -48,7 +48,7 @@ function peopleOf(huddles: HuddleStore, settings: Settings): ArtifactStore['peop
         .reverse()
         .find((candidate) => candidate.name.toLowerCase() === wanted);
 
-      return member && memberActor(member.threadId);
+      return member && agentActor(member.threadId);
     },
     names: (chat) => [...new Set([settings.profile.personaName, ...membersOf(chat).map((member) => member.name)])]
   };
@@ -69,9 +69,9 @@ const expertNamesOf = (hats: HatStore, chatHats: ChatHatStore) => (name: string)
 const claimStoreOf = (db: DatabaseSync, huddles: HuddleStore, isWaiting: (threadId: string) => boolean) =>
   new ClaimStore(
     db,
-    (actor) => huddles.member(memberIdOf(actor) ?? '')?.name ?? copy.system.notifications.member,
+    (actor) => huddles.member(agentIdOf(actor) ?? '')?.name ?? copy.system.notifications.member,
     Date.now,
-    (actor) => isWaiting(memberIdOf(actor) ?? '')
+    (actor) => isWaiting(agentIdOf(actor) ?? '')
   );
 
 /** Claims matter while a huddle works in the chat, and the window shows who holds them with the huddle. */
@@ -97,7 +97,7 @@ const describeChatOf = (huddles: HuddleStore) => (threadId: string) => {
 const actorFor =
   (huddles: HuddleStore) =>
   (id: string): Actor =>
-    huddles.member(id) ? memberActor(id) : 'persona';
+    huddles.member(id) ? agentActor(id) : 'persona';
 
 /** The huddle's tools: none while huddles are off, and the facilitator's hatching only when the user allows it. */
 const toolsOf = (service: HuddleService | undefined, huddleSettings: HuddleSettingsStore) =>

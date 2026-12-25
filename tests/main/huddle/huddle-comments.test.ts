@@ -39,14 +39,14 @@ test('a member asks about a passage: the question is a comment, and its answer i
   const asked = service.ask(critic, 'Legal', 'Is the price binding?', { artifactId: doc.id, quote: 'The price is high.' });
   const thread = comments.list(parent.id, doc.id);
   assert.equal(thread.length, 1);
-  assert.equal(thread[0].author, `member:${critic}`);
+  assert.equal(thread[0].author, `agent:${critic}`);
   assert.match(thread[0].body, /^@Legal Is the price binding\?/);
   // Legal answers in the thread: the answer is also a reply on the comment, by Legal.
   service.reply(legal, asked.id, 'Yes, it binds.');
   const replies = comments.list(parent.id, doc.id).filter((comment) => comment.parentId === thread[0].id);
   assert.deepEqual(
     replies.map((reply) => [reply.author, reply.body]),
-    [[`member:${legal}`, 'Yes, it binds.']]
+    [[`agent:${legal}`, 'Yes, it binds.']]
   );
 });
 

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Hat } from '../../../../shared/huddle/hats';
 import { PRESET_HATS } from '../../../../shared/huddle/hats';
 import type { HuddleMemberInfo } from '../../../../shared/ipc';
-import { memberActor } from '../../../../shared/actor';
+import { agentActor } from '../../../../shared/actor';
 import { api } from '../../api';
 import { colorOf } from '../../actors/colors';
 import { useDocs } from '@/docs';
@@ -177,7 +177,7 @@ function EarlierRow({ threadId, first, hats, onKeep }: ExpertRowProps & { thread
   const name = memberNamesOf(usePaneThreadId())[threadId] ?? copy.huddle.expert;
   const hat = hats.find((match) => match.name === name);
   const color = colorOf(hat?.color ?? 2);
-  const edits = useDocs().filter((doc) => doc.actor === memberActor(threadId)).length;
+  const edits = useDocs().filter((doc) => doc.actor === agentActor(threadId)).length;
 
   return (
     <Row

@@ -28,11 +28,11 @@ function setup({ isHuddle = true } = {}) {
   const waiting = new Set<Actor>();
   const claims = new ClaimStore(
     db,
-    (actor) => (actor === 'member:m1' ? 'Critic' : 'Legal'),
+    (actor) => (actor === 'agent:m1' ? 'Critic' : 'Legal'),
     () => clock.now,
     (actor) => waiting.has(actor)
   );
-  const actorOf = (id: string): Actor => (id.startsWith('m') ? `member:${id}` : 'persona');
+  const actorOf = (id: string): Actor => (id.startsWith('m') ? `agent:${id}` : 'persona');
   const resourceThreadId = (id: string) => (id.startsWith('m') ? 't1' : id);
   store.locks = locksOf(claims, () => undefined);
   const access = { store: claims, areRequired: () => isHuddle, changed: () => undefined };
@@ -73,7 +73,7 @@ test('a heading is matched the same way however it is written', async () => {
   const { doc, claim, call, edit, partsOf } = setup();
   const { id } = doc();
   await claim(id, 'Heading: pricing ');
-  assert.deepEqual(partsOf(id), ['member:m1 heading:Pricing']);
+  assert.deepEqual(partsOf(id), ['agent:m1 heading:Pricing']);
   assert.match(await edit(id, 'Ten.', 'Twelve.'), HELD);
   assert.match(await call('artifact_release', { artifact_id: id, part: 'heading:PRICING' }, 'm1'), /^Released/);
   assert.deepEqual(partsOf(id), []);
@@ -97,7 +97,7 @@ test('a member holds the section it writes during a huddle, without claiming it 
   const { doc, edit, partsOf } = setup();
   const { id } = doc();
   await edit(id, 'Ten.', 'Twelve.', 'm1');
-  assert.deepEqual(partsOf(id), ['member:m1 heading:Pricing']);
+  assert.deepEqual(partsOf(id), ['agent:m1 heading:Pricing']);
   assert.match(await edit(id, 'Twelve.', 'Nine.', 'm2'), HELD);
   assert.match(await edit(id, 'Churn.', 'Churn and price.', 'm2'), /Changed/);
 });
@@ -194,7 +194,7 @@ test('working on an artifact renews the claims held on it', async () => {
   clock.now += CLAIM_TTL_MS - 1;
   await call('artifact_read', { artifact_id: id }, 'm1');
   clock.now += CLAIM_TTL_MS - 1;
-  assert.deepEqual(partsOf(id), ['member:m1 heading:Pricing']);
+  assert.deepEqual(partsOf(id), ['agent:m1 heading:Pricing']);
   clock.now += 2;
   assert.deepEqual(partsOf(id), []);
 });
@@ -203,9 +203,9 @@ test('the claim of a member that waits for an answer holds past its time', async
   const { doc, claim, edit, clock, waiting } = setup();
   const { id } = doc();
   await claim(id, 'heading:Pricing');
-  waiting.add('member:m1');
+  waiting.add('agent:m1');
   clock.now += CLAIM_TTL_MS * 3;
   assert.match(await edit(id, 'Ten.', 'Twelve.'), /Critic until they have their answer/);
-  waiting.delete('member:m1');
+  waiting.delete('agent:m1');
   assert.match(await edit(id, 'Ten.', 'Twelve.'), /Changed/);
 });
