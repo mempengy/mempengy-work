@@ -233,6 +233,20 @@ export async function previewOf(bytes: Uint8Array, format: OfficeFormat, page: n
   });
 }
 
+/** Every slide of a deck as a picture, in order, for taking the deck out as a PDF. */
+export async function slidePictures(bytes: Uint8Array, scale = 1.5): Promise<{ png: Uint8Array; width: number; height: number }[]> {
+  return withDocument(bytes, 'pptx', async (pptxDoc) => {
+    const doc = pptxDoc as PptxDoc;
+    const pictures = [];
+    for (const id of slideIds(doc)) {
+      const { png, width, height } = await doc.preview(id, { scale });
+      pictures.push({ png, width, height });
+    }
+
+    return pictures;
+  });
+}
+
 export interface OutlineArgs {
   offset?: number;
   limit?: number;

@@ -8,9 +8,11 @@ export default {
   downloadCanvas: 'Download canvas',
   downloadJson: 'Download as JSON',
   downloadMarkdown: 'Download as Markdown',
-  downloadWord: 'Download as Word',
+  download: 'Download',
+  downloadWord: 'Download as DOCX',
   downloadPdf: 'Download as PDF',
-  downloadExcel: 'Download as Excel',
+  downloadExcel: 'Download as XLSX',
+  downloadPowerPoint: 'Download as PPTX',
   contentsNeeds: 'Contents (needs two or more headings)',
   area: {
     ask: (name: string | number | null | undefined) => `Ask ${name}`,

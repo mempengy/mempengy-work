@@ -1,9 +1,10 @@
-import { Download, MessageSquare, PanelLeft } from 'lucide-preact';
+import { MessageSquare, PanelLeft } from 'lucide-preact';
 import { usePinState } from './pin-state';
 import { cn } from '../../../src/renderer/src/lib/utils';
 import { copy } from '../../../src/themes/active';
 import { OpenCommentCount } from '../../../src/renderer/src/components/comments/OpenCommentCount';
-import { downloadDeck } from '../../../src/renderer/src/components/downloads';
+import { DownloadMenu } from '../../../src/renderer/src/components/artifact-editor/DownloadMenu';
+import { downloadDeck, downloadPdf } from '../../../src/renderer/src/components/downloads';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { useSlidePosition } from './use-deck-view';
 import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
@@ -45,15 +46,12 @@ export function PptxHeader({ docId }: { docId: number }) {
           <MessageSquare size={14} />
           <OpenCommentCount />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          title={copy.editor.slides.download}
-          aria-label={copy.editor.slides.download}
-          onClick={() => void downloadDeck(threadId, docId)}
-        >
-          <Download size={14} />
-        </Button>
+        <DownloadMenu
+          choices={[
+            { label: copy.pane.downloadPowerPoint, onSelect: () => void downloadDeck(threadId, docId) },
+            { label: copy.pane.downloadPdf, onSelect: () => void downloadPdf(threadId, docId) }
+          ]}
+        />
       </div>
     </div>
   );

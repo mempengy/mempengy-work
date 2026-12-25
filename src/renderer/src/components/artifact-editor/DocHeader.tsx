@@ -1,4 +1,4 @@
-import { Download, FileText, FileType, History, ListTree, MessageSquare, Search } from 'lucide-preact';
+import { History, ListTree, MessageSquare, Search } from 'lucide-preact';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
 import { ClaimNote } from '../../actors/ClaimNote';
@@ -6,31 +6,22 @@ import type { Claim } from '../../chat-slots';
 import { OpenCommentCount } from '../comments/OpenCommentCount';
 import { downloadArtifact, downloadPdf, downloadWord } from '../downloads';
 import { Button } from '../ui/button';
+import { DownloadMenu } from './DownloadMenu';
 import { Tip } from '../ui/tooltip';
 import { ModeMenu } from './ModeMenu';
 import { usePaneThreadId } from '@/pane-context';
 import { useCommentsStore, usePaneView } from '@/components/pane-view';
 
-/** The ways to take the document out: as Markdown, as a Word file, or as a PDF. */
+/** The ways to take the document out: as Markdown, as a PDF, or as a Word file. */
 function DownloadButtons({ threadId, docId }: { threadId: string | null; docId: number }) {
   return (
-    <>
-      <Button
-        variant="ghost"
-        size="icon"
-        title={copy.pane.downloadMarkdown}
-        aria-label={copy.pane.downloadMarkdown}
-        onClick={() => void downloadArtifact(threadId, docId)}
-      >
-        <Download size={14} />
-      </Button>
-      <Button variant="ghost" size="icon" title={copy.pane.downloadWord} aria-label={copy.pane.downloadWord} onClick={() => void downloadWord(threadId, docId)}>
-        <FileText size={14} />
-      </Button>
-      <Button variant="ghost" size="icon" title={copy.pane.downloadPdf} aria-label={copy.pane.downloadPdf} onClick={() => void downloadPdf(threadId, docId)}>
-        <FileType size={14} />
-      </Button>
-    </>
+    <DownloadMenu
+      choices={[
+        { label: copy.pane.downloadMarkdown, onSelect: () => void downloadArtifact(threadId, docId) },
+        { label: copy.pane.downloadPdf, onSelect: () => void downloadPdf(threadId, docId) },
+        { label: copy.pane.downloadWord, onSelect: () => void downloadWord(threadId, docId) }
+      ]}
+    />
   );
 }
 

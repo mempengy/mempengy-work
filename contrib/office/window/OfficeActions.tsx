@@ -1,8 +1,9 @@
-import { Download, MessageSquare } from 'lucide-preact';
+import { MessageSquare } from 'lucide-preact';
 import type { OfficeFormat } from '../../../src/shared/ipc';
 import { copy } from '../../../src/themes/active';
 import { OpenCommentCount } from '../../../src/renderer/src/components/comments/OpenCommentCount';
 import { useCommentsStore } from '../../../src/renderer/src/components/pane-view';
+import { DownloadMenu } from '../../../src/renderer/src/components/artifact-editor/DownloadMenu';
 import { downloadSheet } from '../../../src/renderer/src/components/downloads';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 
@@ -15,15 +16,7 @@ export function OfficeActions({ threadId, docId, format }: { threadId: string | 
 
   return (
     <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-      <Button
-        variant="ghost"
-        size="icon"
-        title={copy.pane.downloadExcel}
-        aria-label={copy.pane.downloadExcel}
-        onClick={() => void downloadSheet(threadId, docId)}
-      >
-        <Download size={14} />
-      </Button>
+      <DownloadMenu choices={[{ label: copy.pane.downloadExcel, onSelect: () => void downloadSheet(threadId, docId) }]} />
       <Button
         variant="ghost"
         size="icon"

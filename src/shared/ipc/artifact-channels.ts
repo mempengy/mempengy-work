@@ -24,7 +24,7 @@ export interface ArtifactIpc {
   'artifacts:getBytes': (threadId: string, docId: number, versionId?: number) => Uint8Array | null;
   /** A document as a Word file, made from its text; null for any other kind or an unknown id. */
   'artifacts:exportDocx': (threadId: string, docId: number) => Promise<Uint8Array | null>;
-  /** A document as a PDF, printed from its text; null for any other kind or an unknown id. */
+  /** A document, or a deck, as a PDF; null for any other kind or an unknown id. */
   'artifacts:exportPdf': (threadId: string, docId: number) => Promise<Uint8Array | null>;
   /** The user's edit of an `office` artifact: the saved file. The main process makes the text rendering from it. */
   'artifacts:saveBytes': (threadId: string, docId: number, bytes: Uint8Array, byUser?: boolean) => Promise<void>;

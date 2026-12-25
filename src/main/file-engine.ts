@@ -10,6 +10,8 @@ export interface FileEngine {
   blank(format: OfficeFormat): Promise<Uint8Array>;
   /** The file as the text the document view and the agent read; empty when the file cannot be read. */
   textOf(bytes: Uint8Array, format: OfficeFormat): Promise<string>;
+  /** Every slide of a deck as a picture, in order. */
+  slidePictures(bytes: Uint8Array): Promise<{ png: Uint8Array; width: number; height: number }[]>;
   /** Runs `fn` on the slides of a deck file. The pages are good only until it returns. */
   withDeckPages<TResult>(bytes: Uint8Array, fn: (pages: DeckPage[]) => TResult): Promise<TResult>;
 }
@@ -30,6 +32,9 @@ export function blankFile(format: OfficeFormat): Promise<Uint8Array> {
 }
 
 export const textOfFile = async (bytes: Uint8Array, format: OfficeFormat): Promise<string> => (engine ? engine.textOf(bytes, format) : '');
+
+export const slidePicturesOf = async (bytes: Uint8Array): Promise<{ png: Uint8Array; width: number; height: number }[]> =>
+  engine ? engine.slidePictures(bytes) : [];
 
 export const withDeckPages = async <TResult>(bytes: Uint8Array, fn: (pages: DeckPage[]) => TResult): Promise<TResult> =>
   engine ? engine.withDeckPages(bytes, fn) : fn([]);
