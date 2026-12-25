@@ -22,7 +22,7 @@ export const CONTENT_TYPES: Record<string, string> = {
   '.ttf': 'font/ttf'
 };
 
-/** The policy for a page served at `pengy-frame://<host>/`: scripts may run, but it reaches only its own files. */
+/** The policy for a page served at `mempengy://<host>/`: scripts may run, but it reaches only its own files. */
 export function frameCsp(host: string): string {
   const own = `${FRAME_SCHEME}://${host}`;
 

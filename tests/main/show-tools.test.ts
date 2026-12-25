@@ -48,7 +48,7 @@ test('a page is copied in with its files and served offline, and nothing else is
   assert.match(await page.text(), /^<!doctype html><body>hi<\/body><script>.*pengyHeight/);
   assert.equal(store.respond(shownUrl({ id: show!.id, entry: 'lib/a b.js' })).status, 200);
   for (const name of ['../meta.json', '%2e%2e%2fmeta.json', 'meta.json', 'secret.html']) {
-    assert.equal(store.respond(`pengy-frame://${show!.id}/${name}`).status, 404, name);
+    assert.equal(store.respond(`mempengy://${show!.id}/${name}`).status, 404, name);
   }
 });
 

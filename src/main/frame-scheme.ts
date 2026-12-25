@@ -12,7 +12,7 @@ export function registerFrameScheme() {
   ]);
 }
 
-/** Who answers `pengy-frame://` requests: one feature, given through `CoreAccess.frames`. */
+/** Who answers `mempengy://` requests: one feature, given through `CoreAccess.frames`. */
 export interface FrameServer {
   /** Answers every request on the scheme from now on. A later call replaces the one before. */
   serve(respond: (url: string) => Response | Promise<Response>): void;

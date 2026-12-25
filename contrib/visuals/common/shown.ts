@@ -1,6 +1,6 @@
 import { FRAME_SCHEME } from '../../../src/feature-api/shared';
 
-/** A picture or a pre-built page the agent put in its reply. The files are served from `pengy-frame://<id>/`. */
+/** A picture or a pre-built page the agent put in its reply. The files are served from `mempengy://<id>/`. */
 export interface Shown {
   id: string;
   kind: 'image' | 'page';
