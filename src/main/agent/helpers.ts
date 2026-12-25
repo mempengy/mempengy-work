@@ -1,7 +1,7 @@
 // The helpers a chat's agent can hand a task to, each with the guards it runs under.
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { StructuredTool } from '@langchain/core/tools';
-import { shellGuard } from '../computer/shell-guard';
+import type { AgentMiddleware } from 'langchain';
 import type { ThreadMode } from '../../shared/events';
 import type { AgentBlueprint } from './agent-factory';
 import { ignoredArguments } from './arg-check';
@@ -28,6 +28,8 @@ export interface Build {
   model: BaseLanguageModel;
   /** This build offers the computer tools. */
   hasComputer: boolean;
+  /** The guards the app's features add to every agent that has their tools. */
+  guards: AgentMiddleware[];
 }
 
 type Backend = Parameters<typeof summarizerFor>[1];
@@ -60,15 +62,15 @@ export function editDiagnostics({ blueprint, mode }: Build) {
  * A code chat's `general-purpose` helper, under the chat's own guards. It is offered whatever the model's profile lists: left out here,
  * the framework would add one without them.
  */
-function guardedHelpers({ blueprint, mode, tuning, model, hasComputer }: Build, backend: Backend, interruptOn: InterruptOn) {
+function guardedHelpers({ blueprint, mode, tuning, model, hasComputer, guards }: Build, backend: Backend, interruptOn: InterruptOn) {
   if (mode !== 'code') {
     return [];
   }
 
   const helper = generalPurposeHelper(model, {
     middleware: [
-      ...metered({ blueprint, mode, tuning, model, hasComputer }),
-      ...(hasComputer ? [shellGuard()] : []),
+      ...metered({ blueprint, mode, tuning, model, hasComputer, guards }),
+      ...guards,
       ...(blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
       summarizerFor(blueprint, backend, { mode, model, limit: blueprint.contextLimit, tuning }),
       toolResultOrder(),
@@ -83,7 +85,7 @@ function guardedHelpers({ blueprint, mode, tuning, model, hasComputer }: Build, 
 
 /** Orchestrator's editing helper. Helpers inherit tools but no middleware, so every guard it needs is attached here. */
 function builderHelpers(build: Build, backend: Backend, tools: StructuredTool[], interruptOn: InterruptOn) {
-  const { blueprint, mode, tuning, model, hasComputer } = build;
+  const { blueprint, mode, tuning, model, guards } = build;
   if (!blueprint.hasBuilder) {
     return [];
   }
@@ -100,7 +102,7 @@ function builderHelpers(build: Build, backend: Backend, tools: StructuredTool[],
       ...(blueprint.helpers?.build ? { model: blueprint.helpers.build } : {}),
       middleware: [
         ...metered(build),
-        ...(hasComputer ? [shellGuard()] : []),
+        ...guards,
         onlyTools(BUILDER.tools, 'You can use'),
         ignoredArguments(),
         ...(blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),

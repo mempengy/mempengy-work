@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { grantedParts } from '../../src/main/contrib-host/privileged';
-import { joinFirstParty } from '../../src/main/first-party';
+import { joinExtensions, joinFirstParty } from '../../src/main/first-party';
 
 test('a chat is signed by the persona unless a feature says whose it is', () => {
   assert.equal(joinFirstParty([{ id: 'plain' }]).actorOf('chat'), 'persona');
@@ -47,4 +47,16 @@ test('a part that needs a capability is given only to a feature that declares it
   assert.deepEqual(grantedParts([], parts).refused, ['actorOf', 'isReservedName']);
   // Declared.
   assert.deepEqual(grantedParts(['participants'], parts).refused, []);
+});
+
+test('several features add to the agent: notes and guards add up, a refusal comes from the first that has one', () => {
+  const joined = joinExtensions([
+    { promptNote: () => ' one', middleware: () => [], refusalFor: () => undefined },
+    { promptNote: () => ' two', promptNoteInEveryMode: () => ' every', refusalFor: () => 'not now' }
+  ])!;
+  assert.equal(joined.promptNote!(new Set()), ' one two');
+  assert.equal(joined.promptNoteInEveryMode!(new Set()), ' every');
+  assert.equal(joined.refusalFor!('t'), 'not now');
+  assert.equal(joinExtensions([]), undefined);
+  assert.throws(() => joinExtensions([{ roleOnlyTools: { names: ['a'], instead: 'x' } }, { roleOnlyTools: { names: ['b'], instead: 'y' } }]), /roleOnlyTools/);
 });

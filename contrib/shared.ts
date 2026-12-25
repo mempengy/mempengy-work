@@ -1,6 +1,7 @@
 /** Every feature's manifest. The core's tool tables are built from this list: add a feature's line here. */
 import type { FeatureManifest } from '../src/shared/contrib';
 import { git } from './git/shared';
+import { computer } from './computer/shared';
 import { huddle } from './huddle/shared';
 import { codegraph } from './codegraph/shared';
 import { lsp } from './lsp/shared';
@@ -8,4 +9,4 @@ import { meeting } from './meeting/shared';
 import { worker } from './worker/shared';
 import { scratchpad } from './scratchpad/shared';
 
-export const manifests: FeatureManifest[] = [scratchpad, meeting, codegraph, git, lsp, huddle, worker];
+export const manifests: FeatureManifest[] = [scratchpad, meeting, codegraph, git, lsp, huddle, worker, computer];

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService } from '../../src/main/agent/service';
 import { gitTools } from '../../contrib/git/tools';
+import { computerMain } from '../../contrib/computer/main';
 import { EXPLORER, REVIEWER } from '../../src/main/agent/subagents';
 import { onlyTools, READ_TOOLS } from '../../src/main/agent/tool-filters';
 import { generalPurposeHelper } from '../../src/main/agent/general-purpose';
@@ -230,6 +231,7 @@ test('the helper cannot drive other apps through the shell, as the chat cannot',
   const access = tool(async () => 'ok', { name: 'computer_request_access', description: 'ask', schema: z.object({}) });
   const { result } = await helperCalls(callTool('w1', 'bash', { command: 'osascript -e \'tell application "Mail" to activate\'' }), {
     tools: () => [bash, access],
+    extension: computerMain.setup!({} as never).agentExtension,
     seesImages: () => true
   });
   assert.equal(ran, 0);
