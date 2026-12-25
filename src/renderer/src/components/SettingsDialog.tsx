@@ -200,7 +200,7 @@ export function SettingsDialog() {
       return;
     }
 
-    overlays.value++; // hides the native browser view, which would paint over the dialog
+    overlays.value++; // hides the native view, which would paint over the dialog
     notice.value = null;
 
     return () => void overlays.value--;

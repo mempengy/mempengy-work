@@ -1,11 +1,14 @@
 import { signal } from '@preact/signals';
-import { notice } from './state';
-import { setPane } from './layout';
-import { activateTab, closeTabEverywhere, layoutOf, openTab, patchBrowser } from './tabs';
-import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc';
-import { browserApi } from './browser-api';
-import { ipcErrorMessage } from '@/lib/errors';
-import { copy } from '../../themes/active';
+import { notice } from '../../../src/renderer/src/state';
+import { setPane } from '../../../src/renderer/src/layout';
+import { activateTab, closeTabEverywhere, layoutOf, openTab, patchTab } from '../../../src/renderer/src/tabs';
+import type { BrowserEvent, BrowserTabInfo } from '../common/types';
+import { browserApi } from './api';
+import { ipcErrorMessage } from '../../../src/renderer/src/lib/errors';
+import { copy } from '../../../src/themes/active';
+
+/** The kind of the browser's tab. */
+export const BROWSER_TAB = 'contrib:browser' as const;
 
 /** Live state (address, title, loading, history) of each browser tab, pushed from main. */
 export const browserInfo = signal<Record<string, BrowserTabInfo>>({});
@@ -37,8 +40,8 @@ function setWorking({ threadId, id }: { threadId: string; id: string }, isWorkin
 /** Focus a tab and open the pane. */
 export function showBrowserTab(threadId: string, id: string) {
   const tab = browserInfo.value[id];
-  openTab(threadId, { kind: 'browser', id, url: tab?.url || undefined, title: tab?.title || undefined });
-  activateTab(threadId, `browser:${id}`);
+  openTab(threadId, { kind: BROWSER_TAB, id, url: tab?.url || undefined, title: tab?.title || undefined });
+  activateTab(threadId, `${BROWSER_TAB}:${id}`);
   setPane(threadId, true);
 }
 
@@ -59,7 +62,7 @@ export function onBrowserEvent(e: BrowserEvent) {
   if (e.type === 'closed') {
     const { [e.id]: _gone, ...rest } = browserInfo.value;
     browserInfo.value = rest;
-    closeTabEverywhere(e.threadId, `browser:${e.id}`);
+    closeTabEverywhere(e.threadId, `${BROWSER_TAB}:${e.id}`);
 
     return;
   }
@@ -69,8 +72,8 @@ export function onBrowserEvent(e: BrowserEvent) {
     return setWorking(e, e.type === 'working');
   }
 
-  const isOpen = layoutOf(e.threadId).open.some((entry) => entry.kind === 'browser' && entry.id === e.id);
-  const tab = { kind: 'browser' as const, id: e.id, url: e.url || undefined, title: e.title || undefined };
+  const isOpen = layoutOf(e.threadId).open.some((entry) => entry.kind === BROWSER_TAB && entry.id === e.id);
+  const tab = { kind: BROWSER_TAB, id: e.id, url: e.url || undefined, title: e.title || undefined };
   if (e.type === 'opened' && e.byAgent && !isOpen) {
     // The agent works in the background: the tab joins the strip but does not take focus or open the pane.
     openTab(e.threadId, tab, false);
@@ -79,15 +82,15 @@ export function onBrowserEvent(e: BrowserEvent) {
   if (e.type === 'show') {
     // An explicit request to show the user something: focus the tab and open the pane.
     openTab(e.threadId, tab);
-    activateTab(e.threadId, `browser:${e.id}`);
+    activateTab(e.threadId, `${BROWSER_TAB}:${e.id}`);
     setPane(e.threadId, true);
   }
 
-  if (e.type === 'hide' && layoutOf(e.threadId).active === `browser:${e.id}`) {
+  if (e.type === 'hide' && layoutOf(e.threadId).active === `${BROWSER_TAB}:${e.id}`) {
     setPane(e.threadId, false);
   }
 
-  patchBrowser(e.threadId, e.id, { url: e.url || undefined, title: e.title || undefined });
+  patchTab(e.threadId, `${BROWSER_TAB}:${e.id}`, { url: e.url || undefined, title: e.title || undefined });
 }
 
 /** Close a browser tab and free its page. Its address stays in the layout so it can be reopened. */
@@ -116,3 +119,26 @@ export function loadWorkingTabs() {
     void browserApi.working().then((tabs) => tabs.forEach((tab) => onBrowserEvent({ ...tab, type: 'working' })));
   }
 }
+
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+/** Puts a still picture of the page where the native view is (when one can be captured), and hides the view, so a menu can open over it. */
+export async function freezeBrowserView(tabId: string) {
+  try {
+    const image = await browserApi.screenshot(tabId);
+    if (image) {
+      const preview = new Image();
+      preview.src = `data:image/png;base64,${image}`;
+      await preview.decode();
+      showBrowserPreview(tabId, image);
+      await nextFrame();
+    }
+  } catch {
+    // No website open or capture unavailable: still hide the native view so the menu can open.
+  }
+
+  await browserApi.bounds(tabId, null).catch(() => {});
+}
+
+/** A new tab's id: one per tab, so a chat can have several pages. */
+export const newBrowserTabId = () => `b_${Math.random().toString(16).slice(2, 8)}`;

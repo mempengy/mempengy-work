@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import { BrowserWindow, app } from 'electron';
 import { createServer } from 'node:http';
-import type { BrowserEvent } from '../../shared/ipc';
+import type { BrowserEvent } from '../../../contrib/browser/common/types';
 import { BrowserManager, MAX_TABS_PER_TASK } from '../../../contrib/browser/server/manager';
 import { browserTools } from '../../../contrib/browser/server/tools';
 

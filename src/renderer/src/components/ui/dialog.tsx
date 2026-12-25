@@ -52,7 +52,7 @@ export function DialogFrame({
   );
 }
 
-/** Modal. While open it hides the native browser view, which would otherwise paint over it. */
+/** Modal. While open it hides the native view, which would otherwise paint over it. */
 export function Modal({
   open,
   onOpenChange,

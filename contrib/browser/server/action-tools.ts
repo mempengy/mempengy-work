@@ -1,7 +1,7 @@
 /** The tools that look at a tab and act on it. An action returns the page as it is afterwards. */
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { tag } from '../../../src/shared/browser';
+import { tag } from '../common/tag';
 import { errorMessage } from '../../../src/shared/errors';
 import { seesImages } from '../../../src/shared/vision';
 import { safe, threadOf, type ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
