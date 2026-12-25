@@ -1,5 +1,5 @@
 import { CONSULT_TOOLS, MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS, PRESET_HATS, type Hat } from '../common/hats';
-import { type Block, copy, type PermissionMode, type RunRole } from '../../../src/feature-api/shared';
+import { type Block, type PermissionMode, type RunRole } from '../../../src/feature-api/shared';
 import type { RunHooks, ThreadStore } from '../../../src/feature-api/main';
 import type { HuddleAddressing } from './addressing';
 import { isHuddleLine } from '../common/lines';
@@ -16,7 +16,7 @@ export function whatWasDone(blocks: Block[]): string[] {
     }
 
     if (block.name === 'huddle_tell') {
-      return [copy.editor.comments.didAsk(String(block.args.member))];
+      return [huddleCopy.didAsk(String(block.args.member))];
     }
 
     // These two answer in words for the user already: who joined, or who left.

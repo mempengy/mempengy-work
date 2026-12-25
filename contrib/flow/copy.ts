@@ -75,5 +75,6 @@ export const copy = featureCopy('flow', {
     counts: (nodes: string | number | null | undefined, edges: string | number | null | undefined) => `${nodes} nodes · ${edges} connections`,
     layoutDirection: (direction: string | number | null | undefined) => `Layout direction: ${direction}. Click to switch`,
     addKindTitle: (kind: string | number | null | undefined) => `Add ${kind}: click, or drag onto the canvas (drop on a line to insert)`
-  }
+  },
+  kindNoun: 'Flow'
 });

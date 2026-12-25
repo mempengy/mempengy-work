@@ -360,7 +360,7 @@ export function PptxToolbar({
       <FontSize />
       <Cmd id="bold" label={copy.editor.format.bold} icon={<Bold size={18} />} />
       <Cmd id="italic" label={copy.editor.format.italic} icon={<Italic size={18} />} />
-      <Cmd id="underline" label={copy.editor.format.underline} icon={<Underline size={18} />} />
+      <Cmd id="underline" label={officeCopy.underline} icon={<Underline size={18} />} />
       <TextColor />
       <Align />
       <Sep />

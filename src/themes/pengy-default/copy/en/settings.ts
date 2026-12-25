@@ -46,10 +46,6 @@ export default {
       label: 'Instructions',
       blurb: (name: string | number | null | undefined) => `Tell ${name} how you like to work. It follows this in every chat.`
     },
-    computer: {
-      label: 'Computer use',
-      blurb: (name: string | number | null | undefined) => `Let ${name} work in other apps on this Mac.`
-    }
   },
   plugins: {
     title: 'Plugins',

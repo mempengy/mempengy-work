@@ -46,7 +46,6 @@ export default {
     open: 'Open a tab',
     list: 'Open tabs',
     openGroup: 'Open',
-    browserShort: 'Browser'
   },
   files: {
     chat: 'chat',

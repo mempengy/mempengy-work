@@ -23,10 +23,16 @@ function sources(dir: string): string[] {
   });
 }
 
-const PATH = /\bcopy\.([a-zA-Z]+)\.([a-zA-Z]+)/g;
+const PATH = /\bcopy((?:\.[a-zA-Z_]+)+)/g;
 const themeImport = /import\s*(?:type\s*)?\{[^}]*\bcopy\b[^}]*\}\s*from\s*'[^']*(?:feature-api\/(?:shared|renderer|main)|themes\/active)'/;
 
-const pathsIn = (text: string) => new Set([...text.matchAll(PATH)].map((match) => `${match[1]}.${match[2]}`));
+/** Each `copy.a.b.c` read, as `a.b.c`, up to four parts deep (what follows is the words' own fields and calls). */
+const pathsIn = (text: string) =>
+  new Set([...text.matchAll(PATH)].map((match) => match[1].slice(1).split('.').slice(0, 4).join('.')).filter((path) => path.includes('.')));
+
+/** Whether the core reads these words: the same path, a part of them, or the object they sit in. */
+const isCoreRead = (path: string) =>
+  [...coreReads].some((read) => read === path || read.startsWith(`${path}.`) || (path.startsWith(`${read}.`) && read.includes('.')));
 
 const coreReads = new Set(
   sources(join(root, 'src'))
@@ -39,7 +45,7 @@ const featureOnly = new Set(
     .map((file) => readFileSync(file, 'utf8'))
     .filter((text) => themeImport.test(text))
     .flatMap((text) => [...pathsIn(text)])
-    .filter((path) => !SHARED_SECTIONS.has(path.split('.')[0]) && !coreReads.has(path))
+    .filter((path) => !SHARED_SECTIONS.has(path.split('.')[0]) && !isCoreRead(path))
 );
 
 test('no feature words are added to the core theme', () => {

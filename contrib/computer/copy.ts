@@ -112,5 +112,13 @@ export const copy = featureCopy('computer', {
     detail: (name: string | number | null | undefined) =>
       `${name} can see and control the windows of other apps once you allow it. This is outside the command sandbox, and screenshots of those windows are sent to your model provider.`,
     ruleHighRisk: `Terminals, code editors, browsers, password managers, System Settings and other AI agents are high-risk. Each one asks first, even with Always allow, and only for that turn or that chat. ${theme.brand.shortName} itself is always refused. The list cannot cover every app, so read what you are asked to allow.`
+  },
+  appTitle: (name: string, action: string) => `Let ${name} ${action}?`,
+  otherApp: (name: string) => `This is another app on your Mac. What ${name} sees of it is sent to your model provider.`,
+  outside: 'Outside the sandbox',
+  lastView: 'Last view',
+  settingsTab: {
+    label: 'Computer use',
+    blurb: (name: string | number | null | undefined) => `Let ${name} work in other apps on this Mac.`
   }
 });

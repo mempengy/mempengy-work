@@ -111,5 +111,8 @@ export const copy = featureCopy('browser', {
     refusedFile: (path: string) => `${path} may hold secrets or app data, so it is not opened in the browser.`,
     blockedRequests: (addresses: string) => `The browser blocked these requests of the page: ${addresses}`,
     blockedScheme: (scheme: string | number | null | undefined) => `Blocked scheme ${scheme} (only http/https)`
-  }
+  },
+  groupLabel: (count: string | number | null | undefined) => `Used the browser ${count}×`,
+  lastView: 'Last view',
+  tabShort: 'Browser'
 });

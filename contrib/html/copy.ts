@@ -23,5 +23,6 @@ export const copy = featureCopy('html', {
     canvasMissing: (id: string | number | null | undefined) => `Canvas #${id} was not found`,
     canvasSummary: (version: string | number | null | undefined) => `Canvas · v${version} · Click to open`
   },
-  downloadCanvas: 'Download canvas'
+  downloadCanvas: 'Download canvas',
+  kindNoun: 'Canvas'
 });

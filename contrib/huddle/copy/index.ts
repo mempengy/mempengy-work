@@ -136,5 +136,10 @@ export const huddleCopy = {
     nameTaken: (name: string) => `There is already an expert named "${name}". Pick another name, or use that expert.`,
     personaName: (name: string) => `"${name}" is the main chat's name. Pick another name for the expert.`
   },
-  paneTab: 'Huddle'
+  paneTab: 'Huddle',
+  hidePrompt: 'Hide prompt',
+  showPrompt: 'Show prompt',
+  didAsk: (name: string) => `Asked ${name}.`,
+  chatGone: 'This chat no longer exists.',
+  memberNotification: 'a member'
 };

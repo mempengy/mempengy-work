@@ -1,6 +1,6 @@
 import { LayoutGrid } from 'lucide-preact';
 import { fillChatSlots, type RendererFeature } from '../../src/feature-api/renderer';
-import { copy } from '../../src/feature-api/shared';
+
 import { copy as toolCopy } from './copy';
 import { a2ui } from './shared';
 import { A2UISurfaceView } from './window/A2UISurfaceView';
@@ -16,8 +16,8 @@ export const a2uiRenderer: RendererFeature = {
   artifactTypes: {
     a2ui: {
       icon: () => LayoutGrid,
-      noun: () => copy.editor.kind.visual,
-      listNoun: () => copy.editor.kind.visualArtifact,
+      noun: () => toolCopy.kindNoun,
+      listNoun: () => toolCopy.kindNounArtifact,
       load: () => import('./window/A2UIEditor').then((module) => ({ default: module.A2UIEditor })),
       toolPrefix: 'a2ui_',
       LinkCard: ({ id, title, className }) => <A2UILinkCard a2uiId={id} title={title} className={className} />,

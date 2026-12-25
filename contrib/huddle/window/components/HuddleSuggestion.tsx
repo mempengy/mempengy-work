@@ -19,7 +19,7 @@ function HatchedPrompt({ prompt }: { prompt: string }) {
     <div class="mt-1 text-xs leading-snug text-muted-foreground/80">
       <button type="button" class="inline-flex items-center gap-0.5 hover:text-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
         <ChevronDown class={cn('size-3 transition-transform', open && 'rotate-180')} />
-        {open ? copy.chat.approval.hidePrompt : copy.chat.approval.showPrompt}
+        {open ? huddleCopy.hidePrompt : huddleCopy.showPrompt}
       </button>
       <Collapse open={open}>
         <p class="mt-1 whitespace-pre-wrap">{prompt}</p>

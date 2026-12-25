@@ -102,10 +102,8 @@ export default {
     newTitle: 'New chat',
     forkTitle: (title: string) => `${title} (fork)`,
     filesNotRecorded: 'File changes were not recorded for this message, so the files cannot be restored.',
-    gone: 'This chat no longer exists.'
   },
   notifications: {
-    member: 'a member',
     jobFailed: 'Background task failed',
     jobStopped: 'Background task stopped',
     jobFinished: 'Background task finished'

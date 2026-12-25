@@ -133,5 +133,7 @@ export const copy = featureCopy('office', {
     slideN: (number: string | number | null | undefined) => `Slide ${number}`
   },
   downloadExcel: 'Download as XLSX',
-  downloadPowerPoint: 'Download as PPTX'
+  downloadPowerPoint: 'Download as PPTX',
+  underline: 'Underline',
+  presentationNoun: 'Presentation'
 });

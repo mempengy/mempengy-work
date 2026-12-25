@@ -49,7 +49,6 @@ export default {
     bullets: 'Bulleted list',
     numbers: 'Numbered list',
     apply: 'Apply',
-    underline: 'Underline'
   },
   save: {
     changed: (name: string | number | null | undefined) => `${name} changed this while you have unsaved edits.`,
@@ -103,7 +102,6 @@ export default {
     askHead: (id: number) => `Please address my comment #${id}`,
     askRest: (quote: string, body: string, pinned = '', focus = '') =>
       `${quote ? ` on "${quote}"` : ''}: ${body}${pinned ? `\n${pinned}` : ''}${focus ? `\n${focus}` : ''}\nAnswer with the artifact_comment_reply tool in that thread, not in the chat: say what you did or answer the question, and leave the thread open for me to resolve. Keep that reply to at most three sentences, with no preamble.`,
-    didAsk: (name: string) => `Asked ${name}.`,
     selectFirst: 'Select something first',
     chatLabel: (quote: string) => (quote ? `Comment on “${quote}”` : 'Comment'),
     chatWorking: (name: string) => `${name} is working…`,
@@ -148,13 +146,8 @@ export default {
     editedAgo: (when: string, by: string) => `Edited ${when}${by ? ` by ${by}` : ''}`
   },
   kind: {
-    flow: 'Flow',
-    visual: 'Visual',
-    canvas: 'Canvas',
     document: 'Document',
     artifact: 'Artifact',
-    visualArtifact: 'Visual artifact',
-    presentation: 'Presentation'
   },
   link: {
     open: (name: string) => `Open ${name}`,

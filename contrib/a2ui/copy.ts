@@ -26,5 +26,7 @@ export const copy = featureCopy('a2ui', {
     tab: (number: string | number | null | undefined) => `Tab ${number}`,
     actionTriggered: 'Action triggered: ',
     failed: ' Could not render visual block'
-  }
+  },
+  kindNoun: 'Visual',
+  kindNounArtifact: 'Visual artifact'
 });

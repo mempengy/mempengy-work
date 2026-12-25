@@ -3,7 +3,7 @@ import { Globe } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { browserInfo, browserLabel, showBrowserTab, workingTabs, BROWSER_TAB } from './state';
 import { tabOf } from '../common/tag';
-import { type Block, copy } from '../../../src/feature-api/shared';
+import { type Block } from '../../../src/feature-api/shared';
 import { copy as browserCopy } from '../copy';
 import { browserCallWords } from './words';
 
@@ -79,7 +79,7 @@ export function LastTabCard({ threadId, tabId, image }: { threadId: string; tabI
       picture={still && <img src={still} alt={browserCopy.chatCard.preview(title)} class="h-full w-full object-contain" />}
       icon={<Globe size={16} class="shrink-0" />}
       title={title}
-      detail={copy.chat.preview.lastView}
+      detail={browserCopy.lastView}
       open={{ label: browserCopy.chatCard.openTab, onClick: () => showBrowserTab(threadId, tabId) }}
     />
   );

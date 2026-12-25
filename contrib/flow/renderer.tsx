@@ -1,6 +1,6 @@
 import { Workflow } from 'lucide-preact';
 import type { RendererFeature } from '../../src/feature-api/renderer';
-import { copy } from '../../src/feature-api/shared';
+
 import { copy as toolCopy } from './copy';
 import { flow } from './shared';
 import { FlowActions } from './window/FlowActions';
@@ -11,7 +11,7 @@ export const flowRenderer: RendererFeature = {
   artifactTypes: {
     flow: {
       icon: () => Workflow,
-      noun: () => copy.editor.kind.flow,
+      noun: () => toolCopy.kindNoun,
       load: () => import('./window/FlowEditor').then((module) => ({ default: module.FlowEditor })),
       toolPrefix: 'flow_',
       LinkCard: ({ id, title, className }) => <FlowLinkCard flowId={id} title={title} className={className} />,
