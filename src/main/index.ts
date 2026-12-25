@@ -1,10 +1,11 @@
 import * as dev from './dev';
 import { registerFrameScheme } from './shown-protocol';
-import { app, ipcMain } from 'electron';
-import { mkdirSync } from 'node:fs';
+import { app, ipcMain, type BrowserWindow } from 'electron';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { enableCompileCache, flushCompileCache } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { listenForOpenFolder } from './open-folder';
 import { APP_ID, appPaths } from './paths';
 import { applyPendingReset } from './stored-data';
@@ -34,20 +35,52 @@ if (isFirstInstance) {
 
 registerFrameScheme();
 listenForOpenFolder();
-// Compiling `./bootstrap` is most of the time the window cannot be moved after it opens; from the second launch on the compiled
-// code comes from disk instead. Kept with Chromium's caches, which sandboxed commands cannot write, since this process runs it.
-enableCompileCache(join(paths.browser, 'compiled-code'));
+// Compiling `./bootstrap` keeps the main process busy for a moment, and a window on screen meanwhile cannot be moved. Node's compile
+// cache keeps the compiled code from one launch to the next, in `userData`, which sandboxed commands cannot write.
+const compiledCode = join(paths.browser, 'compiled-code');
+/** Says which build the cache was last filled by: a new build compiles again, as does a first launch. */
+const cacheStamp = join(compiledCode, 'filled-by');
+const buildStamp = `${app.getVersion()} ${statSync(fileURLToPath(import.meta.url)).mtimeMs}`;
+const isCodeCompiled = existsSync(cacheStamp) && readFileSync(cacheStamp, 'utf8') === buildStamp;
+enableCompileCache(compiledCode);
 
 /**
- * This file stays small so the page can start loading before the rest of the main process: the agent, providers, stores and tools
- * live in `./bootstrap`. Loading it keeps this process busy for a few hundred milliseconds, and a window on screen meanwhile could
- * not be moved, so the window stays hidden until it is done: the page loads alongside, and the window shows once both are ready.
- * The window's preload holds every request back until `app:ready` answers, so the renderer never meets a missing handler.
+ * This file stays small so the window can open before the rest of the main process is loaded: the agent, providers, stores
+ * and tools live in `./bootstrap`, which is imported once the window shows. The window's preload holds every request back until
+ * `app:ready` answers, so the renderer can start at once and still never meets a missing handler.
+ *
+ * With the code compiled already, loading it takes a fraction of a second, so the window shows at once. On the first launch of a build
+ * it takes longer and the window could not be moved meanwhile, so it stays hidden until the app is loaded.
  */
 let booted: () => void;
 const ready = new Promise<void>((resolve) => (booted = resolve));
 ipcMain.handle('app:ready', () => ready);
-showWindowsAfter(ready);
+if (!isCodeCompiled) {
+  showWindowsAfter(ready);
+}
+
+/** The longest the rest of the app waits for the page: a dev server that is down must not keep it from starting. */
+const PAGE_WAIT_MS = 2000;
+
+/** Settles once the window is on screen with its first paint, or the page failed to load, or it took too long. */
+const windowShown = (win: BrowserWindow | undefined) =>
+  new Promise<void>((resolve) => {
+    if (!win) {
+      return resolve();
+    }
+
+    const timer = setTimeout(resolve, PAGE_WAIT_MS);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+
+    // Not `dom-ready` or `ready-to-show`: macOS puts the window on screen a little after `show()` is called, and an import that
+    // starts before then keeps it hidden until the import is done.
+    win.once('show', () => setImmediate(done));
+    win.webContents.once('did-fail-load', done);
+    win.once('closed', done);
+  });
 
 /** Milliseconds since the process started, for the startup line in the log. */
 const sinceStart = () => Math.round(Date.now() - (process.getCreationTime() ?? Date.now()));
@@ -89,6 +122,11 @@ app.whenReady().then(async () => {
       createWindow();
     }
   });
+  // A window kept hidden for a first launch shows only when everything is ready, so there is nothing to wait for.
+  if (isCodeCompiled) {
+    await windowShown(mainWindow());
+  }
+
   const started = sinceStart();
   try {
     const { boot } = await import('./bootstrap');
@@ -96,7 +134,8 @@ app.whenReady().then(async () => {
     await boot(paths);
     // Written now rather than at quit, which a crash or a forced quit would skip.
     flushCompileCache();
-    console.log(`[startup] loading from ${started} ms, code loaded ${loaded} ms, ready ${sinceStart()} ms`);
+    writeFileSync(cacheStamp, buildStamp);
+    console.log(`[startup] ${isCodeCompiled ? 'window shown' : 'compiling, window held'} at ${started} ms, code loaded ${loaded} ms, ready ${sinceStart()} ms`);
   } catch (e) {
     console.error('[startup] The app failed to start:', e);
   } finally {
