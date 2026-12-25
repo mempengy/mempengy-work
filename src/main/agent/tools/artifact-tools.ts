@@ -7,7 +7,7 @@ import { artifactCollabTools } from './artifact-collab-tools';
 
 export { authorArg } from './artifact-args';
 
-/** Tools for the chat's artifacts: markdown documents (`doc`), interactive React Flow graphs (`flow`), declarative A2UI surfaces (`a2ui`), and sandboxed HTML/CSS mockups (`html`). A chat can hold several. */
+/** Tools for the chat's artifacts: the documents (`doc`) and what the store keeps for any kind. The tools of each other kind (flow, a2ui, html, office) come from the feature that adds it. */
 export function artifactTools(
   store: ArtifactStore,
   comments: CommentStore,

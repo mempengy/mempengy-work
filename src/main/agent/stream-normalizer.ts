@@ -28,8 +28,6 @@ export class StreamNormalizer {
   private pending = new Map<number, Payloads.PendingCall>();
   /** The call last reported as being written, until its message is complete. */
   private drafting?: Payloads.PendingCall;
-  /** a2ui_show args by call id: when the call ends without error, the validated surface is shown in chat. */
-  private visuals = new Map<string, Payloads.VisualArgs>();
   /** The agents (by namespace) whose latest words are a thought. */
   private thinking = new Set<string>();
   /** Keeps the marker for "nothing to say" out of the main agent's text. */
@@ -334,9 +332,6 @@ export class StreamNormalizer {
 
       this.options.thread.seenCalls.add(call.id);
       this.options.emit({ type: 'tool_start', ns, ...this.origin(ns), call: { id: call.id, name: call.name, args: call.args } });
-      if (call.name === 'a2ui_show') {
-        this.visuals.set(call.id, call.args as Payloads.VisualArgs);
-      }
     }
   }
 
@@ -364,7 +359,7 @@ export class StreamNormalizer {
       ...files
     });
     this.emitShown(ns, message);
-    this.emitVisual(ns, message, out);
+    this.emitChatView(ns, message);
   }
 
   /** show_image and show_frame put what to draw beside their reply. */
@@ -375,17 +370,11 @@ export class StreamNormalizer {
     }
   }
 
-  private emitVisual(ns: string[], message: Payloads.StateMessage, out: string) {
-    const vis = this.visuals.get(message.tool_call_id);
-    if (!vis) {
-      return;
-    }
-
-    this.visuals.delete(message.tool_call_id);
-    if (out && !out.startsWith('Error:')) {
-      // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
-      const surface = JSON.stringify({ title: vis.title, root: vis.root, components: vis.components, data: vis.data });
-      this.options.emit({ type: 'a2ui', ...(ns.length ? { ns, ...this.origin(ns) } : {}), surface });
+  /** A tool that shows something in the chat itself gives it as its artifact; the feature that owns the tool draws it. */
+  private emitChatView(ns: string[], message: Payloads.StateMessage) {
+    const view = message.artifact?.chatView as { feature?: unknown; payload?: unknown } | undefined;
+    if (message.status !== 'error' && typeof view?.feature === 'string' && typeof view.payload === 'string') {
+      this.options.emit({ type: 'chat_view', ...(ns.length ? { ns, ...this.origin(ns) } : {}), feature: view.feature, payload: view.payload });
     }
   }
 }

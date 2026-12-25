@@ -396,14 +396,6 @@ export default {
       done: 'Updated the flow',
       doing: 'Updating the flow'
     },
-    a2ui_create: {
-      done: 'Created visual “{x}”',
-      doing: 'Creating visual “{x}”'
-    },
-    a2ui_update: {
-      done: 'Updated the visual',
-      doing: 'Updating the visual'
-    },
     show_image: {
       done: 'Showed a picture',
       doing: 'Showing a picture'
@@ -551,10 +543,6 @@ export default {
     exit_plan: {
       done: 'Presented a plan',
       doing: 'Writing a plan'
-    },
-    a2ui_show: {
-      done: 'Showed a visual',
-      doing: 'Preparing a visual'
     },
     flow_patch: {
       done: 'Edited a flow',

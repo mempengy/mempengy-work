@@ -6,7 +6,6 @@ import { isGroupable, isItemLive } from '@/groups';
 import { isSameRow, prepareRows, type PreparedRow, type TurnEnd, type Worked } from './block-rows';
 import { isPlanApproval, type Block, type Status, type TState } from '../../../../shared/transcript';
 import { assertNever } from '../../../../shared/assert-never';
-import { A2UISurfaceView } from '../A2UISurfaceView';
 import { ShownBlock } from './ShownBlock';
 import { VirtualRows } from './virtual-rows';
 import { ActivityGroup } from './activity-group';
@@ -75,11 +74,18 @@ function LivePlan({ block, isLatest, status }: { block: Extract<Block, { kind: '
   return <PlanCard b={block} live={isLatest && isRunning} stopped={isLatest && isStopped} />;
 }
 
+/** What a feature's tool showed in the chat, drawn by the feature; nothing when the feature is not there to draw it. */
+function ChatView({ feature, payload }: { feature: string; payload: string }) {
+  const View = chatSlots.chatViews?.[feature];
+
+  return View ? <View payload={payload} /> : null;
+}
+
 /** The blocks that need nothing but themselves. */
 function PlainContent({
   b
 }: {
-  b: Extract<Block, { kind: 'model_change' | 'build_fallback' | 'wake' | 'thought' | 'a2ui' | 'show' | 'compacted' | 'error' }>;
+  b: Extract<Block, { kind: 'model_change' | 'build_fallback' | 'wake' | 'thought' | 'chat_view' | 'show' | 'compacted' | 'error' }>;
 }) {
   switch (b.kind) {
     case 'model_change':
@@ -90,8 +96,8 @@ function PlainContent({
       return <WakeNote b={b} />;
     case 'thought':
       return <ThoughtBlock b={b} />;
-    case 'a2ui':
-      return <A2UISurfaceView code={b.surface} className="overflow-auto rounded-lg border bg-card p-4" />;
+    case 'chat_view':
+      return <ChatView feature={b.feature} payload={b.payload} />;
     case 'show':
       return <ShownBlock shown={b.shown} />;
     case 'compacted':

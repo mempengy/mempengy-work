@@ -228,19 +228,25 @@ test('keeping planning lets the agent reply, without the card coming back until 
   assert.ok(later.some((e) => e.type === 'ask' && e.callId === 'p3'));
 });
 
-test('a successful a2ui_show also sends the validated surface to the chat', async () => {
-  const show = tool(async () => 'shown', {
-    name: 'a2ui_show',
-    description: 'show',
-    // oxlint-disable-next-line id-denylist -- `data` is the a2ui tool argument
-    schema: z.object({ title: z.string(), root: z.string(), components: z.array(z.any()), data: z.any().optional() })
-  });
-  // oxlint-disable-next-line id-denylist -- `data` is the a2ui tool argument
-  const args = { title: 'KPIs', root: 'r', components: [{ id: 'r', type: 'Text' }], data: { a: 1 } };
-  const chat = harness(new Scripted([[call('v1', 'a2ui_show', args)], [text('Here.')]]), [show]);
-  await chat.svc.send(chat.opts, 'show', chat.emit);
-  const ev = chat.events.find((e) => e.type === 'a2ui') as EventOf<'a2ui'>;
-  assert.deepEqual(JSON.parse(ev.surface), args);
+test('what a tool shows in the chat is sent to the chat, once, and not when the call failed', async () => {
+  const view = (fails: boolean) =>
+    tool(async () => (fails ? ['Error: no', undefined] : ['shown', { chatView: { feature: 'a2ui', payload: '{"root":"r"}' } }]), {
+      name: 'demo_show',
+      description: 'show',
+      schema: z.object({}),
+      responseFormat: 'content_and_artifact'
+    });
+  const worked = harness(new Scripted([[call('v1', 'demo_show', {})], [text('Here.')]]), [view(false)]);
+  await worked.svc.send(worked.opts, 'show', worked.emit);
+  const shown = worked.events.filter((e) => e.type === 'chat_view') as EventOf<'chat_view'>[];
+  assert.deepEqual(
+    shown.map(({ feature, payload }) => ({ feature, payload })),
+    [{ feature: 'a2ui', payload: '{"root":"r"}' }]
+  );
+
+  const failed = harness(new Scripted([[call('v2', 'demo_show', {})], [text('Sorry.')]]), [view(true)]);
+  await failed.svc.send(failed.opts, 'show', failed.emit);
+  assert.equal(failed.events.filter((e) => e.type === 'chat_view').length, 0);
 });
 
 test('a section being written is shown as it grows, before its tool call completes', async () => {

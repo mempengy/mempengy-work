@@ -11,7 +11,7 @@ export const a2ui: FeatureManifest = {
   tools: {
     a2ui_create: changing,
     a2ui_update: changing,
-    a2ui_show: { effect: 'internal', category: 'artifact', limits: { repeat: 'free' } }
+    a2ui_show: { effect: 'internal', category: 'artifact', chatView: true, limits: { repeat: 'free' } }
   },
   toolGroups: {
     a2ui: {

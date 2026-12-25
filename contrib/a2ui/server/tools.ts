@@ -1,8 +1,10 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, serializeA2UI, parseA2UI, type A2UISurface } from '../../../src/shared/a2ui';
+import { a2uiComponentArg } from './args';
+import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, serializeA2UI, parseA2UI, type A2UISurface } from '../common/surface';
+import { errorMessage } from '../../../src/shared/errors';
 import { safe } from '../../../src/main/agent/tools/tool-helpers';
-import { titleArg, authorArg, replaceArg, baseVersionArg, idArg, a2uiComponentArg } from '../../../src/main/agent/tools/artifact-args';
+import { titleArg, authorArg, replaceArg, baseVersionArg, idArg } from '../../../src/main/agent/tools/artifact-args';
 import type { ArtifactSession } from '../../../src/main/agent/tools/artifact-session';
 
 function a2uiCreateTool(session: ArtifactSession) {
@@ -39,17 +41,27 @@ function a2uiCreateTool(session: ArtifactSession) {
   );
 }
 
-function a2uiShowTool() {
+export function a2uiShowTool() {
   return tool(
-    safe(async ({ title, root, components, data: dataModel }) => {
-      // Validation happens in serializeA2UI: a broken surface returns a precise message the model can fix.
-      // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
-      serializeA2UI({ title, root, components, data: dataModel } as A2UISurface);
+    async ({ title, root, components, data: dataModel }): Promise<[string, { chatView: { feature: string; payload: string } } | undefined]> => {
+      try {
+        // Validation happens in serializeA2UI: a broken surface returns a precise message the model can fix.
+        // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
+        serializeA2UI({ title, root, components, data: dataModel } as A2UISurface);
+        // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
+        const payload = JSON.stringify({ title, root, components, data: dataModel });
 
-      return 'Rendered the visual in chat. To put the same visual inside a doc artifact instead, create it with a2ui_create and link it with [[a2ui:<id>|<title>]].';
-    }),
+        return [
+          'Rendered the visual in chat. To put the same visual inside a doc artifact instead, create it with a2ui_create and link it with [[a2ui:<id>|<title>]].',
+          { chatView: { feature: 'a2ui', payload } }
+        ];
+      } catch (e) {
+        return [`Error: ${errorMessage(e)}`, undefined];
+      }
+    },
     {
       name: 'a2ui_show',
+      responseFormat: 'content_and_artifact',
       description: `Show a small, contextual visual (KPI stat grid, comparison cards, compact table, progress bars, status panel, small widget) directly in the chat reply. The surface is validated before it is shown: when something is wrong, you get a precise message and can call again with fixed arguments. Uses only allowlisted components styled with the app theme—no raw HTML/CSS/JS. Not a versioned artifact: keep it small (at most a handful of components); anything larger or meant to be iterated on is a job for a2ui_create. Component types: ${A2UI_COMPONENT_TYPES.join(', ')}. Surface shape: { title?: "<heading>", root: "<id>", components: [{ id, type, children?, props?, action? }], data?: { ... } }.`,
       schema: z.object({
         title: z.string().optional().describe('Optional short heading shown as the card title above the visual'),

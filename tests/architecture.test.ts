@@ -319,9 +319,7 @@ const ONLY_FOR_ONE_KIND = [
   'contrib/flow/window/FlowLinkCard.tsx',
   'contrib/a2ui/window/A2UILinkCard.tsx',
   'contrib/a2ui/server/tools.ts',
-  'contrib/html/window/HtmlLinkCard.tsx',
-  // A transcript block called `a2ui` is not an artifact kind.
-  'src/renderer/src/components/chat/Blocks.tsx'
+  'contrib/html/window/HtmlLinkCard.tsx'
 ];
 
 test('code outside the kind tables does not branch on a kind of artifact by name', () => {
@@ -343,18 +341,10 @@ test('code outside the kind tables does not branch on a kind of artifact by name
 
 // A feature that adds a kind of artifact says so in its manifest and registers what the kind does; the core names only the two it keeps.
 const FEATURE_KIND_NAMES = /'flow'|"flow"|\bflow_[a-z]|\bhtml_(?:create|update)|\ba2ui_[a-z]/;
-const CHAT_VISUAL_FILES = [
-  // The visual that `a2ui_show` draws inside a chat reply is a transcript block, which the core draws.
-  'src/main/agent/stream-normalizer.ts',
-  'src/main/agent/office/doc-lint.ts',
-  'src/shared/transcript-events.ts',
-  'src/shared/a2ui.ts',
-  'src/renderer/src/components/A2UISurfaceView.tsx'
-];
 
 test('the core does not name a kind of artifact that a feature adds', () => {
   const naming = [...files('src/main'), ...files('src/shared'), ...files('src/renderer/src')]
-    .filter((file) => !CHAT_VISUAL_FILES.includes(file) && !file.startsWith('src/renderer/src/components/a2ui/') && !file.startsWith('src/renderer/src/dev/'))
+    .filter((file) => !file.startsWith('src/renderer/src/dev/'))
     .filter((file) => FEATURE_KIND_NAMES.test(readFileSync(join(root, file), 'utf8')));
   assert.deepEqual(naming, []);
 });

@@ -1,5 +1,6 @@
 {
   "contrib/a2ui/server/tools.ts": 7,
+  "contrib/a2ui/window/surface/controls.tsx": 1,
   "contrib/browser/server/action-tools.ts": 4,
   "contrib/browser/server/service.ts": 4,
   "contrib/browser/server/tools.ts": 8,
@@ -120,7 +121,6 @@
   "src/renderer/src/agent.ts": 11,
   "src/renderer/src/chat-slots.tsx": 2,
   "src/renderer/src/components/FilePreview.tsx": 2,
-  "src/renderer/src/components/a2ui/controls.tsx": 1,
   "src/renderer/src/components/chat/AddedConnectorCard.tsx": 1,
   "src/renderer/src/components/chat/EmptyChat.tsx": 1,
   "src/renderer/src/components/chat/Transcript.tsx": 2,

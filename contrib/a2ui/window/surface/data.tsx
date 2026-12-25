@@ -1,7 +1,7 @@
 import { AlertCircle, CheckCircle2, Info, AlertTriangle } from 'lucide-preact';
-import { resolveBinding } from '../../../../shared/a2ui';
+import { resolveBinding } from '../../common/surface';
 import { cn } from '@/lib/utils';
-import { copy } from '../../../../themes/active';
+import { copy } from '../../../../src/themes/active';
 import { asStr, asNum, isRecord, type NodeContext } from './context';
 
 function deltaClass(isPositive: boolean, isNegative: boolean): string {

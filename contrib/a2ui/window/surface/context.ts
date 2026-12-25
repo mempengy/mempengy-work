@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
-import type { A2UIComponent } from '../../../../shared/a2ui';
+import type { A2UIComponent } from '../../common/surface';
 
 /** What one node is drawn from: the component itself and the surface's live state. */
 export interface NodeContext {
