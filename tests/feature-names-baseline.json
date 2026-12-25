@@ -159,11 +159,7 @@
   "src/themes/pengy-default/copy/en/common.ts": {
     "web": 2
   },
-  "src/themes/pengy-default/copy/en/editor.ts": {
-    "office": 1
-  },
   "src/themes/pengy-default/copy/en/pane.ts": {
-    "office": 2,
     "worker": 1
   },
   "src/themes/pengy-default/copy/en/system.ts": {

@@ -1,7 +1,8 @@
 import { X } from 'lucide-preact';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { ProfilePopover, profileForName } from '../../../../src/feature-api/renderer';
-import { copy } from '../../../../src/feature-api/shared';
+
+import { huddleCopy } from '../../copy';
 import { isHuddleLive } from '../members';
 import { clearFocus } from '../mention';
 import { focusOf } from '../state';
@@ -13,7 +14,7 @@ export function FocusChip({ threadId }: { threadId: string }) {
     return null;
   }
 
-  const label = copy.chat.focus.talkingTo(focus.name);
+  const label = huddleCopy.focus.talkingTo(focus.name);
   const name = focus.name;
   const index = label.indexOf(name);
   const profile = profileForName(name);
@@ -32,7 +33,7 @@ export function FocusChip({ threadId }: { threadId: string }) {
         ) : (
           label
         )}
-        <Button variant="ghost" size="icon-xs" class="size-4 text-primary" aria-label={copy.chat.focus.stop(focus.name)} onClick={() => clearFocus(threadId)}>
+        <Button variant="ghost" size="icon-xs" class="size-4 text-primary" aria-label={huddleCopy.focus.stop(focus.name)} onClick={() => clearFocus(threadId)}>
           <X size={10} />
         </Button>
       </span>

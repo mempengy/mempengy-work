@@ -2,7 +2,8 @@ import { resolveBinding } from '../../common/surface';
 import { cn } from '../../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import { copy } from '../../../../src/feature-api/shared';
+
+import { copy as a2uiCopy } from '../../copy';
 import { asStr, asNum, type NodeContext } from './context';
 
 function gapClass(gap: unknown): string {
@@ -171,7 +172,7 @@ export function renderSpacer({ component, props }: NodeContext) {
 export function renderTabs({ component, props, tabState, setTabState, depth, renderNode }: NodeContext) {
   const labels: string[] = Array.isArray(props.tabs)
     ? props.tabs.map((tab: unknown) => asStr(tab))
-    : (component.children ?? []).map((id, i) => copy.editor.visual.tab(i + 1));
+    : (component.children ?? []).map((id, i) => a2uiCopy.visual.tab(i + 1));
   const activeIdx = tabState[component.id] ?? 0;
   const childId = component.children?.[activeIdx];
 

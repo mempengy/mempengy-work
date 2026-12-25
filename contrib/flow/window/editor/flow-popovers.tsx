@@ -2,6 +2,7 @@ import { useRef } from 'preact/hooks';
 import { Trash2 } from 'lucide-preact';
 import type { FlowNodeKind } from '../../common/flow';
 import { copy } from '../../../../src/feature-api/shared';
+import { copy as flowCopy } from '../../copy';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { Input } from '../../../../src/renderer/src/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../../src/renderer/src/components/ui/popover';
@@ -57,24 +58,24 @@ function NodeFields({ panels }: { panels: FlowPanels }) {
   return (
     <>
       <label class="block space-y-1 text-xs font-medium">
-        {copy.editor.flow.label}
+        {flowCopy.editor.label}
         <Input autoFocus value={nodeDraft.label} onInput={(e) => setNodeDraft((draft) => ({ ...draft, label: e.currentTarget.value }))} />
       </label>
       <label class="block space-y-1 text-xs font-medium">
-        {copy.editor.flow.description}
+        {flowCopy.editor.description}
         <Textarea rows={3} value={nodeDraft.description} onInput={(e) => setNodeDraft((draft) => ({ ...draft, description: e.currentTarget.value }))} />
       </label>
       <label class="block space-y-1 text-xs font-medium">
-        {copy.editor.flow.type}
+        {flowCopy.editor.type}
         <select
           class="h-9 w-full rounded-md border bg-card px-3 text-[13px]"
           value={nodeDraft.kind}
           onChange={(e) => setNodeDraft((draft) => ({ ...draft, kind: e.currentTarget.value as FlowNodeKind }))}
         >
-          <option value="default">{copy.editor.flow.kind.default}</option>
-          <option value="input">{copy.editor.flow.kind.input}</option>
-          <option value="decision">{copy.editor.flow.kind.decision}</option>
-          <option value="output">{copy.editor.flow.kind.output}</option>
+          <option value="default">{flowCopy.editor.kind.default}</option>
+          <option value="input">{flowCopy.editor.kind.input}</option>
+          <option value="decision">{flowCopy.editor.kind.decision}</option>
+          <option value="output">{flowCopy.editor.kind.output}</option>
         </select>
       </label>
     </>
@@ -86,7 +87,7 @@ export function NodePopover({ panels, onSave, onDelete }: { panels: FlowPanels; 
     <Popover open={panels.nodeOpen} onOpenChange={panels.setNodeOpen}>
       <AnchorTrigger anchor={panels.editorAnchor} />
       <PopoverContent align="start" side="bottom" collisionPadding={12} class="w-80 p-4" onInteractOutside={panels.closeEditors}>
-        <div class="mb-3 text-sm font-semibold">{copy.editor.flow.editNode}</div>
+        <div class="mb-3 text-sm font-semibold">{flowCopy.editor.editNode}</div>
         <div class="space-y-3" onKeyDown={submitOnEnter(onSave)}>
           <NodeFields panels={panels} />
           {panels.editorError && <p class="text-xs text-destructive">{panels.editorError}</p>}
@@ -101,17 +102,17 @@ function EdgeFields({ draft, setEdgeDraft }: { draft: EdgeDraft; setEdgeDraft: F
   return (
     <>
       <label class="block space-y-1 text-xs font-medium">
-        {copy.editor.flow.label}
+        {flowCopy.editor.label}
         <Input
           autoFocus
           value={draft.label}
-          placeholder={copy.editor.flow.optionalHint}
+          placeholder={flowCopy.editor.optionalHint}
           onInput={(e) => setEdgeDraft((draft) => draft && { ...draft, label: e.currentTarget.value })}
         />
       </label>
       <label class="flex items-center gap-2 text-xs">
         <input type="checkbox" checked={draft.animated} onChange={(e) => setEdgeDraft((draft) => draft && { ...draft, animated: e.currentTarget.checked })} />
-        {copy.editor.flow.animate}
+        {flowCopy.editor.animate}
       </label>
     </>
   );
@@ -131,7 +132,7 @@ export function EdgePopover({ panels, onSave, onDelete }: { panels: FlowPanels; 
     <Popover open={!!edgeDraft} onOpenChange={(open) => !open && setEdgeDraft(null)}>
       <AnchorTrigger anchor={panels.editorAnchor} />
       <PopoverContent align="start" side="bottom" collisionPadding={12} class="w-72 p-4" onInteractOutside={panels.closeEditors}>
-        <div class="mb-3 text-sm font-semibold">{copy.editor.flow.editConnection}</div>
+        <div class="mb-3 text-sm font-semibold">{flowCopy.editor.editConnection}</div>
         {shownEdgeDraft && (
           <div class="space-y-3" onKeyDown={submitOnEnter(onSave)}>
             <EdgeFields draft={shownEdgeDraft} setEdgeDraft={setEdgeDraft} />

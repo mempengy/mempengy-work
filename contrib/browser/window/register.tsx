@@ -2,7 +2,8 @@
 import { Globe } from 'lucide-preact';
 import { fillChatSlots, type WorkedView } from '../../../src/feature-api/renderer';
 import { tabOf } from '../common/tag';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as browserCopy } from '../copy';
 import { BrowserCard, LastTabCard } from './BrowserCard';
 import { workingTabs } from './state';
 
@@ -30,7 +31,7 @@ export function registerBrowser() {
     TranscriptTail: BrowserCard,
     holdsRoom: (threadId) => !!threadId && !!workingTabs.value[threadId],
     toolIcons: { browser_: Globe },
-    toolGroups: [{ prefix: 'browser_', label: copy.chat.groups.browser, includesFailed: true }],
+    toolGroups: [{ prefix: 'browser_', label: browserCopy.groupLabel, includesFailed: true }],
     workedViews: [pageView]
   });
 }

@@ -1,5 +1,5 @@
 import type { RendererFeature } from '../../src/feature-api/renderer';
-import { copy } from '../../src/feature-api/shared';
+
 import { computer } from './shared';
 import { copy as computerCopy } from './copy';
 import { answerComputerDemo, computerDemos, endComputerDemo } from './dev/demos';
@@ -16,8 +16,8 @@ export const computerRenderer: RendererFeature = {
   },
   settings: {
     group: 'system',
-    label: copy.settings.tabs.computer.label,
-    blurb: copy.settings.tabs.computer.blurb,
+    label: computerCopy.settingsTab.label,
+    blurb: computerCopy.settingsTab.blurb,
     icon: MonitorSmartphone,
     Component: ComputerUseSettings
   },

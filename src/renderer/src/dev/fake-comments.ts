@@ -1,4 +1,3 @@
-import { copy } from '../../../themes/active';
 import type { Comment } from '../../../shared/ipc';
 import type { Answers } from './fake-answers';
 
@@ -37,7 +36,7 @@ export const commentAnswers: Answers = {
     const spot = args[2] as { slide: number; at?: { x: number; y: number } };
     // A new object, as one that came over IPC would be, so that the change is noticed.
     fakeComments = fakeComments.map((comment) =>
-      comment.id === id ? { ...comment, pin: { slide: spot.slide, at: spot.at }, quote: copy.editor.slides.slideN(spot.slide) } : comment
+      comment.id === id ? { ...comment, pin: { slide: spot.slide, at: spot.at }, quote: `Slide ${spot.slide}` } : comment
     );
   },
   'comments:reply': async (...args) => {

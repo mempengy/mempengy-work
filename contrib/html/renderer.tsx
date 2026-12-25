@@ -1,6 +1,6 @@
 import { Monitor } from 'lucide-preact';
 import type { RendererFeature } from '../../src/feature-api/renderer';
-import { copy } from '../../src/feature-api/shared';
+
 import { copy as toolCopy } from './copy';
 import { html } from './shared';
 import { HtmlActions } from './window/HtmlActions';
@@ -11,7 +11,7 @@ export const htmlRenderer: RendererFeature = {
   artifactTypes: {
     html: {
       icon: () => Monitor,
-      noun: () => copy.editor.kind.canvas,
+      noun: () => toolCopy.kindNoun,
       load: () => import('./window/HtmlPreview').then((module) => ({ default: module.HtmlPreview })),
       toolPrefix: 'html_',
       LinkCard: ({ id, title, className }) => <HtmlLinkCard htmlId={id} title={title} className={className} />,

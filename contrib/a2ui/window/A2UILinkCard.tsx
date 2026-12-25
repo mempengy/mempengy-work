@@ -2,14 +2,15 @@ import { ArrowUpRight, LayoutGrid } from 'lucide-preact';
 
 import { cn, openTab, setPane, useDocs, usePaneThreadId } from '../../../src/feature-api/renderer';
 import { cardClass } from '../../../src/renderer/src/components/ui/card';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as a2uiCopy } from '../copy';
 
 /** Clickable preview card for a `kind: 'a2ui'` artifact. */
 export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2uiId: number; title?: string; className?: string }) {
   const tid = usePaneThreadId();
   const docs = useDocs();
   const item = docs.find((candidate) => candidate.id === a2uiId && candidate.kind === 'a2ui');
-  const title = item?.title || fallbackTitle || copy.editor.card.uiNumber(a2uiId || '?');
+  const title = item?.title || fallbackTitle || a2uiCopy.card.uiNumber(a2uiId || '?');
   const missing = !item && docs.length > 0;
 
   return (
@@ -30,9 +31,7 @@ export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2ui
       </div>
       <div class="min-w-0 flex-1">
         <div class="truncate text-sm font-medium text-foreground">{title}</div>
-        <div class="text-[11px] text-muted-foreground">
-          {missing ? copy.editor.card.visualMissing(a2uiId) : copy.editor.card.visualSummary(item?.version ?? 1)}
-        </div>
+        <div class="text-[11px] text-muted-foreground">{missing ? a2uiCopy.card.visualMissing(a2uiId) : a2uiCopy.card.visualSummary(item?.version ?? 1)}</div>
       </div>
       {!missing && <ArrowUpRight size={15} class="shrink-0 text-muted-foreground" />}
     </button>

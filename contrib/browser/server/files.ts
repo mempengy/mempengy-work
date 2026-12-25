@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { copy, sensitivePath } from '../../../src/feature-api/shared';
+import { sensitivePath } from '../../../src/feature-api/shared';
+import { copy as browserCopy } from '../copy';
 import { inWorkspace, CONTENT_TYPES, FILE_SCHEME } from '../../../src/feature-api/main';
 import type { BrowserAccess } from './access';
 
@@ -64,7 +65,7 @@ export class BrowserFiles {
   private ownAddress(threadId: string, raw: string): URL {
     const url = new URL(raw);
     if (this.folders.get(url.hostname)?.threadId !== threadId) {
-      throw new Error(copy.system.browser.outsideFolders(raw));
+      throw new Error(browserCopy.system.outsideFolders(raw));
     }
 
     return url;
@@ -124,7 +125,7 @@ export class BrowserFiles {
       return { root: roots[0], name: relative(roots[0], join(roots[0], name)) };
     }
 
-    throw new Error(copy.system.browser.outsideFolders(path));
+    throw new Error(browserCopy.system.outsideFolders(path));
   }
 
   /** The real file for `name` in the folder. Throws when it is outside it, secret, or one the sandbox hides. */
@@ -132,7 +133,7 @@ export class BrowserFiles {
     const file = realpathSync(inWorkspace(root, name));
     const isDenied = this.access.deniedPaths.some((denied) => isInside(file, canonical(denied)));
     if (isDenied || sensitivePath(relative(realpathSync(root), file))) {
-      throw new Error(copy.system.browser.refusedFile(name));
+      throw new Error(browserCopy.system.refusedFile(name));
     }
 
     return file;

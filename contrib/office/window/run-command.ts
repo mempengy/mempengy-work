@@ -1,4 +1,5 @@
-import { errorMessage, copy } from '../../../src/feature-api/shared';
+import { errorMessage } from '../../../src/feature-api/shared';
+import { copy as officeCopy } from '../copy';
 import { notice } from '../../../src/feature-api/renderer';
 
 /** What the Office editors answer: a command that could not be done is a result, not an error. */
@@ -13,10 +14,10 @@ export async function runCommand(command: Promise<Outcome>): Promise<boolean> {
     }
 
     if (result.failure?.code !== 'aborted') {
-      notice.value = copy.editor.office.commandFailed(result.failure?.message ?? '');
+      notice.value = officeCopy.editor.commandFailed(result.failure?.message ?? '');
     }
   } catch (e) {
-    notice.value = copy.editor.office.commandFailed(errorMessage(e));
+    notice.value = officeCopy.editor.commandFailed(errorMessage(e));
   }
 
   return false;

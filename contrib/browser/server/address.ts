@@ -1,5 +1,6 @@
 /** Which addresses a browser tab may open. */
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as browserCopy } from '../copy';
 
 const PRIVATE_HOST =
   /^((.+\.)?localhost|127\..*|10\..*|192\.168\..*|172\.(1[6-9]|2\d|3[01])\..*|169\.254\..*|0\.0\.0\.0|\[::1?\]|\[(f[cd][0-9a-f]{2}|fe80|::ffff):.*\]|.*\.local)$/i;
@@ -27,11 +28,11 @@ export function parseWebAddress(raw: string): URL {
   try {
     url = new URL(hasScheme ? raw : `${scheme}://${raw}`);
   } catch {
-    throw new Error(copy.system.browser.invalidUrl(raw));
+    throw new Error(browserCopy.system.invalidUrl(raw));
   }
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error(copy.system.browser.blockedScheme(url.protocol));
+    throw new Error(browserCopy.system.blockedScheme(url.protocol));
   }
 
   return url;

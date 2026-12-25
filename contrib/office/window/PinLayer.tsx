@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { usePinState } from './pin-state';
-import { type Comment, copy } from '../../../src/feature-api/shared';
+import { type Comment } from '../../../src/feature-api/shared';
+import { copy as officeCopy } from '../copy';
 import { flushEditors, useCommentsStore, useIsPaneFocused } from '../../../src/feature-api/renderer';
 import { DraftCard, ThreadCard, movePin } from './pin-cards';
 import { PinPuck } from './PinPuck';
@@ -81,7 +82,7 @@ export function PinLayer({ threadId, docId, root }: { threadId: string; docId: n
     <div class="pointer-events-none absolute inset-0 z-20 overflow-hidden">
       {isPlacing && (
         <div class="absolute inset-x-0 top-3 flex justify-center">
-          <span class="rounded-full bg-foreground px-3.5 py-1.5 text-xs text-background">{copy.editor.slides.placeHint}</span>
+          <span class="rounded-full bg-foreground px-3.5 py-1.5 text-xs text-background">{officeCopy.slides.placeHint}</span>
         </div>
       )}
       <div
@@ -104,14 +105,14 @@ export function PinLayer({ threadId, docId, root }: { threadId: string; docId: n
           <PinPuck
             key={comment.id}
             label={String(numbers.get(comment.id))}
-            name={copy.editor.slides.puck(numbers.get(comment.id)!, pinLabel(comment))}
+            name={officeCopy.slides.puck(numbers.get(comment.id)!, pinLabel(comment))}
             at={pinOf(comment)!.at!}
             isSelected={comment.id === selectedComment.value}
             onPick={() => selectComment(comment.id === selectedComment.peek() ? null : comment.id)}
             onMove={(at) => move(comment, at)}
           />
         ))}
-        {draft && <PinPuck label="+" name={copy.editor.slides.newPin} at={draft.at} />}
+        {draft && <PinPuck label="+" name={officeCopy.slides.newPin} at={draft.at} />}
       </div>
       {draft && <DraftCard threadId={threadId} docId={docId} slide={draft.slide} at={draft.at} box={box} within={root.current} />}
       {!draft && selected && (

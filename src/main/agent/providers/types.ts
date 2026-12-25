@@ -1,8 +1,7 @@
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../../shared/ipc';
-import type { DeviceCodeFlowConfig } from './auth/device-code';
-import type { OAuthTokenResult } from './auth/device-code';
+import type { DeviceCodeFlowConfig, OAuthTokenResult } from './auth/device-code';
 import type { PkceFlowConfig } from './auth/pkce';
 import type { ProviderCredential } from '../../settings/secrets';
 

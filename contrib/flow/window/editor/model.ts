@@ -1,7 +1,8 @@
 import { MarkerType, Position, type Edge, type Node } from '@xyflow/react';
 import dagre from '@dagrejs/dagre';
 import type { FlowData, FlowDirection, FlowEdgeData, FlowNodeKind } from '../../common/flow';
-import { copy } from '../../../../src/feature-api/shared';
+
+import { copy as flowCopy } from '../../copy';
 
 export const NODE_W = 200;
 export const NODE_H = 68;
@@ -36,10 +37,10 @@ export interface PengyNodeData extends Record<string, unknown> {
 export type FlowNode = Node<PengyNodeData>;
 
 export const NODE_PALETTE: { kind: FlowNodeKind; label: string }[] = [
-  { kind: 'default', label: copy.editor.flow.kind.step },
-  { kind: 'input', label: copy.editor.flow.kind.input },
-  { kind: 'decision', label: copy.editor.flow.kind.decision },
-  { kind: 'output', label: copy.editor.flow.kind.output }
+  { kind: 'default', label: flowCopy.editor.kind.step },
+  { kind: 'input', label: flowCopy.editor.kind.input },
+  { kind: 'decision', label: flowCopy.editor.kind.decision },
+  { kind: 'output', label: flowCopy.editor.kind.output }
 ];
 export const NODE_DRAG_TYPE = 'application/x-pengy-flow-node';
 
@@ -54,10 +55,10 @@ export const EDGE_BASE: Partial<Edge> = {
 };
 
 export const DIRECTION_NAME: Record<FlowDirection, string> = {
-  LR: copy.editor.flow.direction.lr,
-  RL: copy.editor.flow.direction.rl,
-  TB: copy.editor.flow.direction.tb,
-  BT: copy.editor.flow.direction.bt
+  LR: flowCopy.editor.direction.lr,
+  RL: flowCopy.editor.direction.rl,
+  TB: flowCopy.editor.direction.tb,
+  BT: flowCopy.editor.direction.bt
 };
 
 export type Snapshot = { nodes: FlowNode[]; edges: Edge[]; direction: FlowDirection };

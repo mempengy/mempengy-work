@@ -1,5 +1,6 @@
 import { MessageSquare } from 'lucide-preact';
 import { copy } from '../../../src/feature-api/shared';
+import { copy as officeCopy } from '../copy';
 import { OpenCommentCount, useCommentsStore, DownloadMenu } from '../../../src/feature-api/renderer';
 import { downloadSheet } from './downloads';
 import { Button } from '../../../src/renderer/src/components/ui/button';
@@ -13,7 +14,7 @@ export function OfficeActions({ threadId, docId, format }: { threadId: string | 
 
   return (
     <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-      <DownloadMenu choices={[{ label: copy.pane.downloadExcel, onSelect: () => void downloadSheet(threadId, docId) }]} />
+      <DownloadMenu choices={[{ label: officeCopy.downloadExcel, onSelect: () => void downloadSheet(threadId, docId) }]} />
       <Button
         variant="ghost"
         size="icon"

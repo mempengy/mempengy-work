@@ -100,8 +100,6 @@ const REASONS: Record<string, string> = {
   'src/shared/policy-summary.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
   'src/themes/pengy-default/copy/en/common.ts':
     'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/themes/pengy-default/copy/en/editor.ts':
-    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
   'src/themes/pengy-default/copy/en/pane.ts':
     'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.'
 };

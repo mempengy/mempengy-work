@@ -1,6 +1,7 @@
 import type { RefObject } from 'preact';
 import type { Edge } from '@xyflow/react';
-import { copy } from '../../../../src/feature-api/shared';
+
+import { copy as flowCopy } from '../../copy';
 import { removeSelected, updateEdge, updateNode } from './graph-edits';
 import type { FlowGraph } from './use-flow-graph';
 import type { FlowPanels } from './use-flow-panels';
@@ -80,8 +81,8 @@ function createRemoval(graph: FlowGraph, panels: FlowPanels, flash: (message: st
   return (extra?: { nodeId?: string; edgeId?: string }) => {
     const next = removeSelected(graph, extra);
     if (next === 'last-node') {
-      flash(copy.editor.flow.needNode);
-      panels.setEditorError(copy.editor.flow.needNode);
+      flash(flowCopy.editor.needNode);
+      panels.setEditorError(flowCopy.editor.needNode);
     }
 
     if (!next || next === 'last-node') {
@@ -103,7 +104,7 @@ export function createSaveActions({ graph, panels }: Context, flash: (message: s
   const saveNode = () => {
     const label = nodeDraft.label.trim();
     if (!label) {
-      return panels.setEditorError(copy.editor.flow.needLabel);
+      return panels.setEditorError(flowCopy.editor.needLabel);
     }
 
     graph.history.push();

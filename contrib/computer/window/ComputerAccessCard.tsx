@@ -1,7 +1,7 @@
 import { Monitor } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { highRiskApps, type AccessScope, type ComputerPermission, type ComputerStatus } from '../common/rules';
-import { copy, type Decision } from '../../../src/feature-api/shared';
+import { type Decision } from '../../../src/feature-api/shared';
 import { type ApprovalSlotProps, decideThread, personaName, usePaneThreadId } from '../../../src/feature-api/renderer';
 import { computerClient } from './state';
 import { Button } from '../../../src/renderer/src/components/ui/button';
@@ -28,9 +28,9 @@ function MissingPermissions() {
     <>
       {missing.map((permission) => (
         <div key={permission} class="flex items-center gap-2 text-xs text-muted-foreground">
-          <span class="min-w-0 flex-1">{computerCopy.access.missing(copy.settings.computer[permission])}</span>
+          <span class="min-w-0 flex-1">{computerCopy.access.missing(computerCopy.settings[permission])}</span>
           <Button size="sm" variant="outline" onClick={() => void computerClient.openPermission(permission)}>
-            {copy.settings.computer.openSystem}
+            {computerCopy.settings.openSystem}
           </Button>
         </div>
       ))}

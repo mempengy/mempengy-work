@@ -6,7 +6,8 @@ import { pinLabel, slideOf } from './pin-labels';
 import { SlideListStyle } from './SlideListStyle';
 import { goToSlide, slideQuote } from './slide-ref';
 import { CommentsPanel, type ThreadGroups, useCommentsStore, usePaneDom } from '../../../src/feature-api/renderer';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as officeCopy } from '../copy';
 
 /** From this width a presentation has its comments beside the slide rather than over it. */
 const BESIDE_WIDTH = 900;
@@ -14,7 +15,7 @@ const BESIDE_WIDTH = 900;
 /** Slides in order, and last the comments whose slide is gone. */
 const BY_SLIDE: ThreadGroups = {
   orderOf: (thread) => slideOf(thread) || Number.MAX_SAFE_INTEGER,
-  titleOf: (order) => (order === Number.MAX_SAFE_INTEGER ? copy.editor.slides.removedSlides : slideQuote(order)),
+  titleOf: (order) => (order === Number.MAX_SAFE_INTEGER ? officeCopy.slides.removedSlides : slideQuote(order)),
   labelOf: pinLabel
 };
 
@@ -73,7 +74,7 @@ export function PaneStage({ threadId, docId, format, children }: PaneStageProps)
             void goToCell(paneDom(), comment.quote);
           }
         }}
-        empty={isDeck ? copy.editor.office.commentSlideHint : copy.editor.office.commentCellHint}
+        empty={isDeck ? officeCopy.editor.commentSlideHint : officeCopy.editor.commentCellHint}
       />
     </div>
   );

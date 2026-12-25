@@ -2,6 +2,7 @@ import { ArrowUp } from 'lucide-preact';
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_PERSONA, copy } from '../../../src/feature-api/shared';
+import { copy as browserCopy } from '../copy';
 import { submitMessage, api, ipcErrorMessage, cn, useIsPaneFocused, notice, settings } from '../../../src/feature-api/renderer';
 import { areaMessage, boxBetween, cropOf, isSelection, popupAt, type Box, type Point, type Size } from '../common/area';
 import { Button } from '../../../src/renderer/src/components/ui/button';
@@ -25,7 +26,7 @@ async function cropPng(image: HTMLImageElement, box: Box, slot: Size): Promise<U
   canvas.getContext('2d')!.drawImage(image, source.x, source.y, source.width, source.height, 0, 0, out.width, out.height);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) {
-    throw new Error(copy.pane.area.failed);
+    throw new Error(browserCopy.area.failed);
   }
 
   return new Uint8Array(await blob.arrayBuffer());
@@ -150,7 +151,7 @@ function Shade({ box, hadBox, presence }: { box: Box | null; hadBox: boolean; pr
           isOpen && !box ? 'animate-[hint-in_0.28s_var(--ease)_0.1s_both]' : 'animate-[hint-out_0.15s_ease-in_both]'
         )}
       >
-        {copy.pane.area.hint}
+        {browserCopy.area.hint}
       </div>
     </div>
   );
@@ -178,13 +179,13 @@ function QuestionCard({ card, position, input, question, onQuestion, isSending, 
       style={{ left: position.x, top: position.y, width: POPUP.width }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <div class="px-1 text-[13px] font-semibold">{copy.pane.area.ask(persona)}</div>
+      <div class="px-1 text-[13px] font-semibold">{browserCopy.area.ask(persona)}</div>
       <textarea
         ref={input}
         rows={3}
         value={question}
-        placeholder={copy.pane.area.example}
-        aria-label={copy.pane.area.ask(persona)}
+        placeholder={browserCopy.area.example}
+        aria-label={browserCopy.area.ask(persona)}
         class="w-full resize-none bg-transparent px-1 text-[13px] outline-none"
         onInput={(e) => onQuestion((e.target as HTMLTextAreaElement).value)}
         onKeyDown={(e) => {

@@ -3,7 +3,8 @@ import { Globe } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { browserInfo, browserLabel, showBrowserTab, workingTabs, BROWSER_TAB } from './state';
 import { tabOf } from '../common/tag';
-import { type Block, copy } from '../../../src/feature-api/shared';
+import { type Block } from '../../../src/feature-api/shared';
+import { copy as browserCopy } from '../copy';
 import { browserCallWords } from './words';
 
 /** The browser tab the agent works in: live while it does, and its last view afterwards. */
@@ -44,7 +45,7 @@ function LiveCard({ threadId, tabId, blocks }: { threadId: string; tabId: string
       picture={
         !isShownBeside && (
           <>
-            <video ref={video} muted playsInline aria-label={copy.chat.browser.preview(title)} class="h-full w-full object-contain" />
+            <video ref={video} muted playsInline aria-label={browserCopy.chatCard.preview(title)} class="h-full w-full object-contain" />
             {still && <img src={still} alt="" class="absolute inset-0 h-full w-full bg-muted object-contain" />}
             {!still && !hasFrame && <Globe size={24} class="absolute text-muted-foreground" />}
           </>
@@ -52,8 +53,8 @@ function LiveCard({ threadId, tabId, blocks }: { threadId: string; tabId: string
       }
       icon={<Globe size={16} class="shrink-0" />}
       title={title}
-      detail={browserInfo.value[tabId]?.controlled ? copy.chat.browser.takenOver : doing}
-      open={{ label: copy.chat.browser.openTab, onClick: () => showBrowserTab(threadId, tabId) }}
+      detail={browserInfo.value[tabId]?.controlled ? browserCopy.chatCard.takenOver : doing}
+      open={{ label: browserCopy.chatCard.openTab, onClick: () => showBrowserTab(threadId, tabId) }}
     />
   );
 }
@@ -75,11 +76,11 @@ export function LastTabCard({ threadId, tabId, image }: { threadId: string; tabI
 
   return (
     <PreviewCard
-      picture={still && <img src={still} alt={copy.chat.browser.preview(title)} class="h-full w-full object-contain" />}
+      picture={still && <img src={still} alt={browserCopy.chatCard.preview(title)} class="h-full w-full object-contain" />}
       icon={<Globe size={16} class="shrink-0" />}
       title={title}
-      detail={copy.chat.preview.lastView}
-      open={{ label: copy.chat.browser.openTab, onClick: () => showBrowserTab(threadId, tabId) }}
+      detail={browserCopy.lastView}
+      open={{ label: browserCopy.chatCard.openTab, onClick: () => showBrowserTab(threadId, tabId) }}
     />
   );
 }

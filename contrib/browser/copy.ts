@@ -69,5 +69,50 @@ export const copy = featureCopy('browser', {
   browser_hide: {
     done: 'Hid a tab',
     doing: 'Hiding a tab'
-  }
+  },
+  newTab: 'New tab',
+  chatCard: {
+    openTab: 'Open the tab',
+    preview: (title: string) => `The page ${title}`,
+    takenOver: 'You have this tab'
+  },
+  area: {
+    ask: (name: string | number | null | undefined) => `Ask ${name}`,
+    failed: 'Could not cut out that area.',
+    example: 'e.g. What does this mean? or Why does this look broken?',
+    hint: 'Drag to select an area. Esc to cancel.'
+  },
+  pane: {
+    reload: 'Reload',
+    cancelSelection: 'Cancel selection',
+    takeOver: 'Take over this tab',
+    handBack: 'Hand back to the agent',
+    address: 'Search or enter address',
+    noImages: "This model can't read images",
+    askArea: 'Ask about an area of the page',
+    stopAgent: 'Stop the agent using this tab',
+    noPage: 'There is no page to capture yet.',
+    captureFailed: 'Could not capture browser preview',
+    shownElsewhere: 'This page is showing in the other pane.',
+    showHere: 'Show it here'
+  },
+  system: {
+    typing: 'Typing',
+    clicking: 'Clicking',
+    choosing: 'Choosing',
+    scrolling: 'Scrolling',
+    invalidUrl: (url: string | number | null | undefined) => `Invalid URL: ${url}`,
+    submitting: 'Typing & submitting',
+    clickingTarget: (target: string | number | null | undefined) => `Clicking "${target}"`,
+    typingIn: (verb: string | number | null | undefined, target: string | number | null | undefined) => `${verb} in "${target}"`,
+    blockedAddress: (host: string | number | null | undefined) =>
+      `Blocked local/private address ${host}. Only a server that a job of this chat is listening with can be opened, at localhost: start it with the bash_start tool and listen: true.`,
+    outsideFolders: (path: string) => `${path} is not a file in this chat's folders.`,
+    refusedFile: (path: string) => `${path} may hold secrets or app data, so it is not opened in the browser.`,
+    blockedRequests: (addresses: string) => `The browser blocked these requests of the page: ${addresses}`,
+    blockedScheme: (scheme: string | number | null | undefined) => `Blocked scheme ${scheme} (only http/https)`
+  },
+  groupLabel: (count: string | number | null | undefined) => `Used the browser ${count}×`,
+  lastView: 'Last view',
+  tabShort: 'Browser'
 });

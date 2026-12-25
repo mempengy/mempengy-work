@@ -2,7 +2,7 @@
 import { Monitor } from 'lucide-preact';
 import { fillChatSlots, type WorkedView } from '../../../src/feature-api/renderer';
 import { computerSession } from './state';
-import { copy } from '../../../src/feature-api/shared';
+
 import { copy as computerCopy } from '../copy';
 import { ComputerAccessCard } from './ComputerAccessCard';
 import { ComputerBanner } from './ComputerBanner';
@@ -64,14 +64,14 @@ export function registerComputer() {
     TranscriptTail: ComputerCard,
     holdsRoom: (threadId) => !!threadId && computerSession.value?.threadId === threadId && !!computerSession.value.window,
     approvalCards: { computer_request_access: ComputerAccessCard },
-    approvalWarnings: [{ appliesTo: isComputerTool, badge: copy.chat.approval.outside, note: copy.chat.approval.otherApp }],
+    approvalWarnings: [{ appliesTo: isComputerTool, badge: computerCopy.outside, note: computerCopy.otherApp }],
     toolIcons: { computer_: Monitor },
     workedViews: [windowView],
     wantsOf,
     approvalTitleOf: (toolName, args, personaName) => {
       const phrase = wantsOf(toolName, args);
 
-      return phrase ? copy.chat.approval.appTitle(personaName, phrase) : undefined;
+      return phrase ? computerCopy.appTitle(personaName, phrase) : undefined;
     }
   });
 }

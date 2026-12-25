@@ -3,7 +3,8 @@
  * handlers), and a few things only it needs: authorship of documents, and claims on them.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import { type Actor, agentActor, agentIdOf, copy, DEFAULT_PERSONA } from '../../../src/feature-api/shared';
+import { type Actor, agentActor, agentIdOf, DEFAULT_PERSONA } from '../../../src/feature-api/shared';
+import { huddleCopy } from '../copy';
 import { PRESET_HATS } from '../common/hats';
 import {
   type ArtifactStore,
@@ -74,7 +75,7 @@ const expertNamesOf = (hats: HatStore, chatHats: ChatHatStore) => (name: string)
 const claimStoreOf = (db: DatabaseSync, huddles: HuddleStore, isWaiting: (threadId: string) => boolean) => {
   const claims = new ClaimStore(
     db,
-    (actor) => huddles.member(agentIdOf(actor) ?? '')?.name ?? copy.system.notifications.member,
+    (actor) => huddles.member(agentIdOf(actor) ?? '')?.name ?? huddleCopy.memberNotification,
     Date.now,
     (actor) => isWaiting(agentIdOf(actor) ?? '')
   );

@@ -1,7 +1,8 @@
 import { AlertCircle, CheckCircle2, Info, AlertTriangle } from 'lucide-preact';
 import { resolveBinding } from '../../common/surface';
 import { cn } from '../../../../src/feature-api/renderer';
-import { copy } from '../../../../src/feature-api/shared';
+
+import { copy as a2uiCopy } from '../../copy';
 import { asStr, asNum, isRecord, type NodeContext } from './context';
 
 function deltaClass(isPositive: boolean, isNegative: boolean): string {
@@ -170,7 +171,7 @@ export function renderAvatar({ component, props, surfaceData }: NodeContext) {
 
 export function renderImage({ component, props, surfaceData }: NodeContext) {
   const src = asStr(resolveBinding(props.src, surfaceData));
-  const alt = asStr(props.alt ?? props.label, copy.editor.visual.image);
+  const alt = asStr(props.alt ?? props.label, a2uiCopy.visual.image);
   const safe = src.startsWith('data:image/') || src.startsWith('blob:');
   if (!safe) {
     return (

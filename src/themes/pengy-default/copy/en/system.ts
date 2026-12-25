@@ -102,10 +102,8 @@ export default {
     newTitle: 'New chat',
     forkTitle: (title: string) => `${title} (fork)`,
     filesNotRecorded: 'File changes were not recorded for this message, so the files cannot be restored.',
-    gone: 'This chat no longer exists.'
   },
   notifications: {
-    member: 'a member',
     jobFailed: 'Background task failed',
     jobStopped: 'Background task stopped',
     jobFinished: 'Background task finished'
@@ -319,22 +317,6 @@ export default {
     requestsPerMinute: 'Requests / min',
     inputPerMinute: 'Input tokens / min',
     outputPerMinute: 'Output tokens / min'
-  },
-  browser: {
-    typing: 'Typing',
-    clicking: 'Clicking',
-    choosing: 'Choosing',
-    scrolling: 'Scrolling',
-    invalidUrl: (url: string | number | null | undefined) => `Invalid URL: ${url}`,
-    submitting: 'Typing & submitting',
-    clickingTarget: (target: string | number | null | undefined) => `Clicking "${target}"`,
-    typingIn: (verb: string | number | null | undefined, target: string | number | null | undefined) => `${verb} in "${target}"`,
-    blockedAddress: (host: string | number | null | undefined) =>
-      `Blocked local/private address ${host}. Only a server that a job of this chat is listening with can be opened, at localhost: start it with the bash_start tool and listen: true.`,
-    outsideFolders: (path: string) => `${path} is not a file in this chat's folders.`,
-    refusedFile: (path: string) => `${path} may hold secrets or app data, so it is not opened in the browser.`,
-    blockedRequests: (addresses: string) => `The browser blocked these requests of the page: ${addresses}`,
-    blockedScheme: (scheme: string | number | null | undefined) => `Blocked scheme ${scheme} (only http/https)`
   },
   export: {
     chats: 'Chats',

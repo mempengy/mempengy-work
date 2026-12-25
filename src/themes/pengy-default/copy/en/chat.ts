@@ -138,10 +138,6 @@ export default {
     queueFull: 'The queue is full (10 messages).',
     needFolder: 'Choose a project folder first. A code chat works in a folder on your computer.'
   },
-  focus: {
-    stop: (name: string) => `Stop talking to ${name}`,
-    talkingTo: (name: string) => `Talking to ${name}`
-  },
   tools: {
     extensions_list: {
       done: 'Checked your skills and plugins',
@@ -480,8 +476,6 @@ export default {
     unsandboxed: 'Full access to your Mac',
     notAllowed: 'Not allowed',
     always: 'Always allow ',
-    hidePrompt: 'Hide prompt',
-    showPrompt: 'Show prompt',
     runMine: 'Run my version',
     saveMine: 'Use my version',
     edit: 'Edit',
@@ -539,14 +533,12 @@ export default {
     allowListenChat: 'Allow servers for this conversation',
     externalTitle: (action: string) => `Allow “${action}”?`,
     externalHint: 'This uses a connected service, and may not be possible to undo.',
-    appTitle: (name: string, action: string) => `Let ${name} ${action}?`,
     notNow: 'Not now',
     manyTitle: (count: number) => `Allow these ${count} actions?`,
     allowAll: (count: number) => `Allow all ${count}`,
     more: 'More options',
     needsOk: 'Needs your OK',
     online: 'Internet on · Changes stay in this project',
-    outside: 'Outside the sandbox',
     inProject: (name: string) => ` in ${name}`,
     offline: 'No internet · Changes stay in this project',
     edited: 'Allowed, with your changes',
@@ -561,7 +553,6 @@ export default {
     writes: (file: string, count: number) => `Writes ${file} · ${count} ${count === 1 ? 'line' : 'lines'}`,
     allowNetworkChat: 'Allow network for this conversation',
     allowNetwork: 'Allow network for this command',
-    otherApp: (name: string) => `This is another app on your Mac. What ${name} sees of it is sent to your model provider.`
   },
   ask: {
     q: 'Q',
@@ -666,15 +657,9 @@ export default {
     truncated: '\n… (truncated)',
     earlierHidden: '… earlier output hidden\n'
   },
-  browser: {
-    openTab: 'Open the tab',
-    preview: (title: string) => `The page ${title}`,
-    takenOver: 'You have this tab'
-  },
   preview: {
     enlarge: 'Make the preview larger',
     shrink: 'Make the preview smaller',
-    lastView: 'Last view'
   },
   planApproval: {
     title: 'Approve this plan?',
@@ -701,7 +686,6 @@ export default {
     searched: (count: number) => (count > 1 ? `Searched ${count} times` : 'Searched once'),
     listed: (count: number) => `Listed ${count} folder${count > 1 ? 's' : ''}`,
     failed: (failed: string | number | null | undefined) => `${failed} failed`,
-    browser: (count: string | number | null | undefined) => `Used the browser ${count}×`,
     subagents: (count: number) => `${count} subagent${count > 1 ? 's' : ''}`,
     read: (count: number) => `Read ${count} file${count > 1 ? 's' : ''}`,
     ran: (count: number) => `Ran ${count} command${count > 1 ? 's' : ''}`,

@@ -1,4 +1,4 @@
-import { agentActor, copy, type FieldId, guessField, pickLook } from '../../../src/feature-api/shared';
+import { agentActor, type FieldId, guessField, pickLook } from '../../../src/feature-api/shared';
 import { DEFAULT_HATCH_LIMIT, PRESET_HATS, type Hat } from '../common/hats';
 import { allFinishedNotice, finishNotice, formatMessage, HOW_TO_ANSWER, OPEN_COMMENTS_HEADING, openCommentsNote } from './prompts';
 import type { TurnOutcome } from '../../../src/feature-api/main';
@@ -86,7 +86,7 @@ export class HuddleService extends HuddleQuestions {
     } else {
       const parent = this.d.threads.get(threadId);
       if (!parent) {
-        throw new Error(copy.system.chats.gone);
+        throw new Error(huddleCopy.chatGone);
       }
 
       const thread = this.d.threads.create(parent.workspace, parent.model, {

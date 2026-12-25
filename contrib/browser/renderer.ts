@@ -1,5 +1,6 @@
 import { type RendererFeature, onContribEvent, type ContribTab } from '../../src/feature-api/renderer';
-import { copy } from '../../src/feature-api/shared';
+
+import { copy as browserCopy } from './copy';
 import { Globe } from 'lucide-preact';
 import { browser, browserContract } from './shared';
 import {
@@ -27,7 +28,7 @@ export const browserRenderer: RendererFeature = {
   tabs: [
     {
       kind: BROWSER_TAB,
-      meta: () => ({ icon: Globe, fallback: copy.pane.tabs.browserShort }),
+      meta: () => ({ icon: Globe, fallback: browserCopy.tabShort }),
       label: (tab) => {
         const live = browserInfo.value[tab.id ?? ''];
 

@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { useReactFlow } from '@xyflow/react';
 import { parseFlow } from '../../common/flow';
-import { copy, errorMessage } from '../../../../src/feature-api/shared';
+import { errorMessage } from '../../../../src/feature-api/shared';
+import { copy as flowCopy } from '../../copy';
 import { layoutFlow } from './model';
 import type { FlowGraph } from './use-flow-graph';
 
@@ -38,7 +39,7 @@ export function useFlowSource(graph: FlowGraph, flash: (message: string) => void
   };
 
   const copySource = () => {
-    void navigator.clipboard?.writeText(showSource ? sourceDraft : raw).then(() => flash(copy.editor.flow.jsonCopied));
+    void navigator.clipboard?.writeText(showSource ? sourceDraft : raw).then(() => flash(flowCopy.editor.jsonCopied));
   };
 
   const editSource = (text: string) => {

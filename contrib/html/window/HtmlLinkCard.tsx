@@ -2,14 +2,15 @@ import { ArrowUpRight, Monitor } from 'lucide-preact';
 
 import { cn, openTab, setPane, useDocs, usePaneThreadId } from '../../../src/feature-api/renderer';
 import { cardClass } from '../../../src/renderer/src/components/ui/card';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as htmlCopy } from '../copy';
 
 /** Clickable preview card for a `kind: 'html'` sandboxed visual mockup artifact. */
 export function HtmlLinkCard({ htmlId, title: fallbackTitle, className }: { htmlId: number; title?: string; className?: string }) {
   const tid = usePaneThreadId();
   const docs = useDocs();
   const item = docs.find((candidate) => candidate.id === htmlId && candidate.kind === 'html');
-  const title = item?.title || fallbackTitle || copy.editor.card.canvasNumber(htmlId || '?');
+  const title = item?.title || fallbackTitle || htmlCopy.card.canvasNumber(htmlId || '?');
   const missing = !item && docs.length > 0;
 
   return (
@@ -30,9 +31,7 @@ export function HtmlLinkCard({ htmlId, title: fallbackTitle, className }: { html
       </div>
       <div class="min-w-0 flex-1">
         <div class="truncate text-sm font-medium text-foreground">{title}</div>
-        <div class="text-[11px] text-muted-foreground">
-          {missing ? copy.editor.card.canvasMissing(htmlId) : copy.editor.card.canvasSummary(item?.version ?? 1)}
-        </div>
+        <div class="text-[11px] text-muted-foreground">{missing ? htmlCopy.card.canvasMissing(htmlId) : htmlCopy.card.canvasSummary(item?.version ?? 1)}</div>
       </div>
       {!missing && <ArrowUpRight size={15} class="shrink-0 text-muted-foreground" />}
     </button>
