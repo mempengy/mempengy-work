@@ -1,25 +1,28 @@
 import type { ComponentChildren } from 'preact';
+import { huddleBlockOf } from '../../../../shared/huddle/blocks';
 import type { Block } from '../../../../shared/transcript';
 import { copy } from '../../../../themes/active';
+import { HUDDLE_FEATURE } from '../../../../shared/huddle/events';
 import type { RowMarks } from '../../chat-slots';
 import type { HuddleStats } from '../rows';
 import { HuddleMarker, HuddleMessage, HuddleRosterLine, MESSAGE_BODY, MODERATOR_ROW, ModeratorAvatar, ModeratorName } from './huddle-messages';
 
 /** The rows of a transcript that are the huddle's. */
-export function drawHuddleRow(block: Block, marks: RowMarks): ComponentChildren | undefined {
-  if (block.kind === 'huddle_post') {
+export function drawHuddleRow(row: Block, marks: RowMarks): ComponentChildren | undefined {
+  const block = huddleBlockOf(row);
+  if (block?.kind === 'huddle_post') {
     return <HuddleMessage b={block} continued={marks.isContinued} replyQuote={marks.replyQuote} />;
   }
 
-  if (block.kind === 'huddle_roster') {
+  if (block?.kind === 'huddle_roster') {
     return <HuddleRosterLine b={block} />;
   }
 
-  if (block.kind === 'huddle_stopped') {
+  if (block?.kind === 'huddle_stopped') {
     return <div class="py-1 text-[13px] text-muted-foreground">{copy.huddle.replying.stopped(block.names)}</div>;
   }
 
-  if (block.kind === 'huddle_marker') {
+  if (block?.kind === 'huddle_marker') {
     return <HuddleMarker b={block} stats={marks.note as HuddleStats | undefined} />;
   }
 
@@ -36,7 +39,7 @@ export function ModeratorFrame({
   isContinued: boolean;
   children: ComponentChildren;
 }) {
-  if (!block.inHuddle) {
+  if (block.inFeature !== HUDDLE_FEATURE) {
     return <>{children}</>;
   }
 

@@ -6,7 +6,6 @@ import { fromItems, type Status, type TState } from '../shared/transcript';
 import { randomUUID } from 'node:crypto';
 import type { ThreadStore } from './db';
 import type { TranscriptStore } from './transcript-store';
-import { HUDDLE_NOT_SAVED } from '../shared/huddle/events';
 
 /** Somewhere to send deltas: a window. Kept abstract so sessions can be tested without Electron. */
 export interface Sink {
@@ -21,22 +20,16 @@ const NOT_SAVED = new Set<AgentEvent['type']>([
   'message_draft',
   'artifact_draft',
   'artifact_changed',
-  ...HUDDLE_NOT_SAVED,
   'usage',
   'compacting',
   'summary_token',
   'title'
 ]);
 /** Not part of the transcript at all: shown once to whoever is looking. */
-const TRANSIENT = new Set<AgentEvent['type']>([
-  'tool_draft',
-  'model_status',
-  'message_draft',
-  'artifact_draft',
-  'artifact_changed',
-  ...HUDDLE_NOT_SAVED,
-  'title'
-]);
+const TRANSIENT = new Set<AgentEvent['type']>(['tool_draft', 'model_status', 'message_draft', 'artifact_draft', 'artifact_changed', 'title']);
+
+/** A feature's event that describes the moment: shown once, kept nowhere. */
+const isMoment = (event: AgentEvent): boolean => event.type === 'feature' && !!event.isMoment;
 
 /** One chat's live state, owned by the main process. Windows only ever see copies of it. */
 class ChatSession {
@@ -123,7 +116,7 @@ export class SessionStore {
   /** Something happened in a chat. `threadId` is the chat that works; an artifact draft is shown in the chat that owns the artifact. */
   emit(threadId: string, event: AgentEvent) {
     const session = this.session(threadId); // before saving: a session made now must not also replay this event
-    if (!NOT_SAVED.has(event.type)) {
+    if (!NOT_SAVED.has(event.type) && !isMoment(event)) {
       this.transcripts.appendEvent(threadId, event);
     }
 
@@ -131,7 +124,7 @@ export class SessionStore {
       this.threads.setUsage(threadId, { input: event.input, limit: event.limit });
     }
 
-    if (TRANSIENT.has(event.type)) {
+    if (TRANSIENT.has(event.type) || isMoment(event)) {
       const target = event.type === 'artifact_draft' || event.type === 'artifact_changed' ? this.threads.resourceThreadId(threadId) : threadId;
       this.broadcast({ threadId: target, seq: this.sessions.get(target)?.seq ?? 0, at: Date.now(), transient: true, item: { kind: 'event', event } });
 

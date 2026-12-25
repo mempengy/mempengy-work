@@ -1,4 +1,5 @@
 import type { AgentEvent } from '../../../shared/events';
+import { huddleEventOf } from '../../../shared/huddle/events';
 import type { HuddleInfo } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
 import { api } from '../api';
@@ -15,17 +16,19 @@ function onHuddleState(threadId: string, huddleState: HuddleInfo | null) {
   void loadMemberNames(threadId);
 }
 
-export function onMoment(threadId: string, ev: AgentEvent) {
-  if (ev.type === 'huddle_state') {
-    onHuddleState(threadId, ev.huddle);
-  } else if (ev.type === 'huddle_replying') {
-    setReplying(threadId, ev.names);
+export function onMoment(threadId: string, saying: AgentEvent) {
+  const event = huddleEventOf(saying);
+  if (event?.type === 'huddle_state') {
+    onHuddleState(threadId, event.huddle);
+  } else if (event?.type === 'huddle_replying') {
+    setReplying(threadId, event.names);
   }
 }
 
 /** A huddle just started: its experts open in the right pane, so the user sees them join. */
-export function onEvent(threadId: string, ev: AgentEvent) {
-  if (ev.type === 'huddle_marker' && ev.at === 'start') {
+export function onEvent(threadId: string, saying: AgentEvent) {
+  const event = huddleEventOf(saying);
+  if (event?.type === 'huddle_marker' && event.at === 'start') {
     openTab(threadId, { kind: 'experts' });
     setPane(threadId, true);
   }

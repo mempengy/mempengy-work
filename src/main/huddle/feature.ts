@@ -20,6 +20,7 @@ import { huddleHandlers } from './ipc';
 import { huddleRunHooks } from './run-hooks';
 import { readLimitsFrom } from './limits';
 import type { HuddleSettingsStore } from './settings';
+import { toFeatureEvent } from '../../shared/huddle/events';
 import { HuddleService } from './service';
 import { HuddleStore } from './store';
 import type { FirstPartyFeature } from '../first-party';
@@ -176,7 +177,7 @@ export function createHuddle({ db, threads, transcripts, settings, huddleSetting
         recordUser: (id, text, replyTo, focusHatId) =>
           void deps.sessions.user(id, text, { attachments: [], checkpointId: null, quiet: true, replyTo, focusHatId }),
         transcriptOf: (id) => transcripts.load(id),
-        emit: (id, ev) => deps.sessions.emit(id, ev)
+        emit: (id, ev) => deps.sessions.emit(id, toFeatureEvent(ev))
       });
       service = started;
       addressing = new HuddleAddressing({

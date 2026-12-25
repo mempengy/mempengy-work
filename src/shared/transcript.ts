@@ -1,11 +1,9 @@
-import type { HuddleQuote } from './huddle/events';
 import { manifests } from '../../contrib/shared';
 import type { Attachment } from './attachments';
 import type { AskAnswer, AskQuestion, AgentEvent, Decision, FinishedWork, TurnChanges, ChecksResult } from './events';
 import type { Queue } from './queue';
 import type { Shown } from './shown';
 import type { ThreadItem } from './ipc';
-import type { Actor } from './actor';
 import { closeText, copyForEdit, eachSub } from './transcript-blocks';
 import { applyOwnEvent } from './transcript-events';
 
@@ -23,12 +21,10 @@ export type Block =
       text: string;
       streaming: boolean;
       at?: number;
-      /** Written during a huddle: the persona's words get its name and avatar. */ inHuddle?: boolean;
+      /** Written while a feature's session was on: the feature may draw the persona's words as its own. */ inFeature?: string;
     }
-  | { id: number; kind: 'huddle_post'; from: Actor; name: string; text: string; mentions: string[]; messageId?: number; quote?: HuddleQuote; answers?: number }
-  | { id: number; kind: 'huddle_roster'; change: 'joined' | 'left'; name: string }
-  | { id: number; kind: 'huddle_stopped'; names: string[] }
-  | { id: number; kind: 'huddle_marker'; at: 'start' | 'end'; huddleId: string; goal?: string; title?: string; ts?: number }
+  /** What a feature saved in the chat (see `FeatureEvent`); the feature draws it. */
+  | { id: number; kind: 'feature'; feature: string; name: string; body: Record<string, unknown>; say?: string }
   | {
       id: number;
       kind: 'tool';
@@ -72,8 +68,8 @@ export interface TState {
   blocks: Block[];
   status: Status;
   seq: number;
-  /** A huddle started and has not ended yet: the persona's text is part of it. */
-  inHuddle?: boolean;
+  /** The feature whose session is on: the persona's text is part of it. */
+  inFeature?: string;
   /** In a sub-agent's trace: the "provider:model" it runs on. Traces from before this was recorded have none. */
   model?: string;
   /** What each sub-agent did, keyed by the id of the `task` tool call that delegated the work. Read-only traces. */

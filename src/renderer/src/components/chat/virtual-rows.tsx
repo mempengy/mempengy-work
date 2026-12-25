@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Item } from '@/groups';
+import { chatSlots } from '../../chat-slots';
 import type { Block } from '../../../../shared/transcript';
 import type { PreparedRow } from './block-rows';
 import { REVEAL_ROW } from './reveal-row';
@@ -19,10 +20,7 @@ const ROW_HEIGHT: Record<Exclude<Block['kind'], 'text' | 'show'>, number> = {
   build_fallback: 36,
   wake: 36,
   compacted: 36,
-  huddle_marker: 36,
-  huddle_stopped: 28,
-  huddle_roster: 28,
-  huddle_post: 64,
+  feature: 64,
   changes: 120,
   plan: 140,
   approval: 140,
@@ -38,6 +36,10 @@ const estimateRowHeight = (it: Item): number => {
 
   if (it.b.kind === 'text') {
     return Math.min(480, Math.max(48, Math.ceil(it.b.text.length / 72) * 24));
+  }
+
+  if (it.b.kind === 'feature') {
+    return chatSlots.transcript?.rowHeight?.(it.b) ?? ROW_HEIGHT.feature;
   }
 
   return it.b.kind === 'show' ? (it.b.shown.height ?? 360) : ROW_HEIGHT[it.b.kind];

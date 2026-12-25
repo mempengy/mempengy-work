@@ -1,7 +1,6 @@
 import type { AccessScope } from './computer';
 import type { Shown } from './shown';
 import type { Actor } from './actor';
-import type { HuddleEvent } from './huddle/events';
 import { copy } from '../themes/active';
 
 // One event union shared by main and renderer. The UI only ever sees these.
@@ -11,6 +10,25 @@ export type ToolCall = { id: string; name: string; args: Record<string, unknown>
 export interface ChecksResult {
   state: 'passed' | 'failed' | 'skipped';
   summary: string;
+}
+
+/**
+ * What a feature tells a chat. The core knows the envelope and nothing of `body`: a saved one joins the transcript as a block of its
+ * own kind that the feature draws, and a moment is shown once and not kept.
+ */
+export interface FeatureEvent {
+  type: 'feature';
+  /** The id of the feature that says it. */
+  feature: string;
+  /** What kind of thing it is, as the feature names it: "post", "marker". */
+  name: string;
+  body: Record<string, unknown>;
+  /** Describes the moment: it is not saved and not a block. */
+  isMoment?: true;
+  /** From here the chat's own agent speaks as a part of the feature (`enter`), until it leaves. */
+  session?: 'enter' | 'leave';
+  /** What the block says, in a few words, for the tools that read a chat. */
+  say?: string;
 }
 
 export type AgentEvent =
@@ -35,7 +53,7 @@ export type AgentEvent =
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
   | { type: 'tool_draft'; index: number; name: string; chars: number; artifactId?: number; subject?: Record<string, string> } // a tool call the model is still writing: its place in the message, its name, how much of it so far, and the short arguments that say what it is about (not persisted)
   | { type: 'artifact_changed'; artifactId: number; version: number; actor: Actor } // a document or file changed; the window refreshes (not persisted)
-  | HuddleEvent
+  | FeatureEvent
   | { type: 'sub_message'; task: string; text: string } // the user's message reached the sub-agent of this `task` call
   | { type: 'sub_model'; task: string; model: string } // the "provider:model" the sub-agent of this `task` call runs on
   | { type: 'sub_checks'; task: string; checks: ChecksResult } // how the project's checks went after the builder of this `task` call

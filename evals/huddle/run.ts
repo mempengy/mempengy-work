@@ -4,6 +4,7 @@
  * Setups: `solo` is an ordinary chat with the request; `hub` is a huddle where members speak only through the facilitator;
  * `threads` is the default huddle, where members talk to each other directly.
  */
+import type { HuddleEvent } from '../../src/shared/huddle/events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -149,7 +150,7 @@ function createAgent({ threads, artifacts, comments, huddles, claims }: ReturnTy
 const evalHuddle = { usage: () => 0, personaName: () => 'Pengy' };
 
 /** Nobody answers the experts here: every question is left to the one who asked, or the huddle would wait for ever. */
-const skipQuestions = (currentHuddle: () => HuddleService | undefined) => (id: string, ev: AgentEvent) => {
+const skipQuestions = (currentHuddle: () => HuddleService | undefined) => (id: string, ev: HuddleEvent) => {
   if (ev.type === 'huddle_state' && ev.huddle?.questions.length) {
     const answers = ev.huddle.questions.map((question) => ({ id: question.id, selected: [], isSkipped: true }));
     setImmediate(() => currentHuddle()?.answerQuestions(id, answers));

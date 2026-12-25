@@ -38,7 +38,7 @@ import type { ResponseActions } from './TextBlock';
 import { copy } from '../../../../themes/active';
 
 /** The blocks only a feature adds, and draws: see `chatSlots.transcript`. */
-type FeatureKind = 'huddle_post' | 'huddle_marker' | 'huddle_roster' | 'huddle_stopped';
+type FeatureKind = 'feature';
 
 /** One non-user block of the transcript. A new block kind that is not handled here fails the build. */
 interface BlockContentProps {
@@ -209,7 +209,7 @@ function Row({ row, context }: { row: PreparedRow; context: RowContext }) {
   }
 
   // Only the feature that added them draws these.
-  if (block.kind === 'huddle_post' || block.kind === 'huddle_marker' || block.kind === 'huddle_roster' || block.kind === 'huddle_stopped') {
+  if (block.kind === 'feature') {
     return null;
   }
 

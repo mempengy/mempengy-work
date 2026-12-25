@@ -144,6 +144,9 @@ function groupIntoTurns(blocks: Block[]): Turn[] {
   return turns;
 }
 
+/** What a feature's block says in the turn, when the view shows what was said. */
+const featureLines = ({ say }: { say?: string }, view: ReadView): string[] => (view !== 'tools' && say ? [maskSecrets(say)] : []);
+
 function formatTurn(turn: Turn, index: number, view: ReadView): string | null {
   const lines: string[] = [];
   const userBlock = turn.blocks.find((block): block is Extract<Block, { kind: 'user' }> => block.kind === 'user');
@@ -187,11 +190,8 @@ function formatTurn(turn: Turn, index: number, view: ReadView): string | null {
         }
 
         break;
-      case 'huddle_post':
-        if (view !== 'tools') {
-          lines.push(`[${block.name}]: ${maskSecrets(block.text.trim())}`);
-        }
-
+      case 'feature':
+        lines.push(...featureLines(block, view));
         break;
       case 'tool':
         if (view === 'summary') {

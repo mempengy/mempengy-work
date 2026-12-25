@@ -1,3 +1,4 @@
+import { toFeatureEvent } from '../../../src/shared/huddle/events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
@@ -831,7 +832,7 @@ test('switching to another expert in follow-up chat passes the missed exchange a
     transcriptOf: () => transcript,
     emit: (_t, ev) => {
       if (ev.type === 'huddle_post' || ev.type === 'huddle_marker') {
-        transcript.push({ kind: 'event', event: ev, at: Date.now() });
+        transcript.push({ kind: 'event', event: toFeatureEvent(ev), at: Date.now() });
       }
     }
   });
@@ -890,7 +891,7 @@ test('mid-huddle @mentions pass missed exchanges once a member has taken its bli
     transcriptOf: () => transcript,
     emit: (_t, ev) => {
       if (ev.type === 'huddle_post' || ev.type === 'huddle_marker') {
-        transcript.push({ kind: 'event', event: ev, at: Date.now() });
+        transcript.push({ kind: 'event', event: toFeatureEvent(ev), at: Date.now() });
       }
     }
   });

@@ -1,3 +1,4 @@
+import { toFeatureEvent } from '../../../src/shared/huddle/events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agentActor } from '../../../src/shared/actor';
@@ -16,7 +17,7 @@ const user = (text: string, opts: { quiet?: boolean; replyTo?: string } = {}): T
 
 const post = (threadId: string, name: string, text: string): ThreadItem => ({
   kind: 'event',
-  event: { type: 'huddle_post', from: agentActor(threadId), name, text, mentions: [] },
+  event: toFeatureEvent({ type: 'huddle_post', from: agentActor(threadId), name, text, mentions: [] }),
   at: 1
 });
 
@@ -28,7 +29,7 @@ const persona = (text: string): ThreadItem => ({
 
 const marker = (at: 'start' | 'end', huddleId = 'h1'): ThreadItem => ({
   kind: 'event',
-  event: { type: 'huddle_marker', at, huddleId, ts: 1 },
+  event: toFeatureEvent({ type: 'huddle_marker', at, huddleId, ts: 1 }),
   at: 1
 });
 

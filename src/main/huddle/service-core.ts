@@ -3,6 +3,7 @@ import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '../../shared/huddle
 import { DEFAULT_PARALLEL_AGENTS } from '../../shared/parallel-agents';
 import type { ArtifactStore } from '../artifacts';
 import type { AgentEvent } from '../../shared/events';
+import type { HuddleEvent } from '../../shared/huddle/events';
 import type { HuddleInfo, ThreadItem } from '../../shared/ipc';
 import type { CommentStore } from '../comments';
 import type { ThreadStore } from '../db';
@@ -61,7 +62,7 @@ export interface HuddleServiceDeps extends HuddleLimitDeps {
   /** Reads a chat's saved transcript so experts and the facilitator can catch up on missed exchanges. */
   transcriptOf?: (threadId: string) => ThreadItem[];
   /** Tells the window: the huddle's state (to the chat) and a member's messages (saved in the chat). */
-  emit?: (threadId: string, ev: AgentEvent) => void;
+  emit?: (threadId: string, ev: HuddleEvent) => void;
 }
 
 export type Draft = Omit<NewMessage, 'huddleId'>;

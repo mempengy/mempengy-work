@@ -1,3 +1,4 @@
+import { huddleEventOf } from '../../shared/huddle/events';
 import { agentActor, type Actor } from '../../shared/actor';
 import { isHuddleLine } from '../../shared/huddle/lines';
 import { mentionedMembers } from '../../shared/huddle/mentions';
@@ -45,7 +46,7 @@ function extractTurns(items: readonly ThreadItem[]): Turn[] {
       continue;
     }
 
-    const { event } = item;
+    const event = huddleEventOf(item.event) ?? item.event;
     if (event.type === 'huddle_post') {
       const text = event.text.trim();
       if (text) {

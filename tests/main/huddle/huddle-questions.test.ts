@@ -1,4 +1,5 @@
 // Experts ask the user what is the user's to decide: the card, where the answer goes, and what waits for it.
+import { huddleEventOf, toFeatureEvent } from '../../../src/shared/huddle/events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agentActor } from '../../../src/shared/actor';
@@ -56,9 +57,9 @@ function setup() {
       userSays(text);
     },
     transcriptOf: () => items,
-    emit: (_threadId, event: AgentEvent) => {
+    emit: (_threadId, event) => {
       if (event.type === 'huddle_post') {
-        items.push({ kind: 'event', event } as ThreadItem);
+        items.push({ kind: 'event', event: toFeatureEvent(event), at: 1 });
       }
     }
   });
@@ -90,6 +91,13 @@ function setup() {
   return { db, claims, service, threads, huddles, hooks, huddle, chat, critic, finance, items, said, userSays, endTurn, finish, startsOf, statusOf };
 }
 
+/** The post a saved event is, if it is one. */
+const posted = (event: AgentEvent) => {
+  const huddleEvent = huddleEventOf(event);
+
+  return huddleEvent?.type === 'huddle_post' ? huddleEvent : undefined;
+};
+
 test('a question shows on the card and in the chat, and nobody is stopped or woken for it', () => {
   const { service, huddles, chat, finance, items, startsOf } = setup();
   const { id } = service.askUser(finance, DISCOUNT);
@@ -98,7 +106,7 @@ test('a question shows on the card and in the chat, and nobody is stopped or wok
     { id: question.id, name: question.name, question: question.question, options: question.options },
     { id, name: 'CFO', question: DISCOUNT.question, options: DISCOUNT.options }
   );
-  assert.ok(items.some((item) => item.kind === 'event' && item.event.type === 'huddle_post' && item.event.text === DISCOUNT.question));
+  assert.ok(items.some((item) => item.kind === 'event' && posted(item.event)?.text === DISCOUNT.question));
   assert.equal(huddles.member(finance)!.status, 'running');
   assert.equal(startsOf(chat).length, 0, 'the facilitator is told at its next turn, not woken');
   assert.match(service.inboxFor(chat)[0], /CFO asked the user a question.*do not answer it/s);
@@ -207,7 +215,7 @@ test('the facilitator asks on the same card when experts are stuck, and is woken
   const { service, chat, items, startsOf } = setup();
   const { id } = service.askUser(chat, DISCOUNT);
   assert.equal(service.info(chat)!.questions[0].name, 'Pengy');
-  assert.ok(items.some((item) => item.kind === 'event' && item.event.type === 'huddle_post' && item.event.from === 'persona'));
+  assert.ok(items.some((item) => item.kind === 'event' && posted(item.event)?.from === 'persona'));
   service.answerQuestions(chat, [{ id, selected: ['Up to 17%'] }]);
   assert.match(startsOf(chat).at(-1)!, /answered your question.*Tell each expert it affects/s);
 });

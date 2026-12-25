@@ -1,4 +1,5 @@
 import type { Block } from '../transcript';
+import { huddleBlockOf } from './blocks';
 
 /**
  * The huddle talks to the facilitator through its chat: a member's post arrives as a "user" message that starts with [Huddle].
@@ -34,13 +35,14 @@ export function moderatorBlocks(blocks: Block[]): Block[] {
       keep = inHuddle;
     }
 
-    if (block.kind === 'huddle_marker') {
-      inHuddle = block.at === 'start';
+    const own = huddleBlockOf(block);
+    if (own?.kind === 'huddle_marker') {
+      inHuddle = own.at === 'start';
       keep = true;
     } else if (block.kind === 'user' && isHuddleLine(block.text)) {
       keep = true;
       seg.push(block);
-    } else if (block.kind !== 'huddle_post' && block.kind !== 'huddle_roster') {
+    } else if (own?.kind !== 'huddle_post' && own?.kind !== 'huddle_roster') {
       seg.push(block);
     }
   }

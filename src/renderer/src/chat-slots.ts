@@ -91,6 +91,8 @@ export interface TranscriptSlot {
   createMarker: (keepsLines: boolean) => (item: Item) => RowMarks;
   /** The replies that quote a message of the user's, by block id. */
   findReplyQuotes?: (blocks: Block[], personaName: string) => Map<number, ReplyQuoteInfo>;
+  /** A first guess at the height of a row of the feature's, before it is measured. */
+  rowHeight?: (block: Extract<Block, { kind: 'feature' }>) => number | undefined;
   /** Draws a row that is the feature's; undefined leaves it to the transcript. */
   drawRow: (block: Block, marks: RowMarks, keepsLines: boolean) => ComponentChildren | undefined;
   /** Goes round the words of the chat's own agent. */

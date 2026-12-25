@@ -1,3 +1,4 @@
+import { huddleBlockOf } from '../../../shared/huddle/blocks';
 import type { Block } from '../../../shared/transcript';
 import { isHuddleLine } from '../../../shared/huddle/lines';
 import type { RowMarks } from '../chat-slots';
@@ -31,20 +32,21 @@ class RowMarker {
   /** Follows the markers and counts the posts; returns the totals at the end marker. */
   private count(block: Block): HuddleStats | undefined {
     let stats: HuddleStats | undefined;
-    if (block.kind === 'huddle_marker') {
-      this.isOn = block.at === 'start';
+    const own = huddleBlockOf(block);
+    if (own?.kind === 'huddle_marker') {
+      this.isOn = own.at === 'start';
       if (this.isOn) {
-        this.startTs = block.ts;
+        this.startTs = own.ts;
         this.posts = 0;
         this.speakers.clear();
       } else {
-        stats = { posts: this.posts, experts: this.speakers.size, ms: this.startTs && block.ts ? block.ts - this.startTs : undefined };
+        stats = { posts: this.posts, experts: this.speakers.size, ms: this.startTs && own.ts ? own.ts - this.startTs : undefined };
       }
     }
 
-    if (this.isOn && block.kind === 'huddle_post') {
+    if (this.isOn && own?.kind === 'huddle_post') {
       this.posts++;
-      this.speakers.add(String(block.from));
+      this.speakers.add(String(own.from));
     } else if (this.isOn && block.kind === 'text') {
       this.posts++;
     }
@@ -72,7 +74,8 @@ class RowMarker {
     const isSpeaker = this.isOn && block?.kind === 'text';
     const isFacilitatorAgain = isSpeaker && this.isFacilitatorBefore;
     this.isFacilitatorBefore = isSpeaker;
-    const from = block?.kind === 'huddle_post' ? String(block.from) : null;
+    const own = block && huddleBlockOf(block);
+    const from = own?.kind === 'huddle_post' ? String(own.from) : null;
     const isMemberAgain = from !== null && from === this.lastFrom;
     this.lastFrom = from;
 
@@ -84,4 +87,11 @@ export function createRowMarker(keepsLines: boolean): (item: Item) => RowMarks {
   const marker = new RowMarker(keepsLines);
 
   return (item) => marker.mark(item);
+}
+
+/** A first guess at the height of a huddle row, before it is measured. */
+export function huddleRowHeight(block: Extract<Block, { kind: 'feature' }>): number | undefined {
+  const heights: Record<string, number> = { marker: 36, stopped: 28, roster: 28, post: 64 };
+
+  return heights[block.name];
 }

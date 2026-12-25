@@ -1,11 +1,15 @@
 // The canned runs of the stand-in agent: what each demo message plays. See fakeAgent.
 import type { AgentEvent } from '../../../shared/events';
+import { toFeatureEvent, type HuddleEvent } from '../../../shared/huddle/events';
 import { playBuild } from './fake-build';
 import { playHatch } from './fake-hatch';
-import { playHuddleQuestions } from './fake-huddle-questions';
+import { fakeCfo, playHuddleBudget, playHuddleQuestions } from './fake-huddle-questions';
+
+/** What a demo plays: the app's events, and the huddle's own, which are sent as the huddle sends them. */
+type DemoEvent = AgentEvent | HuddleEvent;
 
 /** Events with the pause before each, in ms. */
-type Steps = [number, AgentEvent][];
+type Steps = [number, DemoEvent][];
 
 /** Chats whose `computer demo` is waiting to be allowed. */
 export const computerWaiting = new Set<string>();
@@ -27,17 +31,6 @@ function playThinking(threadId: string): Steps {
   ];
 }
 
-const fakeCfo = (doing: string) => ({
-  threadId: 'm2',
-  hatId: 'cfo',
-  name: 'CFO',
-  initials: 'CF',
-  color: 1,
-  status: 'running',
-  doing,
-  avatar: { headwear: 'none', outfit: 'suit-tie', prop: 'coin' }
-});
-
 function playHuddle(threadId: string): Steps {
   const member = (doing: string, status = 'running') => ({
     threadId: 'm1',
@@ -49,7 +42,7 @@ function playHuddle(threadId: string): Steps {
     doing,
     avatar: { headwear: 'none', eyewear: 'glasses', outfit: 'scarf', prop: 'magnifier' }
   });
-  const state = (activity: string, phase: string, used: number): AgentEvent => ({
+  const state = (activity: string, phase: string, used: number): DemoEvent => ({
     type: 'huddle_state',
     huddle: {
       id: 'hd',
@@ -67,7 +60,7 @@ function playHuddle(threadId: string): Steps {
   const MEMBER = 'agent:m1';
   const post =
     'The brief leans on **one survey**, so the 12% churn figure is thin:\n\n- no margin data behind it\n- the sample skews to enterprise\n\n@CFO can you check the `margin` assumption?';
-  const draft = words(post).map((word, i): [number, AgentEvent] => [
+  const draft = words(post).map((word, i): [number, DemoEvent] => [
     i === 0 ? 100 : 70,
     {
       type: 'huddle_draft',
@@ -110,30 +103,6 @@ function playHuddle(threadId: string): Steps {
     [1500, { type: 'run_end', threadId, reason: 'done' }]
   ];
 }
-
-/** A huddle that used its budget, for the card above the message box. */
-const playHuddleBudget = (threadId: string): Steps => [
-  [200, { type: 'run_start', threadId }],
-  [
-    300,
-    {
-      type: 'huddle_state',
-      huddle: {
-        id: 'hd-budget',
-        threadId,
-        goal: 'Tighten the pricing brief',
-        status: 'paused',
-        usedTokens: 5_012_000,
-        budgetTokens: 5_000_000,
-        budgetReached: true,
-        claims: [],
-        questions: [],
-        members: [fakeCfo('checking margins')]
-      } as never
-    }
-  ],
-  [200, { type: 'run_end', threadId, reason: 'done' }]
-];
 
 function playSummary(threadId: string): Steps {
   const sm = (line: string): [number, AgentEvent][] => line.split(/(?<= )/).map((word, i) => [i === 0 ? 400 : 40, { type: 'summary_token', text: word }]);
@@ -391,8 +360,13 @@ const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bconnector demo\b/i, playConnector]
 ];
 
-export function demoSteps(threadId: string, text: string): Steps {
+export function demoSteps(threadId: string, text: string): [number, AgentEvent][] {
   const demo = DEMOS.find(([pattern]) => pattern.test(text));
 
-  return (demo?.[1] ?? playResearch)(threadId, text);
+  const steps = (demo?.[1] ?? playResearch)(threadId, text);
+
+  return steps.map(([pause, event]): [number, AgentEvent] => [
+    pause,
+    event.type.startsWith('huddle_') ? toFeatureEvent(event as HuddleEvent) : (event as AgentEvent)
+  ]);
 }

@@ -1,3 +1,4 @@
+import { toFeatureEvent } from '../../src/shared/huddle/events';
 import { ChatHatStore, HatStore } from '../../src/main/huddle/hat-store';
 import { HuddleStore } from '../../src/main/huddle/store';
 import { huddleThreadHooks } from '../../src/main/huddle/thread-hooks';
@@ -250,7 +251,7 @@ test('forking copies the huddles in the copied transcript with their members, fl
     depth: 0
   });
   huddles.queue(member.id, msg.id);
-  sessions.emit(id, { type: 'huddle_marker', at: 'start', huddleId: huddle.id, goal: 'Goal', ts: 1 });
+  sessions.emit(id, toFeatureEvent({ type: 'huddle_marker', at: 'start', huddleId: huddle.id, goal: 'Goal', ts: 1 }));
   turn('one', 'cp-1');
   const service = new ThreadService({ ...deps, hooks: [huddleThreadHooks({ huddles, chatHats, transcripts, forget: () => undefined })] });
   const forked = await service.fork(id);

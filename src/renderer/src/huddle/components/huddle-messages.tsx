@@ -1,4 +1,4 @@
-import type { Block } from '../../../../shared/transcript';
+import { huddleBlockOf, type HuddleBlock } from '../../../../shared/huddle/blocks';
 import type { HuddleQuote } from '../../../../shared/huddle/events';
 import { addressedText } from '../../../../shared/huddle/lines';
 import { stateOf } from '../../agent';
@@ -71,7 +71,7 @@ function TraceAvatar({ actor, look, working }: { actor: Actor; look: ReturnType<
 }
 
 /** A quiet line where an expert joined or left a huddle that had begun. */
-export function HuddleRosterLine({ b }: { b: Extract<Block, { kind: 'huddle_roster' }> }) {
+export function HuddleRosterLine({ b }: { b: Extract<HuddleBlock, { kind: 'huddle_roster' }> }) {
   const fade = useEnter(b.id, 'enter-soft');
   const text = copy.huddle.messages[b.change](b.name);
   const index = text.indexOf(b.name);
@@ -96,7 +96,11 @@ export function HuddleRosterLine({ b }: { b: Extract<Block, { kind: 'huddle_rost
 function Quote({ quote }: { quote: HuddleQuote }) {
   const threadId = usePaneThreadId();
   const jump = (from: HTMLElement) => {
-    const block = stateOf(threadId).blocks.find((other) => other.kind === 'huddle_post' && other.messageId === quote.messageId);
+    const block = stateOf(threadId).blocks.find((other) => {
+      const own = huddleBlockOf(other);
+
+      return own?.kind === 'huddle_post' && own.messageId === quote.messageId;
+    });
     revealInTranscript(from, `[data-huddle-message="${quote.messageId}"]`, block?.id);
   };
 
@@ -109,7 +113,7 @@ export function HuddleMessage({
   continued = false,
   replyQuote
 }: {
-  b: Extract<Block, { kind: 'huddle_post' }>;
+  b: Extract<HuddleBlock, { kind: 'huddle_post' }>;
   continued?: boolean;
   replyQuote?: ReplyQuoteInfo;
 }) {
@@ -201,7 +205,7 @@ const duration = (ms: number): string => {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-type Marker = Extract<Block, { kind: 'huddle_marker' }>;
+type Marker = Extract<HuddleBlock, { kind: 'huddle_marker' }>;
 type LiveHuddle = HuddleInfo | null;
 
 /** A thin line that draws itself toward the words between two of them. */
