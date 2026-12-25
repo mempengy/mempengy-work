@@ -1,6 +1,6 @@
 import { ArrowLeft, ChevronDown, ChevronRight, Columns2, Loader2, Rows2, SlidersHorizontal, Sparkles } from 'lucide-preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { cn, ipcErrorMessage, notice } from '../../../src/feature-api/renderer';
+import { cn, HEADER_COLLAPSED_PL, ipcErrorMessage, notice, sidebarOpen } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -175,7 +175,10 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <header class="flex h-11 shrink-0 items-center gap-2 border-b bg-background px-3">
+      <header
+        class="drag flex h-12 shrink-0 items-center gap-2 border-b bg-background pr-3"
+        style={{ paddingLeft: sidebarOpen.value ? 12 : HEADER_COLLAPSED_PL }}
+      >
         <Tip label={copy.diff.allReviews}>
           <Button variant="ghost" size="icon" aria-label={copy.diff.allReviews} onClick={() => (activeReview.value = null)}>
             <ArrowLeft size={14} />

@@ -13,8 +13,14 @@ export function CodeReviewWorkspace({ dark: _dark }: { dark: boolean }) {
 
   return (
     <main class="flex min-w-0 flex-1 flex-col bg-background">
-      <div class="drag h-12 shrink-0" />
-      {current ? <DiffWorkspace review={current} /> : <ReviewHome />}
+      {current ? (
+        <DiffWorkspace review={current} />
+      ) : (
+        <>
+          <div class="drag h-12 shrink-0" />
+          <ReviewHome />
+        </>
+      )}
     </main>
   );
 }
