@@ -73,49 +73,47 @@ export function createWorker({ context, database, threads, settings, worktreesDi
         stop: (threadId) => started?.runs.stop(threadId),
         startChat
       }),
-    privileged: {
-      workspaceOf: (threadId) => workers.pathOf(threadId),
-      hooks: {
-        // While Orchestrator is on, a worker is one more builder: its chat runs on the Build model.
-        ...workerModelHooks(workers, () => settings.orchestrator),
-        isBackground: (threadId) => workers.isWorker(threadId),
-        finishedWork: (parentThreadId) => {
-          const done = workers.finished(parentThreadId);
-          const news: FinishedWork[] = done
-            .filter((worker) => worker.status !== 'stopped')
-            .map((worker) => ({ kind: 'worker', name: worker.name, status: worker.status, label: workerCopy.wake(worker.name, worker.status) }));
+    workspaceOf: (threadId) => workers.pathOf(threadId),
+    fullHooks: {
+      // While Orchestrator is on, a worker is one more builder: its chat runs on the Build model.
+      ...workerModelHooks(workers, () => settings.orchestrator),
+      isBackground: (threadId) => workers.isWorker(threadId),
+      finishedWork: (parentThreadId) => {
+        const done = workers.finished(parentThreadId);
+        const news: FinishedWork[] = done
+          .filter((worker) => worker.status !== 'stopped')
+          .map((worker) => ({ kind: 'worker', name: worker.name, status: worker.status, label: workerCopy.wake(worker.name, worker.status) }));
 
-          return {
-            notes: done.map((worker) => `[Mempengy] Worker "${worker.name}" ${worker.status}. Review it with worker_status, then merge or discard it.`),
-            news,
-            told: () => workers.markTold(done.map((worker) => worker.threadId))
-          };
+        return {
+          notes: done.map((worker) => `[Mempengy] Worker "${worker.name}" ${worker.status}. Review it with worker_status, then merge or discard it.`),
+          news,
+          told: () => workers.markTold(done.map((worker) => worker.threadId))
+        };
+      }
+    },
+    listen: (bus) => void bus.on('turnEnded', ({ threadId, text, outcome }) => void finish(threadId, outcome, text)),
+    start: (deps) => {
+      started = deps;
+
+      return implement(workerContract, {
+        list: (threadId) => workers.info(threadId, (workerId) => deps.sessions.snapshot(workerId).state.status === 'approval')
+      });
+    },
+    threadHooks: {
+      ownedChats: (threadId) => workers.list(threadId).map((worker) => worker.threadId),
+      // A worker's worktree is outside the database, so it is removed with its chat.
+      onDelete: async (threadId) => {
+        const worker = workers.get(threadId);
+        if (worker && worker.status !== 'merged' && worker.status !== 'discarded') {
+          await workers.remove(rootOf(worker.parentThreadId) ?? '', worker, 'discarded');
         }
       },
-      listen: (bus) => void bus.on('turnEnded', ({ threadId, text, outcome }) => void finish(threadId, outcome, text)),
-      start: (deps) => {
-        started = deps;
+      onDeleted: (threadId) => workers.forget(threadId)
+    },
+    describeChat: (threadId) => {
+      const worker = workers.get(threadId);
 
-        return implement(workerContract, {
-          list: (threadId) => workers.info(threadId, (workerId) => deps.sessions.snapshot(workerId).state.status === 'approval')
-        });
-      },
-      threadHooks: {
-        ownedChats: (threadId) => workers.list(threadId).map((worker) => worker.threadId),
-        // A worker's worktree is outside the database, so it is removed with its chat.
-        onDelete: async (threadId) => {
-          const worker = workers.get(threadId);
-          if (worker && worker.status !== 'merged' && worker.status !== 'discarded') {
-            await workers.remove(rootOf(worker.parentThreadId) ?? '', worker, 'discarded');
-          }
-        },
-        onDeleted: (threadId) => workers.forget(threadId)
-      },
-      describeChat: (threadId) => {
-        const worker = workers.get(threadId);
-
-        return worker ? `worker:${worker.name} (${worker.branch}) [${worker.status}]` : undefined;
-      }
+      return worker ? `worker:${worker.name} (${worker.branch}) [${worker.status}]` : undefined;
     },
     search: (query, limit) => workers.search(query, limit),
     sweepOrphans: (liveChatIds) => {

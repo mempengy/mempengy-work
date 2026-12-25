@@ -82,17 +82,29 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
     ...guarded(id, 'setup', () => setup?.(contextFor(id, deps, databases, capabilities.includes('core-stores'))), undefined)
   }));
   const privileged = joinFirstParty(
-    running.flatMap(({ id, privileged: parts }, i) => {
-      if (!parts) {
-        return [];
-      }
-
-      const { granted, refused } = grantedParts(features[i].manifest.capabilities ?? [], parts);
+    running.flatMap((runtime, i) => {
+      const {
+        id,
+        tools: _tools,
+        hooks: _hooks,
+        describeChat: _describe,
+        fullHooks,
+        ipc: _ipc,
+        onThreadDeleted: _a,
+        onThreadForked: _b,
+        exportData: _c,
+        importData: _d,
+        search: _e,
+        sweepOrphans: _f,
+        onQuit: _g,
+        ...parts
+      } = runtime;
+      const { granted, refused } = grantedParts(features[i].manifest.capabilities ?? [], { ...parts, ...(fullHooks ? { hooks: fullHooks } : {}) });
       if (refused.length) {
-        console.warn(`[contrib] ${id}: not granted ${refused.join(', ')}; it has to be listed and declare the capability.`);
+        console.warn(`[contrib] ${id}: not granted ${refused.join(', ')}; it has to declare the capability.`);
       }
 
-      return [{ id, ...granted }];
+      return Object.keys(granted).length ? [{ id, ...granted }] : [];
     })
   );
   /** One feature at a time; one that fails does not stop the rest. */

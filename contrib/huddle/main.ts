@@ -11,7 +11,11 @@ export const huddleMain: MainFeature = {
   setup(context) {
     const { db, threads, transcripts, settings } = context.core!;
     const database = context.database(HUDDLE_STEPS);
-    const { id: _id, ...privileged } = createHuddle({
+    const {
+      id: _id,
+      hooks,
+      ...parts
+    } = createHuddle({
       db,
       database,
       threads,
@@ -21,7 +25,8 @@ export const huddleMain: MainFeature = {
     });
 
     return {
-      privileged,
+      ...parts,
+      fullHooks: hooks,
       exportData: () => exportHuddleData(database),
       importData: (exported, importedChatIds, shift) => importHuddleData(database, exported, importedChatIds, shift),
       sweepOrphans: (liveChatIds) => sweepHuddleData(database, liveChatIds)

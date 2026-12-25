@@ -91,7 +91,7 @@ export type FeatureHooks = Omit<
   options?: (threadId: string) => Pick<RunOverrides, 'model' | 'promptExtra' | 'permissionCap'> | undefined;
 };
 
-export interface FeatureRuntime {
+export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' | 'describeChat'> {
   /** Read every time an agent is built. Each tool needs an entry in the manifest's `tools`. */
   tools?: () => StructuredToolInterface[];
   hooks?: FeatureHooks;
@@ -119,8 +119,8 @@ export interface FeatureRuntime {
   sweepOrphans?: (liveChatIds: ReadonlySet<string>) => void;
   /** The app is quitting. Called before the database closes. */
   onQuit?: () => void;
-  /** What only a feature with capabilities may give: see `CAPABILITIES`. A part that needs one it was not granted is ignored. */
-  privileged?: PrivilegedParts;
+  /** Hooks that decide more than the restricted ones above (a role, who takes a message). Needs the `full-hooks` capability. The parts above that need a capability (see `CAPABILITIES`) are ignored without it. */
+  fullHooks?: RunHooks;
 }
 
 export interface MainFeature {
