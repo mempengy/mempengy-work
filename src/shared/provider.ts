@@ -48,6 +48,8 @@ export interface ProviderMeta {
   supportsToolResultImages: boolean;
   /** Whether this provider exposes usage / rate-limit windows. */
   supportsUsageLimits: boolean;
+  /** Where the user manages their usage with this provider. The usage popover links to it. Must be https. */
+  usageUrl?: string;
 }
 
 export type UsagePeriod = 'minute' | 'hour' | '5h' | 'daily' | 'weekly' | 'monthly' | 'total' | 'custom';
@@ -80,10 +82,12 @@ export interface ProviderUsage {
   providerId: string;
   /** Ordered list of windows reported by the provider (empty if supported but no data yet). */
   windows: UsageWindow[];
-  /** Whether this snapshot came from an active API endpoint or passive response headers. */
-  source: 'api' | 'headers';
+  /** Whether this snapshot came from an active API endpoint, passive response headers, or nowhere: the provider cannot report usage. */
+  source: 'api' | 'headers' | 'none';
   /** Epoch ms when this snapshot was last updated. */
   updatedAt: number;
   /** Non-fatal error when fetching usage failed. */
   error?: string;
+  /** Said in place of the empty-list text, for a provider that has no numbers to give. */
+  note?: string;
 }

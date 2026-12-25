@@ -15,7 +15,7 @@ import {
   rewriteResponsesBody,
   type IdTokenVerifier
 } from '../../src/main/agent/providers';
-import type { ProviderAuthState } from '../../src/shared/ipc';
+import type { ProviderAuthState, ProviderUsage } from '../../src/shared/ipc';
 import { Settings, type Cipher } from '../../src/main/settings';
 
 const plainCipher: Cipher = {
@@ -341,4 +341,41 @@ test('the model list keeps the listed models, named by their display name', () =
     [{ id: 'a', name: 'A' }]
   );
   assert.deepEqual(parseChatGptModels({ items: [] }), []);
+});
+
+test('the ChatGPT usage popover has no windows, a note, and the link to the usage page', async () => {
+  const provider = new OpenAIChatGptProvider();
+  assert.equal(provider.meta.supportsUsageLimits, true);
+  assert.equal(provider.meta.usageUrl, 'https://chatgpt.com/settings/usage');
+  const usage = await provider.getUsageLimits();
+  assert.equal(usage?.source, 'none');
+  assert.deepEqual(usage?.windows, []);
+  assert.ok(usage?.note);
+});
+
+test('a plan limit error shows a full window once, and the next call that goes through clears it', async () => {
+  const limit = jsonResponse({ error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 429);
+  const answers = [limit, limit, new Response('ok', { status: 200 })];
+  const base: typeof fetch = async () => answers.shift()!;
+  const provider = new OpenAIChatGptProvider({ verifyIdToken: verifyAs('sub-1') });
+  const seen: ProviderUsage[] = [];
+  const wrapped = createChatGptFetch(
+    base,
+    provider.limitListener((usage) => seen.push(usage))
+  );
+  const call = () => wrapped('https://api.openai.com/v1/responses', { method: 'POST', body: '{}' });
+
+  await call();
+  await call();
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].windows[0].usedPercent, 100);
+  assert.equal(seen[0].windows[0].status, 'limit_reached');
+  const whileLimited = await provider.getUsageLimits();
+  assert.equal(whileLimited?.windows.length, 1);
+
+  await call();
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1].source, 'none');
+  const afterClear = await provider.getUsageLimits();
+  assert.equal(afterClear?.source, 'none');
 });

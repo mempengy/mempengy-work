@@ -20,10 +20,11 @@ import { Button } from '../ui/button';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Tip } from '../ui/tooltip';
+import type { UsageWindow } from '../../../../shared/ipc';
 import { chatModelOf } from '../../../../shared/ipc/settings';
 import { ModelSelect } from '../ModelSelect';
 import { ChatTokens } from './chat-tokens';
-import { UsageWindowRows, barTone, peakWindow, textTone } from '../usage-windows';
+import { UsageWindowRows, barTone, isUsageUnreported, peakWindow, textTone } from '../usage-windows';
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 import { parseModelRef } from '../../../../shared/model-ref';
@@ -158,6 +159,47 @@ export function ContextMeter({
   );
 }
 
+/** The title of the usage meter: the busiest window, a note that nothing is reported, or just what it is. */
+function meterTitle(label: string, peak: UsageWindow | undefined, pct: number, isUnreported: boolean): string {
+  if (isUnreported) {
+    return copy.chat.usage.unreported(label);
+  }
+
+  return peak ? `${label} · ${peak.label}: ${pct}%` : copy.chat.usage.limits(label);
+}
+
+/** A ring filled to `pct`. For a provider that reports nothing it is dashed with a question mark, so it does not read as zero. */
+function UsageRing({ pct, hasPeak, isUnreported }: { pct: number; hasPeak: boolean; isUnreported: boolean }) {
+  if (isUnreported) {
+    return (
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+        <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2.2" />
+        <text x="7" y="9.6" text-anchor="middle" font-size="7" font-weight="600" fill="currentColor">
+          ?
+        </text>
+      </svg>
+    );
+  }
+
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" class="-rotate-90">
+      <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="2" />
+      <circle
+        cx="7"
+        cy="7"
+        r="5.5"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-dasharray={`${(pct / 100) * 34.56} 34.56`}
+        class={hasPeak ? textTone(pct) : ''}
+        style={{ transition: 'stroke-dasharray 400ms ease' }}
+      />
+    </svg>
+  );
+}
+
 /** Quota / rate-limit summary for the active model's provider. Shown as a circular ring using the max percentage across all windows. */
 export function ProviderUsageMeter() {
   const mode = usePaneMode();
@@ -176,6 +218,7 @@ export function ProviderUsageMeter() {
   const peak = peakWindow(usage);
   const loading = !!usageLoading.value[providerId] || !!usageLoading.value['__all__'];
   const pct = peak ? Math.min(100, Math.max(0, Math.round(peak.usedPercent))) : 0;
+  const isUnreported = isUsageUnreported(usage);
 
   return (
     <Menu onOpenChange={(open) => open && void refreshProviderUsage(providerId)}>
@@ -183,29 +226,15 @@ export function ProviderUsageMeter() {
         <button
           type="button"
           aria-label={copy.chat.usage.limits(providerLabel(providerId))}
-          title={peak ? `${providerLabel(providerId)} · ${peak.label}: ${pct}%` : copy.chat.usage.limits(providerLabel(providerId))}
+          title={meterTitle(providerLabel(providerId), peak, pct, isUnreported)}
           class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent"
         >
-          <svg width="14" height="14" viewBox="0 0 14 14" class="-rotate-90">
-            <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="2" />
-            <circle
-              cx="7"
-              cy="7"
-              r="5.5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-dasharray={`${(pct / 100) * 34.56} 34.56`}
-              class={peak ? textTone(pct) : ''}
-              style={{ transition: 'stroke-dasharray 400ms ease' }}
-            />
-          </svg>
+          <UsageRing pct={pct} hasPeak={!!peak} isUnreported={isUnreported} />
         </button>
       </MenuTrigger>
       <MenuContent align="end" side="top" class="w-72 p-4">
         <div class="mb-2.5 text-[13px] font-medium">{providerLabel(providerId)}</div>
-        <UsageWindowRows usage={usage} loading={loading} onRefresh={() => void refreshProviderUsage(providerId, true)} compact />
+        <UsageWindowRows usage={usage} loading={loading} onRefresh={() => void refreshProviderUsage(providerId, true)} manageUrl={meta.usageUrl} compact />
       </MenuContent>
     </Menu>
   );

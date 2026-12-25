@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-preact';
+import { ExternalLink, RefreshCw } from 'lucide-preact';
 import type { ProviderUsage, UsageWindow } from '../../../shared/ipc';
 import { ago } from '@/state';
 import { cn } from '@/lib/utils';
@@ -126,8 +126,14 @@ function UsageWindowRow({ usageWindow }: { usageWindow: UsageWindow }) {
   );
 }
 
+/** Whether the provider cannot say how much was used. The meter then shows an unknown share, not an empty one. */
+export const isUsageUnreported = (usage: ProviderUsage | undefined): boolean => usage?.source === 'none';
+
 function UsageHeading({ usage, loading, onRefresh }: { usage: ProviderUsage | undefined; loading: boolean; onRefresh: () => void }) {
   const hasWindows = !!usage?.windows.length;
+  if (isUsageUnreported(usage)) {
+    return <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.usage.title}</span>;
+  }
 
   return (
     <div class="flex items-center justify-between gap-2">
@@ -149,19 +155,40 @@ function UsageHeading({ usage, loading, onRefresh }: { usage: ProviderUsage | un
   );
 }
 
+/** What to say when there are no windows: the provider's own note, or that a message must be sent first, or that nothing is reported. */
+function emptyUsageNote(usage: ProviderUsage | undefined): string {
+  if (usage?.note) {
+    return usage.note;
+  }
+
+  return usage?.source === 'headers' ? copy.usage.sendFirst : copy.usage.none;
+}
+
+function ManageUsageLink({ url }: { url: string }) {
+  return (
+    <a href={url} target="_blank" rel="noreferrer" class="flex w-fit items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground">
+      {copy.usage.manage}
+      <ExternalLink size={12} />
+    </a>
+  );
+}
+
 export function UsageWindowRows({
   usage,
   loading,
   onRefresh,
+  manageUrl,
   compact = false
 }: {
   usage: ProviderUsage | undefined;
   loading: boolean;
   onRefresh: () => void;
+  /** Where the provider lets the user manage their usage. */
+  manageUrl?: string;
   compact?: boolean;
 }) {
   const windows = usage?.windows ?? [];
-  const emptyNote = usage?.source === 'headers' ? copy.usage.sendFirst : copy.usage.none;
+  const emptyNote = emptyUsageNote(usage);
 
   return (
     <div class={cn('grid', compact ? 'gap-2.5' : 'gap-2')}>
@@ -174,6 +201,8 @@ export function UsageWindowRows({
       {windows.map((usageWindow) => (
         <UsageWindowRow key={usageWindow.id} usageWindow={usageWindow} />
       ))}
+
+      {manageUrl && <ManageUsageLink url={manageUrl} />}
     </div>
   );
 }

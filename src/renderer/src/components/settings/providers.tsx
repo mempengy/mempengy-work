@@ -103,7 +103,12 @@ function ProviderDetails({ provider, isOpen, hasUsage, onClose }: { provider: Pr
       {isOpen && <ProviderAuthPicker provider={provider} autoFocusKey onConnected={onClose} onCancel={onClose} />}
       {isOpen && hasUsage && <Separator />}
       {hasUsage && (
-        <UsageWindowRows usage={providerUsage.value[provider.id]} loading={loading} onRefresh={() => void refreshProviderUsage(provider.id, true)} />
+        <UsageWindowRows
+          usage={providerUsage.value[provider.id]}
+          loading={loading}
+          onRefresh={() => void refreshProviderUsage(provider.id, true)}
+          manageUrl={provider.usageUrl}
+        />
       )}
     </div>
   );

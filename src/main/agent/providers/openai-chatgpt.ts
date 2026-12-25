@@ -1,9 +1,16 @@
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { ChatOpenAI } from '@langchain/openai';
-import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../../shared/ipc';
+import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
 import type { ProviderCredential } from '../../settings/secrets';
-import { CHATGPT_RESOURCE, createChatGptPkceFlow, refreshChatGptCredential, revokeChatGptCredential, type ChatGptAuthOptions } from './auth/chatgpt';
+import {
+  CHATGPT_RESOURCE,
+  CHATGPT_USAGE_URL,
+  createChatGptPkceFlow,
+  refreshChatGptCredential,
+  revokeChatGptCredential,
+  type ChatGptAuthOptions
+} from './auth/chatgpt';
 import type { OAuthTokenResult } from './auth/device-code';
 import type { PkceFlowConfig } from './auth/pkce';
 import { dedupeModels, defaultSupportsModality, fetchJson } from './helpers';
@@ -83,9 +90,14 @@ export function rewriteResponsesBody(body: Record<string, unknown>): Record<stri
   return rewritten;
 }
 
+/** Told after each Responses call whether the plan's limit is reached. */
+export type PlanLimitListener = (isReached: boolean) => void;
+
 /** Puts a plain reason, and the link to the usage page, where the API says only that a plan limit was hit. */
-async function explainPlanError(response: Response): Promise<Response> {
+async function explainPlanError(response: Response, onLimit: PlanLimitListener | undefined): Promise<Response> {
   if (response.ok) {
+    onLimit?.(false);
+
     return response;
   }
 
@@ -102,6 +114,10 @@ async function explainPlanError(response: Response): Promise<Response> {
     subscription_sharing_user_not_eligible: copy.system.auth.chatgpt.notEligible
   };
   const message = typeof error.code === 'string' ? messages[error.code] : undefined;
+  if (error.code === 'subscription_sharing_usage_limit_exceeded') {
+    onLimit?.(true);
+  }
+
   if (!message) {
     return response;
   }
@@ -118,7 +134,7 @@ const requestAddress = (input: Parameters<typeof fetch>[0]): string => {
 };
 
 /** Wraps fetch so every Responses request meets the preview's rules and plan errors read plainly. */
-export function createChatGptFetch(baseFetch: typeof fetch = fetch): typeof fetch {
+export function createChatGptFetch(baseFetch: typeof fetch = fetch, onLimit?: PlanLimitListener): typeof fetch {
   return async (input, init) => {
     const address = requestAddress(input);
     const isResponsesCall = new URL(address).pathname.endsWith('/responses') && init?.method?.toUpperCase() === 'POST' && typeof init.body === 'string';
@@ -128,7 +144,7 @@ export function createChatGptFetch(baseFetch: typeof fetch = fetch): typeof fetc
 
     const body = rewriteResponsesBody(asRecord(JSON.parse(init!.body as string)));
 
-    return explainPlanError(await baseFetch(input, { ...init, body: JSON.stringify(body) }));
+    return explainPlanError(await baseFetch(input, { ...init, body: JSON.stringify(body) }), onLimit);
   };
 }
 
@@ -154,13 +170,16 @@ type OAuthCredential = Extract<ProviderCredential, { kind: 'oauth' }>;
 
 export class OpenAIChatGptProvider implements ModelProvider {
   readonly pkceFlow: PkceFlowConfig;
+  private lastUsage: ProviderUsage | null = null;
   readonly meta: ProviderMeta = {
     id: 'openai-chatgpt',
     label: 'ChatGPT',
     mark: 'GP',
     auth: [{ kind: 'pkce', label: copy.system.providers.signInChatgpt }],
     supportsToolResultImages: false,
-    supportsUsageLimits: false
+    // The plan's limits are not in the API: the popover has no windows, only the link to where they are shown.
+    supportsUsageLimits: true,
+    usageUrl: CHATGPT_USAGE_URL
   };
 
   constructor(options: ChatGptAuthOptions = {}) {
@@ -193,7 +212,10 @@ export class OpenAIChatGptProvider implements ModelProvider {
       streaming: true,
       maxRetries: 0,
       callbacks: requestContext.callbacks,
-      configuration: { baseURL: CHATGPT_RESOURCE, fetch: createChatGptFetch(requestContext.fetch ?? fetch) },
+      configuration: {
+        baseURL: CHATGPT_RESOURCE,
+        fetch: createChatGptFetch(requestContext.fetch ?? fetch, this.limitListener(requestContext.onUsage))
+      },
       ...(variant ? { reasoning: { effort: variant as 'low' | 'medium' | 'high' } } : {})
     }) as unknown as BaseLanguageModel;
   }
@@ -206,11 +228,41 @@ export class OpenAIChatGptProvider implements ModelProvider {
     return model?.contextWindow && model.contextWindow > 0 ? model.contextWindow : DEFAULT_CONTEXT_WINDOW;
   }
 
+  /** What the popover shows: a full window while the plan's limit is reached, otherwise the note that nothing is reported. */
   async getUsageLimits(): Promise<ProviderUsage | null> {
-    return null;
+    return this.lastUsage ?? this.unreportedUsage();
+  }
+
+  private unreportedUsage(): ProviderUsage {
+    return { providerId: this.meta.id, windows: [], source: 'none', note: copy.system.auth.chatgpt.usageNote, updatedAt: Date.now() };
+  }
+
+  private limitReachedUsage(): ProviderUsage {
+    const windowOfPlan: UsageWindow = {
+      id: 'plan',
+      label: copy.system.auth.chatgpt.limitReached,
+      period: 'custom',
+      unit: 'percent',
+      usedPercent: 100,
+      status: 'limit_reached'
+    };
+
+    return { providerId: this.meta.id, windows: [windowOfPlan], source: 'api', updatedAt: Date.now() };
+  }
+
+  /** Listens to the plan's limit: remembers that it was hit and tells the window, then forgets it after the next call that goes through. */
+  limitListener(onUsage: ((usage: ProviderUsage) => void) | undefined): PlanLimitListener {
+    return (isReached) => {
+      if (isReached === !!this.lastUsage) {
+        return;
+      }
+
+      this.lastUsage = isReached ? this.limitReachedUsage() : null;
+      onUsage?.(this.lastUsage ?? this.unreportedUsage());
+    };
   }
 
   clearCache() {
-    /* nothing is cached */
+    this.lastUsage = null;
   }
 }

@@ -855,7 +855,8 @@ export default {
     sandboxOff: 'The command sandbox is off for this chat.'
   },
   usage: {
-    limits: (name: string) => `${name} usage limits`
+    limits: (name: string) => `${name} usage limits`,
+    unreported: (name: string) => `${name} doesn't report usage. Open for details.`
   },
   time: {
     justNow: 'Just now',

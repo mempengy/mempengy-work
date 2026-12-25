@@ -4,7 +4,7 @@ Source: https://developers.openai.com/siwc/token-sharing-open-source (and its su
 
 Goal: a user clicks "Continue with ChatGPT" in Settings → Providers, signs in in their browser, and Pengy then runs agents on their ChatGPT plan. No API key.
 
-Status: built and unit-tested (steps 1-6). Not yet tried against the real ChatGPT service. Settings UI uses the generic provider card; the usage link and the 5-hour-limit note (step 7) are not added yet.
+Status: built and unit-tested (steps 1-6). Not yet tried against the real ChatGPT service. Settings UI uses the generic provider card. The usage popover (chat toolbar and Settings) links to the ChatGPT usage page through `ProviderMeta.usageUrl`; the meter shows a dashed "unknown" ring because ChatGPT reports no usage (`ProviderUsage.source: 'none'` plus a `note`), and a full red window appears after a plan-limit error until the next call goes through.
 
 ## What the guide says (the parts that shape the design)
 

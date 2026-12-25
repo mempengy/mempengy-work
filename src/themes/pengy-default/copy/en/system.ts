@@ -273,6 +273,8 @@ export default {
       wrongClient: 'ChatGPT answered for a different client ID than this app registered.',
       wrongAccount: 'You signed in with a different ChatGPT account than the one this app is connected to. Disconnect first.',
       usageLimit: 'Your ChatGPT plan usage limit is reached. Check https://chatgpt.com/settings/usage.',
+      usageNote: "ChatGPT doesn't report your plan's usage to apps. Plus plans share one 5-hour limit across every app that uses your plan.",
+      limitReached: 'Plan limit reached',
       notEligible: 'ChatGPT plan usage is not available for this account or workspace.',
       revokeUnconfirmed: 'Signed out here, but ChatGPT did not confirm it. You can disconnect this app in ChatGPT settings.'
     }

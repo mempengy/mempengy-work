@@ -8,6 +8,7 @@ export default {
   spent: (amount: string | number | null | undefined) => `${amount} spent`,
   updated: (when: string | number | null | undefined) => `Updated ${when}`,
   none: 'No usage limits reported yet.',
+  manage: 'Manage usage',
   resetsHours: (hours: number, mins: number) => `Resets in ${hours}h ${mins}m`,
   resetsDays: (days: number, hours: number) => `Resets in ${days}d ${hours}h`,
   sendFirst: 'Send a message to see rate-limit usage.',
