@@ -6,7 +6,7 @@ import { computerTools } from '../../src/main/computer/tools';
 import { ControlLock } from '../../src/main/computer/guard';
 import type { ComputerDriver } from '../../src/main/computer/driver';
 import type { ComputerMode } from '../../src/shared/computer';
-import { drivesDesktop } from '../../src/shared/desktop-control';
+import { drivesDesktop } from '../../contrib/computer/common/desktop-control';
 
 function setup(mode: ComputerMode = 'ask') {
   const chats = new Set<string>();
