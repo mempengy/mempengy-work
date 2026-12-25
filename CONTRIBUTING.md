@@ -26,7 +26,9 @@ Keep a change to one purpose. A refactor and a behaviour change go in separate c
 
 ## Adding a feature
 
-Put it in `contrib/` and follow [`contrib/README.md`](contrib/README.md). If the feature needs an extension point that does not exist yet, add the extension point to `src/` first, as its own change.
+Put it in `contrib/`. [Write your first feature](docs/write-your-first-feature.md) walks through one, and [`contrib/README.md`](contrib/README.md) is the reference. If the feature needs an extension point that does not exist yet, add the extension point to `src/` first, as its own change.
+
+Do not add a feature's name to the core. `tests/architecture.test.ts` fails when `src/` imports from `contrib/` outside the three registry files, when a feature imports another feature, or when the core names the huddle, the browser or computer tools, or a kind of artifact that a feature adds.
 
 ## Naming
 
@@ -57,4 +59,4 @@ The app must stay smooth. If you change the stream path, the transcript, the sto
 
 ## Pull requests
 
-Describe what changed and why in the first lines. Mention anything that changes a public extension point (`src/shared/contrib.ts`, the contract types, `OPEN_TO_CONTRIB`).
+Describe what changed and why in the first lines. Mention anything that changes a public extension point (`src/shared/contrib.ts`, the contract types, `OPEN_TO_CONTRIB`, the chat slots). Keep code that only moves between files in its own pull request, apart from behaviour changes. For a change to the window that you could see (a drag, a menu over the browser, the first launch), say how you checked it, or that you did not.
