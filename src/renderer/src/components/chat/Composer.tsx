@@ -219,6 +219,24 @@ function MessageBox({ input, draft, setDraft, placeholder, setPick, onKeyDown }:
       fitHeight(input.current);
     }
   }, [input, draft]);
+  // A box measured while it was still narrow (a pane opening, a window settling) is too tall: fit it again when its width changes.
+  useEffect(() => {
+    const box = input.current;
+    if (!box) {
+      return;
+    }
+
+    let width = box.clientWidth;
+    const watcher = new ResizeObserver(() => {
+      if (box.clientWidth !== width) {
+        width = box.clientWidth;
+        fitHeight(box);
+      }
+    });
+    watcher.observe(box);
+
+    return () => watcher.disconnect();
+  }, [input]);
 
   return (
     <textarea
