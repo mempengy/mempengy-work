@@ -463,9 +463,19 @@ body {
     animation: none !important;
   }
 }
-/* Code Review: subtle diagonal hatch for empty alignment cells in split view. */
+/* Code Review: seamless diagonal hatch tile for empty alignment cells in split view (divides cleanly into 24px row height). */
 .diff-empty-cell {
-  background-image: repeating-linear-gradient(-45deg, var(--diff-empty-hatch), var(--diff-empty-hatch) 4px, transparent 4px, transparent 9px);
+  background-image: linear-gradient(
+    -45deg,
+    var(--diff-empty-hatch) 25%,
+    transparent 25%,
+    transparent 50%,
+    var(--diff-empty-hatch) 50%,
+    var(--diff-empty-hatch) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 12px 12px;
 }
 @keyframes cr-flash-ring {
   0% {

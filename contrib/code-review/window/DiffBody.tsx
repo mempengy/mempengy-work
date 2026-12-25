@@ -333,12 +333,7 @@ function SplitCell({
   context: DiffBodyContext;
 }) {
   if (!entry) {
-    return (
-      <>
-        <div class={cn('diff-empty-cell', hasDivider && 'border-l')} />
-        <div class="diff-empty-cell" />
-      </>
-    );
+    return <div class={cn('diff-empty-cell col-span-2', hasDivider && 'border-l')} />;
   }
 
   const lineNumber = tone === 'old' ? entry.oldLine : entry.newLine;
