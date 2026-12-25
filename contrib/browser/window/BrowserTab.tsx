@@ -33,9 +33,27 @@ async function captureStill(tabId: string, size?: { width: number; height: numbe
   return src;
 }
 
+/** Room left clear around the page between split panes: the native view draws over the HTML, including the line that resizes the panes. */
+const SPLIT_GAP = 4;
+
+/** The slot as the page should fill it. Between split panes it stops short of the dividers, which would otherwise be covered. */
+function pageRect(rect: DOMRect, isSplit: boolean): DOMRect {
+  if (!isSplit) {
+    return rect;
+  }
+
+  const left = rect.left > 0 ? SPLIT_GAP : 0;
+  const top = rect.top > 0 ? SPLIT_GAP : 0;
+  const right = rect.right < innerWidth - 1 ? SPLIT_GAP : 0;
+  const bottom = rect.bottom < innerHeight - 1 ? SPLIT_GAP : 0;
+
+  return { x: rect.x + left, y: rect.y + top, width: rect.width - left - right, height: rect.height - top - bottom } as DOMRect;
+}
+
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
 function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visible: boolean; isOpened: boolean; title: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const isSplit = (usePaneContext()?.paneCount ?? 1) > 1;
   const preview = browserPreviews.value[tabId];
   const [still, setStill] = useState<Still | null>(null);
   useLayoutEffect(() => {
@@ -55,7 +73,7 @@ function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visib
     let raf = 0;
     const tick = () => {
       freeze.tick({
-        rect: el.getBoundingClientRect(),
+        rect: pageRect(el.getBoundingClientRect(), isSplit),
         visible: visible && appPage.value === 'chat' && overlays.value === 0 && !menusOverNativeView.value[tabId] && !isThreadDragging.value,
         dragging: dragging.value || isThreadDragging.value,
         intent: resizeIntent.value
@@ -70,7 +88,7 @@ function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visib
       freeze.dispose();
     };
     // The page can only be placed once the main process has made it, so placing it is done again when it has.
-  }, [visible, tabId, isOpened]);
+  }, [visible, tabId, isOpened, isSplit]);
 
   return (
     <div ref={ref} class="relative flex-1 overflow-hidden">
