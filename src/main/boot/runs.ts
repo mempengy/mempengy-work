@@ -20,7 +20,11 @@ export function createSessions({ models, stores, extensions, agent }: { models: 
   const sessions = new SessionStore(models.threads, models.transcripts);
   sessions.recover(); // runs cut short by the last quit end as stopped before any window looks
   // Every change to a document or file tells the window, so an open editor shows what an agent (or a huddle member) wrote.
-  stores.artifacts.onChange = (threadId, artifactId, version, actor) => sessions.emit(threadId, { type: 'artifact_changed', artifactId, version, actor });
+  stores.artifacts.onChange = (threadId, artifactId, version, actor) => {
+    sessions.emit(threadId, { type: 'artifact_changed', artifactId, version, actor });
+    stores.bus.emit('documentChanged', { threadId, artifactId, version, actor });
+  };
+
   // What an agent is built from changes only when one of these says so (the rest is part of its cache key).
   for (const store of [models.settings, extensions.mcp, extensions.plugins, extensions.skills]) {
     store.changed.on(() => agent.invalidate());
@@ -66,7 +70,7 @@ export function createRuns({ models, stores, services, agent: { agent, features,
       computerLock.release(id);
       computerAccess.endTurn(id);
       getBrowser()?.endTurn(id);
-      firstParty.turnEnded(id, text);
+      stores.bus.emit('turnEnded', { threadId: id, text });
       commentAsks.turnEnded(id, outcome);
       const model = threads.get(id)?.model || settings.activeModel;
       const providerId = model ? parseModelRef(model).provider : '';

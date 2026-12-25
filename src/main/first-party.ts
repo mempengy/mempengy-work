@@ -13,6 +13,7 @@ import type { ClaimAccess } from './agent/tools/artifact-session';
 import type { ArtifactStore } from './artifacts';
 import type { Changed } from './changes';
 import type { CommentStore } from './comments';
+import type { EventBus } from './event-bus';
 import type { Handlers } from './ipc/types';
 import type { RunHooks } from './run-hooks';
 import type { RunCoordinator } from './runs';
@@ -48,8 +49,8 @@ export interface FirstPartyFeature {
   isReservedName?: (name: string) => boolean;
   /** What the feature says about a chat it made, in a few words, for the tools that list and read chats. */
   describeChat?: (threadId: string) => string | undefined;
-  /** A chat's turn ended for good, with the last thing it said. */
-  turnEnded?: (threadId: string, text: string) => void;
+  /** Called once at boot, with the bus the core says what happened on. */
+  listen?: (bus: EventBus) => void;
   /** Called once the run coordinator exists. Returns the window's handlers for the feature's channels. */
   start?: (deps: FirstPartyStartDeps) => Partial<Handlers>;
 }
@@ -81,7 +82,7 @@ export function joinFirstParty(features: readonly FirstPartyFeature[]) {
     threadHooks: features.flatMap((feature) => (feature.threadHooks ? [feature.threadHooks] : [])),
     isReservedName: (name: string) => features.some((feature) => feature.isReservedName?.(name)),
     describeChat: (threadId: string) => features.map((feature) => feature.describeChat?.(threadId)).find(Boolean),
-    turnEnded: (threadId: string, text: string) => features.forEach((feature) => feature.turnEnded?.(threadId, text)),
+    listen: (bus: EventBus) => features.forEach((feature) => feature.listen?.(bus)),
     start: (deps: FirstPartyStartDeps): Partial<Handlers> => Object.assign({}, ...features.map((feature) => feature.start?.(deps) ?? {}))
   };
 }

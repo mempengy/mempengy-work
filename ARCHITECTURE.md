@@ -20,6 +20,7 @@ The **core** is what every chat needs: chats and runs, the agent loop, storage, 
 
 - `contrib/` holds features built on the extension API (`src/main/contrib-host/`, `src/renderer/src/contrib-host/`, `src/shared/contrib.ts`). Start with [`contrib/README.md`](contrib/README.md).
 - First-party features (the huddle today) ship with the app and may do what `contrib/` features may not: own tables, sign documents as their members, hold claims, take messages. They implement `FirstPartyFeature` (`src/main/first-party.ts`) and are listed in `src/main/first-party-features.ts`, the only file outside the feature that imports it. Boot asks the joined list for tools, hooks, thread hooks, handlers and the single-provider parts (who signed a document, the agent's extension), never a feature by name. A new first-party feature adds one line to that list.
+- The core says what happened on one bus (`src/main/event-bus.ts`: `turnEnded`, `documentChanged`); a feature listens with `listen(bus)` and never needs the code that says it. A new event is one line in `AppEvents` and one `emit`.
 - Side chats and workers are still core code, joined through hooks (`RunHooks`, `ThreadHooks`). `tests/architecture.test.ts` keeps those joins narrow.
 - What is left of the huddle in the core is its tables, named in a short list of files that may only shrink (see the test "the core names the huddle tables in these files only").
 - The direction is one extension API for everything that is not core. New work should go through the hooks and registries, never add a feature's name to the core.
