@@ -1,32 +1,16 @@
 import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type { Connected } from './common';
-import type {
-  InstructionScope,
-  MemoryNote,
-  Profile,
-  ProjectInstructions,
-  ProviderId,
-  PublicSettings,
-  SearchProviderId,
-  SettingsPatch,
-  UsageReport
-} from './settings';
+import type { InstructionScope, Profile, ProjectInstructions, ProviderId, PublicSettings, SettingsPatch, UsageReport } from './settings';
 
-/** Settings, model providers, instructions, memory, usage and computer use. */
+/** Settings, model providers, instructions, usage and computer use. */
 export interface SettingsIpc {
   'settings:get': () => PublicSettings;
   /** Throws only when the key was not saved. */
   'settings:setKey': (provider: ProviderId, key: string) => Connected;
   /** Signs out first where the provider has a sign-out; `warning` says when it could not be confirmed. */
   'settings:clearKey': (provider: ProviderId) => Connected;
-  'settings:setSearchKey': (provider: SearchProviderId, key: string) => PublicSettings;
-  'settings:clearSearchKey': (provider: SearchProviderId) => PublicSettings;
-  'settings:setSearch': (patch: { provider?: SearchProviderId; searxngUrl?: string }) => PublicSettings;
   'settings:connectOllama': (url: string) => PublicSettings;
   'settings:update': (patch: SettingsPatch) => PublicSettings;
-  'memory:list': () => MemoryNote[];
-  'memory:remove': (id: number) => MemoryNote[];
-  'memory:clear': () => MemoryNote[];
   'profile:set': (patch: Partial<Profile>) => PublicSettings;
   'settings:finishOnboarding': () => PublicSettings;
   'settings:restartOnboarding': () => PublicSettings;

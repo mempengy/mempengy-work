@@ -2,8 +2,10 @@ import { statSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { foldersOf, inWorkspace, relativeTo, rootFor, threadOf, workspaceOf, type ShownStore, type ToolConfig } from '../../../src/feature-api/main';
-import { FRAME_HEIGHT, clampHeight, errorMessage, sensitivePath, type Shown } from '../../../src/feature-api/shared';
+import { foldersOf, inWorkspace, relativeTo, rootFor, threadOf, workspaceOf, type ToolConfig } from '../../../src/feature-api/main';
+import { errorMessage, sensitivePath } from '../../../src/feature-api/shared';
+import { FRAME_HEIGHT, clampHeight, type Shown } from '../common/shown';
+import type { ShownStore } from './store';
 
 const IMAGES = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg']);
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -27,7 +29,7 @@ function fileOf(cfg: ToolConfig, given: string): string {
   return abs;
 }
 
-type Result = [string, { show: Shown } | undefined];
+type Result = [string, { chatView: { feature: string; payload: string } } | undefined];
 
 /** The reply the model reads, and beside it what the chat draws. */
 const showing =
@@ -36,7 +38,10 @@ const showing =
     try {
       const show = present(args, cfg);
 
-      return ['Shown to the user. It is already on screen at this point in the chat: do not add a link, marker or [[...]] for it.', { show }];
+      return [
+        'Shown to the user. It is already on screen at this point in the chat: do not add a link, marker or [[...]] for it.',
+        { chatView: { feature: 'visuals', payload: JSON.stringify(show) } }
+      ];
     } catch (e) {
       return [`Error: ${errorMessage(e)}`, undefined];
     }

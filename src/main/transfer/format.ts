@@ -17,7 +17,7 @@ export interface Manifest {
   exportedAt: number;
   /** Where app-managed workspaces lived when exported, so paths that point into it can follow to a new Mac. */
   workspaceRoot: string;
-  counts: { chats: number; projects: number; artifacts: number; attachments: number; workspaceFiles: number; memoryNotes: number };
+  counts: { chats: number; projects: number; artifacts: number; attachments: number; workspaceFiles: number };
   /** Every file in the zip except this one, with its size and SHA-256. A file missing here, or not matching, is refused. */
   files: Record<string, ManifestFile>;
 }
@@ -97,7 +97,6 @@ export const MANIFEST = 'manifest.json';
 export const featurePath = (id: string) => `features/${id}.json`;
 /** The id of the feature a part belongs to, or undefined when the name is not a feature's part. */
 export const featureOfPath = (name: string) => /^features\/([a-z][a-z0-9-]*)\.json$/.exec(name)?.[1];
-export const MEMORY = 'memory.json';
 
 function encodeValue(value: SQLOutputValue): unknown {
   if (value instanceof Uint8Array) {

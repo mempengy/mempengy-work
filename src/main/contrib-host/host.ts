@@ -16,6 +16,8 @@ import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRunti
 
 export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' | 'rootOf' | 'invalidateAgents' | 'spawnIsolated' | 'astGrep'> {
   settingsDir: string;
+  /** The feature's encrypted keys, by feature id. Left out (in tests), keys are kept in memory only. */
+  secretsOf?: (feature: string) => FeatureContext['secrets'];
   dataDir: string;
   /** Where each feature's database lives, in `<id>/feature.db`. Outside the data folder, which an export copies as plain files. */
   databaseDir: string;
@@ -27,11 +29,28 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   send: (event: ContribEvent) => number;
 }
 
+/** Keys that last until the app quits, for a host made without a secret store. */
+function secretsInMemory(): FeatureContext['secrets'] {
+  const keys = new Map<string, string>();
+
+  return {
+    get: (name) => keys.get(name),
+    has: (name) => keys.has(name),
+    set: (name, value) => {
+      keys.set(name, value.trim());
+    },
+    remove: (name) => {
+      keys.delete(name);
+    }
+  };
+}
+
 function contextFor(id: string, deps: HostDeps, opened: Map<string, DatabaseSync>, hasCoreStores: boolean, sender: { current: unknown }): FeatureContext {
   return {
     senderWindow: () => deps.windowOfSender(sender.current),
     ...(hasCoreStores && deps.core ? { core: deps.core } : {}),
     settings: createSettingsFile(deps.settingsDir, id),
+    secrets: deps.secretsOf?.(id) ?? secretsInMemory(),
     dataDir: () => {
       const dir = join(deps.dataDir, id);
       mkdirSync(dir, { recursive: true });

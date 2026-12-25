@@ -70,7 +70,6 @@ export const fakeSettings: PublicSettings = {
   sandboxAvailable: true,
   sandboxLabel: 'macOS Seatbelt',
   maxParallelAgents: 2,
-  search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',
   profile: { personaName: 'Pengy', tone: '', userName: '' },
   // Add ?onboarding to the preview URL to see the first-launch dialog.
@@ -155,21 +154,6 @@ export const settingsAnswers: Answers = {
 
     return { ...settings };
   },
-  'settings:setSearchKey': async (provider) => {
-    settings.search = { ...settings.search, keys: { ...settings.search.keys, [provider]: true } };
-
-    return { ...settings };
-  },
-  'settings:clearSearchKey': async (provider) => {
-    settings.search = { ...settings.search, keys: { ...settings.search.keys, [provider]: false } };
-
-    return { ...settings };
-  },
-  'settings:setSearch': async (patch) => {
-    settings.search = { ...settings.search, ...patch };
-
-    return { ...settings };
-  },
   'data:usage': async () => ({ history: 38e6, workspaces: 1.2e9, chats: 214 }),
   'data:clear': () => undefined,
   'data:reset': () => undefined,
@@ -193,7 +177,7 @@ export const settingsAnswers: Answers = {
     fileName: 'pengy-export-2026-12-22.zip',
     exportedAt: Date.now() - 864e5,
     appVersion: '0.0.1',
-    counts: { chats: 214, projects: 12, artifacts: 31, attachments: 18, workspaceFiles: 940, memoryNotes: 6 },
+    counts: { chats: 214, projects: 12, artifacts: 31, attachments: 18, workspaceFiles: 940 },
     existingChats: 3,
     bytes: 1.1e9
   }),

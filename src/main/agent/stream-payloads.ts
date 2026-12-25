@@ -19,7 +19,7 @@ export interface StateMessage {
   tool_call_id: string;
   tool_calls?: { id: string; name: string; args: Record<string, unknown> }[];
   usage_metadata?: { input_tokens?: unknown };
-  artifact?: { thumbnail?: unknown; files?: unknown; show?: Extract<AgentEvent, { type: 'show' }>['show']; chatView?: { feature: string; payload: string } };
+  artifact?: { thumbnail?: unknown; files?: unknown; chatView?: { feature: string; payload: string } };
 }
 
 export interface NodeUpdate {

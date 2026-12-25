@@ -1,4 +1,4 @@
-// Connectors, plugins, skills, memory and instructions. Part of the stand-in backend, see fakeBackend.
+// Connectors, plugins, skills and instructions. Part of the stand-in backend, see fakeBackend.
 import { type McpServerInfo, type PluginsState, type SkillInfo, type Profile } from '../../../shared/ipc';
 import { settings } from './fake-settings';
 import type { Answers } from './fake-answers';
@@ -36,11 +36,6 @@ const fakeSnap = () => ({
   })),
   installed: [...fakePlugins.installed]
 });
-
-let fakeMemory: { id: number; text: string; at: number }[] = [
-  { id: 1, text: 'Prefers short answers, British English', at: Date.now() - 86400000 },
-  { id: 2, text: 'Works in the finance team at Acme', at: Date.now() - 3600000 }
-];
 
 let fakeMcp: McpServerInfo[] = [];
 
@@ -271,17 +266,6 @@ export const extensionAnswers: Answers = {
     return [...fakeSkills];
   },
   'skills:reveal': () => undefined,
-  'memory:list': async () => fakeMemory,
-  'memory:remove': async (...args) => {
-    fakeMemory = fakeMemory.filter((note) => note.id !== args[0]);
-
-    return fakeMemory;
-  },
-  'memory:clear': async () => {
-    fakeMemory = [];
-
-    return fakeMemory;
-  },
   'profile:set': async (...args) => {
     const patch = args[0] as Partial<Profile>;
     settings.profile = { ...settings.profile, ...patch, personaName: (patch.personaName ?? settings.profile.personaName).trim() || 'Pengy' };

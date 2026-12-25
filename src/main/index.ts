@@ -1,5 +1,5 @@
 import * as dev from './dev';
-import { registerFrameScheme } from './shown-protocol';
+import { registerFrameScheme } from './frame-scheme';
 import { app, ipcMain, type BrowserWindow } from 'electron';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { enableCompileCache, flushCompileCache } from 'node:module';

@@ -28,7 +28,7 @@ import type { Settings } from './settings';
 import { threadSandbox } from './thread-sandbox';
 
 export interface CoreToolDeps {
-  settings: Pick<Settings, 'sandbox' | 'searchProvider' | 'getSearchKey' | 'searxngUrl'>;
+  settings: Pick<Settings, 'sandbox'>;
   threads: Pick<ThreadStore, 'get' | 'summary' | 'listScoped' | 'resourceThreadId' | 'sandboxChoice' | 'setPlan'>;
   transcripts: Pick<TranscriptStore, 'load' | 'searchScoped'>;
   sessionStatus: (threadId: string) => Status | null;

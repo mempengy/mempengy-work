@@ -11,8 +11,8 @@ import { REVEAL_ROW } from './reveal-row';
 
 const ITEM_GAP = 12; // matches gap-3
 
-/** A first guess at each kind's height, before the row is measured. Text and shown content are sized from what they hold. */
-const ROW_HEIGHT: Record<Exclude<Block['kind'], 'text' | 'show'>, number> = {
+/** A first guess at each kind's height, before the row is measured. Text is sized from what it holds. */
+const ROW_HEIGHT: Record<Exclude<Block['kind'], 'text'>, number> = {
   user: 64,
   tool: 36,
   thought: 36,
@@ -42,7 +42,7 @@ const estimateRowHeight = (it: Item): number => {
     return chatSlots.transcript?.rowHeight?.(it.b) ?? ROW_HEIGHT.feature;
   }
 
-  return it.b.kind === 'show' ? (it.b.shown.height ?? 360) : ROW_HEIGHT[it.b.kind];
+  return ROW_HEIGHT[it.b.kind];
 };
 
 /**

@@ -1,4 +1,3 @@
-import type { Shown } from './shown';
 import type { Actor } from './actor';
 import { copy } from '../themes/active';
 
@@ -67,7 +66,6 @@ export type AgentEvent =
   | { type: 'compacted'; summary?: string; checkpointId?: string | null; ns?: string[]; task?: string } // older messages were summarized to make room (manual compacts record the pre-compaction checkpoint)
   | { type: 'todos'; ns?: string[]; task?: string; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
   | { type: 'chat_view'; ns?: string[]; task?: string; feature: string; payload: string } // something a feature's tool shows in the chat, which the feature draws
-  | { type: 'show'; ns?: string[]; task?: string; show: Shown } // a picture or pre-built page shown in chat
   | { type: 'ask'; callId: string; questions: AskQuestion[] } // the agent is waiting for the user's choices
   | { type: 'answered'; callId: string; answers: AskAnswer[] | null } // null: the user skipped
   | { type: 'interrupt'; requests: { call: ToolCall; allowed: string[]; description?: string }[] }

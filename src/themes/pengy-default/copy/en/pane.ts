@@ -45,7 +45,7 @@ export default {
     jobs: 'Background tasks',
     open: 'Open a tab',
     list: 'Open tabs',
-    openGroup: 'Open',
+    openGroup: 'Open'
   },
   files: {
     chat: 'chat',

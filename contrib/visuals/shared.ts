@@ -7,7 +7,7 @@ const showing: ContribTool = { effect: 'internal', limits: { repeat: 'free' } };
 export const visuals: FeatureManifest = {
   id: 'visuals',
   toolPrefix: 'show',
-  // It copies the shown files into the app's store, which the chat serves.
+  // It serves its pages on the app's sandboxed scheme, and keeps what a chat's transcript still names.
   capabilities: ['core-stores'],
   tools: { show_image: showing, show_frame: showing },
   toolGroups: {

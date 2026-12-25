@@ -101,7 +101,7 @@ export default {
     noSidePoint: 'This point does not have a saved checkpoint to start a side chat from.',
     newTitle: 'New chat',
     forkTitle: (title: string) => `${title} (fork)`,
-    filesNotRecorded: 'File changes were not recorded for this message, so the files cannot be restored.',
+    filesNotRecorded: 'File changes were not recorded for this message, so the files cannot be restored.'
   },
   notifications: {
     jobFailed: 'Background task failed',
@@ -176,11 +176,6 @@ export default {
       `${first} overlaps ${second}. A project's folders cannot contain one another.`,
     hasCodeChats: (count: number) =>
       `This project still has ${count} code chat${count === 1 ? '' : 's'}. Delete them, or move them to another code project, first.`
-  },
-  memory: {
-    empty: 'Nothing to remember.',
-    full: (max: string | number | null | undefined) => `Memory is full (${max} notes). Forget some first.`,
-    noteLimit: (max: string | number | null | undefined) => `Keep a note under ${max} characters; split it into smaller facts.`
   },
   instructions: {
     draftFailed: 'No draft came back. Check the model in Settings and try again.',
@@ -329,7 +324,6 @@ data/        Your chats, documents, comments and settings of the app, one JSON L
 attachments/ Files you attached to chats.
 workspaces/  Files ${theme.brand.persona} made in its workspaces.
 readable/    Chats and documents as plain Markdown, for reading. ${theme.brand.persona} ignores this folder on import.
-memory.json  What ${theme.brand.persona} remembers about you.
 manifest.json  What is in this file, with a checksum for each part.
 
 API keys and other secrets are never included. To bring this data back, open Settings, then Data, then Import data.

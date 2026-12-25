@@ -335,7 +335,7 @@ export class StreamNormalizer {
     }
   }
 
-  /** A tool finished. A visual that was shown without error also goes to the chat as its surface. */
+  /** A tool finished. What a feature's tool shows in the chat itself goes there as a block of its own. */
   private onToolMessage(ns: string[], message: Payloads.StateMessage) {
     if (this.options.thread.finishedCalls.has(message.tool_call_id)) {
       return;
@@ -358,16 +358,7 @@ export class StreamNormalizer {
       ...image,
       ...files
     });
-    this.emitShown(ns, message);
     this.emitChatView(ns, message);
-  }
-
-  /** show_image and show_frame put what to draw beside their reply. */
-  private emitShown(ns: string[], message: Payloads.StateMessage) {
-    const show = message.name?.startsWith('show_') ? message.artifact?.show : undefined;
-    if (show) {
-      this.options.emit({ type: 'show', ...(ns.length ? { ns, ...this.origin(ns) } : {}), show });
-    }
   }
 
   /** A tool that shows something in the chat itself gives it as its artifact; the feature that owns the tool draws it. */

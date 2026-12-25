@@ -2,7 +2,7 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { AgentEvent } from '../src/shared/events';
 import JSZip from 'jszip';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService } from '../src/main/agent/service';
@@ -12,7 +12,7 @@ import { documentTools, inWorkspace } from '../src/main/agent/tools/doc-tools';
 import { createOffice } from '../contrib/office/common/engine/office';
 import { extractText, writeDocx } from '../src/main/agent/documents/documents';
 import { writeXlsx } from '../contrib/office/common/engine/xlsx-writer';
-import { MemoryStore } from '../src/main/memory';
+import { MemoryStore } from '../contrib/memory/server/store';
 import { memoryTools } from '../contrib/memory/server/tools';
 import { checkUrl, formatWebError, htmlToText, parseSearch, privateAddress, runSearch, webTools, type WebNet } from '../contrib/web/server/tools';
 import { deck, researchSpy, searchProviderNet, tinyPdf } from './web-docs-fixtures';
@@ -276,7 +276,18 @@ const noChart = await refused([{ layout: 'chart', title: 'T' }]);
 ok(noChart.includes('missing'), 'chart slide without a chart explained');
 
 // ---- memory ----
-const mem = new MemoryStore(join(root, 'memory.json'));
+const notesPath = join(root, 'memory.json');
+const noteFile = {
+  load: (): unknown => {
+    try {
+      return JSON.parse(readFileSync(notesPath, 'utf8'));
+    } catch {
+      return [];
+    }
+  },
+  save: (notes: unknown) => writeFileSync(notesPath, JSON.stringify(notes))
+};
+const mem = new MemoryStore(noteFile);
 const [save, forget] = memoryTools(mem) as StructuredToolInterface[];
 const savedNote = await save.invoke({ note: 'Prefers British English' });
 ok(savedNote.includes('#1'), 'note saved');
@@ -285,7 +296,7 @@ ok(duplicateNote.includes('#1') && mem.list().length === 1, 'duplicate not added
 const longNote = await save.invoke({ note: 'x'.repeat(500) });
 ok(longNote.startsWith('Error'), 'long note refused');
 ok(mem.block().includes('<memory>') && mem.block().includes('1. Prefers British English'), 'block lists notes');
-ok(new MemoryStore(join(root, 'memory.json')).list().length === 1, 'notes survive a restart');
+ok(new MemoryStore(noteFile).list().length === 1, 'notes survive a restart');
 await forget.invoke({ id: 1 });
 ok(mem.list().length === 0 && mem.block() === '', 'forgotten; empty block when none');
 ok(
@@ -303,7 +314,7 @@ const { Spy, toolNames, prompts, subAgent } = researchSpy();
 const svc = new AgentService({
   resolveModel: () => new Spy({}),
   tools: () => [...webTools(net, pub), ...documentTools(), ...memoryTools(mem)],
-  personal: { instructions: () => '', memory: () => mem.block(), skillSources: () => [], userSkillsDir: root }
+  personal: { instructions: () => '', aboutUser: () => mem.block(), skillSources: () => [], userSkillsDir: root }
 });
 const evs: AgentEvent[] = [];
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'who is?', (e) => evs.push(e));

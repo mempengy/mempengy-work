@@ -60,7 +60,6 @@ async function exportOf(db: DatabaseSync, paths: ReturnType<typeof folders>) {
     dir: paths.dir,
     workspaceRoot: paths.workspaceRoot,
     appVersion: 'test',
-    memory: [{ id: 1, text: 'likes tea', at: 1 }],
     out,
     readable: () => [{ path: 'readable/a.md', content: '# a' }]
   });
@@ -80,17 +79,14 @@ test('an export imports into an empty app as the same library', async () => {
 
   const targetDb = freshDb();
   const targetPaths = folders();
-  const notes: string[] = [];
   const result = await applyImport({
     path: zip,
     db: targetDb,
     dir: targetPaths.dir,
-    workspaceRoot: targetPaths.workspaceRoot,
-    memory: { add: (note) => notes.push(note) }
+    workspaceRoot: targetPaths.workspaceRoot
   });
   assert.equal(result.chats, 1);
   assert.equal(result.artifacts, 1);
-  assert.deepEqual(notes, ['likes tea']);
   assert.equal(readFileSync(join(targetPaths.dir, 'contrib', 'scratchpad', 't1.json'), 'utf8'), '{"text":"note"}', "features' files travel too");
   assert.equal(result.attachments, 0, 'and are not counted as attachments');
   assert.equal(readFileSync(join(targetPaths.workspaceRoot, 'p1', 'file.txt'), 'utf8'), 'hello');
@@ -119,7 +115,7 @@ test('importing the same file twice adds nothing the second time', async () => {
   const zip = await exportOf(source, sourcePaths);
   const targetDb = freshDb();
   const targetPaths = folders();
-  const opts = { path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot, memory: { add: () => {} } };
+  const opts = { path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot };
   await applyImport(opts);
   const before = dump(targetDb, 'SELECT (SELECT COUNT(*) FROM items) i, (SELECT COUNT(*) FROM token_usage) u, (SELECT COUNT(*) FROM artifacts) a');
   const preview = await previewImport(zip, targetDb);
@@ -139,7 +135,7 @@ test('into an app that has its own documents, ids shift and links follow', async
   seed(targetDb, 'other');
   seed(targetDb, 'other2');
   const targetPaths = folders();
-  await applyImport({ path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot, memory: { add: () => {} } });
+  await applyImport({ path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot });
   const art = dump(targetDb, "SELECT id FROM artifacts WHERE thread_id = 't1'")[0] as { id: number };
   assert.equal(art.id, 3);
   const cm = dump(targetDb, "SELECT doc_id FROM comments WHERE thread_id = 't1'")[0] as { doc_id: number };
@@ -163,7 +159,7 @@ test('a damaged export is refused before anything changes', async () => {
   const targetDb = freshDb();
   const targetPaths = folders();
   await assert.rejects(
-    () => applyImport({ path: badPath, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot, memory: { add: () => {} } }),
+    () => applyImport({ path: badPath, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot }),
     (e) => e instanceof Error
   );
   assert.equal((dump(targetDb, 'SELECT COUNT(*) n FROM threads')[0] as { n: number }).n, 0);
@@ -196,7 +192,7 @@ test('a cancelled export leaves no file behind', async () => {
   ctl.abort();
   const out = join(sourcePaths.root, 'out.zip');
   await assert.rejects(
-    () => exportAll({ db: source, dir: sourcePaths.dir, workspaceRoot: sourcePaths.workspaceRoot, appVersion: 't', memory: [], out, signal: ctl.signal }),
+    () => exportAll({ db: source, dir: sourcePaths.dir, workspaceRoot: sourcePaths.workspaceRoot, appVersion: 't', out, signal: ctl.signal }),
     /cancelled/
   );
   assert.ok(!existsSync(out) && !existsSync(`${out}.part`));
@@ -210,7 +206,7 @@ test('paths inside the old workspace folder follow to the new one', async () => 
   const zip = await exportOf(source, sourcePaths);
   const targetDb = freshDb();
   const targetPaths = folders();
-  await applyImport({ path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot, memory: { add: () => {} } });
+  await applyImport({ path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot });
   assert.equal((dump(targetDb, 'SELECT workspace FROM threads')[0] as { workspace: string }).workspace, join(targetPaths.workspaceRoot, 'p1'));
 });
 
@@ -274,7 +270,7 @@ test('links in documents and comments still point at the same rows after an impo
   const targetDb = freshDb();
   seedLinked(targetDb, 'other');
   const targetPaths = folders();
-  const options = { path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot, memory: { add: () => {} } };
+  const options = { path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot };
   await applyImport(options);
   const document = dump(targetDb, "SELECT id, markdown FROM artifacts WHERE thread_id = 't1'")[0] as { id: number; markdown: string };
   assert.equal(document.id, 2);

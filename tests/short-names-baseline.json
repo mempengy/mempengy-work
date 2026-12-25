@@ -140,6 +140,6 @@
   "src/renderer/src/contrib-host/client.ts": 1,
   "src/renderer/src/dev/fake-chats.ts": 3,
   "src/renderer/src/dev/fakeAgent.ts": 1,
-  "src/shared/transcript-events.ts": 28,
+  "src/shared/transcript-events.ts": 27,
   "src/shared/transcript.ts": 4
 }

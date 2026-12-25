@@ -31,7 +31,6 @@ export interface HandlerParts {
 
 function createThreadService({ models, stores, services, agent: { agent, features }, sessions, runs }: HandlerParts) {
   const { threads, transcripts } = models;
-  const { shown } = stores;
 
   return new ThreadService({
     threads,
@@ -45,11 +44,6 @@ function createThreadService({ models, stores, services, agent: { agent, feature
     snapshots: runs.snapshots,
     artifacts: stores.artifacts,
     comments: stores.comments,
-    pruneShown: () =>
-      shown.prune(
-        (id) => !!threads.get(id),
-        (id) => transcripts.mentions(id)
-      ),
     hooks: [...features.privileged.threadHooks, { onDeleted: features.threadDeleted, onFork: ({ from, to }) => features.threadForked(from, to) }]
   });
 }
@@ -58,7 +52,7 @@ function createThreadService({ models, stores, services, agent: { agent, feature
 export function registerHandlers(parts: HandlerParts) {
   const { paths, models, stores, extensions, services, sessions } = parts;
   const { settings, providers, providerAuth, db, threads, transcripts } = models;
-  const { artifacts, comments, memory, projects, attachments } = stores;
+  const { artifacts, comments, projects, attachments } = stores;
   const { agent, features } = parts.agent;
   const { runs, submission, commentAsks, tracker, snapshots } = parts.runs;
   const privilegedIpc = features.privileged.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
@@ -78,7 +72,6 @@ export function registerHandlers(parts: HandlerParts) {
     threads,
     transcripts,
     artifacts,
-    memory,
     paths,
     appVersion: app.getVersion(),
     features: { exportData: features.exportData, importData: features.importData },
@@ -106,7 +99,6 @@ export function registerHandlers(parts: HandlerParts) {
     mcp: extensions.mcp,
     skills: extensions.skills,
     plugins: extensions.plugins,
-    memory,
     jobs: services.jobs,
     projects,
     sessions,

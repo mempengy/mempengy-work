@@ -1,11 +1,6 @@
 {
-  "src/feature-api/main.ts": {
-    "memory": 1,
-    "visuals": 1
-  },
   "src/feature-api/shared.ts": {
-    "office": 1,
-    "web": 1
+    "office": 1
   },
   "src/main/agent/documents/documents.ts": {
     "office": 9
@@ -28,10 +23,6 @@
   "src/main/boot/handlers.ts": {
     "huddle": 2
   },
-  "src/main/boot/stores.ts": {
-    "memory": 3,
-    "visuals": 2
-  },
   "src/main/capture-choice.ts": {
     "computer": 1
   },
@@ -41,30 +32,14 @@
   "src/main/contrib-host/privileged.ts": {
     "huddle": 1
   },
-  "src/main/contrib-host/types.ts": {
-    "memory": 2,
-    "visuals": 2
-  },
-  "src/main/core-tools.ts": {
-    "web": 2
-  },
   "src/main/first-party.ts": {
     "huddle": 3
   },
-  "src/main/ipc/index.ts": {
-    "web": 3
-  },
   "src/main/ipc/settings.ts": {
-    "huddle": 6,
-    "memory": 3,
-    "web": 5
+    "huddle": 6
   },
   "src/main/ipc/types.ts": {
-    "huddle": 1,
-    "memory": 2
-  },
-  "src/main/memory.ts": {
-    "memory": 8
+    "huddle": 1
   },
   "src/main/message-submission.ts": {
     "huddle": 1
@@ -72,44 +47,11 @@
   "src/main/plugins/contents.ts": {
     "lsp": 1
   },
-  "src/main/settings/index.ts": {
-    "web": 16
-  },
-  "src/main/settings/preferences.ts": {
-    "web": 9
-  },
-  "src/main/settings/public.ts": {
-    "web": 9
-  },
-  "src/main/settings/secrets.ts": {
-    "web": 1
-  },
-  "src/main/settings/stored.ts": {
-    "web": 6
-  },
-  "src/main/shown-protocol.ts": {
-    "visuals": 2
-  },
-  "src/main/shown.ts": {
-    "visuals": 1
-  },
-  "src/main/transfer/format.ts": {
-    "memory": 1
-  },
-  "src/main/transfer/service.ts": {
-    "memory": 2
-  },
   "src/renderer/src/actors/ClaimNote.tsx": {
     "office": 3
   },
   "src/renderer/src/components/FilePreview.tsx": {
     "office": 4
-  },
-  "src/renderer/src/components/chat/Blocks.tsx": {
-    "visuals": 3
-  },
-  "src/renderer/src/components/chat/ShownBlock.tsx": {
-    "visuals": 1
   },
   "src/renderer/src/components/comments/use-mentions.ts": {
     "huddle": 5
@@ -117,24 +59,12 @@
   "src/renderer/src/components/file-format.ts": {
     "office": 5
   },
-  "src/renderer/src/components/settings/advanced.tsx": {
-    "web": 13
-  },
-  "src/renderer/src/components/settings/memory.tsx": {
-    "memory": 3
-  },
   "src/renderer/src/dev/fake-demos.ts": {
     "memory": 1,
     "web": 2
   },
-  "src/renderer/src/dev/fake-extensions.ts": {
-    "memory": 3
-  },
   "src/renderer/src/dev/fake-files.ts": {
     "office": 10
-  },
-  "src/renderer/src/dev/fake-settings.ts": {
-    "web": 5
   },
   "src/renderer/src/tabs.ts": {
     "office": 1
@@ -145,26 +75,14 @@
   "src/shared/ipc/common.ts": {
     "huddle": 1
   },
-  "src/shared/ipc/settings-channels.ts": {
-    "memory": 7,
-    "web": 8
-  },
-  "src/shared/ipc/settings.ts": {
-    "memory": 1,
-    "web": 10
-  },
   "src/shared/policy-summary.ts": {
     "worker": 1
-  },
-  "src/themes/pengy-default/copy/en/common.ts": {
-    "web": 2
   },
   "src/themes/pengy-default/copy/en/pane.ts": {
     "worker": 1
   },
   "src/themes/pengy-default/copy/en/system.ts": {
     "huddle": 2,
-    "lsp": 1,
-    "memory": 1
+    "lsp": 1
   }
 }

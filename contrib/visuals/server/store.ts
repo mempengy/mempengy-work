@@ -1,59 +1,19 @@
 /**
- * Keeps what `show_image` and `show_frame` put in the chat, and serves it. Each item is a snapshot in app data, so the chat still
- * shows it after the originals change. A page runs with no network: its CSP allows only its own files, and requests from a frame
- * are cancelled here as well. WebRTC gets past both; that gap is known (docs/show-tools-plan.md).
+ * Keeps what `show_image` and `show_frame` put in the chat, and serves it on the app's sandboxed page scheme. Each item is a snapshot
+ * in the feature's data folder, so the chat still shows it after the originals change.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { FRAME_SCHEME, type Shown } from '../shared/shown';
+import { CONTENT_TYPES, frameCsp } from '../../../src/feature-api/main';
+import type { Shown } from '../common/shown';
 
 export const MAX_SHOWN_BYTES = 25 * 1024 * 1024;
 
 const ID = /^[0-9a-f-]{36}$/;
 
-export const CONTENT_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.htm': 'text/html; charset=utf-8',
-  '.js': 'text/javascript',
-  '.mjs': 'text/javascript',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.wasm': 'application/wasm',
-  '.txt': 'text/plain; charset=utf-8',
-  '.csv': 'text/csv',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.svg': 'image/svg+xml',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf'
-};
-
 /** Tells the app how tall the page is. */
 const SIZER = `<script>(()=>{const send=()=>{const b=document.body;if(b)parent.postMessage({pengyHeight:Math.ceil(b.getBoundingClientRect().height)+16},'*')};addEventListener('load',()=>{send();new ResizeObserver(send).observe(document.body)})})()</script>`;
-
-export function frameCsp(id: string): string {
-  const own = `${FRAME_SCHEME}://${id}`;
-
-  return [
-    'sandbox allow-scripts',
-    "default-src 'none'",
-    `script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: ${own}`,
-    `style-src 'unsafe-inline' ${own}`,
-    `img-src data: blob: ${own}`,
-    `font-src data: ${own}`,
-    `media-src data: blob: ${own}`,
-    `connect-src data: blob: ${own}`,
-    `worker-src blob: ${own}`,
-    "frame-src 'none'",
-    "form-action 'none'",
-    "base-uri 'none'"
-  ].join('; ');
-}
 
 interface Meta {
   threadId: string;

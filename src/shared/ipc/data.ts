@@ -18,7 +18,7 @@ export interface ImportPreview {
   fileName: string;
   exportedAt: number;
   appVersion: string;
-  counts: { chats: number; projects: number; artifacts: number; attachments: number; workspaceFiles: number; memoryNotes: number };
+  counts: { chats: number; projects: number; artifacts: number; attachments: number; workspaceFiles: number };
   existingChats: number;
   bytes: number;
 }

@@ -107,28 +107,5 @@ export default {
       hint: (name: string) => `${name} only asks before installing or removing skills, plugins and connectors. Commands run with your full permissions.`
     }
   },
-  search: {
-    exa: {
-      label: 'Exa',
-      hint: 'Exa API key',
-      docs: 'Neural and keyword web search API.'
-    },
-    tavily: {
-      label: 'Tavily',
-      docs: 'Search API built for AI agents.'
-    },
-    brave: {
-      label: 'Brave Search',
-      docs: 'Fast web search API (free tier available).'
-    },
-    searxng: {
-      label: 'SearXNG (self-hosted)',
-      docs: 'Uses the JSON API (/search?format=json).'
-    },
-    duckduckgo: {
-      label: 'DuckDuckGo (free, no key)',
-      docs: 'May be blocked on some networks or rate-limited.'
-    }
-  },
   you: 'You'
 };

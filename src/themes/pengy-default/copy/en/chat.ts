@@ -552,7 +552,7 @@ export default {
     runUnsandboxed: 'Run unsandboxed',
     writes: (file: string, count: number) => `Writes ${file} · ${count} ${count === 1 ? 'line' : 'lines'}`,
     allowNetworkChat: 'Allow network for this conversation',
-    allowNetwork: 'Allow network for this command',
+    allowNetwork: 'Allow network for this command'
   },
   ask: {
     q: 'Q',
@@ -600,7 +600,6 @@ export default {
     sandboxUnavailable: 'No sandbox is available on this platform.',
     noFolder: 'No folder',
     instructions: 'Instructions',
-    memory: 'Memory',
     connectors: 'Connectors',
     connect: 'Connect',
     failed: 'Failed',
@@ -659,7 +658,7 @@ export default {
   },
   preview: {
     enlarge: 'Make the preview larger',
-    shrink: 'Make the preview smaller',
+    shrink: 'Make the preview smaller'
   },
   planApproval: {
     title: 'Approve this plan?',

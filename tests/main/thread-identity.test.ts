@@ -109,7 +109,7 @@ test('an export from an older build gets the same, and the chats already here ke
   const dir = join(folder, 'pengy');
   mkdirSync(dir);
   const out = join(folder, 'out.zip');
-  await exportAll({ db: old, dir, workspaceRoot: join(folder, 'work'), appVersion: 'old', memory: [], out, readable: () => [] });
+  await exportAll({ db: old, dir, workspaceRoot: join(folder, 'work'), appVersion: 'old', out, readable: () => [] });
 
   const { db, threads, transcripts } = openStores();
   const own = threads.create(null, 'm', { title: 'Mine' });
@@ -118,8 +118,7 @@ test('an export from an older build gets the same, and the chats already here ke
     path: await withoutPart(out, 'data/huddle_questions.jsonl'),
     db,
     dir,
-    workspaceRoot: join(folder, 'work'),
-    memory: { add: () => undefined }
+    workspaceRoot: join(folder, 'work')
   });
   // Workers are no longer part of an export: an old worker chat comes in as a chat a feature ran, which the list leaves out.
   assert.deepEqual(identities(db), { ...EXPECTED, worker: ['agent', 'user'], [own.id]: ['chat', 'user'] });

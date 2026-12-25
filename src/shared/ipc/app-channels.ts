@@ -20,7 +20,7 @@ export interface AppIpc {
   'cli:uninstall': () => CliStatus;
   /** Bytes of chat history and of workspace files on this Mac, and how many chats there are. */
   'data:usage': () => DataUsage;
-  /** Deletes every chat, project and workspace file, then restarts the app. Settings, keys, memory and linked folders stay. */
+  /** Deletes every chat, project and workspace file, then restarts the app. Settings, keys, features' settings and linked folders stay. */
   'data:clear': () => void;
   /** Deletes everything the app keeps, then restarts it as a first launch. */
   'data:reset': () => void;

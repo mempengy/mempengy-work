@@ -20,7 +20,7 @@ export function appPaths(root: string, cache: string) {
     db: join(history, 'pengy.db'),
     /** Settings, keys and connector config. */
     config: join(priv, 'config'),
-    /** What the user added: memory, skills, plugins. */
+    /** What the user added: skills, plugins. */
     user: join(priv, 'user'),
     /** Electron's `userData`: cookies, local storage, Chromium's caches. */
     browser: join(priv, 'browser'),

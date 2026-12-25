@@ -128,7 +128,6 @@ function ImportDialog({ preview, onClose, onConfirm }: { preview: ImportPreview 
             </li>
             <li>{copy.settings.data.import.documents(counts.artifacts, counts.projects)}</li>
             <li>{copy.settings.data.import.files(counts.attachments, counts.workspaceFiles)}</li>
-            <li>{copy.settings.data.import.memoryNotes(counts.memoryNotes)}</li>
           </ul>
           <p class="mt-3 text-xs text-muted-foreground">{copy.settings.data.import.summary(fresh, personaName())}</p>
           <div class="mt-4 flex justify-end gap-2">

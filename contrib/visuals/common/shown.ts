@@ -1,3 +1,5 @@
+import { FRAME_SCHEME } from '../../../src/feature-api/shared';
+
 /** A picture or a pre-built page the agent put in its reply. The files are served from `pengy-frame://<id>/`. */
 export interface Shown {
   id: string;
@@ -10,7 +12,6 @@ export interface Shown {
   caption?: string;
 }
 
-export const FRAME_SCHEME = 'pengy-frame';
 export const FRAME_HEIGHT = { min: 120, start: 360, max: 720 };
 
 export const shownUrl = (shown: Pick<Shown, 'id' | 'entry'>): string =>

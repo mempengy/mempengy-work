@@ -34,12 +34,12 @@ test('a field the app does not know stays in the file and is not shown to the wi
 test('no key or token reaches the window or the settings file', () => {
   const { dir, settings, read } = openSettings();
   settings.setKey('acme', 'secret-key');
-  settings.setSearchKey('brave', 'secret-search');
+  settings.featureSecrets('web').set('brave', 'secret-search');
   settings.addCustomProvider('Local', 'http://localhost:1234/', 'secret-custom');
   settings.setCredential('acme', { kind: 'oauth', accessToken: 'secret-token', refreshToken: 'secret-refresh', account: 'sam' });
   const shown = settings.public();
   assert.deepEqual(shown.authStatus.acme, { connected: true, method: 'oauth', account: 'sam' });
-  assert.equal(shown.search.keys.brave, true);
+  assert.equal(settings.featureSecrets('web').get('brave'), 'secret-search');
   assert.doesNotMatch(JSON.stringify(shown) + read('settings.json') + read('secrets.json'), /secret-/);
   assert.equal(statSync(join(dir, 'secrets.json')).mode & 0o777, 0o600);
 });

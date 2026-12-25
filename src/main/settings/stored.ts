@@ -1,13 +1,4 @@
-import {
-  type CustomProvider,
-  type HelperModels,
-  type ModelEntry,
-  type Orchestrator,
-  type Profile,
-  type SearchProviderId,
-  DEFAULT_PERSONA,
-  ORCHESTRATOR_OFF
-} from '../../shared/ipc';
+import { type CustomProvider, type HelperModels, type ModelEntry, type Orchestrator, type Profile, DEFAULT_PERSONA, ORCHESTRATOR_OFF } from '../../shared/ipc';
 import { readJson } from '../json-file';
 import type { PermissionMode, SandboxConfig } from '../../shared/events';
 import { DEFAULT_PARALLEL_AGENTS } from '../../shared/parallel-agents';
@@ -31,8 +22,6 @@ export interface Stored {
   activeVariants: Record<string, string>;
   permissionMode: PermissionMode;
   sandbox: SandboxConfig;
-  searchProvider: SearchProviderId;
-  searxngUrl: string;
   instructions: string;
   profile: Profile;
   onboarded: boolean;
@@ -54,8 +43,6 @@ export const DEFAULTS: Stored = {
   activeVariants: {},
   permissionMode: 'ask',
   sandbox: { enabled: true, network: false, registries: true },
-  searchProvider: 'duckduckgo',
-  searxngUrl: '',
   instructions: '',
   profile: { personaName: DEFAULT_PERSONA, tone: '', userName: '' },
   disabledSkills: [],

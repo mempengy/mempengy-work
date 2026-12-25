@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ShownStore, frameCsp } from '../../src/main/shown';
+import { ShownStore } from '../../contrib/visuals/server/store';
+import { frameCsp } from '../../src/main/frame-policy';
 import { showTools } from '../../contrib/visuals/server/tools';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
-import { shownUrl, type Shown } from '../../src/shared/shown';
+import { shownUrl, type Shown } from '../../contrib/visuals/common/shown';
 import { decide, type Context } from '../../src/shared/policy';
 import { openStores } from '../support/stores';
 
@@ -27,9 +28,10 @@ function setup() {
     const message = (await (tool as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(
       { type: 'tool_call', id: 'c', name: tool.name, args },
       { configurable: { thread_id: 't1', workspace: work } }
-    )) as unknown as { content: string; artifact?: { show: Shown } };
+    )) as unknown as { content: string; artifact?: { chatView: { feature: string; payload: string } } };
+    const view = message.artifact?.chatView;
 
-    return { text: message.content, show: message.artifact?.show };
+    return { text: message.content, show: view ? (JSON.parse(view.payload) as Shown) : undefined, feature: view?.feature };
   };
 
   return { store, run, image, frame };
@@ -73,7 +75,7 @@ test('what was shown lasts while any chat refers to it', async () => {
   const { show } = await run(image, { path: 'plot.png', alt: 'a' });
   const { threads, transcripts } = openStores();
   const chat = threads.create(null, 'm').id;
-  transcripts.appendEvent(chat, { type: 'show', show: show! });
+  transcripts.appendEvent(chat, { type: 'chat_view', feature: 'visuals', payload: JSON.stringify(show) });
   const status = () => store.respond(shownUrl(show!)).status;
   store.prune(
     () => false,
@@ -88,9 +90,14 @@ test('what was shown lasts while any chat refers to it', async () => {
   assert.equal(status(), 404);
 });
 
-test('the event becomes a block in the chat', () => {
-  const shown: Shown = { id: 'i', kind: 'page', title: 't', entry: 'index.html' };
-  assert.deepEqual(applyEvent(emptyState(), { type: 'show', show: shown }, 0).blocks, [{ id: 1, kind: 'show', shown }]);
+test('the event becomes a block in the chat that the visuals draw', async () => {
+  const { run, image } = setup();
+  const { show, feature } = await run(image, { path: 'plot.png', alt: 'a plot' });
+  const payload = JSON.stringify(show);
+  assert.equal(feature, 'visuals');
+  assert.deepEqual(applyEvent(emptyState(), { type: 'chat_view', feature: 'visuals', payload }, 0).blocks, [
+    { id: 1, kind: 'chat_view', feature: 'visuals', payload }
+  ]);
 });
 
 test('showing never asks, in any mode or while planning', () => {

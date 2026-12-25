@@ -26,7 +26,7 @@ export async function pinnedRepoMap(pinned: Map<string, string>, options: RunOpt
 }
 
 /** Everything about the user and the project that goes into the prompt after the agent's own words. */
-export function promptContext(options: RunOptions, parts: { profile: string; standing: string; map: string; memory: string }): string {
+export function promptContext(options: RunOptions, parts: { profile: string; standing: string; map: string; aboutUser: string }): string {
   const added = options.folders ?? [];
   // The main folder's instructions come first; together the folders' files stay within one file's limit.
   const folderDocs = added.flatMap((dir) => {
@@ -41,7 +41,7 @@ export function promptContext(options: RunOptions, parts: { profile: string; sta
     instructionBlock(parts.standing, [options.instructions, projectNotes].filter(Boolean).join('\n\n')),
     folderNote(options.workspace, added, options.missingFolders ?? [], !!options.readOnlyFolders),
     parts.map,
-    parts.memory,
+    parts.aboutUser,
     options.promptExtra
   ]
     .filter(Boolean)

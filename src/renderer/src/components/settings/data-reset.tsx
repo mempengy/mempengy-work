@@ -46,7 +46,7 @@ function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (isO
       <ul class="list-disc pl-4 text-xs leading-relaxed">
         <li>{copy.settings.data.reset.chats}</li>
         <li>{copy.settings.data.reset.settings}</li>
-        <li>{copy.settings.data.reset.memory}</li>
+        <li>{copy.settings.data.reset.extras}</li>
         <li>{copy.settings.data.reset.files(personaName())}</li>
       </ul>
       <p class="mt-3 text-xs text-muted-foreground">{copy.settings.data.reset.folders}</p>

@@ -1,23 +1,29 @@
-import type { MemoryNote } from '../shared/ipc';
-import { readJson, writeJson } from './json-file';
-import { copy } from '../themes/active';
-import { isRecord } from '../shared/guards';
+import { isRecord } from '../../../src/feature-api/shared';
+import type { MemoryNote } from '../common/note';
+import { copy } from '../copy';
 
 export const MAX_NOTES = 100;
 export const MAX_NOTE = 400;
 
-/** What Mempengy remembers about you between chats: short notes, kept in one file in app data. */
+/** Where the notes are kept: the feature's own settings file, which "Clear data" leaves alone. */
+export interface NoteFile {
+  load(): unknown;
+  save(notes: MemoryNote[]): void;
+}
+
+/** What the app remembers about the user between chats: short notes. */
 export class MemoryStore {
   private notes: MemoryNote[] = [];
-  constructor(private file: string) {
-    const raw = readJson<unknown>(file, []);
+
+  constructor(private file: NoteFile) {
+    const raw = file.load();
     if (Array.isArray(raw)) {
       this.notes = raw.filter((note): note is MemoryNote => isRecord(note) && typeof note.id === 'number' && typeof note.text === 'string').slice(0, MAX_NOTES);
     }
   }
 
   private save() {
-    writeJson(this.file, this.notes, { mode: 0o600 });
+    this.file.save(this.notes);
   }
 
   list(): MemoryNote[] {
@@ -27,23 +33,23 @@ export class MemoryStore {
   add(text: string): MemoryNote {
     const trimmed = text.replace(/\s+/g, ' ').trim();
     if (!trimmed) {
-      throw new Error(copy.system.memory.empty);
+      throw new Error(copy.errors.empty);
     }
 
     if (trimmed.length > MAX_NOTE) {
-      throw new Error(copy.system.memory.noteLimit(MAX_NOTE));
+      throw new Error(copy.errors.noteLimit(MAX_NOTE));
     }
 
-    const dup = this.notes.find((note) => note.text.toLowerCase() === trimmed.toLowerCase());
-    if (dup) {
-      return dup;
+    const duplicate = this.notes.find((note) => note.text.toLowerCase() === trimmed.toLowerCase());
+    if (duplicate) {
+      return duplicate;
     }
 
     if (this.notes.length >= MAX_NOTES) {
-      throw new Error(copy.system.memory.full(MAX_NOTES));
+      throw new Error(copy.errors.full(MAX_NOTES));
     }
 
-    const note = { id: Math.max(0, ...this.notes.map((note) => note.id)) + 1, text: trimmed, at: Date.now() };
+    const note = { id: Math.max(0, ...this.notes.map((existing) => existing.id)) + 1, text: trimmed, at: Date.now() };
     this.notes.push(note);
     this.save();
 

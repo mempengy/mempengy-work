@@ -87,6 +87,11 @@ export function joinExtensions(extensions: readonly AgentExtension[]): AgentExte
 
   return {
     promptNote: (toolNames) => extensions.map((extension) => extension.promptNote?.(toolNames) ?? '').join(''),
+    aboutUser: () =>
+      extensions
+        .map((extension) => extension.aboutUser?.() ?? '')
+        .filter(Boolean)
+        .join('\n\n'),
     promptNoteInEveryMode: (toolNames) => extensions.map((extension) => extension.promptNoteInEveryMode?.(toolNames) ?? '').join(''),
     nudges: (toolNames) => extensions.flatMap((extension) => extension.nudges?.(toolNames) ?? []),
     middleware: (toolNames) => extensions.flatMap((extension) => extension.middleware?.(toolNames) ?? []),

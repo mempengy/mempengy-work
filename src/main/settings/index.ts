@@ -1,16 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type {
-  CustomProvider,
-  HelperRole,
-  ModelEntry,
-  Profile,
-  ProviderId,
-  ProviderMeta,
-  PublicSettings,
-  SearchProviderId,
-  SettingsPatch
-} from '../../shared/ipc';
+import type { CustomProvider, HelperRole, ModelEntry, Profile, ProviderId, ProviderMeta, PublicSettings, SettingsPatch } from '../../shared/ipc';
 import { findModel } from '../../shared/model-ref';
 import { seesImages } from '../../shared/vision';
 import { Changed } from '../changes';
@@ -18,7 +8,7 @@ import { writeAtomic } from '../json-file';
 import { Preferences } from './preferences';
 import { ProviderCatalog } from './provider-catalog';
 import { publicSettings } from './public';
-import { registrationSecret, searchSecret, SecretStore, type Cipher, type OAuthRegistration, type ProviderCredential } from './secrets';
+import { featureSecret, registrationSecret, SecretStore, type FeatureSecrets, type Cipher, type OAuthRegistration, type ProviderCredential } from './secrets';
 import { readStored, type Stored } from './stored';
 
 export type { Cipher, OAuthRegistration, ProviderCredential } from './secrets';
@@ -131,21 +121,16 @@ export class Settings {
     return this.setCredential(provider, { ...credential, needsReauth });
   }
 
-  /** Main-process only. Never forwarded to the renderer. */
-  getSearchKey(provider: SearchProviderId): string | undefined {
-    return this.secrets.key(searchSecret(provider));
-  }
+  /** A feature's own keys, kept encrypted beside the providers' and named `contrib:<feature>:<name>`. Main-process only. */
+  featureSecrets(feature: string): FeatureSecrets {
+    const idOf = (name: string) => featureSecret(feature, name);
 
-  setSearchKey(provider: SearchProviderId, key: string) {
-    this.secrets.setKey(searchSecret(provider), key);
-
-    return this.public();
-  }
-
-  clearSearchKey(provider: SearchProviderId) {
-    this.secrets.remove(searchSecret(provider));
-
-    return this.public();
+    return {
+      get: (name) => this.secrets.key(idOf(name)),
+      has: (name) => this.secrets.has(idOf(name)),
+      set: (name, value) => this.secrets.setKey(idOf(name), value),
+      remove: (name) => this.secrets.remove(idOf(name))
+    };
   }
 
   // ---- Providers and models ----
@@ -250,14 +235,6 @@ export class Settings {
     return this.stored.sandbox;
   }
 
-  get searchProvider() {
-    return this.stored.searchProvider;
-  }
-
-  get searxngUrl() {
-    return this.stored.searxngUrl;
-  }
-
   get instructions() {
     return this.stored.instructions;
   }
@@ -313,12 +290,6 @@ export class Settings {
   setDisabledSkills(ids: string[]) {
     this.preferences.setDisabledSkills(ids);
     this.save();
-  }
-
-  setSearch(patch: { provider?: SearchProviderId; searxngUrl?: string }) {
-    this.preferences.setSearch(patch);
-
-    return this.save();
   }
 
   setWorkspace(path: string | null) {

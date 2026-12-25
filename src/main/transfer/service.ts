@@ -5,7 +5,6 @@ import { exportFileName, threadToMarkdown } from '../../shared/export';
 import { copy } from '../../themes/active';
 import type { ArtifactStore } from '../artifacts';
 import type { ThreadStore } from '../db';
-import type { MemoryStore } from '../memory';
 import type { AppPaths } from '../paths';
 import { dataSizes, scheduleClear, scheduleReset } from '../stored-data';
 import type { TranscriptStore } from '../transcript-store';
@@ -19,7 +18,6 @@ export interface DataTransferOptions {
   threads: ThreadStore;
   transcripts: TranscriptStore;
   artifacts: ArtifactStore;
-  memory: MemoryStore;
   paths: AppPaths;
   appVersion: string;
   /** What features keep in databases of their own: given to an export, and taken back from an import. */
@@ -58,7 +56,7 @@ export class DataTransfer {
   }
 
   async export(out: string): Promise<DataProgress> {
-    const { db, transcripts, memory, paths, appVersion } = this.options;
+    const { db, transcripts, paths, appVersion } = this.options;
 
     return this.run('export', async (signal, onProgress) => {
       transcripts.flushAll();
@@ -67,7 +65,6 @@ export class DataTransfer {
         dir: paths.history,
         workspaceRoot: paths.workspaces,
         appVersion,
-        memory: memory.list(),
         out,
         signal,
         onProgress,
@@ -102,7 +99,7 @@ export class DataTransfer {
       throw new Error(copy.system.data.chooseFirst);
     }
 
-    const { db, memory, paths } = this.options;
+    const { db, paths } = this.options;
 
     return this.run('import', async (signal, onProgress) => {
       const imported = await applyImport({
@@ -110,7 +107,6 @@ export class DataTransfer {
         db,
         dir: paths.history,
         workspaceRoot: paths.workspaces,
-        memory,
         importFeature: this.options.features.importData,
         signal,
         onProgress
@@ -135,7 +131,7 @@ export class DataTransfer {
     scheduleClear(this.options.paths);
   }
 
-  /** As `scheduleClear`, for settings, keys, memory, skills and plugins too. */
+  /** As `scheduleClear`, for settings, keys, skills, plugins and features' settings too. */
   scheduleReset(): void {
     if (this.busy) {
       throw new Error(copy.system.data.waitExport);

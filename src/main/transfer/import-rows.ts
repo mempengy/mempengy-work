@@ -140,7 +140,7 @@ function startRowImport(options: ImportOptions, manifest: Manifest): RowImport {
     haveThreads: new Set((db.prepare('SELECT id FROM threads').all() as { id: string }[]).map((row) => row.id)),
     added: setPerTable(),
     skipped: setPerTable(),
-    result: { chats: 0, skippedChats: 0, artifacts: 0, attachments: 0, workspaceFiles: 0, memoryNotes: 0 }
+    result: { chats: 0, skippedChats: 0, artifacts: 0, attachments: 0, workspaceFiles: 0 }
   };
 }
 

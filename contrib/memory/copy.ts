@@ -15,5 +15,22 @@ export const copy = featureCopy('memory', {
     hint: 'You can delete it any time in Settings.',
     approve: 'Remember',
     deny: "Don't remember"
+  },
+  errors: {
+    empty: 'Nothing to remember.',
+    full: (max: string | number | null | undefined) => `Memory is full (${max} notes). Forget some first.`,
+    noteLimit: (max: string | number | null | undefined) => `Keep a note under ${max} characters; split it into smaller facts.`
+  },
+  settings: {
+    forget: 'Forget this',
+    empty: 'Nothing remembered yet',
+    forgetAll: 'Forget everything',
+    confirmForget: 'Confirm: forget everything',
+    emptyDetail: (name: string | number | null | undefined) =>
+      `Tell ${name} something that should stick, like how you like answers written, and it can jot a note here. It asks first unless you've set it to auto-approve.`
+  },
+  settingsTab: {
+    label: 'Memory',
+    blurb: (name: string | number | null | undefined) => `What ${name} remembers about you. Delete anything you’d rather it forgot.`
   }
 });

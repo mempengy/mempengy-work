@@ -27,6 +27,8 @@ export interface AgentExtension {
   nudges?: (toolNames: ReadonlySet<string>) => ShellNudge[];
   /** Tools only a chat with a role is offered, and what any other chat that calls one is told. */
   roleOnlyTools?: { names: readonly string[]; instead: string };
+  /** What the feature knows about the user, put with their standing instructions in every chat's prompt (personal notes). */
+  aboutUser?: () => string;
   /** Like `promptNote`, but for a code chat too. */
   promptNoteInEveryMode?: (toolNames: ReadonlySet<string>) => string;
   /** Guards added to every agent that has these tools, in the lead's and in its helpers'. Given the names of the tools the chat has. */

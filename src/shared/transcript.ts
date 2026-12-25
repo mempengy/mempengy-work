@@ -2,7 +2,6 @@ import { manifests } from '../../contrib/shared';
 import type { Attachment } from './attachments';
 import type { AskAnswer, AskQuestion, AgentEvent, Decision, FinishedWork, TurnChanges, ChecksResult } from './events';
 import type { Queue } from './queue';
-import type { Shown } from './shown';
 import type { ThreadItem } from './ipc';
 import { closeText, copyForEdit, eachSub } from './transcript-blocks';
 import { applyOwnEvent } from './transcript-events';
@@ -47,7 +46,6 @@ export type Block =
   | { id: number; kind: 'ask'; callId: string; questions: AskQuestion[]; answers?: AskAnswer[] | null; status: 'pending' | 'answered' | 'skipped' }
   | { id: number; kind: 'thought'; text: string; streaming: boolean; startedAt: number; ms?: number }
   | { id: number; kind: 'chat_view'; feature: string; payload: string }
-  | { id: number; kind: 'show'; shown: Shown }
   | { id: number; kind: 'compacted'; summary?: string; streaming?: boolean; startedAt?: number }
   | ({ id: number; kind: 'changes' } & TurnChanges)
   | { id: number; kind: 'wake'; finished: FinishedWork[] }
@@ -167,7 +165,6 @@ const SUB_AGENT_EVENTS = new Set<AgentEvent['type']>([
   'tool_end',
   'todos',
   'chat_view',
-  'show',
   'summary_token',
   'compacted'
 ]);

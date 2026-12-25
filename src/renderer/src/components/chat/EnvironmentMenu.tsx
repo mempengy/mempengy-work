@@ -1,4 +1,4 @@
-import { Brain, Diff, FileText, Folder, GitBranch, List, Shield } from 'lucide-preact';
+import { Diff, FileText, Folder, GitBranch, List, Shield } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
@@ -18,6 +18,7 @@ import { useGitState } from './GitBadge';
 import { useThreadEnvironment } from './use-thread-environment';
 import { copy } from '../../../../themes/active';
 import { usePaneProject } from '@/pane-context';
+import { settingsSections } from '@/contrib-host/registry';
 
 const ROW = 'flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px]';
 
@@ -100,9 +101,9 @@ function MenuBody({ threadId, isRunning, environment, connectors, onClose, onIns
   const delta = useLineCounts(threadId);
   const words = copy.chat.environment;
   const folder = environment?.folder ?? null;
-  const openMemory = () => {
+  const openSettings = (tab: `contrib:${string}`) => {
     onClose();
-    settingsTab.value = 'memory';
+    settingsTab.value = tab;
     settingsOpen.value = true;
   };
 
@@ -125,9 +126,13 @@ function MenuBody({ threadId, isRunning, environment, connectors, onClose, onIns
       <Row icon={FileText} onClick={onInstructions}>
         {words.instructions}
       </Row>
-      <Row icon={Brain} onClick={openMemory}>
-        {words.memory}
-      </Row>
+      {settingsSections()
+        .filter((section) => section.group === 'personalize')
+        .map((section) => (
+          <Row key={section.id} icon={section.icon} onClick={() => openSettings(section.id)}>
+            {section.label}
+          </Row>
+        ))}
       <div class="my-1 border-t" />
       <ConnectorRows list={connectors} rowClass={ROW} onOpen={onConnector} />
       {git && (
@@ -151,7 +156,7 @@ function keepForSubmenu(e: Event) {
   }
 }
 
-/** A code chat's surroundings: its sandbox switch, folder, branch, instructions, memory, connectors and changes. */
+/** A code chat's surroundings: its sandbox switch, folder, branch, instructions, personal settings pages, connectors and changes. */
 export function EnvironmentMenu({ threadId, isRunning }: { threadId: string; isRunning: boolean }) {
   const project = usePaneProject();
   const [isOpen, setOpen] = useState(false);

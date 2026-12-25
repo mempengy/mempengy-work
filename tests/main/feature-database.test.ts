@@ -144,7 +144,7 @@ test("a feature's data travels in an export and comes back for the chats that we
   }
 
   const out = join(source, 'out.zip');
-  await exportAll({ db: sourceDb, dir: source, workspaceRoot: join(source, 'ws'), appVersion: 'test', memory: [], out, features: sourceHost.exportData() });
+  await exportAll({ db: sourceDb, dir: source, workspaceRoot: join(source, 'ws'), appVersion: 'test', out, features: sourceHost.exportData() });
 
   const target = mkdtempSync(join(tmpdir(), 'feature-db-'));
   const targetFeature = notesFeature();
@@ -157,7 +157,6 @@ test("a feature's data travels in an export and comes back for the chats that we
     db: targetDb,
     dir: target,
     workspaceRoot: join(target, 'ws'),
-    memory: { add: () => undefined },
     importFeature: targetHost.importData
   });
   assert.deepEqual(bodiesIn(targetFeature.db()), ['t1:from the file']);

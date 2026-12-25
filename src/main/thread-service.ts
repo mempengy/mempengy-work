@@ -29,8 +29,6 @@ export interface ThreadDeps {
   snapshots: Pick<SnapshotStore, 'preview' | 'revert'>;
   artifacts: Pick<ArtifactStore, 'copyThread'>;
   comments: Pick<CommentStore, 'copyThread'>;
-  /** Removes shown pictures and pages no chat refers to any more. */
-  pruneShown?: () => void;
   /** The features that keep something for a chat, told in order. */
   hooks?: readonly ThreadHooks[];
 }
@@ -75,7 +73,6 @@ export class ThreadService {
     sessions.drop(id);
     threads.delete(id);
     await this.tellHooks('onDeleted', id);
-    this.d.pruneShown?.();
   }
 
   /** A feature that fails keeps neither the others nor the deletion from going on. */
