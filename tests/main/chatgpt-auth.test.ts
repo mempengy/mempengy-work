@@ -379,3 +379,14 @@ test('a plan limit error shows a full window once, and the next call that goes t
   const afterClear = await provider.getUsageLimits();
   assert.equal(afterClear?.source, 'none');
 });
+
+test('a ChatGPT model is assumed to take images unless the list says otherwise', () => {
+  const provider = new OpenAIChatGptProvider();
+  assert.equal(provider.supportsModality(undefined, 'gpt-6.1-sol', 'image'), true);
+  assert.equal(provider.supportsModality({ provider: 'openai-chatgpt', id: 'x', modalities: { input: ['text'] } }, 'x', 'image'), false);
+  assert.equal(provider.supportsModality({ provider: 'openai-chatgpt', id: 'x', vision: false }, 'x', 'image'), false);
+  assert.equal(provider.supportsModality(undefined, 'gpt-6.1-sol', 'audio'), false);
+
+  const [entry] = parseChatGptModels({ models: [{ slug: 'a', visibility: 'list', input_modalities: ['text', 'image'] }] });
+  assert.deepEqual(entry.modalities?.input, ['text', 'image']);
+});

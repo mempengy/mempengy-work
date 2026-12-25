@@ -13,7 +13,7 @@ import {
 } from './auth/chatgpt';
 import type { OAuthTokenResult } from './auth/device-code';
 import type { PkceFlowConfig } from './auth/pkce';
-import { dedupeModels, defaultSupportsModality, fetchJson } from './helpers';
+import { dedupeModels, defaultSupportsModality, fetchJson, parseModelModalities } from './helpers';
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types';
 
 /**
@@ -159,7 +159,13 @@ export function parseChatGptModels(json: unknown): ProviderModelEntry[] {
   for (const model of models) {
     const { slug, display_name: displayName, visibility } = asRecord(model);
     if (visibility === 'list' && typeof slug === 'string' && slug) {
-      entries.push({ id: slug, ...(typeof displayName === 'string' && displayName ? { name: displayName } : {}) });
+      const { modalities, vision } = parseModelModalities(model as Parameters<typeof parseModelModalities>[0]);
+      entries.push({
+        id: slug,
+        ...(typeof displayName === 'string' && displayName ? { name: displayName } : {}),
+        ...(modalities ? { modalities } : {}),
+        ...(vision !== undefined ? { vision } : {})
+      });
     }
   }
 
@@ -220,7 +226,15 @@ export class OpenAIChatGptProvider implements ModelProvider {
     }) as unknown as BaseLanguageModel;
   }
 
+  /**
+   * What the model list reports wins. Without it, a picture is assumed to be fine, because the preview takes images
+   * where the model does and the slugs are new names no pattern knows. A wrong yes is retried without the picture.
+   */
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
+    if (modality === 'image' && !model?.modalities?.input && model?.vision === undefined) {
+      return true;
+    }
+
     return defaultSupportsModality(model, modelId, modality, this.meta.id);
   }
 

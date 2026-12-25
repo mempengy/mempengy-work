@@ -17,8 +17,8 @@
     <script>
       // A reload is quick and keeps its place, so only a launch shows the splash. `initState` sets this mark.
       if (sessionStorage.getItem('pengy.booted') === '1') {
-        document.getElementById('splash').remove()
-        document.getElementById('app').inert = false
+        document.getElementById('splash').remove();
+        document.getElementById('app').inert = false;
       }
     </script>
     <script type="module" src="/src/main.tsx"></script>
