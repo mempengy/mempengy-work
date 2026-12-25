@@ -9,7 +9,7 @@ Every file below is real: the feature was built, type-checked and tested exactly
 - A feature is a folder in `contrib/`. It is compiled into the app, so there is no runtime loading and most mistakes are a type error or a failing test.
 - It has two halves because the app has two processes. The **main** half has Node, the file system and SQLite, and no DOM. The **window** half has the DOM and no Node. They talk over typed channels that the feature declares once.
 - The core never names a feature. It reads three lists (`contrib/shared.ts`, `main.ts`, `renderer.ts`), and you add a line to each.
-- Tests enforce the boundaries (`tests/architecture.test.ts`). A feature may import only the core modules in `OPEN_TO_CONTRIB` in that test.
+- Tests enforce the boundaries (`tests/architecture.test.ts`). A feature imports from the core only through the facade, `src/feature-api/` (`main.ts`, `renderer.ts`, `shared.ts`), and the parts in `@/components/ui/`. The facade only re-exports, so the core stays free to move what is behind it.
 
 ## The folder
 
@@ -35,7 +35,7 @@ The manifest says what the feature adds. Its `id` is the folder's name, and ever
 
 ```ts
 // contrib/dice/shared.ts
-import { defineContract, type FeatureManifest } from '../../src/shared/contrib';
+import { defineContract, type FeatureManifest } from '../../src/feature-api/shared';
 
 export const dice: FeatureManifest = {
   id: 'dice',
@@ -138,8 +138,7 @@ export const copy = {
 // contrib/dice/server/tools.ts
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { safe, threadOf } from '../../../src/main/agent/tools/tool-helpers';
-import type { FeatureContext } from '../../../src/main/contrib-host/types';
+import { safe, threadOf, type FeatureContext } from '../../../src/feature-api/main';
 import { rollDie } from '../common/roll';
 import { diceContract } from '../shared';
 import type { createRollStore } from './store';
@@ -175,7 +174,7 @@ export function createDiceTools(context: FeatureContext, rolls: ReturnType<typeo
 
 ```ts
 // contrib/dice/main.ts
-import { implement, type MainFeature } from '../../src/main/contrib-host/types';
+import { implement, type MainFeature } from '../../src/feature-api/main';
 import { createDiceTools } from './server/tools';
 import { createRollStore, STEPS } from './server/store';
 import { dice, diceContract } from './shared';
@@ -230,9 +229,7 @@ Check each id that comes from the window with `context.chat(id)` before you use 
 ```tsx
 // contrib/dice/window/DiceTab.tsx
 import { useEffect, useState } from 'preact/hooks';
-import type { BodyProps } from '@/components/rightpane/tab-def';
-import { contribClient, onContribEvent } from '@/contrib-host/client';
-import type { ContribTab } from '@/tabs';
+import { contribClient, onContribEvent, type BodyProps, type ContribTab } from '../../../src/feature-api/renderer';
 import { copy } from '../copy';
 import { diceContract } from '../shared';
 
@@ -265,7 +262,7 @@ export default function DiceTab({ threadId }: BodyProps<ContribTab>) {
 
 ```tsx
 // contrib/dice/window/DiceResult.tsx
-import type { ToolViewProps } from '@/contrib-host/types';
+import type { ToolViewProps } from '../../../src/feature-api/renderer';
 
 /** A pure drawing of what the call returned: it is drawn again each time the chat opens. */
 export default function DiceResult({ output }: ToolViewProps) {
@@ -278,7 +275,7 @@ export default function DiceResult({ output }: ToolViewProps) {
 ```ts
 // contrib/dice/renderer.ts
 import { Dices } from 'lucide-preact';
-import type { RendererFeature } from '@/contrib-host/types';
+import type { RendererFeature } from '../../src/feature-api/renderer';
 import { copy } from './copy';
 import { dice } from './shared';
 
@@ -445,6 +442,6 @@ Each of these is a real feature to read. Start with the one that is closest to w
 | The card does not appear             | `view: true` or the `toolViews` entry is missing (a test checks that they match), the call failed, or the view threw: look in the window's console.                  |
 | The tab is not in the … menu         | `inMenu` is missing or returns false.                                                                                                                                |
 | The feature does nothing             | Look for `[contrib] <id>: … failed` in the terminal running `npm run dev`.                                                                                           |
-| An architecture test names an import | The module is not in `OPEN_TO_CONTRIB`. Add it in the same change, or use a smaller one. Core changes then have to keep it working, so prefer small, stable modules. |
+| An architecture test names an import | The name is not in the facade. Add it to `src/feature-api/` in the same change, one name at a time, and say so in the pull request: the core then has to keep it working. |
 
 If the feature needs an extension point that does not exist, add the point to `src/` first, as its own change, and say so in the pull request.

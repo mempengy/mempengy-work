@@ -1,4 +1,4 @@
-import type { RendererFeature } from '@/contrib-host/types';
+import type { RendererFeature } from '../../src/feature-api/renderer';
 import { copy } from './copy';
 import { meeting } from './shared';
 

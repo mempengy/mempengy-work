@@ -1,7 +1,7 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { safe, threadOf, type ToolConfig } from '../../src/main/agent/tools/tool-helpers';
-import type { FeatureContext } from '../../src/main/contrib-host/types';
+import { safe, threadOf, type ToolConfig } from '../../src/feature-api/main';
+import type { FeatureContext } from '../../src/feature-api/main';
 import { scratchpadContract } from './shared';
 import type { ScratchpadStore } from './store';
 

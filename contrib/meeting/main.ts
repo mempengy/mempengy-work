@@ -1,7 +1,7 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { safe } from '../../src/main/agent/tools/tool-helpers';
-import type { MainFeature } from '../../src/main/contrib-host/types';
+import { safe } from '../../src/feature-api/main';
+import type { MainFeature } from '../../src/feature-api/main';
 import { meeting } from './shared';
 import { meetingTimes } from './times';
 

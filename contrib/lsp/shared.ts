@@ -1,5 +1,5 @@
 /** Code navigation from language servers: where a symbol is defined, and what uses it. */
-import type { ContribTool, FeatureManifest } from '../../src/shared/contrib';
+import type { ContribTool, FeatureManifest } from '../../src/feature-api/shared';
 
 const lookup: ContribTool = { effect: 'read', chats: ['code'], subagentRead: true, limits: { repeat: 'guard', rereadable: true } };
 

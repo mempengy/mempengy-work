@@ -1,9 +1,9 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import type { FeatureContext } from '../../src/main/contrib-host/types';
-import { inWorkspace, relativeTo } from '../../src/main/agent/workspace-path';
-import { foldersOf, rootFor } from '../../src/main/agent/roots';
-import type { ToolConfig } from '../../src/main/agent/tools/tool-helpers';
+import type { FeatureContext } from '../../src/feature-api/main';
+import { inWorkspace, relativeTo } from '../../src/feature-api/main';
+import { foldersOf, rootFor } from '../../src/feature-api/main';
+import type { ToolConfig } from '../../src/feature-api/main';
 import type { LspService, Place } from './service';
 
 /** What the outline needs of the app's code search. */

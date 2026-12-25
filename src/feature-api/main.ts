@@ -1,0 +1,24 @@
+/**
+ * What the main half of a feature may use from the core. This file only re-exports, so the core can move any of it as long as it keeps
+ * these names. A feature imports from here and from nowhere else in `src/`, unless its manifest declares capabilities (see
+ * `CAPABILITIES` in `src/shared/contrib.ts`). Add to it deliberately, one name at a time.
+ */
+
+// Describing and running a feature.
+export { implement } from '../main/contrib-host/types';
+export type { FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature, SandboxHandle } from '../main/contrib-host/types';
+
+// Writing the agent's tools.
+export { safe, threadOf, workspaceOf } from '../main/agent/tools/tool-helpers';
+export type { ToolConfig } from '../main/agent/tools/tool-helpers';
+export { assertWritable, foldersOf, rootFor, writableFoldersOf } from '../main/agent/roots';
+export { inWorkspace, relativeTo } from '../main/agent/workspace-path';
+
+// Keeping files, and running git.
+export { readJson, readText, writeAtomic, writeJson } from '../main/json-file';
+export { gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS } from '../main/git';
+
+// Models.
+export { CustomOpenAIProvider } from '../main/agent/providers';
+export type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '../main/agent/providers';
+export type { ModelInfo, ModelProfile, ProfileSettings } from '../main/agent/profiles';

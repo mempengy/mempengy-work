@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import type { SandboxHandle } from '../../src/main/contrib-host/types';
+import type { SandboxHandle } from '../../src/feature-api/main';
 import { LspClient } from './client';
 import { findSymbol, kindName, type DocSym, type Loc, type Place, type Pos, type WsSym } from './places';
 import { langOf, languageIdOf, languagesIn, serverCommand, type LangId } from './servers';

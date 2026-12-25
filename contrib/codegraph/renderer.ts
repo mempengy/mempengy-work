@@ -1,5 +1,5 @@
 import { Network } from 'lucide-preact';
-import type { RendererFeature } from '@/contrib-host/types';
+import type { RendererFeature } from '../../src/feature-api/renderer';
 import { CodeGraphSettings } from './CodeGraphSettings';
 import { copy } from './copy';
 import { codegraph, DEFAULT_DIR_NAME } from './shared';

@@ -1,4 +1,4 @@
-import { defineContract, type FeatureManifest } from '../../src/shared/contrib';
+import { defineContract, type FeatureManifest } from '../../src/feature-api/shared';
 
 export const DEFAULT_DIR_NAME = '.codegraph';
 
