@@ -1,5 +1,7 @@
 import JSZip from 'jszip';
-import { esc } from './xml-escape';
+
+/** Text made safe to put inside XML. */
+const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export type Cell = string | number | boolean | null;
 export interface Sheet {

@@ -2,7 +2,7 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { extractText } from '../office/documents';
+import { extractText } from '../documents/documents';
 import { decode, runSearch } from './web-search';
 import type { SearchProviderId } from '../../../shared/ipc';
 

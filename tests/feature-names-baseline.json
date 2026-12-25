@@ -1,10 +1,4 @@
 {
-  "src/main/agent/tools/artifact-collab-tools.ts": {
-    "office": 8
-  },
-  "src/main/agent/tools/artifact-doc-tools.ts": {
-    "office": 1
-  },
   "src/main/plugins/contents.ts": {
     "lsp": 1
   },

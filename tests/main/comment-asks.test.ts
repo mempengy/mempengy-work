@@ -6,6 +6,7 @@ import { openStores } from '../support/stores';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { CommentAsks } from '../../src/main/comment-asks';
+import { officeEngines } from '../../contrib/office/server/engine';
 import { askMessage } from '../../src/shared/comment-asks';
 import type { Block } from '../../src/shared/transcript';
 
@@ -90,8 +91,8 @@ test('a reply of the agent that the user deleted is not put back', () => {
 });
 
 test('a request about a pinned comment says where the puck is, and only then', () => {
-  const pin = { slide: 256, at: { x: 0.5, y: 0.9 } };
+  const { line, focus } = officeEngines.pptx.wordsOfAnchor!({ slide: 256, at: { x: 0.5, y: 0.9 } })!;
 
-  assert.match(askMessage({ id: 1, quote: 'Slide 2', body: 'Fix', pin }), /Pinned to empty space/);
+  assert.match(askMessage({ id: 1, quote: 'Slide 2', body: 'Fix', pinned: line, focus }), /Pinned to empty space/);
   assert.doesNotMatch(askMessage({ id: 1, quote: 'Slide 2', body: 'Fix' }), /Pinned/);
 });

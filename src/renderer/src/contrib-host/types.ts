@@ -6,7 +6,7 @@ import type { BodyProps, TabInfo } from '@/components/rightpane/tab-def';
 import type { ContribTab } from '@/tabs';
 import type { FeatureManifest } from '../../../shared/contrib';
 import type { ArtifactKind } from '../../../shared/artifact-kinds';
-import type { OfficeFormat } from '../../../shared/ipc';
+import type { FileFormat } from '../../../shared/ipc';
 
 export interface FeatureTab extends TabInfo<ContribTab> {
   /** `contrib:<feature id>`, or `contrib:<feature id>.<name>` when a feature has several. */
@@ -68,19 +68,21 @@ export interface ToolView {
 
 /** How a feature's own kind of artifact appears: its icon and names, its editor in the pane, and the buttons in the pane's header. */
 export interface FeatureArtifactType {
-  icon: (format?: OfficeFormat) => LucideIcon;
+  icon: (format?: FileFormat) => LucideIcon;
   /** What it is called in a link or a chip, and in the list of a chat's artifacts. */
-  noun: (format?: OfficeFormat) => string;
+  noun: (format?: FileFormat) => string;
   /** What it is called in the list of a chat's artifacts, when that differs from `noun`. */
-  listNoun?: (format?: OfficeFormat) => string;
+  listNoun?: (format?: FileFormat) => string;
   /** The editor, fetched when the first such artifact opens. */
   load: () => Promise<{ default: ComponentType<{ docId: number; dark: boolean }> }>;
   /** The tab shows it is busy while a tool with this name prefix runs. */
   toolPrefix: string;
   /** The card a link to an artifact of this kind is drawn as, in a document and under the call that made it. */
   LinkCard?: ComponentType<{ id: number; title?: string; className?: string }>;
+  /** What the user can start from the pane's "new" menu: a file of each format the feature makes, by the format's name. */
+  newEntries?: { what: string; label: string; icon: LucideIcon }[];
   /** Buttons at the right of the pane's header while an artifact of this kind is open. */
-  Actions?: ComponentType<{ threadId: string | null; docId: number; format?: OfficeFormat }>;
+  Actions?: ComponentType<{ threadId: string | null; docId: number; format?: FileFormat }>;
 }
 
 export interface RendererFeature {

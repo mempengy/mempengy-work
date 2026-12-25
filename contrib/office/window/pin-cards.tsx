@@ -2,20 +2,14 @@ import { X } from 'lucide-preact';
 import { usePinState } from './pin-state';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { api } from '../../../src/renderer/src/api';
-import type { Comment } from '../../../src/shared/ipc';
-import type { Point } from '../../../src/shared/slide-pin';
-import { copy } from '../../../src/themes/active';
-import { CommentDraft } from '../../../src/renderer/src/components/comments/CommentDraft';
-import { CommentThread } from '../../../src/renderer/src/components/comments/CommentThread';
-import { addComment } from '../../../src/renderer/src/components/comments/add-comment';
+import { api, CommentDraft, CommentThread, addComment, type CommentsStore, useCommentsStore } from '../../../src/feature-api/renderer';
+import type { Point } from '../common/slide-pin';
+import { type Comment, copy } from '../../../src/feature-api/shared';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '../../../src/renderer/src/components/ui/popover';
-import { placeOf } from './pin-labels';
+import { pinOf, placeOf } from './pin-labels';
 import { slideQuote } from './slide-ref';
 import type { useCanvasBox } from './use-deck-view';
-import type { CommentsStore } from '../../../src/renderer/src/components/comments/store';
-import { useCommentsStore } from '../../../src/renderer/src/components/pane-view';
 
 /** The boxes that open beside a puck: the thread it belongs to, or the field for a new comment. */
 
@@ -132,7 +126,7 @@ export function ThreadCard({ threadId, thread, replies, box, within }: ThreadCar
   );
 
   return (
-    <CardBeside at={thread.pin!.at!} box={box} within={within} onDismiss={() => selectComment(null)}>
+    <CardBeside at={pinOf(thread)!.at!} box={box} within={within} onDismiss={() => selectComment(null)}>
       <CommentThread
         id={threadId}
         thread={thread}

@@ -3,7 +3,7 @@ import { runCommand } from './run-command';
 import { useXlsxCommand, type XlsxCommandId } from '@betteroffice/xlsx-react';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
-import { cn } from '../../../src/renderer/src/lib/utils';
+import { cn } from '../../../src/feature-api/renderer';
 
 /** The toolbar's buttons. */
 

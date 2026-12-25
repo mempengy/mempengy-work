@@ -9,4 +9,7 @@ const types: Partial<Record<ArtifactKind, FeatureArtifactType>> = {};
 
 export const setFeatureArtifactTypes = (given: Partial<Record<ArtifactKind, FeatureArtifactType>>) => void Object.assign(types, given);
 
+/** The "new" menu's entries that features add, in the order the features are listed. */
+export const featureNewEntries = () => Object.values(types).flatMap((type) => type?.newEntries ?? []);
+
 export const featureArtifactType = (kind: ArtifactKind): FeatureArtifactType | undefined => types[kind];

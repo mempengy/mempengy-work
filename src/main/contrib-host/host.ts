@@ -10,7 +10,7 @@ import { joinFirstParty } from '../first-party';
 import { openFeatureDatabase } from './feature-database';
 import { grantedParts } from './privileged';
 import type { BrowserWindow } from 'electron';
-import { setFileEngine } from '../file-engine';
+import { registerFileEngine } from '../file-engine';
 import { registerPartRules } from '../agent/tools/claim-rules';
 import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature } from './types';
 
@@ -107,7 +107,7 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
         sweepOrphans: _f,
         onQuit: _g,
         partRules: _h,
-        fileEngine: _i,
+        fileEngines: _i,
         windows: _j,
         ...parts
       } = runtime;
@@ -120,8 +120,8 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
     })
   );
   for (const runtime of running) {
-    if (runtime.fileEngine) {
-      setFileEngine(runtime.fileEngine);
+    for (const [format, engine] of Object.entries(runtime.fileEngines ?? {})) {
+      registerFileEngine(format, engine);
     }
 
     for (const [kind, rules] of Object.entries(runtime.partRules ?? {})) {

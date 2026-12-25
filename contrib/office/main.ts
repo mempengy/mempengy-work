@@ -1,7 +1,8 @@
-import { implement, type MainFeature } from '../../src/main/contrib-host/types';
+import { implement, type MainFeature } from '../../src/feature-api/main';
 import { officeContract, office } from './shared';
 import { OfficeLive } from './server/live';
-import { officeEngine } from './server/engine';
+import { officeEngines } from './server/engine';
+import { officePartRules } from './server/claim-rules';
 import { officeTools } from './server/tools';
 
 /** Excel and PowerPoint as a feature: the agent's tools, and the line to the editor that has a file open. */
@@ -12,7 +13,8 @@ export const officeMain: MainFeature = {
     const live = new OfficeLive((request) => context.push(officeContract, 'live', request));
 
     return {
-      fileEngine: officeEngine,
+      fileEngines: officeEngines,
+      partRules: { file: officePartRules },
       tools: () => officeTools(artifacts, (threadId) => context.resourceIdOf(threadId), live, { actorOf, claims: claims() }),
       ipc: implement(officeContract, { reply: (rid, value) => live.reply(rid, value) })
     };

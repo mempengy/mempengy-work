@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { artifactVersions, artifacts, comments } from './schema';
-import type { Artifact, ArtifactKind, OfficeFormat } from '../shared/ipc';
+import type { Artifact, ArtifactKind, FileFormat } from '../shared/ipc';
 import type { Actor } from '../shared/actor';
 import { splitBlocks } from '../shared/block-merge';
 import { headingOf as blockHeading } from '../shared/block-ids';
@@ -46,8 +46,8 @@ export class ArtifactStore extends ArtifactWriter {
    * does not leave duplicates; a new title or a different kind starts a new artifact.
    */
   create(threadId: string, title: string, markdown: string, { kind = 'doc', ...opts }: { kind?: ArtifactKind } & WriteOpts = {}): Artifact {
-    if (kind === 'office') {
-      throw new Error('Office files are made with createOffice.');
+    if (kind === 'file') {
+      throw new Error('Office files are made with createFile.');
     }
 
     const name = decodeReferences(title).trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || copy.system.artifacts.untitled;
@@ -80,7 +80,7 @@ export class ArtifactStore extends ArtifactWriter {
     { title, markdown, kind, ...opts }: { title?: string; markdown: string; kind?: ArtifactKind } & WriteOpts
   ): Artifact {
     const cur = this.need(threadId, docId);
-    if (cur.kind === 'office' || kind === 'office') {
+    if (cur.kind === 'file' || kind === 'file') {
       throw new Error(`#${cur.id} is an Office file; its text cannot be rewritten as markdown.`);
     }
 
@@ -151,7 +151,7 @@ export class ArtifactStore extends ArtifactWriter {
   /** Agent edit: replaces exact pieces of text as one new version, or changes nothing. Throws a message the model can act on. */
   edit(threadId: string, docId: number | undefined, { edits, ...opts }: { edits: TextEdit[] } & WriteOpts): Artifact {
     const cur = this.need(threadId, docId);
-    if (cur.kind === 'office') {
+    if (cur.kind === 'file') {
       throw new Error(`#${cur.id} is an Office file. Change it with the Office tools, not artifact_edit.`);
     }
 
@@ -169,7 +169,7 @@ export class ArtifactStore extends ArtifactWriter {
    */
   save(threadId: string, docId: number, edited: string, base?: string): Artifact | null {
     const cur = this.get(threadId, docId);
-    if (!cur || cur.kind === 'office') {
+    if (!cur || cur.kind === 'file') {
       return null;
     }
 
@@ -204,15 +204,15 @@ export class ArtifactStore extends ArtifactWriter {
    * Agent create of a Word, Excel or PowerPoint file. `markdown` is its text rendering (the engine's export), kept for search and for
    * reading without opening the file. Like `create`, a title that already exists for an office file replaces it as a new version.
    */
-  createOffice(
+  createFile(
     threadId: string,
     title: string,
-    { format, bytes, markdown, ...opts }: { format: OfficeFormat; bytes: Uint8Array; markdown: string } & WriteOpts
+    { format, bytes, markdown, ...opts }: { format: FileFormat; bytes: Uint8Array; markdown: string } & WriteOpts
   ): Artifact {
     checkBytes(bytes);
     const name = decodeReferences(title).trim() || copy.system.artifacts.untitled;
     const same = this.list(threadId).find(
-      (document) => document.kind === 'office' && document.format === format && document.title.toLowerCase() === name.toLowerCase()
+      (document) => document.kind === 'file' && document.format === format && document.title.toLowerCase() === name.toLowerCase()
     );
     if (same) {
       return this.writeOffice(threadId, same.id, { bytes, markdown, ...opts });
@@ -221,7 +221,7 @@ export class ArtifactStore extends ArtifactWriter {
     const born = this.born(opts);
     const row = this.orm
       .insert(artifacts)
-      .values({ threadId, title: name, markdown, version: 1, kind: 'office', format, bytes: Buffer.from(bytes), ...born })
+      .values({ threadId, title: name, markdown, version: 1, kind: 'file', format, bytes: Buffer.from(bytes), ...born })
       .returning({ id: artifacts.id })
       .get();
     this.changed(threadId, row.id, 1, born.actor);
@@ -303,12 +303,12 @@ export class ArtifactStore extends ArtifactWriter {
   ): Artifact {
     checkBytes(bytes);
     const cur = this.need(threadId, docId);
-    if (cur.kind !== 'office') {
+    if (cur.kind !== 'file') {
       throw new Error(`#${cur.id} is not an Office file.`);
     }
 
     this.snapshot(cur);
-    this.followSlides(threadId, cur, bytes);
+    this.followAnchors(threadId, cur, bytes);
     const next = { title: decodeReferences(title ?? '').trim() || cur.title, version: cur.version + 1, actor: opts.actor ?? 'persona' };
     this.orm
       .update(artifacts)
@@ -327,12 +327,12 @@ export class ArtifactStore extends ArtifactWriter {
   saveBytes(threadId: string, docId: number, { bytes, markdown, byUser = true }: { bytes: Uint8Array; markdown?: string; byUser?: boolean }) {
     checkBytes(bytes);
     const cur = this.get(threadId, docId);
-    if (!cur || cur.kind !== 'office') {
+    if (!cur || cur.kind !== 'file') {
       return;
     }
 
     const content = { bytes: Buffer.from(bytes), ...(markdown === undefined ? {} : { markdown }) };
-    this.followSlides(threadId, cur, bytes);
+    this.followAnchors(threadId, cur, bytes);
     if (!byUser) {
       this.orm.update(artifacts).set(content).where(eq(artifacts.id, cur.id)).run();
 
@@ -364,7 +364,7 @@ export class ArtifactStore extends ArtifactWriter {
     }
 
     const cur = this.get(threadId, docId);
-    if (cur?.kind === 'office') {
+    if (cur?.kind === 'file') {
       return row.bytes ? this.writeOffice(threadId, docId, { bytes: row.bytes, markdown: row.markdown, title: row.title, ...opts }) : cur;
     }
 

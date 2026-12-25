@@ -16,7 +16,7 @@ export const commentAnswers: Answers = {
       quote: args[2].quote,
       anchor: args[2].anchor ?? null,
       // No deck engine here: the pin keeps the spot that was picked, on the slide of that number.
-      pin: args[2].spot ? { slide: args[2].spot.slide, at: args[2].spot.at } : null,
+      pin: args[2].spot ? { ...(args[2].spot as Record<string, unknown>) } : null,
       body: args[3],
       author: 'user' as const,
       resolved: false,
@@ -33,7 +33,8 @@ export const commentAnswers: Answers = {
     }
   },
   'comments:pin': async (...args) => {
-    const [, id, spot] = args;
+    const [, id] = args;
+    const spot = args[2] as { slide: number; at?: { x: number; y: number } };
     // A new object, as one that came over IPC would be, so that the change is noticed.
     fakeComments = fakeComments.map((comment) =>
       comment.id === id ? { ...comment, pin: { slide: spot.slide, at: spot.at }, quote: copy.editor.slides.slideN(spot.slide) } : comment

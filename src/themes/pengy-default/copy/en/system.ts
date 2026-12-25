@@ -53,8 +53,6 @@ export default {
   files: {
     notFile: 'Not a file.',
     untitledDocument: 'Untitled document',
-    untitledSpreadsheet: 'Untitled spreadsheet',
-    untitledPresentation: 'Untitled presentation',
     noFolder: 'This chat has no folder yet.',
     tooLarge: 'That file is larger than 30 MB.',
     notListed: 'The new file could not be listed.',

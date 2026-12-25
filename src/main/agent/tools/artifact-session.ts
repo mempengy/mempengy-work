@@ -6,7 +6,7 @@ import type { CommentStore } from '../../comments';
 import { BLANK_DOC } from '../../../shared/blank-doc';
 import type { Identified } from '../../../shared/block-ids';
 import { threadOf, type ToolConfig } from './tool-helpers';
-import { formatFindings, lintDoc } from '../office/doc-lint';
+import { formatFindings, lintDoc } from '../documents/doc-lint';
 import { doPartsOverlap, labelOf, type Part } from './claim-rules';
 import { ClaimGuard, type ClaimAccess, type Identity } from './claim-guard';
 import type { LostComment } from '../../comment-follow';

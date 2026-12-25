@@ -2,7 +2,7 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
-import { extractText, kindOf, MAX_FILE } from '../office/documents';
+import { extractText, kindOf, MAX_FILE } from '../documents/documents';
 import { safe, workspaceOf as wsOf } from './tool-helpers';
 import { assertWritable, foldersOf, rootFor } from '../roots';
 

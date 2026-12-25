@@ -1,9 +1,8 @@
 import { FileSpreadsheet, FileText, Presentation } from 'lucide-preact';
-import type { OfficeFormat } from '../../../src/shared/ipc';
-import { copy } from '../../../src/themes/active';
+import { copy } from '../../../src/feature-api/shared';
 
 /** Word, Excel and PowerPoint files each get their own icon and name. */
-export const officeMeta = (format?: OfficeFormat): { icon: typeof FileText; noun: string } => {
+export const officeMeta = (format?: string): { icon: typeof FileText; noun: string } => {
   if (format === 'pptx') {
     return { icon: Presentation, noun: copy.editor.kind.presentation };
   }

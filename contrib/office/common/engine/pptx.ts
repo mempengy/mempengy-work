@@ -1,5 +1,5 @@
 import PptxGenJS from 'pptxgenjs';
-import { dropDanglingParts } from '../../../../src/shared/ooxml';
+import { dropDanglingParts } from '../../../../src/feature-api/shared';
 import { H, MX, W } from './pptx-layouts';
 import { missingNeed, RENDERERS } from './pptx-slides';
 import { definePlainTemplates, FONT } from './pptx-templates';

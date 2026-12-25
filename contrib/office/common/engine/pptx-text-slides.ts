@@ -1,8 +1,7 @@
 import { CW, H, MX } from './pptx-layouts';
-import { heading, top } from './pptx-page';
+import { heading, top, type Page } from './pptx-page';
 import { fitSize, items } from './pptx-text';
 import type { Theme } from './pptx-theme';
-import type { Page } from './pptx-page';
 
 export function bulletsSlide({ slide, theme, spec: sp }: Page) {
   heading({ slide, theme }, sp.title, sp.subtitle);

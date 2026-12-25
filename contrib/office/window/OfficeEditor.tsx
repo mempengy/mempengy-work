@@ -1,18 +1,13 @@
 import { Suspense, lazy } from 'preact/compat';
+import type { OfficeFormat } from '../common/format';
 import { useEffect } from 'preact/hooks';
-import { personaName } from '../../../src/renderer/src/state';
-import { useDocs } from '../../../src/renderer/src/docs';
-import { api } from '../../../src/renderer/src/api';
+import { personaName, useDocs, api, ArtifactMeta, artifactTick, usePaneThreadId, useCommentsStore } from '../../../src/feature-api/renderer';
 import { Button } from '../../../src/renderer/src/components/ui/button';
-import { ArtifactMeta } from '../../../src/renderer/src/components/ArtifactMeta';
 import { PaneStage } from './PaneStage';
 import { PptxHeader } from './PptxHeader';
 import { useOfficeDocument } from './use-office-document';
-import { artifactTick } from '../../../src/renderer/src/components/editor-state';
 import { officeMeta } from './meta';
-import { copy } from '../../../src/themes/active';
-import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
-import { useCommentsStore } from '../../../src/renderer/src/components/pane-view';
+import { copy } from '../../../src/feature-api/shared';
 
 // Each editor is a large download (an engine and fonts), so only the format being opened is loaded.
 const PANES = {
@@ -49,11 +44,12 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
       return;
     }
 
-    await api.artifacts.saveBytes(tid, docId, await api.office.blank('pptx'));
+    await api.artifacts.saveBytes(tid, docId, await api.artifacts.blank('pptx'));
     await open(true);
   };
 
-  const Pane = PANES[meta.format];
+  const format = meta.format as OfficeFormat;
+  const Pane = PANES[format];
   // The pane on screen comes first; a newer file loads in a second one behind it, keyed so it stays mounted when it takes over.
   const panes = incoming ? [shown, incoming] : [shown];
 
@@ -68,7 +64,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
         onReload={() => void open(true)}
         onBlankSlide={() => void addBlankSlide()}
       />
-      <PaneStage threadId={tid} docId={docId} format={meta.format}>
+      <PaneStage threadId={tid} docId={docId} format={format}>
         {panes.map((file) => (
           <div
             key={`${meta.format}:${docId}:${file.epoch}`}

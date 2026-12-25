@@ -30,7 +30,7 @@ function forgetTabsOf(threadId: string, node: FileNode) {
   const prefix = node.path.endsWith('/') ? node.path : `${node.path}/`;
   const layout = layoutOf(threadId);
   for (const tab of [...layout.open, ...layout.closed]) {
-    if (tab.kind === 'file' && (tab.id === node.path || (node.dir && tab.id.startsWith(prefix)))) {
+    if (tab.kind === 'workspaceFile' && (tab.id === node.path || (node.dir && tab.id.startsWith(prefix)))) {
       forgetTab(threadId, `file:${tab.id}`);
     }
   }
@@ -51,7 +51,7 @@ export function FileMenu({ menu, threadId, onClose, onDelete }: FileMenuProps) {
       </MenuTrigger>
       <MenuContent class="min-w-44" side="bottom" onOpenAutoFocus={(e) => e.preventDefault()}>
         {menu && !menu.node.dir && (
-          <MenuItem onSelect={() => threadId && openTab(threadId, { kind: 'file', id: menu.node.path })}>
+          <MenuItem onSelect={() => threadId && openTab(threadId, { kind: 'workspaceFile', id: menu.node.path })}>
             <Eye size={14} />
             {copy.common.previewTab}
           </MenuItem>

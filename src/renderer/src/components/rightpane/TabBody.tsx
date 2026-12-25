@@ -37,7 +37,7 @@ const TurnDiffTab = lazyBody<{ dark: boolean; threadId: string | null; start: st
   import('./TurnDiffTab').then((module) => ({ default: module.TurnDiffTab }))
 );
 
-type Core = 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff';
+type Core = 'artifacts' | 'files' | 'changes' | 'jobs' | 'workspaceFile' | 'diff';
 
 /** The tabs the pane itself provides. */
 /** The body of a tab of one kind of artifact: the document's editor, or the editor its feature supplies. */
@@ -51,7 +51,7 @@ const artifactBodies = Object.fromEntries(artifactKinds().map((kind) => [kind, a
 
 const coreTabBodies: TabBodySlice<Core> & TabBodySlice<ArtifactKind> = {
   ...artifactBodies,
-  file: ({ tab }) => <FilePreview path={tab.id} />,
+  workspaceFile: ({ tab }) => <FilePreview path={tab.id} />,
   diff: ({ tab, threadId, dark }) => <TurnDiffTab threadId={threadId} start={tab.start} end={tab.end} path={tab.path} dark={dark} />,
   files: () => <FilesTab />,
   changes: ({ threadId }) => (threadId ? <ChangesTab threadId={threadId} /> : null),

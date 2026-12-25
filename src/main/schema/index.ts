@@ -118,9 +118,9 @@ export const artifacts = sqliteTable(
     updatedAt: integer('updated_at').notNull(),
     userEdited: integer('user_edited').notNull().default(0),
     kind: text().notNull().default('doc'),
-    /** `office` artifacts only: the .docx/.xlsx/.pptx file itself. `markdown` then holds a text rendering of it, for search and for the agent. */
+    /** `file` artifacts only: the file itself, such as an .xlsx or .pptx. `markdown` then holds a text rendering of it, for search and for the agent. */
     bytes: blob({ mode: 'buffer' }),
-    /** `office` artifacts only: `docx`, `xlsx` or `pptx`. */
+    /** `file` artifacts only: the format the feature that owns the file gave it, such as `xlsx` or `pptx`. */
     format: text(),
     /** Who made the current text: 'user', 'persona' or 'agent:<thread id>'. */
     actor: text().notNull().default('persona'),

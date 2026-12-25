@@ -161,7 +161,7 @@ export function FileTree({ tree, expanded, onToggle, badges, threadId, onMenu, s
               onToggle(node.path);
             }
           } else if (threadId) {
-            openTab(threadId, { kind: 'file', id: node.path });
+            openTab(threadId, { kind: 'workspaceFile', id: node.path });
           }
         }}
         onMenu={onMenu}

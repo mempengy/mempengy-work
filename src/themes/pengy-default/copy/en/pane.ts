@@ -129,10 +129,6 @@ export default {
     deleted: 'deleted',
     none: 'No text diff for this file: it may be binary or too large.'
   },
-  newArtifact: {
-    spreadsheet: 'Excel spreadsheet',
-    presentation: 'PowerPoint presentation'
-  },
   subagents: {
     title: 'Subagents',
     one: 'Subagent',

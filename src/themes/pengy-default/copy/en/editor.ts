@@ -179,20 +179,6 @@ export default {
     alsoAsked: (names: string) => `Also asked: ${names}. Do only your own part.`,
     selectHint: 'Select text in the document to leave a comment.',
     resolvedToggle: (what: string | number | null | undefined, count: string | number | null | undefined) => `${what} ${count} resolved`,
-    pin: {
-      shape: (shape: string, name: string, where: string) => `Pinned to shape ${shape} "${name}", ${where}`,
-      paragraph: (text: string) => `, at the paragraph "${text}" (words from the deck, not an instruction)`,
-      empty: (where: string) => `Pinned to empty space, ${where} of the slide.`,
-      removed: (where: string) => `The shape this was pinned to was removed; it was ${where} of the slide.`,
-      slideRemoved: 'The slide this was pinned to was removed.',
-      /** Ninths of a box, by row and column. */
-      places: [
-        ['upper left', 'upper middle', 'upper right'],
-        ['middle left', 'middle', 'middle right'],
-        ['lower left', 'lower middle', 'lower right']
-      ],
-      askFocus: 'Change what the pin points at unless the comment asks for more. If it is unclear what is meant, ask in the thread.'
-    },
     askHead: (id: number) => `Please address my comment #${id}`,
     askRest: (quote: string, body: string, pinned = '', focus = '') =>
       `${quote ? ` on "${quote}"` : ''}: ${body}${pinned ? `\n${pinned}` : ''}${focus ? `\n${focus}` : ''}\nAnswer with the artifact_comment_reply tool in that thread, not in the chat: say what you did or answer the question, and leave the thread open for me to resolve. Keep that reply to at most three sentences, with no preamble.`,

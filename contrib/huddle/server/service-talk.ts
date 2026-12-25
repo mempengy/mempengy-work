@@ -3,7 +3,7 @@ import { getDepthLimit, getThreadLimit } from './limits';
 import type { MessageRow } from './store';
 import { mentionedMembers } from '../common/mentions';
 import { withAlsoAsked } from '../../../src/shared/comment-asks';
-import { pinLine } from '../../../src/shared/pin-words';
+import { lineOfAnchor } from '../../../src/main/file-engine';
 import { commentMention, facilitatorMessage, FIRST_TAKES_IN, HOW_TO_ANSWER, sayWithContext } from './prompts';
 import type { AgentEvent } from '../../../src/shared/events';
 import { HuddleEnding } from './service-ending';
@@ -171,7 +171,7 @@ export class HuddleTalk extends HuddleEnding {
     const commentId = written.parentId ?? written.id;
     const root = comments.find((comment) => comment.id === commentId);
     const quote = root?.quote ?? '';
-    const pinned = root?.pin ? pinLine(root.pin) : '';
+    const pinned = lineOfAnchor(root?.pin);
     for (const member of named) {
       const notice = commentMention({ name: me.name, commentId, quote, body, pinned });
       this.send(huddle.id, { from: 'persona', to: member.threadId, rootId: null, artifactId: null, quote: '', body: notice, depth }, [member.threadId]);
@@ -388,7 +388,7 @@ export class HuddleTalk extends HuddleEnding {
       throw new Error(`There is no comment #${commentId}.`);
     }
 
-    const pinned = comment.pin ? pinLine(comment.pin) : '';
+    const pinned = lineOfAnchor(comment.pin);
     const mention = withAlsoAsked(
       `[Huddle] The user mentioned you in comment thread #${commentId} on "${comment.quote.slice(0, 200)}": ${comment.body}${pinned ? `\n${pinned}` : ''}`,
       others

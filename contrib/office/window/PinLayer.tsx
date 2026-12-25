@@ -1,14 +1,11 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { usePinState } from './pin-state';
-import type { Comment } from '../../../src/shared/ipc';
-import { copy } from '../../../src/themes/active';
-import { flushEditors } from '../../../src/renderer/src/components/editor-state';
+import { type Comment, copy } from '../../../src/feature-api/shared';
+import { flushEditors, useCommentsStore, useIsPaneFocused } from '../../../src/feature-api/renderer';
 import { DraftCard, ThreadCard, movePin } from './pin-cards';
 import { PinPuck } from './PinPuck';
-import { pinLabel, puckNumbers, slideOf } from './pin-labels';
+import { pinLabel, pinOf, puckNumbers, slideOf } from './pin-labels';
 import { CANVAS, useCanvasBox, useSlidePosition } from './use-deck-view';
-import { useCommentsStore } from '../../../src/renderer/src/components/pane-view';
-import { useIsPaneFocused } from '../../../src/renderer/src/pane-context';
 
 /** Escape stops placing in the focused split pane, and another slide or another file starts afresh. */
 function usePlacingEnds(docId: number, slide: number) {
@@ -108,7 +105,7 @@ export function PinLayer({ threadId, docId, root }: { threadId: string; docId: n
             key={comment.id}
             label={String(numbers.get(comment.id))}
             name={copy.editor.slides.puck(numbers.get(comment.id)!, pinLabel(comment))}
-            at={comment.pin!.at!}
+            at={pinOf(comment)!.at!}
             isSelected={comment.id === selectedComment.value}
             onPick={() => selectComment(comment.id === selectedComment.peek() ? null : comment.id)}
             onMove={(at) => move(comment, at)}

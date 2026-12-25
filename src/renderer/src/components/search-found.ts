@@ -47,7 +47,7 @@ export const openArtifact = (hit: ArtifactHit) => show(hit.threadId, { kind: hit
 
 /** A file opens in a chat that can reach it: the open one, else the project's latest, else a new one. */
 export async function openFile(hit: FileHit) {
-  const tab: Tab = { kind: 'file', id: hit.path };
+  const tab: Tab = { kind: 'workspaceFile', id: hit.path };
   if (hit.threadId) {
     return show(hit.threadId, tab);
   }

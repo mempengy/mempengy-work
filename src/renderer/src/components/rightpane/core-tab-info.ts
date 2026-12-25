@@ -9,7 +9,7 @@ import { artifactKinds, type ArtifactKind } from '../../../../shared/artifact-ki
 import type { ArtifactTab } from '@/tabs';
 import { copy } from '../../../../themes/active';
 
-type Core = 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff';
+type Core = 'artifacts' | 'files' | 'changes' | 'jobs' | 'workspaceFile' | 'diff';
 
 const docOf = (threadId: string | null, id: number) => docsOf(threadId).find((doc) => doc.id === id);
 const docTitle = (threadId: string | null, id: number, fallback: string) => docOf(threadId, id)?.title ?? fallback;
@@ -34,7 +34,7 @@ const artifactTabInfo = Object.fromEntries(artifactKinds().map((kind) => [kind, 
 
 export const coreTabInfo: TabInfoSlice<Core> & TabInfoSlice<ArtifactKind> = {
   ...artifactTabInfo,
-  file: {
+  workspaceFile: {
     meta: () => ({ icon: FileText, fallback: copy.editor.kind.document }),
     label: (tab) => tab.id.split('/').pop() ?? tab.id,
     busy: (_, run) => run.fileToolRunning()

@@ -3,11 +3,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../src/renderer/src/components/ui/popover';
 import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
-import { cn } from '../../../src/renderer/src/lib/utils';
-import { CommentDraft } from '../../../src/renderer/src/components/comments/CommentDraft';
-import { addComment } from '../../../src/renderer/src/components/comments/add-comment';
+import { cn, CommentDraft, addComment, useCommentsStore } from '../../../src/feature-api/renderer';
 import type { PaneProps } from './types';
-import { useCommentsStore } from '../../../src/renderer/src/components/pane-view';
 
 /**
  * A toolbar button that comments on what is selected in an office editor (`current` names it: a cell, a slide). The thread is the same kind a

@@ -130,8 +130,8 @@ export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' 
   partRules?: Record<string, PartRules>;
   /** Told when an app window is made, navigates, is about to close, and when the last one has closed. A window that exists when the feature starts counts as made. */
   windows?: WindowObserver;
-  /** What to do with the files of the formats the feature owns: see `FileEngine`. */
-  fileEngine?: FileEngine;
+  /** What to do with the files of the formats the feature owns, by format: see `FileEngine`. */
+  fileEngines?: Record<string, FileEngine>;
   hooks?: FeatureHooks;
   ipc?: FeatureIpc;
   onThreadDeleted?: (threadId: string) => void | Promise<void>;

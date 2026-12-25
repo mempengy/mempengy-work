@@ -1,5 +1,5 @@
 import { artifacts } from './schema';
-import type { Artifact, ArtifactKind, Authorship, OfficeFormat } from '../shared/ipc';
+import type { Artifact, ArtifactKind, Authorship, FileFormat } from '../shared/ipc';
 import { isArtifactKind } from '../shared/artifact-kinds';
 import { toActor, type Actor } from '../shared/actor';
 import { splitTitle } from '../shared/doc-title';
@@ -52,7 +52,7 @@ export interface People {
 
 export const KEEP_VERSIONS = 50;
 /** Office files are whole copies, not text, so fewer are kept. */
-export const KEEP_OFFICE_VERSIONS = 15;
+export const KEEP_FILE_VERSIONS = 15;
 
 /** Same ceiling as opening a file from the workspace. */
 export const MAX_OFFICE_BYTES = 30 * 1024 * 1024;
@@ -75,7 +75,7 @@ export function nameAfterEdit(before: { markdown: string; title: string }, markd
 
 /** The kind a stored row names; a value no kind goes by is read as a document. */
 export const toKind = (kind: unknown): ArtifactKind => (isArtifactKind(kind) ? kind : 'doc');
-export const toFormat = (format: unknown): OfficeFormat | undefined => (format === 'xlsx' || format === 'pptx' ? format : undefined);
+export const toFormat = (format: unknown): FileFormat | undefined => (typeof format === 'string' && format ? format : undefined);
 
 /** `bytes` stays out of this: the file travels on its own so listing and reading never haul megabytes around. */
 type AuthorColumns = Pick<typeof artifacts.$inferSelect, 'actor' | 'createdAt' | 'author' | 'authorName' | 'editor' | 'editorName'>;
@@ -103,7 +103,7 @@ export const toArtifact = (
     updatedAt: row.updatedAt,
     actor: toActor(row.actor),
     ...authorship(row),
-    ...(kind === 'office' ? { format: toFormat(row.format) } : {})
+    ...(kind === 'file' ? { format: toFormat(row.format) } : {})
   };
 };
 

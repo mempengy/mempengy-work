@@ -3,14 +3,16 @@ import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
-import { PinFollower, pinFor } from '../../src/main/pin-follow';
-import { setFileEngine } from '../../src/main/file-engine';
-import { officeEngine } from '../../contrib/office/server/engine';
+import { AnchorFollower, anchorFor } from '../../src/main/anchor-follow';
+import { registerFileEngine } from '../../src/main/file-engine';
+import { officeEngines } from '../../contrib/office/server/engine';
 import { buildDeck } from '../../contrib/office/common/engine/pptx';
 import { editDeck } from '../../contrib/office/common/engine/office-edit';
 import { withDocument } from '../../contrib/office/common/engine/office-document';
 
-setFileEngine(officeEngine);
+for (const [format, engine] of Object.entries(officeEngines)) {
+  registerFileEngine(format, engine);
+}
 
 const edit = (bytes: Uint8Array, edits: unknown[]) =>
   withDocument(bytes, 'pptx', async (doc) => {
@@ -30,12 +32,12 @@ async function setup() {
       { layout: 'bullets', title: 'Second', bullets: ['beta point'] }
     ]
   });
-  const deck = files.createOffice(chat, 'Deck', { format: 'pptx', bytes, markdown: '' });
+  const deck = files.createFile(chat, 'Deck', { format: 'pptx', bytes, markdown: '' });
   let moves = 0;
-  const follower = new PinFollower(comments, () => moves++);
+  const follower = new AnchorFollower(comments, () => moves++);
   const write = async (before: Uint8Array, edits: unknown[]) => {
     const after = await edit(before, edits);
-    follower.follow({ threadId: chat, docId: deck.id, before, after });
+    follower.follow({ threadId: chat, docId: deck.id, format: 'pptx', before, after });
 
     return { after, lost: await follower.settled(chat, deck.id) };
   };
@@ -47,7 +49,8 @@ async function setup() {
 
 test('a pinned comment follows its slide when the slides are reordered and when it is deleted', async () => {
   const { chat, comments, files, deck, bytes, write, onlyComment, countMoves } = await setup();
-  const pin = await pinFor(files, chat, deck.id, { slide: 2, at: { x: 0.15, y: 0.4 } });
+  const placed = await anchorFor(files, chat, deck.id, { slide: 2, at: { x: 0.15, y: 0.4 } });
+  const pin = placed?.anchor;
   comments.add(chat, deck.id, { quote: 'Slide 2', body: 'Check this', author: 'user', pin });
 
   const moved = await write(bytes, [{ op: 'move_slide', slide: 2, index: 1 }]);

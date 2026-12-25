@@ -1,20 +1,25 @@
-import type { Comment } from '../../../src/shared/ipc';
-import { ninthOf, type Point } from '../../../src/shared/slide-pin';
-import { copy } from '../../../src/themes/active';
+import { type Comment, copy } from '../../../src/feature-api/shared';
+import { ninthOf, type Point, type SlidePin } from '../common/slide-pin';
+import { copy as officeCopy } from '../copy';
 
 /** The words the screen uses for where a comment points, and the numbers on the pucks. */
 
+/** Where a comment on a slide points; the app keeps it as the opaque anchor it is. */
+export const pinOf = ({ pin }: Pick<Comment, 'pin'>): SlidePin | null => (pin as SlidePin | null) ?? null;
+
 /** 0 for a comment whose slide is gone. */
-export const slideOf = (comment: Comment): number => (comment.pin?.lost === 'slide' ? 0 : Number(/^Slide (\d+)/.exec(comment.quote)?.[1] ?? 0));
+export const slideOf = (comment: Comment): number => (pinOf(comment)?.lost === 'slide' ? 0 : Number(/^Slide (\d+)/.exec(comment.quote)?.[1] ?? 0));
 
 export function placeOf(at: Point): string {
   const [row, column] = ninthOf(at);
 
-  return copy.editor.comments.pin.places[row][column];
+  return officeCopy.pin.places[row][column];
 }
 
 /** What a thread says it is about, under its slide's heading. */
-export function pinLabel({ pin, quote }: Comment): string {
+export function pinLabel(comment: Comment): string {
+  const { quote } = comment;
+  const pin = pinOf(comment);
   if (pin?.lost === 'slide') {
     return quote;
   }
@@ -32,7 +37,7 @@ export function pinLabel({ pin, quote }: Comment): string {
 
 /** Open pinned comments are numbered in the order they were made. */
 export function puckNumbers(comments: Comment[]): Map<number, number> {
-  const pinned = comments.filter((comment) => comment.parentId === null && !comment.resolved && comment.pin?.at && slideOf(comment));
+  const pinned = comments.filter((comment) => comment.parentId === null && !comment.resolved && pinOf(comment)?.at && slideOf(comment));
 
   return new Map(pinned.sort((first, second) => first.id - second.id).map((comment, i) => [comment.id, i + 1]));
 }

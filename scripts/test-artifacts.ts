@@ -260,7 +260,7 @@ console.log('artifacts: all checks passed');
   assert.match(await tool.artifact_list.invoke({}, c3), /"Path" \(version 1, by Budget analyst\)/);
 
   // the Office editor saves after merging the agent's change: that is not the user's edit
-  const file = store.createOffice(t3.id, 'Sheet', { format: 'xlsx', bytes: new Uint8Array([1]), markdown: 'one' });
+  const file = store.createFile(t3.id, 'Sheet', { format: 'xlsx', bytes: new Uint8Array([1]), markdown: 'one' });
   store.saveBytes(t3.id, file.id, { bytes: new Uint8Array([2]), markdown: 'two', byUser: false });
   const after = store.get(t3.id, file.id)!;
   assert.equal(after.editor, 'persona');

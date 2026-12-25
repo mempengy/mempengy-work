@@ -1,4 +1,4 @@
-import type { Box, DeckPage, SlideParagraph, SlideShapeBox } from '../../../../src/shared/slide-pin';
+import type { Box, DeckPage, SlideParagraph, SlideShapeBox } from '../slide-pin';
 import { initWasm, openPresentation } from '@betteroffice/pptx-native';
 
 /** The shapes and lines of a deck's slides where the layout engine puts them, for pins to be matched against. */

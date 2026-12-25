@@ -39,7 +39,7 @@ const fakeDoc = (thread: string) =>
     },
     {
       id: 3,
-      kind: 'office',
+      kind: 'file',
       format: 'pptx',
       title: 'Q3 business review',
       markdown: 'Q3 Business Review',
@@ -54,7 +54,7 @@ const fakeDoc = (thread: string) =>
     },
     {
       id: 5,
-      kind: 'office',
+      kind: 'file',
       format: 'xlsx',
       title: 'Regional revenue',
       markdown: 'Regional revenue',
@@ -135,7 +135,7 @@ export const fileAnswers: Answers = {
       return { name: path, size: bytes.length, mtime: 1, bytes };
     }
 
-    const { writeDocx } = await import('../../../main/agent/office/documents');
+    const { writeDocx } = await import('../../../main/agent/documents/documents');
     const bytes = (await writeDocx(
       '# Quarterly summary\n\nRevenue grew **18%** on strong renewals.\n\n## Highlights\n\n- Renewals up 22%\n- Churn at 2.1%\n\n| Region | Revenue |\n| --- | --- |\n| EMEA | $4.2M |\n| APAC | $3.1M |',
       'uint8array'
@@ -210,7 +210,7 @@ export const fileAnswers: Answers = {
     const id = Math.max(0, ...list.map((doc) => doc.id)) + 1;
     const row: Artifact = {
       id,
-      kind: what === 'doc' ? 'doc' : 'office',
+      kind: what === 'doc' ? 'doc' : 'file',
       format: what === 'doc' ? undefined : what,
       title,
       markdown: what === 'doc' ? BLANK_DOC : '',
@@ -256,7 +256,7 @@ export const fileAnswers: Answers = {
 
     return;
   },
-  'office:blank': async (...args) => (args[0] === 'pptx' ? Uint8Array.from(atob(FIXTURE_BLANK_PPTX), (char) => char.charCodeAt(0)) : new Uint8Array()),
+  'artifacts:blank': async (...args) => (args[0] === 'pptx' ? Uint8Array.from(atob(FIXTURE_BLANK_PPTX), (char) => char.charCodeAt(0)) : new Uint8Array()),
   'artifacts:getBytes': async (...args) => {
     const saved = fakeOfficeBytes.get(args[1]);
     if (saved) {

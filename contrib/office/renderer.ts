@@ -1,10 +1,10 @@
-import { answerOfficeRequest } from '../../src/renderer/src/components/editor-state';
-import { contribClient, onContribEvent } from '../../src/renderer/src/contrib-host/client';
-import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
+import { FileSpreadsheet, Presentation } from 'lucide-preact';
+import { contribClient, onContribEvent, type RendererFeature } from '../../src/feature-api/renderer';
 import { copy } from './copy';
 import { office, officeContract } from './shared';
 import { OfficeActions } from './window/OfficeActions';
 import { officeMeta } from './window/meta';
+import { answerOfficeRequest } from './window/answerers';
 
 /** Answers the agent's tools for the open editor. Registered at start-up, so a request is always answered (with nothing when no editor is open). */
 function answerLiveRequests() {
@@ -19,11 +19,15 @@ export const officeRenderer: RendererFeature = {
   manifest: office,
   start: answerLiveRequests,
   artifactTypes: {
-    office: {
+    file: {
       icon: (format) => officeMeta(format).icon,
       noun: (format) => officeMeta(format).noun,
       load: () => import('./window/OfficeEditor').then((module) => ({ default: module.OfficeEditor })),
       toolPrefix: 'office_',
+      newEntries: [
+        { what: 'xlsx', label: copy.newSpreadsheet, icon: FileSpreadsheet },
+        { what: 'pptx', label: copy.newPresentation, icon: Presentation }
+      ],
       Actions: OfficeActions
     }
   },

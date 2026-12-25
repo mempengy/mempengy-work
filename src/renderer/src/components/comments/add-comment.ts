@@ -1,7 +1,6 @@
 import { api } from '@/api';
 import { notice } from '@/state';
 import type { QuoteAnchor } from '../../../../shared/quote-anchor';
-import type { SlideSpotPick } from '../../../../shared/slide-pin';
 import type { CommentsStore } from './store';
 
 type NewComment = {
@@ -10,7 +9,8 @@ type NewComment = {
   doc: number;
   quote: string;
   anchor?: QuoteAnchor;
-  spot?: SlideSpotPick;
+  /** A place picked in a file: what it holds is the feature's own, the app asks only whether it has a point. */
+  spot?: { at?: unknown };
   body: string;
   onAdded: () => void;
 };

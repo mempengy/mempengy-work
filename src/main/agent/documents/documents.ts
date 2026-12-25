@@ -258,4 +258,3 @@ export async function extractText(buf: Buffer, kind: DocKind): Promise<string> {
 }
 
 export { writeDocx } from './docx-writer';
-export { writeXlsx, type Cell, type Sheet } from './xlsx-writer';

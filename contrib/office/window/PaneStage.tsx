@@ -5,10 +5,8 @@ import { PinLayer } from './PinLayer';
 import { pinLabel, slideOf } from './pin-labels';
 import { SlideListStyle } from './SlideListStyle';
 import { goToSlide, slideQuote } from './slide-ref';
-import { CommentsPanel } from '../../../src/renderer/src/components/doc-comments';
-import type { ThreadGroups } from '../../../src/renderer/src/components/comments/CommentsPanel';
-import { copy } from '../../../src/themes/active';
-import { useCommentsStore, usePaneDom } from '../../../src/renderer/src/components/pane-view';
+import { CommentsPanel, type ThreadGroups, useCommentsStore, usePaneDom } from '../../../src/feature-api/renderer';
+import { copy } from '../../../src/feature-api/shared';
 
 /** From this width a presentation has its comments beside the slide rather than over it. */
 const BESIDE_WIDTH = 900;

@@ -1,4 +1,4 @@
-import { copy } from '../../../src/themes/active';
+import { copy } from '../../../src/feature-api/shared';
 
 /** Comments on a presentation are anchored by the slide, as the user counts them: `Slide 3`. The agent reads the same text. */
 const SLIDES = "[data-testid='pptx-worker-editor'] button[data-slide-id]";

@@ -1,5 +1,5 @@
 import { openDocument } from '@betteroffice/agents';
-import type { OfficeFormat } from '../../../../src/shared/ipc';
+import type { OfficeFormat } from '../format';
 
 /** Opening a file, and naming its slides. */
 

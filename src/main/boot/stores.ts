@@ -4,7 +4,7 @@ import { AttachmentStore } from '../attachments';
 import { CommentStore } from '../comments';
 import { EventBus } from '../event-bus';
 import { MemoryStore } from '../memory';
-import { PinFollower } from '../pin-follow';
+import { AnchorFollower } from '../anchor-follow';
 import type { AppPaths } from '../paths';
 import { ProjectStore } from '../projects';
 import { ShownStore } from '../shown';
@@ -17,7 +17,7 @@ export function createStores(paths: AppPaths, models: Models) {
   const { db } = models;
   const artifacts = new ArtifactStore(db);
   const comments = new CommentStore(db);
-  artifacts.pins = new PinFollower(comments, (threadId, docId) => {
+  artifacts.anchors = new AnchorFollower(comments, (threadId, docId) => {
     const moved = artifacts.get(threadId, docId);
     if (moved) {
       artifacts.onChange?.(threadId, docId, moved.version, moved.actor);

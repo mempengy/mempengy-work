@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { buildOutline, describeOutline, fillSection, pendingCount, readSections } from '../../../shared/outline';
 import { docLinkMarker } from '../../../shared/doc-link';
 import { artifactKinds } from '../../../shared/artifact-kinds';
+import { fileFormats, toolGroupOfFile } from '../../file-engine';
 import { safe, type ToolConfig } from './tool-helpers';
 import type { TextEdit } from '../../artifact-text-edits';
-import { formatFindings, lintDoc } from '../office/doc-lint';
+import { formatFindings, lintDoc } from '../documents/doc-lint';
 import { titleArg, authorArg, replaceArg, baseVersionArg, idArg } from './artifact-args';
 import type { ArtifactSession } from './artifact-session';
 import type { Artifact } from '../../../shared/ipc';
@@ -113,7 +114,7 @@ function artifactListTool(session: ArtifactSession) {
     }),
     {
       name: 'artifact_list',
-      description: `List this chat's artifacts with their ids, kinds (${artifactKinds().join(', ')}; office is for Word, Excel and PowerPoint files), and titles.`,
+      description: `List this chat's artifacts with their ids, kinds (${artifactKinds().join(', ')}; file is a file of the formats ${fileFormats().join(', ') || 'no feature makes'}), and titles.`,
       schema: z.object({})
     }
   );
@@ -128,7 +129,7 @@ function partOf(artifact: Artifact, { isOutline, sections }: { isOutline?: boole
     return blocks ? showBlocks(blocks) : artifact.markdown;
   }
 
-  if (artifact.kind !== 'doc' && artifact.kind !== 'office') {
+  if (artifact.kind !== 'doc' && artifact.kind !== 'file') {
     throw new Error(`Artifact #${artifact.id} "${artifact.title}" is a ${artifact.kind} artifact, which has no sections. Read it without outline or sections.`);
   }
 
@@ -154,8 +155,8 @@ function artifactReadTool(session: ArtifactSession) {
       const blocks = artifact.kind === 'doc' ? store.listBlocks(taskId, artifact.id) : undefined;
       const text = partOf(artifact, { isOutline: outline, sections }, blocks);
       const note =
-        artifact.kind === 'office'
-          ? ` — text of a ${String(artifact.format).toUpperCase()} file; change the file with the office_*, pptx_* and office_xlsx_write tools`
+        artifact.kind === 'file'
+          ? ` — text of a ${String(artifact.format).toUpperCase()} file; change the file with the tools of its group${artifact.format && toolGroupOfFile(artifact.format) ? ` (${toolGroupOfFile(artifact.format)})` : ''}`
           : '';
       const live = claims ? claims.store.list(artifact.id) : [];
       const lines = live.map(

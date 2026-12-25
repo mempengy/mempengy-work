@@ -1,15 +1,17 @@
-import type { SlidePin } from '../slide-pin';
 import type { QuoteAnchor } from '../quote-anchor';
 import type { Actor } from '../actor';
 import type { ArtifactKind } from '../artifact-kinds';
 
 export type { ArtifactKind };
 
-/** What the user can start from the pane: a Markdown document, or a Word, Excel or PowerPoint file. */
-export type NewArtifact = 'doc' | OfficeFormat;
+/** Where a comment points in a file: a JSON object whose meaning is the file feature's own. */
+export type FileAnchor = Record<string, unknown>;
 
-/** The file types an `office` artifact can hold. */
-export type OfficeFormat = 'xlsx' | 'pptx';
+/** The type of the file a `file` artifact holds, by the name the feature that owns it gave (`xlsx`, `pptx`). */
+export type FileFormat = string;
+
+/** What the user can start from the pane: a Markdown document, or a file of a format a feature makes. */
+export type NewArtifact = 'doc' | FileFormat;
 
 /** Who an artifact is by and when it was made and last changed. The names are those saved for huddle members. */
 export interface Authorship {
@@ -33,7 +35,7 @@ export interface Artifact extends Authorship {
   /** A document's blocks in order, as the store holds them. The document's text is what they render to. Only a document has them. */
   blocks?: { id: string; text: string; tight: boolean }[];
   /** Who made the current text. */ actor: Actor;
-  /** Set on `office` artifacts. */ format?: OfficeFormat;
+  /** Set on `office` artifacts. */ format?: FileFormat;
 }
 
 export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> &
@@ -44,7 +46,7 @@ export interface ArtifactHit {
   threadId: string;
   id: number;
   kind: ArtifactKind;
-  format?: OfficeFormat;
+  format?: FileFormat;
   title: string;
   snippet?: string;
 }
@@ -65,7 +67,8 @@ export interface Comment {
   /** What surrounds the quote. Null when it was never seen in a document. */
   anchor: QuoteAnchor | null;
   /** Where on a presentation the comment points. Null elsewhere. */
-  pin: SlidePin | null;
+  /** Where in a file the comment points, kept by the feature that owns the file's format. The app only stores and passes it on. */
+  pin: FileAnchor | null;
   body: string;
   author: Actor;
   resolved: boolean;

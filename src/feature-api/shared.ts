@@ -20,3 +20,9 @@ export type { Block } from '../shared/transcript';
 export { seesImages } from '../shared/vision';
 export { roundedBounds, sameBounds } from '../renderer/src/lib/format';
 export type { Bounds } from '../renderer/src/lib/format';
+
+// What the office uses.
+export type { Actor } from '../shared/actor';
+export { NO_BLOCK } from '../shared/block-ids';
+export type { Artifact, Comment, FileAnchor } from '../shared/ipc';
+export { dropDanglingParts } from '../shared/ooxml';

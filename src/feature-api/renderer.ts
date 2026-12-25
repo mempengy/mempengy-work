@@ -42,3 +42,20 @@ export { appPage, notice, settings } from '../renderer/src/state';
 export { isThreadDragging, paneFor } from '../renderer/src/state/pane-workspace';
 export { frameKey, lastFrames } from '../renderer/src/state/previews';
 export { activateTab, closeTabEverywhere, layoutOf, patchTab } from '../renderer/src/tabs';
+
+// What the office uses.
+export { ClaimNote } from '../renderer/src/actors/ClaimNote';
+export { ArtifactMeta } from '../renderer/src/components/ArtifactMeta';
+export { DownloadMenu } from '../renderer/src/components/artifact-editor/DownloadMenu';
+export { CommentDraft } from '../renderer/src/components/comments/CommentDraft';
+export { CommentThread } from '../renderer/src/components/comments/CommentThread';
+export type { ThreadGroups } from '../renderer/src/components/comments/CommentsPanel';
+export { OpenCommentCount } from '../renderer/src/components/comments/OpenCommentCount';
+export { addComment } from '../renderer/src/components/comments/add-comment';
+export type { CommentsStore } from '../renderer/src/components/comments/store';
+export { CommentsPanel } from '../renderer/src/components/doc-comments';
+export { downloadPdf, save } from '../renderer/src/components/downloads';
+export { MARK_MS, artifactTick, flushEditors, onDocSaved, onFlushEditors, tellDocSaved } from '../renderer/src/components/editor-state';
+export { useCommentsStore, usePaneDom, usePaneFeature, usePaneView } from '../renderer/src/components/pane-view';
+export { useDocs } from '../renderer/src/docs';
+export { personaName } from '../renderer/src/state';

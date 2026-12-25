@@ -1,13 +1,13 @@
 import { shell } from 'electron';
 import type { Deps, Handlers } from './types';
-import { blankFile, textOfFile } from '../file-engine';
-import { writeDocx } from '../agent/office/docx-writer';
+import { blankFile, textOfFile, untitledFile } from '../file-engine';
+import { writeDocx } from '../agent/documents/docx-writer';
 import { writeArtifactPdf } from '../export/artifact-pdf';
 import { BLANK_DOC } from '../../shared/blank-doc';
 import { gitState } from '../git-state';
 import { installedApps, openInApp, repositoryUrl } from '../folder-actions';
 import { copy } from '../../themes/active';
-import { pinFor } from '../pin-follow';
+import { anchorFor } from '../anchor-follow';
 
 /** The channels for what can be done with the folder a chat works in. */
 const folderHandlers = ({ rootIfAny }: Deps) => {
@@ -92,10 +92,9 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
               return artifacts.create(id, title, BLANK_DOC, { kind: 'doc', actor: 'user' });
             })()
           : await (async () => {
-              const base = { xlsx: copy.system.files.untitledSpreadsheet, pptx: copy.system.files.untitledPresentation }[what];
               const bytes = await blankFile(what);
 
-              return artifacts.createOffice(id, artifacts.freeTitle(id, base, 'office', what), {
+              return artifacts.createFile(id, artifacts.freeTitle(id, untitledFile(what), 'file', what), {
                 format: what,
                 bytes,
                 markdown: (await textOfFile(bytes, what)) || '',
@@ -109,7 +108,7 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
 
       return summary;
     },
-    'office:blank': (_e, format) => blankFile(format),
+    'artifacts:blank': (_e, format) => blankFile(format),
     'artifacts:rename': (_e, id, doc, title) => {
       artifacts.rename(id, doc, title, { actor: 'user' });
 
@@ -129,22 +128,22 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
     'artifacts:saveBytes': async (_e, ...[id, doc, bytes, byUser]) => {
       const artifact = artifacts.get(id, doc);
       // If the engine cannot read the file, keep the old text rather than blanking it.
-      const text = artifact?.kind === 'office' && artifact.format ? (await textOfFile(bytes, artifact.format)) || undefined : undefined;
+      const text = artifact?.kind === 'file' && artifact.format ? (await textOfFile(bytes, artifact.format)) || undefined : undefined;
       artifacts.saveBytes(id, doc, { bytes, markdown: text, byUser });
     },
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
     'artifacts:restore': (_e, id, doc, version) => artifacts.restore(id, doc, version, { actor: 'user' }),
     'comments:list': (_e, id, doc) => comments.list(id, doc),
     'comments:add': async (_e, ...[id, doc, { spot, ...passage }, body]) => {
-      const pin = spot && (await pinFor(artifacts, id, doc, spot));
+      const placed = spot ? await anchorFor(artifacts, id, doc, spot) : undefined;
 
-      return commentAsks.add(id, doc, { ...passage, pin }, body);
+      return commentAsks.add(id, doc, { ...passage, pin: placed?.anchor }, body);
     },
     'comments:pin': async (_e, id, commentId, spot) => {
       const comment = comments.list(id).find((candidate) => candidate.id === commentId && candidate.parentId === null);
-      const pin = comment && (await pinFor(artifacts, id, comment.docId, spot));
-      if (pin) {
-        comments.setPin(id, commentId, pin, copy.editor.slides.slideN(spot.slide));
+      const placed = comment && (await anchorFor(artifacts, id, comment.docId, spot));
+      if (placed) {
+        comments.setPin(id, commentId, placed.anchor, placed.quote);
       }
     },
     'comments:reply': (_e, id, parent, body) => commentAsks.reply(id, parent, body),

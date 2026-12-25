@@ -2,8 +2,7 @@ import type { BlockWrite } from '../block-write';
 import type { CursorBlock } from '../cursor-block';
 import type { ThreadMode } from '../events';
 import type { QuoteAnchor } from '../quote-anchor';
-import type { SlideSpotPick } from '../slide-pin';
-import type { Artifact, ArtifactHit, ArtifactSummary, ArtifactVersion, Comment, NewArtifact, OfficeFormat } from './artifacts';
+import type { Artifact, ArtifactHit, ArtifactSummary, ArtifactVersion, Comment, NewArtifact, FileFormat } from './artifacts';
 
 /** Documents and the other artifacts, their comments, and office files. */
 export interface ArtifactIpc {
@@ -12,7 +11,7 @@ export interface ArtifactIpc {
   /** The user's "new" in the pane: an empty document or Office file, named so it never replaces one that exists. The agent sees it like any other. */
   'artifacts:new': (threadId: string, what: NewArtifact) => ArtifactSummary;
   /** An empty file of that kind (a deck has one blank slide), for starting over in the editor. */
-  'office:blank': (format: OfficeFormat) => Promise<Uint8Array>;
+  'artifacts:blank': (format: FileFormat) => Promise<Uint8Array>;
   'artifacts:rename': (threadId: string, docId: number, title: string) => ArtifactSummary;
   'artifacts:holdCursor': (threadId: string, docId: number, cursor: CursorBlock | null) => void;
   'artifacts:delete': (threadId: string, docId: number) => void;
@@ -31,9 +30,9 @@ export interface ArtifactIpc {
   'artifacts:versions': (threadId: string, docId: number) => ArtifactVersion[];
   'artifacts:restore': (threadId: string, docId: number, versionId: number) => Artifact | null;
   'comments:list': (threadId: string, docId: number) => Comment[];
-  'comments:add': (threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor; spot?: SlideSpotPick }, body: string) => Comment;
-  /** Moves a slide comment's pin to another place, or to the whole slide. */
-  'comments:pin': (threadId: string, id: number, spot: SlideSpotPick) => void;
+  'comments:add': (threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor; spot?: unknown }, body: string) => Comment;
+  /** Moves a comment's pin to another place in the file; what a spot is, the feature that owns the file says. */
+  'comments:pin': (threadId: string, id: number, spot: unknown) => void;
   'comments:anchor': (threadId: string, id: number, anchor: QuoteAnchor, quote: string) => void;
   'comments:reply': (threadId: string, parentId: number, body: string) => Comment;
   'comments:resolve': (threadId: string, id: number, resolved: boolean) => void;

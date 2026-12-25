@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { followPin, ninthOf, pinAt, pinOnShape, type DeckPage, type SlideShapeBox } from '../../src/shared/slide-pin';
+import { followPin, ninthOf, pinAt, pinOnShape, type DeckPage, type SlideShapeBox } from '../../contrib/office/common/slide-pin';
 
 const bullets: SlideShapeBox = {
   id: 3,

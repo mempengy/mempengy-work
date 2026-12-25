@@ -55,9 +55,9 @@ test('office_create makes a stored pptx with a text rendering, and the same titl
   const { store, call } = setup();
   const result = await call('office_create', deck);
   assert.match(result, /Created PPTX file #1 "Q3 review"/);
-  assert.match(result, /\[\[office:1\|Q3 review\]\]/);
+  assert.match(result, /\[\[file:1\|Q3 review\]\]/);
   const artifact = store.get('t1', 1)!;
-  assert.equal(artifact.kind, 'office');
+  assert.equal(artifact.kind, 'file');
   assert.equal(artifact.format, 'pptx');
   assert.match(artifact.markdown, /Revenue grew 18% on renewals/);
   assert.doesNotMatch(artifact.markdown, /pptx-export/);
@@ -195,7 +195,7 @@ test('a blank file the user starts is one the agent can read and fill in, and na
   const start = async (format: 'xlsx' | 'pptx', base: string) => {
     const bytes = await blankOffice(format);
 
-    return store.createOffice('t1', store.freeTitle('t1', base, 'office', format), { format, bytes, markdown: await textOf(bytes, format) });
+    return store.createFile('t1', store.freeTitle('t1', base, 'file', format), { format, bytes, markdown: await textOf(bytes, format) });
   };
 
   const first = await start('xlsx', 'Untitled spreadsheet');
@@ -278,7 +278,7 @@ test('office_pptx_replace_slide works on a deck it did not design, and refuses w
     Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
   );
   const { store, call } = setup(dir);
-  store.createOffice('t1', 'Mine', { format: 'pptx', bytes: await blankOffice('pptx'), markdown: '' });
+  store.createFile('t1', 'Mine', { format: 'pptx', bytes: await blankOffice('pptx'), markdown: '' });
   assert.match(await call('office_pptx_replace_slide', { slide: 1, spec: { layout: 'image', title: 'A dot', image: 'dot.png' } }), /theme clean/);
   const mediaParts = await partNames(store, 'ppt/media/');
   assert.equal(mediaParts.length, 1);
@@ -421,7 +421,7 @@ test('office_create fills a blank file the user started without being asked to r
   const create = officeTools(store).find((tool) => tool.name === 'office_create')!;
   for (const format of ['pptx', 'xlsx'] as const) {
     const bytes = await blankOffice(format);
-    store.createOffice('t1', 'Untitled', { format, bytes, markdown: await textOf(bytes, format) });
+    store.createFile('t1', 'Untitled', { format, bytes, markdown: await textOf(bytes, format) });
     const body = format === 'pptx' ? { slides: [{ layout: 'title', title: 'Hi' }] } : { sheets: [{ name: 'A', rows: [['x']] }] };
     assert.match(String(await create.invoke({ format, title: 'Untitled', ...body } as never, { configurable: { thread_id: 't1' } })), /^Replaced /);
   }

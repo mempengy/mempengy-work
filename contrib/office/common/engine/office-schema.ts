@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { OfficeFormat } from '../../../../src/shared/ipc';
+import type { OfficeFormat } from '../format';
 import { LAYOUTS } from './pptx';
 import { ICON_NAMES } from './pptx-icons';
 

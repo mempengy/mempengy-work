@@ -4,16 +4,16 @@
  */
 import { FileText } from 'lucide-preact';
 import { isArtifactKind, type ArtifactKind } from '../../../shared/artifact-kinds';
-import type { OfficeFormat } from '../../../shared/ipc';
+import type { FileFormat } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
 import { featureArtifactType } from '@/contrib-host/artifact-types';
 
 export interface ArtifactTypeWindow {
-  Icon: (format?: OfficeFormat) => typeof FileText;
+  Icon: (format?: FileFormat) => typeof FileText;
   /** What the artifact is called in a link or a chip. */
-  noun: (format?: OfficeFormat) => string;
+  noun: (format?: FileFormat) => string;
   /** What it is called in the list of a chat's artifacts. */
-  listNoun: (format?: OfficeFormat) => string;
+  listNoun: (format?: FileFormat) => string;
 }
 
 const DOC_LOOK: ArtifactTypeWindow = { Icon: () => FileText, noun: () => copy.editor.kind.document, listNoun: () => copy.editor.kind.document };
@@ -35,7 +35,7 @@ export const artifactTypeOf = (kind: ArtifactKind | string): ArtifactTypeWindow 
   };
 };
 
-export function ArtifactIcon({ kind, format, size = 13 }: { kind: ArtifactKind; format?: OfficeFormat; size?: number }) {
+export function ArtifactIcon({ kind, format, size = 13 }: { kind: ArtifactKind; format?: FileFormat; size?: number }) {
   const Icon = artifactTypeOf(kind).Icon(format);
 
   return <Icon size={size} />;

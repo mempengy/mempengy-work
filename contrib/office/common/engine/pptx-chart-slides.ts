@@ -1,9 +1,8 @@
 import type PptxGenJS from 'pptxgenjs';
 import { CW, H, MX, fill } from './pptx-layouts';
-import { heading, top } from './pptx-page';
+import { heading, top, type Page } from './pptx-page';
 import { fitSize, items, numberFormat } from './pptx-text';
 import type { Theme } from './pptx-theme';
-import type { Page } from './pptx-page';
 import type { SlideSpec } from './pptx';
 
 const CHART_SHAPES: Record<string, string> = { bar: 'BAR', column: 'BAR', line: 'LINE', pie: 'PIE' };

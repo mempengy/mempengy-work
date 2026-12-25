@@ -1,5 +1,6 @@
 import type { FileText } from 'lucide-preact';
-import { FilePlus, FileSpreadsheet, Presentation } from 'lucide-preact';
+import { FilePlus } from 'lucide-preact';
+import { featureNewEntries } from '@/contrib-host/artifact-types';
 import { api } from '@/api';
 import { docsOf, markSeen } from '@/docs';
 import { setPane } from '@/layout';
@@ -9,10 +10,9 @@ import type { NewArtifact } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 
 /** What the user can start from the pane, in menu order. */
-export const NEW_ITEMS: { what: NewArtifact; label: string; icon: typeof FileText }[] = [
+export const newItems = (): { what: NewArtifact; label: string; icon: typeof FileText }[] => [
   { what: 'doc', label: copy.editor.kind.document, icon: FilePlus },
-  { what: 'xlsx', label: copy.pane.newArtifact.spreadsheet, icon: FileSpreadsheet },
-  { what: 'pptx', label: copy.pane.newArtifact.presentation, icon: Presentation }
+  ...featureNewEntries()
 ];
 
 /**

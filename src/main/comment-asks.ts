@@ -1,8 +1,8 @@
 import { askedComment, askMessage, withAlsoAsked } from '../shared/comment-asks';
 import { mentionedNames, unanswered } from '../shared/comment-rules';
 import type { Block } from '../shared/transcript';
-import { pinLine } from '../shared/pin-words';
-import type { SlidePin } from '../shared/slide-pin';
+import type { FileAnchor } from '../shared/ipc';
+import { wordsOfAnchor } from './file-engine';
 import type { QuoteAnchor } from '../shared/quote-anchor';
 import { copy } from '../themes/active';
 import type { CommentStore } from './comments';
@@ -18,6 +18,13 @@ export interface CommentAsksDeps {
   blocks: (threadId: string) => Block[];
 }
 
+/** What to add to a message about a comment, from where it points. */
+const pinWords = (pin: FileAnchor | null | undefined) => {
+  const words = pin ? wordsOfAnchor(pin) : null;
+
+  return { pinned: words?.line, focus: words?.focus };
+};
+
 /** The user's comments and replies: each is stored, and goes to those it mentions and to nobody else. */
 export class CommentAsks {
   /** The threads the agent was asked in by name and has not finished a turn about, by chat and thread. */
@@ -27,7 +34,7 @@ export class CommentAsks {
 
   constructor(private deps: CommentAsksDeps) {}
 
-  add(threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor; pin?: SlidePin }, body: string) {
+  add(threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor; pin?: FileAnchor }, body: string) {
     this.check(threadId, body);
     const comment = this.deps.comments.add(threadId, docId, { ...passage, body, author: 'user' });
     this.ask(threadId, { id: comment.id, quote: comment.quote, pin: comment.pin, body });
@@ -62,7 +69,7 @@ export class CommentAsks {
     if (request) {
       this.check(threadId, request.body);
       this.dismissedAnswers.delete(`${threadId}:${commentId}`);
-      this.deps.submission.deliver(threadId, askMessage({ id: commentId, quote: thread[0].quote, pin: thread[0].pin, body: request.body }));
+      this.deps.submission.deliver(threadId, askMessage({ id: commentId, quote: thread[0].quote, body: request.body, ...pinWords(thread[0].pin) }));
     }
   }
 
@@ -119,12 +126,16 @@ export class CommentAsks {
     }
   }
 
-  private ask(threadId: string, asked: { id: number; quote?: string; pin?: SlidePin | null; body: string }) {
-    const experts = this.deps.hooks.onComment?.(threadId, asked.id, asked.body, asked.pin ? pinLine(asked.pin) : '') ?? [];
+  private ask(threadId: string, asked: { id: number; quote?: string; pin?: FileAnchor | null; body: string }) {
+    const words = asked.pin ? wordsOfAnchor(asked.pin) : null;
+    const experts = this.deps.hooks.onComment?.(threadId, asked.id, asked.body, words?.line ?? '') ?? [];
     if (this.isForPersona(asked.body)) {
       this.dismissedAnswers.delete(`${threadId}:${asked.id}`);
       this.pendingAsks.add(`${threadId}:${asked.id}`);
-      this.deps.submission.deliver(threadId, withAlsoAsked(askMessage(asked), experts));
+      this.deps.submission.deliver(
+        threadId,
+        withAlsoAsked(askMessage({ id: asked.id, quote: asked.quote, body: asked.body, pinned: words?.line, focus: words?.focus }), experts)
+      );
     }
   }
 }

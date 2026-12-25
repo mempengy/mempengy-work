@@ -89,7 +89,6 @@
   "src/main/checks/run.ts": 1,
   "src/main/contrib-host/host.ts": 2,
   "src/main/diagnostics/index.ts": 3,
-  "src/main/file-engine.ts": 3,
   "src/main/ipc/data.ts": 6,
   "src/main/ipc/files.ts": 3,
   "src/main/ipc/index.ts": 4,

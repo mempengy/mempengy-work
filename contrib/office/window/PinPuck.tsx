@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
-import { cn } from '../../../src/renderer/src/lib/utils';
-import type { Point } from '../../../src/shared/slide-pin';
+import { cn } from '../../../src/feature-api/renderer';
+import type { Point } from '../common/slide-pin';
 
 /** How far the pointer moves before a press on a puck is a drag rather than a click. */
 const DRAG_PIXELS = 4;

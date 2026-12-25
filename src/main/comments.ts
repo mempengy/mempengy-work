@@ -1,11 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { and, asc, eq, isNull } from 'drizzle-orm';
-import type { Comment } from '../shared/ipc';
+import type { Comment, FileAnchor } from '../shared/ipc';
 import { toActor, type Actor } from '../shared/actor';
 import { orm } from './migrations';
 import { artifacts, comments } from './schema';
-import { pinLine } from '../shared/pin-words';
-import type { SlidePin } from '../shared/slide-pin';
+import { wordsOfAnchor } from './file-engine';
 import { DocBlockStore } from './doc-blocks';
 import { blocksOfSpan } from './comment-follow';
 import { anchorAt, matchQuote, placeQuote, type QuoteAnchor } from '../shared/quote-anchor';
@@ -29,7 +28,7 @@ export class CommentStore {
     parentId: row.parentId,
     quote: row.quote,
     anchor: row.anchor ? (JSON.parse(row.anchor) as QuoteAnchor) : null,
-    pin: row.pin ? (JSON.parse(row.pin) as SlidePin) : null,
+    pin: row.pin ? (JSON.parse(row.pin) as FileAnchor) : null,
     body: row.body,
     author: toActor(row.author),
     resolved: !!row.resolved,
@@ -85,7 +84,7 @@ export class CommentStore {
   add(
     threadId: string,
     docId: number,
-    { quote, body, author, anchor, pin }: { quote: string; body: string; author: Actor; anchor?: QuoteAnchor; pin?: SlidePin }
+    { quote, body, author, anchor, pin }: { quote: string; body: string; author: Actor; anchor?: QuoteAnchor; pin?: FileAnchor }
   ): Comment {
     const text = body.trim();
     if (!text) {
@@ -127,8 +126,8 @@ export class CommentStore {
       .run();
   }
 
-  /** Puts a slide comment where its pin now points, and names the slide as it is numbered now. */
-  setPin(threadId: string, id: number, pin: SlidePin, quote?: string) {
+  /** Puts a file comment where its pin now points, and names the place as it is called now. */
+  setPin(threadId: string, id: number, pin: FileAnchor, quote?: string) {
     this.orm
       .update(comments)
       .set({ pin: JSON.stringify(pin), ...(quote === undefined ? {} : { quote }) })
@@ -264,7 +263,7 @@ export class CommentStore {
         const replies = all.filter((comment) => comment.parentId === thread.id).map((comment) => `    ${who(comment.author)}: ${comment.body}`);
         const doc = thread.docId ? ` [artifact #${thread.docId}${titles.get(thread.docId) ? ` "${titles.get(thread.docId)}"` : ''}]` : '';
 
-        const pinned = thread.pin ? pinLine(thread.pin) : '';
+        const pinned = thread.pin ? (wordsOfAnchor(thread.pin)?.line ?? '') : '';
 
         return `#${thread.id}${doc} on "${thread.quote}"${pinned ? `\n  ${pinned}` : ''}\n  ${who(thread.author)}: ${thread.body}${replies.length ? `\n${replies.join('\n')}` : ''}`;
       })

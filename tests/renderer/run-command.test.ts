@@ -1,7 +1,11 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-(globalThis as { window?: unknown }).window ??= {};
+const page = globalThis as { window?: unknown; innerWidth?: number; addEventListener?: unknown; localStorage?: unknown };
+page.window ??= {};
+page.innerWidth ??= 1200;
+page.addEventListener ??= () => undefined;
+page.localStorage ??= { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
 const { runCommand } = await import('../../contrib/office/window/run-command');
 const { notice } = await import('../../src/renderer/src/state/notice');
 

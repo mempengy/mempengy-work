@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
-import { usePaneFeature } from '../../../src/renderer/src/components/pane-view';
-import type { Point } from '../../../src/shared/slide-pin';
+import { usePaneFeature } from '../../../src/feature-api/renderer';
+import type { Point } from '../common/slide-pin';
 
 /** What the user is doing with comment pucks, shared by the toolbar, the header and the layer over the slide of one split pane. */
 export function createPinState() {

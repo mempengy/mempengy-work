@@ -1,15 +1,14 @@
 import type { Artifact } from '../../shared/ipc';
-import { slidePicturesOf } from '../file-engine';
-import { writeDeckPdf } from './deck-pdf';
+import { pdfOfFile } from '../file-engine';
 import { writeDocumentPdf } from './document-pdf';
 
-/** A document, or a presentation, as a PDF; null for any other artifact. */
+/** A document, or a file whose format has a print form, as a PDF; null for any other artifact. */
 export async function writeArtifactPdf(artifact: Artifact | null, getBytes: () => Uint8Array | null): Promise<Uint8Array | null> {
   if (artifact?.kind === 'doc') {
     return writeDocumentPdf(artifact.markdown);
   }
 
-  const bytes = artifact?.kind === 'office' && artifact.format === 'pptx' ? getBytes() : null;
+  const bytes = artifact?.kind === 'file' && artifact.format ? getBytes() : null;
 
-  return bytes ? writeDeckPdf(await slidePicturesOf(bytes)) : null;
+  return bytes && artifact?.format ? pdfOfFile(bytes, artifact.format) : null;
 }

@@ -1,14 +1,10 @@
 import { MessageSquare, PanelLeft } from 'lucide-preact';
 import { usePinState } from './pin-state';
-import { cn } from '../../../src/renderer/src/lib/utils';
-import { copy } from '../../../src/themes/active';
-import { OpenCommentCount } from '../../../src/renderer/src/components/comments/OpenCommentCount';
-import { DownloadMenu } from '../../../src/renderer/src/components/artifact-editor/DownloadMenu';
-import { downloadDeck, downloadPdf } from '../../../src/renderer/src/components/downloads';
+import { cn, OpenCommentCount, DownloadMenu, downloadPdf, usePaneThreadId, useCommentsStore } from '../../../src/feature-api/renderer';
+import { copy } from '../../../src/feature-api/shared';
+import { downloadDeck } from './downloads';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { useSlidePosition } from './use-deck-view';
-import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
-import { useCommentsStore } from '../../../src/renderer/src/components/pane-view';
 
 /** The presentation's own header bar, as a document has. */
 export function PptxHeader({ docId }: { docId: number }) {

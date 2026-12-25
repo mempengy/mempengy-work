@@ -161,7 +161,7 @@ function refreshViews(ev: AgentEvent) {
 function revealInPane(id: string, ev: AgentEvent) {
   // A Word file the agent just wrote to the workspace opens in the pane. (Office artifacts open through the document list.)
   const written = ev.type === 'tool_end' && !ev.error ? ev.files?.find((file) => file.endsWith('.docx')) : undefined;
-  if (written && addWritten(id, [{ kind: 'file', id: written }], isPaneShown(id))) {
+  if (written && addWritten(id, [{ kind: 'workspaceFile', id: written }], isPaneShown(id))) {
     setPane(id, true);
   }
 }

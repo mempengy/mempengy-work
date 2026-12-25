@@ -1,4 +1,4 @@
-import { printHtmlToPdf } from './print-html';
+import { printHtmlToPdf } from '../../../src/feature-api/main';
 
 const INCH = 96;
 

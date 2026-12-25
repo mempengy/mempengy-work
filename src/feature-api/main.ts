@@ -17,6 +17,7 @@ export { inWorkspace, relativeTo } from '../main/agent/workspace-path';
 
 // Serving files to pages.
 export { FILE_SCHEME } from '../main/file-scheme';
+export { printHtmlToPdf } from '../main/export/print-html';
 
 // Keeping files, and running git.
 export { readJson, readText, writeAtomic, writeJson } from '../main/json-file';
@@ -31,3 +32,13 @@ export type { ModelInfo, ModelProfile, ProfileSettings } from '../main/agent/pro
 export { CURSOR_PAINTER } from '../main/agent-cursor';
 export { CONTENT_TYPES } from '../main/shown';
 export { thumbnail } from '../main/thumbnail';
+
+// What the office uses.
+export { refuseAmbiguous } from '../main/agent/tools/artifact-session';
+export { ClaimGuard } from '../main/agent/tools/claim-guard';
+export type { ClaimAccess } from '../main/agent/tools/claim-guard';
+export { PAGE_ONLY, placeless } from '../main/agent/tools/claim-rules';
+export type { Part, PartRules } from '../main/agent/tools/claim-rules';
+export { inFolders } from '../main/agent/tools/doc-tools';
+export type { ArtifactStore } from '../main/artifacts';
+export type { AnchoredComment, FileEngine, FollowedAnchor } from '../main/file-engine';

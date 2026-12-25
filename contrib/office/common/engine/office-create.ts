@@ -3,7 +3,7 @@ import { buildDeck, THEMES, type SlideSpec, COVER_LAYOUTS } from './pptx';
 import { lintDeck } from './deck-lint';
 import { checkLayout } from './deck-check';
 import { deckFromTemplate, replaceSlide, type Redo } from './pptx-replace';
-import { writeXlsx } from '../../../../src/main/agent/office/documents';
+import { writeXlsx } from './xlsx-writer';
 import { type DeckSlide, type NewOffice } from './office-schema';
 import { withDocument } from './office-document';
 import { readImage, editDeck } from './office-edit';

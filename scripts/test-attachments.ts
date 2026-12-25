@@ -57,7 +57,8 @@ ok(
 const only = (await st.content('', [textFile])) as ContentPart[];
 ok(only.length === 1 && only[0].text.includes('hello'), 'attachment-only message');
 // documents: text is pulled out when the message is built
-const { writeDocx, writeXlsx } = await import('../src/main/agent/office/documents');
+const { writeDocx } = await import('../src/main/agent/documents/documents');
+const { writeXlsx } = await import('../contrib/office/common/engine/xlsx-writer');
 const dd = st.add('plan.docx', '', await writeDocx('# Budget\n\nTotal is **42**'));
 ok(dd.kind === 'document', 'docx is accepted as a document');
 const xx = st.add('t.xlsx', '', await writeXlsx([{ name: 'S', rows: [['a'], [1]] }]));

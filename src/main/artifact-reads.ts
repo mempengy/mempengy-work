@@ -1,5 +1,5 @@
 import type { CursorBlock } from '../shared/cursor-block';
-import type { PinFollower } from './pin-follow';
+import type { AnchorFollower } from './anchor-follow';
 import { CursorHolds } from './cursor-hold';
 import { DocBlockStore } from './doc-blocks';
 import type { Identified } from '../shared/block-ids';
@@ -9,7 +9,7 @@ import { listed } from './db';
 import { toMatch } from './fts';
 import { orm } from './migrations';
 import { artifactVersions, artifacts } from './schema';
-import type { Artifact, ArtifactHit, ArtifactKind, ArtifactSummary, ArtifactVersion, OfficeFormat } from '../shared/ipc';
+import type { Artifact, ArtifactHit, ArtifactKind, ArtifactSummary, ArtifactVersion, FileFormat } from '../shared/ipc';
 import type { ThreadMode } from '../shared/events';
 import { HIT_END, HIT_START } from '../shared/search';
 import { toActor, type Actor } from '../shared/actor';
@@ -20,7 +20,7 @@ import {
   type People,
   type WriteOpts,
   KEEP_VERSIONS,
-  KEEP_OFFICE_VERSIONS,
+  KEEP_FILE_VERSIONS,
   toKind,
   toFormat,
   toArtifact,
@@ -47,14 +47,14 @@ export class ArtifactReader {
   /** Set by the app: who else than the user and the persona can be an author. */
   people?: People;
 
-  /** Set by the app: keeps a presentation's comments on their slides and shapes. */
-  pins?: PinFollower;
+  /** Set by the app: keeps a file's comments on the places they point at. */
+  anchors?: AnchorFollower;
 
   /** Called before a deck is written with `after`. The comments are moved once the write is through. */
-  protected followSlides(threadId: string, file: { id: number; format?: OfficeFormat }, after: Uint8Array) {
-    const before = this.pins && file.format === 'pptx' ? this.getBytes(threadId, file.id) : null;
-    if (before) {
-      this.pins?.follow({ threadId, docId: file.id, before, after });
+  protected followAnchors(threadId: string, file: { id: number; format?: FileFormat }, after: Uint8Array) {
+    const before = this.anchors && file.format && this.anchors.canFollow(file.format) ? this.getBytes(threadId, file.id) : null;
+    if (before && file.format) {
+      this.anchors?.follow({ threadId, docId: file.id, format: file.format, before, after });
     }
   }
 
@@ -122,7 +122,7 @@ export class ArtifactReader {
         id: row.id,
         kind,
         title: row.title,
-        ...(kind === 'office' ? { format: toFormat(row.format) } : {}),
+        ...(kind === 'file' ? { format: toFormat(row.format) } : {}),
         // Heading marks are noise in a one-line snippet.
         ...(row.snippet?.includes(HIT_START) ? { snippet: row.snippet.replace(/^#{1,6} /gm, '') } : {})
       };
@@ -162,7 +162,7 @@ export class ArtifactReader {
         updatedAt: row.updatedAt,
         actor: toActor(row.actor),
         ...authorship(row),
-        ...(kind === 'office' ? { format: toFormat(row.format) } : {}),
+        ...(kind === 'file' ? { format: toFormat(row.format) } : {}),
         pending: kind === 'doc' ? pendingCount(row.markdown) : 0
       };
     });
@@ -217,7 +217,7 @@ export class ArtifactReader {
   }
 
   /** `base`, or `base 2`, `base 3`… when a file of that kind already has the name, since a create with an existing title would replace it. */
-  freeTitle(threadId: string, base: string, kind: ArtifactKind, format?: OfficeFormat): string {
+  freeTitle(threadId: string, base: string, kind: ArtifactKind, format?: FileFormat): string {
     const taken = new Set(
       this.list(threadId)
         .filter((document) => document.kind === kind && document.format === format)
@@ -235,7 +235,7 @@ export class ArtifactReader {
   /** The file of an Office artifact, or of one of its saved versions. Null for other kinds or an id that is not this chat's. */
   getBytes(threadId: string, docId: number, versionId?: number): Uint8Array | null {
     const cur = this.get(threadId, docId);
-    if (!cur || cur.kind !== 'office') {
+    if (!cur || cur.kind !== 'file') {
       return null;
     }
 
@@ -281,9 +281,7 @@ export class ArtifactReader {
 
   protected snapshot(artifact: Artifact) {
     const bytes =
-      artifact.kind === 'office'
-        ? (this.orm.select({ bytes: artifacts.bytes }).from(artifacts).where(eq(artifacts.id, artifact.id)).get()?.bytes ?? null)
-        : null;
+      artifact.kind === 'file' ? (this.orm.select({ bytes: artifacts.bytes }).from(artifacts).where(eq(artifacts.id, artifact.id)).get()?.bytes ?? null) : null;
     const saved = this.orm
       .insert(artifactVersions)
       .values({
@@ -306,7 +304,7 @@ export class ArtifactReader {
       .from(artifactVersions)
       .where(eq(artifactVersions.docId, artifact.id))
       .orderBy(desc(artifactVersions.id))
-      .limit(artifact.kind === 'office' ? KEEP_OFFICE_VERSIONS : KEEP_VERSIONS);
+      .limit(artifact.kind === 'file' ? KEEP_FILE_VERSIONS : KEEP_VERSIONS);
     this.orm
       .delete(artifactVersions)
       .where(and(eq(artifactVersions.docId, artifact.id), notInArray(artifactVersions.id, keep)))

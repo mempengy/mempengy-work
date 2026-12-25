@@ -5,7 +5,6 @@
 import { findSections, headings, normalizeHeading } from '../../../shared/outline';
 import { excerptOf, extentOf, headingOf, NO_BLOCK, type Identified } from '../../../shared/block-ids';
 import { loose, splitBlocks } from '../../../shared/block-merge';
-import type { CellWrite } from '../../../shared/office';
 import type { Artifact } from '../../../shared/ipc';
 
 type Claimable = Pick<Artifact, 'kind' | 'format' | 'markdown'>;
@@ -22,116 +21,13 @@ export interface Named {
   blockIds: string[];
 }
 const headingOfPart = (part: string) => (part.startsWith('heading:') ? part.slice('heading:'.length) : null);
-const nameOfPart = (part: string, prefix: string) => (part.startsWith(prefix) ? part.slice(prefix.length) : null);
 
 /** Whether two spellings name the same part. */
 export const isSamePart = (first: string, second: string): boolean => normalizeHeading(first) === normalizeHeading(second);
 
-/** A block of cells, by column and row numbers. */
-interface Cells {
-  sheet: string;
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-const columnNumber = (letters: string) => [...letters.toUpperCase()].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0);
-
-const columnLetters = (column: number): string =>
-  column > 0 ? columnLetters(Math.floor((column - 1) / 26)) + String.fromCharCode(65 + ((column - 1) % 26)) : '';
-
-const ADDRESS = /^\$?([A-Za-z]{1,3})\$?(\d+)(?::\$?([A-Za-z]{1,3})\$?(\d+))?$/;
-const unquoted = (sheet: string) => sheet.trim().replace(/^'(.*)'$/, '$1');
-
-/** `Sheet!A1:C9` or `Sheet!B2`; null when it is not one. */
-function cellsOf(range: string): Cells | null {
-  const bang = range.lastIndexOf('!');
-  const found = ADDRESS.exec(range.slice(bang + 1).trim());
-  if (bang < 1 || !found) {
-    return null;
-  }
-
-  const [, column, row, lastColumn = column, lastRow = row] = found;
-  const columns = [columnNumber(column), columnNumber(lastColumn)];
-  const rows = [Number(row), Number(lastRow)];
-
-  return {
-    sheet: unquoted(range.slice(0, bang)),
-    left: Math.min(...columns),
-    right: Math.max(...columns),
-    top: Math.min(...rows),
-    bottom: Math.max(...rows)
-  };
-}
-
-const isSameSheet = (first: string, second: string) => first.toLowerCase() === second.toLowerCase();
-
-const doCellsMeet = (first: Cells, second: Cells) =>
-  isSameSheet(first.sheet, second.sheet) &&
-  first.left <= second.right &&
-  second.left <= first.right &&
-  first.top <= second.bottom &&
-  second.top <= first.bottom;
-
-/** The range that just holds these cells, as a part; null when an address is not one. */
-export function rangePartOf(sheet: string, cells: CellWrite[]): string | null {
-  const blocks = cells.map(({ cell }) => cellsOf(`${sheet}!${cell}`));
-  if (!blocks.length || blocks.some((block) => !block)) {
-    return null;
-  }
-
-  const found = blocks as Cells[];
-  const first = `${columnLetters(Math.min(...found.map((block) => block.left)))}${Math.min(...found.map((block) => block.top))}`;
-  const last = `${columnLetters(Math.max(...found.map((block) => block.right)))}${Math.max(...found.map((block) => block.bottom))}`;
-
-  return `range:${sheet}!${first === last ? first : `${first}:${last}`}`;
-}
-
-/** Whether writing these cells changes the claimed part. */
-export function isCellWriteIn(part: string, sheet: string, cells: CellWrite[]): boolean {
-  if (part === 'page') {
-    return true;
-  }
-
-  const claimed = cellsOf(nameOfPart(part, 'range:') ?? '');
-
-  return (
-    !!claimed &&
-    cells.some(({ cell }) => {
-      const written = cellsOf(`${sheet}!${cell}`);
-
-      return !written || doCellsMeet(claimed, written);
-    })
-  );
-}
-
-const titlesOf = (markdown: string) => [...markdown.matchAll(/^## (.+)$/gm)].map((found) => found[1].trim());
-const slideCount = (markdown: string) => [...markdown.matchAll(/^## Slide (\d+)/gm)].length;
-
 /** The parts an artifact has, in words, for a claim that names none of them. */
 function describeParts(artifact: Claimable): string {
   return rulesOf(artifact.kind).describe(artifact);
-}
-
-function officePartOf(part: string, { format, markdown }: Claimable): string | null {
-  const slide = /^slide:\s*(\d+)$/i.exec(part)?.[1];
-  if (format === 'pptx' && slide) {
-    const number = Number(slide);
-
-    return number >= 1 && number <= slideCount(markdown) ? `slide:${number}` : null;
-  }
-
-  const range = /^range:\s*(.+)$/i.exec(part)?.[1];
-  const cells = format === 'xlsx' && range ? cellsOf(range) : null;
-  const sheet = cells && titlesOf(markdown).find((title) => isSameSheet(title, cells.sheet));
-
-  return cells && sheet
-    ? `range:${sheet}!${range!
-        .slice(range!.lastIndexOf('!') + 1)
-        .trim()
-        .toUpperCase()}`
-    : null;
 }
 
 /** What the lock on a block is called. */
@@ -185,6 +81,8 @@ export interface PartRules {
   hint?: string;
   /** Whether a rewrite changes a claimed part this kind names, or undefined when the part is not of this kind. */
   changesPart?: (part: string, before: string, after: string) => boolean | undefined;
+  /** Whether two parts of this kind cover some of the same thing, or undefined when they are not parts of this kind. */
+  overlaps?: (first: string, second: string) => boolean | undefined;
 }
 
 export const PAGE_ONLY: Written[] = [{ part: 'page', blockId: NO_BLOCK }];
@@ -195,11 +93,11 @@ const featureRules = new Map<string, PartRules>();
 export const registerPartRules = (kind: string, rules: PartRules): void => void featureRules.set(kind, rules);
 
 /** What a kind's parts are called. A kind with no rules of its own has only its page. */
-const rulesOf = (kind: Artifact['kind']): PartRules => CORE_RULES[kind as 'doc' | 'office'] ?? featureRules.get(kind) ?? PAGE_RULES;
+const rulesOf = (kind: Artifact['kind']): PartRules => CORE_RULES[kind as 'doc'] ?? featureRules.get(kind) ?? PAGE_RULES;
 
 const PAGE_RULES: PartRules = { describe: () => 'page', find: () => null, changed: () => PAGE_ONLY };
 
-const CORE_RULES: Record<'doc' | 'office', PartRules> = {
+const CORE_RULES: Record<'doc', PartRules> = {
   doc: {
     describe: ({ markdown }) =>
       `${['page', ...new Set(headings(markdown).map((heading) => `heading:${heading}`))].join(', ')}, or block:<some words of one paragraph>`,
@@ -215,21 +113,6 @@ const CORE_RULES: Record<'doc' | 'office', PartRules> = {
         blocks
       ),
     hint: ' Add #1, #2 and so on to a heading that is used twice.'
-  },
-  office: {
-    describe({ format, markdown }) {
-      if (format === 'pptx') {
-        return `page, or slide:1 to slide:${slideCount(markdown)}`;
-      }
-
-      return format === 'xlsx' ? `page, or range:<Sheet>!<A1:C9> on one of these sheets: ${titlesOf(markdown).join(', ')}` : 'page';
-    },
-    find(part, artifact) {
-      const office = officePartOf(part, artifact);
-
-      return office ? placeless(office) : null;
-    },
-    changed: () => PAGE_ONLY
   }
 };
 
@@ -359,9 +242,11 @@ export function doPartsOverlap(first: Part, second: Part, blocks: Identified[]):
     return true;
   }
 
-  const [cells, others] = [first, second].map(({ part }) => cellsOf(nameOfPart(part, 'range:') ?? ''));
-  if (cells && others) {
-    return doCellsMeet(cells, others);
+  for (const rules of featureRules.values()) {
+    const overlap = rules.overlaps?.(first.part, second.part);
+    if (overlap !== undefined) {
+      return overlap;
+    }
   }
 
   if (first.blockId === NO_BLOCK || second.blockId === NO_BLOCK) {

@@ -1,12 +1,20 @@
 // The message that asks an agent to deal with a comment. It is written and recognised here and nowhere else.
 import { copy } from '../themes/active';
-import { pinLine } from './pin-words';
-import type { SlidePin } from './slide-pin';
 
-export function askMessage({ id, quote, body, pin }: { id: number; quote?: string; body: string; pin?: SlidePin | null }): string {
-  const pinned = pin ? pinLine(pin) : '';
-  const focus = pinned && pin?.at && !pin.lost ? copy.editor.comments.pin.askFocus : '';
-
+/** `pinned` says in words where in a file the comment points, and `focus` what to do about it; both come from the feature that owns the file. */
+export function askMessage({
+  id,
+  quote,
+  body,
+  pinned = '',
+  focus = ''
+}: {
+  id: number;
+  quote?: string;
+  body: string;
+  pinned?: string;
+  focus?: string;
+}): string {
   return `${copy.editor.comments.askHead(id)}${copy.editor.comments.askRest(quote?.slice(0, 200) ?? '', body, pinned, focus)}`;
 }
 

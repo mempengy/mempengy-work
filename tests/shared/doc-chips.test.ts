@@ -6,14 +6,14 @@ import { artifactMarker, escapeMarkerPipes } from '../../src/shared/inline-artif
 const text = (value: string, styles: Record<string, unknown> = {}): Inline => ({ type: 'text', text: value, styles });
 
 test('markers in running text become chips, and go back to the same markers', () => {
-  const content = [text('see [[doc:1|Margin review]] and [[office:2]] here')];
+  const content = [text('see [[doc:1|Margin review]] and [[file:2]] here')];
   const chips = markersToChips(content);
-  assert.deepEqual(chips, [text('see '), chip('doc', 1, 'Margin review'), text(' and '), chip('office', 2, ''), text(' here')]);
+  assert.deepEqual(chips, [text('see '), chip('doc', 1, 'Margin review'), text(' and '), chip('file', 2, ''), text(' here')]);
   assert.equal(
     chipsToMarkers(chips)
       .map((marker) => marker.text)
       .join(''),
-    'see [[doc:1|Margin review]] and [[office:2]] here'
+    'see [[doc:1|Margin review]] and [[file:2]] here'
   );
 });
 

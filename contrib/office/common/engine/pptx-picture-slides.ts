@@ -1,7 +1,6 @@
 import { CW, H, MX, W, fill } from './pptx-layouts';
-import { heading, top } from './pptx-page';
+import { heading, top, type Page } from './pptx-page';
 import { fitSize, items } from './pptx-text';
-import type { Page } from './pptx-page';
 
 /** The slides built around a picture. The caller has checked that there is one. */
 

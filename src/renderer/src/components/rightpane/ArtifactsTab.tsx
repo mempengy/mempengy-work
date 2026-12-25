@@ -12,7 +12,7 @@ import { Modal } from '../ui/dialog';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
 import { artifactTypeOf } from '../artifact-types';
 import { tabMeta } from './tab-labels';
-import { createArtifact, NEW_ITEMS } from './new-artifact';
+import { createArtifact, newItems } from './new-artifact';
 import { copy } from '../../../../themes/active';
 
 function NewArtifacts({ threadId }: { threadId: string }) {
@@ -20,7 +20,7 @@ function NewArtifacts({ threadId }: { threadId: string }) {
     <div class="mb-5">
       <div class="mb-2 px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.common.new}</div>
       <div class="grid grid-cols-[repeat(auto-fill,minmax(135px,1fr))] gap-2">
-        {NEW_ITEMS.map((item) => (
+        {newItems().map((item) => (
           <button
             key={item.what}
             class="flex min-w-0 items-center gap-2 rounded-lg border bg-card px-3 py-2.5 text-left text-[12px] transition-colors hover:bg-accent focus-visible:outline-none"

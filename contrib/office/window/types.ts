@@ -1,7 +1,7 @@
-import { theme } from '../../../src/themes/active';
-import type { OfficeLiveChange, OfficeLiveSession } from '../../../src/shared/office';
+import { theme } from '../../../src/feature-api/shared';
+import type { OfficeLiveChange, OfficeLiveSession } from '../common/live';
 import type { SlidePlace } from './slide-ref';
-import { personaName } from '../../../src/renderer/src/state';
+import { personaName, MARK_MS } from '../../../src/feature-api/renderer';
 
 /** How an agent's edit gets into an open editor. */
 export interface PaneLive {
@@ -49,7 +49,6 @@ export const AGENT = {
   },
   color: theme.colors.members[0]
 };
-import { MARK_MS } from '../../../src/renderer/src/components/editor-state';
 
 export { MARK_MS };
 

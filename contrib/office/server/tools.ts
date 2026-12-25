@@ -1,12 +1,10 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import type { ArtifactStore } from '../../../src/main/artifacts';
-import type { OfficeFormat } from '../../../src/shared/ipc';
-import { refuseAmbiguous } from '../../../src/main/agent/tools/artifact-session';
-import { authorArg } from '../../../src/main/agent/tools/artifact-tools';
-import { titleArg } from '../../../src/feature-api/main';
-import { officeLinkMarker } from '../../../src/shared/office';
+import { type ArtifactStore, refuseAmbiguous, authorArg, titleArg, inFolders, safe, type ToolConfig } from '../../../src/feature-api/main';
+import type { OfficeFormat } from '../common/format';
+import { officeLinkMarker } from '../common/live';
 import type { OfficeLive } from './live';
+import type { SlidePin } from '../common/slide-pin';
 import { THEMES } from '../common/engine/pptx';
 import {
   compact,
@@ -28,10 +26,8 @@ import {
   withPuck,
   writeCells
 } from '../common/engine/office';
-import { inFolders } from '../../../src/main/agent/tools/doc-tools';
 import { OfficeFiles, type Callers } from './files';
-import { seesImages } from '../../../src/shared/vision';
-import { safe, type ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
+import { seesImages } from '../../../src/feature-api/shared';
 
 const idArg = z.number().optional().describe('Artifact id from artifact_list. Needed when the chat has more than one artifact.');
 
@@ -82,7 +78,7 @@ async function createFile(files: OfficeFiles, args: z.infer<typeof createSchema>
   try {
     const taskId = files.taskOf(cfg);
     // A title in use would swap out what the user may be editing. A file still blank (one the user just started) can be filled.
-    const named = store.list(taskId).filter((doc) => doc.kind === 'office' && doc.format === format && doc.title.toLowerCase() === title.trim().toLowerCase());
+    const named = store.list(taskId).filter((doc) => doc.kind === 'file' && doc.format === format && doc.title.toLowerCase() === title.trim().toLowerCase());
     refuseAmbiguous(named, format === 'xlsx' ? 'office_xlsx_write' : 'office_replace, office_pptx_edit or office_pptx_replace_slide');
     const same = named[0];
     const blank = !!same && (await files.isBlankFile(taskId, same.id, format));
@@ -98,7 +94,7 @@ async function createFile(files: OfficeFiles, args: z.infer<typeof createSchema>
       files.guard.assertFree(cfg, same.id, () => true);
     }
 
-    const artifact = store.createOffice(taskId, title, {
+    const artifact = store.createFile(taskId, title, {
       format,
       bytes,
       markdown,
@@ -176,7 +172,11 @@ function pinnedView(files: OfficeFiles, threadId: string, artifactId: number, { 
     return { page, draw: async (preview: Preview) => preview.png };
   }
 
-  const spot = files.store.pins?.spotOf(threadId, artifactId, comment);
+  const found = files.store.anchors?.anchorOf(threadId, artifactId, comment);
+  const pin = found?.anchor as SlidePin | undefined;
+  const slide = Number(/^Slide (\d+)$/.exec(found?.quote ?? '')?.[1]);
+  const at = pin?.lost === 'slide' ? undefined : pin?.at;
+  const spot = slide && at ? { slide, at } : null;
 
   return spot
     ? { page: spot.slide, draw: (preview: Preview) => withPuck(preview, spot.at, String(comment)) }

@@ -150,7 +150,7 @@ const declaringFeatures: string[] = (await import('../contrib/shared')).manifest
   .map((manifest) => manifest.id);
 
 /** Features with capabilities that are held to the facade all the same, as the rest are moved onto it. */
-const HELD_TO_FACADE = ['browser'];
+const HELD_TO_FACADE = ['browser', 'office'];
 
 test('a contrib feature imports only the facade and the design system from the core', () => {
   const open = (to: string) => OPEN_TO_CONTRIB.some((openPath) => to.startsWith(openPath));

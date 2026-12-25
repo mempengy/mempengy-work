@@ -1,8 +1,7 @@
-import { NO_BLOCK } from '../../../src/shared/block-ids';
-import type { ArtifactStore } from '../../../src/main/artifacts';
-import type { Artifact, OfficeFormat } from '../../../src/shared/ipc';
-import type { Actor } from '../../../src/shared/actor';
-import { officeLinkMarker, type CellWrite, type SlideSpot } from '../../../src/shared/office';
+import { NO_BLOCK, type Artifact, type Actor } from '../../../src/feature-api/shared';
+import { type ArtifactStore, inFolders, ClaimGuard, type ClaimAccess, type Part, threadOf, type ToolConfig } from '../../../src/feature-api/main';
+import type { OfficeFormat } from '../common/format';
+import { officeLinkMarker, type CellWrite, type SlideSpot } from '../common/live';
 import type { OfficeLive } from './live';
 import type { Redo } from '../common/engine/pptx-replace';
 import {
@@ -17,10 +16,7 @@ import {
   type DeckSlide,
   type Doc
 } from '../common/engine/office';
-import { inFolders } from '../../../src/main/agent/tools/doc-tools';
-import { ClaimGuard, type ClaimAccess } from '../../../src/main/agent/tools/claim-guard';
-import { isCellWriteIn, rangePartOf, type Part } from '../../../src/main/agent/tools/claim-rules';
-import { threadOf, type ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
+import { isCellWriteIn, rangePartOf } from './claim-rules';
 
 type OfficeArtifact = Artifact & { format: OfficeFormat };
 type Edit = (doc: Doc, artifact: Artifact) => Promise<string[]> | string[];
@@ -150,11 +146,11 @@ export class OfficeFiles {
 
   /** The Office artifact a call refers to, and its file. */
   readonly target = (taskId: string, id: number | undefined): { artifact: OfficeArtifact; bytes: Uint8Array } => {
-    const all = this.store.list(taskId).filter((doc) => doc.kind === 'office');
+    const all = this.store.list(taskId).filter((doc) => doc.kind === 'file');
     const onlyId = all.length === 1 ? all[0].id : undefined;
     const chosenId = id || onlyId;
     const artifact = chosenId ? this.store.get(taskId, chosenId) : null;
-    if (!artifact || artifact.kind !== 'office' || !artifact.format) {
+    if (!artifact || artifact.kind !== 'file' || !artifact.format) {
       if (id) {
         throw new Error(`#${id} is not an Excel or PowerPoint file in this chat. Use artifact_list.`);
       }
@@ -301,7 +297,7 @@ export class OfficeFiles {
 
   /** Says which comments a change took the target from: the writer knows what became of it. */
   private async lostPins(taskId: string, id: number): Promise<string[]> {
-    const lost = (await this.store.pins?.settled(taskId, id)) ?? [];
+    const lost = (await this.store.anchors?.settled(taskId, id)) ?? [];
 
     return lost.length
       ? [

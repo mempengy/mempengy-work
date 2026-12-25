@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { usePaneDom } from '../../../src/renderer/src/components/pane-view';
+import { usePaneDom } from '../../../src/feature-api/renderer';
 
 export const TABS = "[role='tablist'][aria-label='Sheets']";
 

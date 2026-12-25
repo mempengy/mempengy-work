@@ -1,14 +1,11 @@
 import { MessageSquare } from 'lucide-preact';
-import type { OfficeFormat } from '../../../src/shared/ipc';
-import { copy } from '../../../src/themes/active';
-import { OpenCommentCount } from '../../../src/renderer/src/components/comments/OpenCommentCount';
-import { useCommentsStore } from '../../../src/renderer/src/components/pane-view';
-import { DownloadMenu } from '../../../src/renderer/src/components/artifact-editor/DownloadMenu';
-import { downloadSheet } from '../../../src/renderer/src/components/downloads';
+import { copy } from '../../../src/feature-api/shared';
+import { OpenCommentCount, useCommentsStore, DownloadMenu } from '../../../src/feature-api/renderer';
+import { downloadSheet } from './downloads';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 
 /** The comments button in the pane's header for a spreadsheet. A presentation has a header of its own, with its comments there. */
-export function OfficeActions({ threadId, docId, format }: { threadId: string | null; docId: number; format?: OfficeFormat }) {
+export function OfficeActions({ threadId, docId, format }: { threadId: string | null; docId: number; format?: string }) {
   const { commentsOpen } = useCommentsStore();
   if (format !== 'xlsx') {
     return null;

@@ -6,10 +6,9 @@ import { Button } from '../../../src/renderer/src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../src/renderer/src/components/ui/popover';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../../../src/renderer/src/components/ui/menu';
 import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
-import { cn } from '../../../src/renderer/src/lib/utils';
-import { copy } from '../../../src/themes/active';
+import { cn, usePaneDom } from '../../../src/feature-api/renderer';
+import { copy } from '../../../src/feature-api/shared';
 import { keepFocus, IconButton } from './xlsx-buttons';
-import { usePaneDom } from '../../../src/renderer/src/components/pane-view';
 import { goToSheet, TABS, useSheets, type Sheet } from './sheet-tabs';
 
 /** The sheet tabs under the grid, and what is said about a refused edit. */

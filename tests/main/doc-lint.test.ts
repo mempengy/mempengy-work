@@ -5,7 +5,7 @@ import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
-import { lintDoc, type LinkTarget } from '../../src/main/agent/office/doc-lint';
+import { lintDoc, type LinkTarget } from '../../src/main/agent/documents/doc-lint';
 
 type Invokable = { invoke: (input: object, config: object) => Promise<unknown> };
 
@@ -119,10 +119,10 @@ test('writes report broken syntax, and artifact_lint checks what is there', asyn
 test('doc and office links are checked, and a link inside a sentence is fine', async () => {
   const targets: LinkTarget[] = [
     { id: 1, kind: 'doc' },
-    { id: 3, kind: 'office' }
+    { id: 3, kind: 'file' }
   ];
-  assert.deepEqual(await lintDoc('See [[doc:1|A]] and [[office:3|B]] for more.\n\n## About [[doc:1]]', targets), []);
-  const found = await lintDoc('Gone: [[doc:9]].\n\nWrong: [[office:1]].', targets);
+  assert.deepEqual(await lintDoc('See [[doc:1|A]] and [[file:3|B]] for more.\n\n## About [[doc:1]]', targets), []);
+  const found = await lintDoc('Gone: [[doc:9]].\n\nWrong: [[file:1]].', targets);
   assert.deepEqual(
     found.map((finding) => [finding.level, finding.line]),
     [
