@@ -8,6 +8,7 @@ import { DeviceAuthError, refreshAccessToken } from './auth/device-code';
 import { CustomOpenAIProvider } from './custom';
 import { GoogleProvider } from './google';
 import { OllamaProvider } from './ollama';
+import { OpenAIChatGptProvider } from './openai-chatgpt';
 import { OpenAIProvider } from './openai';
 import { OpenCodeProvider } from './opencode';
 import { OpenRouterProvider } from './openrouter';
@@ -26,6 +27,7 @@ export function createBuiltinProviders(): ModelProvider[] {
   return [
     new AnthropicProvider(),
     new OpenAIProvider(),
+    new OpenAIChatGptProvider(),
     new GoogleProvider(),
     new OpenRouterProvider(),
     new OpenCodeProvider('opencode-go'),
@@ -134,8 +136,8 @@ export class ProviderRegistry {
       return cred.apiKey;
     }
 
-    const needsRefresh =
-      cred.refreshToken && provider?.deviceCodeFlow && cred.expiresAt !== undefined && Date.now() >= cred.expiresAt - TOKEN_REFRESH_BUFFER_MS;
+    const canRefresh = !!provider && (!!provider.refreshCredential || !!provider.deviceCodeFlow);
+    const needsRefresh = cred.refreshToken && canRefresh && cred.expiresAt !== undefined && Date.now() >= cred.expiresAt - TOKEN_REFRESH_BUFFER_MS;
     if (!needsRefresh) {
       return cred.accessToken;
     }
@@ -145,9 +147,11 @@ export class ProviderRegistry {
       return existing;
     }
 
-    const cfg = provider.deviceCodeFlow!;
     const refreshToken = cred.refreshToken!;
-    const task = refreshAccessToken(cfg, refreshToken, this.defaultFetch)
+    const refreshing = provider.refreshCredential
+      ? provider.refreshCredential(cred, this.defaultFetch)
+      : refreshAccessToken(provider.deviceCodeFlow!, refreshToken, this.defaultFetch);
+    const task = refreshing
       .then((next) => {
         this.settings.setCredential(providerId, {
           kind: 'oauth',
@@ -156,6 +160,7 @@ export class ProviderRegistry {
           ...(next.expiresAt !== undefined ? { expiresAt: next.expiresAt } : {}),
           ...(next.scope || cred.scope ? { scope: next.scope || cred.scope } : {}),
           ...(next.account || cred.account ? { account: next.account || cred.account } : {}),
+          ...(next.clientId || cred.clientId ? { clientId: next.clientId || cred.clientId } : {}),
           needsReauth: false
         });
 
@@ -177,6 +182,17 @@ export class ProviderRegistry {
     this.refreshInflight.set(providerId, task);
 
     return task;
+  }
+
+  /** Ends a sign-in at the provider before its tokens are dropped. Resolves `true` when there was nothing to end or the provider confirmed it. */
+  async signOut(providerId: string): Promise<boolean> {
+    const credential = this.settings.getCredential(providerId);
+    const provider = this.get(providerId);
+    if (credential?.kind !== 'oauth' || !provider?.signOut) {
+      return true;
+    }
+
+    return provider.signOut(credential, this.defaultFetch);
   }
 
   private async contextFor(providerId: string, override?: Partial<ProviderRequestContext>): Promise<ProviderRequestContext> {

@@ -3,7 +3,7 @@ import type { ProviderAuthState } from '../../../../shared/ipc';
 import type { Settings } from '../../../settings';
 import type { ProviderRegistry } from '../registry';
 import { DeviceAuthError, isSafeAuthUrl, pollDeviceToken, startDeviceAuth, type OAuthTokenResult, type PollOptions } from './device-code';
-import { buildPkceAuthorizeUrl, exchangePkceCode, generatePkcePair, listenForPkceCallback } from './pkce';
+import { buildPkceAuthorizeUrl, exchangePkceCode, generatePkcePair, listenForPkceCallback, type PkceHookContext } from './pkce';
 import { copy } from '../../../../themes/active';
 
 interface ActiveFlow {
@@ -67,7 +67,8 @@ export class ProviderAuthManager {
       ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
       ...(tokens.expiresAt !== undefined ? { expiresAt: tokens.expiresAt } : {}),
       ...(tokens.scope ? { scope: tokens.scope } : {}),
-      ...(tokens.account ? { account: tokens.account } : {})
+      ...(tokens.account ? { account: tokens.account } : {}),
+      ...(tokens.clientId ? { clientId: tokens.clientId } : {})
     });
     this.providers.clearUsageCache(providerId);
     try {
@@ -149,9 +150,22 @@ export class ProviderAuthManager {
     const { verifier, challenge } = generatePkcePair();
     const expectedState = cfg.useState === false ? undefined : randomBytes(16).toString('hex');
     const timeoutMs = cfg.timeoutMs ?? 5 * 60_000;
-    const listener = await listenForPkceCallback({ expectedState, timeoutMs });
-    const authorizeUrl = buildPkceAuthorizeUrl(cfg, listener.callbackUrl, challenge, expectedState);
     const abort = new AbortController();
+    const hookContext: PkceHookContext = {
+      providerId,
+      registration: this.settings.getRegistration(providerId),
+      saveRegistration: (registration) => this.settings.setRegistration(providerId, registration),
+      fetchFn: this.fetchFn,
+      signal: abort.signal
+    };
+    const begin = cfg.hooks?.begin(hookContext);
+    const listener = await listenForPkceCallback({ expectedState, timeoutMs, callbackPath: cfg.callbackPath });
+    const authorizeUrl = buildPkceAuthorizeUrl(
+      begin ? { ...cfg, clientId: begin.clientId, extraAuthorizeParams: { ...cfg.extraAuthorizeParams, ...begin.params } } : cfg,
+      listener.callbackUrl,
+      challenge,
+      expectedState
+    );
 
     const pending: ProviderAuthState = {
       providerId,
@@ -173,7 +187,17 @@ export class ProviderAuthManager {
     this.emit(pending);
 
     void listener.result
-      .then((code) => exchangePkceCode(cfg, code, verifier, { callbackUrl: listener.callbackUrl, fetchFn: this.fetchFn, signal: abort.signal }))
+      .then((code) =>
+        cfg.hooks
+          ? cfg.hooks.complete(hookContext, {
+              code,
+              verifier,
+              callbackUrl: listener.callbackUrl,
+              callbackParams: listener.callbackParams(),
+              attempt: begin?.attempt
+            })
+          : exchangePkceCode(cfg, code, verifier, { callbackUrl: listener.callbackUrl, fetchFn: this.fetchFn, signal: abort.signal })
+      )
       .then((tokens) => this.finishAuth(providerId, flow, tokens))
       .catch((err) => this.handleAuthError(providerId, flow, err));
 

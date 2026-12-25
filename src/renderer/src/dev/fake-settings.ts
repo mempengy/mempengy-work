@@ -130,7 +130,7 @@ export const settingsAnswers: Answers = {
       settings.activeModel = settings.models[0] ? formatModelRef(settings.models[0]) : '';
     }
 
-    return { ...settings };
+    return { settings: { ...settings } };
   },
   'providers:addCustom': async (...args) => {
     const [name, baseUrl, key] = args;

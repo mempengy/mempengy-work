@@ -4,6 +4,8 @@ export { GoogleProvider } from './google';
 export { defaultContextWindow, parseContextWindow } from './helpers';
 export { OllamaProvider } from './ollama';
 export { OpenAIProvider, parseOpenAIRateHeaders } from './openai';
+export { OpenAIChatGptProvider, createChatGptFetch, parseChatGptModels, rewriteResponsesBody } from './openai-chatgpt';
+export { createChatGptPkceFlow, createIdTokenVerifier, refreshChatGptCredential, revokeChatGptCredential, type IdTokenVerifier } from './auth/chatgpt';
 export {
   DeviceAuthError,
   isSafeAuthUrl,
@@ -21,7 +23,11 @@ export {
   exchangePkceCode,
   generatePkcePair,
   listenForPkceCallback,
+  type PkceBegin,
   type PkceCallbackListener,
+  type PkceCompleteInput,
+  type PkceFlowHooks,
+  type PkceHookContext,
   type PkceFlowConfig,
   type PkcePair
 } from './auth/pkce';

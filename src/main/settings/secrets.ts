@@ -18,8 +18,21 @@ export type ProviderCredential =
       expiresAt?: number;
       scope?: string;
       account?: string;
+      /** The client id the provider issued to this app, needed to refresh. */
+      clientId?: string;
       needsReauth?: boolean;
     };
+
+/** What a provider issued to this install the first time someone signed in. Not a token, but kept as private as one. */
+export interface OAuthRegistration {
+  /** Opaque id of this install. Created before the first sign-in. */
+  hostId: string;
+  clientId?: string;
+  /** The identity token of the last sign-in, sent back as a hint so the account picker is skipped. */
+  idToken?: string;
+  subject?: string;
+  email?: string;
+}
 
 const CREDENTIAL_PREFIX = '__cred__:';
 
@@ -55,6 +68,9 @@ function parseCredential(raw: string): ProviderCredential | undefined {
 
   return { kind: 'apiKey', apiKey: raw };
 }
+
+/** Under what name the sign-in registration of a provider is kept: its client id, host id and last identity token. It outlives a sign-out. */
+export const registrationSecret = (provider: string) => `registration:${provider}`;
 
 /** Under what name the key of a web search provider is kept, beside those of the model providers. */
 export const searchSecret = (provider: string) => `search:${provider}`;

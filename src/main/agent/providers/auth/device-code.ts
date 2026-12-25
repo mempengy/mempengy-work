@@ -15,6 +15,11 @@ export interface OAuthTokenResult {
   expiresAt?: number;
   scope?: string;
   account?: string;
+  /** The client id the provider issued to this app, for providers that register one per install. */
+  clientId?: string;
+  idToken?: string;
+  /** The provider's stable id for the signed-in person. */
+  subject?: string;
 }
 
 /**
@@ -42,6 +47,15 @@ export interface DeviceCodeFlowConfig {
   resolveAccount?: (accessToken: string, fetchFn: typeof fetch, signal?: AbortSignal) => Promise<string | undefined>;
 }
 
+const DEAD_REFRESH_CODES = new Set([
+  'invalid_grant',
+  'invalid_refresh_token',
+  'token_expired',
+  'refresh_token_expired',
+  'refresh_token_invalidated',
+  'refresh_token_reused'
+]);
+
 export class DeviceAuthError extends Error {
   constructor(
     message: string,
@@ -52,7 +66,7 @@ export class DeviceAuthError extends Error {
   }
 
   get invalidGrant() {
-    return this.code === 'invalid_grant' || this.status === 401 || this.status === 403;
+    return this.code !== undefined && DEAD_REFRESH_CODES.has(this.code) ? true : this.status === 401 || this.status === 403;
   }
 }
 

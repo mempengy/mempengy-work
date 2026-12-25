@@ -18,10 +18,10 @@ import { writeAtomic } from '../json-file';
 import { Preferences } from './preferences';
 import { ProviderCatalog } from './provider-catalog';
 import { publicSettings } from './public';
-import { searchSecret, SecretStore, type Cipher, type ProviderCredential } from './secrets';
+import { registrationSecret, searchSecret, SecretStore, type Cipher, type OAuthRegistration, type ProviderCredential } from './secrets';
 import { readStored, type Stored } from './stored';
 
-export type { Cipher, ProviderCredential } from './secrets';
+export type { Cipher, OAuthRegistration, ProviderCredential } from './secrets';
 
 /**
  * The app's settings, over three parts that each know their own rules: the secrets, the provider catalog and the preferences. This
@@ -81,6 +81,26 @@ export class Settings {
     this.changed.emit();
 
     return this.public();
+  }
+
+  /** Main-process only. What a provider issued to this install at sign-in (client id, host id, identity token). It is kept when the user signs out. */
+  getRegistration(provider: string): OAuthRegistration | undefined {
+    const raw = this.secrets.key(registrationSecret(provider));
+    if (!raw) {
+      return undefined;
+    }
+
+    try {
+      const parsed = JSON.parse(raw) as Partial<OAuthRegistration>;
+
+      return typeof parsed.hostId === 'string' && parsed.hostId ? (parsed as OAuthRegistration) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  setRegistration(provider: string, registration: OAuthRegistration) {
+    this.secrets.setKey(registrationSecret(provider), JSON.stringify(registration));
   }
 
   /** Main-process only. The bearer/API token for a provider, whether it came from an API key or OAuth. */

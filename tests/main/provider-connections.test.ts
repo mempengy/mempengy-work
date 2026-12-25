@@ -14,9 +14,11 @@ function connections(listModels: () => Promise<{ id: string }[]>) {
     createBuiltinProviders().map((provider) => provider.meta)
   );
   const asked: string[] = [];
+  let isSignOutConfirmed = true;
   const registry = {
     listModels,
     clearUsageCache: () => undefined,
+    signOut: async () => isSignOutConfirmed,
     getUsageLimits: async (providerId: string) => {
       asked.push(providerId);
 
@@ -24,7 +26,14 @@ function connections(listModels: () => Promise<{ id: string }[]>) {
     }
   };
 
-  return { settings, asked, on: new ProviderConnections(settings, registry, { cancel: () => undefined }) };
+  return {
+    settings,
+    asked,
+    refuseSignOut: () => {
+      isSignOutConfirmed = false;
+    },
+    on: new ProviderConnections(settings, registry, { cancel: () => undefined })
+  };
 }
 
 test('an accepted key is saved with the models it opens', async () => {
@@ -72,4 +81,13 @@ test('an Ollama that does not answer leaves the settings alone', async () => {
   const before = fixture.settings.public().ollamaUrl;
   await assert.rejects(fixture.on.connectOllama('http://nowhere.test:1'));
   assert.equal(fixture.settings.public().ollamaUrl, before);
+});
+
+test('disconnecting warns when the provider could not confirm the sign-out, and still drops the key', async () => {
+  const fixture = connections(async () => [{ id: 'gpt-5' }]);
+  await fixture.on.connect('openai', 'sk-1');
+  fixture.refuseSignOut();
+  const result = await fixture.on.disconnect('openai');
+  assert.equal(result.settings.keys.openai, false);
+  assert.ok(result.warning);
 });
