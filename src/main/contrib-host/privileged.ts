@@ -5,7 +5,7 @@
 import type { Capability } from '../../shared/contrib';
 import type { FirstPartyFeature } from '../first-party';
 
-/** The parts a privileged feature gives, without its id. */
+/** The parts a feature with capabilities gives, without its id. */
 export type PrivilegedParts = Omit<FirstPartyFeature, 'id'>;
 
 /** The capability each part needs. A part with none is open to every feature. */
