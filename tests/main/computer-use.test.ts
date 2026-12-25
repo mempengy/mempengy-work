@@ -207,6 +207,22 @@ test('the driver’s own words never reach the model', () => {
   assert.match(actionText({ isError: true, errorCode: 'background_unavailable', images: [], data: {} }), /computer_set_value/);
 });
 
+/** The step as drawn, without the window the cursor was given so as not to look it up again. */
+const withoutSeen = (step: Step): Step => {
+  const { seen: _seen, ...rest } = step as Step & { seen?: unknown };
+
+  return rest as Step;
+};
+
+test('the cursor is given the window that was just looked up', async () => {
+  const seen: unknown[] = [];
+  const { run } = setup(false, { show: async (step) => void seen.push((step as { seen?: unknown }).seen) });
+  await run('computer_click', { app: 'Calculator', window: 1, x: 40, y: 50 });
+  assert.ok(seen.at(-1), 'the step carries the window');
+  assert.equal((seen.at(-1) as { windowId: number }).windowId, 1);
+  assert.equal((seen.at(-1) as { onScreen: boolean }).onScreen, true);
+});
+
 test('only the newest screenshots are sent, moving in steps', () => {
   const shot = (count: number) =>
     new ToolMessage({
@@ -307,7 +323,7 @@ test('a model that cannot see is not offered the computer', async () => {
 
 test('the cursor stays where the last click put it in the window', async () => {
   const steps: Step[] = [];
-  const { run } = setup(false, { show: async (step) => void steps.push(step) });
+  const { run } = setup(false, { show: async (step) => void steps.push(withoutSeen(step)) });
   await run('computer_look', { app: CALC, window: 1 });
   // The screenshot and the window are both 400 wide, so a pixel is a point.
   await run('computer_click', { app: CALC, window: 1, x: 40, y: 50 });
@@ -342,7 +358,7 @@ test('an element is found in the window even when the window moved after it was 
       return { ...result, data: { ...result.data, elements } };
     }
   };
-  const { run } = setup(false, { driver: moving, show: async (step) => void steps.push(step) });
+  const { run } = setup(false, { driver: moving, show: async (step) => void steps.push(withoutSeen(step)) });
   await run('computer_look', { app: CALC, window: 1 });
   await run('computer_click', { app: CALC, window: 1, element: 'e2' });
   assert.deepEqual(steps.at(-1), { text: 'Clicking in Calculator', windowId: 1, offset: { x: 110, y: 105 }, isClick: true });
@@ -350,7 +366,7 @@ test('an element is found in the window even when the window moved after it was 
 
 test('a drag presses where it starts, glides to where it lets go, and the cursor is left there', async () => {
   const steps: Step[] = [];
-  const { run } = setup(false, { show: async (step) => void steps.push(step) });
+  const { run } = setup(false, { show: async (step) => void steps.push(withoutSeen(step)) });
   await run('computer_look', { app: CALC, window: 1 });
   await run('computer_drag', { app: CALC, window: 1, from_x: 40, from_y: 50, to_x: 120, to_y: 90 });
   assert.deepEqual(steps.at(-1), { text: 'Dragging in Calculator', windowId: 1, offset: { x: 40, y: 50 }, isClick: true, dragTo: { x: 120, y: 90 } });
