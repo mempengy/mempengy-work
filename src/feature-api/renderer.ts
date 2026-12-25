@@ -49,6 +49,7 @@ export { ClaimNote } from '../renderer/src/actors/ClaimNote';
 export { ArtifactMeta } from '../renderer/src/components/ArtifactMeta';
 export { DownloadMenu } from '../renderer/src/components/artifact-editor/DownloadMenu';
 export { CommentDraft } from '../renderer/src/components/comments/CommentDraft';
+export { MentionField } from '../renderer/src/components/comments/MentionField';
 export { CommentThread } from '../renderer/src/components/comments/CommentThread';
 export type { ThreadGroups } from '../renderer/src/components/comments/CommentsPanel';
 export { OpenCommentCount } from '../renderer/src/components/comments/OpenCommentCount';

@@ -105,3 +105,26 @@ export function mapChangedWords(rows: readonly SplitRow[]): Map<DiffLine, WordSe
 
   return segmentsByLine;
 }
+
+/** A hunk with everything its rows need worked out once, so drawing it again costs nothing but the drawing. */
+export interface PreparedHunk {
+  hunk: DiffHunk;
+  rows: SplitRow[];
+  segmentsByLine: Map<DiffLine, WordSegments>;
+  hiddenLines: number;
+  section: string;
+}
+
+export function prepareHunks(hunks: readonly DiffHunk[]): PreparedHunk[] {
+  return hunks.map((hunk, index) => {
+    const rows = buildSplitRows(hunk.lines);
+
+    return {
+      hunk,
+      rows,
+      segmentsByLine: mapChangedWords(rows),
+      hiddenLines: countHiddenLines(index === 0 ? null : hunks[index - 1], hunk),
+      section: hunkSection(hunk.header)
+    };
+  });
+}

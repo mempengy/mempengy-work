@@ -102,14 +102,16 @@ export function GitLabPanel({ config, onAuth }: { config: CodeReviewConfigView |
   const server = servers.find((candidate) => candidate.id === serverId) ?? servers[0];
   const connectedServer = server?.auth.isConnected ? server : undefined;
   const isConnected = connectedServer !== undefined;
-  const projects = useAsyncList(connectedServer ? async () => (await reviewApi.listGitLabProjects(connectedServer.id)) ?? [] : null, [server?.id, isConnected]);
-  const pulls = useAsyncList(connectedServer ? () => fetchGitLabPulls(connectedServer, filter, project) : null, [
-    server?.id,
-    isConnected,
-    filter,
-    project,
-    refreshCount
-  ]);
+  const projects = useAsyncList(
+    connectedServer ? async () => (await reviewApi.listGitLabProjects(connectedServer.id)) ?? [] : null,
+    [server?.id, isConnected],
+    'gitlab-projects'
+  );
+  const pulls = useAsyncList(
+    connectedServer ? () => fetchGitLabPulls(connectedServer, filter, project) : null,
+    [server?.id, isConnected, filter, project, refreshCount],
+    'gitlab-pulls'
+  );
 
   return (
     <div class="space-y-3">

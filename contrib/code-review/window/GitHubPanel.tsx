@@ -21,8 +21,8 @@ export function GitHubPanel({ config, onAuth }: { config: CodeReviewConfigView |
   const [repo, setRepo] = useState('');
   const [refreshCount, setRefreshCount] = useState(0);
   const isConnected = Boolean(config?.githubAuth.isConnected);
-  const repos = useAsyncList(isConnected ? async () => (await reviewApi.listGitHubRepos()) ?? [] : null, [isConnected]);
-  const pulls = useAsyncList(isConnected ? () => fetchGitHubPulls(filter, repo) : null, [isConnected, filter, repo, refreshCount]);
+  const repos = useAsyncList(isConnected ? async () => (await reviewApi.listGitHubRepos()) ?? [] : null, [isConnected], 'github-repos');
+  const pulls = useAsyncList(isConnected ? () => fetchGitHubPulls(filter, repo) : null, [isConnected, filter, repo, refreshCount], 'github-pulls');
 
   if (!isConnected) {
     return <ConnectCard title={copy.remote.connectGitHubTitle} body={copy.remote.connectGitHubBody} onSignIn={() => onAuth({ kind: 'github' })} />;

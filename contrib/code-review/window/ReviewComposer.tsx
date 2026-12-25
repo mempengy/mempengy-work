@@ -1,8 +1,7 @@
 import { ArrowLeft, Lock, Sparkles, TriangleAlert } from 'lucide-preact';
-import { cn } from '../../../src/feature-api/renderer';
+import { cn, MentionField } from '../../../src/feature-api/renderer';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
-import { Textarea } from '@/components/ui/textarea';
 import { hasPersonaMention } from '../common/mention-guard';
 import { copy } from '../copy';
 
@@ -10,7 +9,7 @@ export type ComposerMode = 'public' | 'private';
 
 function placeholderFor(options: { isPrivate: boolean; isRemote: boolean; remoteName: string; persona: string }): string {
   if (options.isPrivate) {
-    return copy.thread.askAiPlaceholder;
+    return copy.thread.askPlaceholder(options.persona);
   }
 
   return options.isRemote ? copy.thread.replyPlaceholder(options.remoteName) : copy.thread.localPlaceholder(options.persona);
@@ -29,6 +28,7 @@ function MentionWarning({ persona, remoteName, onMoveToPrivate }: { persona: str
 }
 
 function ComposerFooter({
+  persona,
   isRemote,
   isPrivate,
   submitLabel,
@@ -37,6 +37,7 @@ function ComposerFooter({
   onSubmit,
   onCancel
 }: {
+  persona: string;
   isRemote: boolean;
   isPrivate: boolean;
   submitLabel: string;
@@ -50,7 +51,7 @@ function ComposerFooter({
       {isRemote && !isPrivate && (
         <Button variant="ghost" size="sm" onClick={() => onModeChange('private')}>
           <Sparkles size={12} />
-          {copy.thread.askClaude}
+          {copy.thread.askPersona(persona)}
         </Button>
       )}
       {isPrivate && (
@@ -120,31 +121,25 @@ export function ReviewComposer({
       {isPrivate && (
         <div class="flex items-center gap-1.5 px-3 pt-2 text-[11px] font-medium text-primary">
           <Lock size={11} />
-          {copy.thread.privateQuestion}
+          {copy.thread.privateQuestion(persona)}
         </div>
       )}
 
-      <Textarea
+      <MentionField
+        text={value}
+        onText={onValueChange}
+        onSend={() => canSubmit && onSubmit()}
+        onCancel={() => onCancel?.()}
         rows={rows}
-        value={value}
-        onInput={(e) => onValueChange((e.target as HTMLTextAreaElement).value)}
-        onKeyDown={(e) => {
-          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-            e.preventDefault();
-            if (canSubmit) {
-              onSubmit();
-            }
-          } else if (e.key === 'Escape' && onCancel) {
-            onCancel();
-          }
-        }}
         placeholder={placeholderFor({ isPrivate, isRemote, remoteName, persona })}
-        class="min-h-14 resize-none rounded-none border-0 bg-transparent text-xs shadow-none focus:border-transparent"
+        isBare
+        showAsked={!isRemote}
       />
 
       {hasLeak && <MentionWarning persona={persona} remoteName={remoteName} onMoveToPrivate={onMoveToPrivate} />}
 
       <ComposerFooter
+        persona={persona}
         isRemote={isRemote}
         isPrivate={isPrivate}
         submitLabel={isPrivate ? copy.thread.ask : submitLabel}

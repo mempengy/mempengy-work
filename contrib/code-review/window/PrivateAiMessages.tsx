@@ -2,22 +2,25 @@ import { Lock, Sparkles } from 'lucide-preact';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import type { PrivateNote } from '../common/types';
+import { personaName } from '../../../src/feature-api/renderer';
 import { copy } from '../copy';
+import { streamingNoteDeltas } from './state';
+import { CommentMarkdown } from './CommentMarkdown';
 
 /** Claude's private replies in a thread, set apart by a tint and a lock rather than a box inside a box. */
 export function PrivateAiMessages({
   notes,
   remoteName,
-  liveText,
   onUseAsReply,
   onDismiss
 }: {
   notes: PrivateNote[];
   remoteName: string;
-  liveText: Record<string, string>;
   onUseAsReply: (note: PrivateNote, text: string) => void;
   onDismiss: (note: PrivateNote) => void;
 }) {
+  const liveText = streamingNoteDeltas.value;
+
   return (
     <div class="mx-3 mb-3 space-y-3 rounded-lg bg-secondary/70 p-3">
       <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -34,8 +37,14 @@ export function PrivateAiMessages({
               {isAssistant ? <Sparkles size={11} /> : undefined}
             </Avatar>
             <div class="min-w-0 flex-1">
-              <div class="text-xs font-semibold">{isAssistant ? copy.thread.claude : copy.thread.you}</div>
-              <div class="mt-0.5 whitespace-pre-wrap text-xs leading-relaxed">{text || copy.thread.thinking}</div>
+              <div class="text-xs font-semibold">{isAssistant ? personaName() : copy.thread.you}</div>
+              <div class="mt-0.5">
+                {text ? (
+                  <CommentMarkdown text={text} isStreaming={isAssistant && liveText[note.id] !== undefined} />
+                ) : (
+                  <span class="text-xs text-muted-foreground">{copy.thread.thinking}</span>
+                )}
+              </div>
               <div class="mt-1.5 flex items-center gap-1.5">
                 {isAssistant && text && (
                   <Button variant="outline" size="sm" onClick={() => onUseAsReply(note, text)}>

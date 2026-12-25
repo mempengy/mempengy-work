@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu';
 import type { ThreadComment } from '../common/types';
 import { copy } from '../copy';
+import { CommentMarkdown } from './CommentMarkdown';
 import { formatRelativeTime } from './relativeTime';
 
 /** One comment in a thread: who, when, the text, and a menu for the rare actions. */
@@ -47,7 +48,9 @@ export function ThreadCommentRow({
             </Menu>
           )}
         </div>
-        <div class="mt-1 whitespace-pre-wrap text-xs leading-relaxed">{comment.body}</div>
+        <div class="mt-1">
+          <CommentMarkdown text={comment.body} />
+        </div>
       </div>
     </div>
   );

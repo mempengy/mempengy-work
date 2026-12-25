@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { DiffFile, DiffHunk, DiffLine } from '../../contrib/code-review/common/types';
-import { buildSplitRows, countHiddenLines, hunkSection, splitChangedWords } from '../../contrib/code-review/window/diffRows';
+import type { CommentThread, DiffFile, DiffHunk, DiffLine, PrivateNote } from '../../contrib/code-review/common/types';
+import { buildSplitRows, countHiddenLines, hunkSection, prepareHunks, splitChangedWords } from '../../contrib/code-review/window/diffRows';
+import { highlightText, languageFor } from '../../contrib/code-review/window/highlightCache';
+import { indexAttachments, NO_ATTACHMENTS } from '../../contrib/code-review/window/lineAttachments';
+import type { PendingDraftBox } from '../../contrib/code-review/window/state';
 import { buildFileTree, flattenTreeFiles } from '../../contrib/code-review/window/fileTree';
 import { formatRelativeTime } from '../../contrib/code-review/window/relativeTime';
 
@@ -92,4 +95,66 @@ test('formatRelativeTime gives the short form a thread shows', () => {
   assert.equal(formatRelativeTime(now - 2 * 86_400_000, now), '2d ago');
   assert.equal(formatRelativeTime(now + 5000, now), 'just now');
   assert.match(formatRelativeTime(now - 90 * 86_400_000, now), /2026/);
+});
+
+function thread(id: string, side: 'old' | 'new', lineStart: number): CommentThread {
+  return { id, filePath: 'a.ts', side, lineStart, lineEnd: lineStart, isResolved: false, isRemote: false, comments: [] };
+}
+
+test('indexAttachments files each thread, finding and draft under its line', () => {
+  const finding = { id: 'n1', remoteThreadId: null, side: 'new', line: 7 } as unknown as PrivateNote;
+  const reply = { id: 'n2', remoteThreadId: 't1', side: 'new', line: 7 } as unknown as PrivateNote;
+  const draft = { id: 'd1', filePath: 'a.ts', side: 'old', line: 3 } as unknown as PendingDraftBox;
+  const index = indexAttachments([thread('t1', 'new', 7)], [finding, reply], [draft], true);
+
+  assert.equal(index.get('new:7')?.threads.length, 1);
+  assert.deepEqual(
+    index.get('new:7')?.notes.map((note) => note.id),
+    ['n1']
+  );
+  assert.equal(index.get('old:3')?.drafts.length, 1);
+  assert.equal(index.get('new:8'), undefined);
+});
+
+test('indexAttachments leaves findings out when they are hidden, and shares one empty index when there is nothing', () => {
+  const finding = { id: 'n1', remoteThreadId: null, side: 'new', line: 7 } as unknown as PrivateNote;
+
+  assert.equal(indexAttachments([], [finding], [], false), NO_ATTACHMENTS);
+  assert.equal(indexAttachments([], [], [], true), NO_ATTACHMENTS);
+});
+
+test('prepareHunks works out rows, gaps and the section once per hunk', () => {
+  const first: DiffHunk = {
+    header: '@@ -1,2 +1,2 @@',
+    oldStart: 1,
+    oldCount: 2,
+    newStart: 1,
+    newCount: 2,
+    lines: [line('del', 'a', 1, null), line('add', 'b', null, 1)]
+  };
+  const second: DiffHunk = {
+    header: '@@ -20,1 +20,1 @@ function run() {',
+    oldStart: 20,
+    oldCount: 1,
+    newStart: 20,
+    newCount: 1,
+    lines: [line('context', 'c', 20, 20)]
+  };
+  const prepared = prepareHunks([first, second]);
+
+  assert.equal(prepared.length, 2);
+  assert.equal(prepared[0].rows.length, 1);
+  assert.equal(prepared[0].hiddenLines, 0);
+  assert.equal(prepared[1].hiddenLines, 17);
+  assert.equal(prepared[1].section, 'function run() {');
+});
+
+test('highlightText remembers its answers and gives null without a language', () => {
+  assert.equal(highlightText(undefined, 'const a = 1;'), null);
+  assert.equal(highlightText('typescript', ''), null);
+  const first = highlightText('typescript', 'const answer = 42;');
+
+  assert.ok(first?.includes('hljs-'));
+  assert.equal(highlightText('typescript', 'const answer = 42;'), first);
+  assert.equal(languageFor('src/a.tsx'), 'typescript');
 });

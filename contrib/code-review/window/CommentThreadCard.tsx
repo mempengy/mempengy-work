@@ -10,16 +10,7 @@ import { remoteLabelOf } from './remote-label';
 import { ReviewComposer, type ComposerMode } from './ReviewComposer';
 import { PrivateAiMessages } from './PrivateAiMessages';
 import { ThreadCommentRow } from './ThreadCommentRow';
-import {
-  appendPrivateNote,
-  closePendingDraftBox,
-  removeCommentFromState,
-  removePrivateNote,
-  replaceThread,
-  reviewApi,
-  streamingNoteDeltas,
-  type PendingDraftBox
-} from './state';
+import { appendPrivateNote, closePendingDraftBox, removeCommentFromState, removePrivateNote, replaceThread, reviewApi, type PendingDraftBox } from './state';
 
 /** The row a resolved thread folds into. */
 function ResolvedThreadRow({ thread, onShow }: { thread: CommentThread; onShow: () => void }) {
@@ -199,7 +190,7 @@ export function CommentThreadCard({
           <PrivateAiMessages
             notes={privateNotes}
             remoteName={remoteName}
-            liveText={streamingNoteDeltas.value}
+
             onUseAsReply={useAsReply}
             onDismiss={dismissNote}
           />

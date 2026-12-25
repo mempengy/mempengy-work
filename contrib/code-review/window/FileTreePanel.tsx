@@ -8,23 +8,28 @@ import type { CommentThread, DiffFile, PrivateNote } from '../common/types';
 import { copy } from '../copy';
 import { STATUS_DOT } from './diffCardHelpers';
 import { buildFileTree, type FileTreeNode } from './fileTree';
+import { activeFilePath, liveProgress } from './state';
 
 export type SidePanelTab = 'files' | 'findings' | 'threads';
+
+interface FileCounts {
+  comments: number;
+  findings: number;
+}
 
 interface TreeContext {
   viewedPaths: ReadonlySet<string>;
   activeFilePath: string | null;
   checkingFilePath: string | null;
   collapsedFolders: ReadonlySet<string>;
-  threads: CommentThread[];
-  findings: PrivateNote[];
+  countsByPath: Map<string, FileCounts>;
   onToggleFolder: (path: string) => void;
   onSelectFile: (path: string, line?: number) => void;
 }
 
 function FileRow({ file, name, depth, context }: { file: DiffFile; name: string; depth: number; context: TreeContext }) {
-  const commentCount = context.threads.filter((thread) => thread.filePath === file.path && !thread.isResolved).length;
-  const findingCount = context.findings.filter((note) => note.filePath === file.path).length;
+  const commentCount = context.countsByPath.get(file.path)?.comments ?? 0;
+  const findingCount = context.countsByPath.get(file.path)?.findings ?? 0;
   const isViewed = context.viewedPaths.has(file.path);
   const isActive = context.activeFilePath === file.path;
 
@@ -200,22 +205,35 @@ function PanelTabs({
   );
 }
 
+/** How many open comments and findings each file has, counted once instead of by every row. */
+function useFileCounts(openThreads: CommentThread[], findings: PrivateNote[]): Map<string, FileCounts> {
+  return useMemo(() => {
+    const counts = new Map<string, FileCounts>();
+    const countsFor = (path: string) => counts.get(path) ?? counts.set(path, { comments: 0, findings: 0 }).get(path)!;
+    for (const thread of openThreads) {
+      countsFor(thread.filePath).comments += 1;
+    }
+
+    for (const note of findings) {
+      countsFor(note.filePath).findings += 1;
+    }
+
+    return counts;
+  }, [openThreads, findings]);
+}
+
 export function FileTreePanel({
   files,
   viewedPaths,
-  activeFilePath,
   threads,
   findings,
-  checkingFilePath,
   onSelectFile,
   onSelectFinding
 }: {
   files: DiffFile[];
   viewedPaths: ReadonlySet<string>;
-  activeFilePath: string | null;
   threads: CommentThread[];
   findings: PrivateNote[];
-  checkingFilePath: string | null;
   onSelectFile: (path: string, line?: number) => void;
   onSelectFinding: (note: PrivateNote) => void;
 }) {
@@ -228,7 +246,8 @@ export function FileTreePanel({
 
     return buildFileTree(needle ? files.filter((file) => file.path.toLowerCase().includes(needle)) : files);
   }, [files, query]);
-  const openThreads = threads.filter((thread) => !thread.isResolved);
+  const openThreads = useMemo(() => threads.filter((thread) => !thread.isResolved), [threads]);
+  const countsByPath = useFileCounts(openThreads, findings);
   const viewedCount = files.filter((file) => viewedPaths.has(file.path)).length;
 
   const onToggleFolder = (path: string) => {
@@ -244,7 +263,15 @@ export function FileTreePanel({
     });
   };
 
-  const context: TreeContext = { viewedPaths, activeFilePath, checkingFilePath, collapsedFolders, threads, findings, onToggleFolder, onSelectFile };
+  const context: TreeContext = {
+    viewedPaths,
+    activeFilePath: activeFilePath.value,
+    checkingFilePath: liveProgress.value?.currentFile ?? null,
+    collapsedFolders,
+    countsByPath,
+    onToggleFolder,
+    onSelectFile
+  };
 
   return (
     <aside class="hidden w-64 shrink-0 flex-col border-r bg-sidebar/60 lg:flex">

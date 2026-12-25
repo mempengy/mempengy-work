@@ -1,0 +1,58 @@
+import { ChevronDown, Sparkles } from 'lucide-preact';
+import { useState } from 'preact/hooks';
+import { cn } from '../../../src/feature-api/renderer';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import type { PrivateNote, ReviewRun } from '../common/types';
+import { copy } from '../copy';
+import { CommentMarkdown } from './CommentMarkdown';
+import { liveProgress } from './state';
+
+/** What the last AI review found, with a row per finding that jumps to it. Hidden while a review is running. */
+export function AiSummaryCard({ run, findings, onSelectFinding }: { run: ReviewRun; findings: PrivateNote[]; onSelectFinding: (note: PrivateNote) => void }) {
+  const [isOpen, setIsOpen] = useState(true);
+  if (liveProgress.value !== null || run.status === 'running') {
+    return null;
+  }
+
+  const bugCount = findings.filter((note) => note.severity === 'bug').length;
+
+  return (
+    <Collapsible open={isOpen} onOpenChange={setIsOpen} class="overflow-clip rounded-xl border bg-card shadow-card">
+      <div class="flex items-center gap-2 px-3 py-2.5">
+        <Sparkles size={15} class="shrink-0 text-primary" />
+        <span class="text-[13px] font-semibold">{copy.diff.aiSummary}</span>
+        {run.status === 'cancelled' && <Badge variant="muted">{copy.diff.runStopped}</Badge>}
+        {run.status === 'error' && <Badge variant="danger">{copy.diff.runFailed}</Badge>}
+        {findings.length > 0 && <Badge variant={bugCount > 0 ? 'danger' : 'warning'}>{copy.diff.findingCount(bugCount, findings.length - bugCount)}</Badge>}
+        <span class="flex-1" />
+        <Badge variant="muted" shape="pill">
+          {copy.diff.privateToYou}
+        </Badge>
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label={isOpen ? copy.diff.collapse : copy.diff.expand}>
+            <ChevronDown size={14} class={cn('transition-transform', !isOpen && '-rotate-90')} />
+          </Button>
+        </CollapsibleTrigger>
+      </div>
+      <CollapsibleContent>
+        <div class="px-3 pb-3 pl-9">
+          <CommentMarkdown text={run.summary || copy.progress.noIssues} />
+        </div>
+        {findings.map((note) => (
+          <button
+            key={note.id}
+            type="button"
+            onClick={() => onSelectFinding(note)}
+            class="flex w-full items-center gap-2 border-t px-3 py-2 pl-9 text-left text-[13px] transition-colors hover:bg-accent/50"
+          >
+            <Badge variant={note.severity === 'bug' ? 'danger' : 'warning'}>{note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}</Badge>
+            <span class="min-w-0 flex-1 truncate font-medium">{note.shortTitle ?? note.body}</span>
+            <span class="shrink-0 font-mono text-xs text-muted-foreground">{`${note.filePath.split('/').pop()}:${note.line}`}</span>
+          </button>
+        ))}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}

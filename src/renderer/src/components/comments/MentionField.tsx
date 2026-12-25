@@ -24,6 +24,12 @@ type Props = {
   rows?: number;
   /** Names the send button in the box. Without it there is none, for a form that has its own buttons. */
   sendLabel?: string;
+  /** In place of the hint about @ asking the agent. */
+  placeholder?: string;
+  /** No border or background of its own, for a box that is already inside a bordered field. */
+  isBare?: boolean;
+  /** Whether to say under the box who a mention will ask. False where the mention asks nobody, such as a comment posted elsewhere. */
+  showAsked?: boolean;
 };
 
 /** The arrow in the box that sends what is in it. */
@@ -45,8 +51,15 @@ function SendButton({ label, isReady, onClick }: { label: string; isReady: boole
   );
 }
 
+const BORDERED = 'rounded-md border bg-background transition-colors focus-within:border-foreground/30 dark:focus-within:border-highlight/25';
+
+/** Under the box: who the mentions in it will ask. */
+function AskedHint({ names }: { names: string[] }) {
+  return names.length > 0 ? <div class="mt-1 text-[11px] text-muted-foreground">{copy.editor.comments.willAsk(names.join(', '))}</div> : null;
+}
+
 /** A comment's text box, with the @ menu, and who it will ask said under it. */
-export function MentionField({ text, onText, field, onSend, onCancel, rows = 3, sendLabel }: Props) {
+export function MentionField({ text, onText, field, onSend, onCancel, rows = 3, sendLabel, placeholder, isBare = false, showAsked = true }: Props) {
   const own = useRef<HTMLTextAreaElement>(null);
   const ref = field ?? own;
   const [cursor, setCursor] = useState(text.length);
@@ -74,12 +87,12 @@ export function MentionField({ text, onText, field, onSend, onCancel, rows = 3, 
   return (
     <Popover open={isOpen}>
       <PopoverAnchor asChild>
-        <div class="flex items-end rounded-md border bg-background transition-colors focus-within:border-foreground/30 dark:focus-within:border-highlight/25">
+        <div class={cn('flex items-end', !isBare && BORDERED)}>
           <textarea
             ref={ref}
             rows={rows}
             value={text}
-            placeholder={copy.editor.comments.mentionHint(personaName())}
+            placeholder={placeholder ?? copy.editor.comments.mentionHint(personaName())}
             class="block min-w-0 flex-1 resize-none bg-transparent px-2.5 py-2 text-[13px] leading-5 caret-primary outline-none"
             onInput={(e) => {
               onText((e.target as HTMLTextAreaElement).value);
@@ -119,7 +132,7 @@ export function MentionField({ text, onText, field, onSend, onCancel, rows = 3, 
       >
         <MentionMenu placement="popover" items={entries} pick={shownPick} onHover={setPick} onPick={choose} />
       </PopoverContent>
-      {asked.length > 0 && <div class="mt-1 text-[11px] text-muted-foreground">{copy.editor.comments.willAsk(asked.join(', '))}</div>}
+      {showAsked && <AskedHint names={asked} />}
     </Popover>
   );
 }

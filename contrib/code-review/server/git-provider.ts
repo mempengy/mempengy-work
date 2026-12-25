@@ -43,23 +43,24 @@ export async function listGitRefs(repoPath: string): Promise<GitRefsResult> {
     throw new Error('Selected folder is not a Git repository.');
   }
 
-  const currentRaw = (await gitRaw(folder, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+  // None of these needs another's answer, so they run together: one wait instead of five.
+  const [currentOutput, branchesRaw, tagsRaw, statusRaw] = await Promise.all([
+    gitRaw(folder, ['rev-parse', '--abbrev-ref', 'HEAD']),
+    gitRaw(folder, ['for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', 'refs/heads', 'refs/remotes']),
+    gitRaw(folder, ['tag', '--sort=-creatordate']),
+    gitRaw(folder, ['status', '--porcelain=v1'])
+  ]);
+  const currentRaw = currentOutput.trim();
   const currentBranch = currentRaw && currentRaw !== 'HEAD' ? currentRaw : null;
-
-  const branchesRaw = await gitRaw(folder, ['for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', 'refs/heads', 'refs/remotes']);
   const branches = branchesRaw
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line && !line.endsWith('/HEAD'));
-
-  const tagsRaw = await gitRaw(folder, ['tag', '--sort=-creatordate']);
   const tags = tagsRaw
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
     .slice(0, 40);
-
-  const statusRaw = await gitRaw(folder, ['status', '--porcelain=v1']);
   const hasUncommitted = Boolean(statusRaw.trim());
 
   return { repoPath: folder, currentBranch, branches, tags, hasUncommitted };
@@ -132,11 +133,14 @@ export async function loadLocalGitDiff(repoPath: string, baseRef: string, headRe
   }
 
   const safeHead = assertSafeRef(headRef);
-  const mergeBase = (await gitRaw(folder, ['merge-base', safeBase, safeHead])).trim();
+  const [mergeBaseOutput, commits] = await Promise.all([
+    gitRaw(folder, ['merge-base', safeBase, safeHead]),
+    gitRaw(folder, ['log', '--no-color', '--format=- %h %s', '-n20', `${safeBase}..${safeHead}`])
+  ]);
+  const mergeBase = mergeBaseOutput.trim();
   const range = mergeBase ? `${safeBase}...${safeHead}` : `${safeBase}..${safeHead}`;
   const rawDiff = await gitRaw(folder, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-U3', range, '--', '.', ...LOCKFILE_EXCLUDES]);
 
-  const commits = await gitRaw(folder, ['log', '--no-color', '--format=- %h %s', '-n20', `${safeBase}..${safeHead}`]);
   const description = commits ? `Commits in ${safeHead} since ${safeBase}:\n${commits}` : `Comparing ${safeBase} to ${safeHead}`;
 
   return { files: parseUnifiedDiff(rawDiff), description };

@@ -1,15 +1,24 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
+const MAX_AGE_MS = 60_000;
+const answers = new Map<string, { items: unknown[]; at: number }>();
+
+/** Forgets every remembered list, for when an account is connected or disconnected and the old answers are wrong. */
+export function forgetAsyncLists(): void {
+  answers.clear();
+}
+
 /**
  * Runs a loader whenever its inputs change, drops the answer of a run that was replaced, and reports whether one is in flight.
  * The inputs must be plain values: they are compared by their JSON, so a new array with the same contents does not run it again.
  */
-export function useAsyncList<Item>(load: (() => Promise<Item[]>) | null, inputs: readonly unknown[]): { items: Item[]; isLoading: boolean } {
-  const [items, setItems] = useState<Item[]>([]);
+export function useAsyncList<Item>(load: (() => Promise<Item[]>) | null, inputs: readonly unknown[], cacheKey?: string): { items: Item[]; isLoading: boolean } {
+  const key = JSON.stringify(inputs);
+  const remembered = cacheKey ? answers.get(`${cacheKey}:${key}`) : undefined;
+  const [items, setItems] = useState<Item[]>((remembered?.items as Item[] | undefined) ?? []);
   const [isLoading, setIsLoading] = useState(false);
   const loadRef = useRef(load);
   loadRef.current = load;
-  const key = JSON.stringify(inputs);
 
   useEffect(() => {
     const loader = loadRef.current;
@@ -19,10 +28,23 @@ export function useAsyncList<Item>(load: (() => Promise<Item[]>) | null, inputs:
       return;
     }
 
+    // What was loaded a moment ago shows at once; a newer answer replaces it if the old one is stale.
+    const known = cacheKey ? answers.get(`${cacheKey}:${key}`) : undefined;
+    if (known) {
+      setItems(known.items as Item[]);
+      if (Date.now() - known.at < MAX_AGE_MS) {
+        return;
+      }
+    }
+
     let isCancelled = false;
     setIsLoading(true);
     void loader()
       .then((loaded) => {
+        if (cacheKey) {
+          answers.set(`${cacheKey}:${key}`, { items: loaded, at: Date.now() });
+        }
+
         if (!isCancelled) {
           setItems(loaded);
         }
@@ -36,7 +58,7 @@ export function useAsyncList<Item>(load: (() => Promise<Item[]>) | null, inputs:
     return () => {
       isCancelled = true;
     };
-  }, [key]);
+  }, [key, cacheKey]);
 
   return { items, isLoading };
 }

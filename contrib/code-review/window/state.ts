@@ -12,6 +12,7 @@ import type {
   ReviewSource
 } from '../common/types';
 import { codeReviewContract } from '../shared';
+import { forgetAsyncLists } from './useAsyncList';
 
 export const reviewApi = contribClient(codeReviewContract);
 
@@ -39,6 +40,10 @@ export interface LiveProgressState {
 }
 
 export const liveProgress = signal<LiveProgressState | null>(null);
+/** The file the reader is at. A signal of its own so a scroll that crosses into the next file redraws the side panel, not the diff. */
+export const activeFilePath = signal<string | null>(null);
+/** The element the diff scrolls in, for cards that wait until they are near it to draw their lines. */
+export const diffScrollRoot = signal<HTMLElement | null>(null);
 export const streamingNoteDeltas = signal<Record<string, string>>({});
 export const activeAuthFlow = signal<{ provider: 'github' | 'gitlab'; serverId?: string; flow: AuthFlowStart } | null>(null);
 export const authFlowError = signal<string | null>(null);
@@ -63,6 +68,29 @@ export function requestFileReveal(filePath: string): void {
   revealRequest.value = { filePath, token: Date.now() };
 }
 
+const queuedDeltas: Record<string, string> = {};
+let isFlushScheduled = false;
+
+/** Tokens arrive many times a second. They are joined and shown once per frame, so a long answer is not drawn a hundred times a second. */
+function queueNoteDelta(noteId: string, delta: string): void {
+  queuedDeltas[noteId] = (queuedDeltas[noteId] ?? '') + delta;
+  if (isFlushScheduled) {
+    return;
+  }
+
+  isFlushScheduled = true;
+  requestAnimationFrame(() => {
+    isFlushScheduled = false;
+    const next = { ...streamingNoteDeltas.value };
+    for (const [id, text] of Object.entries(queuedDeltas)) {
+      next[id] = (next[id] ?? '') + text;
+      delete queuedDeltas[id];
+    }
+
+    streamingNoteDeltas.value = next;
+  });
+}
+
 let isConnected = false;
 
 export function isCodeReviewBusy(): boolean {
@@ -77,6 +105,8 @@ export function ensureReviewEventsConnected(): void {
   isConnected = true;
 
   onContribEvent(codeReviewContract, 'authState', (event) => {
+    // Who is signed in changed, so what was listed for them is no longer right.
+    forgetAsyncLists();
     if (event.error) {
       authFlowError.value = event.error;
     } else if (event.status.isConnected) {
@@ -88,11 +118,11 @@ export function ensureReviewEventsConnected(): void {
   });
 
   onContribEvent(codeReviewContract, 'noteChunk', (event) => {
-    const current = streamingNoteDeltas.value;
-    streamingNoteDeltas.value = { ...current, [event.noteId]: (current[event.noteId] ?? '') + event.delta };
+    queueNoteDelta(event.noteId, event.delta);
   });
 
   onContribEvent(codeReviewContract, 'noteDone', (event) => {
+    delete queuedDeltas[event.note.id];
     const nextDeltas = { ...streamingNoteDeltas.value };
     delete nextDeltas[event.note.id];
     streamingNoteDeltas.value = nextDeltas;

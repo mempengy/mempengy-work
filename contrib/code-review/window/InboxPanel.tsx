@@ -20,12 +20,11 @@ export function InboxPanel({ config, onAuth }: { config: CodeReviewConfigView | 
   const servers = (config?.gitlabServers ?? []).filter((server) => server.auth.isConnected);
   const isGitHubConnected = Boolean(config?.githubAuth.isConnected);
   const hasAccount = isGitHubConnected || servers.length > 0;
-  const { items, isLoading } = useAsyncList(hasAccount ? () => fetchInbox(filter, isGitHubConnected, servers) : null, [
-    filter,
-    isGitHubConnected,
-    servers.map((server) => server.id).join(','),
-    refreshCount
-  ]);
+  const { items, isLoading } = useAsyncList(
+    hasAccount ? () => fetchInbox(filter, isGitHubConnected, servers) : null,
+    [filter, isGitHubConnected, servers.map((server) => server.id).join(','), refreshCount],
+    'inbox'
+  );
 
   if (!hasAccount) {
     return <ConnectCard title={copy.home.tabs.inbox} body={copy.home.connectToSee} onSignIn={() => onAuth({ kind: 'github' })} />;

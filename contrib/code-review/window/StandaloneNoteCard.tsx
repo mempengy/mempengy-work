@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import type { PrivateNote, ReviewSource } from '../common/types';
 import { copy } from '../copy';
 import { closePendingDraftBox, openPendingDraftBox, pendingDraftBoxes, removePrivateNote, reviewApi } from './state';
+import { CommentMarkdown } from './CommentMarkdown';
 import { remoteLabelOf } from './remote-label';
 
 /** Standalone AI review finding card: private to the user, with an undoable 'Edit & post to GitHub/GitLab'. */
@@ -43,7 +44,9 @@ export function StandaloneNoteCard({ sessionId, source, note }: { sessionId: str
         </div>
 
         <div class="px-3 pb-1 pl-10 pt-1.5">
-          <div class={cn('whitespace-pre-wrap text-xs leading-relaxed text-foreground/90', isLong && !isExpanded && 'line-clamp-4')}>{note.body}</div>
+          <div class={cn('relative', isLong && !isExpanded && 'max-h-24 overflow-hidden [mask-image:linear-gradient(to_bottom,black_55%,transparent)]')}>
+            <CommentMarkdown text={note.body} />
+          </div>
           {isLong && (
             <button type="button" onClick={() => setIsExpanded((previous) => !previous)} class="mt-1 text-xs text-muted-foreground hover:text-foreground">
               {isExpanded ? copy.diff.showLess : copy.diff.showMore}
