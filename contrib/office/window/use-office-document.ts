@@ -4,7 +4,7 @@ import { onOfficeRequest } from './answerers';
 import { canTakeEdit, dropIncoming, receiveFile, showIncoming, type FileSlots } from './file-slots';
 import { slidePlace, type SlidePlace } from './slide-ref';
 import type { PaneLive, PaneProps, SaveState } from './types';
-import { copy } from '../../../src/feature-api/shared';
+import { copy as officeCopy } from '../copy';
 
 /** The stored file behind an office pane: opening it, saving back, and merging the agent's changes. */
 
@@ -53,7 +53,7 @@ function useSaveState(tid: string | null, docId: number) {
     const isDirty = saveState === 'dirty' || saveState === 'saving' || saveState === 'error';
     dirtyRef.current = isDirty;
     setDirty(isDirty);
-    setSaveError(saveState === 'error' ? (error?.message ?? copy.editor.office.saveFailed) : '');
+    setSaveError(saveState === 'error' ? (error?.message ?? officeCopy.editor.saveFailed) : '');
   };
 
   const reset = () => {

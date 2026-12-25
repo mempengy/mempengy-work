@@ -1,4 +1,4 @@
-import { type Comment, copy } from '../../../src/feature-api/shared';
+import { type Comment } from '../../../src/feature-api/shared';
 import { ninthOf, type Point, type SlidePin } from '../common/slide-pin';
 import { copy as officeCopy } from '../copy';
 
@@ -25,11 +25,11 @@ export function pinLabel(comment: Comment): string {
   }
 
   if (!pin?.at) {
-    return copy.editor.slides.wholeSlide;
+    return officeCopy.slides.wholeSlide;
   }
 
   if (pin.lost) {
-    return copy.editor.slides.shapeRemoved(placeOf(pin.at));
+    return officeCopy.slides.shapeRemoved(placeOf(pin.at));
   }
 
   return pin.shape?.text || placeOf(pin.at);

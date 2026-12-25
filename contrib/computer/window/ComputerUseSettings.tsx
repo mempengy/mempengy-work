@@ -4,11 +4,12 @@ import { Dot, personaName } from '../../../src/feature-api/renderer';
 import { computerClient } from './state';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { Select } from '../../../src/renderer/src/components/ui/select';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as computerCopy } from '../copy';
 
 const PERMISSIONS: { id: ComputerPermission; label: string; why: string }[] = [
-  { id: 'accessibility', label: copy.settings.computer.accessibility, why: copy.settings.computer.accessibilityDetail },
-  { id: 'screen', label: copy.settings.computer.screen, why: copy.settings.computer.screenDetail }
+  { id: 'accessibility', label: computerCopy.settings.accessibility, why: computerCopy.settings.accessibilityDetail },
+  { id: 'screen', label: computerCopy.settings.screen, why: computerCopy.settings.screenDetail }
 ];
 
 export function ComputerUseSettings() {
@@ -30,19 +31,19 @@ export function ComputerUseSettings() {
       <section>
         <div class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
           <div class="min-w-0 flex-1">
-            <div class="text-[13px] font-medium">{copy.settings.computer.enable}</div>
-            <div class="text-xs text-muted-foreground">{supported ? copy.settings.computer.detail(personaName()) : copy.settings.computer.macOnly}</div>
+            <div class="text-[13px] font-medium">{computerCopy.settings.enable}</div>
+            <div class="text-xs text-muted-foreground">{supported ? computerCopy.settings.detail(personaName()) : computerCopy.settings.macOnly}</div>
           </div>
           <Select
             class="w-40"
-            aria-label={copy.settings.computer.enable}
+            aria-label={computerCopy.settings.enable}
             value={mode}
             onChange={(e) => void computerClient.setMode((e.currentTarget as HTMLSelectElement).value as ComputerMode).then(setMode)}
             disabled={!supported}
           >
             {COMPUTER_MODES.map((mode) => (
               <option key={mode} value={mode}>
-                {copy.settings.computer.modes[mode]}
+                {computerCopy.settings.modes[mode]}
               </option>
             ))}
           </Select>
@@ -50,19 +51,19 @@ export function ComputerUseSettings() {
       </section>
       {supported && (
         <section>
-          <h4 class="text-[13px] font-medium">{copy.settings.computer.permissions}</h4>
-          <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.computer.permissionsHint}</p>
+          <h4 class="text-[13px] font-medium">{computerCopy.settings.permissions}</h4>
+          <p class="mt-0.5 text-xs text-muted-foreground">{computerCopy.settings.permissionsHint}</p>
           <div class="mt-3 divide-y rounded-lg border bg-card">
             {PERMISSIONS.map((permission) => (
               <div key={permission.id} class="flex items-center gap-3 px-3.5 py-3">
                 <Dot on={!!status?.[permission.id]} />
                 <div class="min-w-0 flex-1">
                   <div class="text-[13px] font-medium">{permission.label}</div>
-                  <div class="text-xs text-muted-foreground">{status?.[permission.id] ? copy.settings.computer.allowed : permission.why}</div>
+                  <div class="text-xs text-muted-foreground">{status?.[permission.id] ? computerCopy.settings.allowed : permission.why}</div>
                 </div>
                 {!status?.[permission.id] && (
                   <Button size="sm" variant="outline" onClick={() => void computerClient.openPermission(permission.id).then(setStatus)}>
-                    {copy.settings.computer.openSystem}
+                    {computerCopy.settings.openSystem}
                   </Button>
                 )}
               </div>
@@ -71,12 +72,12 @@ export function ComputerUseSettings() {
         </section>
       )}
       <section>
-        <h4 class="text-[13px] font-medium">{copy.settings.computer.rules}</h4>
+        <h4 class="text-[13px] font-medium">{computerCopy.settings.rules}</h4>
         <ul class="mt-1.5 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-          <li>{copy.settings.computer.ruleAsk}</li>
-          <li>{copy.settings.computer.ruleHighRisk}</li>
-          <li>{copy.settings.computer.ruleStop}</li>
-          <li>{copy.settings.computer.ruleImages}</li>
+          <li>{computerCopy.settings.ruleAsk}</li>
+          <li>{computerCopy.settings.ruleHighRisk}</li>
+          <li>{computerCopy.settings.ruleStop}</li>
+          <li>{computerCopy.settings.ruleImages}</li>
         </ul>
       </section>
     </div>

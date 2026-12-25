@@ -5,21 +5,11 @@ export default {
   contents: 'Contents',
   closeTab: 'Close tab',
   closeOtherTabs: 'Close other tabs',
-  downloadCanvas: 'Download canvas',
-  downloadJson: 'Download as JSON',
   downloadMarkdown: 'Download as Markdown',
   download: 'Download',
   downloadWord: 'Download as DOCX',
   downloadPdf: 'Download as PDF',
-  downloadExcel: 'Download as XLSX',
-  downloadPowerPoint: 'Download as PPTX',
   contentsNeeds: 'Contents (needs two or more headings)',
-  area: {
-    ask: (name: string | number | null | undefined) => `Ask ${name}`,
-    failed: 'Could not cut out that area.',
-    example: 'e.g. What does this mean? or Why does this look broken?',
-    hint: 'Drag to select an area. Esc to cancel.'
-  },
   artifacts: {
     title: 'Artifacts',
     deleteFile: 'The file and its version history are removed. This cannot be undone.',
@@ -32,20 +22,6 @@ export default {
     noneDetail: 'Artifacts created in this chat will appear here.',
     deleteArtifact: 'The artifact and its version history are removed. This cannot be undone.',
     edited: (when: string | number | null | undefined, by: string | number | null | undefined) => `Edited ${when}${by}`
-  },
-  browser: {
-    reload: 'Reload',
-    cancelSelection: 'Cancel selection',
-    takeOver: 'Take over this tab',
-    handBack: 'Hand back to the agent',
-    address: 'Search or enter address',
-    noImages: "This model can't read images",
-    askArea: 'Ask about an area of the page',
-    stopAgent: 'Stop the agent using this tab',
-    noPage: 'There is no page to capture yet.',
-    captureFailed: 'Could not capture browser preview',
-    shownElsewhere: 'This page is showing in the other pane.',
-    showHere: 'Show it here'
   },
   changes: {
     cleanOn: 'Clean on ',

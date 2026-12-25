@@ -1,5 +1,6 @@
 import { HistoryDownloadActions } from '../../../src/feature-api/renderer';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as a2uiCopy } from '../copy';
 import { downloadA2ui } from './download';
 import { useA2uiHistoryOpen } from './history-state';
 
@@ -9,7 +10,7 @@ export function A2uiActions({ threadId, docId }: { threadId: string | null; docI
 
   return (
     <HistoryDownloadActions
-      downloadLabel={copy.pane.downloadJson}
+      downloadLabel={a2uiCopy.downloadJson}
       onHistory={() => (history.value = !history.value)}
       onDownload={() => void downloadA2ui(threadId, docId)}
     />

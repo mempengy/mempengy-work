@@ -2,7 +2,8 @@ import { signal } from '@preact/signals';
 import { notice, setPane, activateTab, closeTabEverywhere, layoutOf, openTab, patchTab, ipcErrorMessage } from '../../../src/feature-api/renderer';
 import type { BrowserEvent, BrowserTabInfo } from '../common/types';
 import { browserApi } from './api';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as browserCopy } from '../copy';
 
 /** The kind of the browser's tab. */
 export const BROWSER_TAB = 'contrib:browser' as const;
@@ -49,9 +50,9 @@ export function browserLabel(tab: { url?: string; title?: string }) {
   }
 
   try {
-    return tab.url ? new URL(tab.url).host : copy.browser.newTab;
+    return tab.url ? new URL(tab.url).host : browserCopy.newTab;
   } catch {
-    return copy.browser.newTab;
+    return browserCopy.newTab;
   }
 }
 

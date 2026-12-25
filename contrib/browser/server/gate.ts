@@ -1,5 +1,6 @@
 /** What one tab may open and how its address is shown. The manager makes one for the tab's chat. */
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as browserCopy } from '../copy';
 import { isLocalHost, parseWebAddress } from './address';
 
 export interface TabGate {
@@ -17,7 +18,7 @@ export function openGate(allowLocal?: boolean): TabGate {
     resolve: async (raw) => {
       const url = parseWebAddress(raw);
       if (!allowLocal && isLocalHost(url.hostname)) {
-        throw new Error(copy.system.browser.blockedAddress(url.host));
+        throw new Error(browserCopy.system.blockedAddress(url.host));
       }
 
       return url;
@@ -82,7 +83,7 @@ export class TabGuard {
     const addresses = [...this.blocked].join(', ');
     this.blocked.clear();
 
-    return addresses ? `\n${copy.system.browser.blockedRequests(addresses)}` : '';
+    return addresses ? `\n${browserCopy.system.blockedRequests(addresses)}` : '';
   }
 
   /** A load that failed: throws, unless the page was only replaced by another. */
@@ -90,7 +91,7 @@ export class TabGuard {
     const message = String((error as { message?: string } | null)?.message);
     // The guard stopped where the address led, such as a redirect to something the chat may not open.
     if (message.includes('ERR_BLOCKED_BY_CLIENT')) {
-      throw new Error(copy.system.browser.blockedRequests([...this.blocked].join(', ') || host));
+      throw new Error(browserCopy.system.blockedRequests([...this.blocked].join(', ') || host));
     }
 
     if (!message.includes('ERR_ABORTED')) {

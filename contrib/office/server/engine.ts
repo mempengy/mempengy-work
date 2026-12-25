@@ -1,5 +1,5 @@
 import type { AnchoredComment, FileEngine, FollowedAnchor } from '../../../src/feature-api/main';
-import { type FileAnchor, copy as theme } from '../../../src/feature-api/shared';
+import { type FileAnchor } from '../../../src/feature-api/shared';
 import type { OfficeFormat } from '../common/format';
 import { blankOffice, slidePictures, textOf } from '../common/engine/office';
 import { withDeckPages } from '../common/engine/slide-map';
@@ -44,7 +44,7 @@ async function followSlides(before: Uint8Array, after: Uint8Array, comments: Anc
 
       return {
         anchor: moved as unknown as FileAnchor,
-        quote: number ? theme.editor.slides.slideN(number) : comments[i].quote,
+        quote: number ? copy.slides.slideN(number) : comments[i].quote,
         isNewlyLost: !!moved.lost && !pin.lost
       };
     })
@@ -64,7 +64,7 @@ const deckEngine: FileEngine = {
     const { slide, at } = spot as SlideSpotPick;
 
     return withDeckPages(bytes, (pages) =>
-      pages[slide - 1] ? { anchor: pinAt(pages[slide - 1], at) as unknown as FileAnchor, quote: theme.editor.slides.slideN(slide) } : undefined
+      pages[slide - 1] ? { anchor: pinAt(pages[slide - 1], at) as unknown as FileAnchor, quote: copy.slides.slideN(slide) } : undefined
     );
   },
   anchorFor: async (bytes, { quote, target, words }) => {

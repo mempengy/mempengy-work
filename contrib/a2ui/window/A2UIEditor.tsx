@@ -4,13 +4,14 @@ import { Code2, Eye } from 'lucide-preact';
 
 import { A2UISurfaceView } from './A2UISurfaceView';
 import { type ArtifactVersion, copy } from '../../../src/feature-api/shared';
+import { copy as a2uiCopy } from '../copy';
 import { useA2uiHistoryOpen } from './history-state';
 
 type Mode = 'preview' | 'json';
 
 const MODES = [
   { id: 'preview' as const, icon: Eye, label: () => copy.common.preview },
-  { id: 'json' as const, icon: Code2, label: () => copy.editor.visual.json }
+  { id: 'json' as const, icon: Code2, label: () => a2uiCopy.visual.json }
 ];
 
 function ModeToggle({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void }) {

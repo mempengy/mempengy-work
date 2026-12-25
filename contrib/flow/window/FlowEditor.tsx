@@ -3,6 +3,7 @@ import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { useRef, useState } from 'preact/hooks';
 
 import { copy } from '../../../src/feature-api/shared';
+import { copy as flowCopy } from '../copy';
 import { ArtifactMeta, SaveNotice, useArtifactSession, usePaneThreadId } from '../../../src/feature-api/renderer';
 import { createNodeActions, createPointerActions } from './editor/create-actions';
 import { createOpenActions, createSaveActions } from './editor/edit-actions';
@@ -98,12 +99,12 @@ function useFlowEditor(docId: number) {
 /** What the toolbar says: the problem, the last message, or the size of the diagram. */
 function describeStatus(graph: FlowGraph, notice: string) {
   if (graph.error) {
-    return copy.editor.flow.invalid;
+    return flowCopy.editor.invalid;
   }
 
-  const stats = graph.nodes.length ? copy.editor.flow.counts(graph.nodes.length, graph.edges.length) : '';
+  const stats = graph.nodes.length ? flowCopy.editor.counts(graph.nodes.length, graph.edges.length) : '';
 
-  return notice || stats || copy.editor.flow.interactive;
+  return notice || stats || flowCopy.editor.interactive;
 }
 
 function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
@@ -132,7 +133,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     <div class="relative flex h-full flex-col">
       {!graph.has && (
         <div class="enter-soft absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 px-8 text-center">
-          <div class="text-sm font-medium">{copy.editor.flow.deleted}</div>
+          <div class="text-sm font-medium">{flowCopy.editor.deleted}</div>
           <div class="text-xs text-muted-foreground">{copy.common.closeTab}</div>
         </div>
       )}

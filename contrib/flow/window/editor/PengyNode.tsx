@@ -5,7 +5,8 @@ import { GitBranch, LogIn, LogOut, Settings2 } from 'lucide-preact';
 import type { FlowNodeKind } from '../../common/flow';
 import { cn } from '../../../../src/feature-api/renderer';
 import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';
-import { copy } from '../../../../src/feature-api/shared';
+
+import { copy as flowCopy } from '../../copy';
 import { sourcePos, targetPos, type PengyNodeData } from './model';
 
 export type NodeActions = {
@@ -19,9 +20,9 @@ export type NodeActions = {
 export const NodeCtx = createContext<NodeActions>({ editingId: null, rename: () => {}, stopEdit: () => {}, openDetails: () => {} });
 
 export const KIND_META: Partial<Record<FlowNodeKind, { label: string; Icon: typeof LogIn }>> = {
-  input: { label: copy.editor.flow.kind.input, Icon: LogIn },
-  decision: { label: copy.editor.flow.kind.decision, Icon: GitBranch },
-  output: { label: copy.editor.flow.kind.output, Icon: LogOut }
+  input: { label: flowCopy.editor.kind.input, Icon: LogIn },
+  decision: { label: flowCopy.editor.kind.decision, Icon: GitBranch },
+  output: { label: flowCopy.editor.kind.output, Icon: LogOut }
 };
 
 /** The label while it is being renamed. It mounts when editing starts and leaves when it stops. */
@@ -50,7 +51,7 @@ function NodeLabelInput({ id, label }: { id: string; label: string }) {
       ref={inputRef}
       class="nodrag nopan nowheel w-full rounded border-0 bg-background px-1 py-0.5 text-xs font-medium outline-none ring-1 ring-primary/60"
       defaultValue={label}
-      aria-label={copy.editor.flow.nodeLabel}
+      aria-label={flowCopy.editor.nodeLabel}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === 'Enter') {
@@ -94,11 +95,11 @@ export function PengyNode({ id, data: nodeData, selected }: NodeProps<Node<Pengy
       {editing ? <NodeLabelInput id={id} label={nodeData.label} /> : <div class="text-xs font-medium leading-snug">{nodeData.label}</div>}
       {nodeData.description && <div class="mt-0.5 text-[11px] leading-snug text-muted-foreground">{nodeData.description}</div>}
       {selected && !editing && (
-        <Tip label={copy.editor.flow.editDetails}>
+        <Tip label={flowCopy.editor.editDetails}>
           <button
             type="button"
             class="nodrag nopan absolute -right-2 -top-2 flex size-5 items-center justify-center rounded-full border bg-popover text-muted-foreground shadow-sm hover:text-foreground"
-            aria-label={copy.editor.flow.editDetailsTitle}
+            aria-label={flowCopy.editor.editDetailsTitle}
             onClick={(e) => {
               e.stopPropagation();
               ctx.openDetails(id, e as unknown as MouseEvent);

@@ -5,6 +5,7 @@ import { useState } from 'preact/hooks';
 import { api, CommentDraft, CommentThread, addComment, type CommentsStore, useCommentsStore } from '../../../src/feature-api/renderer';
 import type { Point } from '../common/slide-pin';
 import { type Comment, copy } from '../../../src/feature-api/shared';
+import { copy as officeCopy } from '../copy';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '../../../src/renderer/src/components/ui/popover';
 import { pinOf, placeOf } from './pin-labels';
@@ -94,14 +95,14 @@ export function DraftCard({ threadId, docId, slide, at, box, within }: DraftCard
   return (
     <CardBeside at={at} box={box} within={within} onDismiss={cancelPlacing} isKept={!!text.trim()}>
       <CommentDraft
-        quote={copy.editor.slides.where(slideQuote(slide), placeOf(at))}
+        quote={officeCopy.slides.where(slideQuote(slide), placeOf(at))}
         text={text}
         onText={setText}
         onCancel={cancelPlacing}
         onAdd={() => void add({ slide, at })}
         extra={
           <Button variant="ghost" size="sm" class="mr-auto px-1 text-muted-foreground" disabled={!text.trim()} onClick={() => void add({ slide })}>
-            {copy.editor.slides.wholeInstead}
+            {officeCopy.slides.wholeInstead}
           </Button>
         }
       />

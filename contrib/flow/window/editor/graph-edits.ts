@@ -1,7 +1,7 @@
 /** What an edit makes of the graph. Nothing here changes what it is given, so the canvas can keep the old graph for undo. */
 import type { Edge } from '@xyflow/react';
 import type { FlowDirection, FlowNodeKind } from '../../common/flow';
-import { copy } from '../../../../src/feature-api/shared';
+import { copy as flowCopy } from '../../copy';
 import { EDGE_BASE, NODE_PALETTE, deselect, type FlowNode, type PengyNodeData } from './model';
 
 export interface Graph {
@@ -55,7 +55,7 @@ export interface NewNode {
 /** The new node is the only thing selected. */
 export function addNode({ nodes, edges }: Graph, { kind, position, direction }: NewNode, link: NewNodeLink = {}): Graph & { nodeId: string } {
   const nodeId = `node_${crypto.randomUUID()}`;
-  const typeLabel = NODE_PALETTE.find((item) => item.kind === kind)?.label ?? copy.editor.flow.kind.step;
+  const typeLabel = NODE_PALETTE.find((item) => item.kind === kind)?.label ?? flowCopy.editor.kind.step;
   const node: FlowNode = {
     id: nodeId,
     type: 'pengy',

@@ -1,7 +1,8 @@
 import { ArrowRightLeft, Code2, Copy, Eye, LayoutGrid, Magnet, Map as MapIcon, Maximize2, Plus, Redo2, Undo2 } from 'lucide-preact';
 import type { FlowDirection } from '../../common/flow';
 import { cn } from '../../../../src/feature-api/renderer';
-import { copy } from '../../../../src/feature-api/shared';
+
+import { copy as flowCopy } from '../../copy';
 import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';
 import { DIRECTION_NAME } from './model';
 
@@ -59,29 +60,29 @@ function CanvasButtons(props: CanvasControls) {
 
   return (
     <>
-      <ToolButton title={copy.editor.flow.undo} onClick={props.onUndo} disabled={!has || !history.undo}>
+      <ToolButton title={flowCopy.editor.undo} onClick={props.onUndo} disabled={!has || !history.undo}>
         <Undo2 size={14} />
       </ToolButton>
-      <ToolButton title={copy.editor.flow.redo} onClick={props.onRedo} disabled={!has || !history.redo}>
+      <ToolButton title={flowCopy.editor.redo} onClick={props.onRedo} disabled={!has || !history.redo}>
         <Redo2 size={14} />
       </ToolButton>
       <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
-      <ToolButton title={copy.editor.flow.addStep} onClick={props.onAddStep} disabled={!has}>
+      <ToolButton title={flowCopy.editor.addStep} onClick={props.onAddStep} disabled={!has}>
         <Plus size={14} />
       </ToolButton>
-      <ToolButton title={copy.editor.flow.autoLayout} onClick={props.onAutoLayout} disabled={!has}>
+      <ToolButton title={flowCopy.editor.autoLayout} onClick={props.onAutoLayout} disabled={!has}>
         <LayoutGrid size={14} />
       </ToolButton>
-      <ToolButton title={copy.editor.flow.layoutDirection(DIRECTION_NAME[direction])} onClick={props.onToggleDirection} disabled={!has}>
+      <ToolButton title={flowCopy.editor.layoutDirection(DIRECTION_NAME[direction])} onClick={props.onToggleDirection} disabled={!has}>
         <ArrowRightLeft size={14} class={direction === 'TB' || direction === 'BT' ? 'rotate-90' : ''} />
       </ToolButton>
-      <ToolButton title={copy.editor.flow.snap} onClick={props.onToggleSnap} active={snap}>
+      <ToolButton title={flowCopy.editor.snap} onClick={props.onToggleSnap} active={snap}>
         <Magnet size={14} />
       </ToolButton>
-      <ToolButton title={copy.editor.flow.minimap} onClick={props.onToggleMap} active={showMap}>
+      <ToolButton title={flowCopy.editor.minimap} onClick={props.onToggleMap} active={showMap}>
         <MapIcon size={14} />
       </ToolButton>
-      <ToolButton title={copy.editor.flow.fit} onClick={props.onFit}>
+      <ToolButton title={flowCopy.editor.fit} onClick={props.onFit}>
         <Maximize2 size={14} />
       </ToolButton>
     </>
@@ -114,10 +115,10 @@ export function FlowToolbar({
         </span>
       </Tip>
       {canvas && <CanvasButtons {...canvas} />}
-      <ToolButton title={copy.editor.flow.copyJson} onClick={onCopy} disabled={!canCopy}>
+      <ToolButton title={flowCopy.editor.copyJson} onClick={onCopy} disabled={!canCopy}>
         <Copy size={14} />
       </ToolButton>
-      <ToolButton title={showSource ? copy.editor.flow.showCanvas : copy.editor.flow.editJson} onClick={onToggleSource} active={showSource}>
+      <ToolButton title={showSource ? flowCopy.editor.showCanvas : flowCopy.editor.editJson} onClick={onToggleSource} active={showSource}>
         {showSource ? <Eye size={14} /> : <Code2 size={14} />}
       </ToolButton>
     </div>

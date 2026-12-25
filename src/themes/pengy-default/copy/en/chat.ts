@@ -138,10 +138,6 @@ export default {
     queueFull: 'The queue is full (10 messages).',
     needFolder: 'Choose a project folder first. A code chat works in a folder on your computer.'
   },
-  focus: {
-    stop: (name: string) => `Stop talking to ${name}`,
-    talkingTo: (name: string) => `Talking to ${name}`
-  },
   tools: {
     extensions_list: {
       done: 'Checked your skills and plugins',
@@ -665,11 +661,6 @@ export default {
   output: {
     truncated: '\n… (truncated)',
     earlierHidden: '… earlier output hidden\n'
-  },
-  browser: {
-    openTab: 'Open the tab',
-    preview: (title: string) => `The page ${title}`,
-    takenOver: 'You have this tab'
   },
   preview: {
     enlarge: 'Make the preview larger',

@@ -8,7 +8,8 @@ import { isLocalHost, loopbackPort, parseWebAddress } from './address';
 import { BrowserFiles } from './files';
 import { FILE_SCHEME } from '../../../src/feature-api/main';
 import { guardSession, isNavigationAllowed } from './guard';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as browserCopy } from '../copy';
 import { WorkingTabs } from './working';
 
 export const MAX_TABS_PER_TASK = 8;
@@ -84,7 +85,7 @@ export class BrowserManager {
 
         const ports = await this.access.listeningPorts(threadId);
         if (port === null || !ports.has(port)) {
-          throw new Error(copy.system.browser.blockedAddress(url.host));
+          throw new Error(browserCopy.system.blockedAddress(url.host));
         }
 
         return url;

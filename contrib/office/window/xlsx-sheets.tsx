@@ -8,6 +8,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '../../../src/renderer/
 import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
 import { cn, usePaneDom } from '../../../src/feature-api/renderer';
 import { copy } from '../../../src/feature-api/shared';
+import { copy as officeCopy } from '../copy';
 import { keepFocus, IconButton } from './xlsx-buttons';
 import { goToSheet, TABS, useSheets, type Sheet } from './sheet-tabs';
 
@@ -111,7 +112,7 @@ export function useSheetActions() {
     await sleep(40);
     const result = await store.execute('renameSheet', { name }).catch(() => null);
     if (result && !result.ok) {
-      say(paneDom(), copy.editor.sheet.badName);
+      say(paneDom(), officeCopy.sheet.badName);
     }
   };
 
@@ -120,7 +121,7 @@ export function useSheetActions() {
     await sleep(40);
     const result = await store.execute('deleteSheet', null as never).catch(() => null);
     if (result && !result.ok) {
-      say(paneDom(), copy.editor.sheet.needOne);
+      say(paneDom(), officeCopy.sheet.needOne);
     }
   };
 
@@ -151,9 +152,9 @@ export function SheetList({ sheets }: { sheets: Sheet[] }) {
 
   return (
     <Popover>
-      <Tip label={copy.editor.sheet.allSheets}>
+      <Tip label={officeCopy.sheet.allSheets}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={copy.editor.sheet.allSheets} onMouseDown={keepFocus} class="size-9">
+          <Button variant="ghost" size="icon" aria-label={officeCopy.sheet.allSheets} onMouseDown={keepFocus} class="size-9">
             <List size={18} />
           </Button>
         </PopoverTrigger>
@@ -184,7 +185,7 @@ export function RenameField({ name, onRename, onCancel }: { name: string; onRena
     <input
       ref={focusOnMount}
       defaultValue={name}
-      aria-label={copy.editor.sheet.sheetName}
+      aria-label={officeCopy.sheet.sheetName}
       onFocus={(e) => (e.target as HTMLInputElement).select()}
       onBlur={onCancel}
       onKeyDown={(e) => {
@@ -257,7 +258,7 @@ export function SheetTab({ sheet, drag, dragProps, onSelect, onRename, onMenu }:
     <button
       type="button"
       {...dragProps}
-      title={copy.editor.sheet.renameHint}
+      title={officeCopy.sheet.renameHint}
       onMouseDown={keepFocus}
       onClick={onSelect}
       onContextMenu={(e) => {
@@ -321,7 +322,7 @@ export function XlsxSheetControls() {
   return (
     <div class="absolute bottom-0 left-0 right-0 z-40 flex h-10 items-center gap-0.5 border-t border-border bg-card pl-1.5 pr-2">
       <style>{SHEET_CSS}</style>
-      <IconButton label={copy.editor.sheet.newSheet} disabled={!add.state.enabled} onClick={() => void runCommand(add.execute(null as never))}>
+      <IconButton label={officeCopy.sheet.newSheet} disabled={!add.state.enabled} onClick={() => void runCommand(add.execute(null as never))}>
         <Plus size={18} />
       </IconButton>
       <SheetList sheets={sheets} />

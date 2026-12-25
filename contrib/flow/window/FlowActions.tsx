@@ -1,5 +1,6 @@
 import { HistoryDownloadActions } from '../../../src/feature-api/renderer';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as flowCopy } from '../copy';
 import { downloadFlow } from './download';
 import { useFlowHistoryOpen } from './history-state';
 
@@ -9,7 +10,7 @@ export function FlowActions({ threadId, docId }: { threadId: string | null; docI
 
   return (
     <HistoryDownloadActions
-      downloadLabel={copy.pane.downloadJson}
+      downloadLabel={flowCopy.downloadJson}
       onHistory={() => (history.value = !history.value)}
       onDownload={() => void downloadFlow(threadId, docId)}
     />

@@ -1,5 +1,6 @@
 import { type BrowserWindow, WebContentsView, type Rectangle } from 'electron';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as browserCopy } from '../copy';
 import { openGate, TabGuard, type TabGate } from './gate';
 import { wait, waitForText } from './wait';
 import { PageCursor } from './cursor';
@@ -276,7 +277,7 @@ export class BrowserService {
   private labelFor(verb: string, name: string): string {
     const target = name.length > 24 ? `${name.slice(0, 23)}…` : name;
 
-    return target ? copy.system.browser.typingIn(verb, target) : verb;
+    return target ? browserCopy.system.typingIn(verb, target) : verb;
   }
 
   /** Scrolls to an element and shows the cursor going there. */
@@ -303,7 +304,7 @@ export class BrowserService {
     const backendNodeId = this.tree.nodeOf(target);
     const point = await centreOf(this.send, backendNodeId);
     await checkUncovered(this.send, backendNodeId, point);
-    await this.cursor.move({ ...point, label: name ? copy.system.browser.clickingTarget(name.slice(0, 24)) : copy.system.browser.clicking, isClick: true });
+    await this.cursor.move({ ...point, label: name ? browserCopy.system.clickingTarget(name.slice(0, 24)) : browserCopy.system.clicking, isClick: true });
     await clickAt(this.send, point);
 
     return `Clicked ${target}`;
@@ -317,14 +318,14 @@ export class BrowserService {
 
     const point = { x: x / this.shot.scale, y: y / this.shot.scale };
     const name = await nameAt(this.send, point);
-    await this.cursor.move({ ...point, label: this.labelFor(copy.system.browser.clicking, name), isClick: true });
+    await this.cursor.move({ ...point, label: this.labelFor(browserCopy.system.clicking, name), isClick: true });
     await clickAt(this.send, point);
 
     return `Clicked at ${x}, ${y}${name ? ` (${JSON.stringify(name.slice(0, 80))})` : ''}`;
   }
 
   async type(ref: string, text: string, submit = false, append = false): Promise<string> {
-    const { backendNodeId } = await this.aim(ref, submit ? copy.system.browser.submitting : copy.system.browser.typing);
+    const { backendNodeId } = await this.aim(ref, submit ? browserCopy.system.submitting : browserCopy.system.typing);
     await fillField(this.send, backendNodeId, text, append);
     if (submit) {
       await pressKey(this.send, 'enter');
@@ -340,7 +341,7 @@ export class BrowserService {
   }
 
   async select(ref: string, option: string): Promise<string> {
-    const { backendNodeId } = await this.aim(ref, copy.system.browser.choosing);
+    const { backendNodeId } = await this.aim(ref, browserCopy.system.choosing);
     await chooseOption(this.send, backendNodeId, option);
 
     return `Chose ${JSON.stringify(option)} in ${ref}`;
@@ -352,7 +353,7 @@ export class BrowserService {
     const point = ref ? await centreOf(this.send, this.tree.nodeOf(ref)) : { x: width / 2, y: height / 2 };
     const sign = direction === 'up' || direction === 'left' ? -1 : 1;
     const isSideways = direction === 'left' || direction === 'right';
-    await this.cursor.move({ ...point, label: copy.system.browser.scrolling });
+    await this.cursor.move({ ...point, label: browserCopy.system.scrolling });
     await this.cdp('Input.dispatchMouseEvent', {
       type: 'mouseWheel',
       ...point,

@@ -2,7 +2,7 @@ import { Background, Controls, MiniMap, ReactFlow, type Edge } from '@xyflow/rea
 import { Plus } from 'lucide-preact';
 import type { FlowNodeKind } from '../../common/flow';
 import { cn } from '../../../../src/feature-api/renderer';
-import { copy } from '../../../../src/feature-api/shared';
+import { copy as flowCopy } from '../../copy';
 import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';
 import type { createPointerActions } from './create-actions';
 import { NODE_DRAG_TYPE, NODE_PALETTE, type FlowNode } from './model';
@@ -20,18 +20,18 @@ function NodePalette({ isDisabled, onAdd }: { isDisabled: boolean; onAdd: (kind:
     <div
       class="absolute left-3 top-3 z-10 flex flex-col gap-0.5 rounded-lg border bg-popover/95 p-1 shadow-sm"
       role="toolbar"
-      aria-label={copy.editor.flow.addNode}
+      aria-label={flowCopy.editor.addNode}
     >
       {NODE_PALETTE.map((item) => {
         const meta = KIND_META[item.kind];
 
         return (
-          <Tip key={item.kind} label={copy.editor.flow.addKindTitle(item.label.toLowerCase())}>
+          <Tip key={item.kind} label={flowCopy.editor.addKindTitle(item.label.toLowerCase())}>
             <button
               type="button"
               draggable
               disabled={isDisabled}
-              aria-label={copy.editor.flow.addKind(item.label.toLowerCase())}
+              aria-label={flowCopy.editor.addKind(item.label.toLowerCase())}
               onClick={() => onAdd(item.kind)}
               onDragStart={(event) => {
                 event.dataTransfer?.setData(NODE_DRAG_TYPE, item.kind);

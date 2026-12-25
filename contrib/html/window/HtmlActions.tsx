@@ -1,5 +1,6 @@
 import { HistoryDownloadActions } from '../../../src/feature-api/renderer';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as htmlCopy } from '../copy';
 import { downloadHtml } from './download';
 import { useHtmlHistoryOpen } from './history-state';
 
@@ -9,7 +10,7 @@ export function HtmlActions({ threadId, docId }: { threadId: string | null; docI
 
   return (
     <HistoryDownloadActions
-      downloadLabel={copy.pane.downloadCanvas}
+      downloadLabel={htmlCopy.downloadCanvas}
       onHistory={() => (history.value = !history.value)}
       onDownload={() => void downloadHtml(threadId, docId)}
     />

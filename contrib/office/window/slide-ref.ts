@@ -1,9 +1,9 @@
-import { copy } from '../../../src/feature-api/shared';
+import { copy as officeCopy } from '../copy';
 
 /** Comments on a presentation are anchored by the slide, as the user counts them: `Slide 3`. The agent reads the same text. */
 const SLIDES = "[data-testid='pptx-worker-editor'] button[data-slide-id]";
 
-export const slideQuote = (slideNumber: number) => copy.editor.slides.slideN(slideNumber);
+export const slideQuote = (slideNumber: number) => officeCopy.slides.slideN(slideNumber);
 
 /** The slide being shown, read back from the editor's slide list, which marks the current one. */
 export function currentSlide(root: ParentNode): string {

@@ -1,4 +1,5 @@
 import { copy } from '../../../../src/feature-api/shared';
+import { copy as flowCopy } from '../../copy';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import type { FlowSource } from './use-flow-source';
 
@@ -18,7 +19,7 @@ export function FlowSourceView({ raw, error, source }: { raw: string; error: str
           <textarea
             class="min-h-0 flex-1 resize-none rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-5 caret-primary outline-none transition-colors focus:border-foreground/30 dark:focus:border-highlight/25 select-text"
             spellcheck={false}
-            aria-label={copy.editor.flow.json}
+            aria-label={flowCopy.editor.json}
             value={sourceDraft}
             onInput={(e) => editSource(e.currentTarget.value)}
           />
@@ -28,7 +29,7 @@ export function FlowSourceView({ raw, error, source }: { raw: string; error: str
               {copy.common.discard}
             </Button>
             <Button onClick={applySource} disabled={sourceDraft === raw}>
-              {copy.editor.flow.applyChanges}
+              {flowCopy.editor.applyChanges}
             </Button>
           </div>
         </>

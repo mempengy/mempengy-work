@@ -4,14 +4,15 @@ import { ArrowUpRight, Workflow } from 'lucide-preact';
 import { api, cn, openTab, setPane, useDocs, usePaneThreadId } from '../../../src/feature-api/renderer';
 import { parseFlow, type FlowData } from '../common/flow';
 import { cardClass } from '../../../src/renderer/src/components/ui/card';
-import { copy } from '../../../src/feature-api/shared';
+
+import { copy as flowCopy } from '../copy';
 
 function flowStatusLine(isMissing: boolean, flowId: number, flow: FlowData | null): string {
   if (isMissing) {
-    return copy.editor.card.flowMissing(flowId);
+    return flowCopy.card.flowMissing(flowId);
   }
 
-  return flow ? copy.editor.card.flowSummary(flow.nodes.length, flow.edges.length) : copy.editor.card.flowOpen;
+  return flow ? flowCopy.card.flowSummary(flow.nodes.length, flow.edges.length) : flowCopy.card.flowOpen;
 }
 
 interface FlowDataOptions {
@@ -86,7 +87,7 @@ function FlowPreview({ flow }: { flow: FlowData | null }) {
           {i < previewNodes.length - 1 && <span class="text-[11px] text-muted-foreground">→</span>}
         </div>
       ))}
-      {extraCount > 0 && <span class="text-[11px] text-muted-foreground">{copy.editor.card.more(extraCount)}</span>}
+      {extraCount > 0 && <span class="text-[11px] text-muted-foreground">{flowCopy.card.more(extraCount)}</span>}
     </div>
   );
 }
@@ -99,7 +100,7 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
   const tid = usePaneThreadId();
   const docs = useDocs();
   const flow = docs.find((doc) => doc.id === flowId && doc.kind === 'flow');
-  const title = flow?.title || fallbackTitle || copy.editor.card.flowNumber(flowId || '?');
+  const title = flow?.title || fallbackTitle || flowCopy.card.flowNumber(flowId || '?');
   const missing = !flow && docs.length > 0;
   const flowData = useFlowData({ tid, flowId, isMissing: missing, version: flow?.version });
 

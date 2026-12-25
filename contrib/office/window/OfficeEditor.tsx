@@ -8,6 +8,7 @@ import { PptxHeader } from './PptxHeader';
 import { useOfficeDocument } from './use-office-document';
 import { officeMeta } from './meta';
 import { copy } from '../../../src/feature-api/shared';
+import { copy as officeCopy } from '../copy';
 
 // Each editor is a large download (an engine and fonts), so only the format being opened is loaded.
 const PANES = {
@@ -97,11 +98,11 @@ function Unavailable({ meta, isMissing, isLoaded }: { meta: { format?: string; t
   const formatMeta = officeMeta(meta?.format as Parameters<typeof officeMeta>[0]);
   const icon = <formatMeta.icon size={28} />;
   if (isMissing) {
-    return <Centered icon={icon} title={meta?.title ?? formatMeta.noun} text={copy.editor.office.noFile} />;
+    return <Centered icon={icon} title={meta?.title ?? formatMeta.noun} text={officeCopy.editor.noFile} />;
   }
 
   if (isLoaded && !meta?.format) {
-    return <Centered icon={icon} title={meta?.title ?? copy.editor.office.file} text={copy.editor.office.unsupported} />;
+    return <Centered icon={icon} title={meta?.title ?? officeCopy.editor.file} text={officeCopy.editor.unsupported} />;
   }
 
   return <Centered title={copy.common.opening} />;
@@ -119,10 +120,10 @@ interface BannersProps {
 function Banners({ isStale, isSavedElsewhere, isEmptyDeck, saveError, onReload, onBlankSlide }: BannersProps) {
   return (
     <>
-      {isStale && <Banner text={copy.editor.office.changed(personaName())} action={copy.editor.office.reload} onAction={onReload} />}
-      {isSavedElsewhere && !isStale && <Banner text={copy.editor.office.savedElsewhere} action={copy.editor.office.reload} onAction={onReload} />}
-      {isEmptyDeck && <Banner text={copy.editor.office.noSlides} action={copy.editor.office.blankSlide} onAction={onBlankSlide} />}
-      {saveError && <div class="border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive">{copy.editor.office.saveError(saveError)}</div>}
+      {isStale && <Banner text={officeCopy.editor.changed(personaName())} action={officeCopy.editor.reload} onAction={onReload} />}
+      {isSavedElsewhere && !isStale && <Banner text={officeCopy.editor.savedElsewhere} action={officeCopy.editor.reload} onAction={onReload} />}
+      {isEmptyDeck && <Banner text={officeCopy.editor.noSlides} action={officeCopy.editor.blankSlide} onAction={onBlankSlide} />}
+      {saveError && <div class="border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive">{officeCopy.editor.saveError(saveError)}</div>}
     </>
   );
 }

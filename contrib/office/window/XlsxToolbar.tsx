@@ -28,20 +28,21 @@ import { InputGroup } from '../../../src/renderer/src/components/ui/input-group'
 import { Separator } from '../../../src/renderer/src/components/ui/separator';
 import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
 import { copy } from '../../../src/feature-api/shared';
+import { copy as officeCopy } from '../copy';
 import { keepFocus, IconButton, Cmd } from './xlsx-buttons';
 
 const COLORS = ['#111111', '#6B6B6B', '#C0392B', '#E67E22', '#D4A017', '#2E8B57', '#2F6FED', '#8E44AD'];
 const FILLS = ['#FFFFFF', '#F1EFEA', '#FDE9E7', '#FDF0E1', '#FBF3D0', '#E4F3EA', '#E3EEFB', '#EFE6F7'];
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 24, 36];
 const FORMATS = [
-  ['automatic', copy.editor.sheet.format.automatic],
-  ['number', copy.editor.sheet.format.number],
-  ['percent', copy.editor.sheet.format.percent],
-  ['currency', copy.editor.sheet.format.currency],
-  ['date', copy.editor.sheet.format.date],
-  ['time', copy.editor.sheet.format.time],
-  ['scientific', copy.editor.sheet.format.scientific],
-  ['plainText', copy.editor.sheet.format.plain]
+  ['automatic', officeCopy.sheet.format.automatic],
+  ['number', officeCopy.sheet.format.number],
+  ['percent', officeCopy.sheet.format.percent],
+  ['currency', officeCopy.sheet.format.currency],
+  ['date', officeCopy.sheet.format.date],
+  ['time', officeCopy.sheet.format.time],
+  ['scientific', officeCopy.sheet.format.scientific],
+  ['plainText', officeCopy.sheet.format.plain]
 ] as const;
 
 const Swatch = ({ color, label, selected, onClick }: { color: string; label: string; selected?: boolean; onClick: () => void }) => (
@@ -91,7 +92,7 @@ function ColorPicker({
           ))}
         </div>
         <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-          {copy.editor.office.custom}
+          {officeCopy.editor.custom}
           <input type="color" value={cur || fallback} onChange={(e) => void runCommand(command.execute({ color: (e.target as HTMLInputElement).value }))} />
         </label>
       </PopoverContent>
@@ -104,14 +105,14 @@ function FontSize() {
 
   return (
     <Popover>
-      <Tip label={copy.editor.office.fontSize}>
+      <Tip label={officeCopy.editor.fontSize}>
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
             size="sm"
             disabled={!size.state.enabled}
             onMouseDown={keepFocus}
-            aria-label={copy.editor.office.fontSize}
+            aria-label={officeCopy.editor.fontSize}
             class="h-9 gap-0.5 px-1.5 tabular-nums text-foreground"
           >
             {size.state.value ?? '–'}
@@ -142,24 +143,17 @@ function FontSize() {
 function Align() {
   const command = useXlsxCommand('horizontalAlignment');
   const items = [
-    ['left', copy.editor.office.alignLeft, AlignLeft],
-    ['center', copy.editor.office.center, AlignCenter],
-    ['right', copy.editor.office.alignRight, AlignRight]
+    ['left', officeCopy.editor.alignLeft, AlignLeft],
+    ['center', officeCopy.editor.center, AlignCenter],
+    ['right', officeCopy.editor.alignRight, AlignRight]
   ] as const;
   const Current = (items.find(([value]) => value === command.state.value) ?? items[0])[2];
 
   return (
     <Popover>
-      <Tip label={copy.editor.office.alignment}>
+      <Tip label={officeCopy.editor.alignment}>
         <PopoverTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={!command.state.enabled}
-            onMouseDown={keepFocus}
-            aria-label={copy.editor.office.alignment}
-            class="size-9"
-          >
+          <Button variant="ghost" size="icon" disabled={!command.state.enabled} onMouseDown={keepFocus} aria-label={officeCopy.editor.alignment} class="size-9">
             <Current size={18} />
           </Button>
         </PopoverTrigger>
@@ -183,7 +177,7 @@ function Wrap() {
 
   return (
     <IconButton
-      label={copy.editor.sheet.wrap}
+      label={officeCopy.sheet.wrap}
       disabled={!command.state.enabled}
       active={on}
       onClick={() => void runCommand(command.execute({ value: on ? 'overflow' : 'wrap' }))}
@@ -199,14 +193,14 @@ function Format() {
 
   return (
     <Popover>
-      <Tip label={copy.editor.sheet.numberFormat}>
+      <Tip label={officeCopy.sheet.numberFormat}>
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
             size="sm"
             disabled={!command.state.enabled}
             onMouseDown={keepFocus}
-            aria-label={copy.editor.sheet.numberFormat}
+            aria-label={officeCopy.sheet.numberFormat}
             class="h-9 gap-1 px-2 text-foreground"
           >
             <span class="tabular-nums">123</span>
@@ -237,26 +231,26 @@ function Format() {
 function Borders() {
   const command = useXlsxCommand('borderPreset');
   const items = [
-    ['all', copy.editor.sheet.borders.all],
-    ['outer', copy.editor.sheet.borders.outer],
-    ['inner', copy.editor.sheet.borders.inner],
-    ['top', copy.editor.sheet.borders.top],
-    ['bottom', copy.editor.sheet.borders.bottom],
-    ['left', copy.editor.sheet.borders.left],
-    ['right', copy.editor.sheet.borders.right],
-    ['none', copy.editor.sheet.borders.none]
+    ['all', officeCopy.sheet.borders.all],
+    ['outer', officeCopy.sheet.borders.outer],
+    ['inner', officeCopy.sheet.borders.inner],
+    ['top', officeCopy.sheet.borders.top],
+    ['bottom', officeCopy.sheet.borders.bottom],
+    ['left', officeCopy.sheet.borders.left],
+    ['right', officeCopy.sheet.borders.right],
+    ['none', officeCopy.sheet.borders.none]
   ] as const;
 
   return (
     <Popover>
-      <Tip label={copy.editor.sheet.borders.title}>
+      <Tip label={officeCopy.sheet.borders.title}>
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
             size="icon"
             disabled={!command.state.enabled}
             onMouseDown={keepFocus}
-            aria-label={copy.editor.sheet.borders.title}
+            aria-label={officeCopy.sheet.borders.title}
             class="size-9"
           >
             <Grid2x2 size={18} />
@@ -286,22 +280,22 @@ function Borders() {
 function MergeCells() {
   const command = useXlsxCommand('merge');
   const items = [
-    ['all', copy.editor.sheet.merge.all],
-    ['horizontal', copy.editor.sheet.merge.horizontal],
-    ['vertical', copy.editor.sheet.merge.vertical],
-    ['unmerge', copy.editor.sheet.merge.unmerge]
+    ['all', officeCopy.sheet.merge.all],
+    ['horizontal', officeCopy.sheet.merge.horizontal],
+    ['vertical', officeCopy.sheet.merge.vertical],
+    ['unmerge', officeCopy.sheet.merge.unmerge]
   ] as const;
 
   return (
     <Popover>
-      <Tip label={copy.editor.sheet.merge.title}>
+      <Tip label={officeCopy.sheet.merge.title}>
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
             size="icon"
             disabled={!command.state.enabled}
             onMouseDown={keepFocus}
-            aria-label={copy.editor.sheet.merge.title}
+            aria-label={officeCopy.sheet.merge.title}
             class="size-9"
           >
             <Merge size={18} />
@@ -359,7 +353,7 @@ export function XlsxToolbar({ comment, artifactId }: { comment?: PaneProps['comm
 
   return (
     <Floating bottom={52} plain>
-      <div class="flex max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap px-1" role="toolbar" aria-label={copy.editor.sheet.label}>
+      <div class="flex max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap px-1" role="toolbar" aria-label={officeCopy.sheet.label}>
         {artifactId !== undefined && <ClaimNote artifactId={artifactId} class="ml-2 flex items-center gap-1" />}
         <Cmd id="undo" label={copy.common.undo} icon={<Undo2 size={18} />} />
         <Cmd id="redo" label={copy.common.redo} icon={<Redo2 size={18} />} />
@@ -371,8 +365,8 @@ export function XlsxToolbar({ comment, artifactId }: { comment?: PaneProps['comm
         <Align />
         <Wrap />
         <Sep />
-        <ColorPicker id="textColor" label={copy.editor.office.textColor} icon={<Type size={18} />} colors={COLORS} fallback="#111111" />
-        <ColorPicker id="fillColor" label={copy.editor.sheet.fillColor} icon={<PaintBucket size={18} />} colors={FILLS} fallback="#ffffff" />
+        <ColorPicker id="textColor" label={officeCopy.editor.textColor} icon={<Type size={18} />} colors={COLORS} fallback="#111111" />
+        <ColorPicker id="fillColor" label={officeCopy.sheet.fillColor} icon={<PaintBucket size={18} />} colors={FILLS} fallback="#ffffff" />
         <Borders />
         <MergeCells />
         <Sep />
@@ -382,7 +376,7 @@ export function XlsxToolbar({ comment, artifactId }: { comment?: PaneProps['comm
             <Sep />
             <CommentButton
               comment={comment}
-              label={copy.editor.sheet.comment}
+              label={officeCopy.sheet.comment}
               current={() => {
                 const cell = currentCell(paneDom());
 

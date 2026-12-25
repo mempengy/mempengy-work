@@ -5,7 +5,8 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { copy } from '../../../../src/feature-api/shared';
+
+import { copy as a2uiCopy } from '../../copy';
 import { asStr, asNum, asBool, bindingPath, isRecord, type NodeContext } from './context';
 
 function buttonClass(variant: string): string {
@@ -23,7 +24,7 @@ function buttonClass(variant: string): string {
 }
 
 export function renderButton({ component, props, surfaceData, trigger }: NodeContext) {
-  const label = asStr(resolveBinding(props.label ?? props.text, surfaceData), copy.editor.visual.button);
+  const label = asStr(resolveBinding(props.label ?? props.text, surfaceData), a2uiCopy.visual.button);
   const variant = asStr(props.variant, 'default');
   const cls = buttonClass(variant);
 

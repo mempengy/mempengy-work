@@ -31,54 +31,6 @@ export default {
     noMatches: 'No results',
     count: (index: number, total: number) => `${index} of ${total}`
   },
-  flow: {
-    label: 'Label',
-    kind: {
-      input: 'Input',
-      step: 'Step',
-      output: 'Output',
-      default: 'Default',
-      decision: 'Decision'
-    },
-    minimap: 'Minimap',
-    editNode: 'Edit node',
-    addStep: 'Add step',
-    optionalHint: 'Optional',
-    addNode: 'Add node',
-    undo: 'Undo (⌘Z)',
-    copyJson: 'Copy JSON',
-    editJson: 'Edit JSON',
-    description: 'Description',
-    json: 'Flow JSON',
-    nodeLabel: 'Node label',
-    redo: 'Redo (⇧⌘Z)',
-    jsonCopied: 'JSON copied',
-    autoLayout: 'Auto-layout',
-    fit: 'Fit to view',
-    showCanvas: 'Show canvas',
-    applyChanges: 'Apply changes',
-    snap: 'Snap to grid',
-    direction: {
-      lr: 'left to right',
-      rl: 'right to left',
-      tb: 'top to bottom',
-      bt: 'bottom to top'
-    },
-    editConnection: 'Edit connection',
-    interactive: 'Interactive flow',
-    editDetailsTitle: 'Edit node details',
-    invalid: 'Invalid flow data',
-    animate: ' Animate connection',
-    needLabel: 'Enter a node label.',
-    deleted: 'This flow was deleted',
-    type: 'Type',
-    addKind: (kind: string | number | null | undefined) => `Add ${kind}`,
-    editDetails: 'Edit details (description, type)',
-    needNode: 'A flow must contain at least one node.',
-    counts: (nodes: string | number | null | undefined, edges: string | number | null | undefined) => `${nodes} nodes · ${edges} connections`,
-    layoutDirection: (direction: string | number | null | undefined) => `Layout direction: ${direction}. Click to switch`,
-    addKindTitle: (kind: string | number | null | undefined) => `Add ${kind}: click, or drag onto the canvas (drop on a line to insert)`
-  },
   format: {
     bold: 'Bold',
     code: 'Code',
@@ -105,29 +57,6 @@ export default {
     takeTheirs: 'Discard my edits',
     failed: (error: string | number | null | undefined) => `Could not save: ${error}`
   },
-  office: {
-    file: 'File',
-    saveFailed: 'Could not save.',
-    reload: 'Reload (discard my edits)',
-    saveError: (error: string | number | null | undefined) => `Could not save: ${error}`,
-    commandFailed: (why: string) => `That change was not made. ${why}`.trim(),
-    noFile: 'No file is stored for this artifact.',
-    blankSlide: 'Start with a blank slide',
-    commentSlideHint: 'Use the comment button below the slide, then click what you want to point at.',
-    commentCellHint: 'Select a cell and use the comment button to leave a comment.',
-    changed: (name: string | number | null | undefined) => `${name} changed this file while you have unsaved edits.`,
-    savedElsewhere: 'This file was saved in another pane or window while you have unsaved edits.',
-    unsupported: 'This file type can no longer be opened here. Word documents are now written as Documents.',
-    noSlides: 'This presentation has no slides. You can undo the delete, or start over with one blank slide.',
-    center: 'Center',
-    justify: 'Justify',
-    fontSize: 'Font size',
-    alignment: 'Alignment',
-    textColor: 'Text color',
-    alignLeft: 'Align left',
-    alignRight: 'Align right',
-    custom: 'Custom'
-  },
   mermaid: {
     svg: 'SVG',
     copySvg: 'Copy SVG',
@@ -137,14 +66,6 @@ export default {
     rendering: 'Rendering diagram…',
     failed: 'Could not render Mermaid diagram.',
     drawing: 'Drawing the diagram…'
-  },
-  visual: {
-    json: ' JSON',
-    image: 'Image',
-    button: 'Button',
-    tab: (number: string | number | null | undefined) => `Tab ${number}`,
-    actionTriggered: 'Action triggered: ',
-    failed: ' Could not render visual block'
   },
   comments: {
     comment: 'Comment',
@@ -241,19 +162,6 @@ export default {
     nothing: 'Nothing to link yet',
     missing: (id: string | number | null | undefined) => `Artifact #${id} was not found`
   },
-  card: {
-    more: (count: string | number | null | undefined) => `+${count} more`,
-    flowNumber: (id: string | number | null | undefined) => `Flow #${id}`,
-    flowOpen: 'Interactive flow · Click to open',
-    flowMissing: (id: string | number | null | undefined) => `Flow artifact #${id} was not found`,
-    flowSummary: (nodes: number, edges: number) => `${nodes} node${nodes === 1 ? '' : 's'} · ${edges} edge${edges === 1 ? '' : 's'} · Open flow`,
-    uiNumber: (id: string | number | null | undefined) => `UI #${id}`,
-    visualMissing: (id: string | number | null | undefined) => `Visual artifact #${id} was not found`,
-    visualSummary: (version: string | number | null | undefined) => `Visual artifact · v${version} · Click to open`,
-    canvasNumber: (id: string | number | null | undefined) => `Canvas #${id}`,
-    canvasMissing: (id: string | number | null | undefined) => `Canvas #${id} was not found`,
-    canvasSummary: (version: string | number | null | undefined) => `Canvas · v${version} · Click to open`
-  },
   code: {
     copy: 'Copy code'
   },
@@ -267,79 +175,4 @@ export default {
     tableLimit: (rows: string | number | null | undefined) => `Showing the first ${rows} rows. Open the file to see all rows.`,
     drawFailed: (error: string | number | null | undefined) => `This file could not be drawn here (${error}). Open it in its own app instead.`
   },
-  slides: {
-    slideList: 'Slide list',
-    position: (slide: number, count: number) => `Slide ${slide} of ${count}`,
-    download: 'Download .pptx',
-    placeHint: 'Click the slide to place a comment · Esc to cancel',
-    wholeInstead: 'Whole slide instead',
-    wholeSlide: 'Whole slide',
-    shapeRemoved: (where: string) => `Shape removed · ${where}`,
-    removedSlides: 'Removed slides',
-    newPin: 'New comment',
-    puck: (label: number, where: string) => `Comment ${label}, ${where}`,
-    where: (slide: string, where: string) => `${slide} · ${where}`,
-    background: {
-      sky: 'Sky',
-      sand: 'Sand',
-      mint: 'Mint',
-      white: 'White',
-      charcoal: 'Charcoal',
-      warmGray: 'Warm gray',
-      deck: 'Deck default'
-    },
-    image: 'Image',
-    insert: 'Insert',
-    ellipse: 'Ellipse',
-    textBox: 'Text box',
-    rectangle: 'Rectangle',
-    newSlide: 'New slide',
-    presentation: 'Presentation',
-    deleteSlide: 'Delete slide',
-    slideBackground: 'Slide background',
-    comment: 'Comment on slide',
-    newLayout: 'New slide with layout',
-    slideN: (number: string | number | null | undefined) => `Slide ${number}`
-  },
-  sheet: {
-    borders: {
-      top: 'Top',
-      left: 'Left',
-      none: 'None',
-      outer: 'Outer',
-      inner: 'Inner',
-      right: 'Right',
-      bottom: 'Bottom',
-      title: 'Borders',
-      all: 'All borders'
-    },
-    format: {
-      date: 'Date',
-      time: 'Time',
-      number: 'Number',
-      percent: 'Percent',
-      currency: 'Currency',
-      automatic: 'Automatic',
-      scientific: 'Scientific',
-      plain: 'Plain text'
-    },
-    merge: {
-      unmerge: 'Unmerge',
-      all: 'Merge all',
-      title: 'Merge cells',
-      vertical: 'Merge vertically',
-      horizontal: 'Merge horizontally'
-    },
-    wrap: 'Wrap text',
-    newSheet: 'New sheet',
-    allSheets: 'All sheets',
-    sheetName: 'Sheet name',
-    fillColor: 'Fill color',
-    label: 'Spreadsheet',
-    numberFormat: 'Number format',
-    comment: 'Comment on cell',
-    renameHint: 'Double-click to rename',
-    needOne: 'A workbook needs at least one sheet.',
-    badName: 'Sheet names need 1 to 31 characters, must be unique and cannot contain : \\ / ? * [ ].'
-  }
 };

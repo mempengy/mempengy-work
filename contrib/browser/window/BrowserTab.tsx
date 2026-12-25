@@ -18,6 +18,7 @@ import {
   cn
 } from '../../../src/feature-api/renderer';
 import { chatModelOf, seesImages, copy, findModel } from '../../../src/feature-api/shared';
+import { copy as browserCopy } from '../copy';
 import { useAnimatedPresence } from '../../../src/renderer/src/components/ui/motion';
 import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
 import { AreaAsk, type Shot } from './AreaAsk';
@@ -161,7 +162,7 @@ function NavButtons({ pageInfo, onNav }: { pageInfo: PageInfo; onNav: (action: N
         variant="ghost"
         size="icon"
         onClick={() => onNav(pageInfo?.loading ? 'stop' : 'reload')}
-        title={pageInfo?.loading ? copy.common.stop : copy.pane.browser.reload}
+        title={pageInfo?.loading ? copy.common.stop : browserCopy.pane.reload}
       >
         {pageInfo?.loading ? <X size={14} /> : <RotateCw size={13} />}
       </Button>
@@ -177,7 +178,7 @@ function AddressBar({ url, onGo }: { url: string; onGo: (address: string) => voi
       <Lock size={11} class={cn('shrink-0', url.startsWith('https:') ? 'text-success' : 'text-muted-foreground')} />
       <input
         value={draft ?? url}
-        placeholder={copy.pane.browser.address}
+        placeholder={browserCopy.pane.address}
         spellcheck={false}
         class="min-w-0 flex-1 bg-transparent outline-none"
         onFocus={(e) => (e.target as HTMLInputElement).select()}
@@ -203,8 +204,8 @@ function AskAreaButton({ isSelecting, hasPage, onStart, onCancel }: { isSelectin
   const mode = usePaneThread()?.mode;
   const model = settings.value ? chatModelOf(settings.value, mode) : undefined;
   const canSee = seesImages(model, findModel(settings.value?.models ?? [], model)?.vision);
-  const selectLabel = isSelecting ? copy.pane.browser.cancelSelection : copy.pane.browser.askArea;
-  const label = canSee ? selectLabel : copy.pane.browser.noImages;
+  const selectLabel = isSelecting ? browserCopy.pane.cancelSelection : browserCopy.pane.askArea;
+  const label = canSee ? selectLabel : browserCopy.pane.noImages;
   const handleClick = () => {
     if (isSelecting) {
       onCancel();
@@ -233,8 +234,8 @@ function AskAreaButton({ isSelecting, hasPage, onStart, onCancel }: { isSelectin
 
 function ControlButton({ tabId, pageInfo }: { tabId: string; pageInfo: PageInfo }) {
   const isControlled = !!pageInfo?.controlled;
-  const agentLabel = pageInfo?.busy ? copy.pane.browser.stopAgent : copy.pane.browser.takeOver;
-  const label = isControlled ? copy.pane.browser.handBack : agentLabel;
+  const agentLabel = pageInfo?.busy ? browserCopy.pane.stopAgent : browserCopy.pane.takeOver;
+  const label = isControlled ? browserCopy.pane.handBack : agentLabel;
 
   return (
     <Tip label={label} side="top">
@@ -272,7 +273,7 @@ function useAreaSelection(tabId: string, url: string, thread: string | null, isL
     try {
       const png = await browserApi.screenshot(tabId);
       if (!png) {
-        throw new Error(copy.pane.browser.noPage);
+        throw new Error(browserCopy.pane.noPage);
       }
 
       const image = new Image();
@@ -293,9 +294,9 @@ function useAreaSelection(tabId: string, url: string, thread: string | null, isL
 function ShownElsewhere({ onShowHere }: { onShowHere: () => void }) {
   return (
     <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-[13px] text-muted-foreground">
-      <span>{copy.pane.browser.shownElsewhere}</span>
+      <span>{browserCopy.pane.shownElsewhere}</span>
       <Button variant="outline" size="sm" onClick={onShowHere}>
-        {copy.pane.browser.showHere}
+        {browserCopy.pane.showHere}
       </Button>
     </div>
   );
