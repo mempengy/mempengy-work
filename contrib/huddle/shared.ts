@@ -6,6 +6,8 @@ const spending: ContribTool = { effect: 'spend', chats: ['work'], limits: { repe
 
 export const huddle: FeatureManifest = {
   id: 'huddle',
+  // It signs documents as its members, holds claims on their parts, extends the agent and starts runs, and still reads the app's stores.
+  capabilities: ['participants', 'claims', 'agent-extension', 'full-hooks', 'runs', 'core-stores'],
   tools: {
     huddle_post: internal(),
     huddle_ask: internal(),

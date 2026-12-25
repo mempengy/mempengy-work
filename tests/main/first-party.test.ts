@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { grantedParts } from '../../src/main/contrib-host/privileged';
 import { joinFirstParty } from '../../src/main/first-party';
 
 test('a chat is signed by the persona unless a feature says whose it is', () => {
@@ -37,4 +38,14 @@ test('what features say about a chat comes from the first that has something to 
   ]);
   assert.equal(joined.describeChat('a'), 'agent:Ada [idle]');
   assert.equal(joined.describeChat('b'), undefined);
+});
+
+test('a part that needs a capability is given only to a listed feature that declares it', () => {
+  const parts = { actorOf: () => 'agent:a' as const, isReservedName: () => true, tools: () => [] };
+  // Not on the list: only what needs nothing.
+  assert.deepEqual(Object.keys(grantedParts('stranger', ['participants'], parts).granted), ['tools']);
+  // On the list but undeclared.
+  assert.deepEqual(grantedParts('huddle', [], parts).refused, ['actorOf', 'isReservedName']);
+  // Both.
+  assert.deepEqual(grantedParts('huddle', ['participants'], parts).refused, []);
 });

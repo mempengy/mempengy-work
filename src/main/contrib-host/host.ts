@@ -4,19 +4,24 @@ import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '../../shared/contrib';
 import { createSettingsFile } from '../settings-file';
 import type { RunHooks, RunOverrides } from '../run-hooks';
+import { joinFirstParty } from '../first-party';
 import { openFeatureDatabase } from './feature-database';
-import type { FeatureContext, FeatureHooks, FeatureRuntime, MainFeature } from './types';
+import { grantedParts, PRIVILEGED_FEATURES } from './privileged';
+import type { CoreAccess, FeatureContext, FeatureHooks, FeatureRuntime, MainFeature } from './types';
 
 export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' | 'rootOf' | 'invalidateAgents' | 'spawnIsolated' | 'astGrep'> {
   settingsDir: string;
   dataDir: string;
   /** Where each feature's database lives, in `<id>/feature.db`. Outside the data folder, which an export copies as plain files. */
   databaseDir: string;
+  /** The app's own stores, given to the features that have the `core-stores` capability. */
+  core?: CoreAccess;
   send: (event: ContribEvent) => void;
 }
 
-function contextFor(id: string, deps: HostDeps, opened: Map<string, DatabaseSync>): FeatureContext {
+function contextFor(id: string, deps: HostDeps, opened: Map<string, DatabaseSync>, hasCoreStores: boolean): FeatureContext {
   return {
+    ...(hasCoreStores && deps.core ? { core: deps.core } : {}),
     settings: createSettingsFile(deps.settingsDir, id),
     dataDir: () => {
       const dir = join(deps.dataDir, id);
@@ -70,10 +75,24 @@ function guardedHooks(id: string, hooks: FeatureHooks): RunHooks {
 /** Sets up every feature once and gathers what each one contributes. */
 export function createFeatureHost(features: readonly MainFeature[], deps: HostDeps) {
   const databases = new Map<string, DatabaseSync>();
-  const running: (FeatureRuntime & { id: string })[] = features.map(({ manifest: { id }, setup }) => ({
+  const running: (FeatureRuntime & { id: string })[] = features.map(({ manifest: { id, capabilities = [] }, setup }) => ({
     id,
-    ...guarded(id, 'setup', () => setup?.(contextFor(id, deps, databases)), undefined)
+    ...guarded(id, 'setup', () => setup?.(contextFor(id, deps, databases, PRIVILEGED_FEATURES.includes(id) && capabilities.includes('core-stores'))), undefined)
   }));
+  const privileged = joinFirstParty(
+    running.flatMap(({ id, privileged: parts }, i) => {
+      if (!parts) {
+        return [];
+      }
+
+      const { granted, refused } = grantedParts(id, features[i].manifest.capabilities ?? [], parts);
+      if (refused.length) {
+        console.warn(`[contrib] ${id}: not granted ${refused.join(', ')}; it has to be listed and declare the capability.`);
+      }
+
+      return [{ id, ...granted }];
+    })
+  );
   /** One feature at a time; one that fails does not stop the rest. */
   const each = async (what: string, call: (runtime: FeatureRuntime) => void | Promise<void>) => {
     for (const runtime of running) {
@@ -86,6 +105,8 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
   };
 
   return {
+    /** What the features with capabilities give the app, joined. */
+    privileged,
     tools: () => running.flatMap((feature) => guarded(feature.id, 'tools', () => feature.tools?.() ?? [], [])),
     hooks: running.flatMap((feature) => (feature.hooks ? [guardedHooks(feature.id, feature.hooks)] : [])),
     registerIpc(handle: (channel: ContribChannel, listener: (event: unknown, ...args: unknown[]) => unknown) => void) {

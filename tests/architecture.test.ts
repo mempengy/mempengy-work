@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import { PRIVILEGED_FEATURES } from '../src/main/contrib-host/privileged';
 
 const root = join(import.meta.dirname, '..');
 const files = (dir: string): string[] =>
@@ -162,11 +163,18 @@ test('a contrib feature imports only the core modules that are open to it', () =
   const open = (to: string) => OPEN_TO_CONTRIB.some((openPath) => (openPath.endsWith('/') ? to.startsWith(openPath) : to === openPath));
   assert.deepEqual(
     reaches(
-      features.flatMap((feature) => files(`contrib/${feature}`)),
+      // A feature with capabilities (see PRIVILEGED_FEATURES) may reach further: the list below is its review.
+      features.filter((feature) => !PRIVILEGED_FEATURES.includes(feature)).flatMap((feature) => files(`contrib/${feature}`)),
       (_, to) => to.startsWith('src/') && !open(to)
     ),
     []
   );
+});
+
+test('a feature has capabilities only if it is on the reviewed list, and the list names only features that declare them', async () => {
+  const { manifests } = await import('../contrib/shared');
+  const declaring = manifests.filter((manifest) => manifest.capabilities?.length).map((manifest) => manifest.id);
+  assert.deepEqual([...declaring].sort(), [...PRIVILEGED_FEATURES].sort());
 });
 
 test('every half of a feature is listed in its registry', () => {
@@ -359,9 +367,9 @@ test('every channel the window can call has a handler in the main process', () =
   );
 });
 
-// The huddle is a first-party feature: boot lists it in one file and asks it through `FirstPartyFeature`, never by name.
-test('only the list of first-party features imports the huddle into the main process', () => {
-  const outside = files('src/main').filter((file) => !file.startsWith(join('src/main', 'huddle')) && file !== join('src/main', 'first-party-features.ts'));
+// The huddle joins through its contrib manifest and the capabilities it declares, never by name.
+test('nothing in the main process imports the huddle but the huddle', () => {
+  const outside = files('src/main').filter((file) => !file.startsWith(join('src/main', 'huddle')));
   assert.deepEqual(
     offenders(outside, (source) => /^(\.\.?\/)+huddle\//.test(source)),
     []

@@ -53,7 +53,7 @@ function createThreadService({ models, stores, services, agent: { agent, feature
       ),
     hooks: [
       workerThreadHooks(stores),
-      ...stores.firstParty.threadHooks,
+      ...features.privileged.threadHooks,
       { onDeleted: features.threadDeleted, onFork: ({ from, to }) => features.threadForked(from, to) }
     ]
   });
@@ -66,7 +66,7 @@ export function registerHandlers(parts: HandlerParts) {
   const { artifacts, comments, memory, projects, workers, attachments } = stores;
   const { agent, features, computerView } = parts.agent;
   const { runs, submission, commentAsks, tracker, snapshots } = parts.runs;
-  const featureHandlers = stores.firstParty.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
+  const featureHandlers = features.privileged.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
   const threadService = createThreadService(parts);
   // Chats that features ran for a conversation that was deleted before they were deleted with it.
   void (async () => {
@@ -122,7 +122,7 @@ export function registerHandlers(parts: HandlerParts) {
       submission,
       commentAsks,
       threadService,
-      isReservedName: stores.firstParty.isReservedName,
+      isReservedName: features.privileged.isReservedName,
       workers,
       tracker,
       getBrowser

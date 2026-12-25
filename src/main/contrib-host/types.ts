@@ -8,10 +8,24 @@ import type { ModelProvider } from '../agent/providers';
 import type { RunHooks, RunOverrides } from '../run-hooks';
 import type { SandboxHandle } from '../sandbox';
 import type { SearchService } from '../search';
+import type { ThreadStore } from '../db';
+import type { Settings } from '../settings';
+import type { TranscriptStore } from '../transcript-store';
+import type { PrivilegedParts } from './privileged';
 
 export type { SandboxHandle };
 
+/** The app's own stores. Only a feature with the `core-stores` capability is given them. */
+export interface CoreAccess {
+  db: DatabaseSync;
+  threads: ThreadStore;
+  transcripts: TranscriptStore;
+  settings: Settings;
+}
+
 export interface FeatureContext {
+  /** The app's own stores, for a feature with the `core-stores` capability; undefined for any other. */
+  core?: CoreAccess;
   /** The feature's own settings file, so it needs no field in the app's `Settings`. */
   settings: {
     read<Value extends object>(defaults: Value): Value;
@@ -89,6 +103,8 @@ export interface FeatureRuntime {
   sweepOrphans?: (liveChatIds: ReadonlySet<string>) => void;
   /** The app is quitting. Called before the database closes. */
   onQuit?: () => void;
+  /** What only a feature with capabilities may give: see `CAPABILITIES`. A part that needs one it was not granted is ignored. */
+  privileged?: PrivilegedParts;
 }
 
 export interface MainFeature {
