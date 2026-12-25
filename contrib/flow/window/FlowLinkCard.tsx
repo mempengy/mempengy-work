@@ -4,7 +4,7 @@ import { ArrowUpRight, Workflow } from 'lucide-preact';
 import { useDocs } from '../../../src/renderer/src/docs';
 import { setPane } from '../../../src/renderer/src/layout';
 import { openTab } from '../../../src/renderer/src/tabs';
-import { parseFlow, type FlowData } from '../../../src/shared/flow';
+import { parseFlow, type FlowData } from '../common/flow';
 import { cn } from '../../../src/renderer/src/lib/utils';
 import { cardClass } from '../../../src/renderer/src/components/ui/card';
 import { api } from '../../../src/renderer/src/api';

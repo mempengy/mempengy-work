@@ -7,6 +7,7 @@ export const html: FeatureManifest = {
   id: 'html',
   // It reads and writes the chats' documents, signed and guarded like the other agents' writes.
   capabilities: ['core-stores'],
+  artifactKinds: ['html'],
   tools: { html_create: changing, html_update: changing },
   toolGroups: {
     html: {
@@ -17,3 +18,9 @@ export const html: FeatureManifest = {
     }
   }
 };
+
+declare module '../../src/shared/artifact-kinds' {
+  interface FeatureArtifactKinds {
+    html: true;
+  }
+}

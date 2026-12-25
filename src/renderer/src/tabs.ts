@@ -6,11 +6,7 @@ import { keepPerPane, openPanes, paneFor } from './state/pane-workspace';
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
 export type CoreTab =
-  | { kind: 'doc'; id: number }
-  | { kind: 'flow'; id: number }
-  | { kind: 'a2ui'; id: number }
-  | { kind: 'html'; id: number }
-  | { kind: 'office'; id: number }
+  | { kind: ArtifactKind; id: number }
   | { kind: 'browser'; id: string; url?: string; title?: string }
   | { kind: 'artifacts' }
   | { kind: 'files' }

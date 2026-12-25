@@ -57,6 +57,8 @@ export interface FeatureManifest {
   id: string;
   /** What it may do beyond the rest. See `CAPABILITIES`. */
   capabilities?: readonly Capability[];
+  /** The kinds of artifact it adds. Name them in `FeatureArtifactKinds` too, so the compiler knows them. */
+  artifactKinds?: readonly string[];
   tools?: Record<string, ContribTool>;
   /** Tools held back until the agent asks for them with `use_tools`. Every chat type starts without them. */
   toolGroups?: Record<string, Omit<ToolGroup, 'optional'>>;

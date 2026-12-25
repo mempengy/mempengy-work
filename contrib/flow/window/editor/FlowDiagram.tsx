@@ -1,6 +1,6 @@
 import { Background, Controls, MiniMap, ReactFlow, type Edge } from '@xyflow/react';
 import { Plus } from 'lucide-preact';
-import type { FlowNodeKind } from '../../../../src/shared/flow';
+import type { FlowNodeKind } from '../../common/flow';
 import { cn } from '../../../../src/renderer/src/lib/utils';
 import { copy } from '../../../../src/themes/active';
 import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';

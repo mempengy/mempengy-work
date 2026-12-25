@@ -1,6 +1,6 @@
 import type { RefObject } from 'preact';
 import { addEdge, reconnectEdge, type Connection, type Edge, type Node, type useReactFlow } from '@xyflow/react';
-import type { FlowNodeKind } from '../../../../src/shared/flow';
+import type { FlowNodeKind } from '../../common/flow';
 import { findEdgeAtPoint } from './edge-at-point';
 import { addNode, type NewNodeLink } from './graph-edits';
 import { EDGE_BASE, NODE_DRAG_TYPE, NODE_H, NODE_PALETTE, NODE_W, nodeOriginAt } from './model';
