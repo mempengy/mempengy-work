@@ -1,6 +1,7 @@
 import { copy, theme } from '../../../../themes/active';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { OAuthRegistration } from '../../../settings/secrets';
 import { asRecord, DeviceAuthError, isSafeAuthUrl, postAuthRequest, readAuthReply, readText, toTokenResult, type OAuthTokenResult } from './device-code';
 
 export interface PkcePair {
@@ -13,6 +14,38 @@ export interface PkcePair {
  * Declarative configuration for an OAuth Authorization Code + PKCE flow
  * using a loopback callback (`http://127.0.0.1:<port>/callback`).
  */
+/** What a provider's own sign-in steps are given. */
+export interface PkceHookContext {
+  providerId: string;
+  /** What this install was issued at an earlier sign-in, if anything. */
+  registration: OAuthRegistration | undefined;
+  saveRegistration: (registration: OAuthRegistration) => void;
+  fetchFn: typeof fetch;
+  signal?: AbortSignal;
+}
+
+/** The start of one sign-in: which client id to use and what else the authorize URL carries. */
+export interface PkceBegin {
+  clientId: string;
+  params: Record<string, string>;
+  /** Handed back to `complete`, so per-attempt secrets such as a nonce stay out of module state. */
+  attempt: unknown;
+}
+
+export interface PkceCompleteInput {
+  code: string;
+  verifier: string;
+  callbackUrl: string;
+  callbackParams: URLSearchParams;
+  attempt: unknown;
+}
+
+/** For providers whose sign-in has steps the standard flow lacks: registering a client, checking an identity token. */
+export interface PkceFlowHooks {
+  begin: (context: PkceHookContext) => PkceBegin;
+  complete: (context: PkceHookContext, input: PkceCompleteInput) => Promise<OAuthTokenResult>;
+}
+
 export interface PkceFlowConfig {
   /** Base authorization URL opened in the user's browser. */
   authorizeUrl: string;
@@ -32,6 +65,12 @@ export interface PkceFlowConfig {
   headers?: () => Record<string, string>;
   /** Request body encoding for code exchange (default: `json`). */
   encoding?: 'json' | 'form';
+  /** Path the browser returns to on the loopback server (default: `/callback`). */
+  callbackPath?: string;
+  /** Added to the authorize URL as they are. */
+  extraAuthorizeParams?: Record<string, string>;
+  /** Replaces the client id, the extra authorize parameters and the code exchange. */
+  hooks?: PkceFlowHooks;
   /** Optional override for parsing the exchange response. */
   parseExchangeResponse?: (json: unknown, now: number) => OAuthTokenResult;
 }
@@ -66,6 +105,10 @@ export function buildPkceAuthorizeUrl(cfg: PkceFlowConfig, callbackUrl: string, 
     url.searchParams.set('state', state);
   }
 
+  for (const [name, value] of Object.entries(cfg.extraAuthorizeParams ?? {})) {
+    url.searchParams.set(name, value);
+  }
+
   return url.href;
 }
 
@@ -75,12 +118,16 @@ const CALLBACK_PAGE = (title: string, body: string) =>
 export interface PkceCallbackListener {
   callbackUrl: string;
   result: Promise<string>;
+  /** Everything the browser sent back, available once `result` has resolved. */
+  callbackParams: () => URLSearchParams;
   cancel: () => void;
   close: () => void;
 }
 
 interface CallbackHandlers {
   expectedState?: string;
+  callbackPath: string;
+  onParams: (params: URLSearchParams) => void;
   close: () => void;
   resolve: (code: string) => void;
   reject: (err: Error) => void;
@@ -89,7 +136,7 @@ interface CallbackHandlers {
 /** Answers the browser's redirect, and settles the sign-in with the code it brought. */
 function answerCallback(req: IncomingMessage, response: ServerResponse, handlers: CallbackHandlers): void {
   const requestUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
-  if (requestUrl.pathname !== '/callback') {
+  if (requestUrl.pathname !== handlers.callbackPath) {
     response.writeHead(404).end();
 
     return;
@@ -116,6 +163,7 @@ function answerCallback(req: IncomingMessage, response: ServerResponse, handlers
   }
 
   send(200, copy.system.auth.page.signedIn, copy.system.auth.page.close);
+  handlers.onParams(requestUrl.searchParams);
   handlers.close();
   handlers.resolve(code);
 }
@@ -124,9 +172,13 @@ function answerCallback(req: IncomingMessage, response: ServerResponse, handlers
  * Starts a temporary loopback HTTP server on `127.0.0.1` (ephemeral port `0`)
  * waiting for `?code=...`. Accepts only requests to `/callback` and matching `state` when enabled.
  */
-export async function listenForPkceCallback(opts: { expectedState?: string; timeoutMs?: number; port?: number } = {}): Promise<PkceCallbackListener> {
+export async function listenForPkceCallback(
+  opts: { expectedState?: string; timeoutMs?: number; port?: number; callbackPath?: string } = {}
+): Promise<PkceCallbackListener> {
   const timeoutMs = opts.timeoutMs ?? 5 * 60_000;
   const port = opts.port ?? 0;
+  const callbackPath = opts.callbackPath ?? '/callback';
+  let callbackParams = new URLSearchParams();
   let server: Server | undefined;
   let timer: NodeJS.Timeout | undefined;
 
@@ -144,7 +196,18 @@ export async function listenForPkceCallback(opts: { expectedState?: string; time
       reject(new DeviceAuthError(copy.system.auth.timedOut, 'expired_token'));
     }, timeoutMs);
 
-    server = createServer((req, response) => answerCallback(req, response, { expectedState: opts.expectedState, close, resolve, reject }));
+    server = createServer((req, response) =>
+      answerCallback(req, response, {
+        expectedState: opts.expectedState,
+        callbackPath,
+        onParams: (params) => {
+          callbackParams = params;
+        },
+        close,
+        resolve,
+        reject
+      })
+    );
 
     server.once('error', (err) => {
       clearTimeout(timer);
@@ -168,13 +231,13 @@ export async function listenForPkceCallback(opts: { expectedState?: string; time
     throw new DeviceAuthError(copy.system.auth.noPort);
   }
 
-  const callbackUrl = `http://127.0.0.1:${addr.port}/callback`;
+  const callbackUrl = `http://127.0.0.1:${addr.port}${callbackPath}`;
   const cancel = () => {
     abort(new DeviceAuthError(copy.system.auth.cancelled, 'cancelled'));
     close();
   };
 
-  return { callbackUrl, result, cancel, close };
+  return { callbackUrl, result, callbackParams: () => callbackParams, cancel, close };
 }
 
 function defaultParseExchangeResponse(json: unknown, now = Date.now()): OAuthTokenResult {

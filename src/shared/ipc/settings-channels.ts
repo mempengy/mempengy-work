@@ -17,7 +17,8 @@ export interface SettingsIpc {
   'settings:get': () => PublicSettings;
   /** Throws only when the key was not saved. */
   'settings:setKey': (provider: ProviderId, key: string) => Connected;
-  'settings:clearKey': (provider: ProviderId) => PublicSettings;
+  /** Signs out first where the provider has a sign-out; `warning` says when it could not be confirmed. */
+  'settings:clearKey': (provider: ProviderId) => Connected;
   'settings:setSearchKey': (provider: SearchProviderId, key: string) => PublicSettings;
   'settings:clearSearchKey': (provider: SearchProviderId) => PublicSettings;
   'settings:setSearch': (patch: { provider?: SearchProviderId; searxngUrl?: string }) => PublicSettings;

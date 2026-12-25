@@ -94,7 +94,7 @@ export async function connectOllama(url: string) {
 export const clearKey = async (providerId: ProviderId) => {
   const result = await guarded(api.settings.clearKey(providerId));
   if (result) {
-    settings.value = result;
+    connected(result);
     const next = { ...providerUsage.value };
     delete next[providerId];
     providerUsage.value = next;

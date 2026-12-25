@@ -2,7 +2,9 @@ import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../../shared/ipc';
 import type { DeviceCodeFlowConfig } from './auth/device-code';
+import type { OAuthTokenResult } from './auth/device-code';
 import type { PkceFlowConfig } from './auth/pkce';
+import type { ProviderCredential } from '../../settings/secrets';
 
 export class ProviderError extends Error {
   constructor(
@@ -43,6 +45,12 @@ export interface ModelProvider {
 
   /** Optional OAuth Authorization Code + PKCE configuration for providers that redirect to a loopback callback. */
   readonly pkceFlow?: PkceFlowConfig;
+
+  /** Trades a saved sign-in's refresh token for new tokens, for providers that need more than the standard device-code refresh. */
+  refreshCredential?(credential: Extract<ProviderCredential, { kind: 'oauth' }>, fetchFn: typeof fetch): Promise<OAuthTokenResult>;
+
+  /** Tells the provider a sign-in is over. Resolves `true` when the provider confirmed it. Never throws. */
+  signOut?(credential: Extract<ProviderCredential, { kind: 'oauth' }>, fetchFn: typeof fetch): Promise<boolean>;
 
   /** Discovers available models and their metadata (variants, modalities, context window). */
   listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]>;

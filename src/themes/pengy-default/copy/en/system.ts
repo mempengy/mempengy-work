@@ -78,6 +78,7 @@ export default {
     signInOpencode: 'Sign in with OpenCode',
     notConnected: (label: string) => `Not connected to ${label}. Sign in or add an API key in Settings.`,
     signInOpenrouter: 'Sign in with OpenRouter',
+    signInChatgpt: 'Continue with ChatGPT',
     noKey: (provider: string | number | null | undefined) => `No API key saved for ${provider}. Add one in Settings.`,
     ollamaAddress: 'Ollama address',
     apiKey: 'API key'
@@ -263,7 +264,18 @@ export default {
     answered: (host: string | number | null | undefined, status: string | number | null | undefined) => `${host} answered ${status}.`,
     badVerification: 'OpenCode Console returned an invalid verification URL.',
     incompleteConsole: 'OpenCode Console returned an incomplete device authorization response.',
-    unsafeConsoleUrl: 'OpenCode Console returned an unsafe verification URL (must use https://).'
+    unsafeConsoleUrl: 'OpenCode Console returned an unsafe verification URL (must use https://).',
+    chatgpt: {
+      planNotEnabled: 'ChatGPT plan usage is not enabled for this sign-in. Allow it when ChatGPT asks, or use an API key instead.',
+      badIdToken: 'ChatGPT returned an identity token that could not be verified.',
+      noIdToken: 'ChatGPT returned no identity token.',
+      noClient: 'ChatGPT did not return a client ID for this app.',
+      wrongClient: 'ChatGPT answered for a different client ID than this app registered.',
+      wrongAccount: 'You signed in with a different ChatGPT account than the one this app is connected to. Disconnect first.',
+      usageLimit: 'Your ChatGPT plan usage limit is reached. Check https://chatgpt.com/settings/usage.',
+      notEligible: 'ChatGPT plan usage is not available for this account or workspace.',
+      revokeUnconfirmed: 'Signed out here, but ChatGPT did not confirm it. You can disconnect this app in ChatGPT settings.'
+    }
   },
   connectors: {
     needToken: 'Enter the token.',

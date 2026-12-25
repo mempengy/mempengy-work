@@ -11,7 +11,7 @@ import type { Settings } from './settings';
 export class ProviderConnections {
   constructor(
     private settings: Settings,
-    private providers: Pick<ProviderRegistry, 'listModels' | 'clearUsageCache' | 'getUsageLimits'>,
+    private providers: Pick<ProviderRegistry, 'listModels' | 'clearUsageCache' | 'getUsageLimits' | 'signOut'>,
     private auth: Pick<ProviderAuthManager, 'cancel'>
   ) {}
 
@@ -49,11 +49,14 @@ export class ProviderConnections {
     return this.settings.setProviderModels('ollama', entries);
   }
 
-  disconnect(provider: ProviderId): PublicSettings {
+  /** The sign-out is tried before the tokens go. If the provider could not confirm it, the tokens go anyway and the result says so. */
+  async disconnect(provider: ProviderId): Promise<Connected> {
     this.auth.cancel(provider);
+    const isConfirmed = await this.providers.signOut(provider);
     this.providers.clearUsageCache(provider);
+    const settings = this.settings.clearKey(provider);
 
-    return this.settings.clearKey(provider);
+    return isConfirmed ? { settings } : { settings, warning: copy.system.auth.chatgpt.revokeUnconfirmed };
   }
 
   /** The provider is saved first, because the registry can only ask one it knows. */
