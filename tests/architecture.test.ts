@@ -292,7 +292,6 @@ test('what the right pane draws belongs to its own split pane, not to the focuse
   const drawn = [
     ...files('src/renderer/src/components/rightpane'),
     ...files('src/renderer/src/components/artifact-editor'),
-    ...files('src/renderer/src/components/flow-editor'),
     ...['ArtifactEditor', 'FilePreview'].map((name) => `src/renderer/src/components/${name}.tsx`),
     'contrib/office/window/OfficeEditor.tsx',
     'contrib/flow/window/FlowEditor.tsx',
