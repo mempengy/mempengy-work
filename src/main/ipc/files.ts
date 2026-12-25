@@ -1,6 +1,7 @@
 import { shell } from 'electron';
 import type { Deps, Handlers } from './types';
 import { blankFile, textOfFile } from '../file-engine';
+import { writeDocx } from '../agent/office/docx-writer';
 import { BLANK_DOC } from '../../shared/blank-doc';
 import { gitState } from '../git-state';
 import { installedApps, openInApp, repositoryUrl } from '../folder-actions';
@@ -118,6 +119,11 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
     'artifacts:saveBlocks': (_e, ...[id, doc, operations]) => artifacts.saveBlocks(id, doc, operations),
     'artifacts:holdCursor': (_e, ...[id, doc, cursor]) => artifacts.holdCursor(id, doc, cursor),
     'artifacts:getBytes': (_e, id, doc, version) => artifacts.getBytes(id, doc, version),
+    'artifacts:exportDocx': async (_e, id, doc) => {
+      const artifact = artifacts.get(id, doc);
+
+      return artifact?.kind === 'doc' ? writeDocx(artifact.markdown, 'uint8array') : null;
+    },
     'artifacts:saveBytes': async (_e, ...[id, doc, bytes, byUser]) => {
       const artifact = artifacts.get(id, doc);
       // If the engine cannot read the file, keep the old text rather than blanking it.

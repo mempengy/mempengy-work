@@ -1,15 +1,35 @@
-import { Download, History, ListTree, MessageSquare, Search } from 'lucide-preact';
+import { Download, FileText, History, ListTree, MessageSquare, Search } from 'lucide-preact';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
 import { ClaimNote } from '../../actors/ClaimNote';
 import type { Claim } from '../../chat-slots';
 import { OpenCommentCount } from '../comments/OpenCommentCount';
-import { downloadArtifact } from '../downloads';
+import { downloadArtifact, downloadWord } from '../downloads';
 import { Button } from '../ui/button';
 import { Tip } from '../ui/tooltip';
 import { ModeMenu } from './ModeMenu';
 import { usePaneThreadId } from '@/pane-context';
 import { useCommentsStore, usePaneView } from '@/components/pane-view';
+
+/** The two ways to take the document out: as Markdown, or as a Word file. */
+function DownloadButtons({ threadId, docId }: { threadId: string | null; docId: number }) {
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        title={copy.pane.downloadMarkdown}
+        aria-label={copy.pane.downloadMarkdown}
+        onClick={() => void downloadArtifact(threadId, docId)}
+      >
+        <Download size={14} />
+      </Button>
+      <Button variant="ghost" size="icon" title={copy.pane.downloadWord} aria-label={copy.pane.downloadWord} onClick={() => void downloadWord(threadId, docId)}>
+        <FileText size={14} />
+      </Button>
+    </>
+  );
+}
 
 /** The document's own header bar below the app shell header. */
 export function DocHeader({ docId, onJumpToClaim }: { docId: number; onJumpToClaim?: (claim: Claim) => void }) {
@@ -76,15 +96,7 @@ export function DocHeader({ docId, onJumpToClaim }: { docId: number; onJumpToCla
         >
           <History size={14} />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          title={copy.pane.downloadMarkdown}
-          aria-label={copy.pane.downloadMarkdown}
-          onClick={() => void downloadArtifact(threadId, docId)}
-        >
-          <Download size={14} />
-        </Button>
+        <DownloadButtons threadId={threadId} docId={docId} />
       </div>
     </div>
   );

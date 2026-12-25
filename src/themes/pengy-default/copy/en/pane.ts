@@ -8,6 +8,7 @@ export default {
   downloadCanvas: 'Download canvas',
   downloadJson: 'Download as JSON',
   downloadMarkdown: 'Download as Markdown',
+  downloadWord: 'Download as Word',
   contentsNeeds: 'Contents (needs two or more headings)',
   area: {
     ask: (name: string | number | null | undefined) => `Ask ${name}`,

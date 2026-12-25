@@ -22,6 +22,8 @@ export interface ArtifactIpc {
   'artifacts:saveBlocks': (threadId: string, docId: number, operations: BlockWrite[]) => Artifact | null;
   /** The file of an `office` artifact, or of one of its versions; null for other kinds or an unknown id. */
   'artifacts:getBytes': (threadId: string, docId: number, versionId?: number) => Uint8Array | null;
+  /** A document as a Word file, made from its text; null for any other kind or an unknown id. */
+  'artifacts:exportDocx': (threadId: string, docId: number) => Promise<Uint8Array | null>;
   /** The user's edit of an `office` artifact: the saved file. The main process makes the text rendering from it. */
   'artifacts:saveBytes': (threadId: string, docId: number, bytes: Uint8Array, byUser?: boolean) => Promise<void>;
   'artifacts:versions': (threadId: string, docId: number) => ArtifactVersion[];

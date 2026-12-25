@@ -26,6 +26,22 @@ export async function downloadArtifact(id: string | null, docId: number) {
   save(new Blob([artifact.markdown], { type: 'text/markdown' }), `${artifact.title.replace(/[^\w .-]+/g, '').trim() || 'document'}.md`);
 }
 
+/** The document being shown as a Word file, made by the main process from its text. */
+export async function downloadWord(id: string | null, docId: number) {
+  if (!id) {
+    return;
+  }
+
+  await flushEditors();
+  const [bytes, artifact] = await Promise.all([api.artifacts.exportDocx(id, docId), api.artifacts.get(id, docId)]);
+  if (!bytes || !artifact) {
+    return;
+  }
+
+  const type = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  save(new Blob([bytes as BlobPart], { type }), `${artifact.title.replace(/[^\w .-]+/g, '').trim() || 'document'}.docx`);
+}
+
 /** The presentation being shown as the .pptx file it is. */
 export async function downloadDeck(id: string | null, docId: number) {
   if (!id) {
