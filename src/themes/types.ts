@@ -25,6 +25,7 @@ export interface Theme {
     /** The comment puck drawn into a slide picture for the model: the primary colour, and the number on it. */
     pin: { fill: string; ink: string };
     /** Text on the plain pages a browser shows after signing in. */
+    print: { ink: string; muted: string; panel: string; rule: string; link: string };
     signInText: string;
     /** Floating drag chip and tear-out window outline ghost rendered in a separate transparent BrowserWindow. */
     dragIndicator: {

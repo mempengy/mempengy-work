@@ -220,8 +220,8 @@ const playMemory = (threadId: string): Steps =>
 const playDocument = (threadId: string): Steps =>
   playApproval(threadId, 'I will save the brief. ', {
     id: 'd1',
-    name: 'write_docx',
-    args: { path: 'Q4 pricing brief.docx', markdown: '# Q4 pricing brief\n\n## Summary\n\nAcme is cheaper at **$18 per seat**. Cal Pro has better support.' }
+    name: 'write_file',
+    args: { file_path: 'Q4 pricing brief.md', content: '# Q4 pricing brief\n\n## Summary\n\nAcme is cheaper at **$18 per seat**. Cal Pro has better support.' }
   });
 
 const playInstall = (threadId: string): Steps =>

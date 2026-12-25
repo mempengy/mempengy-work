@@ -16,9 +16,7 @@ const names = [
   'artifact_edit',
   'flow_create',
   'a2ui_show',
-  'html_update',
-  'write_docx',
-  'write_xlsx'
+  'html_update'
 ];
 const tools = names.map((name) => ({ name }));
 const sb = { enabled: true, network: false };

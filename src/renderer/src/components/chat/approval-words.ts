@@ -42,29 +42,12 @@ const humanizeName = (name: string) => {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 };
 
-/** Markdown read as plain text. Links and pictures stay written out, so nothing is loaded and no address is hidden. */
-const plainText = (markdown: string) => markdown.replace(/^#{1,6}\s+/gm, '').replace(/\*\*(.+?)\*\*/g, '$1');
-
 function fieldsOf(args: Args): Preview {
   const fields = Object.entries(args)
     .filter(([, value]) => value !== undefined && value !== '')
     .map(([key, value]) => ({ label: humanizeName(key), value: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }));
 
   return { kind: 'fields', fields };
-}
-
-function sheetsOf(args: Args): Preview {
-  const sheets = (Array.isArray(args.sheets) ? args.sheets : []).filter(isRecord).map((sheet) => {
-    const rows = Array.isArray(sheet.rows) ? sheet.rows : [];
-
-    return {
-      name: textOf(sheet.name),
-      rows: rows.slice(0, SHEET_PREVIEW_ROWS).map((row) => (Array.isArray(row) ? row.map((cell) => String(cell ?? '')) : [])),
-      rowCount: rows.length
-    };
-  });
-
-  return { kind: 'sheets', sheets };
 }
 
 function changesOf(edits: unknown[]): Preview {
@@ -166,8 +149,6 @@ const DESCRIPTIONS: Record<string, Describe> = {
     hasVisibleEdit: true,
     preview: { kind: 'text', text: textOf(args.note) }
   }),
-  write_docx: (args) => saveWords(textOf(args.path), { kind: 'text', text: plainText(textOf(args.markdown)) }),
-  write_xlsx: (args) => saveWords(textOf(args.path), sheetsOf(args)),
   write_file: (args) => saveWords(textOf(args.file_path), { kind: 'text', text: textOf(args.content) }),
   edit_file: (args) => changeWords(textOf(args.file_path), [args]),
   multi_edit: (args) => changeWords(textOf(args.path), Array.isArray(args.edits) ? args.edits : []),

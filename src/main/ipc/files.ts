@@ -2,6 +2,7 @@ import { shell } from 'electron';
 import type { Deps, Handlers } from './types';
 import { blankFile, textOfFile } from '../file-engine';
 import { writeDocx } from '../agent/office/docx-writer';
+import { writeDocumentPdf } from '../export/document-pdf';
 import { BLANK_DOC } from '../../shared/blank-doc';
 import { gitState } from '../git-state';
 import { installedApps, openInApp, repositoryUrl } from '../folder-actions';
@@ -123,6 +124,11 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
       const artifact = artifacts.get(id, doc);
 
       return artifact?.kind === 'doc' ? writeDocx(artifact.markdown, 'uint8array') : null;
+    },
+    'artifacts:exportPdf': async (_e, id, doc) => {
+      const artifact = artifacts.get(id, doc);
+
+      return artifact?.kind === 'doc' ? writeDocumentPdf(artifact.markdown) : null;
     },
     'artifacts:saveBytes': async (_e, ...[id, doc, bytes, byUser]) => {
       const artifact = artifacts.get(id, doc);

@@ -12,7 +12,6 @@ import { z } from 'zod';
 import { AgentService } from '../../src/main/agent/service';
 import { NetworkApprovals } from '../../src/main/agent/network-approvals';
 import { editTools } from '../../src/main/agent/tools/edit-tools';
-import { documentTools } from '../../src/main/agent/tools/doc-tools';
 import { askTools } from '../../src/main/agent/tools/ask-tools';
 import { planTools } from '../../src/main/agent/plan-mode';
 import { toolGroupTools } from '../../src/main/agent/tool-groups';
@@ -570,24 +569,6 @@ test('multi_edit is announced before it changes the file, so the file can be rem
   });
   assert.equal(seen, 'before');
   assert.equal(readFileSync(join(chat.workspace, 'a.txt'), 'utf8'), 'after');
-});
-
-test('a saved Word file is named beside the reply, whatever is in its name', async () => {
-  const chat = harness(
-    new Scripted([
-      [call('d1', 'write_docx', { path: 'my report', markdown: '# Hi' })],
-      [call('d2', 'write_docx', { path: '../out', markdown: 'x' })],
-      [text('ok')]
-    ]),
-    documentTools()
-  );
-  await chat.svc.send(chat.opts, 'go', chat.emit);
-  const [saved, refused] = chat.events.filter((e) => e.type === 'tool_end') as EventOf<'tool_end'>[];
-  assert.deepEqual(saved.files, ['my report.docx']);
-  assert.match(saved.output, /^Wrote my report\.docx \(4 characters/);
-  assert.ok(existsSync(join(chat.workspace, 'my report.docx')));
-  assert.match(refused.output, /^Error/);
-  assert.equal(refused.files, undefined);
 });
 
 // A Code chat's `general-purpose` helper is the app's own and a Work chat's is the framework's: each gets its steering its own way.

@@ -65,8 +65,6 @@ const CORE: Record<string, Limits> = {
   artifact_comment_add: edits(),
   artifact_comment_reply: edits(),
   artifact_comment_resolve: edits(),
-  write_docx: edits(),
-  write_xlsx: edits(),
   // Visuals
   show_image: free(),
   show_frame: free(),

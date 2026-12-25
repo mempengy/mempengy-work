@@ -10,7 +10,7 @@ ok(
     .filter((tool) => !SETUP.includes(tool))
     .sort()
     .join() ===
-    'bash,bash_start,edit_file,git_add,git_commit,git_switch,memory_save,multi_edit,propose_instructions,run_checks,worker_discard,worker_merge,worker_spawn,write_docx,write_file,write_xlsx',
+    'bash,bash_start,edit_file,git_add,git_commit,git_switch,memory_save,multi_edit,propose_instructions,run_checks,worker_discard,worker_merge,worker_spawn,write_file',
   'ask: commands, file changes and saving to memory wait'
 );
 ok(

@@ -68,7 +68,7 @@
   "src/main/agent/tools/chat-tools.ts": 8,
   "src/main/agent/tools/check-tools.ts": 5,
   "src/main/agent/tools/claim-guard.ts": 24,
-  "src/main/agent/tools/doc-tools.ts": 9,
+  "src/main/agent/tools/doc-tools.ts": 6,
   "src/main/agent/tools/edit-hints.ts": 2,
   "src/main/agent/tools/edit-tools.ts": 4,
   "src/main/agent/tools/instruction-tools.ts": 1,

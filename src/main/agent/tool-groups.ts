@@ -19,10 +19,10 @@ export type { ToolGroup };
 
 /** How to change an artifact that already exists. In the Work prompt, and in the documents group's guide for a Code chat. */
 export const ARTIFACT_EDITING =
-  "Changing an artifact that already exists: the user may have it open and be editing it with you, so change only the parts that need it; their work stays and they can see yours. Documents: artifact_read shows the blocks with their IDs; change only the blocks you need with the artifact_block tool (replace for a few words, update for a whole block, insert, delete, move), or artifact_section for a pending section. A document's first block, a # line, is its name: there is no separate title, so changing that block renames the artifact. Excel, PowerPoint, flows, visuals and canvases: read the current one, then use the edit, write, replace or update tools of its group, never another create. Do not call a create tool with an existing title, and do not make a new file in its place (write_docx, write_xlsx, write_file or a script), unless the user asks you to start over or wants a separate copy. If the tool you need is not loaded, load it with use_tools.";
+  "Changing an artifact that already exists: the user may have it open and be editing it with you, so change only the parts that need it; their work stays and they can see yours. Documents: artifact_read shows the blocks with their IDs; change only the blocks you need with the artifact_block tool (replace for a few words, update for a whole block, insert, delete, move), or artifact_section for a pending section. A document's first block, a # line, is its name: there is no separate title, so changing that block renames the artifact. Excel, PowerPoint, flows, visuals and canvases: read the current one, then use the edit, write, replace or update tools of its group, never another create. Do not call a create tool with an existing title, and do not make a new file in its place (write_file or a script), unless the user asks you to start over or wants a separate copy. If the tool you need is not loaded, load it with use_tools.";
 
 /** What a Code chat reads when it loads the documents group. A Work chat has these tools from the start and its prompt says the same. */
-const DOCUMENTS_GUIDE = `A written deliverable that is not part of the project (a design doc, plan, review or report) goes in an artifact with artifact_create, refined with the artifact_block tool; draw inline diagrams in it with fenced \`\`\`mermaid blocks, or make an interactive diagram or a visual with the tool groups that use_tools lists. Only when the user needs a Word or Excel file, use write_docx or write_xlsx.\n\n${ARTIFACT_EDITING}`;
+const DOCUMENTS_GUIDE = `A written deliverable that is not part of the project (a design doc, plan, review or report) goes in an artifact with artifact_create, refined with the artifact_block tool; draw inline diagrams in it with fenced \`\`\`mermaid blocks, or make an interactive diagram or a visual with the tool groups that use_tools lists.  The user downloads a document as Word or PDF, and a spreadsheet as Excel, from the pane.\n\n${ARTIFACT_EDITING}`;
 
 const CORE_GROUPS: Record<string, ToolGroup> = {
   documents: {
@@ -40,9 +40,7 @@ const CORE_GROUPS: Record<string, ToolGroup> = {
       'artifact_comment_add',
       'artifact_comment_reply',
       'artifact_comment_resolve',
-      'read_document',
-      'write_docx',
-      'write_xlsx'
+      'read_document'
     ],
     guide: DOCUMENTS_GUIDE
   },
