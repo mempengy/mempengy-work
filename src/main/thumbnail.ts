@@ -1,8 +1,8 @@
-import { nativeImage } from 'electron';
+import electron from 'electron';
 
 /** A small JPEG of a screenshot, for the transcript. */
 export function thumbnail(base64: string): string | undefined {
-  const image = nativeImage.createFromBuffer(Buffer.from(base64, 'base64'));
+  const image = electron.nativeImage.createFromBuffer(Buffer.from(base64, 'base64'));
 
   return image.isEmpty()
     ? undefined

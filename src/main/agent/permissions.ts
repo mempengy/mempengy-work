@@ -6,11 +6,8 @@ import { destructiveCommand } from '../../shared/destructive';
 import { sensitivePath } from '../../shared/sensitive-paths';
 import { NetworkApprovals } from './network-approvals';
 import type { AgentExtension } from './extension';
-import { highRiskApps, isOffLimitsApp, LIST_GRANT, REQUEST_ACCESS } from '../../shared/computer';
-import type { ComputerAccess } from '../computer/access';
-import { granted } from '../computer/guard';
-
-const COMPUTER_EFFECTS = ['screen-read', 'computer-act', 'computer-access'];
+/** Effects of tools that are only there when a feature gives them: the approval list names only the ones the agent has. */
+const OPTIONAL_EFFECTS = ['screen-read', 'computer-act', 'computer-access'];
 
 const REVIEW = { allowedDecisions: ['approve', 'edit', 'reject'] as ('approve' | 'edit' | 'reject')[] };
 /** For changes to skills, plugins and connectors: what runs is exactly what was asked, so there is nothing to edit. */
@@ -55,7 +52,7 @@ interface CallToReview {
   request: ShellRequest;
   sandbox: SandboxConfig;
   networkApprovals: NetworkApprovals;
-  computerAccess?: Pick<ComputerAccess, 'needsCard' | 'hold'>;
+  awaitsAnswer?: AgentExtension['awaitsAnswer'];
 }
 
 /** Whether the call asks for a network the sandbox does not give it, and nobody has said yes yet. */
@@ -72,9 +69,9 @@ function needsListenOk({ request, sandbox, networkApprovals }: CallToReview, thr
   return isAsking && networkApprovals.needsListenApproval(threadId, request?.toolCall?.id);
 }
 
-/** Whether this call asks for the computer and the user has to answer. */
-function needsAccessOk({ tool, request, computerAccess }: CallToReview, threadId: string | undefined): boolean {
-  return tool === REQUEST_ACCESS && !!computerAccess?.needsCard(threadId, request?.toolCall?.id, highRiskApps(request?.toolCall?.args?.high_risk_apps));
+/** Whether a feature's own card waits for the user's answer to this call. */
+function awaitsAnswerOf({ tool, request, awaitsAnswer }: CallToReview, threadId: string | undefined): boolean {
+  return !!awaitsAnswer?.({ tool, callId: request?.toolCall?.id, args: (request?.toolCall?.args ?? {}) as Record<string, unknown>, threadId });
 }
 
 /** Whether the tool will turn this call down anyway, so a card would ask about nothing. */
@@ -112,17 +109,16 @@ function contextOf(call: CallToReview, allowed: (threadId: string | undefined) =
     readOnly: tool === 'bash' && readOnlyCommand(command).ok,
     allowlisted: commandAllowed(tool, args, allowed(threadId)),
     destructive: categoryOf(tool) === 'command' && !!destructiveCommand(command),
-    appGranted: granted(threadId, tool === 'computer_list' ? LIST_GRANT : String(args.app ?? '')),
-    needsComputerAccess: needsAccessOk(call, threadId)
+    awaitsAnswer: awaitsAnswerOf(call, threadId)
   };
 }
 
 /** The tools a chat of this kind is offered. Computer tools are not in every build of the agent, and the approval middleware should only list what is. */
-function listedTools(chat: ThreadMode, computer: boolean): string[] {
+function listedTools(chat: ThreadMode, offered: ReadonlySet<string> | undefined): string[] {
   return Object.keys(TOOLS).filter((tool) => {
     const effect = effectOf(tool);
 
-    return offeredIn(tool, chat) && (computer || !COMPUTER_EFFECTS.includes(effect));
+    return offeredIn(tool, chat) && (!OPTIONAL_EFFECTS.includes(effect) || !!offered?.has(tool));
   });
 }
 
@@ -138,9 +134,9 @@ export function interruptFor(
     allowed = () => [],
     chat = 'code',
     isPlanning,
-    computer = false,
+    offered,
     networkApprovals = new NetworkApprovals(),
-    computerAccess,
+    awaitsAnswer,
     isSureToFail
   }: {
     external?: string[];
@@ -148,9 +144,10 @@ export function interruptFor(
     allowed?: (threadId: string | undefined) => string[];
     chat?: ThreadMode;
     isPlanning?: (threadId: string) => boolean;
-    computer?: boolean;
+    /** The names of the tools the agent has, for those that are not always there. */
+    offered?: ReadonlySet<string>;
     networkApprovals?: NetworkApprovals;
-    computerAccess?: Pick<ComputerAccess, 'needsCard' | 'hold'>;
+    awaitsAnswer?: AgentExtension['awaitsAnswer'];
     isSureToFail?: AgentExtension['isSureToFail'];
   } = {}
 ): Record<string, Review> {
@@ -158,22 +155,13 @@ export function interruptFor(
   const needs = (effect: ReturnType<typeof effectOf>) => mayAsk(effect, mode) || (planAware && planMayAsk(effect));
   const review = (tool: string, effect: ReturnType<typeof effectOf>): Review => {
     const asks = (request: ShellRequest) => {
-      const context = contextOf({ mode, tool, request, sandbox, networkApprovals, computerAccess }, allowed, planAware ? isPlanning : undefined);
-      if (context.needsComputerAccess) {
-        computerAccess?.hold(threadOf(request), request.toolCall?.id);
-      }
-
+      const context = contextOf({ mode, tool, request, sandbox, networkApprovals, awaitsAnswer }, allowed, planAware ? isPlanning : undefined);
       if (context.network || context.listen) {
         networkApprovals.hold(threadOf(request), request.toolCall?.id);
       }
 
       return decide(tool, chat, context) === 'ask';
     };
-
-    // A call on an app that is off limits shows no card: the tool itself refuses it.
-    if ((effect === 'screen-read' || effect === 'computer-act') && tool !== 'computer_list') {
-      return { ...REVIEW, when: (request: ShellRequest) => !isOffLimitsApp(request.toolCall?.args?.app) && asks(request) };
-    }
 
     // A sub-agent may not change these, and the tool refuses it, so it shows no card.
     if (effect === 'customize' || effect === 'install') {
@@ -189,7 +177,7 @@ export function interruptFor(
   });
 
   const out: Record<string, Review> = {};
-  for (const tool of listedTools(chat, computer)) {
+  for (const tool of listedTools(chat, offered)) {
     const effect = effectOf(tool);
     if (needs(effect)) {
       out[tool] = isSureToFail ? skippingRefused(tool, review(tool, effect)) : review(tool, effect);

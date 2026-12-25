@@ -1,12 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { interruptFor } from '../../src/main/agent/permissions';
-import { ComputerAccess, recordAccessAnswers, type AccessDeps } from '../../src/main/computer/access';
-import { computerTools } from '../../src/main/computer/tools';
-import { ControlLock } from '../../src/main/computer/guard';
-import type { ComputerDriver } from '../../src/main/computer/driver';
+import { ComputerAccess, recordAccessAnswers, type AccessDeps } from '../../contrib/computer/server/access';
+import { computerTools } from '../../contrib/computer/server/tools';
+import { ControlLock } from '../../contrib/computer/server/guard';
+import type { ComputerDriver } from '../../contrib/computer/server/driver';
 import type { ComputerMode } from '../../src/shared/computer';
+import { computer } from '../../contrib/computer/shared';
+import { highRiskApps, REQUEST_ACCESS } from '../../src/shared/computer';
 import { drivesDesktop } from '../../contrib/computer/common/desktop-control';
+
+/** The names of the computer tools, as the agent has them. */
+const COMPUTER_TOOLS = new Set(Object.keys(computer.tools ?? {}));
+
+/** What the feature tells the approval check about a call to `computer_request_access`. */
+const awaitsAnswerOf =
+  (access: ComputerAccess) =>
+  ({ tool, callId, args, threadId }: { tool: string; callId: string | undefined; args: Record<string, unknown>; threadId: string | undefined }) => {
+    const isAsking = tool === REQUEST_ACCESS && access.needsCard(threadId, callId, highRiskApps(args.high_risk_apps));
+    if (isAsking) {
+      access.hold(threadId, callId);
+    }
+
+    return isAsking;
+  };
 
 function setup(mode: ComputerMode = 'ask') {
   const chats = new Set<string>();
@@ -53,7 +70,7 @@ test('a denial holds until the turn ends, and never shows no card', () => {
 test('the request waits for the user in every mode, and keeps its place once answered', () => {
   const { access } = setup();
   const request = { toolCall: { id: 'r1', name: 'computer_request_access', args: {} }, runtime: { configurable: { thread_id: 'a' } } };
-  const review = interruptFor('auto', { computer: true, computerAccess: access }).computer_request_access;
+  const review = interruptFor('auto', { offered: COMPUTER_TOOLS, awaitsAnswer: awaitsAnswerOf(access) }).computer_request_access;
   assert.equal(review.when?.(request), true);
   access.allow('a', 'turn');
   // The same call is picked again when the run resumes; a new one is not asked about.
@@ -136,7 +153,7 @@ test('denying a high-risk app leaves the rest of the computer alone, and is not 
 
 test('a request naming a high-risk app waits for the user even when the computer is always allowed', () => {
   const { access } = setup('always');
-  const review = interruptFor('auto', { computer: true, computerAccess: access }).computer_request_access;
+  const review = interruptFor('auto', { offered: COMPUTER_TOOLS, awaitsAnswer: awaitsAnswerOf(access) }).computer_request_access;
   const ask = (id: string, args: object) =>
     review.when?.({ toolCall: { id, name: 'computer_request_access', args }, runtime: { configurable: { thread_id: 'a' } } });
   assert.equal(ask('r1', { apps: ['Calculator'] }), false);

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { ComputerDriver, DriverResult } from '../../src/main/computer/driver';
-import { blockedMenu, ControlLock } from '../../src/main/computer/guard';
-import { computerTools } from '../../src/main/computer/tools';
+import type { ComputerDriver, DriverResult } from '../../contrib/computer/server/driver';
+import { blockedMenu, ControlLock } from '../../contrib/computer/server/guard';
+import { computerTools } from '../../contrib/computer/server/tools';
 
 const APP = 'com.example.notes';
 

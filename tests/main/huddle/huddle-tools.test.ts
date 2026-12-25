@@ -19,8 +19,7 @@ const base: Context = {
   readOnly: false,
   allowlisted: false,
   destructive: false,
-  appGranted: false,
-  needsComputerAccess: false
+  awaitsAnswer: false
 };
 
 function setup() {

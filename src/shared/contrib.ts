@@ -12,6 +12,8 @@ export interface ToolGroup {
   tools: string[];
   /** How to use the group, given to the agent when it loads it. Kept out of the system prompt so a chat that never needs the group never pays for it. */
   guide?: string;
+  /** A call of one of these tools switches the group on, which saves the model a step. Each tool still checks that the chat may use it. */
+  loadedBy?: string[];
   /** Only offered where the app has its tools, so it is left out of the standard list of groups. */
   optional?: true;
 }

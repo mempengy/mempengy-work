@@ -20,7 +20,6 @@ import { webTools } from './agent/tools/web-tools';
 import type { ArtifactStore } from './artifacts';
 import { browserTools } from './browser/tools';
 import type { CommentStore } from './comments';
-import type { computerTools } from './computer/tools';
 import type { ThreadStore } from './db';
 import type { TranscriptStore } from './transcript-store';
 import type { Status } from '../shared/transcript';
@@ -51,7 +50,6 @@ export interface CoreToolDeps {
   memory: MemoryStore;
   jobs: JobManager;
   firstParty: FirstParty;
-  computer: ReturnType<typeof computerTools>;
   rootOf: (threadId: string) => string | null;
   /** What features say about the chats they made. */
   describeChat: (threadId: string) => string | undefined;
@@ -70,7 +68,6 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
   const webSearch = () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl });
 
   return () => [
-    ...deps.computer,
     ...shellTools({ ...sandboxed, networkApprovals }),
     ...browserTools(getBrowser, thumbnail),
     ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: firstParty.actorOf, claims: firstParty.claiming }),

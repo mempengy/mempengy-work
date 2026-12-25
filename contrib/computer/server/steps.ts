@@ -2,8 +2,8 @@
  * `computer_do`: several steps in one window from one model call. The window is read after each step, so later steps find their
  * targets by role and label, and it stops as soon as something is not as expected.
  */
-import { isConsequential } from '../../shared/consequential';
-import { errorMessage } from '../../shared/errors';
+import { isConsequential } from '../../../src/shared/consequential';
+import { errorMessage } from '../../../src/shared/errors';
 import { fillIn, isAimed, isPoint, planned, type PlacedStep, type PlanStep, type SingleStep } from './plan-steps';
 import { contentOf, elementAt, targetOf, TEXT_FIELDS } from './plan-targets';
 import { isAgreeingToRisk } from './risky-dialog';

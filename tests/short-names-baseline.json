@@ -1,6 +1,8 @@
 {
   "contrib/codegraph/service.ts": 3,
   "contrib/codegraph/tools.ts": 2,
+  "contrib/computer/server/access-tool.ts": 3,
+  "contrib/computer/server/session.ts": 6,
   "contrib/git/tools.ts": 9,
   "contrib/huddle/common/mentions.ts": 1,
   "contrib/huddle/server/activity.ts": 6,
@@ -79,8 +81,6 @@
   "src/main/browser/service.ts": 4,
   "src/main/browser/tools.ts": 8,
   "src/main/checks/run.ts": 1,
-  "src/main/computer/access-tool.ts": 3,
-  "src/main/computer/session.ts": 6,
   "src/main/contrib-host/host.ts": 2,
   "src/main/dev/browser-actions.ts": 1,
   "src/main/dev/browser-tabs.ts": 2,

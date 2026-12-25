@@ -1,16 +1,23 @@
 import type { MainFeature } from '../../src/main/contrib-host/types';
-import { REQUEST_ACCESS } from '../../src/shared/computer';
-import { COMPUTER_NOTE } from './server/prompt';
-import { shellGuard } from './server/shell-guard';
+import { createComputer } from './server/feature';
+import { COMPUTER_STEPS } from './server/database-steps';
+import { ChatAccessStore } from './server/chat-access';
 import { computer } from './shared';
 
-/** A chat offered the computer tools is told so, and its shell commands that reach other apps are turned back towards them. */
+/** Computer use as a feature: its tools, its approval cards' answers, what each chat was allowed, and its setting. */
 export const computerMain: MainFeature = {
   manifest: computer,
-  setup: () => ({
-    agentExtension: {
-      promptNoteInEveryMode: (toolNames) => (toolNames.has(REQUEST_ACCESS) ? `\n\n${COMPUTER_NOTE}` : ''),
-      middleware: (toolNames) => (toolNames.has(REQUEST_ACCESS) ? [shellGuard()] : [])
-    }
-  })
+  setup(context) {
+    const { db, threads, settings } = context.core!;
+    const database = context.database(COMPUTER_STEPS);
+    new ChatAccessStore(database).moveFrom(db);
+
+    return createComputer({
+      context,
+      database,
+      legacyMode: settings.legacyComputerAccess,
+      isWorker: (threadId) => threads.summary(threadId)?.kind === 'worker',
+      personaName: () => settings.profile.personaName
+    });
+  }
 };

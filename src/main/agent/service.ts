@@ -62,7 +62,6 @@ export class AgentService {
       allowedCommands: deps.allowedCommands,
       // Of its own when none is given, so that what it holds outlasts one build of an agent.
       networkApprovals: deps.networkApprovals ?? new NetworkApprovals(),
-      computerAccess: deps.computerAccess,
       isPlanning: deps.isPlanning,
       snapshots: deps.snapshots,
       diagnostics: deps.diagnostics,

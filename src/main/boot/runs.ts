@@ -56,7 +56,7 @@ export interface RunParts {
   sessions: SessionStore;
 }
 
-export function createRuns({ models, stores, services, agent: { agent, features, computerLock, computerAccess }, sessions }: RunParts) {
+export function createRuns({ models, stores, services, agent: { agent, features }, sessions }: RunParts) {
   const { settings, threads, transcripts, providers } = models;
   const { snapshots } = stores;
   const tracker = new ChangeTracker();
@@ -69,15 +69,12 @@ export function createRuns({ models, stores, services, agent: { agent, features,
     agent,
     attachments: stores.attachments,
     networkApprovals: services.networkApprovals,
-    computerAccess,
     jobs: services.jobs,
     projects: stores.projects,
     tracker,
     snapshots,
     hooks,
     onTurnEnd: (id, outcome, text) => {
-      computerLock.release(id);
-      computerAccess.endTurn(id);
       getBrowser()?.endTurn(id);
       stores.bus.emit('turnEnded', { threadId: id, text, outcome });
       commentAsks.turnEnded(id, outcome);

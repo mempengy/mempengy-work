@@ -18,7 +18,8 @@ const NEEDS: Partial<Record<keyof PrivilegedParts, Capability>> = {
   hooks: 'full-hooks',
   threadHooks: 'full-hooks',
   start: 'runs',
-  workspaceOf: 'runs'
+  workspaceOf: 'runs',
+  workingWindowId: 'runs'
 };
 
 /** The parts the feature may give: those that need nothing, and those whose capability its manifest declares. */

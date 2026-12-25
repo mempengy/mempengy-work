@@ -1,16 +1,12 @@
 /** Windows of ours that show what the agent does on the desktop. The agent is refused them, and window screenshots leave them out. */
-import { BrowserWindow, type Rectangle } from 'electron';
-
-const overlays = new WeakSet<BrowserWindow>();
-
-/** Whether a window is one of these, not the app's own. */
-export const isOverlay = (window: BrowserWindow) => overlays.has(window);
+import electron, { type BrowserWindow, type Rectangle } from 'electron';
+import { markOverlay } from '../../../src/main/overlay-windows';
 
 export const page = (html: string) => `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 
 /** A see-through window that never takes focus. It is not shown yet. */
 export function floating(bounds: Rectangle): BrowserWindow {
-  const window = new BrowserWindow({
+  const window = new electron.BrowserWindow({
     ...bounds,
     frame: false,
     transparent: true,
@@ -23,7 +19,7 @@ export function floating(bounds: Rectangle): BrowserWindow {
     enableLargerThanScreen: true,
     webPreferences: { sandbox: true, backgroundThrottling: false }
   });
-  overlays.add(window);
+  markOverlay(window);
 
   return window;
 }

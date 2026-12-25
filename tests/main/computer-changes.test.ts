@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ToolMessage } from '@langchain/core/messages';
 import { dropOldScreenshots } from '../../src/main/agent/screenshots';
-import type { ComputerDriver, DriverResult } from '../../src/main/computer/driver';
-import { ControlLock } from '../../src/main/computer/guard';
-import { computerTools } from '../../src/main/computer/tools';
-import { assignIds, changedLines } from '../../src/main/computer/views';
+import type { ComputerDriver, DriverResult } from '../../contrib/computer/server/driver';
+import { ControlLock } from '../../contrib/computer/server/guard';
+import { computerTools } from '../../contrib/computer/server/tools';
+import { assignIds, changedLines } from '../../contrib/computer/server/views';
 
 const APP = 'com.example.notes';
 

@@ -9,17 +9,18 @@ import { join } from 'node:path';
 import { AgentService } from '../../src/main/agent/service';
 import { toolGroupTools } from '../../src/main/agent/tool-groups';
 import type { AgentEvent } from '../../src/shared/events';
-import { computerTools, type ComputerDeps } from '../../src/main/computer/tools';
+import { computerTools, type ComputerDeps } from '../../contrib/computer/server/tools';
 import { Settings } from '../../src/main/settings';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
-import { ControlLock, systemChord } from '../../src/main/computer/guard';
-import { ComputerAccess } from '../../src/main/computer/access';
-import type { ComputerDriver } from '../../src/main/computer/driver';
-import type { Step } from '../../src/main/computer/overlay';
-import { actionText, elementTree } from '../../src/main/computer/results';
+import { ControlLock, systemChord } from '../../contrib/computer/server/guard';
+import { ComputerAccess } from '../../contrib/computer/server/access';
+import type { ComputerDriver } from '../../contrib/computer/server/driver';
+import type { Step } from '../../contrib/computer/server/overlay';
+import { actionText, elementTree } from '../../contrib/computer/server/results';
 import { dropOldScreenshots } from '../../src/main/agent/screenshots';
 import { interruptFor } from '../../src/main/agent/permissions';
-import { isHighRiskApp, isOffLimitsApp } from '../../src/shared/computer';
+import { highRiskApps, isHighRiskApp, isOffLimitsApp, REQUEST_ACCESS } from '../../src/shared/computer';
+import { computer } from '../../contrib/computer/shared';
 import { decide, type Context } from '../../src/shared/policy';
 
 const CALC = 'com.apple.calculator';
@@ -178,7 +179,7 @@ test('shortcuts that act on the whole computer are refused', async () => {
 
 test('computer tools never ask for approval, and plan mode refuses control', async () => {
   for (const mode of ['ask', 'edits', 'auto'] as const) {
-    const interrupts = interruptFor(mode, { external: [], chat: 'code', computer: true });
+    const interrupts = interruptFor(mode, { external: [], chat: 'code', offered: new Set(Object.keys(computer.tools ?? {})) });
     assert.equal(interrupts.computer_click, undefined);
     assert.equal(interrupts.computer_look, undefined);
   }
@@ -193,8 +194,7 @@ test('computer tools never ask for approval, and plan mode refuses control', asy
     readOnly: false,
     allowlisted: false,
     destructive: false,
-    appGranted: true,
-    needsComputerAccess: false
+    awaitsAnswer: false
   };
   assert.equal(decide('computer_click', 'code', base), 'deny');
   assert.equal(decide('computer_look', 'code', base), 'allow');
@@ -398,15 +398,13 @@ test('a screenshot keeps a small copy for the transcript, apart from what the mo
   assert.ok(state.blocks.some((block) => block.kind === 'tool' && block.image === 'data:image/jpeg;base64,small'));
 });
 
-test('computer use asks by default, and an old on switch still means no asking', () => {
+test('computer use asks by default, and an old on switch still means no asking once carried over', () => {
   const directory = mkdtempSync(join(tmpdir(), 'pengy-settings-'));
   const cipher = { available: () => false, encrypt: (value: string) => value, decrypt: (value: string) => value };
   const settings = new Settings(directory, cipher);
-  assert.equal(settings.computerAccess, 'ask');
-  settings.update({ computerAccess: 'never' });
-  assert.deepEqual([settings.computerAccess, settings.public().computerAccess], ['never', 'never']);
+  assert.equal(settings.legacyComputerAccess, 'ask');
   writeFileSync(join(directory, 'settings.json'), JSON.stringify({ computerUse: true }));
-  assert.equal(new Settings(directory, cipher).computerAccess, 'always');
+  assert.equal(new Settings(directory, cipher).legacyComputerAccess, 'always');
 });
 
 test('an action returns the window afterwards, with a screenshot when it was aimed at a point', async () => {
@@ -495,7 +493,14 @@ async function runAsking() {
     ...computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, settleDelays: [0], access: (id) => access.state(id) }),
     ...toolGroupTools()
   ];
-  const service = new AgentService({ resolveModel: () => model as never, tools: () => tools as never, seesImages: () => true, computerAccess: access });
+  const service = new AgentService({
+    resolveModel: () => model as never,
+    tools: () => tools as never,
+    seesImages: () => true,
+    extension: {
+      awaitsAnswer: ({ tool, callId, args, threadId }) => tool === REQUEST_ACCESS && access.needsCard(threadId, callId, highRiskApps(args.high_risk_apps))
+    }
+  });
   const events: AgentEvent[] = [];
   const directory = mkdtempSync(join(tmpdir(), 'pengy-computer-'));
   const options = { threadId: `ask-${directory}`, workspace: directory, model: 'anthropic:x', permission: 'auto' as const, mode: 'work' as const };

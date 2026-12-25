@@ -254,8 +254,9 @@ export class Settings {
     return this.stored.workspace;
   }
 
-  get computerAccess() {
-    return this.preferences.computerAccess;
+  /** See `Preferences.legacyComputerAccess`. */
+  get legacyComputerAccess() {
+    return this.preferences.legacyComputerAccess;
   }
 
   get maxParallelAgents() {

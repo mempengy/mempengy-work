@@ -86,7 +86,7 @@ export const implement = <Api, Events>(contract: Contract<Api, Events>, handlers
  */
 export type FeatureHooks = Omit<
   RunHooks,
-  'options' | 'takeMessage' | 'beforeMessage' | 'onComment' | 'isInternalLine' | 'describeWork' | 'finishedWork' | 'isBackground'
+  'options' | 'takeMessage' | 'beforeMessage' | 'onComment' | 'isInternalLine' | 'describeWork' | 'finishedWork' | 'isBackground' | 'onAnswers'
 > & {
   options?: (threadId: string) => Pick<RunOverrides, 'model' | 'promptExtra' | 'permissionCap'> | undefined;
 };

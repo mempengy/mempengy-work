@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { ComputerDriver } from '../../src/main/computer/driver';
-import { ControlLock, granted } from '../../src/main/computer/guard';
-import type { ComputerDeps } from '../../src/main/computer/session';
-import { computerTools } from '../../src/main/computer/tools';
+import type { ComputerDriver } from '../../contrib/computer/server/driver';
+import { ControlLock, granted } from '../../contrib/computer/server/guard';
+import type { ComputerDeps } from '../../contrib/computer/server/session';
+import { computerTools } from '../../contrib/computer/server/tools';
 
 const TEXT = 'com.apple.TextEdit';
 const TERMINAL = 'com.apple.Terminal';

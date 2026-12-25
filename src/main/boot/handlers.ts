@@ -59,7 +59,7 @@ export function registerHandlers(parts: HandlerParts) {
   const { paths, models, stores, extensions, services, sessions } = parts;
   const { settings, providers, providerAuth, db, threads, transcripts } = models;
   const { artifacts, comments, memory, projects, attachments } = stores;
-  const { agent, features, computerView } = parts.agent;
+  const { agent, features } = parts.agent;
   const { runs, submission, commentAsks, tracker, snapshots } = parts.runs;
   const privilegedIpc = features.privileged.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
   const threadService = createThreadService(parts);
@@ -97,9 +97,8 @@ export function registerHandlers(parts: HandlerParts) {
     transcripts,
     artifacts,
     officeLive: services.officeLive,
-    computerView,
     capture: serveCapture(() => mainWindow()?.webContents.mainFrame, {
-      windowId: () => computerView.session()?.window?.windowId,
+      windowId: features.privileged.workingWindowId,
       tabFrame: (tabId) => getBrowser()?.workingFrame(tabId)
     }),
     comments,

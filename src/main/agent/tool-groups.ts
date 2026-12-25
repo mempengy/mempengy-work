@@ -4,8 +4,6 @@ import { createMiddleware, tool, ToolMessage } from 'langchain';
 import { z } from 'zod';
 import { manifests } from '../../../contrib/shared';
 import { mergeUnique, type ToolGroup } from '../../shared/contrib';
-import { REQUEST_ACCESS } from '../../shared/computer';
-import { COMPUTER_GUIDE } from '../computer/guide';
 
 /**
  * A code chat is offered about 30 tools for its own work, and the app has some 40 more for documents, diagrams, Office files and the
@@ -106,25 +104,6 @@ const CORE_GROUPS: Record<string, ToolGroup> = {
       `${BROWSING_NOTE} ` +
       'Actions return the page as it is afterwards. Use browser_do for several steps you can name up front, such as filling in a form. browser_snapshot is enough for text and controls; browser_screenshot shows what it cannot, such as layout or a chart. Reuse your existing browser tab with browser_navigate; open a new tab (browser_open_tab) only when you need two pages open side by side, and close tabs you no longer need. Browser tabs work in the background by default and the user does not see them; call browser_show only when the user needs to look at or act on a page (a result, a form to review, a sign-in), and browser_hide afterwards.'
   },
-  computer: {
-    optional: true,
-    summary: 'other apps on this computer, to see and control their windows, for work with no file, command or browser route',
-    tools: [
-      'computer_list',
-      'computer_open_app',
-      'computer_look',
-      'computer_zoom',
-      'computer_click',
-      'computer_drag',
-      'computer_scroll',
-      'computer_type',
-      'computer_key',
-      'computer_set_value',
-      'computer_do',
-      'computer_menu'
-    ],
-    guide: COMPUTER_GUIDE
-  },
   settings: {
     optional: true,
     summary: 'your own skills, plugins, plugin marketplaces and MCP connectors: list, add, turn on or off and remove them',
@@ -171,7 +150,7 @@ export const CONTRIB_GROUPS: string[] = contributed.flatMap((groups) => Object.k
 export const GROUP_NAMES = Object.keys(TOOL_GROUPS).filter((group) => !TOOL_GROUPS[group].optional);
 
 /** The groups a work chat starts without. Documents are what a work chat is for, so they are always there; a code chat starts without all four. */
-export const WORK_DEFERRED = ['visuals', 'office', 'browser', 'computer', 'settings', 'chats'];
+export const WORK_DEFERRED = ['visuals', 'office', 'browser', 'settings', 'chats'];
 
 const GROUP_OF = new Map<string, string>(
   Object.entries(TOOL_GROUPS).flatMap(([group, definition]) => definition.tools.map((tool) => [tool, group] as [string, string]))
@@ -208,9 +187,10 @@ function isCommentAsk(message: unknown): boolean {
 
 /** The valid groups a `use_tools` call names. */
 function groupsAskedFor(call: CallLike | undefined): string[] {
-  // Asking for the computer brings its tools with it, which saves a step; each still checks that the chat may use it.
-  if (call?.name === REQUEST_ACCESS) {
-    return ['computer'];
+  // A tool that stands for a group brings the group with it, which saves a step.
+  const brought = Object.entries(TOOL_GROUPS).flatMap(([group, { loadedBy }]) => (call?.name && loadedBy?.includes(call.name) ? [group] : []));
+  if (brought.length) {
+    return brought;
   }
 
   if (call?.name !== 'use_tools') {

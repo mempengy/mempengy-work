@@ -4,8 +4,8 @@ import { highRiskApps, type AccessScope } from '../../../../shared/computer';
 import type { Decision } from '../../../../shared/events';
 import type { ComputerPermission, ComputerStatus } from '../../../../shared/ipc';
 import { decideThread } from '@/agent';
-import { api } from '@/api';
-import { personaName, updateSettings } from '@/state';
+import { personaName } from '@/state';
+import { computerClient } from '@/state/computer';
 import { Button } from '../ui/button';
 import { copy } from '../../../../themes/active';
 import { usePaneThreadId } from '@/pane-context';
@@ -14,7 +14,7 @@ import { usePaneThreadId } from '@/pane-context';
 function useMissingPermissions(): ComputerPermission[] {
   const [status, setStatus] = useState<ComputerStatus | null>(null);
   useEffect(() => {
-    const refresh = () => void api.computer.status().then(setStatus);
+    const refresh = () => void computerClient.status().then(setStatus);
     refresh();
     window.addEventListener('focus', refresh);
 
@@ -32,7 +32,7 @@ function MissingPermissions() {
       {missing.map((permission) => (
         <div key={permission} class="flex items-center gap-2 text-xs text-muted-foreground">
           <span class="min-w-0 flex-1">{copy.chat.computerAccess.missing(copy.settings.computer[permission])}</span>
-          <Button size="sm" variant="outline" onClick={() => void api.computer.openPermission(permission)}>
+          <Button size="sm" variant="outline" onClick={() => void computerClient.openPermission(permission)}>
             {copy.settings.computer.openSystem}
           </Button>
         </div>
@@ -48,7 +48,7 @@ export function ComputerAccessCard({ threadId, args }: { threadId?: string; args
   const allow = (scope: AccessScope) => {
     // The app records it as the run resumes; saved from here as well, so Settings shows it at once.
     if (scope === 'always') {
-      void updateSettings({ computerAccess: 'always' });
+      void computerClient.setMode('always');
     }
 
     send({ type: 'approve', computer: scope });

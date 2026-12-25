@@ -1,5 +1,5 @@
 /** Telling when a step says yes to a dialog that is about losing something, though its button may only say OK. */
-import { isEnter } from '../browser/input';
+import { isEnter } from '../../../src/main/browser/input';
 import { insideOf, namesOf } from './plan-targets';
 import type { SingleStep } from './plan-steps';
 import type { Item, Node } from './results';

@@ -1,6 +1,6 @@
 import { type Profile, type SearchProviderId, type SettingsPatch, DEFAULT_PERSONA, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../../shared/ipc';
 import { DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE } from '../../shared/parallel-agents';
-import { COMPUTER_MODES, type ComputerMode } from '../../shared/computer';
+import type { ComputerMode } from '../../shared/computer';
 import { copy } from '../../themes/active';
 import type { PreferenceState } from './stored';
 
@@ -28,8 +28,8 @@ export class Preferences {
     return isWholeNumberWithin(maxParallelAgents, PARALLEL_AGENTS_RANGE) ? maxParallelAgents : DEFAULT_PARALLEL_AGENTS;
   }
 
-  /** Asks unless the user chose otherwise. Whoever had switched computer use on keeps not being asked. */
-  get computerAccess(): ComputerMode {
+  /** What this setting was before the computer feature kept it in a file of its own: asks unless the user chose otherwise. Read once, to carry it over. */
+  get legacyComputerAccess(): ComputerMode {
     return this.state.computerAccess ?? (this.state.computerUse === true ? 'always' : 'ask');
   }
 
@@ -44,10 +44,6 @@ export class Preferences {
     }
 
     this.updateLimits(patch);
-
-    if (patch.computerAccess && COMPUTER_MODES.includes(patch.computerAccess)) {
-      state.computerAccess = patch.computerAccess;
-    }
   }
 
   private updateSandbox(patch: NonNullable<SettingsPatch['sandbox']>) {

@@ -9,7 +9,6 @@
  */
 import { manifests } from '../../contrib/shared';
 import { BROWSER_TOOL_EFFECTS } from './browser';
-import { COMPUTER_TOOL_EFFECTS } from './computer';
 import { mergeUnique } from './contrib';
 import { SETUP_TOOL_EFFECTS } from './setup-tools';
 import type { PermissionMode, ThreadMode } from './events';
@@ -67,7 +66,6 @@ const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
 );
 
 const entriesOf = (effects: Record<string, Entry['effect']>) => Object.fromEntries(Object.entries(effects).map(([name, effect]) => [name, entry(effect)]));
-const computerEntries = entriesOf(COMPUTER_TOOL_EFFECTS);
 const browserEntries = entriesOf(BROWSER_TOOL_EFFECTS);
 const setupEntries = entriesOf(SETUP_TOOL_EFFECTS);
 
@@ -135,9 +133,6 @@ const CORE: Record<string, Entry> = {
   // The browser in the side pane
   ...browserEntries,
 
-  // Other apps on this computer (each chat asks first)
-  ...computerEntries,
-
   // Files in the workspace
   write_file: edit('file_path'),
   edit_file: edit('file_path'),
@@ -181,15 +176,13 @@ export interface Context {
   allowlisted: boolean;
   /** The command cannot be undone from a snapshot or sends data to another machine (see `destructiveCommand`). */
   destructive: boolean;
-  /** The chat was already allowed the app the call names (or listing apps). */
-  appGranted: boolean;
-  /** The call asks for the computer, and the user has to answer. */
-  needsComputerAccess: boolean;
+  /** A feature's own approval card waits for the user's answer to this call. */
+  awaitsAnswer: boolean;
 }
 
 type Cell = Decision | ((context: Context) => Decision);
 
-const askForComputer: Cell = (context) => (context.needsComputerAccess ? 'ask' : 'allow');
+const askForAnswer: Cell = (context) => (context.awaitsAnswer ? 'ask' : 'allow');
 
 /** What each kind of action does in each permission mode. */
 const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
@@ -200,7 +193,7 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   'screen-read': { ask: 'allow', edits: 'allow', auto: 'allow' },
   'computer-act': { ask: 'allow', edits: 'allow', auto: 'allow' },
   // The card shows in every mode, auto included: it is what stands between a chat and the desktop.
-  'computer-access': { ask: askForComputer, edits: askForComputer, auto: askForComputer },
+  'computer-access': { ask: askForAnswer, edits: askForAnswer, auto: askForAnswer },
   'workspace-write': { ask: 'ask', edits: (context) => (context.sensitivePath ? 'ask' : 'allow'), auto: 'allow' },
   'document-write': { ask: 'ask', edits: 'allow', auto: 'allow' },
   shell: {
@@ -275,7 +268,7 @@ export function mayAsk(effect: Effect, mode: PermissionMode): boolean {
     return cell === 'ask';
   }
 
-  for (let bits = 0; bits < 512; bits++) {
+  for (let bits = 0; bits < 256; bits++) {
     const bit = (tool: number) => !!(bits & (1 << tool));
     if (
       cell({
@@ -288,9 +281,8 @@ export function mayAsk(effect: Effect, mode: PermissionMode): boolean {
         readOnly: false,
         allowlisted: bit(4),
         destructive: bit(5),
-        appGranted: bit(6),
-        needsComputerAccess: bit(7),
-        listen: bit(8)
+        awaitsAnswer: bit(6),
+        listen: bit(7)
       }) === 'ask'
     ) {
       return true;
@@ -321,8 +313,7 @@ export function planMayAsk(effect: Effect): boolean {
     readOnly: false,
     allowlisted: false,
     destructive: false,
-    appGranted: false,
-    needsComputerAccess: false
+    awaitsAnswer: false
   };
 
   return [true, false].some((readOnly) => cell({ ...context, readOnly }) === 'ask');

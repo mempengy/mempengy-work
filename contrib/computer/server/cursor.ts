@@ -2,8 +2,8 @@
  * Where the agent's cursor is while it works in a window. The cursor belongs to a point in that window, so its place on screen is
  * always worked out from where the window is now. No Electron here, so it can be tested.
  */
-import { errorMessage } from '../../shared/errors';
-import { CURSOR_DRAG_MS, CURSOR_MOVE_MS } from '../agent-cursor';
+import { errorMessage } from '../../../src/shared/errors';
+import { CURSOR_DRAG_MS, CURSOR_MOVE_MS } from '../../../src/main/agent-cursor';
 import type { WindowInfo } from './driver';
 
 export interface Point {

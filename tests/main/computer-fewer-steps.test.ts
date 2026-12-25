@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { AppInfo, ComputerDriver, DriverResult, WindowInfo } from '../../src/main/computer/driver';
-import { ControlLock } from '../../src/main/computer/guard';
-import { computerTools, type ComputerDeps } from '../../src/main/computer/tools';
+import type { AppInfo, ComputerDriver, DriverResult, WindowInfo } from '../../contrib/computer/server/driver';
+import { ControlLock } from '../../contrib/computer/server/guard';
+import { computerTools, type ComputerDeps } from '../../contrib/computer/server/tools';
 
 const NOTES = 'com.example.notes';
 const CHROME = 'com.google.Chrome';

@@ -79,8 +79,7 @@ export function planGuard(isPlanning: (threadId: string) => boolean) {
           readOnly: !!verdict?.ok,
           allowlisted: false,
           destructive: false,
-          appGranted: false,
-          needsComputerAccess: false
+          awaitsAnswer: false
         };
         if (decide(name, 'code', ctx) === 'deny') {
           return refuse(verdict && !verdict.ok ? bashRefusal(verdict.reason, verdict.use) : PLAN_REFUSAL);

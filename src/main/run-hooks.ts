@@ -1,4 +1,4 @@
-import type { AgentEvent, FinishedWork, PermissionMode, RunOptions } from '../shared/events';
+import type { AgentEvent, Decision, FinishedWork, PermissionMode, RunOptions } from '../shared/events';
 import type { Block } from '../shared/transcript';
 
 export type TurnOutcome = 'done' | 'failed' | 'stopped';
@@ -46,6 +46,8 @@ export interface RunHooks {
   onComment?: (threadId: string, commentId: number, text: string, pinned: string) => string[] | void;
   /** True for a line the feature put into the chat as a user message. It is not the user's words, so it is not the request a turn answers. */
   isInternalLine?: (text: string) => boolean;
+  /** The user answered the requests a run was waiting on, before it goes on. `requests` and `decisions` are in the same order. */
+  onAnswers?: (threadId: string, requests: { call: { id: string; name: string; args?: Record<string, unknown> } }[], decisions: Decision[]) => void;
   /** Work the feature ran in the background for this chat that has ended and the agent has not been told of. `told` marks it as told. */
   finishedWork?: (threadId: string) => { notes: string[]; news: FinishedWork[]; told: () => void };
   /** True for a chat the feature runs on its own: its end is the feature's business, and nobody is woken for it. */
@@ -103,6 +105,7 @@ export function composeHooks(hooks: readonly RunHooks[]): RunHooks {
 
       return { notes: done.flatMap((work) => work.notes), news: done.flatMap((work) => work.news), told: () => done.forEach((work) => work.told()) };
     },
+    onAnswers: (id, requests, decisions) => hooks.forEach((hooks) => hooks.onAnswers?.(id, requests, decisions)),
     isBackground: (id) => hooks.some((hooks) => hooks.isBackground?.(id)),
     isInternalLine: (text) => hooks.some((hooks) => hooks.isInternalLine?.(text)),
     describeWork: (blocks) => hooks.flatMap((hooks) => hooks.describeWork?.(blocks) ?? [])

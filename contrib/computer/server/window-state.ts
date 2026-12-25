@@ -6,7 +6,7 @@ import type { ComputerDriver, DriverResult, WindowInfo } from './driver';
 import { elementTree, imageParts, untrusted, type Element, type Part } from './results';
 import { timePart } from './timing';
 import { assignIds, type Shown, type Views } from './views';
-import { theme } from '../../themes/active';
+import { theme } from '../../../src/themes/active';
 
 export const MAX_IMAGE = 1280;
 
