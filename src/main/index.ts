@@ -1,9 +1,12 @@
 import * as dev from './dev';
 import { registerFrameScheme } from './shown-protocol';
 import { app, ipcMain, type BrowserWindow } from 'electron';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { enableCompileCache, flushCompileCache } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import { listenForOpenFolder } from './open-folder';
 import { APP_ID, appPaths } from './paths';
 import { applyPendingReset } from './stored-data';
@@ -33,12 +36,55 @@ if (isFirstInstance) {
 
 registerFrameScheme();
 listenForOpenFolder();
+// Compiling `./bootstrap` keeps the main process busy for a moment, and a window on screen meanwhile cannot be moved. Node's compile
+// cache keeps the compiled code from one launch to the next, in `userData`, which sandboxed commands cannot write.
+const compiledCode = join(paths.browser, 'compiled-code');
+/** Says which build the cache was last filled by: a new build compiles again, as does a first launch. */
+const cacheStamp = join(compiledCode, 'filled-by');
+const buildStamp = `${app.getVersion()} ${statSync(fileURLToPath(import.meta.url)).mtimeMs}`;
+const isCodeCompiled = existsSync(cacheStamp) && readFileSync(cacheStamp, 'utf8') === buildStamp;
+enableCompileCache(compiledCode);
+
+/** The longest a first launch waits for the compiling thread before it carries on without. */
+const COMPILE_WAIT_MS = 15_000;
+
+/**
+ * Compiles the app's code on another thread, into the cache, while the window shows and can be moved. The thread loads the code until
+ * it reaches `electron`, which only the main process has: the load stops there, before anything in the code has run, and the thread
+ * exits. The main thread then loads the same code from the cache. Resolves, whatever happens, when the thread is done.
+ */
+function compileOnAnotherThread(): Promise<void> {
+  const folder = fileURLToPath(new URL('.', import.meta.url));
+  const file = readdirSync(folder).find((name) => /^bootstrap-.*\.js$/.test(name));
+  if (!file) {
+    return Promise.resolve();
+  }
+
+  const source = `
+    const { enableCompileCache, flushCompileCache } = require('node:module');
+    enableCompileCache(${JSON.stringify(compiledCode)});
+    import(${JSON.stringify(pathToFileURL(join(folder, file)).href)}).catch(() => {}).finally(() => {
+      flushCompileCache();
+      process.exit(0);
+    });`;
+
+  return new Promise<void>((resolve) => {
+    const worker = new Worker(source, { eval: true });
+    const timer = setTimeout(() => void worker.terminate().then(() => resolve()), COMPILE_WAIT_MS);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+
+    worker.on('exit', done);
+    worker.on('error', done);
+  });
+}
 
 /**
  * This file stays small so the window can open before the rest of the main process is loaded: the agent, providers, stores
- * and tools live in `./bootstrap`, which is imported once the window shows: loading it keeps this process busy for a few hundred
- * milliseconds, and the page can neither load nor appear meanwhile. The window's preload holds every request back until `app:ready` answers, so
- * the renderer can start at once and still never meets a missing handler.
+ * and tools live in `./bootstrap`, which is imported once the window shows. The window's preload holds every request back until
+ * `app:ready` answers, so the renderer can start at once and still never meets a missing handler.
  */
 let booted: () => void;
 const ready = new Promise<void>((resolve) => (booted = resolve));
@@ -108,12 +154,23 @@ app.whenReady().then(async () => {
     }
   });
   await windowShown(mainWindow());
-  const shown = sinceStart();
+
+  const started = sinceStart();
   try {
+    // The first launch of a build compiles the code on another thread, so the window stays free to move meanwhile.
+    if (!isCodeCompiled) {
+      await compileOnAnotherThread();
+    }
+
     const { boot } = await import('./bootstrap');
     const loaded = sinceStart();
     await boot(paths);
-    console.log(`[startup] window ${shown} ms, code loaded ${loaded} ms, ready ${sinceStart()} ms`);
+    // Written now rather than at quit, which a crash or a forced quit would skip.
+    flushCompileCache();
+    writeFileSync(cacheStamp, buildStamp);
+    console.log(
+      `[startup] ${isCodeCompiled ? 'compiled already' : 'compiled on another thread'}, window shown by ${started} ms, code loaded ${loaded} ms, ready ${sinceStart()} ms`
+    );
   } catch (e) {
     console.error('[startup] The app failed to start:', e);
   } finally {
