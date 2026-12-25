@@ -1,45 +1,22 @@
-import { History, Download } from 'lucide-preact';
 import { docsOf } from '@/docs';
 import { isArtifactTab, isContribTab, type Tab } from '@/tabs';
 import type { ArtifactKind } from '../../../../shared/artifact-kinds';
 import { featureArtifactType } from '@/contrib-host/artifact-types';
 import { featureTab } from '@/contrib-host/registry';
-import { downloadFlow } from '../downloads';
 import { downloadA2UI } from '../A2UIEditor';
 import { downloadHtml } from '../HtmlPreview';
-import { Button } from '../ui/button';
 import { copy } from '../../../../themes/active';
+import { HistoryDownloadActions } from './HistoryDownloadActions';
 import { usePaneView } from '@/components/pane-view';
-
-interface HistoryDownloadProps {
-  downloadLabel: string;
-  onHistory: () => void;
-  onDownload: () => void;
-}
-
-/** The two buttons of the canvas kinds: version history and download. */
-function HistoryDownloadActions({ downloadLabel, onHistory, onDownload }: HistoryDownloadProps) {
-  return (
-    <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-      <Button variant="ghost" size="icon" title={copy.common.history.title} aria-label={copy.common.history.title} onClick={onHistory}>
-        <History size={14} />
-      </Button>
-      <Button variant="ghost" size="icon" title={downloadLabel} aria-label={downloadLabel} onClick={onDownload}>
-        <Download size={14} />
-      </Button>
-    </div>
-  );
-}
 
 interface CanvasActions {
   downloadLabel: string;
-  historyOf: (view: ReturnType<typeof usePaneView>) => ReturnType<typeof usePaneView>['flowHistoryOpen'];
+  historyOf: (view: ReturnType<typeof usePaneView>) => ReturnType<typeof usePaneView>['a2uiHistoryOpen'];
   download: (threadId: string | null, artifactId: number) => Promise<unknown>;
 }
 
 /** The kinds that show version history and download in the pane header. A kind not listed here has no buttons of its own. */
 const CANVAS_ACTIONS: Partial<Record<ArtifactKind, CanvasActions>> = {
-  flow: { downloadLabel: copy.pane.downloadJson, historyOf: (view) => view.flowHistoryOpen, download: downloadFlow },
   a2ui: { downloadLabel: copy.pane.downloadJson, historyOf: (view) => view.a2uiHistoryOpen, download: downloadA2UI },
   html: { downloadLabel: copy.pane.downloadCanvas, historyOf: (view) => view.htmlHistoryOpen, download: downloadHtml }
 };
@@ -47,10 +24,9 @@ const CANVAS_ACTIONS: Partial<Record<ArtifactKind, CanvasActions>> = {
 function ArtifactActions({ active, threadId }: { active: Tab; threadId: string | null }) {
   const paneView = usePaneView();
 
-  if (active.kind === 'office') {
-    const Actions = featureArtifactType('office')?.Actions;
-
-    return Actions ? <Actions threadId={threadId} docId={active.id} format={docsOf(threadId).find((doc) => doc.id === active.id)?.format} /> : null;
+  const FeatureActions = isArtifactTab(active) ? featureArtifactType(active.kind)?.Actions : undefined;
+  if (FeatureActions && isArtifactTab(active)) {
+    return <FeatureActions threadId={threadId} docId={active.id} format={docsOf(threadId).find((doc) => doc.id === active.id)?.format} />;
   }
 
   const actions = isArtifactTab(active) ? CANVAS_ACTIONS[active.kind] : undefined;

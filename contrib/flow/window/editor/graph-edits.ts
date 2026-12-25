@@ -1,7 +1,7 @@
 /** What an edit makes of the graph. Nothing here changes what it is given, so the canvas can keep the old graph for undo. */
 import type { Edge } from '@xyflow/react';
-import type { FlowDirection, FlowNodeKind } from '../../../../shared/flow';
-import { copy } from '../../../../themes/active';
+import type { FlowDirection, FlowNodeKind } from '../../../../src/shared/flow';
+import { copy } from '../../../../src/themes/active';
 import { EDGE_BASE, NODE_PALETTE, deselect, type FlowNode, type PengyNodeData } from './model';
 
 export interface Graph {

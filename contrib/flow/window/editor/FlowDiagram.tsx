@@ -1,9 +1,9 @@
 import { Background, Controls, MiniMap, ReactFlow, type Edge } from '@xyflow/react';
 import { Plus } from 'lucide-preact';
-import type { FlowNodeKind } from '../../../../shared/flow';
-import { cn } from '@/lib/utils';
-import { copy } from '../../../../themes/active';
-import { Tip } from '../ui/tooltip';
+import type { FlowNodeKind } from '../../../../src/shared/flow';
+import { cn } from '../../../../src/renderer/src/lib/utils';
+import { copy } from '../../../../src/themes/active';
+import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';
 import type { createPointerActions } from './create-actions';
 import { NODE_DRAG_TYPE, NODE_PALETTE, type FlowNode } from './model';
 import { KIND_META, NodeCtx, nodeTypes, type NodeActions } from './PengyNode';

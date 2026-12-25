@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'preact/hooks';
-import { api } from '@/api';
+import { api } from '../../../../src/renderer/src/api';
 
-import type { ArtifactVersion } from '../../../../shared/ipc';
-import { copy } from '../../../../themes/active';
-import type { ArtifactSession } from '../artifact-session';
-import { artifactTick } from '../editor-state';
-import { useAnimatedPresence } from '../ui/motion';
-import { usePaneThreadId } from '@/pane-context';
-import { usePaneView } from '@/components/pane-view';
+import type { ArtifactVersion } from '../../../../src/shared/ipc';
+import { copy } from '../../../../src/themes/active';
+import type { ArtifactSession } from '../../../../src/renderer/src/components/artifact-session';
+import { artifactTick } from '../../../../src/renderer/src/components/editor-state';
+import { useAnimatedPresence } from '../../../../src/renderer/src/components/ui/motion';
+import { usePaneThreadId } from '../../../../src/renderer/src/pane-context';
+import { useFlowHistoryOpen } from '../history-state';
 
 const ago = (time: number) => new Date(time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** The earlier versions of the diagram, over the canvas, to go back to one. */
 export function FlowHistoryMenu({ session, docId }: { session: ArtifactSession | null; docId: number }) {
-  const { flowHistoryOpen } = usePaneView();
+  const flowHistoryOpen = useFlowHistoryOpen();
   const id = usePaneThreadId();
   const tick = artifactTick.value;
   const [versions, setVersions] = useState<ArtifactVersion[]>([]);

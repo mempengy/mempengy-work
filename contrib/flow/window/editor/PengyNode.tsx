@@ -2,10 +2,10 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useRef } from 'preact/hooks';
 import { Handle, type Node, type NodeProps } from '@xyflow/react';
 import { GitBranch, LogIn, LogOut, Settings2 } from 'lucide-preact';
-import type { FlowNodeKind } from '../../../../shared/flow';
-import { cn } from '@/lib/utils';
-import { Tip } from '../ui/tooltip';
-import { copy } from '../../../../themes/active';
+import type { FlowNodeKind } from '../../../../src/shared/flow';
+import { cn } from '../../../../src/renderer/src/lib/utils';
+import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';
+import { copy } from '../../../../src/themes/active';
 import { sourcePos, targetPos, type PengyNodeData } from './model';
 
 export type NodeActions = {

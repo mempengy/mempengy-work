@@ -45,6 +45,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
       transcripts: models.transcripts,
       settings,
       artifacts: stores.artifacts,
+      comments: stores.comments,
       // The parts other features give are looked up when they are used: the host is made before them.
       actorOf: (threadId) => features.privileged.actorOf(threadId),
       claims: () => features.privileged.claiming,

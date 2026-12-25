@@ -1,7 +1,7 @@
 import { MarkerType, Position, type Edge, type Node } from '@xyflow/react';
 import dagre from '@dagrejs/dagre';
-import type { FlowData, FlowDirection, FlowEdgeData, FlowNodeKind } from '../../../../shared/flow';
-import { copy } from '../../../../themes/active';
+import type { FlowData, FlowDirection, FlowEdgeData, FlowNodeKind } from '../../../../src/shared/flow';
+import { copy } from '../../../../src/themes/active';
 
 export const NODE_W = 200;
 export const NODE_H = 68;

@@ -2,7 +2,7 @@ import { api } from '@/api';
 
 import { flushEditors } from './editor-state';
 
-const save = (blob: Blob, name: string) => {
+export const save = (blob: Blob, name: string) => {
   const url = URL.createObjectURL(blob);
   const el = document.createElement('a');
   el.href = url;
@@ -40,19 +40,4 @@ export async function downloadDeck(id: string | null, docId: number) {
 
   const type = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   save(new Blob([bytes as BlobPart], { type }), `${artifact.title.replace(/[^\w .-]+/g, '').trim() || 'presentation'}.pptx`);
-}
-
-/** Download the active flow artifact as a .json file. */
-export async function downloadFlow(id: string | null, docId: number) {
-  if (!id) {
-    return;
-  }
-
-  await flushEditors();
-  const artifact = await api.artifacts.get(id, docId);
-  if (!artifact) {
-    return;
-  }
-
-  save(new Blob([artifact.markdown], { type: 'application/json' }), `${artifact.title.replace(/[^\w .-]+/g, '').trim() || 'flow'}.json`);
 }

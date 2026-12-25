@@ -7,6 +7,8 @@ import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { CLAIM_TTL_MS, ClaimStore, locksOf } from '../../src/main/claims';
+import { ArtifactSession } from '../../src/main/agent/tools/artifact-session';
+import { artifactFlowTools } from '../../contrib/flow/server/tools';
 import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
 import { officeTools } from '../../contrib/office/server/tools';
 import type { Actor } from '../../src/shared/actor';
@@ -39,7 +41,8 @@ function setup({ isHuddle = true } = {}) {
   const tools = Object.fromEntries(
     [
       ...artifactTools(store, new CommentStore(db), { resourceThreadId, actorOf, claims: access }),
-      ...officeTools(store, resourceThreadId, undefined, { actorOf, claims: access })
+      ...officeTools(store, resourceThreadId, undefined, { actorOf, claims: access }),
+      ...artifactFlowTools(new ArtifactSession(store, new CommentStore(db), access, { resourceThreadId, actorOf }))
     ].map((each) => [each.name, each])
   );
   const call = async (name: string, args: Record<string, unknown>, thread: string) =>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
-import type { FlowNodeKind } from '../../../../shared/flow';
+import type { FlowNodeKind } from '../../../../src/shared/flow';
 
 export type NodeDraft = { id: string; label: string; description: string; kind: FlowNodeKind };
 export type EdgeDraft = { id: string; label: string; animated: boolean };

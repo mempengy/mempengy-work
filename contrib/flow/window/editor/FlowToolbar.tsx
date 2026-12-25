@@ -1,8 +1,8 @@
 import { ArrowRightLeft, Code2, Copy, Eye, LayoutGrid, Magnet, Map as MapIcon, Maximize2, Plus, Redo2, Undo2 } from 'lucide-preact';
-import type { FlowDirection } from '../../../../shared/flow';
-import { cn } from '@/lib/utils';
-import { copy } from '../../../../themes/active';
-import { Tip } from '../ui/tooltip';
+import type { FlowDirection } from '../../../../src/shared/flow';
+import { cn } from '../../../../src/renderer/src/lib/utils';
+import { copy } from '../../../../src/themes/active';
+import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';
 import { DIRECTION_NAME } from './model';
 
 function ToolButton({

@@ -9,7 +9,8 @@ import type { ChecksResult } from '../../../../shared/events';
 import { openTab, layoutOf } from '@/tabs';
 import { setPane } from '@/layout';
 import { cn } from '@/lib/utils';
-import { FlowLinkCard } from '../FlowLinkCard';
+import type { ArtifactKind } from '../../../../shared/artifact-kinds';
+import { featureArtifactType } from '@/contrib-host/artifact-types';
 import { A2UILinkCard } from '../A2UILinkCard';
 import { HtmlLinkCard } from '../HtmlLinkCard';
 import { Collapse } from '../ui/motion';
@@ -184,6 +185,13 @@ function useToolBody(block: ToolBlock) {
   return { input, output, shell };
 }
 
+/** A link card of a kind whose feature draws it. */
+function LinkCardOf({ kind, id, title }: { kind: ArtifactKind; id: number; title?: string }) {
+  const LinkCard = featureArtifactType(kind)?.LinkCard;
+
+  return LinkCard ? <LinkCard id={id} title={title} className="mt-1.5" /> : null;
+}
+
 /** A link to the flow, visual or mockup the call made. */
 function ArtifactCards({ b }: { b: ToolBlock }) {
   const { flowCard, a2uiCard, htmlCard } = useMemo(
@@ -198,7 +206,7 @@ function ArtifactCards({ b }: { b: ToolBlock }) {
 
   return (
     <>
-      {flowCard && <FlowLinkCard flowId={flowCard.id} title={flowCard.title} className="mt-1.5" />}
+      {flowCard && <LinkCardOf kind="flow" id={flowCard.id} title={flowCard.title} />}
       {a2uiCard && <A2UILinkCard a2uiId={a2uiCard.id} title={a2uiCard.title} className="mt-1.5" />}
       {htmlCard && <HtmlLinkCard htmlId={htmlCard.id} title={htmlCard.title} className="mt-1.5" />}
     </>

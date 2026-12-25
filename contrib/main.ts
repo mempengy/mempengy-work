@@ -3,6 +3,7 @@ import type { MainFeature } from '../src/main/contrib-host/types';
 import { gitMain } from './git/main';
 import { codegraphMain } from './codegraph/main';
 import { computerMain } from './computer/main';
+import { flowMain } from './flow/main';
 import { officeMain } from './office/main';
 import { huddleMain } from './huddle/main';
 import { lspMain } from './lsp/main';
@@ -10,4 +11,15 @@ import { meetingMain } from './meeting/main';
 import { workerMain } from './worker/main';
 import { scratchpadMain } from './scratchpad/main';
 
-export const mainFeatures: MainFeature[] = [scratchpadMain, meetingMain, codegraphMain, gitMain, lspMain, huddleMain, workerMain, computerMain, officeMain];
+export const mainFeatures: MainFeature[] = [
+  scratchpadMain,
+  meetingMain,
+  codegraphMain,
+  gitMain,
+  lspMain,
+  huddleMain,
+  workerMain,
+  computerMain,
+  officeMain,
+  flowMain
+];
