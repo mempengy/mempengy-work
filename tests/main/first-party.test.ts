@@ -49,6 +49,13 @@ test('a part that needs a capability is given only to a feature that declares it
   assert.deepEqual(grantedParts(['participants'], parts).refused, []);
 });
 
+test('a card one feature waits on stays waited on when several features add to the agent', () => {
+  const call = { tool: 'a_tool', callId: 'c', args: {}, threadId: 't' };
+  const joined = joinExtensions([{ promptNote: () => '' }, { awaitsAnswer: (asked) => asked.tool === 'a_tool' }])!;
+  assert.equal(joined.awaitsAnswer!(call), true);
+  assert.equal(joined.awaitsAnswer!({ ...call, tool: 'other' }), false);
+});
+
 test('several features add to the agent: notes and guards add up, a refusal comes from the first that has one', () => {
   const joined = joinExtensions([
     { promptNote: () => ' one', middleware: () => [], refusalFor: () => undefined },

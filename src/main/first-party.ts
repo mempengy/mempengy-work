@@ -70,7 +70,7 @@ function onlyOne(features: readonly FirstPartyFeature[], part: keyof FirstPartyF
 }
 
 /**
- * What several features add to every agent, as one. Notes and guards add up, refusals come from the first feature that has one, and
+ * What several features add to every agent, as one. Notes and guards add up, a card that waits on the user is waited for if any feature says so, refusals come from the first feature that has one, and
  * only one feature may keep tools for chats with a role.
  */
 export function joinExtensions(extensions: readonly AgentExtension[]): AgentExtension | undefined {
@@ -89,7 +89,8 @@ export function joinExtensions(extensions: readonly AgentExtension[]): AgentExte
     middleware: (toolNames) => extensions.flatMap((extension) => extension.middleware?.(toolNames) ?? []),
     ...(roleOnly[0] ? { roleOnlyTools: roleOnly[0] } : {}),
     refusalFor: (threadId) => extensions.map((extension) => extension.refusalFor?.(threadId)).find(Boolean),
-    isSureToFail: (threadId, call) => extensions.some((extension) => extension.isSureToFail?.(threadId, call))
+    isSureToFail: (threadId, call) => extensions.some((extension) => extension.isSureToFail?.(threadId, call)),
+    awaitsAnswer: (call) => extensions.some((extension) => extension.awaitsAnswer?.(call))
   };
 }
 
