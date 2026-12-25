@@ -123,20 +123,33 @@ function dragHandlers({ id, tab, following, drag, onDrag }: TabChipProps) {
   };
 }
 
-/** The tabs each chat's strip is showing, so a tab that arrives in a strip already showing can be told from the tabs of a chat just opened. */
-const shownTabs = new Map<string, Set<string>>();
+/** The chats whose strip is on screen, and the tabs it shows, so a tab that arrives in a strip already showing can be told from the tabs of a chat just opened. */
+const strips = new Map<string, Set<string>>();
 
-/** Whether this tab was opened just now in a strip that was already showing, which is when it grows into place instead of fading in. */
-function useIsNewTab(id: string | null, tabKey: string): boolean {
-  const isNew = useRef(!!id && !!shownTabs.get(id)?.size && !shownTabs.get(id)!.has(tabKey));
+/** Marks a chat's strip as on screen while its header is. The header calls it, so a strip with no tabs yet still counts. */
+export function useStripShown(id: string | null) {
   useLayoutEffect(() => {
     if (!id) {
       return;
     }
 
-    const keys = shownTabs.get(id) ?? new Set<string>();
+    strips.set(id, strips.get(id) ?? new Set<string>());
+
+    return () => void strips.delete(id);
+  }, [id]);
+}
+
+/** Whether this tab was opened just now in a strip that was already showing, which is when it grows into place instead of fading in. */
+function useIsNewTab(id: string | null, tabKey: string): boolean {
+  const isNew = useRef(!!id && !!strips.get(id) && !strips.get(id)!.has(tabKey));
+  useLayoutEffect(() => {
+    if (!id) {
+      return;
+    }
+
+    const keys = strips.get(id) ?? new Set<string>();
     keys.add(tabKey);
-    shownTabs.set(id, keys);
+    strips.set(id, keys);
 
     return () => void keys.delete(tabKey);
   }, [id, tabKey]);
