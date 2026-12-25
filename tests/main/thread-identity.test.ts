@@ -106,6 +106,7 @@ test('an export from an older build gets the same, and the chats already here ke
   const folder = temporaryFolder();
   const old = openOldDatabase(':memory:');
   seedOldChats(old);
+  old.exec('CREATE TABLE chat_modes (thread_id TEXT, feature TEXT)'); // as below: only so that today's exporter can read it
   old.exec('CREATE TABLE huddle_questions (id INTEGER)'); // only so that today's exporter can read it: the part is taken out again below
   const dir = join(folder, 'pengy');
   mkdirSync(dir);
@@ -164,4 +165,16 @@ test('a compaction turn is found by its mark, and in older checkpoints by its pr
     await save('3', [...talk, note, new AIMessage('OK')], '2');
     assert.equal(await new SqliteSaver(db).checkpointBeforeCompact('t'), '1', name);
   }
+});
+
+test("a feature's mode is on for a chat until it is switched off, and shows on the chat's row", () => {
+  const { threads } = openStores();
+  const chat = threads.create(null, 'm').id;
+  assert.deepEqual(threads.get(chat)!.modes, []);
+  threads.setMode(chat, 'huddle', true);
+  threads.setMode(chat, 'huddle', true);
+  assert.deepEqual(threads.get(chat)!.modes, ['huddle']);
+  assert.equal(threads.hasMode(chat, 'huddle'), true);
+  threads.setMode(chat, 'huddle', false);
+  assert.deepEqual(threads.get(chat)!.modes, []);
 });

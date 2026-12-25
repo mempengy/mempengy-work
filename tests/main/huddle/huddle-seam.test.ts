@@ -68,7 +68,7 @@ test('a member runs in a role of its own: the rules with the persona named, then
 test('Huddle mode adds its note until a huddle starts', () => {
   const { threads, service, hooks, chat } = setup();
   assert.deepEqual(hooks.notes?.(chat), []);
-  threads.setHuddleMode(chat, true);
+  threads.setMode(chat, 'huddle', true);
   assert.deepEqual(hooks.notes?.(chat), [HUDDLE_MODE_NOTE]);
   service.start(chat, 'Price it', [PRESET_HATS[0].id]);
   assert.deepEqual(hooks.notes?.(chat), []);

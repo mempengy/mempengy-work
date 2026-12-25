@@ -32,7 +32,7 @@ const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfA
       });
     },
     'threads:setPlan': (_e, id, on) => threads.setPlan(id, !!on),
-    'threads:setHuddleMode': (_e, id, on) => threads.setHuddleMode(id, !!on),
+    'threads:setMode': (_e, id, feature, on) => threads.setMode(id, String(feature), !!on),
     'threads:setPermission': (_e, id, permission) => {
       if (!PERMISSIONS.includes(permission)) {
         throw new Error(copy.system.chats.unknownMode);

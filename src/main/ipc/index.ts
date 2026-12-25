@@ -53,7 +53,7 @@ const LIBRARY_CHANGES = new Set<Channel>([
   'threads:move',
   'threads:moveWorkspace',
   'threads:setPlan',
-  'threads:setHuddleMode',
+  'threads:setMode',
   'threads:setPermission',
   'threads:setSandbox',
   'threads:fork',

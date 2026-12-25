@@ -85,7 +85,7 @@ export {
   moveThreadWorkspace,
   removeThread,
   renameThread,
-  setHuddleMode,
+  setChatMode,
   setPlanMode,
   setThreadPermission,
   setThreadSandbox

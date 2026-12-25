@@ -31,9 +31,9 @@ export async function setPlanMode(id: string, on: boolean) {
   await refreshThreads();
 }
 
-/** Turns huddle mode on or off for a chat: the agent starts a huddle for the request. */
-export async function setHuddleMode(id: string, on: boolean) {
-  await guarded(api.threads.setHuddleMode(id, on));
+/** Turns one of a feature's modes on or off for a chat (the huddle's has the agent start a huddle for the request). */
+export async function setChatMode(id: string, feature: string, isOn: boolean) {
+  await guarded(api.threads.setMode(id, feature, isOn));
   await refreshThreads();
 }
 
@@ -89,13 +89,13 @@ async function attachToFolder(created: ThreadRow, folder: string, wid: string | 
 }
 
 /** Turns on the modes picked before the chat existed. */
-async function applyDraftModes(id: string, { isPlanned, isHuddled }: NewChat) {
+async function applyDraftModes(id: string, { isPlanned, modes }: NewChat) {
   if (isPlanned) {
     await guarded(api.threads.setPlan(id, true));
   }
 
-  if (isHuddled) {
-    await guarded(api.threads.setHuddleMode(id, true));
+  for (const feature of modes) {
+    await guarded(api.threads.setMode(id, feature, true));
   }
 }
 
