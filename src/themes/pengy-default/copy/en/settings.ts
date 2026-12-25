@@ -440,7 +440,6 @@ export default {
     baseUrl: 'Base URL',
     reconnect: 'Reconnect',
     notConnected: 'Not connected',
-    replaceKey: 'Replace key',
     name: 'Provider name',
     custom: 'Custom providers',
     code: 'Verification code',

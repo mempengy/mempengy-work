@@ -48,7 +48,7 @@ function providerStatusLine(isConnected: boolean, status: { needsReauth?: boolea
   );
 }
 
-function providerActionLabel(state: { isOpen: boolean; isConnected: boolean; needsReauth: boolean; hasMultipleMethods: boolean }): string {
+function providerActionLabel(state: { isOpen: boolean; isConnected: boolean; needsReauth: boolean }): string {
   if (state.isOpen) {
     return copy.common.close;
   }
@@ -61,7 +61,7 @@ function providerActionLabel(state: { isOpen: boolean; isConnected: boolean; nee
     return copy.settings.providers.reconnect;
   }
 
-  return state.hasMultipleMethods ? copy.settings.providers.manage : copy.settings.providers.replaceKey;
+  return copy.settings.providers.manage;
 }
 
 /** A card opens while its sign-in is under way and closes once it succeeds. */
@@ -122,7 +122,7 @@ export function ProviderCard({ provider }: { provider: ProviderMeta }) {
   const [open, setOpen] = useOpenDuringSignIn(provider.id);
   const needsReauth = !!status?.needsReauth;
   const showUsage = has && !!provider.supportsUsageLimits;
-  const actionLabel = providerActionLabel({ isOpen: open, isConnected: has, needsReauth, hasMultipleMethods: provider.auth.length > 1 });
+  const actionLabel = providerActionLabel({ isOpen: open, isConnected: has, needsReauth });
 
   return (
     <Card
