@@ -6,6 +6,8 @@ import { OFFICE_GUIDE } from './common/guide';
 /** The file is read again whenever the user may have changed it. */
 const reading: ContribTool = { effect: 'internal', category: 'artifact', limits: { repeat: 'guard', rereadable: true } };
 const changing: ContribTool = { effect: 'internal', category: 'artifact', limits: { repeat: 'guard', changes: true } };
+/** The same, on a file that is already there. */
+const editing: ContribTool = { ...changing, editsArtifact: true };
 
 export const office: FeatureManifest = {
   id: 'office',
@@ -17,10 +19,10 @@ export const office: FeatureManifest = {
     office_outline: reading,
     office_preview: { effect: 'internal', category: 'artifact', limits: { repeat: 'guard' } },
     office_read: reading,
-    office_replace: changing,
-    office_pptx_edit: changing,
-    office_pptx_replace_slide: changing,
-    office_xlsx_write: changing
+    office_replace: editing,
+    office_pptx_edit: editing,
+    office_pptx_replace_slide: editing,
+    office_xlsx_write: editing
   },
   toolGroups: {
     office: {

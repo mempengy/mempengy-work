@@ -76,19 +76,6 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   ],
   show_image: [copy.chat.tools.show_image.done, copy.chat.tools.show_image.doing],
   show_frame: [copy.chat.tools.show_frame.done, copy.chat.tools.show_frame.doing, (arg) => quoteOr(arg('title'), copy.chat.tools.show_frame.unnamed)],
-  office_create: [
-    copy.chat.tools.office_create.done,
-    copy.chat.tools.office_create.doing,
-    (arg) => quoteOr(arg('title'), copy.chat.tools.office_create.unnamed)
-  ],
-  office_outline: [copy.chat.tools.office_outline.done, copy.chat.tools.office_outline.doing],
-  office_read: [copy.chat.tools.office_read.done, copy.chat.tools.office_read.doing],
-  office_find: [copy.chat.tools.office_find.done, copy.chat.tools.office_find.doing],
-  office_preview: [copy.chat.tools.office_preview.done, copy.chat.tools.office_preview.doing],
-  office_replace: [copy.chat.tools.office_replace.done, copy.chat.tools.office_replace.doing],
-  office_pptx_edit: [copy.chat.tools.office_pptx_edit.done, copy.chat.tools.office_pptx_edit.doing],
-  office_pptx_replace_slide: [copy.chat.tools.office_pptx_replace_slide.done, copy.chat.tools.office_pptx_replace_slide.doing],
-  office_xlsx_write: [copy.chat.tools.office_xlsx_write.done, copy.chat.tools.office_xlsx_write.doing],
   artifact_section: [
     copy.chat.tools.artifact_section.done,
     copy.chat.tools.artifact_section.doing,

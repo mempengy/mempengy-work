@@ -30,6 +30,8 @@ export interface ContribTool {
   needsVision?: true;
   /** Sub-agents that only read may use it. */
   subagentRead?: true;
+  /** The tool changes an artifact that already exists (not one that makes a new artifact), so a comment the user asked about counts as answered by it. */
+  editsArtifact?: true;
   /** The tool shows something in the chat itself: it returns `{ chatView: { feature, payload } }` as its artifact, and the feature draws the block (`chatViews`), so the call keeps no row of its own. */
   chatView?: true;
   /** The window draws a component for it (`toolViews`), so its call keeps a row of its own instead of folding into a group. */
