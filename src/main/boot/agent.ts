@@ -1,7 +1,8 @@
-import { BrowserWindow, type WebContents } from 'electron';
+import { BrowserWindow, shell, type WebContents } from 'electron';
 import { join } from 'node:path';
 import { mainFeatures } from '../../../contrib/main';
 import { CONTRIB_EVENT } from '../../shared/contrib';
+import { theme } from '../../themes/active';
 import { SqliteSaver } from '../agent/checkpointer';
 import { modelInfo, profileFor } from '../agent/profiles';
 import { AgentService } from '../agent/service';
@@ -69,7 +70,25 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     astGrep: () => services.search.astGrep(),
     invalidateAgents,
     windowOfSender: (sender) => BrowserWindow.fromWebContents(sender as WebContents) ?? undefined,
-    send: (event) => appWindows().filter((window) => push(window.webContents, CONTRIB_EVENT, event)).length
+    send: (event) => appWindows().filter((window) => push(window.webContents, CONTRIB_EVENT, event)).length,
+    skills: {
+      list: (workspace) => extensions.skills.list(workspace),
+      read: (id, workspace) => extensions.skills.read(id, workspace)
+    },
+    createChatModel: async (modelRef) => {
+      const ref = modelRef || settings.public().activeModel;
+      if (!ref) {
+        throw new Error('No model is configured. Connect a provider in Settings first.');
+      }
+
+      return models.providers.resolveModel(ref);
+    },
+    openExternal: (url) => {
+      if (url.startsWith('https://')) {
+        void shell.openExternal(url);
+      }
+    },
+    personaName: () => settings.public().profile.personaName?.trim() || theme.brand.persona
   });
   stores.artifacts.people = features.privileged.people;
   features.privileged.listen(stores.bus);

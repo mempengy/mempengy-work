@@ -29,6 +29,9 @@ export type { Artifact, Comment, FileAnchor } from '../shared/ipc';
 // What the visuals uses.
 export { FRAME_SCHEME } from '../shared/frame-scheme';
 
+// Skills types.
+export type { SkillInfo } from '../shared/ipc';
+
 // What the a2ui uses.
 export { isRecord } from '../shared/guards';
 export type { ArtifactVersion } from '../shared/ipc';

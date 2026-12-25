@@ -2,6 +2,7 @@
 import { signal } from '@preact/signals';
 import type { ThreadMode } from '../../../shared/events';
 import type { OpenRequest } from '../../../shared/ipc';
+import { featurePageById } from '../contrib-host/registry';
 import { recordNav, startNav, stepNav, type NavEntry } from '../history';
 import { changeNewChat, composerFocusTick, focusedNewChat, resetNewChat, setDraftProject } from './drafts';
 import { settingsOpen } from './settings';
@@ -22,7 +23,9 @@ import {
 } from './library';
 import { focusedPaneId, newChatStarted } from './pane-workspace';
 
-export const appPage = signal<'chat' | 'plugins'>('chat');
+export type AppPage = 'chat' | 'plugins' | `contrib:${string}`;
+
+export const appPage = signal<AppPage>('chat');
 export const pluginSection = signal<'discover' | 'installed' | 'connectors' | 'skills'>('discover');
 export const searchOpen = signal(false);
 
@@ -89,11 +92,30 @@ export function openPlugins(record = true) {
   }
 }
 
-const isNavValid = (entry: NavEntry) => entry.kind !== 'thread' || !!threadById(entry.threadId);
+export function openFeaturePage(id: `contrib:${string}`, record = true) {
+  const page = featurePageById(id);
+  if (page?.modes?.length && !page.modes.includes(appMode.value)) {
+    setAppModeSilently(page.modes[0]);
+  }
+
+  appPage.value = id;
+  if (record) {
+    recordNav({ kind: 'feature-page', id });
+  }
+}
+
+const isNavValid = (entry: NavEntry) =>
+  (entry.kind !== 'thread' || !!threadById(entry.threadId)) && (entry.kind !== 'feature-page' || !!featurePageById(entry.id));
 
 async function applyNavEntry(entry: NavEntry) {
   if (entry.kind === 'plugins') {
     openPlugins(false);
+
+    return;
+  }
+
+  if (entry.kind === 'feature-page') {
+    openFeaturePage(entry.id, false);
 
     return;
   }

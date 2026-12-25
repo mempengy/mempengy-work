@@ -1,6 +1,7 @@
 import { Briefcase, Code, Plus, Puzzle, Search } from 'lucide-preact';
 import { THREAD_MODES } from '../../../../shared/events';
-import { appPage, appMode, newThread, openPlugins, searchOpen, setAppMode } from '@/state';
+import { featurePages } from '@/contrib-host/registry';
+import { appPage, appMode, newThread, openFeaturePage, openPlugins, searchOpen, setAppMode } from '@/state';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { copy } from '../../../../themes/active';
@@ -71,6 +72,28 @@ export function SidebarNav() {
           <Puzzle size={13} />
           <span>{copy.sidebar.nav.plugins}</span>
         </button>
+        {featurePages(appMode.value).map((page) => {
+          const PageIcon = page.icon;
+          const active = appPage.value === page.id;
+          const busy = page.isBusy?.() ?? false;
+
+          return (
+            <button
+              key={page.id}
+              type="button"
+              class={cn(
+                'flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors',
+                active ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+              )}
+              aria-current={active ? 'page' : undefined}
+              onClick={() => openFeaturePage(page.id)}
+            >
+              <PageIcon size={13} />
+              <span class="truncate">{page.label}</span>
+              {busy && <span class="ml-auto size-2 shrink-0 animate-pulse rounded-full bg-primary" />}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

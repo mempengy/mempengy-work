@@ -7,6 +7,7 @@
 // Describing a feature.
 export type {
   FeatureArtifactType,
+  FeaturePage,
   FeatureSettings,
   FeatureTab,
   FeatureToggle,
@@ -60,6 +61,9 @@ export { useCommentsStore, usePaneDom, usePaneFeature, usePaneView } from '../re
 export { useDocs } from '../renderer/src/docs';
 export { personaName } from '../renderer/src/state';
 export type { RequestWords } from '../renderer/src/components/chat/approval-words';
+
+// What code review uses.
+export { activeProject, openPlugins, pickProjectFolder, pluginSection, workspaceTree } from '../renderer/src/state';
 
 // What the a2ui uses.
 export { SaveNotice } from '../renderer/src/components/SaveNotice';

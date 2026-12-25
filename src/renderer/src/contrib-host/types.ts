@@ -1,6 +1,6 @@
 /** What a `contrib/<feature>/renderer.ts` can add to the window. */
 import type { ComponentType } from 'preact';
-import type { AgentEvent, Decision } from '../../../shared/events';
+import type { AgentEvent, Decision, ThreadMode } from '../../../shared/events';
 import type { LucideIcon } from 'lucide-preact';
 import type { BodyProps, TabInfo } from '@/components/rightpane/tab-def';
 import type { ContribTab } from '@/tabs';
@@ -99,8 +99,22 @@ export interface ApprovalWords {
   describe: (args: Record<string, unknown>, personaName: string) => RequestWords;
 }
 
+export interface FeaturePage {
+  /** Page id, e.g. `contrib:code-review`. */
+  id: `contrib:${string}`;
+  label: string;
+  icon: LucideIcon;
+  /** Modes where this page appears in the sidebar below Plugins (omit for all modes). */
+  modes?: readonly ThreadMode[];
+  /** Lazily loaded full-page workspace component. */
+  load: () => Promise<{ default: ComponentType<{ dark: boolean }> }>;
+  /** Optional reactive busy indicator shown as a subtle dot in the sidebar. */
+  isBusy?: () => boolean;
+}
+
 export interface RendererFeature {
   manifest: FeatureManifest;
+  pages?: FeaturePage[];
   tabs?: FeatureTab[];
   /** How the kinds of artifact this feature owns look and open. */
   artifactTypes?: Partial<Record<ArtifactKind, FeatureArtifactType>>;

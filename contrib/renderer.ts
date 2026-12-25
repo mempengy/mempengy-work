@@ -16,6 +16,7 @@ import { lspRenderer } from './lsp/renderer';
 import { meetingRenderer } from './meeting/renderer';
 import { workerRenderer } from './worker/renderer';
 import { scratchpadRenderer } from './scratchpad/renderer';
+import { codeReviewRenderer } from './code-review/renderer';
 
 export const rendererFeatures: RendererFeature[] = [
   scratchpadRenderer,
@@ -33,5 +34,6 @@ export const rendererFeatures: RendererFeature[] = [
   browserRenderer,
   webRenderer,
   visualsRenderer,
-  memoryRenderer
+  memoryRenderer,
+  codeReviewRenderer
 ];

@@ -7,7 +7,21 @@ import type { ArtifactHit, ContentHit, FileHit } from '../../../shared/ipc';
 import { matchesWords, splitSnippet } from '../../../shared/search';
 import { ArtifactIcon } from './artifact-types';
 import { findArtifacts, findFiles, findMessages, openArtifact, openFile, useFound } from './search-found';
-import { activeId, newThread, openPlugins, projectById, restartOnboarding, searchOpen, selectThread, settingsOpen, threads, workspaceTree } from '../state';
+import { featurePages } from '@/contrib-host/registry';
+import {
+  activeId,
+  appMode,
+  newThread,
+  openFeaturePage,
+  openPlugins,
+  projectById,
+  restartOnboarding,
+  searchOpen,
+  selectThread,
+  settingsOpen,
+  threads,
+  workspaceTree
+} from '../state';
 import { overlays, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from '../layout';
 import { cn } from '@/lib/utils';
 import { UNMOUNT_ON_CLOSE } from './ui/motion';
@@ -66,13 +80,21 @@ const chatRow = (thread: (typeof threads.value)[number], snippet?: string): Row 
 });
 
 function actionRows(query: string): Row[] {
-  return ACTIONS.filter((action) => !query || matchesWords(action.label, query)).map<Row>((action) => ({
-    key: `a:${action.id}`,
-    group: copy.dialogs.search.groups.actions,
-    icon: action.icon,
-    label: action.label,
-    run: go(action.run)
-  }));
+  const pageActions = featurePages(appMode.value).map((page) => {
+    const PageIcon = page.icon;
+
+    return { id: page.id, label: page.label, icon: <PageIcon size={15} />, run: () => openFeaturePage(page.id) };
+  });
+
+  return [...ACTIONS, ...pageActions]
+    .filter((action) => !query || matchesWords(action.label, query))
+    .map<Row>((action) => ({
+      key: `a:${action.id}`,
+      group: copy.dialogs.search.groups.actions,
+      icon: action.icon,
+      label: action.label,
+      run: go(action.run)
+    }));
 }
 
 /** Chats whose title matches, then those where the words were said. */

@@ -7,12 +7,13 @@ import type { ContentHit } from '../../shared/ipc/chats';
 import { createSettingsFile } from '../settings-file';
 import type { RunHooks, RunOverrides } from '../run-hooks';
 import { joinFirstParty } from '../first-party';
+import { theme } from '../../themes/active';
 import { openFeatureDatabase } from './feature-database';
 import { grantedParts } from './privileged';
 import type { BrowserWindow } from 'electron';
 import { registerFileEngine } from '../file-engine';
 import { registerPartRules } from '../agent/tools/claim-rules';
-import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature } from './types';
+import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, FeatureSkills, MainFeature } from './types';
 
 export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' | 'rootOf' | 'invalidateAgents' | 'spawnIsolated' | 'astGrep'> {
   settingsDir: string;
@@ -27,6 +28,14 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   windowOfSender: (sender: unknown) => BrowserWindow | undefined;
   /** Tells every window of the app; gives how many it reached. */
   send: (event: ContribEvent) => number;
+  /** Read-only access to the app's Skills registry. */
+  skills?: FeatureSkills;
+  /** Creates a chat model for background feature tasks (e.g. code review). */
+  createChatModel?: FeatureContext['createChatModel'];
+  /** Opens an external https URL in the system browser. */
+  openExternal?: (url: string) => void;
+  /** Returns the current persona display name. */
+  personaName?: () => string;
 }
 
 /** Keys that last until the app quits, for a host made without a secret store. */
@@ -71,7 +80,15 @@ function contextFor(id: string, deps: HostDeps, opened: Map<string, DatabaseSync
     push: (contract, name, payload) => deps.send({ feature: contract.id, name, payload }),
     spawnIsolated: deps.spawnIsolated,
     astGrep: deps.astGrep,
-    invalidateAgents: deps.invalidateAgents
+    invalidateAgents: deps.invalidateAgents,
+    skills: deps.skills ?? { list: () => [], read: () => '' },
+    createChatModel:
+      deps.createChatModel ??
+      (() => {
+        throw new Error('No chat model provider is available.');
+      }),
+    openExternal: deps.openExternal ?? (() => undefined),
+    personaName: deps.personaName ?? (() => theme.brand.persona)
   };
 }
 

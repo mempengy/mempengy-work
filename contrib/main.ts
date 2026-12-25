@@ -16,6 +16,7 @@ import { lspMain } from './lsp/main';
 import { meetingMain } from './meeting/main';
 import { workerMain } from './worker/main';
 import { scratchpadMain } from './scratchpad/main';
+import { codeReviewMain } from './code-review/main';
 
 export const mainFeatures: MainFeature[] = [
   scratchpadMain,
@@ -33,5 +34,6 @@ export const mainFeatures: MainFeature[] = [
   browserMain,
   webMain,
   visualsMain,
-  memoryMain
+  memoryMain,
+  codeReviewMain
 ];

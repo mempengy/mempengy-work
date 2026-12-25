@@ -44,6 +44,18 @@ export type { ArtifactStore } from '../main/artifacts';
 export type { AnchoredComment, FileEngine, FollowedAnchor } from '../main/file-engine';
 export { extractText } from '../main/agent/documents/documents';
 
+// OAuth 2.0 flows (PKCE loopback & Device Authorization Grant).
+export {
+  DeviceAuthError,
+  isSafeAuthUrl,
+  pollDeviceToken,
+  refreshAccessToken,
+  startDeviceAuth,
+  type DeviceAuthorization,
+  type DeviceCodeFlowConfig,
+  type OAuthTokenResult
+} from '../main/agent/providers/auth/device-code';
+export { buildPkceAuthorizeUrl, exchangePkceCode, generatePkcePair, listenForPkceCallback, type PkceFlowConfig } from '../main/agent/providers/auth/pkce';
 // What the a2ui uses.
 export { ArtifactSession } from '../main/agent/tools/artifact-session';
 

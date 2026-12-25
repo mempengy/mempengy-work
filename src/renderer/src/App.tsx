@@ -1,5 +1,8 @@
 import { ArrowLeft, ArrowRight, PanelLeft } from 'lucide-preact';
+import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { featurePageById } from './contrib-host/registry';
+import type { FeaturePage } from './contrib-host/types';
 import { Sidebar } from './components/Sidebar';
 import { PaneWorkspace } from './components/PaneWorkspace';
 import { api } from './api';
@@ -197,6 +200,8 @@ export function App() {
 
   useAppConnections();
   const isOnPlugins = appPage.value === 'plugins';
+  const activeFeaturePage = appPage.value.startsWith('contrib:') ? featurePageById(appPage.value) : undefined;
+  const isOverlayPage = isOnPlugins || Boolean(activeFeaturePage);
 
   useEffect(() => {
     if (activeId.value) {
@@ -214,13 +219,18 @@ export function App() {
       {narrow && sidebarOpen.value && <div class="enter-soft fixed inset-0 z-30 bg-scrim/30" onClick={() => setSidebarOpen(false)} />}
       <Sidebar dark={dark} open={sidebarOpen.value} onToggleTheme={() => setDark((isDark) => !isDark)} />
       <div class="relative flex min-w-0 flex-1">
-        {/* The chats stay in place behind the plugins page: taking them down would lose how the window is split. */}
-        <div class={cn('flex min-w-0 flex-1', isOnPlugins && 'opacity-0')} inert={isOnPlugins}>
+        {/* The chats stay in place behind full-page overlays: taking them down would lose how the window is split. */}
+        <div class={cn('flex min-w-0 flex-1', isOverlayPage && 'opacity-0')} inert={isOverlayPage}>
           <PaneWorkspace dark={dark} narrow={narrow} />
         </div>
         {isOnPlugins && (
           <div class="absolute inset-0 flex">
             <PluginsWorkspace />
+          </div>
+        )}
+        {activeFeaturePage && (
+          <div class="absolute inset-0 flex">
+            <FeaturePageHost page={activeFeaturePage} dark={dark} />
           </div>
         )}
       </div>
@@ -231,6 +241,42 @@ export function App() {
       {notice.value && !settingsOpen.value && <NoticeToast />}
     </div>
   );
+}
+
+function FeaturePageHost({ page, dark }: { page: FeaturePage; dark: boolean }) {
+  const [Loaded, setLoaded] = useState<ComponentType<{ dark: boolean }> | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoaded(null);
+    void page
+      .load()
+      .then((module) => {
+        if (active) {
+          setLoaded(() => module.default);
+        }
+      })
+      .catch((e) => {
+        if (active) {
+          notice.value = ipcErrorMessage(e);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [page]);
+
+  if (!Loaded) {
+    return (
+      <main class="flex min-w-0 flex-1 flex-col bg-background">
+        <div class="drag h-12 shrink-0" />
+        <div class="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground">{copy.common.loading}</div>
+      </main>
+    );
+  }
+
+  return <Loaded dark={dark} />;
 }
 
 /** The sidebar toggle with back and forward, over the window's title bar. */

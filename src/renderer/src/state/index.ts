@@ -66,7 +66,19 @@ export {
   setDraftText,
   startNewChat
 } from './drafts';
-export { appPage, enterPane, goBack, goForward, newThread, openPlugins, pluginSection, searchOpen, selectThread, setAppMode } from './navigation';
+export {
+  appPage,
+  enterPane,
+  goBack,
+  goForward,
+  newThread,
+  openFeaturePage,
+  openPlugins,
+  pluginSection,
+  searchOpen,
+  selectThread,
+  setAppMode
+} from './navigation';
 export {
   createProject,
   createWorkspace,

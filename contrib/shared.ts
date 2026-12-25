@@ -16,6 +16,7 @@ import { lsp } from './lsp/shared';
 import { meeting } from './meeting/shared';
 import { worker } from './worker/shared';
 import { scratchpad } from './scratchpad/shared';
+import { codeReview } from './code-review/shared';
 
 export const manifests: FeatureManifest[] = [
   scratchpad,
@@ -33,5 +34,6 @@ export const manifests: FeatureManifest[] = [
   browser,
   web,
   visuals,
-  memory
+  memory,
+  codeReview
 ];

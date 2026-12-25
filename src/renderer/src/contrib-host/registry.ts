@@ -1,12 +1,18 @@
 // The window's one way into `contrib/`. Everything is looked up when asked, so a feature may import core modules that import this.
 // The features are handed in when the window starts (`startFeatures`), so that this file does not import them and they may import the core.
 import type { ContribTab } from '@/tabs';
-import type { AgentEvent, Decision } from '../../../shared/events';
+import type { AgentEvent, Decision, ThreadMode } from '../../../shared/events';
 import { setPreviews } from './client';
 import { setFeatureArtifactTypes } from './artifact-types';
-import type { ApprovalWords, ClaimPartWords, FeatureSettings, FeatureTab, FeatureToggle, RendererFeature, ToolView, ToolWords } from './types';
+import type { ApprovalWords, ClaimPartWords, FeaturePage, FeatureSettings, FeatureTab, FeatureToggle, RendererFeature, ToolView, ToolWords } from './types';
 
 let rendererFeatures: RendererFeature[] = [];
+
+const pages = (): FeaturePage[] => rendererFeatures.flatMap((feature) => feature.pages ?? []);
+
+export const featurePages = (mode?: ThreadMode): FeaturePage[] => (mode ? pages().filter((page) => !page.modes || page.modes.includes(mode)) : pages());
+
+export const featurePageById = (id: string): FeaturePage | undefined => pages().find((page) => page.id === id);
 
 const tabs = (): FeatureTab[] => rendererFeatures.flatMap((feature) => feature.tabs ?? []);
 

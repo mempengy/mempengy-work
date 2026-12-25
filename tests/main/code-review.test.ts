@@ -1,0 +1,243 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { codeReviewMain } from '../../contrib/code-review/main';
+import {
+  estimateDiffTokens,
+  formatNumberedDiff,
+  parseSingleFilePatch,
+  parseUnifiedDiff,
+  resolveDiffAnchor
+} from '../../contrib/code-review/common/diff-parser';
+import { hasPersonaMention, stripPersonaMention } from '../../contrib/code-review/common/mention-guard';
+import { parseGitRemoteUrl, parseReviewUrl } from '../../contrib/code-review/common/remote-url';
+import { assertSafeRef, listGitRefs, loadLocalGitDiff, WORKING_TREE_REF } from '../../contrib/code-review/server/git-provider';
+import { CodeReviewStore, STORE_STEPS } from '../../contrib/code-review/server/store';
+import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
+import { channelOf, type ContribEvent } from '../../src/shared/contrib';
+
+test('parseUnifiedDiff parses modified, added, renamed, and binary files with exact line numbers', () => {
+  const sample = [
+    'diff --git a/src/auth.ts b/src/auth.ts',
+    'index 1111111..2222222 100644',
+    '--- a/src/auth.ts',
+    '+++ b/src/auth.ts',
+    '@@ -10,4 +10,5 @@ export function refresh() {',
+    ' const a = 1;',
+    '-const b = 2;',
+    '+const b = 3;',
+    '+const c = 4;',
+    ' return a + b;',
+    'diff --git a/assets/logo.png b/assets/logo.png',
+    'new file mode 100644',
+    'Binary files /dev/null and b/assets/logo.png differ'
+  ].join('\n');
+
+  const files = parseUnifiedDiff(sample);
+  assert.equal(files.length, 2);
+  assert.equal(files[0].path, 'src/auth.ts');
+  assert.equal(files[0].additions, 2);
+  assert.equal(files[0].deletions, 1);
+  assert.equal(files[0].hunks[0].lines[1].oldLine, 11);
+  assert.equal(files[0].hunks[0].lines[2].newLine, 11);
+  assert.equal(files[0].hunks[0].lines[3].newLine, 12);
+
+  assert.equal(files[1].path, 'assets/logo.png');
+  assert.equal(files[1].status, 'added');
+  assert.equal(files[1].isBinary, true);
+
+  const numbered = formatNumberedDiff(files[0]);
+  assert.match(numbered, /-  11 \| const b = 2;/);
+  assert.match(numbered, /\+  12 \| const c = 4;/);
+
+  assert.deepEqual(resolveDiffAnchor(files[0], 'new', 12), { side: 'new', line: 12 });
+  assert.equal(resolveDiffAnchor(files[0], 'new', 99), null);
+  assert.ok(estimateDiffTokens(files) >= 100);
+
+  const single = parseSingleFilePatch({ path: 'foo.ts', status: 'modified', patch: '@@ -1,1 +1,1 @@\n-old\n+new' });
+  assert.equal(single.additions, 1);
+  assert.equal(single.deletions, 1);
+});
+
+test('parseGitRemoteUrl and parseReviewUrl handle GitHub, gitlab.com, and self-hosted GitLab', () => {
+  assert.deepEqual(parseGitRemoteUrl('git@github.com:mempengy/pengy-harness.git'), {
+    source: 'github',
+    host: 'github.com',
+    repoSlug: 'mempengy/pengy-harness'
+  });
+
+  assert.deepEqual(parseGitRemoteUrl('https://gitlab.acme.internal/platform/sub/auth.git', ['https://gitlab.acme.internal']), {
+    source: 'gitlab',
+    host: 'gitlab.acme.internal',
+    repoSlug: 'platform/sub/auth'
+  });
+
+  assert.deepEqual(parseReviewUrl('https://github.com/mempengy/pengy-harness/pull/142/files'), {
+    source: 'github',
+    owner: 'mempengy',
+    repo: 'pengy-harness',
+    number: 142
+  });
+
+  assert.deepEqual(parseReviewUrl('https://gitlab.acme.internal/platform/auth/-/merge_requests/88/diffs'), {
+    source: 'gitlab',
+    baseUrl: 'https://gitlab.acme.internal',
+    host: 'gitlab.acme.internal',
+    projectPath: 'platform/auth',
+    iid: 88
+  });
+
+  assert.equal(parseReviewUrl('not-a-url'), null);
+});
+
+test('mention-guard detects and strips dynamic persona names cleanly', () => {
+  assert.equal(hasPersonaMention('Hey @Pengy can you check this?', 'Pengy'), true);
+  assert.equal(hasPersonaMention('Hey @Atlas check this', 'Atlas'), true);
+  assert.equal(hasPersonaMention('Email me at user@pengy.dev', 'Pengy'), false);
+  assert.equal(stripPersonaMention('@Pengy does this leak?', 'Pengy'), 'does this leak?');
+});
+
+test('CodeReviewStore persists sessions, local threads, private notes, and review runs', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const step of STORE_STEPS) {
+    db.exec(step);
+  }
+
+  const store = new CodeReviewStore(db);
+  const session = store.upsertSession({
+    id: 'git:/repo:main..feat',
+    source: 'git',
+    title: 'main ← feat',
+    repoPath: '/repo',
+    hostId: null,
+    repoSlug: null,
+    externalId: null,
+    baseRef: 'main',
+    headRef: 'feat'
+  });
+
+  assert.deepEqual(store.setFileViewed(session.id, 'src/a.ts', true), ['src/a.ts']);
+  assert.deepEqual(store.setFileViewed(session.id, 'src/a.ts', false), []);
+
+  const thread = store.createLocalThread({ sessionId: session.id, filePath: 'src/a.ts', side: 'new', lineStart: 10, body: 'Initial note' });
+  assert.equal(thread.comments.length, 1);
+
+  const replied = store.replyLocalThread(thread.id, 'Follow-up', 'user');
+  assert.equal(replied.comments.length, 2);
+
+  const resolved = store.setLocalThreadResolved(thread.id, true);
+  assert.equal(resolved.isResolved, true);
+
+  const delChild = store.deleteLocalComment(thread.id, replied.comments[1].id);
+  assert.equal(delChild.threadDeleted, false);
+
+  const delRoot = store.deleteLocalComment(thread.id, replied.comments[0].id);
+  assert.equal(delRoot.threadDeleted, true);
+  assert.equal(store.listLocalThreads(session.id).length, 0);
+
+  const note = store.addPrivateNote({
+    sessionId: session.id,
+    filePath: 'src/a.ts',
+    side: 'new',
+    line: 10,
+    role: 'assistant',
+    severity: 'bug',
+    shortTitle: 'Null check',
+    body: 'Check null',
+    suggestedReply: 'Could we add a null check?'
+  });
+  assert.equal(store.listPrivateNotes(session.id).length, 1);
+  store.dismissPrivateNote(note.id);
+  assert.equal(store.listPrivateNotes(session.id).length, 0);
+
+  const run = store.createReviewRun(session.id);
+  const done = store.finishReviewRun(run.id, 'done', 'Looks good.');
+  assert.equal(done.status, 'done');
+  assert.equal(store.latestReviewRun(session.id)?.summary, 'Looks good.');
+  db.close();
+});
+
+test('git-provider lists refs, diffs branches and working tree, and blocks unsafe refs', async () => {
+  assert.throws(() => assertSafeRef('--exec=bad'));
+  assert.throws(() => assertSafeRef('main HEAD'));
+
+  const repo = mkdtempSync(join(tmpdir(), 'pengy-cr-git-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' });
+  git('init', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test User');
+
+  writeFileSync(join(repo, 'app.ts'), 'export const value = 1;\n');
+  git('add', 'app.ts');
+  git('commit', '-m', 'init');
+
+  git('checkout', '-b', 'feat/change');
+  writeFileSync(join(repo, 'app.ts'), 'export const value = 2;\nexport const extra = true;\n');
+  git('add', 'app.ts');
+  git('commit', '-m', 'update value');
+
+  writeFileSync(join(repo, 'untracked.ts'), 'export const fresh = 42;\n');
+
+  const refs = await listGitRefs(repo);
+  assert.equal(refs.currentBranch, 'feat/change');
+  assert.ok(refs.branches.includes('main'));
+  assert.equal(refs.hasUncommitted, true);
+
+  const branchDiff = await loadLocalGitDiff(repo, 'main', 'feat/change');
+  assert.equal(branchDiff.files.length, 1);
+  assert.equal(branchDiff.files[0].path, 'app.ts');
+  assert.equal(branchDiff.files[0].additions, 2);
+
+  const workingDiff = await loadLocalGitDiff(repo, 'HEAD', WORKING_TREE_REF);
+  assert.ok(workingDiff.files.some((file) => file.path === 'untracked.ts' && file.status === 'added'));
+});
+
+test('codeReviewMain IPC host manages config, GitLab servers, and local git review lifecycle', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-cr-host-'));
+  const sent: ContribEvent[] = [];
+  const deps: HostDeps = {
+    settingsDir: join(dir, 'config'),
+    dataDir: join(dir, 'data'),
+    databaseDir: join(dir, 'databases'),
+    chat: () => undefined,
+    resourceIdOf: (id) => id,
+    rootOf: () => null,
+    spawnIsolated: () => {
+      throw new Error('not used');
+    },
+    astGrep: async () => null,
+    invalidateAgents: () => undefined,
+    windowOfSender: () => undefined,
+    send: (event) => sent.push(event)
+  };
+
+  const host = createFeatureHost([codeReviewMain], deps);
+  const handlers = new Map<string, (e: unknown, ...args: unknown[]) => unknown>();
+  host.registerIpc((channel, listener) => void handlers.set(channel, listener));
+  const call = <T>(method: string, ...args: unknown[]) => handlers.get(channelOf('code-review', method))!(null, ...args) as Promise<T> | T;
+
+  const config = await call<{ diffLayout: string; gitlabServers: { id: string }[] }>('getConfig');
+  assert.equal(config.diffLayout, 'unified');
+  assert.equal(config.gitlabServers[0].id, 'gitlab.com');
+
+  const servers = await call<{ id: string; baseUrl: string }[]>('saveGitLabServer', {
+    baseUrl: 'https://gitlab.acme.internal',
+    clientId: 'app-123'
+  });
+  assert.ok(servers.some((server) => server.baseUrl === 'https://gitlab.acme.internal'));
+
+  const updated = await call<{ diffLayout: string; reviewModel: string | null; reviewSkillIds: string[] }>('setPreferences', {
+    diffLayout: 'split',
+    reviewModel: 'openai:gpt-5.4',
+    reviewSkillIds: ['ts-concurrency']
+  });
+  assert.equal(updated.diffLayout, 'split');
+  assert.equal(updated.reviewModel, 'openai:gpt-5.4');
+  assert.deepEqual(updated.reviewSkillIds, ['ts-concurrency']);
+
+  host.dispose();
+});

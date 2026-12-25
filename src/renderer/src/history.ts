@@ -4,7 +4,10 @@ import { windowStore } from '@/lib/store';
 import { focusedPaneId, keepPerPane, openPanes } from './state/pane-workspace';
 
 export type NavEntry =
-  { kind: 'thread'; threadId: string; mode: ThreadMode } | { kind: 'draft'; mode: ThreadMode; projectId: string | null } | { kind: 'plugins' };
+  | { kind: 'thread'; threadId: string; mode: ThreadMode }
+  | { kind: 'draft'; mode: ThreadMode; projectId: string | null }
+  | { kind: 'plugins' }
+  | { kind: 'feature-page'; id: `contrib:${string}` };
 
 export interface HistoryState {
   entries: NavEntry[];
@@ -24,6 +27,10 @@ export function sameEntry(left: NavEntry, right: NavEntry): boolean {
 
   if (left.kind === 'plugins') {
     return true;
+  }
+
+  if (left.kind === 'feature-page' && right.kind === 'feature-page') {
+    return left.id === right.id;
   }
 
   if (left.kind === 'thread' && right.kind === 'thread') {
@@ -161,7 +168,7 @@ function putHistory(paneId: string | null, state: HistoryState) {
 }
 
 const isNavEntry = (entry: unknown): entry is NavEntry =>
-  !!entry && typeof entry === 'object' && ['thread', 'draft', 'plugins'].includes((entry as { kind?: unknown }).kind as string);
+  !!entry && typeof entry === 'object' && ['thread', 'draft', 'plugins', 'feature-page'].includes((entry as { kind?: unknown }).kind as string);
 
 /** A history as saved, checked: null when it is not one. */
 function parseHistory(raw: unknown): HistoryState | null {

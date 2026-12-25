@@ -22,10 +22,17 @@ import type { ThreadStore } from '../db';
 import type { Settings } from '../settings';
 import type { FrameServer } from '../frame-scheme';
 import type { TranscriptStore } from '../transcript-store';
+import type { BaseLanguageModel } from '@langchain/core/language_models/base';
+import type { SkillInfo } from '../../shared/ipc';
 import type { PrivilegedParts } from './privileged';
 import type { FeatureSecrets } from '../settings/secrets';
 
 export type { SandboxHandle };
+
+export interface FeatureSkills {
+  list(workspace?: string | null): SkillInfo[];
+  read(id: string, workspace?: string | null): string;
+}
 
 /** The app's own stores. Only a feature with the `core-stores` capability is given them. */
 /** What the pages a chat opens may reach on this machine. */
@@ -101,6 +108,14 @@ export interface FeatureContext {
   astGrep: SearchService['astGrep'];
   /** Call after a change to which tools the feature offers, so the next run builds its agent again. */
   invalidateAgents(): void;
+  /** Read-only access to installed skills (`Plugins -> Skills`). */
+  skills: FeatureSkills;
+  /** Creates a chat model using the user's configured provider & usage tracking. Omit `modelRef` for the active default model. */
+  createChatModel(modelRef?: string | null): Promise<BaseLanguageModel>;
+  /** Opens a verified `https://` URL in the system browser (e.g. for OAuth 2.0 sign-in). */
+  openExternal(url: string): void;
+  /** The active persona name (may be renamed by the user or theme). */
+  personaName(): string;
 }
 
 export type FeatureHandlers<Api> = {
