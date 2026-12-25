@@ -3,7 +3,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { McpManager } from '../src/main/agent/mcp';
@@ -179,7 +179,10 @@ ok(
     st.catalog.find((entry) => entry.name === 'toolbox')!.installed,
   'installed with counts'
 );
-ok(!existsSync(join(pm.installedRoot, 'acme__toolbox/leak.txt')), 'symlink was dropped');
+// A link to a file outside the plugin is dropped. Where `tar` itself turns such links into plain files holding their target (some Linux
+// environments do), what is left must at least be a plain file that does not hold what the link pointed at.
+const leaked = join(pm.installedRoot, 'acme__toolbox/leak.txt');
+ok(!existsSync(leaked) || (!lstatSync(leaked).isSymbolicLink() && !readFileSync(leaked, 'utf8').includes('root:')), 'symlink was dropped');
 ok(await rejects(pm.install('toolbox@acme', pv.fingerprint), /again/i), 'a review is used once');
 // --- what the agent gets ---
 const items = pm.skillItems();

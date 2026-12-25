@@ -27,7 +27,7 @@ export function nodeTests(dir: string): Promise<Verdict> {
   const { NODE_TEST_CONTEXT: _skip, ...env } = process.env;
 
   return new Promise((resolve) =>
-    execFile('node', ['--test'], { cwd: dir, env, timeout: 60_000 }, (err, stdout, stderr) =>
+    execFile('node', ['--test', '--test-reporter=spec'], { cwd: dir, env, timeout: 60_000 }, (err, stdout, stderr) =>
       resolve({ pass: !err, detail: err ? describeFailure(String(stdout) + String(stderr)) : 'tests pass' })
     )
   );
