@@ -9,9 +9,7 @@ import type { ChatIpc } from './chat-channels';
 import type { ExtensionIpc } from './extension-channels';
 import type { ProjectIpc } from './project-channels';
 import type { SettingsIpc } from './settings-channels';
-import type { HuddleIpc } from '../huddle/ipc';
 
-export type { HuddleAnswer, HuddleInfo, HuddleMemberInfo, HuddleQuestion, HuddleTeam } from '../huddle/types';
 export type {
   Modality,
   ModelModalities,
@@ -37,6 +35,6 @@ export * from './data';
 export * from './events';
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. A channel is declared in the interface of its area, and a duplicate name in two areas fails to compile. */
-export interface IpcInvoke extends AppIpc, ArtifactIpc, BrowserIpc, ChatIpc, ExtensionIpc, ProjectIpc, SettingsIpc, HuddleIpc {}
+export interface IpcInvoke extends AppIpc, ArtifactIpc, BrowserIpc, ChatIpc, ExtensionIpc, ProjectIpc, SettingsIpc {}
 
 export type Channel = keyof IpcInvoke;

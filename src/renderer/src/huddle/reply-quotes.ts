@@ -1,7 +1,7 @@
-import { huddleBlockOf } from '../../../shared/huddle/blocks';
+import { huddleBlockOf } from '../../../../contrib/huddle/common/blocks';
 import type { Block } from '../../../shared/transcript';
-import { isHuddleLine, quotedText } from '../../../shared/huddle/lines';
-import { mentionedMembers } from '../../../shared/huddle/mentions';
+import { isHuddleLine, quotedText } from '../../../../contrib/huddle/common/lines';
+import { mentionedMembers } from '../../../../contrib/huddle/common/mentions';
 import { splitQuotes } from '../quotes';
 import type { ReplyQuoteInfo } from '../chat-slots';
 

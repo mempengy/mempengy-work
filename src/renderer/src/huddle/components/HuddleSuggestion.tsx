@@ -1,4 +1,4 @@
-import { PRESET_HATS, type Hat } from '../../../../shared/huddle/hats';
+import { PRESET_HATS, type Hat } from '../../../../../contrib/huddle/common/hats';
 import type { ApprovalSlotProps } from '../../chat-slots';
 import { huddleHeading } from '../title';
 import { MemberAvatar } from '../../actors/MemberAvatar';
@@ -7,7 +7,6 @@ import { ChevronDown } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type Decision } from '../../../../shared/events';
 import { decideThread } from '@/agent';
-import { api } from '@/api';
 import { cn } from '@/lib/utils';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
@@ -16,6 +15,7 @@ import { Collapse } from '../../components/ui/motion';
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 import { usePaneThreadId } from '@/pane-context';
+import { huddleClient } from '../client';
 
 /** The prompt of an expert hatched for this chat: a line or two, and the rest opens on request. */
 function HatchedPrompt({ prompt }: { prompt: string }) {
@@ -241,7 +241,7 @@ function StartActions({ isEditing, picked, onToggleEditing, onStart, send }: Sta
 function useKnownHats(chatId: string | undefined) {
   const [known, setKnown] = useState<Hat[]>(PRESET_HATS);
   useEffect(() => {
-    void api.hats.list(chatId).then(
+    void huddleClient.listHats(chatId).then(
       (hats) => Array.isArray(hats) && hats.length && setKnown(hats),
       () => undefined
     );

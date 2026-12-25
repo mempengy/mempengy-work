@@ -7,7 +7,7 @@ import type { RunHooks, RunOverrides } from '../run-hooks';
 import { joinFirstParty } from '../first-party';
 import { openFeatureDatabase } from './feature-database';
 import { grantedParts, PRIVILEGED_FEATURES } from './privileged';
-import type { CoreAccess, FeatureContext, FeatureHooks, FeatureRuntime, MainFeature } from './types';
+import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature } from './types';
 
 export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' | 'rootOf' | 'invalidateAgents' | 'spawnIsolated' | 'astGrep'> {
   settingsDir: string;
@@ -109,8 +109,9 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
     privileged,
     tools: () => running.flatMap((feature) => guarded(feature.id, 'tools', () => feature.tools?.() ?? [], [])),
     hooks: running.flatMap((feature) => (feature.hooks ? [guardedHooks(feature.id, feature.hooks)] : [])),
-    registerIpc(handle: (channel: ContribChannel, listener: (event: unknown, ...args: unknown[]) => unknown) => void) {
-      for (const { ipc } of running) {
+    /** `more` are the channels of what was made after setup (a feature that starts runs gives its handlers then). */
+    registerIpc(handle: (channel: ContribChannel, listener: (event: unknown, ...args: unknown[]) => unknown) => void, more: FeatureIpc[] = []) {
+      for (const ipc of [...running.map((feature) => feature.ipc), ...more]) {
         if (!ipc) {
           continue;
         }

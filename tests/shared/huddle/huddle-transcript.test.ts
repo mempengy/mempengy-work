@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyEvent, emptyState } from '../../../src/shared/transcript';
 import type { AgentEvent } from '../../../src/shared/events';
-import { huddleBlockOf } from '../../../src/shared/huddle/blocks';
-import { toFeatureEvent } from '../../../src/shared/huddle/events';
+import { huddleBlockOf } from '../../../contrib/huddle/common/blocks';
+import { toFeatureEvent } from '../../../contrib/huddle/common/events';
 
 const run = (events: AgentEvent[]) => events.reduce((state, ev) => applyEvent(state, ev, 1), emptyState());
 

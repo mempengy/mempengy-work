@@ -1,5 +1,5 @@
 import type { AgentEvent } from '../../../shared/events';
-import type { HuddleEvent } from '../../../shared/huddle/events';
+import type { HuddleEvent } from '../../../../contrib/huddle/common/events';
 
 /** Two experts wait for the user's decisions, for the card above the message box. */
 export const playHuddleQuestions = (threadId: string): [number, AgentEvent | HuddleEvent][] => [

@@ -1,11 +1,10 @@
 import { copy, theme } from '../../../../themes/active';
 import { ChevronRight, Users } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { Hat } from '../../../../shared/huddle/hats';
-import { PRESET_HATS } from '../../../../shared/huddle/hats';
-import type { HuddleMemberInfo } from '../../../../shared/ipc';
+import type { Hat } from '../../../../../contrib/huddle/common/hats';
+import { PRESET_HATS } from '../../../../../contrib/huddle/common/hats';
+import type { HuddleMemberInfo } from '../../../../../contrib/huddle/common/types';
 import { agentActor } from '../../../../shared/actor';
-import { api } from '../../api';
 import { colorOf } from '../../actors/colors';
 import { useDocs } from '@/docs';
 import { huddleOf, memberNamesOf } from '../state';
@@ -18,6 +17,7 @@ import { PERSONA_COLOR, initialsOf, personaLook } from '../../actors/looks';
 import { openModerator, openTrace } from './huddle-messages';
 import { memberDot, moderatorDot } from '../members';
 import { usePaneThreadId } from '@/pane-context';
+import { huddleClient } from '../client';
 
 const GREEN = theme.colors.status.done;
 
@@ -43,7 +43,7 @@ export function ExpertsList() {
   const memberNames = memberNamesOf(id);
   const [hats, setHats] = useState<Hat[]>(PRESET_HATS);
   useEffect(() => {
-    void api.hats.list(id ?? undefined).then(
+    void huddleClient.listHats(id ?? undefined).then(
       (listed) => setHats(Array.isArray(listed) && listed.length ? listed : PRESET_HATS),
       () => setHats(PRESET_HATS)
     );
@@ -55,10 +55,10 @@ export function ExpertsList() {
       return;
     }
 
-    api.hats.promote(id, hatId).then(
+    huddleClient.promoteHat(id, hatId).then(
       () => {
         notice.value = copy.huddle.experts.added(hatName);
-        void api.hats.list(id).then(setHats);
+        void huddleClient.listHats(id).then(setHats);
         void loadHuddle(id);
       },
       (e) => (notice.value = ipcErrorMessage(e))

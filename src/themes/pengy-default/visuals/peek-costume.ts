@@ -1,4 +1,4 @@
-import { FIELDS, FIELD_IDS } from '../../../shared/huddle/looks';
+import { FIELDS, FIELD_IDS } from '../../avatar-looks';
 import { normalizeLook, type AvatarLook } from '../../avatar-ids';
 
 /** A source of random numbers from 0 to 1, so tests can give a fixed one. */

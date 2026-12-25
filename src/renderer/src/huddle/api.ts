@@ -1,13 +1,13 @@
 import { effect } from '@preact/signals';
-import { api } from '../api';
 import { activeId } from '../state';
 import { focusByThread, hatList, hatsByThread, huddlesByThread, setFocus, setHuddle, setMemberNames, setReplying } from './state';
-import { PRESET_HATS } from '../../../shared/huddle/hats';
+import { PRESET_HATS } from '../../../../contrib/huddle/common/hats';
+import { huddleClient } from './client';
 
 /** The experts the open chat knows: the presets, the user's own, and the ones hatched in this chat. */
 export async function refreshHats(threadId: string | null) {
   try {
-    const listed = await api.hats.list(threadId ?? undefined);
+    const listed = await huddleClient.listHats(threadId ?? undefined);
     if (Array.isArray(listed) && listed.length) {
       if (threadId) {
         hatsByThread.value = { ...hatsByThread.value, [threadId]: listed };
@@ -34,10 +34,10 @@ export async function loadHuddle(threadId: string | null) {
 
   try {
     const [allHats, names, flags, rest] = await Promise.all([
-      api.huddle.get(threadId),
-      api.huddle.names(threadId),
-      api.huddle.focus(threadId),
-      api.huddle.replying(threadId)
+      huddleClient.get(threadId),
+      huddleClient.names(threadId),
+      huddleClient.focus(threadId),
+      huddleClient.replying(threadId)
     ]);
     setHuddle(threadId, allHats);
     setMemberNames(threadId, names);
@@ -55,7 +55,7 @@ export async function loadHuddle(threadId: string | null) {
 /** Refreshes only the member names, when a huddle reports a change to a chat. */
 export async function loadMemberNames(threadId: string) {
   try {
-    setMemberNames(threadId, await api.huddle.names(threadId));
+    setMemberNames(threadId, await huddleClient.names(threadId));
     void refreshHats(threadId);
   } catch {
     // keep the names we have
@@ -65,7 +65,7 @@ export async function loadMemberNames(threadId: string) {
 /** Refreshes who the user is talking to, after a message that may have changed it. */
 export async function loadFocus(threadId: string) {
   try {
-    setFocus(threadId, await api.huddle.focus(threadId));
+    setFocus(threadId, await huddleClient.focus(threadId));
   } catch {
     // keep what we have
   }

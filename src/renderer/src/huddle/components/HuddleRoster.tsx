@@ -1,7 +1,6 @@
 import { copy } from '../../../../themes/active';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { HuddleInfo, HuddleMemberInfo } from '../../../../shared/ipc';
-import { api } from '../../api';
+import type { HuddleInfo, HuddleMemberInfo } from '../../../../../contrib/huddle/common/types';
 import { colorOf } from '../../actors/colors';
 import { notice, personaName } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -14,6 +13,7 @@ import { PERSONA_COLOR } from '../../actors/looks';
 import { ModeratorAvatar } from './huddle-messages';
 import { memberDot, memberStatus, moderatorDot } from '../members';
 import { formatUsedTokens } from '../token-labels';
+import { huddleClient } from '../client';
 
 /** A number that eases to its new value, so a token count climbs instead of jumping. */
 function useTween(target: number, ms = 600): number {
@@ -134,7 +134,7 @@ export function HuddleRoster({
               <button
                 type="button"
                 class="rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                onClick={() => void runAction(() => api.huddle.end(threadId))}
+                onClick={() => void runAction(() => huddleClient.end(threadId))}
               >
                 {copy.huddle.roster.end}
               </button>
@@ -212,7 +212,7 @@ function RosterMember({
             onClick={() => {
               onCloseMenu();
 
-              return void runAction(() => api.huddle.remove(threadId, member.name));
+              return void runAction(() => huddleClient.remove(threadId, member.name));
             }}
           >
             {copy.huddle.roster.remove}
@@ -291,7 +291,7 @@ export function HuddleBanner({ threadId, info: huddleInfo }: { threadId: string;
             variant="ghost"
             class="h-7 rounded-full border border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
             title={copy.huddle.roster.stopNow}
-            onClick={() => void runAction(() => api.huddle.forceStop(threadId))}
+            onClick={() => void runAction(() => huddleClient.forceStop(threadId))}
           >
             {copy.huddle.roster.forceStop}
           </Button>
@@ -310,10 +310,10 @@ export function HuddleBanner({ threadId, info: huddleInfo }: { threadId: string;
       <Banner>
         {copy.huddle.roster.paused}
         <span class="ml-auto flex gap-2">
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => api.huddle.resume(threadId))}>
+          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => huddleClient.resume(threadId))}>
             {copy.huddle.roster.resume}
           </Button>
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => api.huddle.end(threadId))}>
+          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => huddleClient.end(threadId))}>
             {copy.huddle.roster.endSummary}
           </Button>
         </span>

@@ -1,7 +1,6 @@
 import { useRef } from 'preact/hooks';
-import type { HuddleQuestion } from '../../../../shared/ipc';
+import type { HuddleQuestion } from '../../../../../contrib/huddle/common/types';
 import { copy } from '../../../../themes/active';
-import { api } from '../../api';
 import { AskPanel, type PanelAnswer } from '../../components/chat/ask-panel';
 import { ProfilePopover, profileForName } from '../../actors/ProfilePopover';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -9,6 +8,7 @@ import { notice } from '../../state';
 import { isHuddleLive } from '../members';
 import { huddleOf } from '../state';
 import { usePaneThreadId } from '@/pane-context';
+import { huddleClient } from '../client';
 
 /** Experts of a chat's huddle wait for an answer from the user. */
 export const isQuestionCardShown = (threadId: string | null) => isHuddleLive(threadId) && !!huddleOf(threadId)?.questions?.length;
@@ -73,7 +73,7 @@ export function QuestionCard() {
   const words = copy.huddle.questionCard;
   const send = async (answers: PanelAnswer[]) => {
     try {
-      await api.huddle.answer(
+      await huddleClient.answer(
         threadId,
         answers.map((answer, i) => ({ id: questions[i].id, ...answer }))
       );

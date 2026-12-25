@@ -1,4 +1,4 @@
-import { BUDGET_CHOICES, DEPTH_LIMIT_CHOICES, HATCH_LIMIT_CHOICES, THREAD_LIMIT_CHOICES, UNLIMITED_BUDGET } from '../../../../shared/huddle/hats';
+import { BUDGET_CHOICES, DEPTH_LIMIT_CHOICES, HATCH_LIMIT_CHOICES, THREAD_LIMIT_CHOICES, UNLIMITED_BUDGET } from '../../../../../contrib/huddle/common/hats';
 import { settings, updateSettings } from '@/state';
 import { PARALLEL_AGENTS_RANGE } from '../../../../shared/parallel-agents';
 import { huddleSettingsNow, updateHuddleSettings } from '../settings';

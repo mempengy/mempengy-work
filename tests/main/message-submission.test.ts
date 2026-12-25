@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
-import { HuddleAddressing } from '../../src/main/huddle/addressing';
-import { HuddleService } from '../../src/main/huddle/service';
-import { HuddleStore } from '../../src/main/huddle/store';
+import { HuddleAddressing } from '../../contrib/huddle/server/addressing';
+import { HuddleService } from '../../contrib/huddle/server/service';
+import { HuddleStore } from '../../contrib/huddle/server/store';
 import { CommentAsks } from '../../src/main/comment-asks';
 import type { RunHooks } from '../../src/main/run-hooks';
 import { MessageSubmission } from '../../src/main/message-submission';
 import { SessionStore } from '../../src/main/sessions';
-import { PRESET_HATS } from '../../src/shared/huddle/hats';
+import { PRESET_HATS } from '../../contrib/huddle/common/hats';
 import { MAX_QUEUED } from '../../src/shared/queue';
 import type { Attachment } from '../../src/shared/attachments';
 

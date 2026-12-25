@@ -1,10 +1,10 @@
-import { huddleBlockOf, type HuddleBlock } from '../../../../shared/huddle/blocks';
-import type { HuddleQuote } from '../../../../shared/huddle/events';
-import { addressedText } from '../../../../shared/huddle/lines';
+import { huddleBlockOf, type HuddleBlock } from '../../../../../contrib/huddle/common/blocks';
+import type { HuddleQuote } from '../../../../../contrib/huddle/common/events';
+import { addressedText } from '../../../../../contrib/huddle/common/lines';
 import { stateOf } from '../../agent';
 import { QuoteButton, ReplyQuote, revealInTranscript } from '../../components/chat/ReplyQuote';
 import type { ReplyQuoteInfo } from '../../chat-slots';
-import type { HuddleInfo } from '../../../../shared/ipc';
+import type { HuddleInfo } from '../../../../../contrib/huddle/common/types';
 import type { Actor } from '../../../../shared/actor';
 import { hatList, huddleOf, loadHats, memberNamesOf } from '../state';
 import { knownNames } from '../known-experts';

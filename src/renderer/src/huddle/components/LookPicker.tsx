@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Sparkles } from 'lucide-preact';
-import { guessField, pickLook } from '../../../../shared/huddle/looks';
+import { guessField, pickLook } from '../../../../themes/avatar-looks';
 import type { HatInput } from '../../../../shared/ipc';
 import { EYEWEAR_IDS, HEADWEAR_IDS, OUTFIT_IDS, PROP_IDS, normalizeLook } from '../../../../themes/avatar-ids';
 import { Avatar } from '../../../../themes/active-visuals';

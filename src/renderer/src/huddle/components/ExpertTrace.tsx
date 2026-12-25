@@ -3,11 +3,10 @@ import { Square } from 'lucide-preact';
 import { huddleOf, memberNamesOf } from '../state';
 import { ensureLoaded, loadedStateOf, stateOf, stopThread } from '@/agent';
 import { personaName } from '@/state';
-import { api } from '@/api';
 import { agentActor } from '../../../../shared/actor';
-import { moderatorBlocks } from '../../../../shared/huddle/lines';
+import { moderatorBlocks } from '../../../../../contrib/huddle/common/lines';
 import { isPlanApproval, shouldShowInitialThinking, thinkingStartedAt, type Status, type TState } from '../../../../shared/transcript';
-import type { HuddleMemberInfo } from '../../../../shared/ipc';
+import type { HuddleMemberInfo } from '../../../../../contrib/huddle/common/types';
 import { Queue, Waiting } from '../../../../themes/active-visuals';
 import { ThinkingRow } from '../../components/chat/ThinkingRow';
 import { modelStatus } from '@/tool-drafts';
@@ -21,6 +20,7 @@ import { agentLook, personaLook } from '../../actors/looks';
 import { WorkLogHeader, type WorkLogState } from './WorkLogHeader';
 import { copy } from '../../../../themes/active';
 import { usePaneThreadId } from '@/pane-context';
+import { huddleClient } from '../client';
 
 type Member = HuddleMemberInfo | null | undefined;
 
@@ -172,7 +172,7 @@ function LogFooter({ memberId, st, canStop, name }: { memberId: string | undefin
 function StopBar({ memberId, name }: { memberId: string; name: string }) {
   const threadId = usePaneThreadId();
   const isFollowUp = !huddleOf(threadId);
-  const stop = () => void (isFollowUp && threadId ? api.huddle.stopFollowUp(threadId, memberId) : stopThread(memberId));
+  const stop = () => void (isFollowUp && threadId ? huddleClient.stopFollowUp(threadId, memberId) : stopThread(memberId));
 
   return (
     <div class="flex shrink-0 items-center justify-between border-t px-4 py-2">

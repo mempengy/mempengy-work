@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { openStores } from '../../support/stores';
-import { HuddleStore } from '../../../src/main/huddle/store';
-import { HuddleService } from '../../../src/main/huddle/service';
-import { ChatHatStore, HatStore, hatLookup } from '../../../src/main/huddle/hat-store';
-import { huddleTools } from '../../../src/main/huddle/tools';
-import { DEFAULT_HATCH_LIMIT } from '../../../src/shared/huddle/hats';
+import { HuddleStore } from '../../../contrib/huddle/server/store';
+import { HuddleService } from '../../../contrib/huddle/server/service';
+import { ChatHatStore, HatStore, hatLookup } from '../../../contrib/huddle/server/hat-store';
+import { huddleTools } from '../../../contrib/huddle/server/tools';
+import { DEFAULT_HATCH_LIMIT } from '../../../contrib/huddle/common/hats';
 
 const spec = { name: 'Security Reviewer', short: 'Finds exploitable holes', prompt: 'You are the Security Reviewer. Look for exploitable holes.' };
 

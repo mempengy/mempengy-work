@@ -1,13 +1,13 @@
 import { useState } from 'preact/hooks';
-import { BUDGET_STEP_TOKENS } from '../../../../shared/huddle/hats';
+import { BUDGET_STEP_TOKENS } from '../../../../../contrib/huddle/common/hats';
 import { copy } from '../../../../themes/active';
-import { api } from '../../api';
 import { notice } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { isHuddleLive } from '../members';
 import { huddleOf } from '../state';
 import { formatBudget, formatUsedTokens } from '../token-labels';
 import { usePaneThreadId } from '@/pane-context';
+import { huddleClient } from '../client';
 
 /** A chat's huddle has used its budget and waits for the user. */
 export function isBudgetCardShown(threadId: string | null) {
@@ -27,9 +27,9 @@ export function BudgetCard() {
 
   const words = copy.huddle.budgetCard;
   const choices = [
-    { label: words.addTokens(formatBudget(BUDGET_STEP_TOKENS)), detail: words.addTokensDetail, act: () => api.huddle.keepGoing(threadId) },
-    { label: words.removeLimit, detail: words.removeLimitDetail, act: () => api.huddle.removeLimit(threadId) },
-    { label: words.summarize, detail: words.summarizeDetail, act: () => api.huddle.end(threadId) }
+    { label: words.addTokens(formatBudget(BUDGET_STEP_TOKENS)), detail: words.addTokensDetail, act: () => huddleClient.keepGoing(threadId) },
+    { label: words.removeLimit, detail: words.removeLimitDetail, act: () => huddleClient.removeLimit(threadId) },
+    { label: words.summarize, detail: words.summarizeDetail, act: () => huddleClient.end(threadId) }
   ];
 
   const choose = async (act: () => Promise<unknown>) => {

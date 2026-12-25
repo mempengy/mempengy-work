@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findReplyQuotes } from '../../src/renderer/src/huddle/reply-quotes';
 import type { Block } from '../../src/shared/transcript';
-import { toFeatureBlock } from '../../src/shared/huddle/blocks';
+import { toFeatureBlock } from '../../contrib/huddle/common/blocks';
 
 const user = (id: number, text: string): Block => ({ id, kind: 'user', text });
 const reply = (id: number): Block => ({ id, kind: 'text', text: 'Sure.', streaming: false });

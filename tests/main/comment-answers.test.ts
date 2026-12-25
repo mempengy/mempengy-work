@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CommentAsks } from '../../src/main/comment-asks';
+import { whatWasDone } from '../../contrib/huddle/server/run-hooks';
+import { isHuddleLine } from '../../contrib/huddle/common/lines';
 import { loadedGroups } from '../../src/main/agent/tool-groups';
 import { askedComment, askMessage } from '../../src/shared/comment-asks';
 import type { Actor } from '../../src/shared/actor';
@@ -23,7 +25,7 @@ function answerIn(thread: { author: Actor; body: string }[]) {
       }
     },
     submission: { canDeliver: () => true, deliver: () => 'sent' },
-    hooks: {},
+    hooks: { isInternalLine: isHuddleLine, describeWork: whatWasDone },
     personaName: () => 'Pengy',
     blocks: () => [
       { id: 1, kind: 'user', text: ask },

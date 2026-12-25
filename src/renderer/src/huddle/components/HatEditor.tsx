@@ -1,5 +1,5 @@
 import { ArrowLeft, Copy, Lock } from 'lucide-preact';
-import { SHORT_LIMIT, type Hat } from '../../../../shared/huddle/hats';
+import { SHORT_LIMIT, type Hat } from '../../../../../contrib/huddle/common/hats';
 import type { HatInput } from '../../../../shared/ipc';
 import { modelLabel } from '../../../../shared/model-ref';
 import { settings } from '@/state';

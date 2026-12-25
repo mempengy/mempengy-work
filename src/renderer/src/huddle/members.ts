@@ -1,5 +1,5 @@
 import { copy, theme } from '../../../themes/active';
-import type { HuddleMemberInfo } from '../../../shared/ipc';
+import type { HuddleMemberInfo } from '../../../../contrib/huddle/common/types';
 import { initialsOf, personaLook } from '../actors/looks';
 import { colorOf } from '../actors/colors';
 import type { Look, Profile } from '../chat-slots';

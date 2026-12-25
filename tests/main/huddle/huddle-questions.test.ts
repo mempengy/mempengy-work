@@ -1,15 +1,15 @@
 // Experts ask the user what is the user's to decide: the card, where the answer goes, and what waits for it.
-import { huddleEventOf, toFeatureEvent } from '../../../src/shared/huddle/events';
+import { huddleEventOf, toFeatureEvent } from '../../../contrib/huddle/common/events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agentActor } from '../../../src/shared/actor';
 import type { AgentEvent } from '../../../src/shared/events';
-import { CONSULT_TOOLS, MEMBER_RULES, MEMBER_TOOLS, PRESET_HATS } from '../../../src/shared/huddle/hats';
+import { CONSULT_TOOLS, MEMBER_RULES, MEMBER_TOOLS, PRESET_HATS } from '../../../contrib/huddle/common/hats';
 import type { ThreadItem } from '../../../src/shared/ipc';
-import { huddleRunHooks } from '../../../src/main/huddle/run-hooks';
-import { HuddleService } from '../../../src/main/huddle/service';
-import { HuddleStore } from '../../../src/main/huddle/store';
-import { huddleTools } from '../../../src/main/huddle/tools';
+import { huddleRunHooks } from '../../../contrib/huddle/server/run-hooks';
+import { HuddleService } from '../../../contrib/huddle/server/service';
+import { HuddleStore } from '../../../contrib/huddle/server/store';
+import { huddleTools } from '../../../contrib/huddle/server/tools';
 import { ClaimStore } from '../../../src/main/claims';
 import { openStores } from '../../support/stores';
 

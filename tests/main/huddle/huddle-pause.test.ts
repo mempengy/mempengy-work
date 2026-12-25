@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
-import { HuddleService } from '../../../src/main/huddle/service';
-import { HuddleStore } from '../../../src/main/huddle/store';
+import { HuddleService } from '../../../contrib/huddle/server/service';
+import { HuddleStore } from '../../../contrib/huddle/server/store';
 
 /** A huddle whose runs end the moment they are stopped, as one still being prepared does. `parallel` members may run at once. */
 function setup(parallel: number) {

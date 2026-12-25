@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../../src/main/migrations';
-import { HatStore, TeamStore, hatLookup } from '../../../src/main/huddle/hat-store';
-import { PRESET_HATS } from '../../../src/shared/huddle/hats';
+import { HatStore, TeamStore, hatLookup } from '../../../contrib/huddle/server/hat-store';
+import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
 
 function setup() {
   const db = new DatabaseSync(':memory:');
