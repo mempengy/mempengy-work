@@ -37,10 +37,10 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const { paths, models, stores, services, extensions } = parts;
   const { threads, settings, sandbox } = models;
   const computer = createComputer({ settings, threads, workers: stores.workers, stopRun: parts.stopRun, shutdown: parts.shutdown });
-  stores.artifacts.people = stores.firstParty.people;
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
   const features = createFeatureHost(mainFeatures, {
     settingsDir: join(paths.config, 'contrib'),
+    core: { db: models.db, threads, transcripts: models.transcripts, settings },
     dataDir: join(paths.history, 'contrib'),
     // Under history, so "Clear data" removes them, but apart from `contrib/`, which an export copies as plain files.
     databaseDir: join(paths.history, 'feature-databases'),
@@ -53,6 +53,8 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     invalidateAgents,
     send: (event) => broadcast(CONTRIB_EVENT, event)
   });
+  stores.artifacts.people = features.privileged.people;
+  features.privileged.listen(stores.bus);
   // A crash between deleting a chat and a feature removing what it kept for it leaves rows behind: they go now.
   void features.sweepOrphans(new Set(threads.allIds()));
   parts.shutdown.add('features', () => features.dispose());
@@ -68,13 +70,13 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     shown: stores.shown,
     memory: stores.memory,
     workers: stores.workers,
-    firstParty: stores.firstParty,
+    firstParty: features.privileged,
     computer: computer.tools,
     networkApprovals: services.networkApprovals,
     search: services.search,
     jobs: services.jobs,
     rootOf: stores.rootOfThread,
-    describeChat: (id) => stores.firstParty.describeChat(id) ?? features.describeChat(id),
+    describeChat: (id) => features.privileged.describeChat(id) ?? features.describeChat(id),
     stopRun: parts.stopRun,
     canWake: parts.canWake,
     startWorker: workerStarter(parts),
@@ -91,7 +93,7 @@ export function createAgent(parts: AgentParts) {
   const { features, appTools, computerLock, computerAccess, computerView } = createTools(parts, () => agent.invalidate());
   const contributedProfiles = mainFeatures.flatMap((feature) => feature.profiles ?? []);
   const agent: AgentService = new AgentService({
-    extension: stores.firstParty.agentExtension,
+    extension: features.privileged.agentExtension,
     resolveModel: (id, variant) => providers.resolveModel(id, variant),
     helperModels: () => settings.public().helperModels,
     orchestrator: () => settings.orchestrator,

@@ -59,7 +59,7 @@ export async function boot(paths: AppPaths): Promise<void> {
     sessionStatus: (id) => sessions?.statusOf(id) ?? null,
     shutdown
   });
-  sessions = createSessions({ models, stores, extensions, agent: agent.agent });
+  sessions = createSessions({ models, stores, extensions, agent: agent.agent, features: agent.features });
   runs = createRuns({ paths, models, stores, services, agent, sessions });
   registerHandlers({ paths, models, stores, extensions, services, agent, sessions, runs });
   // Chores run once the window has had time to paint, so they never delay it.

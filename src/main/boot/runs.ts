@@ -16,7 +16,19 @@ import { getBrowser } from '../window';
 import { workerModelHooks } from '../workers/build-model';
 
 /** The window's view of each chat. */
-export function createSessions({ models, stores, extensions, agent }: { models: Models; stores: Stores; extensions: Extensions; agent: Agent['agent'] }) {
+export function createSessions({
+  models,
+  stores,
+  extensions,
+  agent,
+  features
+}: {
+  models: Models;
+  stores: Stores;
+  extensions: Extensions;
+  agent: Agent['agent'];
+  features: Agent['features'];
+}) {
   const sessions = new SessionStore(models.threads, models.transcripts);
   sessions.recover(); // runs cut short by the last quit end as stopped before any window looks
   // Every change to a document or file tells the window, so an open editor shows what an agent (or a huddle member) wrote.
@@ -30,7 +42,7 @@ export function createSessions({ models, stores, extensions, agent }: { models: 
     store.changed.on(() => agent.invalidate());
   }
 
-  for (const changed of stores.firstParty.changed) {
+  for (const changed of features.privileged.changed) {
     changed.on(() => agent.invalidate());
   }
 
@@ -48,9 +60,9 @@ export interface RunParts {
 
 export function createRuns({ models, stores, services, agent: { agent, features, computerLock, computerAccess }, sessions }: RunParts) {
   const { settings, threads, transcripts, providers } = models;
-  const { workers, firstParty, snapshots } = stores;
+  const { workers, snapshots } = stores;
   const tracker = new ChangeTracker();
-  const hooks = composeHooks([...firstParty.hooks, workerModelHooks(workers, () => settings.orchestrator), ...features.hooks]);
+  const hooks = composeHooks([...features.privileged.hooks, workerModelHooks(workers, () => settings.orchestrator), ...features.hooks]);
   const runs = new RunCoordinator({
     settings,
     threads,

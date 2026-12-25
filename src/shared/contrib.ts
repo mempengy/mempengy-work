@@ -27,9 +27,32 @@ export interface ContribTool {
   limits: Limits;
 }
 
+/**
+ * What a feature may do beyond the rest, which the core would otherwise keep to itself. A feature that wants one declares it in its
+ * manifest, and the app grants it only to the ids in `PRIVILEGED_FEATURES` (`src/main/contrib-host/privileged.ts`): a new one needs a
+ * reviewer to add the id there. Without it, what the feature gives for the capability is ignored.
+ */
+export const CAPABILITIES = [
+  /** Sign documents and comments as the agents it runs, name them in documents, and keep their names from the user's persona. */
+  'participants',
+  /** Hold claims on the parts of documents, enforced on every agent write. */
+  'claims',
+  /** Change the chat's agent: its prompt, its rules, what it may see. */
+  'agent-extension',
+  /** Give run hooks that decide more than the restricted ones (a role, who takes a message). */
+  'full-hooks',
+  /** Start and stop runs, read and write the transcripts and the stores of documents and comments. */
+  'runs',
+  /** Read the app's database and stores directly, until the feature keeps all it needs in its own. */
+  'core-stores'
+] as const;
+export type Capability = (typeof CAPABILITIES)[number];
+
 export interface FeatureManifest {
   /** Lower case, the folder's name. Tool names, tool groups, channels and tab kinds are all prefixed with it. */
   id: string;
+  /** What it may do beyond the rest. See `CAPABILITIES`. */
+  capabilities?: readonly Capability[];
   tools?: Record<string, ContribTool>;
   /** Tools held back until the agent asks for them with `use_tools`. Every chat type starts without them. */
   toolGroups?: Record<string, Omit<ToolGroup, 'optional'>>;
