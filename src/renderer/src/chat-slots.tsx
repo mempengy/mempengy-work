@@ -174,6 +174,7 @@ export interface TasksSlot {
 }
 
 const noTasks = { total: 0, running: 0 };
+
 export const useFeatureTasks = (threadId: string | null) => chatSlots.tasks?.useCount(threadId) ?? noTasks;
 
 export interface ChatSlots {

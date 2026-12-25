@@ -1,13 +1,13 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import type { ArtifactStore } from '../../artifacts';
-import type { OfficeFormat } from '../../../shared/ipc';
-import { refuseAmbiguous } from './artifact-session';
-import { authorArg } from './artifact-tools';
-import { titleArg } from './artifact-args';
-import { officeLinkMarker } from '../../../shared/office';
-import type { OfficeLive } from '../../office-live';
-import { THEMES } from '../office/pptx';
+import type { ArtifactStore } from '../../../src/main/artifacts';
+import type { OfficeFormat } from '../../../src/shared/ipc';
+import { refuseAmbiguous } from '../../../src/main/agent/tools/artifact-session';
+import { authorArg } from '../../../src/main/agent/tools/artifact-tools';
+import { titleArg } from '../../../src/main/agent/tools/artifact-args';
+import { officeLinkMarker } from '../../../src/shared/office';
+import type { OfficeLive } from './live';
+import { THEMES } from '../../../src/main/agent/office/pptx';
 import {
   compact,
   createOffice,
@@ -27,11 +27,11 @@ import {
   textOf,
   withPuck,
   writeCells
-} from '../office/office';
-import { inFolders } from './doc-tools';
-import { OfficeFiles, type Callers } from './office-files';
-import { seesImages } from '../../../shared/vision';
-import { safe, type ToolConfig } from './tool-helpers';
+} from '../../../src/main/agent/office/office';
+import { inFolders } from '../../../src/main/agent/tools/doc-tools';
+import { OfficeFiles, type Callers } from './files';
+import { seesImages } from '../../../src/shared/vision';
+import { safe, type ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
 
 const idArg = z.number().optional().describe('Artifact id from artifact_list. Needed when the chat has more than one artifact.');
 
@@ -54,7 +54,7 @@ const createSchema = z.object({
 });
 
 const createDescription =
-  `Create an Excel (xlsx) or PowerPoint (pptx) file as an artifact: the user sees it beside the chat, edits it, and downloads it. Use this whenever the user wants a real Office file, including slide decks: it needs no shell, npm install, network or folders outside the workspace, so do not build the file with a script (pptxgenjs, python-docx and the like) and do not use unsandboxed commands for it. Use artifact_create for a written deliverable that is just text. A title that already exists for the same format is refused: change that file with xlsx_write, office_replace, pptx_edit or pptx_replace_slide. ` +
+  `Create an Excel (xlsx) or PowerPoint (pptx) file as an artifact: the user sees it beside the chat, edits it, and downloads it. Use this whenever the user wants a real Office file, including slide decks: it needs no shell, npm install, network or folders outside the workspace, so do not build the file with a script (pptxgenjs, python-docx and the like) and do not use unsandboxed commands for it. Use artifact_create for a written deliverable that is just text. A title that already exists for the same format is refused: change that file with office_xlsx_write, office_replace, office_pptx_edit or office_pptx_replace_slide. ` +
   `To fill a blank file the user started, call this with its exact title. Pass replace: true only when the user asked you to start an existing file over; the old version stays in its history. ` +
   `xlsx: pass sheets; each is a list of rows, the first row is the bold header, numbers stay numbers, and a text cell that starts with = is a formula like "=SUM(B2:B9)". ` +
   `pptx: pass slides, each with a layout and its content; the theme does the design. Layouts: title, section, statement (title = one big sentence, subtitle), closing (title, subtitle); agenda, cards, process, timeline, funnel, matrix (title, items[{title, text, icon}]; matrix also xAxis, yAxis); bullets (title, bullets); two_column (title, leftTitle, left, rightTitle, right); table (title, rows with a header first); chart (title, chart {type bar|column|line|pie|doughnut, labels, series[{name, values}], highlight, sort, prefix, suffix}, callout, bullets = up to 4 takeaways); kpi (title, stats[{value, label, delta, icon}]); diagram (title, nodes[{id, label}], edges[{from, to, label}]); image, image_text, image_full (image = path of a png/jpg in the workspace); quote (quote, attribution). ` +
@@ -63,12 +63,12 @@ const createDescription =
   )} (default first); brand overrides its accent colors and font. template = path of the user's own .pptx/.potx in the workspace (16:9) to use its masters, colors and fonts instead. The result lists layout problems to fix.`;
 
 const titleTaken = (same: { id: number; title: string }, format: OfficeFormat) =>
-  `#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${format === 'xlsx' ? 'xlsx_write' : 'office_replace, pptx_edit or pptx_replace_slide'}. Pass replace: true only if the user asked you to start it over, or use another title for a separate file.`;
+  `#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${format === 'xlsx' ? 'office_xlsx_write' : 'office_replace, office_pptx_edit or office_pptx_replace_slide'}. Pass replace: true only if the user asked you to start it over, or use another title for a separate file.`;
 
 /** What the model is told about a new file, with every slide as a picture when it can see them. */
 async function withThumbnails(summary: string, bytes: Uint8Array) {
   const sheet = await contactSheet(bytes);
-  const head = `${summary}\nAll ${sheet.shown === sheet.count ? '' : `first ${sheet.shown} of ${sheet.count} `}slides are below. Look them over as a critic would and fix what is weak with pptx_replace_slide.`;
+  const head = `${summary}\nAll ${sheet.shown === sheet.count ? '' : `first ${sheet.shown} of ${sheet.count} `}slides are below. Look them over as a critic would and fix what is weak with office_pptx_replace_slide.`;
 
   return [
     { type: 'text', text: head },
@@ -83,7 +83,7 @@ async function createFile(files: OfficeFiles, args: z.infer<typeof createSchema>
     const taskId = files.taskOf(cfg);
     // A title in use would swap out what the user may be editing. A file still blank (one the user just started) can be filled.
     const named = store.list(taskId).filter((doc) => doc.kind === 'office' && doc.format === format && doc.title.toLowerCase() === title.trim().toLowerCase());
-    refuseAmbiguous(named, format === 'xlsx' ? 'xlsx_write' : 'office_replace, pptx_edit or pptx_replace_slide');
+    refuseAmbiguous(named, format === 'xlsx' ? 'office_xlsx_write' : 'office_replace, office_pptx_edit or office_pptx_replace_slide');
     const same = named[0];
     const blank = !!same && (await files.isBlankFile(taskId, same.id, format));
     if (same && !replace && !blank) {
@@ -107,8 +107,10 @@ async function createFile(files: OfficeFiles, args: z.infer<typeof createSchema>
       reauthor: blank
     });
     const made = store.list(taskId).length > before;
-    const lint = warnings.length ? `\nLayout problems to fix (use pptx_replace_slide or pptx_edit):\n- ${warnings.slice(0, 16).join('\n- ')}` : '';
-    const summary = `${made ? 'Created' : 'Replaced'} ${format.toUpperCase()} file #${artifact.id} "${artifact.title}" (version ${artifact.version}). The user sees and edits it in the pane. Change it with office_replace, pptx_replace_slide, pptx_edit or xlsx_write; read it with office_outline. Link it in chat with ${officeLinkMarker(artifact.id, artifact.title)} on its own line.${lint}`;
+    const lint = warnings.length
+      ? `\nLayout problems to fix (use office_pptx_replace_slide or office_pptx_edit):\n- ${warnings.slice(0, 16).join('\n- ')}`
+      : '';
+    const summary = `${made ? 'Created' : 'Replaced'} ${format.toUpperCase()} file #${artifact.id} "${artifact.title}" (version ${artifact.version}). The user sees and edits it in the pane. Change it with office_replace, office_pptx_replace_slide, office_pptx_edit or office_xlsx_write; read it with office_outline. Link it in chat with ${officeLinkMarker(artifact.id, artifact.title)} on its own line.${lint}`;
     if (format !== 'pptx' || !canSeeImages(cfg?.configurable)) {
       return summary;
     }
@@ -225,7 +227,7 @@ function previewTool(files: OfficeFiles) {
     {
       name: 'office_preview',
       description:
-        'Look at a PowerPoint artifact as a picture, the way the user sees it: all slides as thumbnails, or one slide with page. Use it after creating or editing a deck or document to check the layout: text that overflows or is cut off, crowded or empty slides, overlapping shapes, a chart that is hard to read. Fix what you see with pptx_replace_slide, pptx_edit or office_replace. Pages and slides are 1-based. Start with the thumbnails, then open a slide that looks wrong. Pass comment to see where a pinned comment points. Excel has no page view.',
+        'Look at a PowerPoint artifact as a picture, the way the user sees it: all slides as thumbnails, or one slide with page. Use it after creating or editing a deck or document to check the layout: text that overflows or is cut off, crowded or empty slides, overlapping shapes, a chart that is hard to read. Fix what you see with office_pptx_replace_slide, office_pptx_edit or office_replace. Pages and slides are 1-based. Start with the thumbnails, then open a slide that looks wrong. Pass comment to see where a pinned comment points. Excel has no page view.',
       schema: z.object({
         artifact_id: idArg,
         page: z.number().int().min(1).max(500).optional().describe('One slide, from 1. Leave out for all slides at once.'),
@@ -268,7 +270,7 @@ function replaceTool(files: OfficeFiles) {
     {
       name: 'office_replace',
       description:
-        'Replace exact text in a PowerPoint artifact and keep its formatting. Each find must be the exact wording (check with office_find) and must occur once, unless you set all: true or, for pptx, name the slide. All edits apply together or not at all. For Excel use xlsx_write; for slides, shapes, notes or tables use pptx_edit, and to redo a whole slide use pptx_replace_slide.',
+        'Replace exact text in a PowerPoint artifact and keep its formatting. Each find must be the exact wording (check with office_find) and must occur once, unless you set all: true or, for pptx, name the slide. All edits apply together or not at all. For Excel use office_xlsx_write; for slides, shapes, notes or tables use office_pptx_edit, and to redo a whole slide use office_pptx_replace_slide.',
       schema: z.object({
         artifact_id: idArg,
         edits: z
@@ -299,7 +301,7 @@ function editTool(files: OfficeFiles) {
       });
     }),
     {
-      name: 'pptx_edit',
+      name: 'office_pptx_edit',
       description:
         "Change a PowerPoint artifact with 1-32 structured edits, applied together or not at all. The deck lives in the app's artifact store, not as a file on disk in the workspace, so never use shell commands or unsandboxed access to find or edit it. Slides are numbered from 1, as the user sees them, and a number after a delete or insert shifts. Ops: " +
         'replace_text {shape, text} (whole shape; \\n starts a paragraph); set_paragraphs {shape, paragraphs:[{runs:[{text}], bullet?}]}; find_replace {query, replacement, shape?, slide?, caseSensitive?}; ' +
@@ -321,9 +323,9 @@ function replaceSlideTool(files: OfficeFiles) {
       replaceOne({ taskId: taskOf(cfg), id: artifact_id, slide, spec, cfg, redo: { theme, brand, insert } })
     ),
     {
-      name: 'pptx_replace_slide',
+      name: 'office_pptx_replace_slide',
       description:
-        "Redo one slide of a PowerPoint artifact, or insert a new one (insert: true puts it before that number; one past the end appends), from a slide spec, the same fields as a slide in office_create, designed by the deck's theme. Use it to fix or redesign a slide (a crowded layout, bullets that should be a chart, table or big numbers). For a composition that no layout offers, place shapes with pptx_edit. " +
+        "Redo one slide of a PowerPoint artifact, or insert a new one (insert: true puts it before that number; one past the end appends), from a slide spec, the same fields as a slide in office_create, designed by the deck's theme. Use it to fix or redesign a slide (a crowded layout, bullets that should be a chart, table or big numbers). For a composition that no layout offers, place shapes with office_pptx_edit. " +
         'Everything on the old slide is replaced, including shapes the user added, so read it first with office_read and carry over what should stay. Speaker notes are kept unless the spec has notes. Other slides are not touched. ' +
         'The theme is picked up from the deck; pass theme only when it was not made by office_create or you want a different look for this slide.',
       schema: z.object({
@@ -346,7 +348,7 @@ function writeTool(files: OfficeFiles) {
       change(taskOf(cfg), artifact_id, (doc) => [compact(writeCells(doc, sheet, cells))], { writes: { sheet, cells }, cfg })
     ),
     {
-      name: 'xlsx_write',
+      name: 'office_xlsx_write',
       description:
         'Write cells in an Excel artifact (stored in the app\'s artifact store, not as a file on disk in the workspace). Each cell is an A1 address with a value (text, number, boolean, null to clear) or a formula (like "=SUM(B2:B9)"). Formulas recalculate. Name the sheet when the workbook has several. Read cells first with office_read.',
       schema: z.object({

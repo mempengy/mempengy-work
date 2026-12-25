@@ -1,6 +1,7 @@
 /** Every feature's window half. The core imports only this file: add a feature's line here. */
 import type { RendererFeature } from '../src/renderer/src/contrib-host/types';
 import { computerRenderer } from './computer/renderer';
+import { officeRenderer } from './office/renderer';
 import { huddleRenderer } from './huddle/renderer';
 import { gitRenderer } from './git/renderer';
 import { codegraphRenderer } from './codegraph/renderer';
@@ -17,5 +18,6 @@ export const rendererFeatures: RendererFeature[] = [
   lspRenderer,
   huddleRenderer,
   workerRenderer,
-  computerRenderer
+  computerRenderer,
+  officeRenderer
 ];

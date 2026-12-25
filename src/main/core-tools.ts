@@ -9,7 +9,6 @@ import { documentTools } from './agent/tools/doc-tools';
 import { editTools } from './agent/tools/edit-tools';
 import { instructionTools } from './agent/tools/instruction-tools';
 import { jobTools } from './agent/tools/job-tools';
-import { officeTools } from './agent/tools/office-tools';
 import { planTools } from './agent/plan-mode';
 import { searchTools } from './agent/tools/search-tools';
 import { settingsTools, type SettingsToolDeps } from './agent/tools/settings-tools';
@@ -26,7 +25,6 @@ import type { Status } from '../shared/transcript';
 import type { FirstParty } from './first-party';
 import type { JobManager } from './jobs';
 import { memoryTools, type MemoryStore } from './memory';
-import type { OfficeLive } from './office-live';
 import type { SandboxManager } from './sandbox';
 import type { SearchService } from './search';
 import type { Settings } from './settings';
@@ -44,7 +42,6 @@ export interface CoreToolDeps {
   networkApprovals: NetworkApprovals;
   artifacts: ArtifactStore;
   comments: CommentStore;
-  officeLive: OfficeLive;
   shown: ShownStore;
   search: SearchService;
   memory: MemoryStore;
@@ -71,7 +68,6 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...shellTools({ ...sandboxed, networkApprovals }),
     ...browserTools(getBrowser, thumbnail),
     ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: firstParty.actorOf, claims: firstParty.claiming }),
-    ...officeTools(artifacts, resourceOf, deps.officeLive, { actorOf: firstParty.actorOf, claims: firstParty.claiming }),
     ...firstParty.tools(),
     ...askTools(),
     ...showTools(deps.shown),

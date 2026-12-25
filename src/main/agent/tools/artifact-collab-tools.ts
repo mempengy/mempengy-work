@@ -143,7 +143,7 @@ function artifactCommentsTool(session: ArtifactSession) {
     {
       name: 'artifact_comments',
       description:
-        "List the open comment threads on all of this chat's artifacts: thread id, which artifact, the quoted text each is about, and the conversation. Check this when the user mentions a comment. On a spreadsheet the quote is the cell or range the comment is on, such as Sheet1!B2 or 'Q3 Sales'!A1:C4: read those cells with office_read, and when asked to change them, do it with xlsx_write before replying. On a presentation the quote is the slide, like Slide 3, and a line under the thread says which shape the user pinned it to and the words there: read the slide with office_read, change what the pin points at with office_replace, pptx_edit or pptx_replace_slide, and ask in the thread if it is unclear what is meant.",
+        "List the open comment threads on all of this chat's artifacts: thread id, which artifact, the quoted text each is about, and the conversation. Check this when the user mentions a comment. On a spreadsheet the quote is the cell or range the comment is on, such as Sheet1!B2 or 'Q3 Sales'!A1:C4: read those cells with office_read, and when asked to change them, do it with office_xlsx_write before replying. On a presentation the quote is the slide, like Slide 3, and a line under the thread says which shape the user pinned it to and the words there: read the slide with office_read, change what the pin points at with office_replace, office_pptx_edit or office_pptx_replace_slide, and ask in the thread if it is unclear what is meant.",
       schema: z.object({})
     }
   );

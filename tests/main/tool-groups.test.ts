@@ -157,17 +157,16 @@ test('a work chat starts with documents but without visuals, office and browser,
 
 test('loading a group hands over its guide, and the work prompt no longer carries it', async () => {
   const groupTool = toolGroupTools()[0] as unknown as { invoke: (input: unknown) => Promise<string> };
-  const out = await groupTool.invoke({ groups: ['visuals', 'office'] });
+  const out = await groupTool.invoke({ groups: ['visuals'] });
   assert.match(out, /a2ui_show to render one directly in your chat reply/);
   assert.match(out, /\[\[html:<id>\|<title>\]\]/);
-  assert.match(out, /office_create \(not with a script/);
   assert.doesNotMatch(await groupTool.invoke({ groups: ['documents'] }), /a2ui|office_create/);
   const work = systemPrompt({ enabled: true, network: false }, '');
-  for (const gone of ['a2ui_show', 'flow_create', 'html_create', 'office_create', 'pptx_edit', 'browser_show']) {
+  for (const gone of ['a2ui_show', 'flow_create', 'html_create', 'office_create', 'office_pptx_edit', 'browser_show']) {
     assert.ok(!work.includes(gone), gone);
   }
 
-  for (const kept of ['artifact_create', 'artifact_section', 'web_fetch', 'use_tools', 'visuals (', 'office (', 'browser (']) {
+  for (const kept of ['artifact_create', 'artifact_section', 'web_fetch', 'use_tools', 'visuals (', 'browser (']) {
     assert.ok(work.includes(kept), kept);
   }
 

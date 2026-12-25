@@ -18,7 +18,8 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   databaseDir: string;
   /** The app's own stores, given to the features that have the `core-stores` capability. */
   core?: CoreAccess;
-  send: (event: ContribEvent) => void;
+  /** Tells every window of the app; gives how many it reached. */
+  send: (event: ContribEvent) => number;
 }
 
 function contextFor(id: string, deps: HostDeps, opened: Map<string, DatabaseSync>, hasCoreStores: boolean): FeatureContext {

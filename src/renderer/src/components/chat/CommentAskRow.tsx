@@ -14,7 +14,15 @@ import { usePaneThreadId } from '@/pane-context';
 import type { CommentsStore } from '../comments/store';
 import { useCommentsStore } from '@/components/pane-view';
 
-const EDITS = new Set(['artifact_edit', 'artifact_section', 'artifact_block', 'office_replace', 'pptx_edit', 'pptx_replace_slide', 'xlsx_write']);
+const EDITS = new Set([
+  'artifact_edit',
+  'artifact_section',
+  'artifact_block',
+  'office_replace',
+  'office_pptx_edit',
+  'office_pptx_replace_slide',
+  'office_xlsx_write'
+]);
 
 /** How the turn that began with this message went. */
 function turnOf({ blocks, status }: TState, messageId: number) {

@@ -61,7 +61,7 @@ export interface Replacement {
  */
 export async function replaceText(doc: Doc, edits: Replacement[]): Promise<{ replaced: number; report: string[] }> {
   if (doc.format === 'xlsx') {
-    throw new Error('Excel cells are changed with xlsx_write.');
+    throw new Error('Excel cells are changed with office_xlsx_write.');
   }
 
   const report: string[] = [];
@@ -141,7 +141,7 @@ function themed(edit: Record<string, unknown>, theme: Theme): void {
 /** Structured PowerPoint edits (slides, shapes, notes, tables, comments): the engine's own batch, applied together or not at all. */
 export function editDeck(doc: Doc, edits: unknown[], resolveImage: (imagePath: string) => string, theme?: Theme): unknown {
   if (doc.format !== 'pptx') {
-    throw new Error('pptx_edit works on PowerPoint files only.');
+    throw new Error('office_pptx_edit works on PowerPoint files only.');
   }
 
   const deck = doc as PptxDoc;
@@ -184,7 +184,7 @@ export function editDeck(doc: Doc, edits: unknown[], resolveImage: (imagePath: s
 /** Writes single cells; a formula is given with its leading "=". */
 export function writeCells(doc: Doc, sheet: string | undefined, cells: CellWrite[]): unknown {
   if (doc.format !== 'xlsx') {
-    throw new Error('xlsx_write works on Excel files only.');
+    throw new Error('office_xlsx_write works on Excel files only.');
   }
 
   const workbook = doc as XlsxDoc;

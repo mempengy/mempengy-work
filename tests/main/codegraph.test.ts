@@ -184,7 +184,7 @@ test('the contrib feature starts off, toggles via IPC, and declares read-only co
     },
     astGrep: async () => null,
     invalidateAgents: () => void invalidated++,
-    send: () => undefined
+    send: () => 0
   };
   const host = createFeatureHost([codegraphMain], deps);
   const handlers = new Map<string, (e: unknown, ...args: unknown[]) => unknown>();

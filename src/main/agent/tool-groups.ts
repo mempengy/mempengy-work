@@ -16,13 +16,6 @@ import { mergeUnique, type ToolGroup } from '../../shared/contrib';
 
 export type { ToolGroup };
 
-const DECK_GUIDE = `Making a good deck:
-If the slide-deck-visual-design skill is listed, read it before you make or redesign a deck.
-1. Outline first: write one headline per slide that states the point ("Revenue grew 18% in Q3", not "Revenue"). Read the headlines in order; if they do not tell the story, fix them before building.
-2. Pick the layout from the shape of the content: parallel ideas = cards with icons; steps = process; dates = timeline; narrowing stages = funnel; two-by-two = matrix; how things connect = diagram; 2 to 4 numbers = kpi; a comparison or trend = chart, with highlight on the bar that matters and a callout saying why; one big claim = statement. Bullets are the last resort.
-3. One idea per slide, at most 5 bullets under 12 words, detail in speaker notes. Do not use the same layout three times running. Open with a title slide and close with a closing slide; a longer deck gets an agenda and section slides.
-4. After building, look at all the slides together and fix the weakest ones with pptx_replace_slide: crowded or blank slides, hard-to-read charts, layouts that repeat.`;
-
 /** How to look at what was built. In the Work prompt, and in the browser group's guide for a Code chat. */
 export const BROWSING_NOTE =
   'To look at what you built: for a page file, pass its path to the browser_navigate tool; for a server, start it with the bash_start tool with listen: true, keep it in the foreground of that job, and open its http://localhost address with the browser_navigate tool. No other local address opens in the browser. Do not take screenshots with a headless browser in the shell instead.';
@@ -61,23 +54,6 @@ const CORE_GROUPS: Record<string, ToolGroup> = {
     tools: ['flow_create', 'flow_update', 'flow_patch', 'a2ui_create', 'a2ui_show', 'a2ui_update', 'html_create', 'html_update', 'show_frame'],
     guide:
       'Show small contextual visualizations (KPI stat grids, comparison cards, compact tables, progress bars, status panels, small interactive widgets) with validated a2ui tools instead of fenced code: call a2ui_show to render one directly in your chat reply (keep it small, at most a handful of components, and reserve it for visuals that support the surrounding text), and for a visual that belongs inside a written deliverable create it with a2ui_create and link it on its own line in the doc with [[a2ui:<id>|<title>]]. Never emit a fenced ```a2ui JSON code block; the renderer no longer supports inline blocks. For an interactive node-and-edge flow diagram that the user can pan, zoom, and rearrange, create a flow artifact with flow_create (update with flow_update) and link it on its own line in a doc with [[flow:<id>|<title>]]. For a standalone structured visual artifact (wireframe, dashboard, form, settings screen, or interactive widget that matches the app theme)\u2014or any visual that is the deliverable itself, is larger than a handful of components, or the user will iterate on\u2014create it with a2ui_create (update with a2ui_update) and link it on its own line in a doc with [[a2ui:<id>|<title>]]; never duplicate the same visual as both a chat visual and an artifact. For a bespoke, freeform visual design or interactive prototype (custom landing page, brand exploration, custom CSS/gradients/SVGs, interactive vanilla JS), create a Canvas with html_create (update with html_update; inline all CSS, SVG, and JS with no external URLs or CDNs) and link it on its own line in a doc with [[html:<id>|<title>]]. To run a page you built from files (a library bundled locally, with its data) live in the chat reply, such as a protein viewer or an interactive plot, use show_frame: it has no network access, so bundle everything first, and it appears by itself where you call it, so never write a [[...]] marker for it (those are only for artifacts). Use a2ui_show for small themed stats and tables, and html_create for a design the user will keep and iterate on.'
-  },
-  office: {
-    summary: 'Excel and PowerPoint files the user can edit beside the chat',
-    tools: [
-      'office_create',
-      'office_find',
-      'office_outline',
-      'office_preview',
-      'office_read',
-      'office_replace',
-      'pptx_edit',
-      'pptx_replace_slide',
-      'xlsx_write'
-    ],
-    guide: `When the user wants an Excel or PowerPoint file, make it with office_create (not with a script, npm packages or other shell commands, which would need the network and extra folders): it becomes an artifact in the app's artifact store (not a file in the workspace folder) that the user sees and edits beside the chat and can download, and you link it with [[office:<id>|<title>]] on its own line. Never search the filesystem or use shell or unsandboxed commands to locate, inspect or restyle an Office artifact. Read it with office_outline, office_read and office_find (the user may have changed it), and change it with office_replace for wording, pptx_replace_slide to redo or redesign a whole slide in the deck's theme, pptx_edit for smaller changes to slides, shapes, notes and tables, and xlsx_write for cells, instead of creating it again; fix the layout problems office_create reports, and after you build or change a deck or document look at the slides you changed with office_preview, then fix what looks wrong.\n\n${
-      DECK_GUIDE
-    }`
   },
   browser: {
     summary: 'a real browser, to look at a running app or a page that needs scripts, sign-in or clicking',
@@ -150,7 +126,7 @@ export const CONTRIB_GROUPS: string[] = contributed.flatMap((groups) => Object.k
 export const GROUP_NAMES = Object.keys(TOOL_GROUPS).filter((group) => !TOOL_GROUPS[group].optional);
 
 /** The groups a work chat starts without. Documents are what a work chat is for, so they are always there; a code chat starts without all four. */
-export const WORK_DEFERRED = ['visuals', 'office', 'browser', 'settings', 'chats'];
+export const WORK_DEFERRED = ['visuals', 'browser', 'settings', 'chats'];
 
 const GROUP_OF = new Map<string, string>(
   Object.entries(TOOL_GROUPS).flatMap(([group, definition]) => definition.tools.map((tool) => [tool, group] as [string, string]))

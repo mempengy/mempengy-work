@@ -150,7 +150,7 @@ test('the language server feature offers its three tools by their prefixed names
     },
     astGrep: async () => null,
     invalidateAgents: () => undefined,
-    send: () => undefined
+    send: () => 0
   });
   assert.deepEqual(
     host

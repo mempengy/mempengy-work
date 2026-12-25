@@ -9,7 +9,8 @@ import { coreTools } from '../core-tools';
 import type { Status } from '../../shared/transcript';
 import type { AppPaths } from '../paths';
 import type { Shutdown } from '../shutdown';
-import { broadcast } from '../push';
+import { push } from '../push';
+import { appWindows } from '../window';
 import type { Extensions } from './extensions';
 import type { Models } from './models';
 import type { Services } from './services';
@@ -38,7 +39,18 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
   const features = createFeatureHost(mainFeatures, {
     settingsDir: join(paths.config, 'contrib'),
-    core: { db: models.db, threads, transcripts: models.transcripts, settings, workspacesDir: paths.workspaces, notifyWhenAway },
+    core: {
+      db: models.db,
+      threads,
+      transcripts: models.transcripts,
+      settings,
+      artifacts: stores.artifacts,
+      // The parts other features give are looked up when they are used: the host is made before them.
+      actorOf: (threadId) => features.privileged.actorOf(threadId),
+      claims: () => features.privileged.claiming,
+      workspacesDir: paths.workspaces,
+      notifyWhenAway
+    },
     dataDir: join(paths.history, 'contrib'),
     // Under history, so "Clear data" removes them, but apart from `contrib/`, which an export copies as plain files.
     databaseDir: join(paths.history, 'feature-databases'),
@@ -49,7 +61,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),
     astGrep: () => services.search.astGrep(),
     invalidateAgents,
-    send: (event) => broadcast(CONTRIB_EVENT, event)
+    send: (event) => appWindows().filter((window) => push(window.webContents, CONTRIB_EVENT, event)).length
   });
   stores.artifacts.people = features.privileged.people;
   features.privileged.listen(stores.bus);
@@ -65,7 +77,6 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     sandbox,
     artifacts: stores.artifacts,
     comments: stores.comments,
-    officeLive: services.officeLive,
     shown: stores.shown,
     memory: stores.memory,
     firstParty: features.privileged,

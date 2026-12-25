@@ -1,7 +1,7 @@
 // Any window may have the file open, so every window is asked and the one with an editor on it answers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OfficeLive } from '../../src/main/office-live';
+import { OfficeLive } from '../../contrib/office/server/live';
 
 test('an answer from any window counts, whatever the others said before it', async () => {
   const asked: number[] = [];

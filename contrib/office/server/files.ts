@@ -1,15 +1,26 @@
-import { NO_BLOCK } from '../../../shared/block-ids';
-import type { ArtifactStore } from '../../artifacts';
-import type { Artifact, OfficeFormat } from '../../../shared/ipc';
-import type { Actor } from '../../../shared/actor';
-import { officeLinkMarker, type CellWrite, type SlideSpot } from '../../../shared/office';
-import type { OfficeLive } from '../../office-live';
-import type { Redo } from '../office/pptx-replace';
-import { blankOffice, explain, firstSheet, redoSlide, slideContents, textOf, withDocument, withReplica, type DeckSlide, type Doc } from '../office/office';
-import { inFolders } from './doc-tools';
-import { ClaimGuard, type ClaimAccess } from './claim-guard';
-import { isCellWriteIn, rangePartOf, type Part } from './claim-rules';
-import { threadOf, type ToolConfig } from './tool-helpers';
+import { NO_BLOCK } from '../../../src/shared/block-ids';
+import type { ArtifactStore } from '../../../src/main/artifacts';
+import type { Artifact, OfficeFormat } from '../../../src/shared/ipc';
+import type { Actor } from '../../../src/shared/actor';
+import { officeLinkMarker, type CellWrite, type SlideSpot } from '../../../src/shared/office';
+import type { OfficeLive } from './live';
+import type { Redo } from '../../../src/main/agent/office/pptx-replace';
+import {
+  blankOffice,
+  explain,
+  firstSheet,
+  redoSlide,
+  slideContents,
+  textOf,
+  withDocument,
+  withReplica,
+  type DeckSlide,
+  type Doc
+} from '../../../src/main/agent/office/office';
+import { inFolders } from '../../../src/main/agent/tools/doc-tools';
+import { ClaimGuard, type ClaimAccess } from '../../../src/main/agent/tools/claim-guard';
+import { isCellWriteIn, rangePartOf, type Part } from '../../../src/main/agent/tools/claim-rules';
+import { threadOf, type ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
 
 type OfficeArtifact = Artifact & { format: OfficeFormat };
 type Edit = (doc: Doc, artifact: Artifact) => Promise<string[]> | string[];
@@ -254,7 +265,7 @@ export class OfficeFiles {
       const open = await this.live?.begin(this.target(taskId, id).artifact.id);
       const { artifact, bytes } = this.target(taskId, id);
       if (artifact.format !== 'pptx') {
-        throw new Error('pptx_replace_slide works on PowerPoint files only.');
+        throw new Error('office_pptx_replace_slide works on PowerPoint files only.');
       }
 
       try {

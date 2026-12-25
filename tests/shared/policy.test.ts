@@ -97,7 +97,6 @@ test('code tools are not offered to a work chat', () => {
 test('every tool the app registers has an entry in the table', () => {
   const files = [
     'agent/tools/artifact-tools',
-    'agent/tools/office-tools',
     'agent/tools/ask-tools',
     'agent/tools/chat-tools',
     'agent/tools/doc-tools',

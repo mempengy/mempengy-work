@@ -8,7 +8,7 @@ import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { CLAIM_TTL_MS, ClaimStore, locksOf } from '../../src/main/claims';
 import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
-import { officeTools } from '../../src/main/agent/tools/office-tools';
+import { officeTools } from '../../contrib/office/server/tools';
 import type { Actor } from '../../src/shared/actor';
 
 const DOC = '# Brief\n\n## Pricing\n\nTen.\n\n## Risks\n\nChurn.\n\n## Notes\n\nA.\n\n## Notes\n\nB.\n';
@@ -179,11 +179,11 @@ test('a claimed range or slide is not written by another member', async () => {
   await claim(book, 'range:rev!A1:A2');
   await claim(deck, 'slide:2');
 
-  assert.match(await call('xlsx_write', { artifact_id: book, cells: [{ cell: 'A2', value: 9 }] }, 'm2'), HELD);
-  assert.match(await call('xlsx_write', { artifact_id: book, cells: [{ cell: 'B2', value: 9 }] }, 'm2'), /^Updated/);
+  assert.match(await call('office_xlsx_write', { artifact_id: book, cells: [{ cell: 'A2', value: 9 }] }, 'm2'), HELD);
+  assert.match(await call('office_xlsx_write', { artifact_id: book, cells: [{ cell: 'B2', value: 9 }] }, 'm2'), /^Updated/);
   assert.match(await call('office_replace', { artifact_id: deck, edits: [{ find: 'alpha', replace: 'beta' }] }, 'm2'), HELD);
   assert.match(await call('office_replace', { artifact_id: deck, edits: [{ find: 'One', replace: 'First' }] }, 'm2'), /^Updated/);
-  assert.match(await call('pptx_replace_slide', { artifact_id: deck, slide: 2, spec: slides[0] }, 'm2'), HELD);
+  assert.match(await call('office_pptx_replace_slide', { artifact_id: deck, slide: 2, spec: slides[0] }, 'm2'), HELD);
   assert.match(await call('office_create', { format: 'pptx', title: 'Deck', slides, replace: true }, 'm2'), HELD);
 });
 

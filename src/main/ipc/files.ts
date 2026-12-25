@@ -76,7 +76,7 @@ const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker }: D
   }) satisfies Partial<Handlers>;
 
 /** The channels for a chat's documents and their comments. */
-const documentHandlers = ({ artifacts, officeLive, comments, commentAsks }: Deps) =>
+const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
   ({
     'artifacts:list': (_e, id) => artifacts.list(id),
     'artifacts:search': (_e, query, mode) => artifacts.search(query, mode),
@@ -124,7 +124,6 @@ const documentHandlers = ({ artifacts, officeLive, comments, commentAsks }: Deps
       const text = artifact?.kind === 'office' && artifact.format ? (await textOf(bytes, artifact.format)) || undefined : undefined;
       artifacts.saveBytes(id, doc, { bytes, markdown: text, byUser });
     },
-    'office:liveReply': (_e, rid, value) => officeLive.reply(rid, value),
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
     'artifacts:restore': (_e, id, doc, version) => artifacts.restore(id, doc, version, { actor: 'user' }),
     'comments:list': (_e, id, doc) => comments.list(id, doc),
