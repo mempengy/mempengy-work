@@ -1,0 +1,19 @@
+[
+  "browser.newTab",
+  "chat.browser",
+  "chat.focus",
+  "editor.card",
+  "editor.flow",
+  "editor.office",
+  "editor.sheet",
+  "editor.visual",
+  "pane.area",
+  "pane.browser",
+  "pane.downloadCanvas",
+  "pane.downloadExcel",
+  "pane.downloadJson",
+  "pane.downloadPowerPoint",
+  "pin.askFocus",
+  "settings.computer",
+  "system.browser"
+]

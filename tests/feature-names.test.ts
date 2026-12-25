@@ -18,17 +18,17 @@ export const FEATURES: Record<string, RegExp> = {
   a2ui: /a2ui/i,
   browser: /\bbrowser_[a-z]|\bcontrib:browser\b|\bBrowser(?:Manager|Service|Tab|Card|Info|Event|Api)\b|\bbrowser(?:Api|Info|Previews)\b/,
   codegraph: /codegraph/i,
-  computer: /\bcomputer_[a-z]|\bcontrib:computer\b|\bcomputer(?:Access|Apps|Mode)\b|\bComputer(?:Mode|Banner|Card|Access)\b|desktop-control/,
+  computer: /\bcomputer_[a-z]|\bcontrib:computer\b|\bcomputer(?:Access|Apps|Mode)\b|\bComputer(?:Mode|Banner|Card|Access)\b|desktop-control|'computer'/,
   flow: /\bflow_[a-z]|\bFlow(?:Editor|LinkCard)\b|@xyflow|reactflow/,
   git: /\bgit_[a-z]+/,
   html: /\bhtml_[a-z]+|\bHtml(?:Preview|LinkCard)\b/,
-  huddle: /huddle/i,
+  huddle: /huddle|\bexperts?\b|isReservedName|expertName|[Ff]acilitator/i,
   lsp: /\blsp_[a-z]+|\bLanguageServer/i,
-  memory: /\bmemory_(?:save|forget)\b/,
-  office: /\boffice_[a-z]+|\bOffice(?:Editor|Live)\b|\b(?:pptx|xlsx)_[a-z]+/,
-  visuals: /\bshow_(?:image|frame)\b/,
-  web: /\bweb_(?:search|fetch)\b/,
-  worker: /\bworker_(?:spawn|status|merge|discard)\b|\bspawn_worker\b/
+  memory: /\bmemory_(?:save|forget)\b|MemoryStore|MemoryNote|memory:(?:list|remove|clear)|memory\.json/,
+  office: /\boffice_[a-z]+|\bOffice(?:Editor|Live)\b|\b(?:pptx|xlsx)_[a-z]+|\bpptx\b|\bxlsx\b|'slide:|ooxml|'office'/i,
+  visuals: /\bshow_(?:image|frame)\b|ShownStore|ShownBlock|ShownImage|kind: 'shown'/,
+  web: /\bweb_(?:search|fetch)\b|SEARCH_PROVIDERS|SearchProvider|searchSecret|(?:set|clear)SearchKey|settings:setSearch|searxng/i,
+  worker: /\bworker_(?:spawn|status|merge|discard)\b|\bspawn_worker\b|background worker|\bworkers\b/i
 };
 
 /**
@@ -40,7 +40,70 @@ const REASONS: Record<string, string> = {
     'Says which parts of a plugin the app cannot run, with the words "language servers" (the pattern for lsp matches the plain phrase).',
   'src/renderer/src/dev/fake-demos.ts':
     'Scripted chat for the dev preview with no model. It plays the web and memory tool calls as they look; a demo has no code of the feature to call.',
-  'src/themes/pengy-default/copy/en/system.ts': 'The plugin message "language servers" (see above); it is a plain phrase, not the lsp feature.'
+  'src/themes/pengy-default/copy/en/system.ts': 'The plugin message "language servers" (see above); it is a plain phrase, not the lsp feature.',
+  'src/feature-api/main.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/feature-api/shared.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/agent/documents/documents.ts':
+    "Reads .xlsx and .pptx files for read_document and attachments: the agent reading the user's own files, with or without the Office feature.",
+  'src/main/agent/roots.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/agent/tool-groups.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/agent/tools/artifact-collab-tools.ts':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/agent/tools/chat-tools.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/agent/tools/doc-tools.ts': 'read_document names the file types it can read (.xlsx, .pptx); see documents.ts.',
+  'src/main/boot/handlers.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/boot/stores.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/capture-choice.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/comment-asks.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/contrib-host/privileged.ts': 'Says which feature may hold which capabilities; the one place the host may name a feature.',
+  'src/main/contrib-host/types.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/core-tools.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/first-party.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/ipc/index.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/ipc/settings.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/ipc/types.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/memory.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/message-submission.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/settings/index.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/settings/preferences.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/settings/public.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/settings/secrets.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/settings/stored.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/shown-protocol.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/shown.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/transfer/format.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/main/transfer/service.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/renderer/src/actors/ClaimNote.tsx':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/renderer/src/components/FilePreview.tsx': 'Previews .pptx files in the Files tab: the workspace file browser, not the Office artifact.',
+  'src/renderer/src/components/chat/Blocks.tsx':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/renderer/src/components/chat/ShownBlock.tsx':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/renderer/src/components/comments/use-mentions.ts':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/renderer/src/components/file-format.ts': 'Says which workspace files open in a preview, by extension; see FilePreview.tsx.',
+  'src/renderer/src/components/settings/advanced.tsx':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/renderer/src/components/settings/memory.tsx':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/renderer/src/dev/fake-extensions.ts':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/renderer/src/dev/fake-files.ts': 'Dev preview with no main process: it hands out sample Excel and PowerPoint files so their editors can be tried.',
+  'src/renderer/src/dev/fake-settings.ts':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/renderer/src/tabs.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/shared/attachments.ts': 'The MIME types of the files a user may attach, .xlsx and .pptx among them.',
+  'src/shared/ipc/common.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/shared/ipc/settings-channels.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/shared/ipc/settings.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/shared/policy-summary.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/themes/pengy-default/copy/en/common.ts':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/themes/pengy-default/copy/en/editor.ts':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
+  'src/themes/pengy-default/copy/en/pane.ts':
+    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.'
 };
 
 function sources(dir: string): string[] {
