@@ -29,9 +29,9 @@ interface TreeContext {
   onSelectFile: (path: string, line?: number) => void;
 }
 
-const MIN_TREE_WIDTH = 200;
+const MIN_TREE_WIDTH = 268;
 const MAX_TREE_WIDTH = 420;
-const DEFAULT_TREE_WIDTH = 264;
+const DEFAULT_TREE_WIDTH = 280;
 
 function FileRow({ file, name, depth, context }: { file: DiffFile; name: string; depth: number; context: TreeContext }) {
   const commentCount = context.countsByPath.get(file.path)?.comments ?? 0;
@@ -255,23 +255,23 @@ function PanelTabs({
 }) {
   return (
     <Tabs value={tab} onValueChange={(next) => onChange(next as SidePanelTab)}>
-      <TabsList class="w-full">
-        <TabsTrigger value="files" class="flex-1 px-2 text-xs">
+      <TabsList class="h-9 w-full p-1">
+        <TabsTrigger value="files" class="h-full min-w-0 flex-1 gap-1.5 px-2 py-0 text-xs">
           {copy.diff.tabFiles}
           <span class="tabular-nums text-muted-foreground">{fileCount}</span>
         </TabsTrigger>
-        <TabsTrigger value="findings" class="flex-1 px-2 text-xs">
+        <TabsTrigger value="findings" class="h-full min-w-0 flex-1 gap-1.5 px-2 py-0 text-xs">
           {copy.diff.tabFindings}
           {findingCount > 0 && (
-            <Badge variant="danger" shape="count">
+            <Badge variant="danger" shape="count" class="leading-none">
               {findingCount}
             </Badge>
           )}
         </TabsTrigger>
-        <TabsTrigger value="threads" class="flex-1 px-2 text-xs">
+        <TabsTrigger value="threads" class="h-full min-w-0 flex-1 gap-1.5 px-2 py-0 text-xs">
           {copy.diff.tabThreads}
           {threadCount > 0 && (
-            <Badge variant="muted" shape="count">
+            <Badge variant="muted" shape="count" class="leading-none">
               {threadCount}
             </Badge>
           )}
