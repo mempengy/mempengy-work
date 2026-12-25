@@ -57,6 +57,8 @@ export interface FeatureArtifactType {
   icon: (format?: OfficeFormat) => LucideIcon;
   /** What it is called in a link or a chip, and in the list of a chat's artifacts. */
   noun: (format?: OfficeFormat) => string;
+  /** What it is called in the list of a chat's artifacts, when that differs from `noun`. */
+  listNoun?: (format?: OfficeFormat) => string;
   /** The editor, fetched when the first such artifact opens. */
   load: () => Promise<{ default: ComponentType<{ docId: number; dark: boolean }> }>;
   /** The tab shows it is busy while a tool with this name prefix runs. */

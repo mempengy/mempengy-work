@@ -1,14 +1,12 @@
 import type { ComponentType } from 'preact';
 import type { ArtifactKind } from '../../../shared/artifact-kinds';
 import { featureArtifactType } from '@/contrib-host/artifact-types';
-import { A2UILinkCard } from './A2UILinkCard';
 import { HtmlLinkCard } from './HtmlLinkCard';
 
 type Card = ComponentType<{ id: number; title?: string; className?: string }>;
 
 /** The cards of the kinds the app draws itself. */
 const APP_CARDS: Partial<Record<ArtifactKind, Card>> = {
-  a2ui: ({ id, title, className }) => <A2UILinkCard a2uiId={id} title={title} className={className} />,
   html: ({ id, title, className }) => <HtmlLinkCard htmlId={id} title={title} className={className} />
 };
 

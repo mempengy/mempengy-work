@@ -289,11 +289,13 @@ test('what the right pane draws belongs to its own split pane, not to the focuse
     ...files('src/renderer/src/components/rightpane'),
     ...files('src/renderer/src/components/artifact-editor'),
     ...files('src/renderer/src/components/flow-editor'),
-    ...['ArtifactEditor', 'HtmlPreview', 'A2UIEditor', 'FilePreview'].map((name) => `src/renderer/src/components/${name}.tsx`),
+    ...['ArtifactEditor', 'HtmlPreview', 'FilePreview'].map((name) => `src/renderer/src/components/${name}.tsx`),
     'contrib/office/window/OfficeEditor.tsx',
     'contrib/flow/window/FlowEditor.tsx',
     'contrib/flow/window/FlowLinkCard.tsx',
-    ...['ArtifactLink', 'A2UILinkCard', 'HtmlLinkCard'].map((name) => `src/renderer/src/components/${name}.tsx`)
+    'contrib/a2ui/window/A2UIEditor.tsx',
+    'contrib/a2ui/window/A2UILinkCard.tsx',
+    ...['ArtifactLink', 'HtmlLinkCard'].map((name) => `src/renderer/src/components/${name}.tsx`)
   ];
   assert.deepEqual(
     drawn.filter((file) => /\b(activeId|activeThread|activeProject)\b/.test(readFileSync(join(root, file), 'utf8'))),
@@ -310,7 +312,8 @@ const ONLY_FOR_ONE_KIND = [
   'contrib/flow/server/tools.ts',
   'src/main/agent/tools/artifact-visual-tools.ts',
   'contrib/flow/window/FlowLinkCard.tsx',
-  'src/renderer/src/components/A2UILinkCard.tsx',
+  'contrib/a2ui/window/A2UILinkCard.tsx',
+  'contrib/a2ui/server/tools.ts',
   'src/renderer/src/components/HtmlLinkCard.tsx',
   // A transcript block called `a2ui` is not an artifact kind.
   'src/renderer/src/components/chat/Blocks.tsx'

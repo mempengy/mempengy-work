@@ -22,7 +22,6 @@ export function createPaneView(paneId: string) {
     docFindOpen: signal(false),
     docReplaceExpanded: signal(false),
     htmlHistoryOpen: signal(false),
-    a2uiHistoryOpen: signal(false),
     /** The open document's list of headings: whether there is one to show, and whether the pane is wide enough to keep it beside the text. */
     outlineListed: signal(false),
     outlineRail: signal(false),
