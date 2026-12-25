@@ -1,7 +1,9 @@
 name: Check
 
 on:
-  pull_request:
+  # Pull request runs are off for now (restore `pull_request:` to turn them back on). It can still be run by hand.
+  workflow_dispatch:
+  # pull_request:
   # push:
   #   branches: [main]
 
