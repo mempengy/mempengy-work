@@ -3,7 +3,7 @@ import { notice } from './state';
 import { setPane } from './layout';
 import { activateTab, closeTabEverywhere, layoutOf, openTab, patchBrowser } from './tabs';
 import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc';
-import { api } from './api';
+import { browserApi } from './browser-api';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../themes/active';
 
@@ -92,7 +92,7 @@ export function onBrowserEvent(e: BrowserEvent) {
 
 /** Close a browser tab and free its page. Its address stays in the layout so it can be reopened. */
 export function closeBrowserView(id: string) {
-  void api.browser.close(id);
+  void browserApi.close(id);
   const threadId = browserInfo.value[id]?.threadId;
   if (threadId) {
     setWorking({ threadId, id }, false);
@@ -104,7 +104,7 @@ export function closeBrowserView(id: string) {
 
 export async function navigateTab(id: string, url: string) {
   try {
-    await api.browser.navigate(id, url);
+    await browserApi.navigate(id, url);
   } catch (e) {
     notice.value = ipcErrorMessage(e);
   }
@@ -113,6 +113,6 @@ export async function navigateTab(id: string, url: string) {
 /** A reload in the middle of a run finds out which tabs agents are working in. */
 export function loadWorkingTabs() {
   if (window.pengy) {
-    void api.browser.working().then((tabs) => tabs.forEach((tab) => onBrowserEvent({ ...tab, type: 'working' })));
+    void browserApi.working().then((tabs) => tabs.forEach((tab) => onBrowserEvent({ ...tab, type: 'working' })));
   }
 }

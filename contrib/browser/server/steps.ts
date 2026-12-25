@@ -3,9 +3,9 @@
  * by role and label, and it stops as soon as something is not as expected.
  */
 import { z } from 'zod';
-import { isConsequential } from '../../shared/consequential';
-import { errorMessage } from '../../shared/errors';
-import { isEnter } from './input';
+import { isConsequential } from '../../../src/shared/consequential';
+import { errorMessage } from '../../../src/shared/errors';
+import { isEnter } from '../../../src/shared/keys';
 import type { BrowserService } from './service';
 
 export const MAX_STEPS = 25;

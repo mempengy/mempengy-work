@@ -31,8 +31,6 @@ const KEYS: Record<string, [key: string, code: number, text?: string]> = {
   end: ['End', 35]
 };
 
-export const isEnter = (key: string) => ['enter', 'return'].includes(key.toLowerCase());
-
 export async function pressKey(send: Send, key: string, modifiers: Modifier[] = []): Promise<void> {
   const named = KEYS[key.toLowerCase().replace(/^arrow/, '')];
   if (!named && key.length !== 1) {

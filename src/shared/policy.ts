@@ -8,7 +8,6 @@
  * and `Context` holds facts computed from the call's arguments (network, sensitive path, read-only command, allowlist match).
  */
 import { manifests } from '../../contrib/shared';
-import { BROWSER_TOOL_EFFECTS } from './browser';
 import { mergeUnique } from './contrib';
 import { SETUP_TOOL_EFFECTS } from './setup-tools';
 import type { PermissionMode, ThreadMode } from './events';
@@ -71,7 +70,6 @@ const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
 );
 
 const entriesOf = (effects: Record<string, Entry['effect']>) => Object.fromEntries(Object.entries(effects).map(([name, effect]) => [name, entry(effect)]));
-const browserEntries = entriesOf(BROWSER_TOOL_EFFECTS);
 const setupEntries = entriesOf(SETUP_TOOL_EFFECTS);
 
 /** Every tool the app registers, from the framework's file tools to the browser's. */
@@ -117,9 +115,6 @@ const CORE: Record<string, Entry> = {
   // The web
   web_search: entry('web'),
   web_fetch: entry('web'),
-
-  // The browser in the side pane
-  ...browserEntries,
 
   // Files in the workspace
   write_file: edit('file_path'),

@@ -1,5 +1,8 @@
 {
   "contrib/a2ui/server/tools.ts": 7,
+  "contrib/browser/server/action-tools.ts": 4,
+  "contrib/browser/server/service.ts": 4,
+  "contrib/browser/server/tools.ts": 8,
   "contrib/codegraph/service.ts": 3,
   "contrib/codegraph/tools.ts": 2,
   "contrib/computer/server/access-tool.ts": 3,
@@ -79,9 +82,6 @@
   "src/main/agent/workspace-path.ts": 1,
   "src/main/artifact-writer.ts": 13,
   "src/main/artifacts.ts": 17,
-  "src/main/browser/action-tools.ts": 4,
-  "src/main/browser/service.ts": 4,
-  "src/main/browser/tools.ts": 8,
   "src/main/checks/run.ts": 1,
   "src/main/contrib-host/host.ts": 2,
   "src/main/dev/browser-actions.ts": 1,

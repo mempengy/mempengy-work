@@ -16,10 +16,6 @@ import { mergeUnique, type ToolGroup } from '../../shared/contrib';
 
 export type { ToolGroup };
 
-/** How to look at what was built. In the Work prompt, and in the browser group's guide for a Code chat. */
-export const BROWSING_NOTE =
-  'To look at what you built: for a page file, pass its path to the browser_navigate tool; for a server, start it with the bash_start tool with listen: true, keep it in the foreground of that job, and open its http://localhost address with the browser_navigate tool. No other local address opens in the browser. Do not take screenshots with a headless browser in the shell instead.';
-
 /** How to change an artifact that already exists. In the Work prompt, and in the documents group's guide for a Code chat. */
 export const ARTIFACT_EDITING =
   "Changing an artifact that already exists: the user may have it open and be editing it with you, so change only the parts that need it; their work stays and they can see yours. Documents: artifact_read shows the blocks with their IDs; change only the blocks you need with the artifact_block tool (replace for a few words, update for a whole block, insert, delete, move), or artifact_section for a pending section. A document's first block, a # line, is its name: there is no separate title, so changing that block renames the artifact. Excel, PowerPoint, flows, visuals and canvases: read the current one, then use the edit, write, replace or update tools of its group, never another create. Do not call a create tool with an existing title, and do not make a new file in its place (write_docx, write_xlsx, write_file or a script), unless the user asks you to start over or wants a separate copy. If the tool you need is not loaded, load it with use_tools.";
@@ -54,31 +50,6 @@ const CORE_GROUPS: Record<string, ToolGroup> = {
     tools: ['show_frame'],
     guide:
       'To run a page you built from files (a library bundled locally, with its data) live in the chat reply, such as a protein viewer or an interactive plot, use show_frame: it has no network access, so bundle everything first, and it appears by itself where you call it, so never write a [[...]] marker for it (those are only for artifacts).'
-  },
-  browser: {
-    summary: 'a real browser, to look at a running app or a page that needs scripts, sign-in or clicking',
-    tools: [
-      'browser_list_tabs',
-      'browser_navigate',
-      'browser_open_tab',
-      'browser_snapshot',
-      'browser_extract_text',
-      'browser_click',
-      'browser_type',
-      'browser_screenshot',
-      'browser_key',
-      'browser_select',
-      'browser_scroll',
-      'browser_back',
-      'browser_wait',
-      'browser_do',
-      'browser_show',
-      'browser_hide',
-      'browser_close_tab'
-    ],
-    guide:
-      `${BROWSING_NOTE} ` +
-      'Actions return the page as it is afterwards. Use browser_do for several steps you can name up front, such as filling in a form. browser_snapshot is enough for text and controls; browser_screenshot shows what it cannot, such as layout or a chart. Reuse your existing browser tab with browser_navigate; open a new tab (browser_open_tab) only when you need two pages open side by side, and close tabs you no longer need. Browser tabs work in the background by default and the user does not see them; call browser_show only when the user needs to look at or act on a page (a result, a form to review, a sign-in), and browser_hide afterwards.'
   },
   settings: {
     optional: true,
@@ -126,7 +97,7 @@ export const CONTRIB_GROUPS: string[] = contributed.flatMap((groups) => Object.k
 export const GROUP_NAMES = Object.keys(TOOL_GROUPS).filter((group) => !TOOL_GROUPS[group].optional);
 
 /** The groups a work chat starts without. Documents are what a work chat is for, so they are always there; a code chat starts without all four. */
-export const WORK_DEFERRED = ['visuals', 'browser', 'settings', 'chats'];
+export const WORK_DEFERRED = ['visuals', 'settings', 'chats'];
 
 const GROUP_OF = new Map<string, string>(
   Object.entries(TOOL_GROUPS).flatMap(([group, definition]) => definition.tools.map((tool) => [tool, group] as [string, string]))

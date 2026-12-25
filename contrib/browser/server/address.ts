@@ -1,5 +1,5 @@
 /** Which addresses a browser tab may open. */
-import { copy } from '../../themes/active';
+import { copy } from '../../../src/themes/active';
 
 const PRIVATE_HOST =
   /^((.+\.)?localhost|127\..*|10\..*|192\.168\..*|172\.(1[6-9]|2\d|3[01])\..*|169\.254\..*|0\.0\.0\.0|\[::1?\]|\[(f[cd][0-9a-f]{2}|fe80|::ffff):.*\]|.*\.local)$/i;

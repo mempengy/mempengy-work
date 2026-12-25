@@ -1,10 +1,10 @@
 /** The tools that look at a tab and act on it. An action returns the page as it is afterwards. */
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { tag } from '../../shared/browser';
-import { errorMessage } from '../../shared/errors';
-import { seesImages } from '../../shared/vision';
-import { safe, threadOf, type ToolConfig } from '../agent/tools/tool-helpers';
+import { tag } from '../../../src/shared/browser';
+import { errorMessage } from '../../../src/shared/errors';
+import { seesImages } from '../../../src/shared/vision';
+import { safe, threadOf, type ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
 import type { BrowserManager, WorkingTab } from './manager';
 import { direction, keyFields, MAX_STEPS, runSteps, stepSchema, type PlanStep } from './steps';
 import type { Modifier } from './input';

@@ -8,6 +8,8 @@ import { activeId, notice, refreshThreads, selectThread } from './state';
 import { artifactTick, flushEditors } from './components/editor-state';
 import { chatSlots } from './chat-slots';
 import { onBrowserEvent, loadWorkingTabs } from './browser';
+import { browserContract } from '../../../contrib/shared';
+import { onContribEvent } from './contrib-host/client';
 import { loadJobs, onJobEvent } from './jobs';
 import { addWritten, openTab } from './tabs';
 import { isPaneShown, setPane } from './layout';
@@ -204,7 +206,7 @@ export function resumeQueue(id: string | null) {
 
 export function connectAgent() {
   const offAgent = window.pengy?.on('chat:delta', onDelta);
-  const offBrowser = window.pengy?.on('browser:event', onBrowserEvent);
+  const offBrowser = onContribEvent(browserContract, 'event', onBrowserEvent);
   const offJobs = window.pengy?.on('jobs:event', onJobEvent);
   const offComputer = connectComputer();
   loadWorkingTabs();
@@ -213,7 +215,7 @@ export function connectAgent() {
 
   return () => {
     offAgent?.();
-    offBrowser?.();
+    offBrowser();
     offComputer?.();
 
     return offJobs?.();

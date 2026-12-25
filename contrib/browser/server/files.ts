@@ -6,12 +6,12 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { copy } from '../../themes/active';
-import { sensitivePath } from '../../shared/sensitive-paths';
-import { inWorkspace } from '../agent/workspace-path';
-import { CONTENT_TYPES } from '../shown';
+import { copy } from '../../../src/themes/active';
+import { sensitivePath } from '../../../src/shared/sensitive-paths';
+import { inWorkspace } from '../../../src/main/agent/workspace-path';
+import { CONTENT_TYPES } from '../../../src/main/shown';
 import type { BrowserAccess } from './access';
-import { FILE_SCHEME } from './file-scheme';
+import { FILE_SCHEME } from '../../../src/main/browser/file-scheme';
 
 const isInside = (path: string, folder: string) => path === folder || path.startsWith(folder + sep);
 
