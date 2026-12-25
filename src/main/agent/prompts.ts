@@ -79,10 +79,6 @@ export const folderNote = (main: string, folders: string[], missing: string[], r
 export const SKILL_SHELL_NOTE =
   'Skill paths that start with /skills/ work only in the file tools. In bash and bash_start, replace the leading /skills/ with "$PENGY_SKILLS/" and keep the double quotes, because the real folder has spaces: /skills/user/x/scripts/a.py becomes "$PENGY_SKILLS/user/x/scripts/a.py". That copy is read-only, so stay in the working folder and call scripts by their full path, also where a skill writes a path relative to its own folder. For skills under /.pengy/skills/, drop the leading slash.';
 
-/** For chats that are offered the computer: it says the feature is there before any of its tools are loaded. */
-export const COMPUTER_NOTE =
-  'You can ask to see and control other apps on this Mac. When work needs a desktop app and no file, command, connector or browser tool can do it, call computer_request_access. High-risk apps (terminals, code editors, browsers, password managers, System Settings, other AI agents) need naming in its high_risk_apps. Do not use osascript, AppleScript, `open`, screencapture or unsandboxed commands to see or control apps instead. If access is refused or switched off, say so.';
-
 /**
  * The `write_todos` tool's description, in place of the framework's 4,500-character one. It is sent with every model call, and the
  * prompts already say when to plan, so this keeps only how the list works.

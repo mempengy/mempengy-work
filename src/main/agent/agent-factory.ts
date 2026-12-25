@@ -10,7 +10,6 @@ import type { PermissionMode, RunOptions, SandboxConfig, ThreadMode } from '../.
 import { PLUGIN_SKILLS_ROUTE } from '../plugins';
 import { BUILTIN_SKILLS_ROUTE, USER_SKILLS_ROUTE } from '../skills';
 import { interruptFor } from './permissions';
-import { shellGuard } from '../computer/shell-guard';
 import type { ComputerAccess } from '../computer/access';
 import { REQUEST_ACCESS } from '../../shared/computer';
 import { toolsForMode } from './modes';
@@ -35,7 +34,7 @@ import { callGate } from './call-gate';
 import { toolImages, type ImageSupport } from './tool-images';
 import { toolResultOrder } from './tool-results';
 import type { AgentExtension } from './extension';
-import { BUILDER_RULES, codingPrompt, COMPUTER_NOTE, SKILL_SHELL_NOTE, systemPrompt, WRITE_TODOS_DESCRIPTION, WRITE_TODOS_PROMPT } from './prompts';
+import { BUILDER_RULES, codingPrompt, SKILL_SHELL_NOTE, systemPrompt, WRITE_TODOS_DESCRIPTION, WRITE_TODOS_PROMPT } from './prompts';
 import type { NetworkApprovals } from './network-approvals';
 import { streamSummaries } from './summaries';
 import { base, type ModelProfile } from './profiles';
@@ -165,7 +164,7 @@ function promptFor(blueprint: AgentBlueprint, tools: StructuredTool[], promptSuf
     blueprint.mode === 'code' ? codingPrompt(blueprint.sandbox, instructions, blueprint.personaName) : workPrompt(blueprint, tools, instructions);
   const basePrompt = withSuffix(blueprint.hasBuilder ? `${kindPrompt}\n\n${BUILDER_RULES}` : kindPrompt, promptSuffix);
   if (!blueprint.role) {
-    return tools.some((tool) => tool.name === REQUEST_ACCESS) ? `${basePrompt}\n\n${COMPUTER_NOTE}` : basePrompt;
+    return basePrompt + (blueprint.extension?.promptNoteInEveryMode?.(new Set(tools.map((tool) => tool.name))) ?? '');
   }
 
   return withSuffix(basePrompt, blueprint.role.prompt);
@@ -178,12 +177,12 @@ function workPrompt(blueprint: AgentBlueprint, tools: StructuredTool[], instruct
 }
 
 /** Which tools the model sees, and what it is told when it asks for one it may not have. */
-function toolVisibility({ blueprint, mode, tuning, hasComputer }: Build) {
+function toolVisibility({ blueprint, mode, tuning, guards }: Build) {
   const { role, extension } = blueprint;
 
   return [
     // Shell commands that reach other apps are turned back towards the computer tools, which ask first.
-    ...(hasComputer ? [shellGuard()] : []),
+    ...guards,
     // An agent with a role sees only the tools it needs; the rest are hidden and refused.
     ...(role ? [onlyTools(role.tools)] : []),
     // A builder call left waiting on an approval when Orchestrator was turned off has no builder to run it.
@@ -270,7 +269,8 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const tuning = (blueprint.profile ?? base).settings;
   const model = streamSummaries(blueprint.model);
   const hasComputer = tools.some((tool) => tool.name === REQUEST_ACCESS);
-  const build: Build = { blueprint, mode, tuning, model, hasComputer };
+  const guards = blueprint.extension?.middleware?.(new Set(tools.map((tool) => tool.name))) ?? [];
+  const build: Build = { blueprint, mode, tuning, model, hasComputer, guards };
   const interruptOn = interruptFor(blueprint.permission, {
     external: blueprint.externalTools.map((tool) => tool.name),
     sandbox: blueprint.sandbox,

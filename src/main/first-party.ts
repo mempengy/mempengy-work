@@ -67,9 +67,33 @@ function onlyOne(features: readonly FirstPartyFeature[], part: keyof FirstPartyF
   return providers[0] as FirstPartyFeature | undefined;
 }
 
+/**
+ * What several features add to every agent, as one. Notes and guards add up, refusals come from the first feature that has one, and
+ * only one feature may keep tools for chats with a role.
+ */
+export function joinExtensions(extensions: readonly AgentExtension[]): AgentExtension | undefined {
+  if (!extensions.length) {
+    return undefined;
+  }
+
+  const roleOnly = extensions.flatMap((extension) => (extension.roleOnlyTools ? [extension.roleOnlyTools] : []));
+  if (roleOnly.length > 1) {
+    throw new Error('Only one feature may provide "roleOnlyTools".');
+  }
+
+  return {
+    promptNote: (toolNames) => extensions.map((extension) => extension.promptNote?.(toolNames) ?? '').join(''),
+    promptNoteInEveryMode: (toolNames) => extensions.map((extension) => extension.promptNoteInEveryMode?.(toolNames) ?? '').join(''),
+    middleware: (toolNames) => extensions.flatMap((extension) => extension.middleware?.(toolNames) ?? []),
+    ...(roleOnly[0] ? { roleOnlyTools: roleOnly[0] } : {}),
+    refusalFor: (threadId) => extensions.map((extension) => extension.refusalFor?.(threadId)).find(Boolean),
+    isSureToFail: (threadId, call) => extensions.some((extension) => extension.isSureToFail?.(threadId, call))
+  };
+}
+
 /** The first-party features as the boot code uses them. */
 export function joinFirstParty(features: readonly FirstPartyFeature[]) {
-  const single = <Part extends 'actorOf' | 'people' | 'claiming' | 'agentExtension'>(part: Part) => onlyOne(features, part)?.[part] as FirstPartyFeature[Part];
+  const single = <Part extends 'actorOf' | 'people' | 'claiming'>(part: Part) => onlyOne(features, part)?.[part] as FirstPartyFeature[Part];
   const actorOf = single('actorOf');
 
   return {
@@ -77,7 +101,7 @@ export function joinFirstParty(features: readonly FirstPartyFeature[]) {
     actorOf: (threadId: string): Actor => actorOf?.(threadId) ?? 'persona',
     people: single('people'),
     claiming: single('claiming'),
-    agentExtension: single('agentExtension'),
+    agentExtension: joinExtensions(features.flatMap((feature) => (feature.agentExtension ? [feature.agentExtension] : []))),
     changed: features.flatMap((feature) => (feature.changed ? [feature.changed] : [])),
     tools: () => features.flatMap((feature) => feature.tools?.() ?? []),
     hooks: features.flatMap((feature) => (feature.hooks ? [feature.hooks] : [])),

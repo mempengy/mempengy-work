@@ -1,3 +1,4 @@
+import type { AgentMiddleware } from 'langchain';
 /** A tool call as it is judged before the user is asked about it. */
 export interface ProposedCall {
   name: string;
@@ -15,6 +16,10 @@ export interface AgentExtension {
   promptNote?: (toolNames: ReadonlySet<string>) => string;
   /** Tools only a chat with a role is offered, and what any other chat that calls one is told. */
   roleOnlyTools?: { names: readonly string[]; instead: string };
+  /** Like `promptNote`, but for a code chat too. */
+  promptNoteInEveryMode?: (toolNames: ReadonlySet<string>) => string;
+  /** Guards added to every agent that has these tools, in the lead's and in its helpers'. Given the names of the tools the chat has. */
+  middleware?: (toolNames: ReadonlySet<string>) => AgentMiddleware[];
   /** Asked before every model call of a chat: why it may not go ahead, or undefined when it may. */
   refusalFor?: (threadId: string) => string | undefined;
   /** Whether the tool is certain to refuse this call, so the user is not asked to approve it. */
