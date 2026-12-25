@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, Columns2, PanelLeft, Rows2, SlidersHorizontal } from 'lucide-preact';
+import { ArrowLeft, ChevronRight, Columns2, PanelLeft, Rows2, Search, SlidersHorizontal } from 'lucide-preact';
 import { cn, HEADER_COLLAPSED_PL, personaName, sidebarOpen } from '../../../src/feature-api/renderer';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -6,6 +6,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tip } from '@/components/ui/tooltip';
 import type { DiffLayout, LoadedReview } from '../common/types';
 import { copy } from '../copy';
+import { openDiffSearch } from './diffSearch';
 import { ProgressPill } from './ProgressPill';
 import { ReviewWithAiButton } from './ReviewWithAiButton';
 import { activeReview, updateReviewPreferences } from './state';
@@ -112,6 +113,11 @@ export function WorkspaceHeader({
       <span class="shrink-0 text-xs tabular-nums text-danger">{`−${totals.deletions}`}</span>
       <span class="flex-1" />
       <ProgressPill sessionId={review.session.id} />
+      <Tip label={copy.diff.findInDiff}>
+        <Button variant="ghost" size="icon" aria-label={copy.diff.findInDiff} onClick={openDiffSearch}>
+          <Search size={14} />
+        </Button>
+      </Tip>
       <LayoutToggle layout={layout} />
       <Popover>
         <PopoverTrigger asChild>

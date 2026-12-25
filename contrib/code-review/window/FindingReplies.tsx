@@ -2,7 +2,7 @@ import { personaName } from '../../../src/feature-api/renderer';
 import { Avatar } from '@/components/ui/avatar';
 import type { PrivateNote } from '../common/types';
 import { copy } from '../copy';
-import { CommentMarkdown } from './CommentMarkdown';
+import { CollapsibleMarkdown } from './CollapsibleMarkdown';
 import { PengyMarkAvatar } from './PengyMarkAvatar';
 import { PendingAnswerBubble } from './PendingAnswerBubble';
 import { isFresh } from './relativeTime';
@@ -22,13 +22,13 @@ export function FindingReplies({ findingId, replies }: { findingId: string; repl
             <div class="min-w-0 flex-1">
               <div class="text-xs font-semibold">{isAgent ? persona : copy.thread.you}</div>
               <div class="mt-0.5">
-                <CommentMarkdown text={reply.body} />
+                <CollapsibleMarkdown text={reply.body} collapsedHeight={160} />
               </div>
             </div>
           </div>
         );
       })}
-      <PendingAnswerBubble answerKey={`note:${findingId}`} />
+      <PendingAnswerBubble answerKey={`note:${findingId}`} isIndented />
     </div>
   );
 }

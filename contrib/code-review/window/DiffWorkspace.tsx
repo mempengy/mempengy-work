@@ -4,6 +4,8 @@ import type { CommentThread, LoadedReview, PrivateNote } from '../common/types';
 import { copy } from '../copy';
 import { AiSummaryCard } from './AiSummaryCard';
 import { DiffFileCard } from './DiffFileCard';
+import { DiffFindBar } from './DiffFindBar';
+import { openDiffSearch, resetDiffSearch } from './diffSearch';
 import { FileTreePanel } from './FileTreePanel';
 import { buildFileTree, flattenTreeFiles } from './fileTree';
 import { ReviewConfirmDialog } from './ReviewConfirmDialog';
@@ -66,9 +68,22 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
   useScrollSpy(scrollAreaRef, orderedFiles);
   useReviewShortcuts({ files: orderedFiles, findings, viewedPaths, isBlocked: isConfirmOpen, onToggleViewed });
 
+  useEffect(() => () => resetDiffSearch(), [sessionId]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isConfirmOpen || e.metaKey || e.ctrlKey || e.altKey) {
+      if (isConfirmOpen) {
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        openDiffSearch();
+
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey) {
         return;
       }
 
@@ -149,36 +164,39 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
           onDismissAllFindings={handleDismissAllFindings}
         />
 
-        {/* No padding on top: a file header sticks to the top edge, and padding would leave a gap above it. */}
-        <div
-          ref={(element) => {
-            scrollAreaRef.current = element;
-            diffScrollRoot.value = element;
-          }}
-          class="scroll-y min-w-0 flex-1 px-4 pb-4"
-        >
-          <div class="space-y-4 pt-4">
-            {showPrivateNotes && latestRun && <AiSummaryCard key={latestRun.id} run={latestRun} findings={findings} onSelectFinding={scrollToFinding} />}
+        <div class="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          <DiffFindBar files={orderedFiles} />
+          {/* No padding on top: a file header sticks to the top edge, and padding would leave a gap above it. */}
+          <div
+            ref={(element) => {
+              scrollAreaRef.current = element;
+              diffScrollRoot.value = element;
+            }}
+            class="scroll-y min-w-0 flex-1 px-4 pb-4"
+          >
+            <div class="space-y-4 pt-4">
+              {showPrivateNotes && latestRun && <AiSummaryCard key={latestRun.id} run={latestRun} findings={findings} onSelectFinding={scrollToFinding} />}
 
-            {review.files.length === 0 ? (
-              <div class="rounded-xl border border-dashed bg-card py-12 text-center text-xs text-muted-foreground">{copy.diff.emptyDiff}</div>
-            ) : (
-              orderedFiles.map((file, index) => (
-                <DiffFileCard
-                  key={file.path}
-                  sessionId={sessionId}
-                  source={review.session.source}
-                  file={file}
-                  layout={layout}
-                  isViewed={viewedPaths.has(file.path)}
-                  showPrivateNotes={showPrivateNotes}
-                  threads={threadsByFile.get(file.path) ?? NO_THREADS}
-                  privateNotes={notesByFile.get(file.path) ?? NO_NOTES}
-                  startsNear={index < CARDS_DRAWN_AT_ONCE}
-                  onToggleViewed={onToggleViewed}
-                />
-              ))
-            )}
+              {review.files.length === 0 ? (
+                <div class="rounded-xl border border-dashed bg-card py-12 text-center text-xs text-muted-foreground">{copy.diff.emptyDiff}</div>
+              ) : (
+                orderedFiles.map((file, index) => (
+                  <DiffFileCard
+                    key={file.path}
+                    sessionId={sessionId}
+                    source={review.session.source}
+                    file={file}
+                    layout={layout}
+                    isViewed={viewedPaths.has(file.path)}
+                    showPrivateNotes={showPrivateNotes}
+                    threads={threadsByFile.get(file.path) ?? NO_THREADS}
+                    privateNotes={notesByFile.get(file.path) ?? NO_NOTES}
+                    startsNear={index < CARDS_DRAWN_AT_ONCE}
+                    onToggleViewed={onToggleViewed}
+                  />
+                ))
+              )}
+            </div>
           </div>
         </div>
       </div>

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import type { PrivateNote, ReviewRun } from '../common/types';
 import { copy } from '../copy';
-import { CommentMarkdown } from './CommentMarkdown';
+import { CollapsibleMarkdown } from './CollapsibleMarkdown';
 import { PengyMarkAvatar } from './PengyMarkAvatar';
 import { liveProgress } from './state';
 
@@ -39,7 +39,7 @@ export function AiSummaryCard({ run, findings, onSelectFinding }: { run: ReviewR
       </div>
       <CollapsibleContent>
         <div class="px-3 pb-3 pl-10">
-          <CommentMarkdown text={run.summary || copy.progress.noIssues(personaName())} />
+          <CollapsibleMarkdown text={run.summary || copy.progress.noIssues(personaName())} collapsedHeight={160} />
         </div>
         {findings.map((note) => (
           <button

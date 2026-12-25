@@ -1,4 +1,4 @@
-import { personaName, Waiting } from '../../../src/feature-api/renderer';
+import { cn, personaName, Waiting } from '../../../src/feature-api/renderer';
 import { copy } from '../copy';
 import { CommentMarkdown } from './CommentMarkdown';
 import { PengyMarkAvatar } from './PengyMarkAvatar';
@@ -8,7 +8,7 @@ import { pendingAnswers, streamingNoteDeltas } from './state';
  * Pengy's answer on its way, in the place it will land: the breathing Waiting penguin while thinking, then its words as they stream.
  * Draws nothing when no answer is pending for this place.
  */
-export function PendingAnswerBubble({ answerKey }: { answerKey: string }) {
+export function PendingAnswerBubble({ answerKey, isIndented = false }: { answerKey: string; isIndented?: boolean }) {
   const answer = pendingAnswers.value.find((entry) => entry.key === answerKey);
   if (!answer) {
     return null;
@@ -18,19 +18,21 @@ export function PendingAnswerBubble({ answerKey }: { answerKey: string }) {
   const streamed = answer.noteId ? streamingNoteDeltas.value[answer.noteId] : undefined;
 
   return (
-    <div class="cr-unfold-in flex items-start gap-2.5 p-3" role="status" aria-live="polite">
-      <PengyMarkAvatar size="md" />
+    <div class={cn('cr-unfold-in flex items-start gap-2.5', isIndented ? 'px-3 py-2.5 pl-11' : 'p-3')} role="status" aria-live="polite">
+      {streamed ? (
+        <PengyMarkAvatar size={isIndented ? 'sm' : 'md'} />
+      ) : (
+        <span
+          class={cn('grid shrink-0 place-items-center rounded-full border border-primary/25 bg-primary/10 text-foreground', isIndented ? 'size-5' : 'size-6')}
+          aria-hidden="true"
+        >
+          <Waiting size={isIndented ? 13 : 15} />
+        </span>
+      )}
       <div class="min-w-0 flex-1">
         <div class="text-xs font-semibold">{persona}</div>
-        <div class="mt-1">
-          {streamed ? (
-            <CommentMarkdown text={streamed} isStreaming />
-          ) : (
-            <span class="flex items-center gap-2 text-xs text-muted-foreground">
-              <Waiting size={16} />
-              {copy.thread.isReplying(persona)}
-            </span>
-          )}
+        <div class="mt-0.5">
+          {streamed ? <CommentMarkdown text={streamed} isStreaming /> : <span class="text-xs text-muted-foreground">{copy.thread.isReplying(persona)}</span>}
         </div>
       </div>
     </div>

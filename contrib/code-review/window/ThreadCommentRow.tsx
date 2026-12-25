@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu';
 import type { ThreadComment } from '../common/types';
 import { copy } from '../copy';
-import { CommentMarkdown } from './CommentMarkdown';
+import { CollapsibleMarkdown } from './CollapsibleMarkdown';
 import { PengyMarkAvatar } from './PengyMarkAvatar';
 import { formatRelativeTime } from './relativeTime';
 
@@ -77,7 +77,7 @@ export function ThreadCommentRow({
             ))}
         </div>
         <div class="mt-1">
-          <CommentMarkdown text={comment.body} />
+          <CollapsibleMarkdown text={comment.body} collapsedHeight={180} />
         </div>
       </div>
     </div>

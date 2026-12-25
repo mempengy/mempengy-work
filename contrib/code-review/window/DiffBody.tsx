@@ -6,6 +6,7 @@ import { copy } from '../copy';
 import { EXPAND_STEP, NO_FILL, openedLines, type ExpandDirection, type GapFill } from './contextLines';
 import { linePrefix } from './diffCardHelpers';
 import type { PreparedHunk, SplitRow, WordSegments } from './diffRows';
+import { diffSearch } from './diffSearch';
 import { highlightText } from './highlightCache';
 import { anchorOf, lineKey, type AttachmentIndex } from './lineAttachments';
 import { LineAttachmentCards } from './LineAttachmentCards';
@@ -34,9 +35,80 @@ function Code({ text, language }: { text: string; language: string | undefined }
   return html ? <span dangerouslySetInnerHTML={{ __html: html }} /> : <>{text}</>;
 }
 
-function LineCode({ entry, segments, language }: { entry: DiffLine; segments: WordSegments | undefined; language: string | undefined }) {
-  if (!segments) {
-    return <Code text={entry.content} language={language} />;
+function CodeWithSearch({
+  text,
+  language,
+  filePath,
+  side,
+  lineNumber
+}: {
+  text: string;
+  language: string | undefined;
+  filePath: string;
+  side: DiffSide;
+  lineNumber: number | null;
+}) {
+  const search = diffSearch.value;
+  if (search.isOpen && search.query && lineNumber !== null) {
+    const needle = search.isCaseSensitive ? search.query : search.query.toLowerCase();
+    const haystack = search.isCaseSensitive ? text : text.toLowerCase();
+    if (haystack.includes(needle)) {
+      const activeMatch = search.matches[search.activeIndex];
+      const nodes: ComponentChildren[] = [];
+      let cursor = 0;
+      let occurrence = 0;
+      while (cursor <= text.length) {
+        const foundAt = haystack.indexOf(needle, cursor);
+        if (foundAt === -1) {
+          nodes.push(text.slice(cursor));
+          break;
+        }
+
+        if (foundAt > cursor) {
+          nodes.push(text.slice(cursor, foundAt));
+        }
+
+        const matchId = `${filePath}:${side}:${lineNumber}:${occurrence}`;
+        const isActive = activeMatch?.id === matchId;
+        nodes.push(
+          <mark key={matchId} data-search-match={matchId} data-active={isActive ? 'true' : undefined} class="cr-search-hit">
+            {text.slice(foundAt, foundAt + needle.length)}
+          </mark>
+        );
+        occurrence += 1;
+        cursor = foundAt + needle.length;
+      }
+
+      return <>{nodes}</>;
+    }
+  }
+
+  return <Code text={text} language={language} />;
+}
+
+function LineCode({
+  entry,
+  segments,
+  language,
+  filePath,
+  side
+}: {
+  entry: DiffLine;
+  segments: WordSegments | undefined;
+  language: string | undefined;
+  filePath: string;
+  side: DiffSide;
+}) {
+  const search = diffSearch.value;
+  const lineNumber = side === 'old' ? entry.oldLine : entry.newLine;
+  const hasSearchHit =
+    search.isOpen &&
+    Boolean(search.query) &&
+    lineNumber !== null &&
+    (search.isCaseSensitive ? entry.content : entry.content.toLowerCase()).includes(search.isCaseSensitive ? search.query : search.query.toLowerCase());
+
+  if (!segments || hasSearchHit) {
+    return <CodeWithSearch text={entry.content} language={language} filePath={filePath} side={side} lineNumber={lineNumber} />;
   }
 
   return (
@@ -239,7 +311,7 @@ function UnifiedLine({
         </div>
         <div class="flex-1 whitespace-pre px-3">
           <span class="select-none text-muted-foreground/60">{`${linePrefix(entry.kind)} `}</span>
-          <LineCode entry={entry} segments={segments} language={context.language} />
+          <LineCode entry={entry} segments={segments} language={context.language} filePath={context.filePath} side={entry.kind === 'del' ? 'old' : 'new'} />
         </div>
       </div>
       <Attachments entry={entry} context={context} />
@@ -300,7 +372,7 @@ function SplitCell({
         class={cn('min-w-0 whitespace-pre-wrap break-words px-2 transition-colors duration-100', !isAdd && !isDel && 'group-hover:bg-foreground/[0.025]')}
         style={lineBackgroundStyle(isAdd, isDel)}
       >
-        <LineCode entry={entry} segments={segments} language={context.language} />
+        <LineCode entry={entry} segments={segments} language={context.language} filePath={context.filePath} side={tone} />
       </div>
     </>
   );

@@ -521,6 +521,18 @@ body {
 .cr-unfold-in {
   animation: cr-unfold-content 0.2s var(--ease) both;
 }
+/* Code Review: Cmd/Ctrl+F inline match highlights. */
+.cr-search-hit {
+  background: color-mix(in oklch, var(--warning) 42%, transparent);
+  color: inherit;
+  border-radius: 2px;
+  padding-inline: 1px;
+}
+.cr-search-hit[data-active='true'] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--primary) 40%, transparent);
+}
 /* Custom checkbox checkmark: avoids escaped data-URI quotes in Tailwind arbitrary utilities. */
 .ui-checkbox:checked {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.2 8.3l3 3.1 6.6-6.6'/%3E%3C/svg%3E");

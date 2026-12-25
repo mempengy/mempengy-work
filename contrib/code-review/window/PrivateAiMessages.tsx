@@ -4,7 +4,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import type { PrivateNote } from '../common/types';
 import { copy } from '../copy';
-import { CommentMarkdown } from './CommentMarkdown';
+import { CollapsibleMarkdown } from './CollapsibleMarkdown';
 import { PengyMarkAvatar } from './PengyMarkAvatar';
 import { streamingNoteDeltas } from './state';
 
@@ -39,7 +39,7 @@ export function PrivateAiMessages({
               <div class="text-xs font-semibold">{isAssistant ? personaName() : copy.thread.you}</div>
               <div class="mt-0.5">
                 {text ? (
-                  <CommentMarkdown text={text} isStreaming={isAssistant && liveText[note.id] !== undefined} />
+                  <CollapsibleMarkdown text={text} isStreaming={isAssistant && liveText[note.id] !== undefined} collapsedHeight={160} />
                 ) : (
                   <span class="flex items-center gap-2 text-xs text-muted-foreground">
                     <Waiting size={15} />

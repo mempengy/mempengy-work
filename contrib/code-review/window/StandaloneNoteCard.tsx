@@ -1,12 +1,12 @@
 import { MessageSquareReply, MessageSquareShare, Lock } from 'lucide-preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { cn, ipcErrorMessage, notice, personaName } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAnimatedPresence } from '@/components/ui/motion';
 import type { PrivateNote, ReviewSource } from '../common/types';
 import { copy } from '../copy';
-import { CommentMarkdown } from './CommentMarkdown';
+import { CollapsibleMarkdown } from './CollapsibleMarkdown';
 import { FindingReplies } from './FindingReplies';
 import { PengyMarkAvatar } from './PengyMarkAvatar';
 import { isFresh } from './relativeTime';
@@ -17,12 +17,14 @@ import { addPendingAnswer, appendPrivateNote, closePendingDraftBox, openPendingD
 /** The box under a finding for asking the agent more. Always private; it never posts anything. Unfolds smoothly from the finding. */
 function FindingReplyBox({
   isOpen,
+  hasReplies,
   note,
   sessionId,
   remoteName,
   onClose
 }: {
   isOpen: boolean;
+  hasReplies: boolean;
   note: PrivateNote;
   sessionId: string;
   remoteName: string;
@@ -80,12 +82,12 @@ function FindingReplyBox({
             onValueChange={setDraft}
             onSubmit={() => void sendReply()}
             submitLabel={copy.thread.send}
-            onCancel={onClose}
+            onCancel={hasReplies ? undefined : onClose}
             onMoveToPrivate={() => undefined}
             isBusy={isBusy}
             rows={1}
             isPrivateOnly
-            autoFocus={isOpen}
+            autoFocus={isOpen && !hasReplies}
           />
         )}
       </div>
@@ -93,56 +95,10 @@ function FindingReplyBox({
   );
 }
 
-const COLLAPSED_BODY_PX = 120;
-const OVERFLOW_SLOP_PX = 20;
-
-/** The finding's text as Markdown, smoothly expanding only when content meaningfully overflows the preview height. */
 function FindingBody({ text }: { text: string }) {
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [fullHeight, setFullHeight] = useState(0);
-  const [isOverflowing, setIsOverflowing] = useState(false);
-
-  useLayoutEffect(() => {
-    const element = contentRef.current;
-    if (!element) {
-      return;
-    }
-
-    const measure = () => {
-      const scrollHeight = element.scrollHeight;
-      setFullHeight(scrollHeight);
-      setIsOverflowing(scrollHeight > COLLAPSED_BODY_PX + OVERFLOW_SLOP_PX);
-    };
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-
-    return () => observer.disconnect();
-  }, [text]);
-
   return (
     <div class="px-3 pb-1 pl-11 pt-1.5">
-      <div
-        ref={contentRef}
-        class={cn(
-          'relative overflow-hidden transition-[max-height] duration-250 ease-[var(--ease)]',
-          isOverflowing && !isExpanded && '[mask-image:linear-gradient(to_bottom,black_62%,transparent)]'
-        )}
-        style={{ maxHeight: isOverflowing && !isExpanded ? `${COLLAPSED_BODY_PX}px` : fullHeight ? `${fullHeight}px` : undefined }}
-      >
-        <CommentMarkdown text={text} />
-      </div>
-      {isOverflowing && (
-        <button
-          type="button"
-          onClick={() => setIsExpanded((previous) => !previous)}
-          class="mt-1 cursor-pointer text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          {isExpanded ? copy.diff.showLess : copy.diff.showMore}
-        </button>
-      )}
+      <CollapsibleMarkdown text={text} collapsedHeight={120} />
     </div>
   );
 }
@@ -214,6 +170,7 @@ export function StandaloneNoteCard({
       initialMode: 'public'
     });
 
+  const hasReplies = replies.length > 0;
   const isVisible = isMounted && !isDismissing;
 
   return (
@@ -233,10 +190,12 @@ export function StandaloneNoteCard({
             <FindingBody text={note.body} />
 
             <div class="flex flex-wrap items-center gap-2 px-3 pb-2.5 pl-11 pt-1.5">
-              <Button variant="outline" size="sm" onClick={() => setIsReplying(true)} disabled={isReplying}>
-                <MessageSquareReply size={12} />
-                {copy.thread.replyButton(persona)}
-              </Button>
+              {!hasReplies && (
+                <Button variant="outline" size="sm" onClick={() => setIsReplying(true)} disabled={isReplying}>
+                  <MessageSquareReply size={12} />
+                  {copy.thread.replyButton(persona)}
+                </Button>
+              )}
               {isRemote &&
                 (openDraft ? (
                   <Button variant="outline" size="sm" onClick={() => closePendingDraftBox(openDraft.id)}>
@@ -254,9 +213,16 @@ export function StandaloneNoteCard({
               </Button>
             </div>
 
-            {(replies.length > 0 || isReplying) && <FindingReplies findingId={note.id} replies={replies} />}
+            {(hasReplies || isReplying) && <FindingReplies findingId={note.id} replies={replies} />}
 
-            <FindingReplyBox isOpen={isReplying} note={note} sessionId={sessionId} remoteName={remoteName} onClose={() => setIsReplying(false)} />
+            <FindingReplyBox
+              isOpen={hasReplies || isReplying}
+              hasReplies={hasReplies}
+              note={note}
+              sessionId={sessionId}
+              remoteName={remoteName}
+              onClose={() => setIsReplying(false)}
+            />
           </div>
         </div>
       </div>
