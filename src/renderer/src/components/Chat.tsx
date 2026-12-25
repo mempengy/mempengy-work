@@ -14,7 +14,6 @@ import { RewindDialog } from './chat/RewindDialog';
 import { chatSlots } from '../chat-slots';
 import { ChatHeader } from './chat/ChatHeader';
 import { BackgroundStatus } from './chat/BackgroundStatus';
-import { ComputerBanner } from './chat/ComputerBanner';
 import { Composer } from './chat/Composer';
 import { EmptyChat } from './chat/EmptyChat';
 import { JumpToLatest } from './chat/JumpToLatest';
@@ -225,7 +224,6 @@ export function Chat({ sidebarOpen, paneOpen, obscured, isCovered }: { sidebarOp
         follow={follow}
         onCompact={compactNow}
       />
-      <ComputerBanner threadId={id} />
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
       {isNewChatView ? (

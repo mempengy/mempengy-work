@@ -115,7 +115,7 @@
   "src/main/usage.ts": 2,
   "src/preload/index.ts": 1,
   "src/renderer/src/agent.ts": 11,
-  "src/renderer/src/chat-slots.ts": 2,
+  "src/renderer/src/chat-slots.tsx": 2,
   "src/renderer/src/components/FilePreview.tsx": 2,
   "src/renderer/src/components/a2ui/controls.tsx": 1,
   "src/renderer/src/components/chat/AddedConnectorCard.tsx": 1,
