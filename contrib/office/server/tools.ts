@@ -7,7 +7,7 @@ import { authorArg } from '../../../src/main/agent/tools/artifact-tools';
 import { titleArg } from '../../../src/main/agent/tools/artifact-args';
 import { officeLinkMarker } from '../../../src/shared/office';
 import type { OfficeLive } from './live';
-import { THEMES } from '../../../src/main/agent/office/pptx';
+import { THEMES } from '../common/engine/pptx';
 import {
   compact,
   createOffice,
@@ -27,7 +27,7 @@ import {
   textOf,
   withPuck,
   writeCells
-} from '../../../src/main/agent/office/office';
+} from '../common/engine/office';
 import { inFolders } from '../../../src/main/agent/tools/doc-tools';
 import { OfficeFiles, type Callers } from './files';
 import { seesImages } from '../../../src/shared/vision';

@@ -87,7 +87,6 @@ const isOneOf =
     names.includes(tool.name);
 
 const KINDS: Kind[] = [
-  { test: (tool) => tool.name.startsWith('browser_'), label: copy.chat.groups.browser, includesFailed: true },
   { test: (tool) => isShellTool(tool.name), label: copy.chat.groups.ran, includesFailed: true },
   { test: (tool) => isFileEdit(tool.name), label: copy.chat.groups.changed, count: countPaths },
   { test: isOneOf('read_file', 'read_document'), label: copy.chat.groups.read, count: countPaths },
@@ -96,7 +95,14 @@ const KINDS: Kind[] = [
 ];
 
 /** The kinds of the core, then those the features name. */
-const kindsNow = (): Kind[] => [...KINDS, ...(chatSlots.toolGroups ?? []).map(({ tools, label }) => ({ test: isOneOf(...tools), label }))];
+const kindsNow = (): Kind[] => [
+  ...KINDS,
+  ...(chatSlots.toolGroups ?? []).map(({ tools = [], prefix, label, includesFailed }) => ({
+    test: prefix ? (tool: Tool) => tool.name.startsWith(prefix) : isOneOf(...tools),
+    label,
+    includesFailed
+  }))
+];
 
 /** What the calls of no kind did: the words of a lone call when it has some, else how many there were. */
 function describeOthers(tools: Tool[]): string {

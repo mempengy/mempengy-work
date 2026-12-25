@@ -4,9 +4,13 @@ import { openStores } from '../support/stores';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { PinFollower, pinFor } from '../../src/main/pin-follow';
-import { buildDeck } from '../../src/main/agent/office/pptx';
-import { editDeck } from '../../src/main/agent/office/office-edit';
-import { withDocument } from '../../src/main/agent/office/office-document';
+import { setFileEngine } from '../../src/main/file-engine';
+import { officeEngine } from '../../contrib/office/server/engine';
+import { buildDeck } from '../../contrib/office/common/engine/pptx';
+import { editDeck } from '../../contrib/office/common/engine/office-edit';
+import { withDocument } from '../../contrib/office/common/engine/office-document';
+
+setFileEngine(officeEngine);
 
 const edit = (bytes: Uint8Array, edits: unknown[]) =>
   withDocument(bytes, 'pptx', async (doc) => {

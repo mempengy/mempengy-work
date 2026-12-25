@@ -4,7 +4,7 @@ import type { Artifact, OfficeFormat } from '../../../src/shared/ipc';
 import type { Actor } from '../../../src/shared/actor';
 import { officeLinkMarker, type CellWrite, type SlideSpot } from '../../../src/shared/office';
 import type { OfficeLive } from './live';
-import type { Redo } from '../../../src/main/agent/office/pptx-replace';
+import type { Redo } from '../common/engine/pptx-replace';
 import {
   blankOffice,
   explain,
@@ -16,7 +16,7 @@ import {
   withReplica,
   type DeckSlide,
   type Doc
-} from '../../../src/main/agent/office/office';
+} from '../common/engine/office';
 import { inFolders } from '../../../src/main/agent/tools/doc-tools';
 import { ClaimGuard, type ClaimAccess } from '../../../src/main/agent/tools/claim-guard';
 import { isCellWriteIn, rangePartOf, type Part } from '../../../src/main/agent/tools/claim-rules';

@@ -1,6 +1,5 @@
 import { type Profile, type SearchProviderId, type SettingsPatch, DEFAULT_PERSONA, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../../shared/ipc';
 import { DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE } from '../../shared/parallel-agents';
-import type { ComputerMode } from '../../shared/computer';
 import { copy } from '../../themes/active';
 import type { PreferenceState } from './stored';
 
@@ -26,11 +25,6 @@ export class Preferences {
     const { maxParallelAgents } = this.state;
 
     return isWholeNumberWithin(maxParallelAgents, PARALLEL_AGENTS_RANGE) ? maxParallelAgents : DEFAULT_PARALLEL_AGENTS;
-  }
-
-  /** What this setting was before the computer feature kept it in a file of its own: asks unless the user chose otherwise. Read once, to carry it over. */
-  get legacyComputerAccess(): ComputerMode {
-    return this.state.computerAccess ?? (this.state.computerUse === true ? 'always' : 'ask');
   }
 
   update(patch: SettingsPatch) {

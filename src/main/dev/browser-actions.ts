@@ -1,7 +1,7 @@
 // Part of the browser check (PENGY_SPIKE=browser): tabs that are not on screen, screenshots, the cursor and multi-step.
 import { type BrowserWindow, nativeImage } from 'electron';
-import { BrowserManager } from '../browser/manager';
-import { browserTools } from '../browser/tools';
+import { BrowserManager } from '../../../contrib/browser/server/manager';
+import { browserTools } from '../../../contrib/browser/server/tools';
 
 export const FORM = `<!doctype html><meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Form</title><body style="margin:0;font:16px sans-serif">

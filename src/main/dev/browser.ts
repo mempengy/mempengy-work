@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { BrowserWindow, app } from 'electron';
 import { createServer } from 'node:http';
-import { BrowserService } from '../browser/service';
+import { BrowserService } from '../../../contrib/browser/server/service';
 import { checkActions, FORM } from './browser-actions';
 
 const PAGE = (body: string) => `<!doctype html><title>Spike</title><body>${body}</body>`;

@@ -1,7 +1,7 @@
 /** `computer_request_access`: asks the user to let this chat use the computer. The card is shown by the approval check. */
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { highRiskApps, REQUEST_ACCESS } from '../../../src/shared/computer';
+import { highRiskApps, REQUEST_ACCESS } from '../common/rules';
 import { threadOf, type ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
 import { COMPUTER_GUIDE } from '../common/guide';
 import type { AccessState } from './access';

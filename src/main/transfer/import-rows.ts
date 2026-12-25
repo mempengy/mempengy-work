@@ -14,9 +14,7 @@ type Row = Record<string, unknown>;
 
 /** Documents named in text as `[[doc:12|Title]]`; when ids shift on import these follow. */
 function shiftLinks(text: string, offset: number): string {
-  return offset
-    ? text.replace(/(\\*\[\\*\[(?:doc|flow|a2ui|html|office):[ \t]*)(\d+)/g, (_match, before: string, id: string) => before + (Number(id) + offset))
-    : text;
+  return offset ? text.replace(/(\\*\[\\*\[(?:[a-z][a-z0-9]*):[ \t]*)(\d+)/g, (_match, before: string, id: string) => before + (Number(id) + offset)) : text;
 }
 
 /** Saved chat items also name documents as `"artifactId":12` in their tool records. */

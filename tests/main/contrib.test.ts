@@ -32,6 +32,7 @@ function fakeDeps() {
     },
     astGrep: async () => null,
     invalidateAgents: () => void invalidated++,
+    windowOfSender: () => undefined,
     send: (e) => sent.push(e)
   };
 

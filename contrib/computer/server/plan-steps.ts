@@ -1,6 +1,6 @@
 /** What a `computer_do` plan may hold, and turning it into single steps, all checked before the first is done. */
 import { z } from 'zod';
-import { isEnter } from '../../../src/main/browser/input';
+import { isEnter } from '../../../src/shared/keys';
 import { systemChord } from './guard';
 
 export const MAX_STEPS = 25;

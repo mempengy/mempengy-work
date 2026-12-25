@@ -71,12 +71,12 @@ test('what names no pane goes to the focused pane on the chat, else the first', 
 test('each pane has its own tabs, and a page that is gone closes in all of them', () => {
   show({ left: 'research', right: 'research' });
   openTab('research', { kind: 'doc', id: 1 }, true, 'left');
-  openTab('research', { kind: 'browser', id: 'b_1' }, true, 'right');
-  assert.deepEqual([openKeys('research', 'left'), openKeys('research', 'right')], [['doc:1'], ['browser:b_1']]);
-  assert.equal(isTabOpenElsewhere('research', 'browser:b_1', 'left'), true);
-  assert.equal(isTabOpenElsewhere('research', 'browser:b_1', 'right'), false);
-  openTab('research', { kind: 'browser', id: 'b_1' }, true, 'left');
-  closeTabEverywhere('research', 'browser:b_1');
+  openTab('research', { kind: 'contrib:page', id: 'b_1' }, true, 'right');
+  assert.deepEqual([openKeys('research', 'left'), openKeys('research', 'right')], [['doc:1'], ['contrib:page:b_1']]);
+  assert.equal(isTabOpenElsewhere('research', 'contrib:page:b_1', 'left'), true);
+  assert.equal(isTabOpenElsewhere('research', 'contrib:page:b_1', 'right'), false);
+  openTab('research', { kind: 'contrib:page', id: 'b_1' }, true, 'left');
+  closeTabEverywhere('research', 'contrib:page:b_1');
   assert.deepEqual([openKeys('research', 'left'), openKeys('research', 'right')], [['doc:1'], []]);
 });
 

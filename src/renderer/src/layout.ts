@@ -36,7 +36,7 @@ addEventListener('resize', () => {
 
 export const sidebarW = signal(load('pengy.sidebarW', SIDEBAR.def));
 export const paneW = signal(load('pengy.paneW', PANE.def));
-/** True while a pane divider is being dragged: transitions off, native browser view hidden. */
+/** True while a pane divider is being dragged: transitions off, native view hidden. */
 export const dragging = signal(false);
 /** True while the pointer is over a divider, so work a drag needs can start early. */
 export const resizeIntent = signal(false);
@@ -68,26 +68,26 @@ const bothFit = () => effSidebarW() + CHAT_MIN + PANE.min <= vw.value;
 
 export const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
 
-/** Count of open HTML overlays over the whole window (dialogs). The native browser view paints above HTML, so it hides while this is > 0. */
+/** Count of open HTML overlays over the whole window (dialogs). A native view (a web page) paints above HTML, so it hides while this is > 0. */
 export const overlays = signal(0);
 
 /**
- * Browser tabs with a menu open over them, by tab id: only that tab's native view hides. A menu in another split pane leaves
+ * Tabs with a native view, with a menu open over them, by tab id: only that tab's native view hides. A menu in another split pane leaves
  * the page in this one alone.
  */
-export const menusOverBrowser = signal<Record<string, number>>({});
+export const menusOverNativeView = signal<Record<string, number>>({});
 
-/** Notes a menu opening over a browser tab (+1) or going away (-1). */
-export function countMenuOverBrowser(tabId: string, change: 1 | -1) {
-  const count = (menusOverBrowser.peek()[tabId] ?? 0) + change;
-  const next = { ...menusOverBrowser.peek() };
+/** Notes a menu opening over such a tab (+1) or going away (-1). */
+export function countMenuOverNativeView(tabId: string, change: 1 | -1) {
+  const count = (menusOverNativeView.peek()[tabId] ?? 0) + change;
+  const next = { ...menusOverNativeView.peek() };
   if (count > 0) {
     next[tabId] = count;
   } else {
     delete next[tabId];
   }
 
-  menusOverBrowser.value = next;
+  menusOverNativeView.value = next;
 }
 
 const PANE_KEY = (thread: string) => `pengy.pane.${thread}`;

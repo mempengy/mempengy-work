@@ -7,20 +7,20 @@ const sideChat = (id: string): Tab => ({ kind: 'sideChat', id });
 let layout = emptyLayout();
 layout = opened(layout, docTab(1));
 layout = opened(layout, docTab(2));
-layout = opened(layout, { kind: 'browser', id: 'b1' });
+layout = opened(layout, { kind: 'contrib:page', id: 'b1' });
 layout = opened(layout, { kind: 'files' }, false);
-assert.deepEqual(layout.open.map(keyOf), ['doc:1', 'doc:2', 'browser:b1', 'files']);
-assert.equal(layout.active, 'browser:b1', 'opening activates, unless asked not to');
+assert.deepEqual(layout.open.map(keyOf), ['doc:1', 'doc:2', 'contrib:page:b1', 'files']);
+assert.equal(layout.active, 'contrib:page:b1', 'opening activates, unless asked not to');
 assert.equal(opened(layout, docTab(1)).open.length, 4, 'opening an open tab only focuses it');
 assert.equal(opened(layout, docTab(1)).active, 'doc:1');
 
 // closing the active tab hands focus to the right neighbour, else the left
 let reclosed = closed(activated(layout, 'doc:2'), 'doc:2');
-assert.equal(reclosed.active, 'browser:b1');
+assert.equal(reclosed.active, 'contrib:page:b1');
 reclosed = closed(activated(layout, 'files'), 'files');
-assert.equal(reclosed.active, 'browser:b1', 'last tab falls back to the left');
+assert.equal(reclosed.active, 'contrib:page:b1', 'last tab falls back to the left');
 reclosed = closed(layout, 'doc:1');
-assert.equal(reclosed.active, 'browser:b1', 'closing a background tab keeps the active one');
+assert.equal(reclosed.active, 'contrib:page:b1', 'closing a background tab keeps the active one');
 assert.equal(closed(layout, 'nope'), layout);
 // closing everything leaves an empty, valid layout
 let e = layout;
@@ -51,16 +51,16 @@ assert.equal(mixed.closed.length, 1);
 
 // documents that no longer exist disappear everywhere
 const prunedLayout = pruned(layout, new Set([2]));
-assert.deepEqual(prunedLayout.open.map(keyOf), ['doc:2', 'browser:b1', 'files']);
-assert.equal(prunedLayout.active, 'browser:b1');
+assert.deepEqual(prunedLayout.open.map(keyOf), ['doc:2', 'contrib:page:b1', 'files']);
+assert.equal(prunedLayout.active, 'contrib:page:b1');
 assert.equal(pruned(activated(layout, 'doc:1'), new Set([2])).active, 'doc:2', 'active falls to the first remaining');
 assert.equal(pruned(layout, new Set([1, 2])), layout, 'nothing to prune returns the same object');
 // several browser tabs are separate tabs, and the key uses the id
-let bt = opened(opened(emptyLayout(), { kind: 'browser', id: 'x' }), { kind: 'browser', id: 'y' });
-assert.deepEqual(bt.open.map(keyOf), ['browser:x', 'browser:y']);
-bt = closed(bt, 'browser:x');
-assert.equal(bt.closed[0].kind === 'browser' && bt.closed[0].id, 'x');
-assert.equal(keyOf(reopened(bt).open[1]), 'browser:x');
+let bt = opened(opened(emptyLayout(), { kind: 'contrib:page', id: 'x' }), { kind: 'contrib:page', id: 'y' });
+assert.deepEqual(bt.open.map(keyOf), ['contrib:page:x', 'contrib:page:y']);
+bt = closed(bt, 'contrib:page:x');
+assert.equal(bt.closed[0].kind === 'contrib:page' && bt.closed[0].id, 'x');
+assert.equal(keyOf(reopened(bt).open[1]), 'contrib:page:x');
 const sideTabs = opened(opened(emptyLayout(), sideChats), sideChat('child-1'), false);
 assert.deepEqual(sideTabs.open.map(keyOf), ['sideChats', 'sideChat:child-1'], 'the side-chat list and each child conversation have distinct tabs');
 assert.equal(keyOf(closed(sideTabs, 'sideChats').closed[0]), 'sideChats', 'the list tab can be reopened like other pane tabs');
@@ -72,11 +72,11 @@ assert.ok(
 const renamedSideTab = retitledSideChat(closed(sideTabs, 'sideChat:child-1'), 'child-1', 'AI-generated title');
 assert.equal((renamedSideTab.closed[0] as Extract<Tab, { kind: 'sideChat' }>).title, 'AI-generated title', 'generated titles update saved side-chat tabs');
 
-// Layouts saved before the tag was renamed from `k` to `kind`, and before browser tabs had ids, still load.
+// Layouts saved before the tag was renamed from `k` to `kind` still load.
 const saved = new Map<string, string>();
 saved.set(
   'pengy.tabs.old',
-  JSON.stringify({ open: [{ k: 'doc', id: 3 }, { k: 'browser' }, { kind: 'files' }, { id: 9 }, null], active: 'browser', closed: [{ k: 'jobs' }] })
+  JSON.stringify({ open: [{ k: 'doc', id: 3 }, { k: 'changes' }, { kind: 'files' }, { id: 9 }, null], active: 'changes', closed: [{ k: 'jobs' }] })
 );
 Object.assign(globalThis, {
   localStorage: {
@@ -86,11 +86,7 @@ Object.assign(globalThis, {
   }
 });
 const old = layoutOf('old');
-assert.deepEqual(
-  old.open.map(keyOf),
-  ['doc:3', 'browser:legacy', 'files'],
-  'old tags are read, untagged entries dropped, an id-less browser tab gets the legacy id'
-);
-assert.equal(old.active, 'browser:legacy');
+assert.deepEqual(old.open.map(keyOf), ['doc:3', 'changes', 'files'], 'old tags are read, untagged entries dropped');
+assert.equal(old.active, 'changes');
 assert.deepEqual(old.closed.map(keyOf), ['jobs']);
 console.log('tabs: all checks passed');

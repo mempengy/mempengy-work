@@ -1,8 +1,8 @@
 /**
- * What each kind of artifact looks like in the window: its icon and what it is called. A table typed by kind, so a new kind in
- * `ARTIFACT_KINDS` fails the build here until it says how it appears in links, chips, search and the artifacts list.
+ * What each kind of artifact looks like in the window: its icon and what it is called. A feature that adds a kind says so in its
+ * `artifactTypes`; the document's look is the fallback.
  */
-import { FileText, LayoutGrid, Monitor, Workflow } from 'lucide-preact';
+import { FileText } from 'lucide-preact';
 import { isArtifactKind, type ArtifactKind } from '../../../shared/artifact-kinds';
 import type { OfficeFormat } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
@@ -16,33 +16,24 @@ export interface ArtifactTypeWindow {
   listNoun: (format?: OfficeFormat) => string;
 }
 
-export const artifactTypes: Record<ArtifactKind, ArtifactTypeWindow> = {
-  doc: { Icon: () => FileText, noun: () => copy.editor.kind.document, listNoun: () => copy.editor.kind.document },
-  flow: {
-    Icon: (format) => featureArtifactType('flow')?.icon(format) ?? Workflow,
-    noun: (format) => featureArtifactType('flow')?.noun(format) ?? copy.editor.kind.flow,
-    listNoun: (format) => featureArtifactType('flow')?.noun(format) ?? copy.editor.kind.flow
-  },
-  a2ui: {
-    Icon: (format) => featureArtifactType('a2ui')?.icon(format) ?? LayoutGrid,
-    noun: (format) => featureArtifactType('a2ui')?.noun(format) ?? copy.editor.kind.visual,
-    listNoun: (format) => featureArtifactType('a2ui')?.listNoun?.(format) ?? copy.editor.kind.visualArtifact
-  },
-  html: {
-    Icon: (format) => featureArtifactType('html')?.icon(format) ?? Monitor,
-    noun: (format) => featureArtifactType('html')?.noun(format) ?? copy.editor.kind.canvas,
-    listNoun: (format) => featureArtifactType('html')?.noun(format) ?? copy.editor.kind.canvas
-  },
-  // Excel and PowerPoint files come from a feature; the plain look is the document's until it has loaded.
-  office: {
-    Icon: (format) => featureArtifactType('office')?.icon(format) ?? FileText,
-    noun: (format) => featureArtifactType('office')?.noun(format) ?? copy.editor.kind.document,
-    listNoun: (format) => featureArtifactType('office')?.noun(format) ?? copy.editor.kind.document
-  }
-};
+const DOC_LOOK: ArtifactTypeWindow = { Icon: () => FileText, noun: () => copy.editor.kind.document, listNoun: () => copy.editor.kind.document };
 
-/** The look of a kind. A kind this version does not know (from newer saved data) looks like a document. */
-export const artifactTypeOf = (kind: ArtifactKind | string): ArtifactTypeWindow => artifactTypes[isArtifactKind(kind) ? kind : 'doc'];
+/**
+ * The look of a kind: a feature's own when it supplies the kind, the document's for `doc` and for a kind this version does not
+ * know (from newer saved data), and for a kind whose feature has not started.
+ */
+export const artifactTypeOf = (kind: ArtifactKind | string): ArtifactTypeWindow => {
+  const type = isArtifactKind(kind) ? featureArtifactType(kind) : undefined;
+  if (!type) {
+    return DOC_LOOK;
+  }
+
+  return {
+    Icon: (format) => type.icon(format),
+    noun: (format) => type.noun(format),
+    listNoun: (format) => (type.listNoun ?? type.noun)(format)
+  };
+};
 
 export function ArtifactIcon({ kind, format, size = 13 }: { kind: ArtifactKind; format?: OfficeFormat; size?: number }) {
   const Icon = artifactTypeOf(kind).Icon(format);

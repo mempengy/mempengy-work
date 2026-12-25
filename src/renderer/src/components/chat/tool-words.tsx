@@ -1,4 +1,4 @@
-import { FileText, Globe, Monitor, SquareTerminal, Users, Wrench } from 'lucide-preact';
+import { FileText, SquareTerminal, Users, Wrench } from 'lucide-preact';
 import { isFileEdit, isShellTool } from '@/tool-kinds';
 import { featureToolWords } from '@/contrib-host/registry';
 import { chatSlots } from '../../chat-slots';
@@ -18,7 +18,6 @@ export const host = (url: string) => {
 };
 
 /** A readable name from a bundle id: com.apple.TextEdit is TextEdit. */
-export const appName = (bundleId: string) => humanize(bundleId.split('.').pop() ?? bundleId);
 
 /** A title in quotes, or what the thing is while its title is not known. */
 const quoteOr = (title: string, unnamed: string) => (title ? `“${title}”` : unnamed);
@@ -70,23 +69,6 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   grep: [copy.chat.tools.grep.done, copy.chat.tools.grep.doing],
   task: [copy.chat.tools.task.done, copy.chat.tools.task.doing],
   use_tools: [copy.chat.tools.use_tools.done, copy.chat.tools.use_tools.doing],
-  browser_navigate: [copy.chat.tools.browser_navigate.done, copy.chat.tools.browser_navigate.doing, (arg) => host(arg('url'))],
-  browser_snapshot: [copy.chat.tools.browser_snapshot.done, copy.chat.tools.browser_snapshot.doing],
-  browser_click: [copy.chat.tools.browser_click.done, copy.chat.tools.browser_click.doing],
-  browser_type: [copy.chat.tools.browser_type.done, copy.chat.tools.browser_type.doing],
-  browser_screenshot: [copy.chat.tools.browser_screenshot.done, copy.chat.tools.browser_screenshot.doing],
-  browser_key: [copy.chat.tools.browser_key.done, copy.chat.tools.browser_key.doing],
-  browser_select: [copy.chat.tools.browser_select.done, copy.chat.tools.browser_select.doing],
-  browser_scroll: [copy.chat.tools.browser_scroll.done, copy.chat.tools.browser_scroll.doing],
-  browser_back: [copy.chat.tools.browser_back.done, copy.chat.tools.browser_back.doing],
-  browser_wait: [copy.chat.tools.browser_wait.done, copy.chat.tools.browser_wait.doing],
-  browser_do: [copy.chat.tools.browser_do.done, copy.chat.tools.browser_do.doing],
-  browser_extract_text: [copy.chat.tools.browser_extract_text.done, copy.chat.tools.browser_extract_text.doing],
-  browser_open_tab: [copy.chat.tools.browser_open_tab.done, copy.chat.tools.browser_open_tab.doing],
-  browser_list_tabs: [copy.chat.tools.browser_list_tabs.done, copy.chat.tools.browser_list_tabs.doing],
-  browser_close_tab: [copy.chat.tools.browser_close_tab.done, copy.chat.tools.browser_close_tab.doing],
-  browser_show: [copy.chat.tools.browser_show.done, copy.chat.tools.browser_show.doing],
-  browser_hide: [copy.chat.tools.browser_hide.done, copy.chat.tools.browser_hide.doing],
   artifact_create: [
     copy.chat.tools.artifact_create.done,
     copy.chat.tools.artifact_create.doing,
@@ -168,12 +150,11 @@ export function toolIcon(name: string) {
     return <SquareTerminal size={14} />;
   }
 
-  if (name.startsWith('browser_')) {
-    return <Globe size={14} />;
-  }
+  const featureIcon = Object.entries(chatSlots.toolIcons ?? {}).find(([prefix]) => name.startsWith(prefix));
+  if (featureIcon) {
+    const Icon = featureIcon[1];
 
-  if (name.startsWith('computer_')) {
-    return <Monitor size={14} />;
+    return <Icon size={14} />;
   }
 
   if (name === 'task') {
@@ -223,15 +204,9 @@ export function wants(name: string, args: Record<string, unknown>) {
     return copy.chat.wants.delete(fileName);
   }
 
-  if (name === 'computer_list') {
-    return copy.chat.wants.seeApps;
-  }
-
-  if (name.startsWith('computer_')) {
-    const app = appName(String(args.app ?? copy.chat.wants.anApp));
-    const say: Record<string, (app: string) => string> = copy.chat.wants.app;
-
-    return (say[name] ?? copy.chat.wants.app.other)(app);
+  const featureWants = chatSlots.wantsOf?.(name, args);
+  if (featureWants) {
+    return featureWants;
   }
 
   return copy.chat.wants.use(humanize(name).toLowerCase());

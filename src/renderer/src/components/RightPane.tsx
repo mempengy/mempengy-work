@@ -19,7 +19,6 @@ import {
   windowResizing
 } from '@/layout';
 import { useDocSync } from '@/docs';
-import { closeBrowserView } from '@/browser';
 import { closeTab, isContribTab, isTabOpenElsewhere, keyOf, layoutOf, reopenTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
 import { Button } from './ui/button';
@@ -60,11 +59,7 @@ function closePaneTab(id: string | null, tab: Tab, paneId: string | undefined) {
 
   closeTab(id, keyOf(tab), paneId);
   // Another split pane on the chat may still show the page.
-  if (tab.kind === 'browser' && !isTabOpenElsewhere(id, keyOf(tab), paneId)) {
-    closeBrowserView(tab.id);
-  }
-
-  if (isContribTab(tab)) {
+  if (isContribTab(tab) && !isTabOpenElsewhere(id, keyOf(tab), paneId)) {
     featureTab(tab.kind)?.onClose?.(tab);
   }
 }
@@ -167,7 +162,7 @@ function PaneHeader({ id, layout, active, width, open, fullWidth, isOverlay, sta
         onClose={(tab) => closePaneTab(id, tab, paneId)}
         onCloseOther={(tab) => closeOtherPaneTabs(id, layout, tab, paneId)}
       />
-      {id && <OpenMenu id={id} browserTabId={active?.kind === 'browser' ? active.id : undefined} />}
+      {id && <OpenMenu id={id} activeTab={active ?? undefined} />}
       <div class={cn('h-full min-w-2 flex-1', open && 'drag')} />
       <PaneActions active={active} threadId={id} />
       {!isOverlay || fullWidth ? <FullWidthButton fullWidth={fullWidth} onToggle={onToggleFullWidth} /> : null}
@@ -192,7 +187,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const isOverlay = availableWidth < 620 || overlayMode();
   const rawWidth = pane ? pane.rightPaneWidth : paneW.value;
   const maxWidth = isOverlay ? Math.min(PANE.max, Math.max(PANE.min, availableWidth - 48)) : Math.max(PANE.min, Math.min(paneMaxW(), availableWidth - 360));
-  // Whole pixels: the native browser view can't sit on a fraction, and rounding it would overlap the border.
+  // Whole pixels: the native view can't sit on a fraction, and rounding it would overlap the border.
   const width = Math.round(fullWidth ? availableWidth : Math.min(rawWidth, maxWidth));
   // The window buttons sit over the top-left pane while the sidebar is closed (or floats). A pane that reaches under them, full
   // width or floating over a narrow chat, starts its tabs after them.
@@ -230,7 +225,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
           onReset={() => setWidth(PANE.def)}
         />
       )}
-      {/* Clip, not hidden: a hidden box can still be scrolled (by scrollIntoView or focus), sliding the native browser view over the border. */}
+      {/* Clip, not hidden: a hidden box can still be scrolled (by scrollIntoView or focus), sliding the native view over the border. */}
       <div class="h-full overflow-clip">
         {/* The border takes 1px of the pane's width when split. */}
         <div class="flex h-full flex-col" style={{ width: fullWidth ? '100%' : width - 1 }}>
