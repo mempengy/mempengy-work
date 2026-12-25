@@ -22,7 +22,7 @@ The **core** is what every chat needs: chats and runs, the agent loop, storage, 
 - A feature that needs more than the plain parts (the huddle: it signs documents as its agents, holds claims, extends the agent, starts runs) declares `capabilities` in its manifest (`CAPABILITIES` in `src/shared/contrib.ts`) and gives those parts as `privileged` from `setup`. The host grants them only to ids in `PRIVILEGED_FEATURES` (`src/main/contrib-host/privileged.ts`), so a new one needs a reviewed change; `tests/architecture.test.ts` keeps that list and the manifests in step, and a privileged feature is the only one allowed to import beyond `OPEN_TO_CONTRIB`. Boot asks `features.privileged` for the joined parts, never a feature by name.
 - The core says what happened on one bus (`src/main/event-bus.ts`: `turnEnded`, `documentChanged`); a feature listens with `listen(bus)` and never needs the code that says it. A new event is one line in `AppEvents` and one `emit`.
 - Side chats and workers are still core code, joined through hooks (`RunHooks`, `ThreadHooks`). `tests/architecture.test.ts` keeps those joins narrow.
-- What is left of the huddle in the core is its tables, named in a short list of files that may only shrink (see the test "the core names the huddle tables in these files only").
+- The huddle keeps its tables in a SQLite file of its own (`contrib/huddle/server/steps.ts`), exports and imports them as JSON, and removes a deleted chat's rows itself. Nothing under `src/` names it, bar two places (see the test "the core does not name the huddle").
 - The direction is one extension API for everything that is not core. New work should go through the hooks and registries, never add a feature's name to the core.
 
 `tests/architecture.test.ts` enforces the rules: the core reaches `contrib/` only through three registry files, a feature does not import another feature, a half does not import the other half, and no files import each other in a circle.
@@ -49,7 +49,7 @@ The **core** is what every chat needs: chats and runs, the agent loop, storage, 
 | Window state | `src/renderer/src/state/` |
 | Split panes and the right pane | `src/renderer/src/components/PaneWorkspace.tsx`, `rightpane/` |
 | Text people read | `src/themes/pengy-default/copy/` (features keep their own `copy.ts`) |
-| The huddle | `src/main/huddle/`, `src/renderer/src/huddle/`, `src/shared/huddle/` |
+| The huddle | `contrib/huddle/` (`server/`, `common/`, `window/`, `copy/`) |
 
 ## Rules that keep it changeable
 

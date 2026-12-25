@@ -7,7 +7,7 @@ export const authorArg = z
   .string()
   .optional()
   .describe(
-    'Who the artifact is by, when that is not you: "user" if the content is the user\'s own (they wrote or dictated it and you are only putting it in place), or the name of the huddle member whose work it is. Leave out when you wrote it.'
+    'Who the artifact is by, when that is not you: "user" if the content is the user\'s own (they wrote or dictated it and you are only putting it in place), or the name of the agent whose work it is. Leave out when you wrote it.'
   );
 
 export const replaceArg = z.boolean().optional().describe('Only when the user asked to start over: replace the artifact that already has this title.');

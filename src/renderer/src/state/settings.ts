@@ -21,7 +21,6 @@ export const settingsTab = signal<
   | 'profile'
   | 'instructions'
   | 'features'
-  | 'huddle'
   | 'computer'
   | 'data'
   | 'advanced'

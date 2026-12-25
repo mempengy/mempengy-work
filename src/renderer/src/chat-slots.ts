@@ -131,7 +131,7 @@ export interface PaneTabSlot {
 }
 
 export interface SettingsSlot {
-  id: 'huddle';
+  id: `contrib:${string}`;
   label: string;
   blurb: (personaName: string) => string;
   icon: LucideIcon;
