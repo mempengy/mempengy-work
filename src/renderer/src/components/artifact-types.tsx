@@ -18,7 +18,11 @@ export interface ArtifactTypeWindow {
 
 export const artifactTypes: Record<ArtifactKind, ArtifactTypeWindow> = {
   doc: { Icon: () => FileText, noun: () => copy.editor.kind.document, listNoun: () => copy.editor.kind.document },
-  flow: { Icon: () => Workflow, noun: () => copy.editor.kind.flow, listNoun: () => copy.editor.kind.flow },
+  flow: {
+    Icon: (format) => featureArtifactType('flow')?.icon(format) ?? Workflow,
+    noun: (format) => featureArtifactType('flow')?.noun(format) ?? copy.editor.kind.flow,
+    listNoun: (format) => featureArtifactType('flow')?.noun(format) ?? copy.editor.kind.flow
+  },
   a2ui: { Icon: () => LayoutGrid, noun: () => copy.editor.kind.visual, listNoun: () => copy.editor.kind.visualArtifact },
   html: { Icon: () => Monitor, noun: () => copy.editor.kind.canvas, listNoun: () => copy.editor.kind.canvas },
   // Excel and PowerPoint files come from a feature; the plain look is the document's until it has loaded.

@@ -23,7 +23,7 @@ export const coreTabInfo: TabInfoSlice<Core> = {
   flow: {
     meta: () => ({ icon: Workflow, fallback: copy.editor.kind.flow }),
     label: (tab, threadId) => docTitle(threadId, tab.id, copy.editor.kind.flow),
-    busy: (_, run) => run.toolRunning('flow_')
+    busy: (_, run) => run.toolRunning(featureArtifactType('flow')?.toolPrefix ?? 'flow_')
   },
   a2ui: {
     meta: () => ({ icon: LayoutGrid, fallback: copy.editor.kind.visual }),

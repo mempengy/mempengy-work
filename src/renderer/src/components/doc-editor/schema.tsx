@@ -6,7 +6,7 @@ import { CHIP } from '../../../../shared/doc-chips';
 import { copy } from '../../../../themes/active';
 import { A2UILinkCard } from '../A2UILinkCard';
 import { ArtifactLinkContent } from '../doc-artifact-links';
-import { FlowLinkCard } from '../FlowLinkCard';
+import { featureArtifactType } from '@/contrib-host/artifact-types';
 import { HtmlLinkCard } from '../HtmlLinkCard';
 import { MermaidDiagram } from '../MermaidDiagram';
 
@@ -68,7 +68,11 @@ const FlowLinkBlock = createReactBlockSpec(
     content: 'none'
   },
   {
-    render: (props) => <FlowLinkCard flowId={Number(props.block.props.flowId)} title={props.block.props.title} />
+    render: (props) => {
+      const LinkCard = featureArtifactType('flow')?.LinkCard;
+
+      return LinkCard ? <LinkCard id={Number(props.block.props.flowId)} title={props.block.props.title} /> : null;
+    }
   }
 );
 

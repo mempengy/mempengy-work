@@ -1,11 +1,11 @@
 import { useRef } from 'preact/hooks';
 import { Trash2 } from 'lucide-preact';
-import type { FlowNodeKind } from '../../../../shared/flow';
-import { copy } from '../../../../themes/active';
-import { Button } from '../ui/button';
-import { Input } from '../ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
-import { Textarea } from '../ui/textarea';
+import type { FlowNodeKind } from '../../../../src/shared/flow';
+import { copy } from '../../../../src/themes/active';
+import { Button } from '../../../../src/renderer/src/components/ui/button';
+import { Input } from '../../../../src/renderer/src/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../../src/renderer/src/components/ui/popover';
+import { Textarea } from '../../../../src/renderer/src/components/ui/textarea';
 import type { EdgeDraft, FlowPanels } from './use-flow-panels';
 
 const submitOnEnter = (action: () => void) => (e: KeyboardEvent) => {

@@ -1,6 +1,6 @@
 import type { RefObject } from 'preact';
 import type { Edge } from '@xyflow/react';
-import { copy } from '../../../../themes/active';
+import { copy } from '../../../../src/themes/active';
 import { removeSelected, updateEdge, updateNode } from './graph-edits';
 import type { FlowGraph } from './use-flow-graph';
 import type { FlowPanels } from './use-flow-panels';

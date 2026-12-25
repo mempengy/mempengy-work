@@ -1,5 +1,6 @@
 import type { ComponentType } from 'preact';
 import { Suspense, lazy } from 'preact/compat';
+import type { ArtifactKind } from '../../../../shared/artifact-kinds';
 import type { ContribTab, CoreTab, Tab } from '@/tabs';
 import { isContribTab, keyOf } from '@/tabs';
 import { featureArtifactType } from '@/contrib-host/artifact-types';
@@ -27,12 +28,15 @@ const lazyBody = <Props extends object>(load: () => Promise<{ default: Component
 };
 
 const ArtifactEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../ArtifactEditor').then((module) => ({ default: module.ArtifactEditor })));
-const FlowEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../FlowEditor').then((module) => ({ default: module.FlowEditor })));
-const OfficeEditor = lazyBody<{ dark: boolean; docId: number }>(() => {
-  const load = featureArtifactType('office')?.load;
+/** The editor of a kind of artifact that a feature owns, fetched when the first one opens. */
+const featureEditor = (kind: ArtifactKind) =>
+  lazyBody<{ dark: boolean; docId: number }>(() => {
+    const load = featureArtifactType(kind)?.load;
 
-  return load ? load() : Promise.resolve({ default: () => null });
-});
+    return load ? load() : Promise.resolve({ default: () => null });
+  });
+const FlowEditor = featureEditor('flow');
+const OfficeEditor = featureEditor('office');
 const FilePreview = lazyBody<{ path: string }>(() => import('../FilePreview').then((module) => ({ default: module.FilePreview })));
 const TurnDiffTab = lazyBody<{ dark: boolean; threadId: string | null; start: string; end: string; path: string }>(() =>
   import('./TurnDiffTab').then((module) => ({ default: module.TurnDiffTab }))

@@ -73,9 +73,6 @@ const CORE: Record<string, Limits> = {
   a2ui_show: free(),
   show_image: free(),
   show_frame: free(),
-  flow_create: edits(),
-  flow_update: edits(),
-  flow_patch: edits(),
   html_create: edits(),
   html_update: edits(),
   // Files in the workspace

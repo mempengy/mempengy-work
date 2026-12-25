@@ -1,17 +1,9 @@
 // The flow editor's edits and its undo, without a canvas.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  addNode,
-  copySelected,
-  pasteCopied,
-  removeSelected,
-  updateEdge,
-  updateNode,
-  type Graph
-} from '../../src/renderer/src/components/flow-editor/graph-edits';
-import { History } from '../../src/renderer/src/components/flow-editor/history';
-import { layoutFlow } from '../../src/renderer/src/components/flow-editor/model';
+import { addNode, copySelected, pasteCopied, removeSelected, updateEdge, updateNode, type Graph } from '../../contrib/flow/window/editor/graph-edits';
+import { History } from '../../contrib/flow/window/editor/history';
+import { layoutFlow } from '../../contrib/flow/window/editor/model';
 
 /** a -> b -> c, with the named ones selected. */
 function chain(...selected: string[]): Graph {

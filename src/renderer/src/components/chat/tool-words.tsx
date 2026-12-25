@@ -92,8 +92,6 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
     copy.chat.tools.artifact_create.doing,
     (arg) => quoteOr(arg('title'), copy.chat.tools.artifact_create.unnamed)
   ],
-  flow_create: [copy.chat.tools.flow_create.done, copy.chat.tools.flow_create.doing, (arg) => arg('title')],
-  flow_update: [copy.chat.tools.flow_update.done, copy.chat.tools.flow_update.doing],
   a2ui_create: [copy.chat.tools.a2ui_create.done, copy.chat.tools.a2ui_create.doing, (arg) => arg('title')],
   a2ui_update: [copy.chat.tools.a2ui_update.done, copy.chat.tools.a2ui_update.doing],
   show_image: [copy.chat.tools.show_image.done, copy.chat.tools.show_image.doing],
@@ -138,7 +136,6 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   ask_user: [copy.chat.tools.ask_user.done, copy.chat.tools.ask_user.doing],
   exit_plan: [copy.chat.tools.exit_plan.done, copy.chat.tools.exit_plan.doing],
   a2ui_show: [copy.chat.tools.a2ui_show.done, copy.chat.tools.a2ui_show.doing],
-  flow_patch: [copy.chat.tools.flow_patch.done, copy.chat.tools.flow_patch.doing],
   chat_list: [copy.chat.tools.chat_list.done, copy.chat.tools.chat_list.doing],
   chat_search: [copy.chat.tools.chat_search.done, copy.chat.tools.chat_search.doing],
   chat_read: [copy.chat.tools.chat_read.done, copy.chat.tools.chat_read.doing],

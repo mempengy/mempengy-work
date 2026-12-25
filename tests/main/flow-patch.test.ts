@@ -4,7 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
-import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
+import { ArtifactSession } from '../../src/main/agent/tools/artifact-session';
+import { artifactFlowTools } from '../../contrib/flow/server/tools';
 import { parseFlow, serializeFlow } from '../../src/shared/flow';
 
 function setup() {
@@ -13,7 +14,12 @@ function setup() {
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(db);
-  const tools = Object.fromEntries(artifactTools(store, new CommentStore(db)).map((tool) => [tool.name, tool]));
+  const tools = Object.fromEntries(
+    artifactFlowTools(new ArtifactSession(store, new CommentStore(db), undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' })).map((tool) => [
+      tool.name,
+      tool
+    ])
+  );
   const patch = async (ops: unknown[]) =>
     String(
       await (tools.flow_patch as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(

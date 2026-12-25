@@ -289,9 +289,11 @@ test('what the right pane draws belongs to its own split pane, not to the focuse
     ...files('src/renderer/src/components/rightpane'),
     ...files('src/renderer/src/components/artifact-editor'),
     ...files('src/renderer/src/components/flow-editor'),
-    ...['ArtifactEditor', 'FlowEditor', 'HtmlPreview', 'A2UIEditor', 'FilePreview'].map((name) => `src/renderer/src/components/${name}.tsx`),
+    ...['ArtifactEditor', 'HtmlPreview', 'A2UIEditor', 'FilePreview'].map((name) => `src/renderer/src/components/${name}.tsx`),
     'contrib/office/window/OfficeEditor.tsx',
-    ...['ArtifactLink', 'FlowLinkCard', 'A2UILinkCard', 'HtmlLinkCard'].map((name) => `src/renderer/src/components/${name}.tsx`)
+    'contrib/flow/window/FlowEditor.tsx',
+    'contrib/flow/window/FlowLinkCard.tsx',
+    ...['ArtifactLink', 'A2UILinkCard', 'HtmlLinkCard'].map((name) => `src/renderer/src/components/${name}.tsx`)
   ];
   assert.deepEqual(
     drawn.filter((file) => /\b(activeId|activeThread|activeProject)\b/.test(readFileSync(join(root, file), 'utf8'))),
@@ -305,9 +307,9 @@ const KIND_NAMES = 'flow|a2ui|html';
 const KIND_TESTS = new RegExp(`\\b[kK]ind\\s*[!=]==\\s*'(?:${KIND_NAMES})'|case\\s+'(?:${KIND_NAMES})'\\s*:`);
 const ONLY_FOR_ONE_KIND = [
   // Tools and cards that exist for a single kind refuse the others.
-  'src/main/agent/tools/artifact-flow-tools.ts',
+  'contrib/flow/server/tools.ts',
   'src/main/agent/tools/artifact-visual-tools.ts',
-  'src/renderer/src/components/FlowLinkCard.tsx',
+  'contrib/flow/window/FlowLinkCard.tsx',
   'src/renderer/src/components/A2UILinkCard.tsx',
   'src/renderer/src/components/HtmlLinkCard.tsx',
   // A transcript block called `a2ui` is not an artifact kind.

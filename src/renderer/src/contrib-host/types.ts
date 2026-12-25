@@ -61,6 +61,8 @@ export interface FeatureArtifactType {
   load: () => Promise<{ default: ComponentType<{ docId: number; dark: boolean }> }>;
   /** The tab shows it is busy while a tool with this name prefix runs. */
   toolPrefix: string;
+  /** The card a link to an artifact of this kind is drawn as, in a document and under the call that made it. */
+  LinkCard?: ComponentType<{ id: number; title?: string; className?: string }>;
   /** Buttons at the right of the pane's header while an artifact of this kind is open. */
   Actions?: ComponentType<{ threadId: string | null; docId: number; format?: OfficeFormat }>;
 }

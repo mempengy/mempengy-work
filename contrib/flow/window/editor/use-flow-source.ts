@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks';
 import { useReactFlow } from '@xyflow/react';
-import { parseFlow } from '../../../../shared/flow';
-import { errorMessage } from '../../../../shared/errors';
-import { copy } from '../../../../themes/active';
+import { parseFlow } from '../../../../src/shared/flow';
+import { errorMessage } from '../../../../src/shared/errors';
+import { copy } from '../../../../src/themes/active';
 import { layoutFlow } from './model';
 import type { FlowGraph } from './use-flow-graph';
 

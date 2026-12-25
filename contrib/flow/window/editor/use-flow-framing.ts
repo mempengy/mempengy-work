@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { useReactFlow } from '@xyflow/react';
-import type { FlowData } from '../../../../shared/flow';
+import type { FlowData } from '../../../../src/shared/flow';
 
 /** Keeps the diagram framed when the pane is resized, unless the user has panned or zoomed. Returns the canvas width. */
 export function useFlowFraming(canvasRef: RefObject<HTMLDivElement | null>, flowRef: RefObject<FlowData | null>, userMoved: RefObject<boolean>) {

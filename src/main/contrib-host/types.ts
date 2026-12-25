@@ -12,6 +12,7 @@ import type { SandboxHandle } from '../sandbox';
 import type { SearchService } from '../search';
 import type { Actor } from '../../shared/actor';
 import type { ArtifactStore } from '../artifacts';
+import type { CommentStore } from '../comments';
 import type { ClaimAccess } from '../agent/tools/claim-guard';
 import type { ThreadStore } from '../db';
 import type { Settings } from '../settings';
@@ -28,6 +29,8 @@ export interface CoreAccess {
   settings: Settings;
   /** The chats' documents: text, blocks and Office files, with their versions. */
   artifacts: ArtifactStore;
+  /** The comments on the chats' documents. */
+  comments: CommentStore;
   /** Who a chat's writes to documents are signed by. */
   actorOf: (threadId: string) => Actor;
   /** The claims on documents' parts, when a feature gives them. Read when used. */

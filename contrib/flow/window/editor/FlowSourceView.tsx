@@ -1,5 +1,5 @@
-import { copy } from '../../../../themes/active';
-import { Button } from '../ui/button';
+import { copy } from '../../../../src/themes/active';
+import { Button } from '../../../../src/renderer/src/components/ui/button';
 import type { FlowSource } from './use-flow-source';
 
 /** The diagram as JSON: editable, or read only when it cannot be drawn. */

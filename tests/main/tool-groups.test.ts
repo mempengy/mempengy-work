@@ -66,7 +66,7 @@ test('groups are read from the use_tools calls in the chat, and only valid ones 
 
 test('use_tools says what became available and rejects an unknown group', async () => {
   const groupTool = toolGroupTools()[0] as unknown as { invoke: (input: unknown) => Promise<string> };
-  assert.match(await groupTool.invoke({ groups: ['visuals'] }), /Now available: visuals: flow_create/);
+  assert.match(await groupTool.invoke({ groups: ['visuals'] }), /Now available: visuals: a2ui_create/);
   await assert.rejects(groupTool.invoke({ groups: ['nope'] }));
 });
 
