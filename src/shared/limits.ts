@@ -66,8 +66,6 @@ const CORE: Record<string, Limits> = {
   artifact_comment_reply: edits(),
   artifact_comment_resolve: edits(),
   // Visuals
-  show_image: free(),
-  show_frame: free(),
   // Files in the workspace
   write_file: edits(),
   edit_file: edits(),
@@ -79,17 +77,12 @@ const CORE: Record<string, Limits> = {
   run_checks: runs(),
   // Git and workers
   propose_instructions: once(),
-  // The web.
-  web_search: reads(),
-  web_fetch: reads(),
   // The agent's own housekeeping
   write_todos: free(),
   task: free(),
   ask_user: free(),
   exit_plan: free(),
   use_tools: once(),
-  memory_save: free(),
-  memory_forget: free(),
   // Skills, plugins and connectors
   extensions_list: reads(),
   skill_read: reads(),

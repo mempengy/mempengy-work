@@ -5,6 +5,9 @@ import { codegraphMain } from './codegraph/main';
 import { computerMain } from './computer/main';
 import { a2uiMain } from './a2ui/main';
 import { browserMain } from './browser/main';
+import { webMain } from './web/main';
+import { visualsMain } from './visuals/main';
+import { memoryMain } from './memory/main';
 import { htmlMain } from './html/main';
 import { flowMain } from './flow/main';
 import { officeMain } from './office/main';
@@ -27,5 +30,8 @@ export const mainFeatures: MainFeature[] = [
   flowMain,
   a2uiMain,
   htmlMain,
-  browserMain
+  browserMain,
+  webMain,
+  visualsMain,
+  memoryMain
 ];

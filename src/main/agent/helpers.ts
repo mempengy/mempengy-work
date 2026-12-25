@@ -137,12 +137,12 @@ export function subagentsFor(build: Build, backend: Backend, tools: StructuredTo
         name: RESEARCHER.name,
         description: RESEARCHER.description,
         systemPrompt: withSuffix(RESEARCHER.systemPrompt, suffixFor(blueprint.helperProfiles?.research)),
-        tools: tools.filter((tool) => RESEARCHER.tools.includes(tool.name)),
+        tools: tools.filter((tool) => RESEARCHER.tools().includes(tool.name)),
         ...(blueprint.helpers?.research ? { model: blueprint.helpers.research } : {}),
         // Reading only: the sub-agent would otherwise inherit the file-writing and shell tools.
         middleware: [
           ...metered(build),
-          onlyTools([...RESEARCHER.tools, ...READ_TOOLS]),
+          onlyTools([...RESEARCHER.tools(), ...READ_TOOLS]),
           helperSummarizer(blueprint, backend, { role: 'research', mode, model: build.model, tuning }),
           toolResultOrder(),
           subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat)

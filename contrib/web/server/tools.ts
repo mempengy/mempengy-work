@@ -2,11 +2,11 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { extractText } from '../documents/documents';
-import { decode, runSearch } from './web-search';
-import type { SearchProviderId } from '../../../shared/ipc';
+import { extractText } from '../../../src/feature-api/main';
+import type { SearchProviderId } from '../../../src/feature-api/shared';
+import { decode, runSearch } from './search';
 
-export { parseSearch, runSearch, type SearchHit } from './web-search';
+export { parseSearch, runSearch, type SearchHit } from './search';
 
 export interface SearchConfig {
   provider: SearchProviderId;

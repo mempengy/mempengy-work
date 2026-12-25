@@ -53,6 +53,8 @@ interface Entry {
   subagentRead?: true;
   /** The builder helper may use it, and a feature that gave it says how it reads. */
   readsOnly?: true;
+  /** The researcher helper gets it. */
+  forResearch?: true;
   /** A line for the reviewer helper's prompt. */
   forReview?: string;
   /** How an old result of the tool is shortened. */
@@ -69,17 +71,20 @@ const edit = (pathArg: string, chats?: ThreadMode[]): Entry => ({ ...entry('work
 /** The entries of the tools `contrib/` features add, one table per feature. */
 const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
   Object.fromEntries(
-    Object.entries(manifest.tools ?? {}).map(([name, { effect, chats, subagentRead, category, readsOnly, forReview, clearsTo, replacesCommand }]) => [
-      name,
-      {
-        ...entry(effect, chats, subagentRead),
-        ...(category ? { category } : {}),
-        ...(readsOnly ? { readsOnly } : {}),
-        ...(forReview ? { forReview } : {}),
-        ...(clearsTo ? { clearsTo } : {}),
-        ...(replacesCommand ? { replacesCommand } : {})
-      }
-    ])
+    Object.entries(manifest.tools ?? {}).map(
+      ([name, { effect, chats, subagentRead, category, readsOnly, forResearch, forReview, clearsTo, replacesCommand }]) => [
+        name,
+        {
+          ...entry(effect, chats, subagentRead),
+          ...(category ? { category } : {}),
+          ...(readsOnly ? { readsOnly } : {}),
+          ...(forResearch ? { forResearch } : {}),
+          ...(forReview ? { forReview } : {}),
+          ...(clearsTo ? { clearsTo } : {}),
+          ...(replacesCommand ? { replacesCommand } : {})
+        }
+      ]
+    )
   )
 );
 
@@ -123,12 +128,6 @@ const CORE: Record<string, Entry> = {
   artifact_comment_resolve: artifact(),
   artifact_claim: artifact(),
   artifact_release: artifact(),
-  show_image: entry('internal'),
-  show_frame: entry('internal'),
-
-  // The web
-  web_search: entry('web'),
-  web_fetch: entry('web'),
 
   // Files in the workspace
   write_file: edit('file_path'),
@@ -145,8 +144,6 @@ const CORE: Record<string, Entry> = {
   propose_instructions: entry('repo-change', CODE),
 
   // Kept across chats
-  memory_save: entry('persist'),
-  memory_forget: entry('internal'), // forgetting never asked; kept as it was,
 
   ...setupEntries
 };
@@ -322,6 +319,9 @@ export const CODE_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((tool) => !TO
 export const READ_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((tool) => TOOLS[tool].subagentRead);
 
 /** The tools of features that only look at the code, which the builder helper may use. */
+/** The tools the researcher helper gets, besides reading the user's files. */
+export const RESEARCH_TOOLS: string[] = Object.keys(TOOLS).filter((tool) => TOOLS[tool].forResearch);
+
 export const READS_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((tool) => TOOLS[tool].readsOnly);
 
 /** How an old result of a tool is shortened, when the tool says so. */

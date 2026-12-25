@@ -135,7 +135,7 @@ export function profileBlock(profile: { personaName: string; tone: string; userN
 
   if (profile.userName.trim()) {
     parts.push(
-      `The user's name is ${profile.userName.trim()}. Use it naturally and sparingly, not in every message. This is authoritative; do not save it with memory_save.`
+      `The user's name is ${profile.userName.trim()}. Use it naturally and sparingly, not in every message. This is authoritative; do not save it to memory.`
     );
   }
 

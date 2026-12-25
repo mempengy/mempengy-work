@@ -49,6 +49,8 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
       settings,
       artifacts: stores.artifacts,
       comments: stores.comments,
+      shown: stores.shown,
+      memory: stores.memory,
       // The parts other features give are looked up when they are used: the host is made before them.
       actorOf: (threadId) => features.privileged.actorOf(threadId),
       claims: () => features.privileged.claiming,
@@ -84,8 +86,6 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     sandbox,
     artifacts: stores.artifacts,
     comments: stores.comments,
-    shown: stores.shown,
-    memory: stores.memory,
     firstParty: features.privileged,
     networkApprovals: services.networkApprovals,
     search: services.search,

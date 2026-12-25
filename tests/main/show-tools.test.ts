@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ShownStore, frameCsp } from '../../src/main/shown';
-import { showTools } from '../../src/main/agent/tools/show-tools';
+import { showTools } from '../../contrib/visuals/server/tools';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
 import { shownUrl, type Shown } from '../../src/shared/shown';
 import { decide, type Context } from '../../src/shared/policy';

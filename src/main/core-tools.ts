@@ -14,9 +14,7 @@ import { planTools } from './agent/plan-mode';
 import { searchTools } from './agent/tools/search-tools';
 import { settingsTools, type SettingsToolDeps } from './agent/tools/settings-tools';
 import { shellTools } from './agent/tools/shell-tools';
-import { showTools } from './agent/tools/show-tools';
 import { toolGroupTools } from './agent/tool-groups';
-import { webTools } from './agent/tools/web-tools';
 import type { ArtifactStore } from './artifacts';
 import type { CommentStore } from './comments';
 import type { ThreadStore } from './db';
@@ -24,11 +22,9 @@ import type { TranscriptStore } from './transcript-store';
 import type { Status } from '../shared/transcript';
 import type { FirstParty } from './first-party';
 import type { JobManager } from './jobs';
-import { memoryTools, type MemoryStore } from './memory';
 import type { SandboxManager } from './sandbox';
 import type { SearchService } from './search';
 import type { Settings } from './settings';
-import type { ShownStore } from './shown';
 import { threadSandbox } from './thread-sandbox';
 
 export interface CoreToolDeps {
@@ -40,9 +36,7 @@ export interface CoreToolDeps {
   networkApprovals: NetworkApprovals;
   artifacts: ArtifactStore;
   comments: CommentStore;
-  shown: ShownStore;
   search: SearchService;
-  memory: MemoryStore;
   jobs: JobManager;
   firstParty: FirstParty;
   rootOf: (threadId: string) => string | null;
@@ -60,16 +54,13 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
   const resourceOf = (id: string) => threads.resourceThreadId(id) ?? id;
   const getSandboxSettings = threadSandbox(settings, threads);
   const sandboxed = { sandboxManager: deps.sandbox, getSandboxSettings, rootOf };
-  const webSearch = () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl });
 
   return () => [
     ...shellTools({ ...sandboxed, networkApprovals }),
     ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: firstParty.actorOf, claims: firstParty.claiming }),
     ...firstParty.tools(),
     ...askTools(),
-    ...showTools(deps.shown),
     ...toolGroupTools(),
-    ...webTools(undefined, undefined, webSearch),
     ...documentTools(),
     ...searchTools(deps.search),
     ...instructionTools(),
@@ -78,7 +69,6 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...chatTools({ threads, transcripts: deps.transcripts, worksAlone, sessionStatus: deps.sessionStatus, describeChat: deps.describeChat }),
     ...planTools({ isPlanning: (id) => !!threads.get(id)?.plan, setPlanning: (id, on) => threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
-    ...memoryTools(deps.memory),
     ...jobTools(deps.jobs, rootOf, { getSandboxSettings, networkApprovals, canWake: deps.canWake })
   ];
 }

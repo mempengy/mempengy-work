@@ -2,6 +2,7 @@
 import { effectOf } from '../../../../shared/policy';
 import { isRecord } from '../../../../shared/guards';
 import { chatSlots } from '@/chat-slots';
+import { featureApprovalWords } from '@/contrib-host/registry';
 import { copy } from '../../../../themes/active';
 
 export type Preview =
@@ -31,7 +32,10 @@ type Describe = (args: Args, personaName: string) => RequestWords;
 export const SHEET_PREVIEW_ROWS = 8;
 
 /** The calls whose edit box holds one piece of text, and the argument it is. */
-const EDITABLE_ARGUMENT: Record<string, string> = { memory_save: 'note', propose_instructions: 'note' };
+const EDITABLE_ARGUMENT: Record<string, string> = { propose_instructions: 'note' };
+
+/** The argument a feature's call lets the person edit, or the core's own. */
+const editableArgument = (name: string): string | undefined => EDITABLE_ARGUMENT[name] ?? featureApprovalWords(name)?.editable;
 
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 const fileNameOf = (path: string) => path.split('/').filter(Boolean).pop() ?? path;
@@ -133,14 +137,6 @@ const SETTINGS_DESCRIPTIONS: Record<string, Describe> = {
 
 const DESCRIPTIONS: Record<string, Describe> = {
   ...SETTINGS_DESCRIPTIONS,
-  memory_save: (args) => ({
-    title: copy.chat.approval.memoryTitle,
-    hint: copy.chat.approval.memoryHint,
-    approve: copy.chat.approval.memoryApprove,
-    deny: copy.chat.approval.memoryDeny,
-    hasVisibleEdit: true,
-    preview: { kind: 'text', text: textOf(args.note) }
-  }),
   propose_instructions: (args) => ({
     title: copy.chat.approval.instructionsTitle,
     hint: copy.chat.approval.instructionsHint,
@@ -175,21 +171,21 @@ function describeOther(name: string, args: Args, personaName: string): RequestWo
 }
 
 export function describeRequest(name: string, args: Args, personaName: string): RequestWords {
-  const describe = Object.hasOwn(DESCRIPTIONS, name) ? DESCRIPTIONS[name] : undefined;
+  const describe = (Object.hasOwn(DESCRIPTIONS, name) ? DESCRIPTIONS[name] : undefined) ?? featureApprovalWords(name)?.describe;
 
   return describe ? describe(args, personaName) : describeOther(name, args, personaName);
 }
 
 /** What the edit box starts with: the command or the note itself, else all the arguments as JSON. */
 export function editableText(name: string, args: Args): string {
-  const key = typeof args.command === 'string' ? 'command' : EDITABLE_ARGUMENT[name];
+  const key = typeof args.command === 'string' ? 'command' : editableArgument(name);
 
   return key ? textOf(args[key]) : JSON.stringify(args, null, 2);
 }
 
 /** The arguments as the person changed them, or null when the text cannot be used. */
 export function editedArgs(name: string, args: Args, draft: string): Args | null {
-  const key = typeof args.command === 'string' ? 'command' : EDITABLE_ARGUMENT[name];
+  const key = typeof args.command === 'string' ? 'command' : editableArgument(name);
   if (key) {
     return draft.trim() ? { ...args, [key]: draft } : null;
   }

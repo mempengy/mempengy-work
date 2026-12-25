@@ -42,3 +42,10 @@ export type { Part, PartRules } from '../main/agent/tools/claim-rules';
 export { inFolders } from '../main/agent/tools/doc-tools';
 export type { ArtifactStore } from '../main/artifacts';
 export type { AnchoredComment, FileEngine, FollowedAnchor } from '../main/file-engine';
+export { extractText } from '../main/agent/documents/documents';
+
+// What the visuals uses.
+export type { ShownStore } from '../main/shown';
+
+// What the memory uses.
+export type { MemoryStore } from '../main/memory';

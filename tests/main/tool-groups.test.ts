@@ -65,7 +65,7 @@ test('groups are read from the use_tools calls in the chat, and only valid ones 
 });
 
 test('use_tools says what became available and rejects an unknown group', async () => {
-  const groupTool = toolGroupTools()[0] as unknown as { invoke: (input: unknown) => Promise<string> };
+  const groupTool = toolGroupTools([...GROUP_NAMES, 'visuals'])[0] as unknown as { invoke: (input: unknown) => Promise<string> };
   assert.match(await groupTool.invoke({ groups: ['visuals'] }), /Now available: visuals: show_frame/);
   await assert.rejects(groupTool.invoke({ groups: ['nope'] }));
 });
@@ -156,7 +156,7 @@ test('a work chat starts with documents but without visuals, office and browser,
 });
 
 test('loading a group hands over its guide, and the work prompt no longer carries it', async () => {
-  const groupTool = toolGroupTools()[0] as unknown as { invoke: (input: unknown) => Promise<string> };
+  const groupTool = toolGroupTools([...GROUP_NAMES, 'visuals'])[0] as unknown as { invoke: (input: unknown) => Promise<string> };
   const out = await groupTool.invoke({ groups: ['visuals'] });
   assert.match(out, /show_frame/);
   assert.match(out, /never write a \[\[\.\.\.\]\] marker/);
@@ -166,7 +166,7 @@ test('loading a group hands over its guide, and the work prompt no longer carrie
     assert.ok(!work.includes(gone), gone);
   }
 
-  for (const kept of ['artifact_create', 'artifact_section', 'web_fetch', 'use_tools', 'visuals (']) {
+  for (const kept of ['artifact_create', 'artifact_section', 'use_tools']) {
     assert.ok(work.includes(kept), kept);
   }
 

@@ -4,7 +4,7 @@ import type { ContribTab } from '@/tabs';
 import type { AgentEvent, Decision } from '../../../shared/events';
 import { setPreviews } from './client';
 import { setFeatureArtifactTypes } from './artifact-types';
-import type { FeatureSettings, FeatureTab, FeatureToggle, ToolView, ToolWords } from './types';
+import type { ApprovalWords, FeatureSettings, FeatureTab, FeatureToggle, ToolView, ToolWords } from './types';
 
 const tabs = (): FeatureTab[] => rendererFeatures.flatMap((feature) => feature.tabs ?? []);
 
@@ -29,6 +29,9 @@ export const settingsSections = (): (FeatureSettings & { id: `contrib:${string}`
   );
 
 export const featureToolWords = (tool: string): ToolWords | undefined => rendererFeatures.find((feature) => feature.toolWords?.[tool])?.toolWords?.[tool];
+
+export const featureApprovalWords = (tool: string): ApprovalWords | undefined =>
+  rendererFeatures.find((feature) => feature.approvalWords?.[tool])?.approvalWords?.[tool];
 
 export const featureToolView = (tool: string): ToolView | undefined => rendererFeatures.find((feature) => feature.toolViews?.[tool])?.toolViews?.[tool];
 

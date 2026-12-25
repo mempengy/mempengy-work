@@ -24,7 +24,10 @@ export const FEATURES: Record<string, RegExp> = {
   html: /\bhtml_[a-z]+|\bHtml(?:Preview|LinkCard)\b/,
   huddle: /huddle/i,
   lsp: /\blsp_[a-z]+|\bLanguageServer/i,
+  memory: /\bmemory_(?:save|forget)\b/,
   office: /\boffice_[a-z]+|\bOffice(?:Editor|Live)\b|\b(?:pptx|xlsx)_[a-z]+/,
+  visuals: /\bshow_(?:image|frame)\b/,
+  web: /\bweb_(?:search|fetch)\b/,
   worker: /\bworker_(?:spawn|status|merge|discard)\b|\bspawn_worker\b/
 };
 

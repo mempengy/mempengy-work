@@ -1,4 +1,4 @@
-import type { SearchConfig, WebNet } from './web-tools';
+import type { SearchConfig, WebNet } from './tools';
 
 /** Asking a search provider, and reading what it answers. */
 

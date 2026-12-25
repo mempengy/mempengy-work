@@ -30,6 +30,8 @@ export interface ContribTool {
   needsVision?: true;
   /** Sub-agents that only read may use it. */
   subagentRead?: true;
+  /** The researcher helper gets it: the tools that search and read sources outside the project. */
+  forResearch?: true;
   /** The tool looks at the project's code or history without changing anything: the builder helper may use it, like the core's own readers. */
   readsOnly?: true;
   /** A line for the reviewer helper's prompt, which adds it for every tool that has one: how this tool reads the change under review. */
@@ -81,6 +83,8 @@ export interface ThreadKindTraits {
 export interface FeatureManifest {
   /** Lower case, the folder's name. Tool names, tool groups, channels and tab kinds are all prefixed with it. */
   id: string;
+  /** What its tools and groups are named after, when that is not its id (`show` for `visuals`: `show_frame`). */
+  toolPrefix?: string;
   /** What it may do beyond the rest. See `CAPABILITIES`. */
   capabilities?: readonly Capability[];
   /** The kinds of artifact it adds. Name them in `FeatureArtifactKinds` too, so the compiler knows them. */

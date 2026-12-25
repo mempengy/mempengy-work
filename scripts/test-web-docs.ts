@@ -12,8 +12,9 @@ import { documentTools, inWorkspace } from '../src/main/agent/tools/doc-tools';
 import { createOffice } from '../contrib/office/common/engine/office';
 import { extractText, writeDocx } from '../src/main/agent/documents/documents';
 import { writeXlsx } from '../contrib/office/common/engine/xlsx-writer';
-import { MemoryStore, memoryTools } from '../src/main/memory';
-import { checkUrl, formatWebError, htmlToText, parseSearch, privateAddress, runSearch, webTools, type WebNet } from '../src/main/agent/tools/web-tools';
+import { MemoryStore } from '../src/main/memory';
+import { memoryTools } from '../contrib/memory/server/tools';
+import { checkUrl, formatWebError, htmlToText, parseSearch, privateAddress, runSearch, webTools, type WebNet } from '../contrib/web/server/tools';
 import { deck, researchSpy, searchProviderNet, tinyPdf } from './web-docs-fixtures';
 
 let bad = 0;

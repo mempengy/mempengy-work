@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeRequest, editableText, editedArgs } from '../../src/renderer/src/components/chat/approval-words';
+
+const page = globalThis as { window?: unknown; innerWidth?: number; addEventListener?: unknown; localStorage?: unknown };
+page.window ??= {};
+page.innerWidth ??= 1200;
+page.addEventListener ??= () => undefined;
+page.localStorage ??= { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+const { describeRequest, editableText, editedArgs } = await import('../../src/renderer/src/components/chat/approval-words');
 
 const describe = (name: string, args: Record<string, unknown>) => describeRequest(name, args, 'Pengy');
 

@@ -2,6 +2,10 @@
   "src/main/plugins/contents.ts": {
     "lsp": 1
   },
+  "src/renderer/src/dev/fake-demos.ts": {
+    "memory": 1,
+    "web": 2
+  },
   "src/themes/pengy-default/copy/en/system.ts": {
     "lsp": 1
   }

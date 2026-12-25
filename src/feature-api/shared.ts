@@ -24,5 +24,11 @@ export type { Bounds } from '../renderer/src/lib/format';
 // What the office uses.
 export type { Actor } from '../shared/actor';
 export { NO_BLOCK } from '../shared/block-ids';
-export type { Artifact, Comment, FileAnchor } from '../shared/ipc';
+export type { Artifact, Comment, FileAnchor, SearchProviderId } from '../shared/ipc';
 export { dropDanglingParts } from '../shared/ooxml';
+
+// What the visuals uses.
+export { FRAME_HEIGHT, clampHeight } from '../shared/shown';
+export type { Shown } from '../shared/shown';
+
+// What the memory uses.

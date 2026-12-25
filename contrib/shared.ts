@@ -2,6 +2,9 @@
 import type { FeatureManifest } from '../src/shared/contrib';
 import { a2ui } from './a2ui/shared';
 import { browser } from './browser/shared';
+import { web } from './web/shared';
+import { visuals } from './visuals/shared';
+import { memory } from './memory/shared';
 import { html } from './html/shared';
 import { flow } from './flow/shared';
 import { office } from './office/shared';
@@ -14,6 +17,23 @@ import { meeting } from './meeting/shared';
 import { worker } from './worker/shared';
 import { scratchpad } from './scratchpad/shared';
 
-export const manifests: FeatureManifest[] = [scratchpad, meeting, codegraph, git, lsp, huddle, worker, computer, office, flow, a2ui, html, browser];
+export const manifests: FeatureManifest[] = [
+  scratchpad,
+  meeting,
+  codegraph,
+  git,
+  lsp,
+  huddle,
+  worker,
+  computer,
+  office,
+  flow,
+  a2ui,
+  html,
+  browser,
+  web,
+  visuals,
+  memory
+];
 
 export type { ComputerMode, AccessScope } from './computer/common/rules';

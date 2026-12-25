@@ -7,6 +7,7 @@ import type { ContribTab } from '@/tabs';
 import type { FeatureManifest } from '../../../shared/contrib';
 import type { ArtifactKind } from '../../../shared/artifact-kinds';
 import type { FileFormat } from '../../../shared/ipc';
+import type { RequestWords } from '@/components/chat/approval-words';
 
 export interface FeatureTab extends TabInfo<ContribTab> {
   /** `contrib:<feature id>`, or `contrib:<feature id>.<name>` when a feature has several. */
@@ -85,6 +86,13 @@ export interface FeatureArtifactType {
   Actions?: ComponentType<{ threadId: string | null; docId: number; format?: FileFormat }>;
 }
 
+/** How the card that asks before a tool runs puts the call to the person: see `describeRequest`. */
+export interface ApprovalWords {
+  /** The argument the edit box holds, when the person may change it before approving. */
+  editable?: string;
+  describe: (args: Record<string, unknown>, personaName: string) => RequestWords;
+}
+
 export interface RendererFeature {
   manifest: FeatureManifest;
   tabs?: FeatureTab[];
@@ -95,6 +103,8 @@ export interface RendererFeature {
   /** A page in Settings, under Experimental. */
   settings?: FeatureSettings;
   toolWords?: Record<string, ToolWords>;
+  /** The card that asks before a call of these tools runs. */
+  approvalWords?: Record<string, ApprovalWords>;
   /** Components drawn in the chat under a tool's finished call. Each tool needs `view: true` in the manifest. */
   toolViews?: Record<string, ToolView>;
   /** Runs once when the window loads. */

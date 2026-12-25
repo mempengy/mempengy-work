@@ -44,12 +44,6 @@ const CORE_GROUPS: Record<string, ToolGroup> = {
     ],
     guide: DOCUMENTS_GUIDE
   },
-  visuals: {
-    summary: 'a page run live in the chat reply (show_frame)',
-    tools: ['show_frame'],
-    guide:
-      'To run a page you built from files (a library bundled locally, with its data) live in the chat reply, such as a protein viewer or an interactive plot, use show_frame: it has no network access, so bundle everything first, and it appears by itself where you call it, so never write a [[...]] marker for it (those are only for artifacts).'
-  },
   settings: {
     optional: true,
     summary: 'your own skills, plugins, plugin marketplaces and MCP connectors: list, add, turn on or off and remove them',
@@ -96,7 +90,7 @@ export const CONTRIB_GROUPS: string[] = contributed.flatMap((groups) => Object.k
 export const GROUP_NAMES = Object.keys(TOOL_GROUPS).filter((group) => !TOOL_GROUPS[group].optional);
 
 /** The groups a work chat starts without. Documents are what a work chat is for, so they are always there; a code chat starts without all four. */
-export const WORK_DEFERRED = ['visuals', 'settings', 'chats'];
+export const WORK_DEFERRED = ['settings', 'chats'];
 
 const GROUP_OF = new Map<string, string>(
   Object.entries(TOOL_GROUPS).flatMap(([group, definition]) => definition.tools.map((tool) => [tool, group] as [string, string]))

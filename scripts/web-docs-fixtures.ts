@@ -2,7 +2,7 @@
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
-import type { WebNet } from '../src/main/agent/tools/web-tools';
+import type { WebNet } from '../contrib/web/server/tools';
 
 export async function tinyPdf(text: string): Promise<Buffer> {
   const objs = [

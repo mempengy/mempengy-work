@@ -3,6 +3,9 @@ import type { RendererFeature } from '../src/renderer/src/contrib-host/types';
 import { computerRenderer } from './computer/renderer';
 import { a2uiRenderer } from './a2ui/renderer';
 import { browserRenderer } from './browser/renderer';
+import { webRenderer } from './web/renderer';
+import { visualsRenderer } from './visuals/renderer';
+import { memoryRenderer } from './memory/renderer';
 import { htmlRenderer } from './html/renderer';
 import { flowRenderer } from './flow/renderer';
 import { officeRenderer } from './office/renderer';
@@ -27,5 +30,8 @@ export const rendererFeatures: RendererFeature[] = [
   flowRenderer,
   a2uiRenderer,
   htmlRenderer,
-  browserRenderer
+  browserRenderer,
+  webRenderer,
+  visualsRenderer,
+  memoryRenderer
 ];

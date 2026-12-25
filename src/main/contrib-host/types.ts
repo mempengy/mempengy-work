@@ -20,6 +20,8 @@ import type { PartRules } from '../agent/tools/claim-rules';
 import type { ClaimAccess } from '../agent/tools/claim-guard';
 import type { ThreadStore } from '../db';
 import type { Settings } from '../settings';
+import type { MemoryStore } from '../memory';
+import type { ShownStore } from '../shown';
 import type { TranscriptStore } from '../transcript-store';
 import type { PrivilegedParts } from './privileged';
 
@@ -47,6 +49,10 @@ export interface CoreAccess {
   artifacts: ArtifactStore;
   /** The comments on the chats' documents. */
   comments: CommentStore;
+  /** What `show_image` and `show_frame` put in the chats, kept and served by the app. */
+  shown: ShownStore;
+  /** What the app remembers about the user between chats. */
+  memory: MemoryStore;
   /** Who a chat's writes to documents are signed by. */
   actorOf: (threadId: string) => Actor;
   /** The claims on documents' parts, when a feature gives them. Read when used. */

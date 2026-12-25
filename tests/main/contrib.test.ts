@@ -53,7 +53,8 @@ test('every manifest has a unique id and names everything after it', () => {
   for (const manifest of manifests) {
     assert.match(manifest.id, /^[a-z][a-z0-9-]*$/);
     for (const name of [...Object.keys(manifest.tools ?? {}), ...Object.keys(manifest.toolGroups ?? {})]) {
-      assert.ok(name === manifest.id || name.startsWith(`${manifest.id}_`), `${manifest.id}: ${name}`);
+      const prefix = manifest.toolPrefix ?? manifest.id;
+      assert.ok(name === prefix || name.startsWith(`${prefix}_`) || name === manifest.id, `${manifest.id}: ${name}`);
     }
 
     for (const group of Object.values(manifest.toolGroups ?? {})) {

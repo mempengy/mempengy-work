@@ -59,3 +59,4 @@ export { MARK_MS, artifactTick, flushEditors, onDocSaved, onFlushEditors, tellDo
 export { useCommentsStore, usePaneDom, usePaneFeature, usePaneView } from '../renderer/src/components/pane-view';
 export { useDocs } from '../renderer/src/docs';
 export { personaName } from '../renderer/src/state';
+export type { RequestWords } from '../renderer/src/components/chat/approval-words';

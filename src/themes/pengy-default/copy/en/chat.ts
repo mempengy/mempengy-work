@@ -207,10 +207,6 @@ export default {
       done: 'Removed the connector {x}',
       doing: 'Removing the connector {x}'
     },
-    memory_save: {
-      done: 'Saved to memory',
-      doing: 'Saving to memory'
-    },
     bash: {
       done: 'Ran a command',
       doing: 'Running a command'
@@ -259,15 +255,6 @@ export default {
       done: 'Created {x}',
       doing: 'Creating {x}',
       unnamed: 'a document'
-    },
-    show_image: {
-      done: 'Showed a picture',
-      doing: 'Showing a picture'
-    },
-    show_frame: {
-      done: 'Showed {x}',
-      doing: 'Showing {x}',
-      unnamed: 'a page'
     },
     artifact_section: {
       done: 'Wrote {x}',
@@ -362,21 +349,6 @@ export default {
     exit_plan: {
       done: 'Presented a plan',
       doing: 'Writing a plan'
-    },
-    web_search: {
-      done: 'Searched {x}',
-      doing: 'Searching {x}',
-      query: (text: string) => `the web for “${text}”`,
-      unnamed: 'the web'
-    },
-    web_fetch: {
-      done: 'Read {x}',
-      doing: 'Reading {x}',
-      unnamed: 'a web page'
-    },
-    memory_forget: {
-      done: 'Forgot a note',
-      doing: 'Forgetting a note'
     },
     artifact_claim: {
       done: 'Reserved {x}',
@@ -518,10 +490,6 @@ export default {
     details: 'Technical details',
     replyPlaceholder: (name: string) => `Or tell ${name} what to change…`,
     replyLabel: (name: string) => `Tell ${name} what to change`,
-    memoryTitle: 'Remember this for future chats?',
-    memoryHint: 'You can delete it any time in Settings.',
-    memoryApprove: 'Remember',
-    memoryDeny: "Don't remember",
     instructionsTitle: 'Add this to the project instructions?',
     instructionsHint: 'Future chats in this project will follow it.',
     instructionsApprove: 'Add it',

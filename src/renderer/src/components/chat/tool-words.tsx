@@ -54,7 +54,6 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   marketplace_remove: [copy.chat.tools.marketplace_remove.done, copy.chat.tools.marketplace_remove.doing, (arg) => arg('name')],
   connector_add: [copy.chat.tools.connector_add.done, copy.chat.tools.connector_add.doing, (arg) => arg('name')],
   connector_remove: [copy.chat.tools.connector_remove.done, copy.chat.tools.connector_remove.doing, (arg) => arg('name')],
-  memory_save: [copy.chat.tools.memory_save.done, copy.chat.tools.memory_save.doing],
   bash: [copy.chat.tools.bash.done, copy.chat.tools.bash.doing],
   execute: [copy.chat.tools.execute.done, copy.chat.tools.execute.doing],
   read_file: [copy.chat.tools.read_file.done, copy.chat.tools.read_file.doing, (arg) => base(arg('file_path') || arg('path'))],
@@ -72,8 +71,6 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
     copy.chat.tools.artifact_create.doing,
     (arg) => quoteOr(arg('title'), copy.chat.tools.artifact_create.unnamed)
   ],
-  show_image: [copy.chat.tools.show_image.done, copy.chat.tools.show_image.doing],
-  show_frame: [copy.chat.tools.show_frame.done, copy.chat.tools.show_frame.doing, (arg) => quoteOr(arg('title'), copy.chat.tools.show_frame.unnamed)],
   artifact_section: [
     copy.chat.tools.artifact_section.done,
     copy.chat.tools.artifact_section.doing,
@@ -101,13 +98,6 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   chat_list: [copy.chat.tools.chat_list.done, copy.chat.tools.chat_list.doing],
   chat_search: [copy.chat.tools.chat_search.done, copy.chat.tools.chat_search.doing],
   chat_read: [copy.chat.tools.chat_read.done, copy.chat.tools.chat_read.doing],
-  web_search: [
-    copy.chat.tools.web_search.done,
-    copy.chat.tools.web_search.doing,
-    (arg) => (arg('query') ? copy.chat.tools.web_search.query(arg('query')) : copy.chat.tools.web_search.unnamed)
-  ],
-  web_fetch: [copy.chat.tools.web_fetch.done, copy.chat.tools.web_fetch.doing, (arg) => (arg('url') && host(arg('url'))) || copy.chat.tools.web_fetch.unnamed],
-  memory_forget: [copy.chat.tools.memory_forget.done, copy.chat.tools.memory_forget.doing],
   artifact_claim: [
     copy.chat.tools.artifact_claim.done,
     copy.chat.tools.artifact_claim.doing,
