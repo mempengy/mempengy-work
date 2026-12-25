@@ -2,7 +2,7 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { actionTools, tabArg, tag, type Manager, type Thumbnail } from './action-tools';
 import type { BrowserManager } from './manager';
-import { safe, threadOf } from '../../../src/main/agent/tools/tool-helpers';
+import { safe, threadOf } from '../../../src/feature-api/main';
 
 /** The tools that open a page and read it. */
 function pageTools(mgr: Manager) {

@@ -161,10 +161,25 @@ export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' 
   fullHooks?: RunHooks;
 }
 
+/** What a feature gives the e2e check for its tools: they join the check's agent, and the check asks for a report when the run is over. */
+export interface DevBench {
+  tools: () => StructuredToolInterface[];
+  /** Lines saying what the run left behind (the browser's open tabs), for the chat with this id. */
+  report: (threadId: string) => string[];
+  destroy: () => void;
+}
+
 export interface MainFeature {
   manifest: FeatureManifest;
   /** Asked before anything else is made, because settings need to know every provider. */
   providers?: () => ModelProvider[];
   profiles?: readonly ModelProfile[];
   setup?: (context: FeatureContext) => FeatureRuntime;
+  /**
+   * Stand-alone checks for developers, by the name given in `PENGY_SPIKE`: each runs instead of the app and ends it. Load what a check
+   * needs inside it, so a normal launch never reads it.
+   */
+  devChecks?: Record<string, () => Promise<void>>;
+  /** The feature's tools for the e2e check (`PENGY_SPIKE=e2e`), which has no app around it: made with the window the check opens. */
+  devBench?: (window: BrowserWindow) => Promise<DevBench>;
 }

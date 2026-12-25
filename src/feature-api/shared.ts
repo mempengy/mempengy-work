@@ -6,3 +6,17 @@ export { defineContract } from '../shared/contrib';
 export type { Contract, ContribTool, FeatureManifest, ToolGroup } from '../shared/contrib';
 export type { AgentEvent } from '../shared/events';
 export { copy, theme } from '../themes/active';
+export { featureCopy } from '../themes/feature-copy';
+
+// What the browser uses.
+export { isConsequential } from '../shared/consequential';
+export { errorMessage } from '../shared/errors';
+export { DEFAULT_PERSONA } from '../shared/ipc';
+export { chatModelOf } from '../shared/ipc/settings';
+export { isEnter } from '../shared/keys';
+export { findModel } from '../shared/model-ref';
+export { sensitivePath } from '../shared/sensitive-paths';
+export type { Block } from '../shared/transcript';
+export { seesImages } from '../shared/vision';
+export { roundedBounds, sameBounds } from '../renderer/src/lib/format';
+export type { Bounds } from '../renderer/src/lib/format';

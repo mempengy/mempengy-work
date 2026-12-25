@@ -1,11 +1,8 @@
 import { signal } from '@preact/signals';
-import { notice } from '../../../src/renderer/src/state';
-import { setPane } from '../../../src/renderer/src/layout';
-import { activateTab, closeTabEverywhere, layoutOf, openTab, patchTab } from '../../../src/renderer/src/tabs';
+import { notice, setPane, activateTab, closeTabEverywhere, layoutOf, openTab, patchTab, ipcErrorMessage } from '../../../src/feature-api/renderer';
 import type { BrowserEvent, BrowserTabInfo } from '../common/types';
 import { browserApi } from './api';
-import { ipcErrorMessage } from '../../../src/renderer/src/lib/errors';
-import { copy } from '../../../src/themes/active';
+import { copy } from '../../../src/feature-api/shared';
 
 /** The kind of the browser's tab. */
 export const BROWSER_TAB = 'contrib:browser' as const;

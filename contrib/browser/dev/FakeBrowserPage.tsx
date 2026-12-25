@@ -1,4 +1,4 @@
-import { cn } from '../../../src/renderer/src/lib/utils';
+import { cn } from '../../../src/feature-api/renderer';
 
 const PLANS = [
   ['Starter', '$0'],

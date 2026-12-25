@@ -1,6 +1,6 @@
 /** How to look at what was built. In the Work prompt, and in the browser group's guide. */
 export const BROWSING_NOTE =
-  'To look at what you built: for a page file, pass its path to the browser_navigate tool; for a server, start it with the bash_start tool with listen: true, keep it in the foreground of that job, and open its http://localhost address with the browser_navigate tool. No other local address opens in the browser. Do not take screenshots with a headless browser in the shell instead.';
+  'To look at what you built: for a page file, pass its path to the browser_navigate tool; for a server, start it with the bash_start tool with listen: true, keep it in the foreground of that job, and open its http://localhost address with the browser_navigate tool. No other local address opens in the browser. Do not take screenshots with a headless browser in the shell instead. A page that needs scripts or a sign-in comes back empty from web_fetch: open it with the browser_navigate tool.';
 
 export const BROWSER_GUIDE =
   `${BROWSING_NOTE} ` +

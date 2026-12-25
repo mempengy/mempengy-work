@@ -51,6 +51,14 @@ interface Entry {
   chats: ThreadMode[];
   /** Sub-agents that only read (explorer, reviewer) may use it. */
   subagentRead?: true;
+  /** The builder helper may use it, and a feature that gave it says how it reads. */
+  readsOnly?: true;
+  /** A line for the reviewer helper's prompt. */
+  forReview?: string;
+  /** How an old result of the tool is shortened. */
+  clearsTo?: 'symbols';
+  /** The shell command it replaces, for the hint on a refused command. */
+  replacesCommand?: string;
 }
 
 const entry = (effect: Effect, chats: ThreadMode[] = BOTH, subagentRead?: true): Entry => ({ effect, chats, ...(subagentRead ? { subagentRead } : {}) });
@@ -61,9 +69,16 @@ const edit = (pathArg: string, chats?: ThreadMode[]): Entry => ({ ...entry('work
 /** The entries of the tools `contrib/` features add, one table per feature. */
 const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
   Object.fromEntries(
-    Object.entries(manifest.tools ?? {}).map(([name, { effect, chats, subagentRead, category }]) => [
+    Object.entries(manifest.tools ?? {}).map(([name, { effect, chats, subagentRead, category, readsOnly, forReview, clearsTo, replacesCommand }]) => [
       name,
-      { ...entry(effect, chats, subagentRead), ...(category ? { category } : {}) }
+      {
+        ...entry(effect, chats, subagentRead),
+        ...(category ? { category } : {}),
+        ...(readsOnly ? { readsOnly } : {}),
+        ...(forReview ? { forReview } : {}),
+        ...(clearsTo ? { clearsTo } : {}),
+        ...(replacesCommand ? { replacesCommand } : {})
+      }
     ])
   )
 );
@@ -305,6 +320,15 @@ export const CODE_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((tool) => !TO
 
 /** What a sub-agent that only reads may use. */
 export const READ_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((tool) => TOOLS[tool].subagentRead);
+
+/** The tools of features that only look at the code, which the builder helper may use. */
+export const READS_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((tool) => TOOLS[tool].readsOnly);
+
+/** How an old result of a tool is shortened, when the tool says so. */
+export const clearsToOf = (tool: string): 'symbols' | undefined => TOOLS[tool]?.clearsTo;
+
+/** The tools that replace a shell command, by the command's name, for the hint on a refused one. */
+export const toolsReplacing = (command: string): string[] => Object.keys(TOOLS).filter((tool) => TOOLS[tool].replacesCommand === command);
 
 /** Tools plan mode refuses (the shell is refused unless the command only reads). */
 export const PLAN_REFUSED_TOOLS: string[] = Object.keys(TOOLS).filter((tool) => PLAN[TOOLS[tool].effect]);

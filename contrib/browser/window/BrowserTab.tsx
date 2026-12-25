@@ -1,24 +1,31 @@
 import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { appPage, notice, settings } from '../../../src/renderer/src/state';
-import { paneFor, isThreadDragging } from '../../../src/renderer/src/state/pane-workspace';
-import { usePaneContext, usePaneThread, usePaneThreadId } from '../../../src/renderer/src/pane-context';
-import { chatModelOf } from '../../../src/shared/ipc/settings';
-import { ipcErrorMessage } from '../../../src/renderer/src/lib/errors';
-import { seesImages } from '../../../src/shared/vision';
+import {
+  appPage,
+  notice,
+  settings,
+  paneFor,
+  isThreadDragging,
+  usePaneContext,
+  usePaneThread,
+  usePaneThreadId,
+  ipcErrorMessage,
+  dragging,
+  menusOverNativeView,
+  overlays,
+  resizeIntent,
+  type ContribTab,
+  cn
+} from '../../../src/feature-api/renderer';
+import { chatModelOf, seesImages, copy, findModel } from '../../../src/feature-api/shared';
 import { useAnimatedPresence } from '../../../src/renderer/src/components/ui/motion';
 import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
 import { AreaAsk, type Shot } from './AreaAsk';
-import { dragging, menusOverNativeView, overlays, resizeIntent } from '../../../src/renderer/src/layout';
 import { browserInfo, browserLabel, browserPreviews, navigateTab } from './state';
-import type { ContribTab } from '../../../src/renderer/src/tabs';
-import { cn } from '../../../src/renderer/src/lib/utils';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { browserApi } from './api';
 import { createResizeFreeze, type Still } from './resize-freeze';
 import { FakeBrowserPage } from '../dev/FakeBrowserPage';
-import { copy } from '../../../src/themes/active';
-import { findModel } from '../../../src/shared/model-ref';
 
 async function captureStill(tabId: string, size?: { width: number; height: number }) {
   const src = await browserApi.still(tabId, size);

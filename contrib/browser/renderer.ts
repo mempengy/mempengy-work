@@ -1,9 +1,7 @@
-import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
-import { copy } from '../../src/themes/active';
+import { type RendererFeature, onContribEvent, type ContribTab } from '../../src/feature-api/renderer';
+import { copy } from '../../src/feature-api/shared';
 import { Globe } from 'lucide-preact';
 import { browser, browserContract } from './shared';
-import { onContribEvent } from '../../src/renderer/src/contrib-host/client';
-import type { ContribTab } from '../../src/renderer/src/tabs';
 import {
   BROWSER_TAB,
   browserInfo,
@@ -17,6 +15,7 @@ import {
 } from './window/state';
 import { browserToolWords } from './window/words';
 import { registerBrowser } from './window/register';
+import { browserDemos, followDemoBrowser } from './dev/demos';
 
 export const browserRenderer: RendererFeature = {
   manifest: browser,
@@ -52,6 +51,8 @@ export const browserRenderer: RendererFeature = {
     }
   ],
   toolWords: browserToolWords,
+  demos: browserDemos,
+  onDemoEvent: followDemoBrowser,
   /** Stands in for the main process in a plain browser tab. */
   preview: {
     open: (threadId: string, tabId: string, url?: string) => ({

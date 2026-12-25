@@ -7,9 +7,6 @@ import { stream, words } from './fake-stream';
 /** Events with the pause before each, in ms. */
 type Steps = [number, AgentEvent][];
 
-/** Chats whose `computer demo` is waiting to be allowed. */
-export const computerWaiting = new Set<string>();
-
 export { stream } from './fake-stream';
 
 function playThinking(threadId: string): Steps {
@@ -86,52 +83,6 @@ function playDelegation(threadId: string, message: string): Steps {
   ];
 }
 
-function playComputer(threadId: string, message: string): Steps {
-  computerWaiting.add(threadId);
-  // "computer demo terminal" shows the card for a high-risk app.
-  const args = /terminal/i.test(message)
-    ? { reason: 'To run the build in Terminal.', apps: ['Terminal'], high_risk_apps: ['com.apple.Terminal'] }
-    : { reason: 'To add the totals in Calculator.', apps: ['Calculator'] };
-  const call = { id: 'c1', name: 'computer_request_access', args };
-
-  return [
-    [200, { type: 'run_start', threadId }],
-    ...stream('I need to use Calculator. '),
-    [300, { type: 'tool_start', ns: [], call }],
-    [200, { type: 'interrupt', requests: [{ call, allowed: ['approve', 'edit', 'reject'] }] }],
-    [50, { type: 'run_end', threadId, reason: 'interrupted' }]
-  ];
-}
-
-/** The agent reads a page and takes a screenshot of it, slowly enough to watch the live card. */
-function playBrowse(threadId: string): Steps {
-  const page =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#fff"/><text x="20" y="40" font-size="24" fill="#222">Pricing</text><rect x="20" y="60" width="200" height="10" fill="#ddd"/><rect x="20" y="80" width="260" height="10" fill="#ddd"/></svg>';
-  const args = { url: 'https://acme.com/pricing' };
-
-  return [
-    [200, { type: 'run_start', threadId }],
-    ...stream("I'll open the pricing page. "),
-    [300, { type: 'tool_start', ns: [], call: { id: 'b1', name: 'browser_navigate', args } }],
-    [3000, { type: 'tool_end', ns: [], id: 'b1', name: 'browser_navigate', output: '[tab demo]\nNavigated.' }],
-    ...stream('The page is up. Taking a picture of it. '),
-    [300, { type: 'tool_start', ns: [], call: { id: 'b2', name: 'browser_screenshot', args: {} } }],
-    [
-      4000,
-      {
-        type: 'tool_end',
-        ns: [],
-        id: 'b2',
-        name: 'browser_screenshot',
-        output: '[tab demo]\nScreenshot.',
-        image: `data:image/svg+xml,${encodeURIComponent(page)}`
-      }
-    ],
-    ...stream('Acme charges $18 per seat.'),
-    [200, { type: 'run_end', threadId, reason: 'done' }]
-  ];
-}
-
 function playQuestions(threadId: string): Steps {
   return [
     [200, { type: 'run_start', threadId }],
@@ -177,7 +128,7 @@ function playResearch(threadId: string): Steps {
       { content: 'Scrape the remaining vendor', status: third }
     ]
   });
-  const nav = { id: 'n1', name: 'browser_navigate', args: { url: 'https://acme.com/pricing' } };
+  const nav = { id: 'n1', name: 'web_fetch', args: { url: 'https://acme.com/pricing' } };
   const exec = { id: 'x1', name: 'execute', args: { command: 'python scripts/scrape.py --out research/vendors.csv' } };
 
   return [
@@ -192,7 +143,7 @@ function playResearch(threadId: string): Steps {
         ns: [],
         id: 'n1',
         name: nav.name,
-        output: '<untrusted_page_content>\nURL: https://acme.com/pricing\n[ref_1] heading "Pricing"\n[ref_2] text "Team $18/seat/mo"\n</untrusted_page_content>'
+        output: 'Pricing\n\nTeam: $18 per seat per month'
       }
     ],
     [200, todo('completed', 'in_progress', 'pending')],
@@ -267,9 +218,7 @@ const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bsummarize demo\b/i, playSummary],
   [/\bdelegate demo\b/i, playDelegation],
   [/\bbuild demo\b/i, playBuild],
-  [/\bcomputer demo\b/i, playComputer],
   [/\bplan demo\b/i, playPlan],
-  [/\bbrowse demo\b/i, playBrowse],
   [/\bask me\b/i, playQuestions],
   [/\bmemory demo\b/i, playMemory],
   [/\bdocument demo\b/i, playDocument],

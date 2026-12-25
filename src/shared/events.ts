@@ -1,4 +1,3 @@
-import type { AccessScope } from '../../contrib/shared';
 import type { Shown } from './shown';
 import type { Actor } from './actor';
 import { copy } from '../themes/active';
@@ -127,8 +126,8 @@ export type Decision =
    * `alwaysAllow`: also remember this command prefix (or `run_checks`) for the chat's project, so it stops asking.
    * `scope: 'chat'`: also keep what the call asked for, network access or accepting connections, on for the rest of this chat (shell commands only).
    */
-  /** `computer`: how long a request for computer access is allowed for; this turn when left out. */
-  | { type: 'approve'; alwaysAllow?: string; scope?: 'chat'; computer?: AccessScope }
+  /** `answer`: what a feature's own card answered beyond yes or no. The feature that asked reads and checks it; the core only carries it. */
+  | { type: 'approve'; alwaysAllow?: string; scope?: 'chat'; answer?: { feature: string; value: string } }
   | { type: 'reject'; message?: string }
   /** `scope: 'chat'` as for `approve`. */
   | { type: 'edit'; args: Record<string, unknown>; scope?: 'chat' };

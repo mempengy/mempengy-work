@@ -1,17 +1,11 @@
 import { ArrowUp } from 'lucide-preact';
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DEFAULT_PERSONA } from '../../../src/shared/ipc';
-import { submitMessage } from '../../../src/renderer/src/agent';
-import { api } from '../../../src/renderer/src/api';
+import { DEFAULT_PERSONA, copy } from '../../../src/feature-api/shared';
+import { submitMessage, api, ipcErrorMessage, cn, useIsPaneFocused, notice, settings } from '../../../src/feature-api/renderer';
 import { areaMessage, boxBetween, cropOf, isSelection, popupAt, type Box, type Point, type Size } from '../common/area';
-import { ipcErrorMessage } from '../../../src/renderer/src/lib/errors';
-import { cn } from '../../../src/renderer/src/lib/utils';
-import { useIsPaneFocused } from '../../../src/renderer/src/pane-context';
-import { notice, settings } from '../../../src/renderer/src/state';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { useAnimatedPresence } from '../../../src/renderer/src/components/ui/motion';
-import { copy } from '../../../src/themes/active';
 
 /** A screenshot of the page, taken when selecting began. */
 export interface Shot {

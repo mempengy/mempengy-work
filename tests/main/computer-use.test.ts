@@ -524,7 +524,7 @@ test('in a real run, the request pauses for the user, and Allow lets the run go 
   assert.ok(model.offered[0].includes('computer_request_access') && !model.offered[0].includes('computer_look'));
   access.allow(options.threadId, 'turn');
   const after: AgentEvent[] = [];
-  await service.resume(options, [{ type: 'approve', computer: 'turn' }], (e) => after.push(e));
+  await service.resume(options, [{ type: 'approve', answer: { feature: 'computer', value: 'turn' } }], (e) => after.push(e));
   assert.ok(!isPaused(after), JSON.stringify(after));
   assert.deepEqual(
     calls.map((call) => call.name),

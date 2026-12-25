@@ -149,12 +149,15 @@ const declaringFeatures: string[] = (await import('../contrib/shared')).manifest
   .filter((manifest) => manifest.capabilities?.length)
   .map((manifest) => manifest.id);
 
+/** Features with capabilities that are held to the facade all the same, as the rest are moved onto it. */
+const HELD_TO_FACADE = ['browser'];
+
 test('a contrib feature imports only the facade and the design system from the core', () => {
   const open = (to: string) => OPEN_TO_CONTRIB.some((openPath) => to.startsWith(openPath));
   assert.deepEqual(
     reaches(
       // A feature that declares capabilities in its manifest asks for more of the core than the facade gives, and may reach further.
-      features.filter((feature) => !declaringFeatures.includes(feature)).flatMap((feature) => files(`contrib/${feature}`)),
+      features.filter((feature) => !declaringFeatures.includes(feature) || HELD_TO_FACADE.includes(feature)).flatMap((feature) => files(`contrib/${feature}`)),
       (_, to) => to.startsWith('src/') && !open(to)
     ),
     []

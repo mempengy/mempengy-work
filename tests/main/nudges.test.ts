@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { ToolMessage } from 'langchain';
 import { describeBash, toolNudges } from '../../src/main/agent/nudges';
 import { codingPrompt } from '../../src/main/agent/prompts';
+import { gitMain } from '../../contrib/git/main';
+
+/** The tips the git feature adds for a chat that has its tools. */
+const gitNudges = gitMain.setup?.({} as never).agentExtension?.nudges?.(new Set(['git_status'])) ?? [];
 
 /** The one hook these tests call, loosely typed so a fake request can be passed. */
 type Middleware = { wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<ToolMessage>) => Promise<ToolMessage> };
@@ -17,7 +21,7 @@ const run = async (mw: unknown, name: string, command: string, thread = 't1') =>
 };
 
 test('git reads and code searches through bash get a tip; grep used as a filter and other commands do not', async () => {
-  const mw = toolNudges();
+  const mw = toolNudges('code', gitNudges);
   assert.match(await run(mw, 'bash', 'git status --short'), /\[Tip: git_status/);
   assert.match(await run(mw, 'bash', 'git -C . log --oneline -3'), /git_log/);
   assert.match(await run(mw, 'bash', 'grep -rn minSup src'), /\[Tip: search/);
@@ -30,7 +34,7 @@ test('git reads and code searches through bash get a tip; grep used as a filter 
   assert.equal(await run(mw, 'read_file', 'git status'), 'out');
 });
 
-const tipFor = (command: string, mode: 'work' | 'code' = 'code') => run(toolNudges(mode), 'bash', command);
+const tipFor = (command: string, mode: 'work' | 'code' = 'code') => run(toolNudges(mode, gitNudges), 'bash', command);
 
 test('reading and listing files through bash get a tip, also after a cd or with the output trimmed', async () => {
   for (const command of ['cat a.ts', 'cd src && cat a.ts', 'head -n 20 a.ts', "sed -n '1,40p' a.ts", 'cat a.ts | head -5', 'cat /w/a.ts', 'cat /added/a.ts']) {
@@ -74,7 +78,7 @@ test('the bash description says which tools read files in each kind of chat, lea
 });
 
 test('a tip is given a few times per chat and kind, then stops; another chat starts again', async () => {
-  const mw = toolNudges();
+  const mw = toolNudges('code', gitNudges);
   for (let i = 0; i < 3; i++) {
     assert.match(await run(mw, 'bash', 'git diff'), /Tip/);
   }
@@ -82,6 +86,10 @@ test('a tip is given a few times per chat and kind, then stops; another chat sta
   assert.equal(await run(mw, 'bash', 'git diff'), 'out');
   assert.match(await run(mw, 'bash', 'grep x .'), /Tip/, 'a different kind has its own count');
   assert.match(await run(mw, 'bash', 'git diff', 't2'), /Tip/);
+});
+
+test('a chat without the git tools is given no git tip', async () => {
+  assert.equal(await run(toolNudges('code', []), 'bash', 'git status'), 'out');
 });
 
 test('the coding prompt asks for a review of changed behavior and a report limited to what was verified', () => {

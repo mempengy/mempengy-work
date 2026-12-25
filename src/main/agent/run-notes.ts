@@ -4,24 +4,8 @@ import { categoryOf, editedPath, effectOf } from '../../shared/policy';
 import type { HelperEdits } from './delegation-gate';
 import { textOf, toolMessagesOf } from './messages';
 
-/** Tools that look at things without changing them. */
-const LOOKUPS = new Set([
-  'read_file',
-  'ls',
-  'search',
-  'ast_search',
-  'find_files',
-  'lsp_symbols',
-  'lsp_definition',
-  'lsp_references',
-  'git_status',
-  'git_diff',
-  'git_log',
-  'git_show',
-  'git_blame',
-  'grep',
-  'glob'
-]);
+/** Tools that look at things without changing them. A feature's own lookups count by their effect and limits below. */
+const LOOKUPS = new Set(['read_file', 'ls', 'search', 'ast_search', 'find_files', 'grep', 'glob']);
 /** A shell command that runs the project's tests or build: the usual last step before saying the work is done. */
 const VERIFYING = /\b(test|tests|check|verify|build|compile|package|lint)\b/;
 

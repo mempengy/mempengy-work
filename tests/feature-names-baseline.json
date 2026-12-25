@@ -1,67 +1,15 @@
 {
-  "src/main/agent/clear-results.ts": {
-    "lsp": 3
-  },
-  "src/main/agent/nudges.ts": {
-    "git": 5
-  },
-  "src/main/agent/prompts.ts": {
-    "git": 9
-  },
-  "src/main/agent/read-only-shell.ts": {
-    "git": 5
-  },
-  "src/main/agent/run-notes.ts": {
-    "git": 5,
-    "lsp": 3
-  },
-  "src/main/agent/subagents.ts": {
-    "git": 7,
-    "lsp": 3
-  },
   "src/main/agent/tools/artifact-collab-tools.ts": {
     "office": 8
   },
   "src/main/agent/tools/artifact-doc-tools.ts": {
     "office": 1
   },
-  "src/main/agent/tools/job-tools.ts": {
-    "browser": 1
-  },
-  "src/main/agent/tools/web-tools.ts": {
-    "browser": 2
-  },
-  "src/main/dev/browser-actions.ts": {
-    "browser": 28
-  },
-  "src/main/dev/browser-tabs.ts": {
-    "browser": 32
-  },
-  "src/main/dev/browser.ts": {
-    "browser": 3
-  },
-  "src/main/dev/e2e.ts": {
-    "browser": 2
-  },
   "src/main/plugins/contents.ts": {
     "lsp": 1
   },
-  "src/renderer/src/dev/fake-demos.ts": {
-    "browser": 5,
-    "computer": 1
-  },
-  "src/renderer/src/dev/fakeAgent.ts": {
-    "browser": 1,
-    "computer": 5
-  },
   "src/renderer/src/tabs.ts": {
     "huddle": 4
-  },
-  "src/themes/pengy-default/copy/en/chat.ts": {
-    "browser": 17,
-    "computer": 25,
-    "flow": 3,
-    "html": 2
   },
   "src/themes/pengy-default/copy/en/system.ts": {
     "lsp": 1

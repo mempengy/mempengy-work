@@ -8,6 +8,7 @@ import { personaName } from '../../../src/renderer/src/state';
 import { computerClient } from './state';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { copy } from '../../../src/themes/active';
+import { copy as computerCopy } from '../copy';
 import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
 
 /** The macOS permissions still missing, looked at again whenever the user comes back from System Settings. */
@@ -31,7 +32,7 @@ function MissingPermissions() {
     <>
       {missing.map((permission) => (
         <div key={permission} class="flex items-center gap-2 text-xs text-muted-foreground">
-          <span class="min-w-0 flex-1">{copy.chat.computerAccess.missing(copy.settings.computer[permission])}</span>
+          <span class="min-w-0 flex-1">{computerCopy.access.missing(copy.settings.computer[permission])}</span>
           <Button size="sm" variant="outline" onClick={() => void computerClient.openPermission(permission)}>
             {copy.settings.computer.openSystem}
           </Button>
@@ -52,13 +53,13 @@ export function ComputerAccessCard({ threadId, call }: ApprovalSlotProps) {
       void computerClient.setMode('always');
     }
 
-    send({ type: 'approve', computer: scope });
+    send({ type: 'approve', answer: { feature: 'computer', value: scope } });
   };
 
   const reason = typeof args.reason === 'string' ? args.reason : '';
   const apps = Array.isArray(args.apps) ? args.apps.filter((app): app is string => typeof app === 'string') : [];
   const risky = highRiskApps(args.high_risk_apps);
-  const words = copy.chat.computerAccess;
+  const words = computerCopy.access;
 
   return (
     <div class="relative space-y-2 overflow-hidden rounded-lg border border-warning/35 bg-card p-3.5 pl-4 shadow-card">

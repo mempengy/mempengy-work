@@ -161,7 +161,7 @@ test('a request naming a high-risk app waits for the user even when the computer
   recordAccessAnswers(access, {
     threadId: 'a',
     requests: [{ call: { id: 'r2', name: 'computer_request_access', args: { high_risk_apps: [TERMINAL] } } }],
-    decisions: [{ type: 'approve', computer: 'turn' }]
+    decisions: [{ type: 'approve', answer: { feature: 'computer', value: 'turn' } }]
   });
   assert.equal(access.allowsApp('a', TERMINAL), true);
 });

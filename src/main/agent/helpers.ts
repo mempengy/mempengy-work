@@ -16,6 +16,7 @@ import { loopGuard } from './loop-guard';
 import type { ModelProfile, ProfileSettings } from './profiles';
 import { RESEARCHER } from './prompts';
 import { subagentSteering } from './steering';
+import type { ShellNudge } from './extension';
 import { BUILDER, EXPLORER, REVIEWER } from './subagents';
 import { onlyTools, READ_TOOLS } from './tool-filters';
 
@@ -28,6 +29,8 @@ export interface Build {
   model: BaseLanguageModel;
   /** The guards the app's features add to every agent that has their tools. */
   guards: AgentMiddleware[];
+  /** The tips the app's features add for shell commands one of their tools does better. */
+  nudges: ShellNudge[];
 }
 
 type Backend = Parameters<typeof summarizerFor>[1];
@@ -60,14 +63,14 @@ export function editDiagnostics({ blueprint, mode }: Build) {
  * A code chat's `general-purpose` helper, under the chat's own guards. It is offered whatever the model's profile lists: left out here,
  * the framework would add one without them.
  */
-function guardedHelpers({ blueprint, mode, tuning, model, guards }: Build, backend: Backend, interruptOn: InterruptOn) {
+function guardedHelpers({ blueprint, mode, tuning, model, guards, nudges }: Build, backend: Backend, interruptOn: InterruptOn) {
   if (mode !== 'code') {
     return [];
   }
 
   const helper = generalPurposeHelper(model, {
     middleware: [
-      ...metered({ blueprint, mode, tuning, model, guards }),
+      ...metered({ blueprint, mode, tuning, model, guards, nudges }),
       ...guards,
       ...(blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
       summarizerFor(blueprint, backend, { mode, model, limit: blueprint.contextLimit, tuning }),

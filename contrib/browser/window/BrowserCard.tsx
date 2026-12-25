@@ -1,16 +1,10 @@
-import { usePaneId } from '../../../src/renderer/src/pane-context';
+import { usePaneId, isPaneShown, layoutOf, frameKey, lastFrames, PreviewCard, useLiveStream } from '../../../src/feature-api/renderer';
 import { Globe } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { browserInfo, browserLabel, showBrowserTab, workingTabs, BROWSER_TAB } from './state';
-import { isPaneShown } from '../../../src/renderer/src/layout';
-import { layoutOf } from '../../../src/renderer/src/tabs';
-import { frameKey, lastFrames } from '../../../src/renderer/src/state/previews';
 import { tabOf } from '../common/tag';
-import type { Block } from '../../../src/shared/transcript';
-import { copy } from '../../../src/themes/active';
-import { PreviewCard } from '../../../src/renderer/src/components/chat/PreviewCard';
+import { type Block, copy } from '../../../src/feature-api/shared';
 import { browserCallWords } from './words';
-import { useLiveStream } from '../../../src/renderer/src/components/chat/use-live-stream';
 
 /** The browser tab the agent works in: live while it does, and its last view afterwards. */
 

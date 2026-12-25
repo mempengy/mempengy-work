@@ -131,6 +131,13 @@ export class ComputerAccess {
 }
 
 /** The user's answers to the requests a run was waiting on, recorded before it goes on. Answers are in the order of the requests. */
+/** How long the user allowed access for: the access card's answer, checked here, and this turn when there is none. */
+function answeredScope(decision: Decision): AccessScope {
+  const value = decision.type === 'approve' && decision.answer?.feature === 'computer' ? decision.answer.value : undefined;
+
+  return value === 'chat' || value === 'always' ? value : 'turn';
+}
+
 export function recordAccessAnswers(
   access: Pick<ComputerAccess, 'hold' | 'allow' | 'deny'> | undefined,
   {
@@ -151,7 +158,7 @@ export function recordAccessAnswers(
     if (decision.type === 'reject') {
       access.deny(threadId, apps);
     } else {
-      access.allow(threadId, (decision.type === 'approve' && decision.computer) || 'turn', apps);
+      access.allow(threadId, answeredScope(decision), apps);
     }
   });
 }

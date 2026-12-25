@@ -205,12 +205,12 @@ function toolVisibility({ blueprint, mode, tuning, guards }: Build) {
 }
 
 /** Tips, reminders and limits applied while the run goes on. */
-function runGuards({ blueprint, mode, tuning }: Build) {
+function runGuards({ blueprint, mode, tuning, nudges }: Build) {
   const ceiling = blueprint.runBudget ?? tuning.runBudget ?? RUN_LIMITS[mode].tokens;
 
   return [
     // A short tip when bash is used for something a dedicated tool does better (reading files, git reads, finding code). Outside the plan guard, so a refusal carries it too.
-    toolNudges(mode),
+    toolNudges(mode, nudges),
     // Deduplicate identical read_file calls when the earlier read is still in recent history and unchanged on disk.
     dedupeReads(),
     // Notes on the result of a call: ran unsandboxed, changed code not yet reviewed, too many lookups in a row.
@@ -265,8 +265,10 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const tools = describeBash(mode, withOptionalGroups(toolsForMode(mode, blueprint.tools), !!blueprint.images?.vision));
   const tuning = (blueprint.profile ?? base).settings;
   const model = streamSummaries(blueprint.model);
-  const guards = blueprint.extension?.middleware?.(new Set(tools.map((tool) => tool.name))) ?? [];
-  const build: Build = { blueprint, mode, tuning, model, guards };
+  const toolNames = new Set(tools.map((tool) => tool.name));
+  const guards = blueprint.extension?.middleware?.(toolNames) ?? [];
+  const nudges = blueprint.extension?.nudges?.(toolNames) ?? [];
+  const build: Build = { blueprint, mode, tuning, model, guards, nudges };
   const interruptOn = interruptFor(blueprint.permission, {
     external: blueprint.externalTools.map((tool) => tool.name),
     sandbox: blueprint.sandbox,

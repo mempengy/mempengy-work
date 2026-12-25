@@ -1,6 +1,7 @@
 import { isAbsolute, resolve, sep } from 'node:path';
 import { createMiddleware, ToolMessage } from 'langchain';
 import type { ThreadMode } from '../../shared/events';
+import type { ShellNudge } from './extension';
 import { textOf } from './messages';
 import { simpleCommands, type SimpleCommand } from './read-only-shell';
 import { foldersOf } from './roots';
@@ -142,11 +143,6 @@ const SEARCH_PATTERN = /^(grep|egrep|fgrep|rg|ag|find)\s/;
 const NUDGES: Record<ThreadMode, Nudge[]> = {
   code: [
     {
-      name: 'git',
-      matches: (command, roots) => hasCommand(command, roots, /^git\s+(-C\s+\S+\s+)?(status|diff|log|show|blame)\b/),
-      tip: 'git_status, git_diff, git_log, git_show and git_blame read the repository without asking for approval and return output sized for you. Use them instead of git in bash.'
-    },
-    {
       name: 'search',
       matches: (command, roots) => hasCommand(command, roots, SEARCH_PATTERN),
       tip: 'search (text, with regular expressions) and find_files (by name) skip .git, node_modules and ignored files, and need no approval. Use them to find code, and keep bash for running things.'
@@ -174,7 +170,10 @@ const MAX_PER_CHAT = 3;
  * The prompt already says to use the dedicated tools, and models still reach for bash. This adds a short tip to the result of a bash
  * command that one of them would have done better, a few times per chat so it stays out of the way once it has been heard.
  */
-export function toolNudges(mode: ThreadMode = 'code') {
+export function toolNudges(mode: ThreadMode = 'code', featureNudges: readonly ShellNudge[] = []) {
+  const own: Nudge[] =
+    mode === 'code' ? featureNudges.map(({ name, command, tip }) => ({ name, tip, matches: (line, roots) => hasCommand(line, roots, command) })) : [];
+  const nudges = [...own, ...NUDGES[mode]];
   const given = new Map<string, number>();
 
   return createMiddleware({
@@ -190,7 +189,7 @@ export function toolNudges(mode: ThreadMode = 'code') {
         const config = request.runtime as { configurable?: { thread_id?: unknown; workspace?: string } } | undefined;
         const workspace = config?.configurable?.workspace;
         const roots = [...(workspace ? [workspace] : []), ...foldersOf(config)];
-        const nudge = NUDGES[mode].find((candidate) => candidate.matches(command, roots));
+        const nudge = nudges.find((candidate) => candidate.matches(command, roots));
         if (!nudge) {
           return result;
         }

@@ -1,6 +1,8 @@
 import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
 import { copy } from '../../src/themes/active';
 import { computer } from './shared';
+import { copy as computerCopy } from './copy';
+import { answerComputerDemo, computerDemos, endComputerDemo } from './dev/demos';
 import { MonitorSmartphone } from 'lucide-preact';
 import { ComputerUseSettings } from './window/ComputerUseSettings';
 import { connectComputer } from './window/state';
@@ -20,20 +22,23 @@ export const computerRenderer: RendererFeature = {
     Component: ComputerUseSettings
   },
   toolWords: {
-    computer_request_access: [copy.chat.tools.computer_request_access.done, copy.chat.tools.computer_request_access.doing],
-    computer_list: [copy.chat.tools.computer_list.done, copy.chat.tools.computer_list.doing],
-    computer_open_app: [copy.chat.tools.computer_open_app.done, copy.chat.tools.computer_open_app.doing, (arg) => appName(arg('app'))],
-    computer_look: [copy.chat.tools.computer_look.done, copy.chat.tools.computer_look.doing, (arg) => appName(arg('app'))],
-    computer_zoom: [copy.chat.tools.computer_zoom.done, copy.chat.tools.computer_zoom.doing, (arg) => appName(arg('app'))],
-    computer_click: [copy.chat.tools.computer_click.done, copy.chat.tools.computer_click.doing, (arg) => appName(arg('app'))],
-    computer_drag: [copy.chat.tools.computer_drag.done, copy.chat.tools.computer_drag.doing, (arg) => appName(arg('app'))],
-    computer_scroll: [copy.chat.tools.computer_scroll.done, copy.chat.tools.computer_scroll.doing, (arg) => appName(arg('app'))],
-    computer_type: [copy.chat.tools.computer_type.done, copy.chat.tools.computer_type.doing, (arg) => appName(arg('app'))],
-    computer_key: [copy.chat.tools.computer_key.done, copy.chat.tools.computer_key.doing, (arg) => appName(arg('app'))],
-    computer_set_value: [copy.chat.tools.computer_set_value.done, copy.chat.tools.computer_set_value.doing, (arg) => appName(arg('app'))],
-    computer_do: [copy.chat.tools.computer_do.done, copy.chat.tools.computer_do.doing, (arg) => appName(arg('app'))],
-    computer_menu: [copy.chat.tools.computer_menu.done, copy.chat.tools.computer_menu.doing, (arg) => appName(arg('app'))]
+    computer_request_access: [computerCopy.computer_request_access.done, computerCopy.computer_request_access.doing],
+    computer_list: [computerCopy.computer_list.done, computerCopy.computer_list.doing],
+    computer_open_app: [computerCopy.computer_open_app.done, computerCopy.computer_open_app.doing, (arg) => appName(arg('app'))],
+    computer_look: [computerCopy.computer_look.done, computerCopy.computer_look.doing, (arg) => appName(arg('app'))],
+    computer_zoom: [computerCopy.computer_zoom.done, computerCopy.computer_zoom.doing, (arg) => appName(arg('app'))],
+    computer_click: [computerCopy.computer_click.done, computerCopy.computer_click.doing, (arg) => appName(arg('app'))],
+    computer_drag: [computerCopy.computer_drag.done, computerCopy.computer_drag.doing, (arg) => appName(arg('app'))],
+    computer_scroll: [computerCopy.computer_scroll.done, computerCopy.computer_scroll.doing, (arg) => appName(arg('app'))],
+    computer_type: [computerCopy.computer_type.done, computerCopy.computer_type.doing, (arg) => appName(arg('app'))],
+    computer_key: [computerCopy.computer_key.done, computerCopy.computer_key.doing, (arg) => appName(arg('app'))],
+    computer_set_value: [computerCopy.computer_set_value.done, computerCopy.computer_set_value.doing, (arg) => appName(arg('app'))],
+    computer_do: [computerCopy.computer_do.done, computerCopy.computer_do.doing, (arg) => appName(arg('app'))],
+    computer_menu: [computerCopy.computer_menu.done, computerCopy.computer_menu.doing, (arg) => appName(arg('app'))]
   },
+  demos: computerDemos,
+  onDemoEvent: endComputerDemo,
+  answerDemo: answerComputerDemo,
   /** Stands in for the main process in a plain browser tab. */
   preview: {
     status: () => ({ supported: true, accessibility: true, screen: false }),

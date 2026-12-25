@@ -1,6 +1,7 @@
 import { Monitor } from 'lucide-preact';
 import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
 import { copy } from '../../src/themes/active';
+import { copy as toolCopy } from './copy';
 import { html } from './shared';
 import { HtmlActions } from './window/HtmlActions';
 import { HtmlLinkCard } from './window/HtmlLinkCard';
@@ -18,7 +19,7 @@ export const htmlRenderer: RendererFeature = {
     }
   },
   toolWords: {
-    html_create: [copy.chat.tools.html_create.done, copy.chat.tools.html_create.doing, (arg) => arg('title')],
-    html_update: [copy.chat.tools.html_update.done, copy.chat.tools.html_update.doing]
+    html_create: [toolCopy.html_create.done, toolCopy.html_create.doing, (arg) => arg('title')],
+    html_update: [toolCopy.html_update.done, toolCopy.html_update.doing]
   }
 };

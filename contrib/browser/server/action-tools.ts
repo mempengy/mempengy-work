@@ -2,9 +2,8 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { tag } from '../common/tag';
-import { errorMessage } from '../../../src/shared/errors';
-import { seesImages } from '../../../src/shared/vision';
-import { safe, threadOf, type ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
+import { errorMessage, seesImages } from '../../../src/feature-api/shared';
+import { safe, threadOf, type ToolConfig } from '../../../src/feature-api/main';
 import type { BrowserManager, WorkingTab } from './manager';
 import { direction, keyFields, MAX_STEPS, runSteps, stepSchema, type PlanStep } from './steps';
 import type { Modifier } from './input';

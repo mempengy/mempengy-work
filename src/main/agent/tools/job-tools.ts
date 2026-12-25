@@ -60,7 +60,7 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | n
     {
       name: 'bash_start',
       description:
-        'Start a shell command in the background and return at once with a job id. Use it for anything that takes more than about a minute or never ends (builds, test suites, dev servers, watchers). Runs in the workspace sandbox with network access disabled by default. A server needs listen: true to accept connections; open it afterwards at http://localhost with the browser_navigate tool. Set network: true or unsandboxed: true only when needed (the user may be asked to approve any of these). The user sees it under Background tasks. For quick commands use bash instead.',
+        'Start a shell command in the background and return at once with a job id. Use it for anything that takes more than about a minute or never ends (builds, test suites, dev servers, watchers). Runs in the workspace sandbox with network access disabled by default. A server needs listen: true to accept connections; open it afterwards at http://localhost in the browser. Set network: true or unsandboxed: true only when needed (the user may be asked to approve any of these). The user sees it under Background tasks. For quick commands use bash instead.',
       schema: z.object({
         command: z.string().describe('The shell command'),
         name: z.string().optional().describe('A short label for the user, such as "Build" or "Dev server"'),

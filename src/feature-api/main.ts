@@ -14,6 +14,9 @@ export type { ToolConfig } from '../main/agent/tools/tool-helpers';
 export { assertWritable, foldersOf, rootFor, writableFoldersOf } from '../main/agent/roots';
 export { inWorkspace, relativeTo } from '../main/agent/workspace-path';
 
+// Serving files to pages.
+export { FILE_SCHEME } from '../main/file-scheme';
+
 // Keeping files, and running git.
 export { readJson, readText, writeAtomic, writeJson } from '../main/json-file';
 export { gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS } from '../main/git';
@@ -22,3 +25,8 @@ export { gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS } from '../main/git';
 export { CustomOpenAIProvider } from '../main/agent/providers';
 export type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '../main/agent/providers';
 export type { ModelInfo, ModelProfile, ProfileSettings } from '../main/agent/profiles';
+
+// What the browser uses.
+export { CURSOR_PAINTER } from '../main/agent-cursor';
+export { CONTENT_TYPES } from '../main/shown';
+export { thumbnail } from '../main/thumbnail';

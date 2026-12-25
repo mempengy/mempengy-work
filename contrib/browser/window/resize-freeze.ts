@@ -1,4 +1,4 @@
-import { roundedBounds, sameBounds, type Bounds } from '../../../src/renderer/src/lib/format';
+import { roundedBounds, sameBounds, type Bounds } from '../../../src/feature-api/shared';
 
 /** The picture standing in for the native view. `blurred` hides that it is stale. */
 export interface Still {

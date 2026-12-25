@@ -1,8 +1,8 @@
 import type { AddressInfo } from 'node:net';
 import { BrowserWindow, app } from 'electron';
 import { createServer } from 'node:http';
-import { BrowserService } from '../../../contrib/browser/server/service';
-import { checkActions, FORM } from './browser-actions';
+import { BrowserService } from '../server/service';
+import { checkActions, FORM } from './actions-spike';
 
 const PAGE = (body: string) => `<!doctype html><title>Spike</title><body>${body}</body>`;
 const pages: Record<string, string> = {

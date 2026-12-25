@@ -15,6 +15,11 @@ export interface Theme {
     /** The default name of the assistant; a user's own choice in settings wins. */
     persona: string;
   };
+  /**
+   * Words a theme sets in place of a feature's own, by the feature's id and shaped like that feature's `copy.ts`. A field left out
+   * keeps the feature's words. Features build their words with `featureCopy`.
+   */
+  featureCopy?: Record<string, Record<string, unknown>>;
   /** Colours that code needs as values, where a CSS variable cannot reach: drawn on a canvas, built into another page, or joined with an alpha. */
   colors: {
     /** What huddle members wear, as six-digit hex. The first is the persona's own. */

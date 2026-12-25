@@ -1,4 +1,4 @@
-import { implement, type MainFeature } from '../../src/main/contrib-host/types';
+import { implement, thumbnail as makeThumbnail, type MainFeature } from '../../src/feature-api/main';
 import { BROWSING_NOTE } from './common/guide';
 import type { BrowserManager } from './server/manager';
 import { browserTools } from './server/tools';
@@ -10,11 +10,27 @@ import { browser, browserContract } from './shared';
  */
 export const browserMain: MainFeature = {
   manifest: browser,
+  devChecks: {
+    browser: () => import('./dev/spike').then((spike) => spike.runBrowserSpike()),
+    'browser-tabs': () => import('./dev/tabs-spike').then((spike) => spike.runBrowserTabsSpike())
+  },
+  devBench: async (window) => {
+    const { BrowserManager: Manager } = await import('./server/manager');
+    const bench = new Manager(
+      window,
+      (event) => event.type !== 'state' && console.log('E2E> browser event', event.type, event.id, ('byAgent' in event ? event.byAgent : undefined) ?? '')
+    );
+
+    return {
+      tools: () => browserTools(() => bench),
+      report: (threadId) => bench.list(threadId).map((tab) => `tab ${tab.id} ${JSON.stringify(tab.title)} ${tab.url}`),
+      destroy: () => bench.destroy()
+    };
+  },
   setup(context) {
     let manager: BrowserManager | undefined;
-    /** The manager and the code that draws a page's thumbnail load with the first window, not with the app's start. */
+    /** The manager loads with the first window, not with the app's start. */
     let loading: Promise<void> | undefined;
-    let thumbnail: ((base64: string) => string | undefined) | undefined;
     const { localAccess } = context.core!;
     const managerOrThrow = async () => {
       await loading;
@@ -28,8 +44,7 @@ export const browserMain: MainFeature = {
     return {
       windows: {
         created(win) {
-          loading ??= Promise.all([import('./server/manager'), import('../../src/main/thumbnail')]).then(([managerModule, thumbnailModule]) => {
-            thumbnail = thumbnailModule.thumbnail;
+          loading ??= import('./server/manager').then((managerModule) => {
             manager = new managerModule.BrowserManager(win, (event) => void context.push(browserContract, 'event', event), { access: localAccess });
           });
         },
@@ -43,11 +58,7 @@ export const browserMain: MainFeature = {
           });
         }
       },
-      tools: () =>
-        browserTools(
-          () => manager,
-          (base64) => thumbnail?.(base64)
-        ),
+      tools: () => browserTools(() => manager, makeThumbnail),
       agentExtension: {
         promptNote: (toolNames) => (toolNames.has('browser_navigate') ? `\n\n${BROWSING_NOTE}` : '')
       },

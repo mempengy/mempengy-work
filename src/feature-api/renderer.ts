@@ -26,3 +26,19 @@ export type { ContribTab } from '../renderer/src/tabs';
 
 // Drawing.
 export { cn } from '../renderer/src/lib/utils';
+
+// What the browser uses.
+export { submitMessage } from '../renderer/src/agent';
+export { api } from '../renderer/src/api';
+export { fillChatSlots } from '../renderer/src/chat-slots';
+export type { WorkedView } from '../renderer/src/chat-slots';
+export { PreviewCard } from '../renderer/src/components/chat/PreviewCard';
+export { useLiveStream } from '../renderer/src/components/chat/use-live-stream';
+export { stream } from '../renderer/src/dev/fake-stream';
+export { dragging, isPaneShown, menusOverNativeView, overlays, resizeIntent, setPane } from '../renderer/src/layout';
+export { ipcErrorMessage } from '../renderer/src/lib/errors';
+export { useIsPaneFocused, usePaneContext, usePaneId, usePaneThread, usePaneThreadId } from '../renderer/src/pane-context';
+export { appPage, notice, settings } from '../renderer/src/state';
+export { isThreadDragging, paneFor } from '../renderer/src/state/pane-workspace';
+export { frameKey, lastFrames } from '../renderer/src/state/previews';
+export { activateTab, closeTabEverywhere, layoutOf, patchTab } from '../renderer/src/tabs';

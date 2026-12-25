@@ -3,7 +3,7 @@
  * rules leave alone, and in the top layer, above the page's dialogs. It stays until the turn ends.
  */
 import type { WebContents } from 'electron';
-import { CURSOR_PAINTER } from '../../../src/main/agent-cursor';
+import { CURSOR_PAINTER } from '../../../src/feature-api/main';
 
 /** Any id but 0, the page's own world. */
 const WORLD = 1207;

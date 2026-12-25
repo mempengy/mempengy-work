@@ -271,13 +271,13 @@ function fetchTool(fetchPage: (raw: string) => Promise<FetchedPage>) {
 
       return wrap(
         page.url,
-        (title ? `Title: ${title}\n\n` : '') + (part || '(The page has no readable text. It may need a browser: use browser_navigate.)') + more
+        (title ? `Title: ${title}\n\n` : '') + (part || '(The page has no readable text. It may need scripts to run, which this tool does not do.)') + more
       );
     }),
     {
       name: 'web_fetch',
       description:
-        'Read one web page, PDF or text file by address and get its text. Faster and cheaper than the browser, but it does not run scripts, so pages that need JavaScript or a sign-in come back empty: use browser_navigate for those. Public addresses only.',
+        'Read one web page, PDF or text file by address and get its text. Faster and cheaper than the browser, but it does not run scripts, so pages that need JavaScript or a sign-in come back empty. Public addresses only.',
       schema: z.object({
         url: z.string().describe('A full http or https address.'),
         offset: z.number().int().min(0).optional().describe('Where to continue reading a long page.')

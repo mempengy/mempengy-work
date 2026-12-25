@@ -1,5 +1,5 @@
 /** What one tab may open and how its address is shown. The manager makes one for the tab's chat. */
-import { copy } from '../../../src/themes/active';
+import { copy } from '../../../src/feature-api/shared';
 import { isLocalHost, parseWebAddress } from './address';
 
 export interface TabGate {

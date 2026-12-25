@@ -1,6 +1,6 @@
 /** What a `contrib/<feature>/renderer.ts` can add to the window. */
 import type { ComponentType } from 'preact';
-import type { AgentEvent } from '../../../shared/events';
+import type { AgentEvent, Decision } from '../../../shared/events';
 import type { LucideIcon } from 'lucide-preact';
 import type { BodyProps, TabInfo } from '@/components/rightpane/tab-def';
 import type { ContribTab } from '@/tabs';
@@ -101,4 +101,8 @@ export interface RendererFeature {
   preview?: Record<string, (...args: never[]) => unknown>;
   /** Messages the preview's stand-in agent answers with a canned run: the pattern, and the run's events with the pause before each (ms). */
   demos?: [pattern: RegExp, play: (threadId: string, message: string) => [number, AgentEvent][]][];
+  /** Told of every event the stand-in agent plays, so the feature's window state follows the demo as it would follow a real run. */
+  onDemoEvent?: (threadId: string, event: AgentEvent) => void;
+  /** What the stand-in agent plays when the user answers a card one of the feature's demos asked, or undefined when the answer is not for this feature. */
+  answerDemo?: (threadId: string, decisions: Decision[]) => [number, AgentEvent][] | undefined;
 }

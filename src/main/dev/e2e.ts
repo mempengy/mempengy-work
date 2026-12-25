@@ -12,8 +12,7 @@ import { ThreadStore } from '../db';
 import { openAppDb } from '../migrations';
 import { ArtifactStore } from '../artifacts';
 import { CommentStore } from '../comments';
-import { BrowserManager } from '../../../contrib/browser/server/manager';
-import { browserTools } from '../../../contrib/browser/server/tools';
+import { mainFeatures } from '../../../contrib/main';
 import { artifactTools } from '../agent/tools/artifact-tools';
 import type { AppPaths } from '../paths';
 import type { PermissionMode } from '../../shared/events';
@@ -44,29 +43,26 @@ function connect(paths: AppPaths) {
   return { providers, model };
 }
 
-/** A throwaway chat and workspace, with an agent that has the document, browser and ask tools. */
-function createWorkbench(providers: ProviderRegistry, model: string) {
+/** A throwaway chat and workspace, with an agent that has the document and ask tools, and the tools features bring for it. */
+async function createWorkbench(providers: ProviderRegistry, model: string) {
   const ws = mkdtempSync(join(tmpdir(), 'pengy-e2e-'));
   const db = openAppDb(':memory:');
   const th = new ThreadStore(db).create(ws, model, { title: 'e2e' });
   const store = new ArtifactStore(db);
   const cs = new CommentStore(db);
   const win = new BrowserWindow({ width: 900, height: 700, show: false });
-  const bm = new BrowserManager(
-    win,
-    (e) => e.type !== 'state' && console.log('E2E> browser event', e.type, e.id, ('byAgent' in e ? e.byAgent : undefined) ?? '')
-  );
+  const benches = await Promise.all(mainFeatures.flatMap((feature) => (feature.devBench ? [feature.devBench(win)] : [])));
   const spill = mkdtempSync(join(tmpdir(), 'pengy-spill-'));
   const limit = Number(process.env['PENGY_E2E_LIMIT'] ?? 0);
   const svc = new AgentService({
     resolveModel: (id) => providers.resolveModel(id),
-    tools: () => [...artifactTools(store, cs), ...browserTools(() => bm), ...askTools()],
+    tools: () => [...artifactTools(store, cs), ...benches.flatMap((bench) => bench.tools()), ...askTools()],
     spillDir: spill,
     contextOverrides: () => (limit ? { [model]: limit } : {})
   });
   const runOptions = { threadId: th.id, workspace: ws, model, permission: (process.env['PENGY_E2E_PERMISSION'] as PermissionMode | undefined) ?? 'ask' };
 
-  return { ws, store, cs, bm, spill, svc, runOptions };
+  return { ws, store, cs, benches, spill, svc, runOptions };
 }
 
 /** The prompt, with the file named in PENGY_E2E_ATTACH attached to it. */
@@ -84,8 +80,8 @@ async function contentFor(prompt: string): Promise<string | unknown[]> {
   return st.content(prompt, [attachment]);
 }
 
-/** What the run left behind: files, the document, comments and browser tabs. */
-function report({ ws, store, cs, bm, spill, runOptions }: ReturnType<typeof createWorkbench>) {
+/** What the run left behind: files, the document, comments and what the features' tools left. */
+function report({ ws, store, cs, benches, spill, runOptions }: Awaited<ReturnType<typeof createWorkbench>>) {
   const { threadId } = runOptions;
   console.log('E2E> workspace files:', readdirSync(ws).join(',') || '(none)', '| spill files:', readdirSync(spill, { recursive: true }).join(',') || '(none)');
   const art = store.get(threadId);
@@ -99,8 +95,8 @@ function report({ ws, store, cs, bm, spill, runOptions }: ReturnType<typeof crea
 
   const file = join(ws, 'hello.txt');
   console.log('E2E> hello.txt exists:', existsSync(file), existsSync(file) ? JSON.stringify(readFileSync(file, 'utf8')) : '');
-  for (const tab of bm.list(threadId)) {
-    console.log('E2E> tab', tab.id, JSON.stringify(tab.title), tab.url);
+  for (const line of benches.flatMap((bench) => bench.report(threadId))) {
+    console.log('E2E>', line);
   }
 }
 
@@ -110,8 +106,8 @@ export async function runE2e(paths: AppPaths) {
     return app.exit(2);
   }
 
-  const bench = createWorkbench(providers, model);
-  const { svc, runOptions, bm } = bench;
+  const bench = await createWorkbench(providers, model);
+  const { svc, runOptions, benches } = bench;
   const { events, streamed, emit } = createRecorder();
   const prompt =
     process.env['PENGY_E2E_PROMPT'] ??
@@ -138,6 +134,6 @@ export async function runE2e(paths: AppPaths) {
   console.log('E2E> final run_end:', JSON.stringify(events.filter((e) => e.type === 'run_end').at(-1)), `${Math.round((Date.now() - t0) / 1000)}s`);
   console.log('E2E> reply:', JSON.stringify(replyOf(events)));
   console.log('E2E> streamed: thought chars', streamed.thoughtChars, '| summary chars', streamed.summaryChars);
-  bm.destroy();
+  benches.forEach((feature) => feature.destroy());
   app.exit(0);
 }

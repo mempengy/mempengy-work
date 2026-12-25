@@ -5,6 +5,8 @@
  * no command or process substitution, no background jobs, and none of the flags that make a reader write (`sort -o`, `find -exec`,
  * `git diff --output`, `rg --pre`).
  */
+import { toolsReplacing } from '../../shared/policy';
+
 export type ReadOnly = { ok: true } | { ok: false; reason: string; use?: string };
 
 const READERS = new Set([
@@ -52,9 +54,8 @@ const VERSIONED = new Set(['java', 'javac', 'mvn', 'gradle', 'node', 'npm', 'pyt
 const VERSION_FLAGS = new Set(['--version', '-version', '-v', '-V', 'version']);
 const FIND_WRITES = new Set(['-exec', '-execdir', '-ok', '-okdir', '-delete', '-fprint', '-fprint0', '-fprintf', '-fls']);
 
-/** The dedicated tool that does what a refused command was after. */
+/** The dedicated tool that does what a refused command was after. A feature's tools that replace a command are added in `insteadOf`. */
 const INSTEAD: Record<string, string> = {
-  git: 'Use git_status, git_diff, git_log, git_show or git_blame.',
   cat: 'Use read_file (with offset and limit for a long file).',
   head: 'Use read_file with a limit.',
   tail: 'Use read_file with an offset.',
@@ -63,6 +64,20 @@ const INSTEAD: Record<string, string> = {
   rg: 'Use search.',
   find: 'Use find_files.'
 };
+
+/** What to use in place of a refused command: the core's tool, or the tools features say replace it. */
+function insteadOf(command: string): string | undefined {
+  if (Object.hasOwn(INSTEAD, command)) {
+    return INSTEAD[command];
+  }
+
+  const tools = toolsReplacing(command);
+  if (tools.length < 2) {
+    return tools.length ? `Use ${tools[0]}.` : undefined;
+  }
+
+  return `Use ${tools.slice(0, -1).join(', ')} or ${tools[tools.length - 1]}.`;
+}
 
 export interface SimpleCommand {
   words: string[];
@@ -248,7 +263,7 @@ export function readOnlyCommand(command: string): ReadOnly {
   for (const { words } of commands) {
     const problem = readerProblem(words);
     if (problem) {
-      return { ok: false, reason: problem, use: INSTEAD[words[0]] };
+      return { ok: false, reason: problem, use: insteadOf(words[0]) };
     }
   }
 

@@ -1,6 +1,7 @@
 // The window's one way into `contrib/`. Everything is looked up when asked, so a feature may import core modules that import this.
 import { rendererFeatures } from '../../../../contrib/renderer';
 import type { ContribTab } from '@/tabs';
+import type { AgentEvent, Decision } from '../../../shared/events';
 import { setPreviews } from './client';
 import { setFeatureArtifactTypes } from './artifact-types';
 import type { FeatureSettings, FeatureTab, FeatureToggle, ToolView, ToolWords } from './types';
@@ -32,6 +33,11 @@ export const featureToolWords = (tool: string): ToolWords | undefined => rendere
 export const featureToolView = (tool: string): ToolView | undefined => rendererFeatures.find((feature) => feature.toolViews?.[tool])?.toolViews?.[tool];
 
 export const featureDemos = () => rendererFeatures.flatMap((feature) => feature.demos ?? []);
+
+export const featureDemoEvent = (threadId: string, event: AgentEvent) => rendererFeatures.forEach((feature) => feature.onDemoEvent?.(threadId, event));
+
+export const featureDemoAnswer = (threadId: string, decisions: Decision[]) =>
+  rendererFeatures.map((feature) => feature.answerDemo?.(threadId, decisions)).find((steps) => steps !== undefined);
 
 export function startFeatures() {
   rendererFeatures.forEach((feature) => setFeatureArtifactTypes(feature.artifactTypes ?? {}));

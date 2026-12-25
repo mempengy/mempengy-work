@@ -1,6 +1,6 @@
 import { protocol, session } from 'electron';
 import { FRAME_SCHEME } from '../shared/shown';
-import { FILE_SCHEME } from './browser/file-scheme';
+import { FILE_SCHEME } from './file-scheme';
 import type { ShownStore } from './shown';
 
 const ofFrame = (url: string | undefined) => !!url && url.startsWith(`${FRAME_SCHEME}:`);

@@ -1,6 +1,7 @@
 import { Workflow } from 'lucide-preact';
 import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
 import { copy } from '../../src/themes/active';
+import { copy as toolCopy } from './copy';
 import { flow } from './shared';
 import { FlowActions } from './window/FlowActions';
 import { FlowLinkCard } from './window/FlowLinkCard';
@@ -18,8 +19,8 @@ export const flowRenderer: RendererFeature = {
     }
   },
   toolWords: {
-    flow_create: [copy.chat.tools.flow_create.done, copy.chat.tools.flow_create.doing, (arg) => arg('title')],
-    flow_update: [copy.chat.tools.flow_update.done, copy.chat.tools.flow_update.doing],
-    flow_patch: [copy.chat.tools.flow_patch.done, copy.chat.tools.flow_patch.doing]
+    flow_create: [toolCopy.flow_create.done, toolCopy.flow_create.doing, (arg) => arg('title')],
+    flow_update: [toolCopy.flow_update.done, toolCopy.flow_update.doing],
+    flow_patch: [toolCopy.flow_patch.done, toolCopy.flow_patch.doing]
   }
 };

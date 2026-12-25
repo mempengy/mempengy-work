@@ -4,7 +4,7 @@ import { computerClient, computerSession } from './state';
 import { frameKey, lastFrames } from '../../../src/renderer/src/state/previews';
 import type { ComputerWindow } from '../common/rules';
 import type { Block } from '../../../src/shared/transcript';
-import { copy } from '../../../src/themes/active';
+import { copy as computerCopy } from '../copy';
 import { PreviewCard } from '../../../src/renderer/src/components/chat/PreviewCard';
 import { useLiveStream } from '../../../src/renderer/src/components/chat/use-live-stream';
 
@@ -50,15 +50,15 @@ function LiveCard({ threadId, target, doing, blocks }: { threadId: string; targe
       cardRef={card}
       picture={
         <>
-          <video ref={video} muted playsInline aria-label={copy.chat.computer.preview(target.appName)} class="h-full w-full object-contain" />
+          <video ref={video} muted playsInline aria-label={computerCopy.banner.preview(target.appName)} class="h-full w-full object-contain" />
           {still && <img src={still} alt="" class="absolute inset-0 h-full w-full bg-muted object-contain" />}
           {!still && !hasFrame && <Monitor size={24} class="absolute text-muted-foreground" />}
         </>
       }
       icon={<Monitor size={16} class="shrink-0" />}
       title={target.appName}
-      detail={target.isOnScreen ? doing : copy.chat.computer.notOnScreen}
-      open={{ label: copy.chat.computer.showApp, onClick: () => void computerClient.showApp() }}
+      detail={target.isOnScreen ? doing : computerCopy.banner.notOnScreen}
+      open={{ label: computerCopy.banner.showApp, onClick: () => void computerClient.showApp() }}
     />
   );
 }

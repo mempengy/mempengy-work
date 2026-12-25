@@ -6,9 +6,9 @@ import type { TabGate } from './gate';
 import { NO_ACCESS, type BrowserAccess } from './access';
 import { isLocalHost, loopbackPort, parseWebAddress } from './address';
 import { BrowserFiles } from './files';
-import { FILE_SCHEME } from '../../../src/main/browser/file-scheme';
+import { FILE_SCHEME } from '../../../src/feature-api/main';
 import { guardSession, isNavigationAllowed } from './guard';
-import { copy } from '../../../src/themes/active';
+import { copy } from '../../../src/feature-api/shared';
 import { WorkingTabs } from './working';
 
 export const MAX_TABS_PER_TASK = 8;

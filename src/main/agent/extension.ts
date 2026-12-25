@@ -7,6 +7,15 @@ export interface ProposedCall {
   stepToolNames: readonly string[];
 }
 
+/** A tip added to the result of a shell command that one of a feature's tools does better. */
+export interface ShellNudge {
+  /** Lower case; the tip is given a few times per chat for each name. */
+  name: string;
+  /** Matches the start of a command of the line: `/^git\s+(status|diff)\b/`. */
+  command: RegExp;
+  tip: string;
+}
+
 /**
  * What a feature adds to every agent, so the agent need not know the feature. What sets one chat's agent apart (a role) comes with its
  * run instead: see `RunOptions.role`.
@@ -14,6 +23,8 @@ export interface ProposedCall {
 export interface AgentExtension {
   /** Added to a work chat's prompt when the chat has no role: how to use the feature's tools. Given the names of the tools the chat has. */
   promptNote?: (toolNames: ReadonlySet<string>) => string;
+  /** Tips for a shell command that a tool of the feature does better, given the names of the tools the chat has. Code chats only; they come before the core's own. */
+  nudges?: (toolNames: ReadonlySet<string>) => ShellNudge[];
   /** Tools only a chat with a role is offered, and what any other chat that calls one is told. */
   roleOnlyTools?: { names: readonly string[]; instead: string };
   /** Like `promptNote`, but for a code chat too. */

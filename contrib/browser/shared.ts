@@ -1,5 +1,5 @@
 /** The in-app browser: a real browser the agent drives in tabs the user can watch, take over and keep. */
-import { defineContract, type ContribTool, type FeatureManifest } from '../../src/shared/contrib';
+import { defineContract, type ContribTool, type FeatureManifest } from '../../src/feature-api/shared';
 import type { BrowserEvent, BrowserTabInfo } from './common/types';
 import { BROWSER_GUIDE } from './common/guide';
 

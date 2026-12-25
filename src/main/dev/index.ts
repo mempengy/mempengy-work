@@ -7,19 +7,20 @@ import type { AppPaths } from '../paths';
 
 const kind = process.env['PENGY_SPIKE'];
 
-/** A stand-alone check (real model, browser tabs...) that replaces the app. True when one ran. */
+/** A stand-alone check (the real model, a feature's own) that replaces the app. True when one ran. */
 export async function runStandalone(paths: AppPaths): Promise<boolean> {
   if (kind === 'e2e') {
     const { runE2e } = await import('./e2e');
     await runE2e(paths);
-  } else if (kind === 'browser-tabs') {
-    const { runBrowserTabsSpike } = await import('./browser-tabs');
-    await runBrowserTabsSpike();
-  } else if (kind === 'browser') {
-    const { runBrowserSpike } = await import('./browser');
-    await runBrowserSpike();
   } else {
-    return false;
+    // Any other name is a check a feature brings (`devChecks` in its main half).
+    const { mainFeatures } = await import('../../../contrib/main');
+    const check = mainFeatures.map((feature) => feature.devChecks?.[kind ?? '']).find((candidate) => candidate !== undefined);
+    if (!check) {
+      return false;
+    }
+
+    await check();
   }
 
   return true;

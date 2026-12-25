@@ -1,5 +1,5 @@
 import { type BrowserWindow, WebContentsView, type Rectangle } from 'electron';
-import { copy } from '../../../src/themes/active';
+import { copy } from '../../../src/feature-api/shared';
 import { openGate, TabGuard, type TabGate } from './gate';
 import { wait, waitForText } from './wait';
 import { PageCursor } from './cursor';

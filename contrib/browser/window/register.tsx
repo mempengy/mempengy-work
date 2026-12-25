@@ -1,8 +1,8 @@
 /** The browser's way into the chat: the live card of the page the agent works in, its last view, and the icon of its tools. */
 import { Globe } from 'lucide-preact';
-import { fillChatSlots, type WorkedView } from '../../../src/renderer/src/chat-slots';
+import { fillChatSlots, type WorkedView } from '../../../src/feature-api/renderer';
 import { tabOf } from '../common/tag';
-import { copy } from '../../../src/themes/active';
+import { copy } from '../../../src/feature-api/shared';
 import { BrowserCard, LastTabCard } from './BrowserCard';
 import { workingTabs } from './state';
 

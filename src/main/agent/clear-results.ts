@@ -1,6 +1,6 @@
 import { ToolMessage } from 'langchain';
 import { limitsOf } from '../../shared/limits';
-import { categoryOf } from '../../shared/policy';
+import { categoryOf, clearsToOf } from '../../shared/policy';
 import { textOf } from './messages';
 
 /**
@@ -74,11 +74,11 @@ const DETAILS: Record<string, (str: ReadArgument, args: Record<string, unknown>)
   ast_search: searchDetail,
   grep: searchDetail,
   find_files: findDetail,
-  glob: findDetail,
-  lsp_symbols: symbolDetail,
-  lsp_definition: symbolDetail,
-  lsp_references: symbolDetail
+  glob: findDetail
 };
+
+/** The shapes a feature's tool may say its old results are shortened to, with its `clearsTo`. */
+const DETAILS_BY_SHAPE = { symbols: symbolDetail } as const;
 
 /** Pulls a short, stable label for what a tool call targeted (file path, pattern, command) so the model remembers what was cleared. */
 function callDetail(name: string, args: Record<string, unknown> | undefined): string | undefined {
@@ -89,6 +89,11 @@ function callDetail(name: string, args: Record<string, unknown> | undefined): st
   const str: ReadArgument = (key) => (typeof args[key] === 'string' && args[key].trim() ? args[key].trim() : undefined);
   if (Object.hasOwn(DETAILS, name)) {
     return DETAILS[name](str, args);
+  }
+
+  const shape = clearsToOf(name);
+  if (shape) {
+    return DETAILS_BY_SHAPE[shape](str);
   }
 
   if (categoryOf(name) === 'command') {

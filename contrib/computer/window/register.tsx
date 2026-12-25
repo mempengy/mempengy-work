@@ -3,6 +3,7 @@ import { Monitor } from 'lucide-preact';
 import { fillChatSlots, type WorkedView } from '../../../src/renderer/src/chat-slots';
 import { computerSession } from './state';
 import { copy } from '../../../src/themes/active';
+import { copy as computerCopy } from '../copy';
 import { ComputerAccessCard } from './ComputerAccessCard';
 import { ComputerBanner } from './ComputerBanner';
 import { ComputerCard } from './ComputerCard';
@@ -45,16 +46,16 @@ const windowView: WorkedView = {
 /** What the agent wants to do in an app, in words ("open Calculator"). */
 function wantsOf(toolName: string, args: Record<string, unknown>): string | undefined {
   if (toolName === 'computer_list') {
-    return copy.chat.wants.seeApps;
+    return computerCopy.wants.seeApps;
   }
 
   if (!isComputerTool(toolName)) {
     return undefined;
   }
 
-  const say: Record<string, (app: string) => string> = copy.chat.wants.app;
+  const say: Record<string, (app: string) => string> = computerCopy.wants.app;
 
-  return (say[toolName] ?? copy.chat.wants.app.other)(appNameOf(String(args.app ?? copy.chat.wants.anApp)));
+  return (say[toolName] ?? computerCopy.wants.app.other)(appNameOf(String(args.app ?? computerCopy.wants.anApp)));
 }
 
 export function registerComputer() {
