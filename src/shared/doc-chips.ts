@@ -2,7 +2,7 @@ import { artifactMarker, findArtifactMarkers } from './inline-artifact-links';
 import type { ArtifactKind } from './ipc';
 
 /** The editor's inline link to an artifact. In Markdown it is the `[[kind:id|Title]]` marker. */
-export const CHIP = 'artifactLink';
+export const CHIP = 'artifactChip';
 
 /** A piece of a block's inline content, as far as the chips care about it. */
 export interface Inline {

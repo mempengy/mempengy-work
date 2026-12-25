@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { CHIP } from '../../src/shared/doc-chips';
 import {
   applyMarkdown,
   blocksIn as readBlocks,
   blocksOut as writeBlocks,
+  LINK_BLOCK,
   markEmptyHeadings,
   type DocBlock
 } from '../../src/renderer/src/components/doc-editor/markdown';
@@ -39,7 +41,7 @@ test('a link inside a sentence is a chip, and ordinary text and code are left al
   const [sentenceBlock, codeBlock] = blocksIn([sentence, code]);
   assert.deepEqual(
     sentenceBlock.content.map((node: { type: string }) => node.type),
-    ['text', 'artifactLink', 'text']
+    ['text', 'artifactChip', 'text']
   );
   assert.deepEqual(codeBlock.content, code.content);
   assert.equal(
@@ -118,4 +120,8 @@ test('an empty heading is read as a heading, and code and a typed # are left alo
   const [heading] = blocksIn([{ type: 'heading', props: { level: 1 }, content: text('pengy-empty-heading'), children: [] }]);
   assert.equal(heading.type, 'heading');
   assert.deepEqual(heading.content, []);
+});
+
+test('the inline chip and the block link card have different names', () => {
+  assert.notEqual(CHIP, LINK_BLOCK);
 });
