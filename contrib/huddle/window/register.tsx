@@ -85,7 +85,7 @@ export function registerHuddle() {
     mode: { command: '/huddle', hint: huddleCopy.commandHint, isOffered: canStartHuddle, toggle: toggleHuddle, Toggle: HuddleToggle },
     paneTab: { kind: EXPERTS_TAB, isOffered: (thread, mode) => hasHuddleMode(thread?.mode ?? mode ?? focusedNewChat().mode) },
     settings: {
-      id: 'huddle',
+      id: 'contrib:huddle',
       label: huddleCopy.settingsTab.label,
       blurb: huddleCopy.settingsTab.blurb,
       icon: Users,

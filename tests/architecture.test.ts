@@ -384,3 +384,16 @@ test('the core does not name the huddle tables', () => {
   );
   assert.deepEqual(naming, []);
 });
+
+// The huddle is a feature like any other: nothing under src/ names it, bar the two places that must. One says which feature may hold
+// capabilities, and one reads layouts saved before the huddle's tabs became a feature's.
+test('the core does not name the huddle', () => {
+  const allowed = ['src/main/contrib-host/privileged.ts', 'src/renderer/src/tabs.ts'];
+  const naming = files('src').filter(
+    (file) =>
+      /\.(ts|tsx|css|html|json)$/.test(file) &&
+      !allowed.includes(file) &&
+      /huddle/i.test(readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*/g, ''))
+  );
+  assert.deepEqual(naming, []);
+});
