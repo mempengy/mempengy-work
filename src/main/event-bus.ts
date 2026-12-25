@@ -3,7 +3,7 @@ import type { Actor } from '../shared/actor';
 /** What the app tells every feature that listens, by name. A feature never needs the code that says it. */
 export interface AppEvents {
   /** A chat's turn ended for good, with the last thing it said. */
-  turnEnded: { threadId: string; text: string };
+  turnEnded: { threadId: string; text: string; outcome: 'done' | 'failed' | 'stopped' };
   /** A document was written, by the user or by an agent. */
   documentChanged: { threadId: string; artifactId: number; version: number; actor: Actor };
 }

@@ -1,6 +1,6 @@
 // While Orchestrator is on, a worker is one more builder: its chat runs on the Build model.
-import type { RunHooks } from '../run-hooks';
-import type { Orchestrator } from '../../shared/ipc/settings';
+import type { RunHooks } from '../../../src/main/run-hooks';
+import type { Orchestrator } from '../../../src/shared/ipc/settings';
 import type { WorkerStore } from './store';
 
 /** The model a worker runs on, or undefined when Orchestrator is off and it runs on the app's single model. */

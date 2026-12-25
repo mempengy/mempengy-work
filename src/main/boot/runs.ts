@@ -11,9 +11,7 @@ import type { Extensions } from './extensions';
 import type { Models } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
-import { finishWorker } from './workers';
 import { getBrowser } from '../window';
-import { workerModelHooks } from '../workers/build-model';
 
 /** The window's view of each chat. */
 export function createSessions({
@@ -60,9 +58,9 @@ export interface RunParts {
 
 export function createRuns({ models, stores, services, agent: { agent, features, computerLock, computerAccess }, sessions }: RunParts) {
   const { settings, threads, transcripts, providers } = models;
-  const { workers, snapshots } = stores;
+  const { snapshots } = stores;
   const tracker = new ChangeTracker();
-  const hooks = composeHooks([...features.privileged.hooks, workerModelHooks(workers, () => settings.orchestrator), ...features.hooks]);
+  const hooks = composeHooks([...features.privileged.hooks, ...features.hooks]);
   const runs = new RunCoordinator({
     settings,
     threads,
@@ -76,21 +74,18 @@ export function createRuns({ models, stores, services, agent: { agent, features,
     projects: stores.projects,
     tracker,
     snapshots,
-    workers,
     hooks,
     onTurnEnd: (id, outcome, text) => {
       computerLock.release(id);
       computerAccess.endTurn(id);
       getBrowser()?.endTurn(id);
-      stores.bus.emit('turnEnded', { threadId: id, text });
+      stores.bus.emit('turnEnded', { threadId: id, text, outcome });
       commentAsks.turnEnded(id, outcome);
       const model = threads.get(id)?.model || settings.activeModel;
       const providerId = model ? parseModelRef(model).provider : '';
       if (providerId) {
         void providers.getUsageLimits(providerId, { force: true });
       }
-
-      void finishWorker(stores, id, outcome, text).then((worker) => worker && runs.workFinished(worker.parentThreadId));
     }
   });
 

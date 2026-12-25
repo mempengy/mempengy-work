@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workerModelHooks } from '../../src/main/workers/build-model';
+import { workerModelHooks } from '../../contrib/worker/server/build-model';
 import { ORCHESTRATOR_OFF, type Orchestrator } from '../../src/shared/ipc/settings';
 
 const workers = { get: (threadId: string) => (threadId === 'worker' ? ({} as never) : undefined) };

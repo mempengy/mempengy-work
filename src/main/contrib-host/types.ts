@@ -3,6 +3,7 @@ import type { ImportShift } from '../transfer/shift';
 import type { DatabaseSync } from 'node:sqlite';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { Contract, FeatureManifest } from '../../shared/contrib';
+import type { ContentHit } from '../../shared/ipc/chats';
 import type { ThreadMode } from '../../shared/events';
 import type { ModelProfile } from '../agent/profiles';
 import type { ModelProvider } from '../agent/providers';
@@ -22,6 +23,10 @@ export interface CoreAccess {
   threads: ThreadStore;
   transcripts: TranscriptStore;
   settings: Settings;
+  /** The app's folder for what is made for projects, outside the chats' history. */
+  workspacesDir: string;
+  /** Shows a system notification when the user is in another app. */
+  notifyWhenAway: (title: () => string, body: string) => void;
 }
 
 export interface FeatureContext {
@@ -79,7 +84,10 @@ export const implement = <Api, Events>(contract: Contract<Api, Events>, handlers
  * A feature's hooks may change the model, add to the prompt and make a chat stricter. They cannot loosen its permission,
  * give it a role, or turn off its folder snapshots: those belong to the core.
  */
-export type FeatureHooks = Omit<RunHooks, 'options' | 'takeMessage' | 'beforeMessage' | 'onComment' | 'isInternalLine' | 'describeWork'> & {
+export type FeatureHooks = Omit<
+  RunHooks,
+  'options' | 'takeMessage' | 'beforeMessage' | 'onComment' | 'isInternalLine' | 'describeWork' | 'finishedWork' | 'isBackground'
+> & {
   options?: (threadId: string) => Pick<RunOverrides, 'model' | 'promptExtra' | 'permissionCap'> | undefined;
 };
 
@@ -93,6 +101,12 @@ export interface FeatureRuntime {
   onThreadForked?: (fromThreadId: string, toThreadId: string) => void | Promise<void>;
   /** What the feature says about a chat it made, in a few words ("member:CFO [idle]"): shown where chats are listed and read. Undefined for any other chat. */
   describeChat?: (threadId: string) => string | undefined;
+  /**
+   * Chats of the feature's own that match what the user typed in the search box, best first. The app joins them with the hits in the
+   * chats' transcripts, so a feature finds what it keeps in its own database and the core joins none of its tables. Keep it quick: it
+   * runs on every key press. Return at most `limit`, each with a `snippet` where HIT_START and HIT_END (`src/shared/search.ts`) mark the match.
+   */
+  search?: (query: string, limit: number) => ContentHit[];
   /** What of the feature's own data goes into an export: JSON-serializable. Leave out for a feature that keeps nothing worth moving. */
   exportData?: () => unknown;
   /**

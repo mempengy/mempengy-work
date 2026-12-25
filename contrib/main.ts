@@ -5,6 +5,7 @@ import { codegraphMain } from './codegraph/main';
 import { huddleMain } from './huddle/main';
 import { lspMain } from './lsp/main';
 import { meetingMain } from './meeting/main';
+import { workerMain } from './worker/main';
 import { scratchpadMain } from './scratchpad/main';
 
-export const mainFeatures: MainFeature[] = [scratchpadMain, meetingMain, codegraphMain, gitMain, lspMain, huddleMain];
+export const mainFeatures: MainFeature[] = [scratchpadMain, meetingMain, codegraphMain, gitMain, lspMain, huddleMain, workerMain];

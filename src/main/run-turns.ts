@@ -10,7 +10,6 @@ import type { ThreadStore } from './db';
 import type { ChangeTracker } from './change-tracker';
 import type { JobManager } from './jobs';
 import type { ProjectStore } from './projects';
-import type { WorkerStore } from './workers/store';
 import type { SessionStore } from './sessions';
 import type { Settings } from './settings';
 import { TurnRecorder, type TurnRecorderDeps } from './turn-recorder';
@@ -29,8 +28,6 @@ export interface RunDeps extends TurnRecorderDeps {
   jobs: Pick<JobManager, 'finished' | 'markTold'>;
   projects: Pick<ProjectStore, 'foldersOf' | 'rootOf' | 'instructionsOf' | 'allowCommand' | 'projectOf'>;
   tracker: Pick<ChangeTracker, 'snapshot'>;
-  /** Background workers, for telling a chat what finished. Absent in tests. */
-  workers?: Pick<WorkerStore, 'finished' | 'markTold' | 'isWorker'>;
   /** How long to wait after background work ends before waking the chat, so work that ends together is told together. */
   wakeDelayMs?: number;
   /** A turn ended for good (not paused for approval): how, and the chat's last message. */
@@ -92,9 +89,9 @@ export class RunTurns {
    * it is mentioned with the next message, but is no reason to interrupt or wake the agent.
    */
   protected finishedWork(threadId: string): { notes: string[]; news: FinishedWork[]; told: () => void } {
-    const { jobs, workers } = this.deps;
+    const { jobs, hooks } = this.deps;
     const doneJobs = jobs.finished(threadId);
-    const doneWorkers = workers?.finished(threadId) ?? [];
+    const features = hooks?.finishedWork?.(threadId) ?? { notes: [], news: [], told: () => undefined };
     const notes: string[] = [];
     if (doneJobs.length) {
       notes.push(
@@ -102,21 +99,12 @@ export class RunTurns {
       );
     }
 
-    for (const worker of doneWorkers) {
-      notes.push(`[Mempengy] Worker "${worker.name}" ${worker.status}. Review it with worker_status, then merge or discard it.`);
-    }
-
-    const news: FinishedWork[] = [
-      ...doneJobs.filter((j) => j.status !== 'killed').map((j) => ({ kind: 'job' as const, name: j.name, status: j.status })),
-      ...doneWorkers.filter((worker) => worker.status !== 'stopped').map((worker) => ({ kind: 'worker' as const, name: worker.name, status: worker.status }))
-    ];
-
     return {
-      notes,
-      news,
+      notes: [...notes, ...features.notes],
+      news: [...doneJobs.filter((j) => j.status !== 'killed').map((j) => ({ kind: 'job' as const, name: j.name, status: j.status })), ...features.news],
       told: () => {
         jobs.markTold(doneJobs.map((j) => j.id));
-        workers?.markTold(doneWorkers.map((worker) => worker.threadId));
+        features.told();
       }
     };
   }

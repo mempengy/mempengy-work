@@ -3,11 +3,12 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '../../shared/contrib';
+import type { ContentHit } from '../../shared/ipc/chats';
 import { createSettingsFile } from '../settings-file';
 import type { RunHooks, RunOverrides } from '../run-hooks';
 import { joinFirstParty } from '../first-party';
 import { openFeatureDatabase } from './feature-database';
-import { grantedParts, PRIVILEGED_FEATURES } from './privileged';
+import { grantedParts } from './privileged';
 import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature } from './types';
 
 export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' | 'rootOf' | 'invalidateAgents' | 'spawnIsolated' | 'astGrep'> {
@@ -78,7 +79,7 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
   const databases = new Map<string, DatabaseSync>();
   const running: (FeatureRuntime & { id: string })[] = features.map(({ manifest: { id, capabilities = [] }, setup }) => ({
     id,
-    ...guarded(id, 'setup', () => setup?.(contextFor(id, deps, databases, PRIVILEGED_FEATURES.includes(id) && capabilities.includes('core-stores'))), undefined)
+    ...guarded(id, 'setup', () => setup?.(contextFor(id, deps, databases, capabilities.includes('core-stores'))), undefined)
   }));
   const privileged = joinFirstParty(
     running.flatMap(({ id, privileged: parts }, i) => {
@@ -86,7 +87,7 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
         return [];
       }
 
-      const { granted, refused } = grantedParts(id, features[i].manifest.capabilities ?? [], parts);
+      const { granted, refused } = grantedParts(features[i].manifest.capabilities ?? [], parts);
       if (refused.length) {
         console.warn(`[contrib] ${id}: not granted ${refused.join(', ')}; it has to be listed and declare the capability.`);
       }
@@ -138,6 +139,9 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
         guarded(id, 'importData', () => feature.importData?.(exported, importedChatIds, shift), undefined);
       }
     },
+    /** What the features found for a search, in the order the features are listed. A feature that throws finds nothing. */
+    search: (query: string, limit: number): ContentHit[] =>
+      running.flatMap((feature) => guarded(feature.id, 'search', () => feature.search?.(query, limit) ?? [], [])),
     describeChat: (threadId: string) =>
       running.map((feature) => guarded(feature.id, 'describeChat', () => feature.describeChat?.(threadId), undefined)).find(Boolean),
     sweepOrphans: (liveChatIds: ReadonlySet<string>) => void each('sweepOrphans', (feature) => feature.sweepOrphans?.(liveChatIds)),

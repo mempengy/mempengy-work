@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import type { PermissionMode, ThreadMode } from '../shared/events';
 import type { Queue } from '../shared/queue';
 import type { SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
-import { and, desc, eq, inArray, isNotNull, isNull, notExists, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, notExists, sql, type SQLWrapper } from 'drizzle-orm';
 import { OWNED_KINDS, ownerChatOf } from './chat-owner';
 import { orm } from './migrations';
-import { chatModes, sideChats, threadMeta, threads, workers, type ThreadKind, type TitleSource } from './schema';
+import { chatModes, sideChats, threadMeta, threads, type ThreadKind, type TitleSource } from './schema';
 import { copy } from '../themes/active';
 
 /** What a chat list row carries. */
@@ -29,7 +29,7 @@ export const threadRow = {
   updatedAt: threads.updatedAt
 };
 
-/** What a chat summary row carries for cross-chat inspection, including optional worker metadata. */
+/** What a chat summary row carries for cross-chat inspection. */
 export interface ChatSummaryRow {
   id: string;
   title: string;
@@ -39,9 +39,6 @@ export interface ChatSummaryRow {
   workspaceId: string | null;
   parentId: string | null;
   updatedAt: number;
-  workerName: string | null;
-  workerBranch: string | null;
-  workerStatus: string | null;
 }
 
 const chatSummaryRow = {
@@ -52,14 +49,13 @@ const chatSummaryRow = {
   projectId: threads.projectId,
   workspaceId: threads.workspaceId,
   parentId: threads.parentThreadId,
-  updatedAt: threads.updatedAt,
-  workerName: workers.name,
-  workerBranch: workers.branch,
-  workerStatus: workers.status
+  updatedAt: threads.updatedAt
 };
 
 /** A chat of one of these kinds belongs to another chat: it is left out of the chat list and of search. */
 const HIDDEN_KINDS: ThreadKind[] = ['side', 'agent'];
+/** Chats of their own that follow the sandbox choice of the chat that started them, until they make one. */
+const SANDBOX_HEIRS: readonly ThreadKind[] = ['worker'];
 const INTERNAL_KINDS: ThreadKind[] = ['side', 'agent', 'worker'];
 
 /** The condition that a chat of this kind is one of the user's own, not hidden. `IS NOT` keeps a chat whose kind is not known yet. */
@@ -168,9 +164,9 @@ export class ThreadStore {
       .all();
   }
 
-  /** Summary metadata for one chat, including worker info when applicable. */
+  /** Summary metadata for one chat. */
   summary(id: string): ChatSummaryRow | null {
-    return this.orm.select(chatSummaryRow).from(threads).leftJoin(workers, eq(workers.threadId, threads.id)).where(eq(threads.id, id)).get() ?? null;
+    return this.orm.select(chatSummaryRow).from(threads).where(eq(threads.id, id)).get() ?? null;
   }
 
   /** Lists chats scoped by project, workspace, or parent thread, optionally including internal threads (workers, agents, side chats). */
@@ -189,7 +185,7 @@ export class ThreadStore {
   } = {}): ChatSummaryRow[] {
     const conditions = [];
     if (parentThreadId !== undefined && parentThreadId !== null) {
-      conditions.push(or(eq(threads.parentThreadId, parentThreadId), eq(workers.parentThreadId, parentThreadId))!);
+      conditions.push(eq(threads.parentThreadId, parentThreadId));
     } else {
       if (projectId) {
         conditions.push(eq(threads.projectId, projectId));
@@ -205,7 +201,6 @@ export class ThreadStore {
     return this.orm
       .select(chatSummaryRow)
       .from(threads)
-      .leftJoin(workers, eq(workers.threadId, threads.id))
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(desc(threads.updatedAt), desc(sql`${threads}.rowid`))
       .limit(limit)
@@ -311,8 +306,8 @@ export class ThreadStore {
         return row.sandbox;
       }
 
-      const parent: string | undefined = this.orm.select({ id: workers.parentThreadId }).from(workers).where(eq(workers.threadId, current)).get()?.id;
-      current = parent && ownerChatOf(this.orm, parent);
+      const parent = this.orm.select({ kind: threads.kind, parent: threads.parentThreadId }).from(threads).where(eq(threads.id, current)).get();
+      current = parent?.kind && SANDBOX_HEIRS.includes(parent.kind) && parent.parent ? ownerChatOf(this.orm, parent.parent) : undefined;
     }
 
     return null;
@@ -328,10 +323,9 @@ export class ThreadStore {
         .where(and(eq(threads.parentThreadId, current), inArray(threads.kind, [...OWNED_KINDS])))
         .all();
       const helpers = this.orm
-        .select({ id: workers.threadId })
-        .from(workers)
-        .innerJoin(threads, eq(threads.id, workers.threadId))
-        .where(and(eq(workers.parentThreadId, current), isNull(threads.sandbox)))
+        .select({ id: threads.id })
+        .from(threads)
+        .where(and(eq(threads.parentThreadId, current), inArray(threads.kind, [...SANDBOX_HEIRS]), isNull(threads.sandbox)))
         .all();
       for (const follower of [...owned, ...helpers]) {
         if (follower.id) {

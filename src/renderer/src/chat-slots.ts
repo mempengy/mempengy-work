@@ -159,6 +159,16 @@ export interface ApprovalSlotProps {
   threadId?: string;
 }
 
+/** A section a feature adds to the Tasks list, for work it runs in the background for a chat. */
+export interface TasksSlot {
+  /** A hook: how many the chat has, and how many of them are running. Called on every render of the Tasks tab. */
+  useCount: (threadId: string | null) => { total: number; running: number };
+  Section: ComponentType;
+}
+
+const noTasks = { total: 0, running: 0 };
+export const useFeatureTasks = (threadId: string | null) => chatSlots.tasks?.useCount(threadId) ?? noTasks;
+
 export interface ChatSlots {
   /** The feature runs in this chat: its own view says who is working, and no document opens by itself. */
   isLive?: (threadId: string | null) => boolean;
@@ -181,6 +191,9 @@ export interface ChatSlots {
   ChatStrip?: ComponentType<{ threadId: string | null; isRunning: boolean }>;
   /** Something the feature needs an answer to, where the agent's questions are asked; a question comes first. */
   composerCard?: { isShown: (threadId: string | null) => boolean; Component: ComponentType<{ threadId: string | null }> };
+  /** In the header of a code chat, beside the run's own status. */
+  HeaderBadge?: ComponentType<{ threadId: string }>;
+  tasks?: TasksSlot;
   /** Just above the message box. */
   ComposerNote?: ComponentType<{ threadId: string | null }>;
   /** Inside the message box, before what is attached. */

@@ -370,9 +370,7 @@ export class TranscriptStore {
     if (threadId) {
       conditions.push(sql`f.thread_id = ${threadId}`);
     } else if (parentThreadId) {
-      conditions.push(
-        sql`(t.parent_thread_id = ${parentThreadId} OR EXISTS (SELECT 1 FROM workers w WHERE w.thread_id = t.id AND w.parent_thread_id = ${parentThreadId}))`
-      );
+      conditions.push(sql`t.parent_thread_id = ${parentThreadId}`);
     } else {
       if (projectId) {
         conditions.push(sql`t.project_id = ${projectId}`);

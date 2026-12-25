@@ -12,7 +12,7 @@ export function WakeNote({ b }: { b: Extract<Block, { kind: 'wake' }> }) {
       <Separator class="flex-1" />
       <span class="flex min-w-0 items-center gap-1.5 text-center">
         <BellRing size={12} class="shrink-0" />
-        <span>{b.finished.map(({ kind, name, status }) => copy.chat.wake[kind](name, status)).join(' · ')}</span>
+        <span>{b.finished.map(({ name, status, label }) => label ?? copy.chat.wake.job(name, status)).join(' · ')}</span>
       </span>
       <Separator class="flex-1" />
     </div>

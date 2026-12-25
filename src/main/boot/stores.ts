@@ -9,7 +9,6 @@ import type { AppPaths } from '../paths';
 import { ProjectStore } from '../projects';
 import { ShownStore } from '../shown';
 import { serveFrames } from '../shown-protocol';
-import { WorkerStore } from '../workers/store';
 import type { Models } from './models';
 import { SnapshotStore } from '../snapshots';
 
@@ -25,9 +24,7 @@ export function createStores(paths: AppPaths, models: Models) {
     }
   });
   const projects = new ProjectStore(db, paths.workspaces, [paths.root, paths.cache]);
-  const workers = new WorkerStore(db, paths.workspaces);
   const bus = new EventBus();
-  projects.worktreeOf = (id) => workers.pathOf(id);
   const attachments = new AttachmentStore(join(paths.history, 'attachments'));
   const shown = new ShownStore(join(paths.history, 'shown'));
   serveFrames(shown);
@@ -43,7 +40,7 @@ export function createStores(paths: AppPaths, models: Models) {
   // One for the app: two would write to the same private repository at once.
   const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
 
-  return { artifacts, comments, projects, workers, bus, attachments, shown, memory, rootOfThread, snapshots };
+  return { artifacts, comments, projects, bus, attachments, shown, memory, rootOfThread, snapshots };
 }
 
 export type Stores = ReturnType<typeof createStores>;

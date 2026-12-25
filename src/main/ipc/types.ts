@@ -1,3 +1,4 @@
+import type { ContentHit } from '../../shared/ipc/chats';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import type { Channel, IpcInvoke } from '../../shared/ipc';
 import type { AgentService } from '../agent/service';
@@ -27,7 +28,6 @@ import type { SkillStore } from '../skills';
 import type { UsageStore } from '../usage';
 import type { TranscriptStore } from '../transcript-store';
 import type { ThreadService } from '../thread-service';
-import type { WorkerStore } from '../workers/store';
 import type { ComputerView } from '../boot/computer';
 import type { CaptureSource } from '../../shared/capture';
 
@@ -60,7 +60,8 @@ export interface Deps {
   commentAsks: CommentAsks;
   threadService: ThreadService;
   isReservedName: (name: string) => boolean;
-  workers: WorkerStore;
+  /** What the features found for a search, to join the hits in the transcripts. */
+  searchFeatures: (query: string, limit: number) => ContentHit[];
   tracker: ChangeTracker;
   getBrowser: () => BrowserManager | undefined;
   computerView: ComputerView;

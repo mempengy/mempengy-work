@@ -4,15 +4,17 @@ import { exportFileName, threadToMarkdown } from '../../shared/export';
 import { PERMISSION_MODES, type PermissionMode } from '../../shared/events';
 import { chatModelOf } from '../../shared/ipc/settings';
 import type { Deps, Handlers } from './types';
+import { joinHits } from '../search-hits';
 import { copy } from '../../themes/active';
 
+const SEARCH_LIMIT = 20;
 const PERMISSIONS: string[] = PERMISSION_MODES.map((mode) => mode.id);
 
 /** The channels for creating a chat and changing how it is set up. */
-const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfAny }: Deps) =>
+const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfAny, searchFeatures }: Deps) =>
   ({
     'threads:list': () => threads.list(),
-    'threads:search': (_e, query) => transcripts.search(query),
+    'threads:search': (_e, query) => joinHits(transcripts.search(query), searchFeatures(query, SEARCH_LIMIT), SEARCH_LIMIT),
     // A chat in a project is always in the project's mode, whatever the caller says.
     'threads:create': (_e, ...[title, projectId, workspaceId, mode, deferCodeProject, permission]) => {
       const project = projectId ? projects.getProject(projectId) : undefined;

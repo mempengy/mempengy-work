@@ -1,18 +1,7 @@
 import type { Attachment } from '../attachments';
 import type { AskAnswer, Decision, PermissionMode, ThreadMode } from '../events';
 import type { ChatSnapshot, LiveChat } from '../session';
-import type {
-  ContentHit,
-  FolderDetails,
-  JobInfo,
-  RewindPreview,
-  SideChatInfo,
-  SideChatSource,
-  ThreadEnvironment,
-  ThreadItem,
-  ThreadRow,
-  WorkerInfo
-} from './chats';
+import type { ContentHit, FolderDetails, JobInfo, RewindPreview, SideChatInfo, SideChatSource, ThreadEnvironment, ThreadItem, ThreadRow } from './chats';
 import type { SubmitResult } from './common';
 
 /** Chats: their list, messages, runs, queue, side chats, jobs and attachments. */
@@ -23,8 +12,6 @@ export interface ChatIpc {
   'folder:openRepository': (threadId: string) => void;
   'folder:openIn': (threadId: string, appId: string) => void;
   /** The branch and uncommitted counts of the chat's project folder, or null when it is not a git repository. */
-  /** The background workers started from this chat, newest first. */
-  'workers:list': (threadId: string) => WorkerInfo[];
   'threads:list': () => ThreadRow[];
   'threads:search': (query: string) => ContentHit[];
   // oxlint-disable-next-line max-params -- IPC contract shared with the main process

@@ -44,7 +44,6 @@ const CORE: Record<string, Limits> = {
   search: reads(),
   find_files: reads(),
   ast_search: reads(),
-  worker_status: free(),
   bash_output: polls(),
   bash_status: polls(),
   // Other apps: looking again is normal, and an old look can be had again
@@ -112,9 +111,6 @@ const CORE: Record<string, Limits> = {
   bash_kill: edits(),
   run_checks: runs(),
   // Git and workers
-  spawn_worker: edits(),
-  worker_merge: edits(),
-  worker_discard: edits(),
   propose_instructions: once(),
   // The web and the browser. The page changes under the agent, so none of its actions is a loop by repetition alone.
   web_search: reads(),

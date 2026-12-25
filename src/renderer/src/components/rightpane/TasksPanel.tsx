@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { viewedJobs } from '@/jobs';
 import { isActive, type Delegation } from '@/background';
 import { cn } from '@/lib/utils';
-import type { JobInfo, WorkerInfo } from '../../../../shared/ipc';
+import type { JobInfo } from '../../../../shared/ipc';
 import { Button } from '../ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { JobOutput } from './JobOutput';
@@ -125,12 +125,13 @@ interface TasksPanelProps {
   threadId: string;
   jobs: JobInfo[];
   agents: Delegation[];
-  workers: WorkerInfo[];
+  /** How many of the tasks a feature runs in the background are working. */
+  featureRunning: number;
   views: FeatureViews;
 }
 
 /** One task at full height, with the list of all of them beside it or, when narrow, over it. */
-export function TasksPanel({ threadId, jobs, agents, workers, views }: TasksPanelProps) {
+export function TasksPanel({ threadId, jobs, agents, featureRunning, views }: TasksPanelProps) {
   const { root, isNarrow } = useIsNarrow();
   const [isListShown, setListShown] = useState(true); // beside the log, when there is room
   const [isPopoverOpen, setPopoverOpen] = useState(false);
@@ -139,8 +140,7 @@ export function TasksPanel({ threadId, jobs, agents, workers, views }: TasksPane
   useEffect(() => setPopoverOpen(false), [isNarrow]);
   const { selection, job, select } = useSelection(jobs, agents);
   const agent = selection?.kind === 'agent' ? agents.find((entry) => entry.callId === selection.id) : undefined;
-  const runningCount =
-    jobs.filter((entry) => entry.status === 'running').length + agents.filter(isActive).length + workers.filter((worker) => worker.status === 'running').length;
+  const runningCount = jobs.filter((entry) => entry.status === 'running').length + agents.filter(isActive).length + featureRunning;
   const list = (
     <TaskList
       threadId={threadId}

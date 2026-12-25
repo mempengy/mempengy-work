@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { provisionalTitle } from '../shared/title';
 import type { orm } from './migrations';
-import { items, sideChats, threads, workers, type ThreadKind, type TitleSource } from './schema';
+import { items, sideChats, threads, legacyWorkers, type ThreadKind, type TitleSource } from './schema';
 
 type Database = Pick<ReturnType<typeof orm>, 'select' | 'update'>;
 
@@ -31,12 +31,12 @@ function firstMessageOf(db: Database, threadId: string): FirstMessage | null {
  * here. Only side chats, workers and the chats features run for another chat ever had one; a fork has none.
  */
 function kindOf(db: Database, thread: { id: string; parentThreadId: string | null }): ThreadKind {
-  const isIn = (table: typeof sideChats | typeof workers) => !!db.select({ id: table.threadId }).from(table).where(eq(table.threadId, thread.id)).get();
+  const isIn = (table: typeof sideChats | typeof legacyWorkers) => !!db.select({ id: table.threadId }).from(table).where(eq(table.threadId, thread.id)).get();
   if (isIn(sideChats)) {
     return 'side';
   }
 
-  if (isIn(workers)) {
+  if (isIn(legacyWorkers)) {
     return 'worker';
   }
 

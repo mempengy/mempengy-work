@@ -53,7 +53,7 @@ function setup({ hold = false, isWorker = false } = {}) {
     networkApprovals: { allow: () => {}, allowListening: () => {} },
     attachments: { resolve: (attachments) => attachments, content: async (content) => content },
     jobs: { finished: () => finished as never, markTold: (ids) => void (finished = finished.filter((job) => !ids.includes(job.id))) },
-    workers: { finished: () => [], markTold: () => {}, isWorker: () => isWorker },
+    hooks: { isBackground: () => isWorker } as RunDeps['hooks'],
     projects: {
       projectOf: () => undefined,
       allowCommand: () => {},

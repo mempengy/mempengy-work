@@ -1,4 +1,3 @@
-import { Notification } from 'electron';
 import { NetworkApprovals } from '../agent/network-approvals';
 import { JobManager } from '../jobs';
 import { OfficeLive } from '../office-live';
@@ -6,16 +5,9 @@ import { broadcast, push } from '../push';
 import { SearchService } from '../search';
 import type { Shutdown } from '../shutdown';
 import { copy } from '../../themes/active';
-import { appWindows, mainWindow } from '../window';
+import { notifyWhenAway } from '../notify';
+import { appWindows } from '../window';
 import type { Models } from './models';
-
-/** A notification, when the user is elsewhere and the system can show one. */
-export function notifyWhenAway(title: () => string, body: string) {
-  const win = mainWindow();
-  if (win && !win.isFocused() && Notification.isSupported()) {
-    new Notification({ title: title(), body }).show();
-  }
-}
 
 function jobTitle(status: string): string {
   if (status === 'exited') {

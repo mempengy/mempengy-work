@@ -80,7 +80,10 @@ export type AgentEvent =
 
 /** A background job or worker that ended, and how. */
 export interface FinishedWork {
-  kind: 'job' | 'worker';
+  /** `job`, or the id of the feature that ran it. */
+  kind: string;
+  /** What the feature says of it in the transcript, when it is not a job: "Worker docs finished". */
+  label?: string;
   name: string;
   status: string;
 }

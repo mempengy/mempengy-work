@@ -105,8 +105,11 @@ export const sideChats = sqliteTable('side_chats', {
   quote: text().notNull()
 });
 
-/** A background worker: its own chat, working in its own git worktree on its own branch. */
-export const workers = sqliteTable('workers', {
+/**
+ * Where background workers were kept before the workers feature had a database of its own. Nothing writes it now: the feature moves the
+ * rows to its own database on first start, and reads this table only to tell which old chats were workers.
+ */
+export const legacyWorkers = sqliteTable('workers', {
   threadId: text('thread_id')
     .primaryKey()
     .references(() => threads.id, { onDelete: 'cascade' }),

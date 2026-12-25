@@ -45,6 +45,8 @@ export interface FirstPartyFeature {
   hooks?: RunHooks;
   agentExtension?: AgentExtension;
   threadHooks?: ThreadHooks;
+  /** The folder a chat works in when it is not its project's own (a git worktree, say), or null. */
+  workspaceOf?: (threadId: string) => string | null;
   /** Whether a name is taken by something of the feature, so the user cannot take it for their persona. */
   isReservedName?: (name: string) => boolean;
   /** What the feature says about a chat it made, in a few words, for the tools that list and read chats. */
@@ -80,6 +82,7 @@ export function joinFirstParty(features: readonly FirstPartyFeature[]) {
     tools: () => features.flatMap((feature) => feature.tools?.() ?? []),
     hooks: features.flatMap((feature) => (feature.hooks ? [feature.hooks] : [])),
     threadHooks: features.flatMap((feature) => (feature.threadHooks ? [feature.threadHooks] : [])),
+    workspaceOf: (threadId: string): string | null => features.map((feature) => feature.workspaceOf?.(threadId) ?? null).find(Boolean) ?? null,
     isReservedName: (name: string) => features.some((feature) => feature.isReservedName?.(name)),
     describeChat: (threadId: string) => features.map((feature) => feature.describeChat?.(threadId)).find(Boolean),
     listen: (bus: EventBus) => features.forEach((feature) => feature.listen?.(bus)),

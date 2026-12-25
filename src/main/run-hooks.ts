@@ -1,4 +1,4 @@
-import type { AgentEvent, PermissionMode, RunOptions } from '../shared/events';
+import type { AgentEvent, FinishedWork, PermissionMode, RunOptions } from '../shared/events';
 import type { Block } from '../shared/transcript';
 
 export type TurnOutcome = 'done' | 'failed' | 'stopped';
@@ -46,6 +46,10 @@ export interface RunHooks {
   onComment?: (threadId: string, commentId: number, text: string, pinned: string) => string[] | void;
   /** True for a line the feature put into the chat as a user message. It is not the user's words, so it is not the request a turn answers. */
   isInternalLine?: (text: string) => boolean;
+  /** Work the feature ran in the background for this chat that has ended and the agent has not been told of. `told` marks it as told. */
+  finishedWork?: (threadId: string) => { notes: string[]; news: FinishedWork[]; told: () => void };
+  /** True for a chat the feature runs on its own: its end is the feature's business, and nobody is woken for it. */
+  isBackground?: (threadId: string) => boolean;
   /** What the feature did in these blocks, as sentences for the user. Used when the agent did it and said nothing. */
   describeWork?: (blocks: Block[]) => string[];
 }
@@ -94,6 +98,12 @@ export function composeHooks(hooks: readonly RunHooks[]): RunHooks {
     takeMessage: (id, message) => hooks.some((hooks) => hooks.takeMessage?.(id, message)),
     beforeMessage: (id, message) => hooks.forEach((hooks) => hooks.beforeMessage?.(id, message)),
     onComment: (id, commentId, text, pinned) => hooks.flatMap((hooks) => hooks.onComment?.(id, commentId, text, pinned) ?? []),
+    finishedWork: (id) => {
+      const done = hooks.map((hooks) => hooks.finishedWork?.(id)).filter((work) => work !== undefined);
+
+      return { notes: done.flatMap((work) => work.notes), news: done.flatMap((work) => work.news), told: () => done.forEach((work) => work.told()) };
+    },
+    isBackground: (id) => hooks.some((hooks) => hooks.isBackground?.(id)),
     isInternalLine: (text) => hooks.some((hooks) => hooks.isInternalLine?.(text)),
     describeWork: (blocks) => hooks.flatMap((hooks) => hooks.describeWork?.(blocks) ?? [])
   };

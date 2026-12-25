@@ -1,7 +1,7 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
 import { MAX_RUNNING_WORKERS, type WorkerRow, type WorkerStore } from './store';
-import type { ToolConfig } from '../agent/tools/tool-helpers';
+import type { ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
 
 export interface WorkerToolDeps {
   workers: Pick<WorkerStore, 'isWorker' | 'running' | 'byName' | 'list' | 'createWorktree' | 'changes' | 'merge' | 'remove' | 'markTold'>;
@@ -101,7 +101,7 @@ function spawnTool({ deps, guard }: WorkerContext) {
       return `Started worker "${i.name}" on branch ${wt.branch}, working from commit ${wt.baseCommit.slice(0, 7)}. It runs in the background: it only sees committed code (not your uncommitted edits)${wt.deps ? ', with the installed dependencies copied in' : ' and starts without installed dependencies'}. You are told when it finishes: carry on with other work, or end your turn if there is none. Do not edit the files it was given.`;
     }),
     {
-      name: 'spawn_worker',
+      name: 'worker_spawn',
       description:
         'Start a background worker: a separate agent that does one self-contained task in its own git worktree and branch, while you keep working. Use it for independent pieces that touch different files (a refactor of one module, tests for another, a documentation pass). The worker starts from the last commit, so commit anything it needs first; it never sees your uncommitted edits. Give it a complete task: files, the goal, how to verify. At most 3 run at once. When it finishes you are told, then review it (worker_status, git_diff) and bring it in with worker_merge.',
       schema: z.object({
