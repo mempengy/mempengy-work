@@ -86,6 +86,11 @@ export interface FeatureContext {
    */
   dataDir(): string;
   /**
+   * A user-private OS cache folder for disposable feature data (e.g. bare git caches). Excluded from chat exports and
+   * OS backups, hidden from sandboxed chat shell commands, and wiped on "Clear data". Created with 0700 on POSIX.
+   */
+  cacheDir(): string;
+  /**
    * The feature's own SQLite database, a file only it opens. `steps` are SQL, run in order once each and never edited after release: a
    * change is a new step at the end. The same handle comes back on every call. Nothing here is a foreign key to the app's tables, so
    * the feature removes what belongs to a deleted chat itself (`onThreadDeleted`, and `sweepOrphans` for a crash in between).

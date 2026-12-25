@@ -21,8 +21,8 @@ export function createModels(paths: AppPaths, shutdown: Shutdown) {
     encrypt: (plainText: string) => safeStorage.encryptString(plainText).toString('base64'),
     decrypt: (encryptedText: string) => safeStorage.decryptString(Buffer.from(encryptedText, 'base64'))
   };
-  // Commands may read `shared` (their workspace, the skills copy) and nothing under `private`.
-  const sandbox = new SandboxManager({ denyReadPaths: [paths.private], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
+  // Commands may read `shared` (their workspace, the skills copy) and nothing under `private` or feature caches.
+  const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
   shutdown.add('sandbox', () => sandbox.dispose());
   const builtinProviders = [...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? [])];
   const settings = new Settings(

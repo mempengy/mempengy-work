@@ -7,11 +7,13 @@ import type { FeatureContext } from '../../../src/feature-api/main';
 import { estimateDiffTokens, extractHunkContext, formatNumberedDiff, resolveDiffAnchor } from '../common/diff-parser';
 import type { CommentThread, DiffFile, DiffSide, FindingSeverity, LoadedReview, PrivateNote } from '../common/types';
 import { codeReviewContract } from '../shared';
+import type { CodeLookup } from './code-lookup';
 import { blameLocalFile, readLocalFileRange, searchLocalRepo } from './git-provider';
 import type { CodeReviewStore } from './store';
 
 export interface ActiveReviewContext {
   review: LoadedReview;
+  lookup?: CodeLookup;
   fetchRemoteFile?: (filePath: string) => Promise<string>;
 }
 
@@ -25,7 +27,7 @@ const MAX_FINDINGS_TOTAL = 15;
 
 const BASE_REVIEW_MECHANICS = [
   'You are reviewing a code diff. Lines are pre-numbered with side markers (`-` = old file line, `+` or space = new file line).',
-  'Use the read-only lookup tools (`read_file_range`, `search_code`, `git_blame`) to verify callers, types, or surrounding code before claiming a bug.',
+  'Use the read-only lookup tools (`read_file_range`, `search_code`, `find_files`, `git_blame`) to verify callers, types, or surrounding code before claiming a bug.',
   "Report each concrete finding by calling `report_finding` with the exact `filePath`, `side`, `line`, `severity` (`bug` or `idea`), `shortTitle`, concise `body`, and a clean `suggestedReply` written directly in a developer's own voice (no AI or assistant framing).",
   'Do not repeat issues already raised in existing comments. When done, call `finish_review` with a crisp 2-3 sentence summary. Zero findings is valid for clean code.'
 ].join('\n');
@@ -35,7 +37,7 @@ const DEFAULT_CRITERIA =
 
 const INLINE_QA_PROMPT = [
   "You are answering a developer's private question about a code diff.",
-  'Be direct, concise, and grounded in the code. Use `read_file_range` or `search_code` if you need to check callers or surrounding code.',
+  'Be direct, concise, and grounded in the code. Use `read_file_range`, `search_code`, or `find_files` if you need to check callers or surrounding code.',
   'If your answer points out an issue or phrasing the developer might want to post as a PR/MR reply, optionally include a clean human-voice draft wrapped in <suggested_reply>...</suggested_reply> at the end (no AI framing, no assistant mentions).'
 ].join('\n');
 
@@ -339,6 +341,24 @@ export class ReviewRunner {
       phase: 'starting'
     });
 
+    if (active.lookup?.ensureReady && !active.lookup.isReady?.()) {
+      this.context.push(codeReviewContract, 'reviewProgress', {
+        runId,
+        sessionId,
+        analyzedFiles: 0,
+        totalFiles,
+        currentFile: reviewableFiles[0]?.path,
+        phase: 'syncing'
+      });
+      await active.lookup.ensureReady();
+      if (signal.aborted) {
+        const cancelled = this.store.finishReviewRun(runId, 'cancelled', '');
+        this.context.push(codeReviewContract, 'reviewDone', { runId, sessionId, run: cancelled });
+
+        return;
+      }
+    }
+
     const model = await this.context.createChatModel(input.modelRef);
     const systemPrompt = this.buildReviewSystemPrompt(input.skillIds ?? [], input.instructions, active.review.session.repoPath);
     const totalTokens = estimateDiffTokens(reviewableFiles);
@@ -567,11 +587,17 @@ export class ReviewRunner {
       return null;
     };
 
+    const lookup = active.lookup;
+
     const readTool = tool(
       async ({ path, startLine, endLine }: { path: string; startLine: number; endLine: number }) => {
         const blocked = guardCall();
         if (blocked) {
           return blocked;
+        }
+
+        if (lookup) {
+          return lookup.readFileRange(path, startLine, endLine);
         }
 
         if (active.review.session.repoPath) {
@@ -609,7 +635,59 @@ export class ReviewRunner {
 
     const tools: StructuredToolInterface[] = [readTool];
 
-    if (active.review.session.repoPath) {
+    if (lookup) {
+      tools.push(
+        tool(
+          async ({ query, glob }: { query: string; glob?: string }) => {
+            const blocked = guardCall();
+            if (blocked) {
+              return blocked;
+            }
+
+            return lookup.searchCode(query, glob);
+          },
+          {
+            name: 'search_code',
+            description: 'Search the repository at the reviewed commit for callers, symbols, or related patterns.',
+            schema: z.object({ query: z.string().min(1).max(200), glob: z.string().max(100).optional() })
+          }
+        ),
+        tool(
+          async ({ pattern }: { pattern: string }) => {
+            const blocked = guardCall();
+            if (blocked) {
+              return blocked;
+            }
+
+            return lookup.findFiles(pattern);
+          },
+          {
+            name: 'find_files',
+            description: 'Find repository file paths matching a substring or glob pattern at the reviewed commit.',
+            schema: z.object({ pattern: z.string().max(200) })
+          }
+        ),
+        tool(
+          async ({ path, startLine, endLine }: { path: string; startLine: number; endLine: number }) => {
+            const blocked = guardCall();
+            if (blocked) {
+              return blocked;
+            }
+
+            return lookup.blameFile(path, startLine, endLine);
+          },
+          {
+            name: 'git_blame',
+            description: 'Check git blame for a range of lines in a file at the reviewed commit.',
+            schema: z.object({
+              path: z.string().min(1),
+              startLine: z.number().int().min(1),
+              endLine: z.number().int().min(1)
+            })
+          }
+        )
+      );
+    } else if (active.review.session.repoPath) {
       const repoPath = active.review.session.repoPath;
       tools.push(
         tool(

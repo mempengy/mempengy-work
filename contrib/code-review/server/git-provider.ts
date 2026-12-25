@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { gitRaw } from '../../../src/feature-api/main';
+import { gitExec, gitRaw } from '../../../src/feature-api/main';
 import { parseUnifiedDiff } from '../common/diff-parser';
 import { parseGitRemoteUrl } from '../common/remote-url';
 import type { DetectedRemote, DiffFile, GitRefsResult } from '../common/types';
@@ -146,6 +146,19 @@ export async function loadLocalGitDiff(repoPath: string, baseRef: string, headRe
   return { files: parseUnifiedDiff(rawDiff), description };
 }
 
+/** Returns true when `sha` is already present as a commit object in `repoPath`. */
+export async function hasLocalCommit(repoPath: string, sha: string): Promise<boolean> {
+  const folder = resolve(repoPath);
+  try {
+    const safeSha = assertSafeRef(sha);
+    const result = await gitExec(folder, ['cat-file', '-e', `${safeSha}^{commit}`], { acceptExitCodes: [0, 1, 128] });
+
+    return result.code === 0;
+  } catch {
+    return false;
+  }
+}
+
 /** Reads a slice of a file from a local git repository (used by read-only review runner tools). */
 export async function readLocalFileRange(repoPath: string, filePath: string, startLine: number, endLine: number, ref?: string): Promise<string> {
   const folder = resolve(repoPath);
@@ -157,10 +170,9 @@ export async function readLocalFileRange(repoPath: string, filePath: string, sta
   let content = '';
   if (ref && ref !== WORKING_TREE_REF) {
     const safeRef = assertSafeRef(ref);
-    content = await gitRaw(folder, ['show', `${safeRef}:${filePath}`]);
-  }
-
-  if (!content && existsSync(resolved)) {
+    const res = await gitExec(folder, ['show', `${safeRef}:${filePath}`], { acceptExitCodes: [0, 128] });
+    content = res.code === 0 ? res.stdout : '';
+  } else if (existsSync(resolved)) {
     content = readFileSync(resolved, 'utf8');
   }
 
@@ -208,29 +220,76 @@ export async function readLocalFileLines(repoPath: string, filePath: string, ref
   return content ? splitFileLines(content) : null;
 }
 
-/** Searches the local repository using `git grep` (fast, respects `.gitignore`, strictly read-only). */
-export async function searchLocalRepo(repoPath: string, query: string, glob?: string): Promise<string> {
+/** Searches the repository using `git grep` (fast, respects `.gitignore`, strictly read-only). */
+export async function searchLocalRepo(repoPath: string, query: string, glob?: string, ref?: string): Promise<string> {
   const folder = resolve(repoPath);
   const trimmed = query.trim();
   if (!trimmed) {
     return '(empty query)';
   }
 
-  const args = ['grep', '-n', '-I', '--fixed-strings', '-m', '30', '--', trimmed];
-  if (glob?.trim()) {
-    args.push(glob.trim());
+  const args = ['grep', '-n', '-I', '--fixed-strings', '-m', '30', '-e', trimmed];
+  if (ref && ref !== WORKING_TREE_REF) {
+    args.push(assertSafeRef(ref));
   }
 
-  const out = await gitRaw(folder, args);
+  if (glob?.trim()) {
+    args.push('--', glob.trim());
+  }
 
-  return out ? out.split('\n').slice(0, 60).join('\n') : '(no matches)';
+  // `git grep` exits 1 when there are zero matches; only >1 indicates an actual failure.
+  const res = await gitExec(folder, args, { acceptExitCodes: [0, 1] });
+  if (res.code === 1 || !res.stdout) {
+    return '(no matches)';
+  }
+
+  return res.stdout.split(/\r?\n/).filter(Boolean).slice(0, 60).join('\n');
 }
 
-export async function blameLocalFile(repoPath: string, filePath: string, startLine: number, endLine: number): Promise<string> {
+function globToRegExp(pattern: string): RegExp {
+  const escaped = pattern
+    .replace(/\\/g, '/')
+    .replace(/[.+^${}()|[\]]/g, '\\$&')
+    .replace(/\*\*/g, '\0')
+    .replace(/\*/g, '[^/]*')
+    .replace(/\?/g, '.')
+    .replace(/\0/g, '.*');
+
+  return new RegExp(escaped, 'i');
+}
+
+/** Lists repository file paths matching a substring or glob pattern at `ref` (or working tree). */
+export async function findFilesInRepo(repoPath: string, pattern: string, ref?: string): Promise<string> {
+  const folder = resolve(repoPath);
+  const trimmed = pattern.trim();
+  const useTree = Boolean(ref && ref !== WORKING_TREE_REF);
+  const args = useTree ? ['ls-tree', '-r', '--name-only', assertSafeRef(ref!)] : ['ls-files'];
+  const res = await gitExec(folder, args, { acceptExitCodes: [0] });
+  const files = res.stdout.split(/\r?\n/).filter(Boolean);
+
+  if (!trimmed) {
+    return files.length > 0 ? files.slice(0, 60).join('\n') : '(no files)';
+  }
+
+  const isGlob = /[*?]/.test(trimmed);
+  const matcher = isGlob ? globToRegExp(trimmed) : null;
+  const lower = trimmed.replace(/\\/g, '/').toLowerCase();
+  const matches = files.filter((file) => (matcher ? matcher.test(file) : file.toLowerCase().includes(lower)));
+
+  return matches.length > 0 ? matches.slice(0, 60).join('\n') : '(no matching files)';
+}
+
+export async function blameLocalFile(repoPath: string, filePath: string, startLine: number, endLine: number, ref?: string): Promise<string> {
   const folder = resolve(repoPath);
   const from = Math.max(1, startLine);
   const to = Math.max(from, Math.min(from + 40, endLine));
-  const out = await gitRaw(folder, ['blame', '--date=short', '-L', `${from},${to}`, '--', filePath]);
+  const args = ['blame', '--date=short', '-L', `${from},${to}`];
+  if (ref && ref !== WORKING_TREE_REF) {
+    args.push(assertSafeRef(ref));
+  }
+
+  args.push('--', filePath);
+  const out = await gitRaw(folder, args);
 
   return out || '(no blame output)';
 }

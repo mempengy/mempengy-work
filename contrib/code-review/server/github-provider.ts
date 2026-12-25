@@ -265,12 +265,77 @@ export class GitHubProvider {
 
   async fetchFileAtRef(owner: string, repo: string, filePath: string, ref: string): Promise<string> {
     const encodedPath = filePath.split('/').map(encodeURIComponent).join('/');
-    const dto = await this.rest<{ content?: string; encoding?: string }>(`/repos/${owner}/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(ref)}`);
-    if (dto.encoding === 'base64' && dto.content) {
-      return Buffer.from(dto.content, 'base64').toString('utf8');
+
+    return this.restRaw(`/repos/${owner}/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(ref)}`, 'application/vnd.github.raw+json');
+  }
+
+  async blameFile(owner: string, repo: string, ref: string, filePath: string, startLine: number, endLine: number): Promise<string> {
+    const from = Math.max(1, startLine);
+    const to = Math.max(from, Math.min(from + 40, endLine));
+    const query = `
+      query($owner: String!, $repo: String!, $expr: String!, $path: String!) {
+        repository(owner: $owner, name: $repo) {
+          object(expression: $expr) {
+            ... on Commit {
+              blame(path: $path) {
+                ranges {
+                  startingLine
+                  endingLine
+                  commit {
+                    abbreviatedOid
+                    authoredDate
+                    author { name }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    const [content, data] = await Promise.all([
+      this.fetchFileAtRef(owner, repo, filePath, ref).catch(() => ''),
+      this.graphql<{
+        repository?: {
+          object?: {
+            blame?: {
+              ranges: {
+                startingLine: number;
+                endingLine: number;
+                commit: { abbreviatedOid?: string; authoredDate?: string; author?: { name?: string } | null };
+              }[];
+            };
+          };
+        };
+      }>(query, { owner, repo, expr: ref, path: filePath })
+    ]);
+
+    const ranges = data.repository?.object?.blame?.ranges ?? [];
+    if (ranges.length === 0) {
+      return '(no blame output)';
     }
 
-    return '';
+    const lines = content ? content.replace(/\r\n/g, '\n').split('\n') : [];
+    const output: string[] = [];
+
+    for (const range of ranges) {
+      const start = Math.max(from, range.startingLine);
+      const end = Math.min(to, range.endingLine);
+      if (start > end) {
+        continue;
+      }
+
+      const sha = range.commit.abbreviatedOid ?? '0000000';
+      const author = range.commit.author?.name ?? 'unknown';
+      const date = (range.commit.authoredDate ?? '').slice(0, 10) || 'unknown';
+      for (let lineNo = start; lineNo <= end; lineNo++) {
+        const text = lines[lineNo - 1] ?? '';
+        output.push(`${sha} (${author} ${date} ${String(lineNo).padStart(4)}) ${text}`);
+      }
+    }
+
+    return output.length > 0 ? output.join('\n') : '(no blame output)';
   }
 
   private async fetchReviewThreads(owner: string, repo: string, number: number): Promise<CommentThread[]> {
@@ -389,6 +454,34 @@ export class GitHubProvider {
     }
 
     return (await response.json()) as T;
+  }
+
+  private async restRaw(path: string, accept: string): Promise<string> {
+    const token = await this.auth.requireGitHubToken();
+    const response = await this.fetchFn(`${GITHUB_API}${path}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: accept,
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'mempengy-work'
+      }
+    });
+
+    if (response.status === 401) {
+      this.auth.markNeedsReauth('github');
+      throw new Error('GitHub session expired. Please sign in again.');
+    }
+
+    if (response.status === 404) {
+      return '';
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(`GitHub API error (${response.status}): ${text.slice(0, 240)}`);
+    }
+
+    return response.text();
   }
 
   private async graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {

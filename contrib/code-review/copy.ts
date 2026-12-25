@@ -291,6 +291,7 @@ export const copy = {
     removeSkill: (name: string) => `Remove ${name}`
   },
   progress: {
+    syncing: 'Syncing repo snapshot…',
     checkingFile: (file: string, current: number, total: number) => `Checking ${file} (${current} of ${total} files)…`,
     starting: 'Preparing diff review…',
     synthesizing: 'Summarizing review notes…',

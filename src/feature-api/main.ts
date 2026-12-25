@@ -21,7 +21,8 @@ export { printHtmlToPdf } from '../main/export/print-html';
 
 // Keeping files, and running git.
 export { readJson, readText, writeAtomic, writeJson } from '../main/json-file';
-export { gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS } from '../main/git';
+export { gitExec, gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS } from '../main/git';
+export type { GitExecOptions, GitExecResult } from '../main/git';
 
 // Models.
 export { CustomOpenAIProvider } from '../main/agent/providers';

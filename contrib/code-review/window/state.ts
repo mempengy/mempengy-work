@@ -35,7 +35,7 @@ export interface LiveProgressState {
   analyzedFiles: number;
   totalFiles: number;
   currentFile?: string;
-  phase: 'starting' | 'checking' | 'synthesizing';
+  phase: 'syncing' | 'starting' | 'checking' | 'synthesizing';
   findingIds: string[];
 }
 

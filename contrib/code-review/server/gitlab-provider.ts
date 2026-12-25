@@ -244,15 +244,42 @@ export class GitLabProvider {
   async fetchFileAtRef(serverId: string, projectPath: string, filePath: string, ref: string): Promise<string> {
     const encodedProject = encodeURIComponent(projectPath);
     const encodedFile = encodeURIComponent(filePath);
-    const dto = await this.rest<{ content?: string; encoding?: string }>(
+
+    return this.restRaw(serverId, `/projects/${encodedProject}/repository/files/${encodedFile}/raw?ref=${encodeURIComponent(ref)}`);
+  }
+
+  async blameFile(serverId: string, projectPath: string, ref: string, filePath: string, startLine: number, endLine: number): Promise<string> {
+    const from = Math.max(1, startLine);
+    const to = Math.max(from, Math.min(from + 40, endLine));
+    const encodedProject = encodeURIComponent(projectPath);
+    const encodedFile = encodeURIComponent(filePath);
+    const ranges = await this.rest<
+      {
+        commit?: { short_id?: string; id?: string; author_name?: string; authored_date?: string; committed_date?: string };
+        lines?: string[];
+      }[]
+    >(
       serverId,
-      `/projects/${encodedProject}/repository/files/${encodedFile}?ref=${encodeURIComponent(ref)}`
+      `/projects/${encodedProject}/repository/files/${encodedFile}/blame?ref=${encodeURIComponent(ref)}&range%5Bstart%5D=${from}&range%5Bend%5D=${to}`
     );
-    if (dto.encoding === 'base64' && dto.content) {
-      return Buffer.from(dto.content, 'base64').toString('utf8');
+
+    if (!Array.isArray(ranges) || ranges.length === 0) {
+      return '(no blame output)';
     }
 
-    return '';
+    const output: string[] = [];
+    let lineNo = from;
+    for (const range of ranges) {
+      const sha = range.commit?.short_id ?? range.commit?.id?.slice(0, 8) ?? '0000000';
+      const author = range.commit?.author_name ?? 'unknown';
+      const date = (range.commit?.authored_date ?? range.commit?.committed_date ?? '').slice(0, 10) || 'unknown';
+      for (const line of range.lines ?? []) {
+        output.push(`${sha} (${author} ${date} ${String(lineNo).padStart(4)}) ${line}`);
+        lineNo++;
+      }
+    }
+
+    return output.length > 0 ? output.join('\n') : '(no blame output)';
   }
 
   private async fetchDiscussions(serverId: string, projectPath: string, iid: number): Promise<CommentThread[]> {
@@ -339,5 +366,35 @@ export class GitLabProvider {
     }
 
     return (await response.json()) as T;
+  }
+
+  private async restRaw(serverId: string, path: string): Promise<string> {
+    const server = this.auth.getGitLabServer(serverId);
+    if (!server) {
+      throw new Error(`Unknown GitLab server: ${serverId}`);
+    }
+
+    const token = await this.auth.requireGitLabToken(serverId);
+    const response = await this.fetchFn(`${server.baseUrl}/api/v4${path}`, {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    });
+
+    if (response.status === 401) {
+      this.auth.markNeedsReauth('gitlab', serverId);
+      throw new Error(`${server.label} session expired. Please sign in again.`);
+    }
+
+    if (response.status === 404) {
+      return '';
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(`GitLab API error (${response.status}): ${text.slice(0, 240)}`);
+    }
+
+    return response.text();
   }
 }

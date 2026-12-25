@@ -20,6 +20,8 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   /** The feature's encrypted keys, by feature id. Left out (in tests), keys are kept in memory only. */
   secretsOf?: (feature: string) => FeatureContext['secrets'];
   dataDir: string;
+  /** User-private OS cache root for disposable feature data, outside exports and OS backups. Defaults next to `dataDir` in tests. */
+  cacheDir?: string;
   /** Where each feature's database lives, in `<id>/feature.db`. Outside the data folder, which an export copies as plain files. */
   databaseDir: string;
   /** The app's own stores, given to the features that have the `core-stores` capability. */
@@ -63,6 +65,12 @@ function contextFor(id: string, deps: HostDeps, opened: Map<string, DatabaseSync
     dataDir: () => {
       const dir = join(deps.dataDir, id);
       mkdirSync(dir, { recursive: true });
+
+      return dir;
+    },
+    cacheDir: () => {
+      const dir = join(deps.cacheDir ?? join(deps.dataDir, '.cache'), id);
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
 
       return dir;
     },

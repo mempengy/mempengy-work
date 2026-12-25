@@ -110,7 +110,7 @@ export interface CodeReviewEvents {
     analyzedFiles: number;
     totalFiles: number;
     currentFile?: string;
-    phase: 'starting' | 'checking' | 'synthesizing';
+    phase: 'syncing' | 'starting' | 'checking' | 'synthesizing';
   };
   reviewFinding: { runId: string; sessionId: string; note: PrivateNote };
   reviewDone: { runId: string; sessionId: string; run: ReviewRun };

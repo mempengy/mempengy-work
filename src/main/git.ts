@@ -17,10 +17,62 @@ export const SAFE = [
   '-c',
   'diff.external=',
   '-c',
-  'core.hooksPath=/dev/null',
+  `core.hooksPath=${process.platform === 'win32' ? 'NUL' : '/dev/null'}`,
   '--no-pager',
   '--no-optional-locks'
 ];
+
+export interface GitExecOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  env?: NodeJS.ProcessEnv;
+  acceptExitCodes?: readonly number[];
+  git?: string;
+}
+
+export interface GitExecResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** Runs `git` with fixed arguments, never through a shell, returning the exit code alongside output. */
+export function gitExec(cwd: string, args: string[], options: GitExecOptions = {}): Promise<GitExecResult> {
+  const { timeoutMs = TIMEOUT_MS, signal, env, acceptExitCodes = [0], git = 'git' } = options;
+
+  return new Promise((resolve, reject) => {
+    execFile(
+      git,
+      [...SAFE, ...args],
+      {
+        cwd,
+        timeout: timeoutMs,
+        signal,
+        maxBuffer: 64 * 1024 * 1024,
+        encoding: 'utf8',
+        env: { ...scrubbedEnv(), ...env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GCM_INTERACTIVE: 'never' }
+      },
+      (failure, stdout, stderr) => {
+        if (!failure) {
+          return resolve({ code: 0, stdout, stderr });
+        }
+
+        const exitCode = typeof (failure as NodeJS.ErrnoException).code === 'number' ? Number((failure as NodeJS.ErrnoException).code) : -1;
+        if (acceptExitCodes.includes(exitCode)) {
+          return resolve({ code: exitCode, stdout, stderr });
+        }
+
+        const message = (stderr || failure.message).trim();
+        const err = new Error(message);
+        if ((failure as NodeJS.ErrnoException).code) {
+          (err as NodeJS.ErrnoException).code = (failure as NodeJS.ErrnoException).code;
+        }
+
+        reject(err);
+      }
+    );
+  });
+}
 
 /** Runs `git` with fixed arguments, never through a shell. Resolves to the output, or an `Error: ...` string the model can act on. */
 export function runGit(cwd: string, args: string[], git = 'git'): Promise<string> {

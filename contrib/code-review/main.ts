@@ -1,13 +1,15 @@
 import { implement, type MainFeature } from '../../src/feature-api/main';
 import { estimateDiffTokens } from './common/diff-parser';
 import { hasPersonaMention } from './common/mention-guard';
-import { parseReviewUrl } from './common/remote-url';
+import { normalizeHost, parseReviewUrl } from './common/remote-url';
 import type { LoadedReview, ReviewSkillItem } from './common/types';
 import { copy } from './copy';
 import { ReviewAuthManager } from './server/auth';
+import { createHybridCodeLookup, createLocalCodeLookup } from './server/code-lookup';
 import { detectGitRemote, listGitRefs, loadLocalGitDiff, readLocalFileLines, splitFileLines } from './server/git-provider';
 import { GitHubProvider } from './server/github-provider';
 import { GitLabProvider } from './server/gitlab-provider';
+import { RepoCacheManager } from './server/repo-cache';
 import { ReviewRunner, type ActiveReviewContext } from './server/review-runner';
 import { CodeReviewStore, STORE_STEPS } from './server/store';
 import { codeReview, codeReviewContract } from './shared';
@@ -21,7 +23,92 @@ export const codeReviewMain: MainFeature = {
     const github = new GitHubProvider(auth);
     const gitlab = new GitLabProvider(auth);
     const runner = new ReviewRunner(context, store);
+    const repoCache = new RepoCacheManager(context.cacheDir());
     const activeContexts = new Map<string, ActiveReviewContext>();
+
+    const verifyLocalRepoForRemote = async (
+      localRepoPath: string | null | undefined,
+      expected: { source: 'github' | 'gitlab'; host: string; repoSlug: string }
+    ): Promise<string | null> => {
+      if (!localRepoPath) {
+        return null;
+      }
+
+      try {
+        const knownGitLabHosts = auth.readSettings().gitlabServers.map((server) => server.baseUrl);
+        const detected = await detectGitRemote(localRepoPath, knownGitLabHosts);
+        if (!detected) {
+          return null;
+        }
+
+        const sameSource = detected.source === expected.source;
+        const sameSlug = detected.repoSlug.toLowerCase() === expected.repoSlug.toLowerCase();
+        const sameHost = normalizeHost(detected.host) === normalizeHost(expected.host);
+
+        return sameSource && sameSlug && sameHost ? localRepoPath : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const createRemoteLookup = (input: {
+      repoKey: string;
+      cloneUrl: string;
+      headSha: string;
+      fallbackRef: string;
+      localRepoPath: string | null;
+      resolveAuthHeader: () => Promise<{ origin: string; value: string } | undefined>;
+      fetchRemoteFile: (filePath: string) => Promise<string>;
+      blameRemoteFile: (filePath: string, startLine: number, endLine: number) => Promise<string>;
+    }) => {
+      let readyBareRepo: string | null = null;
+      let syncPromise: Promise<string | null> | null = null;
+
+      const ensureBareRepo = (): Promise<string | null> => {
+        if (!syncPromise) {
+          syncPromise = (async () => {
+            try {
+              const authHeader = await input.resolveAuthHeader();
+              const result = await repoCache.ensureSnapshot({
+                repoKey: input.repoKey,
+                cloneUrl: input.cloneUrl,
+                headSha: input.headSha,
+                fallbackRef: input.fallbackRef,
+                authHeader
+              });
+              readyBareRepo = result.bareRepoPath;
+
+              return result.bareRepoPath;
+            } catch {
+              return null;
+            }
+          })();
+        }
+
+        return syncPromise;
+      };
+
+      // Kick off background warm-up immediately without blocking PR/MR open.
+      if (!input.localRepoPath) {
+        void ensureBareRepo();
+      } else {
+        void repoCache.hasSnapshotCommit(input.repoKey, input.headSha).then((existing) => {
+          if (existing) {
+            readyBareRepo = existing;
+          }
+        });
+      }
+
+      return createHybridCodeLookup({
+        localRepoPath: input.localRepoPath,
+        headSha: input.headSha,
+        ensureBareRepo,
+        getReadyBareRepo: () => readyBareRepo,
+        withRepoReader: (bareRepoPath, fn) => repoCache.withReader(bareRepoPath, fn),
+        fetchRemoteFile: input.fetchRemoteFile,
+        blameRemoteFile: input.blameRemoteFile
+      });
+    };
 
     const requireActive = (sessionId: string): ActiveReviewContext => {
       const active = activeContexts.get(sessionId);
@@ -40,13 +127,16 @@ export const codeReviewMain: MainFeature = {
     };
 
     const loadGitHubPr = async (input: { owner: string; repo: string; number: number; localRepoPath?: string | null }): Promise<LoadedReview> => {
-      const data = await github.loadPullRequest(input.owner, input.repo, input.number);
       const slug = `${input.owner}/${input.repo}`;
+      const [data, verifiedLocalRepo] = await Promise.all([
+        github.loadPullRequest(input.owner, input.repo, input.number),
+        verifyLocalRepoForRemote(input.localRepoPath, { source: 'github', host: 'github.com', repoSlug: slug })
+      ]);
       const session = store.upsertSession({
         id: `gh:${slug}#${input.number}`,
         source: 'github',
         title: data.title,
-        repoPath: input.localRepoPath ?? null,
+        repoPath: verifiedLocalRepo,
         hostId: 'github.com',
         repoSlug: slug,
         externalId: String(input.number),
@@ -66,21 +156,39 @@ export const codeReviewMain: MainFeature = {
         estimatedTokens: estimateDiffTokens(data.files)
       };
 
-      activeContexts.set(session.id, {
-        review,
-        fetchRemoteFile: (filePath) => github.fetchFileAtRef(input.owner, input.repo, filePath, data.diffRefs.headSha)
+      const fetchRemoteFile = (filePath: string) => github.fetchFileAtRef(input.owner, input.repo, filePath, data.diffRefs.headSha);
+      const lookup = createRemoteLookup({
+        repoKey: `github:github.com:${slug.toLowerCase()}`,
+        cloneUrl: `https://github.com/${slug}.git`,
+        headSha: data.diffRefs.headSha,
+        fallbackRef: `refs/pull/${input.number}/head`,
+        localRepoPath: verifiedLocalRepo,
+        resolveAuthHeader: async () => {
+          const token = await auth.requireGitHubToken();
+
+          return { origin: 'https://github.com', value: `Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}` };
+        },
+        fetchRemoteFile,
+        blameRemoteFile: (filePath, startLine, endLine) => github.blameFile(input.owner, input.repo, data.diffRefs.headSha, filePath, startLine, endLine)
       });
+
+      activeContexts.set(session.id, { review, lookup, fetchRemoteFile });
 
       return review;
     };
 
     const loadGitLabMr = async (input: { serverId: string; projectPath: string; iid: number; localRepoPath?: string | null }): Promise<LoadedReview> => {
-      const data = await gitlab.loadMergeRequest(input.serverId, input.projectPath, input.iid);
+      const server = auth.getGitLabServer(input.serverId);
+      const host = server ? normalizeHost(server.baseUrl) : input.serverId;
+      const [data, verifiedLocalRepo] = await Promise.all([
+        gitlab.loadMergeRequest(input.serverId, input.projectPath, input.iid),
+        verifyLocalRepoForRemote(input.localRepoPath, { source: 'gitlab', host, repoSlug: input.projectPath })
+      ]);
       const session = store.upsertSession({
         id: `gl:${input.serverId}:${input.projectPath}!${input.iid}`,
         source: 'gitlab',
         title: data.title,
-        repoPath: input.localRepoPath ?? null,
+        repoPath: verifiedLocalRepo,
         hostId: input.serverId,
         repoSlug: input.projectPath,
         externalId: String(input.iid),
@@ -100,10 +208,27 @@ export const codeReviewMain: MainFeature = {
         estimatedTokens: estimateDiffTokens(data.files)
       };
 
-      activeContexts.set(session.id, {
-        review,
-        fetchRemoteFile: data.diffRefs ? (filePath) => gitlab.fetchFileAtRef(input.serverId, input.projectPath, filePath, data.diffRefs!.headSha) : undefined
-      });
+      const fetchRemoteFile = data.diffRefs ? (filePath: string) => gitlab.fetchFileAtRef(input.serverId, input.projectPath, filePath, data.diffRefs!.headSha) : undefined;
+      const lookup =
+        data.diffRefs && server && fetchRemoteFile
+          ? createRemoteLookup({
+              repoKey: `gitlab:${host}:${input.projectPath.toLowerCase()}`,
+              cloneUrl: `${server.baseUrl}/${input.projectPath}.git`,
+              headSha: data.diffRefs.headSha,
+              fallbackRef: `refs/merge-requests/${input.iid}/head`,
+              localRepoPath: verifiedLocalRepo,
+              resolveAuthHeader: async () => {
+                const token = await auth.requireGitLabToken(input.serverId);
+
+                return { origin: new URL(server.baseUrl).origin, value: `Basic ${Buffer.from(`oauth2:${token}`).toString('base64')}` };
+              },
+              fetchRemoteFile,
+              blameRemoteFile: (filePath, startLine, endLine) =>
+                gitlab.blameFile(input.serverId, input.projectPath, data.diffRefs!.headSha, filePath, startLine, endLine)
+            })
+          : undefined;
+
+      activeContexts.set(session.id, { review, lookup, fetchRemoteFile });
 
       return review;
     };
@@ -207,7 +332,7 @@ export const codeReviewMain: MainFeature = {
             estimatedTokens: estimateDiffTokens(data.files)
           };
 
-          activeContexts.set(session.id, { review });
+          activeContexts.set(session.id, { review, lookup: createLocalCodeLookup(repoPath, headRef) });
 
           return review;
         },
@@ -424,7 +549,11 @@ export const codeReviewMain: MainFeature = {
         },
 
         readFileLines: async ({ sessionId, filePath }) => {
-          const { review, fetchRemoteFile } = requireActive(sessionId);
+          const { review, lookup, fetchRemoteFile } = requireActive(sessionId);
+          if (lookup) {
+            return lookup.readFileLines(filePath);
+          }
+
           const { repoPath, source, headRef } = review.session;
           if (fetchRemoteFile) {
             const content = await fetchRemoteFile(filePath);
@@ -463,6 +592,7 @@ export const codeReviewMain: MainFeature = {
       onQuit: () => {
         auth.dispose();
         runner.dispose();
+        repoCache.dispose();
       }
     };
   }

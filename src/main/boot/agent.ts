@@ -60,6 +60,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
       localAccess: localAccessOf(models, stores, services)
     },
     dataDir: join(paths.history, 'contrib'),
+    cacheDir: join(paths.cache, 'contrib'),
     // Under history, so "Clear data" removes them, but apart from `contrib/`, which an export copies as plain files.
     databaseDir: join(paths.history, 'feature-databases'),
     chat: (id) => threads.get(id) ?? undefined,
