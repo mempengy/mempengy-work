@@ -5,7 +5,6 @@
 import { findSections, headings, normalizeHeading } from '../../../shared/outline';
 import { excerptOf, extentOf, headingOf, NO_BLOCK, type Identified } from '../../../shared/block-ids';
 import { loose, splitBlocks } from '../../../shared/block-merge';
-import { parseFlow } from '../../../shared/flow';
 import type { CellWrite } from '../../../shared/office';
 import type { Artifact } from '../../../shared/ipc';
 
@@ -110,17 +109,9 @@ export function isCellWriteIn(part: string, sheet: string, cells: CellWrite[]): 
 const titlesOf = (markdown: string) => [...markdown.matchAll(/^## (.+)$/gm)].map((found) => found[1].trim());
 const slideCount = (markdown: string) => [...markdown.matchAll(/^## Slide (\d+)/gm)].length;
 
-function flowNodeIds(markdown: string): string[] {
-  try {
-    return parseFlow(markdown).nodes.map((node) => node.id);
-  } catch {
-    return [];
-  }
-}
-
 /** The parts an artifact has, in words, for a claim that names none of them. */
 function describeParts(artifact: Claimable): string {
-  return PART_RULES[artifact.kind].describe(artifact);
+  return rulesOf(artifact.kind).describe(artifact);
 }
 
 function officePartOf(part: string, { format, markdown }: Claimable): string | null {
@@ -180,10 +171,10 @@ function findBlockPart(wanted: string, blocks: Identified[]): Named | null {
   return found.length ? { part: partOfBlock(found[0].text), blockIds: [found[0].id] } : null;
 }
 
-const placeless = (name: string): Named => ({ part: name, blockIds: [NO_BLOCK] });
+export const placeless = (name: string): Named => ({ part: name, blockIds: [NO_BLOCK] });
 
 /** What each kind of artifact calls its parts. Typed by kind, so a new kind cannot be added without saying what its parts are. */
-interface PartRules {
+export interface PartRules {
   /** The parts, in words, for a claim that names none of them. */
   describe: (artifact: Claimable) => string;
   /** The part a claim names (never `page`, which every kind has), or null. */
@@ -192,11 +183,23 @@ interface PartRules {
   changed: (before: string, after: string, blocks: Identified[]) => Written[];
   /** What to add to the message when a part is not found. */
   hint?: string;
+  /** Whether a rewrite changes a claimed part this kind names, or undefined when the part is not of this kind. */
+  changesPart?: (part: string, before: string, after: string) => boolean | undefined;
 }
 
-const PAGE_ONLY: Written[] = [{ part: 'page', blockId: NO_BLOCK }];
+export const PAGE_ONLY: Written[] = [{ part: 'page', blockId: NO_BLOCK }];
 
-const PART_RULES: Record<Artifact['kind'], PartRules> = {
+/** The rules of the kinds a feature adds, given when the feature starts. */
+const featureRules = new Map<string, PartRules>();
+
+export const registerPartRules = (kind: string, rules: PartRules): void => void featureRules.set(kind, rules);
+
+/** What a kind's parts are called. A kind with no rules of its own has only its page. */
+const rulesOf = (kind: Artifact['kind']): PartRules => CORE_RULES[kind as 'doc' | 'office'] ?? featureRules.get(kind) ?? PAGE_RULES;
+
+const PAGE_RULES: PartRules = { describe: () => 'page', find: () => null, changed: () => PAGE_ONLY };
+
+const CORE_RULES: Record<'doc' | 'office', PartRules> = {
   doc: {
     describe: ({ markdown }) =>
       `${['page', ...new Set(headings(markdown).map((heading) => `heading:${heading}`))].join(', ')}, or block:<some words of one paragraph>`,
@@ -213,20 +216,6 @@ const PART_RULES: Record<Artifact['kind'], PartRules> = {
       ),
     hint: ' Add #1, #2 and so on to a heading that is used twice.'
   },
-  flow: {
-    describe: ({ markdown }) => ['page', ...flowNodeIds(markdown).map((id) => `node:${id}`)].join(', '),
-    find(part, { markdown }) {
-      const node = /^node:\s*(.+)$/i.exec(part)?.[1];
-
-      return node && flowNodeIds(markdown).includes(node) ? placeless(`node:${node}`) : null;
-    },
-    changed: (before, after) =>
-      flowNodeIds(after)
-        .filter((id) => nodeText(before, id) !== nodeText(after, id))
-        .map((id) => ({ part: `node:${id}`, blockId: NO_BLOCK }))
-  },
-  a2ui: { describe: () => 'page', find: () => null, changed: () => PAGE_ONLY },
-  html: { describe: () => 'page', find: () => null, changed: () => PAGE_ONLY },
   office: {
     describe({ format, markdown }) {
       if (format === 'pptx') {
@@ -249,14 +238,14 @@ function findPart(part: string, artifact: Claimable, blocks: Identified[]): Name
     return placeless('page');
   }
 
-  return PART_RULES[artifact.kind].find(part, artifact, blocks);
+  return rulesOf(artifact.kind).find(part, artifact, blocks);
 }
 
 /** The parts a claim means, spelled as they are kept. Throws, saying what there is, when the artifact has no such part. */
 export function resolvePart(raw: string, artifact: Claimable, blocks: Identified[] = []): Named {
   const found = findPart(raw.trim(), artifact, blocks);
   if (!found) {
-    const repeated = PART_RULES[artifact.kind].hint ?? '';
+    const repeated = rulesOf(artifact.kind).hint ?? '';
     throw new Error(`There is no part "${raw.trim()}" in this artifact. Its parts are: ${describeParts(artifact)}.${repeated}`);
   }
 
@@ -291,18 +280,6 @@ const sectionsText = (markdown: string, heading: string) =>
     .map((section) => markdown.slice(section.start, section.end).trim())
     .join('\n\n');
 
-/** A node with its edges, as text to compare. */
-function nodeText(markdown: string, id: string): string {
-  try {
-    const { nodes, edges } = parseFlow(markdown);
-    const node = nodes.find((candidate) => candidate.id === id);
-
-    return JSON.stringify([node && { ...node, x: undefined, y: undefined }, edges.filter((edge) => edge.source === id || edge.target === id)]);
-  } catch {
-    return markdown;
-  }
-}
-
 /** Whether a rewrite of an artifact's text from `before` to `after` changes the claimed part. */
 export function changesPart(part: string, before: string, after: string): boolean {
   if (before === after) {
@@ -314,9 +291,11 @@ export function changesPart(part: string, before: string, after: string): boolea
     return sectionsText(before, heading) !== sectionsText(after, heading);
   }
 
-  const node = nameOfPart(part, 'node:');
-  if (node !== null) {
-    return nodeText(before, node) !== nodeText(after, node);
+  for (const rules of featureRules.values()) {
+    const changed = rules.changesPart?.(part, before, after);
+    if (changed !== undefined) {
+      return changed;
+    }
   }
 
   return part === 'page';
@@ -371,7 +350,7 @@ export function changedParts(kind: Artifact['kind'], before: string, after: stri
     return [];
   }
 
-  return PART_RULES[kind].changed(before, after, blocks);
+  return rulesOf(kind).changed(before, after, blocks);
 }
 
 /** Whether two parts of one artifact cover some of the same thing, so that two agents could not work on them side by side. */

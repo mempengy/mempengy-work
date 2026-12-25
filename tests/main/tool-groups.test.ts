@@ -166,7 +166,7 @@ test('loading a group hands over its guide, and the work prompt no longer carrie
     assert.ok(!work.includes(gone), gone);
   }
 
-  for (const kept of ['artifact_create', 'artifact_section', 'web_fetch', 'use_tools', 'visuals (', 'browser (']) {
+  for (const kept of ['artifact_create', 'artifact_section', 'web_fetch', 'use_tools', 'visuals (']) {
     assert.ok(work.includes(kept), kept);
   }
 

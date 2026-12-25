@@ -2,7 +2,7 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useRef } from 'preact/hooks';
 import { Handle, type Node, type NodeProps } from '@xyflow/react';
 import { GitBranch, LogIn, LogOut, Settings2 } from 'lucide-preact';
-import type { FlowNodeKind } from '../../../../src/shared/flow';
+import type { FlowNodeKind } from '../../common/flow';
 import { cn } from '../../../../src/renderer/src/lib/utils';
 import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';
 import { copy } from '../../../../src/themes/active';

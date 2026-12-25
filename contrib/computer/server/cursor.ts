@@ -33,6 +33,8 @@ export interface CursorAim {
   isClick?: boolean;
   /** Where a drag lets go, from the window's corner as it was when the drag began. */
   dragTo?: Point;
+  /** The window as the caller has just seen it. With it the cursor does not look the window up again: the follow-up look corrects any drift. */
+  seen?: Pick<WindowInfo, 'x' | 'y' | 'onScreen'>;
 }
 
 interface Glide {
@@ -87,7 +89,7 @@ export class WindowCursor {
   ) {}
 
   /** Moves to a point in a window. A drag presses there and then glides to where it lets go. */
-  async show({ windowId, offset, text, isClick, dragTo }: CursorAim): Promise<void> {
+  async show({ windowId, offset, text, isClick, dragTo, seen }: CursorAim): Promise<void> {
     if (this.isClosed) {
       return;
     }
@@ -102,7 +104,9 @@ export class WindowCursor {
     clearTimeout(this.frameTimer);
     this.scheduleFollow();
     this.surface.setLabel(text);
-    if (!(await this.locate()) || this.aim !== aim) {
+    if (seen?.onScreen) {
+      this.corner = { x: seen.x, y: seen.y };
+    } else if (!(await this.locate()) || this.aim !== aim) {
       return;
     }
 

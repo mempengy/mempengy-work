@@ -1,14 +1,14 @@
-import { Files, GitCompareArrows, Globe, MoreHorizontal, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
+import { Files, GitCompareArrows, MoreHorizontal, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
 
 import { chatSlots, isTabOffered } from '@/chat-slots';
 import { runningBackground } from '@/background';
-import { keyOf, layoutOf, openTab } from '@/tabs';
+import { keyOf, layoutOf, openTab, type Tab } from '@/tabs';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { labelOf, tabMeta } from './tab-labels';
 import { menuTabs } from '@/contrib-host/registry';
-import { useMenuOverBrowser } from './use-menu-over-browser';
+import { useMenuOverNativeView } from './use-menu-over-native-view';
 import { copy } from '../../../../themes/active';
 import { usePaneId, usePaneMode, usePaneThread } from '@/pane-context';
 
@@ -68,9 +68,9 @@ function RecentlyClosed({ id }: { id: string }) {
 }
 
 /** The … menu: everything that exists (open or not) and what was closed recently. */
-export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: string }) {
+export function OpenMenu({ id, activeTab }: { id: string; activeTab?: Tab }) {
   const thread = usePaneThread();
-  const { open, onOpenChange, release } = useMenuOverBrowser(browserTabId);
+  const { open, onOpenChange, release } = useMenuOverNativeView(activeTab);
 
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
@@ -84,10 +84,6 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
         <MenuItem onSelect={() => openTab(id, { kind: 'artifacts' })}>
           <LayoutGrid size={13} class="shrink-0 text-muted-foreground" />
           <span class="flex-1">{copy.pane.tabs.artifacts}</span>
-        </MenuItem>
-        <MenuItem onSelect={() => openTab(id, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
-          <Globe size={13} />
-          <span class="flex-1">{copy.pane.tabs.browser}</span>
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { kind: 'files' })}>
           <Files size={13} />
@@ -105,11 +101,11 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
           <span class="flex-1">{copy.pane.tabs.sideChats}</span>
         </MenuItem>
         <PaneTabItem id={id} />
-        {menuTabs().map(({ kind }) => {
+        {menuTabs().map(({ kind, create }) => {
           const Icon = tabMeta({ kind }, id).icon;
 
           return (
-            <MenuItem key={kind} onSelect={() => openTab(id, { kind })}>
+            <MenuItem key={kind} onSelect={() => openTab(id, create?.() ?? { kind })}>
               <Icon size={13} />
               <span class="flex-1">{labelOf({ kind }, id)}</span>
             </MenuItem>

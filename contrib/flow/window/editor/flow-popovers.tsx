@@ -1,6 +1,6 @@
 import { useRef } from 'preact/hooks';
 import { Trash2 } from 'lucide-preact';
-import type { FlowNodeKind } from '../../../../src/shared/flow';
+import type { FlowNodeKind } from '../../common/flow';
 import { copy } from '../../../../src/themes/active';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { Input } from '../../../../src/renderer/src/components/ui/input';

@@ -3,8 +3,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { STANDALONE_TOOLS } from '../../../../shared/transcript';
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups';
 
-import { computerSession } from '@/state/computer';
-import { workingTabs } from '@/browser';
 import type { ToolDraft } from '@/tool-drafts';
 import { cn } from '@/lib/utils';
 import { Collapse } from '../ui/motion';
@@ -17,6 +15,7 @@ import { useEnter } from './enter';
 import { useRememberedOpen } from './open-rows';
 import { copy } from '../../../../themes/active';
 import { toolIcon, toolMeta } from './tool-words';
+import { chatSlots } from '@/chat-slots';
 import { Screenshot, ToolCard } from './tool-display';
 import { usePaneThreadId } from '@/pane-context';
 
@@ -155,9 +154,7 @@ function findPeekedShot(items: GroupItem[], isWorking: boolean, chat: string | n
     return shot;
   }
 
-  const hasLiveCard = shot.name.startsWith('computer_')
-    ? computerSession.value?.threadId === chat && !!computerSession.value.window
-    : !!workingTabs.value[chat];
+  const hasLiveCard = (chatSlots.workedViews ?? []).some((view) => view.owns(shot.name) && view.showsLive(chat, shot.name));
 
   return hasLiveCard ? undefined : shot;
 }

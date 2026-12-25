@@ -17,7 +17,6 @@ import { showTools } from './agent/tools/show-tools';
 import { toolGroupTools } from './agent/tool-groups';
 import { webTools } from './agent/tools/web-tools';
 import type { ArtifactStore } from './artifacts';
-import { browserTools } from './browser/tools';
 import type { CommentStore } from './comments';
 import type { ThreadStore } from './db';
 import type { TranscriptStore } from './transcript-store';
@@ -29,8 +28,6 @@ import type { SandboxManager } from './sandbox';
 import type { SearchService } from './search';
 import type { Settings } from './settings';
 import type { ShownStore } from './shown';
-import { thumbnail } from './thumbnail';
-import { getBrowser } from './window';
 import { threadSandbox } from './thread-sandbox';
 
 export interface CoreToolDeps {
@@ -66,7 +63,6 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
 
   return () => [
     ...shellTools({ ...sandboxed, networkApprovals }),
-    ...browserTools(getBrowser, thumbnail),
     ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: firstParty.actorOf, claims: firstParty.claiming }),
     ...firstParty.tools(),
     ...askTools(),

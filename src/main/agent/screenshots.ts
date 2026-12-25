@@ -1,4 +1,5 @@
 import { createMiddleware, ToolMessage } from 'langchain';
+import { viewOf } from '../../shared/tool-views';
 import { textOf } from './messages';
 
 /**
@@ -24,12 +25,12 @@ interface Kind {
 
 const KINDS: Kind[] = [
   {
-    isFrom: (name) => name.startsWith('computer_') && name !== 'computer_list',
+    isFrom: (name) => viewOf(name) === 'window',
     content: WINDOW_CONTENT,
     note: '[An older view of the window was removed. Look again if you need one.]'
   },
   {
-    isFrom: (name) => name.startsWith('browser_') && name !== 'browser_extract_text',
+    isFrom: (name) => viewOf(name) === 'page',
     content: PAGE_CONTENT,
     note: '[An older view of the page was removed. Take a snapshot or screenshot if you need one.]'
   }

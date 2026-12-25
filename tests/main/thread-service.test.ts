@@ -37,8 +37,7 @@ function setup() {
       }
     },
     artifacts: { copyThread: () => new Map() },
-    comments: { copyThread: () => new Map() },
-    closeBrowserTabs: (id) => void log.push(`browser ${id}`)
+    comments: { copyThread: () => new Map() }
   };
   const id = threads.create(null, 'm').id;
   const turn = (text: string, checkpoint: string | null) => {
@@ -57,8 +56,8 @@ test('deleting a chat removes its side chats first, and everything that belonged
   assert.ok(!threads.get(id));
   assert.ok(!threads.get(side.id));
   const steps = (threadId: string) => log.filter((line) => line.endsWith(threadId)).map((line) => line.split(' ')[0]);
-  assert.deepEqual(steps(side.id), ['stop', 'jobs', 'forget', 'network', 'tracker', 'scratch', 'browser']);
-  assert.deepEqual(steps(id), ['stop', 'jobs', 'forget', 'network', 'tracker', 'scratch', 'browser']);
+  assert.deepEqual(steps(side.id), ['stop', 'jobs', 'forget', 'network', 'tracker', 'scratch']);
+  assert.deepEqual(steps(id), ['stop', 'jobs', 'forget', 'network', 'tracker', 'scratch']);
   assert.ok(log.indexOf(`forget ${side.id}`) < log.indexOf(`forget ${id}`), 'side chat goes first');
 });
 

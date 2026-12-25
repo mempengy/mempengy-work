@@ -1,5 +1,5 @@
 import type { useReactFlow } from '@xyflow/react';
-import type { FlowData } from '../../../../src/shared/flow';
+import type { FlowData } from '../../common/flow';
 import { layoutFlow } from './model';
 import type { FlowGraph } from './use-flow-graph';
 

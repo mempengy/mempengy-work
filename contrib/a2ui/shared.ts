@@ -7,6 +7,7 @@ export const a2ui: FeatureManifest = {
   id: 'a2ui',
   // It reads and writes the chats' documents, signed and guarded like the other agents' writes.
   capabilities: ['core-stores'],
+  artifactKinds: ['a2ui'],
   tools: {
     a2ui_create: changing,
     a2ui_update: changing,
@@ -21,3 +22,9 @@ export const a2ui: FeatureManifest = {
     }
   }
 };
+
+declare module '../../src/shared/artifact-kinds' {
+  interface FeatureArtifactKinds {
+    a2ui: true;
+  }
+}

@@ -1,5 +1,5 @@
 import type { ArtifactStore } from '../../artifacts';
-import { artifactTypes } from '../../artifact-types';
+import { artifactMarker } from '../../../shared/inline-artifact-links';
 import type { ArtifactKind } from '../../../shared/ipc';
 import type { Actor } from '../../../shared/actor';
 import type { CommentStore } from '../../comments';
@@ -14,7 +14,7 @@ import type { LostComment } from '../../comment-follow';
 export type { ClaimAccess } from './claim-guard';
 
 export const linkMarkerFor = (artifact: { id: number; title: string; kind: ArtifactKind }): string =>
-  artifactTypes[artifact.kind].linkMarker(artifact.id, artifact.title);
+  artifactMarker(artifact.kind, artifact.id, artifact.title);
 
 /** Said to the model whenever a change to a title line has renamed the document, so that it does not report the old name. */
 export const renameNote = (before: string | undefined, after: string) =>

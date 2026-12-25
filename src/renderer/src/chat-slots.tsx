@@ -150,8 +150,12 @@ export interface ExperimentalSlot {
 
 /** Calls of the feature's tools that the transcript folds into one line, named `label`: "Hatched 3 experts". */
 export interface ToolGroupSlot {
-  tools: string[];
+  /** The tools, by name; or all whose name starts with `prefix`. */
+  tools?: string[];
+  prefix?: string;
   label: (count: number) => string;
+  /** A failed call still did this: a command that fails was run. */
+  includesFailed?: boolean;
 }
 
 export interface ApprovalSlotProps {
@@ -223,6 +227,37 @@ export interface ChatSlots {
   approvalWarnings?: readonly ApprovalWarning[];
   /** What the interface says while the model writes a call, for a tool that has its own words. */
   draftLabels?: Readonly<Record<string, string>>;
+  /** The icon of the feature's tools, by the prefix of their names. */
+  toolIcons?: Readonly<Record<string, LucideIcon>>;
+  /** The infinitive a call is asked about in ("open Calculator"), for a tool that has its own; undefined for any other. */
+  wantsOf?: (toolName: string, args: Record<string, unknown>) => string | undefined;
+  /** What an approval card for the feature's tool is titled, for a tool that has its own; undefined for any other. */
+  approvalTitleOf?: (toolName: string, args: Record<string, unknown>, personaName: string) => string | undefined;
+  /** Places a feature's tools work in (a window, a page), which the transcript keeps a last view of. */
+  workedViews?: readonly WorkedView[];
+}
+
+/** What a turn worked in, as a feature sees it. */
+export interface WorkedTarget {
+  /** One per place, so that a turn's calls in the same place are one. */
+  key: string;
+  /** The newest screenshot of the place in the turn. */
+  image?: string;
+  /** What the feature found out about the place from the call. */
+  detail: unknown;
+}
+
+/** A kind of place the agent works in, and how the transcript shows it live and afterwards. */
+export interface WorkedView {
+  /** The place a tool call worked in, when it did. */
+  workedIn: (block: Extract<Block, { kind: 'tool' }>) => { key: string; detail: unknown } | undefined;
+  /** Whether the card at the end of the conversation stands for the place now, so it needs no card for its last view. */
+  isLive: (threadId: string, target: WorkedTarget) => boolean;
+  /** Whether a live card shows what the feature's tool call is working in, so the newest screenshot needs no copy. */
+  showsLive: (threadId: string, toolName: string) => boolean;
+  /** Whether a call is one of the feature's. */
+  owns: (toolName: string) => boolean;
+  LastView: ComponentType<{ threadId: string; target: WorkedTarget }>;
 }
 
 export const chatSlots: ChatSlots = {};
@@ -240,9 +275,30 @@ function drawBoth<Props extends object>(first: ComponentType<Props>, second: Com
   );
 }
 
+/** Two functions that each answer for their own tools, as one: the first answer that is not undefined. */
+function firstAnswer<Args extends unknown[]>(
+  first: ((...args: Args) => string | undefined) | undefined,
+  second: ((...args: Args) => string | undefined) | undefined
+): ((...args: Args) => string | undefined) | undefined {
+  return first && second ? (...args) => first(...args) ?? second(...args) : (first ?? second);
+}
+
 /** Slots that more than one feature may fill are joined; the others are the one feature's, and a second filling them replaces the first. */
 export function fillChatSlots(slots: ChatSlots) {
-  const { ChatStrip, TranscriptTail, approvalCards, toolWords, draftLabels, toolGroups, approvalWarnings, holdsRoom } = chatSlots;
+  const {
+    ChatStrip,
+    TranscriptTail,
+    approvalCards,
+    toolWords,
+    draftLabels,
+    toolGroups,
+    approvalWarnings,
+    holdsRoom,
+    toolIcons,
+    workedViews,
+    wantsOf,
+    approvalTitleOf
+  } = chatSlots;
   Object.assign(chatSlots, slots);
   if (ChatStrip && slots.ChatStrip) {
     chatSlots.ChatStrip = drawBoth(ChatStrip, slots.ChatStrip);
@@ -257,6 +313,10 @@ export function fillChatSlots(slots: ChatSlots) {
     chatSlots.holdsRoom = (threadId) => before(threadId) || after(threadId);
   }
 
+  chatSlots.wantsOf = firstAnswer(wantsOf, slots.wantsOf);
+  chatSlots.approvalTitleOf = firstAnswer(approvalTitleOf, slots.approvalTitleOf);
+  chatSlots.toolIcons = { ...toolIcons, ...slots.toolIcons };
+  chatSlots.workedViews = [...(workedViews ?? []), ...(slots.workedViews ?? [])];
   chatSlots.approvalCards = { ...approvalCards, ...slots.approvalCards };
   chatSlots.toolWords = { ...toolWords, ...slots.toolWords };
   chatSlots.draftLabels = { ...draftLabels, ...slots.draftLabels };

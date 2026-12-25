@@ -4,7 +4,7 @@
  */
 import { theme } from '../../../src/themes/active';
 import electron, { type BrowserWindow } from 'electron';
-import { STOP_KEYS } from '../../../src/shared/computer';
+import { STOP_KEYS } from '../common/rules';
 import { AGENT_CURSOR_COLOR } from '../../../src/main/agent-cursor';
 import { WindowCursor, type CursorAim } from './cursor';
 import { openCursorWindow } from './cursor-window';

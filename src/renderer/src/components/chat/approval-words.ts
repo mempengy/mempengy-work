@@ -1,6 +1,7 @@
 /** How an approval card puts a waiting tool call to the person: the question, what would happen and the words on the buttons. */
 import { effectOf } from '../../../../shared/policy';
 import { isRecord } from '../../../../shared/guards';
+import { chatSlots } from '@/chat-slots';
 import { copy } from '../../../../themes/active';
 
 export type Preview =
@@ -184,12 +185,9 @@ function describeOther(name: string, args: Args, personaName: string): RequestWo
   const action = humanizeName(name);
   const words = { approve: copy.chat.approval.allow, deny: copy.chat.approval.deny, preview: fieldsOf(args) };
 
-  if (name.startsWith('computer_')) {
-    const appName = humanizeName(textOf(args.app).split('.').pop() ?? '') || copy.chat.wants.anApp;
-    const phrases: Record<string, (app: string) => string> = copy.chat.wants.app;
-    const phrase = name === 'computer_list' ? copy.chat.wants.seeApps : (phrases[name] ?? copy.chat.wants.app.other)(appName);
-
-    return { ...words, title: copy.chat.approval.appTitle(personaName, phrase) };
+  const featureTitle = chatSlots.approvalTitleOf?.(name, args, personaName);
+  if (featureTitle) {
+    return { ...words, title: featureTitle };
   }
 
   return { ...words, title: copy.chat.approval.externalTitle(action), ...(isExternal ? { hint: copy.chat.approval.externalHint } : {}) };
