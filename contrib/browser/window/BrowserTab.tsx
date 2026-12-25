@@ -43,10 +43,14 @@ interface Insets {
   bottom: number;
 }
 
+const NO_INSETS: Insets = { left: 0, top: 0, right: 0, bottom: 0 };
+
+const sameInsets = (a: Insets, b: Insets) => a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
+
 /** How far the page stops short of each side of its slot. Between split panes the sides that are not the window's edge leave room for the dividers. */
 function insetsOf(rect: DOMRect, isSplit: boolean): Insets {
   if (!isSplit) {
-    return { left: 0, top: 0, right: 0, bottom: 0 };
+    return NO_INSETS;
   }
 
   return {
@@ -69,7 +73,8 @@ function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visib
   const ref = useRef<HTMLDivElement>(null);
   const isSplit = (usePaneContext()?.paneCount ?? 1) > 1;
   const preview = browserPreviews.value[tabId];
-  const [still, setStill] = useState<(Still & { insets: Insets }) | null>(null);
+  const [still, setStill] = useState<Still | null>(null);
+  const [insets, setInsets] = useState<Insets>(NO_INSETS);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !window.pengy) {
@@ -79,16 +84,18 @@ function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visib
     const freeze = createResizeFreeze({
       capture: (size) => captureStill(tabId, size),
       bounds: (bounds) => browserApi.bounds(tabId, bounds),
-      // The image is laid where the page was, so it must not cover the dividers either.
-      show: (next) => setStill(next && { ...next, insets: insetsOf(el.getBoundingClientRect(), isSplit) }),
+      show: setStill,
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     });
     // Position changes (pane/sidebar animations) don't trigger ResizeObserver, so check per frame;
     // main is only messaged when something changed.
     let raf = 0;
     const tick = () => {
+      const slot = el.getBoundingClientRect();
+      // The pictures are laid where the page is, so they leave the dividers clear too.
+      setInsets((current) => (sameInsets(current, insetsOf(slot, isSplit)) ? current : insetsOf(slot, isSplit)));
       freeze.tick({
-        rect: pageRect(el.getBoundingClientRect(), isSplit),
+        rect: pageRect(slot, isSplit),
         visible: visible && appPage.value === 'chat' && overlays.value === 0 && !menusOverNativeView.value[tabId] && !isThreadDragging.value,
         dragging: dragging.value || isThreadDragging.value,
         intent: resizeIntent.value
@@ -107,13 +114,10 @@ function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visib
 
   return (
     <div ref={ref} class="relative flex-1 overflow-hidden">
-      {preview && <img src={`data:image/png;base64,${preview}`} class="absolute inset-0 size-full object-fill" />}
-      {still && (
-        <>
-          <div
-            class="absolute overflow-hidden"
-            style={{ left: still.insets.left, top: still.insets.top, right: still.insets.right, bottom: still.insets.bottom }}
-          >
+      <div class="absolute overflow-hidden" style={{ left: insets.left, top: insets.top, right: insets.right, bottom: insets.bottom }}>
+        {preview && <img src={`data:image/png;base64,${preview}`} class="absolute inset-0 size-full object-fill" />}
+        {still && (
+          <>
             {/* Kept at the size it was taken and cropped by the slot, so the page never looks stretched. */}
             <img src={still.src} alt="" class="absolute left-0 top-0 max-w-none" style={{ width: still.width, height: still.height }} />
             <div
@@ -125,9 +129,9 @@ function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visib
               <Globe size={20} class="text-muted-foreground" />
               <span class="max-w-full truncate text-xs text-muted-foreground">{title}</span>
             </div>
-          </div>
-        </>
-      )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
