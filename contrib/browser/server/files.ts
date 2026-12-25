@@ -1,6 +1,6 @@
 /**
  * Shows a chat's own files in its browser tabs without `file://`, which would let a page reach the whole disk. A folder is served
- * under `pengy-file://<token>/`: the token is random and stands for one chat's folder, and every request is checked again.
+ * under `com.mempengy.work.file://<token>/`: the token is random and stands for one chat's folder, and every request is checked again.
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';

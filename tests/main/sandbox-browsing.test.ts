@@ -65,7 +65,7 @@ test('a public page may not load or post to a local server', async () => {
 test('a local page of an offline chat stays on this machine', async () => {
   const pages = ['http://localhost:3000/'];
   assert.equal(await ask('https://evil.example.com/?secret', { pages, offline: true }), false);
-  assert.equal(await ask('https://cdn.example.com/a.js', { pages: ['pengy-file://token/a.html'], offline: true }), false);
+  assert.equal(await ask('https://cdn.example.com/a.js', { pages: ['com.mempengy.work.file://token/a.html'], offline: true }), false);
   assert.equal(await ask('https://cdn.example.com/a.js', { pages }), true);
   assert.equal(await ask('https://example.com/', { pages, offline: true, isTopLevel: true }), true, 'where the app sends the tab');
   assert.equal(isNavigationAllowed(pages[0], 'https://example.com/', 'mine', access({ isOffline: () => true })), false, 'where the page sends it');
@@ -90,7 +90,7 @@ test('files of the chat folders are served, and nothing else', async () => {
   const { root, outside } = folder();
   const files = new BrowserFiles(access({ rootsOf: () => [root] }));
   const page = files.addressOf('mine', 'slides/index.html')!;
-  assert.equal(page.protocol, 'pengy-file:');
+  assert.equal(page.protocol, 'com.mempengy.work.file:');
   assert.equal(await files.respond(page.href).text(), '<h1>Slides</h1>');
   assert.equal(await files.respond(new URL('/slides/', page).href).text(), '<h1>Slides</h1>', 'a folder shows its page');
   assert.equal(files.addressOf('mine', 'slides')!.pathname, '/slides/');

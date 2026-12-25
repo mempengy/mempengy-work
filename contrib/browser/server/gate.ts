@@ -1,5 +1,6 @@
 /** What one tab may open and how its address is shown. The manager makes one for the tab's chat. */
 
+import { FILE_SCHEME } from '../../../src/feature-api/main';
 import { copy as browserCopy } from '../copy';
 import { isLocalHost, parseWebAddress } from './address';
 
@@ -52,7 +53,7 @@ export class TabGuard {
     // Popups open in this tab rather than spawning windows.
     wc.setWindowOpenHandler(({ url }) => {
       // A page names an address, never a path: only the app's caller may ask for a file.
-      if (/^(https?|pengy-file):/i.test(url) && gate.isNavigationAllowed(wc.getURL(), url)) {
+      if ((/^https?:/i.test(url) || url.startsWith(`${FILE_SCHEME}:`)) && gate.isNavigationAllowed(wc.getURL(), url)) {
         void navigate(url).catch(() => {});
       }
 

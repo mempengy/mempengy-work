@@ -57,7 +57,7 @@ export class ShownStore {
     }
   }
 
-  /** Answers a `mempengy://` request. Only the names that were copied in are served, so no path can reach anything else. */
+  /** Answers a `com.mempengy.work.frame://` request. Only the names that were copied in are served, so no path can reach anything else. */
   respond(url: string): Response {
     let id = '';
     let name = '';

@@ -49,7 +49,7 @@ export interface CoreAccess {
   artifacts: ArtifactStore;
   /** The comments on the chats' documents. */
   comments: CommentStore;
-  /** The app's sandboxed page scheme, `mempengy://`: its pages reach no network. The feature that keeps such pages answers its requests. */
+  /** The app's sandboxed page scheme, `com.mempengy.work.frame://`: its pages reach no network. The feature that keeps such pages answers its requests. */
   frames: FrameServer;
   /** Who a chat's writes to documents are signed by. */
   actorOf: (threadId: string) => Actor;

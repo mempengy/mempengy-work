@@ -78,7 +78,7 @@ These carry the Pengy name but are identifiers. Renaming them loses user data or
 - Export format `pengy-export`
 - `.pengy/` project folders, `pengy/` worker branches, `$PENGY_SKILLS`
 - The `[Mempengy] ` prefix on system notes: it is saved in checkpoints and matched by `summaries.ts` and `checkpointer.ts`
-- `pengy-summary`, `pengy-artifact-link`, `window.pengy`, the `mempengy:` scheme
+- `pengy-summary`, `pengy-artifact-link`, `window.pengy`, the `com.mempengy.work.frame:` scheme
 - The `Pengy <source>` color scheme name written into decks and read back
 - CSS class names such as `.pengy-editor`
 
