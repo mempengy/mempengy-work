@@ -196,6 +196,35 @@ test('git-provider lists refs, diffs branches and working tree, and blocks unsaf
   assert.ok(workingDiff.files.some((file) => file.path === 'untracked.ts' && file.status === 'added'));
 });
 
+test('git-provider keeps every file of a diff longer than the 30,000 characters the model tools are cut at', async () => {
+  const repo = mkdtempSync(join(tmpdir(), 'pengy-cr-long-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' });
+  git('init', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test User');
+  writeFileSync(join(repo, 'a.txt'), 'start\n');
+  git('add', 'a.txt');
+  git('commit', '-m', 'init');
+
+  git('checkout', '-b', 'feat/long');
+  const longBody = Array.from({ length: 2000 }, (_, i) => `line number ${i} with some padding text`).join('\n');
+  writeFileSync(join(repo, 'a.txt'), `${longBody}\n`);
+  writeFileSync(join(repo, 'z-last.txt'), 'the last file\n');
+  git('add', '.');
+  git('commit', '-m', 'long change');
+
+  const branchDiff = await loadLocalGitDiff(repo, 'main', 'feat/long');
+  assert.deepEqual(
+    branchDiff.files.map((file) => file.path),
+    ['a.txt', 'z-last.txt']
+  );
+  assert.equal(branchDiff.files[0].additions, 2000);
+
+  writeFileSync(join(repo, 'a.txt'), `${longBody}\nmore\n`);
+  const workingDiff = await loadLocalGitDiff(repo, 'main', WORKING_TREE_REF);
+  assert.ok(workingDiff.files.some((file) => file.path === 'z-last.txt'));
+});
+
 test('codeReviewMain IPC host manages config, GitLab servers, and local git review lifecycle', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-cr-host-'));
   const sent: ContribEvent[] = [];

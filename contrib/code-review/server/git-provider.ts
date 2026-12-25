@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { gitRaw, runGit } from '../../../src/feature-api/main';
+import { gitRaw } from '../../../src/feature-api/main';
 import { parseUnifiedDiff } from '../common/diff-parser';
 import { parseGitRemoteUrl } from '../common/remote-url';
 import type { DetectedRemote, DiffFile, GitRefsResult } from '../common/types';
@@ -81,10 +81,8 @@ export async function loadLocalGitDiff(repoPath: string, baseRef: string, headRe
   const isWorkingTree = headRef === WORKING_TREE_REF;
 
   if (isWorkingTree) {
-    const rawDiff = await runGit(folder, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-U3', safeBase, '--', '.', ...LOCKFILE_EXCLUDES]);
-    if (rawDiff.startsWith('Error:')) {
-      throw new Error(rawDiff);
-    }
+    // gitRaw, not runGit: runGit cuts its output at 30,000 characters for the model, which would drop files from a long diff.
+    const rawDiff = await gitRaw(folder, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-U3', safeBase, '--', '.', ...LOCKFILE_EXCLUDES]);
 
     const files = parseUnifiedDiff(rawDiff);
     const untrackedRaw = await gitRaw(folder, ['ls-files', '--others', '--exclude-standard']);
@@ -136,10 +134,7 @@ export async function loadLocalGitDiff(repoPath: string, baseRef: string, headRe
   const safeHead = assertSafeRef(headRef);
   const mergeBase = (await gitRaw(folder, ['merge-base', safeBase, safeHead])).trim();
   const range = mergeBase ? `${safeBase}...${safeHead}` : `${safeBase}..${safeHead}`;
-  const rawDiff = await runGit(folder, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-U3', range, '--', '.', ...LOCKFILE_EXCLUDES]);
-  if (rawDiff.startsWith('Error:')) {
-    throw new Error(rawDiff);
-  }
+  const rawDiff = await gitRaw(folder, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-U3', range, '--', '.', ...LOCKFILE_EXCLUDES]);
 
   const commits = await gitRaw(folder, ['log', '--no-color', '--format=- %h %s', '-n20', `${safeBase}..${safeHead}`]);
   const description = commits ? `Commits in ${safeHead} since ${safeBase}:\n${commits}` : `Comparing ${safeBase} to ${safeHead}`;
