@@ -26,29 +26,21 @@ export interface Manifest {
 export const TABLES = [
   'workspaces',
   'projects',
-  'hats',
-  'huddle_teams',
   'threads',
   'items',
   'thread_meta',
   'chat_modes',
   'side_chats',
   'workers',
-  'huddles',
-  'huddle_members',
-  'huddle_messages',
-  'huddle_questions',
-  'huddle_inbox',
   'artifacts',
   'artifact_versions',
   'comments',
-  'chat_hats',
   'lg_checkpoints',
   'lg_writes',
   'token_usage'
 ] as const;
 /** Tables made after the first exports: a file from before has no part for them, and is still whole. */
-export const ADDED_LATER: ReadonlySet<string> = new Set(['huddle_questions']);
+export const ADDED_LATER: ReadonlySet<string> = new Set<string>();
 /** Claims expire by themselves, and the search index is rebuilt as rows are added. */
 // A file carries a document's text; the importing side builds its blocks (and those of its versions) from it, with IDs of its own.
 export const NOT_EXPORTED: readonly string[] = ['doc_blocks', 'doc_block_versions', 'artifact_claim_waits', 'artifact_claims', 'items_fts', 'artifacts_fts'];
@@ -85,7 +77,6 @@ export const COLUMN_RULES: Partial<Record<TableName, Record<string, ColumnRule>>
     project_id: { row: 'projects' },
     parent_thread_id: { row: 'threads' },
     workspace_id: { row: 'workspaces' },
-    focus_hat_id: 'same',
     workspace: 'path',
     sandbox: 'local'
   },
@@ -94,28 +85,9 @@ export const COLUMN_RULES: Partial<Record<TableName, Record<string, ColumnRule>>
   chat_modes: { thread_id: PART_OF_CHAT },
   side_chats: { thread_id: PART_OF_CHAT },
   workers: { thread_id: PART_OF_CHAT, parent_thread_id: { row: 'threads' }, path: 'path' },
-  huddles: { thread_id: PART_OF_CHAT },
-  huddle_members: { thread_id: PART_OF_CHAT, huddle_id: { row: 'huddles', isPartOf: 'always' }, hat_id: 'same' },
-  huddle_messages: {
-    id: { row: 'huddle_messages' },
-    huddle_id: { row: 'huddles', isPartOf: 'always' },
-    root_id: { row: 'huddle_messages' },
-    artifact_id: { row: 'artifacts' },
-    comment_id: { row: 'comments' },
-    body: 'links'
-  },
-  huddle_questions: {
-    id: { row: 'huddle_questions' },
-    huddle_id: { row: 'huddles', isPartOf: 'always' },
-    message_id: { row: 'huddle_messages' },
-    question: 'links',
-    answer: 'links'
-  },
-  huddle_inbox: { id: 'new-id', message_id: { row: 'huddle_messages', isPartOf: 'always' } },
   artifacts: { id: { row: 'artifacts' }, thread_id: PART_OF_CHAT, markdown: 'links' },
   artifact_versions: { id: 'new-id', doc_id: { row: 'artifacts', isPartOf: 'always' }, markdown: 'links' },
   comments: { id: { row: 'comments' }, thread_id: PART_OF_CHAT, parent_id: { row: 'comments' }, doc_id: { row: 'artifacts' }, body: 'links' },
-  chat_hats: { thread_id: PART_OF_CHAT },
   lg_checkpoints: { thread: { row: 'threads', isPartOf: 'unless-here' } },
   lg_writes: { thread: { row: 'threads', isPartOf: 'unless-here' }, checkpoint_id: 'same', task_id: 'same', path: 'same' },
   token_usage: { id: 'new-id', thread_id: { row: 'threads', isPartOf: 'unless-here' } }

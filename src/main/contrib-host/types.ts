@@ -1,3 +1,4 @@
+import type { ImportShift } from '../transfer/shift';
 /** What a `contrib/<feature>/main.ts` is given, and what it gives back. Features import their types from here. */
 import type { DatabaseSync } from 'node:sqlite';
 import type { StructuredToolInterface } from '@langchain/core/tools';
@@ -96,9 +97,10 @@ export interface FeatureRuntime {
   exportData?: () => unknown;
   /**
    * What `exportData` gave, from an export being imported. `importedChatIds` are the chats the import brought in: chats already here
-   * are left as they are, so ignore what belongs to any other. Whoever wrote the file may not be this app: validate what you read.
+   * are left as they are, so ignore what belongs to any other. `shift` says where the app's own documents and comments went, for what
+   * points to them. Whoever wrote the file may not be this app: validate what you read.
    */
-  importData?: (exported: unknown, importedChatIds: ReadonlySet<string>) => void;
+  importData?: (exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void;
   /** Called once at start with the ids of every chat that exists: delete what belongs to any other (a crash can leave rows behind). */
   sweepOrphans?: (liveChatIds: ReadonlySet<string>) => void;
   /** The app is quitting. Called before the database closes. */

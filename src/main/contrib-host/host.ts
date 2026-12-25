@@ -1,3 +1,4 @@
+import type { ImportShift } from '../transfer/shift';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
@@ -105,7 +106,6 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
   };
 
   return {
-    /** What the features with capabilities give the app, joined. */
     privileged,
     tools: () => running.flatMap((feature) => guarded(feature.id, 'tools', () => feature.tools?.() ?? [], [])),
     hooks: running.flatMap((feature) => (feature.hooks ? [guardedHooks(feature.id, feature.hooks)] : [])),
@@ -132,10 +132,10 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
       return parts;
     },
     /** A feature's part of an import. A part for a feature this build does not have is ignored. */
-    importData(id: string, exported: unknown, importedChatIds: ReadonlySet<string>) {
+    importData(id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) {
       const feature = running.find((candidate) => candidate.id === id);
       if (feature?.importData) {
-        guarded(id, 'importData', () => feature.importData?.(exported, importedChatIds), undefined);
+        guarded(id, 'importData', () => feature.importData?.(exported, importedChatIds, shift), undefined);
       }
     },
     describeChat: (threadId: string) =>

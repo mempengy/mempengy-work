@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { orm } from '../../../src/main/migrations';
-import { chatHats, hats, huddleMembers, huddles, huddleTeams } from '../../../src/main/schema';
+import { huddleOrm } from './orm';
+import { chatHats, hats, huddleMembers, huddles, huddleTeams } from './schema';
 import { PRESET_HATS, SHORT_LIMIT, type Hat } from '../common/hats';
 import { guessField, pickLook } from '../../../src/themes/avatar-looks';
 import type { AvatarLook } from '../../../src/themes/avatar-ids';
@@ -16,13 +16,13 @@ const fail = (msg: string): never => {
 
 /** The user's own experts. Presets are never stored here: a custom id is always new, so it cannot take a preset's place. */
 export class HatStore {
-  private orm: ReturnType<typeof orm>;
+  private orm: ReturnType<typeof huddleOrm>;
 
   constructor(
     db: DatabaseSync,
     private readonly personaName: () => string = () => DEFAULT_PERSONA
   ) {
-    this.orm = orm(db);
+    this.orm = huddleOrm(db);
   }
 
   /** An @ name finds one of them: an expert with the agent's name could not be told apart from it. */
@@ -155,13 +155,13 @@ function toHat(row: typeof hats.$inferSelect): Hat {
  * and the user can make one permanent.
  */
 export class ChatHatStore {
-  private orm: ReturnType<typeof orm>;
+  private orm: ReturnType<typeof huddleOrm>;
 
   constructor(
     db: DatabaseSync,
     private readonly custom: HatStore
   ) {
-    this.orm = orm(db);
+    this.orm = huddleOrm(db);
   }
 
   list(threadId: string): Hat[] {
@@ -280,10 +280,10 @@ export function hatLookup(store: HatStore, chat?: ChatHatStore): (id: string, th
 
 /** The saved teams of experts. */
 export class TeamStore {
-  private orm: ReturnType<typeof orm>;
+  private orm: ReturnType<typeof huddleOrm>;
 
   constructor(db: DatabaseSync) {
-    this.orm = orm(db);
+    this.orm = huddleOrm(db);
   }
 
   list(): HuddleTeam[] {

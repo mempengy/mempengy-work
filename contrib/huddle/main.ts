@@ -1,15 +1,30 @@
 import type { MainFeature } from '../../src/main/contrib-host/types';
+import { exportHuddleData, importHuddleData, sweepHuddleData } from './server/data';
 import { createHuddle } from './server/feature';
 import { HuddleSettingsStore } from './server/settings';
+import { HUDDLE_STEPS } from './server/steps';
 import { huddle } from './shared';
 
-/** The huddle joins like any feature, with the capabilities its manifest declares. */
+/** The huddle joins like any feature, with the capabilities its manifest declares and a database of its own. */
 export const huddleMain: MainFeature = {
   manifest: huddle,
   setup(context) {
     const { db, threads, transcripts, settings } = context.core!;
-    const { id: _id, ...privileged } = createHuddle({ db, threads, transcripts, settings, huddleSettings: new HuddleSettingsStore(context.settings) });
+    const database = context.database(HUDDLE_STEPS);
+    const { id: _id, ...privileged } = createHuddle({
+      db,
+      database,
+      threads,
+      transcripts,
+      settings,
+      huddleSettings: new HuddleSettingsStore(context.settings)
+    });
 
-    return { privileged };
+    return {
+      privileged,
+      exportData: () => exportHuddleData(database),
+      importData: (exported, importedChatIds, shift) => importHuddleData(database, exported, importedChatIds, shift),
+      sweepOrphans: (liveChatIds) => sweepHuddleData(database, liveChatIds)
+    };
   }
 };

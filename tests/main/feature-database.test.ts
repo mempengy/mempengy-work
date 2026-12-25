@@ -63,6 +63,9 @@ function notesFeature(): MainFeature & { db: () => DatabaseSync } {
 const bodiesIn = (db: DatabaseSync) =>
   (db.prepare('SELECT chat, body FROM note ORDER BY chat').all() as { chat: string; body: string }[]).map((row) => `${row.chat}:${row.body}`);
 
+/** An import into an app with nothing of its own: nothing moves. */
+const identityShift = { artifact: (id: number) => id, comment: (id: number) => id, links: (text: string) => text };
+
 test('a feature database is made once, migrated step by step, and kept between starts', () => {
   const dir = mkdtempSync(join(tmpdir(), 'feature-db-'));
   const path = join(dir, 'x', 'feature.db');
@@ -123,8 +126,8 @@ test('a feature that fails to export or import does not stop the others', () => 
   };
   const host = createFeatureHost([broken, notesFeature()], hostDeps(dir));
   assert.deepEqual(Object.keys(host.exportData()), ['notes']);
-  host.importData('broken', {}, new Set());
-  host.importData('unknown', {}, new Set());
+  host.importData('broken', {}, new Set(), identityShift);
+  host.importData('unknown', {}, new Set(), identityShift);
 });
 
 test("a feature's data travels in an export and comes back for the chats that were imported, and no others", async () => {

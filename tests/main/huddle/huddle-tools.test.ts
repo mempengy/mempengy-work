@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
-import { HuddleStore } from '../../../contrib/huddle/server/store';
 import { HuddleService } from '../../../contrib/huddle/server/service';
 import { huddleTools } from '../../../contrib/huddle/server/tools';
 import { huddleAgentExtension } from '../../../contrib/huddle/server/agent-extension';
 import { interruptFor } from '../../../src/main/agent/permissions';
 import { MEMBER_TOOLS } from '../../../contrib/huddle/common/hats';
 import { TOOLS, decide, type Context } from '../../../src/shared/policy';
+import { newHuddleStore } from '../../support/huddle-db';
 
 const base: Context = {
   mode: 'ask',
@@ -28,7 +28,7 @@ function setup() {
   const parent = threads.create(null, 'm', { title: 'Chat' });
   const started: string[] = [];
   const service = new HuddleService({
-    huddles: new HuddleStore(db),
+    huddles: newHuddleStore(db),
     threads,
     artifacts: { list: () => [] },
     comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },

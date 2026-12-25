@@ -14,6 +14,7 @@ import type { ThreadStore } from '../../../src/main/db';
 import type { Settings } from '../../../src/main/settings';
 import type { TranscriptStore } from '../../../src/main/transcript-store';
 import { HuddleAddressing } from './addressing';
+import { dropChatData } from './data';
 import { huddleAgentExtension } from './agent-extension';
 import { ChatHatStore, HatStore, TeamStore, hatLookup } from './hat-store';
 import { huddleIpc } from './ipc';
@@ -59,7 +60,9 @@ function peopleOf(huddles: HuddleStore, settings: Settings): ArtifactStore['peop
 function expertStores(db: DatabaseSync, settings: Settings) {
   const hats = new HatStore(db, () => settings.profile.personaName || DEFAULT_PERSONA);
 
-  return { hats, chatHats: new ChatHatStore(db, hats) };
+  const chatHats = new ChatHatStore(db, hats);
+
+  return { hats, chatHats, hatOf: hatLookup(hats, chatHats) };
 }
 
 /** Whether an expert, in any chat, goes by a name. */
@@ -67,13 +70,20 @@ const expertNamesOf = (hats: HatStore, chatHats: ChatHatStore) => (name: string)
   [...PRESET_HATS, ...hats.list(), ...chatHats.listAll()].some((hat) => hat.name.toLowerCase() === name.toLowerCase());
 
 /** A member's claims are named after it, and outlast their time while it waits for an answer. */
-const claimStoreOf = (db: DatabaseSync, huddles: HuddleStore, isWaiting: (threadId: string) => boolean) =>
-  new ClaimStore(
+const claimStoreOf = (db: DatabaseSync, huddles: HuddleStore, isWaiting: (threadId: string) => boolean) => {
+  const claims = new ClaimStore(
     db,
     (actor) => huddles.member(agentIdOf(actor) ?? '')?.name ?? copy.system.notifications.member,
     Date.now,
     (actor) => isWaiting(agentIdOf(actor) ?? '')
   );
+  claims.advice = {
+    inLine: 'work on another part, or end your turn without calling huddle_done. Do not try again before that.',
+    busy: 'Work on another part, or ask them with huddle_ask.'
+  };
+
+  return claims;
+};
 
 /** Claims matter while a huddle works in the chat, and the window shows who holds them with the huddle. */
 const claimingOf = (huddles: HuddleStore, store: ClaimStore, publish: (huddleId: string) => void): ClaimAccess => ({
@@ -105,7 +115,10 @@ const toolsOf = (service: HuddleService | undefined, huddleSettings: HuddleSetti
   service && huddleSettings.get().isEnabled ? huddleTools(service, { hatch: huddleSettings.get().canHatch }) : [];
 
 export interface HuddleParts {
+  /** The app's database: the claims on documents are kept there. */
   db: DatabaseSync;
+  /** The huddle's own database (see `steps.ts`). */
+  database: DatabaseSync;
   threads: ThreadStore;
   transcripts: TranscriptStore;
   settings: Settings;
@@ -113,11 +126,10 @@ export interface HuddleParts {
   huddleSettings: HuddleSettingsStore;
 }
 
-export function createHuddle({ db, threads, transcripts, settings, huddleSettings }: HuddleParts): FirstPartyFeature {
-  const huddles = new HuddleStore(db);
-  const teams = new TeamStore(db);
-  const { hats, chatHats } = expertStores(db, settings);
-  const hatOf = hatLookup(hats, chatHats);
+export function createHuddle({ db, database, threads, transcripts, settings, huddleSettings }: HuddleParts): FirstPartyFeature {
+  const huddles = new HuddleStore(database, (threadId) => threads.setKind(threadId, 'agent'));
+  const teams = new TeamStore(database);
+  const { hats, chatHats, hatOf } = expertStores(database, settings);
   const claims = claimStoreOf(db, huddles, (threadId) => !!service?.isWaiting(threadId) || huddles.hasInbox(threadId));
   const claiming = claimingOf(huddles, claims, (huddleId) => service?.publish(huddleId));
   // The last thing each chat said in its latest run (a facilitator's summary is what it writes when a huddle ends). The service is made once the run coordinator exists, as it starts runs.
@@ -151,6 +163,7 @@ export function createHuddle({ db, threads, transcripts, settings, huddleSetting
       huddles,
       chatHats,
       transcripts,
+      drop: (threadId) => dropChatData(database, threadId),
       forget: (id) => {
         service?.forget(id);
         lastSaid.delete(id);

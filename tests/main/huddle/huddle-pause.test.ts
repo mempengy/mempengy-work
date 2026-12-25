@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
 import { HuddleService } from '../../../contrib/huddle/server/service';
-import { HuddleStore } from '../../../contrib/huddle/server/store';
+import { newHuddleStore } from '../../support/huddle-db';
 
 /** A huddle whose runs end the moment they are stopped, as one still being prepared does. `parallel` members may run at once. */
 function setup(parallel: number) {
   const { db, threads } = openStores();
   const chat = threads.create(null, 'm', { title: 'Chat' }).id;
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const starts: { threadId: string; text: string }[] = [];
   const makeService = () => {
     const service: HuddleService = new HuddleService({

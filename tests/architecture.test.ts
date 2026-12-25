@@ -375,17 +375,12 @@ test('nothing in the main process imports the huddle but the huddle', () => {
   );
 });
 
-// What is left of the huddle in the core is its tables: chats are joined to their members to find owners, names and hidden chats. The list
-// may only shrink; a feature that owns its tables (see ARCHITECTURE.md) would take these with it.
-test('the core names the huddle tables in these files only', () => {
-  const stillNamingTables = ['src/main/schema/index.ts', 'src/main/transfer/format.ts'];
+// The huddle keeps its tables in a database of its own (contrib/huddle/server/steps.ts): the core's schema and its export do not name them.
+test('the core does not name the huddle tables', () => {
   const naming = files('src/main').filter((file) =>
-    /\b(huddles|huddleMembers|huddleMessages|huddleQuestions|huddleInbox|huddleTeams)\b/.test(
+    /\b(huddles|huddleMembers|huddleMessages|huddleQuestions|huddleInbox|huddleTeams|chatHats|huddle_[a-z]+|chat_hats)\b/.test(
       readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
     )
   );
-  assert.deepEqual(
-    naming.filter((file) => !stillNamingTables.includes(file)),
-    []
-  );
+  assert.deepEqual(naming, []);
 });

@@ -1,3 +1,4 @@
+import type { ImportShift } from './shift';
 import type { DatabaseSync } from 'node:sqlite';
 import type { DataProgress, DataUsage, ImportPreview } from '../../shared/ipc';
 import { exportFileName, threadToMarkdown } from '../../shared/export';
@@ -22,7 +23,10 @@ export interface DataTransferOptions {
   paths: AppPaths;
   appVersion: string;
   /** What features keep in databases of their own: given to an export, and taken back from an import. */
-  features: { exportData: () => Record<string, unknown>; importData: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>) => void };
+  features: {
+    exportData: () => Record<string, unknown>;
+    importData: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void;
+  };
   /** Told where the export or import stands, a few times a second. */
   onProgress: (progress: DataProgress) => void;
 }

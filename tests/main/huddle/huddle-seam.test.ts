@@ -5,13 +5,13 @@ import { huddleAgentExtension } from '../../../contrib/huddle/server/agent-exten
 import { HUDDLE_MODE_NOTE, HUDDLE_NOTE } from '../../../contrib/huddle/server/prompts';
 import { huddleRunHooks } from '../../../contrib/huddle/server/run-hooks';
 import { HuddleService } from '../../../contrib/huddle/server/service';
-import { HuddleStore } from '../../../contrib/huddle/server/store';
 import { CONSULT_TOOLS, MEMBER_TOOLS, PRESET_HATS } from '../../../contrib/huddle/common/hats';
 import { openStores } from '../../support/stores';
+import { newHuddleStore } from '../../support/huddle-db';
 
 function setup() {
   const { db, threads } = openStores();
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const busy = new Set<string>();
   const started: string[] = [];
   const service: HuddleService = new HuddleService({

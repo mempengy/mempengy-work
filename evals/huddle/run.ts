@@ -23,7 +23,6 @@ import { CommentStore } from '../../src/main/comments';
 import { huddleAgentExtension } from '../../contrib/huddle/server/agent-extension';
 import { huddleRunHooks } from '../../contrib/huddle/server/run-hooks';
 import { HuddleService, type HuddleOptions } from '../../contrib/huddle/server/service';
-import { HuddleStore } from '../../contrib/huddle/server/store';
 import { RunCoordinator, type RunDeps } from '../../src/main/runs';
 import { SessionStore } from '../../src/main/sessions';
 import { agentActor, agentIdOf, type Actor } from '../../src/shared/actor';
@@ -32,6 +31,7 @@ import type { AgentEvent } from '../../src/shared/events';
 import type { AppModels } from '../code/models';
 import { Meter, sumUsage } from '../code/meter';
 import { hatsOf, startingDocument, type HuddleTask } from './tasks';
+import { newHuddleStore } from '../../tests/support/huddle-db';
 
 export type Setup = 'solo' | 'hub' | 'threads';
 export const SETUPS: Setup[] = ['solo', 'hub', 'threads'];
@@ -88,7 +88,7 @@ function createStores() {
   const { db, threads, transcripts } = openStores();
   const artifacts = new ArtifactStore(db);
   const comments = new CommentStore(db);
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const claims = new ClaimStore(db, (actor) => {
     const member = huddles.member(agentIdOf(actor) ?? '');
 

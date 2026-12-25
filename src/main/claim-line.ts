@@ -24,6 +24,19 @@ export interface Holdings {
 }
 
 /** Those waiting for a part, first come first served. */
+/** What an agent is told to do when a part is taken, in the words of the tools it has. */
+export interface ClaimAdvice {
+  /** After it was put in line for the part. */
+  inLine: string;
+  /** When a part is held by someone else and there is no line to join. */
+  busy: string;
+}
+
+export const DEFAULT_CLAIM_ADVICE: ClaimAdvice = {
+  inLine: 'work on another part, or end your turn. Do not try again before that.',
+  busy: 'Work on another part, or ask them.'
+};
+
 export class ClaimLine {
   private orm: ReturnType<typeof orm>;
   keeper?: LineKeeper;
@@ -31,7 +44,8 @@ export class ClaimLine {
   constructor(
     db: DatabaseSync,
     private readonly blocks: DocBlockStore,
-    private readonly holdings: Holdings
+    private readonly holdings: Holdings,
+    private readonly advice: () => ClaimAdvice
   ) {
     this.orm = orm(db);
   }
@@ -85,7 +99,7 @@ export class ClaimLine {
 
     this.orm.insert(artifactClaimWaits).values(wait).onConflictDoNothing().run();
 
-    return 'You are in line for it and will get a message when it is yours: work on another part, or end your turn without calling huddle_done. Do not try again before that.';
+    return `You are in line for it and will get a message when it is yours: ${this.advice().inLine}`;
   }
 
   /** Takes the actor out of line: for one part, or for everything. Whether it was in line. */

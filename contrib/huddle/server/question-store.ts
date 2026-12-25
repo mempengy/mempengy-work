@@ -1,7 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { Actor } from '../../../src/shared/actor';
-import type { orm as makeOrm } from '../../../src/main/migrations';
-import { huddleQuestions } from '../../../src/main/schema';
+import type { huddleOrm } from './orm';
+import { huddleQuestions } from './schema';
 
 export type QuestionRow = typeof huddleQuestions.$inferSelect;
 export type QuestionStatus = QuestionRow['status'];
@@ -19,7 +19,7 @@ export interface NewQuestion {
 
 /** What the user was asked in each huddle, and what they said. */
 export class QuestionStore {
-  constructor(private orm: ReturnType<typeof makeOrm>) {}
+  constructor(private orm: ReturnType<typeof huddleOrm>) {}
 
   add(question: NewQuestion): QuestionRow {
     return this.orm

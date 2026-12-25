@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { openStores } from '../../support/stores';
-import { HuddleStore } from '../../../contrib/huddle/server/store';
 import { HuddleService } from '../../../contrib/huddle/server/service';
 import { ChatHatStore, HatStore, hatLookup } from '../../../contrib/huddle/server/hat-store';
 import { huddleTools } from '../../../contrib/huddle/server/tools';
 import { DEFAULT_HATCH_LIMIT } from '../../../contrib/huddle/common/hats';
+import { dropChatData } from '../../../contrib/huddle/server/data';
+import { huddleDbOf, newHuddleStore } from '../../support/huddle-db';
 
 const spec = { name: 'Security Reviewer', short: 'Finds exploitable holes', prompt: 'You are the Security Reviewer. Look for exploitable holes.' };
 
@@ -14,9 +15,9 @@ function setup(opts: { enabled?: boolean; limit?: number } = {}) {
   const { db, threads } = openStores();
   const chat = threads.create(null, 'm', { title: 'Chat' });
   const other = threads.create(null, 'm', { title: 'Other chat' });
-  const huddles = new HuddleStore(db);
-  const custom = new HatStore(db);
-  const chatHats = new ChatHatStore(db, custom);
+  const huddles = newHuddleStore(db);
+  const custom = new HatStore(huddleDbOf(db));
+  const chatHats = new ChatHatStore(huddleDbOf(db), custom);
   const service = new HuddleService({
     huddles,
     threads,
@@ -31,11 +32,11 @@ function setup(opts: { enabled?: boolean; limit?: number } = {}) {
     hatchLimit: () => opts.limit ?? DEFAULT_HATCH_LIMIT
   });
 
-  return { threads, chat, other, huddles, custom, chatHats, service };
+  return { db, chat, other, huddles, custom, chatHats, service };
 }
 
 test('a hatched expert belongs to its chat: found there, not in another chat, and gone with the chat', () => {
-  const { threads, chat, other, chatHats, custom } = setup();
+  const { db, chat, other, chatHats, custom } = setup();
   const hat = chatHats.create(chat.id, { ...spec, color: 4 }, 12);
   assert.match(hat.id, /^hatched-/);
   assert.equal(hat.hatched, true);
@@ -44,7 +45,7 @@ test('a hatched expert belongs to its chat: found there, not in another chat, an
   assert.equal(find(hat.id, other.id), undefined);
   assert.equal(find(hat.id), undefined);
   assert.equal(custom.list().length, 0);
-  threads.delete(chat.id);
+  dropChatData(huddleDbOf(db), chat.id);
   assert.equal(chatHats.list(chat.id).length, 0);
 });
 

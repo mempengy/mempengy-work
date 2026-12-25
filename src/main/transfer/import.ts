@@ -1,3 +1,4 @@
+import type { ImportShift } from './shift';
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +11,7 @@ import { ADDED_LATER, featureOfPath, FORMAT, FORMAT_VERSION, MANIFEST, MEMORY, s
 import type { Progress } from './export';
 import { copy } from '../../themes/active';
 import { ImportCancelled, ImportError } from './import-error';
-import { insertRows } from './import-rows';
+import { insertRows, type ImportedRows } from './import-rows';
 
 /** An error whose text is fit to show: it says what is wrong with the file and what to do. */
 export { ImportCancelled, ImportError };
@@ -225,7 +226,7 @@ export interface ImportOptions {
   workspaceRoot: string;
   memory: { add(text: string): unknown };
   /** Hands a feature its part of the file once the chats are in. Left out, the parts are not read. */
-  importFeature?: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>) => void;
+  importFeature?: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void;
   signal?: AbortSignal;
   onProgress?: (progress: Progress) => void;
 }
@@ -259,8 +260,8 @@ export async function applyImport(options: ImportOptions): Promise<ImportResult>
 
     // 2. All the rows in one go. Nothing here waits, so the rest of the app cannot write in between, and a failure undoes it all.
     report({ phase: copy.system.import.adding, finishing: true });
-    const { result, importedChatIds } = insertRows(options, archive.manifest, temporaryDir);
-    importFeatureParts(options, archive.manifest, temporaryDir, importedChatIds);
+    const { result, ...imported } = insertRows(options, archive.manifest, temporaryDir);
+    importFeatureParts(options, archive.manifest, temporaryDir, imported);
 
     // 3. Files, then memory. Files already here are kept.
     report({ phase: copy.system.import.attachments, finishing: false });
@@ -278,7 +279,7 @@ export async function applyImport(options: ImportOptions): Promise<ImportResult>
 const partFileOf = (name: string) => (featureOfPath(name) ? `feature-${featureOfPath(name)}.json` : basename(name));
 
 /** Each feature's part goes to the feature, which brings in what belongs to the chats that were added. One that fails does not undo the import. */
-function importFeatureParts(options: ImportOptions, manifest: Manifest, temporaryDir: string, importedChatIds: ReadonlySet<string>) {
+function importFeatureParts(options: ImportOptions, manifest: Manifest, temporaryDir: string, imported: ImportedRows) {
   for (const name of Object.keys(manifest.files)) {
     const id = featureOfPath(name);
     if (!id || !options.importFeature) {
@@ -286,7 +287,7 @@ function importFeatureParts(options: ImportOptions, manifest: Manifest, temporar
     }
 
     try {
-      options.importFeature(id, JSON.parse(readFileSync(join(temporaryDir, partFileOf(name)), 'utf8')), importedChatIds);
+      options.importFeature(id, JSON.parse(readFileSync(join(temporaryDir, partFileOf(name)), 'utf8')), imported.importedChatIds, imported.shift);
     } catch (e) {
       console.warn(`[import] The part of ${id} could not be brought in:`, e);
     }
