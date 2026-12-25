@@ -212,8 +212,8 @@ export function DiffFileCard({
     if (!entry) {
       return (
         <>
-          <div class={cn('bg-muted/40', hasDivider && 'border-l')} />
-          <div class="bg-muted/40" />
+          <div class={cn('bg-muted/70', hasDivider && 'border-l')} />
+          <div class="bg-muted/70" />
         </>
       );
     }
@@ -299,7 +299,7 @@ export function DiffFileCard({
 
   return (
     <article id={`file-${file.path}`} class="overflow-clip rounded-xl border bg-card shadow-card">
-      <div class="sticky top-0 z-20 flex h-10 items-center gap-2 border-b bg-card/95 px-3 text-xs backdrop-blur">
+      <div class="sticky top-0 z-20 flex h-10 items-center gap-2 border-b bg-card px-3 text-xs">
         <button type="button" onClick={() => setIsCollapsed((previous) => !previous)} class="flex min-w-0 items-center gap-2 text-left">
           {isCollapsed ? <ChevronRight size={14} class="shrink-0 text-muted-foreground" /> : <ChevronDown size={14} class="shrink-0 text-muted-foreground" />}
           <span class={cn('size-2 shrink-0 rounded-full', STATUS_DOT[file.status])} title={file.status} />
