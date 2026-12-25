@@ -48,7 +48,7 @@ function app(first: string[], onAction: (call: { name: string; args: Record<stri
     }
   };
   const lock = new ControlLock();
-  const tools = computerTools({ driver, lock, isWorker: () => false, ownPid: 99, settleDelays: [0, 0] });
+  const tools = computerTools({ driver, lock, worksAlone: () => false, ownPid: 99, settleDelays: [0, 0] });
   const run = async (name: string, args: object = {}) => {
     const out = await (tools.find((tool) => tool.name === name) as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(
       { app: APP, window: 1, ...args },

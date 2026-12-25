@@ -18,7 +18,7 @@ export interface AccessDeps {
   appsAllowedInChat: (threadId: string) => string[];
   allowAppsInChat: (threadId: string, apps: string[]) => void;
   /** Background workers run unattended, so they are never asked about. */
-  isWorker: (threadId: string) => boolean;
+  worksAlone: (threadId: string) => boolean;
 }
 
 export class ComputerAccess {
@@ -55,7 +55,7 @@ export class ComputerAccess {
    * the run resumes, and must pick the same calls as before, or the user's decisions no longer line up with them.
    */
   needsCard(threadId: string | undefined, callId: string | undefined, apps: string[] = []): boolean {
-    if (!threadId || this.deps.isWorker(threadId)) {
+    if (!threadId || this.deps.worksAlone(threadId)) {
       return false;
     }
 

@@ -187,7 +187,7 @@ export interface RunOptions {
   workspace: string;
   /** The project's added folders that exist now, as absolute paths. */
   folders?: string[];
-  /** The added folders may be read but not changed (a background worker). */
+  /** The added folders may be read but not changed (a chat that works in a copy of the main folder). */
   readOnlyFolders?: boolean;
   /** Added folders that could not be found, so the agent can say so. */
   missingFolders?: string[];

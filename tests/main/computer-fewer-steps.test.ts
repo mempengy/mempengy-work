@@ -82,7 +82,7 @@ function desktop({
 
 function toolsFor(driver: ComputerDriver, more: Partial<ComputerDeps> = {}) {
   const lock = new ControlLock();
-  const tools = computerTools({ driver, lock, isWorker: () => false, ownPid: 99, settleDelays: [0, 0], ...more });
+  const tools = computerTools({ driver, lock, worksAlone: () => false, ownPid: 99, settleDelays: [0, 0], ...more });
   const run = async (name: string, args: object) =>
     JSON.stringify(
       await (tools.find((tool) => tool.name === name) as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, {

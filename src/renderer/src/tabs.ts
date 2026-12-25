@@ -17,14 +17,6 @@ export type CoreTab =
   | { kind: 'trace'; id: string }
   | { kind: 'diff'; id: string; start: string; end: string; path: string };
 
-/** Kinds that were renamed, by the kind a saved layout may still hold. 'moderator' became the facilitator's log, which then became a tab of the huddle. */
-const RENAMED_KINDS: Record<string, string> = {
-  moderator: 'contrib:huddle.facilitator',
-  facilitatorLog: 'contrib:huddle.facilitator',
-  expertLog: 'contrib:huddle.expert',
-  experts: 'contrib:huddle'
-};
-
 /** A tab that views an artifact: its `id` is the artifact's. */
 export type ArtifactTab = Extract<CoreTab, { kind: ArtifactKind }>;
 export const isArtifactTab = (tab: Tab): tab is ArtifactTab => isArtifactKind(tab.kind);
@@ -231,10 +223,7 @@ function migrateTab(raw: unknown): Tab | null {
     return null;
   }
 
-  // The huddle's tabs became tabs of the feature, and the saved layouts still say the old kinds.
-  const named: Record<string, unknown> = { ...tagged, kind: RENAMED_KINDS[tagged.kind as string] ?? tagged.kind };
-
-  return named as Tab; // only the tag is checked: a layout is the app's own earlier save, not outside input
+  return tagged as Tab; // only the tag is checked: a layout is the app's own earlier save, not outside input
 }
 
 const isTab = (tab: Tab | null): tab is Tab => tab !== null;

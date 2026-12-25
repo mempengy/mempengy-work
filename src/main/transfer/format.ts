@@ -42,15 +42,7 @@ export const TABLES = [
 export const ADDED_LATER: ReadonlySet<string> = new Set<string>();
 /** Claims expire by themselves, and the search index is rebuilt as rows are added. */
 // A file carries a document's text; the importing side builds its blocks (and those of its versions) from it, with IDs of its own.
-export const NOT_EXPORTED: readonly string[] = [
-  'doc_blocks',
-  'doc_block_versions',
-  'artifact_claim_waits',
-  'artifact_claims',
-  'items_fts',
-  'artifacts_fts',
-  'workers'
-];
+export const NOT_EXPORTED: readonly string[] = ['doc_blocks', 'doc_block_versions', 'artifact_claim_waits', 'artifact_claims', 'items_fts', 'artifacts_fts'];
 export type TableName = (typeof TABLES)[number];
 
 /** Another row, named by its id. Numbers are given out again on import, so they move with the row they name; text ids stay the same. */

@@ -8,9 +8,6 @@
   "src/main/plugins/contents.ts": {
     "lsp": 1
   },
-  "src/renderer/src/tabs.ts": {
-    "huddle": 4
-  },
   "src/themes/pengy-default/copy/en/system.ts": {
     "lsp": 1
   }

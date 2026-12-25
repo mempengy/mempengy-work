@@ -28,7 +28,7 @@ function setup({ isWorker = false } = {}) {
   });
   const plugins = new PluginManager(scratch('plugins'));
   const mcp = new McpManager(join(scratch('mcp'), 'mcp.json'));
-  const tools = settingsTools({ skills, plugins, mcp, isWorker: () => isWorker });
+  const tools = settingsTools({ skills, plugins, mcp, worksAlone: () => isWorker });
   const byName = new Map<string, { invoke: (args: object, config: object) => Promise<unknown> }>(tools.map((tool) => [tool.name, tool as never]));
   const call = (name: string, args: object, configurable: object = {}) =>
     byName.get(name)!.invoke(args, { configurable: { thread_id: 't1', workspace: chat, ...configurable } }) as Promise<string>;

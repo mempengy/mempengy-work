@@ -54,9 +54,6 @@ function seedOldChats(db: DatabaseSync) {
   }
 
   addThread('worker', 'Worker · tests', 'named');
-  db.prepare(
-    "INSERT INTO workers (thread_id, parent_thread_id, name, branch, path, base_commit, status, created_at) VALUES ('worker', 'named', 'tests', 'b', '/p', 'c', 'done', 1)"
-  ).run();
   addThread('member', 'Critic', 'named');
   db.prepare("INSERT INTO huddles (id, thread_id, status, budget_tokens, started_at) VALUES ('h', 'named', 'ended', 1, 1)").run();
   db.prepare("INSERT INTO huddle_members (thread_id, huddle_id, hat_id, name, status, created_at) VALUES ('member', 'h', 'critic', 'Critic', 'done', 1)").run();
@@ -80,7 +77,8 @@ const EXPECTED = {
   side: ['side', 'provisional'],
   'side-named': ['side', 'user'],
   untitled: ['chat', 'provisional'],
-  worker: ['worker', 'user']
+  // Nothing records which old chats were workers any more: one with a parent here is an agent's chat.
+  worker: ['agent', 'user']
 };
 const identities = (db: DatabaseSync) =>
   Object.fromEntries(
@@ -99,7 +97,7 @@ test('an older database learns what each chat is and where its title came from',
   assert.deepEqual(identities(db), EXPECTED);
   assert.deepEqual(threads.orphanedAgentChats(), []);
   const listed = threads.list().map((thread) => thread.id);
-  assert.deepEqual(listed.sort(), ['empty', 'lost-fork', 'lost-member', 'named', 'picture', 'quoting', 'untitled', 'worker']);
+  assert.deepEqual(listed.sort(), ['empty', 'lost-fork', 'lost-member', 'named', 'picture', 'quoting', 'untitled']);
 });
 
 test('an export from an older build gets the same, and the chats already here keep what they have', async () => {

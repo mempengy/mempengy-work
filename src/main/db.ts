@@ -6,6 +6,7 @@ import type { SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
 import { and, desc, eq, inArray, isNotNull, isNull, notExists, sql, type SQLWrapper } from 'drizzle-orm';
 import { OWNED_KINDS, ownerChatOf } from './chat-owner';
 import { orm } from './migrations';
+import { kindsWith } from '../shared/thread-kinds';
 import { chatModes, sideChats, threadMeta, threads, type ThreadKind, type TitleSource } from './schema';
 import { copy } from '../themes/active';
 
@@ -55,14 +56,14 @@ const chatSummaryRow = {
 /** A chat of one of these kinds belongs to another chat: it is left out of the chat list and of search. */
 const HIDDEN_KINDS: ThreadKind[] = ['side', 'agent'];
 /** Chats of their own that follow the sandbox choice of the chat that started them, until they make one. */
-const SANDBOX_HEIRS: readonly ThreadKind[] = ['worker'];
-const INTERNAL_KINDS: ThreadKind[] = ['side', 'agent', 'worker'];
+const sandboxHeirs = (): readonly ThreadKind[] => kindsWith('inheritsSandbox');
+const internalKinds = (): ThreadKind[] => ['side', 'agent', ...kindsWith('isInternal')];
 
 /** The condition that a chat of this kind is one of the user's own, not hidden. `IS NOT` keeps a chat whose kind is not known yet. */
 export const listed = (kind: SQLWrapper) => and(...HIDDEN_KINDS.map((hidden) => sql`${kind} IS NOT ${hidden}`))!;
 
-/** Excludes side chats, chats that features run for others, and background workers. `IS NOT` keeps rows whose kind is not known yet. */
-export const userChatsOnly = (kind: SQLWrapper) => and(...INTERNAL_KINDS.map((hidden) => sql`${kind} IS NOT ${hidden}`))!;
+/** Excludes side chats and the chats features run for others or keep for themselves (a feature's `isInternal` kinds). `IS NOT` keeps rows whose kind is not known yet. */
+export const userChatsOnly = (kind: SQLWrapper) => and(...internalKinds().map((hidden) => sql`${kind} IS NOT ${hidden}`))!;
 
 /** The chats: what each is, what it is called, how it is set up and what waits in it. What was said in them is in `TranscriptStore`. */
 export class ThreadStore {
@@ -277,7 +278,7 @@ export class ThreadStore {
 
   /**
    * The sandbox choice that applies to a chat: its own, else that of the chat it works for (a side chat's or agent's owner,
-   * a worker's parent). Null when none of them chose, so the setting applies.
+   * the chat that started one of an `inheritsSandbox` kind). Null when none of them chose, so the setting applies.
    */
   sandboxChoice(id: string): boolean | null {
     const seen = new Set<string>();
@@ -290,7 +291,7 @@ export class ThreadStore {
       }
 
       const parent = this.orm.select({ kind: threads.kind, parent: threads.parentThreadId }).from(threads).where(eq(threads.id, current)).get();
-      current = parent?.kind && SANDBOX_HEIRS.includes(parent.kind) && parent.parent ? ownerChatOf(this.orm, parent.parent) : undefined;
+      current = parent?.kind && sandboxHeirs().includes(parent.kind) && parent.parent ? ownerChatOf(this.orm, parent.parent) : undefined;
     }
 
     return null;
@@ -308,7 +309,7 @@ export class ThreadStore {
       const helpers = this.orm
         .select({ id: threads.id })
         .from(threads)
-        .where(and(eq(threads.parentThreadId, current), inArray(threads.kind, [...SANDBOX_HEIRS]), isNull(threads.sandbox)))
+        .where(and(eq(threads.parentThreadId, current), inArray(threads.kind, [...sandboxHeirs()]), isNull(threads.sandbox)))
         .all();
       for (const follower of [...owned, ...helpers]) {
         if (follower.id) {

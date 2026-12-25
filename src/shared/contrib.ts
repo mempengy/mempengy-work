@@ -68,6 +68,16 @@ export const CAPABILITIES = [
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
+/** What the core does differently for a chat of a kind a feature made. A trait left out is off. */
+export interface ThreadKindTraits {
+  /** The chat is the feature's own working chat: left out of the user's chats, and of what counts as the user's. */
+  isInternal?: true;
+  /** Until the chat chooses a sandbox setting of its own, it follows the one of the chat it was started from. */
+  inheritsSandbox?: true;
+  /** The chat works alone, with no one talking to it: it may not change the app's settings, use the computer, or look at other chats. */
+  worksAlone?: true;
+}
+
 export interface FeatureManifest {
   /** Lower case, the folder's name. Tool names, tool groups, channels and tab kinds are all prefixed with it. */
   id: string;
@@ -75,6 +85,8 @@ export interface FeatureManifest {
   capabilities?: readonly Capability[];
   /** The kinds of artifact it adds. Name them in `FeatureArtifactKinds` too, so the compiler knows them. */
   artifactKinds?: readonly string[];
+  /** The kinds of chat it makes (`threads.setKind`), by name, and what the core does differently for each. The core itself knows `chat`, `side` and `agent`. */
+  threadKinds?: Record<string, ThreadKindTraits>;
   tools?: Record<string, ContribTool>;
   /** Tools held back until the agent asks for them with `use_tools`. Every chat type starts without them. */
   toolGroups?: Record<string, Omit<ToolGroup, 'optional'>>;

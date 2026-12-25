@@ -4,7 +4,7 @@ import { a2uiComponentArg } from './args';
 import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, serializeA2UI, parseA2UI, type A2UISurface } from '../common/surface';
 import { errorMessage } from '../../../src/shared/errors';
 import { safe } from '../../../src/main/agent/tools/tool-helpers';
-import { titleArg, authorArg, replaceArg, baseVersionArg, idArg } from '../../../src/main/agent/tools/artifact-args';
+import { titleArg, authorArg, replaceArg, baseVersionArg, idArg } from '../../../src/feature-api/main';
 import type { ArtifactSession } from '../../../src/main/agent/tools/artifact-session';
 
 function a2uiCreateTool(session: ArtifactSession) {

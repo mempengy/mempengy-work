@@ -1,4 +1,5 @@
 /** The tools the app itself provides, domain by domain. Those of `contrib/` features come from the feature host. */
+import { kindHas } from '../shared/thread-kinds';
 import type { AgentDeps } from './agent/service';
 import { artifactTools } from './agent/tools/artifact-tools';
 import type { NetworkApprovals } from './agent/network-approvals';
@@ -49,13 +50,13 @@ export interface CoreToolDeps {
   describeChat: (threadId: string) => string | undefined;
   stopRun: (threadId: string) => void;
   canWake: (threadId: string) => boolean;
-  extensions: Omit<SettingsToolDeps, 'isWorker'>;
+  extensions: Omit<SettingsToolDeps, 'worksAlone'>;
 }
 
 /** Read every time an agent is built, so a setting that switches tools on or off takes effect with the next run. */
 export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
   const { settings, threads, artifacts, firstParty, networkApprovals, rootOf } = deps;
-  const isWorker = (id: string) => threads.summary(id)?.kind === 'worker';
+  const worksAlone = (id: string) => kindHas(threads.summary(id)?.kind, 'worksAlone');
   const resourceOf = (id: string) => threads.resourceThreadId(id) ?? id;
   const getSandboxSettings = threadSandbox(settings, threads);
   const sandboxed = { sandboxManager: deps.sandbox, getSandboxSettings, rootOf };
@@ -72,9 +73,9 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...documentTools(),
     ...searchTools(deps.search),
     ...instructionTools(),
-    ...settingsTools({ ...deps.extensions, isWorker }),
+    ...settingsTools({ ...deps.extensions, worksAlone }),
     ...editTools(),
-    ...chatTools({ threads, transcripts: deps.transcripts, isWorker, sessionStatus: deps.sessionStatus, describeChat: deps.describeChat }),
+    ...chatTools({ threads, transcripts: deps.transcripts, worksAlone, sessionStatus: deps.sessionStatus, describeChat: deps.describeChat }),
     ...planTools({ isPlanning: (id) => !!threads.get(id)?.plan, setPlanning: (id, on) => threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
     ...memoryTools(deps.memory),

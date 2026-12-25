@@ -2,7 +2,9 @@ import type { PermissionMode, ThreadMode } from '../../shared/events';
 import { index, integer, primaryKey, sqliteTable, text, blob, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 /** What a chat is: the user's own, a side chat, a huddle member's work log, or a background worker's. */
-export type ThreadKind = 'chat' | 'side' | 'agent' | 'worker';
+import type { ThreadKind } from '../../shared/thread-kinds';
+
+export type { ThreadKind };
 /**
  * Where a chat's title came from: nothing said yet, made from the first message or a side chat's source, written by a model, or
  * chosen (by the user, or by the app for a chat it names itself). Only the first two may be replaced by a generated title.
@@ -99,28 +101,6 @@ export const sideChats = sqliteTable('side_chats', {
   sourceType: text('source_type').notNull(),
   sourceLabel: text('source_label').notNull(),
   quote: text().notNull()
-});
-
-/**
- * Where background workers were kept before the workers feature had a database of its own. Nothing writes it now: the feature moves the
- * rows to its own database on first start, and reads this table only to tell which old chats were workers.
- */
-export const legacyWorkers = sqliteTable('workers', {
-  threadId: text('thread_id')
-    .primaryKey()
-    .references(() => threads.id, { onDelete: 'cascade' }),
-  parentThreadId: text('parent_thread_id').notNull(),
-  name: text().notNull(),
-  branch: text().notNull(),
-  path: text().notNull(),
-  /** The commit the worktree started from, so its changes can be shown as base..branch. */
-  baseCommit: text('base_commit').notNull(),
-  /** running | done | failed | stopped | interrupted | merged | discarded */
-  status: text().notNull(),
-  summary: text().notNull().default(''),
-  /** Set when the parent has been told the worker finished. */
-  notified: integer({ mode: 'boolean' }).notNull().default(false),
-  createdAt: integer('created_at').notNull()
 });
 
 export const artifacts = sqliteTable(

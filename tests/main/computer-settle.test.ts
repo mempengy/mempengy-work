@@ -129,7 +129,7 @@ async function runPlan(linesAt: (msSinceGo: number) => string[], steps: object[]
       actions.push({ name, at: wentAt === undefined ? 0 : performance.now() - wentAt });
     }
   );
-  const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99 });
+  const tools = computerTools({ driver, lock: new ControlLock(), worksAlone: () => false, ownPid: 99 });
   const run = async (name: string, args: object) =>
     JSON.stringify(
       await (tools.find((tool) => tool.name === name) as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(

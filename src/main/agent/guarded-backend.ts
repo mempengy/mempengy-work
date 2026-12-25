@@ -36,7 +36,7 @@ function countLines(abs: string): number | null {
   }
 }
 
-const READ_ONLY = 'This folder is read-only for a background worker. Change files in the main folder only.';
+const READ_ONLY = 'This folder is read-only in this chat. Change files in the main folder only.';
 
 function hinterFor(error: string) {
   if (/not found in file/i.test(error)) {

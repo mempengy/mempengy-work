@@ -36,7 +36,7 @@ function setup(mode: ComputerMode = 'ask') {
     allowInChat: (id) => void chats.add(id),
     appsAllowedInChat: (id) => apps.get(id) ?? [],
     allowAppsInChat: (id, added) => void apps.set(id, [...(apps.get(id) ?? []), ...added]),
-    isWorker: (id) => id === 'worker'
+    worksAlone: (id) => id === 'worker'
   };
 
   return { access: new ComputerAccess(deps), mode: () => current };
@@ -81,7 +81,7 @@ test('the request waits for the user in every mode, and keeps its place once ans
 test('the computer tools refuse until the chat is allowed', async () => {
   const { access } = setup();
   const driver: ComputerDriver = { apps: async () => [], windows: async () => [], call: async () => assert.fail('the desktop was reached') };
-  const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 1, access: (id) => access.state(id) });
+  const tools = computerTools({ driver, lock: new ControlLock(), worksAlone: () => false, ownPid: 1, access: (id) => access.state(id) });
   const run = (name: string, args: object = {}) =>
     (tools.find((tool) => tool.name === name) as unknown as { invoke: (input: unknown, config: unknown) => Promise<string> }).invoke(args, {
       configurable: { thread_id: 'a' }

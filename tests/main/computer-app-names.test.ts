@@ -44,7 +44,7 @@ function setup(thread: string, more: Partial<ComputerDeps> = {}) {
       return { isError: false, effect: 2, images: [], data: { elements: [], tree_markdown: '' } };
     }
   };
-  const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, settleDelays: [0, 0], ...more });
+  const tools = computerTools({ driver, lock: new ControlLock(), worksAlone: () => false, ownPid: 99, settleDelays: [0, 0], ...more });
   const run = async (name: string, args: object) => {
     const wanted = tools.find((tool) => tool.name === name) as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> };
 

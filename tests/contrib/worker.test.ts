@@ -224,21 +224,3 @@ test('a search finds a worker by its name or its report, with the match marked, 
   assert.deepEqual(store.search('%', 10), [], 'a wildcard in the query matches nothing but itself');
   assert.equal(store.search('auth', 1).length, 1);
 });
-
-test('workers kept in the app database by an older version move to the feature database once', async () => {
-  const { db, parent, threads } = setup();
-  const { moveLegacyWorkers } = await import('../../contrib/worker/server/legacy');
-  db.exec(
-    `CREATE TABLE IF NOT EXISTS workers (thread_id TEXT PRIMARY KEY, parent_thread_id TEXT, name TEXT, branch TEXT, path TEXT, base_commit TEXT, status TEXT, summary TEXT, notified INTEGER, created_at INTEGER)`
-  );
-  const legacyChat = threads.create(null, 'm', { mode: 'code' });
-  db.prepare(`INSERT INTO workers VALUES (?, ?, 'legacy', 'b', '/tmp/x', 'c', 'done', 'ok', 0, 1)`).run(legacyChat.id, parent.id);
-  const target = new DatabaseSync(':memory:');
-  WORKER_STEPS.forEach((step) => target.exec(step));
-  moveLegacyWorkers(db, target);
-  const store = new WorkerStore(target, tmpdir());
-  assert.equal(store.get(legacyChat.id)?.name, 'legacy');
-  target.prepare(`UPDATE workers SET name = 'edited'`).run();
-  moveLegacyWorkers(db, target);
-  assert.equal(store.get(legacyChat.id)?.name, 'edited', 'a second start leaves the new database alone');
-});

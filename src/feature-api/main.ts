@@ -11,6 +11,7 @@ export type { FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeat
 // Writing the agent's tools.
 export { safe, threadOf, workspaceOf } from '../main/agent/tools/tool-helpers';
 export type { ToolConfig } from '../main/agent/tools/tool-helpers';
+export { authorArg, baseVersionArg, idArg, replaceArg, titleArg } from '../main/agent/tools/artifact-args';
 export { assertWritable, foldersOf, rootFor, writableFoldersOf } from '../main/agent/roots';
 export { inWorkspace, relativeTo } from '../main/agent/workspace-path';
 

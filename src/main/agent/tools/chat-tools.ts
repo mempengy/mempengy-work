@@ -10,8 +10,8 @@ import { safe, threadOf, type ToolConfig } from './tool-helpers';
 export interface ChatToolDeps {
   threads: Pick<ThreadStore, 'get' | 'summary' | 'listScoped'>;
   transcripts: Pick<TranscriptStore, 'load' | 'searchScoped'>;
-  /** Whether the chat is a background worker's: it works alone and cannot look at other chats. */
-  isWorker: (threadId: string) => boolean;
+  /** Whether the chat works alone (a background worker's): it cannot look at other chats. */
+  worksAlone: (threadId: string) => boolean;
   sessionStatus: (threadId: string) => Status | null;
   /** What a feature says about a chat it made, in a few words ("member:CFO [idle]"), or undefined when it has nothing to say. */
   describeChat?: (threadId: string) => string | undefined;
@@ -97,8 +97,8 @@ function resolveScope(
 
 function needCaller(deps: ChatToolDeps, cfg: ToolConfig | undefined): string {
   const id = threadOf(cfg);
-  if (deps.isWorker(id)) {
-    throw new Error('Background workers cannot list, search, or read other chats.');
+  if (deps.worksAlone(id)) {
+    throw new Error('This chat works alone and cannot list, search, or read other chats.');
   }
 
   return id;

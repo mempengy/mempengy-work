@@ -4,7 +4,7 @@ import type { ArtifactStore } from '../../../src/main/artifacts';
 import type { OfficeFormat } from '../../../src/shared/ipc';
 import { refuseAmbiguous } from '../../../src/main/agent/tools/artifact-session';
 import { authorArg } from '../../../src/main/agent/tools/artifact-tools';
-import { titleArg } from '../../../src/main/agent/tools/artifact-args';
+import { titleArg } from '../../../src/feature-api/main';
 import { officeLinkMarker } from '../../../src/shared/office';
 import type { OfficeLive } from './live';
 import { THEMES } from '../common/engine/pptx';

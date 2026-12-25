@@ -28,7 +28,7 @@ test('a call says what its time went on, and so does each step of a plan', async
   const tools = computerTools({
     driver: slowDriver,
     lock: new ControlLock(),
-    isWorker: () => false,
+    worksAlone: () => false,
     ownPid: 99,
     settleDelays: [10, 10],
     show: async () => void (await wait(15)),

@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { provisionalTitle } from '../shared/title';
 import type { orm } from './migrations';
-import { items, sideChats, threads, legacyWorkers, type ThreadKind, type TitleSource } from './schema';
+import { items, sideChats, threads, type ThreadKind, type TitleSource } from './schema';
 
 type Database = Pick<ReturnType<typeof orm>, 'select' | 'update'>;
 
@@ -28,16 +28,11 @@ function firstMessageOf(db: Database, threadId: string): FirstMessage | null {
 
 /**
  * What a chat is, for one saved before kinds were recorded: from the record its feature keeps, else from having a parent that is still
- * here. Only side chats, workers and the chats features run for another chat ever had one; a fork has none.
+ * here. Only side chats and the chats features run for another chat ever had one; a fork has none.
  */
 function kindOf(db: Database, thread: { id: string; parentThreadId: string | null }): ThreadKind {
-  const isIn = (table: typeof sideChats | typeof legacyWorkers) => !!db.select({ id: table.threadId }).from(table).where(eq(table.threadId, thread.id)).get();
-  if (isIn(sideChats)) {
+  if (db.select({ id: sideChats.threadId }).from(sideChats).where(eq(sideChats.threadId, thread.id)).get()) {
     return 'side';
-  }
-
-  if (isIn(legacyWorkers)) {
-    return 'worker';
   }
 
   const hasParent = !!thread.parentThreadId && !!db.select({ id: threads.id }).from(threads).where(eq(threads.id, thread.parentThreadId)).get();

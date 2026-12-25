@@ -380,7 +380,7 @@ export class ProjectStore {
   foldersOf(threadId: string): { folders: string[]; missing: string[]; readOnly: boolean } {
     const all = this.projectOf(threadId)?.extraFolders ?? [];
 
-    // A worker edits its own copy of the main folder; writing to the user's other folders would break that isolation.
+    // A chat in a copy of the main folder (a worker's) edits that copy; writing to the user's other folders would break that isolation.
     return { folders: all.filter(isFolder), missing: all.filter((folder) => !isFolder(folder)), readOnly: !!this.worktreeOf(ownerChatOf(this.orm, threadId)) };
   }
 

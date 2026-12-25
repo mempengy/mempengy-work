@@ -25,7 +25,7 @@ export function accessTool({ deps, picture }: ComputerSession, { opening }: Pick
       cfg: Config
     ): Promise<[string | Part[], { thumbnail: string } | undefined]> => {
       const threadId = threadOf(cfg);
-      if (cfg.configurable?.ls_agent_type === 'subagent' || deps.isWorker(threadId)) {
+      if (cfg.configurable?.ls_agent_type === 'subagent' || deps.worksAlone(threadId)) {
         return ['Error: only the main chat can use the computer.', undefined];
       }
 

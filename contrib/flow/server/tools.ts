@@ -2,7 +2,8 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import { applyFlowOps, flowLinkMarker, parseFlow, serializeFlow, type FlowNodeData } from '../common/flow';
 import { safe } from '../../../src/main/agent/tools/tool-helpers';
-import { titleArg, authorArg, replaceArg, baseVersionArg, idArg, flowNodeArg, flowEdgeArg, flowOpArg } from '../../../src/main/agent/tools/artifact-args';
+import { titleArg, authorArg, replaceArg, baseVersionArg, idArg } from '../../../src/feature-api/main';
+import { flowNodeArg, flowEdgeArg, flowOpArg } from './args';
 import type { ArtifactSession } from '../../../src/main/agent/tools/artifact-session';
 
 function flowCreateTool(session: ArtifactSession) {

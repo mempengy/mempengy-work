@@ -19,7 +19,7 @@ function setup() {
   const [listTool, searchTool, readTool] = chatTools({
     threads,
     transcripts,
-    isWorker: (id) => threads.summary(id)?.kind === 'worker',
+    worksAlone: (id) => threads.summary(id)?.kind === 'worker',
     describeChat: (id) => (id === workerId ? 'worker:auth-tests (worker/auth-tests) [running]' : undefined),
     sessionStatus: (id) => statuses.get(id) ?? sessions.statusOf(id)
   }) as unknown as [
@@ -163,7 +163,7 @@ test('background workers cannot use chat tools', async () => {
   const { listTool, searchTool, readTool, workerThread, sibling } = setup();
   const workerCfg = { configurable: { thread_id: workerThread.id } };
 
-  assert.match(await listTool.invoke({}, workerCfg), /Background workers cannot/);
-  assert.match(await searchTool.invoke({ query: 'OAuth' }, workerCfg), /Background workers cannot/);
-  assert.match(await readTool.invoke({ threadId: sibling.id }, workerCfg), /Background workers cannot/);
+  assert.match(await listTool.invoke({}, workerCfg), /works alone and cannot/);
+  assert.match(await searchTool.invoke({ query: 'OAuth' }, workerCfg), /works alone and cannot/);
+  assert.match(await readTool.invoke({ threadId: sibling.id }, workerCfg), /works alone and cannot/);
 });

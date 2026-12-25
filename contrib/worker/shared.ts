@@ -5,8 +5,10 @@ const changing: ContribTool = { effect: 'repo-change', chats: ['code'], limits: 
 
 export const worker: FeatureManifest = {
   id: 'worker',
-  // It starts and stops the workers' runs, hears when they end, sets their model and folder, and moves its old rows out of the app's database.
+  // It starts and stops the workers' runs, hears when they end, sets their model and folder.
   capabilities: ['full-hooks', 'runs', 'core-stores'],
+  // A worker's chat is the worker's own: out of the user's list, on the sandbox choice of the chat that started it, and alone with its task.
+  threadKinds: { worker: { isInternal: true, inheritsSandbox: true, worksAlone: true } },
   tools: {
     worker_spawn: changing,
     worker_status: { effect: 'read', chats: ['code'], limits: { repeat: 'free' } },

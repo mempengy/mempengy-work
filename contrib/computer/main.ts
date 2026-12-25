@@ -1,4 +1,5 @@
 import type { MainFeature } from '../../src/main/contrib-host/types';
+import { kindHas } from '../../src/shared/thread-kinds';
 import { createComputer } from './server/feature';
 import { COMPUTER_STEPS } from './server/database-steps';
 import { computer } from './shared';
@@ -13,7 +14,7 @@ export const computerMain: MainFeature = {
     return createComputer({
       context,
       database,
-      isWorker: (threadId) => threads.summary(threadId)?.kind === 'worker',
+      worksAlone: (threadId) => kindHas(threads.summary(threadId)?.kind, 'worksAlone'),
       personaName: () => settings.profile.personaName
     });
   }

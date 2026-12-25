@@ -74,7 +74,7 @@ function fake() {
 function setup(worker = false, more: Partial<ComputerDeps> = {}) {
   const { driver, calls } = fake();
   const lock = new ControlLock();
-  const tools = computerTools({ driver, lock, isWorker: () => worker, ownPid: 99, settleDelays: [0, 0], ...more });
+  const tools = computerTools({ driver, lock, worksAlone: () => worker, ownPid: 99, settleDelays: [0, 0], ...more });
   const run = (name: string, args: object, thread = 't1', configurable: object = {}) =>
     (tools.find((tool) => tool.name === name) as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, {
       configurable: { thread_id: thread, ...configurable }
@@ -285,7 +285,7 @@ async function runChat(vision: boolean, together: Script['together'] = []) {
   const { driver, calls } = fake();
   const model = new Script({});
   model.together = together;
-  const tools = [...computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, settleDelays: [0] }), ...toolGroupTools()];
+  const tools = [...computerTools({ driver, lock: new ControlLock(), worksAlone: () => false, ownPid: 99, settleDelays: [0] }), ...toolGroupTools()];
   const service = new AgentService({ resolveModel: () => model as never, tools: () => tools as never, seesImages: () => vision });
   const events: AgentEvent[] = [];
   const dir = mkdtempSync(join(tmpdir(), 'pengy-computer-'));
@@ -379,7 +379,7 @@ test('an overlay that fails does not stop the work, and Stop during it does', as
   assert.match(JSON.stringify(await broken.run('computer_click', { app: CALC, window: 1, x: 1, y: 1 })), /Sent/);
   const stop = new AbortController();
   const { driver, calls } = fake();
-  const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, show: async () => stop.abort() });
+  const tools = computerTools({ driver, lock: new ControlLock(), worksAlone: () => false, ownPid: 99, show: async () => stop.abort() });
   const click = tools.find((tool) => tool.name === 'computer_click') as unknown as { invoke: (input: unknown, config: unknown) => Promise<string> };
   await click.invoke({ app: CALC, window: 1, x: 1, y: 1 }, { configurable: { thread_id: 's' }, signal: stop.signal }).catch(() => {});
   assert.equal(calls.length, 0);
@@ -393,7 +393,7 @@ test('switching computer use off stops the tools at once', async () => {
 
 test('a screenshot keeps a small copy for the transcript, apart from what the model is sent', async () => {
   const { driver } = fake();
-  const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, thumbnail: () => 'data:image/jpeg;base64,small' });
+  const tools = computerTools({ driver, lock: new ControlLock(), worksAlone: () => false, ownPid: 99, thumbnail: () => 'data:image/jpeg;base64,small' });
   const look = tools.find((tool) => tool.name === 'computer_look') as unknown as { invoke: (input: unknown, config: unknown) => Promise<ToolMessage> };
   const lookMessage = await look.invoke(
     { id: 'k', name: 'computer_look', type: 'tool_call', args: { app: CALC, window: 1 } },
@@ -456,7 +456,7 @@ test('a window the app opens is named after the action', async () => {
       }
     },
     lock: new ControlLock(),
-    isWorker: () => false,
+    worksAlone: () => false,
     ownPid: 99,
     settleDelays: [0]
   });
@@ -493,10 +493,10 @@ async function runAsking() {
     allowInChat: (id) => void chats.add(id),
     appsAllowedInChat: () => [],
     allowAppsInChat: () => {},
-    isWorker: () => false
+    worksAlone: () => false
   });
   const tools = [
-    ...computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, settleDelays: [0], access: (id) => access.state(id) }),
+    ...computerTools({ driver, lock: new ControlLock(), worksAlone: () => false, ownPid: 99, settleDelays: [0], access: (id) => access.state(id) }),
     ...toolGroupTools()
   ];
   const service = new AgentService({

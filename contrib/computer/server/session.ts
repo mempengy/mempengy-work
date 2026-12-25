@@ -16,7 +16,7 @@ export interface ComputerDeps {
   driver: ComputerDriver;
   lock: ControlLock;
   /** Background workers run unattended, so they get no desktop. */
-  isWorker: (threadId: string) => boolean;
+  worksAlone: (threadId: string) => boolean;
   /** Mempengy's own process. */
   ownPid: number;
   /** Whether the chat may use the computer, read on every call, so switching it off stops a run that is under way. */
@@ -53,7 +53,7 @@ function checkAllowed(deps: ComputerDeps, threadId: string, cfg: Config) {
     throw new Error('Sub-agents cannot use the computer. Do it in the main chat.');
   }
 
-  if (deps.isWorker(threadId)) {
+  if (deps.worksAlone(threadId)) {
     throw new Error('Background workers cannot use the computer.');
   }
 

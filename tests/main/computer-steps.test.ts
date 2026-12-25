@@ -62,7 +62,7 @@ function form(opensWindowOn?: string) {
       return ok({ elements, tree_markdown, screenshot_width: 400, screenshot_height: 300 }, [{ mimeType: 'image/jpeg', base64: 'AAAA' }]);
     }
   };
-  const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, settleDelays: [0, 0] });
+  const tools = computerTools({ driver, lock: new ControlLock(), worksAlone: () => false, ownPid: 99, settleDelays: [0, 0] });
   const run = async (name: string, args: object) =>
     JSON.stringify(
       await (tools.find((tool) => tool.name === name) as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(

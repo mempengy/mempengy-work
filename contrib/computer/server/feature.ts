@@ -47,12 +47,12 @@ interface ComputerDeps {
   context: FeatureContext;
   database: DatabaseSync;
   /** What the app's own settings said before this feature kept the mode itself. */
-  isWorker: (threadId: string) => boolean;
+  worksAlone: (threadId: string) => boolean;
   personaName: () => string;
 }
 
 /** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
-export function createComputer({ context, database, isWorker, personaName }: ComputerDeps): FeatureRuntime {
+export function createComputer({ context, database, worksAlone, personaName }: ComputerDeps): FeatureRuntime {
   let started: FirstPartyStartDeps | undefined;
   const stopRun = (threadId: string) => started?.runs.stop(threadId);
   const stored = context.settings.read<{ mode?: ComputerMode }>({});
@@ -73,7 +73,7 @@ export function createComputer({ context, database, isWorker, personaName }: Com
     allowInChat: (id) => chats.allow(id),
     appsAllowedInChat: (id) => chats.apps(id),
     allowAppsInChat: (id, apps) => chats.allowApps(id, apps),
-    isWorker
+    worksAlone
   });
   let stopComputer = () => {};
   const driver = process.platform === 'darwin' ? cuaDriver() : null;
@@ -109,7 +109,7 @@ export function createComputer({ context, database, isWorker, personaName }: Com
     ? computerTools({
         driver,
         lock,
-        isWorker,
+        worksAlone,
         ownPid: process.pid,
         access: (id) => access.state(id),
         allowsApp: (id, appId) => access.allowsApp(id, appId),
