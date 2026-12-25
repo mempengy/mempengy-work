@@ -1,5 +1,6 @@
-import { ArrowLeft, ChevronRight, Columns2, PanelLeft, Rows2, Search, SlidersHorizontal } from 'lucide-preact';
+import { ArrowLeft, ChevronRight, Columns2, GitMerge, GitPullRequest, PanelLeft, Rows2, Search, SlidersHorizontal } from 'lucide-preact';
 import { cn, HEADER_COLLAPSED_PL, personaName, sidebarOpen } from '../../../src/feature-api/renderer';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
@@ -7,6 +8,7 @@ import { Tip } from '@/components/ui/tooltip';
 import type { DiffLayout, LoadedReview } from '../common/types';
 import { copy } from '../copy';
 import { openDiffSearch } from './diffSearch';
+import { openReview } from './openReview';
 import { ProgressPill } from './ProgressPill';
 import { ReviewWithAiButton } from './ReviewWithAiButton';
 import { activeReview, updateReviewPreferences } from './state';
@@ -108,9 +110,33 @@ export function WorkspaceHeader({
         )}
         <ChevronRight size={12} class="shrink-0 text-muted-foreground/60" />
         <h2 class="truncate text-[13px] font-semibold">{review.session.title}</h2>
+        {review.remoteState && (
+          <Badge variant={review.remoteState === 'merged' ? 'muted' : 'success'} class="shrink-0 gap-1 text-[11px] font-medium">
+            {review.remoteState === 'merged' ? <GitMerge size={11} /> : <GitPullRequest size={11} />}
+            {review.remoteState === 'merged' ? copy.diff.remoteStateMerged : copy.diff.remoteStateOpen}
+          </Badge>
+        )}
       </nav>
       <span class="shrink-0 text-xs tabular-nums text-success">{`+${totals.additions}`}</span>
       <span class="shrink-0 text-xs tabular-nums text-danger">{`−${totals.deletions}`}</span>
+      {review.linkedPullHint && (
+        <Button
+          variant="outline"
+          size="xs"
+          class="no-drag shrink-0 gap-1"
+          onClick={() => {
+            const hint = review.linkedPullHint!;
+            if (hint.source === 'github') {
+              void openReview({ kind: 'github', slug: hint.repoSlug, number: hint.number });
+            } else {
+              void openReview({ kind: 'gitlab', serverId: hint.serverId ?? 'gitlab.com', projectPath: hint.repoSlug, iid: hint.number });
+            }
+          }}
+        >
+          <GitPullRequest size={11} />
+          {copy.diff.unpushedPullHint(review.linkedPullHint.source === 'github' ? 'PR #' : 'MR !', review.linkedPullHint.number)}
+        </Button>
+      )}
       <span class="flex-1" />
       <ProgressPill sessionId={review.session.id} />
       <Tip label={copy.diff.findInDiff}>

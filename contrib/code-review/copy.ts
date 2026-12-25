@@ -193,7 +193,12 @@ export const copy = {
     largeDiff: (lines: number) => `This diff has ${lines.toLocaleString()} lines or very long lines. Showing it may slow the app down.`,
     showAnyway: 'Show anyway',
     showAiNotesItem: (persona: string) => `Show ${persona} notes`,
-    reviewingProgress: (current: number, total: number) => `Reviewing ${current} of ${total}`
+    reviewingProgress: (current: number, total: number) => `Reviewing ${current} of ${total}`,
+    remoteStateOpen: 'Open',
+    remoteStateMerged: 'Merged',
+    openOnRemote: (remote: string) => `Open on ${remote}`,
+    matchedPullChip: (prefix: string, num: number, state: string) => `${prefix}${num} · ${state}`,
+    unpushedPullHint: (prefix: string, num: number) => `Local has unpushed commits · Open ${prefix}${num}`
   },
   time: {
     justNow: 'just now',

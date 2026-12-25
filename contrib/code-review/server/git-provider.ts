@@ -66,14 +66,83 @@ export async function listGitRefs(repoPath: string): Promise<GitRefsResult> {
   return { repoPath: folder, currentBranch, branches, tags, hasUncommitted };
 }
 
-export async function detectGitRemote(repoPath: string, knownGitLabHosts: readonly string[] = []): Promise<DetectedRemote | null> {
+export async function detectGitRemotes(repoPath: string, knownGitLabHosts: readonly string[] = []): Promise<DetectedRemote[]> {
   const folder = resolve(repoPath);
-  const origin = (await gitRaw(folder, ['remote', 'get-url', 'origin'])).trim();
-  if (!origin) {
+  const candidates = await Promise.all(
+    ['origin', 'upstream'].map(async (name) => {
+      try {
+        const res = await gitExec(folder, ['remote', 'get-url', name], { acceptExitCodes: [0, 2, 128] });
+        const url = res.code === 0 ? res.stdout.trim() : '';
+
+        return url ? parseGitRemoteUrl(url, knownGitLabHosts) : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  const seen = new Set<string>();
+  const remotes: DetectedRemote[] = [];
+  for (const remote of candidates) {
+    if (!remote) {
+      continue;
+    }
+
+    const key = `${remote.source}:${remote.host.toLowerCase()}:${remote.repoSlug.toLowerCase()}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      remotes.push(remote);
+    }
+  }
+
+  return remotes;
+}
+
+export async function detectGitRemote(repoPath: string, knownGitLabHosts: readonly string[] = []): Promise<DetectedRemote | null> {
+  const remotes = await detectGitRemotes(repoPath, knownGitLabHosts);
+
+  return remotes[0] ?? null;
+}
+
+/** Resolves a local ref (branch, tag, HEAD~1, SHA) to its full 40-char commit SHA, or null if not resolvable. */
+export async function resolveLocalCommitSha(repoPath: string, ref: string): Promise<string | null> {
+  if (!ref || ref === WORKING_TREE_REF) {
     return null;
   }
 
-  return parseGitRemoteUrl(origin, knownGitLabHosts);
+  const folder = resolve(repoPath);
+  try {
+    const safeRef = assertSafeRef(ref);
+    const res = await gitExec(folder, ['rev-parse', '--verify', `${safeRef}^{commit}`], { acceptExitCodes: [0, 1, 128] });
+    const sha = res.code === 0 ? res.stdout.trim() : '';
+
+    return /^[0-9a-f]{40}$/i.test(sha) ? sha : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Resolves the upstream remote tracking commit SHA for a local branch ref (if any), for detecting unpushed local commits. */
+export async function resolveLocalUpstreamSha(repoPath: string, headRef: string): Promise<string | null> {
+  if (!headRef || headRef === WORKING_TREE_REF) {
+    return null;
+  }
+
+  const folder = resolve(repoPath);
+  const safeRef = assertSafeRef(headRef);
+  for (const candidate of [`${safeRef}@{u}`, `origin/${safeRef}`]) {
+    try {
+      const res = await gitExec(folder, ['rev-parse', '--verify', `${candidate}^{commit}`], { acceptExitCodes: [0, 1, 128] });
+      const sha = res.code === 0 ? res.stdout.trim() : '';
+      if (/^[0-9a-f]{40}$/i.test(sha)) {
+        return sha;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+
+  return null;
 }
 
 export async function loadLocalGitDiff(repoPath: string, baseRef: string, headRef: string): Promise<{ files: DiffFile[]; description: string }> {

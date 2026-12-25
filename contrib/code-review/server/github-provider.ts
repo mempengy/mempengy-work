@@ -1,5 +1,5 @@
 import { parseSingleFilePatch } from '../common/diff-parser';
-import type { CommentThread, DiffFile, DiffFileStatus, DiffSide, RemotePullItem, RemoteRepoItem } from '../common/types';
+import type { CommentThread, DiffFile, DiffFileStatus, DiffSide, MatchedRemotePull, RemotePullItem, RemotePullState, RemoteRepoItem } from '../common/types';
 import type { ReviewAuthManager } from './auth';
 
 const GITHUB_API = 'https://api.github.com';
@@ -19,6 +19,9 @@ interface GitHubPrDto {
   title: string;
   body: string | null;
   html_url: string;
+  state?: string;
+  merged?: boolean;
+  merged_at?: string | null;
   draft?: boolean;
   updated_at: string;
   comments?: number;
@@ -145,6 +148,7 @@ export class GitHubProvider {
     title: string;
     description: string;
     url: string;
+    remoteState: RemotePullState;
     baseRef: string;
     headRef: string;
     diffRefs: { baseSha: string; startSha: string; headSha: string };
@@ -173,12 +177,127 @@ export class GitHubProvider {
       title: `PR #${pr.number} · ${pr.title}`,
       description: pr.body ?? '',
       url: pr.html_url,
+      remoteState: pr.merged || pr.merged_at ? 'merged' : 'open',
       baseRef: pr.base.ref,
       headRef: pr.head.ref,
       diffRefs: { baseSha: pr.base.sha, startSha: pr.base.sha, headSha: pr.head.sha },
       files,
       threads
     };
+  }
+
+  /** Finds an active (open) or merged PR matching a commit SHA (including merge/squash commits). */
+  async findPullRequestByCommit(
+    owner: string,
+    repo: string,
+    headSha: string,
+    options: { baseRef?: string; baseSha?: string; upstreamSha?: string } = {}
+  ): Promise<MatchedRemotePull | null> {
+    const slug = `${owner}/${repo}`;
+    const nodes = await this.fetchAssociatedPulls(owner, repo, headSha);
+    const activeOrMerged = nodes.filter((node) => node.state === 'OPEN' || node.state === 'MERGED');
+
+    const matchesBase = (node: { baseRefName: string; baseRefOid: string }) =>
+      Boolean((options.baseSha && node.baseRefOid === options.baseSha) || (options.baseRef && node.baseRefName === options.baseRef));
+
+    // 1. Exact open PR head match
+    const exactOpen = activeOrMerged
+      .filter((node) => node.state === 'OPEN' && node.headRefOid === headSha)
+      .sort((a, b) => Number(matchesBase(b)) - Number(matchesBase(a)))[0];
+    if (exactOpen) {
+      return {
+        source: 'github',
+        repoSlug: slug,
+        number: exactOpen.number,
+        title: exactOpen.title,
+        url: exactOpen.url,
+        state: 'open',
+        matchKind: 'exact'
+      };
+    }
+
+    // 2. Exact merged PR match (head SHA or merge/squash commit SHA)
+    const exactMerged = activeOrMerged
+      .filter((node) => node.state === 'MERGED' && (node.headRefOid === headSha || node.mergeCommit?.oid === headSha))
+      .sort((a, b) => Number(matchesBase(b)) - Number(matchesBase(a)))[0];
+    if (exactMerged) {
+      return {
+        source: 'github',
+        repoSlug: slug,
+        number: exactMerged.number,
+        title: exactMerged.title,
+        url: exactMerged.url,
+        state: 'merged',
+        matchKind: exactMerged.headRefOid === headSha ? 'exact' : 'merged_commit'
+      };
+    }
+
+    // 3. Local branch has unpushed commits, but upstream commit matches an open PR
+    if (options.upstreamSha && options.upstreamSha !== headSha) {
+      const upstreamNodes = await this.fetchAssociatedPulls(owner, repo, options.upstreamSha);
+      const upstreamOpen = upstreamNodes.find((node) => node.state === 'OPEN' && node.headRefOid === options.upstreamSha);
+      if (upstreamOpen) {
+        return {
+          source: 'github',
+          repoSlug: slug,
+          number: upstreamOpen.number,
+          title: upstreamOpen.title,
+          url: upstreamOpen.url,
+          state: 'open',
+          matchKind: 'branch_diverged'
+        };
+      }
+    }
+
+    return null;
+  }
+
+  private async fetchAssociatedPulls(owner: string, repo: string, sha: string) {
+    const query = `
+      query($owner: String!, $repo: String!, $oid: GitObjectID!) {
+        repository(owner: $owner, name: $repo) {
+          object(oid: $oid) {
+            ... on Commit {
+              associatedPullRequests(first: 10) {
+                nodes {
+                  number
+                  state
+                  title
+                  url
+                  headRefOid
+                  baseRefOid
+                  headRefName
+                  baseRefName
+                  mergeCommit { oid }
+                }
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    const data = await this.graphql<{
+      repository?: {
+        object?: {
+          associatedPullRequests?: {
+            nodes: {
+              number: number;
+              state: string;
+              title: string;
+              url: string;
+              headRefOid: string;
+              baseRefOid: string;
+              headRefName: string;
+              baseRefName: string;
+              mergeCommit?: { oid: string } | null;
+            }[];
+          };
+        } | null;
+      };
+    }>(query, { owner, repo, oid: sha });
+
+    return data.repository?.object?.associatedPullRequests?.nodes ?? [];
   }
 
   async createReviewComment(input: {

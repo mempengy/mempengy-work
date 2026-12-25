@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createHybridCodeLookup } from '../../contrib/code-review/server/code-lookup';
-import { findFilesInRepo, hasLocalCommit, readLocalFileRange, searchLocalRepo } from '../../contrib/code-review/server/git-provider';
+import {
+  detectGitRemotes,
+  findFilesInRepo,
+  hasLocalCommit,
+  readLocalFileRange,
+  resolveLocalCommitSha,
+  searchLocalRepo
+} from '../../contrib/code-review/server/git-provider';
 import { GitHubProvider } from '../../contrib/code-review/server/github-provider';
 import { GitLabProvider } from '../../contrib/code-review/server/gitlab-provider';
 import { RepoCacheManager } from '../../contrib/code-review/server/repo-cache';
@@ -240,4 +247,174 @@ test('GitHubProvider and GitLabProvider format blame like git blame --date=short
 
   const glBlame = await gitlab.blameFile('gitlab.com', 'org/repo', 'cafebabe', 'src/b.ts', 10, 11);
   assert.equal(glBlame, 'cafebab (Grace 2026-12-02   10) let x = 1;\ncafebab (Grace 2026-12-02   11) let y = 2;');
+});
+
+test('detectGitRemotes reads origin and upstream and resolveLocalCommitSha resolves refs', async () => {
+  const repo = makeTempRepo();
+  try {
+    git(repo.dir, 'remote', 'add', 'origin', 'git@github.com:fork-user/app.git');
+    git(repo.dir, 'remote', 'add', 'upstream', 'https://github.com/acme/app.git');
+
+    const remotes = await detectGitRemotes(repo.dir);
+    assert.equal(remotes.length, 2);
+    assert.equal(remotes[0].repoSlug, 'fork-user/app');
+    assert.equal(remotes[1].repoSlug, 'acme/app');
+
+    const sha = await resolveLocalCommitSha(repo.dir, 'HEAD');
+    assert.ok(sha && /^[0-9a-f]{40}$/.test(sha));
+    assert.equal(await resolveLocalCommitSha(repo.dir, 'nonexistent-ref-xyz'), null);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test('GitHubProvider.findPullRequestByCommit matches open, merged, and diverged PRs by commit SHA', async () => {
+  const fakeAuth = {
+    requireGitHubToken: async () => 'gh-token',
+    markNeedsReauth: () => undefined
+  } as unknown as ReviewAuthManager;
+
+  const headSha = '1'.repeat(40);
+  const mergeSha = '2'.repeat(40);
+  const localUnpushedSha = '3'.repeat(40);
+  const upstreamSha = '4'.repeat(40);
+
+  const github = new GitHubProvider(fakeAuth, (async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { variables?: { oid?: string } };
+    const oid = body.variables?.oid;
+
+    if (oid === headSha) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            repository: {
+              object: {
+                associatedPullRequests: {
+                  nodes: [
+                    { number: 10, state: 'CLOSED', title: 'Closed', url: 'https://github.com/o/r/pull/10', headRefOid: headSha, baseRefOid: 'b', headRefName: 'f', baseRefName: 'main', mergeCommit: null },
+                    { number: 12, state: 'OPEN', title: 'Active PR', url: 'https://github.com/o/r/pull/12', headRefOid: headSha, baseRefOid: 'b', headRefName: 'f', baseRefName: 'main', mergeCommit: null }
+                  ]
+                }
+              }
+            }
+          }
+        }),
+        { status: 200 }
+      );
+    }
+
+    if (oid === mergeSha) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            repository: {
+              object: {
+                associatedPullRequests: {
+                  nodes: [
+                    { number: 8, state: 'MERGED', title: 'Merged PR', url: 'https://github.com/o/r/pull/8', headRefOid: '9'.repeat(40), baseRefOid: 'b', headRefName: 'old', baseRefName: 'main', mergeCommit: { oid: mergeSha } }
+                  ]
+                }
+              }
+            }
+          }
+        }),
+        { status: 200 }
+      );
+    }
+
+    if (oid === upstreamSha) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            repository: {
+              object: {
+                associatedPullRequests: {
+                  nodes: [
+                    { number: 15, state: 'OPEN', title: 'Upstream PR', url: 'https://github.com/o/r/pull/15', headRefOid: upstreamSha, baseRefOid: 'b', headRefName: 'feat', baseRefName: 'main', mergeCommit: null }
+                  ]
+                }
+              }
+            }
+          }
+        }),
+        { status: 200 }
+      );
+    }
+
+    return new Response(JSON.stringify({ data: { repository: { object: null } } }), { status: 200 });
+  }) as typeof fetch);
+
+  const openMatch = await github.findPullRequestByCommit('o', 'r', headSha, { baseRef: 'main' });
+  assert.equal(openMatch?.number, 12);
+  assert.equal(openMatch?.state, 'open');
+  assert.equal(openMatch?.matchKind, 'exact');
+
+  const mergedMatch = await github.findPullRequestByCommit('o', 'r', mergeSha);
+  assert.equal(mergedMatch?.number, 8);
+  assert.equal(mergedMatch?.state, 'merged');
+  assert.equal(mergedMatch?.matchKind, 'merged_commit');
+
+  const divergedMatch = await github.findPullRequestByCommit('o', 'r', localUnpushedSha, { upstreamSha });
+  assert.equal(divergedMatch?.number, 15);
+  assert.equal(divergedMatch?.matchKind, 'branch_diverged');
+});
+
+test('GitLabProvider.findMergeRequestByCommit matches opened, squash-merged, and diverged MRs by commit SHA', async () => {
+  const fakeAuth = {
+    requireGitLabToken: async () => 'gl-token',
+    getGitLabServer: () => ({ id: 'gitlab.com', baseUrl: 'https://gitlab.com', label: 'gitlab.com' }),
+    markNeedsReauth: () => undefined
+  } as unknown as ReviewAuthManager;
+
+  const headSha = 'a'.repeat(40);
+  const squashSha = 'b'.repeat(40);
+  const unpushedSha = 'c'.repeat(40);
+  const upstreamSha = 'd'.repeat(40);
+
+  const gitlab = new GitLabProvider(fakeAuth, (async (url: string | URL | Request) => {
+    const u = String(url);
+    if (u.includes(`/commits/${headSha}/merge_requests`)) {
+      return new Response(
+        JSON.stringify([
+          { id: 1, iid: 31, title: 'Closed MR', web_url: 'https://gitlab.com/g/p/-/merge_requests/31', state: 'closed', sha: headSha, source_branch: 'x', target_branch: 'main', updated_at: '' },
+          { id: 2, iid: 32, title: 'Open MR', web_url: 'https://gitlab.com/g/p/-/merge_requests/32', state: 'opened', sha: headSha, source_branch: 'x', target_branch: 'main', updated_at: '' }
+        ]),
+        { status: 200 }
+      );
+    }
+
+    if (u.includes(`/commits/${squashSha}/merge_requests`)) {
+      return new Response(
+        JSON.stringify([
+          { id: 3, iid: 29, title: 'Squashed MR', web_url: 'https://gitlab.com/g/p/-/merge_requests/29', state: 'merged', sha: 'e'.repeat(40), squash_commit_sha: squashSha, source_branch: 'y', target_branch: 'main', updated_at: '' }
+        ]),
+        { status: 200 }
+      );
+    }
+
+    if (u.includes(`/commits/${upstreamSha}/merge_requests`)) {
+      return new Response(
+        JSON.stringify([
+          { id: 4, iid: 40, title: 'Upstream MR', web_url: 'https://gitlab.com/g/p/-/merge_requests/40', state: 'opened', sha: upstreamSha, source_branch: 'z', target_branch: 'main', updated_at: '' }
+        ]),
+        { status: 200 }
+      );
+    }
+
+    return new Response(JSON.stringify([]), { status: 200 });
+  }) as typeof fetch);
+
+  const openMatch = await gitlab.findMergeRequestByCommit('gitlab.com', 'g/p', headSha, { baseRef: 'main' });
+  assert.equal(openMatch?.number, 32);
+  assert.equal(openMatch?.state, 'open');
+  assert.equal(openMatch?.matchKind, 'exact');
+
+  const mergedMatch = await gitlab.findMergeRequestByCommit('gitlab.com', 'g/p', squashSha);
+  assert.equal(mergedMatch?.number, 29);
+  assert.equal(mergedMatch?.state, 'merged');
+  assert.equal(mergedMatch?.matchKind, 'merged_commit');
+
+  const divergedMatch = await gitlab.findMergeRequestByCommit('gitlab.com', 'g/p', unpushedSha, { upstreamSha });
+  assert.equal(divergedMatch?.number, 40);
+  assert.equal(divergedMatch?.matchKind, 'branch_diverged');
 });

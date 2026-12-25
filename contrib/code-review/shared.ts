@@ -10,6 +10,7 @@ import type {
   GitLabServerView,
   GitRefsResult,
   LoadedReview,
+  MatchedRemotePull,
   PrivateNote,
   RemotePullItem,
   RemoteRepoItem,
@@ -58,6 +59,7 @@ export interface CodeReviewApi {
   listRecentSessions: (source?: ReviewSource) => ReviewSessionSummary[];
   listGitRefs: (repoPath: string) => Promise<GitRefsResult>;
   detectRemote: (repoPath: string) => Promise<DetectedRemote | null>;
+  detectLocalPull: (input: { repoPath: string; baseRef: string; headRef: string }) => Promise<MatchedRemotePull | null>;
   listGitHubRepos: () => Promise<RemoteRepoItem[]>;
   listGitHubPrs: (query: { repo?: string; filter: 'review_requested' | 'authored' | 'open'; search?: string }) => Promise<RemotePullItem[]>;
   listGitLabProjects: (serverId: string) => Promise<RemoteRepoItem[]>;
@@ -115,6 +117,10 @@ export interface CodeReviewEvents {
   reviewFinding: { runId: string; sessionId: string; note: PrivateNote };
   reviewDone: { runId: string; sessionId: string; run: ReviewRun };
   runError: { runId: string; sessionId: string; message: string };
+  /** Pushed when a local git review matches a remote PR/MR by commit SHA and auto-upgrades in place. */
+  reviewLinked: { previousSessionId: string; review: LoadedReview };
+  /** Pushed when a local git diff has unpushed commits on a branch with an existing remote PR/MR. */
+  reviewPullHint: { sessionId: string; hint: MatchedRemotePull };
 }
 
 export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents>(codeReview.id);

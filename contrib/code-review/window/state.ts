@@ -243,6 +243,20 @@ export function ensureReviewEventsConnected(): void {
 
     notice.value = event.message;
   });
+
+  onContribEvent(codeReviewContract, 'reviewLinked', (event) => {
+    const current = activeReview.value;
+    if (current && current.session.id === event.previousSessionId) {
+      activeReview.value = event.review;
+    }
+  });
+
+  onContribEvent(codeReviewContract, 'reviewPullHint', (event) => {
+    const current = activeReview.value;
+    if (current && current.session.id === event.sessionId) {
+      activeReview.value = { ...current, linkedPullHint: event.hint };
+    }
+  });
 }
 
 export async function refreshConfig(): Promise<CodeReviewConfigView | null> {

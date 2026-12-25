@@ -1,17 +1,18 @@
-import { ArrowLeftRight, Folder, FolderOpen, GitBranch } from 'lucide-preact';
+import { ArrowLeftRight, Folder, FolderOpen, GitBranch, GitMerge, GitPullRequest } from 'lucide-preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { cn, pickProjectFolder } from '../../../src/feature-api/renderer';
 import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Kbd } from '@/components/ui/kbd';
 import { Collapse } from '@/components/ui/motion';
-import type { GitRefsResult } from '../common/types';
+import type { GitRefsResult, MatchedRemotePull } from '../common/types';
 import { copy } from '../copy';
 import { folderName, listCodeFolders } from './codeFolders';
 import { ComboPicker, type ComboGroup } from './ComboPicker';
 import { openReview } from './openReview';
-import { openingReviewKey, reviewRepoFolder } from './state';
+import { openingReviewKey, reviewApi, reviewRepoFolder } from './state';
 import { useGitRefs } from './useGitRefs';
 
 export const WORKING_TREE_REF = '__WORKING_TREE__';
@@ -142,6 +143,7 @@ export function LocalCompare() {
   const { refs, error } = useGitRefs(folder);
   const [baseRef, setBaseRef] = useState('main');
   const [headRef, setHeadRef] = useState('HEAD');
+  const [matchedPull, setMatchedPull] = useState<MatchedRemotePull | null>(null);
   const folders = useMemo(() => [...new Set(folder ? [folder, ...listCodeFolders()] : listCodeFolders())], [folder]);
 
   useEffect(() => {
@@ -152,7 +154,54 @@ export function LocalCompare() {
     }
   }, [refs]);
 
-  const compare = (base: string, head: string) => void openReview({ kind: 'git', repoPath: folder, baseRef: base, headRef: head });
+  useEffect(() => {
+    setMatchedPull(null);
+    if (!refs || !folder || !baseRef || !headRef || headRef === WORKING_TREE_REF) {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void reviewApi
+        .detectLocalPull({ repoPath: folder, baseRef, headRef })
+        .then((match) => {
+          if (!cancelled) {
+            setMatchedPull(match);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setMatchedPull(null);
+          }
+        });
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [refs, folder, baseRef, headRef]);
+
+  const compare = (base: string, head: string) => {
+    if (head === headRef && base === baseRef && matchedPull && matchedPull.matchKind !== 'branch_diverged') {
+      if (matchedPull.source === 'github') {
+        void openReview({ kind: 'github', slug: matchedPull.repoSlug, number: matchedPull.number });
+
+        return;
+      }
+
+      void openReview({
+        kind: 'gitlab',
+        serverId: matchedPull.serverId ?? 'gitlab.com',
+        projectPath: matchedPull.repoSlug,
+        iid: matchedPull.number
+      });
+
+      return;
+    }
+
+    void openReview({ kind: 'git', repoPath: folder, baseRef: base, headRef: head });
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -166,7 +215,7 @@ export function LocalCompare() {
 
     return () => window.removeEventListener('keydown', onKeyDown);
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [refs, folder, baseRef, headRef]);
+  }, [refs, folder, baseRef, headRef, matchedPull]);
 
   return (
     <Card class="p-5">
@@ -190,6 +239,16 @@ export function LocalCompare() {
                 <Button variant="ghost" size="sm" onClick={() => compare('HEAD', WORKING_TREE_REF)}>
                   {copy.home.reviewUncommitted}
                 </Button>
+              )}
+              {matchedPull && matchedPull.matchKind !== 'branch_diverged' && (
+                <Badge variant={matchedPull.state === 'merged' ? 'muted' : 'success'} class="gap-1 text-[11px] font-medium">
+                  {matchedPull.state === 'merged' ? <GitMerge size={11} /> : <GitPullRequest size={11} />}
+                  {copy.diff.matchedPullChip(
+                    matchedPull.source === 'github' ? 'PR #' : 'MR !',
+                    matchedPull.number,
+                    matchedPull.state === 'merged' ? copy.diff.remoteStateMerged : copy.diff.remoteStateOpen
+                  )}
+                </Badge>
               )}
               <span class="flex-1" />
               <Button disabled={openingReviewKey.value !== null} onClick={() => compare(baseRef, headRef)}>

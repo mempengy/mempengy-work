@@ -97,10 +97,26 @@ export interface ReviewSessionSummary {
   openCommentCount?: number;
 }
 
+export type RemotePullState = 'open' | 'merged';
+
+export interface MatchedRemotePull {
+  source: 'github' | 'gitlab';
+  serverId?: string;
+  repoSlug: string;
+  number: number;
+  title: string;
+  url: string;
+  state: RemotePullState;
+  matchKind: 'exact' | 'merged_commit' | 'branch_diverged';
+}
+
 export interface LoadedReview {
   session: ReviewSessionSummary;
   description: string;
   url?: string;
+  remoteState?: RemotePullState;
+  /** Set when a local diff has unpushed commits on a branch that already has a remote PR/MR. */
+  linkedPullHint?: MatchedRemotePull;
   diffRefs?: { baseSha: string; startSha: string; headSha: string };
   files: DiffFile[];
   threads: CommentThread[];

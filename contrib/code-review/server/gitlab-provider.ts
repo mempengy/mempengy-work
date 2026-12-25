@@ -1,5 +1,5 @@
 import { parseSingleFilePatch } from '../common/diff-parser';
-import type { CommentThread, DiffFile, DiffFileStatus, DiffSide, RemotePullItem, RemoteRepoItem } from '../common/types';
+import type { CommentThread, DiffFile, DiffFileStatus, DiffSide, MatchedRemotePull, RemotePullItem, RemotePullState, RemoteRepoItem } from '../common/types';
 import type { ReviewAuthManager } from './auth';
 
 interface GitLabProjectDto {
@@ -13,6 +13,10 @@ interface GitLabMrDto {
   title: string;
   description: string | null;
   web_url: string;
+  state?: string;
+  sha?: string;
+  merge_commit_sha?: string | null;
+  squash_commit_sha?: string | null;
   draft?: boolean;
   work_in_progress?: boolean;
   updated_at: string;
@@ -144,6 +148,7 @@ export class GitLabProvider {
     title: string;
     description: string;
     url: string;
+    remoteState: RemotePullState;
     baseRef: string;
     headRef: string;
     diffRefs?: { baseSha: string; startSha: string; headSha: string };
@@ -171,12 +176,88 @@ export class GitLabProvider {
       title: `MR !${mr.iid} · ${mr.title}`,
       description: mr.description ?? '',
       url: mr.web_url,
+      remoteState: mr.state === 'merged' ? 'merged' : 'open',
       baseRef: mr.target_branch,
       headRef: mr.source_branch,
       diffRefs: mr.diff_refs ? { baseSha: mr.diff_refs.base_sha, startSha: mr.diff_refs.start_sha, headSha: mr.diff_refs.head_sha } : undefined,
       files,
       threads: discussions
     };
+  }
+
+  /** Finds an active (opened) or merged MR matching a commit SHA (including merge/squash commits). */
+  async findMergeRequestByCommit(
+    serverId: string,
+    projectPath: string,
+    headSha: string,
+    options: { baseRef?: string; upstreamSha?: string } = {}
+  ): Promise<MatchedRemotePull | null> {
+    const fetchForSha = async (sha: string): Promise<GitLabMrDto[]> => {
+      try {
+        const encoded = encodeURIComponent(projectPath);
+
+        return await this.rest<GitLabMrDto[]>(serverId, `/projects/${encoded}/repository/commits/${encodeURIComponent(sha)}/merge_requests`);
+      } catch {
+        return [];
+      }
+    };
+
+    const mrs = (await fetchForSha(headSha)).filter((mr) => mr.state === 'opened' || mr.state === 'merged');
+    const matchesBase = (mr: GitLabMrDto) => Boolean(options.baseRef && mr.target_branch === options.baseRef);
+
+    // 1. Exact open MR head match
+    const exactOpen = mrs
+      .filter((mr) => mr.state === 'opened' && mr.sha === headSha)
+      .sort((a, b) => Number(matchesBase(b)) - Number(matchesBase(a)))[0];
+    if (exactOpen) {
+      return {
+        source: 'gitlab',
+        serverId,
+        repoSlug: projectPath,
+        number: exactOpen.iid,
+        title: exactOpen.title,
+        url: exactOpen.web_url,
+        state: 'open',
+        matchKind: 'exact'
+      };
+    }
+
+    // 2. Exact merged MR match (head SHA, merge commit SHA, or squash commit SHA)
+    const exactMerged = mrs
+      .filter((mr) => mr.state === 'merged' && (mr.sha === headSha || mr.merge_commit_sha === headSha || mr.squash_commit_sha === headSha))
+      .sort((a, b) => Number(matchesBase(b)) - Number(matchesBase(a)))[0];
+    if (exactMerged) {
+      return {
+        source: 'gitlab',
+        serverId,
+        repoSlug: projectPath,
+        number: exactMerged.iid,
+        title: exactMerged.title,
+        url: exactMerged.web_url,
+        state: 'merged',
+        matchKind: exactMerged.sha === headSha ? 'exact' : 'merged_commit'
+      };
+    }
+
+    // 3. Local branch has unpushed commits, but upstream commit matches an open MR
+    if (options.upstreamSha && options.upstreamSha !== headSha) {
+      const upstreamMrs = await fetchForSha(options.upstreamSha);
+      const upstreamOpen = upstreamMrs.find((mr) => mr.state === 'opened' && mr.sha === options.upstreamSha);
+      if (upstreamOpen) {
+        return {
+          source: 'gitlab',
+          serverId,
+          repoSlug: projectPath,
+          number: upstreamOpen.iid,
+          title: upstreamOpen.title,
+          url: upstreamOpen.web_url,
+          state: 'open',
+          matchKind: 'branch_diverged'
+        };
+      }
+    }
+
+    return null;
   }
 
   async createDiscussion(input: {

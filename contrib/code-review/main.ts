@@ -2,11 +2,21 @@ import { implement, type MainFeature } from '../../src/feature-api/main';
 import { estimateDiffTokens } from './common/diff-parser';
 import { hasPersonaMention } from './common/mention-guard';
 import { normalizeHost, parseReviewUrl } from './common/remote-url';
-import type { LoadedReview, ReviewSkillItem } from './common/types';
+import type { LoadedReview, MatchedRemotePull, ReviewSkillItem } from './common/types';
 import { copy } from './copy';
 import { ReviewAuthManager } from './server/auth';
 import { createHybridCodeLookup, createLocalCodeLookup } from './server/code-lookup';
-import { detectGitRemote, listGitRefs, loadLocalGitDiff, readLocalFileLines, splitFileLines } from './server/git-provider';
+import {
+  detectGitRemote,
+  detectGitRemotes,
+  listGitRefs,
+  loadLocalGitDiff,
+  readLocalFileLines,
+  resolveLocalCommitSha,
+  resolveLocalUpstreamSha,
+  splitFileLines,
+  WORKING_TREE_REF
+} from './server/git-provider';
 import { GitHubProvider } from './server/github-provider';
 import { GitLabProvider } from './server/gitlab-provider';
 import { RepoCacheManager } from './server/repo-cache';
@@ -36,16 +46,88 @@ export const codeReviewMain: MainFeature = {
 
       try {
         const knownGitLabHosts = auth.readSettings().gitlabServers.map((server) => server.baseUrl);
-        const detected = await detectGitRemote(localRepoPath, knownGitLabHosts);
-        if (!detected) {
+        const detected = await detectGitRemotes(localRepoPath, knownGitLabHosts);
+        const matched = detected.some(
+          (remote) =>
+            remote.source === expected.source &&
+            remote.repoSlug.toLowerCase() === expected.repoSlug.toLowerCase() &&
+            normalizeHost(remote.host) === normalizeHost(expected.host)
+        );
+
+        return matched ? localRepoPath : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const detectRemotePullForLocalDiff = async (input: {
+      repoPath: string;
+      baseRef: string;
+      headRef: string;
+    }): Promise<MatchedRemotePull | null> => {
+      if (!input.repoPath || input.headRef === WORKING_TREE_REF) {
+        return null;
+      }
+
+      try {
+        const knownGitLabHosts = auth.readSettings().gitlabServers.map((server) => server.baseUrl);
+        const [headSha, baseSha, upstreamSha, remotes] = await Promise.all([
+          resolveLocalCommitSha(input.repoPath, input.headRef),
+          resolveLocalCommitSha(input.repoPath, input.baseRef),
+          resolveLocalUpstreamSha(input.repoPath, input.headRef),
+          detectGitRemotes(input.repoPath, knownGitLabHosts)
+        ]);
+
+        if (!headSha || remotes.length === 0) {
           return null;
         }
 
-        const sameSource = detected.source === expected.source;
-        const sameSlug = detected.repoSlug.toLowerCase() === expected.repoSlug.toLowerCase();
-        const sameHost = normalizeHost(detected.host) === normalizeHost(expected.host);
+        for (const remote of remotes) {
+          if (remote.source === 'github') {
+            const cred = auth.getGitHubCredential();
+            if (!cred || cred.needsReauth) {
+              continue;
+            }
 
-        return sameSource && sameSlug && sameHost ? localRepoPath : null;
+            const [owner, repo] = remote.repoSlug.split('/');
+            if (!owner || !repo) {
+              continue;
+            }
+
+            const match = await github
+              .findPullRequestByCommit(owner, repo, headSha, {
+                baseRef: input.baseRef,
+                baseSha: baseSha ?? undefined,
+                upstreamSha: upstreamSha ?? undefined
+              })
+              .catch(() => null);
+            if (match) {
+              return match;
+            }
+          } else {
+            const server = auth.findGitLabServerByHost(remote.host);
+            if (!server) {
+              continue;
+            }
+
+            const cred = auth.getGitLabCredential(server.id);
+            if (!cred || cred.needsReauth) {
+              continue;
+            }
+
+            const match = await gitlab
+              .findMergeRequestByCommit(server.id, remote.repoSlug, headSha, {
+                baseRef: input.baseRef,
+                upstreamSha: upstreamSha ?? undefined
+              })
+              .catch(() => null);
+            if (match) {
+              return match;
+            }
+          }
+        }
+
+        return null;
       } catch {
         return null;
       }
@@ -148,6 +230,7 @@ export const codeReviewMain: MainFeature = {
         session,
         description: data.description,
         url: data.url,
+        remoteState: data.remoteState,
         diffRefs: data.diffRefs,
         files: data.files,
         threads: data.threads,
@@ -200,6 +283,7 @@ export const codeReviewMain: MainFeature = {
         session,
         description: data.description,
         url: data.url,
+        remoteState: data.remoteState,
         diffRefs: data.diffRefs,
         files: data.files,
         threads: data.threads,
@@ -303,6 +387,8 @@ export const codeReviewMain: MainFeature = {
           return detected;
         },
 
+        detectLocalPull: (input) => detectRemotePullForLocalDiff(input),
+
         listGitHubRepos: () => github.listRepos(),
         listGitHubPrs: (query) => github.listPullRequests(query),
         listGitLabProjects: (serverId) => gitlab.listProjects(serverId),
@@ -333,6 +419,46 @@ export const codeReviewMain: MainFeature = {
           };
 
           activeContexts.set(session.id, { review, lookup: createLocalCodeLookup(repoPath, headRef) });
+
+          // Non-blocking background detection: if the compared commit matches an active or merged PR/MR,
+          // auto-upgrade to the remote PR/MR session with the verified local repo attached.
+          if (headRef !== WORKING_TREE_REF) {
+            void detectRemotePullForLocalDiff({ repoPath, baseRef, headRef })
+              .then(async (match) => {
+                if (!match) {
+                  return;
+                }
+
+                if (match.matchKind === 'branch_diverged') {
+                  const current = activeContexts.get(session.id);
+                  if (current) {
+                    current.review.linkedPullHint = match;
+                  }
+
+                  context.push(codeReviewContract, 'reviewPullHint', { sessionId: session.id, hint: match });
+
+                  return;
+                }
+
+                let linked: LoadedReview;
+                if (match.source === 'github') {
+                  const [owner, repo] = match.repoSlug.split('/');
+                  linked = await loadGitHubPr({ owner, repo, number: match.number, localRepoPath: repoPath });
+                } else {
+                  linked = await loadGitLabMr({
+                    serverId: match.serverId ?? 'gitlab.com',
+                    projectPath: match.repoSlug,
+                    iid: match.number,
+                    localRepoPath: repoPath
+                  });
+                }
+
+                context.push(codeReviewContract, 'reviewLinked', { previousSessionId: session.id, review: linked });
+              })
+              .catch(() => {
+                // Keep local diff quietly on any network/auth failure
+              });
+          }
 
           return review;
         },
