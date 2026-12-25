@@ -18,7 +18,14 @@ export const reviewApi = contribClient(codeReviewContract);
 export const reviewConfig = signal<CodeReviewConfigView | null>(null);
 export const activeReview = signal<LoadedReview | null>(null);
 export const reviewLoading = signal(false);
-export const reviewSourceTab = signal<ReviewSource>('git');
+/** The tabs on the home page: the merged inbox, then one per place a review can come from. */
+export type HomeTab = 'inbox' | ReviewSource;
+
+export const reviewSourceTab = signal<HomeTab>('inbox');
+/** The repository folder reviews are read from locally: picked on the Local tab, and passed along when a remote review opens. */
+export const reviewRepoFolder = signal('');
+/** Which review is opening right now, so only its row shows a spinner. */
+export const openingReviewKey = signal<string | null>(null);
 export const availableSkills = signal<ReviewSkillItem[]>([]);
 
 export interface LiveProgressState {

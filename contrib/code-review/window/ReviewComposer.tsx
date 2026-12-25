@@ -67,7 +67,7 @@ function ComposerFooter({
       )}
       <Button size="sm" disabled={!canSubmit} onClick={onSubmit}>
         {submitLabel}
-        <Kbd class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
+        {canSubmit && <Kbd class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>}
       </Button>
     </div>
   );

@@ -25,3 +25,6 @@ export function formatRelativeTime(timestamp: number, now = Date.now()): string 
 
   return new Date(timestamp).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
+
+/** The same short age a list row shows beside a pull request. */
+export const relativeAge = formatRelativeTime;

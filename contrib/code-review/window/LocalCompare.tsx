@@ -1,0 +1,191 @@
+import { ArrowLeftRight, FolderOpen, GitBranch, Folder } from 'lucide-preact';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { pickProjectFolder } from '../../../src/feature-api/renderer';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Kbd } from '@/components/ui/kbd';
+import type { GitRefsResult } from '../common/types';
+import { copy } from '../copy';
+import { folderName, listCodeFolders } from './codeFolders';
+import { ComboPicker, type ComboGroup } from './ComboPicker';
+import { openReview } from './openReview';
+import { openingReviewKey, reviewRepoFolder } from './state';
+import { useGitRefs } from './useGitRefs';
+
+export const WORKING_TREE_REF = '__WORKING_TREE__';
+
+function revisionGroups(refs: GitRefsResult, leading: ComboGroup[]): ComboGroup[] {
+  const named = new Set(leading.flatMap((group) => group.items.map((item) => item.value)));
+  const fresh = (names: string[]) => names.filter((name) => !named.has(name)).map((name) => ({ value: name, label: name }));
+
+  return [
+    ...leading,
+    { heading: copy.home.branches, items: fresh(refs.branches) },
+    { heading: copy.home.tags, items: fresh(refs.tags) },
+    { heading: copy.home.revisions, items: fresh(['HEAD', 'HEAD~1']) }
+  ].filter((group) => group.items.length > 0);
+}
+
+function defaultRefs(refs: GitRefsResult): { base: string; head: string } {
+  const base = ['main', 'master'].find((name) => refs.branches.includes(name)) ?? refs.branches[0] ?? 'HEAD~1';
+  if (refs.currentBranch && refs.currentBranch !== base) {
+    return { base, head: refs.currentBranch };
+  }
+
+  return { base, head: refs.hasUncommitted ? WORKING_TREE_REF : 'HEAD' };
+}
+
+function RepositoryRow({ folder, folders }: { folder: string; folders: string[] }) {
+  const browse = async () => {
+    const picked = await pickProjectFolder();
+    if (picked) {
+      reviewRepoFolder.value = picked;
+    }
+  };
+
+  return (
+    <div class="space-y-1.5">
+      <div class="text-xs font-medium text-muted-foreground">{copy.home.repository}</div>
+      <div class="flex gap-2">
+        <ComboPicker
+          class="flex-1"
+          icon={<Folder size={14} />}
+          value={folder}
+          selectedLabel={folder ? folderName(folder) : copy.home.selectRepo}
+          groups={[{ items: folders.map((path) => ({ value: path, label: folderName(path), hint: path })) }]}
+          searchPlaceholder={copy.home.searchRepos}
+          emptyText={copy.home.noMatch}
+          onSelect={(path) => (reviewRepoFolder.value = path)}
+        />
+        <Button variant="outline" onClick={() => void browse()}>
+          <FolderOpen size={13} />
+          {copy.git.browse}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function RevisionRow({
+  refs,
+  baseRef,
+  headRef,
+  onBase,
+  onHead
+}: {
+  refs: GitRefsResult;
+  baseRef: string;
+  headRef: string;
+  onBase: (ref: string) => void;
+  onHead: (ref: string) => void;
+}) {
+  const labelOf = (ref: string) => (ref === WORKING_TREE_REF ? copy.git.uncommitted : ref);
+  const suggested: ComboGroup[] = [{ heading: copy.home.suggested, items: [{ value: WORKING_TREE_REF, label: copy.git.uncommitted }] }];
+
+  return (
+    <div class="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
+      <div class="space-y-1.5">
+        <div class="text-xs font-medium text-muted-foreground">{copy.git.base}</div>
+        <ComboPicker
+          icon={<GitBranch size={14} />}
+          value={baseRef}
+          selectedLabel={labelOf(baseRef)}
+          groups={revisionGroups(refs, [])}
+          searchPlaceholder={copy.home.searchRefs}
+          emptyText={copy.home.noMatch}
+          onSelect={onBase}
+          isMono
+          class="w-full"
+        />
+      </div>
+      <Button
+        variant="outline"
+        size="icon"
+        class="size-9"
+        title={copy.git.swap}
+        aria-label={copy.git.swap}
+        disabled={headRef === WORKING_TREE_REF}
+        onClick={() => {
+          onBase(headRef);
+          onHead(baseRef);
+        }}
+      >
+        <ArrowLeftRight size={13} />
+      </Button>
+      <div class="space-y-1.5">
+        <div class="text-xs font-medium text-muted-foreground">{copy.git.compare}</div>
+        <ComboPicker
+          icon={<GitBranch size={14} />}
+          value={headRef}
+          selectedLabel={labelOf(headRef)}
+          groups={revisionGroups(refs, suggested)}
+          searchPlaceholder={copy.home.searchRefs}
+          emptyText={copy.home.noMatch}
+          onSelect={onHead}
+          isMono
+          class="w-full"
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Pick a repository and two revisions, then review the difference. */
+export function LocalCompare() {
+  const folder = reviewRepoFolder.value;
+  const { refs, error } = useGitRefs(folder);
+  const [baseRef, setBaseRef] = useState('main');
+  const [headRef, setHeadRef] = useState('HEAD');
+  const folders = useMemo(() => [...new Set(folder ? [folder, ...listCodeFolders()] : listCodeFolders())], [folder]);
+
+  useEffect(() => {
+    if (refs) {
+      const defaults = defaultRefs(refs);
+      setBaseRef(defaults.base);
+      setHeadRef(defaults.head);
+    }
+  }, [refs]);
+
+  const compare = (base: string, head: string) => void openReview({ kind: 'git', repoPath: folder, baseRef: base, headRef: head });
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && refs && openingReviewKey.value === null) {
+        e.preventDefault();
+        compare(baseRef, headRef);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => window.removeEventListener('keydown', onKeyDown);
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [refs, folder, baseRef, headRef]);
+
+  return (
+    <div class="space-y-4 rounded-xl border bg-card p-5 shadow-card">
+      <RepositoryRow folder={folder} folders={folders} />
+
+      {error && <Alert>{error}</Alert>}
+
+      {refs && (
+        <>
+          <RevisionRow refs={refs} baseRef={baseRef} headRef={headRef} onBase={setBaseRef} onHead={setHeadRef} />
+
+          <div class="flex items-center gap-2 border-t pt-3">
+            {refs.hasUncommitted && (
+              <Button variant="ghost" size="sm" onClick={() => compare('HEAD', WORKING_TREE_REF)}>
+                {copy.home.reviewUncommitted}
+              </Button>
+            )}
+            <span class="flex-1" />
+            <Button disabled={openingReviewKey.value !== null} onClick={() => compare(baseRef, headRef)}>
+              {copy.git.compareButton}
+              <Kbd class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
