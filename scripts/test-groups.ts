@@ -1,6 +1,10 @@
 import type { Block } from '../src/shared/transcript';
 import assert from 'node:assert/strict';
 import { groupBlocks, summarize } from '../src/renderer/src/groups';
+import { fillChatSlots } from '../src/renderer/src/chat-slots';
+
+// The browser names its own group.
+fillChatSlots({ toolGroups: [{ prefix: 'browser_', label: (count) => `Used the browser ${count}×`, includesFailed: true }] });
 
 type ToolBlock = Extract<Block, { kind: 'tool' }>;
 
@@ -45,6 +49,6 @@ assert.deepEqual(
 
 assert.equal(
   summarize([tool('execute'), tool('execute'), tool('write_file'), tool('browser_click'), tool('foo', 'error')]),
-  'Used the browser 1× · Ran 2 commands · Changed 1 file · 1 failed'
+  'Ran 2 commands · Changed 1 file · Used the browser 1× · 1 failed'
 );
 console.log('groups: all checks passed');

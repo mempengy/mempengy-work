@@ -1,7 +1,6 @@
-import { chatSlots, type ReplyQuoteInfo, type RowMarks } from '@/chat-slots';
+import { chatSlots, type ReplyQuoteInfo, type RowMarks, type WorkedTarget, type WorkedView } from '@/chat-slots';
 import { groupBlocks, type Item } from '@/groups';
 import type { Block } from '../../../../shared/transcript';
-import { tabOf } from '../../../../shared/browser';
 import { copy } from '../../../../themes/active';
 
 /** Turns a transcript's blocks into the rows that are drawn. */
@@ -49,10 +48,8 @@ function findTurnEnds(blocks: Block[]) {
   return ends;
 }
 
-/** What a turn's agent worked in: an app's window, or a browser tab. */
-export type Worked = { key: string; image?: string; imageBlockId?: number } & (
-  { kind: 'window'; windowId: number; bundleId: string } | { kind: 'tab'; tabId: string }
-);
+/** What a turn's agent worked in (an app's window, a page), and the feature that shows it. */
+export type Worked = WorkedTarget & { imageBlockId?: number; view: WorkedView };
 
 /** What a tool call worked in, when it did. */
 function workedIn(block: Block): Worked | undefined {
@@ -60,14 +57,14 @@ function workedIn(block: Block): Worked | undefined {
     return undefined;
   }
 
-  const { window: windowId, app } = block.args;
-  if (block.name.startsWith('computer_') && typeof windowId === 'number' && typeof app === 'string') {
-    return { kind: 'window', key: `window:${windowId}`, windowId, bundleId: app, image: block.image };
+  for (const view of chatSlots.workedViews ?? []) {
+    const place = view.workedIn(block);
+    if (place) {
+      return { ...place, view, image: block.image };
+    }
   }
 
-  const tabId = block.name.startsWith('browser_') ? tabOf(block.output) : undefined;
-
-  return tabId ? { kind: 'tab', key: `tab:${tabId}`, tabId, image: block.image } : undefined;
+  return undefined;
 }
 
 /** What each turn worked in, keyed by the id of the last call for it, with the newest screenshot of each. */

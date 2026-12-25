@@ -8,7 +8,6 @@
  * and `Context` holds facts computed from the call's arguments (network, sensitive path, read-only command, allowlist match).
  */
 import { manifests } from '../../contrib/shared';
-import { BROWSER_TOOL_EFFECTS } from './browser';
 import { mergeUnique } from './contrib';
 import { SETUP_TOOL_EFFECTS } from './setup-tools';
 import type { PermissionMode, ThreadMode } from './events';
@@ -16,12 +15,11 @@ import type { PermissionMode, ThreadMode } from './events';
 /** What a tool can do to the world. Every tool has exactly one. */
 export type Effect =
   | 'read' // looks at the workspace, git history or a running job
-  | 'internal' // app-owned content and control: artifacts, todos, questions, browser tabs
+  | 'internal' // app-owned content and control: artifacts, todos, questions, tabs
   | 'web' // reads the internet
-  | 'browser-act' // clicks or types on a real page
-  | 'screen-read' // looks at another app's windows
-  | 'computer-act' // clicks, types or opens things in another app
-  | 'computer-access' // asks the user to let the chat use the computer
+  | 'ui-read' // looks at a page or another app's windows
+  | 'ui-act' // clicks, types or opens things in a page or another app
+  | 'ui-access' // asks the user to let the chat reach their apps
   | 'workspace-write' // writes files inside the workspace
   | 'document-write' // saves a Word or Excel file in the workspace (never a path that runs or holds secrets)
   | 'shell' // runs a command; the context decides how risky
@@ -71,10 +69,9 @@ const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
 );
 
 const entriesOf = (effects: Record<string, Entry['effect']>) => Object.fromEntries(Object.entries(effects).map(([name, effect]) => [name, entry(effect)]));
-const browserEntries = entriesOf(BROWSER_TOOL_EFFECTS);
 const setupEntries = entriesOf(SETUP_TOOL_EFFECTS);
 
-/** Every tool the app registers, from the framework's file tools to the browser's. */
+/** Every tool the app registers, from the framework's file tools to the features'. */
 const CORE: Record<string, Entry> = {
   // Reading
   ls: entry('read', BOTH, true),
@@ -117,9 +114,6 @@ const CORE: Record<string, Entry> = {
   // The web
   web_search: entry('web'),
   web_fetch: entry('web'),
-
-  // The browser in the side pane
-  ...browserEntries,
 
   // Files in the workspace
   write_file: edit('file_path'),
@@ -177,11 +171,10 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   read: { ask: 'allow', edits: 'allow', auto: 'allow' },
   internal: { ask: 'allow', edits: 'allow', auto: 'allow' },
   web: { ask: 'allow', edits: 'allow', auto: 'allow' },
-  'browser-act': { ask: 'allow', edits: 'allow', auto: 'allow' },
-  'screen-read': { ask: 'allow', edits: 'allow', auto: 'allow' },
-  'computer-act': { ask: 'allow', edits: 'allow', auto: 'allow' },
+  'ui-read': { ask: 'allow', edits: 'allow', auto: 'allow' },
+  'ui-act': { ask: 'allow', edits: 'allow', auto: 'allow' },
   // The card shows in every mode, auto included: it is what stands between a chat and the desktop.
-  'computer-access': { ask: askForAnswer, edits: askForAnswer, auto: askForAnswer },
+  'ui-access': { ask: askForAnswer, edits: askForAnswer, auto: askForAnswer },
   'workspace-write': { ask: 'ask', edits: (context) => (context.sensitivePath ? 'ask' : 'allow'), auto: 'allow' },
   'document-write': { ask: 'ask', edits: 'allow', auto: 'allow' },
   shell: {
@@ -201,8 +194,7 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
 /** Plan mode comes first. `pass` leaves the call to the permission mode; anything else decides it whatever the mode is. */
 type PlanCell = Decision | 'pass' | ((context: Context) => Decision | 'pass');
 const PLAN: Partial<Record<Effect, PlanCell>> = {
-  'computer-act': 'deny',
-  'browser-act': 'deny',
+  'ui-act': 'deny',
   'workspace-write': 'deny',
   'document-write': 'deny',
   // A command that only reads may run, inside the sandbox; the permission mode still decides whether it asks.

@@ -17,10 +17,24 @@ export interface FeatureTab extends TabInfo<ContribTab> {
   Actions?: ComponentType<{ tab: ContribTab; threadId: string | null }>;
   /** Present when the tab is offered in the … menu and the empty pane; return false to leave it out. */
   inMenu?: () => boolean;
+  /** Called when a pane closes the tab and no other pane shows it. */
   onClose?: (tab: ContribTab) => void;
+  /** The tab the menu and the empty pane open, when it needs more than its kind (an id of its own). */
+  create?: () => ContribTab;
+  /** The tab that shows an address, when this kind of tab can (a page for a dev server). */
+  forAddress?: (url: string) => ContribTab;
+  /** The tab's dot keeps pulsing while the tab is the one showing. */
+  pulsesWhenActive?: boolean;
+  /**
+   * The tab's body is a native view, which paints above HTML. A menu opening over it first freezes it into a picture, and
+   * thaws it when the menu is gone.
+   */
+  nativeView?: { freeze: (tab: ContribTab) => Promise<void>; thaw: (tab: ContribTab) => void };
 }
 
 export interface FeatureSettings {
+  /** Where the page sits in Settings: with the system pages, else under Experimental. */
+  group?: 'system';
   label: string;
   blurb: (personaName: string) => string;
   icon: LucideIcon;

@@ -1,6 +1,6 @@
 import { shell } from 'electron';
 import type { Deps, Handlers } from './types';
-import { blankOffice, textOf } from '../agent/office/office';
+import { blankFile, textOfFile } from '../file-engine';
 import { writeDocx } from '../agent/office/docx-writer';
 import { BLANK_DOC } from '../../shared/blank-doc';
 import { gitState } from '../git-state';
@@ -92,12 +92,12 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
             })()
           : await (async () => {
               const base = { xlsx: copy.system.files.untitledSpreadsheet, pptx: copy.system.files.untitledPresentation }[what];
-              const bytes = await blankOffice(what);
+              const bytes = await blankFile(what);
 
               return artifacts.createOffice(id, artifacts.freeTitle(id, base, 'office', what), {
                 format: what,
                 bytes,
-                markdown: (await textOf(bytes, what)) || '',
+                markdown: (await textOfFile(bytes, what)) || '',
                 actor: 'user'
               });
             })();
@@ -108,7 +108,7 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
 
       return summary;
     },
-    'office:blank': (_e, format) => blankOffice(format),
+    'office:blank': (_e, format) => blankFile(format),
     'artifacts:rename': (_e, id, doc, title) => {
       artifacts.rename(id, doc, title, { actor: 'user' });
 
@@ -127,7 +127,7 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
     'artifacts:saveBytes': async (_e, ...[id, doc, bytes, byUser]) => {
       const artifact = artifacts.get(id, doc);
       // If the engine cannot read the file, keep the old text rather than blanking it.
-      const text = artifact?.kind === 'office' && artifact.format ? (await textOf(bytes, artifact.format)) || undefined : undefined;
+      const text = artifact?.kind === 'office' && artifact.format ? (await textOfFile(bytes, artifact.format)) || undefined : undefined;
       artifacts.saveBytes(id, doc, { bytes, markdown: text, byUser });
     },
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),

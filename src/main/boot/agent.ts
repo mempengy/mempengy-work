@@ -1,3 +1,4 @@
+import { BrowserWindow, type WebContents } from 'electron';
 import { join } from 'node:path';
 import { mainFeatures } from '../../../contrib/main';
 import { CONTRIB_EVENT } from '../../shared/contrib';
@@ -11,6 +12,8 @@ import type { AppPaths } from '../paths';
 import type { Shutdown } from '../shutdown';
 import { push } from '../push';
 import { appWindows } from '../window';
+import { windowEvents } from '../window-observers';
+import { localAccessOf } from './local-access';
 import type { Extensions } from './extensions';
 import type { Models } from './models';
 import type { Services } from './services';
@@ -50,7 +53,8 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
       actorOf: (threadId) => features.privileged.actorOf(threadId),
       claims: () => features.privileged.claiming,
       workspacesDir: paths.workspaces,
-      notifyWhenAway
+      notifyWhenAway,
+      localAccess: localAccessOf(models, stores, services)
     },
     dataDir: join(paths.history, 'contrib'),
     // Under history, so "Clear data" removes them, but apart from `contrib/`, which an export copies as plain files.
@@ -62,10 +66,12 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),
     astGrep: () => services.search.astGrep(),
     invalidateAgents,
+    windowOfSender: (sender) => BrowserWindow.fromWebContents(sender as WebContents) ?? undefined,
     send: (event) => appWindows().filter((window) => push(window.webContents, CONTRIB_EVENT, event)).length
   });
   stores.artifacts.people = features.privileged.people;
   features.privileged.listen(stores.bus);
+  features.windowObservers.forEach((observer) => windowEvents.observe(observer, appWindows()));
   stores.projects.worktreeOf = features.privileged.workspaceOf;
   // A crash between deleting a chat and a feature removing what it kept for it leaves rows behind: they go now.
   void features.sweepOrphans(new Set(threads.allIds()));

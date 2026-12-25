@@ -1,5 +1,5 @@
 /** The computer tools' handlers that only look or open: listing apps, opening one, screenshots and zooming. */
-import { isOffLimitsApp, LIST_GRANT } from '../../../src/shared/computer';
+import { isOffLimitsApp, LIST_GRANT } from '../common/rules';
 import { errorMessage } from '../../../src/shared/errors';
 import type { AppInfo, WindowInfo } from './driver';
 import { bundleIdOf, grant } from './guard';

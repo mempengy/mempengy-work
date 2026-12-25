@@ -1,5 +1,5 @@
 /** What the computer tools share: who may use them, what each chat was last shown, and acting on a window. */
-import { isHighRiskApp } from '../../../src/shared/computer';
+import { isHighRiskApp } from '../common/rules';
 import { errorMessage } from '../../../src/shared/errors';
 import { threadOf, type ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
 import type { AccessState } from './access';
@@ -159,7 +159,8 @@ const createStepFor =
     const offset = actedOn ?? cursors.get(key) ?? { x: window.width / 2, y: window.height / 2 };
     cursors.set(key, offset);
 
-    return { text, windowId: window.windowId, offset, ...(isClick ? { isClick } : {}), ...(dragTo ? { dragTo } : {}) };
+    // The window was just looked up to find it, so the cursor need not look again.
+    return { text, windowId: window.windowId, offset, seen: window, ...(isClick ? { isClick } : {}), ...(dragTo ? { dragTo } : {}) };
   };
 
 export type Target = Awaited<ReturnType<typeof targetWindow>> & { ids: { pid: number; window_id: number } };

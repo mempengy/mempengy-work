@@ -7,6 +7,7 @@ export const flow: FeatureManifest = {
   id: 'flow',
   // It reads and writes the chats' documents, signed and guarded like the other agents' writes.
   capabilities: ['core-stores'],
+  artifactKinds: ['flow'],
   tools: { flow_create: changing, flow_update: changing, flow_patch: changing },
   toolGroups: {
     flow: {
@@ -17,3 +18,9 @@ export const flow: FeatureManifest = {
     }
   }
 };
+
+declare module '../../src/shared/artifact-kinds' {
+  interface FeatureArtifactKinds {
+    flow: true;
+  }
+}

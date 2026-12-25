@@ -1,0 +1,356 @@
+import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-preact';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { appPage, notice, settings } from '../../../src/renderer/src/state';
+import { paneFor, isThreadDragging } from '../../../src/renderer/src/state/pane-workspace';
+import { usePaneContext, usePaneThread, usePaneThreadId } from '../../../src/renderer/src/pane-context';
+import { chatModelOf } from '../../../src/shared/ipc/settings';
+import { ipcErrorMessage } from '../../../src/renderer/src/lib/errors';
+import { seesImages } from '../../../src/shared/vision';
+import { useAnimatedPresence } from '../../../src/renderer/src/components/ui/motion';
+import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
+import { AreaAsk, type Shot } from './AreaAsk';
+import { dragging, menusOverNativeView, overlays, resizeIntent } from '../../../src/renderer/src/layout';
+import { browserInfo, browserLabel, browserPreviews, navigateTab } from './state';
+import type { ContribTab } from '../../../src/renderer/src/tabs';
+import { cn } from '../../../src/renderer/src/lib/utils';
+import { Button } from '../../../src/renderer/src/components/ui/button';
+import { browserApi } from './api';
+import { createResizeFreeze, type Still } from './resize-freeze';
+import { FakeBrowserPage } from '../dev/FakeBrowserPage';
+import { copy } from '../../../src/themes/active';
+import { findModel } from '../../../src/shared/model-ref';
+
+async function captureStill(tabId: string, size?: { width: number; height: number }) {
+  const src = await browserApi.still(tabId, size);
+  if (!src) {
+    return null;
+  }
+
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+
+  return src;
+}
+
+/** Room left clear around the page between split panes: the native view draws over the HTML, including the line that resizes the panes. */
+const SPLIT_GAP = 2;
+
+interface Insets {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const NO_INSETS: Insets = { left: 0, top: 0, right: 0, bottom: 0 };
+
+const sameInsets = (first: Insets, second: Insets) =>
+  first.left === second.left && first.top === second.top && first.right === second.right && first.bottom === second.bottom;
+
+/** How far the page stops short of each side of its slot. Between split panes the sides that are not the window's edge leave room for the dividers. */
+function insetsOf(rect: DOMRect, isSplit: boolean): Insets {
+  if (!isSplit) {
+    return NO_INSETS;
+  }
+
+  return {
+    left: rect.left > 0 ? SPLIT_GAP : 0,
+    top: rect.top > 0 ? SPLIT_GAP : 0,
+    right: rect.right < innerWidth - 1 ? SPLIT_GAP : 0,
+    bottom: rect.bottom < innerHeight - 1 ? SPLIT_GAP : 0
+  };
+}
+
+/** The slot as the page should fill it. */
+function pageRect(rect: DOMRect, isSplit: boolean): DOMRect {
+  const { left, top, right, bottom } = insetsOf(rect, isSplit);
+
+  return { x: rect.x + left, y: rect.y + top, width: rect.width - left - right, height: rect.height - top - bottom } as DOMRect;
+}
+
+/** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
+function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visible: boolean; isOpened: boolean; title: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const isSplit = (usePaneContext()?.paneCount ?? 1) > 1;
+  const preview = browserPreviews.value[tabId];
+  const [still, setStill] = useState<Still | null>(null);
+  const [insets, setInsets] = useState<Insets>(NO_INSETS);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !window.pengy) {
+      return;
+    }
+
+    const freeze = createResizeFreeze({
+      capture: (size) => captureStill(tabId, size),
+      bounds: (bounds) => browserApi.bounds(tabId, bounds),
+      show: setStill,
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    });
+    // Position changes (pane/sidebar animations) don't trigger ResizeObserver, so check per frame;
+    // main is only messaged when something changed.
+    let raf = 0;
+    const tick = () => {
+      const slot = el.getBoundingClientRect();
+      // The pictures are laid where the page is, so they leave the dividers clear too.
+      setInsets((current) => (sameInsets(current, insetsOf(slot, isSplit)) ? current : insetsOf(slot, isSplit)));
+      freeze.tick({
+        rect: pageRect(slot, isSplit),
+        visible: visible && appPage.value === 'chat' && overlays.value === 0 && !menusOverNativeView.value[tabId] && !isThreadDragging.value,
+        dragging: dragging.value || isThreadDragging.value,
+        intent: resizeIntent.value
+      });
+      raf = requestAnimationFrame(tick);
+    };
+
+    tick();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      freeze.dispose();
+    };
+    // The page can only be placed once the main process has made it, so placing it is done again when it has.
+  }, [visible, tabId, isOpened, isSplit]);
+
+  return (
+    <div ref={ref} class="relative flex-1 overflow-hidden">
+      <div class="absolute overflow-hidden" style={{ left: insets.left, top: insets.top, right: insets.right, bottom: insets.bottom }}>
+        {preview && <img src={`data:image/png;base64,${preview}`} class="absolute inset-0 size-full object-fill" />}
+        {still && (
+          <>
+            {/* Kept at the size it was taken and cropped by the slot, so the page never looks stretched. */}
+            <img src={still.src} alt="" class="absolute left-0 top-0 max-w-none" style={{ width: still.width, height: still.height }} />
+            <div
+              class={cn(
+                'absolute inset-0 flex flex-col items-center justify-center gap-2 bg-card/40 px-6 backdrop-blur-md transition-opacity duration-150 motion-reduce:transition-none',
+                still.blurred ? 'opacity-100' : 'opacity-0'
+              )}
+            >
+              <Globe size={20} class="text-muted-foreground" />
+              <span class="max-w-full truncate text-xs text-muted-foreground">{title}</span>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type PageInfo = (typeof browserInfo.value)[string] | undefined;
+
+type NavAction = 'back' | 'forward' | 'reload' | 'stop';
+
+function NavButtons({ pageInfo, onNav }: { pageInfo: PageInfo; onNav: (action: NavAction) => void }) {
+  return (
+    <>
+      <Button variant="ghost" size="icon" disabled={!pageInfo?.canBack} onClick={() => onNav('back')} title={copy.common.back}>
+        <ArrowLeft size={14} />
+      </Button>
+      <Button variant="ghost" size="icon" disabled={!pageInfo?.canForward} onClick={() => onNav('forward')} title={copy.app.forward}>
+        <ArrowRight size={14} />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => onNav(pageInfo?.loading ? 'stop' : 'reload')}
+        title={pageInfo?.loading ? copy.common.stop : copy.pane.browser.reload}
+      >
+        {pageInfo?.loading ? <X size={14} /> : <RotateCw size={13} />}
+      </Button>
+    </>
+  );
+}
+
+function AddressBar({ url, onGo }: { url: string; onGo: (address: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null); // what the user is typing; null = show the page's address
+
+  return (
+    <label class="mx-1 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent bg-muted px-2.5 text-xs transition-colors focus-within:border-foreground/25 focus-within:bg-card dark:focus-within:border-highlight/20">
+      <Lock size={11} class={cn('shrink-0', url.startsWith('https:') ? 'text-success' : 'text-muted-foreground')} />
+      <input
+        value={draft ?? url}
+        placeholder={copy.pane.browser.address}
+        spellcheck={false}
+        class="min-w-0 flex-1 bg-transparent outline-none"
+        onFocus={(e) => (e.target as HTMLInputElement).select()}
+        onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            setDraft(null);
+            onGo((e.target as HTMLInputElement).value);
+          }
+
+          if (e.key === 'Escape') {
+            setDraft(null);
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+    </label>
+  );
+}
+
+function AskAreaButton({ isSelecting, hasPage, onStart, onCancel }: { isSelecting: boolean; hasPage: boolean; onStart: () => void; onCancel: () => void }) {
+  const mode = usePaneThread()?.mode;
+  const model = settings.value ? chatModelOf(settings.value, mode) : undefined;
+  const canSee = seesImages(model, findModel(settings.value?.models ?? [], model)?.vision);
+  const selectLabel = isSelecting ? copy.pane.browser.cancelSelection : copy.pane.browser.askArea;
+  const label = canSee ? selectLabel : copy.pane.browser.noImages;
+  const handleClick = () => {
+    if (isSelecting) {
+      onCancel();
+    } else if (canSee && hasPage) {
+      onStart();
+    }
+  };
+
+  return (
+    <Tip label={label} side="top">
+      {/* aria-disabled rather than disabled, so the tooltip can still say why. */}
+      <Button
+        variant={isSelecting ? 'default' : 'ghost'}
+        size="icon"
+        aria-label={label}
+        aria-pressed={isSelecting}
+        aria-disabled={!canSee || !hasPage}
+        class="aria-disabled:opacity-50"
+        onClick={handleClick}
+      >
+        <SquareDashedMousePointer size={14} />
+      </Button>
+    </Tip>
+  );
+}
+
+function ControlButton({ tabId, pageInfo }: { tabId: string; pageInfo: PageInfo }) {
+  const isControlled = !!pageInfo?.controlled;
+  const agentLabel = pageInfo?.busy ? copy.pane.browser.stopAgent : copy.pane.browser.takeOver;
+  const label = isControlled ? copy.pane.browser.handBack : agentLabel;
+
+  return (
+    <Tip label={label} side="top">
+      <Button
+        variant={isControlled ? 'default' : 'ghost'}
+        size="icon"
+        aria-label={label}
+        aria-pressed={isControlled}
+        onClick={() => void browserApi.control(tabId, !isControlled)}
+      >
+        {!isControlled && pageInfo?.busy ? <CircleStop size={14} /> : <Hand size={14} />}
+      </Button>
+    </Tip>
+  );
+}
+
+/** Selecting an area: `shot` is the screenshot being drawn on, else null. */
+function useAreaSelection(tabId: string, url: string, thread: string | null, isLive: boolean) {
+  const [shot, setShot] = useState<Shot | null>(null);
+  const wanted = useRef(0); // bumped to drop a screenshot that arrives after the user moved on
+  const endSelect = useCallback(() => {
+    wanted.current++;
+    setShot(null);
+  }, []);
+  useEffect(() => endSelect, [thread, tabId, isLive, endSelect]);
+  // The overlay outlives `shot` while it animates out, and the native view waits for it.
+  const overlay = useAnimatedPresence(!!shot);
+  const lastShot = useRef<Shot | null>(null);
+  if (shot) {
+    lastShot.current = shot;
+  }
+
+  const startSelect = async () => {
+    const mine = ++wanted.current;
+    try {
+      const png = await browserApi.screenshot(tabId);
+      if (!png) {
+        throw new Error(copy.pane.browser.noPage);
+      }
+
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      if (mine === wanted.current) {
+        setShot({ id: mine, image, url });
+      }
+    } catch (e) {
+      notice.value = ipcErrorMessage(e);
+    }
+  };
+
+  return { shot, lastShot, overlay, startSelect, endSelect };
+}
+
+/** In place of a page that another split pane on the same chat is showing: there is one page between them. */
+function ShownElsewhere({ onShowHere }: { onShowHere: () => void }) {
+  return (
+    <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-[13px] text-muted-foreground">
+      <span>{copy.pane.browser.shownElsewhere}</span>
+      <Button variant="outline" size="sm" onClick={onShowHere}>
+        {copy.pane.browser.showHere}
+      </Button>
+    </div>
+  );
+}
+
+/** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
+export function BrowserTab({ tab, live }: { tab: ContribTab; live: boolean }) {
+  const tabId = tab.id ?? '';
+  const thread = usePaneThreadId();
+  const pane = usePaneContext();
+  // The same chat in two split panes has one page to show between them.
+  const isPageHere = !pane || paneFor(thread) === pane.paneId;
+  const pageInfo = browserInfo.value[tabId];
+  const url = pageInfo?.url ?? tab.url ?? '';
+  const [isOpened, setIsOpened] = useState(false);
+  useEffect(() => {
+    setIsOpened(false);
+    if (thread) {
+      void browserApi
+        .open(thread, tabId, tab.url)
+        .catch(() => {})
+        .finally(() => setIsOpened(true));
+    }
+    // oxlint-disable-next-line react/exhaustive-deps -- `tab.url` only seeds the view; re-running on each navigation would reopen it
+  }, [thread, tabId]);
+  const { shot, lastShot, overlay, startSelect, endSelect } = useAreaSelection(tabId, url, thread, live);
+  const go = (value: string) => {
+    endSelect();
+    if (value.trim()) {
+      void navigateTab(tabId, value.trim());
+    }
+  };
+
+  const nav = (action: 'back' | 'forward' | 'reload' | 'stop') => {
+    endSelect();
+    void browserApi.nav(tabId, action);
+  };
+
+  return (
+    <div class="flex h-full flex-col">
+      <div class="flex items-center gap-1 border-b px-2 py-1.5">
+        <NavButtons pageInfo={pageInfo} onNav={nav} />
+        <AddressBar url={url} onGo={go} />
+        <AskAreaButton isSelecting={!!shot} hasPage={!!url} onStart={() => void startSelect()} onCancel={endSelect} />
+        <ControlButton tabId={tabId} pageInfo={pageInfo} />
+      </div>
+      <div class="relative flex min-h-0 flex-1 flex-col">
+        {window.pengy ? (
+          <BrowserSlot
+            tabId={tabId}
+            visible={live && !overlay.mounted && isPageHere}
+            isOpened={isOpened}
+            title={browserLabel({ url, title: pageInfo?.title ?? tab.title })}
+          />
+        ) : (
+          <FakeBrowserPage />
+        )}
+        {!isPageHere && pane && <ShownElsewhere onShowHere={pane.focusPane} />}
+        {overlay.mounted && thread && (
+          <AreaAsk key={lastShot.current!.id} shot={lastShot.current!} threadId={thread} tabId={tabId} presence={overlay} onClose={endSelect} />
+        )}
+      </div>
+    </div>
+  );
+}

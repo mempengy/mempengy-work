@@ -1,5 +1,5 @@
 import { ArrowRightLeft, Code2, Copy, Eye, LayoutGrid, Magnet, Map as MapIcon, Maximize2, Plus, Redo2, Undo2 } from 'lucide-preact';
-import type { FlowDirection } from '../../../../src/shared/flow';
+import type { FlowDirection } from '../../common/flow';
 import { cn } from '../../../../src/renderer/src/lib/utils';
 import { copy } from '../../../../src/themes/active';
 import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';

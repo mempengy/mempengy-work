@@ -8,7 +8,6 @@ import {
   DEFAULT_PERSONA,
   ORCHESTRATOR_OFF
 } from '../../shared/ipc';
-import type { ComputerMode } from '../../shared/computer';
 import { readJson } from '../json-file';
 import type { PermissionMode, SandboxConfig } from '../../shared/events';
 import { DEFAULT_PARALLEL_AGENTS } from '../../shared/parallel-agents';
@@ -32,10 +31,6 @@ export interface Stored {
   activeVariants: Record<string, string>;
   permissionMode: PermissionMode;
   sandbox: SandboxConfig;
-  /** Unset until the user chooses; see `Preferences.legacyComputerAccess`. */
-  computerAccess?: ComputerMode;
-  /** The on/off switch this setting was before. Read, never written. */
-  computerUse?: boolean;
   searchProvider: SearchProviderId;
   searxngUrl: string;
   instructions: string;

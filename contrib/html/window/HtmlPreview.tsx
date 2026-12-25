@@ -5,7 +5,7 @@ import { Code2, Eye, Maximize2, Monitor, Smartphone, Tablet } from 'lucide-preac
 
 import { useArtifactSession } from '../../../src/renderer/src/components/use-artifact-session';
 import { SaveNotice } from '../../../src/renderer/src/components/SaveNotice';
-import { buildMockupSrcDoc, HTML_VIEWPORT_WIDTH, type HtmlViewport } from '../../../src/shared/html';
+import { buildMockupSrcDoc, HTML_VIEWPORT_WIDTH, type HtmlViewport } from '../common/html';
 import type { ArtifactVersion } from '../../../src/shared/ipc';
 import { cn } from '../../../src/renderer/src/lib/utils';
 import { api } from '../../../src/renderer/src/api';

@@ -15,7 +15,6 @@ import {
   Store,
   UserRound,
   X,
-  MonitorSmartphone,
   ToggleRight
 } from 'lucide-preact';
 import { Fragment } from 'preact';
@@ -38,7 +37,6 @@ import { Memory } from './settings/memory';
 import { Plugins } from './settings/plugins';
 import { Data } from './settings/data';
 import { Advanced } from './settings/advanced';
-import { ComputerUseSettings } from './settings/computer';
 import { Usage } from './settings/usage';
 import { personaName } from '../state';
 import { settingsSections } from '@/contrib-host/registry';
@@ -76,13 +74,9 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
       icon: Brain,
       blurb: copy.settings.tabs.memory.blurb(name)
     },
-    {
-      id: 'computer',
-      group: copy.settings.tabs.groups.system,
-      label: copy.settings.tabs.computer.label,
-      icon: MonitorSmartphone,
-      blurb: copy.settings.tabs.computer.blurb(name)
-    },
+    ...settingsSections()
+      .filter((section) => section.group === 'system')
+      .map((section) => ({ id: section.id, group: copy.settings.tabs.groups.system, label: section.label, icon: section.icon, blurb: section.blurb(name) })),
     { id: 'data', group: copy.settings.tabs.groups.system, label: copy.settings.tabs.data.label, icon: Database, blurb: copy.settings.tabs.data.blurb(name) },
     {
       id: 'advanced',
@@ -109,13 +103,15 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
           } as const
         ]
       : []),
-    ...settingsSections().map((section) => ({
-      id: section.id,
-      group: copy.settings.tabs.groups.experimental,
-      label: section.label,
-      icon: section.icon,
-      blurb: section.blurb(name)
-    }))
+    ...settingsSections()
+      .filter((section) => section.group !== 'system')
+      .map((section) => ({
+        id: section.id,
+        group: copy.settings.tabs.groups.experimental,
+        label: section.label,
+        icon: section.icon,
+        blurb: section.blurb(name)
+      }))
   ] as const;
 
 function SettingsNav({ entries }: { entries: ReturnType<typeof tabs> }) {
@@ -179,9 +175,6 @@ function SettingsPanels({ featurePage }: { featurePage: SettingsSlot | undefined
       <RadixTabs.Content value="instructions" class={PANEL_CLASS}>
         <Instructions />
       </RadixTabs.Content>
-      <RadixTabs.Content value="computer" class={PANEL_CLASS}>
-        <ComputerUseSettings />
-      </RadixTabs.Content>
       <RadixTabs.Content value="data" class={PANEL_CLASS}>
         <Data />
       </RadixTabs.Content>
@@ -200,7 +193,7 @@ export function SettingsDialog() {
       return;
     }
 
-    overlays.value++; // hides the native browser view, which would paint over the dialog
+    overlays.value++; // hides the native view, which would paint over the dialog
     notice.value = null;
 
     return () => void overlays.value--;

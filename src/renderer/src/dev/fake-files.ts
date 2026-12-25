@@ -85,7 +85,7 @@ export const fileAnswers: Answers = {
   'files:read': async (...args) => {
     const path = args[0];
     if (/\.pptx$/.test(path)) {
-      const { buildDeck } = await import('../../../main/agent/office/pptx');
+      const { buildDeck } = await import('../../../../contrib/office/common/engine/pptx');
       const slides: Parameters<typeof buildDeck>[0]['slides'] = [
         { layout: 'title', title: 'Q3 Business Review', subtitle: 'Growth, risks and the plan for Q4' },
         {
@@ -286,36 +286,7 @@ export const fileAnswers: Answers = {
   'artifacts:versions': async () => [{ id: 1, version: 1, title: 'Competitor pricing brief', at: Date.now() - 3_600_000, actor: 'persona' }],
   'artifacts:restore': async () => null,
   ...commentAnswers,
-  'browser:open': async (...args) => ({
-    id: args[1],
-    threadId: args[0],
-    url: args[2] ?? '',
-    title: '',
-    loading: false,
-    canBack: false,
-    canForward: false,
-    busy: false,
-    controlled: false
-  }),
-  'browser:control': () => undefined,
-  'browser:working': () => [],
   'capture:choose': () => undefined,
-  'browser:close': () => undefined,
-  'browser:bounds': () => undefined,
-  'browser:nav': () => undefined,
-  'browser:still': async () => '',
-  'browser:screenshot': async () => {
-    const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 900 });
-    const context = canvas.getContext('2d')!;
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.fillStyle = '#222';
-    context.font = 'bold 48px sans-serif';
-    context.fillText('Simple, transparent pricing', 280, 140);
-
-    return canvas.toDataURL('image/png').split(',')[1];
-  },
-  'browser:navigate': async (...args) => args[1],
   'jobs:list': async (...args) => [
     {
       id: 'j1',

@@ -1,8 +1,8 @@
 import { Monitor } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
-import { computerClient, computerSession } from '../../../src/renderer/src/state/computer';
+import { computerClient, computerSession } from './state';
 import { frameKey, lastFrames } from '../../../src/renderer/src/state/previews';
-import type { ComputerWindow } from '../../../src/shared/computer';
+import type { ComputerWindow } from '../common/rules';
 import type { Block } from '../../../src/shared/transcript';
 import { copy } from '../../../src/themes/active';
 import { PreviewCard } from '../../../src/renderer/src/components/chat/PreviewCard';

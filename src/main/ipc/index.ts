@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } fro
 import type { Channel } from '../../shared/ipc';
 import { push } from '../push';
 import type { Sink } from '../sessions';
-import { browserHandlers } from './browser';
+import { captureHandlers } from './capture';
 import { chatHandlers } from './chat';
 import { dataHandlers } from './data';
 import { extensionsHandlers } from './extensions';
@@ -30,7 +30,7 @@ export function registerIpc(base: IpcDeps) {
     ...extensionsHandlers(deps),
     ...filesHandlers(deps),
     ...threadsHandlers(deps),
-    ...browserHandlers(deps)
+    ...captureHandlers(deps)
   } as Handlers;
 
   for (const ch of Object.keys(handlers) as Channel[]) {

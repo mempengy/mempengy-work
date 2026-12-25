@@ -6,12 +6,7 @@ import { keepPerPane, openPanes, paneFor } from './state/pane-workspace';
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
 export type CoreTab =
-  | { kind: 'doc'; id: number }
-  | { kind: 'flow'; id: number }
-  | { kind: 'a2ui'; id: number }
-  | { kind: 'html'; id: number }
-  | { kind: 'office'; id: number }
-  | { kind: 'browser'; id: string; url?: string; title?: string }
+  | { kind: ArtifactKind; id: number }
   | { kind: 'artifacts' }
   | { kind: 'files' }
   | { kind: 'changes' }
@@ -39,11 +34,11 @@ export interface ContribTab {
   kind: `contrib:${string}`;
   id?: string;
   title?: string;
+  /** An address the tab remembers, so that it can be reopened. */
+  url?: string;
 }
 export type Tab = CoreTab | ContribTab;
 export const isContribTab = (tab: Tab): tab is ContribTab => tab.kind.startsWith('contrib:');
-
-type BrowserTab = Extract<Tab, { kind: 'browser' }>;
 
 /** The tab's identity: one per kind when it has no id (files, changes, experts…), else one per kind and id. */
 export function keyOf(tab: Tab): string {
@@ -222,8 +217,7 @@ function dropSeen(thread: string, layout: Layout, paneId: string | null | undefi
 export const isUnread = (thread: string | null, key: string) => !!thread && !!unreadTabs.value[thread]?.includes(key);
 
 /**
- * Layouts saved by older versions: the tag was called `k`, and before there were several browser tabs a
- * browser tab had no id. Entries without any tag would draw an empty tab, so they come back as null.
+ * Layouts saved by older versions: the tag was called `k`. Entries without any tag would draw an empty tab, so they come back as null.
  */
 function migrateTab(raw: unknown): Tab | null {
   if (!isRecord(raw)) {
@@ -239,9 +233,8 @@ function migrateTab(raw: unknown): Tab | null {
 
   // The huddle's tabs became tabs of the feature, and the saved layouts still say the old kinds.
   const named: Record<string, unknown> = { ...tagged, kind: RENAMED_KINDS[tagged.kind as string] ?? tagged.kind };
-  const tab = named.kind === 'browser' && !named.id ? { ...named, id: 'legacy' } : named;
 
-  return tab as Tab; // only the tag is checked: a layout is the app's own earlier save, not outside input
+  return named as Tab; // only the tag is checked: a layout is the app's own earlier save, not outside input
 }
 
 const isTab = (tab: Tab | null): tab is Tab => tab !== null;
@@ -254,7 +247,7 @@ function parseLayout(j: unknown): Layout | null {
 
   const open = j.open.map(migrateTab).filter(isTab);
   const savedActive = typeof j.active === 'string' ? j.active : null;
-  let active = savedActive === 'browser' ? 'browser:legacy' : savedActive;
+  let active = savedActive;
   if (active && !open.some((tab: Tab) => keyOf(tab) === active)) {
     active = open.length ? keyOf(open[open.length - 1]) : null;
   }
@@ -381,9 +374,9 @@ export const activateTab = (thread: string, key: string, paneId = paneFor(thread
 export function updateSideChatTitle(thread: string, id: string, title: string) {
   updateEverywhere(thread, (layout) => retitledSideChat(layout, id, title));
 }
-/** Remember a browser tab's latest URL and title, so it can be reopened and labelled. */
-export function patchBrowser(thread: string, id: string, patch: { url?: string; title?: string }) {
-  const isThisTab = (tab: Tab): tab is BrowserTab => tab.kind === 'browser' && tab.id === id;
+/** Remember a tab's latest address and title, so it can be reopened and labelled. */
+export function patchTab(thread: string, key: string, patch: { url?: string; title?: string }) {
+  const isThisTab = (tab: Tab): tab is ContribTab => isContribTab(tab) && keyOf(tab) === key;
   const layout = layoutOf(thread);
   const cur = [...layout.open, ...layout.closed].find(isThisTab);
   if (!cur || ((patch.url === undefined || patch.url === cur.url) && (patch.title === undefined || patch.title === cur.title))) {

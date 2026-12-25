@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { useReactFlow } from '@xyflow/react';
-import { parseFlow } from '../../../../src/shared/flow';
+import { parseFlow } from '../../common/flow';
 import { errorMessage } from '../../../../src/shared/errors';
 import { copy } from '../../../../src/themes/active';
 import { layoutFlow } from './model';

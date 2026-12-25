@@ -1,6 +1,6 @@
 import { useEffect } from 'preact/hooks';
 import type { Edge } from '@xyflow/react';
-import { parseFlow, type FlowData } from '../../../../src/shared/flow';
+import { parseFlow, type FlowData } from '../../common/flow';
 import { errorMessage } from '../../../../src/shared/errors';
 import type { ArtifactSession } from '../../../../src/renderer/src/components/artifact-session';
 import { layoutFlow, type FlowNode } from './model';

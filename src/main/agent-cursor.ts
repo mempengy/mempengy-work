@@ -9,10 +9,10 @@ const { accent, label, onLabel, shadow, labelShadow } = theme.colors.cursor;
 export const AGENT_CURSOR_COLOR = accent;
 
 /** How long the cursor takes to get to a new point. */
-export const CURSOR_MOVE_MS = 200;
+export const CURSOR_MOVE_MS = 120;
 
 /** How long the cursor takes to glide from where a drag presses to where it lets go. */
-export const CURSOR_DRAG_MS = 600;
+export const CURSOR_DRAG_MS = 350;
 
 /**
  * The source of `createCursor(canvas)`, to run wherever the cursor is drawn: our own overlay window, or inside a web page. It

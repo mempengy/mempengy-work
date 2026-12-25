@@ -4,17 +4,23 @@ import { COMPUTER_GUIDE } from './common/guide';
 
 /** Looking again is normal, and an old look can be had again. */
 const looking = (effect: ContribTool['effect']): ContribTool => ({ effect, limits: { repeat: 'free', rereadable: true } });
-const acting: ContribTool = { effect: 'computer-act', limits: { repeat: 'free' } };
+const acting: ContribTool = { effect: 'ui-act', limits: { repeat: 'free' } };
+
+/** Every computer tool needs a model that can see, and all but the list of apps return a view of a window. */
+const seeing = (tools: Record<string, ContribTool>): Record<string, ContribTool> =>
+  Object.fromEntries(
+    Object.entries(tools).map(([name, tool]) => [name, { ...tool, needsVision: true, ...(name === 'computer_list' ? {} : { shows: 'window' as const }) }])
+  );
 
 export const computer: FeatureManifest = {
   id: 'computer',
   // It asks the user on cards of its own, guards every agent's shell, keeps its state in its own database and can stop a run.
   capabilities: ['agent-extension', 'full-hooks', 'runs', 'core-stores'],
-  tools: {
-    computer_request_access: { effect: 'computer-access', limits: { repeat: 'free' } },
-    computer_list: looking('screen-read'),
-    computer_look: looking('screen-read'),
-    computer_zoom: looking('screen-read'),
+  tools: seeing({
+    computer_request_access: { effect: 'ui-access', limits: { repeat: 'free' } },
+    computer_list: looking('ui-read'),
+    computer_look: looking('ui-read'),
+    computer_zoom: looking('ui-read'),
     computer_open_app: acting,
     computer_click: acting,
     computer_drag: acting,
@@ -24,7 +30,7 @@ export const computer: FeatureManifest = {
     computer_set_value: acting,
     computer_do: acting,
     computer_menu: acting
-  },
+  }),
   toolGroups: {
     computer: {
       summary: 'other apps on this computer, to see and control their windows, for work with no file, command or browser route',
