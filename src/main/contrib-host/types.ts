@@ -13,6 +13,10 @@ import type { SearchService } from '../search';
 import type { Actor } from '../../shared/actor';
 import type { ArtifactStore } from '../artifacts';
 import type { CommentStore } from '../comments';
+import type { BrowserWindow } from 'electron';
+import type { WindowObserver } from '../window-observers';
+import type { FileEngine } from '../file-engine';
+import type { PartRules } from '../agent/tools/claim-rules';
 import type { ClaimAccess } from '../agent/tools/claim-guard';
 import type { ThreadStore } from '../db';
 import type { Settings } from '../settings';
@@ -22,6 +26,18 @@ import type { PrivilegedParts } from './privileged';
 export type { SandboxHandle };
 
 /** The app's own stores. Only a feature with the `core-stores` capability is given them. */
+/** What the pages a chat opens may reach on this machine. */
+export interface LocalAccess {
+  /** The ports only this chat's running jobs listen on. */
+  listeningPorts(threadId: string): Promise<ReadonlySet<number>>;
+  /** The chat's commands have no network, so neither do the pages made from what they produce. */
+  isOffline(threadId: string): boolean;
+  /** The folders whose files the chat may open, its main one first. Empty when it has none. */
+  rootsOf(threadId: string): string[];
+  /** Never served, whichever folder they are in. */
+  deniedPaths: readonly string[];
+}
+
 export interface CoreAccess {
   db: DatabaseSync;
   threads: ThreadStore;
@@ -39,6 +55,8 @@ export interface CoreAccess {
   workspacesDir: string;
   /** Shows a system notification when the user is in another app. */
   notifyWhenAway: (title: () => string, body: string) => void;
+  /** What a chat's pages may reach on this machine: its jobs' ports and its folders' files. */
+  localAccess: LocalAccess;
 }
 
 export interface FeatureContext {
@@ -67,6 +85,8 @@ export interface FeatureContext {
   resourceIdOf(threadId: string): string;
   /** The folder the chat works in, or null when it cannot be found. */
   rootOf(threadId: string): string | null;
+  /** The app window that made the call being answered, for a handler that needs to know which window asked. Only meaningful at the start of a handler. */
+  senderWindow(): BrowserWindow | undefined;
   /** Sends one of the contract's events to every window, and gives how many windows it reached. */
   push<Api, Events, Name extends keyof Events & string>(contract: Contract<Api, Events>, name: Name, payload: Events[Name]): number;
   /** Starts a program with stdin and stdout open, in the sandbox the chats' shell commands use but with no network, and the folder as its working directory. */
@@ -106,6 +126,12 @@ export type FeatureHooks = Omit<
 export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' | 'describeChat'> {
   /** Read every time an agent is built. Each tool needs an entry in the manifest's `tools`. */
   tools?: () => StructuredToolInterface[];
+  /** What the parts of the feature's kinds of artifact are called, by kind, for claims. A kind with none has only its page. */
+  partRules?: Record<string, PartRules>;
+  /** Told when an app window is made, navigates, is about to close, and when the last one has closed. A window that exists when the feature starts counts as made. */
+  windows?: WindowObserver;
+  /** What to do with the files of the formats the feature owns: see `FileEngine`. */
+  fileEngine?: FileEngine;
   hooks?: FeatureHooks;
   ipc?: FeatureIpc;
   onThreadDeleted?: (threadId: string) => void | Promise<void>;

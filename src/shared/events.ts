@@ -1,4 +1,4 @@
-import type { AccessScope } from './computer';
+import type { AccessScope } from '../../contrib/shared';
 import type { Shown } from './shown';
 import type { Actor } from './actor';
 import { copy } from '../themes/active';

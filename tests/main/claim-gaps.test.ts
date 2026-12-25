@@ -9,6 +9,8 @@ import { CommentStore } from '../../src/main/comments';
 import { CLAIM_TTL_MS, ClaimStore, locksOf } from '../../src/main/claims';
 import { ArtifactSession } from '../../src/main/agent/tools/artifact-session';
 import { artifactFlowTools } from '../../contrib/flow/server/tools';
+import { flowPartRules } from '../../contrib/flow/server/claim-rules';
+import { registerPartRules } from '../../src/main/agent/tools/claim-rules';
 import { artifactHtmlTools } from '../../contrib/html/server/tools';
 import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
 import { officeTools } from '../../contrib/office/server/tools';
@@ -38,6 +40,7 @@ function setup({ isHuddle = true } = {}) {
   const actorOf = (id: string): Actor => (id.startsWith('m') ? `agent:${id}` : 'persona');
   const resourceThreadId = (id: string) => (id.startsWith('m') ? 't1' : id);
   store.locks = locksOf(claims, () => undefined);
+  registerPartRules('flow', flowPartRules);
   const access = { store: claims, areRequired: () => isHuddle, changed: () => undefined };
   const tools = Object.fromEntries(
     [

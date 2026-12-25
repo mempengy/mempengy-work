@@ -27,12 +27,7 @@ import { ThoughtBlock } from './ThoughtBlock';
 import { CompactNote } from './CompactNote';
 import { ErrorCard } from './ErrorCard';
 import { ChangesCard } from './ChangesCard';
-import { LastWindowCard } from './LastWindowCard';
-import { LastTabCard } from './BrowserCard';
 import { CardedShots } from './carded-shots';
-import { appName } from './tool-words';
-import { computerSession } from '@/state/computer';
-import { workingTabs } from '@/browser';
 import { createSideChat, forkThread } from '@/agent';
 import type { ResponseActions } from './TextBlock';
 import { copy } from '../../../../themes/active';
@@ -229,15 +224,11 @@ function Row({ row, context }: { row: PreparedRow; context: RowContext }) {
 
 /** Whether the live card stands for this, so it needs no card for its last view yet. */
 function isLive(target: Worked, threadId: string): boolean {
-  return target.kind === 'window' ? computerSession.value?.threadId === threadId : workingTabs.value[threadId] === target.tabId;
+  return target.view.isLive(threadId, target);
 }
 
 function LastView({ target, threadId }: { target: Worked; threadId: string }) {
-  return target.kind === 'window' ? (
-    <LastWindowCard threadId={threadId} appName={appName(target.bundleId)} windowId={target.windowId} image={target.image} />
-  ) : (
-    <LastTabCard threadId={threadId} tabId={target.tabId} image={target.image} />
-  );
+  return <target.view.LastView threadId={threadId} target={target} />;
 }
 
 /** What a row's "Last view" cards are for. */

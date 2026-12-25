@@ -6,7 +6,6 @@ import type { ProviderAuthManager, ProviderRegistry } from '../agent/providers';
 import type { McpManager } from '../agent/mcp';
 import type { ArtifactStore } from '../artifacts';
 import type { AttachmentStore } from '../attachments';
-import type { BrowserManager } from '../browser/manager';
 import type { CommentStore } from '../comments';
 import type { ThreadStore } from '../db';
 import type { ChangeTracker } from '../change-tracker';
@@ -60,7 +59,6 @@ export interface Deps {
   /** What the features found for a search, to join the hits in the transcripts. */
   searchFeatures: (query: string, limit: number) => ContentHit[];
   tracker: ChangeTracker;
-  getBrowser: () => BrowserManager | undefined;
   capture: { choose: (source: CaptureSource) => void };
   /** The folder a chat works in, or the open folder when no chat is given. Null when it cannot be found. */
   rootIfAny: (threadId?: string) => string | null;

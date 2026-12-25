@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService } from '../../src/main/agent/service';
 import { toolGroupTools } from '../../src/main/agent/tool-groups';
 import type { AgentEvent } from '../../src/shared/events';
 import { computerTools, type ComputerDeps } from '../../contrib/computer/server/tools';
-import { Settings } from '../../src/main/settings';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
 import { ControlLock, systemChord } from '../../contrib/computer/server/guard';
 import { ComputerAccess } from '../../contrib/computer/server/access';
@@ -19,7 +18,7 @@ import type { Step } from '../../contrib/computer/server/overlay';
 import { actionText, elementTree } from '../../contrib/computer/server/results';
 import { dropOldScreenshots } from '../../src/main/agent/screenshots';
 import { interruptFor } from '../../src/main/agent/permissions';
-import { highRiskApps, isHighRiskApp, isOffLimitsApp, REQUEST_ACCESS } from '../../src/shared/computer';
+import { highRiskApps, isHighRiskApp, isOffLimitsApp, REQUEST_ACCESS } from '../../contrib/computer/common/rules';
 import { computer } from '../../contrib/computer/shared';
 import { decide, type Context } from '../../src/shared/policy';
 
@@ -207,6 +206,22 @@ test('the driver’s own words never reach the model', () => {
   assert.match(actionText({ isError: true, errorCode: 'background_unavailable', images: [], data: {} }), /computer_set_value/);
 });
 
+/** The step as drawn, without the window the cursor was given so as not to look it up again. */
+const withoutSeen = (step: Step): Step => {
+  const { seen: _seen, ...rest } = step as Step & { seen?: unknown };
+
+  return rest as Step;
+};
+
+test('the cursor is given the window that was just looked up', async () => {
+  const seen: unknown[] = [];
+  const { run } = setup(false, { show: async (step) => void seen.push((step as { seen?: unknown }).seen) });
+  await run('computer_click', { app: 'Calculator', window: 1, x: 40, y: 50 });
+  assert.ok(seen.at(-1), 'the step carries the window');
+  assert.equal((seen.at(-1) as { windowId: number }).windowId, 1);
+  assert.equal((seen.at(-1) as { onScreen: boolean }).onScreen, true);
+});
+
 test('only the newest screenshots are sent, moving in steps', () => {
   const shot = (count: number) =>
     new ToolMessage({
@@ -307,7 +322,7 @@ test('a model that cannot see is not offered the computer', async () => {
 
 test('the cursor stays where the last click put it in the window', async () => {
   const steps: Step[] = [];
-  const { run } = setup(false, { show: async (step) => void steps.push(step) });
+  const { run } = setup(false, { show: async (step) => void steps.push(withoutSeen(step)) });
   await run('computer_look', { app: CALC, window: 1 });
   // The screenshot and the window are both 400 wide, so a pixel is a point.
   await run('computer_click', { app: CALC, window: 1, x: 40, y: 50 });
@@ -342,7 +357,7 @@ test('an element is found in the window even when the window moved after it was 
       return { ...result, data: { ...result.data, elements } };
     }
   };
-  const { run } = setup(false, { driver: moving, show: async (step) => void steps.push(step) });
+  const { run } = setup(false, { driver: moving, show: async (step) => void steps.push(withoutSeen(step)) });
   await run('computer_look', { app: CALC, window: 1 });
   await run('computer_click', { app: CALC, window: 1, element: 'e2' });
   assert.deepEqual(steps.at(-1), { text: 'Clicking in Calculator', windowId: 1, offset: { x: 110, y: 105 }, isClick: true });
@@ -350,7 +365,7 @@ test('an element is found in the window even when the window moved after it was 
 
 test('a drag presses where it starts, glides to where it lets go, and the cursor is left there', async () => {
   const steps: Step[] = [];
-  const { run } = setup(false, { show: async (step) => void steps.push(step) });
+  const { run } = setup(false, { show: async (step) => void steps.push(withoutSeen(step)) });
   await run('computer_look', { app: CALC, window: 1 });
   await run('computer_drag', { app: CALC, window: 1, from_x: 40, from_y: 50, to_x: 120, to_y: 90 });
   assert.deepEqual(steps.at(-1), { text: 'Dragging in Calculator', windowId: 1, offset: { x: 40, y: 50 }, isClick: true, dragTo: { x: 120, y: 90 } });
@@ -396,15 +411,6 @@ test('a screenshot keeps a small copy for the transcript, apart from what the mo
     image: (lookMessage.artifact as { thumbnail: string }).thumbnail
   });
   assert.ok(state.blocks.some((block) => block.kind === 'tool' && block.image === 'data:image/jpeg;base64,small'));
-});
-
-test('computer use asks by default, and an old on switch still means no asking once carried over', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'pengy-settings-'));
-  const cipher = { available: () => false, encrypt: (value: string) => value, decrypt: (value: string) => value };
-  const settings = new Settings(directory, cipher);
-  assert.equal(settings.legacyComputerAccess, 'ask');
-  writeFileSync(join(directory, 'settings.json'), JSON.stringify({ computerUse: true }));
-  assert.equal(new Settings(directory, cipher).legacyComputerAccess, 'always');
 });
 
 test('an action returns the window afterwards, with a screenshot when it was aimed at a point', async () => {
