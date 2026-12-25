@@ -1,4 +1,5 @@
 import type { Actor } from '../actor';
+import type { FeatureEvent } from '../events';
 import type { HuddleInfo } from './types';
 
 /** The message a reply answers, as it is shown above the reply. */
@@ -35,5 +36,34 @@ export type HuddleEvent =
       /** When it happened, for how long it ran. */ ts?: number;
     }; // a huddle began or ended in this chat (saved)
 
-/** The events not saved with a chat: they describe the moment. */
-export const HUDDLE_NOT_SAVED = ['huddle_state', 'huddle_draft', 'huddle_replying'] as const satisfies readonly HuddleEvent['type'][];
+/** The id the huddle tells chats by. */
+export const HUDDLE_FEATURE = 'huddle';
+
+/** The kinds that describe the moment: they are shown once and not saved with the chat. */
+const MOMENTS: readonly HuddleEvent['type'][] = ['huddle_state', 'huddle_draft', 'huddle_replying'];
+
+/** The huddle's event as the chat carries it: the envelope every feature's events share. */
+export function toFeatureEvent(event: HuddleEvent): FeatureEvent {
+  const { type, ...body } = event;
+  const feature: FeatureEvent = { type: 'feature', feature: HUDDLE_FEATURE, name: type.slice('huddle_'.length), body };
+  if (MOMENTS.includes(type)) {
+    feature.isMoment = true;
+  }
+
+  if (event.type === 'huddle_marker') {
+    feature.session = event.at === 'start' ? 'enter' : 'leave';
+  }
+
+  if (event.type === 'huddle_post') {
+    feature.say = `[${event.name}]: ${event.text.trim()}`;
+  }
+
+  return feature;
+}
+
+/** The huddle's event inside an event of the chat, or undefined for any other. */
+export function huddleEventOf(event: { type: string }): HuddleEvent | undefined {
+  const { feature, name, body } = event as Partial<FeatureEvent>;
+
+  return event.type === 'feature' && feature === HUDDLE_FEATURE ? ({ type: `huddle_${name}`, ...body } as HuddleEvent) : undefined;
+}

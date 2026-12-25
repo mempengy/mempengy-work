@@ -112,7 +112,7 @@ const applyToken: Handler<EventOf<'token'>> = (state, ev, at) => {
     const last = editLast(state) as typeof current;
     last.text += ev.text;
   } else {
-    state.blocks.push({ id: addBlockId(state), kind: 'text', text: ev.text, streaming: true, at, ...(state.inHuddle ? { inHuddle: true } : {}) });
+    state.blocks.push({ id: addBlockId(state), kind: 'text', text: ev.text, streaming: true, at, ...(state.inFeature ? { inFeature: state.inFeature } : {}) });
   }
 };
 
@@ -301,6 +301,20 @@ const applySubUsage: Handler<EventOf<'sub_usage'>> = (state, ev) => {
 /** Events that are shown somewhere else than in the transcript. */
 const ignore = () => {};
 
+/** A moment is shown once and kept nowhere. What a feature saves is a block of its own; a session it enters or leaves marks the persona's text after it. */
+function applyFeatureEvent(state: TState, ev: Extract<AgentEvent, { type: 'feature' }>, at: number) {
+  if (ev.isMoment) {
+    return;
+  }
+
+  closeText(state, at);
+  if (ev.session) {
+    state.inFeature = ev.session === 'enter' ? ev.feature : undefined;
+  }
+
+  state.blocks.push({ id: addBlockId(state), kind: 'feature', feature: ev.feature, name: ev.name, body: ev.body, ...(ev.say ? { say: ev.say } : {}) });
+}
+
 const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
   run_start: (state, _, at) => {
     state.status = 'running';
@@ -343,33 +357,7 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
   answered: applyAnswered,
   decision: applyDecision,
   run_end: applyRunEnd,
-  huddle_post: (state, ev, at) => {
-    closeText(state, at);
-    state.blocks.push({
-      id: addBlockId(state),
-      kind: 'huddle_post',
-      from: ev.from,
-      name: ev.name,
-      text: ev.text,
-      mentions: ev.mentions,
-      messageId: ev.messageId,
-      quote: ev.quote,
-      answers: ev.answers
-    });
-  },
-  huddle_roster: (state, ev, at) => {
-    closeText(state, at);
-    state.blocks.push({ id: addBlockId(state), kind: 'huddle_roster', change: ev.change, name: ev.name });
-  },
-  huddle_stopped: (state, ev, at) => {
-    closeText(state, at);
-    state.blocks.push({ id: addBlockId(state), kind: 'huddle_stopped', names: ev.names });
-  },
-  huddle_marker: (state, ev, at) => {
-    closeText(state, at);
-    state.inHuddle = ev.at === 'start';
-    state.blocks.push({ id: addBlockId(state), kind: 'huddle_marker', at: ev.at, huddleId: ev.huddleId, goal: ev.goal, title: ev.title, ts: ev.ts });
-  },
+  feature: applyFeatureEvent,
   turn_changes: (state, ev, at) => {
     closeText(state, at);
     state.blocks.push({ id: addBlockId(state), kind: 'changes', ...ev.changes });
@@ -380,15 +368,13 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
   message_draft: ignore, // the feature the chat's role belongs to shows it
   artifact_draft: ignore, // shown in the artifact editor, not in the transcript
   artifact_changed: ignore, // the artifact editor refreshes, not the transcript
-  huddle_state: ignore, // the roster in the chat header, not the transcript
-  huddle_replying: ignore, // the line above the composer, not the transcript
-  huddle_draft: ignore, // a ghost message on the floor, not the transcript
   title: ignore // saved on the thread, not a transcript block
 };
 
 export function applyOwnEvent(state: TState, ev: AgentEvent, at: number): void {
+  // A chat saved by an older version may hold events of a kind that no longer exists: they show nothing.
   if (!Object.hasOwn(HANDLERS, ev.type)) {
-    throw new Error(`Unhandled variant: ${JSON.stringify(ev)}`);
+    return;
   }
 
   // The table is keyed by type, so the handler found takes this event.

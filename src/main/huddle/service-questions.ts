@@ -1,3 +1,5 @@
+import type { AgentEvent } from '../../shared/events';
+import { huddleEventOf } from '../../shared/huddle/events';
 import { agentActor, agentIdOf, type Actor } from '../../shared/actor';
 import type { HuddleAnswer } from '../../shared/huddle/types';
 import { copy } from '../../themes/active';
@@ -117,10 +119,17 @@ export class HuddleQuestions extends HuddleTalk {
     return question;
   }
 
+  /** The number of the message a saved event is, when it is a post on the floor. */
+  private huddleMessageId(event: AgentEvent): number | undefined {
+    const huddleEvent = huddleEventOf(event);
+
+    return huddleEvent?.type === 'huddle_post' ? huddleEvent.messageId : undefined;
+  }
+
   private hasUserSaid(chatId: string, question: QuestionRow, quote: string): boolean {
     const wanted = plainText(quote);
     const items = this.d.transcriptOf?.(chatId) ?? [];
-    const askedAt = items.findIndex((item) => item.kind !== 'user' && item.event.type === 'huddle_post' && item.event.messageId === question.messageId);
+    const askedAt = items.findIndex((item) => item.kind !== 'user' && this.huddleMessageId(item.event) === question.messageId);
 
     return !!wanted && askedAt >= 0 && items.slice(askedAt + 1).some((item) => item.kind === 'user' && plainText(item.text).includes(wanted));
   }

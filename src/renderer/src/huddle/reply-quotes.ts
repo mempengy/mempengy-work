@@ -1,3 +1,4 @@
+import { huddleBlockOf } from '../../../shared/huddle/blocks';
 import type { Block } from '../../../shared/transcript';
 import { isHuddleLine, quotedText } from '../../../shared/huddle/lines';
 import { mentionedMembers } from '../../../shared/huddle/mentions';
@@ -17,6 +18,7 @@ export function findReplyQuotes(blocks: Block[], personaName: string): Map<numbe
   const said: UserBlock[] = [];
   let namingPersona: UserBlock | undefined;
   for (const block of blocks) {
+    const post = huddleBlockOf(block);
     if (block.kind === 'user') {
       said.push(block);
       if (!isHuddleLine(block.text)) {
@@ -25,8 +27,8 @@ export function findReplyQuotes(blocks: Block[], personaName: string): Map<numbe
     } else if (block.kind === 'text' && namingPersona) {
       quotes.set(block.id, quoteOf(namingPersona));
       namingPersona = undefined;
-    } else if (block.kind === 'huddle_post' && block.answers !== undefined && !block.quote) {
-      const answered = said[block.answers];
+    } else if (post?.kind === 'huddle_post' && post.answers !== undefined && !post.quote) {
+      const answered = said[post.answers];
       if (answered) {
         quotes.set(block.id, quoteOf(answered));
       }

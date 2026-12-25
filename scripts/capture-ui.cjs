@@ -99,6 +99,20 @@ const SHELL = [
   ].map((event) => ({ kind: 'event', event }))
 ];
 
+/** The huddle's events travel in the envelope every feature's events share; the others are as they are. */
+const MOMENTS = ['huddle_state', 'huddle_draft', 'huddle_replying'];
+const inFeatureEnvelope = ({ type, ...body }) =>
+  type.startsWith('huddle_')
+    ? {
+        type: 'feature',
+        feature: 'huddle',
+        name: type.slice('huddle_'.length),
+        body,
+        ...(MOMENTS.includes(type) ? { isMoment: true } : {}),
+        ...(type === 'huddle_marker' ? { session: body.at === 'start' ? 'enter' : 'leave' } : {})
+      }
+    : { type, ...body };
+
 /** A finished huddle: the persona and two members, in their colours. */
 const HUDDLE = [
   { kind: 'user', text: 'Tighten the pricing brief.' },
@@ -123,7 +137,7 @@ const HUDDLE = [
     { type: 'huddle_post', from: 'agent:m1', name: 'Critic', text: 'The churn figure is thin. @CFO can you check it?', mentions: ['CFO'] },
     { type: 'huddle_post', from: 'agent:m2', name: 'CFO', text: 'It needs a second source.', mentions: [] },
     { type: 'run_end', threadId: 't1', reason: 'done' }
-  ].map((event) => ({ kind: 'event', event }))
+  ].map((event) => ({ kind: 'event', event: inFeatureEnvelope(event) }))
 ];
 
 /** Opens the chat with its side panel open, on `tab` if given. */

@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findReplyQuotes } from '../../src/renderer/src/huddle/reply-quotes';
 import type { Block } from '../../src/shared/transcript';
+import { toFeatureBlock } from '../../src/shared/huddle/blocks';
 
 const user = (id: number, text: string): Block => ({ id, kind: 'user', text });
 const reply = (id: number): Block => ({ id, kind: 'text', text: 'Sure.', streaming: false });
-const post = (id: number, answers?: number): Block => ({ id, kind: 'huddle_post', from: 'agent:a', name: 'Critic', text: 'No.', mentions: [], answers });
+const post = (id: number, answers?: number): Block =>
+  toFeatureBlock({ id, kind: 'huddle_post', from: 'agent:a', name: 'Critic', text: 'No.', mentions: [], answers });
 
 test('the persona’s first words after a message that names it quote that message, once', () => {
   const quotes = findReplyQuotes([user(1, '@Pengy what now?'), reply(2), reply(3)], 'Pengy');

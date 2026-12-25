@@ -1,8 +1,8 @@
 // A refused member stands in line for the part, and is woken when it is free. Nobody polls.
+import { toFeatureEvent } from '../../../src/shared/huddle/events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agentActor } from '../../../src/shared/actor';
-import type { AgentEvent } from '../../../src/shared/events';
 import { PRESET_HATS } from '../../../src/shared/huddle/hats';
 import type { ThreadItem } from '../../../src/shared/ipc';
 import { huddleRunHooks } from '../../../src/main/huddle/run-hooks';
@@ -47,9 +47,9 @@ function setup() {
       userSays(text);
     },
     transcriptOf: () => items,
-    emit: (_threadId, event: AgentEvent) => {
+    emit: (_threadId, event) => {
       if (event.type === 'huddle_post') {
-        items.push({ kind: 'event', event } as ThreadItem);
+        items.push({ kind: 'event', event: toFeatureEvent(event), at: 1 });
       }
     }
   });

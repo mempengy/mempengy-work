@@ -1,7 +1,8 @@
 import type { AgentEvent } from '../../../shared/events';
+import type { HuddleEvent } from '../../../shared/huddle/events';
 
 /** Two experts wait for the user's decisions, for the card above the message box. */
-export const playHuddleQuestions = (threadId: string): [number, AgentEvent][] => [
+export const playHuddleQuestions = (threadId: string): [number, AgentEvent | HuddleEvent][] => [
   [200, { type: 'run_start', threadId }],
   [
     300,
@@ -42,6 +43,41 @@ export const playHuddleQuestions = (threadId: string): [number, AgentEvent][] =>
           }
         ],
         members: []
+      } as never
+    }
+  ],
+  [200, { type: 'run_end', threadId, reason: 'done' }]
+];
+
+export const fakeCfo = (doing: string) => ({
+  threadId: 'm2',
+  hatId: 'cfo',
+  name: 'CFO',
+  initials: 'CF',
+  color: 1,
+  status: 'running',
+  doing,
+  avatar: { headwear: 'none', outfit: 'suit-tie', prop: 'coin' }
+});
+
+/** A huddle that used its budget, for the card above the message box. */
+export const playHuddleBudget = (threadId: string): [number, AgentEvent | HuddleEvent][] => [
+  [200, { type: 'run_start', threadId }],
+  [
+    300,
+    {
+      type: 'huddle_state',
+      huddle: {
+        id: 'hd-budget',
+        threadId,
+        goal: 'Tighten the pricing brief',
+        status: 'paused',
+        usedTokens: 5_012_000,
+        budgetTokens: 5_000_000,
+        budgetReached: true,
+        claims: [],
+        questions: [],
+        members: [fakeCfo('checking margins')]
       } as never
     }
   ],

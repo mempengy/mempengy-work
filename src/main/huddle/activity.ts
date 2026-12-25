@@ -1,5 +1,6 @@
 import { agentActor, type Actor } from '../../shared/actor';
 import type { AgentEvent } from '../../shared/events';
+import type { HuddleEvent } from '../../shared/huddle/events';
 import { categoryOf } from '../../shared/policy';
 import type { ArtifactStore } from '../artifacts';
 import type { HuddleStore, MemberRow } from './store';
@@ -7,7 +8,7 @@ import type { HuddleStore, MemberRow } from './store';
 export interface ActivityDeps {
   huddles: Pick<HuddleStore, 'get'>;
   artifacts: Pick<ArtifactStore, 'list'>;
-  emit?: (threadId: string, ev: AgentEvent) => void;
+  emit?: (threadId: string, ev: HuddleEvent) => void;
   nameOf: (actor: Actor) => string;
   /** Tells the window the huddle changed. */
   publish: (huddleId: string) => void;

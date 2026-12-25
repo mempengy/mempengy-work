@@ -20,7 +20,7 @@ import { awaitedExperts, onEvent, onMoment, onStop } from './events';
 import { findMemberName, isHuddleLive, lookNamed, lookOf, profileNamed, profileOf } from './members';
 import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
 import { findReplyQuotes } from './reply-quotes';
-import { createRowMarker } from './rows';
+import { createRowMarker, huddleRowHeight } from './rows';
 import { HUDDLE_TOOL_SLOTS } from './tool-words';
 import { isHuddleEnabled, loadHuddleSettings, updateHuddleSettings } from './settings';
 import { hatList, huddleOf, loadHats, memberNames, replyingOf } from './state';
@@ -67,7 +67,14 @@ export function registerHuddle() {
       loadNames: loadHats,
       activityOf
     },
-    transcript: { createMarker: createRowMarker, findReplyQuotes, drawRow: drawHuddleRow, TextFrame: ModeratorFrame, UserText: MentionText },
+    transcript: {
+      createMarker: createRowMarker,
+      rowHeight: huddleRowHeight,
+      findReplyQuotes,
+      drawRow: drawHuddleRow,
+      TextFrame: ModeratorFrame,
+      UserText: MentionText
+    },
     approvalCards: { huddle_start: HuddleSuggestion, huddle_add: HuddleSuggestion },
     ChatStrip: HuddleStrip,
     composerCard: { isShown: (threadId) => isBudgetCardShown(threadId) || isQuestionCardShown(threadId), Component: HuddleCard },

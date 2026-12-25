@@ -5,24 +5,26 @@ import { prepareRows } from '../../src/renderer/src/components/chat/block-rows';
 import { chatSlots, fillChatSlots } from '../../src/renderer/src/chat-slots';
 import { createRowMarker } from '../../src/renderer/src/huddle/rows';
 import type { AgentEvent } from '../../src/shared/events';
+import { huddleBlockOf } from '../../src/shared/huddle/blocks';
+import { toFeatureEvent } from '../../src/shared/huddle/events';
 import { foldItem, type SessionItem } from '../../src/shared/session';
 import { emptyState } from '../../src/shared/transcript';
 
 const said = (text: string): SessionItem => ({ kind: 'user', text });
 const happened = (event: AgentEvent): SessionItem => ({ kind: 'event', event });
 const wrote = (text: string) => happened({ type: 'token', ns: [], text });
-const posted = (memberId: string) => happened({ type: 'huddle_post', from: `agent:${memberId}`, name: memberId, text: 'a view', mentions: [] });
+const posted = (memberId: string) => happened(toFeatureEvent({ type: 'huddle_post', from: `agent:${memberId}`, name: memberId, text: 'a view', mentions: [] }));
 
 const HUDDLE: SessionItem[] = [
   said('Price it'),
-  happened({ type: 'huddle_marker', at: 'start', huddleId: 'h', goal: 'Price it', ts: 1000 }),
+  happened(toFeatureEvent({ type: 'huddle_marker', at: 'start', huddleId: 'h', goal: 'Price it', ts: 1000 })),
   posted('critic'),
   posted('critic'),
   posted('cfo'),
   happened({ type: 'thought', ns: [], text: 'who is right?' }),
   wrote('Noted.'),
   said('[Huddle] CFO posted: a view'),
-  happened({ type: 'huddle_marker', at: 'end', huddleId: 'h', ts: 61_000 })
+  happened(toFeatureEvent({ type: 'huddle_marker', at: 'end', huddleId: 'h', ts: 61_000 }))
 ];
 
 const rowsOf = (items: SessionItem[], keepsLines = false) => {
@@ -44,7 +46,7 @@ test('with no feature every row is drawn and unmarked', () => {
 test('the huddle names an author once, hides the facilitator at work and counts what was said', () => {
   fill();
   const rows = rowsOf(HUDDLE);
-  const posts = rows.filter((row) => row.it.kind === 'block' && row.it.b.kind === 'huddle_post');
+  const posts = rows.filter((row) => row.it.kind === 'block' && huddleBlockOf(row.it.b)?.kind === 'huddle_post');
   assert.deepEqual(
     posts.map((row) => row.marks.isContinued),
     [false, true, false]
