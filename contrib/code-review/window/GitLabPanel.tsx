@@ -33,6 +33,8 @@ function serverGroups(servers: GitLabServerView[]) {
 function GitLabList({
   filter,
   onFilter,
+  searchQuery,
+  onSearchQuery,
   project,
   onProject,
   projects,
@@ -44,6 +46,8 @@ function GitLabList({
 }: {
   filter: PullFilter;
   onFilter: (filter: PullFilter) => void;
+  searchQuery: string;
+  onSearchQuery: (query: string) => void;
   project: string;
   onProject: (project: string) => void;
   projects: RemoteRepoItem[];
@@ -57,7 +61,7 @@ function GitLabList({
 
   return (
     <>
-      <FilterBar filter={filter} onFilter={onFilter} onRefresh={onRefresh}>
+      <FilterBar filter={filter} onFilter={onFilter} onRefresh={onRefresh} searchQuery={searchQuery} onSearchQuery={onSearchQuery}>
         <ComboPicker
           class="w-56"
           icon={<GitBranch size={14} />}
@@ -69,7 +73,7 @@ function GitLabList({
           onSelect={onProject}
         />
       </FilterBar>
-      <PullList items={pulls} isLoading={isLoading} emptyText={copy.remote.emptyMrs} showSource={false} onOpen={openItem} />
+      <PullList items={pulls} isLoading={isLoading} emptyText={copy.remote.emptyMrs} showSource={false} searchQuery={searchQuery} onOpen={openItem} />
       <div class="flex items-center gap-2 px-1 text-xs text-muted-foreground">
         <span>{copy.home.connectedAs(account)}</span>
         <button
@@ -139,6 +143,7 @@ export function GitLabPanel({ config, onAuth }: { config: CodeReviewConfigView |
   const servers = config?.gitlabServers ?? [];
   const [serverId, setServerId] = useState(servers[0]?.id ?? 'gitlab.com');
   const [filter, setFilter] = useState<PullFilter>('review_requested');
+  const [searchQuery, setSearchQuery] = useState('');
   const [project, setProject] = useState('');
   const [refreshCount, setRefreshCount] = useState(0);
   const [isManageOpen, setIsManageOpen] = useState(false);
@@ -181,6 +186,8 @@ export function GitLabPanel({ config, onAuth }: { config: CodeReviewConfigView |
         <GitLabList
           filter={filter}
           onFilter={setFilter}
+          searchQuery={searchQuery}
+          onSearchQuery={setSearchQuery}
           project={project}
           onProject={setProject}
           projects={projects.items}

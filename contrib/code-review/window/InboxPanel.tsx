@@ -16,6 +16,7 @@ const openItem = (item: InboxItem) => void openReview(targetForItem(item));
 /** Everything waiting on you across every connected account. */
 export function InboxPanel({ config, onAuth }: { config: CodeReviewConfigView | null; onAuth: (mode: AuthMode) => void }) {
   const [filter, setFilter] = useState<PullFilter>('review_requested');
+  const [searchQuery, setSearchQuery] = useState('');
   const [refreshCount, setRefreshCount] = useState(0);
   const servers = (config?.gitlabServers ?? []).filter((server) => server.auth.isConnected);
   const isGitHubConnected = Boolean(config?.githubAuth.isConnected);
@@ -32,8 +33,14 @@ export function InboxPanel({ config, onAuth }: { config: CodeReviewConfigView | 
 
   return (
     <div class="space-y-3">
-      <FilterBar filter={filter} onFilter={setFilter} onRefresh={() => setRefreshCount((count) => count + 1)} />
-      <PullList items={items} isLoading={isLoading} emptyText={copy.home.inboxEmpty} showSource onOpen={openItem} />
+      <FilterBar
+        filter={filter}
+        onFilter={setFilter}
+        onRefresh={() => setRefreshCount((count) => count + 1)}
+        searchQuery={searchQuery}
+        onSearchQuery={setSearchQuery}
+      />
+      <PullList items={items} isLoading={isLoading} emptyText={copy.home.inboxEmpty} showSource searchQuery={searchQuery} onOpen={openItem} />
     </div>
   );
 }

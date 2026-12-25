@@ -18,6 +18,7 @@ const openItem = (item: InboxItem) => void openReview(targetForItem(item));
 
 export function GitHubPanel({ config, onAuth }: { config: CodeReviewConfigView | null; onAuth: (mode: AuthMode) => void }) {
   const [filter, setFilter] = useState<PullFilter>('review_requested');
+  const [searchQuery, setSearchQuery] = useState('');
   const [repo, setRepo] = useState('');
   const [refreshCount, setRefreshCount] = useState(0);
   const isConnected = Boolean(config?.githubAuth.isConnected);
@@ -32,7 +33,13 @@ export function GitHubPanel({ config, onAuth }: { config: CodeReviewConfigView |
 
   return (
     <div class="space-y-3">
-      <FilterBar filter={filter} onFilter={setFilter} onRefresh={() => setRefreshCount((count) => count + 1)}>
+      <FilterBar
+        filter={filter}
+        onFilter={setFilter}
+        onRefresh={() => setRefreshCount((count) => count + 1)}
+        searchQuery={searchQuery}
+        onSearchQuery={setSearchQuery}
+      >
         <ComboPicker
           class="w-56"
           icon={<GitBranch size={14} />}
@@ -44,7 +51,14 @@ export function GitHubPanel({ config, onAuth }: { config: CodeReviewConfigView |
           onSelect={setRepo}
         />
       </FilterBar>
-      <PullList items={pulls.items} isLoading={pulls.isLoading} emptyText={copy.remote.emptyPrs} showSource={false} onOpen={openItem} />
+      <PullList
+        items={pulls.items}
+        isLoading={pulls.isLoading}
+        emptyText={copy.remote.emptyPrs}
+        showSource={false}
+        searchQuery={searchQuery}
+        onOpen={openItem}
+      />
       <div class="flex items-center gap-2 px-1 text-xs text-muted-foreground">
         <span>{copy.home.connectedAs(config?.githubAuth.account ?? '')}</span>
         <button
