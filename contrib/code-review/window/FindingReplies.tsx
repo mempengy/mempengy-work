@@ -20,7 +20,7 @@ export function FindingReplies({ findingId, replies }: { findingId: string; repl
           <div key={reply.id} class={`flex items-start gap-2.5 px-3 py-2.5 pl-11 ${isFresh(reply.createdAt) ? 'cr-unfold-in' : ''}`}>
             {isAgent ? <PengyMarkAvatar size="sm" /> : <Avatar size="sm" name={copy.thread.you} tone="neutral" />}
             <div class="min-w-0 flex-1">
-              <div class="text-xs font-semibold">{isAgent ? persona : copy.thread.you}</div>
+              <div class="text-[13px] font-semibold">{isAgent ? persona : copy.thread.you}</div>
               <div class="mt-0.5">
                 <CollapsibleMarkdown text={reply.body} collapsedHeight={160} />
               </div>

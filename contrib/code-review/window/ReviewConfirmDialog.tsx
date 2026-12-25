@@ -81,7 +81,7 @@ export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: Review
   return (
     <Modal open={open} onOpenChange={(next) => !next && onClose()} title={copy.confirmReview.title} footer={footer} class="w-[520px]">
       <div
-        class="space-y-5 text-xs"
+        class="space-y-5 text-[13px]"
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
             e.preventDefault();
@@ -89,7 +89,7 @@ export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: Review
           }
         }}
       >
-        <div class="flex flex-wrap items-center gap-1.5 rounded-lg border bg-muted/35 px-3 py-2 text-[12px] tabular-nums text-muted-foreground">
+        <div class="flex flex-wrap items-center gap-1.5 rounded-lg border bg-muted/35 px-3 py-2 text-[13px] tabular-nums text-muted-foreground">
           <span class="font-medium text-foreground">{review.session.title}</span>
           <span>·</span>
           <span>{copy.confirmReview.filesCount(review.files.length)}</span>

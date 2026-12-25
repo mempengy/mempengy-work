@@ -52,8 +52,8 @@ function ServerRow({ server, onAuth, onRemoved }: { server: GitLabServerView; on
       <div class="flex items-center gap-3">
         <span class={cn('size-2 shrink-0 rounded-full', isConnected ? 'bg-success' : 'bg-muted-foreground/35')} aria-hidden="true" />
         <div class="min-w-0 flex-1">
-          <div class="truncate text-[13px] font-medium text-foreground">{server.label}</div>
-          <div class="truncate text-[11.5px] text-muted-foreground">{subtitle}</div>
+          <div class="truncate text-[13.5px] font-medium text-foreground">{server.label}</div>
+          <div class="truncate text-xs text-muted-foreground">{subtitle}</div>
         </div>
         {!isConnected && (
           <Button variant="outline" size="sm" onClick={() => onAuth({ kind: 'gitlab', serverId: server.id })}>

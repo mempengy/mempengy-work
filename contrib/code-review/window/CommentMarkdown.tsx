@@ -7,7 +7,7 @@ export function CommentMarkdown({ text, isStreaming = false }: { text: string; i
   const mentions = useMemo(() => ({ [persona.toLowerCase()]: 'var(--primary)' }), [persona]);
 
   return (
-    <div class="select-text text-xs leading-relaxed [&_.md]:text-xs">
+    <div class="select-text text-[13.5px] leading-relaxed [&_.md]:text-[13.5px]">
       <Markdown text={text} streaming={isStreaming} mentions={mentions} />
     </div>
   );

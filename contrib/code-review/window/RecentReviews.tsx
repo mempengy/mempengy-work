@@ -41,10 +41,10 @@ function RecentCard({ session }: { session: ReviewSessionSummary }) {
     >
       <div class="flex items-center gap-1.5">
         {isOpening ? <Waiting size={14} /> : <Icon size={13} class="shrink-0 text-muted-foreground" />}
-        <span class="truncate text-xs font-semibold">{session.title}</span>
+        <span class="truncate text-[13px] font-semibold">{session.title}</span>
       </div>
-      <div class="truncate text-[11.5px] text-muted-foreground">{placeOf(session)}</div>
-      <div class="mt-auto flex items-center gap-1.5 pt-0.5 text-[11.5px] tabular-nums text-muted-foreground">
+      <div class="truncate text-xs text-muted-foreground">{placeOf(session)}</div>
+      <div class="mt-auto flex items-center gap-1.5 pt-0.5 text-xs tabular-nums text-muted-foreground">
         {session.viewedFiles.length > 0 && <span>{copy.home.viewedCount(session.viewedFiles.length)}</span>}
         <span class="flex-1" />
         {session.openCommentCount ? (
@@ -68,7 +68,7 @@ export function RecentReviews({ source }: { source?: ReviewSource }) {
 
   return (
     <section class="space-y-2">
-      <h2 class="text-xs font-semibold text-muted-foreground">{copy.home.recentTitle}</h2>
+      <h2 class="text-[13px] font-semibold text-muted-foreground">{copy.home.recentTitle}</h2>
       <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {items.slice(0, 6).map((session) => (
           <RecentCard key={session.id} session={session} />

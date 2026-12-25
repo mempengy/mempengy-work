@@ -28,7 +28,7 @@ export function ThreadCommentRow({
     <div class="group/row flex items-start gap-2.5 p-3">
       {comment.isAssistant ? <PengyMarkAvatar size="md" /> : <Avatar name={comment.author} tone="neutral" />}
       <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-1.5 text-xs">
+        <div class="flex items-center gap-1.5 text-[13px]">
           <span class="font-semibold">{displayAuthor}</span>
           {comment.role && <Badge variant="muted">{comment.role}</Badge>}
           {comment.isOwn && !comment.isAssistant && comment.author.toLowerCase() !== copy.thread.you.toLowerCase() && (

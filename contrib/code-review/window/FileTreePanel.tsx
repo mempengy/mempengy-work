@@ -45,7 +45,7 @@ function FileRow({ file, name, depth, context }: { file: DiffFile; name: string;
       onClick={() => context.onSelectFile(file.path)}
       title={file.path}
       class={cn(
-        'relative flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-xs transition-[background-color,color] duration-150 hover:bg-accent/60',
+        'relative flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-[13px] transition-[background-color,color] duration-150 hover:bg-accent/60',
         isActive && 'bg-accent font-medium text-foreground',
         isViewed && !isActive && 'text-muted-foreground'
       )}
@@ -84,7 +84,7 @@ function TreeNodeRow({ node, depth, context }: { node: FileTreeNode; depth: numb
       <button
         type="button"
         onClick={() => context.onToggleFolder(node.path)}
-        class="flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60"
+        class="flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent/60"
         style={{ paddingLeft: `${depth * 12 + 6}px` }}
       >
         <ChevronDown size={13} class={cn('shrink-0 transition-transform duration-150 ease-[var(--ease)]', isCollapsed && '-rotate-90')} />
@@ -135,9 +135,9 @@ function FindingsList({
           >
             <span class="flex items-center gap-1.5">
               <Badge variant={note.severity === 'bug' ? 'danger' : 'warning'}>{note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}</Badge>
-              <span class="truncate text-xs font-medium">{note.shortTitle ?? note.body}</span>
+              <span class="truncate text-[13px] font-medium">{note.shortTitle ?? note.body}</span>
             </span>
-            <span class="truncate text-[11px] tabular-nums text-muted-foreground">{`${note.filePath}:${note.line}`}</span>
+            <span class="truncate text-xs tabular-nums text-muted-foreground">{`${note.filePath}:${note.line}`}</span>
           </button>
         ))}
       </div>
@@ -159,8 +159,8 @@ function ThreadsList({ threads, onSelectThread }: { threads: CommentThread[]; on
           onClick={() => onSelectThread(thread)}
           class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
         >
-          <span class="truncate text-xs">{thread.comments[0]?.body ?? ''}</span>
-          <span class="truncate text-[11px] tabular-nums text-muted-foreground">{`${thread.filePath}:${thread.lineStart}`}</span>
+          <span class="truncate text-[13px]">{thread.comments[0]?.body ?? ''}</span>
+          <span class="truncate text-xs tabular-nums text-muted-foreground">{`${thread.filePath}:${thread.lineStart}`}</span>
         </button>
       ))}
     </div>
@@ -182,7 +182,7 @@ function ViewedFooter({ viewedCount, totalCount }: { viewedCount: number; totalC
 
   return (
     <div class="shrink-0 space-y-2 border-t p-3">
-      <div class="flex items-center justify-between text-[11px]">
+      <div class="flex items-center justify-between text-xs">
         {isComplete ? (
           <span class="flex items-center gap-1.5 font-medium text-success">
             <Mark size={14} hop={hasCelebrated} blink={false} />
@@ -199,7 +199,7 @@ function ViewedFooter({ viewedCount, totalCount }: { viewedCount: number; totalC
           style={{ width: `${percent}%` }}
         />
       </div>
-      <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
+      <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
         <Kbd>J</Kbd>
         <Kbd>K</Kbd>
         <span>{copy.diff.nextFile}</span>
@@ -366,7 +366,7 @@ export function FileTreePanel({
         <div class="shrink-0 space-y-2 p-2.5">
           <PanelTabs tab={tab} onChange={setTab} fileCount={files.length} findingCount={findings.length} threadCount={openThreads.length} />
           {tab === 'files' && (
-            <label class="flex h-7 items-center gap-1.5 rounded-md border bg-background px-2 text-xs text-muted-foreground transition-colors focus-within:border-foreground/30">
+            <label class="flex h-8 items-center gap-1.5 rounded-md border bg-background px-2 text-[13px] text-muted-foreground transition-colors focus-within:border-foreground/30">
               <Search size={12} class="shrink-0" />
               <input
                 type="text"

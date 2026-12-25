@@ -87,7 +87,7 @@ function FileCardHeader({
   return (
     <div
       class={cn(
-        'sticky top-0 z-20 flex h-10 items-center gap-2 bg-card/95 px-3 text-xs backdrop-blur-sm transition-[box-shadow,border-color] duration-200',
+        'sticky top-0 z-20 flex h-10 items-center gap-2 bg-card/95 px-3 text-[13px] backdrop-blur-sm transition-[box-shadow,border-color] duration-200',
         !isCollapsed && 'border-b',
         isStuck ? 'shadow-[0_4px_12px_-4px_oklch(0_0_0_/_0.12)]' : 'shadow-none'
       )}
@@ -95,15 +95,15 @@ function FileCardHeader({
       <button type="button" onClick={onToggleCollapsed} class="flex min-w-0 items-center gap-2 text-left">
         <ChevronDown size={14} class={cn('shrink-0 text-muted-foreground transition-transform duration-200 ease-[var(--ease)]', isCollapsed && '-rotate-90')} />
         <span class={cn('size-2 shrink-0 rounded-full', STATUS_DOT[file.status])} title={file.status} />
-        <span class="truncate text-[12.5px]">
+        <span class="truncate text-[13px]">
           {file.oldPath && <span class="text-muted-foreground">{`${file.oldPath} → `}</span>}
           <span class="text-muted-foreground">{directory}</span>
           <span class="font-semibold">{fileName}</span>
         </span>
       </button>
       <CopyPathButton path={file.path} />
-      <span class="shrink-0 text-[11px] tabular-nums text-success">{`+${file.additions}`}</span>
-      <span class="shrink-0 text-[11px] tabular-nums text-danger">{`−${file.deletions}`}</span>
+      <span class="shrink-0 text-xs tabular-nums text-success">{`+${file.additions}`}</span>
+      <span class="shrink-0 text-xs tabular-nums text-danger">{`−${file.deletions}`}</span>
       <span class="flex shrink-0 gap-0.5" aria-hidden="true">
         {diffstatSquares(file.additions, file.deletions).map((square, i) => (
           <i key={i} class={cn('size-2 rounded-[2px]', SQUARE_CLASS[square])} />
@@ -250,7 +250,7 @@ export const DiffFileCard = memo(function DiffFileCard({
       <Collapse open={!isCollapsed} shouldUnmountClosed>
         <div
           ref={bodyRef}
-          class={cn('select-text font-mono text-xs leading-6', layout === 'unified' && 'overflow-x-auto')}
+          class={cn('select-text font-mono text-[12.5px] leading-[24px]', layout === 'unified' && 'overflow-x-auto')}
           style={shouldDraw ? undefined : { height: `${bodyHeight.current || estimatedHeight}px` }}
         >
           {shouldDraw && renderBody()}

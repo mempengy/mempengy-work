@@ -35,7 +35,7 @@ function ResolvedThreadRow({ thread, onShow }: { thread: CommentThread; onShow: 
         type="button"
         data-cr-card
         onClick={onShow}
-        class="group flex w-full max-w-4xl items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+        class="group flex w-full max-w-4xl items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
       >
         <Check size={13} class="shrink-0 text-success" />
         <span class="tabular-nums">{copy.thread.resolvedSummary(thread.lineStart, thread.comments.length)}</span>
@@ -65,10 +65,10 @@ function ThreadHeader({
   onHide: () => void;
 }) {
   return (
-    <div class="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs">
+    <div class="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-[13px]">
       <MessageSquare size={13} class="text-muted-foreground" />
       <span class="font-medium">{isRemote ? copy.thread.onRemote(remoteName) : copy.thread.localComment}</span>
-      <span class="tabular-nums text-muted-foreground">{`${copy.thread.line(thread.lineStart)} · ${copy.thread.commentCount(thread.comments.length)}`}</span>
+      <span class="text-xs tabular-nums text-muted-foreground">{`${copy.thread.line(thread.lineStart)} · ${copy.thread.commentCount(thread.comments.length)}`}</span>
       {thread.isResolved && <Badge variant="success">{copy.thread.resolved}</Badge>}
       <span class="flex-1" />
       {thread.isResolved ? (

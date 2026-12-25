@@ -301,7 +301,7 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
       }
     >
       <div
-        class="text-xs"
+        class="text-[13px]"
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !flow) {
             e.preventDefault();

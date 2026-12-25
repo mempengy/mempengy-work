@@ -23,7 +23,7 @@ export function AiSummaryCard({ run, findings, onSelectFinding }: { run: ReviewR
     <Collapsible open={isOpen} onOpenChange={setIsOpen} class="overflow-clip rounded-xl border bg-card shadow-card">
       <div class="flex items-center gap-2 px-3 py-2.5">
         <PengyMarkAvatar size="sm" />
-        <span class="text-[13px] font-semibold">{copy.diff.aiSummary(personaName())}</span>
+        <span class="text-[13.5px] font-semibold">{copy.diff.aiSummary(personaName())}</span>
         {run.status === 'cancelled' && <Badge variant="muted">{copy.diff.runStopped}</Badge>}
         {run.status === 'error' && <Badge variant="danger">{copy.diff.runFailed}</Badge>}
         {findings.length > 0 && <Badge variant={bugCount > 0 ? 'danger' : 'warning'}>{copy.diff.findingCount(bugCount, findings.length - bugCount)}</Badge>}

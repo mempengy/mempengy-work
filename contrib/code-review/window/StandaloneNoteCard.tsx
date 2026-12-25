@@ -108,11 +108,11 @@ function FindingHeader({ note, isBug }: { note: PrivateNote; isBug: boolean }) {
   return (
     <div class="flex items-center gap-2 px-3 pt-2.5 text-xs">
       <PengyMarkAvatar size="sm" />
-      <span class="min-w-0 truncate text-[13px] font-semibold">{note.shortTitle ?? copy.thread.aiReviewNote}</span>
+      <span class="min-w-0 truncate text-[13.5px] font-semibold">{note.shortTitle ?? copy.thread.aiReviewNote}</span>
       {note.severity && <Badge variant={isBug ? 'danger' : 'warning'}>{isBug ? copy.thread.bug : copy.thread.idea}</Badge>}
-      <span class="shrink-0 tabular-nums text-muted-foreground">{copy.diff.findingLines(note.line)}</span>
+      <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{copy.diff.findingLines(note.line)}</span>
       <span class="flex-1" />
-      <span class="flex shrink-0 items-center gap-1 text-muted-foreground">
+      <span class="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
         <Lock size={11} />
         {copy.thread.onlyYouSee}
       </span>

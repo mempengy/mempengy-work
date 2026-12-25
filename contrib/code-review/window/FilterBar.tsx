@@ -41,7 +41,7 @@ export function FilterBar({
       {children}
       <SegmentedControl value={filter} options={FILTERS} onChange={onFilter} label={copy.home.filterLabel} />
       <span class="flex-1" />
-      <label class="flex h-8 w-52 min-w-0 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-xs text-muted-foreground transition-colors focus-within:border-foreground/25">
+      <label class="flex h-8 w-52 min-w-0 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-[13px] text-muted-foreground transition-colors focus-within:border-foreground/25">
         <Search size={13} class="shrink-0" />
         <input
           type="text"

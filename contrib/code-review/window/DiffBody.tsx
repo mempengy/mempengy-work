@@ -220,7 +220,7 @@ function HunkSeparator({
   const isOpenable = remaining > 0 && context.expandStatus !== 'unavailable';
 
   return (
-    <div class="flex h-7 items-center gap-1.5 border-y bg-muted/50 px-2 font-sans text-[11px] text-muted-foreground">
+    <div class="flex h-7 items-center gap-1.5 border-y bg-muted/50 px-2 font-sans text-xs text-muted-foreground">
       {openedCount > 0 && (
         <ExpandButton label={copy.diff.hideLines(openedCount)} title={copy.diff.hideLinesTitle} onClick={onCollapse}>
           <FoldVertical size={11} />

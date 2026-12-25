@@ -5,8 +5,8 @@ import { copy } from '../copy';
 export function ConnectCard({ title, body, onSignIn }: { title: string; body: string; onSignIn: () => void }) {
   return (
     <Card class="flex flex-col items-center gap-3 px-6 py-9 text-center">
-      <div class="text-sm font-semibold">{title}</div>
-      <p class="max-w-sm text-[12.5px] leading-relaxed text-muted-foreground">{body}</p>
+      <div class="text-[15px] font-semibold">{title}</div>
+      <p class="max-w-sm text-[13px] leading-relaxed text-muted-foreground">{body}</p>
       <Button size="sm" class="mt-0.5" onClick={onSignIn}>
         {copy.remote.signIn}
       </Button>

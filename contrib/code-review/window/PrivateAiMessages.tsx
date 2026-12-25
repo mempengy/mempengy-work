@@ -25,7 +25,7 @@ export function PrivateAiMessages({
 
   return (
     <div class="mx-3 mb-3 space-y-3 rounded-lg bg-secondary/70 p-3">
-      <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Lock size={11} />
         {copy.thread.privateNotOn(remoteName)}
       </div>
@@ -37,7 +37,7 @@ export function PrivateAiMessages({
           <div key={note.id} class="flex items-start gap-2.5">
             {isAssistant ? <PengyMarkAvatar size="sm" /> : <Avatar size="sm" name={copy.thread.you} tone="neutral" />}
             <div class="min-w-0 flex-1">
-              <div class="text-xs font-semibold">{isAssistant ? personaName() : copy.thread.you}</div>
+              <div class="text-[13px] font-semibold">{isAssistant ? personaName() : copy.thread.you}</div>
               <div class="mt-0.5">
                 {text ? (
                   <CollapsibleMarkdown text={text} isStreaming={isAssistant && liveText[note.id] !== undefined} collapsedHeight={160} />
