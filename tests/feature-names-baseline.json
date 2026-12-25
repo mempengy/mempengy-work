@@ -46,12 +46,6 @@
   "src/main/plugins/contents.ts": {
     "lsp": 1
   },
-  "src/renderer/src/components/chat/CommentAskRow.tsx": {
-    "office": 4
-  },
-  "src/renderer/src/components/chat/tool-words.tsx": {
-    "office": 28
-  },
   "src/renderer/src/dev/fake-demos.ts": {
     "browser": 5,
     "computer": 1
@@ -67,8 +61,7 @@
     "browser": 17,
     "computer": 25,
     "flow": 3,
-    "html": 2,
-    "office": 9
+    "html": 2
   },
   "src/themes/pengy-default/copy/en/system.ts": {
     "lsp": 1
