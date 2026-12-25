@@ -1,6 +1,6 @@
-import { errorMessage } from '../../../../shared/errors';
-import { notice } from '@/state/notice';
-import { copy } from '../../../../themes/active';
+import { errorMessage } from '../../../src/shared/errors';
+import { notice } from '../../../src/renderer/src/state/notice';
+import { copy } from '../../../src/themes/active';
 
 /** What the Office editors answer: a command that could not be done is a result, not an error. */
 type Outcome = { ok: boolean; failure?: { code: string; message: string } } | null | undefined | void;

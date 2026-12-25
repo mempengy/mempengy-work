@@ -2,10 +2,10 @@ import type { ComponentType } from 'preact';
 import { Suspense, lazy } from 'preact/compat';
 import type { ContribTab, CoreTab, Tab } from '@/tabs';
 import { isContribTab, keyOf } from '@/tabs';
+import { featureArtifactType } from '@/contrib-host/artifact-types';
 import { featureTab } from '@/contrib-host/registry';
 import { A2UIEditor } from '../A2UIEditor';
 import { HtmlPreview } from '../HtmlPreview';
-import { OfficeEditor } from '../OfficeEditor';
 import { BrowserTab } from './BrowserTab';
 import { ChangesTab } from './ChangesTab';
 import { FilesTab } from './FilesTab';
@@ -28,6 +28,11 @@ const lazyBody = <Props extends object>(load: () => Promise<{ default: Component
 
 const ArtifactEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../ArtifactEditor').then((module) => ({ default: module.ArtifactEditor })));
 const FlowEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../FlowEditor').then((module) => ({ default: module.FlowEditor })));
+const OfficeEditor = lazyBody<{ dark: boolean; docId: number }>(() => {
+  const load = featureArtifactType('office')?.load;
+
+  return load ? load() : Promise.resolve({ default: () => null });
+});
 const FilePreview = lazyBody<{ path: string }>(() => import('../FilePreview').then((module) => ({ default: module.FilePreview })));
 const TurnDiffTab = lazyBody<{ dark: boolean; threadId: string | null; start: string; end: string; path: string }>(() =>
   import('./TurnDiffTab').then((module) => ({ default: module.TurnDiffTab }))

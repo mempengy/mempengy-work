@@ -18,15 +18,15 @@ const BRAND = /Mempengy|Pengy(?![A-Za-z])/g;
 const COLORS_ALLOWED: Record<string, { why: string; values: string[] }> = {
   'src/main/agent/office/office.ts': { why: 'the contact sheet of slides drawn for the model', values: ['#8a8f98', '#ffffff'] },
   'src/main/window.ts': { why: 'a transparent window', values: ['#00000000'] },
-  'src/renderer/src/components/office/PptxPane.tsx': {
+  'contrib/office/window/PptxPane.tsx': {
     why: "selectors that match the slide library's own inline styles",
     values: ['rgb(226, 232, 240)', 'rgb(238, 241, 245)']
   },
-  'src/renderer/src/components/office/PptxToolbar.tsx': {
+  'contrib/office/window/PptxToolbar.tsx': {
     why: "swatches for the user's slides, and the pattern that stands for no colour",
     values: ['#111111', '#6B6B6B', '#C0392B', '#E67E22', '#D4A017', '#2E8B57', '#2F6FED', '#8E44AD', '#f1efea', '#fff', '#e5e7eb']
   },
-  'src/renderer/src/components/office/XlsxToolbar.tsx': {
+  'contrib/office/window/XlsxToolbar.tsx': {
     why: "swatches for the user's spreadsheet",
     values: [
       '#111111',

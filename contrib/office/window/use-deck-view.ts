@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { usePaneDom } from '@/components/pane-view';
+import { usePaneDom } from '../../../src/renderer/src/components/pane-view';
 
 /** What is on screen of the deck, read back from the editor, which offers no callbacks for it. */
 

@@ -1,6 +1,6 @@
-import type { Comment } from '../../../../shared/ipc';
-import { ninthOf, type Point } from '../../../../shared/slide-pin';
-import { copy } from '../../../../themes/active';
+import type { Comment } from '../../../src/shared/ipc';
+import { ninthOf, type Point } from '../../../src/shared/slide-pin';
+import { copy } from '../../../src/themes/active';
 
 /** The words the screen uses for where a comment points, and the numbers on the pucks. */
 

@@ -2,14 +2,14 @@ import { useEffect, useState } from 'preact/hooks';
 import { Check, List, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-preact';
 import { runCommand } from './run-command';
 import { useXlsxCommand, useXlsxCommands } from '@betteroffice/xlsx-react';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu';
-import { Tip } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
-import { copy } from '../../../../themes/active';
+import { Button } from '../../../src/renderer/src/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../src/renderer/src/components/ui/popover';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../../../src/renderer/src/components/ui/menu';
+import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
+import { cn } from '../../../src/renderer/src/lib/utils';
+import { copy } from '../../../src/themes/active';
 import { keepFocus, IconButton } from './xlsx-buttons';
-import { usePaneDom } from '@/components/pane-view';
+import { usePaneDom } from '../../../src/renderer/src/components/pane-view';
 import { goToSheet, TABS, useSheets, type Sheet } from './sheet-tabs';
 
 /** The sheet tabs under the grid, and what is said about a refused edit. */

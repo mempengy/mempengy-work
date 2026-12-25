@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'preact/hooks';
 import { useSyncExternalStore } from 'preact/compat';
 import { defineXlsxPlugin, XlsxEditor, type XlsxPluginGeometry } from '@betteroffice/xlsx-react';
-import type { OfficeLiveChange } from '../../../../shared/office';
+import type { OfficeLiveChange } from '../../../src/shared/office';
 import { XlsxSheetControls, XlsxSnackbar } from './xlsx-sheets';
 import { XlsxFormulaBar, XlsxToolbar } from './XlsxToolbar';
 import { AGENT, fading, type PaneProps } from './types';

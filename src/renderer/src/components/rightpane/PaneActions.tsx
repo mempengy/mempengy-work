@@ -1,35 +1,15 @@
-import { History, Download, MessageSquare } from 'lucide-preact';
+import { History, Download } from 'lucide-preact';
 import { docsOf } from '@/docs';
 import { isArtifactTab, isContribTab, type Tab } from '@/tabs';
 import type { ArtifactKind } from '../../../../shared/artifact-kinds';
+import { featureArtifactType } from '@/contrib-host/artifact-types';
 import { featureTab } from '@/contrib-host/registry';
-import { OpenCommentCount } from '../comments/OpenCommentCount';
 import { downloadFlow } from '../downloads';
 import { downloadA2UI } from '../A2UIEditor';
 import { downloadHtml } from '../HtmlPreview';
 import { Button } from '../ui/button';
 import { copy } from '../../../../themes/active';
-import { useCommentsStore, usePaneView } from '@/components/pane-view';
-
-function OfficeActions() {
-  const { commentsOpen } = useCommentsStore();
-
-  return (
-    <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-      <Button
-        variant="ghost"
-        size="icon"
-        class="relative"
-        title={copy.pane.comments}
-        aria-label={copy.pane.comments}
-        onClick={() => (commentsOpen.value = !commentsOpen.value)}
-      >
-        <MessageSquare size={14} />
-        <OpenCommentCount />
-      </Button>
-    </div>
-  );
-}
+import { usePaneView } from '@/components/pane-view';
 
 interface HistoryDownloadProps {
   downloadLabel: string;
@@ -68,10 +48,9 @@ function ArtifactActions({ active, threadId }: { active: Tab; threadId: string |
   const paneView = usePaneView();
 
   if (active.kind === 'office') {
-    const format = docsOf(threadId).find((doc) => doc.id === active.id)?.format ?? '';
+    const Actions = featureArtifactType('office')?.Actions;
 
-    // A presentation has a header of its own, with its comments there.
-    return format === 'xlsx' ? <OfficeActions /> : null;
+    return Actions ? <Actions threadId={threadId} docId={active.id} format={docsOf(threadId).find((doc) => doc.id === active.id)?.format} /> : null;
   }
 
   const actions = isArtifactTab(active) ? CANVAS_ACTIONS[active.kind] : undefined;

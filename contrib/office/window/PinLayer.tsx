@@ -1,13 +1,14 @@
 import { useEffect, useRef } from 'preact/hooks';
-import type { Comment } from '../../../../shared/ipc';
-import { copy } from '../../../../themes/active';
-import { flushEditors } from '../editor-state';
+import { usePinState } from './pin-state';
+import type { Comment } from '../../../src/shared/ipc';
+import { copy } from '../../../src/themes/active';
+import { flushEditors } from '../../../src/renderer/src/components/editor-state';
 import { DraftCard, ThreadCard, movePin } from './pin-cards';
 import { PinPuck } from './PinPuck';
 import { pinLabel, puckNumbers, slideOf } from './pin-labels';
 import { CANVAS, useCanvasBox, useSlidePosition } from './use-deck-view';
-import { useCommentsStore, usePinState } from '@/components/pane-view';
-import { useIsPaneFocused } from '@/pane-context';
+import { useCommentsStore } from '../../../src/renderer/src/components/pane-view';
+import { useIsPaneFocused } from '../../../src/renderer/src/pane-context';
 
 /** Escape stops placing in the focused split pane, and another slide or another file starts afresh. */
 function usePlacingEnds(docId: number, slide: number) {

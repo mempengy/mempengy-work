@@ -1,9 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { runCommand } from './run-command';
 import { useXlsxCommand, type XlsxCommandId } from '@betteroffice/xlsx-react';
-import { Button } from '@/components/ui/button';
-import { Tip } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
+import { Button } from '../../../src/renderer/src/components/ui/button';
+import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
+import { cn } from '../../../src/renderer/src/lib/utils';
 
 /** The toolbar's buttons. */
 

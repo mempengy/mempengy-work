@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api } from '@/api';
-import { onDocSaved, onFlushEditors, onOfficeRequest, tellDocSaved } from '../editor-state';
+import { api } from '../../../src/renderer/src/api';
+import { onDocSaved, onFlushEditors, onOfficeRequest, tellDocSaved } from '../../../src/renderer/src/components/editor-state';
 import { canTakeEdit, dropIncoming, receiveFile, showIncoming, type FileSlots } from './file-slots';
 import { slidePlace, type SlidePlace } from './slide-ref';
 import type { PaneLive, PaneProps, SaveState } from './types';
-import { copy } from '../../../../themes/active';
-import { usePaneDom } from '@/components/pane-view';
+import { copy } from '../../../src/themes/active';
+import { usePaneDom } from '../../../src/renderer/src/components/pane-view';
 
 /** The stored file behind an office pane: opening it, saving back, and merging the agent's changes. */
 

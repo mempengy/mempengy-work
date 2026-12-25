@@ -2,6 +2,7 @@
 import { rendererFeatures } from '../../../../contrib/renderer';
 import type { ContribTab } from '@/tabs';
 import { setPreviews } from './client';
+import { setFeatureArtifactTypes } from './artifact-types';
 import type { FeatureSettings, FeatureTab, FeatureToggle, ToolView, ToolWords } from './types';
 
 const tabs = (): FeatureTab[] => rendererFeatures.flatMap((feature) => feature.tabs ?? []);
@@ -27,6 +28,7 @@ export const featureToolView = (tool: string): ToolView | undefined => rendererF
 export const featureDemos = () => rendererFeatures.flatMap((feature) => feature.demos ?? []);
 
 export function startFeatures() {
+  rendererFeatures.forEach((feature) => setFeatureArtifactTypes(feature.artifactTypes ?? {}));
   setPreviews((id) => rendererFeatures.find((feature) => feature.manifest.id === id)?.preview);
   rendererFeatures.forEach((feature) => feature.start?.());
 }

@@ -1,13 +1,13 @@
 import { MessageSquarePlus } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tip } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
-import { CommentDraft } from '../comments/CommentDraft';
-import { addComment } from '../comments/add-comment';
+import { Button } from '../../../src/renderer/src/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../src/renderer/src/components/ui/popover';
+import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
+import { cn } from '../../../src/renderer/src/lib/utils';
+import { CommentDraft } from '../../../src/renderer/src/components/comments/CommentDraft';
+import { addComment } from '../../../src/renderer/src/components/comments/add-comment';
 import type { PaneProps } from './types';
-import { useCommentsStore } from '@/components/pane-view';
+import { useCommentsStore } from '../../../src/renderer/src/components/pane-view';
 
 /**
  * A toolbar button that comments on what is selected in an office editor (`current` names it: a cell, a slide). The thread is the same kind a
