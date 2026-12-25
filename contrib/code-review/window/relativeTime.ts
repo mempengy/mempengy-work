@@ -28,3 +28,10 @@ export function formatRelativeTime(timestamp: number, now = Date.now()): string 
 
 /** The same short age a list row shows beside a pull request. */
 export const relativeAge = formatRelativeTime;
+
+const FRESH_MS = 3000;
+
+/** Whether something was made just now, so a card that is drawn for the first time can ease in, and one redrawn on scroll does not. */
+export function isFresh(createdAt: number, now = Date.now()): boolean {
+  return now - createdAt < FRESH_MS;
+}

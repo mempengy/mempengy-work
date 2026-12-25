@@ -62,7 +62,8 @@ export const STORE_STEPS: readonly string[] = [
     created_at INTEGER NOT NULL,
     finished_at INTEGER
   )`,
-  `CREATE INDEX idx_review_runs_session ON review_runs (session_id, created_at DESC)`
+  `CREATE INDEX idx_review_runs_session ON review_runs (session_id, created_at DESC)`,
+  `ALTER TABLE private_notes ADD COLUMN parent_note_id TEXT`
 ];
 
 interface SessionRow {
@@ -103,6 +104,7 @@ interface PrivateNoteRow {
   id: string;
   session_id: string;
   remote_thread_id: string | null;
+  parent_note_id: string | null;
   file_path: string;
   side: DiffSide;
   line: number;
@@ -157,6 +159,7 @@ function toPrivateNote(row: PrivateNoteRow): PrivateNote {
     id: row.id,
     sessionId: row.session_id,
     remoteThreadId: row.remote_thread_id,
+    parentNoteId: row.parent_note_id,
     filePath: row.file_path,
     side: row.side,
     line: row.line,
@@ -365,6 +368,7 @@ export class CodeReviewStore {
     id?: string;
     sessionId: string;
     remoteThreadId?: string | null;
+    parentNoteId?: string | null;
     filePath: string;
     side: DiffSide;
     line: number;
@@ -378,13 +382,14 @@ export class CodeReviewStore {
     const now = Date.now();
     this.db
       .prepare(
-        `INSERT INTO private_notes (id, session_id, remote_thread_id, file_path, side, line, role, severity, short_title, body, suggested_reply, dismissed_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
+        `INSERT INTO private_notes (id, session_id, remote_thread_id, parent_note_id, file_path, side, line, role, severity, short_title, body, suggested_reply, dismissed_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
       )
       .run(
         id,
         input.sessionId,
         input.remoteThreadId ?? null,
+        input.parentNoteId ?? null,
         input.filePath,
         input.side,
         input.line,

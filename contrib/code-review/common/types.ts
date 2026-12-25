@@ -59,6 +59,8 @@ export interface PrivateNote {
   id: string;
   sessionId: string;
   remoteThreadId: string | null;
+  /** The finding this note replies to, or null for a finding or a question asked on its own. */
+  parentNoteId: string | null;
   filePath: string;
   side: DiffSide;
   line: number;

@@ -113,6 +113,11 @@ export interface PreparedHunk {
   segmentsByLine: Map<DiffLine, WordSegments>;
   hiddenLines: number;
   section: string;
+  /** The first and last line of the new file between this hunk and the one before it, when there are lines between them. */
+  gapStart: number;
+  gapEnd: number;
+  /** How far the new numbering runs ahead of the old one in that gap. */
+  offset: number;
 }
 
 export function prepareHunks(hunks: readonly DiffHunk[]): PreparedHunk[] {
@@ -124,7 +129,10 @@ export function prepareHunks(hunks: readonly DiffHunk[]): PreparedHunk[] {
       rows,
       segmentsByLine: mapChangedWords(rows),
       hiddenLines: countHiddenLines(index === 0 ? null : hunks[index - 1], hunk),
-      section: hunkSection(hunk.header)
+      section: hunkSection(hunk.header),
+      gapStart: index === 0 ? 1 : hunks[index - 1].newStart + hunks[index - 1].newCount,
+      gapEnd: hunk.newStart - 1,
+      offset: hunk.newStart - hunk.oldStart
     };
   });
 }

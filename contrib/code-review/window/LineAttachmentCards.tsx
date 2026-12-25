@@ -1,17 +1,20 @@
 import type { PrivateNote, ReviewSource } from '../common/types';
 import { CommentThreadCard, PendingDraftCard } from './CommentThreadCard';
-import type { LineAttachments } from './lineAttachments';
+import { lineAnswerKey, type LineAttachments } from './lineAttachments';
+import { PendingAnswerBubble } from './PendingAnswerBubble';
 import { StandaloneNoteCard } from './StandaloneNoteCard';
 
 /** The comment threads, findings and drafts that sit under one line of the diff. */
 export function LineAttachmentCards({
   sessionId,
+  filePath,
   source,
   attachments,
   privateNotes,
   showPrivateNotes
 }: {
   sessionId: string;
+  filePath: string;
   source: ReviewSource;
   attachments: LineAttachments;
   privateNotes: PrivateNote[];
@@ -30,11 +33,18 @@ export function LineAttachmentCards({
         />
       ))}
       {attachments.notes.map((note) => (
-        <StandaloneNoteCard key={note.id} sessionId={sessionId} source={source} note={note} />
+        <StandaloneNoteCard
+          key={note.id}
+          sessionId={sessionId}
+          source={source}
+          note={note}
+          replies={privateNotes.filter((reply) => reply.parentNoteId === note.id)}
+        />
       ))}
       {attachments.drafts.map((box) => (
         <PendingDraftCard key={box.id} sessionId={sessionId} source={source} box={box} />
       ))}
+      <PendingAnswerBubble answerKey={lineAnswerKey(filePath, attachments.side, attachments.line)} />
     </>
   );
 }

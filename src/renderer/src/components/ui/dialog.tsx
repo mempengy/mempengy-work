@@ -59,6 +59,8 @@ export function Modal({
   title,
   description,
   onBack,
+  footer,
+  class: cls,
   children
 }: {
   open: boolean;
@@ -67,6 +69,10 @@ export function Modal({
   description?: string;
   /** Shows a back arrow before the title. */
   onBack?: () => void;
+  /** A bar under the content, across the full width, for the buttons that finish the dialog. */
+  footer?: ComponentChildren;
+  /** Sizes the panel. */
+  class?: string;
   children: ComponentChildren;
 }) {
   useEffect(() => {
@@ -81,7 +87,7 @@ export function Modal({
 
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
-      <DialogFrame>
+      <DialogFrame class={cls}>
         <div class="flex items-start gap-3 border-b px-5 py-4">
           {onBack && (
             <Button variant="ghost" size="icon" aria-label={copy.common.back} onClick={onBack}>
@@ -99,6 +105,7 @@ export function Modal({
           </RadixDialog.Close>
         </div>
         <div class="scroll-y flex-1 select-text px-5 py-4">{children}</div>
+        {footer && <div class="flex shrink-0 items-center gap-2 border-t bg-muted/40 px-5 py-3">{footer}</div>}
       </DialogFrame>
     </RadixDialog.Root>
   );

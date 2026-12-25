@@ -77,12 +77,16 @@ export interface CodeReviewApi {
   askPrivateNote: (input: {
     sessionId: string;
     remoteThreadId?: string;
+    /** The finding being answered, so the reply stays with it. */
+    parentNoteId?: string;
     filePath: string;
     side: DiffSide;
     line: number;
     question: string;
     modelRef?: string | null;
   }) => Promise<{ runId: string; userNote: PrivateNote }>;
+  /** Every line of the file as the review shows it, for opening the unchanged lines between hunks. Null when it cannot be read. */
+  readFileLines: (input: { sessionId: string; filePath: string }) => Promise<string[] | null>;
   dismissPrivateNote: (input: { sessionId: string; noteId: string }) => void;
   startFullDiffReview: (input: { sessionId: string; modelRef?: string | null; skillIds?: string[]; instructions?: string }) => Promise<{ runId: string }>;
   cancelReviewRun: (runId: string) => void;

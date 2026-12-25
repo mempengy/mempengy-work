@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CommentThread, DiffFile, DiffHunk, DiffLine, PrivateNote } from '../../contrib/code-review/common/types';
 import { buildSplitRows, countHiddenLines, hunkSection, prepareHunks, splitChangedWords } from '../../contrib/code-review/window/diffRows';
+import { growFill, openedLines, EXPAND_STEP } from '../../contrib/code-review/window/contextLines';
 import { highlightText, languageFor } from '../../contrib/code-review/window/highlightCache';
 import { indexAttachments, NO_ATTACHMENTS } from '../../contrib/code-review/window/lineAttachments';
 import type { PendingDraftBox } from '../../contrib/code-review/window/state';
@@ -102,10 +103,11 @@ function thread(id: string, side: 'old' | 'new', lineStart: number): CommentThre
 }
 
 test('indexAttachments files each thread, finding and draft under its line', () => {
-  const finding = { id: 'n1', remoteThreadId: null, side: 'new', line: 7 } as unknown as PrivateNote;
-  const reply = { id: 'n2', remoteThreadId: 't1', side: 'new', line: 7 } as unknown as PrivateNote;
+  const finding = { id: 'n1', remoteThreadId: null, parentNoteId: null, side: 'new', line: 7 } as unknown as PrivateNote;
+  const reply = { id: 'n2', remoteThreadId: 't1', parentNoteId: null, side: 'new', line: 7 } as unknown as PrivateNote;
+  const answer = { id: 'n3', remoteThreadId: null, parentNoteId: 'n1', side: 'new', line: 7 } as unknown as PrivateNote;
   const draft = { id: 'd1', filePath: 'a.ts', side: 'old', line: 3 } as unknown as PendingDraftBox;
-  const index = indexAttachments([thread('t1', 'new', 7)], [finding, reply], [draft], true);
+  const index = indexAttachments([thread('t1', 'new', 7)], [finding, reply, answer], [draft], true);
 
   assert.equal(index.get('new:7')?.threads.length, 1);
   assert.deepEqual(
@@ -117,7 +119,7 @@ test('indexAttachments files each thread, finding and draft under its line', () 
 });
 
 test('indexAttachments leaves findings out when they are hidden, and shares one empty index when there is nothing', () => {
-  const finding = { id: 'n1', remoteThreadId: null, side: 'new', line: 7 } as unknown as PrivateNote;
+  const finding = { id: 'n1', remoteThreadId: null, parentNoteId: null, side: 'new', line: 7 } as unknown as PrivateNote;
 
   assert.equal(indexAttachments([], [finding], [], false), NO_ATTACHMENTS);
   assert.equal(indexAttachments([], [], [], true), NO_ATTACHMENTS);
@@ -157,4 +159,34 @@ test('highlightText remembers its answers and gives null without a language', ()
   assert.ok(first?.includes('hljs-'));
   assert.equal(highlightText('typescript', 'const answer = 42;'), first);
   assert.equal(languageFor('src/a.tsx'), 'typescript');
+});
+
+test('growFill opens a step toward one end, or all that is left', () => {
+  const [prepared] = prepareHunks([{ header: '@@ -51,2 +61,2 @@', oldStart: 51, oldCount: 2, newStart: 61, newCount: 2, lines: [] }]);
+
+  assert.equal(prepared.hiddenLines, 60);
+  assert.deepEqual(growFill(prepared, { up: 0, down: 0 }, 'up'), { up: EXPAND_STEP, down: 0 });
+  assert.deepEqual(growFill(prepared, { up: 20, down: 0 }, 'down'), { up: 20, down: EXPAND_STEP });
+  assert.deepEqual(growFill(prepared, { up: 20, down: 20 }, 'all'), { up: 40, down: 20 });
+  assert.deepEqual(growFill(prepared, { up: 59, down: 0 }, 'up'), { up: 60, down: 0 });
+});
+
+test('openedLines numbers the lines it opens on both sides and counts what is left', () => {
+  const fileLines = Array.from({ length: 80 }, (_, i) => `line ${i + 1}`);
+  const [prepared] = prepareHunks([{ header: '@@ -51,2 +61,2 @@', oldStart: 51, oldCount: 2, newStart: 61, newCount: 2, lines: [] }]);
+  const opened = openedLines(prepared, { up: 3, down: 2 }, fileLines);
+
+  assert.deepEqual(
+    opened.top.map((entry) => [entry.newLine, entry.oldLine, entry.content]),
+    [
+      [1, -9, 'line 1'],
+      [2, -8, 'line 2']
+    ]
+  );
+  assert.deepEqual(
+    opened.bottom.map((entry) => entry.newLine),
+    [58, 59, 60]
+  );
+  assert.equal(opened.bottom[2].oldLine, 50);
+  assert.equal(opened.remaining, 55);
 });

@@ -1,7 +1,7 @@
 import { useSignalEffect } from '@preact/signals';
 import { Bug, Check, ChevronDown, ChevronRight, Copy } from 'lucide-preact';
 import { memo } from 'preact/compat';
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useMemo, useRef, useState } from 'preact/hooks';
 import { cn } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,9 @@ import { diffstatSquares, measureDiff, SQUARE_CLASS, STATUS_DOT } from './diffCa
 import { prepareHunks, type PreparedHunk } from './diffRows';
 import { languageFor } from './highlightCache';
 import { indexAttachments } from './lineAttachments';
-import { openPendingDraftBox, revealRequest } from './state';
+import { revealRequest, toggleLineDraft } from './state';
+import { useContextExpansion } from './useContextExpansion';
+import { useIsStuck } from './useIsStuck';
 import { useFileDrafts } from './useFileDrafts';
 import { useNearViewport } from './useNearViewport';
 
@@ -48,12 +50,14 @@ function FileCardHeader({
   file,
   isCollapsed,
   isViewed,
+  isStuck,
   findingCount,
   onToggleCollapsed,
   onToggleViewed
 }: {
   file: DiffFile;
   isCollapsed: boolean;
+  isStuck: boolean;
   isViewed: boolean;
   findingCount: number;
   onToggleCollapsed: () => void;
@@ -64,7 +68,13 @@ function FileCardHeader({
   const fileName = lastSlash === -1 ? file.path : file.path.slice(lastSlash + 1);
 
   return (
-    <div class="sticky top-0 z-20 flex h-10 items-center gap-2 border-b bg-card px-3 text-xs shadow-md">
+    <div
+      class={cn(
+        'sticky top-0 z-20 flex h-10 items-center gap-2 bg-card px-3 text-xs transition-[box-shadow,border-color] duration-200',
+        !isCollapsed && 'border-b',
+        isStuck ? 'shadow-md' : 'shadow-none'
+      )}
+    >
       <button type="button" onClick={onToggleCollapsed} class="flex min-w-0 items-center gap-2 text-left">
         {isCollapsed ? <ChevronRight size={14} class="shrink-0 text-muted-foreground" /> : <ChevronDown size={14} class="shrink-0 text-muted-foreground" />}
         <span class={cn('size-2 shrink-0 rounded-full', STATUS_DOT[file.status])} title={file.status} />
@@ -128,6 +138,8 @@ export const DiffFileCard = memo(function DiffFileCard({
   const [isLargeConfirmed, setIsLargeConfirmed] = useState(false);
   const [isRevealed, setIsRevealed] = useState(false);
   const articleRef = useRef<HTMLElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const isStuck = useIsStuck(sentinelRef);
   const bodyRef = useRef<HTMLDivElement>(null);
   const bodyHeight = useRef(0);
   const preparedRef = useRef<PreparedHunk[] | null>(null);
@@ -136,7 +148,9 @@ export const DiffFileCard = memo(function DiffFileCard({
   const language = useMemo(() => languageFor(file.path), [file.path]);
   const drafts = useFileDrafts(file.path);
   const attachments = useMemo(() => indexAttachments(threads, privateNotes, drafts, showPrivateNotes), [threads, privateNotes, drafts, showPrivateNotes]);
-  const findingCount = showPrivateNotes ? privateNotes.filter((note) => note.role === 'assistant' && note.remoteThreadId === null).length : 0;
+  const findingCount = showPrivateNotes
+    ? privateNotes.filter((note) => note.role === 'assistant' && note.remoteThreadId === null && note.parentNoteId === null).length
+    : 0;
   const shouldDraw = isNear || isRevealed;
 
   // Opens and draws the card when a jump to it, or to a finding inside it, asks. Reading the signal here, not while drawing, keeps the other cards still.
@@ -148,7 +162,7 @@ export const DiffFileCard = memo(function DiffFileCard({
   });
 
   const openLineDraft = (side: DiffSide, line: number) =>
-    openPendingDraftBox({
+    toggleLineDraft({
       id: `line-${file.path}-${side}-${line}`,
       filePath: file.path,
       side,
@@ -156,6 +170,9 @@ export const DiffFileCard = memo(function DiffFileCard({
       initialBody: '',
       initialMode: source === 'git' ? 'public' : 'private'
     });
+
+  const getPrepared = useCallback(() => (preparedRef.current ??= prepareHunks(file.hunks)), [file]);
+  const expansion = useContextExpansion(sessionId, file.path, getPrepared);
 
   const renderBody = () => {
     if (file.isBinary) {
@@ -173,12 +190,25 @@ export const DiffFileCard = memo(function DiffFileCard({
       );
     }
 
-    preparedRef.current ??= prepareHunks(file.hunks);
-    const context: DiffBodyContext = { sessionId, source, layout, language, attachments, privateNotes, showPrivateNotes, onAddComment: openLineDraft };
+    const context: DiffBodyContext = {
+      sessionId,
+      filePath: file.path,
+      source,
+      layout,
+      language,
+      attachments,
+      privateNotes,
+      showPrivateNotes,
+      onAddComment: openLineDraft,
+      fills: expansion.fills,
+      fileLines: expansion.fileLines,
+      expandStatus: expansion.status,
+      onExpand: (hunkIndex, direction) => void expansion.expand(hunkIndex, direction)
+    };
 
     return (
       <div class={layout === 'unified' ? 'min-w-max' : undefined}>
-        <DiffBody hunks={preparedRef.current} context={context} />
+        <DiffBody hunks={getPrepared()} context={context} />
       </div>
     );
   };
@@ -186,11 +216,13 @@ export const DiffFileCard = memo(function DiffFileCard({
   const estimatedHeight = lineCount * LINE_HEIGHT + file.hunks.length * SEPARATOR_HEIGHT;
 
   return (
-    <article id={`file-${file.path}`} ref={articleRef} class="overflow-clip rounded-xl border bg-card shadow-card">
+    <article id={`file-${file.path}`} ref={articleRef} class="relative overflow-clip rounded-xl border bg-card shadow-card">
+      <div ref={sentinelRef} class="pointer-events-none absolute inset-x-0 top-0 h-px" aria-hidden="true" />
       <FileCardHeader
         file={file}
         isCollapsed={isCollapsed}
         isViewed={isViewed}
+        isStuck={isStuck}
         findingCount={findingCount}
         onToggleCollapsed={() => setIsCollapsed((previous) => !previous)}
         onToggleViewed={(viewed) => {
@@ -203,7 +235,7 @@ export const DiffFileCard = memo(function DiffFileCard({
       {!isCollapsed && (
         <div
           ref={bodyRef}
-          class={cn('font-mono text-xs leading-6', layout === 'unified' && 'overflow-x-auto')}
+          class={cn('animate-[fade-in_0.18s_var(--ease)] font-mono text-xs leading-6', layout === 'unified' && 'overflow-x-auto')}
           style={shouldDraw ? undefined : { height: `${bodyHeight.current || estimatedHeight}px` }}
         >
           {shouldDraw && renderBody()}

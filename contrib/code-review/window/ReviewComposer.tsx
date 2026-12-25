@@ -7,12 +7,35 @@ import { copy } from '../copy';
 
 export type ComposerMode = 'public' | 'private';
 
-function placeholderFor(options: { isPrivate: boolean; isRemote: boolean; remoteName: string; persona: string }): string {
+function placeholderFor(options: { isPrivate: boolean; isPrivateOnly: boolean; isRemote: boolean; remoteName: string; persona: string }): string {
+  if (options.isPrivateOnly) {
+    return copy.thread.replyToPersona(options.persona);
+  }
+
   if (options.isPrivate) {
     return copy.thread.askPlaceholder(options.persona);
   }
 
   return options.isRemote ? copy.thread.replyPlaceholder(options.remoteName) : copy.thread.localPlaceholder(options.persona);
+}
+
+/** What the text and the mode say about where it goes: private, a mention the agent will answer, or one that would leak onto the remote. */
+function composerFlags(input: { isRemote: boolean; isPrivateOnly: boolean; mode: ComposerMode; value: string; persona: string; isBusy: boolean }) {
+  const isPrivate = input.isPrivateOnly || (input.isRemote && input.mode === 'private');
+  const mentionsPersona = !isPrivate && hasPersonaMention(input.value, input.persona);
+
+  const hasLeak = mentionsPersona && input.isRemote;
+
+  return { isPrivate, willReply: mentionsPersona && !input.isRemote, hasLeak, canSubmit: input.value.trim().length > 0 && !hasLeak && !input.isBusy };
+}
+
+function WillReplyHint({ persona }: { persona: string }) {
+  return (
+    <div class="enter flex items-center gap-1.5 px-3 pb-2 text-[11px] font-medium text-primary">
+      <Sparkles size={11} />
+      {copy.thread.willReply(persona)}
+    </div>
+  );
 }
 
 function MentionWarning({ persona, remoteName, onMoveToPrivate }: { persona: string; remoteName: string; onMoveToPrivate: () => void }) {
@@ -91,7 +114,9 @@ export function ReviewComposer({
   onCancel,
   onMoveToPrivate,
   isBusy,
-  rows = 3
+  rows = 3,
+  isPrivateOnly = false,
+  autoFocus = false
 }: {
   isRemote: boolean;
   remoteName: string;
@@ -106,10 +131,11 @@ export function ReviewComposer({
   onMoveToPrivate: () => void;
   isBusy: boolean;
   rows?: number;
+  /** Always private, with no way to post: a reply to a finding. */
+  isPrivateOnly?: boolean;
+  autoFocus?: boolean;
 }) {
-  const isPrivate = isRemote && mode === 'private';
-  const hasLeak = !isPrivate && isRemote && hasPersonaMention(value, persona);
-  const canSubmit = value.trim().length > 0 && !hasLeak && !isBusy;
+  const { isPrivate, willReply, hasLeak, canSubmit } = composerFlags({ isRemote, isPrivateOnly, mode, value, persona, isBusy });
 
   return (
     <div
@@ -118,7 +144,7 @@ export function ReviewComposer({
         isPrivate && 'border-primary/30 bg-primary/5 focus-within:border-primary/50'
       )}
     >
-      {isPrivate && (
+      {isPrivate && !isPrivateOnly && (
         <div class="flex items-center gap-1.5 px-3 pt-2 text-[11px] font-medium text-primary">
           <Lock size={11} />
           {copy.thread.privateQuestion(persona)}
@@ -131,18 +157,22 @@ export function ReviewComposer({
         onSend={() => canSubmit && onSubmit()}
         onCancel={() => onCancel?.()}
         rows={rows}
-        placeholder={placeholderFor({ isPrivate, isRemote, remoteName, persona })}
+        placeholder={placeholderFor({ isPrivate, isPrivateOnly, isRemote, remoteName, persona })}
         isBare
-        showAsked={!isRemote}
+        showAsked={false}
+        isPersonaOnly
+        autoFocus={autoFocus}
       />
+
+      {willReply && <WillReplyHint persona={persona} />}
 
       {hasLeak && <MentionWarning persona={persona} remoteName={remoteName} onMoveToPrivate={onMoveToPrivate} />}
 
       <ComposerFooter
         persona={persona}
-        isRemote={isRemote}
-        isPrivate={isPrivate}
-        submitLabel={isPrivate ? copy.thread.ask : submitLabel}
+        isRemote={isRemote && !isPrivateOnly}
+        isPrivate={isPrivate && !isPrivateOnly}
+        submitLabel={isPrivate && !isPrivateOnly ? copy.thread.ask : submitLabel}
         canSubmit={canSubmit}
         onModeChange={onModeChange}
         onSubmit={onSubmit}

@@ -1,6 +1,6 @@
 import { ArrowUp } from 'lucide-preact';
 import type { RefObject } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { mentionedNames } from '../../../../shared/comment-rules';
 import type { MentionEntry } from '@/chat-slots';
 import { cn } from '@/lib/utils';
@@ -30,6 +30,10 @@ type Props = {
   isBare?: boolean;
   /** Whether to say under the box who a mention will ask. False where the mention asks nobody, such as a comment posted elsewhere. */
   showAsked?: boolean;
+  /** Only the agent can be mentioned, not the members of a huddle. */
+  isPersonaOnly?: boolean;
+  /** Puts the cursor in the box when it appears. */
+  autoFocus?: boolean;
 };
 
 /** The arrow in the box that sends what is in it. */
@@ -51,25 +55,69 @@ function SendButton({ label, isReady, onClick }: { label: string; isReady: boole
   );
 }
 
+/** Puts the cursor in the box when it first appears, if asked to. */
+function useFocusOnMount(ref: RefObject<HTMLTextAreaElement | null>, isEnabled: boolean): void {
+  useEffect(() => {
+    if (isEnabled) {
+      ref.current?.focus();
+    }
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, []);
+}
+
 const BORDERED = 'rounded-md border bg-background transition-colors focus-within:border-foreground/30 dark:focus-within:border-highlight/25';
 
 /** Under the box: who the mentions in it will ask. */
-function AskedHint({ names }: { names: string[] }) {
-  return names.length > 0 ? <div class="mt-1 text-[11px] text-muted-foreground">{copy.editor.comments.willAsk(names.join(', '))}</div> : null;
+function AskedHint({ names, isBare }: { names: string[]; isBare: boolean }) {
+  return names.length > 0 ? (
+    <div class={cn('mt-1 text-[11px] text-muted-foreground', isBare && 'px-3 pb-2')}>{copy.editor.comments.willAsk(names.join(', '))}</div>
+  ) : null;
+}
+
+/** The keys of the box: the list's own while the @ menu is open, then Escape to cancel and Cmd or Ctrl with Enter to send. */
+function handleFieldKey(e: KeyboardEvent, options: { keys: Parameters<typeof handleListKey>[1]; isOpen: boolean; onSend: () => void; onCancel: () => void }) {
+  const isSend = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
+  if (options.isOpen && !isSend && handleListKey(e, options.keys)) {
+    e.stopPropagation(); // Escape closes the menu only, not what the field is in
+
+    return;
+  }
+
+  if (e.key === 'Escape') {
+    e.stopPropagation(); // Escape closes the field only, not the panel around it
+    options.onCancel();
+  } else if (isSend) {
+    options.onSend();
+  }
 }
 
 /** A comment's text box, with the @ menu, and who it will ask said under it. */
-export function MentionField({ text, onText, field, onSend, onCancel, rows = 3, sendLabel, placeholder, isBare = false, showAsked = true }: Props) {
+export function MentionField({
+  text,
+  onText,
+  field,
+  onSend,
+  onCancel,
+  rows = 3,
+  sendLabel,
+  placeholder,
+  isBare = false,
+  showAsked = true,
+  isPersonaOnly = false,
+  autoFocus = false
+}: Props) {
   const own = useRef<HTMLTextAreaElement>(null);
   const ref = field ?? own;
   const [cursor, setCursor] = useState(text.length);
   const [pick, setPick] = useState(0);
   const [isClosed, setClosed] = useState(false);
-  const entries = useMentionEntries(text.slice(0, cursor));
-  const asked = mentionedNames(text, useMentionNames());
+  const entries = useMentionEntries(text.slice(0, cursor), isPersonaOnly);
+  const names = useMentionNames();
+  const asked = mentionedNames(text, isPersonaOnly ? names.slice(0, 1) : names);
   const isOpen = !isClosed && entries.length > 0;
   const shownPick = Math.min(pick, entries.length - 1);
   useLayoutEffect(() => fitHeight(ref.current!), [ref, text]);
+  useFocusOnMount(ref, autoFocus);
 
   const choose = (entry: MentionEntry) => {
     const before = entry.applyTo(text.slice(0, cursor));
@@ -82,6 +130,7 @@ export function MentionField({ text, onText, field, onSend, onCancel, rows = 3, 
     });
   };
 
+  const keys = { count: entries.length, setPick, onAccept: () => choose(entries[shownPick]), onDismiss: () => setClosed(true) };
   const follow = () => setCursor(ref.current?.selectionStart ?? text.length);
 
   return (
@@ -102,22 +151,7 @@ export function MentionField({ text, onText, field, onSend, onCancel, rows = 3, 
             }}
             onKeyUp={follow}
             onClick={follow}
-            onKeyDown={(e) => {
-              const isSend = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
-              const keys = { count: entries.length, setPick, onAccept: () => choose(entries[shownPick]), onDismiss: () => setClosed(true) };
-              if (isOpen && !isSend && handleListKey(e, keys)) {
-                e.stopPropagation(); // Escape closes the menu only, not what the field is in
-
-                return;
-              }
-
-              if (e.key === 'Escape') {
-                e.stopPropagation(); // Escape closes the field only, not the panel around it
-                onCancel();
-              } else if (isSend) {
-                onSend();
-              }
-            }}
+            onKeyDown={(e) => handleFieldKey(e, { keys, isOpen, onSend, onCancel })}
           />
           {sendLabel && <SendButton label={sendLabel} isReady={!!text.trim()} onClick={onSend} />}
         </div>
@@ -132,7 +166,7 @@ export function MentionField({ text, onText, field, onSend, onCancel, rows = 3, 
       >
         <MentionMenu placement="popover" items={entries} pick={shownPick} onHover={setPick} onPick={choose} />
       </PopoverContent>
-      {showAsked && <AskedHint names={asked} />}
+      {showAsked && <AskedHint names={asked} isBare={isBare} />}
     </Popover>
   );
 }

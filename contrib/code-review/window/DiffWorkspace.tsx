@@ -47,7 +47,7 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
     const fileOrder = new Map(orderedFiles.map((file, index) => [file.path, index]));
 
     return review.privateNotes
-      .filter((note) => note.remoteThreadId === null && note.role === 'assistant')
+      .filter((note) => note.remoteThreadId === null && note.parentNoteId === null && note.role === 'assistant')
       .sort((first, second) => (fileOrder.get(first.filePath) ?? 0) - (fileOrder.get(second.filePath) ?? 0) || first.line - second.line);
   }, [review.privateNotes, orderedFiles]);
   const totals = useMemo(

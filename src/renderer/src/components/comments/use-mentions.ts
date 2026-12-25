@@ -30,14 +30,17 @@ export function useComposerMentions(draft: string, isSlashing: boolean, isSlashM
   return isOffered ? [...personaEntries(draft), ...members] : members;
 }
 
-/** Who the @ word before the cursor may name: the chat's agent, then the members a feature has, when it is on. */
-export function useMentionEntries(beforeCursor: string): MentionEntry[] {
+/**
+ * Who the @ word before the cursor may name: the chat's agent, then the members a feature has, when it is on.
+ * `isPersonaOnly` leaves the members out, for a place where only the agent can be asked, such as a code review.
+ */
+export function useMentionEntries(beforeCursor: string, isPersonaOnly = false): MentionEntry[] {
   const members = useFeatureMentions(beforeCursor, false, false);
   if (mentionQuery(beforeCursor) === null) {
     return [];
   }
 
-  return [...personaEntries(beforeCursor), ...(chatSlots.agents?.isEnabled() ? members : [])];
+  return [...personaEntries(beforeCursor), ...(chatSlots.agents?.isEnabled() && !isPersonaOnly ? members : [])];
 }
 
 /** Every name a comment may mention, the agent's first. */

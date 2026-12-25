@@ -1,16 +1,30 @@
 import { Check, MessageSquare, RotateCcw } from 'lucide-preact';
-import { useState } from 'preact/hooks';
-import { ipcErrorMessage, notice, personaName } from '../../../src/feature-api/renderer';
+import { useEffect, useState } from 'preact/hooks';
+import { cn, ipcErrorMessage, notice, personaName } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { stripPersonaMention } from '../common/mention-guard';
+import { hasPersonaMention, stripPersonaMention } from '../common/mention-guard';
 import type { CommentThread, PrivateNote, ReviewSource } from '../common/types';
 import { copy } from '../copy';
+import { lineAnswerKey as lineKey } from './lineAttachments';
+import { isFresh } from './relativeTime';
 import { remoteLabelOf } from './remote-label';
 import { ReviewComposer, type ComposerMode } from './ReviewComposer';
+import { PendingAnswerBubble } from './PendingAnswerBubble';
 import { PrivateAiMessages } from './PrivateAiMessages';
 import { ThreadCommentRow } from './ThreadCommentRow';
-import { appendPrivateNote, closePendingDraftBox, removeCommentFromState, removePrivateNote, replaceThread, reviewApi, type PendingDraftBox } from './state';
+import {
+  addPendingAnswer,
+  appendPrivateNote,
+  closePendingDraftBox,
+  forgetDraftBody,
+  rememberDraftBody,
+  removeCommentFromState,
+  removePrivateNote,
+  replaceThread,
+  reviewApi,
+  type PendingDraftBox
+} from './state';
 
 /** The row a resolved thread folds into. */
 function ResolvedThreadRow({ thread, onShow }: { thread: CommentThread; onShow: () => void }) {
@@ -119,7 +133,7 @@ export function CommentThreadCard({
     setIsBusy(true);
     try {
       if (isPrivate) {
-        const { userNote } = await reviewApi.askPrivateNote({
+        const { runId, userNote } = await reviewApi.askPrivateNote({
           sessionId,
           remoteThreadId: thread.id,
           filePath: thread.filePath,
@@ -128,9 +142,14 @@ export function CommentThreadCard({
           question: trimmed
         });
         appendPrivateNote(userNote);
+        addPendingAnswer({ key: `thread:${thread.id}`, sessionId, runId });
         setDraftPrivate('');
       } else {
         replaceThread(await reviewApi.replyComment({ sessionId, threadId: thread.id, body: trimmed }));
+        if (!isRemote && hasPersonaMention(trimmed, persona)) {
+          addPendingAnswer({ key: `thread:${thread.id}`, sessionId });
+        }
+
         setDraftPublic('');
       }
     } catch (e) {
@@ -163,7 +182,7 @@ export function CommentThreadCard({
   };
 
   return (
-    <div class="border-y bg-background px-4 py-3 font-sans">
+    <div class={cn('border-y bg-background px-4 py-3 font-sans', isFresh(thread.comments[thread.comments.length - 1]?.createdAt ?? 0) && 'enter')}>
       <div class="max-w-3xl overflow-hidden rounded-xl border bg-card shadow-card">
         <ThreadHeader
           thread={thread}
@@ -185,6 +204,8 @@ export function CommentThreadCard({
             />
           ))}
         </div>
+
+        <PendingAnswerBubble answerKey={`thread:${thread.id}`} />
 
         {isRemote && showPrivateNotes && privateNotes.length > 0 && (
           <PrivateAiMessages
@@ -228,6 +249,12 @@ export function PendingDraftCard({ sessionId, source, box }: { sessionId: string
   const [isBusy, setIsBusy] = useState(false);
   const isPrivate = isRemote && mode === 'private';
 
+  // The + on the line asks whether this box is still empty, so it has to be told what is in it.
+  useEffect(() => {
+    rememberDraftBody(box.id, body);
+  }, [box.id, body]);
+  useEffect(() => () => forgetDraftBody(box.id), [box.id]);
+
   const moveToPrivate = () => {
     setBody(stripPersonaMention(body, persona));
     setMode('private');
@@ -242,10 +269,15 @@ export function PendingDraftCard({ sessionId, source, box }: { sessionId: string
     setIsBusy(true);
     try {
       if (isPrivate) {
-        const { userNote } = await reviewApi.askPrivateNote({ sessionId, filePath: box.filePath, side: box.side, line: box.line, question: trimmed });
+        const { runId, userNote } = await reviewApi.askPrivateNote({ sessionId, filePath: box.filePath, side: box.side, line: box.line, question: trimmed });
         appendPrivateNote(userNote);
+        addPendingAnswer({ key: lineKey(box.filePath, box.side, box.line), sessionId, runId });
       } else {
-        replaceThread(await reviewApi.createComment({ sessionId, filePath: box.filePath, side: box.side, lineStart: box.line, body: trimmed }));
+        const created = await reviewApi.createComment({ sessionId, filePath: box.filePath, side: box.side, lineStart: box.line, body: trimmed });
+        replaceThread(created);
+        if (!isRemote && hasPersonaMention(trimmed, persona)) {
+          addPendingAnswer({ key: `thread:${created.id}`, sessionId });
+        }
       }
 
       closePendingDraftBox(box.id);
@@ -257,7 +289,7 @@ export function PendingDraftCard({ sessionId, source, box }: { sessionId: string
   };
 
   return (
-    <div class="border-y bg-background px-4 py-3 font-sans">
+    <div class="enter border-y bg-background px-4 py-3 font-sans">
       <div class="max-w-3xl space-y-1.5">
         <div class="text-xs text-muted-foreground">{copy.thread.line(box.line)}</div>
         <ReviewComposer

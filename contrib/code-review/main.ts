@@ -5,7 +5,7 @@ import { parseReviewUrl } from './common/remote-url';
 import type { LoadedReview, ReviewSkillItem } from './common/types';
 import { copy } from './copy';
 import { ReviewAuthManager } from './server/auth';
-import { detectGitRemote, listGitRefs, loadLocalGitDiff } from './server/git-provider';
+import { detectGitRemote, listGitRefs, loadLocalGitDiff, readLocalFileLines, splitFileLines } from './server/git-provider';
 import { GitHubProvider } from './server/github-provider';
 import { GitLabProvider } from './server/gitlab-provider';
 import { ReviewRunner, type ActiveReviewContext } from './server/review-runner';
@@ -412,12 +412,25 @@ export const codeReviewMain: MainFeature = {
           return runner.startPrivateQuestion({
             active,
             remoteThreadId: input.remoteThreadId,
+            parentNoteId: input.parentNoteId,
             filePath: input.filePath,
             side: input.side,
             line: input.line,
             question: input.question,
             modelRef
           });
+        },
+
+        readFileLines: async ({ sessionId, filePath }) => {
+          const { review, fetchRemoteFile } = requireActive(sessionId);
+          const { repoPath, source, headRef } = review.session;
+          if (fetchRemoteFile) {
+            const content = await fetchRemoteFile(filePath);
+
+            return content ? splitFileLines(content) : null;
+          }
+
+          return repoPath && source === 'git' ? readLocalFileLines(repoPath, filePath, headRef) : null;
         },
 
         dismissPrivateNote: ({ sessionId, noteId }) => {

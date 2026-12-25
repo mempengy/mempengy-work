@@ -15,7 +15,14 @@ import {
 } from '../../contrib/code-review/common/diff-parser';
 import { hasPersonaMention, stripPersonaMention } from '../../contrib/code-review/common/mention-guard';
 import { parseGitRemoteUrl, parseReviewUrl } from '../../contrib/code-review/common/remote-url';
-import { assertSafeRef, listGitRefs, loadLocalGitDiff, WORKING_TREE_REF } from '../../contrib/code-review/server/git-provider';
+import {
+  assertSafeRef,
+  listGitRefs,
+  loadLocalGitDiff,
+  readLocalFileLines,
+  splitFileLines,
+  WORKING_TREE_REF
+} from '../../contrib/code-review/server/git-provider';
 import { CodeReviewStore, STORE_STEPS } from '../../contrib/code-review/server/store';
 import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
 import { channelOf, type ContribEvent } from '../../src/shared/contrib';
@@ -223,6 +230,66 @@ test('git-provider keeps every file of a diff longer than the 30,000 characters 
   writeFileSync(join(repo, 'a.txt'), `${longBody}\nmore\n`);
   const workingDiff = await loadLocalGitDiff(repo, 'main', WORKING_TREE_REF);
   assert.ok(workingDiff.files.some((file) => file.path === 'z-last.txt'));
+});
+
+test('a reply to a finding keeps its link to the finding', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const step of STORE_STEPS) {
+    db.exec(step);
+  }
+
+  const store = new CodeReviewStore(db);
+  const session = store.upsertSession({
+    id: 'git:/r:a..b',
+    source: 'git',
+    title: 't',
+    repoPath: '/r',
+    hostId: null,
+    repoSlug: null,
+    externalId: null,
+    baseRef: 'a',
+    headRef: 'b'
+  });
+  const finding = store.addPrivateNote({ sessionId: session.id, filePath: 'a.ts', side: 'new', line: 4, role: 'assistant', body: 'Possible bug' });
+  const question = store.addPrivateNote({
+    sessionId: session.id,
+    parentNoteId: finding.id,
+    filePath: 'a.ts',
+    side: 'new',
+    line: 4,
+    role: 'user',
+    body: 'Why?'
+  });
+
+  assert.equal(finding.parentNoteId, null);
+  assert.equal(question.parentNoteId, finding.id);
+  assert.deepEqual(
+    store.listPrivateNotes(session.id).map((note) => note.parentNoteId),
+    [null, finding.id]
+  );
+});
+
+test('splitFileLines drops the empty line a final newline leaves and gives up on huge files', () => {
+  assert.deepEqual(splitFileLines('a\r\nb\n'), ['a', 'b']);
+  assert.deepEqual(splitFileLines('a\n\nb'), ['a', '', 'b']);
+  assert.equal(splitFileLines('x\n'.repeat(60_000)), null);
+});
+
+test('readLocalFileLines reads a file at a revision and from the working tree', async () => {
+  const repo = mkdtempSync(join(tmpdir(), 'pengy-cr-lines-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' });
+  git('init', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test User');
+  writeFileSync(join(repo, 'a.ts'), 'one\ntwo\nthree\n');
+  git('add', 'a.ts');
+  git('commit', '-m', 'init');
+  writeFileSync(join(repo, 'a.ts'), 'one\nTWO\nthree\nfour\n');
+
+  assert.deepEqual(await readLocalFileLines(repo, 'a.ts', 'HEAD'), ['one', 'two', 'three']);
+  assert.deepEqual(await readLocalFileLines(repo, 'a.ts', WORKING_TREE_REF), ['one', 'TWO', 'three', 'four']);
+  assert.equal(await readLocalFileLines(repo, 'missing.ts', 'HEAD'), null);
+  await assert.rejects(() => readLocalFileLines(repo, '../outside.txt', 'HEAD'));
 });
 
 test('codeReviewMain IPC host manages config, GitLab servers, and local git review lifecycle', async () => {

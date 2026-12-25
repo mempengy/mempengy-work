@@ -61,6 +61,50 @@ export interface PendingDraftBox {
 
 export const pendingDraftBoxes = signal<PendingDraftBox[]>([]);
 
+/** An answer the agent is working on, so the place it will appear can show that it is coming. */
+export interface PendingAnswer {
+  /** Where the answer lands: `thread:<id>` for a thread, `note:<id>` for the replies under a finding. */
+  key: string;
+  sessionId: string;
+  runId?: string;
+  /** The note being written, known once its first words arrive. */
+  noteId?: string;
+}
+
+export const pendingAnswers = signal<PendingAnswer[]>([]);
+const ANSWER_GIVE_UP_MS = 120_000;
+
+function removePendingAnswers(matches: (answer: PendingAnswer) => boolean): void {
+  const next = pendingAnswers.value.filter((answer) => !matches(answer));
+  if (next.length !== pendingAnswers.value.length) {
+    pendingAnswers.value = next;
+  }
+}
+
+const lastErrorAt = new Map<string, number>();
+const ERROR_RACE_MS = 2000;
+
+export function addPendingAnswer(answer: PendingAnswer): void {
+  // A run that fails at once, such as with no model set up, reports its error before the reply to the question gets back here.
+  if (Date.now() - (lastErrorAt.get(answer.sessionId) ?? 0) < ERROR_RACE_MS) {
+    return;
+  }
+
+  pendingAnswers.value = [...pendingAnswers.value.filter((entry) => entry.key !== answer.key), answer];
+  // If the answer never comes and no error does either, the indicator must not stay forever.
+  setTimeout(() => removePendingAnswers((entry) => entry === answer), ANSWER_GIVE_UP_MS);
+}
+
+const draftBodies = new Map<string, string>();
+
+export function rememberDraftBody(id: string, body: string): void {
+  draftBodies.set(id, body);
+}
+
+export function forgetDraftBody(id: string): void {
+  draftBodies.delete(id);
+}
+
 /** Asks a collapsed file card to open, so a jump to a finding inside a viewed file lands on something visible. */
 export const revealRequest = signal<{ filePath: string; token: number } | null>(null);
 
@@ -118,10 +162,14 @@ export function ensureReviewEventsConnected(): void {
   });
 
   onContribEvent(codeReviewContract, 'noteChunk', (event) => {
+    pendingAnswers.value = pendingAnswers.value.map((answer) =>
+      answer.runId === event.runId && !answer.noteId ? { ...answer, noteId: event.noteId } : answer
+    );
     queueNoteDelta(event.noteId, event.delta);
   });
 
   onContribEvent(codeReviewContract, 'noteDone', (event) => {
+    removePendingAnswers((answer) => answer.runId === event.runId);
     delete queuedDeltas[event.note.id];
     const nextDeltas = { ...streamingNoteDeltas.value };
     delete nextDeltas[event.note.id];
@@ -138,6 +186,7 @@ export function ensureReviewEventsConnected(): void {
   });
 
   onContribEvent(codeReviewContract, 'localCommentAdded', (event) => {
+    removePendingAnswers((answer) => answer.key === `thread:${event.threadId}`);
     const current = activeReview.value;
     if (!current || current.session.id !== event.sessionId) {
       return;
@@ -184,6 +233,8 @@ export function ensureReviewEventsConnected(): void {
   });
 
   onContribEvent(codeReviewContract, 'runError', (event) => {
+    lastErrorAt.set(event.sessionId, Date.now());
+    removePendingAnswers((answer) => answer.runId === event.runId || (answer.runId === undefined && answer.sessionId === event.sessionId));
     if (liveProgress.value?.runId === event.runId) {
       liveProgress.value = null;
     }
@@ -291,6 +342,18 @@ export function openPendingDraftBox(box: PendingDraftBox): void {
   }
 
   pendingDraftBoxes.value = [...pendingDraftBoxes.value, box];
+}
+
+/** The + on a line: opens a comment box there, or closes it again when it is still empty. A box with words in it is kept. */
+export function toggleLineDraft(box: PendingDraftBox): void {
+  const existing = pendingDraftBoxes
+    .peek()
+    .find((entry) => !entry.fromNoteId && entry.filePath === box.filePath && entry.side === box.side && entry.line === box.line);
+  if (!existing) {
+    openPendingDraftBox(box);
+  } else if (!(draftBodies.get(existing.id) ?? '').trim()) {
+    closePendingDraftBox(existing.id);
+  }
 }
 
 export function closePendingDraftBox(id: string): void {

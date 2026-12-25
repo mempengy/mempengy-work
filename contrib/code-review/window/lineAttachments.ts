@@ -3,6 +3,8 @@ import type { PendingDraftBox } from './state';
 
 /** What hangs under one line of the diff: comment threads, AI findings and drafts being written. */
 export interface LineAttachments {
+  side: DiffSide;
+  line: number;
   threads: CommentThread[];
   notes: PrivateNote[];
   drafts: PendingDraftBox[];
@@ -28,7 +30,7 @@ function slotFor(index: AttachmentIndex, side: DiffSide, line: number): LineAtta
   const key = lineKey(side, line);
   let slot = index.get(key);
   if (!slot) {
-    slot = { threads: [], notes: [], drafts: [] };
+    slot = { side, line, threads: [], notes: [], drafts: [] };
     index.set(key, slot);
   }
 
@@ -53,7 +55,7 @@ export function indexAttachments(
 
   if (showPrivateNotes) {
     for (const note of notes) {
-      if (note.remoteThreadId === null) {
+      if (note.remoteThreadId === null && note.parentNoteId === null) {
         slotFor(index, note.side, note.line).notes.push(note);
       }
     }
@@ -64,4 +66,9 @@ export function indexAttachments(
   }
 
   return index;
+}
+
+/** Where the agent's answer to a question asked on a line, with no thread, will appear. */
+export function lineAnswerKey(filePath: string, side: DiffSide, line: number): string {
+  return `line:${filePath}:${side}:${line}`;
 }

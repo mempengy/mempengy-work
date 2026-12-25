@@ -129,6 +129,7 @@ export class ReviewRunner {
   async startPrivateQuestion(input: {
     active: ActiveReviewContext;
     remoteThreadId?: string;
+    parentNoteId?: string;
     filePath: string;
     side: DiffSide;
     line: number;
@@ -141,6 +142,7 @@ export class ReviewRunner {
     const userNote = this.store.addPrivateNote({
       sessionId,
       remoteThreadId: input.remoteThreadId ?? null,
+      parentNoteId: input.parentNoteId ?? null,
       filePath: input.filePath,
       side: input.side,
       line: input.line,
@@ -151,6 +153,7 @@ export class ReviewRunner {
     const assistantNote = this.store.addPrivateNote({
       sessionId,
       remoteThreadId: input.remoteThreadId ?? null,
+      parentNoteId: input.parentNoteId ?? null,
       filePath: input.filePath,
       side: input.side,
       line: input.line,
@@ -250,7 +253,7 @@ export class ReviewRunner {
   private async runPrivateQa(
     runId: string,
     active: ActiveReviewContext,
-    input: { remoteThreadId?: string; filePath: string; side: DiffSide; line: number; question: string; modelRef?: string | null },
+    input: { remoteThreadId?: string; parentNoteId?: string; filePath: string; side: DiffSide; line: number; question: string; modelRef?: string | null },
     assistantNote: PrivateNote,
     signal: AbortSignal
   ): Promise<void> {
@@ -266,7 +269,11 @@ export class ReviewRunner {
       .filter(
         (note) =>
           note.id !== assistantNote.id &&
-          (input.remoteThreadId ? note.remoteThreadId === input.remoteThreadId : note.filePath === input.filePath && note.line === input.line)
+          (input.parentNoteId
+            ? note.id === input.parentNoteId || note.parentNoteId === input.parentNoteId
+            : input.remoteThreadId
+              ? note.remoteThreadId === input.remoteThreadId
+              : note.filePath === input.filePath && note.line === input.line)
       );
 
     const messages: BaseMessage[] = [

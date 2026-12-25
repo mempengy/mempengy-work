@@ -178,6 +178,36 @@ export async function readLocalFileRange(repoPath: string, filePath: string, sta
     .join('\n');
 }
 
+const MAX_EXPANDABLE_LINES = 50_000;
+
+/** A file's text as a list of lines, without the empty one a final newline leaves. Null when it is too long to open. */
+export function splitFileLines(content: string): string[] | null {
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  if (lines[lines.length - 1] === '') {
+    lines.pop();
+  }
+
+  return lines.length > MAX_EXPANDABLE_LINES ? null : lines;
+}
+
+/** The lines of a file as of `ref`, or as it is on disk for the working tree. Null when there is no such file. */
+export async function readLocalFileLines(repoPath: string, filePath: string, ref: string): Promise<string[] | null> {
+  const folder = resolve(repoPath);
+  const resolved = resolve(folder, filePath);
+  if (resolved !== folder && !resolved.startsWith(`${folder}${sep}`)) {
+    throw new Error('File path is outside the repository.');
+  }
+
+  let content = '';
+  if (ref !== WORKING_TREE_REF) {
+    content = await gitRaw(folder, ['show', `${assertSafeRef(ref)}:${filePath}`]).catch(() => '');
+  } else if (existsSync(resolved)) {
+    content = readFileSync(resolved, 'utf8');
+  }
+
+  return content ? splitFileLines(content) : null;
+}
+
 /** Searches the local repository using `git grep` (fast, respects `.gitignore`, strictly read-only). */
 export async function searchLocalRepo(repoPath: string, query: string, glob?: string): Promise<string> {
   const folder = resolve(repoPath);
