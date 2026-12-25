@@ -14,8 +14,8 @@ import { createComputer } from './computer';
 import type { Extensions } from './extensions';
 import type { Models } from './models';
 import type { Services } from './services';
+import { notifyWhenAway } from '../notify';
 import type { Stores } from './stores';
-import { workerStarter } from './workers';
 import { scrubbedEnv } from '../sandbox';
 import { threadSandbox } from '../thread-sandbox';
 
@@ -36,11 +36,11 @@ export interface AgentParts {
 function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const { paths, models, stores, services, extensions } = parts;
   const { threads, settings, sandbox } = models;
-  const computer = createComputer({ settings, threads, workers: stores.workers, stopRun: parts.stopRun, shutdown: parts.shutdown });
+  const computer = createComputer({ settings, threads, stopRun: parts.stopRun, shutdown: parts.shutdown });
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
   const features = createFeatureHost(mainFeatures, {
     settingsDir: join(paths.config, 'contrib'),
-    core: { db: models.db, threads, transcripts: models.transcripts, settings },
+    core: { db: models.db, threads, transcripts: models.transcripts, settings, workspacesDir: paths.workspaces, notifyWhenAway },
     dataDir: join(paths.history, 'contrib'),
     // Under history, so "Clear data" removes them, but apart from `contrib/`, which an export copies as plain files.
     databaseDir: join(paths.history, 'feature-databases'),
@@ -55,6 +55,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
   });
   stores.artifacts.people = features.privileged.people;
   features.privileged.listen(stores.bus);
+  stores.projects.worktreeOf = features.privileged.workspaceOf;
   // A crash between deleting a chat and a feature removing what it kept for it leaves rows behind: they go now.
   void features.sweepOrphans(new Set(threads.allIds()));
   parts.shutdown.add('features', () => features.dispose());
@@ -69,7 +70,6 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     officeLive: services.officeLive,
     shown: stores.shown,
     memory: stores.memory,
-    workers: stores.workers,
     firstParty: features.privileged,
     computer: computer.tools,
     networkApprovals: services.networkApprovals,
@@ -79,7 +79,6 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     describeChat: (id) => features.privileged.describeChat(id) ?? features.describeChat(id),
     stopRun: parts.stopRun,
     canWake: parts.canWake,
-    startWorker: workerStarter(parts),
     extensions: { skills: extensions.skills, plugins: extensions.plugins, mcp: extensions.mcp }
   });
 

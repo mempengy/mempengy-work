@@ -141,14 +141,5 @@ export default {
     notDelivered: 'Not delivered',
     sendToChat: 'Send to chat',
     refused: 'Not sent. The subagent has finished, or too many messages are waiting.'
-  },
-  workers: {
-    title: 'Workers',
-    merged: 'Merged',
-    discarded: 'Discarded',
-    interrupted: 'Interrupted',
-    needsYou: (name: string | number | null | undefined) => `${name} needs you`,
-    many: (count: string | number | null | undefined) => `${count} workers need you`,
-    oneWaiting: (name: string | number | null | undefined) => `${name} is waiting for your OK. Open it.`
   }
 };

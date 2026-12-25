@@ -123,7 +123,8 @@ test('an export from an older build gets the same, and the chats already here ke
     workspaceRoot: join(folder, 'work'),
     memory: { add: () => undefined }
   });
-  assert.deepEqual(identities(db), { ...EXPECTED, [own.id]: ['chat', 'user'] });
+  // Workers are no longer part of an export: an old worker chat comes in as a chat a feature ran, which the list leaves out.
+  assert.deepEqual(identities(db), { ...EXPECTED, worker: ['agent', 'user'], [own.id]: ['chat', 'user'] });
 });
 
 test('a chosen title is kept even when it reads like one the app would write', () => {

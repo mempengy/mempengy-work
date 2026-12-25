@@ -10,7 +10,7 @@ ok(
     .filter((tool) => !SETUP.includes(tool))
     .sort()
     .join() ===
-    'bash,bash_start,edit_file,git_add,git_commit,git_switch,memory_save,multi_edit,propose_instructions,run_checks,spawn_worker,worker_discard,worker_merge,write_docx,write_file,write_xlsx',
+    'bash,bash_start,edit_file,git_add,git_commit,git_switch,memory_save,multi_edit,propose_instructions,run_checks,worker_discard,worker_merge,worker_spawn,write_docx,write_file,write_xlsx',
   'ask: commands, file changes and saving to memory wait'
 );
 ok(
@@ -18,7 +18,7 @@ ok(
     .filter((tool) => !SETUP.includes(tool))
     .sort()
     .join() ===
-    'bash,bash_start,edit_file,git_add,git_commit,git_switch,memory_save,multi_edit,propose_instructions,run_checks,spawn_worker,worker_discard,worker_merge,write_file',
+    'bash,bash_start,edit_file,git_add,git_commit,git_switch,memory_save,multi_edit,propose_instructions,run_checks,worker_discard,worker_merge,worker_spawn,write_file',
   'edits: commands, memory, and edits to sensitive files wait'
 );
 ok(Object.keys(interruptFor('auto')).sort().join() === toolsWithEffect('install').sort().join(), 'auto: only installing and removing add-ons waits');

@@ -82,20 +82,6 @@ export interface SideChatInfo {
 export type ThreadItem =
   { kind: 'user'; text: string; attachments?: Attachment[]; quiet?: boolean; replyTo?: string; at: number } | { kind: 'event'; event: AgentEvent; at: number };
 
-export type WorkerStatus = 'running' | 'done' | 'failed' | 'stopped' | 'interrupted' | 'merged' | 'discarded';
-
-/** A background worker started from a code chat: its own chat, in its own git worktree and branch. */
-export interface WorkerInfo {
-  threadId: string;
-  name: string;
-  branch: string;
-  status: WorkerStatus;
-  summary: string;
-  createdAt: number;
-  /** The worker has stopped to ask for an approval or an answer, and waits for the user to open its chat. */
-  waiting: boolean;
-}
-
 /** What rewinding with files would do: each file as it would end up (A comes back, D is deleted, M is overwritten). `recorded` is false for a message sent before file changes were kept. */
 export interface RewindPreview {
   recorded: boolean;

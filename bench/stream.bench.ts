@@ -2,6 +2,11 @@
 // (the part that can block every window's IPC), the same reply folded the way a window folds it, and opening a long chat from disk.
 // Run `npm run bench`. See bench/README.md for what each number means.
 import { performance } from 'node:perf_hooks';
+import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
+import { WorkerStore } from '../contrib/worker/server/store';
+import { WORKER_STEPS } from '../contrib/worker/server/steps';
+import { joinHits } from '../src/main/search-hits';
 import { openStores } from '../tests/support/stores';
 import { SessionStore, type Sink } from '../src/main/sessions';
 import { foldItem } from '../src/shared/session';
@@ -10,6 +15,7 @@ import { emptyState } from '../src/shared/transcript';
 const TOKEN_COUNT = 2000;
 const LONG_CHAT_TURNS = 500;
 const SAMPLE_RUNS = 5;
+const SEARCH_CHATS = 2000;
 
 export interface BenchResult {
   [metric: string]: number;
@@ -101,7 +107,42 @@ function heapAfterManyChats(): number {
   return process.memoryUsage().heapUsed / 1024 / 1024;
 }
 
+/** The sidebar's search box on a long history: the transcripts alone, then joined with what a feature finds in its own database. */
+function searchHistory(): { transcriptMilliseconds: number; joinedMilliseconds: number } {
+  const { threads, transcripts } = openStores();
+  for (let i = 0; i < SEARCH_CHATS; i++) {
+    const chatId = threads.create(null, 'model', { title: `Chat ${i}` }).id;
+    transcripts.appendUser(chatId, `Question ${i}: how does the authentication token refresh work in module ${i % 17}?`);
+  }
+
+  transcripts.flushAll();
+  const featureDatabase = new DatabaseSync(':memory:');
+  WORKER_STEPS.forEach((step) => featureDatabase.exec(step));
+  const workers = new WorkerStore(featureDatabase, tmpdir());
+  for (let i = 0; i < 30; i++) {
+    workers.register({ threadId: `w${i}`, parentThreadId: 'p', name: `auth ${i}`, branch: 'b', path: '/tmp/w', baseCommit: 'c' });
+  }
+
+  const time = (run: () => unknown) => {
+    const samples = Array.from({ length: SAMPLE_RUNS * 4 }, () => {
+      const start = performance.now();
+      run();
+
+      return performance.now() - start;
+    });
+
+    return median(samples);
+  };
+
+  return {
+    transcriptMilliseconds: time(() => transcripts.search('authentication token')),
+    joinedMilliseconds: time(() => joinHits(transcripts.search('authentication token'), workers.search('authentication token', 20), 20))
+  };
+}
+
 export function measure(): BenchResult {
+  const search = searchHistory();
+
   const replies = Array.from({ length: SAMPLE_RUNS }, streamReply);
   const allEmits = replies.flatMap((reply) => reply.emitMicroseconds);
 
@@ -113,6 +154,8 @@ export function measure(): BenchResult {
     'stream: deltas sent to a window': replies[0].deltaCount,
     [`window: fold ${TOKEN_COUNT} tokens (ms)`]: round(median(Array.from({ length: SAMPLE_RUNS }, foldReply))),
     [`open: ${LONG_CHAT_TURNS}-turn chat from disk (ms)`]: round(median(Array.from({ length: SAMPLE_RUNS }, openLongChat))),
+    [`search: ${SEARCH_CHATS} chats, transcripts only (ms)`]: round(search.transcriptMilliseconds),
+    [`search: ${SEARCH_CHATS} chats, joined with a feature's hits (ms)`]: round(search.joinedMilliseconds),
     'memory: heap after 30 chats opened and dropped (MB)': round(heapAfterManyChats())
   };
 }

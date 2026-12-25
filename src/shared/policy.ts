@@ -82,7 +82,6 @@ const CORE: Record<string, Entry> = {
   search: entry('read', CODE, true),
   find_files: entry('read', CODE, true),
   ast_search: entry('read', CODE, true),
-  worker_status: entry('read', CODE),
   chat_list: entry('read', BOTH),
   chat_search: entry('read', BOTH),
   chat_read: entry('read', BOTH),
@@ -153,9 +152,6 @@ const CORE: Record<string, Entry> = {
   bash_kill: entry('process'),
 
   // The repository
-  spawn_worker: entry('repo-change', CODE),
-  worker_merge: entry('repo-change', CODE),
-  worker_discard: entry('repo-change', CODE),
   propose_instructions: entry('repo-change', CODE),
 
   // Kept across chats

@@ -11,7 +11,6 @@ import type { ThreadStore } from '../db';
 import type { ComputerSessionState } from '../../shared/computer';
 import type { Settings } from '../settings';
 import type { Shutdown } from '../shutdown';
-import type { WorkerStore } from '../workers/store';
 import { thumbnail } from '../thumbnail';
 import { broadcast } from '../push';
 
@@ -20,7 +19,6 @@ const STOP_COMPUTER = 'Control+Alt+Command+Escape';
 export interface ComputerParts {
   settings: Settings;
   threads: ThreadStore;
-  workers: WorkerStore;
   stopRun: (threadId: string) => void;
   shutdown: Shutdown;
 }
@@ -31,7 +29,7 @@ export interface ComputerView {
 }
 
 /** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
-export function createComputer({ settings, threads, workers, stopRun, shutdown }: ComputerParts) {
+export function createComputer({ settings, threads, stopRun, shutdown }: ComputerParts) {
   shutdown.add('shortcuts', () => globalShortcut.unregisterAll());
   const access = new ComputerAccess({
     mode: () => settings.computerAccess,
@@ -40,7 +38,7 @@ export function createComputer({ settings, threads, workers, stopRun, shutdown }
     allowInChat: (id) => threads.allowComputer(id),
     appsAllowedInChat: (id) => threads.computerApps(id),
     allowAppsInChat: (id, apps) => threads.allowComputerApps(id, apps),
-    isWorker: (id) => workers.isWorker(id)
+    isWorker: (id) => threads.summary(id)?.kind === 'worker'
   });
   let stopComputer = () => {};
   const driver = process.platform === 'darwin' ? cuaDriver() : null;
@@ -76,7 +74,7 @@ export function createComputer({ settings, threads, workers, stopRun, shutdown }
     ? computerTools({
         driver,
         lock,
-        isWorker: (id) => workers.isWorker(id),
+        isWorker: (id) => threads.summary(id)?.kind === 'worker',
         ownPid: process.pid,
         access: (id) => access.state(id),
         allowsApp: (id, app) => access.allowsApp(id, app),

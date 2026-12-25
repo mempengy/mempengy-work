@@ -5,6 +5,15 @@ import { gitRenderer } from './git/renderer';
 import { codegraphRenderer } from './codegraph/renderer';
 import { lspRenderer } from './lsp/renderer';
 import { meetingRenderer } from './meeting/renderer';
+import { workerRenderer } from './worker/renderer';
 import { scratchpadRenderer } from './scratchpad/renderer';
 
-export const rendererFeatures: RendererFeature[] = [scratchpadRenderer, meetingRenderer, codegraphRenderer, gitRenderer, lspRenderer, huddleRenderer];
+export const rendererFeatures: RendererFeature[] = [
+  scratchpadRenderer,
+  meetingRenderer,
+  codegraphRenderer,
+  gitRenderer,
+  lspRenderer,
+  huddleRenderer,
+  workerRenderer
+];

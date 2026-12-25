@@ -18,7 +18,7 @@ test('every grouped tool is a tool the policy knows and in one group only', () =
   for (const [group, { tools }] of Object.entries(TOOL_GROUPS)) {
     for (const toolName of tools) {
       assert.ok(TOOLS[toolName], `${group}: ${toolName} has no policy entry`);
-      if (group !== 'workers') {
+      if (group !== 'worker') {
         assert.ok(
           TOOLS[toolName].chats.includes('work') && TOOLS[toolName].chats.includes('code'),
           `${toolName} is code-only; it belongs in a code-only group`
@@ -53,7 +53,7 @@ test('the core code tools are never held back', () => {
   }
 
   assert.equal(groupOf('read_document'), 'documents');
-  assert.equal(groupOf('spawn_worker'), 'workers');
+  assert.equal(groupOf('worker_spawn'), 'worker');
 });
 
 test('groups are read from the use_tools calls in the chat, and only valid ones count', () => {

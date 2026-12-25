@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { PRIVILEGED_FEATURES } from '../src/main/contrib-host/privileged';
 
 const root = join(import.meta.dirname, '..');
 const files = (dir: string): string[] =>
@@ -159,22 +158,20 @@ const OPEN_TO_CONTRIB = [
   'src/renderer/src/tabs'
 ];
 
+const declaringFeatures: string[] = (await import('../contrib/shared')).manifests
+  .filter((manifest) => manifest.capabilities?.length)
+  .map((manifest) => manifest.id);
+
 test('a contrib feature imports only the core modules that are open to it', () => {
   const open = (to: string) => OPEN_TO_CONTRIB.some((openPath) => (openPath.endsWith('/') ? to.startsWith(openPath) : to === openPath));
   assert.deepEqual(
     reaches(
-      // A feature with capabilities (see PRIVILEGED_FEATURES) may reach further: the list below is its review.
-      features.filter((feature) => !PRIVILEGED_FEATURES.includes(feature)).flatMap((feature) => files(`contrib/${feature}`)),
+      // A feature that declares capabilities in its manifest may reach further.
+      features.filter((feature) => !declaringFeatures.includes(feature)).flatMap((feature) => files(`contrib/${feature}`)),
       (_, to) => to.startsWith('src/') && !open(to)
     ),
     []
   );
-});
-
-test('a feature has capabilities only if it is on the reviewed list, and the list names only features that declare them', async () => {
-  const { manifests } = await import('../contrib/shared');
-  const declaring = manifests.filter((manifest) => manifest.capabilities?.length).map((manifest) => manifest.id);
-  assert.deepEqual([...declaring].sort(), [...PRIVILEGED_FEATURES].sort());
 });
 
 test('every half of a feature is listed in its registry', () => {

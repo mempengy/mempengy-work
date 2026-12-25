@@ -16,7 +16,6 @@ import type { Models } from './models';
 import type { Runs } from './runs';
 import type { Services } from './services';
 import type { Stores } from './stores';
-import { workerThreadHooks } from './workers';
 
 export interface HandlerParts {
   paths: AppPaths;
@@ -51,11 +50,7 @@ function createThreadService({ models, stores, services, agent: { agent, feature
         (id) => !!threads.get(id),
         (id) => transcripts.mentions(id)
       ),
-    hooks: [
-      workerThreadHooks(stores),
-      ...features.privileged.threadHooks,
-      { onDeleted: features.threadDeleted, onFork: ({ from, to }) => features.threadForked(from, to) }
-    ]
+    hooks: [...features.privileged.threadHooks, { onDeleted: features.threadDeleted, onFork: ({ from, to }) => features.threadForked(from, to) }]
   });
 }
 
@@ -63,7 +58,7 @@ function createThreadService({ models, stores, services, agent: { agent, feature
 export function registerHandlers(parts: HandlerParts) {
   const { paths, models, stores, extensions, services, sessions } = parts;
   const { settings, providers, providerAuth, db, threads, transcripts } = models;
-  const { artifacts, comments, memory, projects, workers, attachments } = stores;
+  const { artifacts, comments, memory, projects, attachments } = stores;
   const { agent, features, computerView } = parts.agent;
   const { runs, submission, commentAsks, tracker, snapshots } = parts.runs;
   const privilegedIpc = features.privileged.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
@@ -122,7 +117,7 @@ export function registerHandlers(parts: HandlerParts) {
     commentAsks,
     threadService,
     isReservedName: features.privileged.isReservedName,
-    workers,
+    searchFeatures: features.search,
     tracker,
     getBrowser
   });

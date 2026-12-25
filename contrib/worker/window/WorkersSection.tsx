@@ -1,21 +1,22 @@
 import { GitBranch, Loader2, ShieldAlert } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import { api } from '@/api';
-import { refreshThreads, selectThread } from '@/state';
-import type { WorkerInfo, WorkerStatus } from '../../../shared/ipc';
-import { cn } from '@/lib/utils';
-import { TaskGroup, TaskListRow } from '@/components/rightpane/task-list-parts';
-import { copy } from '../../../themes/active';
-import { usePaneThreadId } from '@/pane-context';
+import { refreshThreads, selectThread } from '../../../src/renderer/src/state';
+import type { WorkerInfo, WorkerStatus } from '../common/types';
+import { cn } from '../../../src/renderer/src/lib/utils';
+import { TaskGroup, TaskListRow } from '../../../src/renderer/src/components/rightpane/task-list-parts';
+import { workerCopy } from '../copy';
+import { copy } from '../../../src/themes/active';
+import { workerClient } from './client';
+import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
 
 const LABEL: Record<WorkerStatus, string> = {
   running: copy.common.working,
   done: copy.common.finished,
   failed: copy.common.failed,
   stopped: copy.common.stopped,
-  interrupted: copy.pane.workers.interrupted,
-  merged: copy.pane.workers.merged,
-  discarded: copy.pane.workers.discarded
+  interrupted: workerCopy.interrupted,
+  merged: workerCopy.merged,
+  discarded: workerCopy.discarded
 };
 const TONE: Partial<Record<WorkerStatus, string>> = {
   running: 'text-primary',
@@ -38,7 +39,7 @@ export function useWorkers(threadId: string | null): WorkerInfo[] {
         return;
       }
 
-      const listed = await api.workers.list(threadId).catch(() => [] as WorkerInfo[]);
+      const listed = await workerClient.list(threadId).catch(() => [] as WorkerInfo[]);
       const next = listed.filter((worker) => worker.status !== 'merged' && worker.status !== 'discarded');
       if (dead) {
         return;
@@ -83,11 +84,11 @@ export function WorkersWaiting({ threadId }: { threadId: string }) {
     <button
       type="button"
       onClick={() => void selectThread(first.threadId)}
-      title={copy.pane.workers.oneWaiting(first.name)}
+      title={workerCopy.oneWaiting(first.name)}
       class="enter-soft flex h-6 max-w-44 min-w-0 shrink items-center gap-1.5 rounded-full bg-warning/15 px-2.5 text-[11px] font-medium text-warning transition-colors hover:brightness-95 @max-md:max-w-28"
     >
       <ShieldAlert size={11} class="shrink-0" />
-      <span class="truncate">{waiting.length > 1 ? copy.pane.workers.many(waiting.length) : copy.pane.workers.needsYou(first.name)}</span>
+      <span class="truncate">{waiting.length > 1 ? workerCopy.many(waiting.length) : workerCopy.needsYou(first.name)}</span>
     </button>
   );
 }
@@ -112,7 +113,7 @@ export function WorkersSection() {
   }
 
   return (
-    <TaskGroup title={copy.pane.workers.title}>
+    <TaskGroup title={workerCopy.title}>
       {shown.map((worker) => (
         <TaskListRow
           key={worker.threadId}
@@ -121,7 +122,7 @@ export function WorkersSection() {
           title={worker.summary || worker.branch}
           detail={
             <span class={cn('shrink-0 text-xs', worker.waiting ? 'text-warning' : (TONE[worker.status] ?? 'text-muted-foreground'))}>
-              {worker.waiting ? copy.chat.approval.needsOk : LABEL[worker.status]}
+              {worker.waiting ? workerCopy.needsOk : LABEL[worker.status]}
             </span>
           }
           onSelect={() => void selectThread(worker.threadId)}

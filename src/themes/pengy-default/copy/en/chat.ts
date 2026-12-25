@@ -516,23 +516,6 @@ export default {
       done: 'Searched the code',
       doing: 'Searching the code'
     },
-    spawn_worker: {
-      done: 'Started the worker {x}',
-      doing: 'Starting the worker {x}'
-    },
-    worker_status: {
-      done: 'Checked on the workers',
-      doing: 'Checking on the workers'
-    },
-    worker_merge: {
-      done: 'Merged the work of {x}',
-      doing: 'Merging the work of {x}',
-      unnamed: 'a worker'
-    },
-    worker_discard: {
-      done: 'Discarded the worker {x}',
-      doing: 'Discarding the worker {x}'
-    },
     bash_start: {
       done: 'Started a background command',
       doing: 'Starting a background command'
@@ -687,8 +670,7 @@ export default {
     needed: (name: string) => `${name} needs a model to think with. Connect a provider to start.`
   },
   wake: {
-    job: (name: string, status: string) => `${name} ${status === 'exited' ? 'finished' : 'failed'}`,
-    worker: (name: string, status: string) => `Worker ${name} ${status === 'done' ? 'finished' : 'failed'}`
+    job: (name: string, status: string) => `${name} ${status === 'exited' ? 'finished' : 'failed'}`
   },
   plan: {
     title: 'Plan',

@@ -37,7 +37,7 @@ const folderHandlers = ({ rootIfAny }: Deps) => {
 };
 
 /** The channels for the files and repository a chat works in. */
-const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker, workers, sessions }: Deps) =>
+const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker }: Deps) =>
   ({
     'files:search': (_e, ...[query, mode, currentThreadId]) => fileSearch.find(query, mode, currentThreadId),
     'files:read': (_e, path, threadId) => files.read(path, threadId),
@@ -66,7 +66,6 @@ const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker, wor
 
       return root ? tracker.changes(taskId, root) : [];
     },
-    'workers:list': (_e, id) => workers.info(id, (threadId) => sessions.snapshot(threadId).state.status === 'approval'),
     'git:state': (_e, id) => {
       const root = rootIfAny(id);
 

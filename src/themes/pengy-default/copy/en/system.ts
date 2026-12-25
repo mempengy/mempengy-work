@@ -107,12 +107,9 @@ export default {
   },
   notifications: {
     member: 'a member',
-    workerTitle: (name: string) => `Worker · ${name}`,
     jobFailed: 'Background task failed',
     jobStopped: 'Background task stopped',
-    jobFinished: 'Background task finished',
-    workerParentGone: 'The chat that started this worker is gone.',
-    worker: (outcome: string) => `Worker ${outcome}`
+    jobFinished: 'Background task finished'
   },
   settings: {
     fields: {

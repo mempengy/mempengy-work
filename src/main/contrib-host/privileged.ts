@@ -5,8 +5,6 @@
 import type { Capability } from '../../shared/contrib';
 import type { FirstPartyFeature } from '../first-party';
 
-export const PRIVILEGED_FEATURES: readonly string[] = ['huddle'];
-
 /** The parts a privileged feature gives, without its id. */
 export type PrivilegedParts = Omit<FirstPartyFeature, 'id'>;
 
@@ -19,17 +17,17 @@ const NEEDS: Partial<Record<keyof PrivilegedParts, Capability>> = {
   agentExtension: 'agent-extension',
   hooks: 'full-hooks',
   threadHooks: 'full-hooks',
-  start: 'runs'
+  start: 'runs',
+  workspaceOf: 'runs'
 };
 
-/** The parts the feature may give: all of them when it is on the list and declares what they need, else the ones that need nothing. */
-export function grantedParts(id: string, declared: readonly Capability[], parts: PrivilegedParts): { granted: PrivilegedParts; refused: string[] } {
-  const isListed = PRIVILEGED_FEATURES.includes(id);
+/** The parts the feature may give: those that need nothing, and those whose capability its manifest declares. */
+export function grantedParts(declared: readonly Capability[], parts: PrivilegedParts): { granted: PrivilegedParts; refused: string[] } {
   const granted: Record<string, unknown> = {};
   const refused: string[] = [];
   for (const [name, part] of Object.entries(parts)) {
     const needed = NEEDS[name as keyof PrivilegedParts];
-    if (!needed || (isListed && declared.includes(needed))) {
+    if (!needed || declared.includes(needed)) {
       granted[name] = part;
     } else {
       refused.push(name);

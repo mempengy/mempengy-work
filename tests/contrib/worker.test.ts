@@ -4,9 +4,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { openStores } from '../support/stores';
-import { WorkerStore } from '../../src/main/workers/store';
-import { workerTools } from '../../src/main/workers/tools';
+import { WorkerStore } from '../../contrib/worker/server/store';
+import { WORKER_STEPS } from '../../contrib/worker/server/steps';
+import { workerTools } from '../../contrib/worker/server/tools';
 import { interruptFor } from '../../src/main/agent/permissions';
 import { toolsForMode } from '../../src/main/agent/modes';
 
@@ -22,7 +24,9 @@ function setup() {
   git(root, 'add', '.');
   git(root, 'commit', '-q', '-m', 'first');
   const { db, threads } = openStores(join(dataDir, 'app.db'));
-  const store = new WorkerStore(db, dataDir);
+  const workerDatabase = new DatabaseSync(':memory:');
+  WORKER_STEPS.forEach((step) => workerDatabase.exec(step));
+  const store = new WorkerStore(workerDatabase, dataDir);
   const parent = threads.create(null, 'm', { title: 'Parent', projectId: null, parentId: null, workspaceId: null, mode: 'code' });
   const spawn = async (name: string) => {
     const wt = await store.createWorktree(root, name);
@@ -33,7 +37,7 @@ function setup() {
   };
 
   // oxlint-disable-next-line id-denylist -- `data` is the fixture property the tests read, and property keys are kept
-  return { root, g: git, db, threads, store, parent, spawn, data: dataDir };
+  return { root, g: git, db, workerDatabase, threads, store, parent, spawn, data: dataDir };
 }
 
 test('a worker gets its own worktree and branch, outside the project folder, from the last commit', async () => {
@@ -108,10 +112,10 @@ test('discarding deletes the worktree and branch; a running worker cannot be mer
 });
 
 test('a worker that was running when the app closed comes back as interrupted', async () => {
-  const { store, spawn, data: dataDir, db } = setup();
+  const { store, spawn, data: dataDir, workerDatabase } = setup();
   const { child } = await spawn('lost');
   assert.equal(store.get(child.id)?.status, 'running');
-  const again = new WorkerStore(db, dataDir);
+  const again = new WorkerStore(workerDatabase, dataDir);
   assert.equal(again.get(child.id)?.status, 'interrupted');
 });
 
@@ -137,15 +141,15 @@ test('the tools refuse from inside a worker, cap running workers, and wait for a
     ).map((tool) => [tool.name, tool])
   );
   const as = (id: string) => ({ configurable: { thread_id: id } });
-  assert.match(await tools.spawn_worker.invoke({ name: 'x', task: 'do the thing please' }, as(child.id)), /cannot start or manage workers/);
-  assert.match(await tools.spawn_worker.invoke({ name: 'one', task: 'do the thing please' }, as(parent.id)), /already exists/);
+  assert.match(await tools.worker_spawn.invoke({ name: 'x', task: 'do the thing please' }, as(child.id)), /cannot start or manage workers/);
+  assert.match(await tools.worker_spawn.invoke({ name: 'one', task: 'do the thing please' }, as(parent.id)), /already exists/);
   await spawn('two');
   await spawn('three');
-  assert.match(await tools.spawn_worker.invoke({ name: 'four', task: 'do the thing please' }, as(parent.id)), /3 workers are already running/);
+  assert.match(await tools.worker_spawn.invoke({ name: 'four', task: 'do the thing please' }, as(parent.id)), /3 workers are already running/);
   assert.deepEqual(started, []);
   assert.match(await tools.worker_status.invoke({}, as(parent.id)), /one: running/);
   for (const mode of ['ask', 'edits'] as const) {
-    for (const toolName of ['spawn_worker', 'worker_merge', 'worker_discard']) {
+    for (const toolName of ['worker_spawn', 'worker_merge', 'worker_discard']) {
       assert.ok(interruptFor(mode)[toolName], `${mode} ${toolName}`);
     }
   }
@@ -203,4 +207,38 @@ test('a running worker that stopped for an approval is flagged as waiting; a fin
   assert.equal(workers.find((worker) => worker.name === 'asks')?.waiting, true);
   assert.equal(workers.find((worker) => worker.name === 'quiet')?.waiting, false);
   assert.equal(store.info(parent.id).find((worker) => worker.threadId === asks.child.id)?.waiting, false);
+});
+
+test('a search finds a worker by its name or its report, with the match marked, newest first', async () => {
+  const { store, spawn } = setup();
+  const first = await spawn('Auth tests');
+  const second = await spawn('Docs');
+  store.setStatus(second.child.id, 'done', 'Wrote the API docs for the auth module.');
+  const hits = store.search('auth', 10);
+  assert.deepEqual(
+    hits.map((hit) => hit.threadId),
+    [second.child.id, first.child.id]
+  );
+  assert.ok(hits[0].snippet.includes('\u0001auth\u0002'));
+  assert.deepEqual(store.search('nothing like it', 10), []);
+  assert.deepEqual(store.search('%', 10), [], 'a wildcard in the query matches nothing but itself');
+  assert.equal(store.search('auth', 1).length, 1);
+});
+
+test('workers kept in the app database by an older version move to the feature database once', async () => {
+  const { db, parent, threads } = setup();
+  const { moveLegacyWorkers } = await import('../../contrib/worker/server/legacy');
+  db.exec(
+    `CREATE TABLE IF NOT EXISTS workers (thread_id TEXT PRIMARY KEY, parent_thread_id TEXT, name TEXT, branch TEXT, path TEXT, base_commit TEXT, status TEXT, summary TEXT, notified INTEGER, created_at INTEGER)`
+  );
+  const legacyChat = threads.create(null, 'm', { mode: 'code' });
+  db.prepare(`INSERT INTO workers VALUES (?, ?, 'legacy', 'b', '/tmp/x', 'c', 'done', 'ok', 0, 1)`).run(legacyChat.id, parent.id);
+  const target = new DatabaseSync(':memory:');
+  WORKER_STEPS.forEach((step) => target.exec(step));
+  moveLegacyWorkers(db, target);
+  const store = new WorkerStore(target, tmpdir());
+  assert.equal(store.get(legacyChat.id)?.name, 'legacy');
+  target.prepare(`UPDATE workers SET name = 'edited'`).run();
+  moveLegacyWorkers(db, target);
+  assert.equal(store.get(legacyChat.id)?.name, 'edited', 'a second start leaves the new database alone');
 });

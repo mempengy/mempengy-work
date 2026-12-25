@@ -32,8 +32,6 @@ import type { SandboxManager } from './sandbox';
 import type { SearchService } from './search';
 import type { Settings } from './settings';
 import type { ShownStore } from './shown';
-import type { WorkerStore } from './workers/store';
-import { workerTools } from './workers/tools';
 import { thumbnail } from './thumbnail';
 import { getBrowser } from './window';
 import { threadSandbox } from './thread-sandbox';
@@ -52,7 +50,6 @@ export interface CoreToolDeps {
   search: SearchService;
   memory: MemoryStore;
   jobs: JobManager;
-  workers: WorkerStore;
   firstParty: FirstParty;
   computer: ReturnType<typeof computerTools>;
   rootOf: (threadId: string) => string | null;
@@ -60,13 +57,13 @@ export interface CoreToolDeps {
   describeChat: (threadId: string) => string | undefined;
   stopRun: (threadId: string) => void;
   canWake: (threadId: string) => boolean;
-  startWorker: Parameters<typeof workerTools>[0]['startChat'];
   extensions: Omit<SettingsToolDeps, 'isWorker'>;
 }
 
 /** Read every time an agent is built, so a setting that switches tools on or off takes effect with the next run. */
 export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
   const { settings, threads, artifacts, firstParty, networkApprovals, rootOf } = deps;
+  const isWorker = (id: string) => threads.summary(id)?.kind === 'worker';
   const resourceOf = (id: string) => threads.resourceThreadId(id) ?? id;
   const getSandboxSettings = threadSandbox(settings, threads);
   const sandboxed = { sandboxManager: deps.sandbox, getSandboxSettings, rootOf };
@@ -86,10 +83,9 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...documentTools(),
     ...searchTools(deps.search),
     ...instructionTools(),
-    ...settingsTools({ ...deps.extensions, isWorker: (id) => deps.workers.isWorker(id) }),
+    ...settingsTools({ ...deps.extensions, isWorker }),
     ...editTools(),
-    ...workerTools({ workers: deps.workers, rootOf, stop: deps.stopRun, startChat: deps.startWorker }),
-    ...chatTools({ threads, transcripts: deps.transcripts, workers: deps.workers, sessionStatus: deps.sessionStatus, describeChat: deps.describeChat }),
+    ...chatTools({ threads, transcripts: deps.transcripts, isWorker, sessionStatus: deps.sessionStatus, describeChat: deps.describeChat }),
     ...planTools({ isPlanning: (id) => !!threads.get(id)?.plan, setPlanning: (id, on) => threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
     ...memoryTools(deps.memory),

@@ -111,7 +111,6 @@ test('every tool the app registers has an entry in the table', () => {
     'agent/tools/shell-tools',
     'agent/tools/check-tools',
     'agent/tools/web-tools',
-    'workers/tools',
     'browser/tools',
     'memory'
   ];

@@ -1,0 +1,24 @@
+/** Background workers: separate agents that each do one task in their own git worktree while the main agent carries on. */
+import type { ContribTool, FeatureManifest } from '../../src/shared/contrib';
+
+const changing: ContribTool = { effect: 'repo-change', chats: ['code'], limits: { repeat: 'guard', changes: true } };
+
+export const worker: FeatureManifest = {
+  id: 'worker',
+  // It starts and stops the workers' runs, hears when they end, sets their model and folder, and moves its old rows out of the app's database.
+  capabilities: ['full-hooks', 'runs', 'core-stores'],
+  tools: {
+    worker_spawn: changing,
+    worker_status: { effect: 'read', chats: ['code'], limits: { repeat: 'free' } },
+    worker_merge: changing,
+    worker_discard: changing
+  },
+  toolGroups: {
+    worker: {
+      summary: 'background coding workers in isolated git worktrees for independent pieces of a larger job',
+      tools: ['worker_spawn', 'worker_status', 'worker_merge', 'worker_discard'],
+      guide:
+        'For independent pieces of a larger job that touch different files, hand one to a background worker with worker_spawn: it works in its own git worktree and branch from the last commit, so commit what it needs first. Check on it with worker_status, review its changes with git_diff, and bring them in with worker_merge (or worker_discard); do not edit the files you gave it meanwhile. Do not use workers for small or tightly coupled changes.'
+    }
+  }
+};

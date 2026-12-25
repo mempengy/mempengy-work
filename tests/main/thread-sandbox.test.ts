@@ -5,18 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { draftPrompt } from '../../src/main/instructions';
 import { threadSandbox } from '../../src/main/thread-sandbox';
-import { WorkerStore } from '../../src/main/workers/store';
 import { openStores } from '../support/stores';
 
 const shared = { enabled: true, network: false, registries: true };
 
 function chatWithHelpers() {
-  const { db, threads } = openStores();
+  const { threads } = openStores();
   const chat = threads.create(null, 'm', { mode: 'code' });
   const side = threads.create(null, 'm', { parentId: chat.id });
   threads.markSideChat(side.id, { type: 'chat', label: 'Chat', quote: '' });
   const worker = threads.create(null, 'm', { mode: 'code', parentId: chat.id });
-  new WorkerStore(db, tmpdir()).register({ threadId: worker.id, parentThreadId: chat.id, name: 'w', branch: 'b', path: '/tmp/w', baseCommit: 'c' });
+  threads.setKind(worker.id, 'worker');
 
   return { threads, chat, side, worker, sandboxOf: threadSandbox({ sandbox: shared }, threads) };
 }

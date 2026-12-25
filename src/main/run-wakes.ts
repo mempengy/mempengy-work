@@ -22,13 +22,13 @@ export class Wakes {
   private counts = new Map<string, number>();
 
   constructor(
-    private deps: Pick<RunDeps, 'workers' | 'hooks' | 'wakeDelayMs'>,
+    private deps: Pick<RunDeps, 'hooks' | 'wakeDelayMs'>,
     private actions: WakeActions
   ) {}
 
-  /** A worker's turn ending ends the worker, and a feature runs its own agents: neither is woken. */
+  /** A feature's own background chats, and the agents it runs, are not woken. */
   canWake(threadId: string): boolean {
-    return !this.deps.workers?.isWorker(threadId) && !this.deps.hooks?.options?.(threadId)?.role;
+    return !this.deps.hooks?.isBackground?.(threadId) && !this.deps.hooks?.options?.(threadId)?.role;
   }
 
   schedule(threadId: string) {

@@ -9,7 +9,7 @@ import { GitBadge } from './GitBadge';
 import { EnvironmentMenu } from './EnvironmentMenu';
 import { ChatTitle } from './ChatTitle';
 import { ForkOrigin, StatusBadge } from './header-badges';
-import { WorkersWaiting } from '../../workers/WorkersSection';
+import { chatSlots } from '../../chat-slots';
 import { ContextMeter, ForkButton } from './composer-parts';
 import { copy } from '../../../../themes/active';
 import type { TState } from '../../../../shared/transcript';
@@ -88,7 +88,7 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView
     >
       <ChatTitle id={id} thread={thread} title={title} />
       {codeThreadId && <GitBadge key={codeThreadId} threadId={codeThreadId} />}
-      {codeThreadId && <WorkersWaiting key={`w-${codeThreadId}`} threadId={codeThreadId} />}
+      {codeThreadId && chatSlots.HeaderBadge && <chatSlots.HeaderBadge key={`w-${codeThreadId}`} threadId={codeThreadId} />}
       {thread?.parentId && <ForkOrigin parentId={thread.parentId} />}
       {chip && <StatusBadge key={chip} chip={chip} isRunning={running} follow={follow} />}
       <HeaderMeters id={id} st={st} onCompact={onCompact} />

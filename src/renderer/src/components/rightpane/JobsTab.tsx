@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 
 import { jobs, jobsOf, runningJobs } from '@/jobs';
 import { TasksPanel } from './TasksPanel';
-import { useWorkers, WorkersSection } from '../../workers/WorkersSection';
+import { chatSlots, useFeatureTasks } from '../../chat-slots';
 import { SubagentsSection } from '../../subagents/SubagentsSection';
 import { TraceView } from '../../subagents/TraceView';
 import type { FeatureViews } from './task-selection';
@@ -10,11 +10,11 @@ import { delegationsOf } from '@/background';
 import { copy } from '../../../../themes/active';
 import { usePaneThread, usePaneThreadId } from '@/pane-context';
 
-const views = (hasWorkers: boolean): FeatureViews => ({
+const views = (hasFeatureTasks: boolean): FeatureViews => ({
   renderSections: (selectedId, onSelect) => (
     <>
       <SubagentsSection selectedId={selectedId} onSelect={onSelect} />
-      {hasWorkers && <WorkersSection />}
+      {hasFeatureTasks && chatSlots.tasks && <chatSlots.tasks.Section />}
     </>
   ),
   renderAgent: (callId) => <TraceView callId={callId} />
@@ -23,9 +23,8 @@ const views = (hasWorkers: boolean): FeatureViews => ({
 export function JobsTab() {
   const id = usePaneThreadId();
   const list = jobsOf(id);
-  const workers = useWorkers(id);
   const agents = delegationsOf(id);
-  const shownWorkers = usePaneThread()?.mode === 'code' ? workers : [];
+  const featureTasks = useFeatureTasks(usePaneThread()?.mode === 'code' ? id : null);
   const [, tick] = useState(0);
   useEffect(() => {
     if (!runningJobs(id)) {
@@ -38,7 +37,7 @@ export function JobsTab() {
     // oxlint-disable-next-line react/exhaustive-deps -- reading the signal here re-runs the effect when the job list changes
   }, [id, jobs.value]);
 
-  if (!id || (!list.length && !agents.length && !shownWorkers.length)) {
+  if (!id || (!list.length && !agents.length && !featureTasks.total)) {
     return (
       <div class="flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
         <div class="text-sm font-medium">{copy.pane.jobs.none}</div>
@@ -47,5 +46,5 @@ export function JobsTab() {
     );
   }
 
-  return <TasksPanel key={id} threadId={id} jobs={list} agents={agents} workers={shownWorkers} views={views(shownWorkers.length > 0)} />;
+  return <TasksPanel key={id} threadId={id} jobs={list} agents={agents} featureRunning={featureTasks.running} views={views(featureTasks.total > 0)} />;
 }

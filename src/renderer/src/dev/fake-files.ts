@@ -146,18 +146,6 @@ export const fileAnswers: Answers = {
   'files:open': () => undefined,
   'files:reveal': () => undefined,
   'files:delete': () => undefined,
-  'workers:list': async () => [
-    { threadId: 'w1', name: 'auth-tests', branch: 'pengy/auth-tests-a1b2c3', status: 'running', summary: '', createdAt: Date.now() - 60_000, waiting: true },
-    {
-      threadId: 'w2',
-      name: 'docs',
-      branch: 'pengy/docs-d4e5f6',
-      status: 'done',
-      summary: 'Wrote the API docs.',
-      createdAt: Date.now() - 600_000,
-      waiting: false
-    }
-  ],
   'git:state': async () => ({
     worktree: true,
     branch: 'feature/auth',

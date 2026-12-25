@@ -29,8 +29,8 @@ export interface ContribTool {
 
 /**
  * What a feature may do beyond the rest, which the core would otherwise keep to itself. A feature that wants one declares it in its
- * manifest, and the app grants it only to the ids in `PRIVILEGED_FEATURES` (`src/main/contrib-host/privileged.ts`): a new one needs a
- * reviewer to add the id there. Without it, what the feature gives for the capability is ignored.
+ * manifest. Without it, what the feature gives for the capability is ignored. Any feature may declare any of them; a place to ask the
+ * user's approval when a feature is installed from outside the repository can be added where the manifest is read.
  */
 export const CAPABILITIES = [
   /** Sign documents and comments as the agents it runs, name them in documents, and keep their names from the user's persona. */

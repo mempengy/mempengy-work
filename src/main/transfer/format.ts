@@ -31,7 +31,6 @@ export const TABLES = [
   'thread_meta',
   'chat_modes',
   'side_chats',
-  'workers',
   'artifacts',
   'artifact_versions',
   'comments',
@@ -43,7 +42,15 @@ export const TABLES = [
 export const ADDED_LATER: ReadonlySet<string> = new Set<string>();
 /** Claims expire by themselves, and the search index is rebuilt as rows are added. */
 // A file carries a document's text; the importing side builds its blocks (and those of its versions) from it, with IDs of its own.
-export const NOT_EXPORTED: readonly string[] = ['doc_blocks', 'doc_block_versions', 'artifact_claim_waits', 'artifact_claims', 'items_fts', 'artifacts_fts'];
+export const NOT_EXPORTED: readonly string[] = [
+  'doc_blocks',
+  'doc_block_versions',
+  'artifact_claim_waits',
+  'artifact_claims',
+  'items_fts',
+  'artifacts_fts',
+  'workers'
+];
 export type TableName = (typeof TABLES)[number];
 
 /** Another row, named by its id. Numbers are given out again on import, so they move with the row they name; text ids stay the same. */
@@ -84,7 +91,6 @@ export const COLUMN_RULES: Partial<Record<TableName, Record<string, ColumnRule>>
   thread_meta: { thread_id: PART_OF_CHAT },
   chat_modes: { thread_id: PART_OF_CHAT },
   side_chats: { thread_id: PART_OF_CHAT },
-  workers: { thread_id: PART_OF_CHAT, parent_thread_id: { row: 'threads' }, path: 'path' },
   artifacts: { id: { row: 'artifacts' }, thread_id: PART_OF_CHAT, markdown: 'links' },
   artifact_versions: { id: 'new-id', doc_id: { row: 'artifacts', isPartOf: 'always' }, markdown: 'links' },
   comments: { id: { row: 'comments' }, thread_id: PART_OF_CHAT, parent_id: { row: 'comments' }, doc_id: { row: 'artifacts' }, body: 'links' },

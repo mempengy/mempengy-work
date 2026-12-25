@@ -5,11 +5,7 @@ import { migrateDatabase } from '../../src/main/migrations';
 import { ThreadStore } from '../../src/main/db';
 import { TranscriptStore } from '../../src/main/transcript-store';
 import { SessionStore } from '../../src/main/sessions';
-import { WorkerStore } from '../../src/main/workers/store';
 import { chatTools } from '../../src/main/agent/tools/chat-tools';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 function setup() {
   const db = new DatabaseSync(':memory:');
@@ -17,13 +13,14 @@ function setup() {
   const threads = new ThreadStore(db);
   const transcripts = new TranscriptStore(db, threads);
   const sessions = new SessionStore(threads, transcripts);
-  const workers = new WorkerStore(db, mkdtempSync(join(tmpdir(), 'chat-tools-')));
+  let workerId = '';
 
   const statuses = new Map<string, 'idle' | 'running' | 'approval' | 'stopped' | 'error'>();
   const [listTool, searchTool, readTool] = chatTools({
     threads,
     transcripts,
-    workers,
+    isWorker: (id) => threads.summary(id)?.kind === 'worker',
+    describeChat: (id) => (id === workerId ? 'worker:auth-tests (worker/auth-tests) [running]' : undefined),
     sessionStatus: (id) => statuses.get(id) ?? sessions.statusOf(id)
   }) as unknown as [
     { invoke: (input: object, cfg?: object) => Promise<string> },
@@ -42,10 +39,8 @@ function setup() {
   threads.markSideChat(side.id, { type: 'chat', label: 'note', quote: 'quoted' });
 
   const workerThread = threads.create('/tmp/wt', 'openai:gpt-4', { title: 'Worker auth-tests', projectId: 'proj1', workspaceId: 'ws1', mode: 'code' });
-  db.prepare(`UPDATE threads SET kind = 'worker' WHERE id = ?`).run(workerThread.id);
-  db.prepare(
-    `INSERT INTO workers (thread_id, parent_thread_id, name, branch, path, base_commit, status, summary, notified, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, 1)`
-  ).run(workerThread.id, main.id, 'auth-tests', 'worker/auth-tests', '/tmp/wt', 'abcdef123456', 'running');
+  workerId = workerThread.id;
+  db.prepare(`UPDATE threads SET kind = 'worker', parent_thread_id = ? WHERE id = ?`).run(main.id, workerThread.id);
 
   // Populate transcripts
   transcripts.appendUser(sibling.id, 'Debug the OAuth token refresh failure');
@@ -81,7 +76,7 @@ function setup() {
   transcripts.appendEvent(workerThread.id, { type: 'tool_start', ns: [], call: { id: 'w1', name: 'bash', args: { command: 'npm test' } } });
   transcripts.appendEvent(workerThread.id, { type: 'tool_end', ns: [], id: 'w1', name: 'bash', output: 'FAIL auth.test.ts', error: true });
 
-  return { db, threads, transcripts, sessions, workers, statuses, listTool, searchTool, readTool, main, sibling, other, side, workerThread };
+  return { db, threads, transcripts, sessions, statuses, listTool, searchTool, readTool, main, sibling, other, side, workerThread };
 }
 
 test('chat_list defaults to current project and hides internal chats unless requested', async () => {
