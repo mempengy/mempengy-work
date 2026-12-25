@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import type { PrivateNote } from '../common/types';
 import { copy } from '../copy';
 import { CollapsibleMarkdown } from './CollapsibleMarkdown';
+import { ConfirmPopover } from './ConfirmPopover';
 import { PengyMarkAvatar } from './PengyMarkAvatar';
 import { streamingNoteDeltas } from './state';
 
@@ -53,9 +54,11 @@ export function PrivateAiMessages({
                     {copy.thread.useAsReply(remoteName)}
                   </Button>
                 )}
-                <Button variant="ghost" size="sm" onClick={() => onDismiss(note)}>
-                  {copy.thread.dismiss}
-                </Button>
+                <ConfirmPopover title={copy.thread.dismissNoteConfirm} confirmLabel={copy.thread.dismiss} align="start" onConfirm={() => onDismiss(note)}>
+                  <Button variant="ghost" size="sm">
+                    {copy.thread.dismiss}
+                  </Button>
+                </ConfirmPopover>
               </div>
             </div>
           </div>

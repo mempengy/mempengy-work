@@ -3,11 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cn, Mark } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Modal } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { CommentThread, DiffFile, PrivateNote } from '../common/types';
 import { copy } from '../copy';
+import { ConfirmPopover } from './ConfirmPopover';
 import { STATUS_DOT } from './diffCardHelpers';
 import { buildFileTree, type FileTreeNode } from './fileTree';
 import { activeFilePath, liveProgress } from './state';
@@ -111,65 +111,37 @@ function FindingsList({
   onSelectFinding: (note: PrivateNote) => void;
   onDismissAll: () => void;
 }) {
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  if (findings.length === 0) {
+    return <div class="px-3 py-6 text-center text-xs text-muted-foreground">{copy.diff.noFindings}</div>;
+  }
 
   return (
-    <>
-      {findings.length === 0 ? (
-        <div class="px-3 py-6 text-center text-xs text-muted-foreground">{copy.diff.noFindings}</div>
-      ) : (
-        <div class="enter-soft space-y-1">
-          <div class="flex items-center justify-between px-2 pb-0.5">
-            <span class="text-[11px] font-medium tabular-nums text-muted-foreground">{copy.thread.findingsCount(findings.length)}</span>
-            <Button variant="ghost" size="xs" class="text-muted-foreground hover:text-danger" onClick={() => setIsConfirmOpen(true)}>
-              {copy.thread.dismissAll}
-            </Button>
-          </div>
-          <div class="space-y-0.5">
-            {findings.map((note) => (
-              <button
-                key={note.id}
-                type="button"
-                onClick={() => onSelectFinding(note)}
-                class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
-              >
-                <span class="flex items-center gap-1.5">
-                  <Badge variant={note.severity === 'bug' ? 'danger' : 'warning'}>{note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}</Badge>
-                  <span class="truncate text-xs font-medium">{note.shortTitle ?? note.body}</span>
-                </span>
-                <span class="truncate text-[11px] tabular-nums text-muted-foreground">{`${note.filePath}:${note.line}`}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      <Modal
-        open={isConfirmOpen}
-        onOpenChange={setIsConfirmOpen}
-        title={copy.thread.dismissAllTitle}
-        description={copy.thread.dismissAllBody(findings.length)}
-        class="w-[400px]"
-        footer={
-          <>
-            <span class="flex-1" />
-            <Button variant="outline" onClick={() => setIsConfirmOpen(false)}>
-              {copy.thread.cancel}
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                setIsConfirmOpen(false);
-                onDismissAll();
-              }}
-            >
-              {copy.thread.dismissAll}
-            </Button>
-          </>
-        }
-      >
-        <div class="text-xs text-muted-foreground">{copy.thread.dismissAllHint}</div>
-      </Modal>
-    </>
+    <div class="enter-soft space-y-1">
+      <div class="flex items-center justify-between px-2 pb-0.5">
+        <span class="text-[11px] font-medium tabular-nums text-muted-foreground">{copy.thread.findingsCount(findings.length)}</span>
+        <ConfirmPopover title={copy.thread.dismissAllTitle} confirmLabel={copy.thread.dismissAll} onConfirm={onDismissAll}>
+          <Button variant="ghost" size="xs" class="text-muted-foreground hover:text-danger">
+            {copy.thread.dismissAll}
+          </Button>
+        </ConfirmPopover>
+      </div>
+      <div class="space-y-0.5">
+        {findings.map((note) => (
+          <button
+            key={note.id}
+            type="button"
+            onClick={() => onSelectFinding(note)}
+            class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
+          >
+            <span class="flex items-center gap-1.5">
+              <Badge variant={note.severity === 'bug' ? 'danger' : 'warning'}>{note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}</Badge>
+              <span class="truncate text-xs font-medium">{note.shortTitle ?? note.body}</span>
+            </span>
+            <span class="truncate text-[11px] tabular-nums text-muted-foreground">{`${note.filePath}:${note.line}`}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

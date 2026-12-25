@@ -224,6 +224,9 @@ export const copy = {
     editAndPost: (remote: string) => `Edit & post to ${remote}`,
     cancelDraft: (remote: string) => `Cancel ${remote} draft`,
     dismiss: 'Dismiss',
+    dismissConfirm: 'Dismiss this finding?',
+    dismissNoteConfirm: 'Dismiss this note?',
+    signOutConfirm: 'Sign out of this account?',
     dismissAll: 'Dismiss all',
     dismissAllTitle: 'Dismiss all findings?',
     dismissAllBody: (count: number) =>

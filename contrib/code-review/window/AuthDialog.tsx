@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { AnimatedCheck, Collapse } from '@/components/ui/motion';
 import { copy } from '../copy';
 import { SegmentedControl } from './SegmentedControl';
+import { ConfirmPopover } from './ConfirmPopover';
 import { activeAuthFlow, authFlowError, refreshConfig, reviewApi, reviewConfig } from './state';
 import { forgetAsyncLists } from './useAsyncList';
 
@@ -315,9 +316,11 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
                 <div class="font-medium text-foreground">{account ?? copy.remote.account}</div>
                 <div class="text-muted-foreground">{isGitHub ? copy.sources.github : existingServer?.baseUrl}</div>
               </div>
-              <Button variant="outline" size="sm" disabled={isBusy} onClick={() => void handleSignOut()}>
-                {copy.remote.signOut}
-              </Button>
+              <ConfirmPopover title={copy.thread.signOutConfirm} confirmLabel={copy.remote.signOut} disabled={isBusy} onConfirm={() => void handleSignOut()}>
+                <Button variant="outline" size="sm" disabled={isBusy}>
+                  {copy.remote.signOut}
+                </Button>
+              </ConfirmPopover>
             </div>
           </div>
         </Collapse>

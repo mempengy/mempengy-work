@@ -7,6 +7,7 @@ import { useAnimatedPresence } from '@/components/ui/motion';
 import type { PrivateNote, ReviewSource } from '../common/types';
 import { copy } from '../copy';
 import { CollapsibleMarkdown } from './CollapsibleMarkdown';
+import { ConfirmPopover } from './ConfirmPopover';
 import { FindingReplies } from './FindingReplies';
 import { PengyMarkAvatar } from './PengyMarkAvatar';
 import { isFresh } from './relativeTime';
@@ -208,9 +209,11 @@ export function StandaloneNoteCard({
                   </Button>
                 ))}
               <span class="flex-1" />
-              <Button variant="ghost" size="sm" onClick={dismiss}>
-                {copy.thread.dismiss}
-              </Button>
+              <ConfirmPopover title={copy.thread.dismissConfirm} confirmLabel={copy.thread.dismiss} onConfirm={dismiss}>
+                <Button variant="ghost" size="sm">
+                  {copy.thread.dismiss}
+                </Button>
+              </ConfirmPopover>
             </div>
 
             {(hasReplies || isReplying) && <FindingReplies findingId={note.id} replies={replies} />}
