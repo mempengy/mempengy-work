@@ -4,10 +4,9 @@ import { createReactBlockSpec } from '@blocknote/react';
 import { signal } from '@preact/signals';
 import { CHIP } from '../../../../shared/doc-chips';
 import { copy } from '../../../../themes/active';
-import { A2UILinkCard } from '../A2UILinkCard';
+import type { ArtifactKind } from '../../../../shared/artifact-kinds';
+import { ArtifactLinkCard } from '../ArtifactLinkCard';
 import { ArtifactLinkContent } from '../doc-artifact-links';
-import { featureArtifactType } from '@/contrib-host/artifact-types';
-import { HtmlLinkCard } from '../HtmlLinkCard';
 import { MermaidDiagram } from '../MermaidDiagram';
 
 export const editorDark = signal(false);
@@ -60,43 +59,17 @@ const MermaidBlock = createReactBlockSpec(
   }
 );
 
-// Custom block: clickable link card to a separate interactive flow artifact (`[[flow:<id>|<title>]]`).
-const FlowLinkBlock = createReactBlockSpec(
+// Custom block: clickable link card to a separate artifact (`[[<kind>:<id>|<title>]]` on a line of its own).
+const ArtifactLinkBlock = createReactBlockSpec(
   {
-    type: 'flowLink',
-    propSchema: { flowId: { default: '' }, title: { default: '' } },
+    type: 'artifactLink',
+    propSchema: { kind: { default: 'flow' }, artifactId: { default: '' }, title: { default: '' } },
     content: 'none'
   },
   {
-    render: (props) => {
-      const LinkCard = featureArtifactType('flow')?.LinkCard;
-
-      return LinkCard ? <LinkCard id={Number(props.block.props.flowId)} title={props.block.props.title} /> : null;
-    }
-  }
-);
-
-// Custom block: clickable link card to a separate A2UI artifact (`[[a2ui:<id>|<title>]]`).
-const A2UILinkBlock = createReactBlockSpec(
-  {
-    type: 'a2uiLink',
-    propSchema: { a2uiId: { default: '' }, title: { default: '' } },
-    content: 'none'
-  },
-  {
-    render: (props) => <A2UILinkCard a2uiId={Number(props.block.props.a2uiId)} title={props.block.props.title} />
-  }
-);
-
-// Custom block: clickable link card to a separate HTML mockup artifact (`[[html:<id>|<title>]]`).
-const HtmlLinkBlock = createReactBlockSpec(
-  {
-    type: 'htmlLink',
-    propSchema: { htmlId: { default: '' }, title: { default: '' } },
-    content: 'none'
-  },
-  {
-    render: (props) => <HtmlLinkCard htmlId={Number(props.block.props.htmlId)} title={props.block.props.title} />
+    render: (props) => (
+      <ArtifactLinkCard kind={props.block.props.kind as ArtifactKind} id={Number(props.block.props.artifactId)} title={props.block.props.title} />
+    )
   }
 );
 
@@ -105,9 +78,7 @@ export const schema = BlockNoteSchema.create({
     ...defaultBlockSpecs,
     priceChart: PriceChart(),
     mermaid: MermaidBlock(),
-    flowLink: FlowLinkBlock(),
-    a2uiLink: A2UILinkBlock(),
-    htmlLink: HtmlLinkBlock()
+    artifactLink: ArtifactLinkBlock()
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, [CHIP]: ArtifactLinkContent }
 });

@@ -5,6 +5,19 @@ export type InlineArtifactPart = { type: 'text'; value: string } | InlineArtifac
 
 const markerPattern = /\\?\[\\?\[(doc|flow|a2ui|html|office):[ \t]*(\d+)(?:[ \t]*\\?\|[ \t]*([^\]\\\r\n]*?))?[ \t]*\\?\]\\?\]/g;
 
+const standalonePattern = new RegExp(`^${markerPattern.source}$`);
+
+/** The link that a line of text is, when the line holds nothing else; null otherwise. */
+export function parseArtifactLink(text: string): InlineArtifactMarker | null {
+  const match = text.trim().match(standalonePattern);
+  const id = Number(match?.[2]);
+  if (!match || !Number.isInteger(id) || id <= 0) {
+    return null;
+  }
+
+  return { type: 'artifact', kind: match[1] as ArtifactKind, id, title: (match[3] ?? '').trim() };
+}
+
 export interface MarkerMatch {
   index: number;
   end: number;

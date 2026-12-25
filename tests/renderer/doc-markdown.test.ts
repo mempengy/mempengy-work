@@ -22,9 +22,9 @@ test('diagrams and links to other artifacts become blocks, and go back as they w
   const shown = blocksIn(plain);
   assert.deepEqual(
     shown.map((block) => block.type),
-    ['mermaid', 'flowLink', 'a2uiLink', 'htmlLink']
+    ['mermaid', 'artifactLink', 'artifactLink', 'artifactLink']
   );
-  assert.deepEqual(shown[1].props, { flowId: '3', title: 'Sign up' });
+  assert.deepEqual(shown[1].props, { kind: 'flow', artifactId: '3', title: 'Sign up' });
   assert.deepEqual(
     blocksOut(shown).map((block) => [block.type, block.content[0].text]),
     plain.map((block) => [block.type, block.content[0].text])
@@ -52,7 +52,7 @@ test('a link inside a sentence is a chip, and ordinary text and code are left al
 
 test('nested blocks are converted too', () => {
   const [list] = blocksIn([{ type: 'bulletListItem', props: {}, content: text('x'), children: [paragraph('[[flow:3|F]]')] }]);
-  assert.equal(list.children[0].type, 'flowLink');
+  assert.equal(list.children[0].type, 'artifactLink');
   assert.equal(blocksOut([list])[0].children[0].content[0].text, '[[flow:3|F]]');
 });
 

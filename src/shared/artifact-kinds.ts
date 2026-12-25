@@ -7,4 +7,7 @@ export const ARTIFACT_KINDS = ['doc', 'flow', 'a2ui', 'html', 'office'] as const
 
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 
+/** The kinds a link to which is drawn as a card when it stands on a line of its own; the others stay a chip in the line. */
+export const hasLinkCard = (kind: ArtifactKind): boolean => kind !== 'doc' && kind !== 'office';
+
 export const isArtifactKind = (value: unknown): value is ArtifactKind => ARTIFACT_KINDS.some((kind) => kind === value);

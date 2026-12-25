@@ -11,6 +11,8 @@ import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
 import { cn } from '@/lib/utils';
 import { artifactTypeOf } from './artifact-types';
+import { LINK_BLOCK } from './doc-editor/markdown';
+import { hasLinkCard } from '../../../shared/artifact-kinds';
 import { chip, CHIP } from '../../../shared/doc-chips';
 import type { ArtifactKind, ArtifactSummary } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
@@ -107,18 +109,10 @@ interface Writer {
   insertInlineContent(content: unknown[]): void;
 }
 
-/** Cards for the visual kinds when they have a line to themselves, which is how a saved document reads back anyway. */
-const CARD: Partial<Record<ArtifactKind, [type: string, idProp: string]>> = {
-  flow: ['flowLink', 'flowId'],
-  a2ui: ['a2uiLink', 'a2uiId'],
-  html: ['htmlLink', 'htmlId']
-};
-
 function insert(editor: Writer, artifact: ArtifactSummary) {
   const { block } = editor.getTextCursorPosition();
-  const card = CARD[artifact.kind];
-  if (card && block.type === 'paragraph' && Array.isArray(block.content) && !block.content.length) {
-    editor.updateBlock(block, { type: card[0], props: { [card[1]]: String(artifact.id), title: artifact.title } });
+  if (hasLinkCard(artifact.kind) && block.type === 'paragraph' && Array.isArray(block.content) && !block.content.length) {
+    editor.updateBlock(block, { type: LINK_BLOCK, props: { kind: artifact.kind, artifactId: String(artifact.id), title: artifact.title } });
 
     return;
   }
