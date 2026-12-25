@@ -34,18 +34,32 @@ async function captureStill(tabId: string, size?: { width: number; height: numbe
 }
 
 /** Room left clear around the page between split panes: the native view draws over the HTML, including the line that resizes the panes. */
-const SPLIT_GAP = 4;
+const SPLIT_GAP = 2;
 
-/** The slot as the page should fill it. Between split panes it stops short of the dividers, which would otherwise be covered. */
-function pageRect(rect: DOMRect, isSplit: boolean): DOMRect {
+interface Insets {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** How far the page stops short of each side of its slot. Between split panes the sides that are not the window's edge leave room for the dividers. */
+function insetsOf(rect: DOMRect, isSplit: boolean): Insets {
   if (!isSplit) {
-    return rect;
+    return { left: 0, top: 0, right: 0, bottom: 0 };
   }
 
-  const left = rect.left > 0 ? SPLIT_GAP : 0;
-  const top = rect.top > 0 ? SPLIT_GAP : 0;
-  const right = rect.right < innerWidth - 1 ? SPLIT_GAP : 0;
-  const bottom = rect.bottom < innerHeight - 1 ? SPLIT_GAP : 0;
+  return {
+    left: rect.left > 0 ? SPLIT_GAP : 0,
+    top: rect.top > 0 ? SPLIT_GAP : 0,
+    right: rect.right < innerWidth - 1 ? SPLIT_GAP : 0,
+    bottom: rect.bottom < innerHeight - 1 ? SPLIT_GAP : 0
+  };
+}
+
+/** The slot as the page should fill it. */
+function pageRect(rect: DOMRect, isSplit: boolean): DOMRect {
+  const { left, top, right, bottom } = insetsOf(rect, isSplit);
 
   return { x: rect.x + left, y: rect.y + top, width: rect.width - left - right, height: rect.height - top - bottom } as DOMRect;
 }
@@ -55,7 +69,7 @@ function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visib
   const ref = useRef<HTMLDivElement>(null);
   const isSplit = (usePaneContext()?.paneCount ?? 1) > 1;
   const preview = browserPreviews.value[tabId];
-  const [still, setStill] = useState<Still | null>(null);
+  const [still, setStill] = useState<(Still & { insets: Insets }) | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !window.pengy) {
@@ -65,7 +79,8 @@ function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visib
     const freeze = createResizeFreeze({
       capture: (size) => captureStill(tabId, size),
       bounds: (bounds) => browserApi.bounds(tabId, bounds),
-      show: setStill,
+      // The image is laid where the page was, so it must not cover the dividers either.
+      show: (next) => setStill(next && { ...next, insets: insetsOf(el.getBoundingClientRect(), isSplit) }),
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     });
     // Position changes (pane/sidebar animations) don't trigger ResizeObserver, so check per frame;
@@ -95,16 +110,21 @@ function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visib
       {preview && <img src={`data:image/png;base64,${preview}`} class="absolute inset-0 size-full object-fill" />}
       {still && (
         <>
-          {/* Kept at the size it was taken and cropped by the slot, so the page never looks stretched. */}
-          <img src={still.src} alt="" class="absolute left-0 top-0 max-w-none" style={{ width: still.width, height: still.height }} />
           <div
-            class={cn(
-              'absolute inset-0 flex flex-col items-center justify-center gap-2 bg-card/40 px-6 backdrop-blur-md transition-opacity duration-150 motion-reduce:transition-none',
-              still.blurred ? 'opacity-100' : 'opacity-0'
-            )}
+            class="absolute overflow-hidden"
+            style={{ left: still.insets.left, top: still.insets.top, right: still.insets.right, bottom: still.insets.bottom }}
           >
-            <Globe size={20} class="text-muted-foreground" />
-            <span class="max-w-full truncate text-xs text-muted-foreground">{title}</span>
+            {/* Kept at the size it was taken and cropped by the slot, so the page never looks stretched. */}
+            <img src={still.src} alt="" class="absolute left-0 top-0 max-w-none" style={{ width: still.width, height: still.height }} />
+            <div
+              class={cn(
+                'absolute inset-0 flex flex-col items-center justify-center gap-2 bg-card/40 px-6 backdrop-blur-md transition-opacity duration-150 motion-reduce:transition-none',
+                still.blurred ? 'opacity-100' : 'opacity-0'
+              )}
+            >
+              <Globe size={20} class="text-muted-foreground" />
+              <span class="max-w-full truncate text-xs text-muted-foreground">{title}</span>
+            </div>
           </div>
         </>
       )}
