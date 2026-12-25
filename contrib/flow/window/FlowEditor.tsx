@@ -2,10 +2,8 @@ import '@xyflow/react/dist/style.css';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { useRef, useState } from 'preact/hooks';
 
-import { copy } from '../../../src/themes/active';
-import { ArtifactMeta } from '../../../src/renderer/src/components/ArtifactMeta';
-import { SaveNotice } from '../../../src/renderer/src/components/SaveNotice';
-import { useArtifactSession } from '../../../src/renderer/src/components/use-artifact-session';
+import { copy } from '../../../src/feature-api/shared';
+import { ArtifactMeta, SaveNotice, useArtifactSession, usePaneThreadId } from '../../../src/feature-api/renderer';
 import { createNodeActions, createPointerActions } from './editor/create-actions';
 import { createOpenActions, createSaveActions } from './editor/edit-actions';
 import { FlowDiagram } from './editor/FlowDiagram';
@@ -23,7 +21,6 @@ import { useFlowPanels, type FlowPanels } from './editor/use-flow-panels';
 import { useFlowSource } from './editor/use-flow-source';
 import { useNodeContext } from './editor/use-node-context';
 import { useNotice } from './editor/use-notice';
-import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
 
 /** Undo and redo of the whole canvas, direction included. */
 function createHistoryActions(graph: FlowGraph, panels: FlowPanels) {

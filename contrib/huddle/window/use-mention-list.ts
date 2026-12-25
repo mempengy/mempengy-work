@@ -2,9 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import type { HuddleTeam } from '../common/types';
 import type { Hat } from '../common/hats';
 import { applyItem, mentionItems, mentionQuery } from '../common/mentions';
-import type { MentionEntry } from '../../../src/renderer/src/chat-slots';
+import { activeId, type MentionEntry } from '../../../src/feature-api/renderer';
 import { huddle, memberNames } from './state';
-import { activeId } from '../../../src/renderer/src/state';
 import { huddleClient } from './client';
 
 /**

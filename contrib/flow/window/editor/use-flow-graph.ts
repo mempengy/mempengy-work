@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { useEdgesState, useNodesState, useReactFlow, type Edge } from '@xyflow/react';
 import { serializeFlow, type FlowData } from '../../common/flow';
-import type { ArtifactSession } from '../../../../src/renderer/src/components/artifact-session';
+import type { ArtifactSession } from '../../../../src/feature-api/renderer';
 import { deselect, toFlowData, type FlowNode, type Snapshot } from './model';
 import { useFlowHistory } from './use-flow-history';
 import { useStoredText } from './use-stored-text';

@@ -1,10 +1,9 @@
 import { Users } from 'lucide-preact';
-import { cn } from '@/lib/utils';
+import { cn, usePaneMode, usePaneNewChat, usePaneThread } from '../../../../src/feature-api/renderer';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';
 import { isHuddleLive } from '../members';
 import { hasHuddleMode, isHuddleModeOn, toggleHuddle } from '../mode';
-import { usePaneMode, usePaneNewChat, usePaneThread } from '@/pane-context';
 import { huddleCopy } from '../../copy';
 
 /** Huddle mode switch for work chats: the agent decides who joins and starts the huddle; you approve it. Off-limits while a huddle runs. */

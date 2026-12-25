@@ -1,4 +1,4 @@
-import { agentActor, agentIdOf, type Actor } from '../../../src/shared/actor';
+import { agentActor, agentIdOf, type Actor } from '../../../src/feature-api/shared';
 import type { HuddleQuote } from '../common/events';
 import { quotedText } from '../common/lines';
 import { formatMessage, MODERATOR_HINT, type AskedQuestion, type Decision } from './prompts';

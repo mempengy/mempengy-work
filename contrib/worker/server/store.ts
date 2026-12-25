@@ -3,10 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { gitRaw } from '../../../src/main/git';
-import { theme } from '../../../src/themes/active';
-import { HIT_END, HIT_START } from '../../../src/shared/search';
-import type { ContentHit } from '../../../src/shared/ipc/chats';
+import { gitRaw } from '../../../src/feature-api/main';
+import { type ContentHit, HIT_END, HIT_START, theme } from '../../../src/feature-api/shared';
 import type { WorkerInfo, WorkerStatus } from '../common/types';
 
 export const MAX_RUNNING_WORKERS = 3;

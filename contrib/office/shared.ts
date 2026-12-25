@@ -1,5 +1,5 @@
 /** Excel and PowerPoint files: the agent's tools for making and changing them, and their link to the editor open beside the chat. */
-import { defineContract, type ContribTool, type FeatureManifest } from '../../src/feature-api/shared';
+import { defineContract, type ContribTool, type FeatureManifest } from '../../src/feature-api/contract';
 import type { OfficeLiveRequest } from './common/live';
 import { OFFICE_GUIDE } from './common/guide';
 

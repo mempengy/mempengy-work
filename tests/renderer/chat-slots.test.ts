@@ -1,4 +1,5 @@
 // The transcript's rows with and without a feature in the chat's slots.
+import './page-stub';
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareRows } from '../../src/renderer/src/components/chat/block-rows';

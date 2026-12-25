@@ -1,9 +1,7 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
 import { htmlLinkMarker, validateHtml } from '../common/html';
-import { safe } from '../../../src/main/agent/tools/tool-helpers';
-import { titleArg, authorArg, replaceArg, baseVersionArg, idArg } from '../../../src/feature-api/main';
-import type { ArtifactSession } from '../../../src/main/agent/tools/artifact-session';
+import { type ArtifactSession, authorArg, baseVersionArg, idArg, replaceArg, safe, titleArg } from '../../../src/feature-api/main';
 
 function htmlCreateTool(session: ArtifactSession) {
   const { store, taskOf, guardReplace, creating } = session;

@@ -1,19 +1,11 @@
 import { ArrowLeft, Copy, Lock } from 'lucide-preact';
 import { SHORT_LIMIT, type Hat } from '../../common/hats';
-import type { HatInput } from '../../../../src/shared/ipc';
-import { modelLabel } from '../../../../src/shared/model-ref';
-import { settings } from '@/state';
-import { cn } from '@/lib/utils';
+import { Avatar, copy, type HatInput, modelLabel, normalizeLook } from '../../../../src/feature-api/shared';
+import { cn, colorOf, HAT_COLORS, MemberAvatar, ModelSelect, settings } from '../../../../src/feature-api/renderer';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { Input } from '../../../../src/renderer/src/components/ui/input';
 import { Textarea } from '../../../../src/renderer/src/components/ui/textarea';
-import { ModelSelect } from '../../../../src/renderer/src/components/ModelSelect';
-import { HAT_COLORS, colorOf } from '../../../../src/renderer/src/actors/colors';
-import { Avatar } from '../../../../src/themes/active-visuals';
-import { normalizeLook } from '../../../../src/themes/avatar-ids';
 import { LookPicker } from './LookPicker';
-import { MemberAvatar } from '../../../../src/renderer/src/actors/MemberAvatar';
-import { copy } from '../../../../src/themes/active';
 import { huddleCopy } from '../../copy';
 
 export const NEW_LOOK = { headwear: 'none', outfit: 'none' };

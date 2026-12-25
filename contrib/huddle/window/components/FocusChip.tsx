@@ -1,7 +1,7 @@
 import { X } from 'lucide-preact';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
-import { ProfilePopover, profileForName } from '../../../../src/renderer/src/actors/ProfilePopover';
-import { copy } from '../../../../src/themes/active';
+import { ProfilePopover, profileForName } from '../../../../src/feature-api/renderer';
+import { copy } from '../../../../src/feature-api/shared';
 import { isHuddleLive } from '../members';
 import { clearFocus } from '../mention';
 import { focusOf } from '../state';

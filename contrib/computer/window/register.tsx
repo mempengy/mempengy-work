@@ -1,8 +1,8 @@
 /** Computer use's way into the window: the banner, the access card, the live window card, the last view of a window, and the words on its calls. */
 import { Monitor } from 'lucide-preact';
-import { fillChatSlots, type WorkedView } from '../../../src/renderer/src/chat-slots';
+import { fillChatSlots, type WorkedView } from '../../../src/feature-api/renderer';
 import { computerSession } from './state';
-import { copy } from '../../../src/themes/active';
+import { copy } from '../../../src/feature-api/shared';
 import { copy as computerCopy } from '../copy';
 import { ComputerAccessCard } from './ComputerAccessCard';
 import { ComputerBanner } from './ComputerBanner';

@@ -1,5 +1,5 @@
 import { effect } from '@preact/signals';
-import { activeId } from '../../../src/renderer/src/state';
+import { activeId } from '../../../src/feature-api/renderer';
 import { focusByThread, hatList, hatsByThread, huddlesByThread, setFocus, setHuddle, setMemberNames, setReplying } from './state';
 import { PRESET_HATS } from '../common/hats';
 import { huddleClient } from './client';

@@ -1,4 +1,4 @@
-import { defineContract } from '../../../src/shared/contrib';
+import { defineContract } from '../../../src/feature-api/contract';
 /** Rules about computer use that both the approval policy and the tools read. */
 
 /** The grant for listing apps and windows, which names no single app. */

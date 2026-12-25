@@ -1,4 +1,4 @@
-import type { AgentExtension } from '../../../src/main/agent/extension';
+import type { AgentExtension } from '../../../src/feature-api/main';
 import type { HuddleService } from './service';
 import { HATCH_NOTE, HUDDLE_NOTE } from './prompts';
 

@@ -1,8 +1,6 @@
-import { usePaneThreadId } from '@/pane-context';
+import { ArtifactLink, profileForName, ProfilePopover, usePaneThreadId } from '../../../../src/feature-api/renderer';
 import type { ComponentChildren } from 'preact';
-import { splitArtifactMarkers } from '../../../../src/shared/inline-artifact-links';
-import { ArtifactLink } from '../../../../src/renderer/src/components/ArtifactLink';
-import { ProfilePopover, profileForName } from '../../../../src/renderer/src/actors/ProfilePopover';
+import { splitArtifactMarkers } from '../../../../src/feature-api/shared';
 import { loadHats } from '../state';
 import { knownNames } from '../known-experts';
 

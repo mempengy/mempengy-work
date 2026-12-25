@@ -1,6 +1,5 @@
-import type { ThreadMode } from '../../../src/shared/events';
-import type { ThreadRow } from '../../../src/shared/ipc';
-import { changeNewChat, focusedNewChat, setChatMode } from '../../../src/renderer/src/state';
+import type { ThreadMode, ThreadRow } from '../../../src/feature-api/shared';
+import { changeNewChat, focusedNewChat, setChatMode } from '../../../src/feature-api/renderer';
 import { HUDDLE_FEATURE } from '../common/events';
 import { isHuddleLive } from './members';
 import { isHuddleEnabled } from './settings';

@@ -1,29 +1,40 @@
 import { huddleBlockOf, type HuddleBlock } from '../../common/blocks';
 import type { HuddleQuote } from '../../common/events';
 import { addressedText } from '../../common/lines';
-import { stateOf } from '../../../../src/renderer/src/agent';
-import { QuoteButton, ReplyQuote, revealInTranscript } from '../../../../src/renderer/src/components/chat/ReplyQuote';
-import type { ReplyQuoteInfo } from '../../../../src/renderer/src/chat-slots';
+import {
+  activeId,
+  agentLook,
+  cn,
+  colorOf,
+  Markdown,
+  MemberAvatar,
+  openTab,
+  PERSONA_COLOR,
+  personaLook,
+  personaName,
+  profileForActor,
+  profileForName,
+  ProfilePopover,
+  QuoteButton,
+  ReplyQuote,
+  type ReplyQuoteInfo,
+  revealed,
+  revealInTranscript,
+  setPane,
+  stateOf,
+  useCanAnimate,
+  useEnter,
+  usePaneThreadId
+} from '../../../../src/feature-api/renderer';
 import type { HuddleInfo } from '../../common/types';
-import type { Actor } from '../../../../src/shared/actor';
+import type { Actor } from '../../../../src/feature-api/shared';
 import { hatList, huddleOf, loadHats, memberNamesOf } from '../state';
 import { knownNames } from '../known-experts';
-import { agentLook, PERSONA_COLOR, personaLook } from '../../../../src/renderer/src/actors/looks';
-import { ProfilePopover, profileForActor, profileForName } from '../../../../src/renderer/src/actors/ProfilePopover';
 import type { HuddleStats } from '../rows';
-import { colorOf } from '../../../../src/renderer/src/actors/colors';
-import { personaName, activeId } from '../../../../src/renderer/src/state';
-import { MemberAvatar } from '../../../../src/renderer/src/actors/MemberAvatar';
 import type { Ref } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ChevronDown } from 'lucide-preact';
-import { cn } from '@/lib/utils';
-import { openTab } from '../../../../src/renderer/src/tabs';
-import { setPane } from '../../../../src/renderer/src/layout';
-import { useCanAnimate, useEnter } from '../../../../src/renderer/src/components/chat/enter';
-import { Markdown, revealed } from '../../../../src/renderer/src/components/Markdown';
 import { huddleHeading } from '../title';
-import { usePaneThreadId } from '@/pane-context';
 import { EXPERT_TAB, FACILITATOR_TAB } from '../tab-kinds';
 import { huddleCopy } from '../../copy';
 

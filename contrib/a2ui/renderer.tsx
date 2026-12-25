@@ -1,7 +1,6 @@
 import { LayoutGrid } from 'lucide-preact';
-import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
-import { copy } from '../../src/themes/active';
-import { fillChatSlots } from '../../src/renderer/src/chat-slots';
+import { fillChatSlots, type RendererFeature } from '../../src/feature-api/renderer';
+import { copy } from '../../src/feature-api/shared';
 import { copy as toolCopy } from './copy';
 import { a2ui } from './shared';
 import { A2UISurfaceView } from './window/A2UISurfaceView';

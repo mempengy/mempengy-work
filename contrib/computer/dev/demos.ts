@@ -1,6 +1,6 @@
 /** What the preview's stand-in agent plays for computer use: the request for access, and the work that follows once it is allowed. */
-import type { AgentEvent, Decision } from '../../../src/shared/events';
-import { stream } from '../../../src/renderer/src/dev/fake-stream';
+import type { AgentEvent, Decision } from '../../../src/feature-api/shared';
+import { stream } from '../../../src/feature-api/renderer';
 import { computerSession } from '../window/state';
 
 type Steps = [number, AgentEvent][];

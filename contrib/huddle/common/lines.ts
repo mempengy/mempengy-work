@@ -1,4 +1,4 @@
-import type { Block } from '../../../src/shared/transcript';
+import type { Block } from '../../../src/feature-api/shared';
 import { huddleBlockOf } from './blocks';
 
 /**

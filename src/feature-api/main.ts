@@ -49,3 +49,35 @@ export type { ShownStore } from '../main/shown';
 
 // What the memory uses.
 export type { MemoryStore } from '../main/memory';
+
+// What the a2ui uses.
+export { ArtifactSession } from '../main/agent/tools/artifact-session';
+
+// What the computer uses.
+export { AGENT_CURSOR_COLOR, CURSOR_DRAG_MS, CURSOR_MOVE_MS } from '../main/agent-cursor';
+export { KEEP_SCREENSHOTS } from '../main/agent/screenshots';
+export type { FirstPartyStartDeps } from '../main/first-party';
+export { markOverlay } from '../main/overlay-windows';
+
+// What the flow uses.
+
+// What the html uses.
+
+// What the huddle uses.
+export type { AgentExtension } from '../main/agent/extension';
+export { SILENT_MARKER } from '../main/agent/silent';
+export { Changed } from '../main/changes';
+export type { Wait } from '../main/claim-line';
+export { ClaimStore, locksOf } from '../main/claims';
+export type { CommentStore } from '../main/comments';
+export type { ThreadStore } from '../main/db';
+export { lineOfAnchor } from '../main/file-engine';
+export type { FirstPartyFeature } from '../main/first-party';
+export type { RunHooks, TurnOutcome, UserMessage } from '../main/run-hooks';
+export type { Settings } from '../main/settings';
+export type { SettingsFile } from '../main/settings-file';
+export type { Fork, ThreadHooks } from '../main/thread-hooks';
+export type { TranscriptStore } from '../main/transcript-store';
+export type { ImportShift } from '../main/transfer/shift';
+
+// What the worker uses.

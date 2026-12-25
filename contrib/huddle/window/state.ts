@@ -1,7 +1,7 @@
 import { computed, signal } from '@preact/signals';
 import type { HuddleInfo } from '../common/types';
 import { PRESET_HATS, type Hat } from '../common/hats';
-import { activeId } from '../../../src/renderer/src/state';
+import { activeId } from '../../../src/feature-api/renderer';
 import { huddleClient } from './client';
 
 /** The experts the user can pick: the presets until their own are loaded. Past members are looked up here, by name, once the huddle is over. */

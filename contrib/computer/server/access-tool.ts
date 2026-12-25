@@ -2,7 +2,7 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { highRiskApps, REQUEST_ACCESS } from '../common/rules';
-import { threadOf, type ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
+import { threadOf, type ToolConfig } from '../../../src/feature-api/main';
 import { COMPUTER_GUIDE } from '../common/guide';
 import type { AccessState } from './access';
 import type { createObservers } from './observe';

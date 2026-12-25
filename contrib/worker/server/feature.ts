@@ -1,10 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { FinishedWork } from '../../../src/shared/events';
-import type { FirstPartyStartDeps } from '../../../src/main/first-party';
-import type { ThreadStore } from '../../../src/main/db';
-import type { Settings } from '../../../src/main/settings';
-import type { FeatureContext, FeatureRuntime } from '../../../src/main/contrib-host/types';
-import { implement } from '../../../src/main/contrib-host/types';
+import type { FinishedWork } from '../../../src/feature-api/shared';
+import { type FeatureContext, type FeatureRuntime, type FirstPartyStartDeps, implement, type Settings, type ThreadStore } from '../../../src/feature-api/main';
 import { workerContract } from '../common/ipc';
 import { workerCopy } from '../copy';
 import { workerModelHooks, workerModelOf } from './build-model';

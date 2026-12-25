@@ -1,12 +1,10 @@
 import { Monitor } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { computerClient, computerSession } from './state';
-import { frameKey, lastFrames } from '../../../src/renderer/src/state/previews';
+import { frameKey, lastFrames, PreviewCard, useLiveStream } from '../../../src/feature-api/renderer';
 import type { ComputerWindow } from '../common/rules';
-import type { Block } from '../../../src/shared/transcript';
+import type { Block } from '../../../src/feature-api/shared';
 import { copy as computerCopy } from '../copy';
-import { PreviewCard } from '../../../src/renderer/src/components/chat/PreviewCard';
-import { useLiveStream } from '../../../src/renderer/src/components/chat/use-live-stream';
 
 /** The window the agent works in: live while it holds the computer, and its last view afterwards. */
 

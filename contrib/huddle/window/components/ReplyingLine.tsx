@@ -1,4 +1,4 @@
-import { ReplyingRow } from '../../../../src/renderer/src/actors/ReplyingRow';
+import { ReplyingRow } from '../../../../src/feature-api/renderer';
 import { lookNamed } from '../members';
 import { replyingOf } from '../state';
 

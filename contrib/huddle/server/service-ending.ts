@@ -1,7 +1,6 @@
-import { agentActor, agentIdOf, type Actor } from '../../../src/shared/actor';
-import type { Wait } from '../../../src/main/claim-line';
+import { agentActor, agentIdOf, type Actor } from '../../../src/feature-api/shared';
+import { SILENT_MARKER, type Wait } from '../../../src/feature-api/main';
 import { BUDGET_STEP_TOKENS, UNLIMITED_BUDGET, WRAP_UP_TIMEOUT_MS } from '../common/hats';
-import { SILENT_MARKER } from '../../../src/main/agent/silent';
 import { formatMessage, RESUMED, summaryRequest, waitingForUser, WRAP_UP } from './prompts';
 import { HuddleBus } from './service-bus';
 import { transition, type HuddleEffect, type HuddleEvent, type StatusReason } from './state';

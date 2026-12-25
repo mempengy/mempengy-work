@@ -1,5 +1,5 @@
 import { MENTION_DEPTH_LIMIT } from '../common/hats';
-import type { Settings } from '../../../src/main/settings';
+import type { Settings } from '../../../src/feature-api/main';
 import type { HuddleSettingsStore } from './settings';
 
 /** The limits the user sets. Each is read when it is used, so a change applies at once. */

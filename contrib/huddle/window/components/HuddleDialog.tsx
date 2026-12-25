@@ -1,18 +1,23 @@
 import { useEffect, useState } from 'preact/hooks';
 import { PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../common/hats';
 import type { HuddleTeam } from '../../common/types';
-import { sendThreadMessage } from '../../../../src/renderer/src/agent';
+import {
+  colorOf,
+  ipcErrorMessage,
+  materializeDraftThread,
+  MemberAvatar,
+  notice,
+  personaName,
+  selectThread,
+  sendThreadMessage
+} from '../../../../src/feature-api/renderer';
 import { huddleOf } from '../state';
-import { colorOf } from '../../../../src/renderer/src/actors/colors';
-import { materializeDraftThread, notice, personaName, selectThread } from '../../../../src/renderer/src/state';
 import { huddleSettingsNow } from '../settings';
-import { ipcErrorMessage } from '@/lib/errors';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { Modal } from '../../../../src/renderer/src/components/ui/dialog';
 import { Input } from '../../../../src/renderer/src/components/ui/input';
 import { Checkbox } from '../../../../src/renderer/src/components/ui/checkbox';
-import { MemberAvatar } from '../../../../src/renderer/src/actors/MemberAvatar';
-import { copy } from '../../../../src/themes/active';
+import { copy } from '../../../../src/feature-api/shared';
 import { formatBudget } from '../token-labels';
 import { huddleClient } from '../client';
 import { huddleCopy } from '../../copy';

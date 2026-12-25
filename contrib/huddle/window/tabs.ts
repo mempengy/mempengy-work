@@ -1,7 +1,5 @@
 import { ScrollText, Users } from 'lucide-preact';
-import { personaName } from '@/state';
-import { stateOf } from '@/agent';
-import type { FeatureTab } from '@/contrib-host/types';
+import { type FeatureTab, personaName, stateOf } from '../../../src/feature-api/renderer';
 import { EXPERT_TAB, EXPERTS_TAB, FACILITATOR_TAB } from './tab-kinds';
 import { findMemberById, findMemberName } from './members';
 import { huddleCopy } from '../copy';

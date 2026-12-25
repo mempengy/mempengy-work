@@ -1,10 +1,8 @@
-import { agentActor } from '../../../src/shared/actor';
+import { agentActor, copy, type FieldId, guessField, pickLook } from '../../../src/feature-api/shared';
 import { DEFAULT_HATCH_LIMIT, PRESET_HATS, type Hat } from '../common/hats';
-import { guessField, pickLook, type FieldId } from '../../../src/themes/avatar-looks';
 import { allFinishedNotice, finishNotice, formatMessage, HOW_TO_ANSWER, OPEN_COMMENTS_HEADING, openCommentsNote } from './prompts';
-import type { TurnOutcome } from '../../../src/main/run-hooks';
+import type { TurnOutcome } from '../../../src/feature-api/main';
 import type { HuddleRow, MemberRow } from './store';
-import { copy } from '../../../src/themes/active';
 import { HuddleQuestions } from './service-questions';
 import { huddleCopy } from '../copy';
 

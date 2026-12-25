@@ -1,5 +1,5 @@
 /** The workers' one way into the window: a section in the Tasks list and a note in the header when one waits for the user. */
-import { fillChatSlots } from '../../../src/renderer/src/chat-slots';
+import { fillChatSlots } from '../../../src/feature-api/renderer';
 import { useWorkers, WorkersSection, WorkersWaiting } from './WorkersSection';
 
 export function registerWorkers() {

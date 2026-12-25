@@ -1,7 +1,7 @@
 /** What the computer tools share: who may use them, what each chat was last shown, and acting on a window. */
 import { isHighRiskApp } from '../common/rules';
-import { errorMessage } from '../../../src/shared/errors';
-import { threadOf, type ToolConfig } from '../../../src/main/agent/tools/tool-helpers';
+import { errorMessage } from '../../../src/feature-api/shared';
+import { threadOf, type ToolConfig } from '../../../src/feature-api/main';
 import type { AccessState } from './access';
 import type { CursorAim, Point } from './cursor';
 import type { ComputerDriver, WindowInfo } from './driver';

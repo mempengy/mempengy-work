@@ -1,20 +1,13 @@
 import { PRESET_HATS, type Hat } from '../../common/hats';
-import type { ApprovalSlotProps } from '../../../../src/renderer/src/chat-slots';
+import { type ApprovalSlotProps, cn, colorOf, decideThread, MemberAvatar, personaName, usePaneThreadId } from '../../../../src/feature-api/renderer';
 import { huddleHeading } from '../title';
-import { MemberAvatar } from '../../../../src/renderer/src/actors/MemberAvatar';
-import { colorOf } from '../../../../src/renderer/src/actors/colors';
 import { ChevronDown } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import { type Decision } from '../../../../src/shared/events';
-import { decideThread } from '@/agent';
-import { cn } from '@/lib/utils';
+import { copy, type Decision } from '../../../../src/feature-api/shared';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { Checkbox } from '../../../../src/renderer/src/components/ui/checkbox';
 import { Input } from '../../../../src/renderer/src/components/ui/input';
 import { Collapse } from '../../../../src/renderer/src/components/ui/motion';
-import { personaName } from '../../../../src/renderer/src/state';
-import { copy } from '../../../../src/themes/active';
-import { usePaneThreadId } from '@/pane-context';
 import { huddleClient } from '../client';
 import { huddleCopy } from '../../copy';
 

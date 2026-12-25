@@ -1,5 +1,5 @@
 /** HTML canvases (html): freeform mockups and prototypes the user opens in a tab, sandboxed, with version history. */
-import type { ContribTool, FeatureManifest } from '../../src/shared/contrib';
+import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 
 const changing: ContribTool = { effect: 'internal', category: 'artifact', limits: { repeat: 'guard', changes: true } };
 

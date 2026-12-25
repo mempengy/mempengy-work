@@ -1,9 +1,6 @@
 import { CONSULT_TOOLS, MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS, PRESET_HATS, type Hat } from '../common/hats';
-import type { Block } from '../../../src/shared/transcript';
-import type { PermissionMode, RunRole } from '../../../src/shared/events';
-import type { RunHooks } from '../../../src/main/run-hooks';
-import type { ThreadStore } from '../../../src/main/db';
-import { copy } from '../../../src/themes/active';
+import { type Block, copy, type PermissionMode, type RunRole } from '../../../src/feature-api/shared';
+import type { RunHooks, ThreadStore } from '../../../src/feature-api/main';
 import type { HuddleAddressing } from './addressing';
 import { isHuddleLine } from '../common/lines';
 import { expertRoster, HUDDLE_MODE_NOTE, standingIntent } from './prompts';

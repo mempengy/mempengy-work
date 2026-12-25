@@ -31,6 +31,18 @@ export const FEATURES: Record<string, RegExp> = {
   worker: /\bworker_(?:spawn|status|merge|discard)\b|\bspawn_worker\b/
 };
 
+/**
+ * Why each file in the baseline may still name a feature. A new entry needs a reason: the core is the platform, the product itself, or
+ * moving the thing out costs more than it gains. Anything else belongs in `contrib/`.
+ */
+const REASONS: Record<string, string> = {
+  'src/main/plugins/contents.ts':
+    'Says which parts of a plugin the app cannot run, with the words "language servers" (the pattern for lsp matches the plain phrase).',
+  'src/renderer/src/dev/fake-demos.ts':
+    'Scripted chat for the dev preview with no model. It plays the web and memory tool calls as they look; a demo has no code of the feature to call.',
+  'src/themes/pengy-default/copy/en/system.ts': 'The plugin message "language servers" (see above); it is a plain phrase, not the lsp feature.'
+};
+
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const entryPath = join(dir, entry);
@@ -105,4 +117,29 @@ test('the baseline is not out of date', () => {
     .filter(({ key, count }) => (now.get(key) ?? 0) < count)
     .map(({ key, count }) => `${key}: ${now.get(key) ?? 0} (baseline ${count})`);
   assert.deepEqual(stale, [], 'Run UPDATE_FEATURE_BASELINE=1 npm test to lower the baseline.');
+});
+
+test('each file the baseline allows says why', () => {
+  const base: Record<string, Record<string, number>> = JSON.parse(readFileSync(baselineFile, 'utf8'));
+  const files = Object.keys(counts);
+  if (process.env['UPDATE_FEATURE_BASELINE']) {
+    assert.deepEqual(
+      files.filter((file) => !REASONS[file]),
+      [],
+      'Add a reason for it to REASONS.'
+    );
+
+    return;
+  }
+
+  assert.deepEqual(
+    Object.keys(base).filter((file) => !REASONS[file]),
+    [],
+    'Add a reason for it to REASONS in tests/feature-names.test.ts.'
+  );
+  assert.deepEqual(
+    Object.keys(REASONS).filter((file) => !base[file]),
+    [],
+    'Remove the reason: the file no longer names a feature.'
+  );
 });

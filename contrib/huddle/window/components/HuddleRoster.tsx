@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HuddleInfo, HuddleMemberInfo } from '../../common/types';
-import { colorOf } from '../../../../src/renderer/src/actors/colors';
-import { notice, personaName } from '../../../../src/renderer/src/state';
-import { ipcErrorMessage } from '@/lib/errors';
+import {
+  cn,
+  colorOf,
+  ipcErrorMessage,
+  MemberAvatar,
+  notice,
+  PERSONA_COLOR,
+  personaName,
+  profileForName,
+  ProfilePopover
+} from '../../../../src/feature-api/renderer';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { useEdgeFade } from '@/components/ui/use-edge-fade';
-import { cn } from '@/lib/utils';
-import { MemberAvatar } from '../../../../src/renderer/src/actors/MemberAvatar';
-import { ProfilePopover, profileForName } from '../../../../src/renderer/src/actors/ProfilePopover';
-import { PERSONA_COLOR } from '../../../../src/renderer/src/actors/looks';
 import { ModeratorAvatar } from './huddle-messages';
 import { memberDot, memberStatus, moderatorDot } from '../members';
 import { formatUsedTokens } from '../token-labels';

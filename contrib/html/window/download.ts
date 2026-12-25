@@ -1,6 +1,4 @@
-import { api } from '../../../src/renderer/src/api';
-import { save } from '../../../src/renderer/src/components/downloads';
-import { flushEditors } from '../../../src/renderer/src/components/editor-state';
+import { api, flushEditors, save } from '../../../src/feature-api/renderer';
 import { buildMockupSrcDoc } from '../common/html';
 
 /** Download the active canvas as a standalone .html file. */

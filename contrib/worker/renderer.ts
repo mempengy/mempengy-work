@@ -1,4 +1,4 @@
-import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
+import type { RendererFeature } from '../../src/feature-api/renderer';
 import { workerCopy } from './copy';
 import { worker } from './shared';
 import { registerWorkers } from './window/register';

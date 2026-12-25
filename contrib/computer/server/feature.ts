@@ -11,10 +11,7 @@ import {
   type ComputerPermission,
   type ComputerStatus
 } from '../common/rules';
-import type { FirstPartyStartDeps } from '../../../src/main/first-party';
-import type { FeatureContext, FeatureRuntime } from '../../../src/main/contrib-host/types';
-import { implement } from '../../../src/main/contrib-host/types';
-import { thumbnail } from '../../../src/main/thumbnail';
+import { type FeatureContext, type FeatureRuntime, type FirstPartyStartDeps, implement, thumbnail } from '../../../src/feature-api/main';
 import { ComputerAccess, recordAccessAnswers } from './access';
 import { ChatAccessStore } from './chat-access';
 import { cuaDriver } from './driver';

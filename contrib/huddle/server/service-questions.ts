@@ -1,6 +1,5 @@
-import type { AgentEvent } from '../../../src/shared/events';
+import { type Actor, agentActor, type AgentEvent, agentIdOf } from '../../../src/feature-api/shared';
 import { huddleEventOf } from '../common/events';
-import { agentActor, agentIdOf, type Actor } from '../../../src/shared/actor';
 import type { HuddleAnswer } from '../common/types';
 import { answerNotice, askedNotice, decisionNotice, type AskedQuestion } from './prompts';
 import type { NewQuestion, QuestionRow } from './question-store';

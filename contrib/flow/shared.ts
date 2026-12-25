@@ -1,5 +1,5 @@
 /** Flow diagrams: interactive node-and-edge artifacts the user can pan, zoom and rearrange, made and changed by the agent's tools. */
-import type { ContribTool, FeatureManifest } from '../../src/shared/contrib';
+import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 
 const changing: ContribTool = { effect: 'internal', category: 'artifact', limits: { repeat: 'guard', changes: true } };
 

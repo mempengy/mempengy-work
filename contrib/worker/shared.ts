@@ -1,5 +1,5 @@
 /** Background workers: separate agents that each do one task in their own git worktree while the main agent carries on. */
-import type { ContribTool, FeatureManifest } from '../../src/shared/contrib';
+import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 
 const changing: ContribTool = { effect: 'repo-change', chats: ['code'], limits: { repeat: 'guard', changes: true } };
 

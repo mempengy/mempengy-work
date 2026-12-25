@@ -1,12 +1,18 @@
 import { useState } from 'preact/hooks';
 import { Sparkles } from 'lucide-preact';
-import { guessField, pickLook } from '../../../../src/themes/avatar-looks';
-import type { HatInput } from '../../../../src/shared/ipc';
-import { EYEWEAR_IDS, HEADWEAR_IDS, OUTFIT_IDS, PROP_IDS, normalizeLook } from '../../../../src/themes/avatar-ids';
-import { Avatar } from '../../../../src/themes/active-visuals';
-import { cn } from '@/lib/utils';
+import {
+  Avatar,
+  EYEWEAR_IDS,
+  guessField,
+  type HatInput,
+  HEADWEAR_IDS,
+  normalizeLook,
+  OUTFIT_IDS,
+  pickLook,
+  PROP_IDS
+} from '../../../../src/feature-api/shared';
+import { cn, colorOf } from '../../../../src/feature-api/renderer';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
-import { colorOf } from '../../../../src/renderer/src/actors/colors';
 import { huddleCopy } from '../../copy';
 
 const SLOTS = [

@@ -1,6 +1,5 @@
-import type { PartRules } from '../../../src/main/agent/tools/claim-rules';
-import { placeless } from '../../../src/main/agent/tools/claim-rules';
-import { NO_BLOCK } from '../../../src/shared/block-ids';
+import { type PartRules, placeless } from '../../../src/feature-api/main';
+import { NO_BLOCK } from '../../../src/feature-api/shared';
 import { parseFlow } from '../common/flow';
 
 function flowNodeIds(markdown: string): string[] {

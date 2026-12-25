@@ -35,5 +35,3 @@ export const manifests: FeatureManifest[] = [
   visuals,
   memory
 ];
-
-export type { ComputerMode, AccessScope } from './computer/common/rules';

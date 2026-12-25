@@ -1,9 +1,8 @@
 import { huddleBlockOf } from '../common/blocks';
-import type { Block } from '../../../src/shared/transcript';
+import type { Block } from '../../../src/feature-api/shared';
 import { isHuddleLine, quotedText } from '../common/lines';
 import { mentionedMembers } from '../common/mentions';
-import { splitQuotes } from '../../../src/renderer/src/quotes';
-import type { ReplyQuoteInfo } from '../../../src/renderer/src/chat-slots';
+import { type ReplyQuoteInfo, splitQuotes } from '../../../src/feature-api/renderer';
 
 type UserBlock = Extract<Block, { kind: 'user' }>;
 

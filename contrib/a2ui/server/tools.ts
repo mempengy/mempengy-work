@@ -2,10 +2,8 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import { a2uiComponentArg } from './args';
 import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, serializeA2UI, parseA2UI, type A2UISurface } from '../common/surface';
-import { errorMessage } from '../../../src/shared/errors';
-import { safe } from '../../../src/main/agent/tools/tool-helpers';
-import { titleArg, authorArg, replaceArg, baseVersionArg, idArg } from '../../../src/feature-api/main';
-import type { ArtifactSession } from '../../../src/main/agent/tools/artifact-session';
+import { errorMessage } from '../../../src/feature-api/shared';
+import { type ArtifactSession, authorArg, baseVersionArg, idArg, replaceArg, safe, titleArg } from '../../../src/feature-api/main';
 
 function a2uiCreateTool(session: ArtifactSession) {
   const { store, taskOf, guardReplace, creating } = session;

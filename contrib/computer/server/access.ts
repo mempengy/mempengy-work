@@ -3,7 +3,7 @@
  * for one turn or for the chat. A high-risk app needs an Allow of its own on top, whatever the setting. No Electron here, so it can be tested.
  */
 import { highRiskApps, isHighRiskApp, REQUEST_ACCESS, type AccessScope, type ComputerMode } from '../common/rules';
-import type { Decision } from '../../../src/shared/events';
+import type { Decision } from '../../../src/feature-api/shared';
 
 /** `ask`: a card may be shown. `denied`: the user said no in this turn. `off`: the setting is "never". */
 export type AccessState = 'allowed' | 'ask' | 'denied' | 'off';

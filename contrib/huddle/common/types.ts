@@ -1,5 +1,4 @@
-import type { Actor } from '../../../src/shared/actor';
-import type { AvatarLook } from '../../../src/themes/avatar-ids';
+import type { Actor, AvatarLook } from '../../../src/feature-api/shared';
 
 /** A saved set of experts. */
 export interface HuddleTeam {

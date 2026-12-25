@@ -1,9 +1,7 @@
-import type { AgentEvent } from '../../../src/shared/events';
+import type { AgentEvent } from '../../../src/feature-api/shared';
 import { huddleEventOf } from '../common/events';
 import type { HuddleInfo } from '../common/types';
-import { setPane } from '../../../src/renderer/src/layout';
-import { refreshThreads } from '../../../src/renderer/src/state';
-import { openTab } from '../../../src/renderer/src/tabs';
+import { openTab, refreshThreads, setPane } from '../../../src/feature-api/renderer';
 import { loadMemberNames } from './api';
 import { huddleOf, replyingOf, setHuddle, setReplying } from './state';
 import { huddleClient } from './client';

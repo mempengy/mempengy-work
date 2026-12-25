@@ -1,16 +1,9 @@
-import { VersionHistory } from '../../../src/renderer/src/components/version-history';
-import { ArtifactMeta } from '../../../src/renderer/src/components/ArtifactMeta';
+import { api, ArtifactMeta, cn, SaveNotice, useArtifactSession, usePaneThreadId, VersionHistory } from '../../../src/feature-api/renderer';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Code2, Eye, Maximize2, Monitor, Smartphone, Tablet } from 'lucide-preact';
 
-import { useArtifactSession } from '../../../src/renderer/src/components/use-artifact-session';
-import { SaveNotice } from '../../../src/renderer/src/components/SaveNotice';
 import { buildMockupSrcDoc, HTML_VIEWPORT_WIDTH, type HtmlViewport } from '../common/html';
-import type { ArtifactVersion } from '../../../src/shared/ipc';
-import { cn } from '../../../src/renderer/src/lib/utils';
-import { api } from '../../../src/renderer/src/api';
-import { copy } from '../../../src/themes/active';
-import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
+import { type ArtifactVersion, copy } from '../../../src/feature-api/shared';
 import { useHtmlHistoryOpen } from './history-state';
 
 const VIEWPORTS: { id: HtmlViewport; label: string; icon: typeof Monitor }[] = [

@@ -1,10 +1,12 @@
 // The window's one way into `contrib/`. Everything is looked up when asked, so a feature may import core modules that import this.
-import { rendererFeatures } from '../../../../contrib/renderer';
+// The features are handed in when the window starts (`startFeatures`), so that this file does not import them and they may import the core.
 import type { ContribTab } from '@/tabs';
 import type { AgentEvent, Decision } from '../../../shared/events';
 import { setPreviews } from './client';
 import { setFeatureArtifactTypes } from './artifact-types';
-import type { ApprovalWords, FeatureSettings, FeatureTab, FeatureToggle, ToolView, ToolWords } from './types';
+import type { ApprovalWords, FeatureSettings, FeatureTab, FeatureToggle, RendererFeature, ToolView, ToolWords } from './types';
+
+let rendererFeatures: RendererFeature[] = [];
 
 const tabs = (): FeatureTab[] => rendererFeatures.flatMap((feature) => feature.tabs ?? []);
 
@@ -35,6 +37,18 @@ export const featureApprovalWords = (tool: string): ApprovalWords | undefined =>
 
 export const featureToolView = (tool: string): ToolView | undefined => rendererFeatures.find((feature) => feature.toolViews?.[tool])?.toolViews?.[tool];
 
+/** The file a feature shows in the dev preview, where no app answers. */
+export async function featureFakeFile(path: string) {
+  for (const feature of rendererFeatures) {
+    const file = await feature.fakeFile?.(path);
+    if (file) {
+      return file;
+    }
+  }
+
+  return undefined;
+}
+
 export const featureDemos = () => rendererFeatures.flatMap((feature) => feature.demos ?? []);
 
 export const featureDemoEvent = (threadId: string, event: AgentEvent) => rendererFeatures.forEach((feature) => feature.onDemoEvent?.(threadId, event));
@@ -42,7 +56,13 @@ export const featureDemoEvent = (threadId: string, event: AgentEvent) => rendere
 export const featureDemoAnswer = (threadId: string, decisions: Decision[]) =>
   rendererFeatures.map((feature) => feature.answerDemo?.(threadId, decisions)).find((steps) => steps !== undefined);
 
-export function startFeatures() {
+/** Tell the window which features there are. `startFeatures` does this, and then starts them. */
+export function provideFeatures(features: RendererFeature[]) {
+  rendererFeatures = features;
+}
+
+export function startFeatures(features: RendererFeature[]) {
+  provideFeatures(features);
   rendererFeatures.forEach((feature) => setFeatureArtifactTypes(feature.artifactTypes ?? {}));
   setPreviews((id) => rendererFeatures.find((feature) => feature.manifest.id === id)?.preview);
   rendererFeatures.forEach((feature) => feature.start?.());

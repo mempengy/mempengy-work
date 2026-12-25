@@ -1,22 +1,26 @@
-import { copy, theme } from '../../../../src/themes/active';
+import { agentActor, copy, theme } from '../../../../src/feature-api/shared';
 import { ChevronRight, Users } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Hat } from '../../common/hats';
 import { PRESET_HATS } from '../../common/hats';
 import type { HuddleMemberInfo } from '../../common/types';
-import { agentActor } from '../../../../src/shared/actor';
-import { colorOf } from '../../../../src/renderer/src/actors/colors';
-import { useDocs } from '@/docs';
+import {
+  colorOf,
+  initialsOf,
+  ipcErrorMessage,
+  MemberAvatar,
+  notice,
+  PERSONA_COLOR,
+  personaLook,
+  personaName,
+  statusOf,
+  useDocs,
+  usePaneThreadId
+} from '../../../../src/feature-api/renderer';
 import { huddleOf, memberNamesOf } from '../state';
-import { notice, personaName } from '../../../../src/renderer/src/state';
-import { ipcErrorMessage } from '@/lib/errors';
 import { loadHuddle } from '../api';
-import { statusOf } from '../../../../src/renderer/src/agent';
-import { MemberAvatar } from '../../../../src/renderer/src/actors/MemberAvatar';
-import { PERSONA_COLOR, initialsOf, personaLook } from '../../../../src/renderer/src/actors/looks';
 import { openModerator, openTrace } from './huddle-messages';
 import { memberDot, moderatorDot } from '../members';
-import { usePaneThreadId } from '@/pane-context';
 import { huddleClient } from '../client';
 import { huddleCopy } from '../../copy';
 

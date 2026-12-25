@@ -4,9 +4,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { huddleOrm } from './orm';
 import { chatHats, hats, huddleMembers, huddles, huddleTeams } from './schema';
 import { PRESET_HATS, SHORT_LIMIT, type Hat } from '../common/hats';
-import { guessField, pickLook } from '../../../src/themes/avatar-looks';
-import type { AvatarLook } from '../../../src/themes/avatar-ids';
-import { DEFAULT_PERSONA, type HatInput } from '../../../src/shared/ipc';
+import { type AvatarLook, DEFAULT_PERSONA, guessField, type HatInput, pickLook } from '../../../src/feature-api/shared';
 import type { HuddleTeam } from '../common/types';
 import { huddleCopy } from '../copy';
 

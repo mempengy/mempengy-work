@@ -1,5 +1,5 @@
 import type { Hat } from '../common/hats';
-import { implement, type FeatureIpc } from '../../../src/main/contrib-host/types';
+import { implement, type FeatureIpc } from '../../../src/feature-api/main';
 import { huddleContract } from '../common/ipc';
 import type { ChatHatStore, HatStore, TeamStore } from './hat-store';
 import type { HuddleService } from './service';

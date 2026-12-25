@@ -4,7 +4,7 @@ import { HuddleDialog } from './HuddleDialog';
 import { openTrace } from './huddle-messages';
 import { HuddleRoster } from './HuddleRoster';
 import { useEffect } from 'preact/hooks';
-import { usePaneContext } from '@/pane-context';
+import { usePaneContext } from '../../../../src/feature-api/renderer';
 import { loadHuddle } from '../api';
 
 /** The faces of a running huddle, under the chat's header, and the dialog that starts one. */

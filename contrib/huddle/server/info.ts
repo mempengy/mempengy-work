@@ -1,9 +1,7 @@
-import { NO_BLOCK } from '../../../src/shared/block-ids';
-import { agentActor, type Actor } from '../../../src/shared/actor';
+import { type Actor, agentActor, NO_BLOCK } from '../../../src/feature-api/shared';
 import { PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../common/hats';
 import type { HuddleInfo } from '../common/types';
-import type { ArtifactStore } from '../../../src/main/artifacts';
-import type { ClaimStore } from '../../../src/main/claims';
+import type { ArtifactStore, ClaimStore } from '../../../src/feature-api/main';
 import type { HuddleStore, MemberRow } from './store';
 
 export interface InfoDeps {

@@ -1,8 +1,6 @@
-import { agentActor, type Actor } from '../../../src/shared/actor';
-import type { AgentEvent } from '../../../src/shared/events';
+import { type Actor, agentActor, type AgentEvent, categoryOf } from '../../../src/feature-api/shared';
 import type { HuddleEvent } from '../common/events';
-import { categoryOf } from '../../../src/shared/policy';
-import type { ArtifactStore } from '../../../src/main/artifacts';
+import type { ArtifactStore } from '../../../src/feature-api/main';
 import type { HuddleStore, MemberRow } from './store';
 
 export interface ActivityDeps {

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
-import { agentActor, agentIdOf, type Actor } from '../../../src/shared/actor';
+import { agentActor, agentIdOf, type Actor } from '../../../src/feature-api/shared';
 import { DEFAULT_BUDGET_TOKENS, type Hat } from '../common/hats';
 import { huddleOrm } from './orm';
 import { huddleFocus, huddleInbox, huddleMembers, huddleMessages, huddleQuestions, huddles } from './schema';

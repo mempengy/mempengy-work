@@ -1,8 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { huddleBlockOf } from '../../common/blocks';
-import type { Block } from '../../../../src/shared/transcript';
+import type { Block } from '../../../../src/feature-api/shared';
 import { HUDDLE_FEATURE } from '../../common/events';
-import type { RowMarks } from '../../../../src/renderer/src/chat-slots';
+import type { RowMarks } from '../../../../src/feature-api/renderer';
 import type { HuddleStats } from '../rows';
 import { HuddleMarker, HuddleMessage, HuddleRosterLine, MESSAGE_BODY, MODERATOR_ROW, ModeratorAvatar, ModeratorName } from './huddle-messages';
 import { huddleCopy } from '../../copy';

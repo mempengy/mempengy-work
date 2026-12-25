@@ -1,4 +1,4 @@
-import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
+import type { RendererFeature } from '../../src/feature-api/renderer';
 import { PRESET_HATS } from './common/hats';
 import { DEFAULT_HUDDLE_SETTINGS, type HuddleSettings } from './common/settings';
 import { huddle } from './shared';

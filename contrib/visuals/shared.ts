@@ -1,5 +1,5 @@
 /** Pictures and pages the agent puts in the chat reply, where they stay. */
-import type { ContribTool, FeatureManifest } from '../../src/feature-api/shared';
+import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 
 /** Nothing leaves the machine, so neither tool asks; both put what to draw beside their reply. */
 const showing: ContribTool = { effect: 'internal', limits: { repeat: 'free' } };

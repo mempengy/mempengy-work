@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import type { ImportShift } from '../../../src/main/transfer/shift';
+import type { ImportShift } from '../../../src/feature-api/main';
 
 type Row = Record<string, SQLInputValue>;
 

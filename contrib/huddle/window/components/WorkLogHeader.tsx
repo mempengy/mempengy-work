@@ -1,8 +1,6 @@
 import { Check, Loader2, X } from 'lucide-preact';
-import { ContextMeter } from '../../../../src/renderer/src/components/chat/composer-parts';
-import { MemberAvatar } from '../../../../src/renderer/src/actors/MemberAvatar';
-import { copy } from '../../../../src/themes/active';
-import type { AvatarLook } from '../../../../src/themes/avatar-ids';
+import { ContextMeter, MemberAvatar } from '../../../../src/feature-api/renderer';
+import { type AvatarLook, copy } from '../../../../src/feature-api/shared';
 import { huddleCopy } from '../../copy';
 
 export type WorkLogState = 'working' | 'summarizing' | 'idle' | 'done' | 'blocked';

@@ -1,8 +1,7 @@
 import { huddleBlockOf } from '../common/blocks';
-import type { Block } from '../../../src/shared/transcript';
+import type { Block } from '../../../src/feature-api/shared';
 import { isHuddleLine } from '../common/lines';
-import type { RowMarks } from '../../../src/renderer/src/chat-slots';
-import { isGroupable, type Item } from '../../../src/renderer/src/groups';
+import { isGroupable, type Item, type RowMarks } from '../../../src/feature-api/renderer';
 
 /** A huddle so far (at its start marker) or in all (at its end marker). */
 export interface HuddleStats {

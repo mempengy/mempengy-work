@@ -1,5 +1,5 @@
-import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
-import { copy } from '../../src/themes/active';
+import type { RendererFeature } from '../../src/feature-api/renderer';
+import { copy } from '../../src/feature-api/shared';
 import { computer } from './shared';
 import { copy as computerCopy } from './copy';
 import { answerComputerDemo, computerDemos, endComputerDemo } from './dev/demos';

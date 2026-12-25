@@ -1,5 +1,5 @@
 /** The huddle's tools, as the members and the facilitator call them. Starting, adding or removing an expert always asks. */
-import type { ContribTool, FeatureManifest } from '../../src/shared/contrib';
+import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 
 const internal = (limits: ContribTool['limits'] = { repeat: 'guard' }): ContribTool => ({ effect: 'internal', chats: ['work'], limits });
 const spending: ContribTool = { effect: 'spend', chats: ['work'], limits: { repeat: 'guard' } };

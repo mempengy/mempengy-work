@@ -1,13 +1,10 @@
 import { GitBranch, Loader2, ShieldAlert } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import { refreshThreads, selectThread } from '../../../src/renderer/src/state';
+import { cn, refreshThreads, selectThread, TaskGroup, TaskListRow, usePaneThreadId } from '../../../src/feature-api/renderer';
 import type { WorkerInfo, WorkerStatus } from '../common/types';
-import { cn } from '../../../src/renderer/src/lib/utils';
-import { TaskGroup, TaskListRow } from '../../../src/renderer/src/components/rightpane/task-list-parts';
 import { workerCopy } from '../copy';
-import { copy } from '../../../src/themes/active';
+import { copy } from '../../../src/feature-api/shared';
 import { workerClient } from './client';
-import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
 
 const LABEL: Record<WorkerStatus, string> = {
   running: copy.common.working,

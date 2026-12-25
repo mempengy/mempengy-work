@@ -1,4 +1,4 @@
-import type { MainFeature } from '../../src/main/contrib-host/types';
+import type { MainFeature } from '../../src/feature-api/main';
 import { exportHuddleData, importHuddleData, sweepHuddleData } from './server/data';
 import { createHuddle } from './server/feature';
 import { HuddleSettingsStore } from './server/settings';

@@ -1,12 +1,17 @@
-import { copy, theme } from '../../../src/themes/active';
+import { copy, theme } from '../../../src/feature-api/shared';
 import type { HuddleMemberInfo } from '../common/types';
-import { initialsOf, personaLook } from '../../../src/renderer/src/actors/looks';
-import { colorOf } from '../../../src/renderer/src/actors/colors';
-import type { Look, Profile } from '../../../src/renderer/src/chat-slots';
-import { statusOf } from '../../../src/renderer/src/agent';
-import { activeId, personaName } from '../../../src/renderer/src/state';
-import { openTab } from '../../../src/renderer/src/tabs';
-import { setPane } from '../../../src/renderer/src/layout';
+import {
+  activeId,
+  colorOf,
+  initialsOf,
+  type Look,
+  openTab,
+  personaLook,
+  personaName,
+  type Profile,
+  setPane,
+  statusOf
+} from '../../../src/feature-api/renderer';
 import { hatList, hatsByThread, huddle, huddlesByThread, loadHats, memberNames, memberNamesByThread, memberNamesOf, huddleOf } from './state';
 import { EXPERT_TAB, FACILITATOR_TAB } from './tab-kinds';
 import { huddleCopy } from '../copy';

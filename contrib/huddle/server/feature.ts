@@ -3,16 +3,18 @@
  * handlers), and a few things only it needs: authorship of documents, and claims on them.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import { agentActor, agentIdOf, type Actor } from '../../../src/shared/actor';
+import { type Actor, agentActor, agentIdOf, copy, DEFAULT_PERSONA } from '../../../src/feature-api/shared';
 import { PRESET_HATS } from '../common/hats';
-import { DEFAULT_PERSONA } from '../../../src/shared/ipc';
-import { copy } from '../../../src/themes/active';
-import type { ClaimAccess } from '../../../src/main/agent/tools/artifact-session';
-import type { ArtifactStore } from '../../../src/main/artifacts';
-import { ClaimStore, locksOf } from '../../../src/main/claims';
-import type { ThreadStore } from '../../../src/main/db';
-import type { Settings } from '../../../src/main/settings';
-import type { TranscriptStore } from '../../../src/main/transcript-store';
+import {
+  type ArtifactStore,
+  type ClaimAccess,
+  ClaimStore,
+  type FirstPartyFeature,
+  locksOf,
+  type Settings,
+  type ThreadStore,
+  type TranscriptStore
+} from '../../../src/feature-api/main';
 import { HuddleAddressing } from './addressing';
 import { dropChatData } from './data';
 import { huddleAgentExtension } from './agent-extension';
@@ -24,7 +26,6 @@ import type { HuddleSettingsStore } from './settings';
 import { toFeatureEvent } from '../common/events';
 import { HuddleService } from './service';
 import { HuddleStore } from './store';
-import type { FirstPartyFeature } from '../../../src/main/first-party';
 import { huddleThreadHooks } from './thread-hooks';
 import { huddleTools } from './tools';
 

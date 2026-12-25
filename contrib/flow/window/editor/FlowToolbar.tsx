@@ -1,7 +1,7 @@
 import { ArrowRightLeft, Code2, Copy, Eye, LayoutGrid, Magnet, Map as MapIcon, Maximize2, Plus, Redo2, Undo2 } from 'lucide-preact';
 import type { FlowDirection } from '../../common/flow';
-import { cn } from '../../../../src/renderer/src/lib/utils';
-import { copy } from '../../../../src/themes/active';
+import { cn } from '../../../../src/feature-api/renderer';
+import { copy } from '../../../../src/feature-api/shared';
 import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';
 import { DIRECTION_NAME } from './model';
 

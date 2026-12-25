@@ -1,4 +1,4 @@
-import type { MainFeature } from '../../src/main/contrib-host/types';
+import type { MainFeature } from '../../src/feature-api/main';
 import { createWorker } from './server/feature';
 import { WORKER_STEPS } from './server/steps';
 import { worker } from './shared';

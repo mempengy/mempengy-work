@@ -1,4 +1,4 @@
-import { defineContract } from '../../../src/shared/contrib';
+import { defineContract } from '../../../src/feature-api/contract';
 import type { WorkerInfo } from './types';
 
 export interface WorkerApi {

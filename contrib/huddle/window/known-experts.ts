@@ -1,6 +1,4 @@
-import { colorOf } from '../../../src/renderer/src/actors/colors';
-import { PERSONA_COLOR } from '../../../src/renderer/src/actors/looks';
-import { personaName } from '../../../src/renderer/src/state';
+import { colorOf, PERSONA_COLOR, personaName } from '../../../src/feature-api/renderer';
 import { hatList, huddleOf, memberNamesOf } from './state';
 
 interface Known {

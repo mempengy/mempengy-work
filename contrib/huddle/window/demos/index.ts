@@ -1,5 +1,5 @@
-import type { AgentEvent } from '../../../../src/shared/events';
-import type { RendererFeature } from '../../../../src/renderer/src/contrib-host/types';
+import type { AgentEvent } from '../../../../src/feature-api/shared';
+import type { RendererFeature } from '../../../../src/feature-api/renderer';
 import { toFeatureEvent, type HuddleEvent } from '../../common/events';
 import { playHatch } from './hatch';
 import { playHuddle } from './huddle';

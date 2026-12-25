@@ -1,9 +1,8 @@
-import { defineContract } from '../../../src/shared/contrib';
-import type { Actor } from '../../../src/shared/actor';
+import { defineContract } from '../../../src/feature-api/contract';
+import type { Actor, HatInput } from '../../../src/feature-api/shared';
 import type { Hat } from './hats';
 import type { HuddleSettings } from './settings';
 import type { HuddleAnswer, HuddleInfo, HuddleTeam } from './types';
-import type { HatInput } from '../../../src/shared/ipc/chats';
 
 /** The huddle: its experts, teams and the conversation with them. */
 export interface HuddleApi {

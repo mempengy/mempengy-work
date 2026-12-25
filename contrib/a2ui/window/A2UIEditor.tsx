@@ -1,16 +1,9 @@
-import { ArtifactMeta } from '../../../src/renderer/src/components/ArtifactMeta';
+import { api, ArtifactMeta, cn, SaveNotice, useArtifactSession, usePaneThreadId, VersionHistory } from '../../../src/feature-api/renderer';
 import { useEffect, useState } from 'preact/hooks';
 import { Code2, Eye } from 'lucide-preact';
 
-import { useArtifactSession } from '../../../src/renderer/src/components/use-artifact-session';
-import { VersionHistory } from '../../../src/renderer/src/components/version-history';
-import { SaveNotice } from '../../../src/renderer/src/components/SaveNotice';
 import { A2UISurfaceView } from './A2UISurfaceView';
-import type { ArtifactVersion } from '../../../src/shared/ipc';
-import { cn } from '../../../src/renderer/src/lib/utils';
-import { api } from '../../../src/renderer/src/api';
-import { copy } from '../../../src/themes/active';
-import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
+import { type ArtifactVersion, copy } from '../../../src/feature-api/shared';
 import { useA2uiHistoryOpen } from './history-state';
 
 type Mode = 'preview' | 'json';

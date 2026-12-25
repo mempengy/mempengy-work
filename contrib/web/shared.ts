@@ -1,5 +1,5 @@
 /** Searching the web and reading pages, without driving the browser. */
-import type { ContribTool, FeatureManifest } from '../../src/feature-api/shared';
+import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 
 /** The researcher helper gets both, and any sub-agent that only reads may use them. */
 const reading: ContribTool = { effect: 'web', subagentRead: true, forResearch: true, limits: { repeat: 'guard', rereadable: true } };

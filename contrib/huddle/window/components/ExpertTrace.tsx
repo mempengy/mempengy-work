@@ -1,25 +1,40 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { Square } from 'lucide-preact';
 import { huddleOf, memberNamesOf } from '../state';
-import { ensureLoaded, loadedStateOf, stateOf, stopThread } from '@/agent';
-import { personaName } from '@/state';
-import { agentActor } from '../../../../src/shared/actor';
+import {
+  agentLook,
+  AskPanel,
+  Blocks,
+  draftLabel,
+  draftOf,
+  ensureLoaded,
+  loadedStateOf,
+  modelStatus,
+  personaLook,
+  personaName,
+  ReportCard,
+  RunTrace,
+  stateOf,
+  stopThread,
+  ThinkingRow,
+  usePaneThreadId,
+  WorkingRow
+} from '../../../../src/feature-api/renderer';
+import {
+  agentActor,
+  copy,
+  isPlanApproval,
+  Queue,
+  shouldShowInitialThinking,
+  type Status,
+  thinkingStartedAt,
+  type TState,
+  Waiting
+} from '../../../../src/feature-api/shared';
 import { moderatorBlocks } from '../../common/lines';
-import { isPlanApproval, shouldShowInitialThinking, thinkingStartedAt, type Status, type TState } from '../../../../src/shared/transcript';
 import type { HuddleMemberInfo } from '../../common/types';
-import { Queue, Waiting } from '../../../../src/themes/active-visuals';
-import { ThinkingRow } from '../../../../src/renderer/src/components/chat/ThinkingRow';
-import { modelStatus } from '@/tool-drafts';
-import { draftLabel, draftOf } from '../../../../src/renderer/src/components/chat/draft-words';
-import { WorkingRow } from '../../../../src/renderer/src/components/chat/WorkingRow';
-import { Blocks } from '../../../../src/renderer/src/components/chat/Blocks';
-import { ReportCard, RunTrace } from '../../../../src/renderer/src/components/chat/RunTrace';
-import { AskPanel } from '../../../../src/renderer/src/components/chat/ask-panel';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
-import { agentLook, personaLook } from '../../../../src/renderer/src/actors/looks';
 import { WorkLogHeader, type WorkLogState } from './WorkLogHeader';
-import { copy } from '../../../../src/themes/active';
-import { usePaneThreadId } from '@/pane-context';
 import { huddleClient } from '../client';
 import { huddleCopy } from '../../copy';
 

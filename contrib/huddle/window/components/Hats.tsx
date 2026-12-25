@@ -1,15 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Plus, Search, UserPlus } from 'lucide-preact';
 import { PRESET_HATS, type Hat } from '../../common/hats';
-import type { HatInput } from '../../../../src/shared/ipc';
-import { notice } from '@/state';
-import { ipcErrorMessage } from '@/lib/errors';
+import { copy, type HatInput } from '../../../../src/feature-api/shared';
+import { colorOf, ipcErrorMessage, MemberAvatar, notice } from '../../../../src/feature-api/renderer';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { Input } from '../../../../src/renderer/src/components/ui/input';
-import { colorOf } from '../../../../src/renderer/src/actors/colors';
-import { MemberAvatar } from '../../../../src/renderer/src/actors/MemberAvatar';
 import { HatEditor, HatView, NEW_LOOK, modelName } from './HatEditor';
-import { copy } from '../../../../src/themes/active';
 import { huddleClient } from '../client';
 import { huddleCopy } from '../../copy';
 

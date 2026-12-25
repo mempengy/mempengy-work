@@ -1,5 +1,4 @@
-import type { BodyProps } from '@/components/rightpane/tab-def';
-import type { ContribTab } from '@/tabs';
+import type { BodyProps, ContribTab } from '../../../src/feature-api/renderer';
 import { ExpertTrace } from './components/ExpertTrace';
 import { ExpertsList } from './components/ExpertsList';
 

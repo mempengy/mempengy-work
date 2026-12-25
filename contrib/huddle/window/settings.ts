@@ -1,7 +1,7 @@
 /** What the user chose about huddles, as the main process last said. They live in the huddle's own file, not in the app's settings. */
 import { signal } from '@preact/signals';
 import { DEFAULT_HUDDLE_SETTINGS, type HuddleSettings } from '../common/settings';
-import { guarded } from '../../../src/renderer/src/state/notice';
+import { guarded } from '../../../src/feature-api/renderer';
 import { huddleClient } from './client';
 
 /** Null until the first answer; read as the defaults, so huddles are off. */

@@ -1,4 +1,4 @@
-import { copy } from '../../../../src/themes/active';
+import { copy } from '../../../../src/feature-api/shared';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import type { FlowSource } from './use-flow-source';
 

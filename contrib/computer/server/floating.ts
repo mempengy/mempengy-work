@@ -1,6 +1,6 @@
 /** Windows of ours that show what the agent does on the desktop. The agent is refused them, and window screenshots leave them out. */
 import electron, { type BrowserWindow, type Rectangle } from 'electron';
-import { markOverlay } from '../../../src/main/overlay-windows';
+import { markOverlay } from '../../../src/feature-api/main';
 
 export const page = (html: string) => `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 

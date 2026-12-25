@@ -1,6 +1,6 @@
 import { Workflow } from 'lucide-preact';
-import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
-import { copy } from '../../src/themes/active';
+import type { RendererFeature } from '../../src/feature-api/renderer';
+import { copy } from '../../src/feature-api/shared';
 import { copy as toolCopy } from './copy';
 import { flow } from './shared';
 import { FlowActions } from './window/FlowActions';

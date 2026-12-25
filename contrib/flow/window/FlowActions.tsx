@@ -1,5 +1,5 @@
-import { HistoryDownloadActions } from '../../../src/renderer/src/components/rightpane/HistoryDownloadActions';
-import { copy } from '../../../src/themes/active';
+import { HistoryDownloadActions } from '../../../src/feature-api/renderer';
+import { copy } from '../../../src/feature-api/shared';
 import { downloadFlow } from './download';
 import { useFlowHistoryOpen } from './history-state';
 

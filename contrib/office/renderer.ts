@@ -18,6 +18,11 @@ function answerLiveRequests() {
 export const officeRenderer: RendererFeature = {
   manifest: office,
   start: answerLiveRequests,
+  fakeFile: async (path) => {
+    const { fakeDeck } = await import('./dev/fake-deck');
+
+    return fakeDeck(path);
+  },
   artifactTypes: {
     file: {
       icon: (format) => officeMeta(format).icon,

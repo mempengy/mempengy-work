@@ -1,4 +1,4 @@
-import type { AgentEvent } from '../../../../src/shared/events';
+import type { AgentEvent } from '../../../../src/feature-api/shared';
 import type { HuddleEvent } from '../../common/events';
 
 /** Two experts wait for the user's decisions, for the card above the message box. */

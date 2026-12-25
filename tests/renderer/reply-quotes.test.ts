@@ -1,3 +1,4 @@
+import './page-stub';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findReplyQuotes } from '../../contrib/huddle/window/reply-quotes';

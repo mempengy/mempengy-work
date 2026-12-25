@@ -1,6 +1,5 @@
 import { setFocus } from './state';
-import { notice } from '../../../src/renderer/src/state';
-import { ipcErrorMessage } from '@/lib/errors';
+import { ipcErrorMessage, notice } from '../../../src/feature-api/renderer';
 import { huddleClient } from './client';
 
 /** Forgets who the user is talking to: the next message goes to the facilitator again. */

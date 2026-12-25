@@ -4,7 +4,7 @@
  */
 import { isOffLimitsApp } from '../common/rules';
 import type { AppInfo, ComputerDriver, WindowInfo } from './driver';
-import { theme } from '../../../src/themes/active';
+import { theme } from '../../../src/feature-api/shared';
 
 /** What each chat has been allowed, for as long as Mempengy is running. A tool records it, and it only runs once allowed. */
 const grants = new Map<string, Set<string>>();

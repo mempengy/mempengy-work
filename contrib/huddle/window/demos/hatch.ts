@@ -1,4 +1,4 @@
-import type { AgentEvent } from '../../../../src/shared/events';
+import type { AgentEvent } from '../../../../src/feature-api/shared';
 
 /** Events with the pause before each, in ms. */
 type Steps = [number, AgentEvent][];

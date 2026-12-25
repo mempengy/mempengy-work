@@ -1,5 +1,4 @@
-import type { ChatSlots } from '../../../src/renderer/src/chat-slots';
-import type { ToolWords } from '../../../src/renderer/src/contrib-host/types';
+import type { ChatSlots, ToolWords } from '../../../src/feature-api/renderer';
 import { huddleCopy } from '../copy';
 
 /** How the transcript says each of the huddle's tool calls. */

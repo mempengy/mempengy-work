@@ -1,12 +1,8 @@
 import { useRef } from 'preact/hooks';
 import type { HuddleQuestion } from '../../common/types';
-import { AskPanel, type PanelAnswer } from '../../../../src/renderer/src/components/chat/ask-panel';
-import { ProfilePopover, profileForName } from '../../../../src/renderer/src/actors/ProfilePopover';
-import { ipcErrorMessage } from '@/lib/errors';
-import { notice } from '../../../../src/renderer/src/state';
+import { AskPanel, ipcErrorMessage, notice, type PanelAnswer, profileForName, ProfilePopover, usePaneThreadId } from '../../../../src/feature-api/renderer';
 import { isHuddleLive } from '../members';
 import { huddleOf } from '../state';
-import { usePaneThreadId } from '@/pane-context';
 import { huddleClient } from '../client';
 import { huddleCopy } from '../../copy';
 

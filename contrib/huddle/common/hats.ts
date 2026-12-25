@@ -1,4 +1,4 @@
-import type { AvatarLook } from '../../../src/themes/avatar-ids';
+import type { AvatarLook } from '../../../src/feature-api/shared';
 import { huddleCopy } from '../copy';
 
 /**

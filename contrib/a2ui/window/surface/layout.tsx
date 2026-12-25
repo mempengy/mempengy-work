@@ -1,8 +1,8 @@
 import { resolveBinding } from '../../common/surface';
-import { cn } from '@/lib/utils';
+import { cn } from '../../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import { copy } from '../../../../src/themes/active';
+import { copy } from '../../../../src/feature-api/shared';
 import { asStr, asNum, type NodeContext } from './context';
 
 function gapClass(gap: unknown): string {

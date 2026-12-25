@@ -1,5 +1,5 @@
 /** Computer use: seeing and controlling other apps on the Mac, with the user's say-so. */
-import type { ContribTool, FeatureManifest } from '../../src/shared/contrib';
+import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 import { COMPUTER_GUIDE } from './common/guide';
 
 /** Looking again is normal, and an old look can be had again. */

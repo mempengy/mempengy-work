@@ -1,4 +1,4 @@
-import { applyMention, mentionedMembers, mentionQuery } from '../../../src/shared/mentions';
+import { applyMention, mentionedMembers, mentionQuery } from '../../../src/feature-api/shared';
 import type { Hat } from './hats';
 
 export { applyMention, mentionedMembers, mentionQuery };

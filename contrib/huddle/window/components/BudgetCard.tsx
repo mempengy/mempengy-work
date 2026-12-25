@@ -1,11 +1,9 @@
 import { useState } from 'preact/hooks';
 import { BUDGET_STEP_TOKENS } from '../../common/hats';
-import { notice } from '../../../../src/renderer/src/state';
-import { ipcErrorMessage } from '@/lib/errors';
+import { ipcErrorMessage, notice, usePaneThreadId } from '../../../../src/feature-api/renderer';
 import { isHuddleLive } from '../members';
 import { huddleOf } from '../state';
 import { formatBudget, formatUsedTokens } from '../token-labels';
-import { usePaneThreadId } from '@/pane-context';
 import { huddleClient } from '../client';
 import { huddleCopy } from '../../copy';
 

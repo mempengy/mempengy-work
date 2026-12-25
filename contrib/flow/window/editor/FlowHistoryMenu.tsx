@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import { api } from '../../../../src/renderer/src/api';
+import { api, type ArtifactSession, artifactTick, usePaneThreadId } from '../../../../src/feature-api/renderer';
 
-import type { ArtifactVersion } from '../../../../src/shared/ipc';
-import { copy } from '../../../../src/themes/active';
-import type { ArtifactSession } from '../../../../src/renderer/src/components/artifact-session';
-import { artifactTick } from '../../../../src/renderer/src/components/editor-state';
+import { type ArtifactVersion, copy } from '../../../../src/feature-api/shared';
 import { useAnimatedPresence } from '../../../../src/renderer/src/components/ui/motion';
-import { usePaneThreadId } from '../../../../src/renderer/src/pane-context';
 import { useFlowHistoryOpen } from '../history-state';
 
 const ago = (time: number) => new Date(time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });

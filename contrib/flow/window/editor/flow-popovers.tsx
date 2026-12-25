@@ -1,7 +1,7 @@
 import { useRef } from 'preact/hooks';
 import { Trash2 } from 'lucide-preact';
 import type { FlowNodeKind } from '../../common/flow';
-import { copy } from '../../../../src/themes/active';
+import { copy } from '../../../../src/feature-api/shared';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { Input } from '../../../../src/renderer/src/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../../src/renderer/src/components/ui/popover';

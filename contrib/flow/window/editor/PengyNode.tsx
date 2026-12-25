@@ -3,9 +3,9 @@ import { useContext, useEffect, useRef } from 'preact/hooks';
 import { Handle, type Node, type NodeProps } from '@xyflow/react';
 import { GitBranch, LogIn, LogOut, Settings2 } from 'lucide-preact';
 import type { FlowNodeKind } from '../../common/flow';
-import { cn } from '../../../../src/renderer/src/lib/utils';
+import { cn } from '../../../../src/feature-api/renderer';
 import { Tip } from '../../../../src/renderer/src/components/ui/tooltip';
-import { copy } from '../../../../src/themes/active';
+import { copy } from '../../../../src/feature-api/shared';
 import { sourcePos, targetPos, type PengyNodeData } from './model';
 
 export type NodeActions = {

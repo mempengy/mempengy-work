@@ -112,6 +112,8 @@ export interface RendererFeature {
   /** Stands in for the main process when the interface runs in a plain browser tab. */
   preview?: Record<string, (...args: never[]) => unknown>;
   /** Messages the preview's stand-in agent answers with a canned run: the pattern, and the run's events with the pause before each (ms). */
+  /** A file of this feature's kind for the dev preview, where no app reads the real one. */
+  fakeFile?: (path: string) => Promise<{ name: string; size: number; mtime: number; bytes: Uint8Array } | undefined>;
   demos?: [pattern: RegExp, play: (threadId: string, message: string) => [number, AgentEvent][]][];
   /** Told of every event the stand-in agent plays, so the feature's window state follows the demo as it would follow a real run. */
   onDemoEvent?: (threadId: string, event: AgentEvent) => void;

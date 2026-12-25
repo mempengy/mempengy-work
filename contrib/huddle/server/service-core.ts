@@ -1,14 +1,8 @@
-import { agentIdOf, type Actor } from '../../../src/shared/actor';
+import { type Actor, type AgentEvent, agentIdOf, DEFAULT_PARALLEL_AGENTS, type ThreadItem } from '../../../src/feature-api/shared';
 import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '../common/hats';
-import { DEFAULT_PARALLEL_AGENTS } from '../../../src/shared/parallel-agents';
-import type { ArtifactStore } from '../../../src/main/artifacts';
-import type { AgentEvent } from '../../../src/shared/events';
+import type { ArtifactStore, ClaimStore, CommentStore, ThreadStore } from '../../../src/feature-api/main';
 import type { HuddleEvent } from '../common/events';
-import type { ThreadItem } from '../../../src/shared/ipc';
 import type { HuddleInfo } from '../common/types';
-import type { CommentStore } from '../../../src/main/comments';
-import type { ThreadStore } from '../../../src/main/db';
-import type { ClaimStore } from '../../../src/main/claims';
 import type { HuddleLimitDeps } from './limits';
 import { MemberActivity } from './activity';
 import type { ChatHatStore } from './hat-store';

@@ -1,7 +1,6 @@
 import { UNLIMITED_BUDGET } from '../common/hats';
 import { DEFAULT_HUDDLE_SETTINGS, MIN_BUDGET_TOKENS, SETTING_RANGES, type HuddleSettings } from '../common/settings';
-import { Changed } from '../../../src/main/changes';
-import type { SettingsFile } from '../../../src/main/settings-file';
+import { Changed, type SettingsFile } from '../../../src/feature-api/main';
 
 const isWholeNumberWithin = (value: unknown, { min, max }: { min: number; max: number }): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;

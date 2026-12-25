@@ -60,3 +60,62 @@ export { useCommentsStore, usePaneDom, usePaneFeature, usePaneView } from '../re
 export { useDocs } from '../renderer/src/docs';
 export { personaName } from '../renderer/src/state';
 export type { RequestWords } from '../renderer/src/components/chat/approval-words';
+
+// What the a2ui uses.
+export { SaveNotice } from '../renderer/src/components/SaveNotice';
+export { HistoryDownloadActions } from '../renderer/src/components/rightpane/HistoryDownloadActions';
+export { useArtifactSession } from '../renderer/src/components/use-artifact-session';
+export { VersionHistory } from '../renderer/src/components/version-history';
+
+// What the computer uses.
+export { decideThread, stopRun } from '../renderer/src/agent';
+export type { ApprovalSlotProps } from '../renderer/src/chat-slots';
+export { Dot } from '../renderer/src/components/settings/shared';
+
+// What the flow uses.
+export type { ArtifactSession } from '../renderer/src/components/artifact-session';
+
+// What the html uses.
+
+// What the huddle uses.
+export { MemberAvatar } from '../renderer/src/actors/MemberAvatar';
+export { ProfilePopover, profileForActor, profileForName } from '../renderer/src/actors/ProfilePopover';
+export { ReplyingRow } from '../renderer/src/actors/ReplyingRow';
+export { HAT_COLORS, colorOf } from '../renderer/src/actors/colors';
+export { PERSONA_COLOR, agentLook, initialsOf, personaLook } from '../renderer/src/actors/looks';
+export { ensureLoaded, loadedStateOf, sendThreadMessage, stateOf, statusOf, stopThread } from '../renderer/src/agent';
+export type { ChatSlots, Look, MentionEntry, Profile, ReplyQuoteInfo, RowMarks } from '../renderer/src/chat-slots';
+export { ArtifactLink } from '../renderer/src/components/ArtifactLink';
+export { Markdown, revealed } from '../renderer/src/components/Markdown';
+export { ModelSelect } from '../renderer/src/components/ModelSelect';
+export { Blocks } from '../renderer/src/components/chat/Blocks';
+export { QuoteButton, ReplyQuote, revealInTranscript } from '../renderer/src/components/chat/ReplyQuote';
+export { ReportCard, RunTrace } from '../renderer/src/components/chat/RunTrace';
+export { ThinkingRow } from '../renderer/src/components/chat/ThinkingRow';
+export { WorkingRow } from '../renderer/src/components/chat/WorkingRow';
+export { AskPanel } from '../renderer/src/components/chat/ask-panel';
+export type { PanelAnswer } from '../renderer/src/components/chat/ask-panel';
+export { ContextMeter } from '../renderer/src/components/chat/composer-parts';
+export { draftLabel, draftOf } from '../renderer/src/components/chat/draft-words';
+export { useCanAnimate, useEnter } from '../renderer/src/components/chat/enter';
+export { tokens } from '../renderer/src/components/settings/advanced';
+export { words } from '../renderer/src/dev/fake-stream';
+export { isGroupable } from '../renderer/src/groups';
+export type { Item } from '../renderer/src/groups';
+export { usePaneMode, usePaneNewChat } from '../renderer/src/pane-context';
+export { splitQuotes } from '../renderer/src/quotes';
+export {
+  activeId,
+  changeNewChat,
+  focusedNewChat,
+  materializeDraftThread,
+  refreshThreads,
+  selectThread,
+  setChatMode,
+  updateSettings
+} from '../renderer/src/state';
+export { guarded } from '../renderer/src/state/notice';
+export { modelStatus } from '../renderer/src/tool-drafts';
+
+// What the worker uses.
+export { TaskGroup, TaskListRow } from '../renderer/src/components/rightpane/task-list-parts';

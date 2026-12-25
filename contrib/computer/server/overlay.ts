@@ -2,10 +2,10 @@
  * What the user sees while a chat controls the computer: a pill at the top of the screen with a Stop button, and the agent's own
  * cursor moving to each target.
  */
-import { theme } from '../../../src/themes/active';
+import { theme } from '../../../src/feature-api/shared';
 import electron, { type BrowserWindow } from 'electron';
 import { STOP_KEYS } from '../common/rules';
-import { AGENT_CURSOR_COLOR } from '../../../src/main/agent-cursor';
+import { AGENT_CURSOR_COLOR } from '../../../src/feature-api/main';
 import { WindowCursor, type CursorAim } from './cursor';
 import { openCursorWindow } from './cursor-window';
 import type { WindowInfo } from './driver';

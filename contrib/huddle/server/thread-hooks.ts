@@ -1,5 +1,4 @@
-import type { Fork, ThreadHooks } from '../../../src/main/thread-hooks';
-import type { TranscriptStore } from '../../../src/main/transcript-store';
+import type { Fork, ThreadHooks, TranscriptStore } from '../../../src/feature-api/main';
 import type { ChatHatStore } from './hat-store';
 import type { HuddleStore } from './store';
 

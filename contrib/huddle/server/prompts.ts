@@ -1,5 +1,5 @@
-import type { Actor } from '../../../src/shared/actor';
-import { SILENT_MARKER } from '../../../src/main/agent/silent';
+import type { Actor } from '../../../src/feature-api/shared';
+import { SILENT_MARKER } from '../../../src/feature-api/main';
 import type { MessageRow } from './store';
 
 /** Which of the user's messages are for the facilitator, so it must not answer them with silence. */

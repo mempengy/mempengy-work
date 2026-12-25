@@ -1,5 +1,4 @@
-import type { Actor } from '../../../src/shared/actor';
-import type { Block } from '../../../src/shared/transcript';
+import type { Actor, Block } from '../../../src/feature-api/shared';
 import { HUDDLE_FEATURE, type HuddleQuote } from './events';
 
 /** What the huddle keeps in a chat's transcript, as a block of the feature kind carries it. */

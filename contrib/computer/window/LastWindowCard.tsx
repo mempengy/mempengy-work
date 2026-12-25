@@ -1,8 +1,7 @@
 import { Monitor } from 'lucide-preact';
-import { frameKey, lastFrames } from '../../../src/renderer/src/state/previews';
-import { copy } from '../../../src/themes/active';
+import { frameKey, lastFrames, PreviewCard } from '../../../src/feature-api/renderer';
+import { copy } from '../../../src/feature-api/shared';
 import { copy as computerCopy } from '../copy';
-import { PreviewCard } from '../../../src/renderer/src/components/chat/PreviewCard';
 
 /** What stays in the conversation where the agent worked in a window. */
 export function LastWindowCard({ threadId, appName, windowId, image }: { threadId: string; appName: string; windowId: number; image?: string }) {

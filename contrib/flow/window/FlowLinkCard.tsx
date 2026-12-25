@@ -1,15 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ArrowUpRight, Workflow } from 'lucide-preact';
 
-import { useDocs } from '../../../src/renderer/src/docs';
-import { setPane } from '../../../src/renderer/src/layout';
-import { openTab } from '../../../src/renderer/src/tabs';
+import { api, cn, openTab, setPane, useDocs, usePaneThreadId } from '../../../src/feature-api/renderer';
 import { parseFlow, type FlowData } from '../common/flow';
-import { cn } from '../../../src/renderer/src/lib/utils';
 import { cardClass } from '../../../src/renderer/src/components/ui/card';
-import { api } from '../../../src/renderer/src/api';
-import { copy } from '../../../src/themes/active';
-import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
+import { copy } from '../../../src/feature-api/shared';
 
 function flowStatusLine(isMissing: boolean, flowId: number, flow: FlowData | null): string {
   if (isMissing) {

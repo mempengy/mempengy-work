@@ -3,12 +3,14 @@ import './page-stub';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TOOLS } from '../../src/shared/policy';
-import { featureToolWords } from '../../src/renderer/src/contrib-host/registry';
+import { rendererFeatures } from '../../contrib/renderer';
+import { featureToolWords, provideFeatures } from '../../src/renderer/src/contrib-host/registry';
 import { toolMeta, WORDS } from '../../src/renderer/src/components/chat/tool-words';
 import { draftLabel } from '../../src/renderer/src/components/chat/draft-words';
 import { fillChatSlots } from '../../src/renderer/src/chat-slots';
 import { HUDDLE_TOOL_SLOTS } from '../../contrib/huddle/window/tool-words';
 
+provideFeatures(rendererFeatures); // the window hands the features in when it starts
 fillChatSlots(HUDDLE_TOOL_SLOTS); // the huddle fills these when the window starts
 
 test('a call whose title is not known yet says what it makes, without empty quotes', () => {

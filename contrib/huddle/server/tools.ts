@@ -2,10 +2,9 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import type { HuddleService } from './service';
 import { PRESET_HATS, SHORT_LIMIT } from '../common/hats';
-import { FIELD_IDS, type FieldId } from '../../../src/themes/avatar-looks';
-import { SILENT_MARKER } from '../../../src/main/agent/silent';
+import { FIELD_IDS, type FieldId } from '../../../src/feature-api/shared';
+import { safe, SILENT_MARKER, threadOf } from '../../../src/feature-api/main';
 import { REPLY_IF_MISSED } from './prompts';
-import { safe, threadOf } from '../../../src/main/agent/tools/tool-helpers';
 
 const hatIds = PRESET_HATS.map((hat) => hat.id).join(', ');
 

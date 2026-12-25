@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { computerContract } from '../common/rules';
 import type { ComputerSessionState } from '../common/rules';
-import { contribClient, onContribEvent } from '../../../src/renderer/src/contrib-host/client';
+import { contribClient, onContribEvent } from '../../../src/feature-api/renderer';
 
 /** The window's side of the computer feature in the main process. */
 export const computerClient = contribClient(computerContract);

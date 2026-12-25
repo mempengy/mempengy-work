@@ -1,8 +1,7 @@
 import { huddleEventOf } from '../common/events';
-import { agentActor, type Actor } from '../../../src/shared/actor';
+import { type Actor, agentActor, type ThreadItem } from '../../../src/feature-api/shared';
 import { isHuddleLine } from '../common/lines';
 import { mentionedMembers } from '../common/mentions';
-import type { ThreadItem } from '../../../src/shared/ipc';
 
 /** Default bounds on how much missed chat is included as catch-up context. */
 export const MAX_CATCHUP_TURNS = 10;

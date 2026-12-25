@@ -1,11 +1,11 @@
 import { resolveBinding } from '../../common/surface';
-import { cn } from '@/lib/utils';
+import { cn } from '../../../../src/feature-api/renderer';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { copy } from '../../../../src/themes/active';
+import { copy } from '../../../../src/feature-api/shared';
 import { asStr, asNum, asBool, bindingPath, isRecord, type NodeContext } from './context';
 
 function buttonClass(variant: string): string {

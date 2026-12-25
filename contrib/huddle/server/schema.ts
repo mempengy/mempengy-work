@@ -1,5 +1,5 @@
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import type { Actor } from '../../../src/shared/actor';
+import type { Actor } from '../../../src/feature-api/shared';
 
 /**
  * The huddle's tables, in a database of its own (see `steps.ts`). A chat or a document is named by its id here, but no foreign key

@@ -1,5 +1,4 @@
-import type { Actor } from '../../../src/shared/actor';
-import type { FeatureEvent } from '../../../src/shared/events';
+import type { Actor, FeatureEvent } from '../../../src/feature-api/shared';
 import type { HuddleInfo } from './types';
 
 /** The message a reply answers, as it is shown above the reply. */

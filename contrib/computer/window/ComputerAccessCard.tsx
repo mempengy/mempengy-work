@@ -1,15 +1,11 @@
 import { Monitor } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { highRiskApps, type AccessScope, type ComputerPermission, type ComputerStatus } from '../common/rules';
-import type { Decision } from '../../../src/shared/events';
-import type { ApprovalSlotProps } from '../../../src/renderer/src/chat-slots';
-import { decideThread } from '../../../src/renderer/src/agent';
-import { personaName } from '../../../src/renderer/src/state';
+import { copy, type Decision } from '../../../src/feature-api/shared';
+import { type ApprovalSlotProps, decideThread, personaName, usePaneThreadId } from '../../../src/feature-api/renderer';
 import { computerClient } from './state';
 import { Button } from '../../../src/renderer/src/components/ui/button';
-import { copy } from '../../../src/themes/active';
 import { copy as computerCopy } from '../copy';
-import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
 
 /** The macOS permissions still missing, looked at again whenever the user comes back from System Settings. */
 function useMissingPermissions(): ComputerPermission[] {

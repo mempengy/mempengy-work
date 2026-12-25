@@ -1,7 +1,7 @@
 import { type Hat } from '../common/hats';
 import { mentionedHats, mentionedMembers } from '../common/mentions';
-import { askMessage, withAlsoAsked } from '../../../src/shared/comment-asks';
-import type { UserMessage } from '../../../src/main/run-hooks';
+import { askMessage, withAlsoAsked } from '../../../src/feature-api/shared';
+import type { UserMessage } from '../../../src/feature-api/main';
 import type { HuddleService } from './service';
 import type { HuddleStore } from './store';
 

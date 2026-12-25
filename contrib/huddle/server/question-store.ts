@@ -1,5 +1,5 @@
 import { and, asc, eq } from 'drizzle-orm';
-import type { Actor } from '../../../src/shared/actor';
+import type { Actor } from '../../../src/feature-api/shared';
 import type { huddleOrm } from './orm';
 import { huddleQuestions } from './schema';
 

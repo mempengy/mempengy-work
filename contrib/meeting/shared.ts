@@ -1,5 +1,5 @@
 /** Compares working hours across time zones, and draws the result in the chat: the example of a tool view. */
-import type { FeatureManifest } from '../../src/feature-api/shared';
+import type { FeatureManifest } from '../../src/feature-api/contract';
 
 export const meeting: FeatureManifest = {
   id: 'meeting',

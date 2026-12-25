@@ -2,9 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { AlertCircle } from 'lucide-preact';
 import { parseA2UI, setAtPath, type A2UIComponent, type A2UISurface } from '../common/surface';
-import { cn } from '@/lib/utils';
-import { errorMessage } from '../../../src/shared/errors';
-import { copy } from '../../../src/themes/active';
+import { cn } from '../../../src/feature-api/renderer';
+import { copy, errorMessage } from '../../../src/feature-api/shared';
 import { asStr } from './surface/context';
 import { renderByType } from './surface/render';
 

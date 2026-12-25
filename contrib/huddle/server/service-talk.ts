@@ -1,11 +1,9 @@
-import { agentActor, agentIdOf, type Actor } from '../../../src/shared/actor';
+import { type Actor, agentActor, type AgentEvent, agentIdOf, withAlsoAsked } from '../../../src/feature-api/shared';
 import { getDepthLimit, getThreadLimit } from './limits';
 import type { MessageRow } from './store';
 import { mentionedMembers } from '../common/mentions';
-import { withAlsoAsked } from '../../../src/shared/comment-asks';
-import { lineOfAnchor } from '../../../src/main/file-engine';
+import { lineOfAnchor } from '../../../src/feature-api/main';
 import { commentMention, facilitatorMessage, FIRST_TAKES_IN, HOW_TO_ANSWER, sayWithContext } from './prompts';
-import type { AgentEvent } from '../../../src/shared/events';
 import { HuddleEnding } from './service-ending';
 import { huddleCopy } from '../copy';
 

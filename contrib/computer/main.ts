@@ -1,5 +1,5 @@
-import type { MainFeature } from '../../src/main/contrib-host/types';
-import { kindHas } from '../../src/shared/thread-kinds';
+import type { MainFeature } from '../../src/feature-api/main';
+import { kindHas } from '../../src/feature-api/shared';
 import { createComputer } from './server/feature';
 import { COMPUTER_STEPS } from './server/database-steps';
 import { computer } from './shared';

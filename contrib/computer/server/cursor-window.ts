@@ -4,8 +4,8 @@
  * click through, and never takes focus.
  */
 import electron, { type BrowserWindow } from 'electron';
-import { errorMessage } from '../../../src/shared/errors';
-import { CURSOR_PAINTER } from '../../../src/main/agent-cursor';
+import { errorMessage } from '../../../src/feature-api/shared';
+import { CURSOR_PAINTER } from '../../../src/feature-api/main';
 import { frameFor, type CursorSurface, type Point } from './cursor';
 import { floating, page } from './floating';
 

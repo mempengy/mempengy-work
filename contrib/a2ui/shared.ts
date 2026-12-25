@@ -1,5 +1,5 @@
 /** Visual surfaces (a2ui): small themed panels shown in the chat reply, and standalone ones the user opens in a tab and iterates on. */
-import type { ContribTool, FeatureManifest } from '../../src/shared/contrib';
+import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 
 const changing: ContribTool = { effect: 'internal', category: 'artifact', limits: { repeat: 'guard', changes: true } };
 

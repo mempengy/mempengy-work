@@ -1,9 +1,7 @@
 import { BUDGET_CHOICES, DEPTH_LIMIT_CHOICES, HATCH_LIMIT_CHOICES, THREAD_LIMIT_CHOICES, UNLIMITED_BUDGET } from '../../common/hats';
-import { settings, updateSettings } from '@/state';
-import { PARALLEL_AGENTS_RANGE } from '../../../../src/shared/parallel-agents';
+import { cn, settings, tokens, updateSettings } from '../../../../src/feature-api/renderer';
+import { PARALLEL_AGENTS_RANGE } from '../../../../src/feature-api/shared';
 import { huddleSettingsNow, updateHuddleSettings } from '../settings';
-import { cn } from '@/lib/utils';
-import { tokens } from '../../../../src/renderer/src/components/settings/advanced';
 import { Switch } from '../../../../src/renderer/src/components/ui/switch';
 import { huddleCopy } from '../../copy';
 

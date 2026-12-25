@@ -1,5 +1,5 @@
 /** What the app remembers about the user between chats: the agent saves short notes, and the user reads and deletes them in Settings. */
-import type { ContribTool, FeatureManifest } from '../../src/feature-api/shared';
+import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 
 export const memory: FeatureManifest = {
   id: 'memory',

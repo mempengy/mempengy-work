@@ -1,5 +1,4 @@
-import type { MainFeature } from '../../src/main/contrib-host/types';
-import { ArtifactSession } from '../../src/main/agent/tools/artifact-session';
+import { ArtifactSession, type MainFeature } from '../../src/feature-api/main';
 import { artifactHtmlTools } from './server/tools';
 import { html } from './shared';
 

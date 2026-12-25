@@ -1,5 +1,5 @@
-import type { AgentEvent } from '../../../../src/shared/events';
-import { stream, words } from '../../../../src/renderer/src/dev/fake-stream';
+import type { AgentEvent } from '../../../../src/feature-api/shared';
+import { stream, words } from '../../../../src/feature-api/renderer';
 import type { HuddleEvent } from '../../common/events';
 
 /** What a demo plays: the app's events, and the huddle's own, which are sent as the huddle sends them. */
