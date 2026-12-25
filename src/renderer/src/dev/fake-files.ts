@@ -85,7 +85,7 @@ export const fileAnswers: Answers = {
   'files:read': async (...args) => {
     const path = args[0];
     if (/\.pptx$/.test(path)) {
-      const { buildDeck } = await import('../../../main/agent/office/pptx');
+      const { buildDeck } = await import('../../../../contrib/office/common/engine/pptx');
       const slides: Parameters<typeof buildDeck>[0]['slides'] = [
         { layout: 'title', title: 'Q3 Business Review', subtitle: 'Growth, risks and the plan for Q4' },
         {

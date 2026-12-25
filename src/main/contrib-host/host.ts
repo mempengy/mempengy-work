@@ -9,6 +9,7 @@ import type { RunHooks, RunOverrides } from '../run-hooks';
 import { joinFirstParty } from '../first-party';
 import { openFeatureDatabase } from './feature-database';
 import { grantedParts } from './privileged';
+import { setFileEngine } from '../file-engine';
 import { registerPartRules } from '../agent/tools/claim-rules';
 import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature } from './types';
 
@@ -100,6 +101,7 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
         sweepOrphans: _f,
         onQuit: _g,
         partRules: _h,
+        fileEngine: _i,
         ...parts
       } = runtime;
       const { granted, refused } = grantedParts(features[i].manifest.capabilities ?? [], { ...parts, ...(fullHooks ? { hooks: fullHooks } : {}) });
@@ -111,6 +113,10 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
     })
   );
   for (const runtime of running) {
+    if (runtime.fileEngine) {
+      setFileEngine(runtime.fileEngine);
+    }
+
     for (const [kind, rules] of Object.entries(runtime.partRules ?? {})) {
       registerPartRules(kind, rules);
     }
