@@ -44,23 +44,4 @@ export class ChatAccessStore {
       }
     }
   }
-
-  /** Older installs kept this on the chat's own row in the app's database: moves it over once, so what a chat was allowed is not asked again. */
-  moveFrom(appDatabase: DatabaseSync): void {
-    const hasNew = this.database.prepare('SELECT 1 FROM chat_access LIMIT 1').get();
-    const columns = appDatabase.prepare(`SELECT name FROM pragma_table_info('threads')`).all() as { name: string }[];
-    if (hasNew || !columns.some((column) => column.name === 'computer_access')) {
-      return;
-    }
-
-    const rows = appDatabase
-      .prepare(`SELECT id, computer_access AS is_allowed, computer_apps AS apps FROM threads WHERE computer_access = 1 OR computer_apps <> '[]'`)
-      .all() as {
-      id: string;
-      is_allowed: number;
-      apps: string;
-    }[];
-    const insert = this.database.prepare('INSERT OR IGNORE INTO chat_access (thread_id, is_allowed, apps) VALUES (?, ?, ?)');
-    rows.forEach((row) => insert.run(row.id, row.is_allowed, row.apps));
-  }
 }

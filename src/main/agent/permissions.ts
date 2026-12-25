@@ -7,7 +7,7 @@ import { sensitivePath } from '../../shared/sensitive-paths';
 import { NetworkApprovals } from './network-approvals';
 import type { AgentExtension } from './extension';
 /** Effects of tools that are only there when a feature gives them: the approval list names only the ones the agent has. */
-const OPTIONAL_EFFECTS = ['screen-read', 'computer-act', 'computer-access'];
+const OPTIONAL_EFFECTS = ['ui-read', 'ui-act', 'ui-access'];
 
 const REVIEW = { allowedDecisions: ['approve', 'edit', 'reject'] as ('approve' | 'edit' | 'reject')[] };
 /** For changes to skills, plugins and connectors: what runs is exactly what was asked, so there is nothing to edit. */

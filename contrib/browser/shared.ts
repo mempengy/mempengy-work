@@ -1,5 +1,5 @@
 /** The in-app browser: a real browser the agent drives in tabs the user can watch, take over and keep. */
-import { defineContract, type FeatureManifest } from '../../src/shared/contrib';
+import { defineContract, type ContribTool, type FeatureManifest } from '../../src/shared/contrib';
 import type { BrowserEvent, BrowserTabInfo } from './common/types';
 import { BROWSER_GUIDE } from './common/guide';
 
@@ -24,11 +24,15 @@ export interface BrowserEvents {
 
 export const browserContract = defineContract<BrowserApi, BrowserEvents>('browser');
 
+/** What every browser tool but the one that reads the text returns may hold a view of the page. */
+const showingPages = (tools: Record<string, ContribTool>): Record<string, ContribTool> =>
+  Object.fromEntries(Object.entries(tools).map(([name, tool]) => [name, name === 'browser_extract_text' ? tool : { ...tool, shows: 'page' as const }]));
+
 export const browser: FeatureManifest = {
   id: 'browser',
   // It keeps one native view for each tab, in the windows, follows the chats' jobs and folders, and reads what the sandbox denies.
   capabilities: ['agent-extension', 'runs', 'core-stores'],
-  tools: {
+  tools: showingPages({
     browser_list_tabs: { effect: 'internal', limits: { repeat: 'free' } },
     browser_show: { effect: 'internal', limits: { repeat: 'free' } },
     browser_hide: { effect: 'internal', limits: { repeat: 'free' } },
@@ -41,12 +45,12 @@ export const browser: FeatureManifest = {
     browser_scroll: { effect: 'web', limits: { repeat: 'free' } },
     browser_back: { effect: 'web', limits: { repeat: 'free' } },
     browser_wait: { effect: 'web', limits: { repeat: 'free' } },
-    browser_click: { effect: 'browser-act', limits: { repeat: 'free' } },
-    browser_type: { effect: 'browser-act', limits: { repeat: 'free' } },
-    browser_key: { effect: 'browser-act', limits: { repeat: 'free' } },
-    browser_select: { effect: 'browser-act', limits: { repeat: 'free' } },
-    browser_do: { effect: 'browser-act', limits: { repeat: 'free' } }
-  },
+    browser_click: { effect: 'ui-act', limits: { repeat: 'free' } },
+    browser_type: { effect: 'ui-act', limits: { repeat: 'free' } },
+    browser_key: { effect: 'ui-act', limits: { repeat: 'free' } },
+    browser_select: { effect: 'ui-act', limits: { repeat: 'free' } },
+    browser_do: { effect: 'ui-act', limits: { repeat: 'free' } }
+  }),
   toolGroups: {
     browser: {
       summary: 'a real browser, to look at a running app or a page that needs scripts, sign-in or clicking',

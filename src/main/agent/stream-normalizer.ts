@@ -1,5 +1,6 @@
 import { DRAFT_EVERY_MS, HEAD_CHARS, TOOL_DRAFT_EVERY_MS } from './stream-payloads';
 import type * as Payloads from './stream-payloads';
+import { viewOf } from '../../shared/tool-views';
 import { partialString } from '../../shared/partial';
 import type { AgentEvent, StreamedText, ToolCall } from '../../shared/events';
 import { messageKind, reasoningOf, textOf } from './messages';
@@ -348,7 +349,7 @@ export class StreamNormalizer {
     this.options.thread.finishedCalls.add(message.tool_call_id);
     const out = textOf(message.content);
     // A small copy of a computer screenshot, to show beside the call.
-    const thumbnail = /^(computer|browser)_/.test(message.name ?? '') ? message.artifact?.thumbnail : undefined;
+    const thumbnail = viewOf(message.name ?? '') ? message.artifact?.thumbnail : undefined;
     const image = typeof thumbnail === 'string' && thumbnail.startsWith('data:image/') ? { image: thumbnail } : {};
     const files = message.name?.startsWith('write_') && Array.isArray(message.artifact?.files) ? { files: message.artifact.files as string[] } : {};
     this.options.emit({

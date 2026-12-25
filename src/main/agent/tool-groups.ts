@@ -4,6 +4,7 @@ import { createMiddleware, tool, ToolMessage } from 'langchain';
 import { z } from 'zod';
 import { manifests } from '../../../contrib/shared';
 import { mergeUnique, type ToolGroup } from '../../shared/contrib';
+import { needsVision } from '../../shared/tool-views';
 
 /**
  * A code chat is offered about 30 tools for its own work, and the app has some 40 more for documents, diagrams, Office files and the
@@ -210,7 +211,7 @@ export function deferTools(deferred: readonly string[] = Object.keys(TOOL_GROUPS
  * `use_tools` only in a build that has their tools.
  */
 export function withOptionalGroups<TTool extends { name: string }>(all: TTool[], vision: boolean): TTool[] {
-  const tools = vision ? all : all.filter((tool) => !tool.name.startsWith('computer_'));
+  const tools = vision ? all : all.filter((tool) => !needsVision(tool.name));
   const offered = new Set(tools.map((tool) => tool.name));
   const extra = Object.keys(TOOL_GROUPS).filter((group) => TOOL_GROUPS[group].optional && TOOL_GROUPS[group].tools.some((toolName) => offered.has(toolName)));
   if (!extra.length) {
