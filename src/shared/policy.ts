@@ -62,7 +62,12 @@ const edit = (pathArg: string, chats?: ThreadMode[]): Entry => ({ ...entry('work
 
 /** The entries of the tools `contrib/` features add, one table per feature. */
 const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
-  Object.fromEntries(Object.entries(manifest.tools ?? {}).map(([name, { effect, chats, subagentRead }]) => [name, entry(effect, chats, subagentRead)]))
+  Object.fromEntries(
+    Object.entries(manifest.tools ?? {}).map(([name, { effect, chats, subagentRead, category }]) => [
+      name,
+      { ...entry(effect, chats, subagentRead), ...(category ? { category } : {}) }
+    ])
+  )
 );
 
 const entriesOf = (effects: Record<string, Entry['effect']>) => Object.fromEntries(Object.entries(effects).map(([name, effect]) => [name, entry(effect)]));
@@ -116,15 +121,6 @@ const CORE: Record<string, Entry> = {
   html_update: artifact(),
   show_image: entry('internal'),
   show_frame: entry('internal'),
-  office_create: artifact(),
-  office_find: artifact(),
-  office_outline: artifact(),
-  office_preview: artifact(),
-  office_read: artifact(),
-  office_replace: artifact(),
-  pptx_edit: artifact(),
-  pptx_replace_slide: artifact(),
-  xlsx_write: artifact(),
 
   // The web
   web_search: entry('web'),

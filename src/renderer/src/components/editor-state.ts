@@ -1,5 +1,4 @@
 import { signal } from '@preact/signals';
-import { api } from '@/api';
 import { store } from '@/lib/store';
 import type { OfficeLiveRequest } from '../../../shared/office';
 
@@ -84,7 +83,8 @@ export function onOfficeRequest(answerRequest: OfficeAnswerer): () => void {
   return () => void officeAnswerers.delete(answerRequest);
 }
 
-async function answerOfficeRequest(request: OfficeLiveRequest): Promise<unknown> {
+/** Asks the open Office editors, which answer for their own document; null when none has it open. */
+export async function answerOfficeRequest(request: OfficeLiveRequest): Promise<unknown> {
   for (const answerRequest of officeAnswerers) {
     const value = await answerRequest(request);
     if (value !== null) {
@@ -94,9 +94,3 @@ async function answerOfficeRequest(request: OfficeLiveRequest): Promise<unknown>
 
   return null;
 }
-
-// Registered at start-up, not with the editor, so a request from the agent is always answered (with nothing when no editor is open).
-window.pengy?.on('office:live', async (request) => {
-  const value = await answerOfficeRequest(request).catch((e) => void console.error('Live edit failed', e));
-  void api.office.liveReply(request.rid, value ?? null);
-});

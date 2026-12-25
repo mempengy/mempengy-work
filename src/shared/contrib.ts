@@ -22,6 +22,8 @@ export interface ContribTool {
   effect: Effect;
   /** Chat types that get the tool; both when left out. */
   chats?: ThreadMode[];
+  /** The tool works on the chat's artifacts: the window looks again at them once it has run. */
+  category?: 'artifact';
   /** Sub-agents that only read may use it. */
   subagentRead?: true;
   /** The window draws a component for it (`toolViews`), so its call keeps a row of its own instead of folding into a group. */

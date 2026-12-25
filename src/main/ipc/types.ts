@@ -14,7 +14,6 @@ import type { JobManager } from '../jobs';
 import type { MemoryStore } from '../memory';
 import type { PluginManager } from '../plugins';
 import type { ProjectStore } from '../projects';
-import type { OfficeLive } from '../office-live';
 import type { CommentAsks } from '../comment-asks';
 import type { MessageSubmission } from '../message-submission';
 import type { RunCoordinator } from '../runs';
@@ -43,7 +42,6 @@ export interface Deps {
   transcripts: TranscriptStore;
   usage: UsageStore;
   artifacts: ArtifactStore;
-  officeLive: OfficeLive;
   comments: CommentStore;
   attachments: AttachmentStore;
   agent: AgentService;

@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import JSZip from 'jszip';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
-import { officeTools } from '../../src/main/agent/tools/office-tools';
+import { officeTools } from '../../contrib/office/server/tools';
 import { buildDeck, numberFormat } from '../../src/main/agent/office/pptx';
 import { blankOffice, stripAnchors, textOf } from '../../src/main/agent/office/office';
 
@@ -119,20 +119,20 @@ test('office_replace changes the wording, keeps one new version, and refuses unc
   assert.match(await call('office_replace', { edits: [{ find: 'e', replace: 'E' }] }), /occurs \d+ times/);
 });
 
-test('pptx_edit takes slide numbers as the user sees them', async () => {
+test('office_pptx_edit takes slide numbers as the user sees them', async () => {
   const { store, call } = setup();
   await call('office_create', deck);
-  assert.match(await call('pptx_edit', { edits: [{ op: 'set_notes', slide: 2, text: 'Mention APAC.' }] }), /Updated #1/);
+  assert.match(await call('office_pptx_edit', { edits: [{ op: 'set_notes', slide: 2, text: 'Mention APAC.' }] }), /Updated #1/);
   assert.match(JSON.stringify(JSON.parse(await call('office_read', { slide: 2 }))), /Mention APAC/);
-  await call('pptx_edit', { edits: [{ op: 'delete_slide', slide: 3 }] });
+  await call('office_pptx_edit', { edits: [{ op: 'delete_slide', slide: 3 }] });
   assert.equal(JSON.parse(await call('office_outline', {})).slides, 2);
   assert.doesNotMatch(store.get('t1', 1)!.markdown, /Thank you/);
-  const bad = await call('pptx_edit', { edits: [{ op: 'no_such_op' }] });
+  const bad = await call('office_pptx_edit', { edits: [{ op: 'no_such_op' }] });
   assert.match(bad, /^Error/);
   assert.equal(store.get('t1', 1)!.version, 3, 'a refused edit stores nothing');
 });
 
-test('pptx_edit adds a picture from the workspace, and only from there', async (context) => {
+test('office_pptx_edit adds a picture from the workspace, and only from there', async (context) => {
   const dir = mkdtempSync(join(tmpdir(), 'office-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   const ws = join(dir, 'ws');
@@ -143,7 +143,7 @@ test('pptx_edit adds a picture from the workspace, and only from there', async (
   const { store, call } = setup(ws);
   await call('office_create', deck);
   const add = (path: string) =>
-    call('pptx_edit', { edits: [{ op: 'add_image_file', slide: 2, name: 'Dot', rect: { x: 10, y: 10, width: 50, height: 50 }, path }] });
+    call('office_pptx_edit', { edits: [{ op: 'add_image_file', slide: 2, name: 'Dot', rect: { x: 10, y: 10, width: 50, height: 50 }, path }] });
   assert.match(await add('dot.png'), /Updated #1 .* to version 2/);
   assert.match(await call('office_read', { slide: 2 }), /"Dot"/);
   assert.match(await add('../secret.png'), /^Error: That path is outside the folder/);
@@ -203,9 +203,9 @@ test('a blank file the user starts is one the agent can read and fill in, and na
   assert.deepEqual([first.title, second.title], ['Untitled spreadsheet', 'Untitled spreadsheet 2']);
   assert.equal(store.list('t1').length, 2); // the second did not replace the first
   // with two files the agent must say which; with its id it fills in the user's blank sheet
-  assert.match(await call('xlsx_write', { cells: [{ cell: 'A1', value: 'x' }] }), /several Office files/);
+  assert.match(await call('office_xlsx_write', { cells: [{ cell: 'A1', value: 'x' }] }), /several Office files/);
   assert.match(
-    await call('xlsx_write', {
+    await call('office_xlsx_write', {
       artifact_id: first.id,
       cells: [
         { cell: 'A1', value: 'Region' },
@@ -232,11 +232,11 @@ const partNames = async (store: ArtifactStore, dir: string) => {
 
 const chart = { type: 'column', labels: ['Q1', 'Q2'], series: [{ name: 'Revenue', values: [1, 2] }] };
 
-test('pptx_replace_slide redoes one slide in the deck theme, keeping notes, comments and the other slides', async () => {
+test('office_pptx_replace_slide redoes one slide in the deck theme, keeping notes, comments and the other slides', async () => {
   const { store, call } = setup();
   await call('office_create', { ...deck, theme: 'paper' });
-  await call('pptx_edit', { edits: [{ op: 'add_comment', slide: 2, author: 'Sam', text: 'Chart this.' }] });
-  const result = await call('pptx_replace_slide', { slide: 2, spec: { layout: 'chart', title: 'Revenue doubled', chart } });
+  await call('office_pptx_edit', { edits: [{ op: 'add_comment', slide: 2, author: 'Sam', text: 'Chart this.' }] });
+  const result = await call('office_pptx_replace_slide', { slide: 2, spec: { layout: 'chart', title: 'Revenue doubled', chart } });
   assert.match(result, /Replaced slide 2 of #1 .*theme paper.*version 3/);
   const read = JSON.stringify(JSON.parse(await call('office_read', { slide: 2 })));
   assert.match(read, /Revenue doubled/);
@@ -251,7 +251,7 @@ test('pptx_replace_slide redoes one slide in the deck theme, keeping notes, comm
   assert.match(await zip.file('ppt/slides/slide2.xml')!.async('string'), /<p:bg>.*FBF7F0/s);
 
   // Away from a chart again: its parts go, and new notes replace the old ones.
-  await call('pptx_replace_slide', {
+  await call('office_pptx_replace_slide', {
     slide: 2,
     spec: {
       layout: 'kpi',
@@ -270,7 +270,7 @@ test('pptx_replace_slide redoes one slide in the deck theme, keeping notes, comm
   assert.doesNotMatch(after, /Say thanks/);
 });
 
-test('pptx_replace_slide works on a deck it did not design, and refuses what it cannot do', async (context) => {
+test('office_pptx_replace_slide works on a deck it did not design, and refuses what it cannot do', async (context) => {
   const dir = mkdtempSync(join(tmpdir(), 'deck-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(
@@ -279,10 +279,10 @@ test('pptx_replace_slide works on a deck it did not design, and refuses what it 
   );
   const { store, call } = setup(dir);
   store.createOffice('t1', 'Mine', { format: 'pptx', bytes: await blankOffice('pptx'), markdown: '' });
-  assert.match(await call('pptx_replace_slide', { slide: 1, spec: { layout: 'image', title: 'A dot', image: 'dot.png' } }), /theme clean/);
+  assert.match(await call('office_pptx_replace_slide', { slide: 1, spec: { layout: 'image', title: 'A dot', image: 'dot.png' } }), /theme clean/);
   const mediaParts = await partNames(store, 'ppt/media/');
   assert.equal(mediaParts.length, 1);
-  await call('pptx_replace_slide', {
+  await call('office_pptx_replace_slide', {
     slide: 1,
     spec: {
       layout: 'table',
@@ -296,8 +296,8 @@ test('pptx_replace_slide works on a deck it did not design, and refuses what it 
   const mediaPartsAfter = await partNames(store, 'ppt/media/');
   assert.equal(mediaPartsAfter.length, 0);
   assert.match(JSON.stringify(JSON.parse(await call('office_read', { slide: 1 }))), /Numbers/);
-  assert.match(await call('pptx_replace_slide', { slide: 5, spec: { layout: 'quote', quote: 'x' } }), /^Error: There is no slide 5/);
-  assert.match(await call('pptx_replace_slide', { slide: 1, spec: { layout: 'chart', title: 'x' } }), /^Error/);
+  assert.match(await call('office_pptx_replace_slide', { slide: 5, spec: { layout: 'quote', quote: 'x' } }), /^Error: There is no slide 5/);
+  assert.match(await call('office_pptx_replace_slide', { slide: 1, spec: { layout: 'chart', title: 'x' } }), /^Error/);
   assert.equal(store.get('t1', 1)!.version, 3, 'a refused replacement stores nothing');
 });
 
@@ -356,19 +356,19 @@ test('every box layout builds with its theme, and passes the layout checks', asy
   assert.match(await call('office_create', { format: 'pptx', title: 'Bad', slides: [{ layout: 'matrix', title: 'x', items: items(3) }] }), /needs 4 items/);
 });
 
-test('pptx_replace_slide inserts a slide, and hand edits can name the theme colours', async () => {
+test('office_pptx_replace_slide inserts a slide, and hand edits can name the theme colours', async () => {
   const { store, call } = setup();
   await call('office_create', { ...deck, theme: 'paper' });
   assert.match(
-    await call('pptx_replace_slide', { slide: 2, insert: true, spec: { layout: 'cards', title: 'Inserted', items: items(2), notes: 'why' } }),
+    await call('office_pptx_replace_slide', { slide: 2, insert: true, spec: { layout: 'cards', title: 'Inserted', items: items(2), notes: 'why' } }),
     /Inserted slide 2 .*theme paper/
   );
-  await call('pptx_replace_slide', { slide: 5, insert: true, spec: { layout: 'statement', title: 'At the end' } });
+  await call('office_pptx_replace_slide', { slide: 5, insert: true, spec: { layout: 'statement', title: 'At the end' } });
   const titles = async () => JSON.stringify(JSON.parse(await call('office_outline', {})).outline.slides);
   assert.match(await titles(), /Q3 Review.*Inserted.*Revenue grew.*Thank you.*At the end/);
   assert.match(JSON.stringify(JSON.parse(await call('office_read', { slide: 2 }))), /why/);
   assert.match(
-    await call('pptx_edit', {
+    await call('office_pptx_edit', {
       edits: [
         { op: 'add_text_box', slide: 3, name: 'n', rect: { x: 40, y: 360, width: 200, height: 30 }, text: 'Note', style: { role: 'heading', color: 'accent' } },
         { op: 'add_shape', slide: 3, name: 's', rect: { x: 300, y: 360, width: 30, height: 30 }, geometry: 'ellipse', fill: 'accent2' }
@@ -399,7 +399,7 @@ test('office_create builds on the user template, keeping its layouts and colours
   assert.match(JSON.stringify(JSON.parse(await call('office_read', { slide: 2 }))), /Say thanks/);
   const zip = await zipOf(store);
   assert.match(await zip.file('ppt/theme/theme1.xml')!.async('string'), /Pengy template-FFFFFF.*C8102E/s);
-  assert.match(await call('pptx_replace_slide', { slide: 2, spec: { layout: 'cards', title: 'Again', items: items(2) } }), /theme template/);
+  assert.match(await call('office_pptx_replace_slide', { slide: 2, spec: { layout: 'cards', title: 'Again', items: items(2) } }), /theme template/);
   assert.match(await call('office_create', { ...deck, title: 'No', template: 'missing.pptx' }), /No template/);
 });
 

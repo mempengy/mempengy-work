@@ -96,7 +96,6 @@ export function registerHandlers(parts: HandlerParts) {
     threads,
     transcripts,
     artifacts,
-    officeLive: services.officeLive,
     capture: serveCapture(() => mainWindow()?.webContents.mainFrame, {
       windowId: features.privileged.workingWindowId,
       tabFrame: (tabId) => getBrowser()?.workingFrame(tabId)

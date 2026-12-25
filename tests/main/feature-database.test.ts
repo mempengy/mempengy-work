@@ -25,7 +25,7 @@ const hostDeps = (dir: string): HostDeps => ({
   },
   astGrep: () => Promise.resolve(null),
   invalidateAgents: () => undefined,
-  send: () => undefined
+  send: () => 0
 });
 
 /** A feature that keeps a note per chat in a database of its own, and moves it with export and import. */

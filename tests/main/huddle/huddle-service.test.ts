@@ -689,7 +689,7 @@ test('an expert answering a follow-up after its huddle closed can read and answe
     'artifact_section',
     'flow_patch',
     'office_replace',
-    'xlsx_write',
+    'office_xlsx_write',
     'huddle_done'
   ]) {
     assert.ok(!(CONSULT_TOOLS as readonly string[]).includes(toolName), toolName);

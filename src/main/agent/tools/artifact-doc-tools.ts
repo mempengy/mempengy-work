@@ -154,7 +154,7 @@ function artifactReadTool(session: ArtifactSession) {
       const text = partOf(artifact, { isOutline: outline, sections }, blocks);
       const note =
         artifact.kind === 'office'
-          ? ` — text of a ${String(artifact.format).toUpperCase()} file; change the file with the office_*, pptx_* and xlsx_write tools`
+          ? ` — text of a ${String(artifact.format).toUpperCase()} file; change the file with the office_*, pptx_* and office_xlsx_write tools`
           : '';
       const live = claims ? claims.store.list(artifact.id) : [];
       const lines = live.map(

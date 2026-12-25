@@ -1,4 +1,4 @@
-import type { OfficeLiveChange, OfficeLiveRequest, OfficeLiveSession } from '../shared/office';
+import type { OfficeLiveChange, OfficeLiveRequest, OfficeLiveSession } from '../../../src/shared/office';
 
 /**
  * Talks to the Office editor that has a file open, so an agent's edit appears in it without reopening the file. Every call gives

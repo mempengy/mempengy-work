@@ -10,6 +10,9 @@ import type { ModelProvider } from '../agent/providers';
 import type { RunHooks, RunOverrides } from '../run-hooks';
 import type { SandboxHandle } from '../sandbox';
 import type { SearchService } from '../search';
+import type { Actor } from '../../shared/actor';
+import type { ArtifactStore } from '../artifacts';
+import type { ClaimAccess } from '../agent/tools/claim-guard';
 import type { ThreadStore } from '../db';
 import type { Settings } from '../settings';
 import type { TranscriptStore } from '../transcript-store';
@@ -23,6 +26,12 @@ export interface CoreAccess {
   threads: ThreadStore;
   transcripts: TranscriptStore;
   settings: Settings;
+  /** The chats' documents: text, blocks and Office files, with their versions. */
+  artifacts: ArtifactStore;
+  /** Who a chat's writes to documents are signed by. */
+  actorOf: (threadId: string) => Actor;
+  /** The claims on documents' parts, when a feature gives them. Read when used. */
+  claims: () => ClaimAccess | undefined;
   /** The app's folder for what is made for projects, outside the chats' history. */
   workspacesDir: string;
   /** Shows a system notification when the user is in another app. */
@@ -55,8 +64,8 @@ export interface FeatureContext {
   resourceIdOf(threadId: string): string;
   /** The folder the chat works in, or null when it cannot be found. */
   rootOf(threadId: string): string | null;
-  /** Sends one of the contract's events to every window. */
-  push<Api, Events, Name extends keyof Events & string>(contract: Contract<Api, Events>, name: Name, payload: Events[Name]): void;
+  /** Sends one of the contract's events to every window, and gives how many windows it reached. */
+  push<Api, Events, Name extends keyof Events & string>(contract: Contract<Api, Events>, name: Name, payload: Events[Name]): number;
   /** Starts a program with stdin and stdout open, in the sandbox the chats' shell commands use but with no network, and the folder as its working directory. */
   spawnIsolated(cwd: string, command: string): SandboxHandle;
   /** The app's structural code search (ast-grep), or null when it does not work on this machine. */

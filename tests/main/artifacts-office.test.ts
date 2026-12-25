@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
-import { officeTools } from '../../src/main/agent/tools/office-tools';
+import { officeTools } from '../../contrib/office/server/tools';
 import { blankOffice, textOf } from '../../src/main/agent/office/office';
 
 function setup() {
@@ -166,7 +166,7 @@ test('two Excel writes started together on one file both land', async () => {
   const { store } = setup();
   const tools = Object.fromEntries(officeTools(store).map((tool) => [tool.name, tool]));
   const write = (args: Record<string, unknown>) =>
-    (tools.xlsx_write as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, {
+    (tools.office_xlsx_write as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, {
       configurable: { thread_id: 't1', workspace: '' }
     });
   const bytes = await blankOffice('xlsx');
@@ -186,7 +186,7 @@ test('members write Office files as themselves: two members writing one file tog
   const actorOf = (id: string) => (id.startsWith('m') ? (`agent:${id}` as const) : ('persona' as const));
   const tools = Object.fromEntries(officeTools(store, (id) => (id.startsWith('m') ? 't1' : id), undefined, { actorOf }).map((tool) => [tool.name, tool]));
   const write = (thread: string, args: Record<string, unknown>) =>
-    (tools.xlsx_write as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, {
+    (tools.office_xlsx_write as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, {
       configurable: { thread_id: thread, workspace: '' }
     });
   const bytes = await blankOffice('xlsx');

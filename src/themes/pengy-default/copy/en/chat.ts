@@ -446,15 +446,15 @@ export default {
       done: 'Replaced text in the file',
       doing: 'Replacing text in the file'
     },
-    pptx_edit: {
+    office_pptx_edit: {
       done: 'Edited the deck',
       doing: 'Editing the deck'
     },
-    pptx_replace_slide: {
+    office_pptx_replace_slide: {
       done: 'Redid a slide',
       doing: 'Redoing a slide'
     },
-    xlsx_write: {
+    office_xlsx_write: {
       done: 'Wrote cells',
       doing: 'Writing cells'
     },

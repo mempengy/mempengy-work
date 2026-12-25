@@ -1,12 +1,10 @@
 import { NetworkApprovals } from '../agent/network-approvals';
 import { JobManager } from '../jobs';
-import { OfficeLive } from '../office-live';
-import { broadcast, push } from '../push';
+import { broadcast } from '../push';
 import { SearchService } from '../search';
 import type { Shutdown } from '../shutdown';
 import { copy } from '../../themes/active';
 import { notifyWhenAway } from '../notify';
-import { appWindows } from '../window';
 import type { Models } from './models';
 
 function jobTitle(status: string): string {
@@ -28,9 +26,8 @@ export function createServices({ sandbox }: Models, shutdown: Shutdown) {
   }, sandbox);
   shutdown.add('jobs', () => jobs.killAll());
   const search = new SearchService();
-  const officeLive = new OfficeLive((liveUpdate) => appWindows().filter((win) => push(win.webContents, 'office:live', liveUpdate)).length);
 
-  return { jobs, search, officeLive, networkApprovals: new NetworkApprovals() };
+  return { jobs, search, networkApprovals: new NetworkApprovals() };
 }
 
 export type Services = ReturnType<typeof createServices>;

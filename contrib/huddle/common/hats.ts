@@ -46,9 +46,9 @@ export const MEMBER_TOOLS = [
   'office_find',
   'office_replace',
   'office_preview',
-  'pptx_edit',
-  'pptx_replace_slide',
-  'xlsx_write',
+  'office_pptx_edit',
+  'office_pptx_replace_slide',
+  'office_xlsx_write',
   'web_search',
   'web_fetch',
   'artifact_claim',
@@ -68,7 +68,7 @@ export const MEMBER_TOOLS = [
 export const CONSULT_TOOLS: readonly string[] = [
   ...MEMBER_TOOLS.filter(
     (team) =>
-      !/^(artifact_(edit|section|create|comment_add|comment_resolve|claim|release)|flow_|html_update|office_replace|pptx_|xlsx_write|huddle_(ask|reply|user_answered|done))/.test(
+      !/^(artifact_(edit|section|create|comment_add|comment_resolve|claim|release)|flow_|html_update|office_replace|pptx_|office_xlsx_write|huddle_(ask|reply|user_answered|done))/.test(
         team
       )
   ),
