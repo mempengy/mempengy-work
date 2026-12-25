@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
-import { HuddleStore } from '../../../src/main/huddle/store';
-import { HuddleService } from '../../../src/main/huddle/service';
-import { huddleTools } from '../../../src/main/huddle/tools';
-import { huddleAgentExtension } from '../../../src/main/huddle/agent-extension';
+import { HuddleStore } from '../../../contrib/huddle/server/store';
+import { HuddleService } from '../../../contrib/huddle/server/service';
+import { huddleTools } from '../../../contrib/huddle/server/tools';
+import { huddleAgentExtension } from '../../../contrib/huddle/server/agent-extension';
 import { interruptFor } from '../../../src/main/agent/permissions';
-import { MEMBER_TOOLS } from '../../../src/shared/huddle/hats';
+import { MEMBER_TOOLS } from '../../../contrib/huddle/common/hats';
 import { TOOLS, decide, type Context } from '../../../src/shared/policy';
 
 const base: Context = {

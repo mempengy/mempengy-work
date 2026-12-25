@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStores } from '../support/stores';
 import { ProjectStore } from '../../src/main/projects';
-import { HuddleStore } from '../../src/main/huddle/store';
+import { HuddleStore } from '../../contrib/huddle/server/store';
 
 const HAT = { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: '' };
 

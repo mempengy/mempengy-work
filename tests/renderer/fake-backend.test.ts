@@ -15,5 +15,5 @@ test('the preview answers as main does when a provider is connected', async () =
 });
 
 test('a channel the preview does not answer fails, and says which', async () => {
-  await assert.rejects(fake('huddle:end', ['t']), /huddle:end/);
+  await assert.rejects(fake('windows:id', []), /windows:id/);
 });

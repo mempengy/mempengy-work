@@ -1,13 +1,13 @@
 import type { AgentEvent } from '../../../shared/events';
-import { huddleEventOf } from '../../../shared/huddle/events';
-import type { HuddleInfo } from '../../../shared/ipc';
+import { huddleEventOf } from '../../../../contrib/huddle/common/events';
+import type { HuddleInfo } from '../../../../contrib/huddle/common/types';
 import { copy } from '../../../themes/active';
-import { api } from '../api';
 import { setPane } from '../layout';
 import { refreshThreads } from '../state';
 import { openTab } from '../tabs';
 import { loadMemberNames } from './api';
 import { huddleOf, replyingOf, setHuddle, setReplying } from './state';
+import { huddleClient } from './client';
 
 /** The roster changed. */
 function onHuddleState(threadId: string, huddleState: HuddleInfo | null) {
@@ -38,9 +38,9 @@ export function onEvent(threadId: string, saying: AgentEvent) {
 export function onStop(threadId: string) {
   const current = huddleOf(threadId);
   if (current?.status === 'running') {
-    void api.huddle.stop(threadId);
+    void huddleClient.stop(threadId);
   } else if (!current && replyingOf(threadId).length) {
-    void api.huddle.stopFollowUp(threadId);
+    void huddleClient.stopFollowUp(threadId);
   }
 }
 
@@ -53,6 +53,6 @@ export function awaitedExperts(threadId: string | null) {
 
   return {
     stopLabel: others.length ? copy.huddle.replying.stopMany(others.length + 1) : copy.huddle.trace.stopNamed(first),
-    stop: () => void api.huddle.stopFollowUp(threadId)
+    stop: () => void huddleClient.stopFollowUp(threadId)
   };
 }

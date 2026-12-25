@@ -1,6 +1,4 @@
 // Chats, workspaces, projects and the agent. Part of the stand-in backend, see fakeBackend.
-import { PRESET_HATS } from '../../../shared/huddle/hats';
-import { DEFAULT_HUDDLE_SETTINGS, type HuddleSettings } from '../../../shared/huddle/settings';
 import { type PermissionMode, type ThreadMode } from '../../../shared/events';
 import { type ProjectInfo, type SideChatInfo, type ThreadRow, type WorkspaceTree } from '../../../shared/ipc';
 import { threads as mockThreads } from './mock';
@@ -244,15 +242,6 @@ export const chatAnswers: Answers = {
   },
   'threads:load': async (...args) => [...(fakeItems[args[0]] ?? [])],
   'threads:export': async () => null,
-  'huddle:settings': async () => DEFAULT_HUDDLE_SETTINGS,
-  'huddle:updateSettings': async (patch: Partial<HuddleSettings>) => ({ ...DEFAULT_HUDDLE_SETTINGS, isEnabled: true, ...patch }),
-  'huddle:get': async () => null,
-  'huddle:answer': async () => undefined,
-  'huddle:focus': async () => null,
-  'huddle:replying': async () => [],
-  'hats:list': async () => PRESET_HATS,
-  'teams:list': async () => [],
-  'huddle:names': async () => ({ m1: 'Critic', m2: 'CFO' }),
   'chat:attach': async () => [],
   'chat:snapshot': async (...args) => fakeSnapshot(args[0]),
   'threads:rewindPreview': async () => ({

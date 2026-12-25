@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EYEWEAR, HEADWEAR, OUTFITS, PROPS, penguinSvg } from '../../src/themes/pengy-default/visuals/avatar-parts';
 import { EYEWEAR_IDS, HEADWEAR_IDS, OUTFIT_IDS, PROP_IDS, normalizeLook } from '../../src/themes/avatar-ids';
-import { PRESET_HATS } from '../../src/shared/huddle/hats';
+import { PRESET_HATS } from '../../contrib/huddle/common/hats';
 
 test('every saved id has a drawing, and every preset wears ids that exist', () => {
   assert.deepEqual(Object.keys(HEADWEAR).sort(), [...HEADWEAR_IDS].sort());

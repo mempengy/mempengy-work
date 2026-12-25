@@ -4,9 +4,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { HuddleSettingsStore } from '../../../src/main/huddle/settings';
+import { HuddleSettingsStore } from '../../../contrib/huddle/server/settings';
 import { createSettingsFile } from '../../../src/main/settings-file';
-import { DEFAULT_HUDDLE_SETTINGS } from '../../../src/shared/huddle/settings';
+import { DEFAULT_HUDDLE_SETTINGS } from '../../../contrib/huddle/common/settings';
 
 function openStore(stored?: object) {
   const dir = mkdtempSync(join(tmpdir(), 'huddle-settings-'));

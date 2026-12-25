@@ -3,7 +3,6 @@ import { mentionedNames, unanswered } from '../shared/comment-rules';
 import type { Block } from '../shared/transcript';
 import { pinLine } from '../shared/pin-words';
 import type { SlidePin } from '../shared/slide-pin';
-import { isHuddleLine } from '../shared/huddle/lines';
 import type { QuoteAnchor } from '../shared/quote-anchor';
 import { copy } from '../themes/active';
 import type { CommentStore } from './comments';
@@ -13,28 +12,10 @@ import type { RunHooks, TurnOutcome } from './run-hooks';
 export interface CommentAsksDeps {
   comments: Pick<CommentStore, 'add' | 'reply' | 'list' | 'delete'>;
   submission: Pick<MessageSubmission, 'canDeliver' | 'deliver'>;
-  hooks: Pick<RunHooks, 'onComment'>;
+  hooks: Pick<RunHooks, 'onComment' | 'isInternalLine' | 'describeWork'>;
   personaName: () => string;
   /** The chat's transcript as it stands. */
   blocks: (threadId: string) => Block[];
-}
-
-/** A sentence for each expert the agent asked, added or removed, from the tool calls that worked. Empty when it did none of that. */
-function whatWasDone(blocks: Block[]): string {
-  const lines = blocks.flatMap((block) => {
-    if (block.kind !== 'tool' || block.state !== 'done') {
-      return [];
-    }
-
-    if (block.name === 'huddle_tell') {
-      return [copy.editor.comments.didAsk(String(block.args.member))];
-    }
-
-    // These two answer in words for the user already: who joined, or who left.
-    return (block.name === 'huddle_add' || block.name === 'huddle_remove') && block.output && !block.output.startsWith('Error') ? [block.output] : [];
-  });
-
-  return [...new Set(lines)].join(' ');
 }
 
 /** The user's comments and replies: each is stored, and goes to those it mentions and to nobody else. */
@@ -95,8 +76,8 @@ export class CommentAsks {
     }
 
     const blocks = this.deps.blocks(threadId);
-    // What a Huddle session tells the agent is not the user speaking: the request is still the one before it.
-    const request = [...blocks].reverse().find((block) => block.kind === 'user' && !isHuddleLine(block.text));
+    // What a feature tells the agent is not the user speaking: the request is still the one before it.
+    const request = [...blocks].reverse().find((block) => block.kind === 'user' && !this.deps.hooks.isInternalLine?.(block.text));
     const commentId = request?.kind === 'user' ? askedComment(request.text) : null;
     if (!request || commentId === null) {
       return;
@@ -105,7 +86,7 @@ export class CommentAsks {
     const since = blocks.slice(blocks.indexOf(request) + 1);
     const said = [...since].reverse().find((block) => block.kind === 'text');
     const wasPending = this.pendingAsks.delete(`${threadId}:${commentId}`);
-    const answer = (said?.kind === 'text' && said.text.trim()) || (wasPending ? whatWasDone(since) : '');
+    const answer = (said?.kind === 'text' && said.text.trim()) || (wasPending ? [...new Set(this.deps.hooks.describeWork?.(since) ?? [])].join(' ') : '');
     if (!answer || this.dismissedAnswers.has(`${threadId}:${commentId}`)) {
       return;
     }

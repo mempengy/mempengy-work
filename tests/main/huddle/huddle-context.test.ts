@@ -1,9 +1,9 @@
-import { toFeatureEvent } from '../../../src/shared/huddle/events';
+import { toFeatureEvent } from '../../../contrib/huddle/common/events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agentActor } from '../../../src/shared/actor';
 import type { ThreadItem } from '../../../src/shared/ipc';
-import { recentChatForExpert, recentChatForFacilitator } from '../../../src/main/huddle/context';
+import { recentChatForExpert, recentChatForFacilitator } from '../../../contrib/huddle/server/context';
 
 const names = { user: 'Alex', persona: 'Pengy' };
 

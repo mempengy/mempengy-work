@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
-import { api } from '@/api';
-import type { HuddleTeam } from '../../../shared/ipc';
-import type { Hat } from '../../../shared/huddle/hats';
-import { applyItem, mentionItems, mentionQuery } from '../../../shared/huddle/mentions';
+import type { HuddleTeam } from '../../../../contrib/huddle/common/types';
+import type { Hat } from '../../../../contrib/huddle/common/hats';
+import { applyItem, mentionItems, mentionQuery } from '../../../../contrib/huddle/common/mentions';
 import type { MentionEntry } from '../chat-slots';
 import { huddle, memberNames } from './state';
 import { activeId } from '../state';
+import { huddleClient } from './client';
 
 /**
  * The @ menu of the message box: the huddle's members, the experts it had, and the experts not yet in it.
@@ -18,8 +18,8 @@ export function useMentionList(draft: string, slashing: boolean, slashMenuOpen: 
   const hasMention = mention !== null;
   useEffect(() => {
     if (hasMention) {
-      void api.hats.list(activeId.value ?? undefined).then(setHats, () => setHats([]));
-      void api.teams.list().then(setTeams, () => setTeams([]));
+      void huddleClient.listHats(activeId.value ?? undefined).then(setHats, () => setHats([]));
+      void huddleClient.listTeams().then(setTeams, () => setTeams([]));
     }
   }, [hasMention]);
   if (mention === null || slashMenuOpen) {

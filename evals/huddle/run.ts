@@ -4,7 +4,7 @@
  * Setups: `solo` is an ordinary chat with the request; `hub` is a huddle where members speak only through the facilitator;
  * `threads` is the default huddle, where members talk to each other directly.
  */
-import type { HuddleEvent } from '../../src/shared/huddle/events';
+import type { HuddleEvent } from '../../contrib/huddle/common/events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +12,7 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { AgentService } from '../../src/main/agent/service';
 import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
 import { askTools } from '../../src/main/agent/tools/ask-tools';
-import { huddleTools } from '../../src/main/huddle/tools';
+import { huddleTools } from '../../contrib/huddle/server/tools';
 import { toolGroupTools } from '../../src/main/agent/tool-groups';
 import { contextLimit } from '../../src/main/agent/context';
 import { modelInfo, profileFor } from '../../src/main/agent/profiles';
@@ -20,14 +20,14 @@ import { openStores } from '../../tests/support/stores';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { ClaimStore } from '../../src/main/claims';
 import { CommentStore } from '../../src/main/comments';
-import { huddleAgentExtension } from '../../src/main/huddle/agent-extension';
-import { huddleRunHooks } from '../../src/main/huddle/run-hooks';
-import { HuddleService, type HuddleOptions } from '../../src/main/huddle/service';
-import { HuddleStore } from '../../src/main/huddle/store';
+import { huddleAgentExtension } from '../../contrib/huddle/server/agent-extension';
+import { huddleRunHooks } from '../../contrib/huddle/server/run-hooks';
+import { HuddleService, type HuddleOptions } from '../../contrib/huddle/server/service';
+import { HuddleStore } from '../../contrib/huddle/server/store';
 import { RunCoordinator, type RunDeps } from '../../src/main/runs';
 import { SessionStore } from '../../src/main/sessions';
 import { agentActor, agentIdOf, type Actor } from '../../src/shared/actor';
-import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '../../src/shared/huddle/hats';
+import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '../../contrib/huddle/common/hats';
 import type { AgentEvent } from '../../src/shared/events';
 import type { AppModels } from '../code/models';
 import { Meter, sumUsage } from '../code/meter';

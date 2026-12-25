@@ -14,7 +14,7 @@ import type { ArtifactStore } from './artifacts';
 import type { Changed } from './changes';
 import type { CommentStore } from './comments';
 import type { EventBus } from './event-bus';
-import type { Handlers } from './ipc/types';
+import type { FeatureIpc } from './contrib-host/types';
 import type { RunHooks } from './run-hooks';
 import type { RunCoordinator } from './runs';
 import type { SessionStore } from './sessions';
@@ -51,8 +51,8 @@ export interface FirstPartyFeature {
   describeChat?: (threadId: string) => string | undefined;
   /** Called once at boot, with the bus the core says what happened on. */
   listen?: (bus: EventBus) => void;
-  /** Called once the run coordinator exists. Returns the window's handlers for the feature's channels. */
-  start?: (deps: FirstPartyStartDeps) => Partial<Handlers>;
+  /** Called once the run coordinator exists. Returns the handlers for the feature's channels. */
+  start?: (deps: FirstPartyStartDeps) => FeatureIpc | undefined;
 }
 
 /** The one feature that provides a part, undefined when none does. */
@@ -83,7 +83,7 @@ export function joinFirstParty(features: readonly FirstPartyFeature[]) {
     isReservedName: (name: string) => features.some((feature) => feature.isReservedName?.(name)),
     describeChat: (threadId: string) => features.map((feature) => feature.describeChat?.(threadId)).find(Boolean),
     listen: (bus: EventBus) => features.forEach((feature) => feature.listen?.(bus)),
-    start: (deps: FirstPartyStartDeps): Partial<Handlers> => Object.assign({}, ...features.map((feature) => feature.start?.(deps) ?? {}))
+    start: (deps: FirstPartyStartDeps): FeatureIpc[] => features.flatMap((feature) => feature.start?.(deps) ?? [])
   };
 }
 

@@ -1,8 +1,8 @@
 // The rules of a comment thread, for both sides of the app: who is asked and whose answer is awaited. A comment that
 // names nobody asks nobody.
-import { mentionedMembers } from './huddle/mentions';
+import { mentionedMembers } from './mentions';
 
-export { applyMention, mentionQuery } from './huddle/mentions';
+export { applyMention, mentionQuery } from './mentions';
 
 /** The names, out of `names`, that the text mentions with @. */
 export const mentionedNames = (text: string, names: string[]): string[] =>

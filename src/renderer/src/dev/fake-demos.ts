@@ -1,6 +1,6 @@
 // The canned runs of the stand-in agent: what each demo message plays. See fakeAgent.
 import type { AgentEvent } from '../../../shared/events';
-import { toFeatureEvent, type HuddleEvent } from '../../../shared/huddle/events';
+import { toFeatureEvent, type HuddleEvent } from '../../../../contrib/huddle/common/events';
 import { playBuild } from './fake-build';
 import { playHatch } from './fake-hatch';
 import { fakeCfo, playHuddleBudget, playHuddleQuestions } from './fake-huddle-questions';

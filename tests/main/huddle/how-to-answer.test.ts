@@ -14,8 +14,8 @@ import {
   RESUMED,
   SCOPE_FIRST,
   WRAP_UP
-} from '../../../src/main/huddle/prompts';
-import type { MessageRow } from '../../../src/main/huddle/store';
+} from '../../../contrib/huddle/server/prompts';
+import type { MessageRow } from '../../../contrib/huddle/server/store';
 
 const message = (fields: Partial<MessageRow>) =>
   ({ id: 7, from: 'agent:critic', to: null, rootId: null, artifactId: null, quote: '', body: 'The price looks high.', ...fields }) as MessageRow;

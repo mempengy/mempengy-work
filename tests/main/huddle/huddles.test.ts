@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../../src/main/migrations';
 import { openStores } from '../../support/stores';
-import { HuddleStore } from '../../../src/main/huddle/store';
-import { BUDGET_STEP_TOKENS, DEFAULT_BUDGET_TOKENS, PRESET_HATS } from '../../../src/shared/huddle/hats';
+import { HuddleStore } from '../../../contrib/huddle/server/store';
+import { BUDGET_STEP_TOKENS, DEFAULT_BUDGET_TOKENS, PRESET_HATS } from '../../../contrib/huddle/common/hats';
 
 const [CRITIC, CFO, LEGAL] = PRESET_HATS;
 

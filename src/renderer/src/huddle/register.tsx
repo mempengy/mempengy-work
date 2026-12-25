@@ -1,5 +1,4 @@
 /** The huddle's one way into the window: it fills the chat's slots. Its tabs are listed with the other tabs of the right pane. */
-import { api } from '../api';
 import { Users } from 'lucide-preact';
 import { copy } from '../../../themes/active';
 import { fillChatSlots } from '../chat-slots';
@@ -25,6 +24,7 @@ import { HUDDLE_TOOL_SLOTS } from './tool-words';
 import { isHuddleEnabled, loadHuddleSettings, updateHuddleSettings } from './settings';
 import { hatList, huddleOf, loadHats, memberNames, replyingOf } from './state';
 import { useMentionList } from './use-mention-list';
+import { huddleClient } from './client';
 
 /** A member says for itself; an expert asked outside a huddle is in the list of those the user waits for. */
 function activityOf(threadId: string, name: string) {
@@ -60,7 +60,7 @@ export function registerHuddle() {
       release: ({ artifactId, part, actor, blockId }) => {
         const threadId = activeId.value;
         if (threadId) {
-          void api.huddle.release(threadId, { artifactId, part, actor, blockId });
+          void huddleClient.release(threadId, { artifactId, part, actor, blockId });
         }
       },
       allNames: () => [...new Set([...Object.values(memberNames.value), ...hatList.value.map((hat) => hat.name)])],

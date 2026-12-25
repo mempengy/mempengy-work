@@ -15,7 +15,7 @@ import type { Deps, Handlers } from './types';
 export type IpcDeps = Omit<Deps, 'rootIfAny' | 'sinkFor'>;
 
 /** Registers every channel in the contract. The combined type makes a missing handler a compile error. */
-export function registerIpc(base: IpcDeps, featureHandlers: Partial<Handlers>) {
+export function registerIpc(base: IpcDeps) {
   const deps: Deps = {
     ...base,
     rootIfAny: (threadId) => base.files.root(threadId),
@@ -29,7 +29,6 @@ export function registerIpc(base: IpcDeps, featureHandlers: Partial<Handlers>) {
     ...dataHandlers(deps),
     ...extensionsHandlers(deps),
     ...filesHandlers(deps),
-    ...featureHandlers,
     ...threadsHandlers(deps),
     ...browserHandlers(deps)
   } as Handlers;

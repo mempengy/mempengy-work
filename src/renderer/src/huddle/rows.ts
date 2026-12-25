@@ -1,6 +1,6 @@
-import { huddleBlockOf } from '../../../shared/huddle/blocks';
+import { huddleBlockOf } from '../../../../contrib/huddle/common/blocks';
 import type { Block } from '../../../shared/transcript';
-import { isHuddleLine } from '../../../shared/huddle/lines';
+import { isHuddleLine } from '../../../../contrib/huddle/common/lines';
 import type { RowMarks } from '../chat-slots';
 import { isGroupable, type Item } from '../groups';
 

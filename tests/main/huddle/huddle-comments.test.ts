@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
-import { HuddleStore } from '../../../src/main/huddle/store';
-import { HuddleService } from '../../../src/main/huddle/service';
+import { HuddleStore } from '../../../contrib/huddle/server/store';
+import { HuddleService } from '../../../contrib/huddle/server/service';
 import { CommentStore } from '../../../src/main/comments';
 import { ArtifactStore } from '../../../src/main/artifacts';
-import { PRESET_HATS } from '../../../src/shared/huddle/hats';
+import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
 
 /** A chat with a document, a critic and a legal member, and a service wired to the real comment store. */
 function setup() {

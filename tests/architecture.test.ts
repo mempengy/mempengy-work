@@ -344,16 +344,15 @@ test('the tables that say what each kind of artifact does are typed by kind', ()
 test('a channel is declared in the file of its area, not in the joined contract', () => {
   const declaring = files('src/shared').filter((file) => /^\s+'[a-zA-Z]+:[a-zA-Z]+':\s*\(/m.test(readFileSync(join(root, file), 'utf8')));
   assert.deepEqual(
-    declaring.filter((file) => !/(-channels\.ts|huddle\/ipc\.ts)$/.test(file)),
+    declaring.filter((file) => !/-channels\.ts$/.test(file)),
     []
   );
-  assert.deepEqual(declaring.filter((file) => /huddle\/ipc\.ts$/.test(file)).length, 1, 'The huddle declares its own channels, in src/shared/huddle/ipc.ts.');
 });
 
 // A first-party feature hands the window's handlers over as `Partial<Handlers>`, so the compiler no longer proves that every channel has
 // one. This does: a channel that is declared and handled nowhere is a call from the window that never gets an answer.
 test('every channel the window can call has a handler in the main process', () => {
-  const declared = [...files('src/shared/ipc'), ...files('src/shared/huddle')]
+  const declared = files('src/shared/ipc')
     .filter((file) => /(-channels|ipc)\.ts$/.test(file))
     .flatMap((file) => [...readFileSync(join(root, file), 'utf8').matchAll(/^\s+'([a-zA-Z]+:[a-zA-Z]+)'\s*:/gm)].map((match) => match[1]));
   const handled = files('src/main')
@@ -369,9 +368,9 @@ test('every channel the window can call has a handler in the main process', () =
 
 // The huddle joins through its contrib manifest and the capabilities it declares, never by name.
 test('nothing in the main process imports the huddle but the huddle', () => {
-  const outside = files('src/main').filter((file) => !file.startsWith(join('src/main', 'huddle')));
+  const outside = files('src/main');
   assert.deepEqual(
-    offenders(outside, (source) => /^(\.\.?\/)+huddle\//.test(source)),
+    offenders(outside, (source) => /(^|\/)contrib\/huddle\//.test(source)),
     []
   );
 });
@@ -380,13 +379,11 @@ test('nothing in the main process imports the huddle but the huddle', () => {
 // may only shrink; a feature that owns its tables (see ARCHITECTURE.md) would take these with it.
 test('the core names the huddle tables in these files only', () => {
   const stillNamingTables = ['src/main/schema/index.ts', 'src/main/transfer/format.ts'];
-  const naming = files('src/main')
-    .filter((file) => !file.startsWith(join('src/main', 'huddle')))
-    .filter((file) =>
-      /\b(huddles|huddleMembers|huddleMessages|huddleQuestions|huddleInbox|huddleTeams)\b/.test(
-        readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
-      )
-    );
+  const naming = files('src/main').filter((file) =>
+    /\b(huddles|huddleMembers|huddleMessages|huddleQuestions|huddleInbox|huddleTeams)\b/.test(
+      readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
+    )
+  );
   assert.deepEqual(
     naming.filter((file) => !stillNamingTables.includes(file)),
     []

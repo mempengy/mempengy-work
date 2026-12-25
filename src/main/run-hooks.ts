@@ -1,4 +1,5 @@
 import type { AgentEvent, PermissionMode, RunOptions } from '../shared/events';
+import type { Block } from '../shared/transcript';
 
 export type TurnOutcome = 'done' | 'failed' | 'stopped';
 
@@ -43,6 +44,10 @@ export interface RunHooks {
   beforeMessage?: (threadId: string, message: UserMessage) => void;
   /** The user wrote in the thread of a comment on one of the chat's documents. */
   onComment?: (threadId: string, commentId: number, text: string, pinned: string) => string[] | void;
+  /** True for a line the feature put into the chat as a user message. It is not the user's words, so it is not the request a turn answers. */
+  isInternalLine?: (text: string) => boolean;
+  /** What the feature did in these blocks, as sentences for the user. Used when the agent did it and said nothing. */
+  describeWork?: (blocks: Block[]) => string[];
 }
 
 const STRICTEST_FIRST: readonly PermissionMode[] = ['ask', 'edits', 'auto'];
@@ -88,6 +93,8 @@ export function composeHooks(hooks: readonly RunHooks[]): RunHooks {
     onTurnEnd: (id, outcome) => hooks.forEach((hooks) => hooks.onTurnEnd?.(id, outcome)),
     takeMessage: (id, message) => hooks.some((hooks) => hooks.takeMessage?.(id, message)),
     beforeMessage: (id, message) => hooks.forEach((hooks) => hooks.beforeMessage?.(id, message)),
-    onComment: (id, commentId, text, pinned) => hooks.flatMap((hooks) => hooks.onComment?.(id, commentId, text, pinned) ?? [])
+    onComment: (id, commentId, text, pinned) => hooks.flatMap((hooks) => hooks.onComment?.(id, commentId, text, pinned) ?? []),
+    isInternalLine: (text) => hooks.some((hooks) => hooks.isInternalLine?.(text)),
+    describeWork: (blocks) => hooks.flatMap((hooks) => hooks.describeWork?.(blocks) ?? [])
   };
 }

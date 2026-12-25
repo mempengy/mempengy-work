@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../../../shared/huddle/hats';
-import type { HuddleTeam } from '../../../../shared/ipc';
-import { api } from '../../api';
+import { PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../../../../contrib/huddle/common/hats';
+import type { HuddleTeam } from '../../../../../contrib/huddle/common/types';
 import { sendThreadMessage } from '../../agent';
 import { huddleOf } from '../state';
 import { colorOf } from '../../actors/colors';
@@ -15,6 +14,7 @@ import { Checkbox } from '../../components/ui/checkbox';
 import { MemberAvatar } from '../../actors/MemberAvatar';
 import { copy } from '../../../../themes/active';
 import { formatBudget } from '../token-labels';
+import { huddleClient } from '../client';
 
 export interface HuddleDialogStart {
   goal?: string;
@@ -27,7 +27,7 @@ export interface HuddleDialogStart {
 async function sendHuddle({ current, draft, threadId, goal, adding, picked }: Submission): Promise<boolean> {
   if (current) {
     for (const id of adding) {
-      await api.huddle.add(threadId!, id);
+      await huddleClient.add(threadId!, id);
     }
   } else if (draft) {
     // The chat is made first; the huddle and its goal follow in that chat.
@@ -36,11 +36,11 @@ async function sendHuddle({ current, draft, threadId, goal, adding, picked }: Su
       return false;
     }
 
-    await api.huddle.start(thread.id, goal, picked);
+    await huddleClient.start(thread.id, goal, picked);
     await selectThread(thread.id);
     await sendThreadMessage(thread.id, goal);
   } else {
-    await api.huddle.start(threadId!, goal, picked);
+    await huddleClient.start(threadId!, goal, picked);
   }
 
   return true;
@@ -60,7 +60,7 @@ function useTeams() {
   const [teams, setTeams] = useState<HuddleTeam[]>([]);
   // A reply that is not a list leaves the dialog as it was, so a missing channel cannot break the render.
   const loadTeams = () =>
-    void api.teams.list().then(
+    void huddleClient.listTeams().then(
       (list) => setTeams(Array.isArray(list) ? list : []),
       () => setTeams([])
     );
@@ -70,7 +70,7 @@ function useTeams() {
     }
 
     try {
-      const team = await api.teams.save({ name: name.trim(), hatIds });
+      const team = await huddleClient.saveTeam({ name: name.trim(), hatIds });
       onSaved();
       loadTeams();
       notice.value = copy.huddle.dialog.savedTeam(team.name);
@@ -81,7 +81,7 @@ function useTeams() {
 
   const removeTeam = async (id: string) => {
     try {
-      await api.teams.remove(id);
+      await huddleClient.removeTeam(id);
       loadTeams();
     } catch (e) {
       notice.value = ipcErrorMessage(e);
@@ -118,7 +118,7 @@ function useDialogForm(open: boolean, threadId: string | null, start: HuddleDial
     setGoal(start?.goal ?? '');
     setPicked(start?.hatIds ?? []);
     setTeamName('');
-    void api.hats.list(threadId ?? undefined).then(
+    void huddleClient.listHats(threadId ?? undefined).then(
       (list) => setHats(Array.isArray(list) && list.length ? list : PRESET_HATS),
       () => setHats(PRESET_HATS)
     );

@@ -66,7 +66,7 @@ export function registerHandlers(parts: HandlerParts) {
   const { artifacts, comments, memory, projects, workers, attachments } = stores;
   const { agent, features, computerView } = parts.agent;
   const { runs, submission, commentAsks, tracker, snapshots } = parts.runs;
-  const featureHandlers = features.privileged.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
+  const privilegedIpc = features.privileged.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
   const threadService = createThreadService(parts);
   // Chats that features ran for a conversation that was deleted before they were deleted with it.
   void (async () => {
@@ -89,45 +89,42 @@ export function registerHandlers(parts: HandlerParts) {
     features: { exportData: features.exportData, importData: features.importData },
     onProgress: (progress) => broadcast('data:progress', progress)
   });
-  registerIpc(
-    {
-      settings,
-      connections,
-      files,
-      fileSearch,
-      transfer,
-      providers,
-      providerAuth,
-      usage: models.usageStore,
-      threads,
-      transcripts,
-      artifacts,
-      officeLive: services.officeLive,
-      computerView,
-      capture: serveCapture(() => mainWindow()?.webContents.mainFrame, {
-        windowId: () => computerView.session()?.window?.windowId,
-        tabFrame: (tabId) => getBrowser()?.workingFrame(tabId)
-      }),
-      comments,
-      attachments,
-      agent,
-      mcp: extensions.mcp,
-      skills: extensions.skills,
-      plugins: extensions.plugins,
-      memory,
-      jobs: services.jobs,
-      projects,
-      sessions,
-      runs,
-      submission,
-      commentAsks,
-      threadService,
-      isReservedName: features.privileged.isReservedName,
-      workers,
-      tracker,
-      getBrowser
-    },
-    featureHandlers
-  );
-  features.registerIpc((channel, listener) => ipcMain.handle(channel, listener));
+  registerIpc({
+    settings,
+    connections,
+    files,
+    fileSearch,
+    transfer,
+    providers,
+    providerAuth,
+    usage: models.usageStore,
+    threads,
+    transcripts,
+    artifacts,
+    officeLive: services.officeLive,
+    computerView,
+    capture: serveCapture(() => mainWindow()?.webContents.mainFrame, {
+      windowId: () => computerView.session()?.window?.windowId,
+      tabFrame: (tabId) => getBrowser()?.workingFrame(tabId)
+    }),
+    comments,
+    attachments,
+    agent,
+    mcp: extensions.mcp,
+    skills: extensions.skills,
+    plugins: extensions.plugins,
+    memory,
+    jobs: services.jobs,
+    projects,
+    sessions,
+    runs,
+    submission,
+    commentAsks,
+    threadService,
+    isReservedName: features.privileged.isReservedName,
+    workers,
+    tracker,
+    getBrowser
+  });
+  features.registerIpc((channel, listener) => ipcMain.handle(channel, listener), privilegedIpc);
 }

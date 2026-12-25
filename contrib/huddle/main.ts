@@ -1,6 +1,6 @@
 import type { MainFeature } from '../../src/main/contrib-host/types';
-import { createHuddle } from '../../src/main/huddle/feature';
-import { HuddleSettingsStore } from '../../src/main/huddle/settings';
+import { createHuddle } from './server/feature';
+import { HuddleSettingsStore } from './server/settings';
 import { huddle } from './shared';
 
 /** The huddle joins like any feature, with the capabilities its manifest declares. */

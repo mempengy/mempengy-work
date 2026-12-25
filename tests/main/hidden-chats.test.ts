@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { SessionStore } from '../../src/main/sessions';
-import { HuddleStore } from '../../src/main/huddle/store';
+import { HuddleStore } from '../../contrib/huddle/server/store';
 
 test('side chats and huddle members are left out of the chat list and of search', () => {
   const { db, threads, transcripts } = openStores();

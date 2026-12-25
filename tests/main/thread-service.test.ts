@@ -1,7 +1,7 @@
-import { toFeatureEvent } from '../../src/shared/huddle/events';
-import { ChatHatStore, HatStore } from '../../src/main/huddle/hat-store';
-import { HuddleStore } from '../../src/main/huddle/store';
-import { huddleThreadHooks } from '../../src/main/huddle/thread-hooks';
+import { toFeatureEvent } from '../../contrib/huddle/common/events';
+import { ChatHatStore, HatStore } from '../../contrib/huddle/server/hat-store';
+import { HuddleStore } from '../../contrib/huddle/server/store';
+import { huddleThreadHooks } from '../../contrib/huddle/server/thread-hooks';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';

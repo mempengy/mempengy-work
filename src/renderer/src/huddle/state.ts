@@ -1,8 +1,8 @@
 import { computed, signal } from '@preact/signals';
-import type { HuddleInfo } from '../../../shared/ipc';
-import { PRESET_HATS, type Hat } from '../../../shared/huddle/hats';
-import { api } from '../api';
+import type { HuddleInfo } from '../../../../contrib/huddle/common/types';
+import { PRESET_HATS, type Hat } from '../../../../contrib/huddle/common/hats';
 import { activeId } from '../state';
+import { huddleClient } from './client';
 
 /** The experts the user can pick: the presets until their own are loaded. Past members are looked up here, by name, once the huddle is over. */
 export const hatList = signal<Hat[]>(PRESET_HATS);
@@ -15,7 +15,7 @@ export function loadHats() {
 
   hatsAsked = true;
   // This list has no chat's hatched experts: keep the ones already loaded, or their colours would fall back to the default.
-  void api.hats.list().then(
+  void huddleClient.listHats().then(
     (listed) => {
       if (Array.isArray(listed) && listed.length) {
         hatList.value = [...listed, ...hatList.value.filter((hat) => hat.hatched && !listed.some((other) => other.id === hat.id))];

@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Plus, Search, UserPlus } from 'lucide-preact';
-import { PRESET_HATS, type Hat } from '../../../../shared/huddle/hats';
+import { PRESET_HATS, type Hat } from '../../../../../contrib/huddle/common/hats';
 import type { HatInput } from '../../../../shared/ipc';
 import { notice } from '@/state';
 import { ipcErrorMessage } from '@/lib/errors';
-import { api } from '@/api';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { colorOf } from '../../actors/colors';
 import { MemberAvatar } from '../../actors/MemberAvatar';
 import { HatEditor, HatView, NEW_LOOK, modelName } from './HatEditor';
 import { copy } from '../../../../themes/active';
+import { huddleClient } from '../client';
 
 const blank = (): HatInput => ({ name: '', color: 2, short: '', prompt: '', avatar: { headwear: 'none', outfit: 'none' }, model: null });
 
@@ -31,7 +31,7 @@ function useHats(onDone: () => void) {
   const [busy, setBusy] = useState(false);
   // A reply that is not a list shows the presets alone, so the page always renders.
   const load = () =>
-    void api.hats.list().then(
+    void huddleClient.listHats().then(
       (listed) => setList(Array.isArray(listed) ? listed : PRESET_HATS),
       (e) => (notice.value = ipcErrorMessage(e))
     );
@@ -40,7 +40,7 @@ function useHats(onDone: () => void) {
   const save = async (hat: HatInput) => {
     setBusy(true);
     try {
-      const saved = await api.hats.save(hat);
+      const saved = await huddleClient.saveHat(hat);
       onDone();
       load();
       notice.value = copy.huddle.hats.saved(saved.name);
@@ -53,7 +53,7 @@ function useHats(onDone: () => void) {
 
   const remove = async (id: string) => {
     try {
-      await api.hats.remove(id);
+      await huddleClient.removeHat(id);
       onDone();
       load();
     } catch (e) {

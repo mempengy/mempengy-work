@@ -53,7 +53,7 @@ const COLORS_ALLOWED: Record<string, { why: string; values: string[] }> = {
 /** Identifiers that carry the brand. Saved data is matched against them, so no theme renames them. */
 const IDENTIFIERS: { files: RegExp; pattern: RegExp }[] = [
   // The prefix of the app's own notes to the model, saved in checkpoints. `\[` is how a regular expression spells it.
-  { files: /^src\/main\//, pattern: /\\?\[Mempengy\\?\]/g },
+  { files: /^(src\/main|contrib\/[a-z]+\/server)\//, pattern: /\\?\[Mempengy\\?\]/g },
   // The colour scheme name written into decks and read back.
   { files: /^src\/main\/agent\/office\/pptx-theme\.ts$/, pattern: /name="Pengy |^\$1Pengy /g },
   // The old persona name that saved settings are moved away from.

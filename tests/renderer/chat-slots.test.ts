@@ -5,8 +5,8 @@ import { prepareRows } from '../../src/renderer/src/components/chat/block-rows';
 import { chatSlots, fillChatSlots } from '../../src/renderer/src/chat-slots';
 import { createRowMarker } from '../../src/renderer/src/huddle/rows';
 import type { AgentEvent } from '../../src/shared/events';
-import { huddleBlockOf } from '../../src/shared/huddle/blocks';
-import { toFeatureEvent } from '../../src/shared/huddle/events';
+import { huddleBlockOf } from '../../contrib/huddle/common/blocks';
+import { toFeatureEvent } from '../../contrib/huddle/common/events';
 import { foldItem, type SessionItem } from '../../src/shared/session';
 import { emptyState } from '../../src/shared/transcript';
 
