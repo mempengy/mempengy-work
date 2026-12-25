@@ -65,7 +65,7 @@ const SAMPLE_BLOCKS: { id: string; type: 'heading' | 'paragraph'; text: string }
   { id: 'b-next-p', type: 'paragraph', text: 'Unlocked tail text.' }
 ];
 
-const HEADING_CLAIM: Claim = { artifactId: 1, part: 'heading:Liability risks', blockId: 'b-risk-h', actor: 'member:legal' };
+const HEADING_CLAIM: Claim = { artifactId: 1, part: 'heading:Liability risks', blockId: 'b-risk-h', actor: 'agent:legal' };
 
 describe('claim-lock ProseMirror plugin', () => {
   it('blocks user edits inside a claimed heading section and allows edits in unlocked sections', () => {
@@ -112,7 +112,7 @@ describe('claim-lock ProseMirror plugin', () => {
   });
 
   it('locks only the targeted paragraph for block claims', () => {
-    const blockClaim: Claim = { artifactId: 1, part: 'block:Locked body', actor: 'member:legal' };
+    const blockClaim: Claim = { artifactId: 1, part: 'block:Locked body', actor: 'agent:legal' };
     const state = createDocState(SAMPLE_BLOCKS, () => [blockClaim]);
 
     assert.deepEqual([...findLockedBlockIds(state.doc, [blockClaim])], ['b-risk-p']);
@@ -125,7 +125,7 @@ describe('claim-lock ProseMirror plugin', () => {
   });
 
   it('locks the entire document for a page claim', () => {
-    const pageClaim: Claim = { artifactId: 1, part: 'page', actor: 'member:legal' };
+    const pageClaim: Claim = { artifactId: 1, part: 'page', actor: 'agent:legal' };
     const state = createDocState(SAMPLE_BLOCKS, () => [pageClaim]);
     const pos = findTextPos(state, 'First paragraph');
 

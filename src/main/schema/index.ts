@@ -160,7 +160,7 @@ export const huddleMessages = sqliteTable('huddle_messages', {
   huddleId: text('huddle_id')
     .notNull()
     .references(() => huddles.id, { onDelete: 'cascade' }),
-  /** The sender, as an actor: 'persona', 'user' or 'member:<thread id>'. */
+  /** The sender, as an actor: 'persona', 'user' or 'agent:<thread id>'. */
   from: text().notNull(),
   /** Null for the floor; else a member thread id or 'persona'. */
   to: text(),
@@ -182,7 +182,7 @@ export const huddleQuestions = sqliteTable(
     huddleId: text('huddle_id')
       .notNull()
       .references(() => huddles.id, { onDelete: 'cascade' }),
-    /** Who asked, as an actor: 'persona' or 'member:<thread id>'. */
+    /** Who asked, as an actor: 'persona' or 'agent:<thread id>'. */
     askedBy: text('asked_by').$type<Actor>().notNull(),
     /** The message that shows the question in the chat. */
     messageId: integer('message_id').notNull(),
@@ -233,7 +233,7 @@ export const artifacts = sqliteTable(
     bytes: blob({ mode: 'buffer' }),
     /** `office` artifacts only: `docx`, `xlsx` or `pptx`. */
     format: text(),
-    /** Who made the current text: 'user', 'persona' or 'member:<thread id>'. */
+    /** Who made the current text: 'user', 'persona' or 'agent:<thread id>'. */
     actor: text().notNull().default('persona'),
     /** Null for artifacts made before this was recorded. */
     createdAt: integer('created_at'),
@@ -408,7 +408,7 @@ export const artifactClaims = sqliteTable(
     part: text().notNull(),
     /** The `doc_blocks` ID a section or paragraph lock is on; empty for a part that is not a block of a document. */
     blockId: text('block_id').notNull().default(''),
-    /** The member, as an actor ('member:<thread id>'). */
+    /** The member, as an actor ('agent:<thread id>'). */
     actor: text().notNull(),
     expiresAt: integer('expires_at').notNull()
   },

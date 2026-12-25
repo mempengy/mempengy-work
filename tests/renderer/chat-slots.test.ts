@@ -11,7 +11,7 @@ import { emptyState } from '../../src/shared/transcript';
 const said = (text: string): SessionItem => ({ kind: 'user', text });
 const happened = (event: AgentEvent): SessionItem => ({ kind: 'event', event });
 const wrote = (text: string) => happened({ type: 'token', ns: [], text });
-const posted = (memberId: string) => happened({ type: 'huddle_post', from: `member:${memberId}`, name: memberId, text: 'a view', mentions: [] });
+const posted = (memberId: string) => happened({ type: 'huddle_post', from: `agent:${memberId}`, name: memberId, text: 'a view', mentions: [] });
 
 const HUDDLE: SessionItem[] = [
   said('Price it'),

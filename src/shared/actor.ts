@@ -1,14 +1,20 @@
-/** Who made a change to a document, comment or file: the user, the persona (the chat's own agent), or a huddle member. */
-export type Actor = 'user' | 'persona' | `member:${string}`;
+/** Who made a change to a document, comment or file: the user, the persona (the chat's own agent), or another agent that works in the chat. */
+export type Actor = 'user' | 'persona' | `agent:${string}`;
 
-const MEMBER = 'member:';
+const AGENT = 'agent:';
+/** What an agent was called before it was part of the core. Rows saved with it still read as agents. */
+const OLD_AGENT = 'member:';
 
-/** The actor of a huddle member, from its own chat's thread id. */
-export const memberActor = (memberThreadId: string): Actor => `${MEMBER}${memberThreadId}`;
+/** The actor of an agent that has a chat of its own, from that chat's thread id. */
+export const agentActor = (agentThreadId: string): Actor => `${AGENT}${agentThreadId}`;
 
-/** The member's thread id for a member actor, or null for any other actor. */
-export function memberIdOf(actor: string): string | null {
-  return actor.startsWith(MEMBER) ? actor.slice(MEMBER.length) : null;
+/** The agent's thread id for an agent actor, or null for any other actor. */
+export function agentIdOf(actor: string): string | null {
+  if (actor.startsWith(AGENT)) {
+    return actor.slice(AGENT.length);
+  }
+
+  return actor.startsWith(OLD_AGENT) ? actor.slice(OLD_AGENT.length) : null;
 }
 
 /** Reads an actor stored as text. Old rows say 'agent', which is the persona; anything unknown is the persona too. */
@@ -17,9 +23,7 @@ export function toActor(raw: string | null | undefined): Actor {
     return 'user';
   }
 
-  if (typeof raw === 'string' && raw.startsWith(MEMBER)) {
-    return raw as Actor;
-  }
+  const agentId = typeof raw === 'string' ? agentIdOf(raw) : null;
 
-  return 'persona';
+  return agentId === null ? 'persona' : agentActor(agentId);
 }

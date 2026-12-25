@@ -1,7 +1,7 @@
 // Experts ask the user what is the user's to decide: the card, where the answer goes, and what waits for it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { memberActor } from '../../../src/shared/actor';
+import { agentActor } from '../../../src/shared/actor';
 import type { AgentEvent } from '../../../src/shared/events';
 import { CONSULT_TOOLS, MEMBER_RULES, MEMBER_TOOLS, PRESET_HATS } from '../../../src/shared/huddle/hats';
 import type { ThreadItem } from '../../../src/shared/ipc';
@@ -233,7 +233,7 @@ test('an open question outlives a restart and goes with a fork', () => {
   const copied = threads.create(null, 'm').id;
   const copy = huddles.copyTo(huddle.id, chat, { memberMap: new Map([[finance, copied]]), hatMap: new Map(), docMap: new Map(), commentMap: new Map() });
   const [question] = huddles.questions.open(copy.id);
-  assert.equal(question.askedBy, memberActor(copied));
+  assert.equal(question.askedBy, agentActor(copied));
   assert.notEqual(question.messageId, huddles.questions.open(huddle.id)[0].messageId);
 });
 
@@ -261,24 +261,24 @@ test('claims are kept while a member waits for the user or a colleague, and drop
   const { db, claims, service, critic, finance, endTurn } = setup();
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
   const held = () => claims.list(1).map((claim) => claim.actor);
-  claims.claim(1, 'heading:Price', memberActor(finance), 60_000);
-  claims.claim(1, 'heading:Term', memberActor(critic), 60_000);
+  claims.claim(1, 'heading:Price', agentActor(finance), 60_000);
+  claims.claim(1, 'heading:Term', agentActor(critic), 60_000);
 
   service.askUser(finance, DISCOUNT);
   endTurn(finance);
-  assert.deepEqual(held().sort(), [memberActor(critic), memberActor(finance)].sort());
+  assert.deepEqual(held().sort(), [agentActor(critic), agentActor(finance)].sort());
   assert.equal(service.isWaiting(finance), true);
 
   service.ask(critic, 'CFO', 'Which term?');
   endTurn(critic);
   assert.equal(service.isWaiting(critic), true, 'the one it asked can still answer');
-  assert.ok(held().includes(memberActor(critic)));
+  assert.ok(held().includes(agentActor(critic)));
 });
 
 test('a member that ends its run waiting for nothing lets its claims go', () => {
   const { db, claims, service, finance, endTurn } = setup();
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
-  claims.claim(1, 'heading:Price', memberActor(finance), 60_000);
+  claims.claim(1, 'heading:Price', agentActor(finance), 60_000);
   endTurn(finance);
   assert.deepEqual(claims.list(1), []);
   assert.equal(service.isWaiting(finance), false);
@@ -287,7 +287,7 @@ test('a member that ends its run waiting for nothing lets its claims go', () => 
 test('removing a member that waits lets its claims go', () => {
   const { db, claims, service, chat, finance, endTurn } = setup();
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
-  claims.claim(1, 'heading:Price', memberActor(finance), 60_000);
+  claims.claim(1, 'heading:Price', agentActor(finance), 60_000);
   service.askUser(finance, DISCOUNT);
   endTurn(finance);
   service.remove(chat, 'CFO');

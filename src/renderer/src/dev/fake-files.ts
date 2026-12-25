@@ -47,7 +47,7 @@ const fakeDoc = (thread: string) =>
       revision: 1,
       updatedAt: Date.now() - 2000,
       createdAt: Date.now() - 86_400_000,
-      author: 'member:demo',
+      author: 'agent:demo',
       authorName: 'Budget analyst',
       editor: 'persona',
       actor: 'persona'

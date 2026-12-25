@@ -1,4 +1,4 @@
-import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
+import { agentActor, agentIdOf, type Actor } from '../../shared/actor';
 import type { Wait } from '../claim-line';
 import { BUDGET_STEP_TOKENS, UNLIMITED_BUDGET, WRAP_UP_TIMEOUT_MS } from '../../shared/huddle/hats';
 import { copy } from '../../themes/active';
@@ -28,8 +28,8 @@ export class HuddleEnding extends HuddleBus {
     setMember: (_, { threadId, status, reason }) => {
       this.d.huddles.setMemberStatus(threadId, status, noteFor(reason));
       if (status === 'removed') {
-        this.d.claims?.line.leave(null, memberActor(threadId));
-        this.d.claims?.releaseAll(memberActor(threadId));
+        this.d.claims?.line.leave(null, agentActor(threadId));
+        this.d.claims?.releaseAll(agentActor(threadId));
       }
     },
     stopRun: (_, { threadId }) => this.d.runs.stop(threadId),
@@ -102,11 +102,11 @@ export class HuddleEnding extends HuddleBus {
   private close({ id, threadId }: HuddleRow) {
     // The line is emptied first, so that letting go gives nothing to anyone.
     for (const member of this.d.huddles.members(id)) {
-      this.d.claims?.line.leave(null, memberActor(member.threadId));
+      this.d.claims?.line.leave(null, agentActor(member.threadId));
     }
 
     for (const member of this.d.huddles.members(id)) {
-      this.d.claims?.releaseAll(memberActor(member.threadId));
+      this.d.claims?.releaseAll(agentActor(member.threadId));
     }
 
     this.d.emit?.(threadId, { type: 'huddle_marker', at: 'end', huddleId: id, ts: Date.now() });
@@ -212,7 +212,7 @@ export class HuddleEnding extends HuddleBus {
   /** A lock left by the last run only times out, which would move no line: those in one are told to claim again. */
   private clearLine(huddleId: string) {
     for (const { threadId } of this.d.huddles.members(huddleId)) {
-      const actor = memberActor(threadId);
+      const actor = agentActor(threadId);
       const [wait] = this.d.claims?.line.waitsOf(actor) ?? [];
       if (wait) {
         this.d.claims?.line.leave(null, actor);
@@ -278,7 +278,7 @@ export class HuddleEnding extends HuddleBus {
     super(...args);
     if (this.d.claims) {
       this.d.claims.line.keeper = {
-        canWait: (actor) => this.d.huddles.get(this.member(memberIdOf(actor) ?? '')?.huddleId ?? '')?.status === 'running',
+        canWait: (actor) => this.d.huddles.get(this.member(agentIdOf(actor) ?? '')?.huddleId ?? '')?.status === 'running',
         granted: (wait, isGone) => this.tellGranted(wait, isGone)
       };
     }
@@ -286,7 +286,7 @@ export class HuddleEnding extends HuddleBus {
 
   /** Wakes a member that reached the head of the line. */
   private tellGranted({ artifactId, part, actor }: Wait, isGone: boolean) {
-    const threadId = memberIdOf(actor) ?? '';
+    const threadId = agentIdOf(actor) ?? '';
     const member = this.member(threadId);
     if (!member) {
       return;
@@ -315,7 +315,7 @@ export class HuddleEnding extends HuddleBus {
       return false;
     }
 
-    const actor = memberActor(threadId);
+    const actor = agentActor(threadId);
     if (this.d.huddles.questions.open(huddle.id).some((question) => question.askedBy === actor)) {
       return true;
     }
@@ -325,7 +325,7 @@ export class HuddleEnding extends HuddleBus {
 
     // In line, it waits for whoever holds the part, while that one can still let go.
     const isInLine = (this.d.claims?.line.holdersAhead(actor) ?? []).some((holder) => {
-      const other = memberIdOf(holder);
+      const other = agentIdOf(holder);
 
       return !other || (!seen.has(other) && this.mayStillAnswer(other, seen));
     });
@@ -350,7 +350,7 @@ export class HuddleEnding extends HuddleBus {
     const spoke = new Set(this.d.huddles.floor(huddle.id).map((message) => message.from));
     const silent = this.d.huddles
       .members(huddle.id)
-      .filter((member) => !member.onCall && member.status !== 'done' && member.status !== 'blocked' && !spoke.has(memberActor(member.threadId)));
+      .filter((member) => !member.onCall && member.status !== 'done' && member.status !== 'blocked' && !spoke.has(agentActor(member.threadId)));
     if (silent.length) {
       throw new Error(
         `The Huddle session cannot end yet: ${silent.map((member) => member.name).join(', ')} ${silent.length === 1 ? 'has' : 'have'} not weighed in. This is not news for the user: do not mention it, do not answer the question yourself, and end your turn now with ${SILENT_MARKER}. Their [Huddle] messages wake you; call the huddle_end tool again once they have all weighed in.`
@@ -359,7 +359,7 @@ export class HuddleEnding extends HuddleBus {
 
     const inLine = this.d.huddles
       .members(huddle.id)
-      .filter((member) => this.d.claims?.line.holdersAhead(memberActor(member.threadId)).length && this.isWaiting(member.threadId));
+      .filter((member) => this.d.claims?.line.holdersAhead(agentActor(member.threadId)).length && this.isWaiting(member.threadId));
     if (inLine.length) {
       throw new Error(
         `The Huddle session cannot end yet: ${inLine.map((member) => member.name).join(', ')} still waits for a part another is editing. End your turn now with ${SILENT_MARKER}.`

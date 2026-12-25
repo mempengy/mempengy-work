@@ -17,13 +17,13 @@ function setup(areRequired: boolean) {
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(db);
-  const names: Record<string, string> = { 'member:m1': 'Critic', 'member:m2': 'Legal' };
+  const names: Record<string, string> = { 'agent:m1': 'Critic', 'agent:m2': 'Legal' };
   const claims = new ClaimStore(db, (actorId: Actor) => names[actorId] ?? 'Member');
   store.locks = locksOf(claims, () => undefined);
   const tools = Object.fromEntries(
     artifactTools(store, new CommentStore(db), {
       resourceThreadId: (id) => (id.startsWith('m') ? 't1' : id),
-      actorOf: (id) => (id.startsWith('m') ? (`member:${id}` as Actor) : 'persona'),
+      actorOf: (id) => (id.startsWith('m') ? (`agent:${id}` as Actor) : 'persona'),
       claims: { store: claims, areRequired: () => areRequired, changed: () => undefined }
     }).map((tool) => [tool.name, tool])
   );

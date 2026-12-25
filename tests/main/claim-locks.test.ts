@@ -14,8 +14,8 @@ import type { Actor } from '../../src/shared/actor';
 const DOC = '# Brief\n\nIntro.\n\n## Pricing\n\nTen.\n\n## Notes\n\nA.\n\n## Notes\n\nB.\n';
 const HTML = '<!doctype html><html><body><p>Hi</p></body></html>';
 const HELD = /is being edited by Critic/;
-const critic: Actor = 'member:m1';
-const legal: Actor = 'member:m2';
+const critic: Actor = 'agent:m1';
+const legal: Actor = 'agent:m2';
 
 function setup() {
   const db = new DatabaseSync(':memory:');
@@ -26,7 +26,7 @@ function setup() {
   const claims = new ClaimStore(db, (actor) => (actor === critic ? 'Critic' : 'Legal'));
   store.locks = locksOf(claims, () => undefined);
   const access = { store: claims, areRequired: () => true, changed: () => undefined };
-  const actorOf = (id: string): Actor => (id.startsWith('m') ? `member:${id}` : 'persona');
+  const actorOf = (id: string): Actor => (id.startsWith('m') ? `agent:${id}` : 'persona');
   const tools = Object.fromEntries(
     artifactTools(store, new CommentStore(db), { resourceThreadId: () => 't1', actorOf, claims: access }).map((each) => [each.name, each])
   );
@@ -48,9 +48,9 @@ test('renaming a heading keeps its lock, whether the holder or the user renames 
   const { claim, edit, userSaves, partsOf } = setup();
   await claim('heading:Pricing');
   await edit('## Pricing', '## Costs', 'm1');
-  assert.deepEqual(partsOf(), ['member:m1 heading:Costs']);
+  assert.deepEqual(partsOf(), ['agent:m1 heading:Costs']);
   userSaves((markdown) => markdown.replace('## Costs', '## Fees'));
-  assert.deepEqual(partsOf(), ['member:m1 heading:Fees']);
+  assert.deepEqual(partsOf(), ['agent:m1 heading:Fees']);
   assert.match(await edit('Ten.', 'Twelve.'), HELD);
 });
 
@@ -63,7 +63,7 @@ test('two sections with one heading lock apart', async () => {
   assert.match(await claim('heading:Notes', 'm2'), HELD);
   assert.match(await claim('heading:Notes#3', 'm2'), /There is no part/);
   assert.match(await call('artifact_release', { artifact_id: id, part: 'heading:Notes#2' }, 'm1'), /^Released/);
-  assert.ok(!partsOf().some((held) => held.startsWith('member:m1')));
+  assert.ok(!partsOf().some((held) => held.startsWith('agent:m1')));
 });
 
 test('writing one of two equal sections takes only that one', async () => {
@@ -80,7 +80,7 @@ test('a lock stays on its section when text is added above it or the section is 
   assert.match(await edit('B.', 'Beta.'), HELD);
   await claim('heading:Pricing');
   userSaves((markdown) => `${markdown.replace('## Pricing\n\nTen.\n\n', '')}\n## Pricing\n\nTen.\n`);
-  assert.ok(partsOf().includes('member:m1 heading:Pricing'));
+  assert.ok(partsOf().includes('agent:m1 heading:Pricing'));
   assert.match(await edit('Ten.', 'Twelve.'), HELD);
 });
 
@@ -122,8 +122,8 @@ test('a paragraph is locked on its own, and the rest of its section stays free',
   assert.match(await edit('Ten.', 'Twelve.'), HELD);
   userSaves((markdown) => markdown.replace('Ten.', 'Eleven a seat.'));
   assert.deepEqual(
-    partsOf().filter((held) => held.startsWith('member:m1')),
-    ['member:m1 block:Eleven a seat.']
+    partsOf().filter((held) => held.startsWith('agent:m1')),
+    ['agent:m1 block:Eleven a seat.']
   );
   assert.match(await edit('Eleven a seat.', 'Nine.'), HELD);
   assert.match(await edit('Per seat.', 'Per user.'), /Changed/);
@@ -151,11 +151,11 @@ test('a member that cannot take a section takes the paragraph it wrote in it', a
   userSaves((markdown) => markdown.replace('Ten.', 'Ten.\n\nMonthly.'));
   await claim('block:Ten.');
   assert.match(await edit('Monthly.', 'Yearly.'), /Changed/);
-  assert.deepEqual(partsOf(), ['member:m1 block:Ten.', 'member:m2 block:Yearly.']);
+  assert.deepEqual(partsOf(), ['agent:m1 block:Ten.', 'agent:m2 block:Yearly.']);
 });
 
 test('text before the first section is locked by paragraph', async () => {
   const { edit, partsOf } = setup();
   await edit('Intro.', 'Summary.', 'm1');
-  assert.deepEqual(partsOf(), ['member:m1 block:Summary.']);
+  assert.deepEqual(partsOf(), ['agent:m1 block:Summary.']);
 });

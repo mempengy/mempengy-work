@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { memberActor } from '../../../src/shared/actor';
+import { agentActor } from '../../../src/shared/actor';
 import type { ThreadItem } from '../../../src/shared/ipc';
 import { recentChatForExpert, recentChatForFacilitator } from '../../../src/main/huddle/context';
 
@@ -16,7 +16,7 @@ const user = (text: string, opts: { quiet?: boolean; replyTo?: string } = {}): T
 
 const post = (threadId: string, name: string, text: string): ThreadItem => ({
   kind: 'event',
-  event: { type: 'huddle_post', from: memberActor(threadId), name, text, mentions: [] },
+  event: { type: 'huddle_post', from: agentActor(threadId), name, text, mentions: [] },
   at: 1
 });
 

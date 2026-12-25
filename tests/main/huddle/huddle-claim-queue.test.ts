@@ -1,7 +1,7 @@
 // A refused member stands in line for the part, and is woken when it is free. Nobody polls.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { memberActor } from '../../../src/shared/actor';
+import { agentActor } from '../../../src/shared/actor';
 import type { AgentEvent } from '../../../src/shared/events';
 import { PRESET_HATS } from '../../../src/shared/huddle/hats';
 import type { ThreadItem } from '../../../src/shared/ipc';
@@ -87,7 +87,7 @@ function queueSetup() {
   const world = setup();
   const { db, claims, critic, finance, huddle, huddles } = world;
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
-  const [holder, waiter] = [memberActor(critic), memberActor(finance)];
+  const [holder, waiter] = [agentActor(critic), agentActor(finance)];
   const take = (part: string, actor: typeof holder) => claims.claim(1, part, actor, 60_000);
   const heldBy = () => claims.list(1).map((claim) => `${claim.actor === holder ? 'critic' : 'finance'} ${claim.part}`);
   const waitingFor = (threadId: string) => world.service.info(world.chat)!.members.find((member) => member.threadId === threadId)!.doing;

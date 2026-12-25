@@ -187,7 +187,7 @@ console.log('artifacts: all checks passed');
 // authorship: who an artifact is by, who last changed it, and when
 {
   const t3 = threads.create('/w', 'm', { title: 'z' });
-  const member = 'member:m1' as const;
+  const member = 'agent:m1' as const;
   store.people = {
     nameOf: (actor) => {
       if (actor === member) {

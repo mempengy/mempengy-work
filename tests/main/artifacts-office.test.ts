@@ -183,7 +183,7 @@ test('two Excel writes started together on one file both land', async () => {
 
 test('members write Office files as themselves: two members writing one file together both land, each version names its member', async () => {
   const { store } = setup();
-  const actorOf = (id: string) => (id.startsWith('m') ? (`member:${id}` as const) : ('persona' as const));
+  const actorOf = (id: string) => (id.startsWith('m') ? (`agent:${id}` as const) : ('persona' as const));
   const tools = Object.fromEntries(officeTools(store, (id) => (id.startsWith('m') ? 't1' : id), undefined, { actorOf }).map((tool) => [tool.name, tool]));
   const write = (thread: string, args: Record<string, unknown>) =>
     (tools.xlsx_write as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, {
@@ -200,5 +200,5 @@ test('members write Office files as themselves: two members writing one file tog
   assert.match(text, /from legal/);
   // Earlier versions are kept with their actor; the current one is the artifact's own.
   const actors = [...store.versions('t1', backend.id).map((version) => version.actor), store.get('t1', backend.id)!.actor];
-  assert.ok(actors.includes('member:m1') && actors.includes('member:m2'), actors.join(','));
+  assert.ok(actors.includes('agent:m1') && actors.includes('agent:m2'), actors.join(','));
 });

@@ -37,7 +37,7 @@ export class ClaimGuard {
 
   /** Whether this call is a member's, while members work side by side. */
   private isMemberAmongOthers(cfg: ToolConfig): boolean {
-    return !!this.claims?.areRequired(this.taskOf(cfg)) && this.actorFor(cfg).startsWith('member:');
+    return !!this.claims?.areRequired(this.taskOf(cfg)) && this.actorFor(cfg).startsWith('agent:');
   }
 
   /** Whether a change has to be compared with what is claimed, or claimed once made. */

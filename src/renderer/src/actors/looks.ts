@@ -1,4 +1,4 @@
-import { memberIdOf, type Actor } from '../../../shared/actor';
+import { agentIdOf, type Actor } from '../../../shared/actor';
 import { copy } from '../../../themes/active';
 import { chatSlots, type Claim, type Look } from '../chat-slots';
 import { personaName } from '../state/settings';
@@ -23,17 +23,17 @@ export const personaLook = () => {
 };
 
 /** How a member is shown: the feature it belongs to knows; without one it is a member with no name. */
-export const memberLook = (actor: Actor): Look => {
+export const agentLook = (actor: Actor): Look => {
   const name = copy.huddle.member;
 
-  return chatSlots.members?.lookOf(memberIdOf(actor) ?? '') ?? { name, initials: initialsOf(name), color: colorOf(2) };
+  return chatSlots.agents?.lookOf(agentIdOf(actor) ?? '') ?? { name, initials: initialsOf(name), color: colorOf(2) };
 };
 
 /** Whether this is a member the open chat has. A fork's documents may name one it does not. */
-export const isMemberHere = (actor: Actor): boolean => !!chatSlots.members?.nameOf(memberIdOf(actor) ?? '');
+export const isAgentHere = (actor: Actor): boolean => !!chatSlots.agents?.nameOf(agentIdOf(actor) ?? '');
 
 /** The parts of a document agents work on now. */
-export const releaseClaim = (claim: Claim) => chatSlots.members?.release(claim);
+export const releaseClaim = (claim: Claim) => chatSlots.agents?.release(claim);
 
 export const claimsOn = (threadId: string | null, artifactId: number): Claim[] =>
-  (chatSlots.members?.claims(threadId) ?? []).filter((claim) => claim.artifactId === artifactId);
+  (chatSlots.agents?.claims(threadId) ?? []).filter((claim) => claim.artifactId === artifactId);

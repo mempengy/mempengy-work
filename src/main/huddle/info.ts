@@ -1,5 +1,5 @@
 import { NO_BLOCK } from '../../shared/block-ids';
-import { memberActor, type Actor } from '../../shared/actor';
+import { agentActor, type Actor } from '../../shared/actor';
 import { PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../shared/huddle/hats';
 import type { HuddleInfo } from '../../shared/ipc';
 import type { ArtifactStore } from '../artifacts';
@@ -38,7 +38,7 @@ function claimsOf(deps: InfoDeps, threadId: string): HuddleInfo['claims'] {
 
 /** What a member is doing: the part it holds, its latest call, or, once its run is over, waiting for the user. */
 function doingOf(deps: InfoDeps, member: MemberRow, heldPart: string | undefined, isWaitingForUser: boolean): string {
-  const [holder] = deps.claims?.line?.holdersAhead(memberActor(member.threadId)) ?? [];
+  const [holder] = deps.claims?.line?.holdersAhead(agentActor(member.threadId)) ?? [];
   if (holder && member.status !== 'running') {
     return `Waiting for ${deps.nameOf(holder)}`;
   }
@@ -84,8 +84,8 @@ export function huddleInfo(deps: InfoDeps, huddleId: string): HuddleInfo | null 
     })),
     members: members.map((member) => {
       const hat = deps.hatOf?.(member.hatId, huddle.threadId) ?? PRESET_HATS.find((preset) => preset.id === member.hatId);
-      const held = claims.find((heldClaim) => heldClaim.actor === memberActor(member.threadId));
-      const isWaitingForUser = questions.some((question) => question.askedBy === memberActor(member.threadId));
+      const held = claims.find((heldClaim) => heldClaim.actor === agentActor(member.threadId));
+      const isWaitingForUser = questions.some((question) => question.askedBy === agentActor(member.threadId));
 
       return {
         threadId: member.threadId,

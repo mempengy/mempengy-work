@@ -1,4 +1,4 @@
-import { memberActor, type Actor } from '../../shared/actor';
+import { agentActor, type Actor } from '../../shared/actor';
 import type { AgentEvent } from '../../shared/events';
 import { categoryOf } from '../../shared/policy';
 import type { ArtifactStore } from '../artifacts';
@@ -61,8 +61,8 @@ export class MemberActivity {
       return;
     }
 
-    const name = this.deps.nameOf(memberActor(member.threadId));
-    this.deps.emit?.(huddle.threadId, { ...ev, type: 'huddle_draft', from: memberActor(member.threadId), name });
+    const name = this.deps.nameOf(agentActor(member.threadId));
+    this.deps.emit?.(huddle.threadId, { ...ev, type: 'huddle_draft', from: agentActor(member.threadId), name });
     this.showIfNew(member, ev.to ? `Asking ${ev.to}` : 'Writing a post');
   }
 
@@ -70,7 +70,7 @@ export class MemberActivity {
     this.doing.delete(member.threadId);
     const huddle = this.deps.huddles.get(member.huddleId);
     if (huddle) {
-      this.deps.emit?.(huddle.threadId, { type: 'huddle_draft', from: memberActor(member.threadId), name: member.name, text: '', done: true });
+      this.deps.emit?.(huddle.threadId, { type: 'huddle_draft', from: agentActor(member.threadId), name: member.name, text: '', done: true });
     }
 
     this.deps.publish(member.huddleId);

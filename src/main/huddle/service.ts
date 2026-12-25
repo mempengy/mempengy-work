@@ -1,4 +1,4 @@
-import { memberActor } from '../../shared/actor';
+import { agentActor } from '../../shared/actor';
 import { DEFAULT_HATCH_LIMIT, PRESET_HATS, type Hat } from '../../shared/huddle/hats';
 import { guessField, pickLook, type FieldId } from '../../shared/huddle/looks';
 import { allFinishedNotice, finishNotice, formatMessage, HOW_TO_ANSWER, OPEN_COMMENTS_HEADING, openCommentsNote } from './prompts';
@@ -173,7 +173,7 @@ export class HuddleService extends HuddleQuestions {
     const me = this.requireMember(threadId);
     const huddle = this.d.huddles.get(me.huddleId)!;
     // In line for a part, its work is not over. A wind-up is different: the line is closed then.
-    const waits = huddle.status === 'running' ? (this.d.claims?.line.waitsOf(memberActor(threadId)) ?? []) : [];
+    const waits = huddle.status === 'running' ? (this.d.claims?.line.waitsOf(agentActor(threadId)) ?? []) : [];
     if (waits.length) {
       const [{ part, artifactId }] = waits;
       throw new Error(
@@ -218,7 +218,7 @@ export class HuddleService extends HuddleQuestions {
 
     const comments = this.d.comments.list(huddle.threadId);
     const open = comments.filter(
-      (comment) => comment.parentId === null && !comment.resolved && comment.author.startsWith('member:') && comment.createdAt >= huddle.startedAt
+      (comment) => comment.parentId === null && !comment.resolved && comment.author.startsWith('agent:') && comment.createdAt >= huddle.startedAt
     );
     const say = ({ author, body }: (typeof comments)[number]) => `${this.nameOf(author)}: ${body.slice(0, 300)}`;
     const lines = open.map((thread) => {
@@ -319,10 +319,10 @@ export class HuddleService extends HuddleQuestions {
   /** A member that waits for an answer is part way through: what it holds stays its own until it runs again. */
   private releaseUnlessWaiting(threadId: string) {
     if (this.isWaiting(threadId)) {
-      this.d.claims?.renew(memberActor(threadId));
+      this.d.claims?.renew(agentActor(threadId));
     } else {
-      this.d.claims?.line.leave(null, memberActor(threadId));
-      this.d.claims?.releaseAll(memberActor(threadId));
+      this.d.claims?.line.leave(null, agentActor(threadId));
+      this.d.claims?.releaseAll(agentActor(threadId));
     }
   }
 
@@ -335,8 +335,8 @@ export class HuddleService extends HuddleQuestions {
     if (isEnding) {
       // A member whose run ends while the huddle winds up is finished: it cannot go on, and what is waiting for it is dropped.
       this.d.huddles.takeInbox(threadId);
-      this.d.claims?.line.leave(null, memberActor(threadId));
-      this.d.claims?.releaseAll(memberActor(threadId));
+      this.d.claims?.line.leave(null, agentActor(threadId));
+      this.d.claims?.releaseAll(agentActor(threadId));
       if (isUnfinished) {
         this.d.huddles.setMemberStatus(threadId, 'done', member.note || copy.system.huddle.stoppedAtEnd);
       }

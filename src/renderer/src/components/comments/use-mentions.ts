@@ -25,7 +25,7 @@ function personaEntries(text: string): MentionEntry[] {
 export function useComposerMentions(draft: string, isSlashing: boolean, isSlashMenuOpen: boolean): MentionEntry[] {
   const experts = useExperts(draft, isSlashing, isSlashMenuOpen);
   // With the huddle off every message is the agent's, so naming it would change nothing.
-  const isOffered = !isSlashing && !isSlashMenuOpen && !!chatSlots.members?.isEnabled();
+  const isOffered = !isSlashing && !isSlashMenuOpen && !!chatSlots.agents?.isEnabled();
 
   return isOffered ? [...personaEntries(draft), ...experts] : experts;
 }
@@ -37,12 +37,12 @@ export function useMentionEntries(beforeCursor: string): MentionEntry[] {
     return [];
   }
 
-  return [...personaEntries(beforeCursor), ...(chatSlots.members?.isEnabled() ? experts : [])];
+  return [...personaEntries(beforeCursor), ...(chatSlots.agents?.isEnabled() ? experts : [])];
 }
 
 /** Every name a comment may mention, the agent's first. */
 export function useMentionNames(): string[] {
-  useEffect(() => chatSlots.members?.loadNames(), []);
+  useEffect(() => chatSlots.agents?.loadNames(), []);
 
-  return [personaName(), ...(chatSlots.members?.isEnabled() ? chatSlots.members.allNames() : [])];
+  return [personaName(), ...(chatSlots.agents?.isEnabled() ? chatSlots.agents.allNames() : [])];
 }

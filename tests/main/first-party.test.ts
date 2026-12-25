@@ -4,7 +4,7 @@ import { joinFirstParty } from '../../src/main/first-party';
 
 test('a chat is signed by the persona unless a feature says whose it is', () => {
   assert.equal(joinFirstParty([{ id: 'plain' }]).actorOf('chat'), 'persona');
-  assert.equal(joinFirstParty([{ id: 'members', actorOf: () => 'member:a' }]).actorOf('chat'), 'member:a');
+  assert.equal(joinFirstParty([{ id: 'members', actorOf: () => 'agent:a' }]).actorOf('chat'), 'agent:a');
 });
 
 test('two features cannot both say who signed a document', () => {
@@ -33,8 +33,8 @@ test('the parts every feature may have are gathered in order', () => {
 test('what features say about a chat comes from the first that has something to say', () => {
   const joined = joinFirstParty([
     { id: 'one', describeChat: () => undefined },
-    { id: 'two', describeChat: (threadId) => (threadId === 'a' ? 'member:Ada [idle]' : undefined) }
+    { id: 'two', describeChat: (threadId) => (threadId === 'a' ? 'agent:Ada [idle]' : undefined) }
   ]);
-  assert.equal(joined.describeChat('a'), 'member:Ada [idle]');
+  assert.equal(joined.describeChat('a'), 'agent:Ada [idle]');
   assert.equal(joined.describeChat('b'), undefined);
 });

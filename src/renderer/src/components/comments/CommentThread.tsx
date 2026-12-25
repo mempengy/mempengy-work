@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import type { Comment } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import { MemberAvatar } from '../../actors/MemberAvatar';
-import { memberLook } from '../../actors/looks';
+import { agentLook } from '../../actors/looks';
 import { ProfilePopover, profileForActor } from '../../actors/ProfilePopover';
 import { actorName, notice } from '../../state';
 import { Button } from '../ui/button';
@@ -24,7 +24,7 @@ const when = (time: number) => new Date(time).toLocaleString([], { month: 'short
 const timeOnly = (time: number) => new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 function AuthorInline({ comment }: { comment: Comment }) {
-  const look = comment.author.startsWith('member:') ? memberLook(comment.author) : undefined;
+  const look = comment.author.startsWith('agent:') ? agentLook(comment.author) : undefined;
   const profile = comment.author === 'user' ? undefined : profileForActor(comment.author);
   const name = actorName(comment.author);
 
@@ -92,7 +92,7 @@ function ReplyActions({ onDelete }: { onDelete: () => Promise<void> }) {
 
 /** One comment or reply: who wrote it and when, then its words with the mentions marked. */
 function CommentEntry({ comment, names, onDelete, isUnderActions, hideHeader, isCardReply }: EntryProps) {
-  const look = comment.author.startsWith('member:') ? memberLook(comment.author) : undefined;
+  const look = comment.author.startsWith('agent:') ? agentLook(comment.author) : undefined;
   const profile = comment.author === 'user' ? undefined : profileForActor(comment.author);
   const name = actorName(comment.author);
 

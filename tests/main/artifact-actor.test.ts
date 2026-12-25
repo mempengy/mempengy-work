@@ -49,8 +49,8 @@ test('a version keeps the actor of the text it held', () => {
 
 test('an agent write records the actor it was given, and the default is the persona', () => {
   const { store } = setup();
-  const doc = store.create('t1', 'Plan', '# Plan\n\nOne', { kind: 'doc', actor: 'member:m1' });
-  assert.equal(doc.actor, 'member:m1');
+  const doc = store.create('t1', 'Plan', '# Plan\n\nOne', { kind: 'doc', actor: 'agent:m1' });
+  assert.equal(doc.actor, 'agent:m1');
   const next = editText(store, 't1', doc.id, [{ oldText: 'One', newText: 'Two' }]);
   assert.equal(next.actor, 'persona');
   assert.equal(store.get('t1', doc.id)!.actor, 'persona');
@@ -58,21 +58,21 @@ test('an agent write records the actor it was given, and the default is the pers
 
 test('a user save is recorded as the user, and the earlier text keeps the agent that wrote it', () => {
   const { store } = setup();
-  const doc = store.create('t1', 'Plan', '# Plan\n\nOne', { kind: 'doc', actor: 'member:m1' });
+  const doc = store.create('t1', 'Plan', '# Plan\n\nOne', { kind: 'doc', actor: 'agent:m1' });
   const saved = saveText(store, 't1', doc.id, '# Plan\n\nTwo')!;
   assert.equal(saved.actor, 'user');
-  assert.equal(store.versions('t1', doc.id)[0].actor, 'member:m1');
+  assert.equal(store.versions('t1', doc.id)[0].actor, 'agent:m1');
 });
 
 test('each change tells the window the chat, artifact, version and actor', () => {
   const { store } = setup();
   const seen: [string, number, number, string][] = [];
   store.onChange = (threadId, id, version, actor) => seen.push([threadId, id, version, actor]);
-  const doc = store.create('t1', 'Plan', '# Plan\n\nOne', { kind: 'doc', actor: 'member:m1' });
+  const doc = store.create('t1', 'Plan', '# Plan\n\nOne', { kind: 'doc', actor: 'agent:m1' });
   editText(store, 't1', doc.id, [{ oldText: 'One', newText: 'Two' }]);
   saveText(store, 't1', doc.id, '# Plan\n\nThree');
   assert.deepEqual(seen, [
-    ['t1', doc.id, 1, 'member:m1'],
+    ['t1', doc.id, 1, 'agent:m1'],
     ['t1', doc.id, 2, 'persona'],
     ['t1', doc.id, 2, 'user']
   ]);
@@ -81,8 +81,8 @@ test('each change tells the window the chat, artifact, version and actor', () =>
 test("the document list says who made each one, so the window can leave an expert's work alone", () => {
   const { store } = setup();
   const mine = store.create('t1', 'Mine', '# Mine\n\nText');
-  const theirs = store.create('t1', 'Theirs', '# Theirs\n\nText', { kind: 'doc', actor: 'member:m1' });
+  const theirs = store.create('t1', 'Theirs', '# Theirs\n\nText', { kind: 'doc', actor: 'agent:m1' });
   const list = store.list('t1');
   assert.equal(list.find((document) => document.id === mine.id)?.actor, 'persona');
-  assert.equal(list.find((document) => document.id === theirs.id)?.actor, 'member:m1');
+  assert.equal(list.find((document) => document.id === theirs.id)?.actor, 'agent:m1');
 });

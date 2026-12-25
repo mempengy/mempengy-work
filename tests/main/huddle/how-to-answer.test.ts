@@ -18,7 +18,7 @@ import {
 import type { MessageRow } from '../../../src/main/huddle/store';
 
 const message = (fields: Partial<MessageRow>) =>
-  ({ id: 7, from: 'member:critic', to: null, rootId: null, artifactId: null, quote: '', body: 'The price looks high.', ...fields }) as MessageRow;
+  ({ id: 7, from: 'agent:critic', to: null, rootId: null, artifactId: null, quote: '', body: 'The price looks high.', ...fields }) as MessageRow;
 const forMember = (fields: Partial<MessageRow>) => formatMessage(message(fields), () => 'Critic', true);
 const lastLine = (text: string) => text.split('\n').at(-1);
 

@@ -1,6 +1,6 @@
 import { copy } from '../../../../themes/active';
 import { ActorMark } from '../../actors/ActorMark';
-import { memberLook, releaseClaim } from '../../actors/looks';
+import { agentLook, releaseClaim } from '../../actors/looks';
 import type { Claim } from '../../chat-slots';
 
 /** What lies over the document: that it was deleted, that a save failed, a blocked edit notice, or how much is still to be written. */
@@ -17,7 +17,7 @@ export function DocBanners({
   isWriting: boolean;
   blockedClaim?: Claim | null;
 }) {
-  const blockedLook = blockedClaim ? memberLook(blockedClaim.actor) : undefined;
+  const blockedLook = blockedClaim ? agentLook(blockedClaim.actor) : undefined;
 
   return (
     <>
@@ -39,13 +39,13 @@ export function DocBanners({
           class="enter-soft absolute left-1/2 top-2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-popover/95 py-1 pl-2.5 pr-1.5 text-xs font-medium text-foreground shadow-popover backdrop-blur"
         >
           <ActorMark actor={blockedClaim.actor} size={15} />
-          <span>{copy.huddle.claim.lockedNotice(blockedLook.name)}</span>
+          <span>{copy.claims.lockedNotice(blockedLook.name)}</span>
           <button
             type="button"
             class="cursor-pointer rounded-full border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-accent hover:text-destructive"
             onClick={() => releaseClaim({ ...blockedClaim, blockId: undefined })}
           >
-            {copy.huddle.claim.release}
+            {copy.claims.release}
           </button>
         </div>
       )}

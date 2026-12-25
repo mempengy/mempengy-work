@@ -22,7 +22,7 @@ function setup() {
   const tools = Object.fromEntries(
     artifactTools(store, new CommentStore(db), {
       resourceThreadId: (id) => (id.startsWith('m') ? 't1' : id),
-      actorOf: (id) => (id.startsWith('m') ? (`member:${id}` as Actor) : 'persona'),
+      actorOf: (id) => (id.startsWith('m') ? (`agent:${id}` as Actor) : 'persona'),
       claims: { store: claims, areRequired: () => true, changed: () => undefined }
     }).map((tool) => [tool.name, tool])
   );

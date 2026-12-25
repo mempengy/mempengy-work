@@ -4,7 +4,7 @@ import { huddleOf, memberNamesOf } from '../state';
 import { ensureLoaded, loadedStateOf, stateOf, stopThread } from '@/agent';
 import { personaName } from '@/state';
 import { api } from '@/api';
-import { memberActor } from '../../../../shared/actor';
+import { agentActor } from '../../../../shared/actor';
 import { moderatorBlocks } from '../../../../shared/huddle/lines';
 import { isPlanApproval, shouldShowInitialThinking, thinkingStartedAt, type Status, type TState } from '../../../../shared/transcript';
 import type { HuddleMemberInfo } from '../../../../shared/ipc';
@@ -17,7 +17,7 @@ import { Blocks } from '../../components/chat/Blocks';
 import { ReportCard, RunTrace } from '../../components/chat/RunTrace';
 import { AskPanel } from '../../components/chat/ask-panel';
 import { Button } from '../../components/ui/button';
-import { memberLook, personaLook } from '../../actors/looks';
+import { agentLook, personaLook } from '../../actors/looks';
 import { WorkLogHeader, type WorkLogState } from './WorkLogHeader';
 import { copy } from '../../../../themes/active';
 import { usePaneThreadId } from '@/pane-context';
@@ -75,7 +75,7 @@ function identityOf(memberId: string | undefined, member: Member, chatId: string
     return { look: personaLook(), name: personaName() };
   }
 
-  const look = memberLook(memberActor(memberId));
+  const look = agentLook(agentActor(memberId));
 
   return { look, name: memberNamesOf(chatId)[memberId] ?? member?.name ?? look.name };
 }

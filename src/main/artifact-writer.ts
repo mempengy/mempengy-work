@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { artifacts } from './schema';
 import type { Artifact, ArtifactKind } from '../shared/ipc';
-import { memberIdOf, type Actor } from '../shared/actor';
+import { agentIdOf, type Actor } from '../shared/actor';
 import type { BlockWrite } from '../shared/block-write';
 import { ArtifactReader } from './artifact-reads';
 import { nameAfterEdit, type WriteOpts } from './artifact-rows';
@@ -11,7 +11,7 @@ import { renderBlocks } from './doc-blocks';
 /** The parts of writing a document that every kind of write shares, and the two writes that name blocks by ID. */
 export class ArtifactWriter extends ArtifactReader {
   protected nameFor(actor: Actor): string | null {
-    return (memberIdOf(actor) && this.people?.nameOf(actor)) || null;
+    return (agentIdOf(actor) && this.people?.nameOf(actor)) || null;
   }
 
   /** The columns that say a change was made now, and by whom. */

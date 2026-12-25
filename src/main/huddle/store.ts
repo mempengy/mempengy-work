@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
-import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
+import { agentActor, agentIdOf, type Actor } from '../../shared/actor';
 import { DEFAULT_BUDGET_TOKENS, type Hat } from '../../shared/huddle/hats';
 import { orm } from '../migrations';
 import { huddleInbox, huddleMembers, huddleMessages, huddleQuestions, huddles, threads } from '../schema';
@@ -34,8 +34,9 @@ function copyMessages(tx: HuddleTx, huddleId: string, newHuddleId: string, maps:
       return null;
     }
 
-    if (value.startsWith('member:')) {
-      return `member:${maps.memberMap.get(value.slice(7)) ?? value.slice(7)}`;
+    const agentId = agentIdOf(value);
+    if (agentId !== null) {
+      return agentActor(maps.memberMap.get(agentId) ?? agentId);
     }
 
     return maps.memberMap.get(value) ?? value;
@@ -71,12 +72,12 @@ function copyQuestions(
 ) {
   const questions = tx.select().from(huddleQuestions).where(eq(huddleQuestions.huddleId, huddleId)).orderBy(asc(huddleQuestions.id)).all();
   for (const { id: _id, ...question } of questions) {
-    const member = memberIdOf(question.askedBy);
+    const member = agentIdOf(question.askedBy);
     tx.insert(huddleQuestions)
       .values({
         ...question,
         huddleId: newHuddleId,
-        askedBy: member ? memberActor(memberMap.get(member) ?? member) : question.askedBy,
+        askedBy: member ? agentActor(memberMap.get(member) ?? member) : question.askedBy,
         messageId: msgMap.get(question.messageId) ?? question.messageId
       })
       .run();
@@ -315,7 +316,7 @@ export class HuddleStore {
   /** The members one member has asked in a thread of their own and not heard back from. */
   unansweredAsks(huddleId: string, from: Actor): string[] {
     const messages = this.orm.select().from(huddleMessages).where(eq(huddleMessages.huddleId, huddleId)).all();
-    const isAnswered = (ask: MessageRow) => messages.some((reply) => reply.rootId === ask.id && reply.from === memberActor(ask.to!));
+    const isAnswered = (ask: MessageRow) => messages.some((reply) => reply.rootId === ask.id && reply.from === agentActor(ask.to!));
 
     return messages.filter((ask) => ask.from === from && ask.rootId === null && ask.to !== null && !isAnswered(ask)).map((ask) => ask.to!);
   }

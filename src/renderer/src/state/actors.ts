@@ -1,6 +1,6 @@
 /** How the people and agents in a chat are named and coloured. */
-import { memberIdOf, type Actor } from '../../../shared/actor';
-import { memberLook, PERSONA_COLOR } from '../actors/looks';
+import { agentIdOf, type Actor } from '../../../shared/actor';
+import { agentLook, PERSONA_COLOR } from '../actors/looks';
 import { chatSlots } from '../chat-slots';
 import { copy } from '../../../themes/active';
 import { personaName } from './settings';
@@ -11,7 +11,7 @@ export const actorName = (actor: Actor, saved?: string) => {
     return copy.chat.actor.you;
   }
 
-  return actor === 'persona' ? personaName() : (chatSlots.members?.nameOf(memberIdOf(actor) ?? '') ?? saved ?? copy.huddle.member);
+  return actor === 'persona' ? personaName() : (chatSlots.agents?.nameOf(agentIdOf(actor) ?? '') ?? saved ?? copy.claims.agent);
 };
 
 /** The colour an actor's messages wear: the persona's, a member's own, or the text colour for the user. */
@@ -20,5 +20,5 @@ export const actorColor = (actor: Actor): string => {
     return 'var(--foreground)';
   }
 
-  return actor === 'persona' ? PERSONA_COLOR : memberLook(actor).color;
+  return actor === 'persona' ? PERSONA_COLOR : agentLook(actor).color;
 };

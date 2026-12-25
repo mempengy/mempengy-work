@@ -5,7 +5,7 @@ import { ago, when } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type Actor } from '../../../shared/actor';
 import { ActorMark } from '../actors/ActorMark';
-import { isMemberHere } from '../actors/looks';
+import { isAgentHere } from '../actors/looks';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { copy } from '../../../themes/active';
 
@@ -61,7 +61,7 @@ export function ArtifactMeta({
           class={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-md text-xs text-muted-foreground transition-colors hover:text-foreground', cls)}
         >
           {/* A member the chat no longer has (a fork) has a name but no avatar. */}
-          {author && isMemberHere(author) && <ActorMark actor={author} size={14} />}
+          {author && isAgentHere(author) && <ActorMark actor={author} size={14} />}
           <span class="truncate">
             {[authorText, doc.createdAt ? copy.editor.meta.createdAt(when(doc.createdAt, false)) : null, edited].filter(Boolean).join(' · ')}
           </span>

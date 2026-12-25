@@ -7,7 +7,7 @@ import { addWritten, hasLayout, openTab, pruneTabs } from '@/tabs';
 import type { ArtifactSummary } from '../../shared/ipc';
 import { api } from './api';
 import { isFeatureLive } from './chat-slots';
-import { memberIdOf } from '../../shared/actor';
+import { agentIdOf } from '../../shared/actor';
 
 const NONE: ArtifactSummary[] = [];
 /** The documents of every chat on screen (titles for tabs and the picker), by chat. */
@@ -66,7 +66,7 @@ export function useDocSync(id: string | null) {
       }
 
       const changed = list
-        .filter((doc) => (!prev.has(doc.id) || doc.updatedAt > prev.get(doc.id)!) && !(doc.actor && memberIdOf(doc.actor)))
+        .filter((doc) => (!prev.has(doc.id) || doc.updatedAt > prev.get(doc.id)!) && !(doc.actor && agentIdOf(doc.actor)))
         .sort((left, right) => left.updatedAt - right.updatedAt);
       // While a feature runs in the chat, nobody's documents open on their own, the persona's included: they are in the work logs and the Artifacts list.
       const written = changed.map((doc) => ({ kind: doc.kind, id: doc.id }));

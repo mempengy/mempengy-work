@@ -1,4 +1,4 @@
-import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
+import { agentActor, agentIdOf, type Actor } from '../../shared/actor';
 import type { HuddleQuote } from '../../shared/huddle/events';
 import { quotedText } from '../../shared/huddle/lines';
 import { formatMessage, MODERATOR_HINT, type AskedQuestion, type Decision } from './prompts';
@@ -94,7 +94,7 @@ export abstract class HuddleBus extends HuddleCore {
     }
 
     // Its first reply to the user ends the wait, unless the user already asked it something else that is waiting its turn.
-    const author = memberIdOf(draft.from as Actor);
+    const author = agentIdOf(draft.from as Actor);
     if (author && !this.consultations.hasQuestionFor(author)) {
       this.stopAwaiting(huddle.threadId, author);
     }
@@ -151,7 +151,7 @@ export abstract class HuddleBus extends HuddleCore {
 
     const answered = this.d.huddles
       .thread(rootId)
-      .filter((message) => message.id < id && message.from === memberActor(to))
+      .filter((message) => message.id < id && message.from === agentActor(to))
       .at(-1);
 
     return answered && { messageId: answered.id, name: this.nameOf(answered.from as Actor), text: quotedText(answered.body) };
