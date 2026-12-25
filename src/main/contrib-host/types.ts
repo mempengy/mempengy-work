@@ -20,10 +20,10 @@ import type { PartRules } from '../agent/tools/claim-rules';
 import type { ClaimAccess } from '../agent/tools/claim-guard';
 import type { ThreadStore } from '../db';
 import type { Settings } from '../settings';
-import type { MemoryStore } from '../memory';
-import type { ShownStore } from '../shown';
+import type { FrameServer } from '../frame-scheme';
 import type { TranscriptStore } from '../transcript-store';
 import type { PrivilegedParts } from './privileged';
+import type { FeatureSecrets } from '../settings/secrets';
 
 export type { SandboxHandle };
 
@@ -49,10 +49,8 @@ export interface CoreAccess {
   artifacts: ArtifactStore;
   /** The comments on the chats' documents. */
   comments: CommentStore;
-  /** What `show_image` and `show_frame` put in the chats, kept and served by the app. */
-  shown: ShownStore;
-  /** What the app remembers about the user between chats. */
-  memory: MemoryStore;
+  /** The app's sandboxed page scheme, `pengy-frame://`: its pages reach no network. The feature that keeps such pages answers its requests. */
+  frames: FrameServer;
   /** Who a chat's writes to documents are signed by. */
   actorOf: (threadId: string) => Actor;
   /** The claims on documents' parts, when a feature gives them. Read when used. */
@@ -73,6 +71,8 @@ export interface FeatureContext {
     read<Value extends object>(defaults: Value): Value;
     write(value: object): void;
   };
+  /** The feature's own keys, stored encrypted beside the app's and never sent to a window. "Clear data" leaves them. */
+  secrets: FeatureSecrets;
   /**
    * A folder for what belongs to chats; "Clear data" empties it with the history, and export and import carry its files.
    * A file may therefore come from someone else's export: validate what you read. Created when first asked for.

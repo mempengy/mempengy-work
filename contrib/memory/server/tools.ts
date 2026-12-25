@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { tool } from 'langchain';
 import { errorMessage } from '../../../src/feature-api/shared';
-import type { MemoryStore } from '../../../src/feature-api/main';
+import type { MemoryStore } from './store';
 
 /** Save and forget notes. Saving asks the user first. */
 export function memoryTools(store: MemoryStore) {

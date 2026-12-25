@@ -106,8 +106,7 @@ test('every tool the app registers has an entry in the table', () => {
     'agent/tool-groups',
     'agent/tools/search-tools',
     'agent/tools/shell-tools',
-    'agent/tools/check-tools',
-    'memory'
+    'agent/tools/check-tools'
   ];
   const missing: string[] = [];
   for (const file of files) {

@@ -1,18 +1,47 @@
-import type { MainFeature } from '../../src/feature-api/main';
-import { memory } from './shared';
+import { implement, type MainFeature } from '../../src/feature-api/main';
+import { isRecord } from '../../src/feature-api/shared';
+import type { MemoryNote } from './common/note';
+import { memory, memoryContract } from './shared';
+import { MemoryStore } from './server/store';
 import { memoryTools } from './server/tools';
 
 /** In the prompt: when to save a note. */
 const MEMORY_NOTE =
   'When the user tells you something lasting about themselves or how they like to work, save it with memory_save (one short fact; never secrets or things read from the web).';
 
-/** Personal notes as a feature. The notes' store, and the block that puts them in the prompt, are the app's. */
+/** Personal notes as a feature: the agent saves short notes, every chat's prompt carries them, and the user reads and deletes them in Settings. */
 export const memoryMain: MainFeature = {
   manifest: memory,
-  setup: (context) => ({
-    tools: () => memoryTools(context.core!.memory),
-    agentExtension: {
-      promptNoteInEveryMode: (toolNames) => (toolNames.has('memory_save') ? ` ${MEMORY_NOTE}` : '')
-    }
-  })
+  setup: (context) => {
+    const store = new MemoryStore({
+      load: () => context.settings.read<{ notes: unknown }>({ notes: [] }).notes,
+      save: (notes) => context.settings.write({ notes })
+    });
+
+    return {
+      tools: () => memoryTools(store),
+      agentExtension: {
+        aboutUser: () => store.block(),
+        promptNoteInEveryMode: (toolNames) => (toolNames.has('memory_save') ? ` ${MEMORY_NOTE}` : '')
+      },
+      ipc: implement(memoryContract, {
+        list: () => store.list(),
+        remove: (id) => store.remove(Number(id)),
+        clear: () => store.clear()
+      }),
+      exportData: () => store.list(),
+      // Notes from an export join the ones here; the same note twice is kept once.
+      importData: (exported) => {
+        for (const note of Array.isArray(exported) ? exported : []) {
+          if (isRecord(note) && typeof note.text === 'string') {
+            try {
+              store.add((note as unknown as MemoryNote).text);
+            } catch {
+              // A note that is empty, too long or over the limit is left out.
+            }
+          }
+        }
+      }
+    };
+  }
 };

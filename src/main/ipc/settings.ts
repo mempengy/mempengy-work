@@ -29,7 +29,7 @@ function saveProfile({ settings, isReservedName }: Pick<Deps, 'settings' | 'isRe
 }
 
 /** The `settings` channels. */
-export const settingsHandlers = ({ settings, connections, providers, providerAuth, memory, usage, agent, rootIfAny, isReservedName }: Deps) =>
+export const settingsHandlers = ({ settings, connections, providers, providerAuth, usage, agent, rootIfAny, isReservedName }: Deps) =>
   ({
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days),
@@ -37,9 +37,6 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
     'settings:setKey': (_e, provider, key) => connections.connect(provider, key),
     'settings:connectOllama': (_e, url) => connections.connectOllama(url),
     'settings:clearKey': (_e, provider) => connections.disconnect(provider),
-    'settings:setSearchKey': (_e, provider, key) => settings.setSearchKey(provider, key),
-    'settings:clearSearchKey': (_e, provider) => settings.clearSearchKey(provider),
-    'settings:setSearch': (_e, patch) => settings.setSearch(patch),
     'settings:update': (_e, patch) => settings.update(patch),
     'workspace:pick': async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender);
@@ -49,9 +46,6 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
       return choice.canceled || !choice.filePaths[0] ? settings.public() : settings.setWorkspace(choice.filePaths[0]);
     },
     'workspace:set': (_e, path) => settings.setWorkspace(path),
-    'memory:list': () => memory.list(),
-    'memory:remove': (_e, id) => memory.remove(id),
-    'memory:clear': () => memory.clear(),
     'profile:set': (_e, patch) => saveProfile({ settings, isReservedName }, patch),
     'settings:finishOnboarding': () => settings.finishOnboarding(),
     'settings:restartOnboarding': () => settings.restartOnboarding(),

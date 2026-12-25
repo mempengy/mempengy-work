@@ -119,3 +119,7 @@ export { modelStatus } from '../renderer/src/tool-drafts';
 
 // What the worker uses.
 export { TaskGroup, TaskListRow } from '../renderer/src/components/rightpane/task-list-parts';
+
+// What a settings page uses.
+export { ConfirmRemove, errText } from '../renderer/src/components/settings/shared';
+export { ago } from '../renderer/src/state/time';

@@ -32,11 +32,12 @@ export interface AgentDeps {
   contextOverrides?: () => Record<string, number>;
   /** Resolves a model's context window in tokens (provider metadata + user overrides). */
   contextLimit?: (model: string) => number;
-  /** The user's own additions: standing instructions, memory, and where the enabled skills are. */
+  /** The user's own additions: standing instructions, what features know about them, and where the enabled skills are. */
   personal?: {
     instructions: () => string;
     profile?: () => Profile;
-    memory?: () => string;
+    /** What features know about the user (personal notes), for the prompt. */
+    aboutUser?: () => string;
     skillSources: (workspace: string) => string[];
     userSkillsDir: string;
     pluginsDir?: string;

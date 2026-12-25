@@ -1,4 +1,4 @@
-import { copy, theme } from '../../themes/active';
+import { theme } from '../../themes/active';
 import type { PermissionMode, SandboxConfig } from '../events';
 import type { ModelModalities, ProviderAuthStatus, ProviderMeta } from '../provider';
 
@@ -9,29 +9,6 @@ export interface CustomProvider {
   id: string;
   name: string;
   baseUrl: string;
-}
-
-export type SearchProviderId = 'duckduckgo' | 'brave' | 'tavily' | 'exa' | 'searxng';
-
-export const SEARCH_PROVIDERS: { id: SearchProviderId; label: string; needsKey: boolean; needsUrl?: boolean; hint: string; docs: string }[] = [
-  { id: 'duckduckgo', label: copy.common.search.duckduckgo.label, needsKey: false, hint: '', docs: copy.common.search.duckduckgo.docs },
-  { id: 'brave', label: copy.common.search.brave.label, needsKey: true, hint: 'BSA…', docs: copy.common.search.brave.docs },
-  { id: 'tavily', label: copy.common.search.tavily.label, needsKey: true, hint: 'tvly-…', docs: copy.common.search.tavily.docs },
-  { id: 'exa', label: copy.common.search.exa.label, needsKey: true, hint: copy.common.search.exa.hint, docs: copy.common.search.exa.docs },
-  {
-    id: 'searxng',
-    label: copy.common.search.searxng.label,
-    needsKey: false,
-    needsUrl: true,
-    hint: 'https://searx.example.com',
-    docs: copy.common.search.searxng.docs
-  }
-];
-
-export interface SearchSettings {
-  provider: SearchProviderId;
-  searxngUrl: string;
-  keys: Record<SearchProviderId, boolean>;
 }
 
 export interface ModelEntry {
@@ -122,10 +99,8 @@ export interface PublicSettings {
   sandbox: SandboxConfig;
   sandboxAvailable: boolean;
   sandboxLabel: string | null;
-  /** Whether chats may see and control other apps (macOS). */
   /** Agents that may run at the same time; more wait their turn. */
   maxParallelAgents: number;
-  search: SearchSettings;
   /** Standing instructions that apply to every chat. */
   instructions: string;
   /** Who the agent is called, how it talks, and what to call the user. */
@@ -133,12 +108,6 @@ export interface PublicSettings {
   /** False until the first-launch dialog has been finished or dismissed. */
   onboarded: boolean;
   encryptionAvailable: boolean;
-}
-
-export interface MemoryNote {
-  id: number;
-  text: string;
-  at: number;
 }
 
 /** Instructions everyone on the project gets (its file), or the user's own for it (kept in the app). */

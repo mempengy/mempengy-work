@@ -349,10 +349,6 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
     closeText(state, at);
     state.blocks.push({ id: addBlockId(state), kind: 'chat_view', feature: ev.feature, payload: ev.payload });
   },
-  show: (state, ev, at) => {
-    closeText(state, at);
-    state.blocks.push({ id: addBlockId(state), kind: 'show', shown: ev.show });
-  },
   interrupt: applyInterrupt,
   ask: applyAsk,
   answered: applyAnswered,

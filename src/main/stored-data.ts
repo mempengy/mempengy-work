@@ -20,7 +20,7 @@ function sizeOf(path: string): number {
   }
 }
 
-/** Everything derived from chats is in `history`, and the files they made are in `workspaces`. Settings, keys, memory, skills and plugins are elsewhere. */
+/** Everything derived from chats is in `history`, and the files they made are in `workspaces`. Settings, keys, skills, plugins and features' settings are elsewhere. */
 export function dataSizes(paths: AppPaths): { history: number; workspaces: number } {
   return { history: sizeOf(paths.history), workspaces: sizeOf(paths.workspaces) };
 }

@@ -7,7 +7,7 @@ import { Transform, Writable, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import yauzl from 'yauzl';
-import { ADDED_LATER, featureOfPath, FORMAT, FORMAT_VERSION, MANIFEST, MEMORY, safeEntryName, tablePath, TABLES, type Manifest } from './format';
+import { ADDED_LATER, featureOfPath, FORMAT, FORMAT_VERSION, MANIFEST, safeEntryName, tablePath, TABLES, type Manifest } from './format';
 import type { Progress } from './export';
 import { copy } from '../../themes/active';
 import { ImportCancelled, ImportError } from './import-error';
@@ -33,7 +33,6 @@ export interface ImportResult {
   artifacts: number;
   attachments: number;
   workspaceFiles: number;
-  memoryNotes: number;
 }
 
 interface Zip {
@@ -224,7 +223,6 @@ export interface ImportOptions {
   /** The folder that holds `attachments/` and `contrib/`. */
   dir: string;
   workspaceRoot: string;
-  memory: { add(text: string): unknown };
   /** Hands a feature its part of the file once the chats are in. Left out, the parts are not read. */
   importFeature?: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void;
   signal?: AbortSignal;
@@ -263,10 +261,9 @@ export async function applyImport(options: ImportOptions): Promise<ImportResult>
     const { result, ...imported } = insertRows(options, archive.manifest, temporaryDir);
     importFeatureParts(options, archive.manifest, temporaryDir, imported);
 
-    // 3. Files, then memory. Files already here are kept.
+    // 3. Files. Files already here are kept.
     report({ phase: copy.system.import.attachments, finishing: false });
     await copyFiles({ options, archive, result, aborted, report });
-    await importNotes(options, archive, result);
 
     return result;
   } finally {
@@ -360,33 +357,6 @@ async function copyFiles({ options, archive, result, aborted, report }: FileCopy
     } else if (name.startsWith('attachments/') && !name.endsWith('.json')) {
       result.attachments++;
     }
-  }
-}
-
-async function importNotes(options: ImportOptions, archive: Zip, result: ImportResult) {
-  const memEntry = archive.entries.get(MEMORY);
-  if (!memEntry) {
-    return;
-  }
-
-  try {
-    const bytes = await readAll(archive.zip, memEntry, MAX_MANIFEST);
-    for (const note of JSON.parse(bytes.toString('utf8')) as { text?: unknown }[]) {
-      if (typeof note?.text === 'string') {
-        addNote(options, note.text, result);
-      }
-    }
-  } catch {
-    /* an unreadable memory file leaves memory as it is */
-  }
-}
-
-function addNote(options: ImportOptions, text: string, result: ImportResult) {
-  try {
-    options.memory.add(text);
-    result.memoryNotes++;
-  } catch {
-    /* a full or duplicate note is not worth failing the import for */
   }
 }
 

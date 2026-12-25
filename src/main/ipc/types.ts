@@ -10,7 +10,6 @@ import type { CommentStore } from '../comments';
 import type { ThreadStore } from '../db';
 import type { ChangeTracker } from '../change-tracker';
 import type { JobManager } from '../jobs';
-import type { MemoryStore } from '../memory';
 import type { PluginManager } from '../plugins';
 import type { ProjectStore } from '../projects';
 import type { CommentAsks } from '../comment-asks';
@@ -47,7 +46,6 @@ export interface Deps {
   mcp: McpManager;
   skills: SkillStore;
   plugins: PluginManager;
-  memory: MemoryStore;
   jobs: JobManager;
   projects: ProjectStore;
   sessions: SessionStore;

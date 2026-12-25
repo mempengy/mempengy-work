@@ -1,7 +1,6 @@
 import { protocol, session } from 'electron';
-import { FRAME_SCHEME } from '../shared/shown';
+import { FRAME_SCHEME } from '../shared/frame-scheme';
 import { FILE_SCHEME } from './file-scheme';
-import type { ShownStore } from './shown';
 
 const ofFrame = (url: string | undefined) => !!url && url.startsWith(`${FRAME_SCHEME}:`);
 
@@ -13,8 +12,18 @@ export function registerFrameScheme() {
   ]);
 }
 
-/** Serves shown files, and keeps their frames off the network and away from the camera, microphone and the like. */
-export function serveFrames(store: ShownStore) {
+/** Who answers `pengy-frame://` requests: one feature, given through `CoreAccess.frames`. */
+export interface FrameServer {
+  /** Answers every request on the scheme from now on. A later call replaces the one before. */
+  serve(respond: (url: string) => Response | Promise<Response>): void;
+}
+
+/**
+ * The app's sandboxed page scheme. Its frames are kept off the network and away from the camera, microphone and the like, whoever
+ * serves the files. WebRTC gets past both; that gap is known (docs/show-tools-plan.md).
+ */
+export function serveFrames(): FrameServer {
+  let answer: ((url: string) => Response | Promise<Response>) | undefined;
   const defaultSession = session.defaultSession;
   defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'file://*/*'] }, (details, callback) => {
     let fromFrame = false;
@@ -29,5 +38,11 @@ export function serveFrames(store: ShownStore) {
     callback({ cancel: fromFrame });
   });
   defaultSession.setPermissionRequestHandler((_wc, _permission, callback, details) => callback(!ofFrame(details.requestingUrl)));
-  defaultSession.protocol.handle(FRAME_SCHEME, (request) => store.respond(request.url));
+  defaultSession.protocol.handle(FRAME_SCHEME, (request) => answer?.(request.url) ?? new Response('Not found', { status: 404 }));
+
+  return {
+    serve: (respond) => {
+      answer = respond;
+    }
+  };
 }

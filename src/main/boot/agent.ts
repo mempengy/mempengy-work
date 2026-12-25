@@ -42,6 +42,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
   const features = createFeatureHost(mainFeatures, {
     settingsDir: join(paths.config, 'contrib'),
+    secretsOf: (feature) => settings.featureSecrets(feature),
     core: {
       db: models.db,
       threads,
@@ -49,8 +50,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
       settings,
       artifacts: stores.artifacts,
       comments: stores.comments,
-      shown: stores.shown,
-      memory: stores.memory,
+      frames: stores.frames,
       // The parts other features give are looked up when they are used: the host is made before them.
       actorOf: (threadId) => features.privileged.actorOf(threadId),
       claims: () => features.privileged.claiming,
@@ -122,7 +122,7 @@ export function createAgent(parts: AgentParts) {
     personal: {
       instructions: () => settings.instructions,
       profile: () => settings.profile,
-      memory: () => stores.memory.block(),
+      aboutUser: () => features.privileged.agentExtension?.aboutUser?.() ?? '',
       skillSources: extensions.skillSources,
       userSkillsDir: skills.userDir,
       pluginsDir: plugins.installedRoot,

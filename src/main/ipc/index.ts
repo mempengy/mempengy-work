@@ -73,9 +73,6 @@ const LIBRARY_CHANGES = new Set<Channel>([
 const SETTINGS_CHANGES = new Set<Channel>([
   'settings:setKey',
   'settings:clearKey',
-  'settings:setSearchKey',
-  'settings:clearSearchKey',
-  'settings:setSearch',
   'settings:connectOllama',
   'settings:update',
   'settings:finishOnboarding',

@@ -4,19 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import type { DatabaseSync } from 'node:sqlite';
 import yazl from 'yazl';
-import {
-  encodeRow,
-  featurePath,
-  FORMAT,
-  FORMAT_VERSION,
-  MANIFEST,
-  MEMORY,
-  tablePath,
-  TABLES,
-  type Manifest,
-  type ManifestFile,
-  type TableName
-} from './format';
+import { encodeRow, featurePath, FORMAT, FORMAT_VERSION, MANIFEST, tablePath, TABLES, type Manifest, type ManifestFile, type TableName } from './format';
 import { copy } from '../../themes/active';
 
 export interface Progress {
@@ -36,7 +24,6 @@ export interface ExportOptions {
   dir: string;
   workspaceRoot: string;
   appVersion: string;
-  memory: unknown[];
   /** Where the zip goes. It is written under a `.part` name first and renamed when complete. */
   out: string;
   signal?: AbortSignal;
@@ -223,7 +210,7 @@ async function addFiles(run: ExportRun, phase: string, files: FileItem[]) {
   }
 }
 
-/** The plain-reading copies and the memory notes. */
+/** The plain-reading copies. */
 async function addTexts(run: ExportRun) {
   const text = (name: string, content: string) => run.add(Readable.from([Buffer.from(content)]), name);
   run.report({ phase: copy.system.export.readable, done: undefined, total: undefined });
@@ -233,8 +220,6 @@ async function addTexts(run: ExportRun) {
       await text(row.path, row.content);
     }
   }
-
-  await text(MEMORY, JSON.stringify(run.options.memory, null, 2));
 }
 
 /** What the features keep in databases of their own. Each is one JSON file; the importer hands it back to the feature of that id. */
@@ -264,8 +249,7 @@ function buildManifest(
       projects: count('SELECT COUNT(*) AS n FROM projects'),
       artifacts: count('SELECT COUNT(*) AS n FROM artifacts'),
       attachments: counts.attachments,
-      workspaceFiles: counts.workspaceFiles,
-      memoryNotes: options.memory.length
+      workspaceFiles: counts.workspaceFiles
     },
     files
   };

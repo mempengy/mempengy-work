@@ -1,4 +1,4 @@
-import { type Profile, type SearchProviderId, type SettingsPatch, DEFAULT_PERSONA, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../../shared/ipc';
+import { type Profile, type SettingsPatch, DEFAULT_PERSONA, PROFILE_LIMITS } from '../../shared/ipc';
 import { DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE } from '../../shared/parallel-agents';
 import { copy } from '../../themes/active';
 import type { PreferenceState } from './stored';
@@ -89,16 +89,6 @@ export class Preferences {
 
   setDisabledSkills(ids: string[]) {
     this.state.disabledSkills = ids;
-  }
-
-  setSearch(patch: { provider?: SearchProviderId; searxngUrl?: string }) {
-    if (patch.provider && SEARCH_PROVIDERS.some((provider) => provider.id === patch.provider)) {
-      this.state.searchProvider = patch.provider;
-    }
-
-    if (typeof patch.searxngUrl === 'string') {
-      this.state.searxngUrl = patch.searxngUrl.trim().replace(/\/+$/, '');
-    }
   }
 
   setWorkspace(path: string | null) {

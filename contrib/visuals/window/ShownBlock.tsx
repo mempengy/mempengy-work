@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { FRAME_HEIGHT, clampHeight, shownUrl, type Shown } from '../../../../shared/shown';
+import { FRAME_HEIGHT, clampHeight, shownUrl, type Shown } from '../common/shown';
 
 /** A picture or a pre-built page the agent put in its reply. The header is ours: a page cannot draw over it or pass for the app. */
 export function ShownBlock({ shown }: { shown: Shown }) {
@@ -52,4 +52,13 @@ function ShownFrame({ shown }: { shown: Shown }) {
       />
     </div>
   );
+}
+
+/** The block a show tool's payload draws: the item it kept, as JSON. */
+export function ShownView({ payload }: { payload: string }) {
+  try {
+    return <ShownBlock shown={JSON.parse(payload) as Shown} />;
+  } catch {
+    return null;
+  }
 }

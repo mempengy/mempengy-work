@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { extractText } from '../../../src/feature-api/main';
-import type { SearchProviderId } from '../../../src/feature-api/shared';
+import type { SearchProviderId } from '../common/providers';
 import { decode, runSearch } from './search';
 
 export { parseSearch, runSearch, type SearchHit } from './search';

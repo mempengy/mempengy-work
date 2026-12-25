@@ -24,7 +24,8 @@ function sources(dir: string): string[] {
 }
 
 const PATH = /\bcopy((?:\.[a-zA-Z_]+)+)/g;
-const themeImport = /import\s*(?:type\s*)?\{[^}]*\bcopy\b[^}]*\}\s*from\s*'[^']*(?:feature-api\/(?:shared|renderer|main)|themes\/active)'/;
+// A file that renames the theme's words (`copy as sharedCopy`) keeps `copy` for its own.
+const themeImport = /import\s*(?:type\s*)?\{[^}]*\bcopy\b(?!\s+as\b)[^}]*\}\s*from\s*'[^']*(?:feature-api\/(?:shared|renderer|main)|themes\/active)'/;
 
 /** Each `copy.a.b.c` read, as `a.b.c`, up to four parts deep (what follows is the words' own fields and calls). */
 const pathsIn = (text: string) =>

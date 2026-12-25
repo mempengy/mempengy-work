@@ -6,7 +6,6 @@ import { isGroupable, isItemLive } from '@/groups';
 import { isSameRow, prepareRows, type PreparedRow, type TurnEnd, type Worked } from './block-rows';
 import { isPlanApproval, type Block, type Status, type TState } from '../../../../shared/transcript';
 import { assertNever } from '../../../../shared/assert-never';
-import { ShownBlock } from './ShownBlock';
 import { VirtualRows } from './virtual-rows';
 import { ActivityGroup } from './activity-group';
 import { ToolCard } from './tool-display';
@@ -82,11 +81,7 @@ function ChatView({ feature, payload }: { feature: string; payload: string }) {
 }
 
 /** The blocks that need nothing but themselves. */
-function PlainContent({
-  b
-}: {
-  b: Extract<Block, { kind: 'model_change' | 'build_fallback' | 'wake' | 'thought' | 'chat_view' | 'show' | 'compacted' | 'error' }>;
-}) {
+function PlainContent({ b }: { b: Extract<Block, { kind: 'model_change' | 'build_fallback' | 'wake' | 'thought' | 'chat_view' | 'compacted' | 'error' }> }) {
   switch (b.kind) {
     case 'model_change':
       return <ModelChange b={b} />;
@@ -98,8 +93,6 @@ function PlainContent({
       return <ThoughtBlock b={b} />;
     case 'chat_view':
       return <ChatView feature={b.feature} payload={b.payload} />;
-    case 'show':
-      return <ShownBlock shown={b.shown} />;
     case 'compacted':
       return <CompactNote b={b} />;
     case 'error':

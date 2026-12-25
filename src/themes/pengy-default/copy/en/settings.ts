@@ -22,10 +22,6 @@ export default {
       label: 'Models',
       blurb: (name: string | number | null | undefined) => `Choose which model ${name} uses by default.`
     },
-    memory: {
-      label: 'Memory',
-      blurb: (name: string | number | null | undefined) => `What ${name} remembers about you. Delete anything you’d rather it forgot.`
-    },
     profile: {
       label: 'Profile',
       blurb: (name: string | number | null | undefined) => `Give ${name} a name and a voice, and tell it what to call you.`
@@ -45,7 +41,7 @@ export default {
     instructions: {
       label: 'Instructions',
       blurb: (name: string | number | null | undefined) => `Tell ${name} how you like to work. It follows this in every chat.`
-    },
+    }
   },
   plugins: {
     title: 'Plugins',
@@ -147,16 +143,6 @@ export default {
       detail: (name: string | number | null | undefined) =>
         `When a chat gets long, ${name} sums up the older messages to make room. Leave this on automatic unless a model reports the wrong size (minimum 16,000).`
     },
-    search: {
-      replace: 'Replace',
-      title: 'Web search',
-      keySaved: 'API key saved',
-      noKey: 'No API key saved yet',
-      keyHint: (hint: string | number | null | undefined) => `API key (${hint})`,
-      saveUrl: 'Save URL',
-      removeKey: 'Remove key',
-      detail: (name: string | number | null | undefined) => `Choose how ${name} searches the web. Keys stay on this Mac.`
-    },
     sandbox: {
       title: 'Command sandbox',
       enable: 'Enable command sandbox',
@@ -249,7 +235,7 @@ export default {
   data: {
     clear: {
       stays: 'Stays',
-      memory: 'Memory',
+      featureSettings: 'What features keep in their settings',
       section: 'Clear data',
       usageStats: 'Usage stats',
       clearing: 'Clearing…',
@@ -278,11 +264,11 @@ export default {
       title: 'Reset the app?',
       open: 'Reset…',
       resetting: 'Resetting…',
-      explain: 'Deletes everything, including settings, API keys and memory, and starts as a new install.',
+      explain: 'Deletes everything, including settings and API keys, and starts as a new install.',
       warning: (name: string | number | null | undefined) => `This can't be undone. ${name} will restart as a new install.`,
       chats: 'Chats, projects, artifacts and usage stats',
       settings: 'Settings, API keys and connectors',
-      memory: 'Memory, skills and plugins',
+      extras: 'Skills, plugins and what features keep',
       files: (name: string | number | null | undefined) => `Files in ${name}'s workspaces`,
       folders: 'Folders you linked from your Mac are not touched.'
     },
@@ -296,8 +282,7 @@ export default {
         `${file}, made ${date} with ${theme.brand.persona} ${app}.`,
       summary: (fresh: number, name: string) =>
         `${fresh > 0 ? `${plural(fresh, 'chat')} will be added.` : 'Everything in this file is already here, so nothing will be added.'} Nothing you have now is deleted or changed. ${name} restarts when it finishes.`,
-      chats: (count: number) => plural(count, 'chat'),
-      memoryNotes: (count: number) => plural(count, 'memory note')
+      chats: (count: number) => plural(count, 'chat')
     },
     backup: {
       export: 'Export…',
@@ -346,14 +331,6 @@ export default {
     linkFolder: 'Link a folder to edit its AGENTS.md here. Projects without a folder keep their instructions in Project settings.',
     globalExample:
       'I am a product manager. Keep answers short and lead with the conclusion.\nUse plain language, no jargon.\nAsk before sending anything outside this Mac.'
-  },
-  memory: {
-    forget: 'Forget this',
-    empty: 'Nothing remembered yet',
-    forgetAll: 'Forget everything',
-    confirmForget: 'Confirm: forget everything',
-    emptyDetail: (name: string | number | null | undefined) =>
-      `Tell ${name} something that should stick, like how you like answers written, and it can jot a note here. It asks first unless you've set it to auto-approve.`
   },
   models: {
     defaultOption: 'Default',

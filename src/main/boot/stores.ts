@@ -3,12 +3,10 @@ import { ArtifactStore } from '../artifacts';
 import { AttachmentStore } from '../attachments';
 import { CommentStore } from '../comments';
 import { EventBus } from '../event-bus';
-import { MemoryStore } from '../memory';
 import { AnchorFollower } from '../anchor-follow';
 import type { AppPaths } from '../paths';
 import { ProjectStore } from '../projects';
-import { ShownStore } from '../shown';
-import { serveFrames } from '../shown-protocol';
+import { serveFrames } from '../frame-scheme';
 import type { Models } from './models';
 import { SnapshotStore } from '../snapshots';
 
@@ -26,9 +24,7 @@ export function createStores(paths: AppPaths, models: Models) {
   const projects = new ProjectStore(db, paths.workspaces, [paths.root, paths.cache]);
   const bus = new EventBus();
   const attachments = new AttachmentStore(join(paths.history, 'attachments'));
-  const shown = new ShownStore(join(paths.history, 'shown'));
-  serveFrames(shown);
-  const memory = new MemoryStore(join(paths.user, 'memory.json'));
+  const frames = serveFrames();
   const rootOfThread = (threadId: string) => {
     try {
       return projects.rootOf(threadId);
@@ -40,7 +36,7 @@ export function createStores(paths: AppPaths, models: Models) {
   // One for the app: two would write to the same private repository at once.
   const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
 
-  return { artifacts, comments, projects, bus, attachments, shown, memory, rootOfThread, snapshots };
+  return { artifacts, comments, projects, bus, attachments, frames, rootOfThread, snapshots };
 }
 
 export type Stores = ReturnType<typeof createStores>;

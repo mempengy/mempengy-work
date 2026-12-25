@@ -31,7 +31,7 @@ export function ClearSummary({ usage }: { usage: DataUsage | null }) {
         <div class="mb-1 font-medium">{copy.settings.data.clear.stays}</div>
         <ul class="list-disc pl-4">
           <li>{copy.settings.data.clear.settings}</li>
-          <li>{copy.settings.data.clear.memory}</li>
+          <li>{copy.settings.data.clear.featureSettings}</li>
           <li>{copy.settings.data.clear.folders}</li>
         </ul>
       </div>

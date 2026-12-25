@@ -30,7 +30,7 @@ export type { ModelInfo, ModelProfile, ProfileSettings } from '../main/agent/pro
 
 // What the browser uses.
 export { CURSOR_PAINTER } from '../main/agent-cursor';
-export { CONTENT_TYPES } from '../main/shown';
+export { CONTENT_TYPES, frameCsp } from '../main/frame-policy';
 export { thumbnail } from '../main/thumbnail';
 
 // What the office uses.
@@ -43,12 +43,6 @@ export { inFolders } from '../main/agent/tools/doc-tools';
 export type { ArtifactStore } from '../main/artifacts';
 export type { AnchoredComment, FileEngine, FollowedAnchor } from '../main/file-engine';
 export { extractText } from '../main/agent/documents/documents';
-
-// What the visuals uses.
-export type { ShownStore } from '../main/shown';
-
-// What the memory uses.
-export type { MemoryStore } from '../main/memory';
 
 // What the a2ui uses.
 export { ArtifactSession } from '../main/agent/tools/artifact-session';

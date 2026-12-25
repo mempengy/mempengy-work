@@ -48,7 +48,7 @@ export default {
     strike: 'Strikethrough',
     bullets: 'Bulleted list',
     numbers: 'Numbered list',
-    apply: 'Apply',
+    apply: 'Apply'
   },
   save: {
     changed: (name: string | number | null | undefined) => `${name} changed this while you have unsaved edits.`,
@@ -147,7 +147,7 @@ export default {
   },
   kind: {
     document: 'Document',
-    artifact: 'Artifact',
+    artifact: 'Artifact'
   },
   link: {
     open: (name: string) => `Open ${name}`,
@@ -167,5 +167,5 @@ export default {
     unsupported: `${theme.brand.shortName} cannot show this kind of file here yet.`,
     tableLimit: (rows: string | number | null | undefined) => `Showing the first ${rows} rows. Open the file to see all rows.`,
     drawFailed: (error: string | number | null | undefined) => `This file could not be drawn here (${error}). Open it in its own app instead.`
-  },
+  }
 };

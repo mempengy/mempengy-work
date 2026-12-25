@@ -72,12 +72,21 @@ function parseCredential(raw: string): ProviderCredential | undefined {
 /** Under what name the sign-in registration of a provider is kept: its client id, host id and last identity token. It outlives a sign-out. */
 export const registrationSecret = (provider: string) => `registration:${provider}`;
 
-/** Under what name the key of a web search provider is kept, beside those of the model providers. */
-export const searchSecret = (provider: string) => `search:${provider}`;
+/** Under what name a feature's key is kept, beside those of the model providers. */
+export const featureSecret = (feature: string, name: string) => `contrib:${feature}:${name}`;
+
+/** A feature's keys: stored encrypted, never sent to a window. */
+export interface FeatureSecrets {
+  get(name: string): string | undefined;
+  has(name: string): boolean;
+  /** Throws when the key is empty or the machine cannot encrypt. */
+  set(name: string, value: string): void;
+  remove(name: string): void;
+}
 
 /** The keys and sign-ins, encrypted in a file of their own. They stay in the main process: the window is only told which ones exist. */
 export class SecretStore {
-  /** By provider, or by `searchSecret`: encrypted base64. */
+  /** By provider, or by `featureSecret`: encrypted base64. */
   private encrypted: Partial<Record<string, string>>;
 
   constructor(

@@ -416,7 +416,7 @@ openTab(threadId, { kind: 'contrib:dice', id: 'd20', title: 'D20' });
 
 ### Settings page and experimental switch
 
-`experimental: { icon, title, body, enabled, setEnabled }` adds an opt-in switch to Settings → Experimental → Features. `settings: { label, blurb, icon, Component }` adds a dedicated page under Experimental (shown only while `experimental` is on, if both are set). The component or switch reads and writes through your own IPC, and the main half saves with `context.settings`. `scratchpad/` shows an on/off switch end to end: `renderer.ts`, `state.ts` and `main.ts`.
+`experimental: { icon, title, body, enabled, setEnabled }` adds an opt-in switch to Settings → Experimental → Features. `settings: { group?, label, blurb, icon, Component }` adds a page of its own to Settings: `group: 'personalize'` puts it with the personal pages (as `memory/` does, which also lists it in a code chat's environment menu), `group: 'system'` with the system pages (as `web/` does for its search provider), and no group under Experimental (shown only while `experimental` is on, if both are set). The component or switch reads and writes through your own IPC, and the main half saves with `context.settings`, and keeps keys with `context.secrets` (encrypted, never sent to a window). `scratchpad/` shows an on/off switch end to end: `renderer.ts`, `state.ts` and `main.ts`.
 
 ### Tool wording
 

@@ -1,7 +1,7 @@
-import { type PublicSettings, type SearchProviderId, SEARCH_PROVIDERS } from '../../shared/ipc';
+import type { PublicSettings } from '../../shared/ipc';
 import type { Preferences } from './preferences';
 import type { ProviderCatalog } from './provider-catalog';
-import { searchSecret, type SecretStore } from './secrets';
+import type { SecretStore } from './secrets';
 import type { Stored } from './stored';
 
 export interface PublicParts {
@@ -36,11 +36,6 @@ export function publicSettings({ stored, secrets, catalog, sandbox }: PublicPart
     profile: stored.profile,
     maxParallelAgents: stored.maxParallelAgents,
     onboarded: stored.onboarded,
-    search: {
-      provider: stored.searchProvider,
-      searxngUrl: stored.searxngUrl,
-      keys: Object.fromEntries(SEARCH_PROVIDERS.map(({ id }) => [id, secrets.has(searchSecret(id))])) as Record<SearchProviderId, boolean>
-    },
     sandboxAvailable: sandbox.available,
     sandboxLabel: sandbox.label,
     encryptionAvailable: secrets.isAvailable

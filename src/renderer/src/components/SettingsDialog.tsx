@@ -7,7 +7,6 @@ import {
   Database,
   KeyRound,
   Plug,
-  Brain,
   Puzzle,
   ScrollText,
   SlidersHorizontal,
@@ -33,7 +32,6 @@ import { Instructions } from './settings/instructions';
 import { chatSlots, type SettingsSlot } from '../chat-slots';
 import { Features } from './settings/experimental';
 import { ProfileTab } from './settings/profile';
-import { Memory } from './settings/memory';
 import { Plugins } from './settings/plugins';
 import { Data } from './settings/data';
 import { Advanced } from './settings/advanced';
@@ -67,13 +65,15 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
       icon: ScrollText,
       blurb: copy.settings.tabs.instructions.blurb(name)
     },
-    {
-      id: 'memory',
-      group: copy.settings.tabs.groups.personalize,
-      label: copy.settings.tabs.memory.label,
-      icon: Brain,
-      blurb: copy.settings.tabs.memory.blurb(name)
-    },
+    ...settingsSections()
+      .filter((section) => section.group === 'personalize')
+      .map((section) => ({
+        id: section.id,
+        group: copy.settings.tabs.groups.personalize,
+        label: section.label,
+        icon: section.icon,
+        blurb: section.blurb(name)
+      })),
     ...settingsSections()
       .filter((section) => section.group === 'system')
       .map((section) => ({ id: section.id, group: copy.settings.tabs.groups.system, label: section.label, icon: section.icon, blurb: section.blurb(name) })),
@@ -104,7 +104,7 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
         ]
       : []),
     ...settingsSections()
-      .filter((section) => section.group !== 'system')
+      .filter((section) => !section.group)
       .map((section) => ({
         id: section.id,
         group: copy.settings.tabs.groups.experimental,
@@ -152,9 +152,6 @@ function SettingsPanels({ featurePage }: { featurePage: SettingsSlot | undefined
       </RadixTabs.Content>
       <RadixTabs.Content value="usage" class={PANEL_CLASS}>
         <Usage />
-      </RadixTabs.Content>
-      <RadixTabs.Content value="memory" class={PANEL_CLASS}>
-        <Memory />
       </RadixTabs.Content>
       <RadixTabs.Content value="profile" class={PANEL_CLASS}>
         <ProfileTab />

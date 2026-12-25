@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import type { DataProgress } from '../../src/shared/ipc';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { openStores } from '../support/stores';
-import { MemoryStore } from '../../src/main/memory';
 import { appPaths } from '../../src/main/paths';
 import { DataTransfer } from '../../src/main/transfer/service';
 
@@ -21,7 +20,6 @@ function library() {
     threads,
     transcripts,
     artifacts,
-    memory: new MemoryStore(join(top, 'memory.json')),
     paths,
     appVersion: '1.0.0',
     features: { exportData: () => ({}), importData: () => undefined },
