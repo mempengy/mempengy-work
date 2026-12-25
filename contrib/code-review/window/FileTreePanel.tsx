@@ -2,6 +2,7 @@ import { Check, ChevronDown, ChevronRight, Folder, Search } from 'lucide-preact'
 import { useMemo, useState } from 'preact/hooks';
 import { cn } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
+import { Kbd } from '@/components/ui/kbd';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { CommentThread, DiffFile, PrivateNote } from '../common/types';
 import { copy } from '../copy';
@@ -19,10 +20,6 @@ interface TreeContext {
   findings: PrivateNote[];
   onToggleFolder: (path: string) => void;
   onSelectFile: (path: string, line?: number) => void;
-}
-
-export function Kbd({ children }: { children: string }) {
-  return <kbd class="rounded border border-b-2 bg-background px-1 font-mono text-[10px] leading-4 text-muted-foreground">{children}</kbd>;
 }
 
 function FileRow({ file, name, depth, context }: { file: DiffFile; name: string; depth: number; context: TreeContext }) {

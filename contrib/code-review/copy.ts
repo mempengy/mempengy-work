@@ -117,6 +117,12 @@ export const copy = {
     showAiNotesItem: 'Show AI notes',
     reviewingProgress: (current: number, total: number) => `Reviewing ${current} of ${total}`
   },
+  time: {
+    justNow: 'just now',
+    minutesAgo: (count: number) => `${count}m ago`,
+    hoursAgo: (count: number) => `${count}h ago`,
+    daysAgo: (count: number) => `${count}d ago`
+  },
   thread: {
     onRemote: (remote: string) => `On ${remote}`,
     localComment: 'Local comment',
@@ -150,6 +156,20 @@ export const copy = {
     askAiPlaceholder: 'Ask AI a question about this line…',
     mentionWarning: (persona: string, remote: string) => `@${persona} won't work on ${remote}. Want to ask AI privately instead?`,
     askAiInstead: 'Ask AI instead',
+    reply: 'Reply',
+    askClaude: 'Ask Claude',
+    ask: 'Ask',
+    backToReply: 'Back to reply',
+    privateQuestion: 'Private question to Claude. Never posted.',
+    commentCount: (count: number) => (count === 1 ? '1 comment' : `${count} comments`),
+    hide: 'Hide',
+    show: 'Show',
+    resolvedSummary: (line: number, count: number) => `Resolved thread on line ${line} · ${count === 1 ? '1 comment' : `${count} comments`}`,
+    moreActions: 'More actions',
+    privateNotOn: (remote: string) => `Only you · not on ${remote}`,
+    claude: 'Claude',
+    mentionHere: (persona: string, remote: string) => `${remote} won't reach ${persona}. Ask privately instead?`,
+    askPrivately: 'Ask privately',
     thinking: 'Checking code…',
     stop: 'Stop'
   },

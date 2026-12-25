@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { DiffFile, DiffHunk, DiffLine } from '../../contrib/code-review/common/types';
 import { buildSplitRows, countHiddenLines, hunkSection, splitChangedWords } from '../../contrib/code-review/window/diffRows';
 import { buildFileTree, flattenTreeFiles } from '../../contrib/code-review/window/fileTree';
+import { formatRelativeTime } from '../../contrib/code-review/window/relativeTime';
 
 function line(kind: DiffLine['kind'], content: string, oldLine: number | null, newLine: number | null): DiffLine {
   return { kind, content, oldLine, newLine };
@@ -80,4 +81,15 @@ test('flattenTreeFiles follows the order the tree shows', () => {
     flattenTreeFiles(tree).map((item) => item.path),
     ['docs/a.md', 'docs/z.md', 'a.txt', 'b.txt']
   );
+});
+
+test('formatRelativeTime gives the short form a thread shows', () => {
+  const now = Date.UTC(2026, 11, 25, 12, 0, 0);
+
+  assert.equal(formatRelativeTime(now - 10_000, now), 'just now');
+  assert.equal(formatRelativeTime(now - 5 * 60_000, now), '5m ago');
+  assert.equal(formatRelativeTime(now - 3 * 3_600_000, now), '3h ago');
+  assert.equal(formatRelativeTime(now - 2 * 86_400_000, now), '2d ago');
+  assert.equal(formatRelativeTime(now + 5000, now), 'just now');
+  assert.match(formatRelativeTime(now - 90 * 86_400_000, now), /2026/);
 });
