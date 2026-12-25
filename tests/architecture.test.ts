@@ -373,6 +373,13 @@ test('the window does not name the browser or its tools, nor the computer tools'
   assert.deepEqual(naming, []);
 });
 
+test('the main process asks the manifests, not the names of the browser and computer tools', () => {
+  const naming = [...files('src/main'), ...files('src/shared')]
+    .filter((file) => !file.startsWith('src/main/dev/'))
+    .filter((file) => /(?:startsWith|test)\(['/^(]*(?:browser|computer)/.test(readFileSync(join(root, file), 'utf8')));
+  assert.deepEqual(naming, []);
+});
+
 test('a channel is declared in the file of its area, not in the joined contract', () => {
   const declaring = files('src/shared').filter((file) => /^\s+'[a-zA-Z]+:[a-zA-Z]+':\s*\(/m.test(readFileSync(join(root, file), 'utf8')));
   assert.deepEqual(

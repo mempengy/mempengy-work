@@ -22,8 +22,7 @@ const RENAMED_KINDS: Record<string, string> = {
   moderator: 'contrib:huddle.facilitator',
   facilitatorLog: 'contrib:huddle.facilitator',
   expertLog: 'contrib:huddle.expert',
-  experts: 'contrib:huddle',
-  browser: 'contrib:browser'
+  experts: 'contrib:huddle'
 };
 
 /** A tab that views an artifact: its `id` is the artifact's. */
@@ -218,8 +217,7 @@ function dropSeen(thread: string, layout: Layout, paneId: string | null | undefi
 export const isUnread = (thread: string | null, key: string) => !!thread && !!unreadTabs.value[thread]?.includes(key);
 
 /**
- * Layouts saved by older versions: the tag was called `k`, and before there were several browser tabs a
- * browser tab had no id. Entries without any tag would draw an empty tab, so they come back as null.
+ * Layouts saved by older versions: the tag was called `k`. Entries without any tag would draw an empty tab, so they come back as null.
  */
 function migrateTab(raw: unknown): Tab | null {
   if (!isRecord(raw)) {
@@ -235,10 +233,8 @@ function migrateTab(raw: unknown): Tab | null {
 
   // The huddle's tabs became tabs of the feature, and the saved layouts still say the old kinds.
   const named: Record<string, unknown> = { ...tagged, kind: RENAMED_KINDS[tagged.kind as string] ?? tagged.kind };
-  // Before there were several browser tabs, a browser tab had no id.
-  const tab = named.kind === 'contrib:browser' && !named.id ? { ...named, id: 'legacy' } : named;
 
-  return tab as Tab; // only the tag is checked: a layout is the app's own earlier save, not outside input
+  return named as Tab; // only the tag is checked: a layout is the app's own earlier save, not outside input
 }
 
 const isTab = (tab: Tab | null): tab is Tab => tab !== null;
@@ -251,7 +247,7 @@ function parseLayout(j: unknown): Layout | null {
 
   const open = j.open.map(migrateTab).filter(isTab);
   const savedActive = typeof j.active === 'string' ? j.active : null;
-  let active = savedActive === 'browser' ? 'contrib:browser:legacy' : (savedActive?.replace(/^browser:/, 'contrib:browser:') ?? null);
+  let active = savedActive;
   if (active && !open.some((tab: Tab) => keyOf(tab) === active)) {
     active = open.length ? keyOf(open[open.length - 1]) : null;
   }

@@ -47,17 +47,16 @@ interface ComputerDeps {
   context: FeatureContext;
   database: DatabaseSync;
   /** What the app's own settings said before this feature kept the mode itself. */
-  legacyMode: ComputerMode;
   isWorker: (threadId: string) => boolean;
   personaName: () => string;
 }
 
 /** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
-export function createComputer({ context, database, legacyMode, isWorker, personaName }: ComputerDeps): FeatureRuntime {
+export function createComputer({ context, database, isWorker, personaName }: ComputerDeps): FeatureRuntime {
   let started: FirstPartyStartDeps | undefined;
   const stopRun = (threadId: string) => started?.runs.stop(threadId);
   const stored = context.settings.read<{ mode?: ComputerMode }>({});
-  let mode: ComputerMode = stored.mode && COMPUTER_MODES.includes(stored.mode) ? stored.mode : legacyMode;
+  let mode: ComputerMode = stored.mode && COMPUTER_MODES.includes(stored.mode) ? stored.mode : 'ask';
   const setMode = (next: ComputerMode): ComputerMode => {
     if (COMPUTER_MODES.includes(next)) {
       mode = next;

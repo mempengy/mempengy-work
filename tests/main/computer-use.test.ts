@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService } from '../../src/main/agent/service';
 import { toolGroupTools } from '../../src/main/agent/tool-groups';
 import type { AgentEvent } from '../../src/shared/events';
 import { computerTools, type ComputerDeps } from '../../contrib/computer/server/tools';
-import { Settings } from '../../src/main/settings';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
 import { ControlLock, systemChord } from '../../contrib/computer/server/guard';
 import { ComputerAccess } from '../../contrib/computer/server/access';
@@ -412,15 +411,6 @@ test('a screenshot keeps a small copy for the transcript, apart from what the mo
     image: (lookMessage.artifact as { thumbnail: string }).thumbnail
   });
   assert.ok(state.blocks.some((block) => block.kind === 'tool' && block.image === 'data:image/jpeg;base64,small'));
-});
-
-test('computer use asks by default, and an old on switch still means no asking once carried over', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'pengy-settings-'));
-  const cipher = { available: () => false, encrypt: (value: string) => value, decrypt: (value: string) => value };
-  const settings = new Settings(directory, cipher);
-  assert.equal(settings.legacyComputerAccess, 'ask');
-  writeFileSync(join(directory, 'settings.json'), JSON.stringify({ computerUse: true }));
-  assert.equal(new Settings(directory, cipher).legacyComputerAccess, 'always');
 });
 
 test('an action returns the window afterwards, with a screenshot when it was aimed at a point', async () => {

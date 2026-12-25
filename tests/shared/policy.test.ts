@@ -26,10 +26,9 @@ test('the matrix, as one snapshot', () => {
       'read: allow/allow/allow plan -',
       'internal: allow/allow/allow plan -',
       'web: allow/allow/allow plan -',
-      'browser-act: allow/allow/allow plan deny',
-      'screen-read: allow/allow/allow plan -',
-      'computer-act: allow/allow/allow plan deny',
-      'computer-access: depends/depends/depends plan -',
+      'ui-read: allow/allow/allow plan -',
+      'ui-act: allow/allow/allow plan deny',
+      'ui-access: depends/depends/depends plan -',
       'workspace-write: ask/depends/allow plan deny',
       'document-write: ask/allow/allow plan deny',
       'shell: depends/depends/allow plan depends',
@@ -136,7 +135,7 @@ test('the picker summary follows the table', () => {
   assert.equal(by('ask')['Editing workspace files'], 'asks');
   assert.equal(by('edits')['Editing workspace files'], 'mixed');
   assert.equal(by('edits')['Running commands'], 'mixed');
-  assert.equal(by('edits')['Clicking and typing on web pages'], 'runs');
+  assert.equal(by('edits')['Clicking and typing in web pages and other apps'], 'runs');
   const asking = Object.entries(by('auto')).filter(([, value]) => value !== 'runs');
   assert.deepEqual(asking, [['Installing and removing skills, plugins and connectors', 'asks']]);
 });
