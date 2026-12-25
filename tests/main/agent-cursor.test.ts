@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CURSOR_PAINTER } from '../../src/main/agent-cursor';
+import { CURSOR_DRAG_MS, CURSOR_MOVE_MS, CURSOR_PAINTER } from '../../src/main/agent-cursor';
 
 test('the cursor script parses and draws', () => {
   const calls: string[] = [];
@@ -19,4 +19,11 @@ test('the cursor script parses and draws', () => {
   cursor.press();
   frames[0](performance.now() + 1000);
   assert.ok(calls.includes('fill') && calls.includes('fillText'));
+});
+
+test('the cursor is quick enough for stacked actions', () => {
+  // Only the first press of a turn waits for a glide, and a drag waits for two: these keep a run of clicks and drags brisk.
+  assert.ok(CURSOR_MOVE_MS <= 150, `a glide takes ${CURSOR_MOVE_MS} ms`);
+  assert.ok(CURSOR_DRAG_MS <= 400, `a drag's glide takes ${CURSOR_DRAG_MS} ms`);
+  assert.ok(CURSOR_MOVE_MS >= 80, 'a glide shorter than this reads as a jump, not as movement');
 });
