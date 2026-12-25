@@ -76,14 +76,6 @@ function buildWindowQuery(options?: CreateWindowOptions): Record<string, string>
   return Object.keys(query).length > 0 ? query : undefined;
 }
 
-/** Settles once the main process has loaded. Until then no window is shown, since one that showed could not be moved. */
-let appLoaded: Promise<void> = Promise.resolve();
-
-/** Keeps windows hidden until `loaded` settles. */
-export function showWindowsAfter(loaded: Promise<void>): void {
-  appLoaded = loaded;
-}
-
 export function createWindow(options?: CreateWindowOptions): BrowserWindow {
   const bounds = options?.bounds ?? screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
@@ -135,7 +127,7 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
   });
 
   dev.attachToWindow(win);
-  win.on('ready-to-show', () => void appLoaded.then(() => win.isDestroyed() || win.show()));
+  win.on('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
 
