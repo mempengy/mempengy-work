@@ -11,14 +11,21 @@ import { ProjectBackend } from '../../src/main/agent/project-backend';
 
 const sh = (command: string) => spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8' });
 
+/** Whether `/bin/sh` knows `pipefail`: macOS's does, Debian's `dash` does not, and there the guard has to leave the command alone. */
+const hasPipefail = sh('set -o pipefail').status === 0;
+
 test('a failing command in a pipeline fails the pipeline, and a plain command is unchanged', () => {
   assert.equal(sh('false | cat').status, 0, 'by default the status is the last command, which is the problem');
-  assert.notEqual(sh(withPipefail('false | cat')).status, 0);
   assert.equal(sh(withPipefail('echo hi | cat')).status, 0);
   assert.equal(sh(withPipefail('echo hi | cat')).stdout, 'hi\n');
   assert.equal(sh(withPipefail('echo "a b" && exit 3')).status, 3);
-  // The user's own $? after a pipeline is the real status too.
-  assert.equal(sh(withPipefail('false | cat; echo "exit=$?"')).stdout.trim(), 'exit=1');
+  if (hasPipefail) {
+    assert.notEqual(sh(withPipefail('false | cat')).status, 0);
+    // The user's own $? after a pipeline is the real status too.
+    assert.equal(sh(withPipefail('false | cat; echo "exit=$?"')).stdout.trim(), 'exit=1');
+  } else {
+    assert.equal(sh(withPipefail('false | cat')).status, 0, 'a shell without pipefail runs the command as it was');
+  }
 });
 
 test('a shell that refuses pipefail still runs the command', () => {
