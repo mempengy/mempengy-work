@@ -10,6 +10,8 @@ import { openTab, layoutOf } from '@/tabs';
 import { setPane } from '@/layout';
 import { cn } from '@/lib/utils';
 import { ArtifactLinkCard } from '../ArtifactLinkCard';
+import { artifactKinds, type ArtifactKind } from '../../../../shared/artifact-kinds';
+import { featureArtifactType } from '@/contrib-host/artifact-types';
 import { Collapse } from '../ui/motion';
 import { useCanAnimate } from './enter';
 import { useRememberedOpen } from './open-rows';
@@ -124,8 +126,17 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
   );
 }
 
-function parseArtifactCard(block: Extract<Block, { kind: 'tool' }>, names: string[]) {
-  if (!names.includes(block.name) || block.state !== 'done' || !block.output) {
+/** The kind of artifact a tool makes or changes, when its feature draws a card for it: `<prefix>create` and `<prefix>update` of the kind's tools. */
+function cardKindOf(toolName: string): ArtifactKind | undefined {
+  return artifactKinds().find((kind) => {
+    const prefix = featureArtifactType(kind)?.toolPrefix;
+
+    return !!prefix && (toolName === `${prefix}create` || toolName === `${prefix}update`);
+  });
+}
+
+function parseArtifactCard(block: Extract<Block, { kind: 'tool' }>) {
+  if (!cardKindOf(block.name) || block.state !== 'done' || !block.output) {
     return null;
   }
 
@@ -139,10 +150,6 @@ function parseArtifactCard(block: Extract<Block, { kind: 'tool' }>, names: strin
 
   return { id: Number(idMatch[1]), title };
 }
-
-const FLOW_TOOLS = ['flow_create', 'flow_update'];
-const A2UI_TOOLS = ['a2ui_create', 'a2ui_update'];
-const HTML_TOOLS = ['html_create', 'html_update'];
 
 interface ToolCardProps {
   b: Extract<Block, { kind: 'tool' }>;
@@ -184,23 +191,14 @@ function useToolBody(block: ToolBlock) {
 
 /** A link to the flow, visual or mockup the call made. */
 function ArtifactCards({ b }: { b: ToolBlock }) {
-  const { flowCard, a2uiCard, htmlCard } = useMemo(
-    () => ({
-      flowCard: parseArtifactCard(b, FLOW_TOOLS),
-      a2uiCard: parseArtifactCard(b, A2UI_TOOLS),
-      htmlCard: parseArtifactCard(b, HTML_TOOLS)
-    }),
-    // oxlint-disable-next-line react/exhaustive-deps -- keyed on the fields the cards are parsed from, not on the block object
+  const card = useMemo(
+    () => parseArtifactCard(b),
+    // oxlint-disable-next-line react/exhaustive-deps -- keyed on the fields the card is parsed from, not on the block object
     [b.name, b.state, b.output, b.args.title]
   );
+  const kind = cardKindOf(b.name);
 
-  return (
-    <>
-      {flowCard && <ArtifactLinkCard kind="flow" id={flowCard.id} title={flowCard.title} className="mt-1.5" />}
-      {a2uiCard && <ArtifactLinkCard kind="a2ui" id={a2uiCard.id} title={a2uiCard.title} className="mt-1.5" />}
-      {htmlCard && <ArtifactLinkCard kind="html" id={htmlCard.id} title={htmlCard.title} className="mt-1.5" />}
-    </>
-  );
+  return <>{card && kind && <ArtifactLinkCard kind={kind} id={card.id} title={card.title} className="mt-1.5" />}</>;
 }
 
 /** Marks a call that is not simply done, which is what a row without a mark is. */

@@ -1,4 +1,4 @@
-import { errorMessage } from './errors';
+import { errorMessage } from '../../../src/shared/errors';
 // Shared schema & link syntax for interactive React Flow artifacts (`kind: 'flow'`).
 // Stored as JSON in the artifact's `markdown` column; linked from doc artifacts with `[[flow:<id>|<title>]]`.
 

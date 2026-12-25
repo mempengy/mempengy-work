@@ -13,6 +13,7 @@ import type { SearchService } from '../search';
 import type { Actor } from '../../shared/actor';
 import type { ArtifactStore } from '../artifacts';
 import type { CommentStore } from '../comments';
+import type { PartRules } from '../agent/tools/claim-rules';
 import type { ClaimAccess } from '../agent/tools/claim-guard';
 import type { ThreadStore } from '../db';
 import type { Settings } from '../settings';
@@ -106,6 +107,8 @@ export type FeatureHooks = Omit<
 export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' | 'describeChat'> {
   /** Read every time an agent is built. Each tool needs an entry in the manifest's `tools`. */
   tools?: () => StructuredToolInterface[];
+  /** What the parts of the feature's kinds of artifact are called, by kind, for claims. A kind with none has only its page. */
+  partRules?: Record<string, PartRules>;
   hooks?: FeatureHooks;
   ipc?: FeatureIpc;
   onThreadDeleted?: (threadId: string) => void | Promise<void>;

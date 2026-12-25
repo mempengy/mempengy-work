@@ -1,9 +1,10 @@
 import type { ArtifactKind } from './ipc';
+import { isArtifactKind } from './artifact-kinds';
 
 export type InlineArtifactMarker = { type: 'artifact'; id: number; kind: ArtifactKind; title: string };
 export type InlineArtifactPart = { type: 'text'; value: string } | InlineArtifactMarker;
 
-const markerPattern = /\\?\[\\?\[(doc|flow|a2ui|html|office):[ \t]*(\d+)(?:[ \t]*\\?\|[ \t]*([^\]\\\r\n]*?))?[ \t]*\\?\]\\?\]/g;
+const markerPattern = /\\?\[\\?\[([a-z][a-z0-9]*):[ \t]*(\d+)(?:[ \t]*\\?\|[ \t]*([^\]\\\r\n]*?))?[ \t]*\\?\]\\?\]/g;
 
 const standalonePattern = new RegExp(`^${markerPattern.source}$`);
 
@@ -11,7 +12,7 @@ const standalonePattern = new RegExp(`^${markerPattern.source}$`);
 export function parseArtifactLink(text: string): InlineArtifactMarker | null {
   const match = text.trim().match(standalonePattern);
   const id = Number(match?.[2]);
-  if (!match || !Number.isInteger(id) || id <= 0) {
+  if (!match || !isArtifactKind(match[1]) || !Number.isInteger(id) || id <= 0) {
     return null;
   }
 
@@ -29,7 +30,7 @@ export function findArtifactMarkers(text: string): MarkerMatch[] {
   const found: MarkerMatch[] = [];
   for (const match of text.matchAll(markerPattern)) {
     const id = Number(match[2]);
-    if (!Number.isInteger(id) || id <= 0) {
+    if (!isArtifactKind(match[1]) || !Number.isInteger(id) || id <= 0) {
       continue;
     }
 
@@ -71,7 +72,7 @@ export const artifactMarker = (kind: ArtifactKind, id: number, title?: string) =
 
 /** A bare `|` inside a marker would split a table row in two; agents and people write it that way. */
 export const escapeMarkerPipes = (markdown: string) =>
-  markdown.replace(/^[ \t>]*\|.*$/gm, (row) => row.replace(/(\[\[(?:doc|flow|a2ui|html|office):[ \t]*\d+[ \t]*)(?<!\\)\|(?=[^\]\n|]*\]\])/g, '$1\\|'));
+  markdown.replace(/^[ \t>]*\|.*$/gm, (row) => row.replace(/(\[\[(?:[a-z][a-z0-9]*):[ \t]*\d+[ \t]*)(?<!\\)\|(?=[^\]\n|]*\]\])/g, '$1\\|'));
 
 const skipChildren = new Set(['code', 'inlineCode', 'link', 'linkReference', 'image', 'imageReference', 'html']);
 

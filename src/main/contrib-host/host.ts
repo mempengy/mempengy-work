@@ -9,6 +9,7 @@ import type { RunHooks, RunOverrides } from '../run-hooks';
 import { joinFirstParty } from '../first-party';
 import { openFeatureDatabase } from './feature-database';
 import { grantedParts } from './privileged';
+import { registerPartRules } from '../agent/tools/claim-rules';
 import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature } from './types';
 
 export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' | 'rootOf' | 'invalidateAgents' | 'spawnIsolated' | 'astGrep'> {
@@ -98,6 +99,7 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
         search: _e,
         sweepOrphans: _f,
         onQuit: _g,
+        partRules: _h,
         ...parts
       } = runtime;
       const { granted, refused } = grantedParts(features[i].manifest.capabilities ?? [], { ...parts, ...(fullHooks ? { hooks: fullHooks } : {}) });
@@ -108,6 +110,12 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
       return Object.keys(granted).length ? [{ id, ...granted }] : [];
     })
   );
+  for (const runtime of running) {
+    for (const [kind, rules] of Object.entries(runtime.partRules ?? {})) {
+      registerPartRules(kind, rules);
+    }
+  }
+
   /** One feature at a time; one that fails does not stop the rest. */
   const each = async (what: string, call: (runtime: FeatureRuntime) => void | Promise<void>) => {
     for (const runtime of running) {

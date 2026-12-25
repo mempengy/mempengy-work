@@ -338,12 +338,22 @@ test('code outside the kind tables does not branch on a kind of artifact by name
   );
 });
 
-test('the tables that say what each kind of artifact does are typed by kind', () => {
-  const tables = ['src/main/artifact-types.ts', 'src/renderer/src/components/artifact-types.tsx', 'src/main/agent/tools/claim-rules.ts'];
-  assert.deepEqual(
-    tables.filter((file) => !/Record<(?:ArtifactKind|Artifact\['kind'\]),/.test(readFileSync(join(root, file), 'utf8'))),
-    []
-  );
+// A feature that adds a kind of artifact says so in its manifest and registers what the kind does; the core names only the two it keeps.
+const FEATURE_KIND_NAMES = /'flow'|"flow"|\bflow_[a-z]|\bhtml_(?:create|update)|\ba2ui_[a-z]/;
+const CHAT_VISUAL_FILES = [
+  // The visual that `a2ui_show` draws inside a chat reply is a transcript block, which the core draws.
+  'src/main/agent/stream-normalizer.ts',
+  'src/main/agent/office/doc-lint.ts',
+  'src/shared/transcript-events.ts',
+  'src/shared/a2ui.ts',
+  'src/renderer/src/components/A2UISurfaceView.tsx'
+];
+
+test('the core does not name a kind of artifact that a feature adds', () => {
+  const naming = [...files('src/main'), ...files('src/shared'), ...files('src/renderer/src')]
+    .filter((file) => !CHAT_VISUAL_FILES.includes(file) && !file.startsWith('src/renderer/src/components/a2ui/') && !file.startsWith('src/renderer/src/dev/'))
+    .filter((file) => FEATURE_KIND_NAMES.test(readFileSync(join(root, file), 'utf8')));
+  assert.deepEqual(naming, []);
 });
 
 test('a channel is declared in the file of its area, not in the joined contract', () => {
