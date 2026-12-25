@@ -1,11 +1,11 @@
-import { resolveBinding } from '../../../../shared/a2ui';
+import { resolveBinding } from '../../common/surface';
 import { cn } from '@/lib/utils';
-import { Checkbox } from '../ui/checkbox';
-import { Input } from '../ui/input';
-import { Select } from '../ui/select';
-import { Switch } from '../ui/switch';
-import { Textarea } from '../ui/textarea';
-import { copy } from '../../../../themes/active';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { copy } from '../../../../src/themes/active';
 import { asStr, asNum, asBool, bindingPath, isRecord, type NodeContext } from './context';
 
 function buttonClass(variant: string): string {

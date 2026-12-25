@@ -233,6 +233,8 @@ export interface ChatSlots {
   wantsOf?: (toolName: string, args: Record<string, unknown>) => string | undefined;
   /** What an approval card for the feature's tool is titled, for a tool that has its own; undefined for any other. */
   approvalTitleOf?: (toolName: string, args: Record<string, unknown>, personaName: string) => string | undefined;
+  /** What a feature's tool shows in the chat itself (a tool with `chatView` in its manifest), by feature id: given the payload the tool returned. */
+  chatViews?: Readonly<Record<string, ComponentType<{ payload: string }>>>;
   /** Places a feature's tools work in (a window, a page), which the transcript keeps a last view of. */
   workedViews?: readonly WorkedView[];
 }
@@ -297,7 +299,8 @@ export function fillChatSlots(slots: ChatSlots) {
     toolIcons,
     workedViews,
     wantsOf,
-    approvalTitleOf
+    approvalTitleOf,
+    chatViews
   } = chatSlots;
   Object.assign(chatSlots, slots);
   if (ChatStrip && slots.ChatStrip) {
@@ -316,6 +319,7 @@ export function fillChatSlots(slots: ChatSlots) {
   chatSlots.wantsOf = firstAnswer(wantsOf, slots.wantsOf);
   chatSlots.approvalTitleOf = firstAnswer(approvalTitleOf, slots.approvalTitleOf);
   chatSlots.toolIcons = { ...toolIcons, ...slots.toolIcons };
+  chatSlots.chatViews = { ...chatViews, ...slots.chatViews };
   chatSlots.workedViews = [...(workedViews ?? []), ...(slots.workedViews ?? [])];
   chatSlots.approvalCards = { ...approvalCards, ...slots.approvalCards };
   chatSlots.toolWords = { ...toolWords, ...slots.toolWords };

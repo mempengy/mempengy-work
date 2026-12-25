@@ -1,8 +1,8 @@
-import { resolveBinding } from '../../../../shared/a2ui';
+import { resolveBinding } from '../../common/surface';
 import { cn } from '@/lib/utils';
-import { Badge } from '../ui/badge';
-import { Separator } from '../ui/separator';
-import { copy } from '../../../../themes/active';
+import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
+import { copy } from '../../../../src/themes/active';
 import { asStr, asNum, type NodeContext } from './context';
 
 function gapClass(gap: unknown): string {

@@ -1,12 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { AlertCircle } from 'lucide-preact';
-import { parseA2UI, setAtPath, type A2UIComponent, type A2UISurface } from '../../../shared/a2ui';
+import { parseA2UI, setAtPath, type A2UIComponent, type A2UISurface } from '../common/surface';
 import { cn } from '@/lib/utils';
-import { errorMessage } from '../../../shared/errors';
-import { copy } from '../../../themes/active';
-import { asStr } from './a2ui/context';
-import { renderByType } from './a2ui/render';
+import { errorMessage } from '../../../src/shared/errors';
+import { copy } from '../../../src/themes/active';
+import { asStr } from './surface/context';
+import { renderByType } from './surface/render';
 
 interface Props {
   /** Raw JSON string (from a chat `a2ui_show` event). */

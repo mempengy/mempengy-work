@@ -19,7 +19,7 @@ export interface StateMessage {
   tool_call_id: string;
   tool_calls?: { id: string; name: string; args: Record<string, unknown> }[];
   usage_metadata?: { input_tokens?: unknown };
-  artifact?: { thumbnail?: unknown; files?: unknown; show?: Extract<AgentEvent, { type: 'show' }>['show'] };
+  artifact?: { thumbnail?: unknown; files?: unknown; show?: Extract<AgentEvent, { type: 'show' }>['show']; chatView?: { feature: string; payload: string } };
 }
 
 export interface NodeUpdate {
@@ -69,8 +69,6 @@ export type PendingCall = {
   /** The first of them, enough to read an id from. */ head: string;
   sentAt: number;
 };
-// oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
-export type VisualArgs = { title?: string; root?: string; components?: unknown[]; data?: Record<string, unknown> };
 
 /** How often a growing section is reported while its tool call is still being written. */
 export const DRAFT_EVERY_MS = 120;

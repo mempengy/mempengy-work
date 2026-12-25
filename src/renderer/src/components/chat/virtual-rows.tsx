@@ -26,7 +26,7 @@ const ROW_HEIGHT: Record<Exclude<Block['kind'], 'text' | 'show'>, number> = {
   approval: 140,
   ask: 140,
   error: 140,
-  a2ui: 220
+  chat_view: 220
 };
 
 const estimateRowHeight = (it: Item): number => {

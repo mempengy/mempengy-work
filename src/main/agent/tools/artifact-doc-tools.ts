@@ -2,6 +2,7 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import { buildOutline, describeOutline, fillSection, pendingCount, readSections } from '../../../shared/outline';
 import { docLinkMarker } from '../../../shared/doc-link';
+import { artifactKinds } from '../../../shared/artifact-kinds';
 import { safe, type ToolConfig } from './tool-helpers';
 import type { TextEdit } from '../../artifact-text-edits';
 import { formatFindings, lintDoc } from '../office/doc-lint';
@@ -112,7 +113,7 @@ function artifactListTool(session: ArtifactSession) {
     }),
     {
       name: 'artifact_list',
-      description: "List this chat's artifacts with their ids, kinds (doc, flow, a2ui, html, or office for Word, Excel and PowerPoint files), and titles.",
+      description: `List this chat's artifacts with their ids, kinds (${artifactKinds().join(', ')}; office is for Word, Excel and PowerPoint files), and titles.`,
       schema: z.object({})
     }
   );
@@ -201,7 +202,7 @@ function artifactLintTool(session: ArtifactSession) {
     {
       name: 'artifact_lint',
       description:
-        'Check a document artifact for faulty syntax: Mermaid diagrams that do not parse, unclosed code fences, broken or misplaced [[flow:]], [[a2ui:]] and [[html:]] links, unsupported blocks, table rows with extra cells, and sections still pending. artifact_create, artifact_section, artifact_block and artifact_edit already report these, so use this after the user has edited the document or when asked to check it.',
+        'Check a document artifact for faulty syntax: Mermaid diagrams that do not parse, unclosed code fences, broken or misplaced [[kind:id]] links to other artifacts, unsupported blocks, table rows with extra cells, and sections still pending. artifact_create, artifact_section, artifact_block and artifact_edit already report these, so use this after the user has edited the document or when asked to check it.',
       schema: z.object({ artifact_id: idArg })
     }
   );

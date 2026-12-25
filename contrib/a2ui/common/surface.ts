@@ -3,8 +3,8 @@
 // Inspired by Google's A2UI protocol (flat component list + data model + @path bindings).
 
 import { jsonrepair } from 'jsonrepair';
-import { errorMessage } from './errors';
-import { isRecord } from './guards';
+import { errorMessage } from '../../../src/shared/errors';
+import { isRecord } from '../../../src/shared/guards';
 
 export type A2UIComponentType =
   | 'Column'

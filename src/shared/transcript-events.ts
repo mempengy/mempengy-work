@@ -1,6 +1,7 @@
 /** What each event of a run does to the transcript it belongs to. Sub-agent routing is in `applyEvent`. */
 import type { AgentEvent } from './events';
 import type { TState } from './transcript';
+import { drawsChatView } from './tool-views';
 import {
   addBlockId,
   addDivider,
@@ -118,8 +119,8 @@ const applyToken: Handler<EventOf<'token'>> = (state, ev, at) => {
 
 const applyToolStart: Handler<EventOf<'tool_start'>> = (state, ev, at) => {
   closeText(state, at);
-  // Shown as the Plan card, the question card, the plan approval card and the visual card.
-  if (['write_todos', 'ask_user', 'exit_plan', 'a2ui_show'].includes(ev.call.name)) {
+  // Shown as the Plan card, the question card, the plan approval card, or a block that the tool's feature draws.
+  if (['write_todos', 'ask_user', 'exit_plan'].includes(ev.call.name) || drawsChatView(ev.call.name)) {
     return;
   }
 
@@ -344,9 +345,9 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
   tool_start: applyToolStart,
   tool_end: applyToolEnd,
   todos: applyTodos,
-  a2ui: (state, ev, at) => {
+  chat_view: (state, ev, at) => {
     closeText(state, at);
-    state.blocks.push({ id: addBlockId(state), kind: 'a2ui', surface: ev.surface });
+    state.blocks.push({ id: addBlockId(state), kind: 'chat_view', feature: ev.feature, payload: ev.payload });
   },
   show: (state, ev, at) => {
     closeText(state, at);

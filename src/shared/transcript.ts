@@ -46,7 +46,7 @@ export type Block =
   | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
   | { id: number; kind: 'ask'; callId: string; questions: AskQuestion[]; answers?: AskAnswer[] | null; status: 'pending' | 'answered' | 'skipped' }
   | { id: number; kind: 'thought'; text: string; streaming: boolean; startedAt: number; ms?: number }
-  | { id: number; kind: 'a2ui'; surface: string }
+  | { id: number; kind: 'chat_view'; feature: string; payload: string }
   | { id: number; kind: 'show'; shown: Shown }
   | { id: number; kind: 'compacted'; summary?: string; streaming?: boolean; startedAt?: number }
   | ({ id: number; kind: 'changes' } & TurnChanges)
@@ -166,7 +166,7 @@ const SUB_AGENT_EVENTS = new Set<AgentEvent['type']>([
   'tool_start',
   'tool_end',
   'todos',
-  'a2ui',
+  'chat_view',
   'show',
   'summary_token',
   'compacted'

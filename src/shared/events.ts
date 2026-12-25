@@ -67,7 +67,7 @@ export type AgentEvent =
   | { type: 'compacting' } // a summary is being written (not saved)
   | { type: 'compacted'; summary?: string; checkpointId?: string | null; ns?: string[]; task?: string } // older messages were summarized to make room (manual compacts record the pre-compaction checkpoint)
   | { type: 'todos'; ns?: string[]; task?: string; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
-  | { type: 'a2ui'; ns?: string[]; task?: string; surface: string } // a validated visual surface shown in chat
+  | { type: 'chat_view'; ns?: string[]; task?: string; feature: string; payload: string } // something a feature's tool shows in the chat, which the feature draws
   | { type: 'show'; ns?: string[]; task?: string; show: Shown } // a picture or pre-built page shown in chat
   | { type: 'ask'; callId: string; questions: AskQuestion[] } // the agent is waiting for the user's choices
   | { type: 'answered'; callId: string; answers: AskAnswer[] | null } // null: the user skipped

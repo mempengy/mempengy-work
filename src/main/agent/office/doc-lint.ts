@@ -130,8 +130,12 @@ class DocCheck {
       this.checkDiagram(node.value, line);
     } else if (lang === 'mmd') {
       this.add('warning', line, 'A ```mmd block shows as code. Use ```mermaid to draw it.');
-    } else if (lang === 'a2ui') {
-      this.add('warning', line, 'Inline ```a2ui blocks are not rendered. Create the visual with a2ui_create and put [[a2ui:<id>|<title>]] on its own line.');
+    } else if (isArtifactKind(lang) && lang !== 'doc') {
+      this.add(
+        'warning',
+        line,
+        `Inline \`\`\`${lang} blocks are not rendered. Create it with ${lang}_create and put [[${lang}:<id>|<title>]] on its own line.`
+      );
     }
   }
 
