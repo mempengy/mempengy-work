@@ -94,8 +94,6 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   ],
   show_image: [copy.chat.tools.show_image.done, copy.chat.tools.show_image.doing],
   show_frame: [copy.chat.tools.show_frame.done, copy.chat.tools.show_frame.doing, (arg) => quoteOr(arg('title'), copy.chat.tools.show_frame.unnamed)],
-  html_create: [copy.chat.tools.html_create.done, copy.chat.tools.html_create.doing, (arg) => arg('title')],
-  html_update: [copy.chat.tools.html_update.done, copy.chat.tools.html_update.doing],
   office_create: [
     copy.chat.tools.office_create.done,
     copy.chat.tools.office_create.doing,

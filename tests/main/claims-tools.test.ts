@@ -7,6 +7,8 @@ import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { ClaimStore, locksOf } from '../../src/main/claims';
 import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
+import { ArtifactSession } from '../../src/main/agent/tools/artifact-session';
+import { artifactHtmlTools } from '../../contrib/html/server/tools';
 import type { Actor } from '../../src/shared/actor';
 
 const HTML = '<!doctype html><html><body><p>Hi</p></body></html>';
@@ -20,12 +22,17 @@ function setup(areRequired: boolean) {
   const names: Record<string, string> = { 'agent:m1': 'Critic', 'agent:m2': 'Legal' };
   const claims = new ClaimStore(db, (actorId: Actor) => names[actorId] ?? 'Member');
   store.locks = locksOf(claims, () => undefined);
+  const options = {
+    resourceThreadId: (id: string) => (id.startsWith('m') ? 't1' : id),
+    actorOf: (id: string) => (id.startsWith('m') ? (`agent:${id}` as Actor) : ('persona' as Actor)),
+    claims: { store: claims, areRequired: () => areRequired, changed: () => undefined }
+  };
+  const comments = new CommentStore(db);
   const tools = Object.fromEntries(
-    artifactTools(store, new CommentStore(db), {
-      resourceThreadId: (id) => (id.startsWith('m') ? 't1' : id),
-      actorOf: (id) => (id.startsWith('m') ? (`agent:${id}` as Actor) : 'persona'),
-      claims: { store: claims, areRequired: () => areRequired, changed: () => undefined }
-    }).map((tool) => [tool.name, tool])
+    [...artifactTools(store, comments, options), ...artifactHtmlTools(new ArtifactSession(store, comments, options.claims, options))].map((tool) => [
+      tool.name,
+      tool
+    ])
   );
   const call = async (name: string, args: Record<string, unknown>, thread: string) =>
     String(

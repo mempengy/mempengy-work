@@ -50,10 +50,10 @@ const CORE_GROUPS: Record<string, ToolGroup> = {
     guide: DOCUMENTS_GUIDE
   },
   visuals: {
-    summary: 'mockups: HTML prototypes, and pages run live in the chat reply',
-    tools: ['html_create', 'html_update', 'show_frame'],
+    summary: 'a page run live in the chat reply (show_frame)',
+    tools: ['show_frame'],
     guide:
-      'For a bespoke, freeform visual design or interactive prototype (custom landing page, brand exploration, custom CSS/gradients/SVGs, interactive vanilla JS), create a Canvas with html_create (update with html_update; inline all CSS, SVG, and JS with no external URLs or CDNs) and link it on its own line in a doc with [[html:<id>|<title>]]. To run a page you built from files (a library bundled locally, with its data) live in the chat reply, such as a protein viewer or an interactive plot, use show_frame: it has no network access, so bundle everything first, and it appears by itself where you call it, so never write a [[...]] marker for it (those are only for artifacts). Use html_create for a design the user will keep and iterate on.'
+      'To run a page you built from files (a library bundled locally, with its data) live in the chat reply, such as a protein viewer or an interactive plot, use show_frame: it has no network access, so bundle everything first, and it appears by itself where you call it, so never write a [[...]] marker for it (those are only for artifacts).'
   },
   browser: {
     summary: 'a real browser, to look at a running app or a page that needs scripts, sign-in or clicking',

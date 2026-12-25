@@ -33,7 +33,7 @@ export const coreTabInfo: TabInfoSlice<Core> = {
   html: {
     meta: () => ({ icon: Monitor, fallback: copy.editor.kind.canvas }),
     label: (tab, threadId) => docTitle(threadId, tab.id, copy.editor.kind.canvas),
-    busy: (_, run) => run.toolRunning('html_')
+    busy: (_, run) => run.toolRunning(featureArtifactType('html')?.toolPrefix ?? 'html_')
   },
   office: {
     meta: (tab, threadId) => {
