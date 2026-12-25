@@ -1,4 +1,4 @@
-import { FileText, Globe, Monitor, SquareTerminal, Users, Wrench } from 'lucide-preact';
+import { FileText, SquareTerminal, Users, Wrench } from 'lucide-preact';
 import { isFileEdit, isShellTool } from '@/tool-kinds';
 import { featureToolWords } from '@/contrib-host/registry';
 import { chatSlots } from '../../chat-slots';
@@ -18,7 +18,6 @@ export const host = (url: string) => {
 };
 
 /** A readable name from a bundle id: com.apple.TextEdit is TextEdit. */
-export const appName = (bundleId: string) => humanize(bundleId.split('.').pop() ?? bundleId);
 
 /** A title in quotes, or what the thing is while its title is not known. */
 const quoteOr = (title: string, unnamed: string) => (title ? `“${title}”` : unnamed);
@@ -151,12 +150,11 @@ export function toolIcon(name: string) {
     return <SquareTerminal size={14} />;
   }
 
-  if (name.startsWith('browser_')) {
-    return <Globe size={14} />;
-  }
+  const featureIcon = Object.entries(chatSlots.toolIcons ?? {}).find(([prefix]) => name.startsWith(prefix));
+  if (featureIcon) {
+    const Icon = featureIcon[1];
 
-  if (name.startsWith('computer_')) {
-    return <Monitor size={14} />;
+    return <Icon size={14} />;
   }
 
   if (name === 'task') {
@@ -206,15 +204,9 @@ export function wants(name: string, args: Record<string, unknown>) {
     return copy.chat.wants.delete(fileName);
   }
 
-  if (name === 'computer_list') {
-    return copy.chat.wants.seeApps;
-  }
-
-  if (name.startsWith('computer_')) {
-    const app = appName(String(args.app ?? copy.chat.wants.anApp));
-    const say: Record<string, (app: string) => string> = copy.chat.wants.app;
-
-    return (say[name] ?? copy.chat.wants.app.other)(app);
+  const featureWants = chatSlots.wantsOf?.(name, args);
+  if (featureWants) {
+    return featureWants;
   }
 
   return copy.chat.wants.use(humanize(name).toLowerCase());

@@ -1,6 +1,7 @@
 import { X } from 'lucide-preact';
 import { notice } from '@/state';
-import { activateTab, isArtifactTab, isUnread, keyOf, moveTab, type Tab } from '@/tabs';
+import { activateTab, isArtifactTab, isContribTab, isUnread, keyOf, moveTab, type Tab } from '@/tabs';
+import { featureTab } from '@/contrib-host/registry';
 import { cn } from '@/lib/utils';
 import { tabMeta, labelOf } from './tab-labels';
 import { renameArtifact } from './rename-artifact';
@@ -126,7 +127,7 @@ export function TabChip(props: TabChipProps) {
   const { id, tab, following, isActive, isRenaming, isBusy, drag, onRename, onClose, onContextMenu } = props;
   const tabKey = keyOf(tab);
   const Icon = tabMeta(tab, id).icon;
-  const isPulsing = isBusy && (!isActive || tab.kind === 'browser');
+  const isPulsing = isBusy && (!isActive || (isContribTab(tab) && !!featureTab(tab.kind)?.pulsesWhenActive));
 
   return (
     <div

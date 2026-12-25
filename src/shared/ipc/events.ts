@@ -19,7 +19,7 @@ export interface IpcEvents {
   'providers:usage': ProviderUsage;
   /** Where a provider's device-code sign-in stands. */
   'providers:authState': ProviderAuthState;
-  /** Broadcast while a conversation drag is in flight so windows freeze native browser views under drop overlays. */
+  /** Broadcast while a conversation drag is in flight so windows freeze native views under drop overlays. */
   'drag:active': boolean;
   /** Another window changed the chats, projects or workspaces: list them again. */
   'library:changed': null;

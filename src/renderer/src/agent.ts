@@ -7,9 +7,6 @@ import { foldItem, type ChatDelta } from '../../shared/session';
 import { activeId, notice, refreshThreads, selectThread } from './state';
 import { artifactTick, flushEditors } from './components/editor-state';
 import { chatSlots } from './chat-slots';
-import { onBrowserEvent, loadWorkingTabs } from './browser';
-import { browserContract } from '../../../contrib/shared';
-import { onContribEvent } from './contrib-host/client';
 import { loadJobs, onJobEvent } from './jobs';
 import { addWritten, openTab } from './tabs';
 import { isPaneShown, setPane } from './layout';
@@ -206,16 +203,13 @@ export function resumeQueue(id: string | null) {
 
 export function connectAgent() {
   const offAgent = window.pengy?.on('chat:delta', onDelta);
-  const offBrowser = onContribEvent(browserContract, 'event', onBrowserEvent);
   const offJobs = window.pengy?.on('jobs:event', onJobEvent);
   const offComputer = connectComputer();
-  loadWorkingTabs();
   // Listening first, then attaching: runs already under way (the page was reloaded) are loaded and carry on live.
   void api.chat.attach().then((live) => live.forEach((chat) => void ensureLoaded(chat.threadId)));
 
   return () => {
     offAgent?.();
-    offBrowser();
     offComputer?.();
 
     return offJobs?.();

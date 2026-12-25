@@ -1,14 +1,7 @@
 import type { RendererFeature } from '../../src/renderer/src/contrib-host/types';
 import { copy } from '../../src/themes/active';
 import { computer } from './shared';
-import { registerComputer } from './window/register';
-
-/** The app's name from its bundle id ("com.apple.calculator" is "Calculator"). */
-const appName = (bundleId: string) => {
-  const name = (bundleId.split('.').pop() ?? bundleId).replace(/[_-]+/g, ' ').trim();
-
-  return name.charAt(0).toUpperCase() + name.slice(1);
-};
+import { appNameOf as appName, registerComputer } from './window/register';
 
 export const computerRenderer: RendererFeature = {
   manifest: computer,

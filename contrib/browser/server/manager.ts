@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { session, type BrowserWindow, type Rectangle } from 'electron';
-import type { BrowserEvent, BrowserTabInfo } from '../../../src/shared/ipc';
+import type { BrowserEvent, BrowserTabInfo } from '../common/types';
 import { BrowserService, type BrowserOptions } from './service';
 import type { TabGate } from './gate';
 import { NO_ACCESS, type BrowserAccess } from './access';

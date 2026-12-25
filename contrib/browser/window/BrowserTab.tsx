@@ -1,24 +1,24 @@
 import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { appPage, notice, settings } from '@/state';
-import { paneFor, isThreadDragging } from '@/state/pane-workspace';
-import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
-import { chatModelOf } from '../../../../shared/ipc/settings';
-import { ipcErrorMessage } from '@/lib/errors';
-import { seesImages } from '../../../../shared/vision';
-import { useAnimatedPresence } from '../ui/motion';
-import { Tip } from '../ui/tooltip';
+import { appPage, notice, settings } from '../../../src/renderer/src/state';
+import { paneFor, isThreadDragging } from '../../../src/renderer/src/state/pane-workspace';
+import { usePaneContext, usePaneThread, usePaneThreadId } from '../../../src/renderer/src/pane-context';
+import { chatModelOf } from '../../../src/shared/ipc/settings';
+import { ipcErrorMessage } from '../../../src/renderer/src/lib/errors';
+import { seesImages } from '../../../src/shared/vision';
+import { useAnimatedPresence } from '../../../src/renderer/src/components/ui/motion';
+import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
 import { AreaAsk, type Shot } from './AreaAsk';
-import { dragging, menusOverBrowser, overlays, resizeIntent } from '@/layout';
-import { browserInfo, browserLabel, browserPreviews, navigateTab } from '@/browser';
-import type { Tab } from '@/tabs';
-import { cn } from '@/lib/utils';
-import { Button } from '../ui/button';
-import { browserApi } from '@/browser-api';
+import { dragging, menusOverNativeView, overlays, resizeIntent } from '../../../src/renderer/src/layout';
+import { browserInfo, browserLabel, browserPreviews, navigateTab } from './state';
+import type { ContribTab } from '../../../src/renderer/src/tabs';
+import { cn } from '../../../src/renderer/src/lib/utils';
+import { Button } from '../../../src/renderer/src/components/ui/button';
+import { browserApi } from './api';
 import { createResizeFreeze, type Still } from './resize-freeze';
-import { FakeBrowserPage } from '../../dev/FakeBrowserPage';
-import { copy } from '../../../../themes/active';
-import { findModel } from '../../../../shared/model-ref';
+import { FakeBrowserPage } from '../dev/FakeBrowserPage';
+import { copy } from '../../../src/themes/active';
+import { findModel } from '../../../src/shared/model-ref';
 
 async function captureStill(tabId: string, size?: { width: number; height: number }) {
   const src = await browserApi.still(tabId, size);
@@ -56,7 +56,7 @@ function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolea
     const tick = () => {
       freeze.tick({
         rect: el.getBoundingClientRect(),
-        visible: visible && appPage.value === 'chat' && overlays.value === 0 && !menusOverBrowser.value[tabId] && !isThreadDragging.value,
+        visible: visible && appPage.value === 'chat' && overlays.value === 0 && !menusOverNativeView.value[tabId] && !isThreadDragging.value,
         dragging: dragging.value || isThreadDragging.value,
         intent: resizeIntent.value
       });
@@ -251,30 +251,31 @@ function ShownElsewhere({ onShowHere }: { onShowHere: () => void }) {
 }
 
 /** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
-export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>; live: boolean }) {
+export function BrowserTab({ tab, live }: { tab: ContribTab; live: boolean }) {
+  const tabId = tab.id ?? '';
   const thread = usePaneThreadId();
   const pane = usePaneContext();
   // The same chat in two split panes has one page to show between them.
   const isPageHere = !pane || paneFor(thread) === pane.paneId;
-  const pageInfo = browserInfo.value[tab.id];
+  const pageInfo = browserInfo.value[tabId];
   const url = pageInfo?.url ?? tab.url ?? '';
   useEffect(() => {
     if (thread) {
-      void browserApi.open(thread, tab.id, tab.url).catch(() => {});
+      void browserApi.open(thread, tabId, tab.url).catch(() => {});
     }
     // oxlint-disable-next-line react/exhaustive-deps -- `tab.url` only seeds the view; re-running on each navigation would reopen it
-  }, [thread, tab.id]);
-  const { shot, lastShot, overlay, startSelect, endSelect } = useAreaSelection(tab.id, url, thread, live);
+  }, [thread, tabId]);
+  const { shot, lastShot, overlay, startSelect, endSelect } = useAreaSelection(tabId, url, thread, live);
   const go = (value: string) => {
     endSelect();
     if (value.trim()) {
-      void navigateTab(tab.id, value.trim());
+      void navigateTab(tabId, value.trim());
     }
   };
 
   const nav = (action: 'back' | 'forward' | 'reload' | 'stop') => {
     endSelect();
-    void browserApi.nav(tab.id, action);
+    void browserApi.nav(tabId, action);
   };
 
   return (
@@ -283,17 +284,17 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
         <NavButtons pageInfo={pageInfo} onNav={nav} />
         <AddressBar url={url} onGo={go} />
         <AskAreaButton isSelecting={!!shot} hasPage={!!url} onStart={() => void startSelect()} onCancel={endSelect} />
-        <ControlButton tabId={tab.id} pageInfo={pageInfo} />
+        <ControlButton tabId={tabId} pageInfo={pageInfo} />
       </div>
       <div class="relative flex min-h-0 flex-1 flex-col">
         {window.pengy ? (
-          <BrowserSlot tabId={tab.id} visible={live && !overlay.mounted && isPageHere} title={browserLabel({ url, title: pageInfo?.title ?? tab.title })} />
+          <BrowserSlot tabId={tabId} visible={live && !overlay.mounted && isPageHere} title={browserLabel({ url, title: pageInfo?.title ?? tab.title })} />
         ) : (
           <FakeBrowserPage />
         )}
         {!isPageHere && pane && <ShownElsewhere onShowHere={pane.focusPane} />}
         {overlay.mounted && thread && (
-          <AreaAsk key={lastShot.current!.id} shot={lastShot.current!} threadId={thread} tabId={tab.id} presence={overlay} onClose={endSelect} />
+          <AreaAsk key={lastShot.current!.id} shot={lastShot.current!} threadId={thread} tabId={tabId} presence={overlay} onClose={endSelect} />
         )}
       </div>
     </div>

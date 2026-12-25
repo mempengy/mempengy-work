@@ -5,7 +5,6 @@ import type { ArtifactTab, ContribTab, CoreTab, Tab } from '@/tabs';
 import { isContribTab, keyOf } from '@/tabs';
 import { featureArtifactType } from '@/contrib-host/artifact-types';
 import { featureTab } from '@/contrib-host/registry';
-import { BrowserTab } from './BrowserTab';
 import { ChangesTab } from './ChangesTab';
 import { FilesTab } from './FilesTab';
 import { JobsTab } from './JobsTab';
@@ -38,7 +37,7 @@ const TurnDiffTab = lazyBody<{ dark: boolean; threadId: string | null; start: st
   import('./TurnDiffTab').then((module) => ({ default: module.TurnDiffTab }))
 );
 
-type Core = 'browser' | 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff';
+type Core = 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff';
 
 /** The tabs the pane itself provides. */
 /** The body of a tab of one kind of artifact: the document's editor, or the editor its feature supplies. */
@@ -52,7 +51,6 @@ const artifactBodies = Object.fromEntries(artifactKinds().map((kind) => [kind, a
 
 const coreTabBodies: TabBodySlice<Core> & TabBodySlice<ArtifactKind> = {
   ...artifactBodies,
-  browser: ({ tab, open }) => <BrowserTab tab={tab} live={open} />,
   file: ({ tab }) => <FilePreview path={tab.id} />,
   diff: ({ tab, threadId, dark }) => <TurnDiffTab threadId={threadId} start={tab.start} end={tab.end} path={tab.path} dark={dark} />,
   files: () => <FilesTab />,

@@ -1,21 +1,21 @@
-import { usePaneId } from '@/pane-context';
+import { usePaneId } from '../../../src/renderer/src/pane-context';
 import { Globe } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
-import { browserInfo, browserLabel, showBrowserTab, workingTabs } from '@/browser';
-import { isPaneShown } from '@/layout';
-import { layoutOf } from '@/tabs';
-import { frameKey, lastFrames } from '@/state/previews';
-import { tabOf } from '../../../../shared/browser';
-import type { Block } from '../../../../shared/transcript';
-import { copy } from '../../../../themes/active';
-import { PreviewCard } from './PreviewCard';
-import { toolMeta } from './tool-words';
-import { useLiveStream } from './use-live-stream';
+import { browserInfo, browserLabel, showBrowserTab, workingTabs, BROWSER_TAB } from './state';
+import { isPaneShown } from '../../../src/renderer/src/layout';
+import { layoutOf } from '../../../src/renderer/src/tabs';
+import { frameKey, lastFrames } from '../../../src/renderer/src/state/previews';
+import { tabOf } from '../common/tag';
+import type { Block } from '../../../src/shared/transcript';
+import { copy } from '../../../src/themes/active';
+import { PreviewCard } from '../../../src/renderer/src/components/chat/PreviewCard';
+import { browserCallWords } from './words';
+import { useLiveStream } from '../../../src/renderer/src/components/chat/use-live-stream';
 
 /** The browser tab the agent works in: live while it does, and its last view afterwards. */
 
 function labelOf(threadId: string, tabId: string): string {
-  const open = layoutOf(threadId).open.find((entry) => entry.kind === 'browser' && entry.id === tabId);
+  const open = layoutOf(threadId).open.find((entry) => entry.kind === BROWSER_TAB && entry.id === tabId);
 
   return browserLabel(browserInfo.value[tabId] ?? (open as { url?: string; title?: string } | undefined) ?? {});
 }
@@ -26,14 +26,14 @@ function readBlocks(blocks: Block[], tabId: string) {
   const last = calls[calls.length - 1];
 
   return {
-    doing: last ? toolMeta(last.name, last.args, last.state === 'running' || last.state === 'waiting').label : '',
+    doing: last ? browserCallWords(last.name, last.args, last.state === 'running' || last.state === 'waiting') : '',
     screenshot: [...calls].reverse().find((block) => !!block.image && tabOf(block.output) === tabId)?.image
   };
 }
 
 /** The tab, when the right pane already shows it, so the card does not show the page twice. */
 const isInPane = (threadId: string, tabId: string, paneId: string | undefined) =>
-  isPaneShown(threadId, paneId) && layoutOf(threadId, paneId).active === `browser:${tabId}`;
+  isPaneShown(threadId, paneId) && layoutOf(threadId, paneId).active === `${BROWSER_TAB}:${tabId}`;
 
 function LiveCard({ threadId, tabId, blocks }: { threadId: string; tabId: string; blocks: Block[] }) {
   const card = useRef<HTMLDivElement>(null);

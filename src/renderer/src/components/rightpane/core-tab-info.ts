@@ -1,7 +1,6 @@
-import { FileDiff, GitCompareArrows, FileText, Files, Globe, LayoutGrid, ListTodo } from 'lucide-preact';
+import { FileDiff, GitCompareArrows, FileText, Files, LayoutGrid, ListTodo } from 'lucide-preact';
 import { stateOf } from '@/agent';
 import { docsOf } from '@/docs';
-import { browserInfo, browserLabel } from '@/browser';
 import { runningBackground } from '@/background';
 import { featureArtifactType } from '@/contrib-host/artifact-types';
 import { artifactTypeOf } from '../artifact-types';
@@ -10,12 +9,12 @@ import { artifactKinds, type ArtifactKind } from '../../../../shared/artifact-ki
 import type { ArtifactTab } from '@/tabs';
 import { copy } from '../../../../themes/active';
 
-type Core = 'browser' | 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff';
+type Core = 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff';
 
 const docOf = (threadId: string | null, id: number) => docsOf(threadId).find((doc) => doc.id === id);
 const docTitle = (threadId: string | null, id: number, fallback: string) => docOf(threadId, id)?.title ?? fallback;
 
-/** The tabs the pane itself provides: documents, files, changes, the browser and background tasks. */
+/** The tabs the pane itself provides: documents, files, changes, and background tasks. */
 /** How a tab of one kind of artifact looks: the kind's own icon and noun, the chat's title for it, and a dot while its tools run. */
 const artifactInfo = (kind: ArtifactKind): TabInfo<ArtifactTab> => ({
   meta(tab, threadId) {
@@ -35,15 +34,6 @@ const artifactTabInfo = Object.fromEntries(artifactKinds().map((kind) => [kind, 
 
 export const coreTabInfo: TabInfoSlice<Core> & TabInfoSlice<ArtifactKind> = {
   ...artifactTabInfo,
-  browser: {
-    meta: () => ({ icon: Globe, fallback: copy.pane.tabs.browserShort }),
-    label: (tab) => {
-      const live = browserInfo.value[tab.id];
-
-      return browserLabel({ ...tab, ...(live ? { title: live.title || tab.title, url: live.url || tab.url } : {}) });
-    },
-    busy: (tab) => !!browserInfo.value[tab.id]?.busy
-  },
   file: {
     meta: () => ({ icon: FileText, fallback: copy.editor.kind.document }),
     label: (tab) => tab.id.split('/').pop() ?? tab.id,

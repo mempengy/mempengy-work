@@ -9,7 +9,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
 import { labelOf, tabBusy } from './tab-labels';
 import { TabChip, type TabDrag } from './TabChip';
 import { TabListMenu } from './TabListMenu';
-import { useMenuOverBrowser } from './use-menu-over-browser';
+import { useMenuOverNativeView } from './use-menu-over-native-view';
 import { useTabOverflow } from './use-tab-overflow';
 import { useEdgeFade } from '@/components/ui/use-edge-fade';
 import { copy } from '../../../../themes/active';
@@ -77,7 +77,7 @@ export function TabStrip({ id, layout, width, onClose, onCloseOther }: TabStripP
   const listButton = useRef<HTMLDivElement>(null);
   const isOverflowing = useTabOverflow(strip, listButton);
   const activeTab = layout.open.find((tab) => keyOf(tab) === layout.active);
-  const ctxMenu = useMenuOverBrowser(activeTab?.kind === 'browser' ? activeTab.id : undefined);
+  const ctxMenu = useMenuOverNativeView(activeTab);
 
   const openContextMenu = (tab: Tab, e: MouseEvent) => {
     e.preventDefault();
@@ -99,14 +99,7 @@ export function TabStrip({ id, layout, width, onClose, onCloseOther }: TabStripP
     <>
       {isOverflowing && (
         <div ref={listButton} class="flex shrink-0">
-          <TabListMenu
-            threadId={id}
-            tabs={layout.open}
-            activeKey={layout.active}
-            isBusy={isBusy}
-            onPick={pickTab}
-            browserTabId={activeTab?.kind === 'browser' ? activeTab.id : undefined}
-          />
+          <TabListMenu threadId={id} tabs={layout.open} activeKey={layout.active} isBusy={isBusy} onPick={pickTab} activeTab={activeTab} />
         </div>
       )}
       {/* The scroll padding keeps the tab scrolled into view clear of the fade. */}
