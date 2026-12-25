@@ -43,32 +43,32 @@ export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork, header
   const historyState = useMemo(() => ({ ...st, blocks: history }), [st, history]);
 
   return (
-    <div ref={scroller} class="scroll-y flex-1">
-      {/* The follower leaves this much room above a reply it holds; see `data-scroll-cover`. */}
-      <div class="sticky top-0 z-10" data-scroll-cover>
-        {header}
+    <div class="flex min-h-0 flex-1 flex-col">
+      {/* Above the scrolling part, not in it, so it reaches the edge over the scrollbar and nothing scrolls under it. */}
+      <div class="shrink-0">{header}</div>
+      <div ref={scroller} class="scroll-y min-h-0 flex-1">
+        <Calm.Provider value={isRunning ? calmSeq : Infinity}>
+          <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 pt-6 pb-[10vh]">
+            <Blocks
+              st={historyState}
+              status={st.status}
+              actionsFor={id ?? undefined}
+              onRewind={id ? onRewind : undefined}
+              onFork={id ? onFork : undefined}
+              scrollRef={scroller}
+            />
+            {st.status === 'stopped' && (
+              <div class="flex items-center gap-2 text-xs text-muted-foreground">
+                <Square size={10} fill="currentColor" />
+                {copy.chat.status.stopped}
+              </div>
+            )}
+            {todos && <LiveTodos id={id} st={st} todos={todos} />}
+            {chatSlots.TranscriptTail && <chatSlots.TranscriptTail threadId={id} blocks={st.blocks} />}
+            <TailRow tail={tail} id={id} st={st} />
+          </div>
+        </Calm.Provider>
       </div>
-      <Calm.Provider value={isRunning ? calmSeq : Infinity}>
-        <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 pt-6 pb-[10vh]">
-          <Blocks
-            st={historyState}
-            status={st.status}
-            actionsFor={id ?? undefined}
-            onRewind={id ? onRewind : undefined}
-            onFork={id ? onFork : undefined}
-            scrollRef={scroller}
-          />
-          {st.status === 'stopped' && (
-            <div class="flex items-center gap-2 text-xs text-muted-foreground">
-              <Square size={10} fill="currentColor" />
-              {copy.chat.status.stopped}
-            </div>
-          )}
-          {todos && <LiveTodos id={id} st={st} todos={todos} />}
-          {chatSlots.TranscriptTail && <chatSlots.TranscriptTail threadId={id} blocks={st.blocks} />}
-          <TailRow tail={tail} id={id} st={st} />
-        </div>
-      </Calm.Provider>
     </div>
   );
 }
