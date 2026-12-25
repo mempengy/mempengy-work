@@ -1,4 +1,5 @@
 import { X } from 'lucide-preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { notice } from '@/state';
 import { activateTab, isArtifactTab, isUnread, keyOf, moveTab, type Tab } from '@/tabs';
 import { cn } from '@/lib/utils';
@@ -59,7 +60,7 @@ function chipClass(tab: Tab, isActive: boolean, drag: TabDrag, isLast: boolean) 
   const isDropTarget = !!drag.key && drag.key !== tabKey;
 
   return cn(
-    'enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors',
+    'group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors',
     isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
     tab.kind !== 'files' && tab.kind !== 'jobs' && 'max-w-[190px]',
     drag.key === tabKey && 'opacity-50',
@@ -122,9 +123,31 @@ function dragHandlers({ id, tab, following, drag, onDrag }: TabChipProps) {
   };
 }
 
+/** The tabs each chat's strip is showing, so a tab that arrives in a strip already showing can be told from the tabs of a chat just opened. */
+const shownTabs = new Map<string, Set<string>>();
+
+/** Whether this tab was opened just now in a strip that was already showing, which is when it grows into place instead of fading in. */
+function useIsNewTab(id: string | null, tabKey: string): boolean {
+  const isNew = useRef(!!id && !!shownTabs.get(id)?.size && !shownTabs.get(id)!.has(tabKey));
+  useLayoutEffect(() => {
+    if (!id) {
+      return;
+    }
+
+    const keys = shownTabs.get(id) ?? new Set<string>();
+    keys.add(tabKey);
+    shownTabs.set(id, keys);
+
+    return () => void keys.delete(tabKey);
+  }, [id, tabKey]);
+
+  return isNew.current;
+}
+
 export function TabChip(props: TabChipProps) {
   const { id, tab, following, isActive, isRenaming, isBusy, drag, onRename, onClose, onContextMenu } = props;
   const tabKey = keyOf(tab);
+  const isNew = useIsNewTab(id, tabKey);
   const Icon = tabMeta(tab, id).icon;
   const isPulsing = isBusy && (!isActive || tab.kind === 'browser');
 
@@ -137,7 +160,7 @@ export function TabChip(props: TabChipProps) {
       draggable={!isRenaming}
       {...dragHandlers(props)}
       title={labelOf(tab, id)}
-      class={chipClass(tab, isActive, drag, !following)}
+      class={cn(isNew ? 'grow-in' : 'enter-soft', chipClass(tab, isActive, drag, !following))}
       onClick={() => id && activateTab(id, tabKey)}
       onDblClick={() => isArtifactTab(tab) && onRename(tabKey)}
       onContextMenu={(e) => onContextMenu(tab, e)}
