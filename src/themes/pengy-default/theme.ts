@@ -8,6 +8,7 @@ export const theme: Theme = {
     status: { done: '#1d9e75', waiting: '#ef9f27', blocked: '#e24b4a' },
     cursor: { accent: '#d97757', label: '#111', onLabel: '#fff', shadow: 'rgba(0,0,0,0.4)', labelShadow: 'rgba(0,0,0,0.25)' },
     pin: { fill: '#c4520f', ink: '#ffffff' },
+    print: { ink: '#111', muted: '#444', panel: '#f4f4f5', rule: '#bbb', link: '#1d4ed8' },
     signInText: '#222',
     dragIndicator: {
       accent: '#ea662a',

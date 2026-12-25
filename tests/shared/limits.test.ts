@@ -37,7 +37,6 @@ test('the tools that edit a document or the project reset the loop guard', () =>
     'office_replace',
     'office_pptx_edit',
     'office_xlsx_write',
-    'write_docx',
     'flow_update',
     'html_update',
     'git_commit'

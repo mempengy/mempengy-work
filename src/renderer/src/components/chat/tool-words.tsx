@@ -55,8 +55,6 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   connector_add: [copy.chat.tools.connector_add.done, copy.chat.tools.connector_add.doing, (arg) => arg('name')],
   connector_remove: [copy.chat.tools.connector_remove.done, copy.chat.tools.connector_remove.doing, (arg) => arg('name')],
   memory_save: [copy.chat.tools.memory_save.done, copy.chat.tools.memory_save.doing],
-  write_docx: [copy.chat.tools.write_docx.done, copy.chat.tools.write_docx.doing, (arg) => base(arg('path'))],
-  write_xlsx: [copy.chat.tools.write_xlsx.done, copy.chat.tools.write_xlsx.doing, (arg) => base(arg('path'))],
   bash: [copy.chat.tools.bash.done, copy.chat.tools.bash.doing],
   execute: [copy.chat.tools.execute.done, copy.chat.tools.execute.doing],
   read_file: [copy.chat.tools.read_file.done, copy.chat.tools.read_file.doing, (arg) => base(arg('file_path') || arg('path'))],

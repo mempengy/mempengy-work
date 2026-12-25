@@ -211,14 +211,6 @@ export default {
       done: 'Saved to memory',
       doing: 'Saving to memory'
     },
-    write_docx: {
-      done: 'Saved {x}',
-      doing: 'Saving {x}'
-    },
-    write_xlsx: {
-      done: 'Saved {x}',
-      doing: 'Saving {x}'
-    },
     bash: {
       done: 'Ran a command',
       doing: 'Running a command'

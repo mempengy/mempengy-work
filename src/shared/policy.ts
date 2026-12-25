@@ -119,8 +119,6 @@ const CORE: Record<string, Entry> = {
   write_file: edit('file_path'),
   edit_file: edit('file_path'),
   multi_edit: edit('path', CODE),
-  write_docx: entry('document-write'),
-  write_xlsx: entry('document-write'),
 
   // Commands
   bash: command(),

@@ -9,6 +9,8 @@ export default {
   downloadJson: 'Download as JSON',
   downloadMarkdown: 'Download as Markdown',
   downloadWord: 'Download as Word',
+  downloadPdf: 'Download as PDF',
+  downloadExcel: 'Download as Excel',
   contentsNeeds: 'Contents (needs two or more headings)',
   area: {
     ask: (name: string | number | null | undefined) => `Ask ${name}`,

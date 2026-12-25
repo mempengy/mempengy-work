@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeRequest, editableText, editedArgs, SHEET_PREVIEW_ROWS } from '../../src/renderer/src/components/chat/approval-words';
+import { describeRequest, editableText, editedArgs } from '../../src/renderer/src/components/chat/approval-words';
 
 const describe = (name: string, args: Record<string, unknown>) => describeRequest(name, args, 'Pengy');
 
@@ -11,19 +11,11 @@ test('saving to memory asks in plain words and shows only the note', () => {
   assert.deepEqual(words.preview, { kind: 'text', text: 'Prefers British English' });
 });
 
-test('a document is named, located and read as text with its links written out', () => {
-  const words = describe('write_docx', { path: 'reports/brief.docx', markdown: '# Brief\n\n**Acme** [site](https://acme.com)' });
-  assert.equal(words.title, 'Save “brief.docx”?');
-  assert.equal(words.location, 'reports/brief.docx');
-  assert.deepEqual(words.preview, { kind: 'text', text: 'Brief\n\nAcme [site](https://acme.com)' });
-});
-
-test('a long sheet is cut short but says how many rows it has', () => {
-  const rows = Array.from({ length: SHEET_PREVIEW_ROWS + 3 }, (_, i) => [i, null]);
-  const { preview } = describe('write_xlsx', { path: 'a.xlsx', sheets: [{ name: 'Data', rows }] });
-  assert.ok(preview.kind === 'sheets');
-  assert.equal(preview.sheets[0].rows.length, SHEET_PREVIEW_ROWS);
-  assert.equal(preview.sheets[0].rowCount, SHEET_PREVIEW_ROWS + 3);
+test('a saved file is named, located and read as text', () => {
+  const words = describe('write_file', { file_path: 'reports/brief.md', content: '# Brief' });
+  assert.equal(words.title, 'Save “brief.md”?');
+  assert.equal(words.location, 'reports/brief.md');
+  assert.deepEqual(words.preview, { kind: 'text', text: '# Brief' });
 });
 
 test('an edit shows the text before and after', () => {

@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { BodyProps } from '../../src/feature-api/renderer';
-import { onContribEvent } from '../../src/feature-api/renderer';
-import type { ContribTab } from '../../src/feature-api/renderer';
+import { type BodyProps, type ContribTab, onContribEvent } from '../../src/feature-api/renderer';
 import { copy } from './copy';
 import { scratchpadContract } from './shared';
 import { api } from './state';

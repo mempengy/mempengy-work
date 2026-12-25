@@ -1,8 +1,6 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { foldersOf, rootFor } from '../../src/feature-api/main';
-import type { ToolConfig } from '../../src/feature-api/main';
-import { inWorkspace } from '../../src/feature-api/main';
+import { foldersOf, inWorkspace, rootFor, type ToolConfig } from '../../src/feature-api/main';
 import type { CodeGraphService } from './service';
 
 /** Questions about how a project's code fits together, answered from its code graph. Read-only; off unless the user turned CodeGraph on. */

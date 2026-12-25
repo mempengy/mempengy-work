@@ -196,22 +196,16 @@ mkdirSync(join(root, 'secret'));
 writeFileSync(join(root, 'secret', 'x.docx'), dbuf);
 symlinkSync(join(root, 'secret'), join(ws, 'link'));
 const byName = Object.fromEntries((documentTools() as StructuredToolInterface[]).map((tool) => [tool.name, tool]));
-const read = byName.read_document,
-  wdocx = byName.write_docx,
-  wxlsx = byName.write_xlsx;
+const read = byName.read_document;
 const cfg = { configurable: { workspace: ws } };
-const wroteDocx = await wdocx.invoke({ path: 'out/report', markdown: '# Hi' }, cfg);
-ok(wroteDocx.startsWith('Wrote out/report.docx'), 'write_docx adds the extension and makes folders');
+mkdirSync(join(ws, 'out'));
+writeFileSync(join(ws, 'out', 'report.docx'), await writeDocx('# Hi'));
 const readBack = await read.invoke({ path: 'out/report.docx' }, cfg);
 ok(readBack.includes('# Hi'), 'read_document reads it back');
-const wroteXlsx = await wxlsx.invoke({ path: 'n.xlsx', sheets: [{ name: 'S', rows: [['a'], [1]] }] }, cfg);
-ok(wroteXlsx.startsWith('Wrote n.xlsx'), 'write_xlsx');
 const dotDotRead = await read.invoke({ path: '../secret/x.docx' }, cfg);
 ok(dotDotRead.includes('outside'), 'path with .. refused');
 const linkRead = await read.invoke({ path: 'link/x.docx' }, cfg);
 ok(linkRead.includes('outside'), 'link leading out refused');
-const linkWrite = await wdocx.invoke({ path: 'link/new.docx', markdown: 'x' }, cfg);
-ok(linkWrite.includes('outside'), 'writing through a link refused');
 const hostsRead = await read.invoke({ path: '/etc/hosts' }, cfg);
 ok(hostsRead.startsWith('Error'), 'absolute path outside refused');
 const textRead = await read.invoke({ path: 'notes.txt' }, cfg);
@@ -296,8 +290,8 @@ ok(
   'memory_save' in interruptFor('ask') &&
     'memory_save' in interruptFor('edits') &&
     !('memory_save' in interruptFor('auto')) &&
-    'write_docx' in interruptFor('ask') &&
-    !('write_docx' in interruptFor('edits')),
+    'write_file' in interruptFor('ask') &&
+    !('write_file' in interruptFor('auto')),
   'memory and file writing wait for approval in the right modes'
 );
 
@@ -312,15 +306,12 @@ const svc = new AgentService({
 const evs: AgentEvent[] = [];
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'who is?', (e) => evs.push(e));
 ok(
-  ['web_search', 'web_fetch', 'read_document', 'write_docx', 'write_xlsx', 'memory_save', 'memory_forget', 'task'].every((name) => toolNames.has(name)),
+  ['web_search', 'web_fetch', 'read_document', 'memory_save', 'memory_forget', 'task'].every((name) => toolNames.has(name)),
   `agent has the new tools and can delegate: ${[...toolNames].filter((name) => /web|doc|memory|task|xlsx/.test(name)).join(',')}`
 );
 ok(prompts[0].includes('<memory>') && prompts[0].includes('Works in finance'), 'memory reaches the system prompt');
 ok(
-  subAgent.tools.includes('web_search') &&
-    subAgent.tools.includes('web_fetch') &&
-    !subAgent.tools.includes('memory_save') &&
-    !subAgent.tools.includes('write_docx'),
+  subAgent.tools.includes('web_search') && subAgent.tools.includes('web_fetch') && !subAgent.tools.includes('memory_save'),
   `researcher gets web tools only: ${subAgent.tools}`
 );
 ok(
