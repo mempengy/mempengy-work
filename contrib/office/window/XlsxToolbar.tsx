@@ -1,4 +1,4 @@
-import { ClaimNote } from '../../actors/ClaimNote';
+import { ClaimNote } from '../../../src/renderer/src/actors/ClaimNote';
 import {
   AlignCenter,
   AlignLeft,
@@ -22,15 +22,15 @@ import { cellQuote, currentCell } from './cell-ref';
 import type { PaneProps } from './types';
 import { runCommand } from './run-command';
 import { EditorToolbar, useXlsxCommand } from '@betteroffice/xlsx-react';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { InputGroup } from '@/components/ui/input-group';
-import { Separator } from '@/components/ui/separator';
-import { Tip } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
-import { copy } from '../../../../themes/active';
+import { Button } from '../../../src/renderer/src/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../src/renderer/src/components/ui/popover';
+import { InputGroup } from '../../../src/renderer/src/components/ui/input-group';
+import { Separator } from '../../../src/renderer/src/components/ui/separator';
+import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
+import { cn } from '../../../src/renderer/src/lib/utils';
+import { copy } from '../../../src/themes/active';
 import { keepFocus, IconButton, Cmd } from './xlsx-buttons';
-import { usePaneDom } from '@/components/pane-view';
+import { usePaneDom } from '../../../src/renderer/src/components/pane-view';
 
 const COLORS = ['#111111', '#6B6B6B', '#C0392B', '#E67E22', '#D4A017', '#2E8B57', '#2F6FED', '#8E44AD'];
 const FILLS = ['#FFFFFF', '#F1EFEA', '#FDE9E7', '#FDF0E1', '#FBF3D0', '#E4F3EA', '#E3EEFB', '#EFE6F7'];

@@ -1,7 +1,7 @@
-import { theme } from '../../../../themes/active';
-import type { OfficeLiveChange, OfficeLiveSession } from '../../../../shared/office';
+import { theme } from '../../../src/themes/active';
+import type { OfficeLiveChange, OfficeLiveSession } from '../../../src/shared/office';
 import type { SlidePlace } from './slide-ref';
-import { personaName } from '../../state';
+import { personaName } from '../../../src/renderer/src/state';
 
 /** How an agent's edit gets into an open editor. */
 export interface PaneLive {
@@ -49,7 +49,9 @@ export const AGENT = {
   },
   color: theme.colors.members[0]
 };
-export const MARK_MS = 6000;
+import { MARK_MS } from '../../../src/renderer/src/components/editor-state';
+
+export { MARK_MS };
 
 /** A value the pane changes and the editor's own layers follow. It empties itself after `MARK_MS`. */
 export function fading<Value>() {

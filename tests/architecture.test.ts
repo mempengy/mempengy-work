@@ -289,7 +289,8 @@ test('what the right pane draws belongs to its own split pane, not to the focuse
     ...files('src/renderer/src/components/rightpane'),
     ...files('src/renderer/src/components/artifact-editor'),
     ...files('src/renderer/src/components/flow-editor'),
-    ...['ArtifactEditor', 'FlowEditor', 'HtmlPreview', 'A2UIEditor', 'OfficeEditor', 'FilePreview'].map((name) => `src/renderer/src/components/${name}.tsx`),
+    ...['ArtifactEditor', 'FlowEditor', 'HtmlPreview', 'A2UIEditor', 'FilePreview'].map((name) => `src/renderer/src/components/${name}.tsx`),
+    'contrib/office/window/OfficeEditor.tsx',
     ...['ArtifactLink', 'FlowLinkCard', 'A2UILinkCard', 'HtmlLinkCard'].map((name) => `src/renderer/src/components/${name}.tsx`)
   ];
   assert.deepEqual(

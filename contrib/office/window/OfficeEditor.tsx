@@ -1,23 +1,23 @@
 import { Suspense, lazy } from 'preact/compat';
 import { useEffect } from 'preact/hooks';
-import { personaName } from '@/state';
-import { useDocs } from '@/docs';
-import { api } from '@/api';
-import { Button } from './ui/button';
-import { ArtifactMeta } from './ArtifactMeta';
-import { PaneStage } from './office/PaneStage';
-import { PptxHeader } from './office/PptxHeader';
-import { useOfficeDocument } from './office/use-office-document';
-import { artifactTick } from './editor-state';
-import { officeMeta } from './rightpane/office-meta';
-import { copy } from '../../../themes/active';
-import { usePaneThreadId } from '@/pane-context';
-import { useCommentsStore } from '@/components/pane-view';
+import { personaName } from '../../../src/renderer/src/state';
+import { useDocs } from '../../../src/renderer/src/docs';
+import { api } from '../../../src/renderer/src/api';
+import { Button } from '../../../src/renderer/src/components/ui/button';
+import { ArtifactMeta } from '../../../src/renderer/src/components/ArtifactMeta';
+import { PaneStage } from './PaneStage';
+import { PptxHeader } from './PptxHeader';
+import { useOfficeDocument } from './use-office-document';
+import { artifactTick } from '../../../src/renderer/src/components/editor-state';
+import { officeMeta } from './meta';
+import { copy } from '../../../src/themes/active';
+import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
+import { useCommentsStore } from '../../../src/renderer/src/components/pane-view';
 
 // Each editor is a large download (an engine and fonts), so only the format being opened is loaded.
 const PANES = {
-  pptx: lazy(() => import('./office/PptxPane')),
-  xlsx: lazy(() => import('./office/XlsxPane'))
+  pptx: lazy(() => import('./PptxPane')),
+  xlsx: lazy(() => import('./XlsxPane'))
 };
 
 /**

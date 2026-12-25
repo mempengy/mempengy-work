@@ -4,6 +4,9 @@ import type { OfficeLiveRequest } from '../../../shared/office';
 
 // What the editors share with the rest of the app. It lives apart from them so the app does not load an editor just to read it.
 
+/** How long a change an agent made stays marked in an editor (ms). */
+export const MARK_MS = 6000;
+
 /** The document the user has just made: its title takes the cursor once it is on screen. */
 export const titleToFocus = signal<number | null>(null);
 /** Bumped when the agent may have changed an artifact. */

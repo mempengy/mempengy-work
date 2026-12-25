@@ -1,4 +1,5 @@
-import { ClaimNote } from '../../actors/ClaimNote';
+import { ClaimNote } from '../../../src/renderer/src/actors/ClaimNote';
+import { usePinState } from './pin-state';
 import {
   Trash2,
   Shapes,
@@ -25,13 +26,12 @@ import type { ComponentChildren } from 'preact';
 import { usePptxCommand, type PptxCommandId } from '@betteroffice/pptx-react';
 import { runCommand } from './run-command';
 import type { PaneProps } from './types';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Separator } from '@/components/ui/separator';
-import { Tip } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
-import { copy } from '../../../../themes/active';
-import { usePinState } from '@/components/pane-view';
+import { Button } from '../../../src/renderer/src/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../src/renderer/src/components/ui/popover';
+import { Separator } from '../../../src/renderer/src/components/ui/separator';
+import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
+import { cn } from '../../../src/renderer/src/lib/utils';
+import { copy } from '../../../src/themes/active';
 
 /** Colours offered for a slide background; anything else comes from the colour field. `null` goes back to the deck's own. */
 export const BACKGROUNDS: { name: string; rgb: string | null }[] = [

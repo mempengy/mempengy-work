@@ -2,7 +2,7 @@ import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 (globalThis as { window?: unknown }).window ??= {};
-const { runCommand } = await import('../../src/renderer/src/components/office/run-command');
+const { runCommand } = await import('../../contrib/office/window/run-command');
 const { notice } = await import('../../src/renderer/src/state/notice');
 
 beforeEach(() => (notice.value = null));

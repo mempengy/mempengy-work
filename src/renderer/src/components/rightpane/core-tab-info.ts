@@ -3,7 +3,8 @@ import { stateOf } from '@/agent';
 import { docsOf } from '@/docs';
 import { browserInfo, browserLabel } from '@/browser';
 import { runningBackground } from '@/background';
-import { officeMeta } from './office-meta';
+import { featureArtifactType } from '@/contrib-host/artifact-types';
+import { artifactTypeOf } from '../artifact-types';
 import type { TabInfoSlice } from './tab-def';
 import { copy } from '../../../../themes/active';
 
@@ -36,12 +37,13 @@ export const coreTabInfo: TabInfoSlice<Core> = {
   },
   office: {
     meta: (tab, threadId) => {
-      const formatMeta = officeMeta(docOf(threadId, tab.id)?.format);
+      const type = artifactTypeOf('office');
+      const format = docOf(threadId, tab.id)?.format;
 
-      return { icon: formatMeta.icon, fallback: formatMeta.noun };
+      return { icon: type.Icon(format), fallback: type.noun(format) };
     },
-    label: (tab, threadId) => docTitle(threadId, tab.id, officeMeta(docOf(threadId, tab.id)?.format).noun),
-    busy: (_, run) => run.toolRunning('office_')
+    label: (tab, threadId) => docTitle(threadId, tab.id, artifactTypeOf('office').noun(docOf(threadId, tab.id)?.format)),
+    busy: (_, run) => run.toolRunning(featureArtifactType('office')?.toolPrefix ?? 'office_')
   },
   browser: {
     meta: () => ({ icon: Globe, fallback: copy.pane.tabs.browserShort }),

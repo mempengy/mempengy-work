@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { PptxEditor } from '@betteroffice/pptx-react';
 import { Floating } from './Floating';
-import type { SlideSpot } from '../../../../shared/office';
+import type { SlideSpot } from '../../../src/shared/office';
 import { PptxToolbar } from './PptxToolbar';
 import { scrollSlideList, slideNumberOf, slidePlace } from './slide-ref';
 import { AGENT, fading, type PaneProps } from './types';
 import { runCommand } from './run-command';
-import { usePaneDom } from '@/components/pane-view';
+import { usePaneDom } from '../../../src/renderer/src/components/pane-view';
 
 /** The slide being shown. The editor offers no callback for it, but its slide list marks the current one. */
 const currentSlideId = (root: ParentNode): string | undefined =>

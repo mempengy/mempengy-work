@@ -1,20 +1,21 @@
 import { X } from 'lucide-preact';
+import { usePinState } from './pin-state';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { api } from '@/api';
-import type { Comment } from '../../../../shared/ipc';
-import type { Point } from '../../../../shared/slide-pin';
-import { copy } from '../../../../themes/active';
-import { CommentDraft } from '../comments/CommentDraft';
-import { CommentThread } from '../comments/CommentThread';
-import { addComment } from '../comments/add-comment';
-import { Button } from '../ui/button';
-import { Popover, PopoverAnchor, PopoverContent } from '../ui/popover';
+import { api } from '../../../src/renderer/src/api';
+import type { Comment } from '../../../src/shared/ipc';
+import type { Point } from '../../../src/shared/slide-pin';
+import { copy } from '../../../src/themes/active';
+import { CommentDraft } from '../../../src/renderer/src/components/comments/CommentDraft';
+import { CommentThread } from '../../../src/renderer/src/components/comments/CommentThread';
+import { addComment } from '../../../src/renderer/src/components/comments/add-comment';
+import { Button } from '../../../src/renderer/src/components/ui/button';
+import { Popover, PopoverAnchor, PopoverContent } from '../../../src/renderer/src/components/ui/popover';
 import { placeOf } from './pin-labels';
 import { slideQuote } from './slide-ref';
 import type { useCanvasBox } from './use-deck-view';
-import type { CommentsStore } from '../comments/store';
-import { useCommentsStore, usePinState } from '@/components/pane-view';
+import type { CommentsStore } from '../../../src/renderer/src/components/comments/store';
+import { useCommentsStore } from '../../../src/renderer/src/components/pane-view';
 
 /** The boxes that open beside a puck: the thread it belongs to, or the field for a new comment. */
 

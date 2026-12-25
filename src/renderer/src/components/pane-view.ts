@@ -3,7 +3,6 @@ import { useCallback, useContext } from 'preact/hooks';
 import { signal, type Signal } from '@preact/signals';
 import { keepPerPane } from '@/state/pane-workspace';
 import { createCommentsStore } from './comments/store';
-import { createPinState } from './office/pin-state';
 
 /**
  * What is open in one split pane's right pane: its comments, find bar, history menus and outline. Each split pane has its own, so
@@ -17,7 +16,8 @@ export function createPaneView(paneId: string) {
     /** What was pressed to focus the pane, until the box has decided whether to take the cursor. */
     focusedBy: { current: null as EventTarget | null },
     comments: createCommentsStore(paneId),
-    pins: createPinState(),
+    /** What a feature's editors keep for this pane, by the key it chose: see `usePaneFeature`. */
+    features: new Map<string, unknown>(),
     historyOpen: signal(false),
     docFindOpen: signal(false),
     docReplaceExpanded: signal(false),
@@ -96,7 +96,16 @@ export const PaneViewContext = createContext<PaneView>(createPaneView(''));
 
 export const usePaneView = () => useContext(PaneViewContext);
 export const useCommentsStore = () => useContext(PaneViewContext).comments;
-export const usePinState = () => useContext(PaneViewContext).pins;
+
+/** State a feature's editors share within one split pane: made once on first use, then the same one for the pane's life. */
+export function usePaneFeature<State>(key: string, create: () => State): State {
+  const { features } = useContext(PaneViewContext);
+  if (!features.has(key)) {
+    features.set(key, create());
+  }
+
+  return features.get(key) as State;
+}
 
 /** Where to look for what this pane's editors drew. */
 export function usePaneDom() {

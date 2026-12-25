@@ -6,7 +6,7 @@ import { FileText, LayoutGrid, Monitor, Workflow } from 'lucide-preact';
 import { isArtifactKind, type ArtifactKind } from '../../../shared/artifact-kinds';
 import type { OfficeFormat } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
-import { officeMeta } from './rightpane/office-meta';
+import { featureArtifactType } from '@/contrib-host/artifact-types';
 
 export interface ArtifactTypeWindow {
   Icon: (format?: OfficeFormat) => typeof FileText;
@@ -21,7 +21,12 @@ export const artifactTypes: Record<ArtifactKind, ArtifactTypeWindow> = {
   flow: { Icon: () => Workflow, noun: () => copy.editor.kind.flow, listNoun: () => copy.editor.kind.flow },
   a2ui: { Icon: () => LayoutGrid, noun: () => copy.editor.kind.visual, listNoun: () => copy.editor.kind.visualArtifact },
   html: { Icon: () => Monitor, noun: () => copy.editor.kind.canvas, listNoun: () => copy.editor.kind.canvas },
-  office: { Icon: (format) => officeMeta(format).icon, noun: (format) => officeMeta(format).noun, listNoun: (format) => officeMeta(format).noun }
+  // Excel and PowerPoint files come from a feature; the plain look is the document's until it has loaded.
+  office: {
+    Icon: (format) => featureArtifactType('office')?.icon(format) ?? FileText,
+    noun: (format) => featureArtifactType('office')?.noun(format) ?? copy.editor.kind.document,
+    listNoun: (format) => featureArtifactType('office')?.noun(format) ?? copy.editor.kind.document
+  }
 };
 
 /** The look of a kind. A kind this version does not know (from newer saved data) looks like a document. */

@@ -5,6 +5,8 @@ import type { LucideIcon } from 'lucide-preact';
 import type { BodyProps, TabInfo } from '@/components/rightpane/tab-def';
 import type { ContribTab } from '@/tabs';
 import type { FeatureManifest } from '../../../shared/contrib';
+import type { ArtifactKind } from '../../../shared/artifact-kinds';
+import type { OfficeFormat } from '../../../shared/ipc';
 
 export interface FeatureTab extends TabInfo<ContribTab> {
   /** `contrib:<feature id>`, or `contrib:<feature id>.<name>` when a feature has several. */
@@ -50,9 +52,24 @@ export interface ToolView {
   load: () => Promise<{ default: ComponentType<ToolViewProps> }>;
 }
 
+/** How a feature's own kind of artifact appears: its icon and names, its editor in the pane, and the buttons in the pane's header. */
+export interface FeatureArtifactType {
+  icon: (format?: OfficeFormat) => LucideIcon;
+  /** What it is called in a link or a chip, and in the list of a chat's artifacts. */
+  noun: (format?: OfficeFormat) => string;
+  /** The editor, fetched when the first such artifact opens. */
+  load: () => Promise<{ default: ComponentType<{ docId: number; dark: boolean }> }>;
+  /** The tab shows it is busy while a tool with this name prefix runs. */
+  toolPrefix: string;
+  /** Buttons at the right of the pane's header while an artifact of this kind is open. */
+  Actions?: ComponentType<{ threadId: string | null; docId: number; format?: OfficeFormat }>;
+}
+
 export interface RendererFeature {
   manifest: FeatureManifest;
   tabs?: FeatureTab[];
+  /** How the kinds of artifact this feature owns look and open. */
+  artifactTypes?: Partial<Record<ArtifactKind, FeatureArtifactType>>;
   /** An opt-in switch in Settings → Experimental → Features. When a feature also has `settings`, that page only appears while it is on. */
   experimental?: FeatureToggle;
   /** A page in Settings, under Experimental. */

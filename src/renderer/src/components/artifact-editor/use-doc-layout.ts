@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { findMarks, findSpots, type Mark, type Spot } from '../doc-editor/positions';
 import type { Changed } from '../doc-editor/markdown';
-import { MARK_MS } from '../office/types';
+import { MARK_MS } from '../editor-state';
 import { useHeadingList } from './use-heading-list';
 
 export type DocLayout = ReturnType<typeof useDocLayout>;

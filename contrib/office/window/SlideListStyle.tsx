@@ -1,5 +1,6 @@
 import { slideOf } from './pin-labels';
-import { useCommentsStore, usePaneView, usePinState } from '@/components/pane-view';
+import { usePinState } from './pin-state';
+import { useCommentsStore, usePaneView } from '../../../src/renderer/src/components/pane-view';
 
 /** Open comments counted on each slide's thumbnail, and the list put away from the header. The editor draws the list itself. */
 export function SlideListStyle() {
