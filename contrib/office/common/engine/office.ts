@@ -1,13 +1,13 @@
 import { attachPptx, DocumentToolError } from '@betteroffice/agents';
 import { initWasm, openPresentation } from '@betteroffice/pptx-native';
-import { theme } from '../../../themes/active';
-import type { OfficeFormat } from '../../../shared/ipc';
-import type { SlideSpot } from '../../../shared/office';
+import { theme } from '../../../../src/themes/active';
+import type { OfficeFormat } from '../../../../src/shared/ipc';
+import type { SlideSpot } from '../../../../src/shared/office';
 import { buildBlankDeck } from './pptx';
 import { deckTheme, type Theme } from './pptx-theme';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import JSZip from 'jszip';
-import { writeXlsx } from './documents';
+import { writeXlsx } from '../../../../src/main/agent/office/documents';
 import { withDocument, type Doc, type PptxDoc, type XlsxDoc, slideIds, slideId } from './office-document';
 
 export { brandSchema, slideSchema, type DeckSlide, sheetSchema, type NewOffice } from './office-schema';

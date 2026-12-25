@@ -16,7 +16,7 @@ const BRAND = /Mempengy|Pengy(?![A-Za-z])/g;
 
 /** The colours a file may hold. */
 const COLORS_ALLOWED: Record<string, { why: string; values: string[] }> = {
-  'src/main/agent/office/office.ts': { why: 'the contact sheet of slides drawn for the model', values: ['#8a8f98', '#ffffff'] },
+  'contrib/office/common/engine/office.ts': { why: 'the contact sheet of slides drawn for the model', values: ['#8a8f98', '#ffffff'] },
   'src/main/window.ts': { why: 'a transparent window', values: ['#00000000'] },
   'contrib/office/window/PptxPane.tsx': {
     why: "selectors that match the slide library's own inline styles",
@@ -55,7 +55,7 @@ const IDENTIFIERS: { files: RegExp; pattern: RegExp }[] = [
   // The prefix of the app's own notes to the model, saved in checkpoints. `\[` is how a regular expression spells it.
   { files: /^(src\/main|contrib\/[a-z]+\/server)\//, pattern: /\\?\[Mempengy\\?\]/g },
   // The colour scheme name written into decks and read back.
-  { files: /^src\/main\/agent\/office\/pptx-theme\.ts$/, pattern: /name="Pengy |^\$1Pengy /g },
+  { files: /^contrib\/office\/common\/engine\/pptx-theme\.ts$/, pattern: /name="Pengy |^\$1Pengy /g },
   // The old persona name that saved settings are moved away from.
   { files: /^src\/main\/settings\/stored\.ts$/, pattern: /^Mempengy$/g }
 ];

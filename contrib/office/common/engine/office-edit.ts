@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import type { CellWrite } from '../../../shared/office';
+import type { CellWrite } from '../../../../src/shared/office';
 import { type Theme } from './pptx-theme';
 import { type Doc, type PptxDoc, type XlsxDoc, slideId, firstSheet } from './office-document';
 

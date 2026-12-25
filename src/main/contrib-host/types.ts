@@ -13,6 +13,7 @@ import type { SearchService } from '../search';
 import type { Actor } from '../../shared/actor';
 import type { ArtifactStore } from '../artifacts';
 import type { CommentStore } from '../comments';
+import type { FileEngine } from '../file-engine';
 import type { PartRules } from '../agent/tools/claim-rules';
 import type { ClaimAccess } from '../agent/tools/claim-guard';
 import type { ThreadStore } from '../db';
@@ -109,6 +110,8 @@ export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' 
   tools?: () => StructuredToolInterface[];
   /** What the parts of the feature's kinds of artifact are called, by kind, for claims. A kind with none has only its page. */
   partRules?: Record<string, PartRules>;
+  /** What to do with the files of the formats the feature owns: see `FileEngine`. */
+  fileEngine?: FileEngine;
   hooks?: FeatureHooks;
   ipc?: FeatureIpc;
   onThreadDeleted?: (threadId: string) => void | Promise<void>;
