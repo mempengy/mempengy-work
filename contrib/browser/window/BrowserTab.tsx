@@ -34,7 +34,7 @@ async function captureStill(tabId: string, size?: { width: number; height: numbe
 }
 
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
-function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolean; title: string }) {
+function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visible: boolean; isOpened: boolean; title: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const preview = browserPreviews.value[tabId];
   const [still, setStill] = useState<Still | null>(null);
@@ -69,7 +69,8 @@ function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolea
       cancelAnimationFrame(raf);
       freeze.dispose();
     };
-  }, [visible, tabId]);
+    // The page can only be placed once the main process has made it, so placing it is done again when it has.
+  }, [visible, tabId, isOpened]);
 
   return (
     <div ref={ref} class="relative flex-1 overflow-hidden">
@@ -259,9 +260,14 @@ export function BrowserTab({ tab, live }: { tab: ContribTab; live: boolean }) {
   const isPageHere = !pane || paneFor(thread) === pane.paneId;
   const pageInfo = browserInfo.value[tabId];
   const url = pageInfo?.url ?? tab.url ?? '';
+  const [isOpened, setIsOpened] = useState(false);
   useEffect(() => {
+    setIsOpened(false);
     if (thread) {
-      void browserApi.open(thread, tabId, tab.url).catch(() => {});
+      void browserApi
+        .open(thread, tabId, tab.url)
+        .catch(() => {})
+        .finally(() => setIsOpened(true));
     }
     // oxlint-disable-next-line react/exhaustive-deps -- `tab.url` only seeds the view; re-running on each navigation would reopen it
   }, [thread, tabId]);
@@ -288,7 +294,12 @@ export function BrowserTab({ tab, live }: { tab: ContribTab; live: boolean }) {
       </div>
       <div class="relative flex min-h-0 flex-1 flex-col">
         {window.pengy ? (
-          <BrowserSlot tabId={tabId} visible={live && !overlay.mounted && isPageHere} title={browserLabel({ url, title: pageInfo?.title ?? tab.title })} />
+          <BrowserSlot
+            tabId={tabId}
+            visible={live && !overlay.mounted && isPageHere}
+            isOpened={isOpened}
+            title={browserLabel({ url, title: pageInfo?.title ?? tab.title })}
+          />
         ) : (
           <FakeBrowserPage />
         )}
