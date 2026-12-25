@@ -72,12 +72,12 @@ function DestinationSwitcher({
 function WillReplyHint({ isVisible, persona }: { isVisible: boolean; persona: string }) {
   return (
     <div
-      class="grid transition-[grid-template-rows,opacity] duration-150 ease-[var(--ease)]"
+      class={cn('grid transition-[grid-template-rows,opacity] duration-150 ease-[var(--ease)]', isVisible ? 'pb-1.5' : 'pointer-events-none')}
       style={{ gridTemplateRows: isVisible ? '1fr' : '0fr', opacity: isVisible ? 1 : 0 }}
       aria-hidden={!isVisible}
     >
       <div class="min-h-0 overflow-hidden">
-        <div class="flex items-center gap-1.5 px-3 pb-1.5 text-[11px] font-medium text-primary">
+        <div class="flex items-center gap-1.5 px-2.5 pt-0.5 text-[11px] font-medium text-primary">
           <Sparkles size={11} />
           {copy.thread.willReply(persona)}
         </div>
@@ -196,8 +196,8 @@ export function ReviewComposer({
         )}
 
         {isFlat ? (
-          <div class="flex items-end">
-            <div class="min-w-0 flex-1">
+          <div class={cn('flex min-h-9', value.includes('\n') ? 'items-end' : 'items-center')}>
+            <div class="min-w-0 flex-1 [&_textarea]:m-0 [&_textarea]:py-[6px] [&_textarea]:leading-5">
               <MentionField
                 text={value}
                 onText={onValueChange}
@@ -211,9 +211,9 @@ export function ReviewComposer({
                 autoFocus={autoFocus}
               />
             </div>
-            <div class="flex shrink-0 items-center gap-1 p-1.5">
+            <div class="flex shrink-0 items-center gap-1 px-1.5 py-1">
               {onCancel && (
-                <Button variant="ghost" size="xs" onClick={onCancel}>
+                <Button variant="ghost" size="xs" class="h-6 px-2" onClick={onCancel}>
                   {copy.thread.cancel}
                 </Button>
               )}

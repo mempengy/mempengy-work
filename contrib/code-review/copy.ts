@@ -207,6 +207,7 @@ export const copy = {
     dismissAllTitle: 'Dismiss all findings?',
     dismissAllBody: (count: number) =>
       count === 1 ? 'This will remove 1 private finding from this review.' : `This will remove all ${count} private findings from this review.`,
+    dismissAllHint: 'This cannot be undone. You can always run Review with AI again.',
     findingsCount: (count: number) => (count === 1 ? '1 finding' : `${count} findings`),
     cancel: 'Cancel',
     clear: 'Clear',

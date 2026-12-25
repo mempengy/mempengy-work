@@ -269,7 +269,7 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
       }
     >
       <div
-        class="space-y-3.5 text-xs"
+        class="text-xs"
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !flow) {
             e.preventDefault();
@@ -278,19 +278,21 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
         }}
       >
         <Collapse open={isConnected && !flow}>
-          <div class="flex items-center justify-between rounded-lg border bg-muted/40 px-3 py-2.5">
-            <div>
-              <div class="font-medium text-foreground">{account ?? copy.remote.account}</div>
-              <div class="text-muted-foreground">{isGitHub ? copy.sources.github : existingServer?.baseUrl}</div>
+          <div class="pb-3.5">
+            <div class="flex items-center justify-between rounded-lg border bg-muted/40 px-3 py-2.5">
+              <div>
+                <div class="font-medium text-foreground">{account ?? copy.remote.account}</div>
+                <div class="text-muted-foreground">{isGitHub ? copy.sources.github : existingServer?.baseUrl}</div>
+              </div>
+              <Button variant="outline" size="sm" disabled={isBusy} onClick={() => void handleSignOut()}>
+                {copy.remote.signOut}
+              </Button>
             </div>
-            <Button variant="outline" size="sm" disabled={isBusy} onClick={() => void handleSignOut()}>
-              {copy.remote.signOut}
-            </Button>
           </div>
         </Collapse>
 
         <Collapse open={!flow}>
-          <div class="flex items-center justify-between pb-1">
+          <div class="flex items-center justify-between">
             <SegmentedControl
               label={copy.remote.authMethodLabel}
               value={authMethod}
@@ -305,7 +307,7 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
         </Collapse>
 
         <Collapse open={isSelfHostedGitLab && !flow}>
-          <div class="space-y-3 pt-1">
+          <div class="space-y-3 pt-3.5">
             <div class="space-y-1">
               <Label>{copy.remote.serverUrlLabel}</Label>
               <Input value={serverUrl} onInput={(e) => setServerUrl((e.target as HTMLInputElement).value)} placeholder={copy.remote.serverUrlPlaceholder} />
@@ -318,7 +320,7 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
         </Collapse>
 
         <Collapse open={useClientId && !flow}>
-          <div class="space-y-3 pt-1">
+          <div class="space-y-3 pt-3.5">
             <div class="space-y-1">
               <Label>{copy.remote.clientIdLabel}</Label>
               <Input
@@ -343,7 +345,7 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
         </Collapse>
 
         <Collapse open={usePat && !flow}>
-          <div class="space-y-2 pt-1">
+          <div class="space-y-2 pt-3.5">
             {patReason && <div class="rounded-lg border bg-muted/40 px-3 py-2 text-muted-foreground">{patReason}</div>}
             <div class="space-y-1">
               <Label>{copy.remote.patLabel}</Label>
@@ -390,7 +392,7 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
         </Collapse>
 
         <Collapse open={Boolean(errorText)}>
-          {errorText && <div class="rounded-lg border border-danger/35 bg-danger/10 px-3 py-2 text-danger">{errorText}</div>}
+          {errorText && <div class="mt-3.5 rounded-lg border border-danger/35 bg-danger/10 px-3 py-2 text-danger">{errorText}</div>}
         </Collapse>
       </div>
     </Modal>

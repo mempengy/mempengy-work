@@ -113,34 +113,36 @@ function FindingsList({
 }) {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
-  if (findings.length === 0) {
-    return <div class="px-3 py-6 text-center text-xs text-muted-foreground">{copy.diff.noFindings}</div>;
-  }
-
   return (
-    <div class="enter-soft space-y-1">
-      <div class="flex items-center justify-between px-2 pb-0.5">
-        <span class="text-[11px] font-medium tabular-nums text-muted-foreground">{copy.thread.findingsCount(findings.length)}</span>
-        <Button variant="ghost" size="xs" class="text-muted-foreground hover:text-danger" onClick={() => setIsConfirmOpen(true)}>
-          {copy.thread.dismissAll}
-        </Button>
-      </div>
-      <div class="space-y-0.5">
-        {findings.map((note) => (
-          <button
-            key={note.id}
-            type="button"
-            onClick={() => onSelectFinding(note)}
-            class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
-          >
-            <span class="flex items-center gap-1.5">
-              <Badge variant={note.severity === 'bug' ? 'danger' : 'warning'}>{note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}</Badge>
-              <span class="truncate text-xs font-medium">{note.shortTitle ?? note.body}</span>
-            </span>
-            <span class="truncate text-[11px] tabular-nums text-muted-foreground">{`${note.filePath}:${note.line}`}</span>
-          </button>
-        ))}
-      </div>
+    <>
+      {findings.length === 0 ? (
+        <div class="px-3 py-6 text-center text-xs text-muted-foreground">{copy.diff.noFindings}</div>
+      ) : (
+        <div class="enter-soft space-y-1">
+          <div class="flex items-center justify-between px-2 pb-0.5">
+            <span class="text-[11px] font-medium tabular-nums text-muted-foreground">{copy.thread.findingsCount(findings.length)}</span>
+            <Button variant="ghost" size="xs" class="text-muted-foreground hover:text-danger" onClick={() => setIsConfirmOpen(true)}>
+              {copy.thread.dismissAll}
+            </Button>
+          </div>
+          <div class="space-y-0.5">
+            {findings.map((note) => (
+              <button
+                key={note.id}
+                type="button"
+                onClick={() => onSelectFinding(note)}
+                class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
+              >
+                <span class="flex items-center gap-1.5">
+                  <Badge variant={note.severity === 'bug' ? 'danger' : 'warning'}>{note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}</Badge>
+                  <span class="truncate text-xs font-medium">{note.shortTitle ?? note.body}</span>
+                </span>
+                <span class="truncate text-[11px] tabular-nums text-muted-foreground">{`${note.filePath}:${note.line}`}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <Modal
         open={isConfirmOpen}
         onOpenChange={setIsConfirmOpen}
@@ -165,9 +167,9 @@ function FindingsList({
           </>
         }
       >
-        <div class="text-xs text-muted-foreground">{copy.diff.noFindings}</div>
+        <div class="text-xs text-muted-foreground">{copy.thread.dismissAllHint}</div>
       </Modal>
-    </div>
+    </>
   );
 }
 

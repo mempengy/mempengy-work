@@ -1,5 +1,5 @@
 import { MessageSquareReply, MessageSquareShare, Lock } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cn, ipcErrorMessage, notice, personaName } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -93,27 +93,52 @@ function FindingReplyBox({
   );
 }
 
-/** The finding's text as Markdown, smoothly expanding from a few lines when asked for. */
+const COLLAPSED_BODY_PX = 120;
+const OVERFLOW_SLOP_PX = 20;
+
+/** The finding's text as Markdown, smoothly expanding only when content meaningfully overflows the preview height. */
 function FindingBody({ text }: { text: string }) {
+  const contentRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
-  const isLong = text.length > 280;
+  const [fullHeight, setFullHeight] = useState(0);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = contentRef.current;
+    if (!element) {
+      return;
+    }
+
+    const measure = () => {
+      const scrollHeight = element.scrollHeight;
+      setFullHeight(scrollHeight);
+      setIsOverflowing(scrollHeight > COLLAPSED_BODY_PX + OVERFLOW_SLOP_PX);
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, [text]);
 
   return (
     <div class="px-3 pb-1 pl-11 pt-1.5">
       <div
+        ref={contentRef}
         class={cn(
           'relative overflow-hidden transition-[max-height] duration-250 ease-[var(--ease)]',
-          isLong && !isExpanded && '[mask-image:linear-gradient(to_bottom,black_62%,transparent)]'
+          isOverflowing && !isExpanded && '[mask-image:linear-gradient(to_bottom,black_62%,transparent)]'
         )}
-        style={{ maxHeight: !isLong || isExpanded ? '1200px' : '6.5rem' }}
+        style={{ maxHeight: isOverflowing && !isExpanded ? `${COLLAPSED_BODY_PX}px` : fullHeight ? `${fullHeight}px` : undefined }}
       >
         <CommentMarkdown text={text} />
       </div>
-      {isLong && (
+      {isOverflowing && (
         <button
           type="button"
           onClick={() => setIsExpanded((previous) => !previous)}
-          class="mt-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          class="mt-1 cursor-pointer text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           {isExpanded ? copy.diff.showLess : copy.diff.showMore}
         </button>
