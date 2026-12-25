@@ -28,8 +28,12 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
   const displayMode = mode ?? lastModeRef.current;
   const isOpen = Boolean(mode && config);
 
+  const [resolvedServerId, setResolvedServerId] = useState<string | undefined>(undefined);
+
   const existingServer =
-    displayMode?.kind === 'gitlab' && displayMode.serverId ? config?.gitlabServers.find((server) => server.id === displayMode.serverId) : undefined;
+    displayMode?.kind === 'gitlab' && (displayMode.serverId || resolvedServerId)
+      ? config?.gitlabServers.find((server) => server.id === (displayMode.serverId ?? resolvedServerId))
+      : undefined;
 
   const [serverUrl, setServerUrl] = useState(existingServer?.baseUrl ?? '');
   const [serverLabel, setServerLabel] = useState(existingServer?.label ?? '');
@@ -37,10 +41,34 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
   const [authMethod, setAuthMethod] = useState<AuthMethod>('oauth');
   const [patToken, setPatToken] = useState('');
   const [patReason, setPatReason] = useState<string | null>(null);
-  const [resolvedServerId, setResolvedServerId] = useState<string | undefined>(existingServer?.id);
   const [isBusy, setIsBusy] = useState(false);
   const [copiedTarget, setCopiedTarget] = useState<'code' | 'url' | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const wasInFlowRef = useRef(false);
+
+  const flow = activeAuthFlow.value;
+  const isGitHubNow = displayMode?.kind === 'github';
+  const isConnectedNow = Boolean(displayMode && config && (isGitHubNow ? config.githubAuth.isConnected : existingServer?.auth.isConnected));
+
+  // Auto-dismiss once an OAuth / browser sign-in finishes while this dialog is open.
+  useEffect(() => {
+    if (!mode) {
+      wasInFlowRef.current = false;
+
+      return;
+    }
+
+    if (flow) {
+      wasInFlowRef.current = true;
+
+      return;
+    }
+
+    if (wasInFlowRef.current && isConnectedNow) {
+      wasInFlowRef.current = false;
+      onClose();
+    }
+  }, [mode, flow, isConnectedNow, onClose]);
 
   useEffect(() => {
     if (!mode) {
@@ -61,7 +89,6 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
     return null;
   }
 
-  const flow = activeAuthFlow.value;
   const errorText = localError || authFlowError.value;
   const isGitHub = displayMode.kind === 'github';
   const isSelfHostedGitLab = !isGitHub && (Boolean(displayMode.isAddingServer) || (existingServer !== undefined && existingServer.id !== 'gitlab.com'));

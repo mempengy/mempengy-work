@@ -569,7 +569,7 @@ export class ReviewAuthManager {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
-          client_name: `${theme.brand.shortName} Code Review`,
+          client_name: theme.brand.appName,
           redirect_uris: [GITLAB_REDIRECT_URI],
           grant_types: ['authorization_code', 'refresh_token'],
           response_types: ['code'],
