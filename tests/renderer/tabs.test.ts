@@ -18,13 +18,13 @@ import {
 test('a tab with an id is one per kind and id; one without is one per kind', () => {
   const tabs: Tab[] = [
     { kind: 'doc', id: 3 },
-    { kind: 'expertLog', id: 't1' },
+    { kind: 'contrib:huddle.expert', id: 't1' },
     { kind: 'sideChat', id: 't1' },
     { kind: 'files' },
-    { kind: 'facilitatorLog' },
-    { kind: 'experts' }
+    { kind: 'contrib:huddle.facilitator' },
+    { kind: 'contrib:huddle' }
   ];
-  assert.deepEqual(tabs.map(keyOf), ['doc:3', 'expertLog:t1', 'sideChat:t1', 'files', 'facilitatorLog', 'experts']);
+  assert.deepEqual(tabs.map(keyOf), ['doc:3', 'contrib:huddle.expert:t1', 'sideChat:t1', 'files', 'contrib:huddle.facilitator', 'contrib:huddle']);
   assert.equal(new Set(tabs.map(keyOf)).size, tabs.length);
 });
 
@@ -50,12 +50,12 @@ test('moving a tab puts it before another, or last', () => {
 });
 
 test('reopening skips a tab that is not offered, and leaves it closed', () => {
-  const layout: Layout = { ...emptyLayout(), closed: [{ kind: 'experts' }, { kind: 'files' }] };
-  const next = reopened(layout, (tab) => tab.kind !== 'experts');
+  const layout: Layout = { ...emptyLayout(), closed: [{ kind: 'contrib:huddle' }, { kind: 'files' }] };
+  const next = reopened(layout, (tab) => tab.kind !== 'contrib:huddle');
   assert.deepEqual(next.open.map(keyOf), ['files']);
-  assert.deepEqual(next.closed.map(keyOf), ['experts']);
+  assert.deepEqual(next.closed.map(keyOf), ['contrib:huddle']);
   assert.equal(
-    reopened(next, (tab) => tab.kind !== 'experts'),
+    reopened(next, (tab) => tab.kind !== 'contrib:huddle'),
     next
   );
 });

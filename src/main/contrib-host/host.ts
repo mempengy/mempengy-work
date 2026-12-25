@@ -112,12 +112,8 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
     /** `more` are the channels of what was made after setup (a feature that starts runs gives its handlers then). */
     registerIpc(handle: (channel: ContribChannel, listener: (event: unknown, ...args: unknown[]) => unknown) => void, more: FeatureIpc[] = []) {
       for (const ipc of [...running.map((feature) => feature.ipc), ...more]) {
-        if (!ipc) {
-          continue;
-        }
-
-        for (const [method, handler] of Object.entries(ipc.handlers)) {
-          handle(channelOf(ipc.id, method), (_e, ...args) => handler(...args));
+        for (const [method, handler] of Object.entries(ipc?.handlers ?? {})) {
+          handle(channelOf(ipc!.id, method), (_e, ...args) => handler(...args));
         }
       }
     },

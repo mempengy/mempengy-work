@@ -24,6 +24,8 @@ export const featureToolWords = (tool: string): ToolWords | undefined => rendere
 
 export const featureToolView = (tool: string): ToolView | undefined => rendererFeatures.find((feature) => feature.toolViews?.[tool])?.toolViews?.[tool];
 
+export const featureDemos = () => rendererFeatures.flatMap((feature) => feature.demos ?? []);
+
 export function startFeatures() {
   setPreviews((id) => rendererFeatures.find((feature) => feature.manifest.id === id)?.preview);
   rendererFeatures.forEach((feature) => feature.start?.());

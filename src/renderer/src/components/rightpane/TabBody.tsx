@@ -11,7 +11,6 @@ import { ChangesTab } from './ChangesTab';
 import { FilesTab } from './FilesTab';
 import { JobsTab } from './JobsTab';
 import { ArtifactsTab } from './ArtifactsTab';
-import { huddleTabBodies } from '@/huddle/tab-bodies';
 import { sideChatTabBodies } from '@/side-chats/tab-bodies';
 import { subagentTabBodies } from '@/subagents/tab-bodies';
 import type { BodyProps, TabBodyDef, TabBodyMap, TabBodySlice } from './tab-def';
@@ -53,7 +52,7 @@ const coreTabBodies: TabBodySlice<Core> = {
 };
 
 /** Every tab kind's body, put together from the pane's own and each feature's. A kind nobody defines is a compile error. */
-const bodies: TabBodyMap = { ...coreTabBodies, ...huddleTabBodies, ...sideChatTabBodies, ...subagentTabBodies };
+const bodies: TabBodyMap = { ...coreTabBodies, ...sideChatTabBodies, ...subagentTabBodies };
 
 const featureBodies = new Map<ContribTab['kind'], TabBodyDef<ContribTab>>();
 

@@ -1,3 +1,5 @@
+import { whatWasDone } from '../../contrib/huddle/server/run-hooks';
+import { isHuddleLine } from '../../contrib/huddle/common/lines';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
@@ -16,7 +18,7 @@ function setup() {
   const commentAsks = new CommentAsks({
     comments,
     submission: { canDeliver: () => true, deliver: () => 'sent' as never },
-    hooks: {},
+    hooks: { isInternalLine: isHuddleLine, describeWork: whatWasDone },
     personaName: () => 'Pengy',
     blocks: () => blocks
   });

@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareRows } from '../../src/renderer/src/components/chat/block-rows';
 import { chatSlots, fillChatSlots } from '../../src/renderer/src/chat-slots';
-import { createRowMarker } from '../../src/renderer/src/huddle/rows';
+import { createRowMarker } from '../../contrib/huddle/window/rows';
 import type { AgentEvent } from '../../src/shared/events';
 import { huddleBlockOf } from '../../contrib/huddle/common/blocks';
 import { toFeatureEvent } from '../../contrib/huddle/common/events';

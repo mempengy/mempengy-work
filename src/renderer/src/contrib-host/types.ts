@@ -1,5 +1,6 @@
 /** What a `contrib/<feature>/renderer.ts` can add to the window. */
 import type { ComponentType } from 'preact';
+import type { AgentEvent } from '../../../shared/events';
 import type { LucideIcon } from 'lucide-preact';
 import type { BodyProps, TabInfo } from '@/components/rightpane/tab-def';
 import type { ContribTab } from '@/tabs';
@@ -63,4 +64,6 @@ export interface RendererFeature {
   start?: () => void;
   /** Stands in for the main process when the interface runs in a plain browser tab. */
   preview?: Record<string, (...args: never[]) => unknown>;
+  /** Messages the preview's stand-in agent answers with a canned run: the pattern, and the run's events with the pause before each (ms). */
+  demos?: [pattern: RegExp, play: (threadId: string, message: string) => [number, AgentEvent][]][];
 }
