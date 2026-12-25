@@ -7,6 +7,8 @@ export interface HuddleThreadHooksDeps {
   huddles: Pick<HuddleStore, 'allMembers' | 'copyTo' | 'everyMember' | 'ofThread' | 'setFocus'>;
   chatHats: Pick<ChatHatStore, 'copyThread'>;
   transcripts: Pick<TranscriptStore, 'focusAfter' | 'renameInTranscript' | 'transcriptHas'>;
+  /** Removes what the huddle kept for the chat, once it is deleted. */
+  drop: (threadId: string) => void;
   /** Stops the chat's Huddle session and drops what is held in memory for the chat. */
   forget: (threadId: string) => void;
 }
@@ -44,6 +46,7 @@ async function copyHuddles({ huddles, chatHats, transcripts }: HuddleThreadHooks
 export function huddleThreadHooks(deps: HuddleThreadHooksDeps): ThreadHooks {
   return {
     onDelete: deps.forget,
+    onDeleted: deps.drop,
     // Members' chats are kept out of lists only by their huddle records, which go with this chat: they are deleted while those still say what they are.
     ownedChats: (threadId) => deps.huddles.allMembers(threadId).map((member) => member.threadId),
     // Who the user was talking to is put back as it was after the last message that is left.

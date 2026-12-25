@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { SessionStore } from '../../src/main/sessions';
-import { HuddleStore } from '../../contrib/huddle/server/store';
+import { newHuddleStore } from '../support/huddle-db';
 
 test('side chats and huddle members are left out of the chat list and of search', () => {
   const { db, threads, transcripts } = openStores();
@@ -16,7 +16,7 @@ test('side chats and huddle members are left out of the chat list and of search'
 
   const own = chat();
   threads.markSideChat(chat(), { type: 'general', label: 'l', quote: '' });
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   huddles.addMember(huddles.create(own, 'goal').id, chat(), { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: '' });
   assert.deepEqual(
     threads.list().map((thread) => thread.id),

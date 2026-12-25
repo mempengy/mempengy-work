@@ -4,7 +4,7 @@ import { artifactClaims } from './schema';
 import { orm } from './migrations';
 import { changesPart, isLockChanged, labelOf, partOfBlock } from './agent/tools/claim-rules';
 import { DocBlockStore } from './doc-blocks';
-import { ClaimLine, type Wait } from './claim-line';
+import { ClaimLine, DEFAULT_CLAIM_ADVICE, type ClaimAdvice, type Wait } from './claim-line';
 import { NO_BLOCK, type Identified } from '../shared/block-ids';
 import type { ArtifactLocks } from './artifact-rows';
 import type { Actor } from '../shared/actor';
@@ -38,6 +38,8 @@ export class ClaimStore {
   readonly line: ClaimLine;
   /** Those the user took a lock from, to be told on their next write. */
   private readonly taken = new Set<string>();
+  /** What an agent is told to do when a part is taken, in the words of the tools it has. */
+  advice: ClaimAdvice = DEFAULT_CLAIM_ADVICE;
 
   constructor(
     db: DatabaseSync,
@@ -48,10 +50,15 @@ export class ClaimStore {
   ) {
     this.orm = orm(db);
     this.blocks = new DocBlockStore(db);
-    this.line = new ClaimLine(db, this.blocks, {
-      list: (artifactId) => this.list(artifactId),
-      reserve: ({ artifactId, part, blockId, actor }) => this.claim(artifactId, { part, blockId }, actor, RESERVE_TTL_MS)
-    });
+    this.line = new ClaimLine(
+      db,
+      this.blocks,
+      {
+        list: (artifactId) => this.list(artifactId),
+        reserve: ({ artifactId, part, blockId, actor }) => this.claim(artifactId, { part, blockId }, actor, RESERVE_TTL_MS)
+      },
+      () => this.advice
+    );
   }
 
   private isLive({ actor, expiresAt }: { actor: string; expiresAt: number }): boolean {
@@ -173,7 +180,7 @@ export class ClaimStore {
       .get();
     if (held && held.actor !== actor) {
       throw new Error(
-        `${part} of #${artifactId} is being edited by ${this.nameOf(held.actor as Actor)} ${this.describeEnd(held)}. ${this.line.join({ artifactId, part, blockId, actor }, held.actor as Actor) || 'Work on another part, or ask them with huddle_ask.'}`
+        `${part} of #${artifactId} is being edited by ${this.nameOf(held.actor as Actor)} ${this.describeEnd(held)}. ${this.line.join({ artifactId, part, blockId, actor }, held.actor as Actor) || this.advice.busy}`
       );
     }
 

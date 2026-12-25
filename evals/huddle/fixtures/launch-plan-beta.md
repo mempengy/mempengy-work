@@ -3,6 +3,7 @@
 Launch: Friday 14 March, public.
 
 Timeline:
+
 - Mon 10 Mar: final design review
 - Tue 11 Mar: press kit drafted; it needs final product screenshots
 - Wed 12 Mar: designer hands off final assets

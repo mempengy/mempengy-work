@@ -1,12 +1,14 @@
+import { dropChatData } from '../../contrib/huddle/server/data';
 import { toFeatureEvent } from '../../contrib/huddle/common/events';
 import { ChatHatStore, HatStore } from '../../contrib/huddle/server/hat-store';
-import { HuddleStore } from '../../contrib/huddle/server/store';
+import type { HuddleStore } from '../../contrib/huddle/server/store';
 import { huddleThreadHooks } from '../../contrib/huddle/server/thread-hooks';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { SessionStore } from '../../src/main/sessions';
 import { ThreadService, type ThreadDeps } from '../../src/main/thread-service';
+import { huddleDbOf, newHuddleStore } from '../support/huddle-db';
 
 function setup() {
   const { db, threads, transcripts } = openStores();
@@ -198,7 +200,7 @@ test('forking also strips pre-existing trailing compactions that lack checkpoint
 
 test("deleting a chat also deletes its huddle members' chats, the removed ones too", async () => {
   const { transcripts, deps, threads, id, db } = setup();
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const huddle = huddles.create(id, 'Goal');
   const critic = threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: id });
   const legal = threads.create(null, 'm', { title: 'Legal', projectId: null, parentId: id });
@@ -208,8 +210,11 @@ test("deleting a chat also deletes its huddle members' chats, the removed ones t
   huddles.setMemberStatus(legal.id, 'removed');
   const membersAtDelete: number[] = [];
   const forget = (threadId: string) => void membersAtDelete.push(huddles.allMembers(threadId).length);
-  const chatHats = new ChatHatStore(db, new HatStore(db));
-  const service = new ThreadService({ ...deps, hooks: [huddleThreadHooks({ huddles, chatHats, transcripts, forget })] });
+  const chatHats = new ChatHatStore(huddleDbOf(db), new HatStore(huddleDbOf(db)));
+  const service = new ThreadService({
+    ...deps,
+    hooks: [huddleThreadHooks({ huddles, chatHats, transcripts, forget, drop: (id) => dropChatData(huddleDbOf(db), id) })]
+  });
   await service.delete(id);
   assert.ok(!threads.get(id));
   assert.ok(!threads.get(critic.id));
@@ -221,7 +226,7 @@ test('chats left behind by a deleted huddle are found, and forks of a deleted ch
   const { threads, sessions, id, db } = setup();
   const parent = threads.create(null, 'm', { title: 'Parent' });
   const member = threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id });
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   huddles.addMember(huddles.create(parent.id, 'price it').id, member.id, { id: 'critic', name: 'Critic' } as never);
   const fork = threads.create(null, 'm', { title: 'A fork', projectId: null, parentId: parent.id });
   sessions.user(fork.id, 'Try another angle', { attachments: [], checkpointId: null });
@@ -233,8 +238,8 @@ test('chats left behind by a deleted huddle are found, and forks of a deleted ch
 
 test('forking copies the huddles in the copied transcript with their members, floor and hatched experts', async () => {
   const { deps, threads, sessions, log, id, turn, transcripts, db } = setup();
-  const huddles = new HuddleStore(db);
-  const chatHats = new ChatHatStore(db, new HatStore(db));
+  const huddles = newHuddleStore(db);
+  const chatHats = new ChatHatStore(huddleDbOf(db), new HatStore(huddleDbOf(db)));
   const hatched = chatHats.create(id, { name: 'Tax Guru', initials: 'TG', color: 3, short: '', prompt: 'p' }, 5);
   const huddle = huddles.create(id, 'Goal');
   const member = threads.create(null, 'm', { title: 'Tax Guru', projectId: null, parentId: id });
@@ -253,7 +258,10 @@ test('forking copies the huddles in the copied transcript with their members, fl
   huddles.queue(member.id, msg.id);
   sessions.emit(id, toFeatureEvent({ type: 'huddle_marker', at: 'start', huddleId: huddle.id, goal: 'Goal', ts: 1 }));
   turn('one', 'cp-1');
-  const service = new ThreadService({ ...deps, hooks: [huddleThreadHooks({ huddles, chatHats, transcripts, forget: () => undefined })] });
+  const service = new ThreadService({
+    ...deps,
+    hooks: [huddleThreadHooks({ huddles, chatHats, transcripts, forget: () => undefined, drop: (id) => dropChatData(huddleDbOf(db), id) })]
+  });
   const forked = await service.fork(id);
 
   const copy = huddles.ofThread(forked.id);
@@ -280,7 +288,7 @@ test('rewinding puts back who the user was talking to as of the message before',
   const { service, id, deps, transcripts } = setup();
   const set: Array<string | null> = [];
   const huddles = { setFocus: (_threadId: string, hatId: string | null) => void set.push(hatId) } as HuddleStore;
-  const hooks = huddleThreadHooks({ huddles, chatHats: { copyThread: () => new Map() }, transcripts, forget: () => undefined });
+  const hooks = huddleThreadHooks({ huddles, chatHats: { copyThread: () => new Map() }, transcripts, forget: () => undefined, drop: () => undefined });
   const svc = new ThreadService({ ...deps, hooks: [hooks] });
   transcripts.appendUser(id, 'to Ada', { attachments: [], checkpointId: 'cp1', quiet: true, replyTo: 'Ada', focusHatId: 'hat-ada' });
   transcripts.appendUser(id, 'to anyone', { attachments: [], checkpointId: 'cp2' });

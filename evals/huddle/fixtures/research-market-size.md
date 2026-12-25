@@ -1,6 +1,7 @@
 # Market size: smart home energy (UK)
 
 Method:
+
 1. Households: 4.2 million, from the 2019 census.
 2. Average annual spend on home energy management: $300 per household.
    Households x spend = $1.26 billion.

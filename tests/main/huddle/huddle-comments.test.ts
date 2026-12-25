@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
-import { HuddleStore } from '../../../contrib/huddle/server/store';
 import { HuddleService } from '../../../contrib/huddle/server/service';
 import { CommentStore } from '../../../src/main/comments';
 import { ArtifactStore } from '../../../src/main/artifacts';
 import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
+import { newHuddleStore } from '../../support/huddle-db';
 
 /** A chat with a document, a critic and a legal member, and a service wired to the real comment store. */
 function setup() {
@@ -14,7 +14,7 @@ function setup() {
   const artifacts = new ArtifactStore(db);
   const doc = artifacts.create(parent.id, 'Brief', '# Pricing\n\nThe price is high.\n');
   const comments = new CommentStore(db);
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const started: [string, string][] = [];
   const service = new HuddleService({
     huddles,

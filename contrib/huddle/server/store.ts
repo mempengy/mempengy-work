@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { agentActor, agentIdOf, type Actor } from '../../../src/shared/actor';
 import { DEFAULT_BUDGET_TOKENS, type Hat } from '../common/hats';
-import { orm } from '../../../src/main/migrations';
-import { huddleInbox, huddleMembers, huddleMessages, huddleQuestions, huddles, threads } from '../../../src/main/schema';
+import { huddleOrm } from './orm';
+import { huddleFocus, huddleInbox, huddleMembers, huddleMessages, huddleQuestions, huddles } from './schema';
 import { QuestionStore } from './question-store';
 
 export type HuddleRow = typeof huddles.$inferSelect;
@@ -25,7 +25,7 @@ export interface NewMessage {
   commentId?: number | null;
 }
 
-type HuddleTx = Parameters<Parameters<ReturnType<typeof orm>['transaction']>[0]>[0];
+type HuddleTx = Parameters<Parameters<ReturnType<typeof huddleOrm>['transaction']>[0]>[0];
 type CopyMaps = { memberMap: Map<string, string>; hatMap: Map<string, string>; docMap: Map<number, number>; commentMap: Map<number, number> };
 
 function copyMessages(tx: HuddleTx, huddleId: string, newHuddleId: string, maps: CopyMaps): Map<number, number> {
@@ -94,16 +94,15 @@ function copyInboxes(tx: HuddleTx, msgMap: Map<number, number>, memberMap: Map<s
   }
 }
 
-/**
- * The database side of a huddle: its rows and nothing else. No runs are started here; the service decides what happens and
- * calls these to record it.
- */
+/** The database side of a huddle: its rows and nothing else. The service decides what happens and calls these to record it. */
 export class HuddleStore {
   private orm;
-  /** What the user was asked in each huddle. */
   readonly questions: QuestionStore;
-  constructor(db: DatabaseSync) {
-    this.orm = orm(db);
+  constructor(
+    db: DatabaseSync,
+    private markAsAgent: (threadId: string) => void = () => undefined
+  ) {
+    this.orm = huddleOrm(db);
     this.questions = new QuestionStore(this.orm);
   }
 
@@ -123,7 +122,7 @@ export class HuddleStore {
           status: member.status === 'running' || member.status === 'queued' ? 'idle' : member.status
         })
         .run();
-      tx.update(threads).set({ kind: 'agent' }).where(eq(threads.id, threadId)).run();
+      this.markAsAgent(threadId);
     }
   }
 
@@ -140,11 +139,15 @@ export class HuddleStore {
 
   /** The expert the user is talking to in this chat (a hat id), or null. */
   focus(threadId: string): string | null {
-    return this.orm.select({ f: threads.focusHatId }).from(threads).where(eq(threads.id, threadId)).get()?.f ?? null;
+    return this.orm.select({ hatId: huddleFocus.hatId }).from(huddleFocus).where(eq(huddleFocus.threadId, threadId)).get()?.hatId ?? null;
   }
 
   setFocus(threadId: string, hatId: string | null) {
-    this.orm.update(threads).set({ focusHatId: hatId }).where(eq(threads.id, threadId)).run();
+    if (hatId === null) {
+      this.orm.delete(huddleFocus).where(eq(huddleFocus.threadId, threadId)).run();
+    } else {
+      this.orm.insert(huddleFocus).values({ threadId, hatId }).onConflictDoUpdate({ target: huddleFocus.threadId, set: { hatId } }).run();
+    }
   }
 
   /** The chat's huddle that has not ended, if any. */
@@ -223,9 +226,9 @@ export class HuddleStore {
 
   /** A member joins a huddle with its hat. Its thread must already exist. */
   addMember(huddleId: string, memberThreadId: string, hat: Hat, onCall = false): MemberRow {
-    return this.orm.transaction((tx) => {
-      tx.update(threads).set({ kind: 'agent' }).where(eq(threads.id, memberThreadId)).run();
+    this.markAsAgent(memberThreadId);
 
+    return this.orm.transaction((tx) => {
       return tx
         .insert(huddleMembers)
         .values({ threadId: memberThreadId, huddleId, hatId: hat.id, name: hat.name, status: 'idle', note: '', onCall, createdAt: Date.now() })

@@ -2,11 +2,12 @@ import { toFeatureEvent } from '../../../contrib/huddle/common/events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
-import { HuddleStore } from '../../../contrib/huddle/server/store';
+import type { HuddleStore } from '../../../contrib/huddle/server/store';
 import { HuddleService } from '../../../contrib/huddle/server/service';
 import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
 import { agentActor } from '../../../src/shared/actor';
 import type { ThreadItem } from '../../../src/shared/ipc';
+import { newHuddleStore } from '../../support/huddle-db';
 
 /** Records what the service starts and stops. A thread is busy only when a test says so. */
 class FakeRuns {
@@ -33,7 +34,7 @@ function setup(limits: { threadLimit?: () => number; depthLimit?: () => number }
   const summary = { text: 'Decided: ship.' };
   const spent = { n: 0 };
   const events: { threadId: string; ev: { type: string; [k: string]: unknown } }[] = [];
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const service = new HuddleService({
     huddles,
     threads,
@@ -387,7 +388,7 @@ test('the window reads the huddle, its member names, and can speak to one member
 test('the facilitator-only setup sends a question to the facilitator, not the member', () => {
   const { db, threads } = openStores();
   const parent = threads.create(null, 'm', { title: 'Chat' });
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const started: string[] = [];
   const service = new HuddleService(
     {
@@ -414,7 +415,7 @@ test('the facilitator-only setup sends a question to the facilitator, not the me
 test('with the blind round off, a member joining later gets the floor so far in its brief', () => {
   const { db, threads } = openStores();
   const parent = threads.create(null, 'm', { title: 'Chat' });
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const started: [string, string][] = [];
   const service = new HuddleService(
     {
@@ -818,7 +819,7 @@ test('switching to another expert in follow-up chat passes the missed exchange a
   const { db, threads } = openStores();
   const parent = threads.create(null, 'm', { title: 'Chat' });
   const runs = new FakeRuns();
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const transcript: ThreadItem[] = [];
   const service = new HuddleService({
     huddles,
@@ -877,7 +878,7 @@ test('mid-huddle @mentions pass missed exchanges once a member has taken its bli
   const { db, threads } = openStores();
   const parent = threads.create(null, 'm', { title: 'Chat' });
   const runs = new FakeRuns();
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const transcript: ThreadItem[] = [];
   const service = new HuddleService({
     huddles,
@@ -1174,7 +1175,7 @@ test('a member’s post says which user message it answers: the latest it was ha
   const parent = threads.create(null, 'm', { title: 'Chat' });
   const runs = new FakeRuns();
   const events: { type: string; answers?: unknown }[] = [];
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const service = new HuddleService({
     huddles,
     threads,

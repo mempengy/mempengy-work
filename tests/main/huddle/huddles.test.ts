@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../../src/main/migrations';
 import { openStores } from '../../support/stores';
-import { HuddleStore } from '../../../contrib/huddle/server/store';
 import { BUDGET_STEP_TOKENS, DEFAULT_BUDGET_TOKENS, PRESET_HATS } from '../../../contrib/huddle/common/hats';
+import { newHuddleStore } from '../../support/huddle-db';
 
 const [CRITIC, CFO, LEGAL] = PRESET_HATS;
 
@@ -16,7 +16,7 @@ function setup() {
     db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES (?, 'T', 'm', 1, 1)").run(id);
   }
 
-  return { db, store: new HuddleStore(db) };
+  return { db, store: newHuddleStore(db) };
 }
 
 test("a new huddle is running with the default budget, and is the chat's active one until it ends", () => {
@@ -119,7 +119,7 @@ test('a member resolves to its parent chat for documents, and stays out of the c
   const { db, threads, transcripts } = openStores();
   const parent = threads.create(null, 'm', { title: 'Parent chat' });
   const member = threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id });
-  const store = new HuddleStore(db);
+  const store = newHuddleStore(db);
   const huddle = store.create(parent.id, 'Review');
   store.addMember(huddle.id, member.id, CRITIC);
   transcripts.appendEvent(member.id, { type: 'token', ns: [], text: 'pangolin notes' } as never);

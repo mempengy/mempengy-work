@@ -1,3 +1,4 @@
+import type { ImportShift } from './shift';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { join, basename, sep } from 'node:path';
 import { copy } from '../../themes/active';
@@ -154,7 +155,13 @@ function insertTable(run: RowImport, table: TableName, temporaryDir: string) {
 }
 
 /** All the rows of the export in one transaction. */
-export function insertRows(options: ImportOptions, manifest: Manifest, temporaryDir: string): { result: ImportResult; importedChatIds: ReadonlySet<string> } {
+/** What an import brought in, for the features to take their part of: the chats, and where the documents and comments went. */
+export interface ImportedRows {
+  importedChatIds: ReadonlySet<string>;
+  shift: ImportShift;
+}
+
+export function insertRows(options: ImportOptions, manifest: Manifest, temporaryDir: string): ImportedRows & { result: ImportResult } {
   const { db } = options;
   const run = startRowImport(options, manifest);
   db.exec('BEGIN IMMEDIATE');
@@ -178,5 +185,11 @@ export function insertRows(options: ImportOptions, manifest: Manifest, temporary
     throw new ImportError(copy.system.import.failed(e instanceof Error ? e.message : String(e)));
   }
 
-  return { result: run.result, importedChatIds: new Set([...run.added.get('threads')!].map(String)) };
+  const shiftBy = (table: TableName) => (id: number) => Number(valueHere(run, { row: table }, id));
+
+  return {
+    result: run.result,
+    importedChatIds: new Set([...run.added.get('threads')!].map(String)),
+    shift: { artifact: shiftBy('artifacts'), comment: shiftBy('comments'), links: (text) => String(valueHere(run, 'links', text)) }
+  };
 }

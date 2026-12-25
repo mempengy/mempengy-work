@@ -4,12 +4,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../../src/main/migrations';
 import { HatStore, TeamStore, hatLookup } from '../../../contrib/huddle/server/hat-store';
 import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
+import { huddleDbOf } from '../../support/huddle-db';
 
 function setup() {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
 
-  return { hats: new HatStore(db), teams: new TeamStore(db) };
+  return { hats: new HatStore(huddleDbOf(db)), teams: new TeamStore(huddleDbOf(db)) };
 }
 
 const input = { name: 'Brand Voice', color: 4, short: 'Keeps the wording plain', prompt: 'Check that each sentence sounds like the company.' };
@@ -59,20 +60,20 @@ test('a saved team keeps its experts in order, and an edit keeps its id', () => 
 test('a description over the limit is refused, and one cut mid-word by the old limit is tidied on read', () => {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
-  const hats = new HatStore(db);
+  const hats = new HatStore(huddleDbOf(db));
   const hat = hats.save({ ...input, short: 'a'.repeat(160) });
   assert.equal(hat.short.length, 160);
   assert.throws(() => hats.save({ ...input, short: 'a'.repeat(161) }), /at most 160 characters/);
 
   const cutOff = 'Stress-tests access, identity, blast radius and auditability of an agentic emplo';
-  db.prepare('UPDATE hats SET short = ? WHERE id = ?').run(cutOff, hat.id);
+  huddleDbOf(db).prepare('UPDATE hats SET short = ? WHERE id = ?').run(cutOff, hat.id);
   assert.equal(hats.get(hat.id)?.short, 'Stress-tests access, identity, blast radius and auditability of an agentic…');
 });
 
 test('an expert cannot take the name of the agent', () => {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
-  const hats = new HatStore(db, () => 'Pengy');
+  const hats = new HatStore(huddleDbOf(db), () => 'Pengy');
   assert.throws(() => hats.save({ ...input, name: 'pengy' }), /main chat/);
   assert.equal(hats.list().length, 0);
 });

@@ -7,13 +7,13 @@ import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
 import type { ThreadItem } from '../../../src/shared/ipc';
 import { huddleRunHooks } from '../../../contrib/huddle/server/run-hooks';
 import { HuddleService } from '../../../contrib/huddle/server/service';
-import { HuddleStore } from '../../../contrib/huddle/server/store';
 import { ClaimStore } from '../../../src/main/claims';
 import { openStores } from '../../support/stores';
+import { newHuddleStore } from '../../support/huddle-db';
 
 function setup() {
   const { db, threads } = openStores();
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const busy = new Set<string>();
   const starts: { threadId: string; text: string }[] = [];
   const items: ThreadItem[] = [];

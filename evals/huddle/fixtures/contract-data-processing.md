@@ -9,6 +9,7 @@
 7.2 Backups. Encrypted backups are kept for 180 days for disaster recovery. Backups are not covered by clause 7.1.
 
 Schedule B, sub-processors:
+
 - Amazon Web Services: hosting, Frankfurt
 - Mailgun: transactional email, United States
 - Stripe: payments, United States and Ireland

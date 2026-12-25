@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStores } from '../support/stores';
 import { ProjectStore } from '../../src/main/projects';
-import { HuddleStore } from '../../contrib/huddle/server/store';
+import { newHuddleStore } from '../support/huddle-db';
 
 const HAT = { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: '' };
 
 function setup() {
   const { db, threads } = openStores();
   const projects = new ProjectStore(db, mkdtempSync(join(tmpdir(), 'pengy-owner-')));
-  const huddles = new HuddleStore(db);
+  const huddles = newHuddleStore(db);
   const chat = threads.create(null, 'm').id;
   const member = threads.create(null, 'm', { title: 'H', projectId: null, parentId: chat }).id;
   huddles.addMember(huddles.create(chat, 'goal').id, member, HAT);

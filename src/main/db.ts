@@ -418,6 +418,11 @@ export class ThreadStore {
     });
   }
 
+  /** What the chat is, when a feature takes it over (a side chat has its own call, which also records its source). */
+  setKind(threadId: string, kind: ThreadKind) {
+    this.orm.update(threads).set({ kind }).where(eq(threads.id, threadId)).run();
+  }
+
   markSideChat(threadId: string, source: SideChatSource) {
     this.orm.transaction((tx) => {
       tx.insert(sideChats).values({ threadId, sourceType: source.type, sourceLabel: source.label, quote: source.quote }).run();
