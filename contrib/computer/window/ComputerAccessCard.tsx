@@ -1,12 +1,11 @@
 import { Monitor } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import { highRiskApps, type AccessScope } from '../../../src/shared/computer';
+import { highRiskApps, type AccessScope, type ComputerPermission, type ComputerStatus } from '../common/rules';
 import type { Decision } from '../../../src/shared/events';
-import type { ComputerPermission, ComputerStatus } from '../../../src/shared/ipc';
 import type { ApprovalSlotProps } from '../../../src/renderer/src/chat-slots';
 import { decideThread } from '../../../src/renderer/src/agent';
 import { personaName } from '../../../src/renderer/src/state';
-import { computerClient } from '../../../src/renderer/src/state/computer';
+import { computerClient } from './state';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { copy } from '../../../src/themes/active';
 import { usePaneThreadId } from '../../../src/renderer/src/pane-context';

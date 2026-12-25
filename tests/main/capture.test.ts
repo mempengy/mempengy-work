@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SWITCH_MS, WorkingTabs } from '../../src/main/browser/working';
+import { SWITCH_MS, WorkingTabs } from '../../contrib/browser/server/working';
 import { CaptureChoice } from '../../src/main/capture-choice';
 
 const choice = () => new CaptureChoice<string>({ windowId: () => 7, tabFrame: (tabId) => (tabId === 'b_1' ? 'page' : undefined) });

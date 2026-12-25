@@ -9,6 +9,12 @@ const tabs = (): FeatureTab[] => rendererFeatures.flatMap((feature) => feature.t
 
 export const featureTab = (kind: ContribTab['kind']): FeatureTab | undefined => tabs().find((tab) => tab.kind === kind);
 
+/** The tab that shows an address, from the feature that can. */
+export const tabForAddress = (url: string): ContribTab | undefined =>
+  tabs()
+    .find((tab) => tab.forAddress)
+    ?.forAddress?.(url);
+
 export const menuTabs = (): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.());
 
 export const experimentalFeatures = (): (FeatureToggle & { id: string })[] =>

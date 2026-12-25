@@ -47,6 +47,8 @@ export interface FirstPartyFeature {
   threadHooks?: ThreadHooks;
   /** The id of the window of another app that a chat is working in right now, for the screen capture it may be given. */
   workingWindowId?: () => number | undefined;
+  /** The page of a browser tab a chat is working in right now, and of no other, for the screen capture it may be given. */
+  workingTabFrame?: (tabId: string) => unknown;
   /** The folder a chat works in when it is not its project's own (a git worktree, say), or null. */
   workspaceOf?: (threadId: string) => string | null;
   /** Whether a name is taken by something of the feature, so the user cannot take it for their persona. */
@@ -110,6 +112,7 @@ export function joinFirstParty(features: readonly FirstPartyFeature[]) {
     hooks: features.flatMap((feature) => (feature.hooks ? [feature.hooks] : [])),
     threadHooks: features.flatMap((feature) => (feature.threadHooks ? [feature.threadHooks] : [])),
     workspaceOf: (threadId: string): string | null => features.map((feature) => feature.workspaceOf?.(threadId) ?? null).find(Boolean) ?? null,
+    workingTabFrame: (tabId: string): unknown => features.map((feature) => feature.workingTabFrame?.(tabId)).find((frame) => frame !== undefined),
     workingWindowId: (): number | undefined => features.map((feature) => feature.workingWindowId?.()).find((id) => id !== undefined),
     isReservedName: (name: string) => features.some((feature) => feature.isReservedName?.(name)),
     describeChat: (threadId: string) => features.map((feature) => feature.describeChat?.(threadId)).find(Boolean),

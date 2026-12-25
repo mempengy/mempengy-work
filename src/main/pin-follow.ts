@@ -1,6 +1,6 @@
 import { followPin, pinAt, type DeckPage, type Point, type SlidePin, type SlideSpotPick } from '../shared/slide-pin';
 import { copy } from '../themes/active';
-import { withDeckPages } from './agent/office/slide-map';
+import { withDeckPages } from './file-engine';
 import type { ArtifactStore } from './artifacts';
 import type { CommentStore } from './comments';
 import type { LostComment } from './comment-follow';

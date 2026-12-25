@@ -1,10 +1,11 @@
 import { Check, Menu as MenuIcon } from 'lucide-preact';
-import { isUnread, keyOf, type Tab } from '@/tabs';
+import { isContribTab, isUnread, keyOf, type Tab } from '@/tabs';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '../ui/menu';
 import { labelOf, tabMeta } from './tab-labels';
-import { useMenuOverBrowser } from './use-menu-over-browser';
+import { useMenuOverNativeView } from './use-menu-over-native-view';
+import { featureTab } from '@/contrib-host/registry';
 import { copy } from '../../../../themes/active';
 
 interface TabListMenuProps {
@@ -13,12 +14,13 @@ interface TabListMenuProps {
   activeKey: string | null;
   isBusy: (tab: Tab) => boolean;
   onPick: (key: string) => void;
-  browserTabId?: string;
+  /** The tab showing, which may hold a native view. */
+  activeTab?: Tab;
 }
 
 /** Every open tab in one list, for when the strip is too narrow to show them all. */
-export function TabListMenu({ threadId, tabs, activeKey, isBusy, onPick, browserTabId }: TabListMenuProps) {
-  const { open, onOpenChange, release } = useMenuOverBrowser(browserTabId);
+export function TabListMenu({ threadId, tabs, activeKey, isBusy, onPick, activeTab }: TabListMenuProps) {
+  const { open, onOpenChange, release } = useMenuOverNativeView(activeTab);
   const hasUnread = tabs.some((tab) => isUnread(threadId, keyOf(tab)));
 
   return (
@@ -36,7 +38,7 @@ export function TabListMenu({ threadId, tabs, activeKey, isBusy, onPick, browser
           const tabKey = keyOf(tab);
           const isActive = tabKey === activeKey;
           const Icon = tabMeta(tab, threadId).icon;
-          const isPulsing = isBusy(tab) && (!isActive || tab.kind === 'browser');
+          const isPulsing = isBusy(tab) && (!isActive || (isContribTab(tab) && !!featureTab(tab.kind)?.pulsesWhenActive));
 
           return (
             <MenuItem key={tabKey} onSelect={() => onPick(tabKey)}>
