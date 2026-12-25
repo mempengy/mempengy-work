@@ -1,6 +1,6 @@
 import * as dev from './dev';
 import { registerFrameScheme } from './shown-protocol';
-import { app, ipcMain, type BrowserWindow } from 'electron';
+import { app, ipcMain } from 'electron';
 import { mkdirSync } from 'node:fs';
 import { enableCompileCache, flushCompileCache } from 'node:module';
 import { homedir } from 'node:os';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { listenForOpenFolder } from './open-folder';
 import { APP_ID, appPaths } from './paths';
 import { applyPendingReset } from './stored-data';
-import { createWindow, mainWindow } from './window';
+import { createWindow, mainWindow, showWindowsAfter } from './window';
 import { theme } from '../themes/active';
 import { icon } from '../themes/active-icon';
 
@@ -39,37 +39,15 @@ listenForOpenFolder();
 enableCompileCache(join(paths.browser, 'compiled-code'));
 
 /**
- * This file stays small so the window can open before the rest of the main process is loaded: the agent, providers, stores
- * and tools live in `./bootstrap`, which is imported once the window shows: loading it keeps this process busy for a few hundred
- * milliseconds, and the page can neither load nor appear meanwhile. The window's preload holds every request back until `app:ready` answers, so
- * the renderer can start at once and still never meets a missing handler.
+ * This file stays small so the page can start loading before the rest of the main process: the agent, providers, stores and tools
+ * live in `./bootstrap`. Loading it keeps this process busy for a few hundred milliseconds, and a window on screen meanwhile could
+ * not be moved, so the window stays hidden until it is done: the page loads alongside, and the window shows once both are ready.
+ * The window's preload holds every request back until `app:ready` answers, so the renderer never meets a missing handler.
  */
 let booted: () => void;
 const ready = new Promise<void>((resolve) => (booted = resolve));
 ipcMain.handle('app:ready', () => ready);
-
-/** The longest the rest of the app waits for the page: a dev server that is down must not keep it from starting. */
-const PAGE_WAIT_MS = 2000;
-
-/** Settles once the window is on screen with its first paint, or the page failed to load, or it took too long. */
-const windowShown = (win: BrowserWindow | undefined) =>
-  new Promise<void>((resolve) => {
-    if (!win) {
-      return resolve();
-    }
-
-    const timer = setTimeout(resolve, PAGE_WAIT_MS);
-    const done = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-
-    // Not `dom-ready` or `ready-to-show`: macOS puts the window on screen a little after `show()` is called, and an import that
-    // starts before then keeps it hidden until the import is done.
-    win.once('show', () => setImmediate(done));
-    win.webContents.once('did-fail-load', done);
-    win.once('closed', done);
-  });
+showWindowsAfter(ready);
 
 /** Milliseconds since the process started, for the startup line in the log. */
 const sinceStart = () => Math.round(Date.now() - (process.getCreationTime() ?? Date.now()));
@@ -111,15 +89,14 @@ app.whenReady().then(async () => {
       createWindow();
     }
   });
-  await windowShown(mainWindow());
-  const shown = sinceStart();
+  const started = sinceStart();
   try {
     const { boot } = await import('./bootstrap');
     const loaded = sinceStart();
     await boot(paths);
     // Written now rather than at quit, which a crash or a forced quit would skip.
     flushCompileCache();
-    console.log(`[startup] window ${shown} ms, code loaded ${loaded} ms, ready ${sinceStart()} ms`);
+    console.log(`[startup] loading from ${started} ms, code loaded ${loaded} ms, ready ${sinceStart()} ms`);
   } catch (e) {
     console.error('[startup] The app failed to start:', e);
   } finally {
