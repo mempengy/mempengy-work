@@ -1,38 +1,17 @@
-import { ArtifactMeta } from './ArtifactMeta';
+import { ArtifactMeta } from '../../../src/renderer/src/components/ArtifactMeta';
 import { useEffect, useState } from 'preact/hooks';
 import { Code2, Eye } from 'lucide-preact';
 
-import { useArtifactSession } from './use-artifact-session';
-import { flushEditors } from './editor-state';
-import { VersionHistory } from './version-history';
-import { SaveNotice } from './SaveNotice';
-import { A2UISurfaceView } from './A2UISurfaceView';
-import type { ArtifactVersion } from '../../../shared/ipc';
-import { cn } from '@/lib/utils';
-import { api } from '@/api';
-import { copy } from '../../../themes/active';
-import { usePaneThreadId } from '@/pane-context';
-import { usePaneView } from '@/components/pane-view';
-
-/** Download the active A2UI artifact as a .json file. */
-export async function downloadA2UI(id: string | null, docId: number) {
-  if (!id) {
-    return;
-  }
-
-  await flushEditors();
-  const artifact = await api.artifacts.get(id, docId);
-  if (!artifact) {
-    return;
-  }
-
-  const url = URL.createObjectURL(new Blob([artifact.markdown], { type: 'application/json' }));
-  const el = document.createElement('a');
-  el.href = url;
-  el.download = `${artifact.title.replace(/[^\w .-]+/g, '').trim() || 'visual'}.json`;
-  el.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+import { useArtifactSession } from '../../../src/renderer/src/components/use-artifact-session';
+import { VersionHistory } from '../../../src/renderer/src/components/version-history';
+import { SaveNotice } from '../../../src/renderer/src/components/SaveNotice';
+import { A2UISurfaceView } from '../../../src/renderer/src/components/A2UISurfaceView';
+import type { ArtifactVersion } from '../../../src/shared/ipc';
+import { cn } from '../../../src/renderer/src/lib/utils';
+import { api } from '../../../src/renderer/src/api';
+import { copy } from '../../../src/themes/active';
+import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
+import { useA2uiHistoryOpen } from './history-state';
 
 type Mode = 'preview' | 'json';
 
@@ -64,7 +43,7 @@ function ModeToggle({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void
 
 /** Standalone editor/viewer for `kind: 'a2ui'` artifacts. */
 export function A2UIEditor({ docId }: { docId: number }) {
-  const { a2uiHistoryOpen } = usePaneView();
+  const a2uiHistoryOpen = useA2uiHistoryOpen();
   const tid = usePaneThreadId();
   const showHistory = a2uiHistoryOpen.value;
   const session = useArtifactSession(tid, docId);

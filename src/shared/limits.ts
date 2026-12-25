@@ -68,13 +68,8 @@ const CORE: Record<string, Limits> = {
   write_docx: edits(),
   write_xlsx: edits(),
   // Visuals
-  a2ui_create: edits(),
-  a2ui_update: edits(),
-  a2ui_show: free(),
   show_image: free(),
   show_frame: free(),
-  html_create: edits(),
-  html_update: edits(),
   // Files in the workspace
   write_file: edits(),
   edit_file: edits(),

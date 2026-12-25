@@ -28,12 +28,12 @@ export const coreTabInfo: TabInfoSlice<Core> = {
   a2ui: {
     meta: () => ({ icon: LayoutGrid, fallback: copy.editor.kind.visual }),
     label: (tab, threadId) => docTitle(threadId, tab.id, copy.editor.kind.visual),
-    busy: (_, run) => run.toolRunning('a2ui_')
+    busy: (_, run) => run.toolRunning(featureArtifactType('a2ui')?.toolPrefix ?? 'a2ui_')
   },
   html: {
     meta: () => ({ icon: Monitor, fallback: copy.editor.kind.canvas }),
     label: (tab, threadId) => docTitle(threadId, tab.id, copy.editor.kind.canvas),
-    busy: (_, run) => run.toolRunning('html_')
+    busy: (_, run) => run.toolRunning(featureArtifactType('html')?.toolPrefix ?? 'html_')
   },
   office: {
     meta: (tab, threadId) => {

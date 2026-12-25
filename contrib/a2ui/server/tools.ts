@@ -1,10 +1,9 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI, type A2UISurface } from '../../../shared/a2ui';
-import { htmlLinkMarker, validateHtml } from '../../../shared/html';
-import { safe } from './tool-helpers';
-import { titleArg, authorArg, replaceArg, baseVersionArg, idArg, a2uiComponentArg } from './artifact-args';
-import type { ArtifactSession } from './artifact-session';
+import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, serializeA2UI, parseA2UI, type A2UISurface } from '../../../src/shared/a2ui';
+import { safe } from '../../../src/main/agent/tools/tool-helpers';
+import { titleArg, authorArg, replaceArg, baseVersionArg, idArg, a2uiComponentArg } from '../../../src/main/agent/tools/artifact-args';
+import type { ArtifactSession } from '../../../src/main/agent/tools/artifact-session';
 
 function a2uiCreateTool(session: ArtifactSession) {
   const { store, taskOf, guardReplace, creating } = session;
@@ -115,77 +114,6 @@ function a2uiUpdateTool(session: ArtifactSession) {
   );
 }
 
-function htmlCreateTool(session: ArtifactSession) {
-  const { store, taskOf, guardReplace, creating } = session;
-
-  return tool(
-    safe(async ({ title, html, replace, author }, cfg) => {
-      const content = validateHtml(html);
-      const taskId = taskOf(cfg);
-      const fills = guardReplace(taskId, { title, kind: 'html', replace, edit: 'html_update or artifact_edit' });
-      const before = store.list(taskId).length;
-      const artifact = store.create(taskId, title, content, {
-        kind: 'html',
-        ...creating(cfg, taskId, author, fills)
-      });
-      const made = store.list(taskId).length > before;
-
-      return `${made ? 'Created' : 'Replaced'} canvas #${artifact.id} "${artifact.title}" (version ${artifact.version}). Link it in chat or a doc with ${htmlLinkMarker(artifact.id, artifact.title)} on its own line.`;
-    }),
-    {
-      name: 'html_create',
-      description:
-        'Create a standalone Canvas rendered in a sandboxed iframe with a strict CSP (no network access, no external CDNs, no remote images/fonts). Use this for bespoke visual designs: custom landing pages, marketing heroes, brand explorations, custom CSS layouts, inline SVG art, and interactive prototypes with vanilla JS. Always inline all CSS (<style>), SVG icons, and JS (<script>); use system font stacks. For structured, theme-consistent product wireframes, forms, or dashboards—or UI embedded directly inside a doc or chat—prefer a2ui_create or fenced ```a2ui blocks instead. Link it in chat or inside a doc with [[html:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card.',
-      schema: z.object({
-        title: titleArg('Short mockup title'),
-        replace: replaceArg,
-        author: authorArg,
-        html: z.string().describe('Self-contained HTML document (or fragment) with inline CSS/SVG and optional vanilla JS. No external URLs or CDNs.')
-      })
-    }
-  );
-}
-
-function htmlUpdateTool(session: ArtifactSession) {
-  const { store, taskOf, actorFor, pageRule } = session;
-
-  return tool(
-    safe(async ({ artifact_id, title, html, base_version }, cfg) => {
-      const taskId = taskOf(cfg);
-      const cur = store.resolve(taskId, artifact_id);
-      if (!cur) {
-        throw new Error('There is no canvas artifact yet. Call html_create first.');
-      }
-
-      if (cur.kind !== 'html') {
-        throw new Error(`Artifact #${cur.id} "${cur.title}" is a ${cur.kind}, not a canvas.`);
-      }
-
-      pageRule(cfg, cur.id);
-      const next = store.write(taskId, cur.id, {
-        title,
-        markdown: validateHtml(html),
-        kind: 'html',
-        actor: actorFor(cfg),
-        baseVersion: base_version
-      });
-
-      return `Updated canvas #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${htmlLinkMarker(next.id, next.title)} on its own line.`;
-    }),
-    {
-      name: 'html_update',
-      description:
-        'Replace the content of an existing Canvas artifact (previous version is saved in history). For small edits, you can also use artifact_edit.',
-      schema: z.object({
-        artifact_id: idArg,
-        title: z.string().optional(),
-        html: z.string().describe('Complete updated self-contained HTML with inline CSS/SVG and optional vanilla JS.'),
-        base_version: baseVersionArg
-      })
-    }
-  );
-}
-
-export function artifactVisualTools(session: ArtifactSession) {
-  return [a2uiCreateTool(session), a2uiShowTool(), a2uiUpdateTool(session), htmlCreateTool(session), htmlUpdateTool(session)];
+export function artifactA2uiTools(session: ArtifactSession) {
+  return [a2uiCreateTool(session), a2uiShowTool(), a2uiUpdateTool(session)];
 }

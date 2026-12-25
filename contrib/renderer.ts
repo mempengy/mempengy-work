@@ -1,6 +1,8 @@
 /** Every feature's window half. The core imports only this file: add a feature's line here. */
 import type { RendererFeature } from '../src/renderer/src/contrib-host/types';
 import { computerRenderer } from './computer/renderer';
+import { a2uiRenderer } from './a2ui/renderer';
+import { htmlRenderer } from './html/renderer';
 import { flowRenderer } from './flow/renderer';
 import { officeRenderer } from './office/renderer';
 import { huddleRenderer } from './huddle/renderer';
@@ -21,5 +23,7 @@ export const rendererFeatures: RendererFeature[] = [
   workerRenderer,
   computerRenderer,
   officeRenderer,
-  flowRenderer
+  flowRenderer,
+  a2uiRenderer,
+  htmlRenderer
 ];
