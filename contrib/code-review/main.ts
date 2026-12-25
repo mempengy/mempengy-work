@@ -128,12 +128,14 @@ export const codeReviewMain: MainFeature = {
           });
         },
 
-        startGitHubSignIn: (input) => auth.startGitHubSignIn(input),
+        startGitHubSignIn: () => auth.startGitHubSignIn(),
+        signInGitHubWithToken: (token) => auth.signInGitHubWithToken(token),
         cancelSignIn: (flowId) => auth.cancelSignIn(flowId),
         signOutGitHub: () => auth.signOutGitHub(),
         saveGitLabServer: (input) => auth.saveGitLabServer(input),
         removeGitLabServer: (serverId) => auth.removeGitLabServer(serverId),
         startGitLabSignIn: (serverId) => auth.startGitLabSignIn(serverId),
+        signInGitLabWithToken: ({ serverId, token }) => auth.signInGitLabWithToken(serverId, token),
         signOutGitLab: (serverId) => auth.signOutGitLab(serverId),
 
         openUrl: async ({ url, localRepoPath }) => {

@@ -15,6 +15,7 @@ import {
 } from '../../contrib/code-review/common/diff-parser';
 import { hasPersonaMention, stripPersonaMention } from '../../contrib/code-review/common/mention-guard';
 import { parseGitRemoteUrl, parseReviewUrl } from '../../contrib/code-review/common/remote-url';
+import { ReviewAuthManager } from '../../contrib/code-review/server/auth';
 import {
   assertSafeRef,
   listGitRefs,
@@ -321,8 +322,7 @@ test('codeReviewMain IPC host manages config, GitLab servers, and local git revi
   assert.equal(config.gitlabServers[0].id, 'gitlab.com');
 
   const servers = await call<{ id: string; baseUrl: string }[]>('saveGitLabServer', {
-    baseUrl: 'https://gitlab.acme.internal',
-    clientId: 'app-123'
+    baseUrl: 'https://gitlab.acme.internal'
   });
   assert.ok(servers.some((server) => server.baseUrl === 'https://gitlab.acme.internal'));
 
@@ -336,4 +336,169 @@ test('codeReviewMain IPC host manages config, GitLab servers, and local git revi
   assert.deepEqual(updated.reviewSkillIds, ['ts-concurrency']);
 
   host.dispose();
+});
+
+function createMockAuthContext() {
+  let settings: unknown = undefined;
+  const secrets = new Map<string, string>();
+  const opened: string[] = [];
+  const pushed: { event: string; payload: unknown }[] = [];
+
+  return {
+    opened,
+    pushed,
+    context: {
+      settings: {
+        read: <T>(fallback: T): T => (settings === undefined ? fallback : (settings as T)),
+        write: (value: unknown) => {
+          settings = value;
+        }
+      },
+      secrets: {
+        get: (key: string) => secrets.get(key),
+        set: (key: string, value: string) => {
+          secrets.set(key, value);
+        },
+        remove: (key: string) => {
+          secrets.delete(key);
+        }
+      },
+      openExternal: (url: string) => {
+        opened.push(url);
+      },
+      push: (_contract: unknown, event: string, payload: unknown) => {
+        pushed.push({ event, payload });
+      }
+    }
+  };
+}
+
+test('ReviewAuthManager uses built-in GitHub client ID for Device Flow without user input', async () => {
+  const { context, opened } = createMockAuthContext();
+  let capturedBody = '';
+  const fetchFn: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url === 'https://github.com/login/device/code') {
+      capturedBody = String(init?.body ?? '');
+
+      return new Response(
+        JSON.stringify({
+          device_code: 'dev-1',
+          user_code: 'ABCD-1234',
+          verification_uri: 'https://github.com/login/device',
+          expires_in: 600,
+          interval: 60
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+
+    return new Response(JSON.stringify({ error: 'authorization_pending' }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+
+  const auth = new ReviewAuthManager(context as never, fetchFn);
+  try {
+    const started = await auth.startGitHubSignIn();
+    assert.equal(started.kind, 'device');
+    assert.equal(started.userCode, 'ABCD-1234');
+    assert.match(capturedBody, /client_id=Ov23lirFU9DcBeEOZ71S/);
+    assert.deepEqual(opened, ['https://github.com/login/device']);
+  } finally {
+    auth.dispose();
+  }
+});
+
+test('ReviewAuthManager auto-registers self-hosted GitLab via DCR and caches client_id', async () => {
+  const { context, opened } = createMockAuthContext();
+  let dcrCalls = 0;
+  const fetchFn: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url === 'https://gitlab.acme.internal/.well-known/oauth-authorization-server') {
+      return new Response(JSON.stringify({ registration_endpoint: 'https://gitlab.acme.internal/oauth/register' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      });
+    }
+
+    if (url === 'https://gitlab.acme.internal/oauth/register') {
+      dcrCalls += 1;
+
+      return new Response(JSON.stringify({ client_id: 'dcr-client-999' }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' }
+      });
+    }
+
+    return new Response('{}', { status: 404 });
+  };
+
+  const auth = new ReviewAuthManager(context as never, fetchFn);
+  try {
+    auth.saveGitLabServer({ baseUrl: 'https://gitlab.acme.internal' });
+    const started = await auth.startGitLabSignIn('gitlab.acme.internal');
+    assert.equal(started.kind, 'pkce');
+    assert.equal(dcrCalls, 1);
+    assert.match(started.verificationUri ?? '', /client_id=dcr-client-999/);
+    assert.equal(opened.length, 1);
+    assert.equal(auth.getGitLabServer('gitlab.acme.internal')?.clientId, 'dcr-client-999');
+  } finally {
+    auth.dispose();
+  }
+});
+
+test('ReviewAuthManager falls back to pat_required when self-hosted GitLab disables DCR and accepts PAT sign-in', async () => {
+  const { context } = createMockAuthContext();
+  const fetchFn: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url === 'https://gitlab.locked.internal/api/v4/user') {
+      const authHeader = (init?.headers as Record<string, string> | undefined)?.Authorization;
+      if (authHeader === 'Bearer glpat-valid-123') {
+        return new Response(JSON.stringify({ username: 'ada' }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+
+      return new Response('Unauthorized', { status: 401 });
+    }
+
+    return new Response('Forbidden', { status: 403 });
+  };
+
+  const auth = new ReviewAuthManager(context as never, fetchFn);
+  try {
+    auth.saveGitLabServer({ baseUrl: 'https://gitlab.locked.internal' });
+    const started = await auth.startGitLabSignIn('gitlab.locked.internal');
+    assert.equal(started.kind, 'pat_required');
+    assert.ok(started.reason);
+
+    await assert.rejects(() => auth.signInGitLabWithToken('gitlab.locked.internal', 'glpat-bad'), /rejected/);
+
+    const servers = await auth.signInGitLabWithToken('gitlab.locked.internal', 'glpat-valid-123');
+    const target = servers.find((server) => server.id === 'gitlab.locked.internal');
+    assert.equal(target?.auth.isConnected, true);
+    assert.equal(target?.auth.account, '@ada');
+    assert.equal(await auth.requireGitLabToken('gitlab.locked.internal'), 'glpat-valid-123');
+  } finally {
+    auth.dispose();
+  }
+});
+
+test('ReviewAuthManager uses manual Application ID on self-hosted GitLab without calling DCR', async () => {
+  const { context, opened } = createMockAuthContext();
+  let fetchCalled = false;
+  const fetchFn: typeof fetch = async () => {
+    fetchCalled = true;
+
+    return new Response('Forbidden', { status: 403 });
+  };
+
+  const auth = new ReviewAuthManager(context as never, fetchFn);
+  try {
+    auth.saveGitLabServer({ baseUrl: 'https://gitlab.custom.internal', clientId: 'manual-app-42' });
+    const started = await auth.startGitLabSignIn('gitlab.custom.internal');
+    assert.equal(started.kind, 'pkce');
+    assert.equal(fetchCalled, false);
+    assert.match(started.verificationUri ?? '', /client_id=manual-app-42/);
+    assert.equal(opened.length, 1);
+  } finally {
+    auth.dispose();
+  }
 });

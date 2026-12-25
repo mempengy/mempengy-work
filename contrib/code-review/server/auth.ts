@@ -22,13 +22,14 @@ export const GITLAB_LOOPBACK_PORT = 43821;
 export const GITLAB_CALLBACK_PATH = '/callback';
 export const GITLAB_REDIRECT_URI = `http://127.0.0.1:${GITLAB_LOOPBACK_PORT}${GITLAB_CALLBACK_PATH}`;
 
-const DEFAULT_GITHUB_CLIENT_ID = process.env.MEMPENGY_GITHUB_OAUTH_CLIENT_ID ?? '';
-const DEFAULT_GITLAB_CLIENT_ID = process.env.MEMPENGY_GITLAB_OAUTH_CLIENT_ID ?? '';
+const DEFAULT_GITHUB_CLIENT_ID = process.env.MEMPENGY_GITHUB_OAUTH_CLIENT_ID || 'Ov23lirFU9DcBeEOZ71S';
+const DEFAULT_GITLAB_CLIENT_ID = process.env.MEMPENGY_GITLAB_OAUTH_CLIENT_ID || 'fe7a50c0b76e58637d83c946ae0020d9839f9f63cc0c67491da55fbb993cb83f';
 
 export interface GitLabServerConfig {
   id: string;
   baseUrl: string;
   label: string;
+  /** Populated automatically via OAuth 2.0 Dynamic Client Registration for self-hosted servers. */
   clientId?: string;
 }
 
@@ -37,7 +38,6 @@ export interface CodeReviewSettings {
   showPrivateNotes: boolean;
   reviewModel: string | null;
   reviewSkillIds: string[];
-  githubClientId?: string;
   gitlabServers: GitLabServerConfig[];
 }
 
@@ -48,6 +48,7 @@ export interface ReviewOAuthCredential {
   account?: string;
   scope?: string;
   clientId?: string;
+  authMethod?: 'oauth' | 'pat';
   needsReauth?: boolean;
 }
 
@@ -79,12 +80,11 @@ function parseCredential(raw: string | undefined): ReviewOAuthCredential | null 
   return null;
 }
 
-function toAuthStatus(credential: ReviewOAuthCredential | null, hasClientId: boolean): AuthStatus {
+function toAuthStatus(credential: ReviewOAuthCredential | null): AuthStatus {
   return {
     isConnected: Boolean(credential && !credential.needsReauth),
     account: credential?.account,
-    needsReauth: credential?.needsReauth,
-    clientIdConfigured: hasClientId
+    needsReauth: credential?.needsReauth
   };
 }
 
@@ -107,7 +107,6 @@ export class ReviewAuthManager {
       showPrivateNotes: stored.showPrivateNotes !== false,
       reviewModel: typeof stored.reviewModel === 'string' ? stored.reviewModel : null,
       reviewSkillIds: Array.isArray(stored.reviewSkillIds) ? stored.reviewSkillIds.filter((id): id is string => typeof id === 'string') : [],
-      githubClientId: typeof stored.githubClientId === 'string' && stored.githubClientId.trim() ? stored.githubClientId.trim() : undefined,
       gitlabServers: servers
     };
   }
@@ -125,8 +124,7 @@ export class ReviewAuthManager {
       showPrivateNotes: current.showPrivateNotes,
       reviewModel: current.reviewModel,
       reviewSkillIds: current.reviewSkillIds,
-      githubClientId: current.githubClientId,
-      githubAuth: toAuthStatus(githubCred, Boolean(this.effectiveGitHubClientId(current))),
+      githubAuth: toAuthStatus(githubCred),
       gitlabServers: current.gitlabServers.map((server) => this.toGitLabServerView(server)),
       gitlabRedirectUri: GITLAB_REDIRECT_URI,
       isKeychainAvailable: true
@@ -173,11 +171,14 @@ export class ReviewAuthManager {
     const host = normalizeHost(baseUrl);
     const id = input.id?.trim() || host;
     const label = input.label?.trim() || host;
-    const clientId = input.clientId?.trim() || undefined;
 
     const current = this.readSettings();
     const existingIndex = current.gitlabServers.findIndex((server) => server.id === id);
-    const entry: GitLabServerConfig = { id, baseUrl, label, clientId };
+    const existing = existingIndex >= 0 ? current.gitlabServers[existingIndex] : undefined;
+    const explicitClientId = input.clientId !== undefined ? input.clientId.trim() || undefined : undefined;
+    const preservedClientId = existing && existing.baseUrl === baseUrl ? existing.clientId : undefined;
+    const clientId = input.clientId !== undefined ? explicitClientId : preservedClientId;
+    const entry: GitLabServerConfig = { id, baseUrl, label, ...(clientId ? { clientId } : {}) };
     const nextServers =
       existingIndex >= 0 ? current.gitlabServers.map((server, index) => (index === existingIndex ? entry : server)) : [...current.gitlabServers, entry];
 
@@ -200,18 +201,8 @@ export class ReviewAuthManager {
   }
 
   /** Starts GitHub OAuth 2.0 Device Authorization Grant (RFC 8628). */
-  async startGitHubSignIn(input?: { clientId?: string }): Promise<AuthFlowStart> {
-    const current = this.readSettings();
-    const trimmedClientId = input?.clientId?.trim();
-    if (trimmedClientId && trimmedClientId !== current.githubClientId) {
-      this.writeSettings({ ...current, githubClientId: trimmedClientId });
-    }
-
-    const clientId = trimmedClientId || this.effectiveGitHubClientId(current);
-    if (!clientId) {
-      throw new Error('Enter your GitHub OAuth App Client ID to sign in.');
-    }
-
+  async startGitHubSignIn(): Promise<AuthFlowStart> {
+    const clientId = DEFAULT_GITHUB_CLIENT_ID;
     const flowConfig: DeviceCodeFlowConfig = {
       deviceAuthorizationUrl: 'https://github.com/login/device/code',
       tokenUrl: 'https://github.com/login/oauth/access_token',
@@ -234,14 +225,14 @@ export class ReviewAuthManager {
         this.saveCredential(GITHUB_SECRET_KEY, result, clientId);
         this.context.push(codeReviewContract, 'authState', {
           provider: 'github',
-          status: toAuthStatus(this.getGitHubCredential(), true)
+          status: toAuthStatus(this.getGitHubCredential())
         });
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
           this.context.push(codeReviewContract, 'authState', {
             provider: 'github',
-            status: toAuthStatus(this.getGitHubCredential(), true),
+            status: toAuthStatus(this.getGitHubCredential()),
             error: e instanceof Error ? e.message : String(e)
           });
         }
@@ -259,6 +250,21 @@ export class ReviewAuthManager {
     };
   }
 
+  /** Signs in to GitHub using a Personal Access Token (PAT) verified against `/user`. */
+  async signInGitHubWithToken(rawToken: string): Promise<AuthStatus> {
+    const token = rawToken.trim();
+    if (!token) {
+      throw new Error('Enter a GitHub Personal Access Token.');
+    }
+
+    const account = await this.verifyGitHubToken(token);
+    this.savePatCredential(GITHUB_SECRET_KEY, token, account);
+    const status = toAuthStatus(this.getGitHubCredential());
+    this.context.push(codeReviewContract, 'authState', { provider: 'github', status });
+
+    return status;
+  }
+
   /** Starts GitLab OAuth 2.0 Authorization Code + PKCE flow over local loopback callback. */
   async startGitLabSignIn(serverId: string): Promise<AuthFlowStart> {
     const server = this.getGitLabServer(serverId);
@@ -266,9 +272,16 @@ export class ReviewAuthManager {
       throw new Error(`Unknown GitLab server: ${serverId}`);
     }
 
-    const clientId = this.effectiveGitLabClientId(server);
+    let clientId = this.effectiveGitLabClientId(server);
     if (!clientId) {
-      throw new Error(`Add an OAuth Application ID for ${server.label} before signing in.`);
+      clientId = (await this.registerGitLabDynamicClient(server)) ?? '';
+      if (!clientId) {
+        return {
+          flowId: '',
+          kind: 'pat_required',
+          reason: `${server.label} does not allow automatic OAuth registration. Sign in with a Personal Access Token instead.`
+        };
+      }
     }
 
     const flowConfig: PkceFlowConfig = {
@@ -309,7 +322,7 @@ export class ReviewAuthManager {
         this.context.push(codeReviewContract, 'authState', {
           provider: 'gitlab',
           serverId: server.id,
-          status: toAuthStatus(this.getGitLabCredential(server.id), true)
+          status: toAuthStatus(this.getGitLabCredential(server.id))
         });
       })
       .catch((e) => {
@@ -317,7 +330,7 @@ export class ReviewAuthManager {
           this.context.push(codeReviewContract, 'authState', {
             provider: 'gitlab',
             serverId: server.id,
-            status: toAuthStatus(this.getGitLabCredential(server.id), true),
+            status: toAuthStatus(this.getGitLabCredential(server.id)),
             error: e instanceof Error ? e.message : String(e)
           });
         }
@@ -330,6 +343,29 @@ export class ReviewAuthManager {
     return { flowId, kind: 'pkce', verificationUri: authorizeUrl };
   }
 
+  /** Signs in to a GitLab server using a Personal Access Token (PAT) verified against `/api/v4/user`. */
+  async signInGitLabWithToken(serverId: string, rawToken: string): Promise<GitLabServerView[]> {
+    const server = this.getGitLabServer(serverId);
+    if (!server) {
+      throw new Error(`Unknown GitLab server: ${serverId}`);
+    }
+
+    const token = rawToken.trim();
+    if (!token) {
+      throw new Error(`Enter a Personal Access Token for ${server.label}.`);
+    }
+
+    const account = await this.verifyGitLabToken(server.baseUrl, token);
+    this.savePatCredential(gitlabSecretKey(server.id), token, account);
+    this.context.push(codeReviewContract, 'authState', {
+      provider: 'gitlab',
+      serverId: server.id,
+      status: toAuthStatus(this.getGitLabCredential(server.id))
+    });
+
+    return this.readSettings().gitlabServers.map((entry) => this.toGitLabServerView(entry));
+  }
+
   cancelSignIn(flowId: string): void {
     const controller = this.activeFlows.get(flowId);
     if (controller) {
@@ -340,7 +376,7 @@ export class ReviewAuthManager {
 
   signOutGitHub(): AuthStatus {
     this.context.secrets.remove(GITHUB_SECRET_KEY);
-    const status = toAuthStatus(null, Boolean(this.effectiveGitHubClientId(this.readSettings())));
+    const status = toAuthStatus(null);
     this.context.push(codeReviewContract, 'authState', { provider: 'github', status });
 
     return status;
@@ -354,7 +390,7 @@ export class ReviewAuthManager {
       this.context.push(codeReviewContract, 'authState', {
         provider: 'gitlab',
         serverId,
-        status: toAuthStatus(null, Boolean(this.effectiveGitLabClientId(server)))
+        status: toAuthStatus(null)
       });
     }
 
@@ -370,11 +406,7 @@ export class ReviewAuthManager {
 
     if (credential.expiresAt && credential.refreshToken && Date.now() >= credential.expiresAt - 60_000) {
       return this.refreshCoalesced(GITHUB_SECRET_KEY, async () => {
-        const clientId = credential.clientId || this.effectiveGitHubClientId(this.readSettings());
-        if (!clientId) {
-          throw new Error('GitHub OAuth Client ID is missing. Sign in again.');
-        }
-
+        const clientId = credential.clientId || DEFAULT_GITHUB_CLIENT_ID;
         const refreshed = await refreshAccessToken(
           {
             deviceAuthorizationUrl: 'https://github.com/login/device/code',
@@ -411,7 +443,7 @@ export class ReviewAuthManager {
       return this.refreshCoalesced(secretKey, async () => {
         const clientId = credential.clientId || this.effectiveGitLabClientId(server);
         if (!clientId) {
-          throw new Error(`OAuth Application ID for ${server.label} is missing. Sign in again.`);
+          throw new Error(`OAuth registration for ${server.label} is missing. Sign in again.`);
         }
 
         const refreshed = await refreshAccessToken(
@@ -444,7 +476,7 @@ export class ReviewAuthManager {
     this.context.push(codeReviewContract, 'authState', {
       provider,
       serverId,
-      status: toAuthStatus({ ...existing, needsReauth: true }, true)
+      status: toAuthStatus({ ...existing, needsReauth: true })
     });
   }
 
@@ -494,13 +526,20 @@ export class ReviewAuthManager {
       account: result.account,
       scope: result.scope,
       clientId,
+      authMethod: 'oauth',
       needsReauth: false
     };
     this.context.secrets.set(key, JSON.stringify(credential));
   }
 
-  private effectiveGitHubClientId(settings: CodeReviewSettings): string {
-    return settings.githubClientId || DEFAULT_GITHUB_CLIENT_ID;
+  private savePatCredential(key: string, accessToken: string, account?: string): void {
+    const credential: ReviewOAuthCredential = {
+      accessToken,
+      account,
+      authMethod: 'pat',
+      needsReauth: false
+    };
+    this.context.secrets.set(key, JSON.stringify(credential));
   }
 
   private effectiveGitLabClientId(server: GitLabServerConfig): string {
@@ -512,9 +551,106 @@ export class ReviewAuthManager {
       id: server.id,
       baseUrl: server.baseUrl,
       label: server.label,
-      clientId: server.clientId,
-      auth: toAuthStatus(this.getGitLabCredential(server.id), Boolean(this.effectiveGitLabClientId(server)))
+      ...(server.id !== 'gitlab.com' && server.clientId ? { clientId: server.clientId } : {}),
+      auth: toAuthStatus(this.getGitLabCredential(server.id))
     };
+  }
+
+  /** Attempts RFC 7591 Dynamic Client Registration for a self-hosted GitLab server and caches the issued client_id. */
+  private async registerGitLabDynamicClient(server: GitLabServerConfig): Promise<string | null> {
+    const registrationEndpoint = await this.discoverGitLabRegistrationEndpoint(server.baseUrl);
+    if (!registrationEndpoint) {
+      return null;
+    }
+
+    try {
+      const response = await this.fetchFn(registrationEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          client_name: 'Pengy Code Review',
+          redirect_uris: [GITLAB_REDIRECT_URI],
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+          token_endpoint_auth_method: 'none',
+          scope: 'api read_user'
+        }),
+        signal: AbortSignal.timeout(10_000)
+      });
+      if (!response.ok) {
+        return null;
+      }
+
+      const json = (await response.json()) as { client_id?: unknown };
+      const clientId = typeof json.client_id === 'string' && json.client_id.trim() ? json.client_id.trim() : null;
+      if (!clientId) {
+        return null;
+      }
+
+      const current = this.readSettings();
+      const nextServers = current.gitlabServers.map((entry) => (entry.id === server.id ? { ...entry, clientId } : entry));
+      this.writeSettings({ ...current, gitlabServers: nextServers });
+
+      return clientId;
+    } catch {
+      return null;
+    }
+  }
+
+  private async discoverGitLabRegistrationEndpoint(baseUrl: string): Promise<string | null> {
+    const serverOrigin = new URL(baseUrl).origin;
+    const discoveryUrls = [`${baseUrl}/.well-known/oauth-authorization-server`, `${baseUrl}/.well-known/openid-configuration`];
+
+    for (const discoveryUrl of discoveryUrls) {
+      try {
+        const response = await this.fetchFn(discoveryUrl, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(10_000)
+        });
+        if (!response.ok) {
+          continue;
+        }
+
+        const json = (await response.json()) as { registration_endpoint?: unknown };
+        if (typeof json.registration_endpoint === 'string' && isSafeAuthUrl(json.registration_endpoint)) {
+          if (new URL(json.registration_endpoint).origin === serverOrigin) {
+            return json.registration_endpoint;
+          }
+        }
+      } catch {
+        // Try next discovery document
+      }
+    }
+
+    return `${baseUrl}/oauth/register`;
+  }
+
+  private async verifyGitHubToken(token: string): Promise<string | undefined> {
+    const response = await this.fetchFn('https://api.github.com/user', {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'mempengy-work' },
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (!response.ok) {
+      throw new Error(response.status === 401 || response.status === 403 ? 'GitHub rejected this Personal Access Token.' : `GitHub returned ${response.status}.`);
+    }
+
+    const json = (await response.json()) as { login?: string };
+
+    return json.login ? `@${json.login}` : undefined;
+  }
+
+  private async verifyGitLabToken(baseUrl: string, token: string): Promise<string | undefined> {
+    const response = await this.fetchFn(`${baseUrl}/api/v4/user`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (!response.ok) {
+      throw new Error(response.status === 401 || response.status === 403 ? 'GitLab rejected this Personal Access Token.' : `GitLab returned ${response.status}.`);
+    }
+
+    const json = (await response.json()) as { username?: string };
+
+    return json.username ? `@${json.username}` : undefined;
   }
 
   private async fetchGitHubAccount(accessToken: string, fetchFn: typeof fetch, signal?: AbortSignal): Promise<string | undefined> {

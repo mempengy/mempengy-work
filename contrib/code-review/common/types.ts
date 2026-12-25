@@ -113,7 +113,6 @@ export interface AuthStatus {
   isConnected: boolean;
   account?: string;
   needsReauth?: boolean;
-  clientIdConfigured: boolean;
 }
 
 export interface GitLabServerView {
@@ -129,7 +128,6 @@ export interface CodeReviewConfigView {
   showPrivateNotes: boolean;
   reviewModel: string | null;
   reviewSkillIds: string[];
-  githubClientId?: string;
   githubAuth: AuthStatus;
   gitlabServers: GitLabServerView[];
   gitlabRedirectUri: string;
@@ -138,10 +136,11 @@ export interface CodeReviewConfigView {
 
 export interface AuthFlowStart {
   flowId: string;
-  kind: 'device' | 'pkce';
+  kind: 'device' | 'pkce' | 'pat_required';
   userCode?: string;
   verificationUri?: string;
   expiresAt?: number;
+  reason?: string;
 }
 
 export interface GitRefsResult {

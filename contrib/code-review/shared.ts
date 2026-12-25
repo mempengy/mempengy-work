@@ -42,13 +42,15 @@ export interface CodeReviewApi {
   }) => CodeReviewConfigView;
   listSkills: (repoPath?: string | null) => ReviewSkillItem[];
 
-  // OAuth 2.0 (GitHub Device Flow + GitLab PKCE)
-  startGitHubSignIn: (input?: { clientId?: string }) => Promise<AuthFlowStart>;
+  // OAuth 2.0 (GitHub Device Flow + GitLab PKCE / DCR) & Personal Access Token fallback
+  startGitHubSignIn: () => Promise<AuthFlowStart>;
+  signInGitHubWithToken: (token: string) => Promise<AuthStatus>;
   cancelSignIn: (flowId: string) => void;
   signOutGitHub: () => AuthStatus;
   saveGitLabServer: (input: { id?: string; baseUrl: string; label?: string; clientId?: string }) => GitLabServerView[];
   removeGitLabServer: (serverId: string) => GitLabServerView[];
   startGitLabSignIn: (serverId: string) => Promise<AuthFlowStart>;
+  signInGitLabWithToken: (input: { serverId: string; token: string }) => Promise<GitLabServerView[]>;
   signOutGitLab: (serverId: string) => GitLabServerView[];
 
   // Launcher & discovery
