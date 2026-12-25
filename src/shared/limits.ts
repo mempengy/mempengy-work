@@ -70,8 +70,6 @@ const CORE: Record<string, Limits> = {
   // Visuals
   show_image: free(),
   show_frame: free(),
-  html_create: edits(),
-  html_update: edits(),
   // Files in the workspace
   write_file: edits(),
   edit_file: edits(),

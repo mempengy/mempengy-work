@@ -8,6 +8,7 @@ import { CommentStore } from '../src/main/comments';
 import { artifactTools } from '../src/main/agent/tools/artifact-tools';
 import { ArtifactSession } from '../src/main/agent/tools/artifact-session';
 import { artifactFlowTools } from '../contrib/flow/server/tools';
+import { artifactHtmlTools } from '../contrib/html/server/tools';
 import { flowLinkMarker, parseFlow, parseFlowLink } from '../src/shared/flow';
 import { docLinkMarker, parseDocLink } from '../src/shared/doc-link';
 
@@ -66,7 +67,8 @@ const cs = new CommentStore(db);
 const tools: Record<string, StructuredToolInterface> = Object.fromEntries(
   [
     ...artifactTools(store, cs),
-    ...artifactFlowTools(new ArtifactSession(store, cs, undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' }))
+    ...artifactFlowTools(new ArtifactSession(store, cs, undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' })),
+    ...artifactHtmlTools(new ArtifactSession(store, cs, undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' }))
   ].map((tool) => [tool.name, tool])
 );
 const cfg = { configurable: { thread_id: t2.id } };
@@ -103,7 +105,8 @@ threads.markSideChat(side.id, { type: 'doc', label: 'Brief', quote: 'Hello' });
 const sideTools: Record<string, StructuredToolInterface> = Object.fromEntries(
   [
     ...artifactTools(store, cs, { resourceThreadId: (id) => threads.resourceThreadId(id) }),
-    ...artifactFlowTools(new ArtifactSession(store, cs, undefined, { resourceThreadId: (id) => threads.resourceThreadId(id), actorOf: () => 'persona' }))
+    ...artifactFlowTools(new ArtifactSession(store, cs, undefined, { resourceThreadId: (id) => threads.resourceThreadId(id), actorOf: () => 'persona' })),
+    ...artifactHtmlTools(new ArtifactSession(store, cs, undefined, { resourceThreadId: (id) => threads.resourceThreadId(id), actorOf: () => 'persona' }))
   ].map((tool) => [tool.name, tool])
 );
 const sideCfg = { configurable: { thread_id: side.id } };
@@ -233,7 +236,8 @@ console.log('artifacts: all checks passed');
   const tool: Record<string, StructuredToolInterface> = Object.fromEntries(
     [
       ...artifactTools(store, cs),
-      ...artifactFlowTools(new ArtifactSession(store, cs, undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' }))
+      ...artifactFlowTools(new ArtifactSession(store, cs, undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' })),
+      ...artifactHtmlTools(new ArtifactSession(store, cs, undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' }))
     ].map((tool) => [tool.name, tool])
   );
   const c3 = { configurable: { thread_id: t3.id } };

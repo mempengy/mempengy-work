@@ -1,12 +1,12 @@
 import { ArrowUpRight, Monitor } from 'lucide-preact';
 
-import { useDocs } from '@/docs';
-import { setPane } from '@/layout';
-import { openTab } from '@/tabs';
-import { cn } from '@/lib/utils';
-import { cardClass } from './ui/card';
-import { copy } from '../../../themes/active';
-import { usePaneThreadId } from '@/pane-context';
+import { useDocs } from '../../../src/renderer/src/docs';
+import { setPane } from '../../../src/renderer/src/layout';
+import { openTab } from '../../../src/renderer/src/tabs';
+import { cn } from '../../../src/renderer/src/lib/utils';
+import { cardClass } from '../../../src/renderer/src/components/ui/card';
+import { copy } from '../../../src/themes/active';
+import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
 
 /** Clickable preview card for a `kind: 'html'` sandboxed visual mockup artifact. */
 export function HtmlLinkCard({ htmlId, title: fallbackTitle, className }: { htmlId: number; title?: string; className?: string }) {

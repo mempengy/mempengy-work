@@ -28,7 +28,11 @@ export const artifactTypes: Record<ArtifactKind, ArtifactTypeWindow> = {
     noun: (format) => featureArtifactType('a2ui')?.noun(format) ?? copy.editor.kind.visual,
     listNoun: (format) => featureArtifactType('a2ui')?.listNoun?.(format) ?? copy.editor.kind.visualArtifact
   },
-  html: { Icon: () => Monitor, noun: () => copy.editor.kind.canvas, listNoun: () => copy.editor.kind.canvas },
+  html: {
+    Icon: (format) => featureArtifactType('html')?.icon(format) ?? Monitor,
+    noun: (format) => featureArtifactType('html')?.noun(format) ?? copy.editor.kind.canvas,
+    listNoun: (format) => featureArtifactType('html')?.noun(format) ?? copy.editor.kind.canvas
+  },
   // Excel and PowerPoint files come from a feature; the plain look is the document's until it has loaded.
   office: {
     Icon: (format) => featureArtifactType('office')?.icon(format) ?? FileText,

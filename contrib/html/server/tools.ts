@@ -1,9 +1,9 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { htmlLinkMarker, validateHtml } from '../../../shared/html';
-import { safe } from './tool-helpers';
-import { titleArg, authorArg, replaceArg, baseVersionArg, idArg } from './artifact-args';
-import type { ArtifactSession } from './artifact-session';
+import { htmlLinkMarker, validateHtml } from '../../../src/shared/html';
+import { safe } from '../../../src/main/agent/tools/tool-helpers';
+import { titleArg, authorArg, replaceArg, baseVersionArg, idArg } from '../../../src/main/agent/tools/artifact-args';
+import type { ArtifactSession } from '../../../src/main/agent/tools/artifact-session';
 
 function htmlCreateTool(session: ArtifactSession) {
   const { store, taskOf, guardReplace, creating } = session;
@@ -76,6 +76,6 @@ function htmlUpdateTool(session: ArtifactSession) {
   );
 }
 
-export function artifactVisualTools(session: ArtifactSession) {
+export function artifactHtmlTools(session: ArtifactSession) {
   return [htmlCreateTool(session), htmlUpdateTool(session)];
 }

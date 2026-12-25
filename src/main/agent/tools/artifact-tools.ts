@@ -4,7 +4,6 @@ import type { CommentStore } from '../../comments';
 import { ArtifactSession, type ClaimAccess } from './artifact-session';
 import { artifactDocTools } from './artifact-doc-tools';
 import { artifactCollabTools } from './artifact-collab-tools';
-import { artifactVisualTools } from './artifact-visual-tools';
 
 export { authorArg } from './artifact-args';
 
@@ -20,5 +19,5 @@ export function artifactTools(
 ) {
   const session = new ArtifactSession(store, comments, claims, { resourceThreadId, actorOf });
 
-  return [...artifactDocTools(session), ...artifactVisualTools(session), ...artifactCollabTools(session)];
+  return [...artifactDocTools(session), ...artifactCollabTools(session)];
 }

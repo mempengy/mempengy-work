@@ -111,8 +111,6 @@ const CORE: Record<string, Entry> = {
   artifact_comment_resolve: artifact(),
   artifact_claim: artifact(),
   artifact_release: artifact(),
-  html_create: artifact(),
-  html_update: artifact(),
   show_image: entry('internal'),
   show_frame: entry('internal'),
 

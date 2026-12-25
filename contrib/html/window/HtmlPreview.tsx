@@ -1,38 +1,17 @@
-import { VersionHistory } from './version-history';
-import { ArtifactMeta } from './ArtifactMeta';
+import { VersionHistory } from '../../../src/renderer/src/components/version-history';
+import { ArtifactMeta } from '../../../src/renderer/src/components/ArtifactMeta';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Code2, Eye, Maximize2, Monitor, Smartphone, Tablet } from 'lucide-preact';
 
-import { useArtifactSession } from './use-artifact-session';
-import { flushEditors } from './editor-state';
-import { SaveNotice } from './SaveNotice';
-import { buildMockupSrcDoc, HTML_VIEWPORT_WIDTH, type HtmlViewport } from '../../../shared/html';
-import type { ArtifactVersion } from '../../../shared/ipc';
-import { cn } from '@/lib/utils';
-import { api } from '@/api';
-import { copy } from '../../../themes/active';
-import { usePaneThreadId } from '@/pane-context';
-import { usePaneView } from '@/components/pane-view';
-
-/** Download the active HTML mockup artifact as a standalone .html file. */
-export async function downloadHtml(id: string | null, docId: number) {
-  if (!id) {
-    return;
-  }
-
-  await flushEditors();
-  const artifact = await api.artifacts.get(id, docId);
-  if (!artifact) {
-    return;
-  }
-
-  const url = URL.createObjectURL(new Blob([buildMockupSrcDoc(artifact.markdown)], { type: 'text/html' }));
-  const el = document.createElement('a');
-  el.href = url;
-  el.download = `${artifact.title.replace(/[^\w .-]+/g, '').trim() || 'canvas'}.html`;
-  el.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+import { useArtifactSession } from '../../../src/renderer/src/components/use-artifact-session';
+import { SaveNotice } from '../../../src/renderer/src/components/SaveNotice';
+import { buildMockupSrcDoc, HTML_VIEWPORT_WIDTH, type HtmlViewport } from '../../../src/shared/html';
+import type { ArtifactVersion } from '../../../src/shared/ipc';
+import { cn } from '../../../src/renderer/src/lib/utils';
+import { api } from '../../../src/renderer/src/api';
+import { copy } from '../../../src/themes/active';
+import { usePaneThreadId } from '../../../src/renderer/src/pane-context';
+import { useHtmlHistoryOpen } from './history-state';
 
 const VIEWPORTS: { id: HtmlViewport; label: string; icon: typeof Monitor }[] = [
   { id: 'full', label: copy.common.full, icon: Maximize2 },
@@ -137,7 +116,7 @@ function Mockup({ artifact, mode, draft, width, onEdit }: MockupProps) {
  * so untrusted markup cannot access the Electron app origin or reach the network.
  */
 export function HtmlPreview({ docId }: { docId: number }) {
-  const { htmlHistoryOpen } = usePaneView();
+  const htmlHistoryOpen = useHtmlHistoryOpen();
   const tid = usePaneThreadId();
   const showHistory = htmlHistoryOpen.value;
   const session = useArtifactSession(tid, docId);

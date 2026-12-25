@@ -2,6 +2,7 @@
 import type { RendererFeature } from '../src/renderer/src/contrib-host/types';
 import { computerRenderer } from './computer/renderer';
 import { a2uiRenderer } from './a2ui/renderer';
+import { htmlRenderer } from './html/renderer';
 import { flowRenderer } from './flow/renderer';
 import { officeRenderer } from './office/renderer';
 import { huddleRenderer } from './huddle/renderer';
@@ -23,5 +24,6 @@ export const rendererFeatures: RendererFeature[] = [
   computerRenderer,
   officeRenderer,
   flowRenderer,
-  a2uiRenderer
+  a2uiRenderer,
+  htmlRenderer
 ];
