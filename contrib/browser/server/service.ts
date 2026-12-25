@@ -36,6 +36,9 @@ const VIEWPORT = { width: 1280, height: 800 };
 const SETTLE_DELAYS_MS = [150, 200, 300, 500]; // before each read of the page after an action
 
 /** One agent-drivable browser tab. Page content is untrusted: it is wrapped so the model treats it as data. */
+/** The longest a picture of the page is waited for. */
+const STILL_WAIT_MS = 600;
+
 export class BrowserService {
   readonly view: WebContentsView;
   readonly tree = new PageTree();
@@ -144,9 +147,10 @@ export class BrowserService {
       await this.painted();
     }
 
-    const image = await this.wc.capturePage();
+    // A page that is still loading, or a view with no place yet, may never hand a picture back; the caller must not wait for ever.
+    const image = await Promise.race([this.wc.capturePage(), new Promise<undefined>((resolve) => setTimeout(resolve, STILL_WAIT_MS))]);
 
-    return image.isEmpty() ? '' : `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}`;
+    return !image || image.isEmpty() ? '' : `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}`;
   }
 
   /** Give the page time to react to a resize. Bounded, since a busy page may never answer. */
