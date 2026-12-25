@@ -37,7 +37,8 @@ export interface ChatIpc {
     permission?: PermissionMode
   ) => ThreadRow;
   'threads:setPlan': (id: string, on: boolean) => void;
-  'threads:setHuddleMode': (id: string, on: boolean) => void;
+  /** Switches one of a feature's modes on or off for a chat. */
+  'threads:setMode': (id: string, feature: string, on: boolean) => void;
   'threads:setPermission': (id: string, permission: PermissionMode) => void;
   /** Refused while the chat, or one that follows its choice, is running. */
   'threads:setSandbox': (id: string, isEnabled: boolean) => void;

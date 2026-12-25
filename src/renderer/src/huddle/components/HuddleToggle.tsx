@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/button';
 import { Tip } from '../../components/ui/tooltip';
 import { copy } from '../../../../themes/active';
 import { isHuddleLive } from '../members';
-import { hasHuddleMode, toggleHuddle } from '../mode';
+import { hasHuddleMode, isHuddleModeOn, toggleHuddle } from '../mode';
 import { usePaneMode, usePaneNewChat, usePaneThread } from '@/pane-context';
 
 /** Huddle mode switch for work chats: the agent decides who joins and starts the huddle; you approve it. Off-limits while a huddle runs. */
@@ -17,7 +17,7 @@ export function HuddleToggle() {
   }
 
   const live = !!thread && isHuddleLive(thread.id);
-  const on = !live && (thread ? thread.huddle : newChat.isHuddled);
+  const on = !live && isHuddleModeOn(thread, newChat.modes);
   const idleTitle = on ? copy.chat.huddleMode.on : copy.chat.huddleMode.off;
   const title = live ? copy.chat.huddleMode.running : idleTitle;
 

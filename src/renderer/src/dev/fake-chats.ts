@@ -54,7 +54,7 @@ let fakeThreads: ThreadRow[] = mockThreads.map((thread, i) => ({
   model: fakeSettings.activeModel,
   mode: (/refactor|fix|test/i.test(thread.title) ? 'code' : 'work') as ThreadMode,
   plan: false,
-  huddle: false,
+  modes: [],
   permission: null,
   sandbox: null,
   updatedAt: Date.now() - i * 3_600_000
@@ -95,7 +95,7 @@ export const chatAnswers: Answers = {
       model: settings.activeModel,
       mode: proj?.mode ?? (args[3] as ThreadMode | undefined) ?? 'work',
       plan: false,
-      huddle: false,
+      modes: [],
       permission: (args[5] as PermissionMode | undefined) ?? settings.permissionMode,
       sandbox: null,
       updatedAt: Date.now()
@@ -219,8 +219,11 @@ export const chatAnswers: Answers = {
     sandbox: fakeThreads.find((thread) => thread.id === args[0])?.sandbox ?? null,
     isSandboxLocked: false
   }),
-  'threads:setHuddleMode': async (...args) => {
-    fakeThreads = fakeThreads.map((thread) => (thread.id === args[0] ? { ...thread, huddle: !!args[1] } : thread));
+  'threads:setMode': async (...args) => {
+    const [id, feature, isOn] = args as [string, string, boolean];
+    fakeThreads = fakeThreads.map((thread) =>
+      thread.id === id ? { ...thread, modes: isOn ? [...new Set([...thread.modes, feature])] : thread.modes.filter((other) => other !== feature) } : thread
+    );
   },
   'threads:setPlan': async (...args) => {
     fakeThreads = fakeThreads.map((thread) => (thread.id === args[0] ? { ...thread, plan: !!args[1] } : thread));

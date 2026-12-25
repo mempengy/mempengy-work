@@ -12,9 +12,9 @@ export interface NewChat {
   projectId: string | null;
   /** A folder chosen for a code chat that does not have a project yet. */
   folderPath: string | null;
-  /** Plan and huddle mode are applied when the first message creates the chat. */
+  /** Plan mode and the modes of features (by feature id) are applied when the first message creates the chat. */
   isPlanned: boolean;
-  isHuddled: boolean;
+  modes: string[];
 }
 
 const NEW_CHATS_KEY = 'pengy.newChats';
@@ -22,7 +22,7 @@ const NEW_CHATS_KEY = 'pengy.newChats';
 /** The new chat of each split pane, so that two side by side stay apart. */
 const newChats = signal<Record<string, NewChat>>(windowStore.json(NEW_CHATS_KEY, {}));
 
-const createNewChat = (): NewChat => ({ mode: appMode.value, projectId: null, folderPath: null, isPlanned: false, isHuddled: false });
+const createNewChat = (): NewChat => ({ mode: appMode.value, projectId: null, folderPath: null, isPlanned: false, modes: [] });
 
 export const newChatIn = (paneId: string | null): NewChat => newChats.value[paneId ?? ''] ?? createNewChat();
 

@@ -96,7 +96,7 @@ export async function runScope(task: ScopeTask, options: ScopeRunOptions): Promi
 
   const world = createWorld('threads', options, { dir, spill }, { canHatch: true, handleEvent });
   const chat = world.threads.create(null, options.model, { title: task.id });
-  world.threads.setHuddleMode(chat.id, options.isHuddleMode);
+  world.threads.setMode(chat.id, 'huddle', options.isHuddleMode);
   const timer = setTimeout(() => finish({ ended: 'timeout' }), options.timeoutMs ?? 3 * 60_000);
   let outcome: Ending;
   try {

@@ -42,7 +42,7 @@ export class HuddleService extends HuddleQuestions {
     const huddle = this.d.huddles.create(threadId, goal.trim(), this.d.budget?.());
     this.d.huddles.setFocus(threadId, null); // a Huddle session takes over the conversation
     // Huddle mode did its job: the toggle goes off while the huddle runs and stays off after it.
-    this.d.threads.setHuddleMode?.(threadId, false);
+    this.d.threads.setMode?.(threadId, 'huddle', false);
     this.d.emit?.(threadId, { type: 'huddle_marker', at: 'start', huddleId: huddle.id, goal: huddle.goal, title: title?.trim() || undefined, ts: Date.now() });
     for (const id of hatIds) {
       this.join(threadId, id, !first.includes(id)); // the start line says who is in it

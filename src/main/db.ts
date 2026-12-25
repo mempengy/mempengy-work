@@ -6,7 +6,7 @@ import type { SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
 import { and, desc, eq, inArray, isNotNull, isNull, notExists, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { OWNED_KINDS, ownerChatOf } from './chat-owner';
 import { orm } from './migrations';
-import { sideChats, threadMeta, threads, workers, type ThreadKind, type TitleSource } from './schema';
+import { chatModes, sideChats, threadMeta, threads, workers, type ThreadKind, type TitleSource } from './schema';
 import { copy } from '../themes/active';
 
 /** What a chat list row carries. */
@@ -20,7 +20,10 @@ export const threadRow = {
   model: threads.model,
   mode: threads.mode,
   plan: threads.plan,
-  huddle: threads.huddle,
+  /** The modes features have switched on for the chat, by feature id. */
+  modes: sql<string>`(SELECT COALESCE(group_concat(feature), '') FROM chat_modes WHERE thread_id = ${threads.id})`.mapWith((joined) =>
+    joined ? String(joined).split(',') : []
+  ),
   permission: threads.permission,
   sandbox: threads.sandbox,
   updatedAt: threads.updatedAt
@@ -124,7 +127,7 @@ export class ThreadStore {
       })
       .run();
 
-    return { id, title: shownTitle, workspace, workspaceId, projectId, parentId, model, mode, plan: false, huddle: false, permission, sandbox, updatedAt: now };
+    return { id, title: shownTitle, workspace, workspaceId, projectId, parentId, model, mode, plan: false, modes: [], permission, sandbox, updatedAt: now };
   }
 
   /** What a chat remembers beside its transcript: messages waiting to be sent, and the last context usage. */
@@ -249,8 +252,24 @@ export class ThreadStore {
     this.orm.update(threads).set({ plan: on }).where(eq(threads.id, id)).run();
   }
 
-  setHuddleMode(id: string, on: boolean) {
-    this.orm.update(threads).set({ huddle: on }).where(eq(threads.id, id)).run();
+  /** A feature switches one of its modes on or off for a chat. */
+  setMode(id: string, feature: string, on: boolean) {
+    if (on) {
+      this.orm.insert(chatModes).values({ threadId: id, feature }).onConflictDoNothing().run();
+    } else {
+      this.orm
+        .delete(chatModes)
+        .where(and(eq(chatModes.threadId, id), eq(chatModes.feature, feature)))
+        .run();
+    }
+  }
+
+  hasMode(id: string, feature: string): boolean {
+    return !!this.orm
+      .select({ feature: chatModes.feature })
+      .from(chatModes)
+      .where(and(eq(chatModes.threadId, id), eq(chatModes.feature, feature)))
+      .get();
   }
 
   isComputerAllowed(id: string): boolean {

@@ -1,6 +1,7 @@
 import type { ThreadMode } from '../../../shared/events';
 import type { ThreadRow } from '../../../shared/ipc';
-import { changeNewChat, focusedNewChat, setHuddleMode } from '../state';
+import { changeNewChat, focusedNewChat, setChatMode } from '../state';
+import { HUDDLE_FEATURE } from '../../../shared/huddle/events';
 import { isHuddleLive } from './members';
 import { isHuddleEnabled } from './settings';
 
@@ -10,10 +11,16 @@ export const hasHuddleMode = (mode: ThreadMode): boolean => isHuddleEnabled() &&
 /** It cannot be switched while a huddle runs. */
 export const canStartHuddle = (thread: ThreadRow | undefined, mode: ThreadMode): boolean => hasHuddleMode(mode) && !isHuddleLive(thread?.id ?? null);
 
+/** Whether huddle mode is on, for the chat or, with no chat yet, the one about to be made. */
+export const isHuddleModeOn = (thread: ThreadRow | undefined, newChatModes: string[]): boolean =>
+  (thread ? thread.modes : newChatModes).includes(HUDDLE_FEATURE);
+
 export function toggleHuddle(thread: ThreadRow | undefined) {
   if (thread) {
-    void setHuddleMode(thread.id, !thread.huddle);
+    void setChatMode(thread.id, HUDDLE_FEATURE, !isHuddleModeOn(thread, []));
   } else {
-    changeNewChat({ isHuddled: !focusedNewChat().isHuddled });
-  } // no chat yet: applied when the first message creates it
+    // No chat yet: applied when the first message creates it.
+    const { modes } = focusedNewChat();
+    changeNewChat({ modes: modes.includes(HUDDLE_FEATURE) ? modes.filter((feature) => feature !== HUDDLE_FEATURE) : [...modes, HUDDLE_FEATURE] });
+  }
 }

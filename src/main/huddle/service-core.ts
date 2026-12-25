@@ -39,7 +39,7 @@ export const DEFAULT_HUDDLE_OPTIONS: HuddleOptions = { directThreads: true, blin
 
 export interface HuddleServiceDeps extends HuddleLimitDeps {
   huddles: HuddleStore;
-  threads: Pick<ThreadStore, 'create' | 'get'> & Partial<Pick<ThreadStore, 'setHuddleMode'>>;
+  threads: Pick<ThreadStore, 'create' | 'get'> & Partial<Pick<ThreadStore, 'setMode'>>;
   artifacts: Pick<ArtifactStore, 'list'> & Partial<Pick<ArtifactStore, 'get'>>;
   comments: Pick<CommentStore, 'add' | 'reply' | 'resolve' | 'list'>;
   runs: HuddleRunner;

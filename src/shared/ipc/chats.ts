@@ -29,8 +29,8 @@ export interface ThreadRow {
   mode: ThreadMode;
   /** Plan mode is on: nothing can be changed until the user approves the agent's plan. */
   plan: boolean;
-  /** Huddle mode is on: the agent starts a huddle for the request. */
-  huddle: boolean;
+  /** The modes that features have switched on for the chat, by feature id: "huddle" has the agent start a huddle for the request. */
+  modes: string[];
   /** What the agent may do without asking in this chat; null follows the default in settings. */
   permission: PermissionMode | null;
   /** Whether this chat's commands run in the sandbox; null follows its parent chat, else the setting. */

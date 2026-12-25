@@ -53,8 +53,6 @@ export const threads = sqliteTable('threads', {
   mode: text().$type<ThreadMode>().notNull().default('work'),
   /** Plan mode: the agent may look but not change anything until the user approves its plan. */
   plan: integer({ mode: 'boolean' }).notNull().default(false),
-  /** Huddle mode: the agent starts a huddle for the user's request (the user still approves it). */
-  huddle: integer({ mode: 'boolean' }).notNull().default(false),
   /** The expert the user is talking to: a message with no @ goes to it while no Huddle session runs. Null when none. */
   focusHatId: text('focus_hat_id'),
   /** What the agent may do without asking, for this chat. Null (chats from before this existed) follows the default in settings. */
@@ -88,6 +86,18 @@ export const threadMeta = sqliteTable('thread_meta', {
   queue: text(),
   usage: text()
 });
+
+/** The modes a feature has switched on for a chat: a row means on. A feature names its own modes; the core only keeps them. */
+export const chatModes = sqliteTable(
+  'chat_modes',
+  {
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => threads.id, { onDelete: 'cascade' }),
+    feature: text().notNull()
+  },
+  (table) => [primaryKey({ columns: [table.threadId, table.feature] })]
+);
 
 export const sideChats = sqliteTable('side_chats', {
   threadId: text('thread_id')

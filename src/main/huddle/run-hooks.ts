@@ -10,7 +10,7 @@ import type { HuddleRow, HuddleStore, MemberRow } from './store';
 
 export interface HuddleRunHooksDeps {
   huddles: Pick<HuddleStore, 'member' | 'members' | 'get'>;
-  threads: Pick<ThreadStore, 'get'>;
+  threads: Pick<ThreadStore, 'get' | 'hasMode'>;
   /** Finds an expert by id: a preset, or one the user made. */
   hatOf: (id: string, chatId?: string) => Hat | undefined;
   /** Every expert a chat can use: the presets, the user's own, and those hatched in it. */
@@ -103,7 +103,7 @@ export function huddleRunHooks(deps: HuddleRunHooksDeps): RunHooks {
     // Also catch the facilitator up on any post-huddle expert exchanges since its last turn.
     notes: (threadId) => {
       const notes: string[] = [];
-      if (deps.threads.get(threadId)?.huddle) {
+      if (deps.threads.hasMode(threadId, 'huddle')) {
         notes.push(HUDDLE_MODE_NOTE);
       }
 
