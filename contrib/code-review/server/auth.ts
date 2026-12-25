@@ -17,6 +17,7 @@ import {
 import { normalizeBaseUrl, normalizeHost } from '../common/remote-url';
 import type { AuthFlowStart, AuthStatus, CodeReviewConfigView, DiffLayout, GitLabServerView } from '../common/types';
 import { codeReviewContract } from '../shared';
+import { theme } from '../../../src/feature-api/shared';
 
 export const GITLAB_LOOPBACK_PORT = 43821;
 export const GITLAB_CALLBACK_PATH = '/callback';
@@ -568,7 +569,7 @@ export class ReviewAuthManager {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
-          client_name: 'Pengy Code Review',
+          client_name: `${theme.brand.shortName} Code Review`,
           redirect_uris: [GITLAB_REDIRECT_URI],
           grant_types: ['authorization_code', 'refresh_token'],
           response_types: ['code'],
@@ -631,7 +632,9 @@ export class ReviewAuthManager {
       signal: AbortSignal.timeout(15_000)
     });
     if (!response.ok) {
-      throw new Error(response.status === 401 || response.status === 403 ? 'GitHub rejected this Personal Access Token.' : `GitHub returned ${response.status}.`);
+      throw new Error(
+        response.status === 401 || response.status === 403 ? 'GitHub rejected this Personal Access Token.' : `GitHub returned ${response.status}.`
+      );
     }
 
     const json = (await response.json()) as { login?: string };
@@ -645,7 +648,9 @@ export class ReviewAuthManager {
       signal: AbortSignal.timeout(15_000)
     });
     if (!response.ok) {
-      throw new Error(response.status === 401 || response.status === 403 ? 'GitLab rejected this Personal Access Token.' : `GitLab returned ${response.status}.`);
+      throw new Error(
+        response.status === 401 || response.status === 403 ? 'GitLab rejected this Personal Access Token.' : `GitLab returned ${response.status}.`
+      );
     }
 
     const json = (await response.json()) as { username?: string };

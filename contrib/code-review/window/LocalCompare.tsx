@@ -57,7 +57,7 @@ function RepositoryRow({ folder, folders }: { folder: string; folders: string[] 
           emptyText={copy.home.noMatch}
           onSelect={(path) => (reviewRepoFolder.value = path)}
         />
-        <Button variant="outline" onClick={() => void browse()}>
+        <Button variant="outline" class="h-9 rounded-lg px-3.5 text-[13px]" onClick={() => void browse()}>
           <FolderOpen size={13} />
           {copy.git.browse}
         </Button>
@@ -94,14 +94,13 @@ function RevisionRow({
           searchPlaceholder={copy.home.searchRefs}
           emptyText={copy.home.noMatch}
           onSelect={onBase}
-          isMono
           class="w-full"
         />
       </div>
       <Button
         variant="outline"
         size="icon"
-        class="size-9"
+        class="size-9 rounded-lg"
         title={copy.git.swap}
         aria-label={copy.git.swap}
         disabled={headRef === WORKING_TREE_REF}
@@ -122,7 +121,6 @@ function RevisionRow({
           searchPlaceholder={copy.home.searchRefs}
           emptyText={copy.home.noMatch}
           onSelect={onHead}
-          isMono
           class="w-full"
         />
       </div>

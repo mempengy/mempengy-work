@@ -54,7 +54,6 @@ function GitLabList({
           searchPlaceholder={copy.home.findProject}
           emptyText={copy.home.noMatch}
           onSelect={onProject}
-          isMono
         />
       </FilterBar>
       <PullList items={pulls} isLoading={isLoading} emptyText={copy.remote.emptyMrs} showSource={false} onOpen={openItem} />

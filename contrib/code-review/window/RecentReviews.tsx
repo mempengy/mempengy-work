@@ -32,7 +32,7 @@ function RecentCard({ session }: { session: ReviewSessionSummary }) {
     >
       <div class="flex items-center gap-1.5">
         <Icon size={13} class="shrink-0 text-muted-foreground" />
-        <span class={session.source === 'git' ? 'truncate font-mono text-xs font-semibold' : 'truncate text-xs font-semibold'}>{session.title}</span>
+        <span class="truncate text-xs font-semibold">{session.title}</span>
       </div>
       <div class="truncate text-[11.5px] text-muted-foreground">{placeOf(session)}</div>
       <div class="mt-auto flex items-center gap-1.5 text-[11.5px] text-muted-foreground">

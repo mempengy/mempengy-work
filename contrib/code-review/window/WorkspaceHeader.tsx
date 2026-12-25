@@ -83,10 +83,10 @@ export function WorkspaceHeader({
           </>
         )}
         <ChevronRight size={12} class="shrink-0 text-muted-foreground/60" />
-        <h2 class="truncate font-mono text-[12.5px] font-semibold">{review.session.title}</h2>
+        <h2 class="truncate text-[13px] font-semibold">{review.session.title}</h2>
       </nav>
-      <span class="shrink-0 font-mono text-xs text-success">{`+${totals.additions}`}</span>
-      <span class="shrink-0 font-mono text-xs text-danger">{`−${totals.deletions}`}</span>
+      <span class="shrink-0 text-xs tabular-nums text-success">{`+${totals.additions}`}</span>
+      <span class="shrink-0 text-xs tabular-nums text-danger">{`−${totals.deletions}`}</span>
       <span class="flex-1" />
       <ProgressPill sessionId={review.session.id} />
       <LayoutToggle layout={layout} />

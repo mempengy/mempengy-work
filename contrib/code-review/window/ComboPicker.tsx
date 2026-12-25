@@ -26,7 +26,6 @@ export function ComboPicker({
   emptyText,
   onSelect,
   footer,
-  isMono = false,
   class: cls
 }: {
   icon?: ComponentChildren;
@@ -37,7 +36,6 @@ export function ComboPicker({
   emptyText: string;
   onSelect: (value: string) => void;
   footer?: ComponentChildren;
-  isMono?: boolean;
   class?: string;
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -50,7 +48,7 @@ export function ComboPicker({
           class={cn('flex h-9 min-w-0 items-center gap-2 rounded-lg border bg-card px-3 text-left text-[13px] transition-colors hover:bg-accent/50', cls)}
         >
           {icon && <span class="shrink-0 text-muted-foreground">{icon}</span>}
-          <span class={cn('min-w-0 flex-1 truncate', isMono && 'font-mono text-xs')}>{selectedLabel}</span>
+          <span class="min-w-0 flex-1 truncate">{selectedLabel}</span>
           <ChevronsUpDown size={13} class="shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
@@ -70,7 +68,7 @@ export function ComboPicker({
                       setIsOpen(false);
                     }}
                   >
-                    <span class={cn('min-w-0 flex-1 truncate', isMono && 'font-mono text-xs')}>{item.label}</span>
+                    <span class="min-w-0 flex-1 truncate">{item.label}</span>
                     {item.hint && <span class="max-w-32 shrink-0 truncate text-[11px] text-muted-foreground">{item.hint}</span>}
                     {item.value === value && <Check size={13} class="shrink-0" />}
                   </CommandItem>

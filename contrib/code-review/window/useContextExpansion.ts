@@ -46,5 +46,14 @@ export function useContextExpansion(sessionId: string, filePath: string, getHunk
     [fileLines, sessionId, filePath, getHunks]
   );
 
-  return { fills, fileLines, status, expand };
+  const collapse = useCallback((hunkIndex: number) => {
+    setFills((previous) => {
+      const next = new Map(previous);
+      next.delete(hunkIndex);
+
+      return next;
+    });
+  }, []);
+
+  return { fills, fileLines, status, expand, collapse };
 }

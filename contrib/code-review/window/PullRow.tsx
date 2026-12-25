@@ -23,7 +23,7 @@ export function PullRow({ item, showSource, onOpen }: { item: InboxItem; showSou
       <div class="min-w-0 flex-1 space-y-1">
         <div class="flex items-center gap-2">
           <span class="truncate text-[13.5px] font-semibold">{item.title}</span>
-          <span class="shrink-0 font-mono text-xs text-muted-foreground">{`${prefix}${item.number}`}</span>
+          <span class="shrink-0 text-xs text-muted-foreground">{`${prefix}${item.number}`}</span>
           {item.isDraft && (
             <Badge variant="muted" shape="pill">
               {copy.home.draft}
@@ -32,7 +32,7 @@ export function PullRow({ item, showSource, onOpen }: { item: InboxItem; showSou
         </div>
         <div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {showSource && <Badge variant="muted">{item.source === 'github' ? copy.sources.github : copy.sources.gitlab}</Badge>}
-          <span class="truncate font-mono">{item.repoSlug}</span>
+          <span class="truncate">{item.repoSlug}</span>
           <span>·</span>
           <Avatar size="sm" name={item.author} class="size-4 text-[9px]" />
           <span class="shrink-0">{item.author}</span>
@@ -41,8 +41,8 @@ export function PullRow({ item, showSource, onOpen }: { item: InboxItem; showSou
           {item.additions !== undefined && (
             <>
               <span>·</span>
-              <span class="shrink-0 font-mono text-success">{`+${item.additions}`}</span>
-              <span class="shrink-0 font-mono text-danger">{`−${item.deletions ?? 0}`}</span>
+              <span class="shrink-0 tabular-nums text-success">{`+${item.additions}`}</span>
+              <span class="shrink-0 tabular-nums text-danger">{`−${item.deletions ?? 0}`}</span>
             </>
           )}
           {item.changedFiles !== undefined && <span class="shrink-0">{`· ${copy.home.filesCount(item.changedFiles)}`}</span>}

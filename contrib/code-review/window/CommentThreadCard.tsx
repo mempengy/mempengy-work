@@ -1,4 +1,4 @@
-import { Check, MessageSquare, RotateCcw } from 'lucide-preact';
+import { Check, ChevronDown, MessageSquare, RotateCcw } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { cn, ipcErrorMessage, notice, personaName } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
@@ -29,14 +29,19 @@ import {
 /** The row a resolved thread folds into. */
 function ResolvedThreadRow({ thread, onShow }: { thread: CommentThread; onShow: () => void }) {
   return (
-    <div class="border-y bg-background px-4 py-2 font-sans">
-      <div class="flex max-w-3xl items-center gap-2 text-xs text-muted-foreground">
-        <Check size={13} class="text-success" />
-        <span class="flex-1">{copy.thread.resolvedSummary(thread.lineStart, thread.comments.length)}</span>
-        <Button variant="ghost" size="sm" onClick={onShow}>
+    <div class="border-y bg-background px-4 py-1.5 font-sans">
+      <button
+        type="button"
+        onClick={onShow}
+        class="group flex w-full max-w-3xl items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+      >
+        <Check size={13} class="shrink-0 text-success" />
+        <span>{copy.thread.resolvedSummary(thread.lineStart, thread.comments.length)}</span>
+        <span class="inline-flex items-center gap-0.5 font-medium text-foreground/70 group-hover:text-foreground">
           {copy.thread.show}
-        </Button>
-      </div>
+          <ChevronDown size={12} />
+        </span>
+      </button>
     </div>
   );
 }
@@ -218,8 +223,9 @@ export function CommentThreadCard({
         )}
 
         {!thread.isResolved && (
-          <div class="border-t p-3">
+          <div class="border-t">
             <ReviewComposer
+              isFlat
               isRemote={isRemote}
               remoteName={remoteName}
               persona={persona}

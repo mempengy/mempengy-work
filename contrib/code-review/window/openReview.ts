@@ -1,5 +1,7 @@
 import { ipcErrorMessage, notice } from '../../../src/feature-api/renderer';
 import type { RemotePullItem, ReviewSessionSummary } from '../common/types';
+import { folderName } from './codeFolders';
+import { friendlyGitError } from './gitErrors';
 import { activeReview, openingReviewKey, reviewApi, reviewLoading, reviewRepoFolder } from './state';
 
 /** A pull or merge request in the inbox, with where it came from. */
@@ -81,7 +83,7 @@ export async function openReview(target: OpenTarget): Promise<void> {
   try {
     activeReview.value = await load(target, reviewRepoFolder.value || null);
   } catch (e) {
-    notice.value = ipcErrorMessage(e);
+    notice.value = target.kind === 'git' ? friendlyGitError(ipcErrorMessage(e), folderName(target.repoPath)) : ipcErrorMessage(e);
   } finally {
     reviewLoading.value = false;
     openingReviewKey.value = null;

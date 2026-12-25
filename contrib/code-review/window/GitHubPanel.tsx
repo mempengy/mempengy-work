@@ -42,7 +42,6 @@ export function GitHubPanel({ config, onAuth }: { config: CodeReviewConfigView |
           searchPlaceholder={copy.home.searchRepos}
           emptyText={copy.home.noMatch}
           onSelect={setRepo}
-          isMono
         />
       </FilterBar>
       <PullList items={pulls.items} isLoading={pulls.isLoading} emptyText={copy.remote.emptyPrs} showSource={false} onOpen={openItem} />

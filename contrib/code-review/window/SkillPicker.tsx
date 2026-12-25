@@ -12,7 +12,7 @@ export function SkillPicker({ skills, selectedIds, onToggle }: { skills: ReviewS
   return (
     <div class="flex flex-wrap items-center gap-1.5">
       {selected.map((skill) => (
-        <span key={skill.id} class="enter inline-flex h-7 items-center gap-1.5 rounded-full border bg-card pl-2.5 pr-1 font-mono text-xs">
+        <span key={skill.id} class="enter inline-flex h-7 items-center gap-1.5 rounded-full border bg-card pl-2.5 pr-1 text-xs">
           <span class="max-w-40 truncate">{skill.name}</span>
           <span class="text-muted-foreground">{`+${skill.estimatedTokens}t`}</span>
           <button
@@ -53,8 +53,8 @@ export function SkillPicker({ skills, selectedIds, onToggle }: { skills: ReviewS
                   >
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-1.5">
-                        <span class="truncate font-mono text-xs font-medium">{skill.name}</span>
-                        <span class="shrink-0 font-mono text-[11px] text-muted-foreground">{`+${skill.estimatedTokens}t`}</span>
+                        <span class="truncate text-xs font-medium">{skill.name}</span>
+                        <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">{`+${skill.estimatedTokens}t`}</span>
                       </div>
                       <div class="truncate text-[11px] text-muted-foreground">{skill.description}</div>
                     </div>

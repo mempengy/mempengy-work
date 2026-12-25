@@ -110,7 +110,7 @@ function FindingsList({ findings, onSelectFinding }: { findings: PrivateNote[]; 
             <Badge variant={note.severity === 'bug' ? 'danger' : 'warning'}>{note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}</Badge>
             <span class="truncate text-xs font-medium">{note.shortTitle ?? note.body}</span>
           </span>
-          <span class="truncate font-mono text-[11px] text-muted-foreground">{`${note.filePath}:${note.line}`}</span>
+          <span class="truncate text-[11px] text-muted-foreground">{`${note.filePath}:${note.line}`}</span>
         </button>
       ))}
     </div>
@@ -132,7 +132,7 @@ function ThreadsList({ threads, onSelectFile }: { threads: CommentThread[]; onSe
           class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
         >
           <span class="truncate text-xs">{thread.comments[0]?.body ?? ''}</span>
-          <span class="truncate font-mono text-[11px] text-muted-foreground">{`${thread.filePath}:${thread.lineStart}`}</span>
+          <span class="truncate text-[11px] text-muted-foreground">{`${thread.filePath}:${thread.lineStart}`}</span>
         </button>
       ))}
     </div>

@@ -193,6 +193,34 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
       onOpenChange={(open) => !open && handleClose()}
       title={isGitHub ? copy.remote.connectGitHubTitle : copy.remote.connectGitLabTitle}
       description={isGitHub ? copy.remote.connectGitHubBody : copy.remote.connectGitLabBody}
+      footer={
+        <>
+          <span class="flex-1" />
+          <Button variant="outline" onClick={handleClose}>
+            {copy.remote.cancel}
+          </Button>
+          {!flow && isGitHub && (
+            <Button disabled={isBusy || (usePat && !patToken.trim())} onClick={() => void (usePat ? submitGitHubToken() : startGitHub())}>
+              {usePat ? copy.remote.signInWithToken : isConnected ? copy.remote.reconnect : copy.remote.signIn}
+            </Button>
+          )}
+          {!flow && !isGitHub && (
+            <>
+              {mode.isAddingServer && !usePat && (
+                <Button variant="outline" disabled={isBusy || !serverUrl.trim()} onClick={() => void saveAndSignInGitLab(false)}>
+                  {copy.remote.saveServer}
+                </Button>
+              )}
+              <Button
+                disabled={isBusy || (!existingServer && !serverUrl.trim()) || (usePat && !patToken.trim()) || (useClientId && !gitlabClientId.trim())}
+                onClick={() => void (usePat ? submitGitLabToken() : saveAndSignInGitLab(true))}
+              >
+                {usePat ? copy.remote.signInWithToken : isConnected ? copy.remote.reconnect : copy.remote.signIn}
+              </Button>
+            </>
+          )}
+        </>
+      }
     >
       <div class="space-y-4 text-xs">
         <div class="space-y-3.5">
@@ -212,19 +240,11 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
             <>
               <div class="space-y-1">
                 <Label>{copy.remote.serverUrlLabel}</Label>
-                <Input
-                  value={serverUrl}
-                  onInput={(e) => setServerUrl((e.target as HTMLInputElement).value)}
-                  placeholder={copy.remote.serverUrlPlaceholder}
-                />
+                <Input value={serverUrl} onInput={(e) => setServerUrl((e.target as HTMLInputElement).value)} placeholder={copy.remote.serverUrlPlaceholder} />
               </div>
               <div class="space-y-1">
                 <Label>{copy.remote.serverNameLabel}</Label>
-                <Input
-                  value={serverLabel}
-                  onInput={(e) => setServerLabel((e.target as HTMLInputElement).value)}
-                  placeholder={copy.sources.gitlab}
-                />
+                <Input value={serverLabel} onInput={(e) => setServerLabel((e.target as HTMLInputElement).value)} placeholder={copy.sources.gitlab} />
               </div>
             </>
           )}
@@ -344,32 +364,6 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
           )}
 
           {errorText && <div class="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-danger">{errorText}</div>}
-        </div>
-
-        <div class="flex items-center justify-end gap-2 border-t pt-3">
-          <Button variant="outline" onClick={handleClose}>
-            {copy.remote.cancel}
-          </Button>
-          {!flow && isGitHub && (
-            <Button disabled={isBusy || (usePat && !patToken.trim())} onClick={() => void (usePat ? submitGitHubToken() : startGitHub())}>
-              {usePat ? copy.remote.signInWithToken : isConnected ? copy.remote.reconnect : copy.remote.signIn}
-            </Button>
-          )}
-          {!flow && !isGitHub && (
-            <>
-              {mode.isAddingServer && !usePat && (
-                <Button variant="outline" disabled={isBusy || !serverUrl.trim()} onClick={() => void saveAndSignInGitLab(false)}>
-                  {copy.remote.saveServer}
-                </Button>
-              )}
-              <Button
-                disabled={isBusy || (!existingServer && !serverUrl.trim()) || (usePat && !patToken.trim()) || (useClientId && !gitlabClientId.trim())}
-                onClick={() => void (usePat ? submitGitLabToken() : saveAndSignInGitLab(true))}
-              >
-                {usePat ? copy.remote.signInWithToken : isConnected ? copy.remote.reconnect : copy.remote.signIn}
-              </Button>
-            </>
-          )}
         </div>
       </div>
     </Modal>

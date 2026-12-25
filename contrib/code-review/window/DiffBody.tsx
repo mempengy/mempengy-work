@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Loader2, Plus, UnfoldVertical } from 'lucide-preact';
+import { ChevronDown, ChevronUp, FoldVertical, Loader2, Plus, UnfoldVertical } from 'lucide-preact';
 import { Fragment, type ComponentChildren } from 'preact';
 import { cn } from '../../../src/feature-api/renderer';
 import type { DiffLayout, DiffLine, DiffSide, PrivateNote, ReviewSource } from '../common/types';
@@ -25,6 +25,7 @@ export interface DiffBodyContext {
   fileLines: readonly string[] | null;
   expandStatus: ExpandStatus;
   onExpand: (hunkIndex: number, direction: ExpandDirection) => void;
+  onCollapse: (hunkIndex: number) => void;
 }
 
 function Code({ text, language }: { text: string; language: string | undefined }) {
@@ -125,21 +126,30 @@ function ExpandControls({
 function HunkSeparator({
   prepared,
   remaining,
+  openedCount,
   isFirst,
   context,
-  onExpand
+  onExpand,
+  onCollapse
 }: {
   prepared: PreparedHunk;
   remaining: number;
+  openedCount: number;
   isFirst: boolean;
   context: DiffBodyContext;
   onExpand: (direction: ExpandDirection) => void;
+  onCollapse: () => void;
 }) {
   const { hunk, hiddenLines, section } = prepared;
   const isOpenable = remaining > 0 && context.expandStatus !== 'unavailable';
 
   return (
     <div class="flex h-7 items-center gap-2 border-y bg-muted/50 px-2 font-sans text-[11px] text-muted-foreground">
+      {openedCount > 0 && (
+        <ExpandButton label={copy.diff.hideLines(openedCount)} title={copy.diff.hideLinesTitle} onClick={onCollapse}>
+          <FoldVertical size={12} />
+        </ExpandButton>
+      )}
       {isOpenable && <ExpandControls remaining={remaining} isFirst={isFirst} status={context.expandStatus} onExpand={onExpand} />}
       {!isOpenable && remaining > 0 && hiddenLines > 0 && <span class="px-1 font-medium">{copy.diff.unchangedLines(remaining)}</span>}
       <span class="px-1 font-mono text-muted-foreground/70">{`@@ -${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount}`}</span>
@@ -316,9 +326,11 @@ export function DiffBody({ hunks, context }: { hunks: PreparedHunk[]; context: D
             <HunkSeparator
               prepared={prepared}
               remaining={opened.remaining}
+              openedCount={prepared.hiddenLines - opened.remaining}
               isFirst={hunkIndex === 0}
               context={context}
               onExpand={(direction) => context.onExpand(hunkIndex, direction)}
+              onCollapse={() => context.onCollapse(hunkIndex)}
             />
             <OpenedRows lines={opened.bottom} context={context} keyPrefix={`${hunkIndex}-bottom`} />
             {context.layout === 'unified'

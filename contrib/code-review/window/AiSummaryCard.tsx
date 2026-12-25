@@ -49,7 +49,7 @@ export function AiSummaryCard({ run, findings, onSelectFinding }: { run: ReviewR
           >
             <Badge variant={note.severity === 'bug' ? 'danger' : 'warning'}>{note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}</Badge>
             <span class="min-w-0 flex-1 truncate font-medium">{note.shortTitle ?? note.body}</span>
-            <span class="shrink-0 font-mono text-xs text-muted-foreground">{`${note.filePath.split('/').pop()}:${note.line}`}</span>
+            <span class="shrink-0 text-xs text-muted-foreground">{`${note.filePath.split('/').pop()}:${note.line}`}</span>
           </button>
         ))}
       </CollapsibleContent>

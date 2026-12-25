@@ -78,15 +78,15 @@ function FileCardHeader({
       <button type="button" onClick={onToggleCollapsed} class="flex min-w-0 items-center gap-2 text-left">
         {isCollapsed ? <ChevronRight size={14} class="shrink-0 text-muted-foreground" /> : <ChevronDown size={14} class="shrink-0 text-muted-foreground" />}
         <span class={cn('size-2 shrink-0 rounded-full', STATUS_DOT[file.status])} title={file.status} />
-        <span class="truncate font-mono text-[12px]">
+        <span class="truncate text-[12.5px]">
           {file.oldPath && <span class="text-muted-foreground">{`${file.oldPath} → `}</span>}
           <span class="text-muted-foreground">{directory}</span>
           <span class="font-semibold">{fileName}</span>
         </span>
       </button>
       <CopyPathButton path={file.path} />
-      <span class="shrink-0 font-mono text-[11px] text-success">{`+${file.additions}`}</span>
-      <span class="shrink-0 font-mono text-[11px] text-danger">{`−${file.deletions}`}</span>
+      <span class="shrink-0 text-[11px] tabular-nums text-success">{`+${file.additions}`}</span>
+      <span class="shrink-0 text-[11px] tabular-nums text-danger">{`−${file.deletions}`}</span>
       <span class="flex shrink-0 gap-0.5" aria-hidden="true">
         {diffstatSquares(file.additions, file.deletions).map((square, i) => (
           <i key={i} class={cn('size-2 rounded-[2px]', SQUARE_CLASS[square])} />
@@ -203,7 +203,8 @@ export const DiffFileCard = memo(function DiffFileCard({
       fills: expansion.fills,
       fileLines: expansion.fileLines,
       expandStatus: expansion.status,
-      onExpand: (hunkIndex, direction) => void expansion.expand(hunkIndex, direction)
+      onExpand: (hunkIndex, direction) => void expansion.expand(hunkIndex, direction),
+      onCollapse: expansion.collapse
     };
 
     return (

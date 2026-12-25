@@ -46,8 +46,9 @@ function FindingReplyBox({ note, sessionId, remoteName, onClose }: { note: Priva
   };
 
   return (
-    <div class="enter border-t p-3 pl-10">
+    <div class="enter border-t">
       <ReviewComposer
+        isFlat
         isRemote={false}
         remoteName={remoteName}
         persona={persona}

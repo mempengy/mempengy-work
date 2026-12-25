@@ -139,6 +139,8 @@ export const copy = {
     markViewed: 'viewed',
     copyPath: 'Copy path',
     closeLineComment: 'Close this comment box',
+    hideLines: (count: number) => `Hide ${count}`,
+    hideLinesTitle: 'Hide the lines opened here',
     showLines: (count: number) => `Show ${count} unchanged lines`,
     showAbove: (count: number) => `Show ${count} lines above`,
     showBelow: (count: number) => `Show ${count} lines below`,
@@ -255,6 +257,11 @@ export const copy = {
     noIssues: 'No issues found in this diff.'
   },
   errors: {
+    notGitRepo: (folder: string) => `“${folder}” isn't a Git repository. Pick the folder that has your project's .git folder in it.`,
+    cannotReadFolder: (folder: string) => `“${folder}” can't be read. Check that this app is allowed to open it in your system's privacy settings.`,
+    folderMissing: (folder: string) => `“${folder}” can't be found any more. Pick it again with Browse.`,
+    unknownRevision: "One of those branches or revisions isn't in this repository. Pick them again from the lists.",
+    gitFailed: "Git couldn't read this repository. Try picking the folder again.",
     invalidUrl: 'Could not recognize that URL. Paste a GitHub pull request or GitLab merge request link.',
     mentionBlocked: (persona: string, remote: string) => `@${persona} cannot be posted to ${remote}. Switch to Ask AI (private) instead.`
   }

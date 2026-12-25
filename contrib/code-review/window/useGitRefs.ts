@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ipcErrorMessage } from '../../../src/feature-api/renderer';
 import type { GitRefsResult } from '../common/types';
+import { folderName } from './codeFolders';
+import { friendlyGitError } from './gitErrors';
 import { reviewApi } from './state';
 
 /** The branches and tags of a folder's repository, or why they could not be read. */
@@ -23,7 +25,7 @@ export function useGitRefs(folder: string): { refs: GitRefsResult | null; error:
       .catch((e) => {
         if (!isCancelled) {
           setRefs(null);
-          setError(ipcErrorMessage(e));
+          setError(friendlyGitError(ipcErrorMessage(e), folderName(folder)));
         }
       });
 

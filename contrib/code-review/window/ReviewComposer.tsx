@@ -51,6 +51,7 @@ function MentionWarning({ persona, remoteName, onMoveToPrivate }: { persona: str
 }
 
 function ComposerFooter({
+  isFlat,
   persona,
   isRemote,
   isPrivate,
@@ -60,6 +61,7 @@ function ComposerFooter({
   onSubmit,
   onCancel
 }: {
+  isFlat: boolean;
   persona: string;
   isRemote: boolean;
   isPrivate: boolean;
@@ -70,7 +72,7 @@ function ComposerFooter({
   onCancel?: () => void;
 }) {
   return (
-    <div class="flex items-center gap-1.5 border-t px-2 py-1.5">
+    <div class={cn('flex items-center gap-1.5 px-2 py-1.5', !isFlat && 'border-t')}>
       {isRemote && !isPrivate && (
         <Button variant="ghost" size="sm" onClick={() => onModeChange('private')}>
           <Sparkles size={12} />
@@ -116,6 +118,7 @@ export function ReviewComposer({
   isBusy,
   rows = 3,
   isPrivateOnly = false,
+  isFlat = false,
   autoFocus = false
 }: {
   isRemote: boolean;
@@ -133,6 +136,8 @@ export function ReviewComposer({
   rows?: number;
   /** Always private, with no way to post: a reply to a finding. */
   isPrivateOnly?: boolean;
+  /** A band across the card it sits in, with no border or corners of its own, so it is not a box inside a box. */
+  isFlat?: boolean;
   autoFocus?: boolean;
 }) {
   const { isPrivate, willReply, hasLeak, canSubmit } = composerFlags({ isRemote, isPrivateOnly, mode, value, persona, isBusy });
@@ -140,8 +145,9 @@ export function ReviewComposer({
   return (
     <div
       class={cn(
-        'overflow-hidden rounded-lg border bg-card transition-colors focus-within:border-foreground/30',
-        isPrivate && 'border-primary/30 bg-primary/5 focus-within:border-primary/50'
+        'transition-colors',
+        isFlat ? 'bg-muted/40 focus-within:bg-muted/70' : 'overflow-hidden rounded-lg border bg-card focus-within:border-foreground/30',
+        isPrivate && !isFlat && 'border-primary/30 bg-primary/5 focus-within:border-primary/50'
       )}
     >
       {isPrivate && !isPrivateOnly && (
@@ -169,6 +175,7 @@ export function ReviewComposer({
       {hasLeak && <MentionWarning persona={persona} remoteName={remoteName} onMoveToPrivate={onMoveToPrivate} />}
 
       <ComposerFooter
+        isFlat={isFlat}
         persona={persona}
         isRemote={isRemote && !isPrivateOnly}
         isPrivate={isPrivate && !isPrivateOnly}
