@@ -273,6 +273,7 @@ export const fileAnswers: Answers = {
 
     return null;
   },
+  'artifacts:exportDocx': async () => null,
   'artifacts:saveBytes': async (...args) => {
     fakeOfficeBytes.set(args[1], args[2]);
     const doc = fakeDoc(args[0]).find((item) => item.id === args[1]);
