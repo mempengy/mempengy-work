@@ -138,7 +138,7 @@ src/main/      Electron main process: agent, tools, sandbox, storage
 src/renderer/  The window (Preact)
 src/shared/    Types and logic used by both
 src/themes/    Branding, colors and interface text
-contrib/       Self-contained features
+contrib/       Features: browser, computer use, Office, flow, a2ui, html, huddle, worker, git, lsp
 tests/         Tests
 bench/         Performance benchmarks
 evals/         Agent evaluations against real models
@@ -148,7 +148,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code fits together and [CONTR
 
 ### Adding a feature
 
-New self-contained features go in [`contrib/`](contrib/README.md), which has a step-by-step guide. A feature can add agent tools, tabs, settings pages and model providers without changing `src/`.
+Everything beyond the plain chat is a feature in [`contrib/`](contrib/README.md): the browser, computer use, Office files, diagrams, git and the huddle. A feature can add agent tools, tabs, settings pages, kinds of artifact, chat cards and model providers without changing `src/`. [Write your first feature](docs/write-your-first-feature.md) is a step-by-step guide, and `contrib/README.md` is the reference.
 
 ### File names
 
