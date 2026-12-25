@@ -1,4 +1,4 @@
-import { GitBranch, Inbox } from 'lucide-preact';
+import { GitBranch, GitPullRequest, Inbox } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { cn } from '../../../src/feature-api/renderer';
 import { copy } from '../copy';
@@ -70,10 +70,15 @@ export function ReviewHome() {
 
   return (
     <div class="scroll-y min-h-0 flex-1">
-      <div class="mx-auto flex w-full max-w-4xl flex-col gap-5 px-8 pb-10">
-        <div>
-          <h1 class="text-lg font-semibold tracking-tight">{copy.title}</h1>
-          <p class="mt-0.5 text-[13px] text-muted-foreground">{copy.subtitle}</p>
+      <div class="mx-auto flex w-full max-w-5xl flex-col gap-5 px-8 pb-10">
+        <div class="flex shrink-0 items-center gap-3">
+          <div class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+            <GitPullRequest size={17} />
+          </div>
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight">{copy.title}</h1>
+            <p class="mt-0.5 text-[13px] text-muted-foreground">{copy.subtitle}</p>
+          </div>
         </div>
 
         <ReviewOpener />
