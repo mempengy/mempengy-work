@@ -52,7 +52,7 @@ The `id` is the folder's name. Every tool is named `<id>_…`.
 
 ```ts
 // contrib/dice/shared.ts
-import { defineContract, type FeatureManifest } from '../../src/shared/contrib';
+import { defineContract, type FeatureManifest } from '../../src/feature-api/shared';
 
 export const dice: FeatureManifest = {
   id: 'dice',
@@ -78,8 +78,7 @@ export const diceContract = defineContract<DiceApi, DiceEvents>(dice.id);
 // contrib/dice/main.ts
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { safe, threadOf } from '../../src/main/agent/tools/tool-helpers';
-import { implement, type MainFeature } from '../../src/main/contrib-host/types';
+import { implement, safe, threadOf, type MainFeature } from '../../src/feature-api/main';
 import { dice, diceContract } from './shared';
 
 export const diceMain: MainFeature = {
@@ -129,9 +128,7 @@ export const copy = {
 ```tsx
 // contrib/dice/DiceTab.tsx
 import { useEffect, useState } from 'preact/hooks';
-import type { BodyProps } from '@/components/rightpane/tab-def';
-import { contribClient, onContribEvent } from '@/contrib-host/client';
-import type { ContribTab } from '@/tabs';
+import { contribClient, onContribEvent, type BodyProps, type ContribTab } from '../../src/feature-api/renderer';
 import { copy } from './copy';
 import { diceContract } from './shared';
 
@@ -159,7 +156,7 @@ export default function DiceTab({ threadId }: BodyProps<ContribTab>) {
 ```ts
 // contrib/dice/renderer.ts
 import { Dices } from 'lucide-preact';
-import type { RendererFeature } from '@/contrib-host/types';
+import type { RendererFeature } from '../../src/feature-api/renderer';
 import { copy } from './copy';
 import { dice } from './shared';
 
@@ -447,7 +444,7 @@ toolViews: { dice_roll: { load: () => import('./DiceResult') } }
 
 ```tsx
 // DiceResult.tsx
-import type { ToolViewProps } from '@/contrib-host/types';
+import type { ToolViewProps } from '../../src/feature-api/renderer';
 
 export default function DiceResult({ output }: ToolViewProps) {
   const value = output.match(/\d+/)?.[0];
@@ -526,8 +523,9 @@ Tests enforce these, most of them in `tests/architecture.test.ts`:
 
 - `src/` imports only the three registries, and a feature does not import another feature.
 - The main half imports nothing from the window half, or the other way round. `shared.ts` imports from neither.
-- A feature imports from `src/` only what is listed in `OPEN_TO_CONTRIB` in that test. To use another module, add it to the list in the
-  same change. Core changes then have to keep it working, so prefer small, stable modules. npm packages are free to use.
+- A feature imports from `src/` only through the facade, `src/feature-api/` (`main.ts`, `renderer.ts`, `shared.ts`), and the parts in
+  `@/components/ui/`. The facade only re-exports, so the core stays free to move what is behind it. To use something else, add its name to the
+  facade in the same change, one name at a time: the core then has to keep it working. npm packages are free to use.
 - A file named after a component is capitalized and exports it: `DiceTab.tsx` exports `DiceTab`.
 - No new `any`, literal colours, or text written directly in JSX. Take the app's name from `theme.brand` in `src/themes/active`.
 
@@ -572,7 +570,7 @@ What the core would otherwise keep to itself, a feature asks for in its manifest
 | `runs`            | start and stop runs, read and write transcripts, documents and comments       |
 | `core-stores`     | read the app's database and stores directly (`context.core`)                  |
 
-A feature that declares one may import more of `src/` than the list in `OPEN_TO_CONTRIB`. A feature of plain tools, tabs and settings needs none. The kinds of artifact (`flow`, `html`, `a2ui`, `office`) declare `core-stores` for the documents' store, `browser` and `computer` add `agent-extension` and `runs`, and the huddle declares all six.
+A feature that declares one may import more of `src/` than the facade gives. A feature of plain tools, tabs and settings needs none. The kinds of artifact (`flow`, `html`, `a2ui`, `office`) declare `core-stores` for the documents' store, `browser` and `computer` add `agent-extension` and `runs`, and the huddle declares all six.
 
 ## What is not covered
 

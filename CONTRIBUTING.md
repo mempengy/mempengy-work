@@ -59,4 +59,4 @@ The app must stay smooth. If you change the stream path, the transcript, the sto
 
 ## Pull requests
 
-Describe what changed and why in the first lines. Mention anything that changes a public extension point (`src/shared/contrib.ts`, the contract types, `OPEN_TO_CONTRIB`, the chat slots). Keep code that only moves between files in its own pull request, apart from behaviour changes. For a change to the window that you could see (a drag, a menu over the browser, the first launch), say how you checked it, or that you did not.
+Describe what changed and why in the first lines. Mention anything that changes a public extension point (`src/shared/contrib.ts`, the contract types, the facade in `src/feature-api/`, the chat slots). Keep code that only moves between files in its own pull request, apart from behaviour changes. For a change to the window that you could see (a drag, a menu over the browser, the first launch), say how you checked it, or that you did not.
