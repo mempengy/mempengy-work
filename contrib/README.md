@@ -5,6 +5,8 @@ settings page, a model provider. Use it for what the app can do without. Code th
 
 Features are compiled into the app. There is no runtime loading, so most mistakes are a type error or a failing test.
 
+New here? [Write your first feature](../docs/write-your-first-feature.md) builds one from an empty folder, with a database, a tool, a card in the chat, a tab and a test. This page is the reference. Every built-in capability of the app beyond the plain chat (the browser, computer use, the huddle, Office files, diagrams, git) is a feature in this folder, so each is also an example.
+
 - [Quick start](#quick-start): build a small feature, start to finish
 - [Choosing an extension point](#choosing-an-extension-point)
 - [Manifest](#manifest), [main process](#main-process), [IPC](#ipc), [window](#window)
@@ -29,8 +31,13 @@ contrib/
     shared.ts          the manifest and the IPC contract, imported by both halves
     main.ts            a MainFeature: tools, hooks, storage, providers
     renderer.ts        a RendererFeature: tabs, settings page, tool wording
-    …                  anything else: components, tools, store, copy
+    copy.ts            the words people read
+    server/            what main.ts uses (larger features)
+    common/            pure code both halves use
+    window/            what renderer.ts uses
 ```
+
+A small feature keeps its files beside `main.ts`. Split into `server/`, `common/` and `window/` when it grows, as `flow`, `browser`, `computer` and `huddle` have.
 
 The main process has Node and the file system but no DOM. The window has the DOM but no Node. That is why a feature has two halves,
 which talk over [IPC](#ipc). Leave out the half you do not need.
@@ -537,9 +544,36 @@ Tests enforce these, most of them in `tests/architecture.test.ts`:
 | The feature does nothing                                  | Look for `[contrib] <id>: … failed` in the terminal running `npm run dev`.                                                                          |
 | A call to the main process returns undefined in a browser | Add the method to `preview`.                                                                                                                        |
 
+## Beyond the plain parts
+
+These are in `FeatureRuntime`, `RendererFeature` and the chat slots. Each has a feature to read.
+
+| What                                                                                                                                                                                                                               | Where                                                                      | Example                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------- |
+| A kind of artifact: `artifactKinds` in the manifest and in `FeatureArtifactKinds` (`src/shared/artifact-kinds.ts`), `partRules` for claims, and `artifactTypes` in the window (icon, noun, lazy editor, link card, header buttons) | `src/main/contrib-host/types.ts`, `src/renderer/src/contrib-host/types.ts` | `flow/`, `html/`, `office/`               |
+| A tab that is a native view, which freezes into a picture under menus                                                                                                                                                              | `FeatureTab.nativeView`                                                    | `browser/window/`                         |
+| Chat slots: a strip under the header, a live card under the rows, approval cards and warnings, tool icons and groups, the places a turn worked in                                                                                  | `fillChatSlots` in `src/renderer/src/chat-slots.tsx`                       | `browser/window/register.ts`, `computer/` |
+| The app's windows                                                                                                                                                                                                                  | `FeatureRuntime.windows`                                                   | `browser/`                                |
+| Search what the feature keeps                                                                                                                                                                                                      | `FeatureRuntime.search`                                                    | `huddle/`, `worker/`                      |
+| A settings page among the system pages                                                                                                                                                                                             | `RendererFeature.settings` with `group: 'system'`                          | `computer/`                               |
+| A tool whose result holds a view                                                                                                                                                                                                   | `ContribTool.shows: 'window' \| 'page'`, `needsVision`                     | `computer/`, `browser/`                   |
+| Reading and writing files of a format the feature owns                                                                                                                                                                             | `FeatureRuntime.fileEngine` (`src/main/file-engine.ts`)                    | `office/`                                 |
+
+### Capabilities
+
+What the core would otherwise keep to itself, a feature asks for in its manifest's `capabilities` (`CAPABILITIES` in `src/shared/contrib.ts`). A part that needs one is ignored without it.
+
+| Capability        | Lets the feature                                                              |
+| ----------------- | ----------------------------------------------------------------------------- |
+| `participants`    | sign documents and comments as the agents it runs, and name them              |
+| `claims`          | hold claims on parts of documents, enforced on every agent write              |
+| `agent-extension` | change the chat's agent: its prompt, its rules, what it may see               |
+| `full-hooks`      | give run hooks that decide more (a role, who takes a message), as `fullHooks` |
+| `runs`            | start and stop runs, read and write transcripts, documents and comments       |
+| `core-stores`     | read the app's database and stores directly (`context.core`)                  |
+
+A feature that declares one may import more of `src/` than the list in `OPEN_TO_CONTRIB`. A feature of plain tools, tabs and settings needs none. The kinds of artifact (`flow`, `html`, `a2ui`, `office`) declare `core-stores` for the documents' store, `browser` and `computer` add `agent-extension` and `runs`, and the huddle declares all six.
+
 ## What is not covered
 
-There are no slots in the composer or the chat toolbar, nothing in the transcript beyond [tool views](#tool-views), no new artifact types, no database tables, and no way for a
-feature to create chats or start runs. If a feature needs one, add the extension point to `src/` first, as its own change.
-
-The huddle and side chats are core code for that reason.
+A feature cannot yet add a slot to the composer's toolbar beyond the ones in `ChatSlots`, and it cannot create chats of its own kind without the `runs` capability. If a feature needs a new extension point, add the point to `src/` first, as its own change, and say so in the pull request.

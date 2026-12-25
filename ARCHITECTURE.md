@@ -4,11 +4,11 @@ Mempengy Work is an Electron app: a main process that runs the agent and owns th
 
 ## The three processes
 
-| Folder | Runs in | Has | Does not have |
-| --- | --- | --- | --- |
-| `src/main/` | Electron main process | Node, the file system, SQLite, the agent, tools | the DOM |
-| `src/renderer/` | The window | the DOM, Preact, signals | Node |
-| `src/shared/` | Both | pure types and logic | anything process-specific |
+| Folder          | Runs in               | Has                                             | Does not have             |
+| --------------- | --------------------- | ----------------------------------------------- | ------------------------- |
+| `src/main/`     | Electron main process | Node, the file system, SQLite, the agent, tools | the DOM                   |
+| `src/renderer/` | The window            | the DOM, Preact, signals                        | Node                      |
+| `src/shared/`   | Both                  | pure types and logic                            | anything process-specific |
 
 `src/preload/` is the only bridge. `src/themes/` holds branding, colors and all text people read.
 
@@ -16,17 +16,59 @@ Everything the window asks of the main process is a channel in the typed contrac
 
 ## Core and features
 
-The **core** is what every chat needs: chats and runs, the agent loop, storage, the permission policy, windows and panes. A **feature** adds to the app without the core knowing it by name: a tool, a tab, a settings page, a model provider.
+The **core** is what every chat needs: chats and runs, the agent loop, storage, the permission policy, windows and panes. A **feature** adds to the app without the core knowing it by name: a tool, a tab, a settings page, a kind of artifact, a model provider. Every feature lives in `contrib/<id>/`, and everything the app can do beyond the plain chat is one:
 
-- `contrib/` holds features built on the extension API (`src/main/contrib-host/`, `src/renderer/src/contrib-host/`, `src/shared/contrib.ts`). Start with [`contrib/README.md`](contrib/README.md).
-- A feature that needs more than the plain parts (the huddle: it signs documents as its agents, holds claims, extends the agent, starts runs) declares `capabilities` in its manifest (`CAPABILITIES` in `src/shared/contrib.ts`) and gives those parts as `privileged` from `setup`. The host grants a part when the manifest declares the capability it needs (`src/main/contrib-host/privileged.ts`); any feature may declare any capability, and a feature that declares one is the only kind allowed to import beyond `OPEN_TO_CONTRIB`. Boot asks `features.privileged` for the joined parts, never a feature by name.
-- The core says what happened on one bus (`src/main/event-bus.ts`: `turnEnded`, `documentChanged`); a feature listens with `listen(bus)` and never needs the code that says it. A new event is one line in `AppEvents` and one `emit`.
-- Side chats and workers are still core code, joined through hooks (`RunHooks`, `ThreadHooks`). `tests/architecture.test.ts` keeps those joins narrow.
-- A feature can add a kind of artifact (flow diagrams, a2ui panels and html canvases do). It lists the kind in its manifest's `artifactKinds` and in `FeatureArtifactKinds` (declaration merging in `src/shared/artifact-kinds.ts`), supplies the tools, `partRules` for claims (`FeatureRuntime`), and in the window an `artifactTypes` entry (icon, noun, lazy editor, link card, header actions). The core keeps only `doc` and `office`; the test "the core does not name a kind of artifact that a feature adds" guards it. The in-app browser's main side lives in `contrib/browser/` (manager, tools, guard, the contract the tab calls). It learns about windows through `FeatureRuntime.windows` (`src/main/window-observers.ts`), asks what a page may reach through `CoreAccess.localAccess`, and gives the capture its page through `workingTabFrame`. The window side is the feature's too (`contrib/browser/window/`): the tab is a `FeatureTab` (`contrib:browser`; it asks for `create`, `forAddress`, `nativeView` to freeze under menus, `pulsesWhenActive`, `onClose`), and the chat reaches its live card, last view, tool icon and group through the chat slots `TranscriptTail`, `workedViews`, `toolIcons` and `toolGroups`; computer use fills the same slots (`wantsOf` and `approvalTitleOf` for the words on its approvals). The test "the window does not name the browser or its tools" guards it; layouts saved before are migrated in `tabs.ts`. Computer use's settings page is the feature's too: a `RendererFeature.settings` entry with `group: 'system'` puts a page among the system pages instead of under Experimental, and its rules and types live in `contrib/computer/common/rules.ts`. The effects of their tools are the generic `ui-read`, `ui-act` and `ui-access`, and a tool says in its manifest whether its result holds a view (`shows: 'window' | 'page'`, which trims old views and gives the chat a thumbnail) and whether it needs a model that can see (`needsVision`); the core asks `src/shared/tool-views.ts`, never the tool's name. Nothing from before the extractions is migrated: a fresh install is assumed. The Excel and PowerPoint codecs and deck engine live in `contrib/office/common/engine/`; the core asks them through `FileEngine` (`src/main/file-engine.ts`: blank file, text of a file, slides of a deck), which the office feature hands over as `fileEngine`. The store still keeps a `bytes` and `format` column for `office` artifacts, and `documents.ts` (reading PDF, Word, Excel and PowerPoint files from the workspace and attachments) stays core. One thing stays in the core on purpose: the chat-inline surface that `a2ui_show` draws, because transcript rows render it.
-- The huddle keeps its tables in a SQLite file of its own (`contrib/huddle/server/steps.ts`), exports and imports them as JSON, and removes a deleted chat's rows itself. Nothing under `src/` names it, bar two places (see the test "the core does not name the huddle").
-- The direction is one extension API for everything that is not core. New work should go through the hooks and registries, never add a feature's name to the core.
+| Feature                   | What it is                                                | Read it for                                             |
+| ------------------------- | --------------------------------------------------------- | ------------------------------------------------------- |
+| `scratchpad`, `meeting`   | Small examples: a note per chat, a tool with its own card | The smallest working features                           |
+| `git`, `lsp`, `codegraph` | Tools for code chats                                      | Tools that start programs                               |
+| `worker`                  | Background workers in their own folders                   | A feature with its own database and a tool group        |
+| `huddle`                  | Several expert agents in one chat                         | Capabilities, run hooks, a database of its own          |
+| `flow`, `a2ui`, `html`    | Kinds of artifact (diagrams, panels, canvases)            | Adding a kind of artifact                               |
+| `office`                  | Excel and PowerPoint files                                | An artifact kind with files, and `FileEngine`           |
+| `browser`                 | The in-app browser                                        | A tab that is a native view, and the chat's live card   |
+| `computer`                | Computer use                                              | Permission effects, a settings page, an agent extension |
 
-`tests/architecture.test.ts` enforces the rules: the core reaches `contrib/` only through three registry files, a feature does not import another feature, a half does not import the other half, and no files import each other in a circle.
+### The shape of a feature
+
+```
+contrib/<id>/
+  shared.ts       the manifest and the IPC contract, read by both halves
+  main.ts         the main-process half: tools, hooks, storage
+  renderer.ts(x)  the window half: tabs, tool wording and views, settings
+  server/         what main.ts uses
+  common/         pure code both sides use
+  window/         what renderer.ts uses
+```
+
+`contrib/shared.ts`, `contrib/main.ts` and `contrib/renderer.ts` list every feature. They are the only files the core imports from `contrib/`. [`contrib/README.md`](contrib/README.md) is the reference, and [`docs/write-your-first-feature.md`](docs/write-your-first-feature.md) builds one from nothing.
+
+### What the core gives a feature
+
+- **Main process.** `FeatureContext` (`src/main/contrib-host/types.ts`): settings, a data folder, a SQLite file of its own (`database(steps)`), the chat's id, mode and folder, `push` for events, and the sandbox. It hands the core what it makes as a `FeatureRuntime`: tools, run hooks, IPC handlers, `onThreadDeleted`, `onThreadForked`, `search`, `exportData`, `importData`, `sweepOrphans`, `partRules`, `windows` and `fileEngine`.
+- **Window.** `RendererFeature` (`src/renderer/src/contrib-host/types.ts`): tabs (`FeatureTab`, which may be a native view), settings pages, tool wording and tool views, `artifactTypes`. The chat takes slots through `fillChatSlots` (`src/renderer/src/chat-slots.tsx`): a strip under the header, a live card under the rows, cards for approvals, tool icons, groups, and the places a turn worked in.
+- **One bus.** The core says what happened on `src/main/event-bus.ts` (`turnEnded`, `documentChanged`); a feature listens with `listen(bus)`. A new event is one line in `AppEvents` and one `emit`.
+- **Capabilities.** What the core keeps to itself, a feature asks for in its manifest: `participants`, `claims`, `agent-extension`, `full-hooks`, `runs`, `core-stores` (`CAPABILITIES` in `src/shared/contrib.ts`). A part that needs one is ignored without it (`src/main/contrib-host/privileged.ts`). The huddle declares all of them, the kinds of artifact declare `core-stores`, and a plain tool feature declares none. Boot joins what the features give (`src/main/first-party.ts`); it never asks for a feature by name.
+- **Data.** Each feature keeps its tables in its own SQLite file, exports and imports them as JSON, and deletes a removed chat's rows itself. The core keeps only owner, kind and label on a thread.
+
+### Kinds of artifact
+
+The core keeps `doc` and `office`. A feature lists the kinds it adds in its manifest's `artifactKinds` and in `FeatureArtifactKinds` (declaration merging, `src/shared/artifact-kinds.ts`), and gives the tools and `partRules` for claims. In the window it gives an `artifactTypes` entry: icon, noun, a lazily loaded editor, the link card and the header buttons. Links to artifacts are one document block, `artifactLink`; the inline chip in a sentence is `artifactChip` (they must not share a name, or the editor drops the sentence).
+
+### Native views and the chat
+
+The browser page is a native `WebContentsView` laid over a slot in the window, and native views paint above HTML. So the slot reports its bounds, and a menu or a drag first freezes the view into a picture (`nativeView` on the tab, `contrib/browser/window/resize-freeze.ts`). Between split panes the page stops 2 px short of the dividers, which would otherwise be covered. Computer use draws the same kind of places for the chat (`workedViews`).
+
+### What stays in the core on purpose
+
+- The store's `bytes` and `format` columns for `office` artifacts, and `documents.ts`, which reads PDF, Word, Excel and PowerPoint files from the workspace and attachments. The core asks the office feature's engine through `FileEngine` (`src/main/file-engine.ts`).
+- `docx-writer` (a Doc exports as Word).
+- The chat-inline surface that `a2ui_show` draws (`src/shared/a2ui.ts`, `components/a2ui/`, the `a2ui` event and transcript block): transcript rows render it, so it moves out only with a generic block that a feature draws.
+- Side chats, joined through `RunHooks` and `ThreadHooks`.
+
+### The rules, and the tests that keep them
+
+`tests/architecture.test.ts` enforces them: the core reaches `contrib/` only through the three registry files; a feature does not import another feature; a half does not import the other half; a feature imports only the core modules in `OPEN_TO_CONTRIB`; no files import each other in a circle; and the core never names the huddle, a kind of artifact a feature adds, or the browser and computer tools. The direction is one extension API for everything that is not core. New work goes through the hooks and registries, and never adds a feature's name to the core. A fresh install is assumed: nothing from before the extractions is migrated.
 
 ## How a message travels
 
@@ -39,18 +81,19 @@ The **core** is what every chat needs: chats and runs, the agent loop, storage, 
 
 ## Where things live
 
-| Looking for | Go to |
-| --- | --- |
-| Start-up order and what depends on what | `src/main/boot/` |
-| The database tables and migrations | `src/main/schema/`, `drizzle/` |
-| Agent tools | `src/main/agent/tools/`, `contrib/*/server/tools.ts` |
-| Model providers and per-model tuning | `src/main/agent/providers/`, `src/main/agent/profiles/` |
-| Documents, comments and claims | `src/main/artifacts.ts` and the `artifact-*`, `comment-*`, `claim*` files beside it |
-| Artifact types (what each kind brings) | `src/shared/artifact-types.ts`, `src/renderer/src/components/artifact-types.ts` |
-| Window state | `src/renderer/src/state/` |
-| Split panes and the right pane | `src/renderer/src/components/PaneWorkspace.tsx`, `rightpane/` |
-| Text people read | `src/themes/pengy-default/copy/` (features keep their own `copy.ts`) |
-| The huddle | `contrib/huddle/` (`server/`, `common/`, `window/`, `copy/`) |
+| Looking for                               | Go to                                                                                                             |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Start-up order and what depends on what   | `src/main/boot/`                                                                                                  |
+| The database tables and migrations        | `src/main/schema/`, `drizzle/`                                                                                    |
+| Agent tools                               | `src/main/agent/tools/`, `contrib/*/server/tools.ts`                                                              |
+| Model providers and per-model tuning      | `src/main/agent/providers/`, `src/main/agent/profiles/`                                                           |
+| Documents, comments and claims            | `src/main/artifacts.ts` and the `artifact-*`, `comment-*`, `claim*` files beside it                               |
+| Artifact types (what each kind brings)    | `src/shared/artifact-kinds.ts`, `src/renderer/src/contrib-host/artifact-types.ts`, each feature's `artifactTypes` |
+| Window state                              | `src/renderer/src/state/`                                                                                         |
+| Split panes and the right pane            | `src/renderer/src/components/PaneWorkspace.tsx`, `rightpane/`                                                     |
+| Text people read                          | `src/themes/pengy-default/copy/` (features keep their own `copy.ts`)                                              |
+| A feature                                 | `contrib/<id>/`; the registries are `contrib/shared.ts`, `main.ts`, `renderer.ts`                                 |
+| Startup order, window show, compile cache | `src/main/index.ts`, `src/main/window.ts`                                                                         |
 
 ## Rules that keep it changeable
 
