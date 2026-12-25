@@ -81,26 +81,9 @@ const CORE: Record<string, Limits> = {
   run_checks: runs(),
   // Git and workers
   propose_instructions: once(),
-  // The web and the browser. The page changes under the agent, so none of its actions is a loop by repetition alone.
+  // The web.
   web_search: reads(),
   web_fetch: reads(),
-  browser_navigate: free(),
-  browser_click: free(),
-  browser_screenshot: free(),
-  browser_scroll: free(),
-  browser_back: free(),
-  browser_wait: free(),
-  browser_key: free(),
-  browser_select: free(),
-  browser_do: free(),
-  browser_type: free(),
-  browser_snapshot: polls(),
-  browser_extract_text: polls(),
-  browser_list_tabs: free(),
-  browser_open_tab: free(),
-  browser_show: free(),
-  browser_hide: free(),
-  browser_close_tab: free(),
   // The agent's own housekeeping
   write_todos: free(),
   task: free(),

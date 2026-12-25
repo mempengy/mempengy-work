@@ -29,8 +29,6 @@ export interface ThreadDeps {
   snapshots: Pick<SnapshotStore, 'preview' | 'revert'>;
   artifacts: Pick<ArtifactStore, 'copyThread'>;
   comments: Pick<CommentStore, 'copyThread'>;
-  /** Closes the chat's browser tabs. The browser may not exist yet. */
-  closeBrowserTabs: (threadId: string) => void;
   /** Removes shown pictures and pages no chat refers to any more. */
   pruneShown?: () => void;
   /** The features that keep something for a chat, told in order. */
@@ -74,7 +72,6 @@ export class ThreadService {
     networkApprovals.forget(id);
     tracker.forget(id);
     projects.forgetThread(id);
-    this.d.closeBrowserTabs(id);
     sessions.drop(id);
     threads.delete(id);
     await this.tellHooks('onDeleted', id);

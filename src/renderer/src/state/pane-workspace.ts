@@ -179,7 +179,7 @@ export function openCountForThread(threadId: string): number {
 
 /**
  * The split pane something about a chat goes to when nothing says which: the focused pane if it shows the chat, else the first
- * that does. Null when no pane shows it. What the agent opens goes there, and so does a chat's browser page, which can only be in
+ * that does. Null when no pane shows it. What the agent opens goes there, and so does a chat's page, which can only be in
  * one place.
  */
 export function paneFor(threadId: string | null): string | null {

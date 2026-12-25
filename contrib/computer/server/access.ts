@@ -2,7 +2,7 @@
  * Which chats may use the computer. The setting decides for all of them; with "ask", the user's answer to the access card does,
  * for one turn or for the chat. A high-risk app needs an Allow of its own on top, whatever the setting. No Electron here, so it can be tested.
  */
-import { highRiskApps, isHighRiskApp, REQUEST_ACCESS, type AccessScope, type ComputerMode } from '../../../src/shared/computer';
+import { highRiskApps, isHighRiskApp, REQUEST_ACCESS, type AccessScope, type ComputerMode } from '../common/rules';
 import type { Decision } from '../../../src/shared/events';
 
 /** `ask`: a card may be shown. `denied`: the user said no in this turn. `off`: the setting is "never". */

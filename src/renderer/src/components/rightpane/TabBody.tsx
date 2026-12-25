@@ -1,11 +1,10 @@
 import type { ComponentType } from 'preact';
 import { Suspense, lazy } from 'preact/compat';
-import type { ArtifactKind } from '../../../../shared/artifact-kinds';
-import type { ContribTab, CoreTab, Tab } from '@/tabs';
+import { artifactKinds, type ArtifactKind } from '../../../../shared/artifact-kinds';
+import type { ArtifactTab, ContribTab, CoreTab, Tab } from '@/tabs';
 import { isContribTab, keyOf } from '@/tabs';
 import { featureArtifactType } from '@/contrib-host/artifact-types';
 import { featureTab } from '@/contrib-host/registry';
-import { BrowserTab } from './BrowserTab';
 import { ChangesTab } from './ChangesTab';
 import { FilesTab } from './FilesTab';
 import { JobsTab } from './JobsTab';
@@ -33,25 +32,25 @@ const featureEditor = (kind: ArtifactKind) =>
 
     return load ? load() : Promise.resolve({ default: () => null });
   });
-const FlowEditor = featureEditor('flow');
-const A2UIEditor = featureEditor('a2ui');
-const HtmlPreview = featureEditor('html');
-const OfficeEditor = featureEditor('office');
 const FilePreview = lazyBody<{ path: string }>(() => import('../FilePreview').then((module) => ({ default: module.FilePreview })));
 const TurnDiffTab = lazyBody<{ dark: boolean; threadId: string | null; start: string; end: string; path: string }>(() =>
   import('./TurnDiffTab').then((module) => ({ default: module.TurnDiffTab }))
 );
 
-type Core = 'doc' | 'flow' | 'a2ui' | 'html' | 'office' | 'browser' | 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff';
+type Core = 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff';
 
 /** The tabs the pane itself provides. */
-const coreTabBodies: TabBodySlice<Core> = {
-  doc: ({ tab, dark }) => <ArtifactEditor dark={dark} docId={tab.id} />,
-  flow: ({ tab, dark }) => <FlowEditor dark={dark} docId={tab.id} />,
-  a2ui: ({ tab, dark }) => <A2UIEditor dark={dark} docId={tab.id} />,
-  html: ({ tab, dark }) => <HtmlPreview dark={dark} docId={tab.id} />,
-  office: ({ tab, dark }) => <OfficeEditor dark={dark} docId={tab.id} />,
-  browser: ({ tab, open }) => <BrowserTab tab={tab} live={open} />,
+/** The body of a tab of one kind of artifact: the document's editor, or the editor its feature supplies. */
+const artifactBody = (kind: ArtifactKind): TabBodyDef<ArtifactTab> => {
+  const Editor = kind === 'doc' ? ArtifactEditor : featureEditor(kind);
+
+  return ({ tab, dark }) => <Editor dark={dark} docId={tab.id} />;
+};
+
+const artifactBodies = Object.fromEntries(artifactKinds().map((kind) => [kind, artifactBody(kind)])) as unknown as TabBodySlice<ArtifactKind>;
+
+const coreTabBodies: TabBodySlice<Core> & TabBodySlice<ArtifactKind> = {
+  ...artifactBodies,
   file: ({ tab }) => <FilePreview path={tab.id} />,
   diff: ({ tab, threadId, dark }) => <TurnDiffTab threadId={threadId} start={tab.start} end={tab.end} path={tab.path} dark={dark} />,
   files: () => <FilesTab />,

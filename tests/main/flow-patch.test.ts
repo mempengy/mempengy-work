@@ -6,7 +6,7 @@ import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { ArtifactSession } from '../../src/main/agent/tools/artifact-session';
 import { artifactFlowTools } from '../../contrib/flow/server/tools';
-import { parseFlow, serializeFlow } from '../../src/shared/flow';
+import { parseFlow, serializeFlow } from '../../contrib/flow/common/flow';
 
 function setup() {
   const db = new DatabaseSync(':memory:');

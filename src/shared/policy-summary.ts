@@ -7,7 +7,7 @@ const LABELS: Partial<Record<Effect, string>> = {
   'workspace-write': 'Editing workspace files',
   'document-write': 'Saving Word and Excel files',
   shell: 'Running commands',
-  'browser-act': 'Clicking and typing on web pages',
+  'ui-act': 'Clicking and typing in web pages and other apps',
   'repo-change': 'Git changes and workers',
   persist: 'Saving to memory',
   customize: 'Writing and switching skills and plugins',

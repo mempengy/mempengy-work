@@ -63,7 +63,7 @@ const MermaidBlock = createReactBlockSpec(
 const ArtifactLinkBlock = createReactBlockSpec(
   {
     type: 'artifactLink',
-    propSchema: { kind: { default: 'flow' }, artifactId: { default: '' }, title: { default: '' } },
+    propSchema: { kind: { default: 'doc' }, artifactId: { default: '' }, title: { default: '' } },
     content: 'none'
   },
   {

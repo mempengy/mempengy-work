@@ -5,8 +5,8 @@ import { fromItems } from '../../../shared/transcript';
 import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, forChat, nextToSend, release, resume, take, type Queue } from '../../../shared/queue';
 import type { Attachment } from '../../../shared/attachments';
 import { onDelta, stateOf } from '../agent';
-import { onBrowserEvent, workingTabs } from '@/browser';
-import { computerSession } from '@/state/computer';
+import { onBrowserEvent, workingTabs } from '../../../../contrib/browser/window/state';
+import { computerSession } from '../../../../contrib/computer/window/state';
 import { computerWaiting, demoSteps, stream } from './fake-demos';
 
 // Stand-in for the main-process agent so the UI runs in a plain browser tab. Emits the same AgentEvents.
