@@ -1,11 +1,9 @@
 import { BrowserWindow, screen, shell, type Rectangle } from 'electron';
 import { join } from 'node:path';
 import * as dev from './dev';
-import { NO_ACCESS, type BrowserAccess } from './browser/access';
-import { BrowserManager } from './browser/manager';
+import { windowEvents } from './window-observers';
 import { isOverlay } from './overlay-windows';
 import { isDragIndicator } from './drag-indicator';
-import { broadcast } from './push';
 import { theme } from '../themes/active';
 
 export interface CreateWindowOptions {
@@ -17,27 +15,7 @@ export interface CreateWindowOptions {
   bounds?: Rectangle;
 }
 
-let browser: BrowserManager | undefined;
-let browserAccess: BrowserAccess | undefined;
 let lastFocusedWindowId: number | null = null;
-
-/** The window opens before the rest of the app is built; until this is called, nothing local is reachable. */
-export const setBrowserAccess = (access: BrowserAccess) => {
-  browserAccess = access;
-};
-
-const accessNow = () => browserAccess ?? NO_ACCESS;
-const laterAccess: BrowserAccess = {
-  listeningPorts: (threadId) => accessNow().listeningPorts(threadId),
-  isOffline: (threadId) => accessNow().isOffline(threadId),
-  rootsOf: (threadId) => accessNow().rootsOf(threadId),
-  get deniedPaths() {
-    return accessNow().deniedPaths;
-  }
-};
-
-/** The window's browser tabs, once a window exists. */
-export const getBrowser = () => browser;
 
 /** Every open app window (excluding computer-use overlays and the drag indicator pill). */
 export const appWindows = () => BrowserWindow.getAllWindows().filter((window) => !isOverlay(window) && !isDragIndicator(window) && !window.isDestroyed());
@@ -100,19 +78,16 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
     }
   });
 
-  if (!browser) {
-    browser = new BrowserManager(win, (e) => broadcast('browser:event', e), { access: laterAccess });
-  }
-
+  windowEvents.created(win);
   win.on('focus', () => {
     lastFocusedWindowId = win.id;
   });
-  win.webContents.on('did-navigate', () => browser?.hideIn(win));
+  win.webContents.on('did-navigate', () => windowEvents.navigated(win));
   // Before it has closed: a page cannot be taken out of a window that is gone.
   win.on('close', () => {
     const next = appWindows().find((window) => window !== win);
     if (next) {
-      browser?.leaveWindow(win, next);
+      windowEvents.closing(win, next);
     }
   });
   win.on('closed', () => {
@@ -121,8 +96,7 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
     }
 
     if (appWindows().length === 0) {
-      browser?.destroy();
-      browser = undefined;
+      windowEvents.allClosed();
     }
   });
 

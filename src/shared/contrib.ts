@@ -24,6 +24,10 @@ export interface ContribTool {
   chats?: ThreadMode[];
   /** The tool works on the chat's artifacts: the window looks again at them once it has run. */
   category?: 'artifact';
+  /** The result holds a view of a window or a page: older views leave what the model is sent, and a small copy goes to the chat beside the call. */
+  shows?: 'window' | 'page';
+  /** The tool is only offered to a model that can see images. */
+  needsVision?: true;
   /** Sub-agents that only read may use it. */
   subagentRead?: true;
   /** The window draws a component for it (`toolViews`), so its call keeps a row of its own instead of folding into a group. */
@@ -57,6 +61,8 @@ export interface FeatureManifest {
   id: string;
   /** What it may do beyond the rest. See `CAPABILITIES`. */
   capabilities?: readonly Capability[];
+  /** The kinds of artifact it adds. Name them in `FeatureArtifactKinds` too, so the compiler knows them. */
+  artifactKinds?: readonly string[];
   tools?: Record<string, ContribTool>;
   /** Tools held back until the agent asks for them with `use_tools`. Every chat type starts without them. */
   toolGroups?: Record<string, Omit<ToolGroup, 'optional'>>;

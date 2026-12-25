@@ -1,3 +1,4 @@
+import type { WebFrameMain } from 'electron';
 import { app, ipcMain } from 'electron';
 import { serveCapture } from '../capture';
 import { registerIpc } from '../ipc';
@@ -7,7 +8,7 @@ import { broadcast } from '../push';
 import type { SessionStore } from '../sessions';
 import { ThreadService } from '../thread-service';
 import { DataTransfer } from '../transfer/service';
-import { getBrowser, mainWindow } from '../window';
+import { mainWindow } from '../window';
 import { WorkspaceFiles } from '../workspace-files';
 import { FileSearch } from '../file-search';
 import type { Agent } from './agent';
@@ -44,7 +45,6 @@ function createThreadService({ models, stores, services, agent: { agent, feature
     snapshots: runs.snapshots,
     artifacts: stores.artifacts,
     comments: stores.comments,
-    closeBrowserTabs: (id) => getBrowser()?.closeThread(id),
     pruneShown: () =>
       shown.prune(
         (id) => !!threads.get(id),
@@ -98,7 +98,7 @@ export function registerHandlers(parts: HandlerParts) {
     artifacts,
     capture: serveCapture(() => mainWindow()?.webContents.mainFrame, {
       windowId: features.privileged.workingWindowId,
-      tabFrame: (tabId) => getBrowser()?.workingFrame(tabId)
+      tabFrame: (tabId) => features.privileged.workingTabFrame(tabId) as WebFrameMain | undefined
     }),
     comments,
     attachments,
@@ -116,8 +116,7 @@ export function registerHandlers(parts: HandlerParts) {
     threadService,
     isReservedName: features.privileged.isReservedName,
     searchFeatures: features.search,
-    tracker,
-    getBrowser
+    tracker
   });
   features.registerIpc((channel, listener) => ipcMain.handle(channel, listener), privilegedIpc);
 }

@@ -1,10 +1,19 @@
 import { CircleCheck, CircleStop, CircleX, ExternalLink, Loader2, Square } from 'lucide-preact';
 import { killJob } from '@/jobs';
 import { openTab } from '@/tabs';
+import { tabForAddress } from '@/contrib-host/registry';
 import { ago, elapsed } from '@/lib/format';
 import type { JobInfo } from '../../../../shared/ipc';
 import { Button } from '../ui/button';
 import { copy } from '../../../../themes/active';
+
+/** Opens the page a job listens on, in the tab of whichever feature shows pages. */
+function openPortTab(threadId: string, port: number | undefined) {
+  const tab = port ? tabForAddress(`http://localhost:${port}`) : undefined;
+  if (tab) {
+    openTab(threadId, tab);
+  }
+}
 
 export function JobIcon({ status }: { status: JobInfo['status'] }) {
   if (status === 'running') {
@@ -43,12 +52,7 @@ export function JobActions({ job }: { job: JobInfo }) {
   return (
     <>
       {job.port && (
-        <Button
-          variant="ghost"
-          size="sm"
-          title={copy.pane.jobs.openPort(job.port)}
-          onClick={() => openTab(job.threadId, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}`, url: `http://localhost:${job.port}` })}
-        >
+        <Button variant="ghost" size="sm" title={copy.pane.jobs.openPort(job.port)} onClick={() => openPortTab(job.threadId, job.port)}>
           <ExternalLink size={13} /> :{job.port}
         </Button>
       )}

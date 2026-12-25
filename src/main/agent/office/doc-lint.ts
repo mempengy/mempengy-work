@@ -3,6 +3,7 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import type { ArtifactKind } from '../../../shared/ipc';
+import { isArtifactKind } from '../../../shared/artifact-kinds';
 import { PENDING } from '../../../shared/outline';
 import { errorMessage } from '../../../shared/errors';
 
@@ -28,7 +29,7 @@ interface Node {
   position?: { start: { line: number; offset?: number }; end: { line: number; offset?: number } };
 }
 
-const MARKER = /\[\[(doc|flow|a2ui|html|office):\s*([^\]|]*?)\s*(?:\|[^\]]*)?\]\]/g;
+const MARKER = /\[\[([a-z][a-z0-9]*):\s*([^\]|]*?)\s*(?:\|[^\]]*)?\]\]/g;
 const MAX_DETAIL = 6;
 
 const parser = unified().use(remarkParse).use(remarkGfm);
@@ -145,6 +146,10 @@ class DocCheck {
   private checkText(text: string, line: number) {
     for (const match of text.matchAll(MARKER)) {
       const [marker, kind, raw] = match;
+      if (!isArtifactKind(kind)) {
+        continue;
+      }
+
       const target = this.artifacts.find((artifact) => artifact.id === Number(raw));
       if (!target) {
         this.add('error', line, `${marker} links to an artifact that does not exist in this chat. Use an id from artifact_list.`);

@@ -80,11 +80,6 @@ export function chatModelOf({ activeModel, orchestrator }: { activeModel: string
   return mode === 'code' && orchestrator?.isOn && orchestrator.design ? orchestrator.design : activeModel;
 }
 
-export type ComputerPermission = 'accessibility' | 'screen';
-
-/** Whether this computer can be controlled, and which of the macOS permissions Mempengy has. */
-export type ComputerStatus = { supported: boolean } & Record<ComputerPermission, boolean>;
-
 /** Token counts, summed. `input` excludes what was read from the cache, which is `cached`. */
 export interface TokenTotals {
   input: number;

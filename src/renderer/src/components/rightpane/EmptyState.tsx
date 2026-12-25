@@ -1,8 +1,8 @@
-import { Files, GitCompareArrows, Globe, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
+import { Files, GitCompareArrows, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
 
 import { chatSlots, isTabOffered } from '@/chat-slots';
 import { runningBackground } from '@/background';
-import { keyOf, layoutOf, openTab } from '@/tabs';
+import { keyOf, layoutOf, openTab, type ContribTab } from '@/tabs';
 import { labelOf, tabMeta } from './tab-labels';
 import { menuTabs } from '@/contrib-host/registry';
 import { Badge } from '../ui/badge';
@@ -28,10 +28,6 @@ export function EmptyState({ id }: { id: string }) {
           <LayoutGrid size={14} class="shrink-0" />
           <span class="flex-1">{copy.pane.tabs.artifacts}</span>
         </button>
-        <button class={row} onClick={() => openTab(id, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
-          <Globe size={14} class="shrink-0" />
-          <span class="flex-1">{copy.pane.tabs.browser}</span>
-        </button>
         <button class={row} onClick={() => openTab(id, { kind: 'files' })}>
           <Files size={14} class="shrink-0" />
           <span class="flex-1">{copy.pane.tabs.files}</span>
@@ -55,11 +51,11 @@ export function EmptyState({ id }: { id: string }) {
           <MessageSquare size={14} class="shrink-0" />
           <span class="flex-1">{copy.pane.tabs.sideChats}</span>
         </button>
-        {featureTabs.map(({ kind }) => {
+        {featureTabs.map(({ kind, create }: { kind: ContribTab['kind']; create?: () => ContribTab }) => {
           const Icon = tabMeta({ kind }, id).icon;
 
           return (
-            <button key={kind} class={row} onClick={() => openTab(id, { kind })}>
+            <button key={kind} class={row} onClick={() => openTab(id, create?.() ?? { kind })}>
               <Icon size={14} class="shrink-0" />
               <span class="flex-1">{labelOf({ kind }, id)}</span>
             </button>

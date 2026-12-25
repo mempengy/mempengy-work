@@ -9,7 +9,7 @@ import { artifactTools } from '../src/main/agent/tools/artifact-tools';
 import { ArtifactSession } from '../src/main/agent/tools/artifact-session';
 import { artifactFlowTools } from '../contrib/flow/server/tools';
 import { artifactHtmlTools } from '../contrib/html/server/tools';
-import { flowLinkMarker, parseFlow, parseFlowLink } from '../src/shared/flow';
+import { flowLinkMarker, parseFlow, parseFlowLink } from '../contrib/flow/common/flow';
 import { docLinkMarker, parseDocLink } from '../src/shared/doc-link';
 
 const { db, threads } = openStores();

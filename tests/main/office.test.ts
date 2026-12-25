@@ -8,8 +8,8 @@ import JSZip from 'jszip';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { officeTools } from '../../contrib/office/server/tools';
-import { buildDeck, numberFormat } from '../../src/main/agent/office/pptx';
-import { blankOffice, stripAnchors, textOf } from '../../src/main/agent/office/office';
+import { buildDeck, numberFormat } from '../../contrib/office/common/engine/pptx';
+import { blankOffice, stripAnchors, textOf } from '../../contrib/office/common/engine/office';
 
 function setup(workspace = '') {
   const db = new DatabaseSync(':memory:');

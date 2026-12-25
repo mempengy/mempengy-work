@@ -1,7 +1,7 @@
 import { api } from '../../../src/renderer/src/api';
 import { save } from '../../../src/renderer/src/components/downloads';
 import { flushEditors } from '../../../src/renderer/src/components/editor-state';
-import { buildMockupSrcDoc } from '../../../src/shared/html';
+import { buildMockupSrcDoc } from '../common/html';
 
 /** Download the active canvas as a standalone .html file. */
 export async function downloadHtml(threadId: string | null, docId: number) {

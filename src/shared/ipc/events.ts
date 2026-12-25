@@ -2,7 +2,6 @@
 import type { CONTRIB_EVENT, ContribEvent } from '../contrib';
 import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type { ChatDelta } from '../session';
-import type { BrowserEvent } from './browser';
 import type { JobEvent } from './chats';
 import type { DataProgress } from './data';
 
@@ -12,7 +11,6 @@ export interface IpcEvents {
   /** Changes to any chat, in order. Call `chat:attach` once listening. */
   'chat:delta': ChatDelta;
   /** Browser tab changes, including tabs the agent opens or closes. */
-  'browser:event': BrowserEvent;
   /** Background job changes. */
   'jobs:event': JobEvent;
   /** Progress of an export or import. */
@@ -21,7 +19,7 @@ export interface IpcEvents {
   'providers:usage': ProviderUsage;
   /** Where a provider's device-code sign-in stands. */
   'providers:authState': ProviderAuthState;
-  /** Broadcast while a conversation drag is in flight so windows freeze native browser views under drop overlays. */
+  /** Broadcast while a conversation drag is in flight so windows freeze native views under drop overlays. */
   'drag:active': boolean;
   /** Another window changed the chats, projects or workspaces: list them again. */
   'library:changed': null;

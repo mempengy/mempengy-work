@@ -320,7 +320,7 @@ export function Onboarding() {
   const [name, setName] = useState(current.profile.userName);
   const { provider, setProvider, chosen } = useProviderChoice(step, () => setStep('ready'));
 
-  // The native browser view would otherwise paint over the dialog.
+  // The native view would otherwise paint over the dialog.
   useEffect(() => {
     overlays.value++;
 

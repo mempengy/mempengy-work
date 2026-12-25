@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { officeTools } from '../../contrib/office/server/tools';
-import { blankOffice, textOf } from '../../src/main/agent/office/office';
+import { blankOffice, textOf } from '../../contrib/office/common/engine/office';
 
 function setup() {
   const db = new DatabaseSync(':memory:');

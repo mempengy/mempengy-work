@@ -1,5 +1,5 @@
 import { pinAt, pinOnShape, type SlidePin } from '../../../shared/slide-pin';
-import { withDeckPages } from '../office/slide-map';
+import { withDeckPages } from '../../file-engine';
 import { tool } from 'langchain';
 import { z } from 'zod';
 import { CLAIM_TTL_MS, type ClaimRow } from '../../claims';
