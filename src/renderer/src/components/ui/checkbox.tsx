@@ -2,5 +2,15 @@ import type { JSX } from 'preact';
 import { cn } from '@/lib/utils';
 
 export function Checkbox({ class: cls, className, ...props }: Omit<JSX.IntrinsicElements['input'], 'type' | 'role'>) {
-  return <input {...props} type="checkbox" class={cn('size-3.5 shrink-0 rounded-sm accent-primary disabled:opacity-50', cls as string, className as string)} />;
+  return (
+    <input
+      {...props}
+      type="checkbox"
+      class={cn(
+        'ui-checkbox size-3.5 shrink-0 cursor-pointer appearance-none rounded-[4px] border border-input bg-card bg-center bg-no-repeat transition-[background-color,border-color,box-shadow] duration-150 checked:border-primary checked:bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+        cls as string,
+        className as string
+      )}
+    />
+  );
 }

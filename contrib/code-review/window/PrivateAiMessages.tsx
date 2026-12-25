@@ -1,13 +1,14 @@
-import { Lock, Sparkles } from 'lucide-preact';
+import { Lock } from 'lucide-preact';
+import { personaName, Waiting } from '../../../src/feature-api/renderer';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import type { PrivateNote } from '../common/types';
-import { personaName } from '../../../src/feature-api/renderer';
 import { copy } from '../copy';
-import { streamingNoteDeltas } from './state';
 import { CommentMarkdown } from './CommentMarkdown';
+import { PengyMarkAvatar } from './PengyMarkAvatar';
+import { streamingNoteDeltas } from './state';
 
-/** Claude's private replies in a thread, set apart by a tint and a lock rather than a box inside a box. */
+/** Pengy's private replies in a thread, set apart by a tint and a lock rather than a box inside a box. */
 export function PrivateAiMessages({
   notes,
   remoteName,
@@ -33,16 +34,17 @@ export function PrivateAiMessages({
 
         return (
           <div key={note.id} class="flex items-start gap-2.5">
-            <Avatar size="sm" name={copy.thread.you} tone={isAssistant ? 'brand' : 'neutral'}>
-              {isAssistant ? <Sparkles size={11} /> : undefined}
-            </Avatar>
+            {isAssistant ? <PengyMarkAvatar size="sm" /> : <Avatar size="sm" name={copy.thread.you} tone="neutral" />}
             <div class="min-w-0 flex-1">
               <div class="text-xs font-semibold">{isAssistant ? personaName() : copy.thread.you}</div>
               <div class="mt-0.5">
                 {text ? (
                   <CommentMarkdown text={text} isStreaming={isAssistant && liveText[note.id] !== undefined} />
                 ) : (
-                  <span class="text-xs text-muted-foreground">{copy.thread.thinking}</span>
+                  <span class="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Waiting size={15} />
+                    {copy.thread.thinking}
+                  </span>
                 )}
               </div>
               <div class="mt-1.5 flex items-center gap-1.5">

@@ -1,5 +1,7 @@
 import { GitBranch, GitPullRequest, MessageSquare } from 'lucide-preact';
+import { cn, Waiting } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
+import { cardClass } from '@/components/ui/card';
 import type { ReviewSessionSummary, ReviewSource } from '../common/types';
 import { copy } from '../copy';
 import { keyOfTarget, openReview, targetForSession } from './openReview';
@@ -20,22 +22,29 @@ function placeOf(session: ReviewSessionSummary): string {
 function RecentCard({ session }: { session: ReviewSessionSummary }) {
   const target = targetForSession(session);
   const Icon = session.source === 'git' ? GitBranch : GitPullRequest;
-  const isOpening = target !== null && openingReviewKey.value === keyOfTarget(target);
+  const activeKey = openingReviewKey.value;
+  const isOpening = target !== null && activeKey === keyOfTarget(target);
+  const isOtherOpening = activeKey !== null && !isOpening;
 
   return (
     <button
       type="button"
-      disabled={target === null || openingReviewKey.value !== null}
+      disabled={target === null || activeKey !== null}
       onClick={() => target && void openReview(target)}
-      class="flex flex-col gap-2 rounded-xl border bg-card p-3 text-left shadow-card transition-colors hover:bg-accent/40 disabled:cursor-default disabled:opacity-60"
+      class={cn(
+        cardClass(true),
+        'flex flex-col gap-2 p-3 text-left disabled:cursor-default',
+        isOpening && 'border-primary/40 bg-accent/30 opacity-100',
+        isOtherOpening && 'opacity-50'
+      )}
       aria-busy={isOpening}
     >
       <div class="flex items-center gap-1.5">
-        <Icon size={13} class="shrink-0 text-muted-foreground" />
+        {isOpening ? <Waiting size={14} /> : <Icon size={13} class="shrink-0 text-muted-foreground" />}
         <span class="truncate text-xs font-semibold">{session.title}</span>
       </div>
       <div class="truncate text-[11.5px] text-muted-foreground">{placeOf(session)}</div>
-      <div class="mt-auto flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+      <div class="mt-auto flex items-center gap-1.5 pt-0.5 text-[11.5px] tabular-nums text-muted-foreground">
         {session.viewedFiles.length > 0 && <span>{copy.home.viewedCount(session.viewedFiles.length)}</span>}
         <span class="flex-1" />
         {session.openCommentCount ? (

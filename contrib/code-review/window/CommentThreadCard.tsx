@@ -1,42 +1,44 @@
 import { Check, ChevronDown, MessageSquare, RotateCcw } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import { cn, ipcErrorMessage, notice, personaName } from '../../../src/feature-api/renderer';
+import { ipcErrorMessage, notice, personaName } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { hasPersonaMention, stripPersonaMention } from '../common/mention-guard';
 import type { CommentThread, PrivateNote, ReviewSource } from '../common/types';
 import { copy } from '../copy';
 import { lineAnswerKey as lineKey } from './lineAttachments';
-import { isFresh } from './relativeTime';
-import { remoteLabelOf } from './remote-label';
-import { ReviewComposer, type ComposerMode } from './ReviewComposer';
 import { PendingAnswerBubble } from './PendingAnswerBubble';
 import { PrivateAiMessages } from './PrivateAiMessages';
-import { ThreadCommentRow } from './ThreadCommentRow';
+import { remoteLabelOf } from './remote-label';
+import { ReviewComposer, type ComposerMode } from './ReviewComposer';
 import {
   addPendingAnswer,
   appendPrivateNote,
   closePendingDraftBox,
+  closingDraftIds,
   forgetDraftBody,
   rememberDraftBody,
   removeCommentFromState,
   removePrivateNote,
   replaceThread,
+  requestClosePendingDraftBox,
   reviewApi,
   type PendingDraftBox
 } from './state';
+import { ThreadCommentRow } from './ThreadCommentRow';
 
 /** The row a resolved thread folds into. */
 function ResolvedThreadRow({ thread, onShow }: { thread: CommentThread; onShow: () => void }) {
   return (
-    <div class="border-y bg-background px-4 py-1.5 font-sans">
+    <div id={`thread-${thread.id}`} class="border-y bg-background px-4 py-1.5 font-sans">
       <button
         type="button"
+        data-cr-card
         onClick={onShow}
-        class="group flex w-full max-w-3xl items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+        class="group flex w-full max-w-4xl items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
       >
         <Check size={13} class="shrink-0 text-success" />
-        <span>{copy.thread.resolvedSummary(thread.lineStart, thread.comments.length)}</span>
+        <span class="tabular-nums">{copy.thread.resolvedSummary(thread.lineStart, thread.comments.length)}</span>
         <span class="inline-flex items-center gap-0.5 font-medium text-foreground/70 group-hover:text-foreground">
           {copy.thread.show}
           <ChevronDown size={12} />
@@ -66,7 +68,7 @@ function ThreadHeader({
     <div class="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs">
       <MessageSquare size={13} class="text-muted-foreground" />
       <span class="font-medium">{isRemote ? copy.thread.onRemote(remoteName) : copy.thread.localComment}</span>
-      <span class="text-muted-foreground">{`${copy.thread.line(thread.lineStart)} · ${copy.thread.commentCount(thread.comments.length)}`}</span>
+      <span class="tabular-nums text-muted-foreground">{`${copy.thread.line(thread.lineStart)} · ${copy.thread.commentCount(thread.comments.length)}`}</span>
       {thread.isResolved && <Badge variant="success">{copy.thread.resolved}</Badge>}
       <span class="flex-1" />
       {thread.isResolved ? (
@@ -120,7 +122,13 @@ export function CommentThreadCard({
   const setResolved = (resolved: boolean) =>
     void reviewApi
       .setThreadResolved({ sessionId, threadId: thread.id, resolved })
-      .then(replaceThread)
+      .then((updated) => {
+        if (resolved) {
+          setIsResolvedShown(false);
+        }
+
+        replaceThread(updated);
+      })
       .catch((e) => (notice.value = ipcErrorMessage(e)));
 
   const moveToPrivate = () => {
@@ -187,8 +195,8 @@ export function CommentThreadCard({
   };
 
   return (
-    <div class={cn('border-y bg-background px-4 py-3 font-sans', isFresh(thread.comments[thread.comments.length - 1]?.createdAt ?? 0) && 'enter')}>
-      <div class="max-w-3xl overflow-hidden rounded-xl border bg-card shadow-card">
+    <div id={`thread-${thread.id}`} class="scroll-mt-16 border-y bg-background px-4 py-3 font-sans">
+      <div data-cr-card class="max-w-4xl overflow-hidden rounded-xl border bg-card shadow-card">
         <ThreadHeader
           thread={thread}
           isRemote={isRemote}
@@ -213,13 +221,7 @@ export function CommentThreadCard({
         <PendingAnswerBubble answerKey={`thread:${thread.id}`} />
 
         {isRemote && showPrivateNotes && privateNotes.length > 0 && (
-          <PrivateAiMessages
-            notes={privateNotes}
-            remoteName={remoteName}
-
-            onUseAsReply={useAsReply}
-            onDismiss={dismissNote}
-          />
+          <PrivateAiMessages notes={privateNotes} remoteName={remoteName} onUseAsReply={useAsReply} onDismiss={dismissNote} />
         )}
 
         {!thread.isResolved && (
@@ -245,7 +247,7 @@ export function CommentThreadCard({
   );
 }
 
-/** A new comment on a line, from the + in the gutter or from "Edit & post" on a finding. Cancel closes it. */
+/** A new comment on a line, from the + in the gutter or from "Edit & post" on a finding. Unfolds smoothly downward from the line. */
 export function PendingDraftCard({ sessionId, source, box }: { sessionId: string; source: ReviewSource; box: PendingDraftBox }) {
   const isRemote = source !== 'git';
   const remoteName = remoteLabelOf(source);
@@ -253,13 +255,26 @@ export function PendingDraftCard({ sessionId, source, box }: { sessionId: string
   const [mode, setMode] = useState<ComposerMode>(box.initialMode);
   const [body, setBody] = useState(box.initialBody);
   const [isBusy, setIsBusy] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const isPrivate = isRemote && mode === 'private';
+
+  const isClosing = closingDraftIds.value.has(box.id);
+  const isVisible = isOpen && !isClosing;
+
+  // Mount closed on frame 1 so the grid row expands smoothly downward from the line instead of teleporting code below.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setIsOpen(true));
+
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   // The + on the line asks whether this box is still empty, so it has to be told what is in it.
   useEffect(() => {
     rememberDraftBody(box.id, body);
   }, [box.id, body]);
   useEffect(() => () => forgetDraftBody(box.id), [box.id]);
+
+  const closeAnimated = () => requestClosePendingDraftBox(box.id);
 
   const moveToPrivate = () => {
     setBody(stripPersonaMention(body, persona));
@@ -295,24 +310,31 @@ export function PendingDraftCard({ sessionId, source, box }: { sessionId: string
   };
 
   return (
-    <div class="enter border-y bg-background px-4 py-3 font-sans">
-      <div class="max-w-3xl space-y-1.5">
-        <div class="text-xs text-muted-foreground">{copy.thread.line(box.line)}</div>
-        <ReviewComposer
-          isRemote={isRemote}
-          remoteName={remoteName}
-          persona={persona}
-          mode={mode}
-          onModeChange={setMode}
-          value={body}
-          onValueChange={setBody}
-          onSubmit={() => void handleSubmit()}
-          submitLabel={isRemote ? copy.thread.postToRemote(remoteName) : copy.thread.saveComment}
-          onCancel={() => closePendingDraftBox(box.id)}
-          onMoveToPrivate={moveToPrivate}
-          isBusy={isBusy}
-          rows={3}
-        />
+    <div
+      class="grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease)]"
+      style={{ gridTemplateRows: isVisible ? '1fr' : '0fr', opacity: isVisible ? 1 : 0 }}
+    >
+      <div class="min-h-0 overflow-hidden">
+        <div class="border-y bg-background px-4 py-3 font-sans">
+          <div class="max-w-4xl">
+            <ReviewComposer
+              isRemote={isRemote}
+              remoteName={remoteName}
+              persona={persona}
+              mode={mode}
+              onModeChange={setMode}
+              value={body}
+              onValueChange={setBody}
+              onSubmit={() => void handleSubmit()}
+              submitLabel={isRemote ? copy.thread.postToRemote(remoteName) : copy.thread.saveComment}
+              onCancel={closeAnimated}
+              onMoveToPrivate={moveToPrivate}
+              isBusy={isBusy}
+              rows={3}
+              autoFocus
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

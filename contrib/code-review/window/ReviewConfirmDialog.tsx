@@ -1,9 +1,10 @@
 import { Lock } from 'lucide-preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { ModelSelect, openPlugins, pluginSection } from '../../../src/feature-api/renderer';
+import { Mark, ModelSelect, openPlugins, pluginSection } from '../../../src/feature-api/renderer';
 import { Button } from '@/components/ui/button';
-import { Kbd } from '@/components/ui/kbd';
 import { Modal } from '@/components/ui/dialog';
+import { Kbd } from '@/components/ui/kbd';
+import { Collapse } from '@/components/ui/motion';
 import { Textarea } from '@/components/ui/textarea';
 import type { LoadedReview } from '../common/types';
 import { copy } from '../copy';
@@ -25,7 +26,7 @@ function remoteNameOf(review: LoadedReview): string | null {
   return review.session.source === 'gitlab' ? copy.sources.gitlab : null;
 }
 
-/** Asks what to review with before an AI review starts: the model, the skills, a note, and a reminder that nothing leaves the computer. */
+/** Asks what to review with before a Pengy review starts: the model, the skills, a note, and a reminder that nothing leaves the computer. */
 export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: ReviewConfirmDialogProps) {
   const config = reviewConfig.value;
   const [modelRef, setModelRef] = useState<string | null>(config?.reviewModel ?? null);
@@ -59,12 +60,6 @@ export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: Review
   };
 
   const remoteName = remoteNameOf(review);
-  const description = [
-    review.session.title,
-    copy.confirmReview.filesCount(review.files.length),
-    `+${totals.additions} −${totals.deletions}`,
-    copy.confirmReview.estimate((totals.tokens / 1000).toFixed(1))
-  ].join(' · ');
 
   const footer = (
     <>
@@ -76,6 +71,7 @@ export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: Review
         {copy.thread.cancel}
       </Button>
       <Button onClick={handleConfirm}>
+        <Mark size={14} blink={false} />
         {copy.confirmReview.startReview}
         <Kbd class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
       </Button>
@@ -83,7 +79,7 @@ export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: Review
   );
 
   return (
-    <Modal open={open} onOpenChange={(next) => !next && onClose()} title={copy.confirmReview.title} description={description} footer={footer} class="w-[520px]">
+    <Modal open={open} onOpenChange={(next) => !next && onClose()} title={copy.confirmReview.title} footer={footer} class="w-[520px]">
       <div
         class="space-y-5 text-xs"
         onKeyDown={(e) => {
@@ -93,6 +89,17 @@ export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: Review
           }
         }}
       >
+        <div class="flex flex-wrap items-center gap-1.5 rounded-lg border bg-muted/35 px-3 py-2 text-[12px] tabular-nums text-muted-foreground">
+          <span class="font-medium text-foreground">{review.session.title}</span>
+          <span>·</span>
+          <span>{copy.confirmReview.filesCount(review.files.length)}</span>
+          <span>·</span>
+          <span class="text-success">{`+${totals.additions}`}</span>
+          <span class="text-danger">{`−${totals.deletions}`}</span>
+          <span>·</span>
+          <span>{copy.confirmReview.estimate((totals.tokens / 1000).toFixed(1))}</span>
+        </div>
+
         <div class="space-y-1.5">
           <div class="font-medium text-muted-foreground">{copy.confirmReview.model}</div>
           <ModelSelect variant="field" value={modelRef} onChange={setModelRef} emptyLabel={copy.confirmReview.useAppDefault} />
@@ -116,9 +123,9 @@ export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: Review
             </button>
           </div>
           <SkillPicker skills={skills} selectedIds={selectedIds} onToggle={toggleSkill} />
-          {selectedIds.length === 0 && (
-            <div class="text-muted-foreground">{skills.length > 0 ? copy.confirmReview.noSkillsHint : copy.confirmReview.searchSkills(0)}</div>
-          )}
+          <Collapse open={selectedIds.length === 0}>
+            <div class="pt-1 text-muted-foreground">{skills.length > 0 ? copy.confirmReview.noSkillsHint : copy.confirmReview.searchSkills(0)}</div>
+          </Collapse>
         </div>
 
         <div class="space-y-1.5">

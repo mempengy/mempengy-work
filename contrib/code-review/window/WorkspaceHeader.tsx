@@ -1,7 +1,8 @@
-import { ArrowLeft, ChevronRight, Columns2, Rows2, SlidersHorizontal } from 'lucide-preact';
-import { cn, HEADER_COLLAPSED_PL, sidebarOpen } from '../../../src/feature-api/renderer';
+import { ArrowLeft, ChevronRight, Columns2, PanelLeft, Rows2, SlidersHorizontal } from 'lucide-preact';
+import { cn, HEADER_COLLAPSED_PL, personaName, sidebarOpen } from '../../../src/feature-api/renderer';
 import { Button } from '@/components/ui/button';
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '@/components/ui/menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Switch } from '@/components/ui/switch';
 import { Tip } from '@/components/ui/tooltip';
 import type { DiffLayout, LoadedReview } from '../common/types';
 import { copy } from '../copy';
@@ -27,21 +28,25 @@ function LayoutToggle({ layout }: { layout: DiffLayout }) {
 
   return (
     <div class="inline-flex shrink-0 rounded-md bg-secondary p-0.5" role="group" aria-label={copy.diff.layout}>
-      {options.map(({ value, label, Icon }) => (
-        <Tip key={value} label={label}>
-          <button
-            type="button"
-            aria-pressed={layout === value}
-            onClick={() => void updateReviewPreferences({ diffLayout: value })}
-            class={cn(
-              'grid size-6 place-items-center rounded',
-              layout === value ? 'bg-background text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Icon size={13} />
-          </button>
-        </Tip>
-      ))}
+      {options.map(({ value, label, Icon }) => {
+        const isActive = layout === value;
+
+        return (
+          <Tip key={value} label={label}>
+            <button
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => void updateReviewPreferences({ diffLayout: value })}
+              class={cn(
+                'grid size-6 place-items-center rounded transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--ease)] active:scale-95',
+                isActive ? 'bg-background text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <Icon size={13} />
+            </button>
+          </Tip>
+        );
+      })}
     </div>
   );
 }
@@ -52,12 +57,18 @@ export function WorkspaceHeader({
   totals,
   layout,
   showPrivateNotes,
+  isFileTreeOpen,
+  onToggleFileTree,
+  hasRun,
   onReview
 }: {
   review: LoadedReview;
   totals: { additions: number; deletions: number };
   layout: DiffLayout;
   showPrivateNotes: boolean;
+  isFileTreeOpen: boolean;
+  onToggleFileTree: () => void;
+  hasRun: boolean;
   onReview: () => void;
 }) {
   const close = () => (activeReview.value = null);
@@ -72,8 +83,20 @@ export function WorkspaceHeader({
           <ArrowLeft size={14} />
         </Button>
       </Tip>
+      <Tip label={copy.diff.toggleFileTree}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={copy.diff.toggleFileTree}
+          aria-pressed={isFileTreeOpen}
+          onClick={onToggleFileTree}
+          class={cn('hidden lg:inline-flex', isFileTreeOpen && 'bg-accent/70 text-foreground')}
+        >
+          <PanelLeft size={14} />
+        </Button>
+      </Tip>
       <nav class="flex min-w-0 items-center gap-1.5 text-[13px]" aria-label={copy.diff.breadcrumb}>
-        <button type="button" class="shrink-0 text-muted-foreground hover:text-foreground" onClick={close}>
+        <button type="button" class="shrink-0 text-muted-foreground transition-colors hover:text-foreground" onClick={close}>
           {copy.diff.reviews}
         </button>
         {repositoryLabel(review) && (
@@ -90,21 +113,25 @@ export function WorkspaceHeader({
       <span class="flex-1" />
       <ProgressPill sessionId={review.session.id} />
       <LayoutToggle layout={layout} />
-      <Menu>
-        <MenuTrigger asChild>
+      <Popover>
+        <PopoverTrigger asChild>
           <Button variant="ghost" size="icon" aria-label={copy.diff.displayTip} title={copy.diff.displayTip}>
             <SlidersHorizontal size={14} />
           </Button>
-        </MenuTrigger>
-        <MenuContent align="end">
-          <MenuLabel>{copy.diff.display}</MenuLabel>
-          <MenuItem onSelect={() => void updateReviewPreferences({ showPrivateNotes: !showPrivateNotes })}>
-            <span class="flex-1">{copy.diff.showAiNotesItem}</span>
-            <span class={cn('size-3.5 rounded-sm border', showPrivateNotes ? 'border-foreground bg-foreground' : 'bg-background')} />
-          </MenuItem>
-        </MenuContent>
-      </Menu>
-      <ReviewWithAiButton onClick={onReview} />
+        </PopoverTrigger>
+        <PopoverContent align="end" class="w-56 p-2">
+          <div class="px-1.5 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.diff.display}</div>
+          <div class="flex items-center justify-between gap-3 rounded-md px-1.5 py-1.5 hover:bg-accent/50">
+            <span class="text-[13px] text-foreground">{copy.diff.showAiNotesItem(personaName())}</span>
+            <Switch
+              on={showPrivateNotes}
+              label={copy.diff.showAiNotesItem(personaName())}
+              onChange={(checked) => void updateReviewPreferences({ showPrivateNotes: checked })}
+            />
+          </div>
+        </PopoverContent>
+      </Popover>
+      <ReviewWithAiButton hasRun={hasRun} onClick={onReview} />
     </header>
   );
 }

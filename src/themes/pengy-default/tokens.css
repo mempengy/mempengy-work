@@ -113,6 +113,15 @@
   /* Around the slide in the PowerPoint editor */
   --slide-canvas: oklch(0.945 0.006 78);
   --slide-list: oklch(0.97 0.005 78);
+
+  /* Code Review diff highlights */
+  --diff-add-line: oklch(0.58 0.14 152 / 0.09);
+  --diff-add-gutter: oklch(0.58 0.14 152 / 0.16);
+  --diff-add-word: oklch(0.58 0.14 152 / 0.28);
+  --diff-del-line: oklch(0.58 0.19 25 / 0.09);
+  --diff-del-gutter: oklch(0.58 0.19 25 / 0.16);
+  --diff-del-word: oklch(0.58 0.19 25 / 0.28);
+  --diff-empty-hatch: oklch(0.22 0.01 75 / 0.04);
 }
 
 .dark {
@@ -178,4 +187,13 @@
 
   --slide-canvas: oklch(0.145 0.008 255);
   --slide-list: oklch(0.2 0.009 255);
+
+  /* Code Review diff highlights (tuned for contrast on warm charcoal) */
+  --diff-add-line: oklch(0.62 0.15 152 / 0.14);
+  --diff-add-gutter: oklch(0.62 0.15 152 / 0.22);
+  --diff-add-word: oklch(0.68 0.16 152 / 0.36);
+  --diff-del-line: oklch(0.62 0.19 25 / 0.15);
+  --diff-del-gutter: oklch(0.62 0.19 25 / 0.24);
+  --diff-del-word: oklch(0.68 0.2 25 / 0.38);
+  --diff-empty-hatch: oklch(1 0 0 / 0.035);
 }

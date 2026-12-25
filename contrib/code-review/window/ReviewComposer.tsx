@@ -1,4 +1,4 @@
-import { ArrowLeft, Lock, Sparkles, TriangleAlert } from 'lucide-preact';
+import { ArrowUp, Lock, MessageSquare, Sparkles, TriangleAlert } from 'lucide-preact';
 import { cn, MentionField } from '../../../src/feature-api/renderer';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
@@ -23,24 +23,72 @@ function placeholderFor(options: { isPrivate: boolean; isPrivateOnly: boolean; i
 function composerFlags(input: { isRemote: boolean; isPrivateOnly: boolean; mode: ComposerMode; value: string; persona: string; isBusy: boolean }) {
   const isPrivate = input.isPrivateOnly || (input.isRemote && input.mode === 'private');
   const mentionsPersona = !isPrivate && hasPersonaMention(input.value, input.persona);
-
   const hasLeak = mentionsPersona && input.isRemote;
 
   return { isPrivate, willReply: mentionsPersona && !input.isRemote, hasLeak, canSubmit: input.value.trim().length > 0 && !hasLeak && !input.isBusy };
 }
 
-function WillReplyHint({ persona }: { persona: string }) {
+function DestinationSwitcher({
+  mode,
+  remoteName,
+  persona,
+  onChange
+}: {
+  mode: ComposerMode;
+  remoteName: string;
+  persona: string;
+  onChange: (mode: ComposerMode) => void;
+}) {
   return (
-    <div class="enter flex items-center gap-1.5 px-3 pb-2 text-[11px] font-medium text-primary">
-      <Sparkles size={11} />
-      {copy.thread.willReply(persona)}
+    <div class="inline-flex rounded-md bg-secondary/80 p-0.5 text-[11.5px]" role="group" aria-label={copy.thread.destinationLabel}>
+      <button
+        type="button"
+        aria-pressed={mode === 'public'}
+        onClick={() => onChange('public')}
+        class={cn(
+          'inline-flex h-6 items-center gap-1 rounded px-2 font-medium transition-[background-color,color,box-shadow] duration-150',
+          mode === 'public' ? 'bg-background text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground'
+        )}
+      >
+        <MessageSquare size={11} />
+        {copy.thread.commentPublic(remoteName)}
+      </button>
+      <button
+        type="button"
+        aria-pressed={mode === 'private'}
+        onClick={() => onChange('private')}
+        class={cn(
+          'inline-flex h-6 items-center gap-1 rounded px-2 font-medium transition-[background-color,color,box-shadow] duration-150',
+          mode === 'private' ? 'bg-background text-primary shadow-card' : 'text-muted-foreground hover:text-foreground'
+        )}
+      >
+        <Lock size={11} />
+        {copy.thread.askPrivate(persona)}
+      </button>
+    </div>
+  );
+}
+
+function WillReplyHint({ isVisible, persona }: { isVisible: boolean; persona: string }) {
+  return (
+    <div
+      class="grid transition-[grid-template-rows,opacity] duration-150 ease-[var(--ease)]"
+      style={{ gridTemplateRows: isVisible ? '1fr' : '0fr', opacity: isVisible ? 1 : 0 }}
+      aria-hidden={!isVisible}
+    >
+      <div class="min-h-0 overflow-hidden">
+        <div class="flex items-center gap-1.5 px-3 pb-1.5 text-[11px] font-medium text-primary">
+          <Sparkles size={11} />
+          {copy.thread.willReply(persona)}
+        </div>
+      </div>
     </div>
   );
 }
 
 function MentionWarning({ persona, remoteName, onMoveToPrivate }: { persona: string; remoteName: string; onMoveToPrivate: () => void }) {
   return (
-    <div class="mx-2 mb-2 flex items-center gap-2 rounded-md bg-warning/15 px-2.5 py-1.5 text-xs text-warning">
+    <div class="mx-2.5 mb-2 flex items-center gap-2 rounded-md bg-warning/15 px-2.5 py-1.5 text-xs text-warning">
       <TriangleAlert size={13} class="shrink-0" />
       <span class="min-w-0 flex-1">{copy.thread.mentionHere(persona, remoteName)}</span>
       <Button variant="outline" size="xs" onClick={onMoveToPrivate}>
@@ -52,39 +100,21 @@ function MentionWarning({ persona, remoteName, onMoveToPrivate }: { persona: str
 
 function ComposerFooter({
   isFlat,
-  persona,
-  isRemote,
   isPrivate,
   submitLabel,
   canSubmit,
-  onModeChange,
   onSubmit,
   onCancel
 }: {
   isFlat: boolean;
-  persona: string;
-  isRemote: boolean;
   isPrivate: boolean;
   submitLabel: string;
   canSubmit: boolean;
-  onModeChange: (mode: ComposerMode) => void;
   onSubmit: () => void;
   onCancel?: () => void;
 }) {
   return (
-    <div class={cn('flex items-center gap-1.5 px-2 py-1.5', !isFlat && 'border-t')}>
-      {isRemote && !isPrivate && (
-        <Button variant="ghost" size="sm" onClick={() => onModeChange('private')}>
-          <Sparkles size={12} />
-          {copy.thread.askPersona(persona)}
-        </Button>
-      )}
-      {isPrivate && (
-        <Button variant="ghost" size="sm" onClick={() => onModeChange('public')}>
-          <ArrowLeft size={12} />
-          {copy.thread.backToReply}
-        </Button>
-      )}
+    <div class={cn('flex items-center gap-1.5 px-2.5 py-2', !isFlat && 'border-t', isPrivate && 'border-primary/15')}>
       <span class="flex-1" />
       {onCancel && (
         <Button variant="ghost" size="sm" onClick={onCancel}>
@@ -100,8 +130,8 @@ function ComposerFooter({
 }
 
 /**
- * One bordered field with a footer toolbar, used for a reply and for a new comment. Where the text goes is part of the field:
- * the send button names it, and private mode tints the whole field and says it is never posted.
+ * One bordered field with a footer toolbar, used for a reply and for a new comment. On remote reviews, a clear segmented
+ * toggle lets the engineer pick Public vs. Private with zero ambiguity.
  */
 export function ReviewComposer({
   isRemote,
@@ -136,55 +166,102 @@ export function ReviewComposer({
   rows?: number;
   /** Always private, with no way to post: a reply to a finding. */
   isPrivateOnly?: boolean;
-  /** A band across the card it sits in, with no border or corners of its own, so it is not a box inside a box. */
+  /** A band across the card it sits in, with a recessed input well so it feels grounded without double borders. */
   isFlat?: boolean;
   autoFocus?: boolean;
 }) {
   const { isPrivate, willReply, hasLeak, canSubmit } = composerFlags({ isRemote, isPrivateOnly, mode, value, persona, isBusy });
+  const actionLabel = isPrivate && !isPrivateOnly ? copy.thread.ask : submitLabel;
 
   return (
     <div
       class={cn(
-        'transition-colors',
-        isFlat ? 'bg-muted/40 focus-within:bg-muted/70' : 'overflow-hidden rounded-lg border bg-card focus-within:border-foreground/30',
-        isPrivate && !isFlat && 'border-primary/30 bg-primary/5 focus-within:border-primary/50'
+        'transition-[background-color,border-color,box-shadow] duration-150',
+        isFlat
+          ? 'bg-muted/35 p-2.5'
+          : 'overflow-hidden rounded-lg border bg-card shadow-card focus-within:border-foreground/25 focus-within:shadow-composer-focus'
       )}
     >
-      {isPrivate && !isPrivateOnly && (
-        <div class="flex items-center gap-1.5 px-3 pt-2 text-[11px] font-medium text-primary">
-          <Lock size={11} />
-          {copy.thread.privateQuestion(persona)}
-        </div>
-      )}
+      <div
+        class={cn(
+          isFlat &&
+            'overflow-hidden rounded-lg border bg-card transition-[border-color,box-shadow] duration-150 focus-within:border-foreground/25 focus-within:shadow-composer'
+        )}
+      >
+        {isRemote && !isPrivateOnly && (
+          <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 pt-2">
+            <DestinationSwitcher mode={mode} remoteName={remoteName} persona={persona} onChange={onModeChange} />
+            {isPrivate && <span class="text-[11px] font-medium text-primary">{copy.thread.onlyYouSee}</span>}
+          </div>
+        )}
 
-      <MentionField
-        text={value}
-        onText={onValueChange}
-        onSend={() => canSubmit && onSubmit()}
-        onCancel={() => onCancel?.()}
-        rows={rows}
-        placeholder={placeholderFor({ isPrivate, isPrivateOnly, isRemote, remoteName, persona })}
-        isBare
-        showAsked={false}
-        isPersonaOnly
-        autoFocus={autoFocus}
-      />
+        {isFlat ? (
+          <div class="flex items-end">
+            <div class="min-w-0 flex-1">
+              <MentionField
+                text={value}
+                onText={onValueChange}
+                onSend={() => canSubmit && onSubmit()}
+                onCancel={() => onCancel?.()}
+                rows={1}
+                placeholder={placeholderFor({ isPrivate, isPrivateOnly, isRemote, remoteName, persona })}
+                isBare
+                showAsked={false}
+                isPersonaOnly
+                autoFocus={autoFocus}
+              />
+            </div>
+            <div class="flex shrink-0 items-center gap-1 p-1.5">
+              {onCancel && (
+                <Button variant="ghost" size="xs" onClick={onCancel}>
+                  {copy.thread.cancel}
+                </Button>
+              )}
+              <button
+                type="button"
+                aria-label={actionLabel}
+                title={actionLabel}
+                disabled={!canSubmit}
+                onClick={onSubmit}
+                class={cn(
+                  'grid size-6 shrink-0 place-items-center rounded-md transition-colors',
+                  canSubmit ? 'bg-primary text-primary-foreground' : 'text-muted-foreground/50'
+                )}
+              >
+                <ArrowUp size={14} aria-hidden />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <MentionField
+            text={value}
+            onText={onValueChange}
+            onSend={() => canSubmit && onSubmit()}
+            onCancel={() => onCancel?.()}
+            rows={rows}
+            placeholder={placeholderFor({ isPrivate, isPrivateOnly, isRemote, remoteName, persona })}
+            isBare
+            showAsked={false}
+            isPersonaOnly
+            autoFocus={autoFocus}
+          />
+        )}
 
-      {willReply && <WillReplyHint persona={persona} />}
+        <WillReplyHint isVisible={willReply} persona={persona} />
 
-      {hasLeak && <MentionWarning persona={persona} remoteName={remoteName} onMoveToPrivate={onMoveToPrivate} />}
+        {hasLeak && <MentionWarning persona={persona} remoteName={remoteName} onMoveToPrivate={onMoveToPrivate} />}
 
-      <ComposerFooter
-        isFlat={isFlat}
-        persona={persona}
-        isRemote={isRemote && !isPrivateOnly}
-        isPrivate={isPrivate && !isPrivateOnly}
-        submitLabel={isPrivate && !isPrivateOnly ? copy.thread.ask : submitLabel}
-        canSubmit={canSubmit}
-        onModeChange={onModeChange}
-        onSubmit={onSubmit}
-        onCancel={onCancel}
-      />
+        {!isFlat && (
+          <ComposerFooter
+            isFlat={false}
+            isPrivate={isPrivate && !isPrivateOnly}
+            submitLabel={actionLabel}
+            canSubmit={canSubmit}
+            onSubmit={onSubmit}
+            onCancel={onCancel}
+          />
+        )}
+      </div>
     </div>
   );
 }

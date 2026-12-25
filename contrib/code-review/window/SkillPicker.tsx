@@ -12,9 +12,9 @@ export function SkillPicker({ skills, selectedIds, onToggle }: { skills: ReviewS
   return (
     <div class="flex flex-wrap items-center gap-1.5">
       {selected.map((skill) => (
-        <span key={skill.id} class="enter inline-flex h-7 items-center gap-1.5 rounded-full border bg-card pl-2.5 pr-1 text-xs">
+        <span key={skill.id} class="cr-chip-in inline-flex h-7 items-center gap-1.5 rounded-full border bg-card pl-2.5 pr-1 text-xs">
           <span class="max-w-40 truncate">{skill.name}</span>
-          <span class="text-muted-foreground">{`+${skill.estimatedTokens}t`}</span>
+          <span class="tabular-nums text-muted-foreground">{`+${skill.estimatedTokens}t`}</span>
           <button
             type="button"
             aria-label={copy.confirmReview.removeSkill(skill.name)}
@@ -58,7 +58,7 @@ export function SkillPicker({ skills, selectedIds, onToggle }: { skills: ReviewS
                       </div>
                       <div class="truncate text-[11px] text-muted-foreground">{skill.description}</div>
                     </div>
-                    {isSelected && <Check size={13} class="mt-0.5 shrink-0" />}
+                    {isSelected && <Check size={13} class="mt-0.5 shrink-0 text-primary" />}
                   </CommandItem>
                 );
               })}

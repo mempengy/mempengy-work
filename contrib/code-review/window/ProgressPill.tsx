@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-preact';
+import { Waiting } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { copy } from '../copy';
@@ -18,14 +18,14 @@ export function ProgressPill({ sessionId }: { sessionId: string }) {
       : copy.diff.reviewingProgress(Math.min(progress.analyzedFiles + 1, progress.totalFiles), progress.totalFiles);
 
   return (
-    <div class="flex h-7 shrink-0 items-center gap-2 rounded-md bg-secondary pl-2.5 pr-1 text-xs">
-      <Loader2 size={13} class="animate-spin text-primary" />
-      <span>{label}</span>
+    <div class="cr-chip-in flex h-7 shrink-0 items-center gap-2 rounded-md border bg-secondary pl-2 pr-1 text-xs">
+      <Waiting size={15} />
+      <span class="tabular-nums">{label}</span>
       <div class="h-1 w-16 overflow-hidden rounded-full bg-border">
-        <div class="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${percent}%` }} />
+        <div class="h-full rounded-full bg-primary transition-[width] duration-300 ease-[var(--ease)]" style={{ width: `${percent}%` }} />
       </div>
       {progress.findingIds.length > 0 && (
-        <Badge variant="danger" shape="count">
+        <Badge key={progress.findingIds.length} variant="danger" shape="count" class="cr-chip-in">
           {progress.findingIds.length}
         </Badge>
       )}

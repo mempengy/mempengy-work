@@ -60,6 +60,8 @@ export interface PendingDraftBox {
 }
 
 export const pendingDraftBoxes = signal<PendingDraftBox[]>([]);
+export const closingDraftIds = signal<ReadonlySet<string>>(new Set());
+const DRAFT_CLOSE_MS = 200;
 
 /** An answer the agent is working on, so the place it will appear can show that it is coming. */
 export interface PendingAnswer {
@@ -322,6 +324,15 @@ export function removePrivateNote(noteId: string): void {
   activeReview.value = { ...current, privateNotes: current.privateNotes.filter((note) => note.id !== noteId) };
 }
 
+export function removePrivateNotes(noteIds: ReadonlySet<string>): void {
+  const current = activeReview.value;
+  if (!current || noteIds.size === 0) {
+    return;
+  }
+
+  activeReview.value = { ...current, privateNotes: current.privateNotes.filter((note) => !noteIds.has(note.id)) };
+}
+
 export function setLatestRun(run: ReviewRun | null): void {
   const current = activeReview.value;
   if (!current) {
@@ -344,7 +355,7 @@ export function openPendingDraftBox(box: PendingDraftBox): void {
   pendingDraftBoxes.value = [...pendingDraftBoxes.value, box];
 }
 
-/** The + on a line: opens a comment box there, or closes it again when it is still empty. A box with words in it is kept. */
+/** The + on a line: opens a comment box there, or closes it again (with animation) when it is still empty. A box with words in it is kept. */
 export function toggleLineDraft(box: PendingDraftBox): void {
   const existing = pendingDraftBoxes
     .peek()
@@ -352,10 +363,26 @@ export function toggleLineDraft(box: PendingDraftBox): void {
   if (!existing) {
     openPendingDraftBox(box);
   } else if (!(draftBodies.get(existing.id) ?? '').trim()) {
-    closePendingDraftBox(existing.id);
+    requestClosePendingDraftBox(existing.id);
   }
+}
+
+export function requestClosePendingDraftBox(id: string): void {
+  if (closingDraftIds.peek().has(id)) {
+    return;
+  }
+
+  const nextClosing = new Set(closingDraftIds.peek());
+  nextClosing.add(id);
+  closingDraftIds.value = nextClosing;
+  setTimeout(() => closePendingDraftBox(id), DRAFT_CLOSE_MS);
 }
 
 export function closePendingDraftBox(id: string): void {
   pendingDraftBoxes.value = pendingDraftBoxes.value.filter((entry) => entry.id !== id);
+  if (closingDraftIds.peek().has(id)) {
+    const nextClosing = new Set(closingDraftIds.peek());
+    nextClosing.delete(id);
+    closingDraftIds.value = nextClosing;
+  }
 }

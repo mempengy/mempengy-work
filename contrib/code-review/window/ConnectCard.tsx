@@ -1,14 +1,15 @@
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { copy } from '../copy';
 
 export function ConnectCard({ title, body, onSignIn }: { title: string; body: string; onSignIn: () => void }) {
   return (
-    <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-card px-6 py-10 text-center">
+    <Card class="flex flex-col items-center gap-3 px-6 py-9 text-center">
       <div class="text-sm font-semibold">{title}</div>
-      <p class="max-w-md text-xs text-muted-foreground">{body}</p>
-      <Button size="sm" onClick={onSignIn}>
+      <p class="max-w-sm text-[12.5px] leading-relaxed text-muted-foreground">{body}</p>
+      <Button size="sm" class="mt-0.5" onClick={onSignIn}>
         {copy.remote.signIn}
       </Button>
-    </div>
+    </Card>
   );
 }

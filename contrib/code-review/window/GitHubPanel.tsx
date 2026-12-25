@@ -45,12 +45,16 @@ export function GitHubPanel({ config, onAuth }: { config: CodeReviewConfigView |
         />
       </FilterBar>
       <PullList items={pulls.items} isLoading={pulls.isLoading} emptyText={copy.remote.emptyPrs} showSource={false} onOpen={openItem} />
-      <p class="px-1 text-xs text-muted-foreground">
-        {copy.home.connectedAs(config?.githubAuth.account ?? '')}{' '}
-        <button type="button" class="underline hover:text-foreground" onClick={() => onAuth({ kind: 'github' })}>
-          {copy.remote.account}
+      <div class="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+        <span>{copy.home.connectedAs(config?.githubAuth.account ?? '')}</span>
+        <button
+          type="button"
+          class="rounded-full border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
+          onClick={() => onAuth({ kind: 'github' })}
+        >
+          {copy.home.manageAccount}
         </button>
-      </p>
+      </div>
     </div>
   );
 }

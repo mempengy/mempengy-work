@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ipcErrorMessage, notice } from '../../../src/feature-api/renderer';
 import type { CommentThread, LoadedReview, PrivateNote } from '../common/types';
 import { copy } from '../copy';
@@ -7,8 +7,8 @@ import { DiffFileCard } from './DiffFileCard';
 import { FileTreePanel } from './FileTreePanel';
 import { buildFileTree, flattenTreeFiles } from './fileTree';
 import { ReviewConfirmDialog } from './ReviewConfirmDialog';
-import { scrollToFile, scrollToFinding } from './scrollTargets';
-import { activeReview, diffScrollRoot, reviewApi, reviewConfig } from './state';
+import { scrollToFile, scrollToFinding, scrollToThread } from './scrollTargets';
+import { activeReview, closePendingDraftBox, diffScrollRoot, pendingDraftBoxes, removePrivateNotes, reviewApi, reviewConfig } from './state';
 import { useGroupedByFile } from './useGroupedByFile';
 import { useReviewShortcuts } from './useReviewShortcuts';
 import { useScrollSpy } from './useScrollSpy';
@@ -37,6 +37,7 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
   const layout = config?.diffLayout ?? 'unified';
   const showPrivateNotes = config?.showPrivateNotes ?? true;
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [isFileTreeOpen, setIsFileTreeOpen] = useState(true);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
   const viewedPaths = useMemo(() => new Set(review.session.viewedFiles), [review.session.viewedFiles]);
@@ -65,6 +66,28 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
   useScrollSpy(scrollAreaRef, orderedFiles);
   useReviewShortcuts({ files: orderedFiles, findings, viewedPaths, isBlocked: isConfirmOpen, onToggleViewed });
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isConfirmOpen || e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+
+      if (e.key === '[') {
+        e.preventDefault();
+        setIsFileTreeOpen((previous) => !previous);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isConfirmOpen]);
+
   const handleStartReview = async (options: { modelRef: string | null; skillIds: string[]; instructions: string }) => {
     setIsConfirmOpen(false);
     try {
@@ -79,11 +102,39 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
     }
   };
 
+  const handleDismissAllFindings = useCallback(() => {
+    const ids = findings.map((note) => note.id);
+    if (ids.length === 0) {
+      return;
+    }
+
+    const idSet = new Set(ids);
+    removePrivateNotes(idSet);
+    for (const box of pendingDraftBoxes.value) {
+      if (box.fromNoteId && idSet.has(box.fromNoteId)) {
+        closePendingDraftBox(box.id);
+      }
+    }
+
+    for (const noteId of ids) {
+      void reviewApi.dismissPrivateNote({ sessionId, noteId });
+    }
+  }, [findings, sessionId]);
+
   const latestRun = review.latestRun;
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <WorkspaceHeader review={review} totals={totals} layout={layout} showPrivateNotes={showPrivateNotes} onReview={() => setIsConfirmOpen(true)} />
+      <WorkspaceHeader
+        review={review}
+        totals={totals}
+        layout={layout}
+        showPrivateNotes={showPrivateNotes}
+        isFileTreeOpen={isFileTreeOpen}
+        onToggleFileTree={() => setIsFileTreeOpen((previous) => !previous)}
+        hasRun={Boolean(latestRun)}
+        onReview={() => setIsConfirmOpen(true)}
+      />
 
       <div class="flex min-h-0 flex-1 overflow-hidden">
         <FileTreePanel
@@ -91,8 +142,11 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
           viewedPaths={viewedPaths}
           threads={review.threads}
           findings={showPrivateNotes ? findings : NO_FINDINGS}
+          isOpen={isFileTreeOpen}
           onSelectFile={scrollToFile}
           onSelectFinding={scrollToFinding}
+          onSelectThread={scrollToThread}
+          onDismissAllFindings={handleDismissAllFindings}
         />
 
         {/* No padding on top: a file header sticks to the top edge, and padding would leave a gap above it. */}

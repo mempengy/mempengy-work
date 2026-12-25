@@ -6,10 +6,10 @@ import { copy } from '../copy';
 import { EXPAND_STEP, NO_FILL, openedLines, type ExpandDirection, type GapFill } from './contextLines';
 import { linePrefix } from './diffCardHelpers';
 import type { PreparedHunk, SplitRow, WordSegments } from './diffRows';
-import type { ExpandStatus } from './useContextExpansion';
 import { highlightText } from './highlightCache';
 import { anchorOf, lineKey, type AttachmentIndex } from './lineAttachments';
 import { LineAttachmentCards } from './LineAttachmentCards';
+import type { ExpandStatus } from './useContextExpansion';
 
 export interface DiffBodyContext {
   sessionId: string;
@@ -42,7 +42,10 @@ function LineCode({ entry, segments, language }: { entry: DiffLine; segments: Wo
   return (
     <>
       <Code text={segments.prefix} language={language} />
-      <span class={cn('rounded-[3px]', entry.kind === 'add' ? 'bg-success/25' : 'bg-danger/25')}>
+      <span
+        class={cn('rounded-[3px] px-[1px] ring-1 ring-inset', entry.kind === 'add' ? 'ring-success/20' : 'ring-danger/20')}
+        style={{ background: entry.kind === 'add' ? 'var(--diff-add-word)' : 'var(--diff-del-word)' }}
+      >
         <Code text={segments.changed} language={language} />
       </span>
       <Code text={segments.suffix} language={language} />
@@ -55,14 +58,15 @@ function AddCommentButton({ side, line, isOpen, onAdd }: { side: DiffSide; line:
     <button
       type="button"
       title={isOpen ? copy.diff.closeLineComment : copy.diff.addLineComment}
+      aria-label={isOpen ? copy.diff.closeLineComment : copy.diff.addLineComment}
       aria-pressed={isOpen}
       onClick={() => onAdd(side, line)}
       class={cn(
-        'absolute left-0.5 top-0.5 z-10 grid size-5 place-items-center rounded bg-primary text-primary-foreground shadow-card transition-[opacity,transform] duration-150 focus-visible:opacity-100',
-        isOpen ? 'rotate-45 opacity-100' : 'opacity-0 group-hover:opacity-100'
+        'absolute left-1 top-[3px] z-10 grid size-[18px] place-items-center rounded-[5px] bg-primary text-primary-foreground shadow-card transition-[opacity,transform,background-color] duration-150 ease-[var(--ease-spring)] hover:scale-105 focus-visible:scale-100 focus-visible:opacity-100',
+        isOpen ? 'scale-100 opacity-100' : 'scale-90 opacity-0 group-hover:scale-100 group-hover:opacity-100'
       )}
     >
-      <Plus size={12} />
+      <Plus size={11} class={cn('transition-transform duration-150 ease-[var(--ease-spring)]', isOpen && 'rotate-45')} />
     </button>
   );
 }
@@ -74,7 +78,7 @@ function ExpandButton({ label, title, onClick, children }: { label: string; titl
       title={title}
       aria-label={title}
       onClick={onClick}
-      class="inline-flex h-5 items-center gap-1 rounded px-1.5 font-medium text-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
+      class="inline-flex h-5 items-center gap-1 rounded border border-border/70 bg-background/70 px-1.5 font-medium text-foreground/75 transition-[background-color,border-color,color] duration-150 hover:border-foreground/20 hover:bg-accent hover:text-foreground"
     >
       {children}
       {label}
@@ -100,24 +104,24 @@ function ExpandControls({
 
   if (remaining <= EXPAND_STEP * 2) {
     return (
-      <ExpandButton label={copy.diff.unchangedLines(remaining)} title={copy.diff.showLines(remaining)} onClick={() => onExpand('all')}>
-        <UnfoldVertical size={12} />
+      <ExpandButton label={copy.diff.showAllLines(remaining)} title={copy.diff.showLines(remaining)} onClick={() => onExpand('all')}>
+        <UnfoldVertical size={11} />
       </ExpandButton>
     );
   }
 
   return (
     <>
-      <ExpandButton label={String(EXPAND_STEP)} title={copy.diff.showAbove(EXPAND_STEP)} onClick={() => onExpand('up')}>
-        <ChevronUp size={12} />
+      <ExpandButton label={`+${EXPAND_STEP}`} title={copy.diff.showAbove(EXPAND_STEP)} onClick={() => onExpand('up')}>
+        <ChevronUp size={11} />
       </ExpandButton>
       {!isFirst && (
-        <ExpandButton label={String(EXPAND_STEP)} title={copy.diff.showBelow(EXPAND_STEP)} onClick={() => onExpand('down')}>
-          <ChevronDown size={12} />
+        <ExpandButton label={`+${EXPAND_STEP}`} title={copy.diff.showBelow(EXPAND_STEP)} onClick={() => onExpand('down')}>
+          <ChevronDown size={11} />
         </ExpandButton>
       )}
-      <ExpandButton label={copy.diff.unchangedLines(remaining)} title={copy.diff.showLines(remaining)} onClick={() => onExpand('all')}>
-        <UnfoldVertical size={12} />
+      <ExpandButton label={copy.diff.showAllLines(remaining)} title={copy.diff.showLines(remaining)} onClick={() => onExpand('all')}>
+        <UnfoldVertical size={11} />
       </ExpandButton>
     </>
   );
@@ -144,10 +148,10 @@ function HunkSeparator({
   const isOpenable = remaining > 0 && context.expandStatus !== 'unavailable';
 
   return (
-    <div class="flex h-7 items-center gap-2 border-y bg-muted/50 px-2 font-sans text-[11px] text-muted-foreground">
+    <div class="flex h-7 items-center gap-1.5 border-y bg-muted/50 px-2 font-sans text-[11px] text-muted-foreground">
       {openedCount > 0 && (
         <ExpandButton label={copy.diff.hideLines(openedCount)} title={copy.diff.hideLinesTitle} onClick={onCollapse}>
-          <FoldVertical size={12} />
+          <FoldVertical size={11} />
         </ExpandButton>
       )}
       {isOpenable && <ExpandControls remaining={remaining} isFirst={isFirst} status={context.expandStatus} onExpand={onExpand} />}
@@ -177,6 +181,22 @@ function Attachments({ entry, context }: { entry: DiffLine; context: DiffBodyCon
   );
 }
 
+function lineBackgroundStyle(isAdd: boolean, isDel: boolean) {
+  if (isAdd) {
+    return { background: 'var(--diff-add-line)' };
+  }
+
+  return isDel ? { background: 'var(--diff-del-line)' } : undefined;
+}
+
+function gutterBackgroundStyle(isAdd: boolean, isDel: boolean) {
+  if (isAdd) {
+    return { background: 'var(--diff-add-gutter)' };
+  }
+
+  return isDel ? { background: 'var(--diff-del-gutter)' } : undefined;
+}
+
 function UnifiedLine({
   entry,
   segments,
@@ -193,16 +213,27 @@ function UnifiedLine({
   const isAdd = entry.kind === 'add';
   const isDel = entry.kind === 'del';
   const gutter = cn(
-    'relative w-11 shrink-0 select-none pr-2 text-right text-muted-foreground/70',
-    isAdd && 'bg-success/15 text-success/80',
-    isDel && 'bg-danger/15 text-danger/80'
+    'relative w-11 shrink-0 select-none pr-2 text-right tabular-nums text-muted-foreground/70',
+    isAdd && 'text-success/85',
+    isDel && 'text-danger/85'
   );
+  const actionGutter = cn(
+    'relative w-14 shrink-0 select-none pr-2 text-right tabular-nums text-muted-foreground/70',
+    isAdd && 'text-success/85',
+    isDel && 'text-danger/85'
+  );
+  const gutterStyle = gutterBackgroundStyle(isAdd, isDel);
 
   return (
     <>
-      <div class={cn('group flex items-stretch', isAdd && 'bg-success/10', isDel && 'bg-danger/10', isOpened && 'animate-[fade-in_0.22s_var(--ease)]')}>
-        <div class={gutter}>{entry.oldLine ?? ''}</div>
-        <div class={gutter}>
+      <div
+        class={cn('group flex items-stretch transition-colors duration-100', !isAdd && !isDel && 'hover:bg-foreground/[0.025]', isOpened && 'cr-wash-in')}
+        style={lineBackgroundStyle(isAdd, isDel)}
+      >
+        <div class={gutter} style={gutterStyle}>
+          {entry.oldLine ?? ''}
+        </div>
+        <div class={actionGutter} style={gutterStyle}>
           {anchor && <AddCommentButton side={anchor.side} line={anchor.line} isOpen={isCommenting} onAdd={context.onAddComment} />}
           {entry.newLine ?? ''}
         </div>
@@ -232,8 +263,8 @@ function SplitCell({
   if (!entry) {
     return (
       <>
-        <div class={cn('bg-muted/50', hasDivider && 'border-l')} />
-        <div class="bg-muted/50" />
+        <div class={cn('diff-empty-cell', hasDivider && 'border-l')} />
+        <div class="diff-empty-cell" />
       </>
     );
   }
@@ -248,11 +279,12 @@ function SplitCell({
     <>
       <div
         class={cn(
-          'relative select-none pr-2 text-right text-muted-foreground/70',
+          'relative select-none pr-2 text-right tabular-nums text-muted-foreground/70',
           hasDivider && 'border-l',
-          isAdd && 'bg-success/15 text-success/80',
-          isDel && 'bg-danger/15 text-danger/80'
+          isAdd && 'text-success/85',
+          isDel && 'text-danger/85'
         )}
+        style={gutterBackgroundStyle(isAdd, isDel)}
       >
         {canComment && (
           <AddCommentButton
@@ -264,7 +296,10 @@ function SplitCell({
         )}
         {lineNumber ?? ''}
       </div>
-      <div class={cn('min-w-0 whitespace-pre-wrap break-words px-2', isAdd && 'bg-success/10', isDel && 'bg-danger/10')}>
+      <div
+        class={cn('min-w-0 whitespace-pre-wrap break-words px-2 transition-colors duration-100', !isAdd && !isDel && 'group-hover:bg-foreground/[0.025]')}
+        style={lineBackgroundStyle(isAdd, isDel)}
+      >
         <LineCode entry={entry} segments={segments} language={context.language} />
       </div>
     </>
@@ -284,7 +319,7 @@ function SplitRowView({
 }) {
   return (
     <>
-      <div class={cn('group grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem_minmax(0,1fr)]', isOpened && 'animate-[fade-in_0.22s_var(--ease)]')}>
+      <div class={cn('group grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem_minmax(0,1fr)]', isOpened && 'cr-wash-in')}>
         <SplitCell entry={row.left} tone="old" segments={row.left ? segmentsByLine.get(row.left) : undefined} hasDivider={false} context={context} />
         <SplitCell entry={row.right} tone="new" segments={row.right ? segmentsByLine.get(row.right) : undefined} hasDivider context={context} />
       </div>

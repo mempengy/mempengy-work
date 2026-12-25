@@ -1,5 +1,7 @@
 import { RefreshCw } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
+import { cn } from '../../../src/feature-api/renderer';
 import { Button } from '@/components/ui/button';
 import { copy } from '../copy';
 import type { PullFilter } from './remotePulls';
@@ -22,13 +24,21 @@ export function FilterBar({
   onRefresh: () => void;
   children?: ComponentChildren;
 }) {
+  const [isSpinning, setIsSpinning] = useState(false);
+
+  const handleRefresh = () => {
+    setIsSpinning(true);
+    onRefresh();
+    setTimeout(() => setIsSpinning(false), 550);
+  };
+
   return (
     <div class="flex flex-wrap items-center gap-2">
       {children}
       <SegmentedControl value={filter} options={FILTERS} onChange={onFilter} label={copy.home.filterLabel} />
       <span class="flex-1" />
-      <Button variant="ghost" size="icon" aria-label={copy.home.refresh} title={copy.home.refresh} onClick={onRefresh}>
-        <RefreshCw size={14} />
+      <Button variant="ghost" size="icon" class="size-8" aria-label={copy.home.refresh} title={copy.home.refresh} onClick={handleRefresh}>
+        <RefreshCw size={14} class={cn('transition-transform duration-500 ease-[var(--ease)]', isSpinning && 'rotate-[360deg]')} />
       </Button>
     </div>
   );

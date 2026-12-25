@@ -45,11 +45,15 @@ export function ComboPicker({
       <PopoverTrigger asChild>
         <button
           type="button"
-          class={cn('flex h-9 min-w-0 items-center gap-2 rounded-lg border bg-card px-3 text-left text-[13px] transition-colors hover:bg-accent/50', cls)}
+          class={cn(
+            'flex h-8 min-w-0 items-center gap-2 rounded-lg border bg-card px-2.5 text-left text-[13px] transition-[background-color,border-color] duration-150 hover:bg-accent/50',
+            isOpen && 'border-foreground/25 bg-accent/40',
+            cls
+          )}
         >
           {icon && <span class="shrink-0 text-muted-foreground">{icon}</span>}
           <span class="min-w-0 flex-1 truncate">{selectedLabel}</span>
-          <ChevronsUpDown size={13} class="shrink-0 text-muted-foreground" />
+          <ChevronsUpDown size={13} class={cn('shrink-0 transition-colors', isOpen ? 'text-foreground' : 'text-muted-foreground')} />
         </button>
       </PopoverTrigger>
       <PopoverContent class="w-80">

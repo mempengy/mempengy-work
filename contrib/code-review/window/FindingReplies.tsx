@@ -1,12 +1,13 @@
-import { Sparkles } from 'lucide-preact';
 import { personaName } from '../../../src/feature-api/renderer';
 import { Avatar } from '@/components/ui/avatar';
 import type { PrivateNote } from '../common/types';
 import { copy } from '../copy';
 import { CommentMarkdown } from './CommentMarkdown';
+import { PengyMarkAvatar } from './PengyMarkAvatar';
 import { PendingAnswerBubble } from './PendingAnswerBubble';
+import { isFresh } from './relativeTime';
 
-/** The private conversation under a finding: what you asked, what the agent answered, and an answer on its way. */
+/** The private conversation under a finding: what you asked, what Pengy answered, and an answer on its way. */
 export function FindingReplies({ findingId, replies }: { findingId: string; replies: PrivateNote[] }) {
   const persona = personaName();
 
@@ -16,10 +17,8 @@ export function FindingReplies({ findingId, replies }: { findingId: string; repl
         const isAgent = reply.role === 'assistant';
 
         return (
-          <div key={reply.id} class="enter flex items-start gap-2.5 px-3 py-2.5 pl-10">
-            <Avatar size="sm" name={copy.thread.you} tone={isAgent ? 'brand' : 'neutral'}>
-              {isAgent ? <Sparkles size={11} /> : undefined}
-            </Avatar>
+          <div key={reply.id} class={`flex items-start gap-2.5 px-3 py-2.5 pl-11 ${isFresh(reply.createdAt) ? 'cr-unfold-in' : ''}`}>
+            {isAgent ? <PengyMarkAvatar size="sm" /> : <Avatar size="sm" name={copy.thread.you} tone="neutral" />}
             <div class="min-w-0 flex-1">
               <div class="text-xs font-semibold">{isAgent ? persona : copy.thread.you}</div>
               <div class="mt-0.5">

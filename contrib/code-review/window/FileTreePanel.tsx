@@ -1,7 +1,9 @@
-import { Check, ChevronDown, ChevronRight, Folder, Search } from 'lucide-preact';
-import { useMemo, useState } from 'preact/hooks';
-import { cn } from '../../../src/feature-api/renderer';
+import { Check, ChevronDown, Folder, Search } from 'lucide-preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { cn, Mark } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Modal } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { CommentThread, DiffFile, PrivateNote } from '../common/types';
@@ -27,6 +29,10 @@ interface TreeContext {
   onSelectFile: (path: string, line?: number) => void;
 }
 
+const MIN_TREE_WIDTH = 200;
+const MAX_TREE_WIDTH = 420;
+const DEFAULT_TREE_WIDTH = 264;
+
 function FileRow({ file, name, depth, context }: { file: DiffFile; name: string; depth: number; context: TreeContext }) {
   const commentCount = context.countsByPath.get(file.path)?.comments ?? 0;
   const findingCount = context.countsByPath.get(file.path)?.findings ?? 0;
@@ -39,13 +45,17 @@ function FileRow({ file, name, depth, context }: { file: DiffFile; name: string;
       onClick={() => context.onSelectFile(file.path)}
       title={file.path}
       class={cn(
-        'flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-xs transition-colors hover:bg-accent/60',
-        isActive && 'bg-accent font-medium',
+        'relative flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-xs transition-[background-color,color] duration-150 hover:bg-accent/60',
+        isActive && 'bg-accent font-medium text-foreground',
         isViewed && !isActive && 'text-muted-foreground'
       )}
-      style={{ paddingLeft: `${depth * 12 + 6}px` }}
+      style={{ paddingLeft: `${depth * 12 + 8}px` }}
     >
-      <span class={cn('ml-[5px] size-1.5 shrink-0 rounded-full', STATUS_DOT[file.status], context.checkingFilePath === file.path && 'animate-pulse')} />
+      <span
+        aria-hidden="true"
+        class={cn('absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-primary transition-opacity duration-200', isActive ? 'opacity-100' : 'opacity-0')}
+      />
+      <span class={cn('ml-[3px] size-1.5 shrink-0 rounded-full', STATUS_DOT[file.status], context.checkingFilePath === file.path && 'animate-pulse')} />
       <span class="min-w-0 flex-1 truncate">{name}</span>
       {findingCount > 0 && (
         <Badge variant="danger" shape="count">
@@ -77,12 +87,12 @@ function TreeNodeRow({ node, depth, context }: { node: FileTreeNode; depth: numb
         class="flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60"
         style={{ paddingLeft: `${depth * 12 + 6}px` }}
       >
-        {isCollapsed ? <ChevronRight size={13} class="shrink-0" /> : <ChevronDown size={13} class="shrink-0" />}
+        <ChevronDown size={13} class={cn('shrink-0 transition-transform duration-150 ease-[var(--ease)]', isCollapsed && '-rotate-90')} />
         <Folder size={13} class="shrink-0" />
         <span class="truncate" title={node.label}>
           {node.label}
         </span>
-        {isCollapsed && <span class="ml-auto shrink-0 text-[11px] text-muted-foreground/70">{node.fileCount}</span>}
+        {isCollapsed && <span class="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground/70">{node.fileCount}</span>}
       </button>
       {!isCollapsed &&
         node.children.map((child) => (
@@ -92,47 +102,91 @@ function TreeNodeRow({ node, depth, context }: { node: FileTreeNode; depth: numb
   );
 }
 
-function FindingsList({ findings, onSelectFinding }: { findings: PrivateNote[]; onSelectFinding: (note: PrivateNote) => void }) {
+function FindingsList({
+  findings,
+  onSelectFinding,
+  onDismissAll
+}: {
+  findings: PrivateNote[];
+  onSelectFinding: (note: PrivateNote) => void;
+  onDismissAll: () => void;
+}) {
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+
   if (findings.length === 0) {
     return <div class="px-3 py-6 text-center text-xs text-muted-foreground">{copy.diff.noFindings}</div>;
   }
 
   return (
-    <div class="space-y-0.5">
-      {findings.map((note) => (
-        <button
-          key={note.id}
-          type="button"
-          onClick={() => onSelectFinding(note)}
-          class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
-        >
-          <span class="flex items-center gap-1.5">
-            <Badge variant={note.severity === 'bug' ? 'danger' : 'warning'}>{note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}</Badge>
-            <span class="truncate text-xs font-medium">{note.shortTitle ?? note.body}</span>
-          </span>
-          <span class="truncate text-[11px] text-muted-foreground">{`${note.filePath}:${note.line}`}</span>
-        </button>
-      ))}
+    <div class="enter-soft space-y-1">
+      <div class="flex items-center justify-between px-2 pb-0.5">
+        <span class="text-[11px] font-medium tabular-nums text-muted-foreground">{copy.thread.findingsCount(findings.length)}</span>
+        <Button variant="ghost" size="xs" class="text-muted-foreground hover:text-danger" onClick={() => setIsConfirmOpen(true)}>
+          {copy.thread.dismissAll}
+        </Button>
+      </div>
+      <div class="space-y-0.5">
+        {findings.map((note) => (
+          <button
+            key={note.id}
+            type="button"
+            onClick={() => onSelectFinding(note)}
+            class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
+          >
+            <span class="flex items-center gap-1.5">
+              <Badge variant={note.severity === 'bug' ? 'danger' : 'warning'}>{note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}</Badge>
+              <span class="truncate text-xs font-medium">{note.shortTitle ?? note.body}</span>
+            </span>
+            <span class="truncate text-[11px] tabular-nums text-muted-foreground">{`${note.filePath}:${note.line}`}</span>
+          </button>
+        ))}
+      </div>
+      <Modal
+        open={isConfirmOpen}
+        onOpenChange={setIsConfirmOpen}
+        title={copy.thread.dismissAllTitle}
+        description={copy.thread.dismissAllBody(findings.length)}
+        class="w-[400px]"
+        footer={
+          <>
+            <span class="flex-1" />
+            <Button variant="outline" onClick={() => setIsConfirmOpen(false)}>
+              {copy.thread.cancel}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setIsConfirmOpen(false);
+                onDismissAll();
+              }}
+            >
+              {copy.thread.dismissAll}
+            </Button>
+          </>
+        }
+      >
+        <div class="text-xs text-muted-foreground">{copy.diff.noFindings}</div>
+      </Modal>
     </div>
   );
 }
 
-function ThreadsList({ threads, onSelectFile }: { threads: CommentThread[]; onSelectFile: (path: string, line?: number) => void }) {
+function ThreadsList({ threads, onSelectThread }: { threads: CommentThread[]; onSelectThread: (thread: CommentThread) => void }) {
   if (threads.length === 0) {
     return <div class="px-3 py-6 text-center text-xs text-muted-foreground">{copy.diff.noThreads}</div>;
   }
 
   return (
-    <div class="space-y-0.5">
+    <div class="enter-soft space-y-0.5">
       {threads.map((thread) => (
         <button
           key={thread.id}
           type="button"
-          onClick={() => onSelectFile(thread.filePath, thread.lineStart)}
+          onClick={() => onSelectThread(thread)}
           class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
         >
           <span class="truncate text-xs">{thread.comments[0]?.body ?? ''}</span>
-          <span class="truncate text-[11px] text-muted-foreground">{`${thread.filePath}:${thread.lineStart}`}</span>
+          <span class="truncate text-[11px] tabular-nums text-muted-foreground">{`${thread.filePath}:${thread.lineStart}`}</span>
         </button>
       ))}
     </div>
@@ -141,15 +195,35 @@ function ThreadsList({ threads, onSelectFile }: { threads: CommentThread[]; onSe
 
 function ViewedFooter({ viewedCount, totalCount }: { viewedCount: number; totalCount: number }) {
   const percent = totalCount === 0 ? 0 : Math.round((viewedCount / totalCount) * 100);
+  const isComplete = totalCount > 0 && viewedCount === totalCount;
+  const [hasCelebrated, setHasCelebrated] = useState(false);
+
+  useEffect(() => {
+    if (isComplete && !hasCelebrated) {
+      setHasCelebrated(true);
+    } else if (!isComplete && hasCelebrated) {
+      setHasCelebrated(false);
+    }
+  }, [isComplete, hasCelebrated]);
 
   return (
     <div class="shrink-0 space-y-2 border-t p-3">
       <div class="flex items-center justify-between text-[11px]">
-        <span class="text-muted-foreground">{copy.diff.viewedProgress}</span>
-        <span class="font-medium">{`${viewedCount} / ${totalCount}`}</span>
+        {isComplete ? (
+          <span class="flex items-center gap-1.5 font-medium text-success">
+            <Mark size={14} hop={hasCelebrated} blink={false} />
+            {copy.diff.allFilesViewed(totalCount)}
+          </span>
+        ) : (
+          <span class="text-muted-foreground">{copy.diff.viewedProgress}</span>
+        )}
+        <span class={cn('font-medium tabular-nums transition-colors duration-300', isComplete && 'text-success')}>{`${viewedCount} / ${totalCount}`}</span>
       </div>
       <div class="h-1 overflow-hidden rounded-full bg-secondary">
-        <div class="h-full rounded-full bg-foreground transition-all duration-300" style={{ width: `${percent}%` }} />
+        <div
+          class={cn('h-full rounded-full transition-[width,background-color] duration-300 ease-[var(--ease)]', isComplete ? 'bg-success' : 'bg-foreground')}
+          style={{ width: `${percent}%` }}
+        />
       </div>
       <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
         <Kbd>J</Kbd>
@@ -179,12 +253,12 @@ function PanelTabs({
 }) {
   return (
     <Tabs value={tab} onValueChange={(next) => onChange(next as SidePanelTab)}>
-      <TabsList class="h-8 w-full">
-        <TabsTrigger value="files" class="h-6 flex-1 px-2 text-xs">
+      <TabsList class="w-full">
+        <TabsTrigger value="files" class="flex-1 px-2 text-xs">
           {copy.diff.tabFiles}
-          <span class="text-muted-foreground">{fileCount}</span>
+          <span class="tabular-nums text-muted-foreground">{fileCount}</span>
         </TabsTrigger>
-        <TabsTrigger value="findings" class="h-6 flex-1 px-2 text-xs">
+        <TabsTrigger value="findings" class="flex-1 px-2 text-xs">
           {copy.diff.tabFindings}
           {findingCount > 0 && (
             <Badge variant="danger" shape="count">
@@ -192,7 +266,7 @@ function PanelTabs({
             </Badge>
           )}
         </TabsTrigger>
-        <TabsTrigger value="threads" class="h-6 flex-1 px-2 text-xs">
+        <TabsTrigger value="threads" class="flex-1 px-2 text-xs">
           {copy.diff.tabThreads}
           {threadCount > 0 && (
             <Badge variant="muted" shape="count">
@@ -227,19 +301,28 @@ export function FileTreePanel({
   viewedPaths,
   threads,
   findings,
+  isOpen,
   onSelectFile,
-  onSelectFinding
+  onSelectFinding,
+  onSelectThread,
+  onDismissAllFindings
 }: {
   files: DiffFile[];
   viewedPaths: ReadonlySet<string>;
   threads: CommentThread[];
   findings: PrivateNote[];
+  isOpen: boolean;
   onSelectFile: (path: string, line?: number) => void;
   onSelectFinding: (note: PrivateNote) => void;
+  onSelectThread: (thread: CommentThread) => void;
+  onDismissAllFindings: () => void;
 }) {
   const [tab, setTab] = useState<SidePanelTab>('files');
   const [query, setQuery] = useState('');
+  const [width, setWidth] = useState(DEFAULT_TREE_WIDTH);
+  const [isResizing, setIsResizing] = useState(false);
   const [collapsedFolders, setCollapsedFolders] = useState<ReadonlySet<string>>(new Set());
+  const dragStartRef = useRef<{ x: number; width: number } | null>(null);
 
   const tree = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -263,6 +346,28 @@ export function FileTreePanel({
     });
   };
 
+  const startResize = (e: PointerEvent) => {
+    e.preventDefault();
+    dragStartRef.current = { x: e.clientX, width };
+    setIsResizing(true);
+    const onMove = (moveEvent: PointerEvent) => {
+      if (!dragStartRef.current) {
+        return;
+      }
+
+      const nextWidth = Math.min(MAX_TREE_WIDTH, Math.max(MIN_TREE_WIDTH, dragStartRef.current.width + (moveEvent.clientX - dragStartRef.current.x)));
+      setWidth(nextWidth);
+    };
+    const onUp = () => {
+      dragStartRef.current = null;
+      setIsResizing(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
   const context: TreeContext = {
     viewedPaths,
     activeFilePath: activeFilePath.value,
@@ -274,31 +379,51 @@ export function FileTreePanel({
   };
 
   return (
-    <aside class="hidden w-64 shrink-0 flex-col border-r bg-sidebar/60 lg:flex">
-      <div class="shrink-0 space-y-2 p-2.5">
-        <PanelTabs tab={tab} onChange={setTab} fileCount={files.length} findingCount={findings.length} threadCount={openThreads.length} />
-        {tab === 'files' && (
-          <label class="flex h-7 items-center gap-1.5 rounded-md border bg-background px-2 text-xs text-muted-foreground focus-within:border-foreground/30">
-            <Search size={12} class="shrink-0" />
-            <input
-              type="text"
-              value={query}
-              onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-              placeholder={copy.diff.filterFiles}
-              class="min-w-0 flex-1 bg-transparent text-foreground focus:outline-none"
-            />
-          </label>
-        )}
+    <aside
+      class={cn(
+        'relative hidden shrink-0 flex-col overflow-hidden bg-sidebar/60 lg:flex',
+        isOpen ? 'border-r opacity-100' : 'border-r-0 opacity-0 pointer-events-none',
+        !isResizing && 'transition-[width,opacity] duration-200 ease-[var(--ease)]'
+      )}
+      style={{ width: isOpen ? `${width}px` : '0px' }}
+      aria-hidden={!isOpen}
+    >
+      <div class="flex h-full min-h-0 flex-col" style={{ width: `${width}px` }}>
+        <div class="shrink-0 space-y-2 p-2.5">
+          <PanelTabs tab={tab} onChange={setTab} fileCount={files.length} findingCount={findings.length} threadCount={openThreads.length} />
+          {tab === 'files' && (
+            <label class="flex h-7 items-center gap-1.5 rounded-md border bg-background px-2 text-xs text-muted-foreground transition-colors focus-within:border-foreground/30">
+              <Search size={12} class="shrink-0" />
+              <input
+                type="text"
+                value={query}
+                onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+                placeholder={copy.diff.filterFiles}
+                class="min-w-0 flex-1 bg-transparent text-foreground focus:outline-none"
+              />
+            </label>
+          )}
+        </div>
+
+        <div class="scroll-y min-h-0 flex-1 px-1.5 pb-2">
+          {tab === 'files' && tree.length === 0 && <div class="px-3 py-6 text-center text-xs text-muted-foreground">{copy.diff.noFileMatch}</div>}
+          {tab === 'files' &&
+            tree.map((node) => <TreeNodeRow key={node.kind === 'file' ? node.file.path : node.path} node={node} depth={0} context={context} />)}
+          {tab === 'findings' && <FindingsList findings={findings} onSelectFinding={onSelectFinding} onDismissAll={onDismissAllFindings} />}
+          {tab === 'threads' && <ThreadsList threads={openThreads} onSelectThread={onSelectThread} />}
+        </div>
+
+        <ViewedFooter viewedCount={viewedCount} totalCount={files.length} />
       </div>
 
-      <div class="scroll-y min-h-0 flex-1 px-1.5 pb-2">
-        {tab === 'files' && tree.length === 0 && <div class="px-3 py-6 text-center text-xs text-muted-foreground">{copy.diff.noFileMatch}</div>}
-        {tab === 'files' && tree.map((node) => <TreeNodeRow key={node.kind === 'file' ? node.file.path : node.path} node={node} depth={0} context={context} />)}
-        {tab === 'findings' && <FindingsList findings={findings} onSelectFinding={onSelectFinding} />}
-        {tab === 'threads' && <ThreadsList threads={openThreads} onSelectFile={onSelectFile} />}
-      </div>
-
-      <ViewedFooter viewedCount={viewedCount} totalCount={files.length} />
+      {isOpen && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          onPointerDown={startResize}
+          class={cn('absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize transition-colors hover:bg-primary/30', isResizing && 'bg-primary/40')}
+        />
+      )}
     </aside>
   );
 }

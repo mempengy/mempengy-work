@@ -1,9 +1,11 @@
-import { ArrowLeftRight, FolderOpen, GitBranch, Folder } from 'lucide-preact';
+import { ArrowLeftRight, Folder, FolderOpen, GitBranch } from 'lucide-preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { pickProjectFolder } from '../../../src/feature-api/renderer';
+import { cn, pickProjectFolder } from '../../../src/feature-api/renderer';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Kbd } from '@/components/ui/kbd';
+import { Collapse } from '@/components/ui/motion';
 import type { GitRefsResult } from '../common/types';
 import { copy } from '../copy';
 import { folderName, listCodeFolders } from './codeFolders';
@@ -48,7 +50,7 @@ function RepositoryRow({ folder, folders }: { folder: string; folders: string[] 
       <div class="text-xs font-medium text-muted-foreground">{copy.home.repository}</div>
       <div class="flex gap-2">
         <ComboPicker
-          class="flex-1"
+          class="h-9 flex-1"
           icon={<Folder size={14} />}
           value={folder}
           selectedLabel={folder ? folderName(folder) : copy.home.selectRepo}
@@ -79,6 +81,7 @@ function RevisionRow({
   onBase: (ref: string) => void;
   onHead: (ref: string) => void;
 }) {
+  const [swapCount, setSwapCount] = useState(0);
   const labelOf = (ref: string) => (ref === WORKING_TREE_REF ? copy.git.uncommitted : ref);
   const suggested: ComboGroup[] = [{ heading: copy.home.suggested, items: [{ value: WORKING_TREE_REF, label: copy.git.uncommitted }] }];
 
@@ -94,7 +97,7 @@ function RevisionRow({
           searchPlaceholder={copy.home.searchRefs}
           emptyText={copy.home.noMatch}
           onSelect={onBase}
-          class="w-full"
+          class="h-9 w-full"
         />
       </div>
       <Button
@@ -105,11 +108,16 @@ function RevisionRow({
         aria-label={copy.git.swap}
         disabled={headRef === WORKING_TREE_REF}
         onClick={() => {
+          setSwapCount((count) => count + 1);
           onBase(headRef);
           onHead(baseRef);
         }}
       >
-        <ArrowLeftRight size={13} />
+        <ArrowLeftRight
+          size={13}
+          class={cn('transition-transform duration-200 ease-[var(--ease-spring)]')}
+          style={{ transform: `rotate(${swapCount * 180}deg)` }}
+        />
       </Button>
       <div class="space-y-1.5">
         <div class="text-xs font-medium text-muted-foreground">{copy.git.compare}</div>
@@ -121,7 +129,7 @@ function RevisionRow({
           searchPlaceholder={copy.home.searchRefs}
           emptyText={copy.home.noMatch}
           onSelect={onHead}
-          class="w-full"
+          class="h-9 w-full"
         />
       </div>
     </div>
@@ -161,29 +169,37 @@ export function LocalCompare() {
   }, [refs, folder, baseRef, headRef]);
 
   return (
-    <div class="space-y-4 rounded-xl border bg-card p-5 shadow-card">
+    <Card class="p-5">
       <RepositoryRow folder={folder} folders={folders} />
 
-      {error && <Alert>{error}</Alert>}
+      <Collapse open={!folder && !error}>
+        <p class="pt-3 text-xs text-muted-foreground">{copy.home.pickGitFolder}</p>
+      </Collapse>
 
-      {refs && (
-        <>
-          <RevisionRow refs={refs} baseRef={baseRef} headRef={headRef} onBase={setBaseRef} onHead={setHeadRef} />
+      <Collapse open={Boolean(error)}>
+        <div class="pt-4">{error && <Alert>{error}</Alert>}</div>
+      </Collapse>
 
-          <div class="flex items-center gap-2 border-t pt-3">
-            {refs.hasUncommitted && (
-              <Button variant="ghost" size="sm" onClick={() => compare('HEAD', WORKING_TREE_REF)}>
-                {copy.home.reviewUncommitted}
+      <Collapse open={Boolean(refs)}>
+        {refs && (
+          <div class="space-y-4 pt-4">
+            <RevisionRow refs={refs} baseRef={baseRef} headRef={headRef} onBase={setBaseRef} onHead={setHeadRef} />
+
+            <div class="flex items-center gap-2 border-t pt-3">
+              {refs.hasUncommitted && (
+                <Button variant="ghost" size="sm" onClick={() => compare('HEAD', WORKING_TREE_REF)}>
+                  {copy.home.reviewUncommitted}
+                </Button>
+              )}
+              <span class="flex-1" />
+              <Button disabled={openingReviewKey.value !== null} onClick={() => compare(baseRef, headRef)}>
+                {copy.git.compareButton}
+                <Kbd class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
               </Button>
-            )}
-            <span class="flex-1" />
-            <Button disabled={openingReviewKey.value !== null} onClick={() => compare(baseRef, headRef)}>
-              {copy.git.compareButton}
-              <Kbd class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
-            </Button>
+            </div>
           </div>
-        </>
-      )}
-    </div>
+        )}
+      </Collapse>
+    </Card>
   );
 }
