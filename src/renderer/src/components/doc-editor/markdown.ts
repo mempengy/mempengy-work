@@ -1,10 +1,8 @@
 /** Between a document's Markdown and the editor's blocks. */
-import { a2uiLinkMarker, parseA2UILink } from '../../../../shared/a2ui';
+import { hasLinkCard, type ArtifactKind } from '../../../../shared/artifact-kinds';
 import { diffBlocks } from '../../../../shared/block-merge';
 import { CHIP, chipMarker, chipsToMarkers, mapContent, markersToChips, type Inline } from '../../../../shared/doc-chips';
-import { flowLinkMarker, parseFlowLink } from '../../../../shared/flow';
-import { htmlLinkMarker, parseHtmlLink } from '../../../../shared/html';
-import { escapeMarkerPipes } from '../../../../shared/inline-artifact-links';
+import { artifactMarker, escapeMarkerPipes, parseArtifactLink } from '../../../../shared/inline-artifact-links';
 import { withoutClaimLock } from './claim-lock';
 
 /** The block properties read here. A block has others too, which are carried along. */
@@ -57,12 +55,8 @@ const partText = (part: Inline): string => {
 const textOf = (block: { content?: unknown } | undefined): string | null =>
   Array.isArray(block?.content) ? (block.content as Inline[]).map(partText).join('') : null;
 
-/** The blocks that are a link to another artifact, each a paragraph holding only its marker in Markdown. */
-const LINK_BLOCKS = [
-  { type: 'flowLink', idProp: 'flowId', parse: parseFlowLink, marker: flowLinkMarker },
-  { type: 'a2uiLink', idProp: 'a2uiId', parse: parseA2UILink, marker: a2uiLinkMarker },
-  { type: 'htmlLink', idProp: 'htmlId', parse: parseHtmlLink, marker: htmlLinkMarker }
-];
+/** The type of the block that is a link to another artifact: a paragraph holding only its marker in Markdown. */
+export const LINK_BLOCK = 'artifactLink';
 
 const EMPTY_HEADING = 'pengy-empty-heading';
 
@@ -88,17 +82,15 @@ function toCustomBlock(block: DocBlock, children: DocBlock[] | undefined): DocBl
   }
 
   const text = textOf(block) ?? '';
-  for (const { type, idProp, parse } of LINK_BLOCKS) {
-    const link = parse(text);
-    if (link) {
-      return { type, props: { [idProp]: String(link.id), title: link.title }, children };
-    }
+  const link = parseArtifactLink(text);
+  if (link && hasLinkCard(link.kind)) {
+    return { type: LINK_BLOCK, props: { kind: link.kind, artifactId: String(link.id), title: link.title }, children };
   }
 
   return null;
 }
 
-/** Convert markdown-parsed blocks so ```mermaid, [[flow:...]], [[a2ui:...]], and [[html:...]] render as custom blocks. */
+/** Convert markdown-parsed blocks so ```mermaid, and the [[kind:id]] links of cards render as custom blocks. */
 export function blocksIn(blocks: DocBlock[]): DocBlock[] {
   return blocks.map((block) => {
     const children = Array.isArray(block.children) && block.children.length ? blocksIn(block.children) : block.children;
@@ -123,10 +115,9 @@ export function blocksOut(blocks: DocBlock[]): DocBlock[] {
       return { type: 'codeBlock', props: { language: 'mermaid' }, content: textContent(String(block.props?.code ?? '')), children };
     }
 
-    const link = LINK_BLOCKS.find((candidate) => candidate.type === block.type);
-    if (link) {
-      const id = Number(block.props?.[link.idProp]);
-      const text = id > 0 ? link.marker(id, block.props?.title) : '';
+    if (block.type === LINK_BLOCK) {
+      const id = Number(block.props?.artifactId);
+      const text = id > 0 ? artifactMarker(block.props?.kind as ArtifactKind, id, block.props?.title) : '';
 
       return { type: 'paragraph', content: textContent(text), children };
     }
