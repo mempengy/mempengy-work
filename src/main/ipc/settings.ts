@@ -18,18 +18,18 @@ async function draftInstructions({ settings, agent }: Pick<Deps, 'settings' | 'a
   return draft.slice(0, MAX_INSTRUCTIONS);
 }
 
-function saveProfile({ settings, isReservedName }: Pick<Deps, 'settings' | 'isReservedName'>, patch: Partial<Profile>) {
+function saveProfile({ settings, isNameTaken }: Pick<Deps, 'settings' | 'isNameTaken'>, patch: Partial<Profile>) {
   const name = patch.personaName?.trim();
   // Only a new name is checked, so one that already clashes does not stop the rest of the profile from being saved.
-  if (name && name !== settings.profile.personaName && isReservedName(name)) {
-    throw new Error(copy.system.settings.expertName(name));
+  if (name && name !== settings.profile.personaName && isNameTaken(name)) {
+    throw new Error(copy.system.settings.nameTaken(name));
   }
 
   return settings.setProfile(patch);
 }
 
 /** The `settings` channels. */
-export const settingsHandlers = ({ settings, connections, providers, providerAuth, usage, agent, rootIfAny, isReservedName }: Deps) =>
+export const settingsHandlers = ({ settings, connections, providers, providerAuth, usage, agent, rootIfAny, isNameTaken }: Deps) =>
   ({
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days),
@@ -46,7 +46,7 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
       return choice.canceled || !choice.filePaths[0] ? settings.public() : settings.setWorkspace(choice.filePaths[0]);
     },
     'workspace:set': (_e, path) => settings.setWorkspace(path),
-    'profile:set': (_e, patch) => saveProfile({ settings, isReservedName }, patch),
+    'profile:set': (_e, patch) => saveProfile({ settings, isNameTaken }, patch),
     'settings:finishOnboarding': () => settings.finishOnboarding(),
     'settings:restartOnboarding': () => settings.restartOnboarding(),
     'instructions:setGlobal': (_e, text) => settings.setInstructions(text),

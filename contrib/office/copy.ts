@@ -11,6 +11,12 @@ export const copy = featureCopy('office', {
   office_pptx_edit: { done: 'Edited the deck', doing: 'Editing the deck' },
   office_pptx_replace_slide: { done: 'Redid a slide', doing: 'Redoing a slide' },
   office_xlsx_write: { done: 'Wrote cells', doing: 'Writing cells' },
+  /** What a part an agent holds while it edits reads as: a slide, or a range of cells. */
+  claims: {
+    slide: (name: string) => `slide ${name}`,
+    slidesCount: (count: number) => (count === 1 ? '1 slide' : `${count} slides`),
+    rangesCount: (count: number) => (count === 1 ? '1 range' : `${count} ranges`)
+  },
   /** What a comment pinned on a slide says in words, to the agent. */
   pin: {
     shape: (shape: string, name: string, where: string) => `Pinned to shape ${shape} "${name}", ${where}`,

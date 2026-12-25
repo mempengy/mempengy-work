@@ -21,13 +21,13 @@ test('two features cannot both say who signed a document', () => {
 
 test('the parts every feature may have are gathered in order', () => {
   const joined = joinFirstParty([
-    { id: 'one', hooks: { notes: () => ['a'] }, isReservedName: (name) => name === 'Ada', listen: () => undefined },
+    { id: 'one', hooks: { notes: () => ['a'] }, isNameTaken: (name) => name === 'Ada', listen: () => undefined },
     { id: 'two', hooks: { notes: () => ['b'] } }
   ]);
 
   assert.equal(joined.hooks.length, 2);
-  assert.equal(joined.isReservedName('Ada'), true);
-  assert.equal(joined.isReservedName('Bob'), false);
+  assert.equal(joined.isNameTaken('Ada'), true);
+  assert.equal(joined.isNameTaken('Bob'), false);
   assert.deepEqual(joined.tools(), []);
 });
 
@@ -41,10 +41,10 @@ test('what features say about a chat comes from the first that has something to 
 });
 
 test('a part that needs a capability is given only to a feature that declares it', () => {
-  const parts = { actorOf: () => 'agent:a' as const, isReservedName: () => true, tools: () => [] };
+  const parts = { actorOf: () => 'agent:a' as const, isNameTaken: () => true, tools: () => [] };
   // Undeclared: only what needs nothing.
   assert.deepEqual(Object.keys(grantedParts([], parts).granted), ['tools']);
-  assert.deepEqual(grantedParts([], parts).refused, ['actorOf', 'isReservedName']);
+  assert.deepEqual(grantedParts([], parts).refused, ['actorOf', 'isNameTaken']);
   // Declared.
   assert.deepEqual(grantedParts(['participants'], parts).refused, []);
 });

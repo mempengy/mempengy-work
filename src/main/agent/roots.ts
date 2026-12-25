@@ -29,6 +29,6 @@ export function rootFor(workspace: string, folders: string[], given = ''): { roo
 /** Refuses a change in an added folder for a chat that may only read them. */
 export function assertWritable(cfg: unknown, added: boolean) {
   if (added && (cfg as FolderConfig | undefined)?.configurable?.readOnlyFolders) {
-    throw new Error('This folder is read-only for a background worker. Change files in the main folder only.');
+    throw new Error('This folder is read-only for this chat. Change files in the main folder only.');
   }
 }

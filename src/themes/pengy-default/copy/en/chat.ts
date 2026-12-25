@@ -524,8 +524,6 @@ export default {
     changeApprove: 'Make the change',
     before: 'Before',
     after: 'After',
-    sheet: (name: string, count: number) => `${name} · ${count} ${count === 1 ? 'row' : 'rows'}`,
-    moreRows: (count: number) => `${count} more ${count === 1 ? 'row' : 'rows'} in technical details`,
     commandTitle: 'Run this on your Mac?',
     backgroundTitle: 'Start this in the background?',
     commandApprove: 'Run it',

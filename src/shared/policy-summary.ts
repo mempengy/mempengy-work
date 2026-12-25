@@ -8,7 +8,7 @@ const LABELS: Partial<Record<Effect, string>> = {
   'document-write': 'Saving Word and Excel files',
   shell: 'Running commands',
   'ui-act': 'Clicking and typing in web pages and other apps',
-  'repo-change': 'Git changes and workers',
+  'repo-change': 'Git changes and worktrees',
   persist: 'Saving to memory',
   customize: 'Writing and switching skills and plugins',
   install: 'Installing and removing skills, plugins and connectors',

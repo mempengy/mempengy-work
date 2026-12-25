@@ -1,10 +1,10 @@
 import type { PublicSettings } from './settings';
 
 /**
- * What became of a message: it went to the agent, waits for it, or went to experts alone. `queueFull` and `notSent` (no model, or the
+ * What became of a message: it went to the agent, waits for it, or a feature took it instead (`taken`). `queueFull` and `notSent` (no model, or the
  * chat's folder is gone: the chat shows why) were not taken, so the composer keeps the message.
  */
-export type SubmitResult = 'sent' | 'queued' | 'experts' | 'queueFull' | 'notSent';
+export type SubmitResult = 'sent' | 'queued' | 'taken' | 'queueFull' | 'notSent';
 
 /** A folder to open in Code mode, and the code projects already on it. */
 export interface OpenRequest {

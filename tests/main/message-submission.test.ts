@@ -113,8 +113,8 @@ test('with the queue full, a message that would start a huddle starts none', () 
 
 test('one expert named is asked alone, and the next message goes to it until the facilitator is named', () => {
   const { chat, submission, service, huddles, recipients, said } = setup();
-  assert.equal(submission.submit(chat, `@${first} is this right?`), 'experts');
-  assert.equal(submission.submit(chat, 'and this?'), 'experts');
+  assert.equal(submission.submit(chat, `@${first} is this right?`), 'taken');
+  assert.equal(submission.submit(chat, 'and this?'), 'taken');
   assert.deepEqual(recipients(), [first, first]);
   assert.deepEqual(said, [`@${first} is this right?`, 'and this?']);
   assert.equal(huddles.active(chat), undefined, 'no Huddle session starts');
@@ -144,7 +144,7 @@ test('in a running huddle a named member answers alone; a new expert joins and t
   const { chat, submission, recipients, memberNames, log } = setup();
   submission.submit(chat, `@${first} and @${second}, review this`);
   log.length = 0;
-  assert.equal(submission.submit(chat, `@${first} go on`), 'experts');
+  assert.equal(submission.submit(chat, `@${first} go on`), 'taken');
   assert.deepEqual(recipients(), [first]);
   assert.equal(submission.submit(chat, `@${third} join us`), 'sent');
   assert.ok(memberNames().includes(third));

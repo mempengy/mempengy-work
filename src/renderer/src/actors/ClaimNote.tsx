@@ -9,8 +9,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popove
 import { ActorMark } from './ActorMark';
 import { ProfilePopover, profileForActor } from './ProfilePopover';
 import { claimsOn, agentLook, releaseClaim } from './looks';
+import { featureClaimPart } from '@/contrib-host/registry';
 
-/** What a claim's part reads as to the user: a heading's text, "slide 3", a range, a node, or the whole page. */
+/** What a claim's part reads as to the user: a heading's text, the whole page, or what the feature that owns the document calls it. */
 export const partLabel = (part: string): string => {
   if (part === 'page') {
     return copy.claims.page;
@@ -24,30 +25,19 @@ export const partLabel = (part: string): string => {
     return `“${part.slice('block:'.length)}…”`;
   }
 
-  if (part.startsWith('slide:')) {
-    return copy.claims.slide(part.slice('slide:'.length));
-  }
+  const [prefix, ...rest] = part.split(':');
+  const words = rest.length ? featureClaimPart(prefix) : undefined;
 
-  if (part.startsWith('range:')) {
-    return part.slice('range:'.length);
-  }
-
-  if (part.startsWith('node:')) {
-    return copy.claims.node(part.slice('node:'.length));
-  }
-
-  return part;
+  return words ? words.label(rest.join(':')) : part;
 };
 
-/** Formats a count using the most natural unit for the active claims (sections, slides, ranges, or parts). */
+/** Formats a count using the most natural unit for the active claims (sections, a feature's own unit, or parts). */
 function formatClaimUnitCount(claims: readonly Claim[]): string {
   const count = claims.length;
-  if (claims.every((claim) => claim.part.startsWith('slide:'))) {
-    return copy.claims.slidesCount(count);
-  }
-
-  if (claims.every((claim) => claim.part.startsWith('range:'))) {
-    return copy.claims.rangesCount(count);
+  const prefixes = new Set(claims.map((claim) => claim.part.split(':')[0]));
+  const words = prefixes.size === 1 && claims[0]?.part.includes(':') ? featureClaimPart([...prefixes][0]) : undefined;
+  if (words) {
+    return words.count(count);
   }
 
   if (claims.every((claim) => claim.part.startsWith('heading:') || claim.part.startsWith('block:') || claim.part === 'page')) {

@@ -71,7 +71,7 @@ export default {
     waiting: 'Waiting for output…',
     stop: 'Stop job',
     none: 'Nothing running in the background',
-    noneDetail: 'Builds, tests, dev servers, subagents and workers show up here while they run.',
+    noneDetail: 'Builds, tests, dev servers, subagents and helper chats show up here while they run.',
     openPort: (port: string | number | null | undefined) => `Open http://localhost:${port} in a browser tab`,
     running: 'Running',
     finished: 'Finished',

@@ -74,7 +74,7 @@ export class CommentAsks {
   }
 
   /**
-   * The answer belongs in the thread: one the agent only said in the chat is put there for it. An agent that asked experts and said
+   * The answer belongs in the thread: one the agent only said in the chat is put there for it. An agent that asked other members and said
    * nothing anywhere gets one written from what it did, on the first turn that ends after the request.
    */
   turnEnded(threadId: string, outcome: TurnOutcome) {
@@ -128,13 +128,13 @@ export class CommentAsks {
 
   private ask(threadId: string, asked: { id: number; quote?: string; pin?: FileAnchor | null; body: string }) {
     const words = asked.pin ? wordsOfAnchor(asked.pin) : null;
-    const experts = this.deps.hooks.onComment?.(threadId, asked.id, asked.body, words?.line ?? '') ?? [];
+    const alsoAsked = this.deps.hooks.onComment?.(threadId, asked.id, asked.body, words?.line ?? '') ?? [];
     if (this.isForPersona(asked.body)) {
       this.dismissedAnswers.delete(`${threadId}:${asked.id}`);
       this.pendingAsks.add(`${threadId}:${asked.id}`);
       this.deps.submission.deliver(
         threadId,
-        withAlsoAsked(askMessage({ id: asked.id, quote: asked.quote, body: asked.body, pinned: words?.line, focus: words?.focus }), experts)
+        withAlsoAsked(askMessage({ id: asked.id, quote: asked.quote, body: asked.body, pinned: words?.line, focus: words?.focus }), alsoAsked)
       );
     }
   }

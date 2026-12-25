@@ -28,7 +28,7 @@ export class MessageSubmission {
 
     const message = { text, hasAttachments: attachments.length > 0 };
     if (hooks.takeMessage?.(threadId, message)) {
-      return 'experts';
+      return 'taken';
     }
 
     // Before the message acts on anything: one that cannot be taken must change nothing.

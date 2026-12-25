@@ -53,7 +53,7 @@ export interface Deps {
   submission: MessageSubmission;
   commentAsks: CommentAsks;
   threadService: ThreadService;
-  isReservedName: (name: string) => boolean;
+  isNameTaken: (name: string) => boolean;
   /** What the features found for a search, to join the hits in the transcripts. */
   searchFeatures: (query: string, limit: number) => ContentHit[];
   tracker: ChangeTracker;

@@ -118,7 +118,7 @@ export default {
     emptyToken: 'Empty access token',
     unknownModel: (model: string | number | null | undefined) => `Unknown model "${model}".`,
     providerName: 'Give the provider a name.',
-    expertName: (name: string) => `There is already an expert named "${name}". Pick another name.`,
+    nameTaken: (name: string) => `There is already a member named "${name}". Pick another name.`,
     instructionsLimit: 'Keep it under 20,000 characters.',
     providerNameLimit: 'Keep the name under 40 characters.',
     noVariant: (model: string | number | null | undefined, variant: string | number | null | undefined) => `"${model}" has no variant "${variant}".`,

@@ -12,7 +12,7 @@ export type PrivilegedParts = Omit<FirstPartyFeature, 'id'>;
 const NEEDS: Partial<Record<keyof PrivilegedParts, Capability>> = {
   actorOf: 'participants',
   people: 'participants',
-  isReservedName: 'participants',
+  isNameTaken: 'participants',
   claiming: 'claims',
   agentExtension: 'agent-extension',
   hooks: 'full-hooks',

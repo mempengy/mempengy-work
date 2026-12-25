@@ -41,36 +41,13 @@ const REASONS: Record<string, string> = {
   'src/renderer/src/dev/fake-demos.ts':
     'Scripted chat for the dev preview with no model. It plays the web and memory tool calls as they look; a demo has no code of the feature to call.',
   'src/themes/pengy-default/copy/en/system.ts': 'The plugin message "language servers" (see above); it is a plain phrase, not the lsp feature.',
-  'src/feature-api/shared.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
   'src/main/agent/documents/documents.ts':
     "Reads .xlsx and .pptx files for read_document and attachments: the agent reading the user's own files, with or without the Office feature.",
-  'src/main/agent/roots.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/main/agent/tool-groups.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/main/agent/tools/artifact-collab-tools.ts':
-    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/main/agent/tools/chat-tools.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
   'src/main/agent/tools/doc-tools.ts': 'read_document names the file types it can read (.xlsx, .pptx); see documents.ts.',
-  'src/main/boot/handlers.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/main/capture-choice.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/main/comment-asks.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/main/contrib-host/privileged.ts': 'Says which feature may hold which capabilities; the one place the host may name a feature.',
-  'src/main/first-party.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/main/ipc/settings.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/main/ipc/types.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/main/message-submission.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/renderer/src/actors/ClaimNote.tsx':
-    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
   'src/renderer/src/components/FilePreview.tsx': 'Previews .pptx files in the Files tab: the workspace file browser, not the Office artifact.',
-  'src/renderer/src/components/comments/use-mentions.ts':
-    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
   'src/renderer/src/components/file-format.ts': 'Says which workspace files open in a preview, by extension; see FilePreview.tsx.',
   'src/renderer/src/dev/fake-files.ts': 'Dev preview with no main process: it hands out sample Excel and PowerPoint files so their editors can be tried.',
-  'src/renderer/src/tabs.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/shared/attachments.ts': 'The MIME types of the files a user may attach, .xlsx and .pptx among them.',
-  'src/shared/ipc/common.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/shared/policy-summary.ts': 'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.',
-  'src/themes/pengy-default/copy/en/pane.ts':
-    'Residue found in the audit of 2026-12-25; it moves to its feature in the follow-up PRs, and this entry goes with it.'
+  'src/shared/attachments.ts': 'The MIME types of the files a user may attach, .xlsx and .pptx among them.'
 };
 
 function sources(dir: string): string[] {

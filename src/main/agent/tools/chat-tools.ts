@@ -10,7 +10,7 @@ import { safe, threadOf, type ToolConfig } from './tool-helpers';
 export interface ChatToolDeps {
   threads: Pick<ThreadStore, 'get' | 'summary' | 'listScoped'>;
   transcripts: Pick<TranscriptStore, 'load' | 'searchScoped'>;
-  /** Whether the chat works alone (a background worker's): it cannot look at other chats. */
+  /** Whether the chat works alone (one a feature started in its own folder): it cannot look at other chats. */
   worksAlone: (threadId: string) => boolean;
   sessionStatus: (threadId: string) => Status | null;
   /** What a feature says about a chat it made, in a few words ("member:CFO [idle]"), or undefined when it has nothing to say. */
@@ -249,10 +249,13 @@ export function chatTools(deps: ChatToolDeps) {
     {
       name: 'chat_list',
       description:
-        'List other conversations/sessions and their live status (idle, running, approval, stopped, error). Defaults to the current project (or workspace/all if none). Use scope "children" to inspect your own workers, side chats, and other agents.',
+        'List other conversations/sessions and their live status (idle, running, approval, stopped, error). Defaults to the current project (or workspace/all if none). Use scope "children" to inspect the chats you started, side chats, and other agents.',
       schema: z.object({
         scope: z.enum(['project', 'children', 'workspace', 'all']).optional().describe('Which chats to list. Defaults to project, then workspace, then all.'),
-        includeInternal: z.boolean().optional().describe('Include workers, the chats of other agents, and side chats (always true for scope "children").'),
+        includeInternal: z
+          .boolean()
+          .optional()
+          .describe('Include chats you started, the chats of other agents, and side chats (always true for scope "children").'),
         status: z.enum(['all', 'active']).optional().describe('Filter to currently running or approval-waiting sessions when "active".'),
         limit: z
           .number()
@@ -308,7 +311,10 @@ export function chatTools(deps: ChatToolDeps) {
         query: z.string().min(1).describe('Search words (all words must match; last word matches by prefix).'),
         scope: z.enum(['project', 'children', 'workspace', 'all']).optional().describe('Which chats to search. Ignored when threadId is set.'),
         threadId: z.string().optional().describe('Restrict search to a single chat id.'),
-        includeInternal: z.boolean().optional().describe('Include workers, the chats of other agents, and side chats (always true for scope "children").'),
+        includeInternal: z
+          .boolean()
+          .optional()
+          .describe('Include chats you started, the chats of other agents, and side chats (always true for scope "children").'),
         limit: z
           .number()
           .int()

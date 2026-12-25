@@ -208,31 +208,10 @@ function dropSeen(thread: string, layout: Layout, paneId: string | null | undefi
 
 export const isUnread = (thread: string | null, key: string) => !!thread && !!unreadTabs.value[thread]?.includes(key);
 
-/**
- * Layouts saved by older versions: the tag was called `k`. Entries without any tag would draw an empty tab, so they come back as null.
- */
-function migrateTab(raw: unknown): Tab | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-
-  const { k, ...rest } = raw;
-  const renamed = typeof k === 'string' ? { ...rest, kind: k } : null;
-  const tagged: Record<string, unknown> | null = typeof raw.kind === 'string' ? raw : renamed;
-  if (!tagged || tagged.kind === 'jobLog') {
-    return null;
-  }
-
-  // A workspace file's tab was called `file` and an Excel or PowerPoint artifact's `office`; `file` now names the artifact.
-  if (tagged.kind === 'file' && typeof tagged.id === 'string') {
-    return { ...tagged, kind: 'workspaceFile' } as unknown as Tab;
-  }
-
-  if (tagged.kind === 'office') {
-    return { ...tagged, kind: 'file' } as unknown as Tab;
-  }
-
-  return tagged as Tab; // only the tag is checked: a layout is the app's own earlier save, not outside input
+/** A saved tab, or null for an entry without a tag, which would draw an empty tab. */
+function parseTab(raw: unknown): Tab | null {
+  // Only the tag is checked: a layout is the app's own earlier save, not outside input.
+  return isRecord(raw) && typeof raw.kind === 'string' ? (raw as unknown as Tab) : null;
 }
 
 const isTab = (tab: Tab | null): tab is Tab => tab !== null;
@@ -243,14 +222,14 @@ function parseLayout(j: unknown): Layout | null {
     return null;
   }
 
-  const open = j.open.map(migrateTab).filter(isTab);
+  const open = j.open.map(parseTab).filter(isTab);
   const savedActive = typeof j.active === 'string' ? j.active : null;
   let active = savedActive;
   if (active && !open.some((tab: Tab) => keyOf(tab) === active)) {
     active = open.length ? keyOf(open[open.length - 1]) : null;
   }
 
-  return { open, active, closed: j.closed.map(migrateTab).filter(isTab) };
+  return { open, active, closed: j.closed.map(parseTab).filter(isTab) };
 }
 
 const read = (thread: string): Layout | null => {

@@ -33,6 +33,12 @@ export interface FeatureTab extends TabInfo<ContribTab> {
   nativeView?: { freeze: (tab: ContribTab) => Promise<void>; thaw: (tab: ContribTab) => void };
 }
 
+/** How a claimed part of a feature's document reads: one part ("slide 3"), and how many of them ("2 slides"). */
+export interface ClaimPartWords {
+  label: (name: string) => string;
+  count: (count: number) => string;
+}
+
 export interface FeatureSettings {
   /** Where the page sits in Settings: with the personal pages, with the system pages, else under Experimental. */
   group?: 'personalize' | 'system';
@@ -103,6 +109,8 @@ export interface RendererFeature {
   /** A page in Settings, under Experimental. */
   settings?: FeatureSettings;
   toolWords?: Record<string, ToolWords>;
+  /** What the parts the feature's documents are claimed by read as, by the part's prefix (`range` for `range:A1:B4`). */
+  claimParts?: Record<string, ClaimPartWords>;
   /** The card that asks before a call of these tools runs. */
   approvalWords?: Record<string, ApprovalWords>;
   /** Components drawn in the chat under a tool's finished call. Each tool needs `view: true` in the manifest. */

@@ -6,7 +6,7 @@ import { personaName } from '../../state';
 
 const useNoEntries = (): MentionEntry[] => [];
 /** The slots are filled before the first render, so this is the same hook on every one. */
-const useExperts: NonNullable<typeof chatSlots.useMentions> = (...typed) => (chatSlots.useMentions ?? useNoEntries)(...typed);
+const useFeatureMentions: NonNullable<typeof chatSlots.useMentions> = (...typed) => (chatSlots.useMentions ?? useNoEntries)(...typed);
 
 export const PERSONA_ENTRY_ID = 'persona';
 
@@ -21,23 +21,23 @@ function personaEntries(text: string): MentionEntry[] {
   return [{ id: PERSONA_ENTRY_ID, group: copy.editor.comments.mentionPersona, name, hint: '', applyTo: (draft) => applyMention(draft, name) }];
 }
 
-/** Who the @ word of the message box may name: the chat's agent, with the huddle on, then the experts. */
+/** Who the @ word of the message box may name: the chat's agent, when a feature has other members, then those members. */
 export function useComposerMentions(draft: string, isSlashing: boolean, isSlashMenuOpen: boolean): MentionEntry[] {
-  const experts = useExperts(draft, isSlashing, isSlashMenuOpen);
-  // With the huddle off every message is the agent's, so naming it would change nothing.
+  const members = useFeatureMentions(draft, isSlashing, isSlashMenuOpen);
+  // With no other members every message is the agent's, so naming it would change nothing.
   const isOffered = !isSlashing && !isSlashMenuOpen && !!chatSlots.agents?.isEnabled();
 
-  return isOffered ? [...personaEntries(draft), ...experts] : experts;
+  return isOffered ? [...personaEntries(draft), ...members] : members;
 }
 
-/** Who the @ word before the cursor may name: the chat's agent, then, with the huddle on, the experts. */
+/** Who the @ word before the cursor may name: the chat's agent, then the members a feature has, when it is on. */
 export function useMentionEntries(beforeCursor: string): MentionEntry[] {
-  const experts = useExperts(beforeCursor, false, false);
+  const members = useFeatureMentions(beforeCursor, false, false);
   if (mentionQuery(beforeCursor) === null) {
     return [];
   }
 
-  return [...personaEntries(beforeCursor), ...(chatSlots.agents?.isEnabled() ? experts : [])];
+  return [...personaEntries(beforeCursor), ...(chatSlots.agents?.isEnabled() ? members : [])];
 }
 
 /** Every name a comment may mention, the agent's first. */
