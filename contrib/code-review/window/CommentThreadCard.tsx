@@ -1,6 +1,7 @@
-import { Sparkles, Trash2 } from 'lucide-preact';
+import { Lock, MessageSquareShare, Sparkles, Trash2 } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { cn, ipcErrorMessage, notice, personaName } from '../../../src/feature-api/renderer';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { hasPersonaMention, stripPersonaMention } from '../common/mention-guard';
@@ -312,59 +313,59 @@ export function CommentThreadCard({
   );
 }
 
-/** Standalone AI review finding card (private, dashed, with undoable 'Edit & post to GitHub/GitLab'). */
+/** Standalone AI review finding card: private to the user, with an undoable 'Edit & post to GitHub/GitLab'. */
 export function StandaloneNoteCard({ sessionId, source, note }: { sessionId: string; source: ReviewSource; note: PrivateNote }) {
   const isRemote = source !== 'git';
   const remoteName = remoteLabelOf(source);
   const openDraft = pendingDraftBoxes.value.find((box) => box.fromNoteId === note.id);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const isBug = note.severity === 'bug';
+  const isLong = note.body.length > 280;
+
+  const dismiss = () => {
+    void reviewApi.dismissPrivateNote({ sessionId, noteId: note.id });
+    removePrivateNote(note.id);
+    if (openDraft) {
+      closePendingDraftBox(openDraft.id);
+    }
+  };
 
   return (
-    <div id={`note-${note.id}`} class="border-y bg-background px-4 py-3 font-sans">
-      <div class="max-w-3xl space-y-2.5 rounded-xl border border-dashed border-primary/50 border-l-[3px] border-l-primary bg-primary/5 p-3.5 shadow-card">
-        <div class="flex items-center justify-between gap-2 text-xs">
-          <div class="flex flex-wrap items-center gap-2">
-            <Sparkles size={13} class="text-primary" />
-            <span class="font-semibold text-primary">{copy.thread.aiReviewNote}</span>
-            {note.severity && (
-              <span
-                class={cn(
-                  'rounded px-1.5 py-0.5 text-[11px] font-semibold',
-                  note.severity === 'bug' ? 'bg-danger/15 text-danger' : 'bg-warning/20 text-warning'
-                )}
-              >
-                {note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}
-              </span>
-            )}
-            <span class="text-muted-foreground">{`· ${copy.thread.onlyYouSee} · ${copy.thread.line(note.line)}`}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              void reviewApi.dismissPrivateNote({ sessionId, noteId: note.id });
-              removePrivateNote(note.id);
-              if (openDraft) {
-                closePendingDraftBox(openDraft.id);
-              }
-            }}
-            class="text-xs text-muted-foreground hover:text-foreground"
-          >
-            {copy.thread.dismiss}
-          </button>
+    <div id={`note-${note.id}`} class="scroll-mt-16 border-y bg-background px-4 py-3 font-sans">
+      <div class={cn('max-w-3xl overflow-hidden rounded-r-xl border border-l-[3px] bg-card shadow-card', isBug ? 'border-l-danger' : 'border-l-warning')}>
+        <div class="flex items-center gap-2 px-3 pt-2.5 text-xs">
+          <span class="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+            <Sparkles size={11} />
+          </span>
+          <span class="min-w-0 truncate text-[13px] font-semibold">{note.shortTitle ?? copy.thread.aiReviewNote}</span>
+          {note.severity && <Badge variant={isBug ? 'danger' : 'warning'}>{isBug ? copy.thread.bug : copy.thread.idea}</Badge>}
+          <span class="shrink-0 text-muted-foreground">{copy.diff.findingLines(note.line)}</span>
+          <span class="flex-1" />
+          <span class="flex shrink-0 items-center gap-1 text-muted-foreground">
+            <Lock size={11} />
+            {copy.thread.onlyYouSee}
+          </span>
         </div>
 
-        <div class="whitespace-pre-wrap text-xs leading-relaxed">{note.body}</div>
+        <div class="px-3 pb-1 pl-10 pt-1.5">
+          <div class={cn('whitespace-pre-wrap text-xs leading-relaxed text-foreground/90', isLong && !isExpanded && 'line-clamp-4')}>{note.body}</div>
+          {isLong && (
+            <button type="button" onClick={() => setIsExpanded((previous) => !previous)} class="mt-1 text-xs text-muted-foreground hover:text-foreground">
+              {isExpanded ? copy.diff.showLess : copy.diff.showMore}
+            </button>
+          )}
+        </div>
 
-        {isRemote && (
-          <div class="flex flex-wrap items-center gap-2 pt-0.5">
-            {openDraft ? (
-              <Button variant="outline" size="sm" class="h-7 text-xs" onClick={() => closePendingDraftBox(openDraft.id)}>
+        <div class="flex flex-wrap items-center gap-2 px-3 pb-2.5 pl-10 pt-1.5">
+          {isRemote &&
+            (openDraft ? (
+              <Button variant="outline" size="sm" onClick={() => closePendingDraftBox(openDraft.id)}>
                 {copy.thread.cancelDraft(remoteName)}
               </Button>
             ) : (
               <Button
                 variant="outline"
                 size="sm"
-                class="h-7 text-xs"
                 onClick={() =>
                   openPendingDraftBox({
                     id: `draft-${note.id}`,
@@ -377,11 +378,15 @@ export function StandaloneNoteCard({ sessionId, source, note }: { sessionId: str
                   })
                 }
               >
+                <MessageSquareShare size={12} />
                 {copy.thread.editAndPost(remoteName)}
               </Button>
-            )}
-          </div>
-        )}
+            ))}
+          <span class="flex-1" />
+          <Button variant="ghost" size="sm" onClick={dismiss}>
+            {copy.thread.dismiss}
+          </Button>
+        </div>
       </div>
     </div>
   );

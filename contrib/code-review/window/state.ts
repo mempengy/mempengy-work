@@ -49,6 +49,13 @@ export interface PendingDraftBox {
 
 export const pendingDraftBoxes = signal<PendingDraftBox[]>([]);
 
+/** Asks a collapsed file card to open, so a jump to a finding inside a viewed file lands on something visible. */
+export const revealRequest = signal<{ filePath: string; token: number } | null>(null);
+
+export function requestFileReveal(filePath: string): void {
+  revealRequest.value = { filePath, token: Date.now() };
+}
+
 let isConnected = false;
 
 export function isCodeReviewBusy(): boolean {
