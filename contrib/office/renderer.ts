@@ -36,6 +36,10 @@ export const officeRenderer: RendererFeature = {
       Actions: OfficeActions
     }
   },
+  claimParts: {
+    slide: { label: copy.claims.slide, count: copy.claims.slidesCount },
+    range: { label: (name) => name, count: copy.claims.rangesCount }
+  },
   toolWords: {
     office_create: [copy.office_create.done, copy.office_create.doing, (arg) => (arg('title') ? `“${arg('title')}”` : copy.office_create.unnamed)],
     office_outline: [copy.office_outline.done, copy.office_outline.doing],

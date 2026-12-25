@@ -15,36 +15,6 @@ import { type Preview } from './approval-words';
 
 const BOX = 'mt-2 max-h-48 overflow-auto rounded-md border border-border/70 bg-muted/50 px-3 py-2 text-[13px]';
 
-type SheetsPreview = Extract<Preview, { kind: 'sheets' }>;
-
-function Sheets({ sheets }: { sheets: SheetsPreview['sheets'] }) {
-  return (
-    <div class={cn(BOX, 'space-y-3')}>
-      {sheets.map((sheet, i) => (
-        <div key={i}>
-          <p class="text-xs text-muted-foreground">{copy.chat.approval.sheet(sheet.name, sheet.rowCount)}</p>
-          <table class="mt-1 border-collapse text-xs">
-            <tbody>
-              {sheet.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} class="border border-border/70 px-2 py-0.5">
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {sheet.rowCount > sheet.rows.length && (
-            <p class="mt-1 text-xs text-muted-foreground">{copy.chat.approval.moreRows(sheet.rowCount - sheet.rows.length)}</p>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function PreviewBody({ preview }: { preview: Exclude<Preview, { kind: 'command' }> }) {
   if (preview.kind === 'text') {
     return <div class={cn(BOX, 'select-text whitespace-pre-wrap break-words')}>{preview.text}</div>;
@@ -52,10 +22,6 @@ function PreviewBody({ preview }: { preview: Exclude<Preview, { kind: 'command' 
 
   if (preview.kind === 'staged') {
     return <StagedPreview preview={preview} />;
-  }
-
-  if (preview.kind === 'sheets') {
-    return <Sheets sheets={preview.sheets} />;
   }
 
   if (preview.kind === 'changes') {

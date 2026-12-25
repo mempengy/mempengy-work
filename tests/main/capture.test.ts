@@ -8,7 +8,7 @@ const choice = () => new CaptureChoice<string>({ windowId: () => 7, tabFrame: (t
 test('streams only what the agent works in', () => {
   const capture = choice();
   capture.choose({ kind: 'window', windowId: 7 });
-  assert.deepEqual(capture.take(), { id: 'window:7:0', name: 'computer' });
+  assert.deepEqual(capture.take(), { id: 'window:7:0', name: 'window' });
   capture.choose({ kind: 'window', windowId: 8 });
   assert.equal(capture.take(), null);
   capture.choose({ kind: 'tab', tabId: 'b_1' });

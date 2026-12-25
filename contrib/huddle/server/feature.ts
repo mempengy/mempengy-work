@@ -143,7 +143,7 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
   return {
     id: 'huddle',
     actorOf: actorFor(huddles),
-    isReservedName: expertNamesOf(hats, chatHats),
+    isNameTaken: expertNamesOf(hats, chatHats),
     people: peopleOf(huddles, settings),
     claiming,
     describeChat: describeChatOf(huddles),

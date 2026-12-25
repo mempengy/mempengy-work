@@ -25,7 +25,7 @@ export class CaptureChoice<Frame> {
     this.chosen = null;
     if (source?.kind === 'window') {
       // On macOS the capturer's id for a window holds the same number the driver knows it by.
-      return source.windowId === this.working.windowId() ? { id: `window:${source.windowId}:0`, name: 'computer' } : null;
+      return source.windowId === this.working.windowId() ? { id: `window:${source.windowId}:0`, name: 'window' } : null;
     }
 
     return source ? (this.working.tabFrame(source.tabId) ?? null) : null;

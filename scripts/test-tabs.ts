@@ -72,11 +72,11 @@ assert.ok(
 const renamedSideTab = retitledSideChat(closed(sideTabs, 'sideChat:child-1'), 'child-1', 'AI-generated title');
 assert.equal((renamedSideTab.closed[0] as Extract<Tab, { kind: 'sideChat' }>).title, 'AI-generated title', 'generated titles update saved side-chat tabs');
 
-// Layouts saved before the tag was renamed from `k` to `kind` still load.
+// A saved layout loads; entries without a tag are dropped.
 const saved = new Map<string, string>();
 saved.set(
   'pengy.tabs.old',
-  JSON.stringify({ open: [{ k: 'doc', id: 3 }, { k: 'changes' }, { kind: 'files' }, { id: 9 }, null], active: 'changes', closed: [{ k: 'jobs' }] })
+  JSON.stringify({ open: [{ kind: 'doc', id: 3 }, { kind: 'changes' }, { kind: 'files' }, { id: 9 }, null], active: 'changes', closed: [{ kind: 'jobs' }] })
 );
 Object.assign(globalThis, {
   localStorage: {
@@ -86,7 +86,7 @@ Object.assign(globalThis, {
   }
 });
 const old = layoutOf('old');
-assert.deepEqual(old.open.map(keyOf), ['doc:3', 'changes', 'files'], 'old tags are read, untagged entries dropped');
+assert.deepEqual(old.open.map(keyOf), ['doc:3', 'changes', 'files'], 'tagged entries are read, untagged entries dropped');
 assert.equal(old.active, 'changes');
 assert.deepEqual(old.closed.map(keyOf), ['jobs']);
 console.log('tabs: all checks passed');

@@ -2,6 +2,11 @@ import { featureCopy } from '../../src/feature-api/shared';
 
 /** The words the flow tools use in the chat: what a call says while it runs, and when it is done. */
 export const copy = featureCopy('flow', {
+  /** What a node an agent holds while it edits reads as. */
+  claims: {
+    node: (name: string) => `node ${name}`,
+    nodesCount: (count: number) => (count === 1 ? '1 node' : `${count} nodes`)
+  },
   flow_create: {
     done: 'Drew flow “{x}”',
     doing: 'Drawing flow “{x}”'

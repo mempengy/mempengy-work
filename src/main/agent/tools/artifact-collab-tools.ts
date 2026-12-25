@@ -161,7 +161,7 @@ function artifactCommentResolveTool(session: ArtifactSession) {
     {
       name: 'artifact_comment_resolve',
       description:
-        "Mark a comment thread that you or another expert started resolved, once it is settled. The user's own threads are theirs to resolve: reply in them with what you did instead.",
+        "Mark a comment thread that you or another member started resolved, once it is settled. The user's own threads are theirs to resolve: reply in them with what you did instead.",
       schema: z.object({ id: z.number() })
     }
   );

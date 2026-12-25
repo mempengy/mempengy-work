@@ -1,6 +1,6 @@
 /**
- * How a first-party feature joins the app. The huddle is one: it ships with the app, owns tables and handlers, signs documents as its
- * members and holds claims on them, which a `contrib/` feature may not. The boot code knows this interface and the list in
+ * How a first-party feature joins the app: one that ships with the app may own tables and handlers, sign documents as its
+ * members and hold claims on them, which a `contrib/` feature may not. The boot code knows this interface and the list in
  * `first-party-features.ts`, and never a feature by name.
  *
  * Every part is optional. Where the app has room for only one of something (who signed a document, the agent's extension) at most
@@ -52,7 +52,7 @@ export interface FirstPartyFeature {
   /** The folder a chat works in when it is not its project's own (a git worktree, say), or null. */
   workspaceOf?: (threadId: string) => string | null;
   /** Whether a name is taken by something of the feature, so the user cannot take it for their persona. */
-  isReservedName?: (name: string) => boolean;
+  isNameTaken?: (name: string) => boolean;
   /** What the feature says about a chat it made, in a few words, for the tools that list and read chats. */
   describeChat?: (threadId: string) => string | undefined;
   /** Called once at boot, with the bus the core says what happened on. */
@@ -120,7 +120,7 @@ export function joinFirstParty(features: readonly FirstPartyFeature[]) {
     workspaceOf: (threadId: string): string | null => features.map((feature) => feature.workspaceOf?.(threadId) ?? null).find(Boolean) ?? null,
     workingTabFrame: (tabId: string): unknown => features.map((feature) => feature.workingTabFrame?.(tabId)).find((frame) => frame !== undefined),
     workingWindowId: (): number | undefined => features.map((feature) => feature.workingWindowId?.()).find((id) => id !== undefined),
-    isReservedName: (name: string) => features.some((feature) => feature.isReservedName?.(name)),
+    isNameTaken: (name: string) => features.some((feature) => feature.isNameTaken?.(name)),
     describeChat: (threadId: string) => features.map((feature) => feature.describeChat?.(threadId)).find(Boolean),
     listen: (bus: EventBus) => features.forEach((feature) => feature.listen?.(bus)),
     start: (deps: FirstPartyStartDeps): FeatureIpc[] => features.flatMap((feature) => feature.start?.(deps) ?? [])

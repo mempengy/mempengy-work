@@ -106,7 +106,7 @@ export function registerHandlers(parts: HandlerParts) {
     submission,
     commentAsks,
     threadService,
-    isReservedName: features.privileged.isReservedName,
+    isNameTaken: features.privileged.isNameTaken,
     searchFeatures: features.search,
     tracker
   });

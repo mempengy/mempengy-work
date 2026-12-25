@@ -18,6 +18,7 @@ export const flowRenderer: RendererFeature = {
       Actions: FlowActions
     }
   },
+  claimParts: { node: { label: toolCopy.claims.node, count: toolCopy.claims.nodesCount } },
   toolWords: {
     flow_create: [toolCopy.flow_create.done, toolCopy.flow_create.doing, (arg) => arg('title')],
     flow_update: [toolCopy.flow_update.done, toolCopy.flow_update.doing],

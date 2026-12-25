@@ -1,60 +1,15 @@
 {
-  "src/feature-api/shared.ts": {
-    "office": 1
-  },
   "src/main/agent/documents/documents.ts": {
     "office": 9
-  },
-  "src/main/agent/roots.ts": {
-    "worker": 1
-  },
-  "src/main/agent/tool-groups.ts": {
-    "worker": 2
-  },
-  "src/main/agent/tools/artifact-collab-tools.ts": {
-    "huddle": 1
-  },
-  "src/main/agent/tools/chat-tools.ts": {
-    "worker": 3
   },
   "src/main/agent/tools/doc-tools.ts": {
     "office": 4
   },
-  "src/main/boot/handlers.ts": {
-    "huddle": 2
-  },
-  "src/main/capture-choice.ts": {
-    "computer": 1
-  },
-  "src/main/comment-asks.ts": {
-    "huddle": 2
-  },
-  "src/main/contrib-host/privileged.ts": {
-    "huddle": 1
-  },
-  "src/main/first-party.ts": {
-    "huddle": 3
-  },
-  "src/main/ipc/settings.ts": {
-    "huddle": 6
-  },
-  "src/main/ipc/types.ts": {
-    "huddle": 1
-  },
-  "src/main/message-submission.ts": {
-    "huddle": 1
-  },
   "src/main/plugins/contents.ts": {
     "lsp": 1
   },
-  "src/renderer/src/actors/ClaimNote.tsx": {
-    "office": 3
-  },
   "src/renderer/src/components/FilePreview.tsx": {
     "office": 4
-  },
-  "src/renderer/src/components/comments/use-mentions.ts": {
-    "huddle": 5
   },
   "src/renderer/src/components/file-format.ts": {
     "office": 5
@@ -66,23 +21,10 @@
   "src/renderer/src/dev/fake-files.ts": {
     "office": 10
   },
-  "src/renderer/src/tabs.ts": {
-    "office": 1
-  },
   "src/shared/attachments.ts": {
     "office": 2
   },
-  "src/shared/ipc/common.ts": {
-    "huddle": 1
-  },
-  "src/shared/policy-summary.ts": {
-    "worker": 1
-  },
-  "src/themes/pengy-default/copy/en/pane.ts": {
-    "worker": 1
-  },
   "src/themes/pengy-default/copy/en/system.ts": {
-    "huddle": 2,
     "lsp": 1
   }
 }

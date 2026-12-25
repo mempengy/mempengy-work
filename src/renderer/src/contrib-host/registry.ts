@@ -4,7 +4,7 @@ import type { ContribTab } from '@/tabs';
 import type { AgentEvent, Decision } from '../../../shared/events';
 import { setPreviews } from './client';
 import { setFeatureArtifactTypes } from './artifact-types';
-import type { ApprovalWords, FeatureSettings, FeatureTab, FeatureToggle, RendererFeature, ToolView, ToolWords } from './types';
+import type { ApprovalWords, ClaimPartWords, FeatureSettings, FeatureTab, FeatureToggle, RendererFeature, ToolView, ToolWords } from './types';
 
 let rendererFeatures: RendererFeature[] = [];
 
@@ -29,6 +29,10 @@ export const settingsSections = (): (FeatureSettings & { id: `contrib:${string}`
       ? [{ ...feature.settings, id: `contrib:${feature.manifest.id}` as const }]
       : []
   );
+
+/** The words for a claimed part with this prefix, from the feature whose documents have such parts. */
+export const featureClaimPart = (prefix: string): ClaimPartWords | undefined =>
+  rendererFeatures.find((feature) => feature.claimParts?.[prefix])?.claimParts?.[prefix];
 
 export const featureToolWords = (tool: string): ToolWords | undefined => rendererFeatures.find((feature) => feature.toolWords?.[tool])?.toolWords?.[tool];
 

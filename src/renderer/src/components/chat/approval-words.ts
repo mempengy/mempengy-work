@@ -9,7 +9,6 @@ export type Preview =
   | { kind: 'command' }
   | { kind: 'text'; text: string }
   | { kind: 'changes'; changes: { before: string; after: string; isEverywhere: boolean }[] }
-  | { kind: 'sheets'; sheets: { name: string; rows: string[][]; rowCount: number }[] }
   | { kind: 'fields'; fields: { label: string; value: string }[] }
   /** What a preview fetched and holds, read from the app and not from the call. */
   | { kind: 'staged'; source: 'plugin' | 'skill'; key: string; fingerprint: string };
