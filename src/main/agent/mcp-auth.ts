@@ -1,4 +1,5 @@
 import { copy, theme } from '../../themes/active';
+import { renderOAuthPage } from '../oauth-page';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -245,8 +246,7 @@ export class PengyOAuthProvider implements OAuthClientProvider {
   }
 }
 
-const PAGE = (title: string, body: string) =>
-  `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;color:${theme.colors.signInText}"><div style="text-align:center"><h2>${title}</h2><p>${body}</p></div>`;
+const PAGE = (title: string, body: string, isOk: boolean) => renderOAuthPage(title, body, isOk);
 
 /** Waits for the browser to come back to the loopback address with `?code=…&state=…`. Only the matching state is accepted. */
 export function listenForCallback(port: number, expectedState: () => string, timeoutMs = 5 * 60_000) {
@@ -280,7 +280,7 @@ export function listenForCallback(port: number, expectedState: () => string, tim
           }
 
           const send = (code: number, title: string, body: string) =>
-            resp.writeHead(code, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE(title, body));
+            resp.writeHead(code, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE(title, body, code < 400));
           if (requestUrl.searchParams.get('state') !== expectedState()) {
             return send(400, copy.system.auth.page.failed, copy.system.auth.page.mismatchRetry);
           }

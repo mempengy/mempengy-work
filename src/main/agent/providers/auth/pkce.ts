@@ -1,4 +1,5 @@
-import { copy, theme } from '../../../../themes/active';
+import { copy } from '../../../../themes/active';
+import { renderOAuthPage } from '../../../oauth-page';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { OAuthRegistration } from '../../../settings/secrets';
@@ -112,8 +113,7 @@ export function buildPkceAuthorizeUrl(cfg: PkceFlowConfig, callbackUrl: string, 
   return url.href;
 }
 
-const CALLBACK_PAGE = (title: string, body: string) =>
-  `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;color:${theme.colors.signInText}"><div style="text-align:center"><h2>${title}</h2><p>${body}</p></div></body>`;
+const CALLBACK_PAGE = (title: string, body: string, isOk: boolean) => renderOAuthPage(title, body, isOk);
 
 export interface PkceCallbackListener {
   callbackUrl: string;
@@ -143,7 +143,7 @@ function answerCallback(req: IncomingMessage, response: ServerResponse, handlers
   }
 
   const send = (status: number, title: string, body: string) => {
-    response.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }).end(CALLBACK_PAGE(title, body));
+    response.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }).end(CALLBACK_PAGE(title, body, status < 400));
   };
 
   if (handlers.expectedState && requestUrl.searchParams.get('state') !== handlers.expectedState) {
