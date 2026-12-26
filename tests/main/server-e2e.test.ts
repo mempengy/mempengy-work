@@ -52,6 +52,8 @@ describe('Full headless mempengy-server E2E', () => {
 
     try {
       assert.ok(Object.keys(core.handlers).length > 50, 'expected full set of real IPC handlers');
+      assert.ok(typeof core.handlers['contrib:browser:open'] === 'function', 'headless browser IPC handlers should be registered');
+      assert.ok(typeof core.handlers['contrib:browser:input'] === 'function', 'headless browser input handler should be registered');
 
       // Connect a second client over WebSocket to verify live cross-client events.
       const wsUrl = `${running.url.replace(/^http:/, 'ws:')}/api/events?token=${token}&clientId=observer-2`;

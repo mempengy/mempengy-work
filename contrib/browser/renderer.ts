@@ -12,7 +12,8 @@ import {
   clearBrowserPreview,
   loadWorkingTabs,
   newBrowserTabId,
-  onBrowserEvent
+  onBrowserEvent,
+  onBrowserFrame
 } from './window/state';
 import { browserToolWords } from './window/words';
 import { registerBrowser } from './window/register';
@@ -23,6 +24,7 @@ export const browserRenderer: RendererFeature = {
   start() {
     registerBrowser();
     onContribEvent(browserContract, 'event', onBrowserEvent);
+    onContribEvent(browserContract, 'frame', onBrowserFrame);
     loadWorkingTabs();
   },
   tabs: [
@@ -72,6 +74,7 @@ export const browserRenderer: RendererFeature = {
     close: () => undefined,
     bounds: () => undefined,
     nav: () => undefined,
+    input: () => undefined,
     still: () => '',
     screenshot: () => {
       const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 900 });

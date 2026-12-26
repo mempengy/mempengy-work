@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import { notice, setPane, activateTab, closeTabEverywhere, layoutOf, openTab, patchTab, ipcErrorMessage } from '../../../src/feature-api/renderer';
-import type { BrowserEvent, BrowserTabInfo } from '../common/types';
+import type { BrowserEvent, BrowserFrameEvent, BrowserTabInfo } from '../common/types';
 import { browserApi } from './api';
 
 import { copy as browserCopy } from '../copy';
@@ -12,6 +12,12 @@ export const BROWSER_TAB = 'contrib:browser' as const;
 export const browserInfo = signal<Record<string, BrowserTabInfo>>({});
 /** A frozen page image shown while HTML menus temporarily cover the native browser view. */
 export const browserPreviews = signal<Record<string, string>>({});
+/** Latest livestreamed CDP screencast frame per tab (headless / web server mode). */
+export const browserFrames = signal<Record<string, BrowserFrameEvent>>({});
+
+export function onBrowserFrame(frame: BrowserFrameEvent) {
+  browserFrames.value = { ...browserFrames.value, [frame.tabId]: frame };
+}
 
 export function showBrowserPreview(id: string, image: string) {
   browserPreviews.value = { ...browserPreviews.value, [id]: image };
@@ -60,6 +66,8 @@ export function onBrowserEvent(e: BrowserEvent) {
   if (e.type === 'closed') {
     const { [e.id]: _gone, ...rest } = browserInfo.value;
     browserInfo.value = rest;
+    const { [e.id]: _goneFrame, ...restFrames } = browserFrames.value;
+    browserFrames.value = restFrames;
     closeTabEverywhere(e.threadId, `${BROWSER_TAB}:${e.id}`);
 
     return;

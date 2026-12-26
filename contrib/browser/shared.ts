@@ -1,6 +1,6 @@
 /** The in-app browser: a real browser the agent drives in tabs the user can watch, take over and keep. */
 import { defineContract, type ContribTool, type FeatureManifest } from '../../src/feature-api/contract';
-import type { BrowserEvent, BrowserTabInfo } from './common/types';
+import type { BrowserEvent, BrowserFrameEvent, BrowserInputEvent, BrowserTabInfo } from './common/types';
 import { BROWSER_GUIDE } from './common/guide';
 
 export interface BrowserApi {
@@ -15,11 +15,15 @@ export interface BrowserApi {
   /** The tabs agents are working in now; changes arrive as the `event` event. */
   working(): BrowserTabInfo[];
   nav(tabId: string, action: 'back' | 'forward' | 'reload' | 'stop'): void;
+  /** Forwards user mouse/wheel/keyboard input to a headless livestreamed browser tab. */
+  input(tabId: string, event: BrowserInputEvent): void;
 }
 
 export interface BrowserEvents {
   /** A tab appeared (the agent may have opened it), changed, was closed by the agent, or is being worked in. */
   event: BrowserEvent;
+  /** Live screencast frame pushed by a headless browser tab. */
+  frame: BrowserFrameEvent;
 }
 
 export const browserContract = defineContract<BrowserApi, BrowserEvents>('browser');
@@ -30,8 +34,8 @@ const showingPages = (tools: Record<string, ContribTool>): Record<string, Contri
 
 export const browser: FeatureManifest = {
   id: 'browser',
-  requiresWindow: true,
-  hostCapabilities: ['nativeBrowser'],
+  environments: ['desktop', 'headless'],
+  hostCapabilities: ['nativeBrowser', 'livestreamBrowser'],
   // It keeps one native view for each tab, in the windows, follows the chats' jobs and folders, and reads what the sandbox denies.
   capabilities: ['agent-extension', 'runs', 'core-stores'],
   tools: showingPages({

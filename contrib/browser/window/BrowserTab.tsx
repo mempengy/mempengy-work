@@ -22,7 +22,7 @@ import { copy as browserCopy } from '../copy';
 import { useAnimatedPresence } from '../../../src/renderer/src/components/ui/motion';
 import { Tip } from '../../../src/renderer/src/components/ui/tooltip';
 import { AreaAsk, type Shot } from './AreaAsk';
-import { browserInfo, browserLabel, browserPreviews, navigateTab } from './state';
+import { browserFrames, browserInfo, browserLabel, browserPreviews, navigateTab } from './state';
 import { Button } from '../../../src/renderer/src/components/ui/button';
 import { browserApi } from './api';
 import { createResizeFreeze, type Still } from './resize-freeze';
@@ -77,8 +77,107 @@ function pageRect(rect: DOMRect, isSplit: boolean): DOMRect {
   return { x: rect.x + left, y: rect.y + top, width: rect.width - left - right, height: rect.height - top - bottom } as DOMRect;
 }
 
-/** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
-function BrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visible: boolean; isOpened: boolean; title: string }) {
+/** Headless livestream viewport used in Web App mode: renders CDP screencast frames and forwards mouse/wheel/key input. */
+function LivestreamSlot({ tabId, visible, title }: { tabId: string; visible: boolean; title: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const frame = browserFrames.value[tabId];
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) {
+      return;
+    }
+
+    const report = () => {
+      if (!visible) {
+        void browserApi.bounds(tabId, null);
+
+        return;
+      }
+
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        void browserApi.bounds(tabId, { x: 0, y: 0, width: Math.round(rect.width), height: Math.round(rect.height) });
+      }
+    };
+
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(el);
+
+    return () => {
+      observer.disconnect();
+      void browserApi.bounds(tabId, null);
+    };
+  }, [tabId, visible]);
+
+  const toViewport = (event: MouseEvent) => {
+    const el = ref.current;
+    if (!el) {
+      return { x: 0, y: 0 };
+    }
+
+    const rect = el.getBoundingClientRect();
+    const scaleX = frame ? frame.width / Math.max(1, rect.width) : 1;
+    const scaleY = frame ? frame.height / Math.max(1, rect.height) : 1;
+
+    return { x: Math.round((event.clientX - rect.left) * scaleX), y: Math.round((event.clientY - rect.top) * scaleY) };
+  };
+
+  return (
+    <div
+      ref={ref}
+      tabIndex={0}
+      class="relative min-h-0 flex-1 overflow-hidden bg-background outline-none"
+      onMouseDown={(event) => {
+        ref.current?.focus();
+        const { x, y } = toViewport(event);
+        void browserApi.input(tabId, { kind: 'mouse', type: 'mousePressed', x, y, button: event.button === 2 ? 'right' : 'left', clickCount: 1 });
+      }}
+      onMouseUp={(event) => {
+        const { x, y } = toViewport(event);
+        void browserApi.input(tabId, { kind: 'mouse', type: 'mouseReleased', x, y, button: event.button === 2 ? 'right' : 'left', clickCount: 1 });
+      }}
+      onWheel={(event) => {
+        const { x, y } = toViewport(event);
+        void browserApi.input(tabId, { kind: 'wheel', x, y, deltaX: Math.round(event.deltaX), deltaY: Math.round(event.deltaY) });
+      }}
+      onKeyDown={(event) => {
+        if (event.metaKey || event.ctrlKey) {
+          return;
+        }
+
+        event.preventDefault();
+        const text = event.key.length === 1 ? event.key : undefined;
+        void browserApi.input(tabId, { kind: 'key', type: 'keyDown', key: event.key, ...(text ? { text } : {}) });
+      }}
+      onKeyUp={(event) => {
+        if (event.metaKey || event.ctrlKey) {
+          return;
+        }
+
+        void browserApi.input(tabId, { kind: 'key', type: 'keyUp', key: event.key });
+      }}
+    >
+      {frame ? (
+        <img src={frame.dataUrl} alt={title} draggable={false} class="size-full select-none object-contain" />
+      ) : (
+        <div class="grid h-full place-items-center text-xs text-muted-foreground">{browserCopy.newTab}</div>
+      )}
+    </div>
+  );
+}
+
+/** In Electron, the page is a native WebContentsView laid over this slot; in Web mode, renders a CDP livestream. */
+function BrowserSlot(props: { tabId: string; visible: boolean; isOpened: boolean; title: string }) {
+  if ((window.pengy?.platform as string | undefined) === 'web') {
+    return <LivestreamSlot tabId={props.tabId} visible={props.visible} title={props.title} />;
+  }
+
+  return <NativeBrowserSlot {...props} />;
+}
+
+function NativeBrowserSlot({ tabId, visible, isOpened, title }: { tabId: string; visible: boolean; isOpened: boolean; title: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const isSplit = (usePaneContext()?.paneCount ?? 1) > 1;
   const preview = browserPreviews.value[tabId];

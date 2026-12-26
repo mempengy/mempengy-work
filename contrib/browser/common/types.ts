@@ -10,6 +10,18 @@ export interface BrowserTabInfo {
   controlled: boolean;
 }
 
+export interface BrowserFrameEvent {
+  tabId: string;
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+export type BrowserInputEvent =
+  | { kind: 'mouse'; type: 'mousePressed' | 'mouseReleased' | 'mouseMoved'; x: number; y: number; button?: 'left' | 'right' | 'middle'; clickCount?: number }
+  | { kind: 'wheel'; x: number; y: number; deltaX: number; deltaY: number }
+  | { kind: 'key'; type: 'keyDown' | 'keyUp' | 'char'; key: string; text?: string };
+
 /**
  * Pushed from main: a tab appeared (the agent may have opened it), changed, or was closed by the agent. `working` and `idle` say
  * which tab a chat's agent is working in.

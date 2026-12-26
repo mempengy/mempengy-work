@@ -1,12 +1,13 @@
 import { implement, thumbnail as makeThumbnail, type MainFeature } from '../../src/feature-api/main';
 import { BROWSING_NOTE } from './common/guide';
+import type { HeadlessBrowserManager } from './server/headless-manager';
 import type { BrowserManager } from './server/manager';
 import { browserTools } from './server/tools';
 import { browser, browserContract } from './shared';
 
 /**
- * The in-app browser as a feature: one manager owns every tab as a native view in the windows, the agent's tools drive them, and the
- * window's tab asks the manager through the contract. The manager is made with the first window and ends with the last.
+ * The in-app browser as a feature: on Desktop, one BrowserManager owns native WebContentsViews;
+ * on headless `mempengy-server`, HeadlessBrowserManager drives Chromium over CDP and livestreams frames.
  */
 export const browserMain: MainFeature = {
   manifest: browser,
@@ -27,11 +28,30 @@ export const browserMain: MainFeature = {
       destroy: () => bench.destroy()
     };
   },
-  setup(context) {
+  async setup(context) {
     let manager: BrowserManager | undefined;
-    /** The manager loads with the first window, not with the app's start. */
+    let headless: HeadlessBrowserManager | undefined;
+    /** The manager loads with the first window (Desktop) or lazily spawns Chrome on first tab (Server). */
     let loading: Promise<void> | undefined;
+    const isDesktop = Boolean(process.versions['electron']);
     const { localAccess } = context.core!;
+
+    const ensureHeadless = async (): Promise<HeadlessBrowserManager> => {
+      if (!headless) {
+        const mod = await import('./server/headless-manager');
+        headless = new mod.HeadlessBrowserManager(
+          (event) => void context.push(browserContract, 'event', event),
+          (frame) => void context.push(browserContract, 'frame', frame)
+        );
+      }
+
+      return headless;
+    };
+
+    if (!isDesktop) {
+      await ensureHeadless();
+    }
+
     const managerOrThrow = async () => {
       await loading;
       if (!manager) {
@@ -56,30 +76,65 @@ export const browserMain: MainFeature = {
             manager = undefined;
             loading = undefined;
           });
+          headless?.destroy();
+          headless = undefined;
         }
       },
-      tools: () => browserTools(() => manager, makeThumbnail),
+      tools: () => browserTools(() => (isDesktop ? manager : (headless as unknown as BrowserManager | undefined)), makeThumbnail),
       agentExtension: {
         promptNote: (toolNames) => (toolNames.has('browser_navigate') ? `\n\n${BROWSING_NOTE}` : '')
       },
       hooks: { onTurnEnd: (threadId) => manager?.endTurn(threadId) },
-      onThreadDeleted: (threadId) => manager?.closeThread(threadId),
+      onThreadDeleted: (threadId) => {
+        manager?.closeThread(threadId);
+        void headless?.closeThread(threadId);
+      },
       workingTabFrame: (tabId) => manager?.workingFrame(tabId),
       ipc: implement(browserContract, {
-        open: async (threadId, tabId, url) => (await managerOrThrow()).open(threadId, tabId, url),
-        close: (tabId) => manager?.close(tabId),
-        bounds: (tabId, rect) => manager?.setBounds(tabId, rect, context.senderWindow()),
-        screenshot: (tabId) => manager?.service(tabId)?.screenshot() ?? '',
-        still: (tabId, size) => manager?.service(tabId)?.still(size) ?? '',
+        open: async (threadId, tabId, url) => (isDesktop ? (await managerOrThrow()).open(threadId, tabId, url) : (await ensureHeadless()).open(threadId, tabId, url)),
+        close: (tabId) => {
+          manager?.close(tabId);
+          void headless?.close(tabId);
+        },
+        bounds: (tabId, rect) => {
+          if (isDesktop) {
+            manager?.setBounds(tabId, rect, context.senderWindow());
+          } else {
+            void headless?.setBounds(tabId, rect);
+          }
+        },
+        screenshot: async (tabId) => (isDesktop ? (manager?.service(tabId)?.screenshot() ?? '') : ((await headless?.service(tabId)?.screenshot()) ?? '')),
+        still: async (tabId, size) => (isDesktop ? (manager?.service(tabId)?.still(size) ?? '') : ((await headless?.service(tabId)?.still()) ?? '')),
         navigate: async (tabId, url) => {
-          const service = manager?.service(tabId);
+          if (isDesktop) {
+            const service = manager?.service(tabId);
+            await service?.navigate(url);
+
+            return service?.wc.getURL();
+          }
+
+          const service = (await ensureHeadless()).service(tabId);
           await service?.navigate(url);
 
-          return service?.wc.getURL();
+          return service?.currentUrl;
         },
-        working: () => manager?.workingTabs() ?? [],
-        control: (tabId, on) => manager?.control(tabId, on),
-        nav: (tabId, action) => manager?.service(tabId)?.nav(action)
+        working: () => (isDesktop ? (manager?.workingTabs() ?? []) : (headless?.workingTabs() ?? [])),
+        control: (tabId, on) => {
+          manager?.control(tabId, on);
+          headless?.control(tabId, on);
+        },
+        nav: (tabId, action) => {
+          if (isDesktop) {
+            manager?.service(tabId)?.nav(action);
+          } else {
+            void headless?.service(tabId)?.nav(action);
+          }
+        },
+        input: (tabId, event) => {
+          if (!isDesktop) {
+            void headless?.service(tabId)?.dispatchInput(event);
+          }
+        }
       })
     };
   }
