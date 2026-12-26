@@ -2,7 +2,6 @@ import type { ImportShift } from './shift';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { join, basename, sep } from 'node:path';
 import { copy } from '../../themes/active';
-import { buildImportedBlocks } from './import-blocks';
 import { ImportError } from './import-error';
 import { linesOf } from './import-lines';
 import type { ImportOptions, ImportResult } from './import';
@@ -167,8 +166,6 @@ export function insertRows(options: ImportOptions, manifest: Manifest, temporary
       insertTable(run, table, temporaryDir);
     }
 
-    // A file carries a document's text; the blocks it is made of are built here, once.
-    buildImportedBlocks(db);
 
     run.result.chats = run.added.get('threads')!.size;
     run.result.skippedChats = run.skipped.get('threads')!.size;

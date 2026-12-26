@@ -13,6 +13,7 @@ import { copy } from '../../themes/active';
 import { ImportCancelled, ImportError } from './import-error';
 import { backfillThreadIdentity } from '../thread-identity';
 import { wrapSqliteDatabase } from '../persistence';
+import { buildImportedBlocks } from './import-blocks';
 import { insertRows, type ImportedRows } from './import-rows';
 
 /** An error whose text is fit to show: it says what is wrong with the file and what to do. */
@@ -262,7 +263,10 @@ export async function applyImport(options: ImportOptions): Promise<ImportResult>
     report({ phase: copy.system.import.adding, finishing: true });
     const { result, ...imported } = insertRows(options, archive.manifest, temporaryDir);
     // Chats from an export made before the kind and the title's source were recorded.
-    await backfillThreadIdentity(wrapSqliteDatabase(options.db));
+    const appDb = wrapSqliteDatabase(options.db);
+    await backfillThreadIdentity(appDb);
+    // A file carries a document's text; the blocks it is made of are built here, once.
+    await buildImportedBlocks(appDb);
     importFeatureParts(options, archive.manifest, temporaryDir, imported);
 
     // 3. Files. Files already here are kept.
