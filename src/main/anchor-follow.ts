@@ -11,8 +11,8 @@ export async function anchorFor(
   docId: number,
   spot: unknown
 ): Promise<{ anchor: FileAnchor; quote: string } | undefined> {
-  const format = files.get(threadId, docId)?.format;
-  const bytes = format ? files.getBytes(threadId, docId) : null;
+  const format = (await files.get(threadId, docId))?.format;
+  const bytes = format ? await files.getBytes(threadId, docId) : null;
 
   return format && bytes ? anchorAtFile(format, bytes, spot) : undefined;
 }
@@ -53,8 +53,8 @@ export class AnchorFollower {
   }
 
   /** A comment's anchor and what its passage is called, once the writes so far are followed. Null for a comment with no anchor. */
-  anchorOf(threadId: string, docId: number, commentId: number): { anchor: FileAnchor; quote: string } | null {
-    const comment = this.threads({ threadId, docId }).find((candidate) => candidate.id === commentId);
+  async anchorOf(threadId: string, docId: number, commentId: number): Promise<{ anchor: FileAnchor; quote: string } | null> {
+    const comment = (await this.threads({ threadId, docId })).find((candidate) => candidate.id === commentId);
 
     return comment?.pin ? { anchor: comment.pin, quote: comment.quote } : null;
   }
@@ -69,11 +69,11 @@ export class AnchorFollower {
     return lost;
   }
 
-  private threads = ({ threadId, docId }: Pick<FileWrite, 'threadId' | 'docId'>) =>
-    this.comments.list(threadId, docId).filter((comment) => comment.parentId === null);
+  private threads = async ({ threadId, docId }: Pick<FileWrite, 'threadId' | 'docId'>) =>
+    (await this.comments.list(threadId, docId)).filter((comment) => comment.parentId === null);
 
   private async move(write: FileWrite, key: string) {
-    const threads = this.threads(write);
+    const threads = await this.threads(write);
     if (!threads.length) {
       return;
     }
@@ -85,19 +85,20 @@ export class AnchorFollower {
       threads.map((comment) => ({ anchor: comment.pin, quote: comment.quote }))
     );
     let isMoved = false;
-    threads.forEach((comment, i) => {
+    for (let i = 0; i < threads.length; i++) {
+      const comment = threads[i];
       const next = followed[i];
       if (!next || (next.quote === comment.quote && JSON.stringify(next.anchor) === JSON.stringify(comment.pin))) {
-        return;
+        continue;
       }
 
       if (next.isNewlyLost && !comment.resolved) {
         this.lost.set(key, [...(this.lost.get(key) ?? []), { id: comment.id, quote: next.quote }]);
       }
 
-      this.comments.setPin(write.threadId, comment.id, next.anchor, next.quote);
+      await this.comments.setPin(write.threadId, comment.id, next.anchor, next.quote);
       isMoved = true;
-    });
+    }
 
     if (isMoved) {
       this.onMoved(write.threadId, write.docId);

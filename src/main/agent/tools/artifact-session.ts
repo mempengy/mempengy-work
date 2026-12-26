@@ -42,7 +42,7 @@ export class ArtifactSession {
     this.guard = new ClaimGuard(claims, identity);
   }
 
-  readonly titles = (taskId: string) => new Map(this.store.list(taskId).map((doc) => [doc.id, doc.title]));
+  readonly titles = async (taskId: string) => new Map((await this.store.list(taskId)).map((doc) => [doc.id, doc.title]));
 
   readonly taskOf = (cfg: ToolConfig | undefined) => threadOf(cfg, this.identity.resourceThreadId);
 
@@ -55,24 +55,24 @@ export class ArtifactSession {
    * While several agents work in the chat, a member that replaces a whole canvas or surface must hold its page claim first: two members
    * rewriting the same page would lose one another's work.
    */
-  readonly pageRule = (cfg: ToolConfig, artifactId: number) => {
+  readonly pageRule = async (cfg: ToolConfig, artifactId: number): Promise<void> => {
     if (!this.claims || !this.claims.areRequired(this.taskOf(cfg)) || !this.actorFor(cfg).startsWith('agent:')) {
       return;
     }
 
     const actor = this.actorFor(cfg);
-    if (!this.claims.store.holds(artifactId, 'page', actor)) {
+    if (!(await this.claims.store.holds(artifactId, 'page', actor))) {
       throw new Error('Claim this page first with artifact_claim part page.');
     }
   };
 
   /** Refuses a claim that covers some of what another agent already holds, under another name. */
-  readonly assertNoOverlap = (cfg: ToolConfig, artifactId: number, part: Part, blocks: Identified[]) => {
+  readonly assertNoOverlap = async (cfg: ToolConfig, artifactId: number, part: Part, blocks: Identified[]): Promise<void> => {
     const actor = this.actorFor(cfg);
-    const held = this.claims?.store.list(artifactId).find((claim) => claim.actor !== actor && doPartsOverlap(part, claim, blocks));
+    const held = this.claims ? (await this.claims.store.list(artifactId)).find((claim) => claim.actor !== actor && doPartsOverlap(part, claim, blocks)) : undefined;
     if (held) {
       const { store } = this.claims!;
-      const advice = store.line.join({ artifactId, ...part, actor }, held.actor) || 'Claim another part.';
+      const advice = (await store.line.join({ artifactId, ...part, actor }, held.actor)) || 'Claim another part.';
       throw new Error(
         `${labelOf(held, blocks)} of #${artifactId} is being edited by ${store.nameOf(held.actor)} ${store.describeEnd(held)}, and it overlaps ${labelOf(part, blocks)}. ${advice}`
       );
@@ -86,7 +86,7 @@ export class ArtifactSession {
     }
 
     try {
-      const findings = await lintDoc(artifact.markdown, this.store.list(taskId));
+      const findings = await lintDoc(artifact.markdown, await this.store.list(taskId));
       const problems = findings.filter((finding) => finding.level !== 'note');
 
       return problems.length
@@ -112,12 +112,15 @@ export class ArtifactSession {
   };
 
   /** A create with a title in use would swap out what the user may be editing, so it has to be asked for. An empty or untouched placeholder one can be filled. */
-  readonly guardReplace = (taskId: string, request: { title: string; kind: ArtifactKind; replace: boolean | undefined; edit: string }) => {
+  readonly guardReplace = async (
+    taskId: string,
+    request: { title: string; kind: ArtifactKind; replace: boolean | undefined; edit: string }
+  ): Promise<boolean> => {
     const { title, kind, replace, edit } = request;
-    const named = this.store.list(taskId).filter((doc) => doc.kind === kind && doc.title.toLowerCase() === title.trim().toLowerCase());
+    const named = (await this.store.list(taskId)).filter((doc) => doc.kind === kind && doc.title.toLowerCase() === title.trim().toLowerCase());
     refuseAmbiguous(named, edit);
     const same = named[0];
-    const text = same ? this.store.get(taskId, same.id)?.markdown.trim() : '';
+    const text = same ? (await this.store.get(taskId, same.id))?.markdown.trim() : '';
     const isPlaceholder = !!same && kind === 'doc' && text === BLANK_DOC.trim();
     if (!replace && same && text && !isPlaceholder) {
       throw new Error(

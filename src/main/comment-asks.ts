@@ -34,37 +34,37 @@ export class CommentAsks {
 
   constructor(private deps: CommentAsksDeps) {}
 
-  add(threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor; pin?: FileAnchor }, body: string) {
+  async add(threadId: string, docId: number, passage: { quote: string; anchor?: QuoteAnchor; pin?: FileAnchor }, body: string) {
     this.check(threadId, body);
-    const comment = this.deps.comments.add(threadId, docId, { ...passage, body, author: 'user' });
+    const comment = await this.deps.comments.add(threadId, docId, { ...passage, body, author: 'user' });
     this.ask(threadId, { id: comment.id, quote: comment.quote, pin: comment.pin, body });
 
     return comment;
   }
 
-  reply(threadId: string, parentId: number, body: string) {
+  async reply(threadId: string, parentId: number, body: string) {
     this.check(threadId, body);
-    const reply = this.deps.comments.reply(threadId, parentId, body, 'user');
-    const root = this.deps.comments.list(threadId).find((comment) => comment.id === parentId);
+    const reply = await this.deps.comments.reply(threadId, parentId, body, 'user');
+    const root = (await this.deps.comments.list(threadId)).find((comment) => comment.id === parentId);
     this.ask(threadId, { id: parentId, quote: root?.quote, pin: root?.pin, body });
 
     return reply;
   }
 
   /** Removes a reply, or a whole thread when `id` is its first comment. */
-  delete(threadId: string, id: number) {
-    const comment = this.deps.comments.list(threadId).find((candidate) => candidate.id === id);
+  async delete(threadId: string, id: number): Promise<void> {
+    const comment = (await this.deps.comments.list(threadId)).find((candidate) => candidate.id === id);
     if (comment?.author === 'persona' && comment.parentId !== null) {
       this.dismissedAnswers.add(`${threadId}:${comment.parentId}`);
     }
 
-    this.deps.comments.delete(threadId, id);
+    await this.deps.comments.delete(threadId, id);
   }
 
   /** Sends the user's latest request in a thread to the chat's agent again, after a run that did not finish. */
-  retry(threadId: string, commentId: number) {
+  async retry(threadId: string, commentId: number): Promise<void> {
     const name = this.deps.personaName();
-    const thread = this.threadOf(threadId, commentId);
+    const thread = await this.threadOf(threadId, commentId);
     const request = [...thread].reverse().find((entry) => entry.author === 'user' && mentionedNames(entry.body, [name]).length > 0);
     if (request) {
       this.check(threadId, request.body);
@@ -77,7 +77,7 @@ export class CommentAsks {
    * The answer belongs in the thread: one the agent only said in the chat is put there for it. An agent that asked other members and said
    * nothing anywhere gets one written from what it did, on the first turn that ends after the request.
    */
-  turnEnded(threadId: string, outcome: TurnOutcome) {
+  async turnEnded(threadId: string, outcome: TurnOutcome): Promise<void> {
     if (outcome !== 'done') {
       return;
     }
@@ -99,20 +99,20 @@ export class CommentAsks {
     }
 
     const name = this.deps.personaName();
-    const entries = this.threadOf(threadId, commentId).map((entry) => ({
+    const entries = (await this.threadOf(threadId, commentId)).map((entry) => ({
       id: entry.id,
       isUser: entry.author === 'user',
       authorName: entry.author === 'persona' ? name : entry.author,
       body: entry.body
     }));
     if (unanswered(entries, [name]).size > 0) {
-      this.deps.comments.reply(threadId, commentId, answer, 'persona');
+      await this.deps.comments.reply(threadId, commentId, answer, 'persona');
     }
   }
 
   /** The thread's first comment and its replies; empty once it is deleted. */
-  private threadOf(threadId: string, commentId: number) {
-    return this.deps.comments.list(threadId).filter((comment) => comment.id === commentId || comment.parentId === commentId);
+  private async threadOf(threadId: string, commentId: number) {
+    return (await this.deps.comments.list(threadId)).filter((comment) => comment.id === commentId || comment.parentId === commentId);
   }
 
   private isForPersona(body: string): boolean {

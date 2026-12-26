@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import type { PermissionMode, ThreadMode } from '../shared/events';
 import type { Queue } from '../shared/queue';
 import type { SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
-import { and, sql as drizzleSql, type SQLWrapper } from 'drizzle-orm';
 import { sql, type Selectable } from 'kysely';
 import { OWNED_KINDS, ownerChatOfAsync } from './chat-owner';
 import { kindsWith } from '../shared/thread-kinds';
@@ -27,12 +26,6 @@ const HIDDEN_KINDS: ThreadKind[] = ['side', 'agent'];
 /** Chats of their own that follow the sandbox choice of the chat that started them, until they make one. */
 const sandboxHeirs = (): readonly ThreadKind[] => kindsWith('inheritsSandbox');
 const internalKinds = (): ThreadKind[] => ['side', 'agent', ...kindsWith('isInternal')];
-
-/** Legacy Drizzle condition kept until Wave 4 migrates `artifact-reads.ts`. */
-export const listed = (kind: SQLWrapper) => and(...HIDDEN_KINDS.map((hidden) => drizzleSql`${kind} IS NOT ${hidden}`))!;
-
-/** Legacy Drizzle condition kept until Wave 4 migrates `artifact-reads.ts`. */
-export const userChatsOnly = (kind: SQLWrapper) => and(...internalKinds().map((hidden) => drizzleSql`${kind} IS NOT ${hidden}`))!;
 
 /** Kysely condition: row is not a hidden internal kind (`IS NOT` preserves NULL). */
 export const listedSql = (columnRef = 'kind') =>

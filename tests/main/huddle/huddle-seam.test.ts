@@ -17,7 +17,7 @@ async function setup() {
   const service: HuddleService = new HuddleService({
     huddles,
     threads,
-    artifacts: { list: () => [] },
+    artifacts: { list: async () => [] },
     comments: {} as never,
     runs: {
       start: (threadId) => {
@@ -98,7 +98,7 @@ test('deleting a chat stops its huddle, so a member that ends on the way does no
 });
 
 /** The instructions of the member with this name. */
-function promptOf({ huddles, hooks }: Awaited<ReturnType<typeof setup>>, huddleId: string, name: string): string {
+function promptOf({ huddles, hooks }: Awaited<Awaited<ReturnType<typeof setup>>>, huddleId: string, name: string): string {
   return hooks.options!(huddles.memberByName(huddleId, name)!.threadId)!.role!.prompt;
 }
 

@@ -14,8 +14,8 @@ async function setup(parallel: number) {
     const service: HuddleService = new HuddleService({
       huddles,
       threads,
-      artifacts: { list: () => [] },
-      comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
+      artifacts: { list: async () => [] },
+      comments: { add: async () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: async () => undefined, list: async () => [] },
       runs: {
         start: (threadId, text) => void starts.push({ threadId, text }),
         stop: (threadId) => service.onTurnEnd(threadId),
@@ -78,7 +78,7 @@ test('a removed member does not start again when its run is stopped', async () =
   const { threadId } = memberOf('Legal');
   huddles.queue(threadId, huddles.post({ huddleId, from: 'user', to: threadId, rootId: null, artifactId: null, quote: '', body: 'late', depth: 0 }).id);
   starts.length = 0;
-  service.remove(chat, 'Legal');
+  (await service.remove(chat, 'Legal'));
   assert.deepEqual(starts, []);
   assert.equal(huddles.member(threadId)!.status, 'removed');
 });

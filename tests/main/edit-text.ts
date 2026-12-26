@@ -8,8 +8,8 @@ export interface Replacement {
 }
 
 /** An agent's `replace` operations on a document, found by their words instead of by block ID. */
-export function editText(store: ArtifactStore, threadId: string, docId: number | undefined, edits: Replacement[]) {
-  const blocks = store.listBlocks(threadId, docId);
+export async function editText(store: ArtifactStore, threadId: string, docId: number | undefined, edits: Replacement[]) {
+  const blocks = (await store.listBlocks(threadId, docId));
   const texts = new Map(blocks.map((block) => [block.id, block.text]));
   const writes: BlockWrite[] = [];
   for (const { oldText, newText } of edits) {
@@ -23,19 +23,19 @@ export function editText(store: ArtifactStore, threadId: string, docId: number |
     writes.push({ kind: 'update', id: holders[0].id, text: next, tight: holders[0].tight });
   }
 
-  return store.applyBlocks(threadId, docId, writes);
+  return (await store.applyBlocks(threadId, docId, writes));
 }
 
 type Call = (name: string, args: Record<string, unknown>, thread: string) => Promise<string>;
 
 /** The `artifact_block` call that replaces words inside the one block they are in, as an agent would make it after reading. */
-export function replaceByTool(
+export async function replaceByTool(
   call: Call,
   store: ArtifactStore,
   { threadId, docId, thread }: { threadId: string; docId: number; thread: string },
   edit: Replacement
 ) {
-  const holder = store.listBlocks(threadId, docId).find((block) => block.text.includes(edit.oldText));
+  const holder = (await store.listBlocks(threadId, docId)).find((block) => block.text.includes(edit.oldText));
   if (!holder) {
     return Promise.resolve('Error: old_text was not found.');
   }
@@ -44,7 +44,7 @@ export function replaceByTool(
     'artifact_block',
     {
       artifact_id: docId,
-      base_revision: store.get(threadId, docId)!.revision,
+      base_revision: (await store.get(threadId, docId))!.revision,
       operations: [{ op: 'replace', block_id: holder.id, old_text: edit.oldText, new_text: edit.newText }]
     },
     thread

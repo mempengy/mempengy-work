@@ -1,30 +1,28 @@
-import { and, asc, eq } from 'drizzle-orm';
-import type { orm as ormOf } from './migrations';
-import { artifactVersions, artifacts } from './schema';
+import type { AppDb } from './persistence';
 import type { Artifact } from '../shared/ipc';
-
-type Orm = ReturnType<typeof ormOf>;
 
 /**
  * A write that says which version it was based on must not silently overwrite a newer one. A document is not written this way. Anything else is refused, so the agent reads the text again.
  */
-export function reconcileWrite(orm: Orm, cur: Artifact, base: number, incoming: string): string {
+export async function reconcileWrite(db: AppDb, cur: Artifact, base: number, incoming: string): Promise<string> {
   if (base > cur.version) {
     throw new Error(`Version ${base} of #${cur.id} does not exist; it is at version ${cur.version}. Call artifact_read.`);
   }
 
-  const userEdited = orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 1;
+  const row = await db.selectFrom('artifacts').select('user_edited').where('id', '=', cur.id).executeTakeFirst();
+  const userEdited = row?.user_edited === 1;
   if (base === cur.version && !userEdited) {
     return incoming;
   }
 
-  const baseRow = orm
-    .select({ markdown: artifactVersions.markdown })
-    .from(artifactVersions)
-    .where(and(eq(artifactVersions.docId, cur.id), eq(artifactVersions.version, base)))
-    .orderBy(asc(artifactVersions.id))
+  const baseRow = await db
+    .selectFrom('artifact_versions')
+    .select('markdown')
+    .where('doc_id', '=', cur.id)
+    .where('version', '=', base)
+    .orderBy('id', 'asc')
     .limit(1)
-    .get();
+    .executeTakeFirst();
   if (base === cur.version && !baseRow) {
     return incoming;
   }

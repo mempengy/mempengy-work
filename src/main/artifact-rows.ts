@@ -1,4 +1,5 @@
-import { artifacts } from './schema';
+import type { Selectable } from 'kysely';
+import type { ArtifactsTable } from './persistence/schema';
 import type { Artifact, ArtifactKind, Authorship, FileFormat } from '../shared/ipc';
 import { isArtifactKind } from '../shared/artifact-kinds';
 import { toActor, type Actor } from '../shared/actor';
@@ -35,9 +36,9 @@ export interface ArtifactLocks {
     after: string;
     blocks: { before: Identified[]; after: Identified[] };
     isRename?: boolean;
-  }) => void;
+  }) => Promise<void> | void;
   /** The blocks changed, whoever changed them: what is held moves with them. */
-  follow: (threadId: string, artifactId: number) => void;
+  follow: (threadId: string, artifactId: number) => Promise<void> | void;
 }
 
 /** The people an artifact can be by, as the app knows them. */
@@ -56,6 +57,12 @@ export const KEEP_FILE_VERSIONS = 15;
 
 /** Same ceiling as opening a file from the workspace. */
 export const MAX_OFFICE_BYTES = 30 * 1024 * 1024;
+
+export const MIME_OF_FORMAT: Record<string, string> = {
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+};
 
 /** A document is named by its title, the level one heading on its first line. A heading further down does not name it. */
 export const headingOf = (markdown: string) => splitTitle(markdown).title.text || undefined;
@@ -77,19 +84,18 @@ export function nameAfterEdit(before: { markdown: string; title: string }, markd
 export const toKind = (kind: unknown): ArtifactKind => (isArtifactKind(kind) ? kind : 'doc');
 export const toFormat = (format: unknown): FileFormat | undefined => (typeof format === 'string' && format ? format : undefined);
 
-/** `bytes` stays out of this: the file travels on its own so listing and reading never haul megabytes around. */
-type AuthorColumns = Pick<typeof artifacts.$inferSelect, 'actor' | 'createdAt' | 'author' | 'authorName' | 'editor' | 'editorName'>;
+type AuthorColumns = Pick<Selectable<ArtifactsTable>, 'actor' | 'created_at' | 'author' | 'author_name' | 'editor' | 'editor_name'>;
 
 export const authorship = (row: AuthorColumns): Authorship => ({
-  createdAt: row.createdAt,
+  createdAt: row.created_at,
   author: row.author ? toActor(row.author) : null,
   editor: toActor(row.editor ?? row.actor),
-  ...(row.authorName ? { authorName: row.authorName } : {}),
-  ...(row.editorName ? { editorName: row.editorName } : {})
+  ...(row.author_name ? { authorName: row.author_name } : {}),
+  ...(row.editor_name ? { editorName: row.editor_name } : {})
 });
 
 export const toArtifact = (
-  row: Pick<typeof artifacts.$inferSelect, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'revision' | 'updatedAt'> & AuthorColumns
+  row: Pick<Selectable<ArtifactsTable>, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'revision' | 'updated_at'> & AuthorColumns
 ): Artifact => {
   const kind = toKind(row.kind);
 
@@ -100,31 +106,31 @@ export const toArtifact = (
     markdown: row.markdown,
     version: row.version,
     revision: row.revision,
-    updatedAt: row.updatedAt,
+    updatedAt: row.updated_at,
     actor: toActor(row.actor),
     ...authorship(row),
     ...(kind === 'file' ? { format: toFormat(row.format) } : {})
   };
 };
 
-export const META = {
-  id: artifacts.id,
-  threadId: artifacts.threadId,
-  kind: artifacts.kind,
-  format: artifacts.format,
-  title: artifacts.title,
-  markdown: artifacts.markdown,
-  version: artifacts.version,
-  revision: artifacts.revision,
-  updatedAt: artifacts.updatedAt,
-  userEdited: artifacts.userEdited,
-  actor: artifacts.actor,
-  createdAt: artifacts.createdAt,
-  author: artifacts.author,
-  authorName: artifacts.authorName,
-  editor: artifacts.editor,
-  editorName: artifacts.editorName
-};
+export const META_COLUMNS = [
+  'id',
+  'thread_id',
+  'kind',
+  'format',
+  'title',
+  'markdown',
+  'version',
+  'revision',
+  'updated_at',
+  'user_edited',
+  'actor',
+  'created_at',
+  'author',
+  'author_name',
+  'editor',
+  'editor_name'
+] as const;
 
 export const toBytes = (bytes: Uint8Array | null | undefined): Uint8Array | null =>
   bytes ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : null;

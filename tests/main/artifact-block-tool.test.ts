@@ -1,5 +1,6 @@
 // The agent reads a document's blocks with their IDs and changes them by ID.
 import { test } from 'node:test';
+import { wrapSqliteDatabase } from '../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -9,35 +10,35 @@ import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
 
 const DOC = '# Plan\n\nAlpha\n\nBeta\n\nGamma\n';
 
-function setup() {
+async function setup() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(db);
-  const tools = Object.fromEntries(artifactTools(store, new CommentStore(db)).map((tool) => [tool.name, tool]));
+  const store = new ArtifactStore(wrapSqliteDatabase(db));
+  const tools = Object.fromEntries(artifactTools(store, new CommentStore(wrapSqliteDatabase(db))).map((tool) => [tool.name, tool]));
   const call = async (name: string, args: Record<string, unknown>) =>
     String(
       await (tools[name] as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: 't1' } })
     );
-  const doc = store.create('t1', 'Plan', DOC);
+  const doc = (await store.create('t1', 'Plan', DOC));
 
   return { store, call, doc };
 }
 
 test('reading a document always shows the revision and each block under its ID', async () => {
-  const { store, call, doc } = setup();
+  const { store, call, doc } = await setup();
   const text = await call('artifact_read', { artifact_id: doc.id });
   assert.match(text, /revision 1/);
-  for (const block of store.listBlocks('t1', doc.id)) {
+  for (const block of (await store.listBlocks('t1', doc.id))) {
     assert.ok(text.includes(`[${block.id}] ${block.text}`));
   }
 });
 
 test('artifact_block changes the blocks it names and leaves the others, even ones the user edited since', async () => {
-  const { store, call, doc } = setup();
-  const [, alpha, beta] = store.listBlocks('t1', doc.id);
-  store.saveBlocks('t1', doc.id, [{ kind: 'update', id: alpha.id, text: 'Alpha, by the user' }]);
+  const { store, call, doc } = await setup();
+  const [, alpha, beta] = (await store.listBlocks('t1', doc.id));
+  (await store.saveBlocks('t1', doc.id, [{ kind: 'update', id: alpha.id, text: 'Alpha, by the user' }]));
   const result = await call('artifact_block', {
     artifact_id: doc.id,
     base_revision: 1,
@@ -47,14 +48,14 @@ test('artifact_block changes the blocks it names and leaves the others, even one
     ]
   });
   assert.match(result, /Changed 2 blocks of artifact #\d+ \(version 2, revision 3\)/);
-  assert.equal(store.get('t1', doc.id)!.markdown, '# Plan\n\nAlpha, by the user\n\nBeta changed\n\nOne\n\nTwo\n\nGamma\n');
+  assert.equal((await store.get('t1', doc.id))!.markdown, '# Plan\n\nAlpha, by the user\n\nBeta changed\n\nOne\n\nTwo\n\nGamma\n');
 });
 
 test('a block the user changed after base_revision is refused and nothing is written', async () => {
-  const { store, call, doc } = setup();
-  const [, alpha, beta] = store.listBlocks('t1', doc.id);
-  store.saveBlocks('t1', doc.id, [{ kind: 'update', id: beta.id, text: 'Beta, by the user' }]);
-  const before = store.get('t1', doc.id)!;
+  const { store, call, doc } = await setup();
+  const [, alpha, beta] = (await store.listBlocks('t1', doc.id));
+  (await store.saveBlocks('t1', doc.id, [{ kind: 'update', id: beta.id, text: 'Beta, by the user' }]));
+  const before = (await store.get('t1', doc.id))!;
   const result = await call('artifact_block', {
     artifact_id: doc.id,
     base_revision: 1,
@@ -64,12 +65,12 @@ test('a block the user changed after base_revision is refused and nothing is wri
     ]
   });
   assert.doesNotMatch(result, /^Changed/);
-  assert.equal(store.get('t1', doc.id)!.markdown, before.markdown);
+  assert.equal((await store.get('t1', doc.id))!.markdown, before.markdown);
 });
 
 test('move and delete work by ID, and an update of several blocks of text adds the rest below', async () => {
-  const { store, call, doc } = setup();
-  const [title, alpha, beta, gamma] = store.listBlocks('t1', doc.id);
+  const { store, call, doc } = await setup();
+  const [title, alpha, beta, gamma] = (await store.listBlocks('t1', doc.id));
   await call('artifact_block', {
     artifact_id: doc.id,
     base_revision: 1,
@@ -79,24 +80,24 @@ test('move and delete work by ID, and an update of several blocks of text adds t
       { op: 'update', block_id: alpha.id, markdown: 'Alpha\n\nAlpha two' }
     ]
   });
-  assert.equal(store.get('t1', doc.id)!.markdown, '# Plan\n\nGamma\n\nAlpha\n\nAlpha two\n');
+  assert.equal((await store.get('t1', doc.id))!.markdown, '# Plan\n\nGamma\n\nAlpha\n\nAlpha two\n');
 });
 
 test('artifact_section fills only the pending marker block, so what the user wrote elsewhere stays', async () => {
-  const { store, call } = setup();
-  const brief = store.create('t1', 'Brief', '# Brief\n\n## Pricing\n\n[[pending: prices]]\n\n## Risks\n\n[[pending: risks]]\n');
-  const [, , , , risksBody] = store.listBlocks('t1', brief.id);
-  store.saveBlocks('t1', brief.id, [{ kind: 'update', id: risksBody.id, text: 'Churn, by the user.' }]);
+  const { store, call } = await setup();
+  const brief = (await store.create('t1', 'Brief', '# Brief\n\n## Pricing\n\n[[pending: prices]]\n\n## Risks\n\n[[pending: risks]]\n'));
+  const [, , , , risksBody] = (await store.listBlocks('t1', brief.id));
+  (await store.saveBlocks('t1', brief.id, [{ kind: 'update', id: risksBody.id, text: 'Churn, by the user.' }]));
   const done = await call('artifact_section', { artifact_id: brief.id, heading: 'Pricing', markdown: 'Ten a seat.\n\nBilled yearly.' });
   assert.match(done, /^Wrote "Pricing"/);
-  assert.equal(store.get('t1', brief.id)!.markdown, '# Brief\n\n## Pricing\n\nTen a seat.\n\nBilled yearly.\n\n## Risks\n\nChurn, by the user.\n');
+  assert.equal((await store.get('t1', brief.id))!.markdown, '# Brief\n\n## Pricing\n\nTen a seat.\n\nBilled yearly.\n\n## Risks\n\nChurn, by the user.\n');
   assert.match(await call('artifact_section', { artifact_id: brief.id, heading: 'Risks', markdown: 'Overwritten.' }), /already has content/);
 });
 
 test('the first block is the name of the document: it cannot be deleted or moved, and nothing goes above it', async () => {
-  const { store, call, doc } = setup();
-  const [title, alpha] = store.listBlocks('t1', doc.id);
-  const before = store.get('t1', doc.id)!.markdown;
+  const { store, call, doc } = await setup();
+  const [title, alpha] = (await store.listBlocks('t1', doc.id));
+  const before = (await store.get('t1', doc.id))!.markdown;
   for (const operation of [
     { op: 'delete', block_id: title.id },
     { op: 'move', block_id: title.id, after: alpha.id },
@@ -106,7 +107,7 @@ test('the first block is the name of the document: it cannot be deleted or moved
     assert.doesNotMatch(await call('artifact_block', { artifact_id: doc.id, base_revision: 1, operations: [operation] }), /^Changed/);
   }
 
-  assert.equal(store.get('t1', doc.id)!.markdown, before);
+  assert.equal((await store.get('t1', doc.id))!.markdown, before);
   assert.match(
     await call('artifact_block', { artifact_id: doc.id, base_revision: 1, operations: [{ op: 'update', block_id: title.id, markdown: '# Plan B' }] }),
     /renamed the document/
@@ -114,8 +115,8 @@ test('the first block is the name of the document: it cannot be deleted or moved
 });
 
 test('replace changes words inside one block, and several in one call apply in order', async () => {
-  const { store, call, doc } = setup();
-  const [, alpha, beta] = store.listBlocks('t1', doc.id);
+  const { store, call, doc } = await setup();
+  const [, alpha, beta] = (await store.listBlocks('t1', doc.id));
   const result = await call('artifact_block', {
     artifact_id: doc.id,
     base_revision: 1,
@@ -126,17 +127,17 @@ test('replace changes words inside one block, and several in one call apply in o
     ]
   });
   assert.match(result, /^Changed 3 blocks/);
-  assert.equal(store.get('t1', doc.id)!.markdown, '# Plan\n\nSalad\n\nBet\n\nGamma\n');
+  assert.equal((await store.get('t1', doc.id))!.markdown, '# Plan\n\nSalad\n\nBet\n\nGamma\n');
 });
 
 test('replace refuses words that are not in the block, or are in it more than once, and writes nothing', async () => {
-  const { store, call, doc } = setup();
-  store.applyBlocks('t1', doc.id, [{ kind: 'update', id: store.listBlocks('t1', doc.id)[1].id, text: 'one two one' }]);
-  const [, alpha, beta] = store.listBlocks('t1', doc.id);
-  const replace = (blockId: string, oldText: string) =>
+  const { store, call, doc } = await setup();
+  (await store.applyBlocks('t1', doc.id, [{ kind: 'update', id: (await store.listBlocks('t1', doc.id))[1].id, text: 'one two one' }]));
+  const [, alpha, beta] = (await store.listBlocks('t1', doc.id));
+  const replace = async (blockId: string, oldText: string) =>
     call('artifact_block', {
       artifact_id: doc.id,
-      base_revision: store.get('t1', doc.id)!.revision,
+      base_revision: (await store.get('t1', doc.id))!.revision,
       operations: [
         { op: 'replace', block_id: beta.id, old_text: 'Beta', new_text: 'Changed' },
         { op: 'replace', block_id: blockId, old_text: oldText, new_text: 'x' }
@@ -145,11 +146,11 @@ test('replace refuses words that are not in the block, or are in it more than on
   assert.match(await replace(alpha.id, 'one'), /is in block .* 2 times/);
   assert.match(await replace(alpha.id, 'three'), /was not found in block/);
   assert.match(await replace('nope', 'one'), /There is no block nope/);
-  assert.doesNotMatch(store.get('t1', doc.id)!.markdown, /Changed/);
+  assert.doesNotMatch((await store.get('t1', doc.id))!.markdown, /Changed/);
 });
 
 test('artifact_edit no longer changes a document', async () => {
-  const { call, doc } = setup();
+  const { call, doc } = await setup();
   assert.match(
     await call('artifact_edit', { artifact_id: doc.id, edits: [{ old_text: 'Alpha', new_text: 'A' }] }),
     /is a document: change it with artifact_block/

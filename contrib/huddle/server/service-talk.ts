@@ -13,7 +13,7 @@ export class HuddleTalk extends HuddleEnding {
    * The facilitator moderates: a short message of its own to one member, sent in its name. The chat does not show it; `isForChat` when
    * the member's answer belongs there, as when it passes on what the user asked.
    */
-  direct(threadId: string, name: string, text: string, { isForChat = false, commentId }: { isForChat?: boolean; commentId?: number } = {}): void {
+  async direct(threadId: string, name: string, text: string, { isForChat = false, commentId }: { isForChat?: boolean; commentId?: number } = {}): Promise<void> {
     const huddle = this.d.huddles.active(threadId);
     if (!huddle) {
       throw new Error(huddleCopy.errors.none);
@@ -30,7 +30,7 @@ export class HuddleTalk extends HuddleEnding {
     }
 
     if (commentId !== undefined) {
-      const comment = this.d.comments.list(threadId).find((candidate) => candidate.id === commentId && candidate.parentId === null);
+      const comment = (await this.d.comments.list(threadId)).find((candidate) => candidate.id === commentId && candidate.parentId === null);
       if (!comment) {
         throw new Error(`There is no comment thread #${commentId}.`);
       }
@@ -142,8 +142,7 @@ export class HuddleTalk extends HuddleEnding {
     }
   }
 
-  /**
-   * A member named others with @ in a comment: each is woken to answer in that thread. This counts in the chain of mentions, like a
+  /** A member named others with @ in a comment: each is woken to answer in that thread. This counts in the chain of mentions, like a
    * post. A call that was refused stored nothing, so there is nothing to find.
    */
   private passOnComment(threadId: string, body: string) {
@@ -153,27 +152,28 @@ export class HuddleTalk extends HuddleEnding {
       return;
     }
 
-    const comments = this.d.comments.list(huddle.threadId);
-    const written = comments.filter((comment) => comment.author === agentActor(threadId) && comment.body === body).at(-1);
-    if (!written || this.heardComments.has(written.id)) {
-      return;
-    }
+    void Promise.resolve(this.d.comments.list(huddle.threadId)).then((comments) => {
+      const written = comments.filter((comment) => comment.author === agentActor(threadId) && comment.body === body).at(-1);
+      if (!written || this.heardComments.has(written.id)) {
+        return;
+      }
 
-    this.heardComments.add(written.id);
-    const depth = (this.depthOf.get(threadId) ?? 0) + 1;
-    const named = mentionedMembers(body, this.d.huddles.members(huddle.id)).filter((member) => member.threadId !== threadId);
-    if (depth > getDepthLimit(this.d)) {
-      return;
-    }
+      this.heardComments.add(written.id);
+      const depth = (this.depthOf.get(threadId) ?? 0) + 1;
+      const named = mentionedMembers(body, this.d.huddles.members(huddle.id)).filter((member) => member.threadId !== threadId);
+      if (depth > getDepthLimit(this.d)) {
+        return;
+      }
 
-    const commentId = written.parentId ?? written.id;
-    const root = comments.find((comment) => comment.id === commentId);
-    const quote = root?.quote ?? '';
-    const pinned = lineOfAnchor(root?.pin);
-    for (const member of named) {
-      const notice = commentMention({ name: me.name, commentId, quote, body, pinned });
-      this.send(huddle.id, { from: 'persona', to: member.threadId, rootId: null, artifactId: null, quote: '', body: notice, depth }, [member.threadId]);
-    }
+      const commentId = written.parentId ?? written.id;
+      const root = comments.find((comment) => comment.id === commentId);
+      const quote = root?.quote ?? '';
+      const pinned = lineOfAnchor(root?.pin);
+      for (const member of named) {
+        const notice = commentMention({ name: me.name, commentId, quote, body, pinned });
+        this.send(huddle.id, { from: 'persona', to: member.threadId, rootId: null, artifactId: null, quote: '', body: notice, depth }, [member.threadId]);
+      }
+    });
   }
 
   /** A question to one expert while no Huddle session runs: see `Consultations`. */
@@ -264,7 +264,7 @@ export class HuddleTalk extends HuddleEnding {
     return this.options.blindRound;
   }
 
-  ask(threadId: string, name: string, question: string, { artifactId, quote }: { artifactId?: number; quote?: string } = {}): MessageRow {
+  async ask(threadId: string, name: string, question: string, { artifactId, quote }: { artifactId?: number; quote?: string } = {}): Promise<MessageRow> {
     const me = this.requireMember(threadId);
     const huddle = this.d.huddles.get(me.huddleId)!;
     const target = this.d.huddles.memberByName(huddle.id, name);
@@ -300,7 +300,7 @@ export class HuddleTalk extends HuddleEnding {
 
     const commentId =
       artifactId && quote
-        ? this.d.comments.add(huddle.threadId, artifactId, { quote, body: `@${target.name} ${body}`, author: agentActor(me.threadId) }).id
+        ? (await this.d.comments.add(huddle.threadId, artifactId, { quote, body: `@${target.name} ${body}`, author: agentActor(me.threadId) })).id
         : null;
 
     return this.send(
@@ -370,7 +370,7 @@ export class HuddleTalk extends HuddleEnding {
   }
 
   /** The user mentioned a member in a comment: the member hears it in the huddle and answers on that comment thread. */
-  mentionInComment(threadId: string, name: string, { commentId, others }: { commentId: number; others: string[] }): void {
+  async mentionInComment(threadId: string, name: string, { commentId, others }: { commentId: number; others: string[] }): Promise<void> {
     const huddle = this.d.huddles.active(threadId);
     if (!huddle) {
       return;
@@ -381,7 +381,7 @@ export class HuddleTalk extends HuddleEnding {
       return;
     }
 
-    const comment = this.d.comments.list(threadId).find((candidate) => candidate.id === commentId);
+    const comment = (await this.d.comments.list(threadId)).find((candidate) => candidate.id === commentId);
     if (!comment) {
       throw new Error(`There is no comment #${commentId}.`);
     }

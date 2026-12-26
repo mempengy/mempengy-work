@@ -1,7 +1,4 @@
-import { and, eq, lte } from 'drizzle-orm';
-import type { DatabaseSync } from 'node:sqlite';
-import { artifactClaims } from './schema';
-import { orm } from './migrations';
+import type { AppDb } from './persistence';
 import { changesPart, isLockChanged, labelOf, partOfBlock } from './agent/tools/claim-rules';
 import { DocBlockStore } from './doc-blocks';
 import { ClaimLine, DEFAULT_CLAIM_ADVICE, type ClaimAdvice, type Wait } from './claim-line';
@@ -33,7 +30,6 @@ export type Clock = () => number;
  * member holds is refused, with the name and the time it is held until.
  */
 export class ClaimStore {
-  private orm: ReturnType<typeof orm>;
   readonly blocks: DocBlockStore;
   readonly line: ClaimLine;
   /** Those the user took a lock from, to be told on their next write. */
@@ -42,13 +38,12 @@ export class ClaimStore {
   advice: ClaimAdvice = DEFAULT_CLAIM_ADVICE;
 
   constructor(
-    db: DatabaseSync,
+    private readonly db: AppDb,
     readonly nameOf: (actor: Actor) => string,
     private now: Clock = Date.now,
     /** Whether the actor waits for an answer: what it holds then does not expire. */
     private readonly isWaiting: (actor: Actor) => boolean = () => false
   ) {
-    this.orm = orm(db);
     this.blocks = new DocBlockStore(db);
     this.line = new ClaimLine(
       db,
@@ -71,26 +66,30 @@ export class ClaimStore {
   }
 
   /** Gives the actor's claims their full time again: on one artifact, or all of them. */
-  renew(actor: Actor, artifactId?: number) {
-    this.orm
-      .update(artifactClaims)
-      .set({ expiresAt: this.now() + CLAIM_TTL_MS })
-      .where(and(eq(artifactClaims.actor, actor), artifactId === undefined ? undefined : eq(artifactClaims.artifactId, artifactId)))
-      .run();
+  async renew(actor: Actor, artifactId?: number): Promise<void> {
+    let query = this.db
+      .updateTable('artifact_claims')
+      .set({ expires_at: this.now() + CLAIM_TTL_MS })
+      .where('actor', '=', actor);
+    if (artifactId !== undefined) {
+      query = query.where('artifact_id', '=', artifactId);
+    }
+
+    await query.execute();
   }
 
   /** What an agent is told when a part it would change is another's. */
-  private refusal(wait: Wait, held: ClaimRow, label: string): string {
+  private async refusal(wait: Wait, held: ClaimRow, label: string): Promise<string> {
     const advice =
-      this.line.join(wait, held.actor) || 'Work on another part, leave a comment with the artifact_comment_add tool, or try again once it is released.';
+      (await this.line.join(wait, held.actor)) || 'Work on another part, leave a comment with the artifact_comment_add tool, or try again once it is released.';
 
     return `${label} of #${wait.artifactId} is being edited by ${this.nameOf(held.actor)} ${this.describeEnd(held)}, so nothing was changed. ${advice}`;
   }
 
   /** The user takes a lock away. Its holder is told when it next writes there; the line moves on. */
-  take(artifactId: number, part: string, actor: Actor, blockId?: string) {
+  async take(artifactId: number, part: string, actor: Actor, blockId?: string): Promise<void> {
     this.taken.add(`${actor} ${artifactId} ${part}`);
-    this.release(artifactId, part, actor, blockId);
+    await this.release(artifactId, part, actor, blockId);
   }
 
   private tellTaken(artifactId: number, actor: Actor) {
@@ -107,152 +106,154 @@ export class ClaimStore {
   }
 
   /** Throws when another actor holds a part that `isTouched`. The caller's own claims get their full time again. */
-  assertUntouched(artifactId: number, actor: Actor, isTouched: (claim: ClaimRow) => boolean, blocks: Identified[] = []) {
+  async assertUntouched(artifactId: number, actor: Actor, isTouched: (claim: ClaimRow) => boolean, blocks: Identified[] = []): Promise<void> {
     this.tellTaken(artifactId, actor);
-    this.renew(actor, artifactId);
-    const held = this.list(artifactId).find((claim) => claim.actor !== actor && isTouched(claim));
+    await this.renew(actor, artifactId);
+    const held = (await this.list(artifactId)).find((claim) => claim.actor !== actor && isTouched(claim));
     if (held) {
-      throw new Error(this.refusal({ artifactId, part: held.part, blockId: held.blockId, actor }, held, labelOf(held, blocks)));
+      throw new Error(await this.refusal({ artifactId, part: held.part, blockId: held.blockId, actor }, held, labelOf(held, blocks)));
     }
   }
 
   /** Throws when a rewrite of an artifact's text would change what another actor holds. A rename also takes the whole page. */
-  assertFree({ artifactId, actor, before, after, blocks, isRename }: Parameters<ArtifactLocks['assertFree']>[0]) {
+  async assertFree({ artifactId, actor, before, after, blocks, isRename }: Parameters<ArtifactLocks['assertFree']>[0]): Promise<void> {
     const isTouched = (claim: ClaimRow) =>
       (isRename && claim.part === 'page') ||
       (claim.blockId !== NO_BLOCK ? isLockChanged(claim.blockId, blocks.before, blocks.after) : changesPart(claim.part, before, after));
-    this.assertUntouched(artifactId, actor, isTouched, blocks.before);
+    await this.assertUntouched(artifactId, actor, isTouched, blocks.before);
   }
 
   /**
    * Keeps a document's locks with their blocks, which are stored already: a lock whose block is gone goes too, and one whose block
    * was renamed is called by the new name. Whether what any claim is called changed.
    */
-  follow(artifactId: number): boolean {
-    const blocks = this.blocks.list(artifactId);
+  async follow(artifactId: number): Promise<boolean> {
+    const blocks = await this.blocks.list(artifactId);
+    const rows = await this.db.selectFrom('artifact_claims').selectAll().where('artifact_id', '=', artifactId).execute();
     let isChanged = false;
-    for (const row of this.orm.select().from(artifactClaims).where(eq(artifactClaims.artifactId, artifactId)).all()) {
-      if (row.blockId === NO_BLOCK) {
+    for (const row of rows) {
+      if (row.block_id === NO_BLOCK) {
         continue;
       }
 
-      const block = blocks.find((candidate) => candidate.id === row.blockId);
+      const block = blocks.find((candidate) => candidate.id === row.block_id);
       const part = block && partOfBlock(block.text);
       if (part === row.part) {
         continue;
       }
 
-      const where = eq(artifactClaims.id, row.id);
       if (part) {
-        this.orm.update(artifactClaims).set({ part }).where(where).run();
+        await this.db.updateTable('artifact_claims').set({ part }).where('id', '=', row.id).execute();
       } else {
-        this.orm.delete(artifactClaims).where(where).run();
+        await this.db.deleteFrom('artifact_claims').where('id', '=', row.id).execute();
       }
 
       isChanged = true;
     }
 
     if (isChanged) {
-      this.line.serve();
+      await this.line.serve();
     }
 
     return isChanged;
   }
 
   /** Takes the part for this actor, or renews it. Expired claims on the artifact are dropped first. */
-  claim(artifactId: number, wanted: string | { part: string; blockId: string }, actor: Actor, ttlMs: number): ClaimRow {
+  async claim(artifactId: number, wanted: string | { part: string; blockId: string }, actor: Actor, ttlMs: number): Promise<ClaimRow> {
     const { part, blockId } = typeof wanted === 'string' ? { part: wanted, blockId: NO_BLOCK } : wanted;
     const now = this.now();
-    const stale = this.orm
-      .select()
-      .from(artifactClaims)
-      .where(and(eq(artifactClaims.artifactId, artifactId), lte(artifactClaims.expiresAt, now)))
-      .all()
-      .filter((claim) => !this.isLive(claim));
+    const stale = (
+      await this.db.selectFrom('artifact_claims').select(['id', 'actor', 'expires_at']).where('artifact_id', '=', artifactId).where('expires_at', '<=', now).execute()
+    ).filter((claim) => !this.isLive({ actor: claim.actor, expiresAt: claim.expires_at }));
     for (const claim of stale) {
-      this.orm.delete(artifactClaims).where(eq(artifactClaims.id, claim.id)).run();
+      await this.db.deleteFrom('artifact_claims').where('id', '=', claim.id).execute();
     }
 
-    const held = this.orm
-      .select()
-      .from(artifactClaims)
-      .where(and(eq(artifactClaims.artifactId, artifactId), eq(artifactClaims.part, part), eq(artifactClaims.blockId, blockId)))
-      .get();
+    const held = await this.db
+      .selectFrom('artifact_claims')
+      .selectAll()
+      .where('artifact_id', '=', artifactId)
+      .where('part', '=', part)
+      .where('block_id', '=', blockId)
+      .executeTakeFirst();
     if (held && held.actor !== actor) {
       throw new Error(
-        `${part} of #${artifactId} is being edited by ${this.nameOf(held.actor as Actor)} ${this.describeEnd(held)}. ${this.line.join({ artifactId, part, blockId, actor }, held.actor as Actor) || this.advice.busy}`
+        `${part} of #${artifactId} is being edited by ${this.nameOf(held.actor as Actor)} ${this.describeEnd({ expiresAt: held.expires_at })}. ${(await this.line.join({ artifactId, part, blockId, actor }, held.actor as Actor)) || this.advice.busy}`
       );
     }
 
     const expiresAt = now + ttlMs;
     if (held) {
-      this.orm.update(artifactClaims).set({ expiresAt }).where(eq(artifactClaims.id, held.id)).run();
+      await this.db.updateTable('artifact_claims').set({ expires_at: expiresAt }).where('id', '=', held.id).execute();
     } else {
-      this.orm.insert(artifactClaims).values({ artifactId, part, blockId, actor, expiresAt }).run();
+      await this.db
+        .insertInto('artifact_claims')
+        .values({ artifact_id: artifactId, part, block_id: blockId, actor, expires_at: expiresAt })
+        .execute();
     }
 
-    this.line.leave(artifactId, actor, part);
+    await this.line.leave(artifactId, actor, part);
     this.taken.delete(`${actor} ${artifactId} ${part}`);
 
     return { artifactId, part, blockId, actor, expiresAt };
   }
 
   /** Gives the part up: one block of that name when `blockId` is given. Other claims are left as they are. */
-  release(artifactId: number, part: string, actor: Actor, blockId?: string) {
-    this.orm
-      .delete(artifactClaims)
-      .where(
-        and(
-          eq(artifactClaims.artifactId, artifactId),
-          eq(artifactClaims.part, part),
-          eq(artifactClaims.actor, actor),
-          blockId === undefined ? undefined : eq(artifactClaims.blockId, blockId)
-        )
-      )
-      .run();
-    this.line.serve();
+  async release(artifactId: number, part: string, actor: Actor, blockId?: string): Promise<void> {
+    let query = this.db
+      .deleteFrom('artifact_claims')
+      .where('artifact_id', '=', artifactId)
+      .where('part', '=', part)
+      .where('actor', '=', actor);
+    if (blockId !== undefined) {
+      query = query.where('block_id', '=', blockId);
+    }
+
+    await query.execute();
+    await this.line.serve();
   }
 
   /** Gives up every claim the actor holds, when its run ends or its huddle does. */
-  releaseAll(actor: Actor) {
-    this.orm.delete(artifactClaims).where(eq(artifactClaims.actor, actor)).run();
-    this.line.serve();
+  async releaseAll(actor: Actor): Promise<void> {
+    await this.db.deleteFrom('artifact_claims').where('actor', '=', actor).execute();
+    await this.line.serve();
   }
 
   /** Gives up what the actor holds on these artifacts. */
-  releaseIn(artifactIds: number[], actor: Actor) {
+  async releaseIn(artifactIds: number[], actor: Actor): Promise<void> {
     for (const artifactId of artifactIds) {
-      this.orm
-        .delete(artifactClaims)
-        .where(and(eq(artifactClaims.artifactId, artifactId), eq(artifactClaims.actor, actor)))
-        .run();
+      await this.db.deleteFrom('artifact_claims').where('artifact_id', '=', artifactId).where('actor', '=', actor).execute();
     }
 
-    this.line.serve();
+    await this.line.serve();
   }
 
   /** The claims on an artifact that have not expired. */
-  list(artifactId: number): ClaimRow[] {
-    return this.orm
-      .select()
-      .from(artifactClaims)
-      .where(eq(artifactClaims.artifactId, artifactId))
-      .all()
-      .filter((claim) => this.isLive(claim))
-      .map((claim) => ({ artifactId: claim.artifactId, part: claim.part, blockId: claim.blockId, actor: claim.actor as Actor, expiresAt: claim.expiresAt }));
+  async list(artifactId: number): Promise<ClaimRow[]> {
+    const rows = await this.db.selectFrom('artifact_claims').selectAll().where('artifact_id', '=', artifactId).execute();
+
+    return rows
+      .filter((claim) => this.isLive({ actor: claim.actor, expiresAt: claim.expires_at }))
+      .map((claim) => ({
+        artifactId: claim.artifact_id,
+        part: claim.part,
+        blockId: claim.block_id,
+        actor: claim.actor as Actor,
+        expiresAt: claim.expires_at
+      }));
   }
 
   /** Whether the actor holds the part right now. */
-  holds(artifactId: number, part: string, actor: Actor): boolean {
-    return this.list(artifactId).some((claim) => claim.part === part && claim.actor === actor);
+  async holds(artifactId: number, part: string, actor: Actor): Promise<boolean> {
+    return (await this.list(artifactId)).some((claim) => claim.part === part && claim.actor === actor);
   }
 }
 
 /** The claims as the artifact store enforces them: every agent write is checked, and every write moves them with the text. */
 export const locksOf = (claims: ClaimStore, moved: (threadId: string) => void): ArtifactLocks => ({
   assertFree: (change) => claims.assertFree(change),
-  follow: (threadId, artifactId) => {
-    if (claims.follow(artifactId)) {
+  follow: async (threadId, artifactId) => {
+    if (await claims.follow(artifactId)) {
       moved(threadId);
     }
   }

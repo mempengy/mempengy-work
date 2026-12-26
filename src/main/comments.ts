@@ -1,9 +1,8 @@
-import type { DatabaseSync } from 'node:sqlite';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import type { Selectable } from 'kysely';
 import type { Comment, FileAnchor } from '../shared/ipc';
 import { toActor, type Actor } from '../shared/actor';
-import { orm } from './migrations';
-import { artifacts, comments } from './schema';
+import type { AppDb } from './persistence';
+import type { CommentsTable } from './persistence/schema';
 import { wordsOfAnchor } from './file-engine';
 import { DocBlockStore } from './doc-blocks';
 import { blocksOfSpan } from './comment-follow';
@@ -15,41 +14,45 @@ const who = (actor: Actor) => (actor === 'user' ? 'user' : 'agent');
 
 /** Comment threads on a document. Anchored by the quoted text, not by position, so they survive edits and markdown round trips. */
 export class CommentStore {
-  private orm;
   private readonly blocks: DocBlockStore;
-  constructor(db: DatabaseSync) {
-    this.orm = orm(db);
+
+  constructor(private readonly db: AppDb) {
     this.blocks = new DocBlockStore(db);
   }
 
-  private row = (row: typeof comments.$inferSelect): Comment => ({
+  private row = (row: Selectable<CommentsTable>): Comment => ({
     id: row.id,
-    docId: row.docId,
-    parentId: row.parentId,
+    docId: row.doc_id,
+    parentId: row.parent_id,
     quote: row.quote,
     anchor: row.anchor ? (JSON.parse(row.anchor) as QuoteAnchor) : null,
     pin: row.pin ? (JSON.parse(row.pin) as FileAnchor) : null,
     body: row.body,
     author: toActor(row.author),
-    resolved: !!row.resolved,
-    createdAt: row.createdAt
+    resolved: Boolean(row.resolved),
+    createdAt: row.created_at
   });
 
   /** Comments of one document, or of the whole chat when docId is omitted. */
-  list(threadId: string, docId?: number): Comment[] {
-    const where = docId ? and(eq(comments.threadId, threadId), eq(comments.docId, docId)) : eq(comments.threadId, threadId);
+  async list(threadId: string, docId?: number): Promise<Comment[]> {
+    let query = this.db.selectFrom('comments').selectAll().where('thread_id', '=', threadId);
+    if (docId) {
+      query = query.where('doc_id', '=', docId);
+    }
 
-    return this.orm.select().from(comments).where(where).orderBy(asc(comments.id)).all().map(this.row);
+    const rows = await query.orderBy('id', 'asc').execute();
+
+    return rows.map(this.row);
   }
 
   /**
    * The anchor of a quote that came without one, as an agent's does: read from the document. Words that stand in several places are
    * refused, since nothing says which was meant.
    */
-  private anchorInDocument(threadId: string, docId: number, quote: string): QuoteAnchor | undefined {
-    const document = this.documentOf(threadId, docId);
+  private async anchorInDocument(threadId: string, docId: number, quote: string): Promise<QuoteAnchor | undefined> {
+    const document = await this.documentOf(threadId, docId);
     if (!document || !quote) {
-      return;
+      return undefined;
     }
 
     const places = matchQuote(document.markdown, quote);
@@ -63,53 +66,56 @@ export class CommentStore {
   }
 
   /** The document's text and blocks, when it is a written document of this chat. */
-  private documentOf(threadId: string, docId: number) {
-    const row = this.orm
-      .select({ markdown: artifacts.markdown, kind: artifacts.kind })
-      .from(artifacts)
-      .where(and(eq(artifacts.id, docId), eq(artifacts.threadId, threadId)))
-      .get();
+  private async documentOf(threadId: string, docId: number) {
+    const row = await this.db
+      .selectFrom('artifacts')
+      .select(['markdown', 'kind'])
+      .where('id', '=', docId)
+      .where('thread_id', '=', threadId)
+      .executeTakeFirst();
 
-    return row?.kind === 'doc' ? { markdown: row.markdown, blocks: this.blocks.list(docId) } : null;
+    return row?.kind === 'doc' ? { markdown: row.markdown, blocks: await this.blocks.list(docId) } : null;
   }
 
   /** The blocks a quote lies in, for the comment to be followed in. Nothing when the quote is not found in the document. */
-  private blocksOfQuote(threadId: string, docId: number, quote: string, anchor: QuoteAnchor | null | undefined) {
-    const document = this.documentOf(threadId, docId);
+  private async blocksOfQuote(threadId: string, docId: number, quote: string, anchor: QuoteAnchor | null | undefined) {
+    const document = await this.documentOf(threadId, docId);
     const placed = document && quote ? placeQuote(document.markdown, quote, anchor) : null;
 
     return placed && document ? blocksOfSpan(document.blocks, [placed.spans[0][0], placed.spans[placed.spans.length - 1][1]]) : null;
   }
 
-  add(
+  async add(
     threadId: string,
     docId: number,
     { quote, body, author, anchor, pin }: { quote: string; body: string; author: Actor; anchor?: QuoteAnchor; pin?: FileAnchor }
-  ): Comment {
+  ): Promise<Comment> {
     const text = body.trim();
     if (!text) {
       throw new Error(catalog.system.comments.emptyComment);
     }
 
     const kept = quote.trim().slice(0, 2000);
-    const found = anchor ?? this.anchorInDocument(threadId, docId, kept);
+    const found = anchor ?? (await this.anchorInDocument(threadId, docId, kept));
+    const placed = await this.blocksOfQuote(threadId, docId, kept, found);
 
-    const row = this.orm
-      .insert(comments)
+    const row = await this.db
+      .insertInto('comments')
       .values({
-        threadId,
-        docId,
-        parentId: null,
+        thread_id: threadId,
+        doc_id: docId,
+        parent_id: null,
         quote: kept,
-        anchor: found && JSON.stringify(found),
-        pin: pin && JSON.stringify(pin),
-        ...this.blocksOfQuote(threadId, docId, kept, found),
+        anchor: found ? JSON.stringify(found) : null,
+        pin: pin ? JSON.stringify(pin) : null,
+        block_ids: placed?.blockIds ?? null,
+        block_text: placed?.blockText ?? null,
         body: text,
         author,
-        createdAt: Date.now()
+        created_at: Date.now()
       })
-      .returning()
-      .get();
+      .returningAll()
+      .executeTakeFirstOrThrow();
 
     return this.row(row);
   }
@@ -118,131 +124,147 @@ export class CommentStore {
    * Keeps a comment's anchor in step with the text around its quote, as the screen last saw it. Ignored when the comment has
    * since been moved to other words, which that anchor says nothing about.
    */
-  setAnchor(threadId: string, id: number, anchor: QuoteAnchor, quote: string) {
-    this.orm
-      .update(comments)
+  async setAnchor(threadId: string, id: number, anchor: QuoteAnchor, quote: string): Promise<void> {
+    await this.db
+      .updateTable('comments')
       .set({ anchor: JSON.stringify(anchor) })
-      .where(and(eq(comments.id, id), eq(comments.threadId, threadId), eq(comments.quote, quote)))
-      .run();
+      .where('id', '=', id)
+      .where('thread_id', '=', threadId)
+      .where('quote', '=', quote)
+      .execute();
   }
 
   /** Puts a file comment where its pin now points, and names the place as it is called now. */
-  setPin(threadId: string, id: number, pin: FileAnchor, quote?: string) {
-    this.orm
-      .update(comments)
+  async setPin(threadId: string, id: number, pin: FileAnchor, quote?: string): Promise<void> {
+    await this.db
+      .updateTable('comments')
       .set({ pin: JSON.stringify(pin), ...(quote === undefined ? {} : { quote }) })
-      .where(and(eq(comments.id, id), eq(comments.threadId, threadId), isNull(comments.parentId)))
-      .run();
+      .where('id', '=', id)
+      .where('thread_id', '=', threadId)
+      .where('parent_id', 'is', null)
+      .execute();
   }
 
-  reply(threadId: string, parentId: number, body: string, author: Actor): Comment {
+  async reply(threadId: string, parentId: number, body: string, author: Actor): Promise<Comment> {
     const text = body.trim();
     if (!text) {
       throw new Error(catalog.system.comments.emptyReply);
     }
 
-    const root = this.orm
-      .select({ docId: comments.docId })
-      .from(comments)
-      .where(and(eq(comments.id, parentId), eq(comments.threadId, threadId), isNull(comments.parentId)))
-      .get();
+    const root = await this.db
+      .selectFrom('comments')
+      .select('doc_id')
+      .where('id', '=', parentId)
+      .where('thread_id', '=', threadId)
+      .where('parent_id', 'is', null)
+      .executeTakeFirst();
     if (!root) {
       throw new Error(catalog.system.comments.noThread(parentId));
     }
 
-    const row = this.orm
-      .insert(comments)
-      .values({ threadId, docId: root.docId, parentId, quote: '', body: text, author, createdAt: Date.now() })
-      .returning()
-      .get();
+    const row = await this.db
+      .insertInto('comments')
+      .values({ thread_id: threadId, doc_id: root.doc_id, parent_id: parentId, quote: '', body: text, author, created_at: Date.now() })
+      .returningAll()
+      .executeTakeFirstOrThrow();
 
     return this.row(row);
   }
 
   /** Puts a thread on new wording, for when its passage has been rewritten: otherwise it would have no place left to show. */
-  move(threadId: string, id: number, quote: string) {
-    const root = this.list(threadId).find((comment) => comment.id === id && comment.parentId === null);
+  async move(threadId: string, id: number, quote: string): Promise<void> {
+    const root = (await this.list(threadId)).find((comment) => comment.id === id && comment.parentId === null);
     if (!root) {
       throw new Error(catalog.system.comments.noThread(id));
     }
 
     const kept = quote.trim().slice(0, 2000);
-    const anchor = this.anchorInDocument(threadId, root.docId, kept);
+    const anchor = await this.anchorInDocument(threadId, root.docId, kept);
     if (!anchor) {
       throw new Error(catalog.system.comments.quoteNotFound);
     }
 
-    this.orm
-      .update(comments)
-      .set({ quote: kept, anchor: JSON.stringify(anchor), originalQuote: null, ...this.blocksOfQuote(threadId, root.docId, kept, anchor) })
-      .where(eq(comments.id, id))
-      .run();
+    const placed = await this.blocksOfQuote(threadId, root.docId, kept, anchor);
+    await this.db
+      .updateTable('comments')
+      .set({
+        quote: kept,
+        anchor: JSON.stringify(anchor),
+        original_quote: null,
+        block_ids: placed?.blockIds ?? null,
+        block_text: placed?.blockText ?? null
+      })
+      .where('id', '=', id)
+      .execute();
   }
 
   /** An agent resolves only what an agent raised: whether the user's own comment is dealt with is for the user to say. */
-  resolveByAgent(threadId: string, id: number) {
-    const root = this.list(threadId).find((comment) => comment.id === id && comment.parentId === null);
+  async resolveByAgent(threadId: string, id: number): Promise<void> {
+    const root = (await this.list(threadId)).find((comment) => comment.id === id && comment.parentId === null);
     if (root?.author === 'user') {
       throw new Error(catalog.system.comments.userResolves(id));
     }
 
-    this.resolve(threadId, id, true);
+    await this.resolve(threadId, id, true);
   }
 
-  resolve(threadId: string, id: number, resolved: boolean) {
-    const row = this.orm
-      .update(comments)
+  async resolve(threadId: string, id: number, resolved: boolean): Promise<void> {
+    const result = await this.db
+      .updateTable('comments')
       .set({ resolved: resolved ? 1 : 0 })
-      .where(and(eq(comments.id, id), eq(comments.threadId, threadId), isNull(comments.parentId)))
-      .run();
-    if (!row.changes) {
+      .where('id', '=', id)
+      .where('thread_id', '=', threadId)
+      .where('parent_id', 'is', null)
+      .executeTakeFirst();
+    if (!Number(result.numUpdatedRows)) {
       throw new Error(catalog.system.comments.noThread(id));
     }
   }
 
   /** Deleting a thread's first comment removes the whole thread (replies cascade). */
-  delete(threadId: string, id: number) {
-    this.orm
-      .delete(comments)
-      .where(and(eq(comments.id, id), eq(comments.threadId, threadId)))
-      .run();
+  async delete(threadId: string, id: number): Promise<void> {
+    await this.db.deleteFrom('comments').where('id', '=', id).where('thread_id', '=', threadId).execute();
   }
 
   /** Copy all comment threads from one conversation to another, remapping document ids via docMap. */
-  copyThread(fromThreadId: string, toThreadId: string, docMap: Map<number, number>): Map<number, number> {
-    const rows = this.orm.select().from(comments).where(eq(comments.threadId, fromThreadId)).orderBy(asc(comments.id)).all();
+  async copyThread(fromThreadId: string, toThreadId: string, docMap: Map<number, number>): Promise<Map<number, number>> {
+    const rows = await this.db.selectFrom('comments').selectAll().where('thread_id', '=', fromThreadId).orderBy('id', 'asc').execute();
     const idMap = new Map<number, number>();
     if (!rows.length) {
       return idMap;
     }
 
-    this.orm.transaction((tx) => {
-      const copy = (row: (typeof rows)[number], parentId: number | null) =>
-        tx
-          .insert(comments)
+    await this.db.transaction().execute(async (tx) => {
+      const copy = async (row: (typeof rows)[number], parentId: number | null) => {
+        const inserted = await tx
+          .insertInto('comments')
           .values({
-            threadId: toThreadId,
-            docId: row.docId ? (docMap.get(row.docId) ?? 0) : 0,
-            parentId,
+            thread_id: toThreadId,
+            doc_id: row.doc_id ? (docMap.get(row.doc_id) ?? 0) : 0,
+            parent_id: parentId,
             quote: row.quote,
             anchor: row.anchor,
             pin: row.pin,
-            originalQuote: row.originalQuote,
+            original_quote: row.original_quote,
             body: row.body,
             author: row.author,
             resolved: row.resolved,
-            createdAt: row.createdAt
+            created_at: row.created_at
           })
-          .returning({ id: comments.id })
-          .get().id;
-      for (const row of rows.filter((row) => row.parentId === null)) {
-        idMap.set(row.id, copy(row, null));
+          .returning('id')
+          .executeTakeFirstOrThrow();
+
+        return inserted.id;
+      };
+
+      for (const row of rows.filter((row) => row.parent_id === null)) {
+        idMap.set(row.id, await copy(row, null));
       }
 
-      for (const row of rows.filter((row) => row.parentId !== null)) {
-        const newParent = idMap.get(row.parentId!);
+      for (const row of rows.filter((row) => row.parent_id !== null)) {
+        const newParent = idMap.get(row.parent_id!);
         if (newParent) {
-          idMap.set(row.id, copy(row, newParent));
+          idMap.set(row.id, await copy(row, newParent));
         }
       }
     });
@@ -251,8 +273,8 @@ export class CommentStore {
   }
 
   /** Open threads as text for the model, grouped by the document they are on. */
-  describeOpen(threadId: string, titles: Map<number, string> = new Map()): string {
-    const all = this.list(threadId);
+  async describeOpen(threadId: string, titles: Map<number, string> = new Map()): Promise<string> {
+    const all = await this.list(threadId);
     const open = all.filter((comment) => comment.parentId === null && !comment.resolved);
     if (!open.length) {
       return 'There are no open comments.';

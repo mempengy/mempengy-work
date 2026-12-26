@@ -10,15 +10,15 @@ import type { Comment } from '../../src/shared/ipc';
 
 const ask = askMessage({ id: 1, quote: 'High.', body: '@Pengy why?' });
 
-function answerIn(thread: { author: Actor; body: string }[]) {
+async function answerIn(thread: { author: Actor; body: string }[]) {
   const posted: string[] = [];
   const stored = thread.map((entry, i) => ({ ...entry, id: i + 1, parentId: i ? 1 : null, quote: '' }) as Comment);
   const asks = new CommentAsks({
     comments: {
-      list: () => stored,
-      add: () => stored[0],
-      delete: () => {},
-      reply: (_threadId, _parentId, body) => {
+      list: async () => stored,
+      add: async () => stored[0],
+      delete: async () => {},
+      reply: async (_threadId, _parentId, body) => {
         posted.push(body);
 
         return stored[0];
@@ -32,16 +32,16 @@ function answerIn(thread: { author: Actor; body: string }[]) {
       { id: 2, kind: 'text', text: 'Because it costs money.', streaming: false }
     ]
   });
-  asks.turnEnded('chat', 'done');
+  await asks.turnEnded('chat', 'done');
 
   return posted;
 }
 
-test('an answer said only in the chat is put in the thread', () => {
+test('an answer said only in the chat is put in the thread', async () => {
   assert.deepEqual(answerIn([{ author: 'user', body: '@Pengy why?' }]), ['Because it costs money.']);
 });
 
-test('a thread the agent has answered gets nothing more', () => {
+test('a thread the agent has answered gets nothing more', async () => {
   const thread = [
     { author: 'user' as Actor, body: '@Pengy why?' },
     { author: 'persona' as Actor, body: 'Done.' }
@@ -49,7 +49,7 @@ test('a thread the agent has answered gets nothing more', () => {
   assert.deepEqual(answerIn(thread), []);
 });
 
-test('a request about a comment is told apart and brings the tool that answers it', () => {
+test('a request about a comment is told apart and brings the tool that answers it', async () => {
   assert.equal(askedComment(ask), 1);
   assert.equal(askedComment('why?'), null);
   assert.ok(loadedGroups([{ type: 'human', content: ask }]).has('documents'));

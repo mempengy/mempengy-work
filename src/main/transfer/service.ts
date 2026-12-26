@@ -153,7 +153,7 @@ export class DataTransfer {
       yield { path: `${name}.md`, content: threadToMarkdown(thread.title, await this.options.transcripts.load(thread.id)) };
     }
 
-    for (const artifact of this.options.artifacts.allDocuments()) {
+    for (const artifact of await this.options.artifacts.allDocuments()) {
       yield { path: `readable/documents/${artifact.id}-${exportFileName(artifact.title)}`, content: artifact.markdown };
     }
   }

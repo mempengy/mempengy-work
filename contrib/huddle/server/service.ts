@@ -102,8 +102,7 @@ export class HuddleService extends HuddleQuestions {
     }
 
     const docs =
-      this.d.artifacts
-        .list(threadId)
+      (await this.d.artifacts.list(threadId))
         .map((artifact) => `#${artifact.id} "${artifact.title}"`)
         .join(', ') || 'none yet';
     // With the blind round off, the brief carries the floor so far, so the member reads the others before its first take.
@@ -168,11 +167,12 @@ export class HuddleService extends HuddleQuestions {
    * The member has finished its part (or is blocked). Nothing is shown in the chat: what the member wants said there it posts itself. The
    * facilitator is told privately while the huddle goes on, and after the last report it decides what happens (see `closeIfFinished`).
    */
-  done(threadId: string, note: string, status: 'done' | 'blocked' = 'done', assumptions: string[] = []): void {
+  /** A member reports its part done. The facilitator hears of it once everyone has, or when the member is blocked. */
+  async done(threadId: string, note: string, status: 'done' | 'blocked' = 'done', assumptions: string[] = []): Promise<void> {
     const me = this.requireMember(threadId);
     const huddle = this.d.huddles.get(me.huddleId)!;
     // In line for a part, its work is not over. A wind-up is different: the line is closed then.
-    const waits = huddle.status === 'running' ? (this.d.claims?.line.waitsOf(agentActor(threadId)) ?? []) : [];
+    const waits = huddle.status === 'running' ? ((await this.d.claims?.line.waitsOf(agentActor(threadId))) ?? []) : [];
     if (waits.length) {
       const [{ part, artifactId }] = waits;
       throw new Error(
@@ -183,7 +183,7 @@ export class HuddleService extends HuddleQuestions {
     this.d.huddles.setMemberStatus(me.threadId, status, note);
     this.d.huddles.addAssumptions(me.threadId, assumptions);
     if (huddle.status === 'running') {
-      this.reportFinished(huddle, me.name, status, note);
+      await this.reportFinished(huddle, me.name, status, note);
     } else {
       this.publish(huddle.id);
     }
@@ -198,10 +198,10 @@ export class HuddleService extends HuddleQuestions {
   }
 
   /** Tells the facilitator, privately, that a member has finished, and whether it was the last one. */
-  private reportFinished(huddle: HuddleRow, name: string, status: 'done' | 'blocked', note: string) {
+  private async reportFinished(huddle: HuddleRow, name: string, status: 'done' | 'blocked', note: string): Promise<void> {
     const isLast = this.isEveryoneFinished(huddle.id);
     const notice = isLast ? allFinishedNotice(name, status, note, this.openQuestions(huddle.id)) : finishNotice(name, status, note);
-    const openComments = isLast ? this.openCommentsFor(huddle) : '';
+    const openComments = isLast ? await this.openCommentsFor(huddle) : '';
     const body = [notice, openComments].filter(Boolean).join('\n');
     this.send(huddle.id, { from: 'persona', to: huddle.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [huddle.threadId], {
       beforeWaking: () => this.announceFirstTakes(huddle.id)
@@ -209,13 +209,13 @@ export class HuddleService extends HuddleQuestions {
   }
 
   /** The threads the experts opened in this Huddle session and nobody resolved. Empty once the facilitator has had the list. */
-  private openCommentsFor(huddle: HuddleRow): string {
+  private async openCommentsFor(huddle: HuddleRow): Promise<string> {
     const isListed = this.d.huddles.floor(huddle.id).some((message) => message.from === 'persona' && message.body.includes(OPEN_COMMENTS_HEADING));
     if (isListed) {
       return '';
     }
 
-    const comments = this.d.comments.list(huddle.threadId);
+    const comments = await this.d.comments.list(huddle.threadId);
     const open = comments.filter(
       (comment) => comment.parentId === null && !comment.resolved && comment.author.startsWith('agent:') && comment.createdAt >= huddle.startedAt
     );
@@ -282,8 +282,12 @@ export class HuddleService extends HuddleQuestions {
       this.announceFirstTakes(huddle.id);
     } else if (outcome === 'done') {
       // The facilitator's run is over: what it claimed is free again.
-      const artifacts = this.d.artifacts.list(huddle.threadId).map((artifact) => artifact.id);
-      this.d.claims?.releaseIn(artifacts, 'persona');
+      void this.d.artifacts.list(huddle.threadId).then((list) => {
+        void this.d.claims?.releaseIn(
+          list.map((artifact) => artifact.id),
+          'persona'
+        );
+      });
       this.closeIfFinished(huddle.id);
     }
 
@@ -317,12 +321,20 @@ export class HuddleService extends HuddleQuestions {
 
   /** A member that waits for an answer is part way through: what it holds stays its own until it runs again. */
   private releaseUnlessWaiting(threadId: string) {
-    if (this.isWaiting(threadId)) {
-      this.d.claims?.renew(agentActor(threadId));
-    } else {
-      this.d.claims?.line.leave(null, agentActor(threadId));
-      this.d.claims?.releaseAll(agentActor(threadId));
+    const actor = agentActor(threadId);
+    if (!this.d.claims) {
+      return;
     }
+
+    void this.d.claims.line.holdersAhead(actor).then(async (holders) => {
+      this.holdersCache.set(actor, holders);
+      if (this.isWaiting(threadId)) {
+        await this.d.claims?.renew(actor);
+      } else {
+        await this.d.claims?.line.leave(null, actor);
+        await this.d.claims?.releaseAll(actor);
+      }
+    });
   }
 
   /** What becomes of a member whose run is over. */

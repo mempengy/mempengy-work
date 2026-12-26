@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { wrapSqliteDatabase } from '../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { ArtifactStore } from '../../src/main/artifacts';
@@ -22,8 +23,8 @@ async function setup() {
   const sessions = new SessionStore(threads, transcripts);
   const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const huddles = newHuddleStore(db);
-  const artifacts = new ArtifactStore(db);
-  const comments = new CommentStore(db);
+  const artifacts = new ArtifactStore(wrapSqliteDatabase(db));
+  const comments = new CommentStore(wrapSqliteDatabase(db));
   const busy = new Set<string>();
   const log: { to: string; text: string }[] = [];
   let hasModel = true;
@@ -175,33 +176,33 @@ test('a message that names more experts than a huddle starts with brings them al
 });
 
 /** Writes a comment with this text, as the user does. */
-function comment({ chat, commentAsks, artifacts }: Awaited<ReturnType<typeof setup>>, body: string) {
-  const document = artifacts.create(chat, 'Brief', '# Pricing\n\nHigh.\n');
+async function comment({ chat, commentAsks, artifacts }: Awaited<Awaited<ReturnType<typeof setup>>>, body: string) {
+  const document = (await artifacts.create(chat, 'Brief', '# Pricing\n\nHigh.\n'));
 
-  return commentAsks.add(chat, document.id, { quote: 'High.' }, body);
+  return (await commentAsks.add(chat, document.id, { quote: 'High.' }, body));
 }
 
 test('a comment that mentions nobody asks nobody', async () => {
   const world = await setup();
-  comment(world, 'Check this before Friday.');
+  await comment(world, 'Check this before Friday.');
   assert.equal(world.log.length, 0);
 });
 
 test('a comment that mentions the agent reaches only it, and waits when it is busy', async () => {
   const world = await setup();
-  const added = comment(world, '@Pengy source?');
+  const added = await comment(world, '@Pengy source?');
   assert.deepEqual(world.recipients(), ['facilitator']);
   assert.match(world.log[0].text, new RegExp(`comment #${added.id} on "High\\."`));
 
   world.busy.add(world.chat);
-  comment(world, '@Pengy and this?');
+  await comment(world, '@Pengy and this?');
   assert.equal(world.log.length, 1);
   assert.equal(world.sessions.snapshot(world.chat).state.queue?.items.length, 1);
 });
 
 test('with no huddle, one expert mentioned is asked alone, and the chat keeps replying to whom it did', async () => {
   const world = await setup();
-  const added = comment(world, `@${first} check`);
+  const added = await comment(world, `@${first} check`);
   await settle();
   assert.deepEqual(world.recipients(), [first]);
   // It is told to answer under the comment, and the chat shows nothing.
@@ -213,13 +214,13 @@ test('with no huddle, one expert mentioned is asked alone, and the chat keeps re
 
 test('comments to an expert that is still answering wait, and each gets its own turn and thread', async () => {
   const world = await setup();
-  comment(world, `@${first} one`);
+  await comment(world, `@${first} one`);
   await settle();
   const member = world.huddles.pastMember(world.chat, PRESET_HATS[0].id)!;
   world.busy.add(member.threadId);
-  const second = comment(world, `@${first} two`);
+  const second = await comment(world, `@${first} two`);
   await settle();
-  const third = comment(world, `@${first} three`);
+  const third = await comment(world, `@${first} three`);
   await settle();
   assert.equal(world.log.length, 1);
 
@@ -233,7 +234,7 @@ test('comments to an expert that is still answering wait, and each gets its own 
 
 test('several mentioned are each asked and told of the others, and the agent is not asked unless mentioned', async () => {
   const world = await setup();
-  comment(world, `@${first} @${second} @Pengy compare`);
+  await comment(world, `@${first} @${second} @Pengy compare`);
   await settle();
   assert.deepEqual(world.recipients().sort(), [first, second, 'facilitator'].sort());
   const byTo = (to: string) => world.log.find((entry) => entry.to === to)!.text;
@@ -245,7 +246,7 @@ test('in a huddle, a comment reaches the member it names and brings in the exper
   const world = await setup();
   await world.service.start(world.chat, 'Review', [PRESET_HATS[0].id, PRESET_HATS[1].id]);
   world.log.length = 0;
-  const added = comment(world, `@${first} @${third} check`);
+  const added = await comment(world, `@${first} @${third} check`);
   await settle();
   assert.ok(world.memberNames().includes(third));
   assert.ok(world.log.some((run) => run.to === first && run.text.includes(`comment thread #${added.id}`)));
@@ -256,7 +257,7 @@ test('an expert that left the huddle joins it again when a comment mentions it',
   await world.service.start(world.chat, 'Review', [PRESET_HATS[0].id, PRESET_HATS[1].id]);
   world.service.remove(world.chat, first);
   assert.ok(!world.memberNames().includes(first));
-  comment(world, `@${first} still right?`);
+  await comment(world, `@${first} still right?`);
   await settle();
   assert.ok(world.memberNames().includes(first));
 });

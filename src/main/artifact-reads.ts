@@ -1,14 +1,12 @@
+import { sql } from 'kysely';
 import type { CursorBlock } from '../shared/cursor-block';
 import type { AnchorFollower } from './anchor-follow';
 import { CursorHolds } from './cursor-hold';
 import { DocBlockStore } from './doc-blocks';
 import type { Identified } from '../shared/block-ids';
-import type { DatabaseSync } from 'node:sqlite';
-import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm';
-import { listed } from './db';
+import { listedSql } from './db';
 import { toMatch } from './fts';
-import { orm } from './migrations';
-import { artifactVersions, artifacts } from './schema';
+import { InMemoryBlobStore, type AppDb, type BlobStore } from './persistence';
 import type { Artifact, ArtifactHit, ArtifactKind, ArtifactSummary, ArtifactVersion, FileFormat } from '../shared/ipc';
 import type { ThreadMode } from '../shared/events';
 import { HIT_END, HIT_START } from '../shared/search';
@@ -24,20 +22,18 @@ import {
   toKind,
   toFormat,
   toArtifact,
-  META,
+  META_COLUMNS,
   toBytes
 } from './artifact-rows';
 
-/** Reading the documents of a chat, and keeping their history. */
 /** The blocks of a document before a change and after it. */
 export interface ChangedBlocks {
   before: Identified[];
   after: Identified[];
 }
 
+/** Reading the documents of a chat, and keeping their history. */
 export class ArtifactReader {
-  protected orm;
-
   /** Set by the app: told after each change to a chat's documents or files, with the chat, the artifact, its new version and who changed it. */
   onChange?: (threadId: string, artifactId: number, version: number, actor: Actor) => void;
 
@@ -51,10 +47,10 @@ export class ArtifactReader {
   anchors?: AnchorFollower;
 
   /** Called before a deck is written with `after`. The comments are moved once the write is through. */
-  protected followAnchors(threadId: string, file: { id: number; format?: FileFormat }, after: Uint8Array) {
-    const before = this.anchors && file.format && this.anchors.canFollow(file.format) ? this.getBytes(threadId, file.id) : null;
+  protected async followAnchors(threadId: string, file: { id: number; format?: FileFormat }, after: Uint8Array): Promise<void> {
+    const before = this.anchors && file.format && this.anchors.canFollow(file.format) ? await this.getBytes(threadId, file.id) : null;
     if (before && file.format) {
-      this.anchors?.follow({ threadId, docId: file.id, format: file.format, before, after });
+      await this.anchors?.follow({ threadId, docId: file.id, format: file.format, before, after });
     }
   }
 
@@ -64,14 +60,26 @@ export class ArtifactReader {
   /** The blocks of documents: their only stored form. `artifacts.markdown` of a document is what they render to, kept for search and reading, and never read back into blocks. */
   protected readonly blocks: DocBlockStore;
 
-  constructor(db: DatabaseSync, now: () => number = Date.now) {
-    this.orm = orm(db);
+  /** Binary storage for Office files (`artifacts.blob_key` / `artifact_versions.blob_key`). */
+  protected readonly blobs: BlobStore;
+
+  constructor(
+    protected readonly db: AppDb,
+    now: () => number = Date.now,
+    blobs: BlobStore = new InMemoryBlobStore()
+  ) {
     this.cursors = new CursorHolds(now);
     this.blocks = new DocBlockStore(db);
+    this.blobs = blobs;
   }
 
   /** An agent's change is refused when it touches the block being typed in, or what another agent holds. The user's never is. */
-  protected assertFree(current: Artifact, after: string, { actor = 'persona' }: WriteOpts, change: { isRename?: boolean; blocks?: ChangedBlocks } = {}) {
+  protected async assertFree(
+    current: Artifact,
+    after: string,
+    { actor = 'persona' }: WriteOpts,
+    change: { isRename?: boolean; blocks?: ChangedBlocks } = {}
+  ): Promise<void> {
     if (actor === 'user') {
       return;
     }
@@ -79,42 +87,36 @@ export class ArtifactReader {
     // A document's change says which blocks it goes from and to; the other kinds have no blocks.
     const named = change.blocks ?? { before: [], after: [] };
     this.cursors.assertFree(current.id, named.before, named.after);
-    this.locks?.assertFree({ artifactId: current.id, actor, before: current.markdown, after, blocks: named, isRename: change.isRename });
+    await this.locks?.assertFree({ artifactId: current.id, actor, before: current.markdown, after, blocks: named, isRename: change.isRename });
   }
 
   /** Where the user's cursor is in a document, so that an agent leaves that block alone; null when it has left. */
-  holdCursor(threadId: string, docId: number, cursor: CursorBlock | null) {
-    const current = this.get(threadId, docId);
+  async holdCursor(threadId: string, docId: number, cursor: CursorBlock | null): Promise<void> {
+    const current = await this.get(threadId, docId);
     if (current?.kind === 'doc') {
-      this.cursors.set(docId, cursor, this.blocks.list(docId));
+      this.cursors.set(docId, cursor, await this.blocks.list(docId));
     }
   }
 
   /** Every written document of every chat, for a copy the user can read. */
-  allDocuments(): { id: number; title: string; markdown: string }[] {
-    return this.orm
-      .select({ id: artifacts.id, title: artifacts.title, markdown: artifacts.markdown })
-      .from(artifacts)
-      .where(eq(artifacts.kind, 'doc'))
-      .orderBy(asc(artifacts.id))
-      .all();
+  async allDocuments(): Promise<{ id: number; title: string; markdown: string }[]> {
+    return this.db.selectFrom('artifacts').select(['id', 'title', 'markdown']).where('kind', '=', 'doc').orderBy('id', 'asc').execute();
   }
 
   /** Artifacts of the mode's chats that match `query`, a match in the title ahead of one in the text. Hidden chats are left out. */
-  search(query: string, mode: ThreadMode, limit = 8): ArtifactHit[] {
+  async search(query: string, mode: ThreadMode, limit = 8): Promise<ArtifactHit[]> {
     const match = toMatch(query);
     if (!match) {
       return [];
     }
 
-    // artifacts_fts is a virtual table that the schema does not describe, so this one stays SQL.
-    const rows = this.orm.all<{ threadId: string; id: number; kind: string; format: string | null; title: string; snippet: string }>(sql`
+    const result = await sql<{ threadId: string; id: number; kind: string; format: string | null; title: string; snippet: string }>`
       SELECT a.thread_id AS threadId, a.id, a.kind, a.format, a.title, snippet(artifacts_fts, 1, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
       FROM artifacts_fts f JOIN artifacts a ON a.id = f.rowid JOIN threads t ON t.id = a.thread_id
-      WHERE artifacts_fts MATCH ${match} AND coalesce(t.mode, 'work') = ${mode} AND ${listed(sql`t.kind`)}
-      ORDER BY bm25(artifacts_fts, 10.0, 1.0), a.updated_at DESC LIMIT ${limit}`);
+      WHERE artifacts_fts MATCH ${match} AND coalesce(t.mode, 'work') = ${mode} AND ${listedSql('t.kind')}
+      ORDER BY bm25(artifacts_fts, 10.0, 1.0), a.updated_at DESC LIMIT ${limit}`.execute(this.db);
 
-    return rows.map((row) => {
+    return result.rows.map((row) => {
       const kind = toKind(row.kind);
 
       return {
@@ -129,27 +131,27 @@ export class ArtifactReader {
     });
   }
 
-  list(threadId: string): ArtifactSummary[] {
-    const rows = this.orm
-      .select({
-        id: artifacts.id,
-        kind: artifacts.kind,
-        format: artifacts.format,
-        title: artifacts.title,
-        markdown: artifacts.markdown,
-        version: artifacts.version,
-        updatedAt: artifacts.updatedAt,
-        actor: artifacts.actor,
-        createdAt: artifacts.createdAt,
-        author: artifacts.author,
-        authorName: artifacts.authorName,
-        editor: artifacts.editor,
-        editorName: artifacts.editorName
-      })
-      .from(artifacts)
-      .where(eq(artifacts.threadId, threadId))
-      .orderBy(asc(artifacts.id))
-      .all();
+  async list(threadId: string): Promise<ArtifactSummary[]> {
+    const rows = await this.db
+      .selectFrom('artifacts')
+      .select([
+        'id',
+        'kind',
+        'format',
+        'title',
+        'markdown',
+        'version',
+        'updated_at',
+        'actor',
+        'created_at',
+        'author',
+        'author_name',
+        'editor',
+        'editor_name'
+      ])
+      .where('thread_id', '=', threadId)
+      .orderBy('id', 'asc')
+      .execute();
 
     return rows.map((row) => {
       const kind: ArtifactKind = toKind(row.kind);
@@ -159,7 +161,7 @@ export class ArtifactReader {
         kind,
         title: row.title,
         version: row.version,
-        updatedAt: row.updatedAt,
+        updatedAt: row.updated_at,
         actor: toActor(row.actor),
         ...authorship(row),
         ...(kind === 'file' ? { format: toFormat(row.format) } : {}),
@@ -169,11 +171,17 @@ export class ArtifactReader {
   }
 
   /** A document by id, or, with no id, the one touched most recently. */
-  get(threadId: string, docId?: number): Artifact | null {
-    const query = this.orm.select(META).from(artifacts);
+  async get(threadId: string, docId?: number): Promise<Artifact | null> {
     const row = docId
-      ? query.where(and(eq(artifacts.id, docId), eq(artifacts.threadId, threadId))).get()
-      : query.where(eq(artifacts.threadId, threadId)).orderBy(desc(artifacts.updatedAt), desc(artifacts.id)).limit(1).get();
+      ? await this.db.selectFrom('artifacts').select(META_COLUMNS).where('id', '=', docId).where('thread_id', '=', threadId).executeTakeFirst()
+      : await this.db
+          .selectFrom('artifacts')
+          .select(META_COLUMNS)
+          .where('thread_id', '=', threadId)
+          .orderBy('updated_at', 'desc')
+          .orderBy('id', 'desc')
+          .limit(1)
+          .executeTakeFirst();
 
     if (!row) {
       return null;
@@ -184,15 +192,15 @@ export class ArtifactReader {
       return artifact;
     }
 
-    return { ...artifact, blocks: this.blocks.list(artifact.id).map(({ id, text, tight }) => ({ id, text, tight })) };
+    return { ...artifact, blocks: (await this.blocks.list(artifact.id)).map(({ id, text, tight }) => ({ id, text, tight })) };
   }
 
   /** The document a write refers to. With several documents the agent must say which, so a change never lands on the wrong one. */
-  protected need(threadId: string, docId?: number): Artifact {
-    const all = this.list(threadId);
+  protected async need(threadId: string, docId?: number): Promise<Artifact> {
+    const all = await this.list(threadId);
     const names = all.map((document) => `#${document.id} "${document.title}"`).join(', ');
     if (docId) {
-      const artifact = this.get(threadId, docId);
+      const artifact = await this.get(threadId, docId);
       if (artifact) {
         return artifact;
       }
@@ -208,18 +216,18 @@ export class ArtifactReader {
       throw new Error(`This chat has several artifacts, so pass artifact_id. Existing: ${names}.`);
     }
 
-    return this.get(threadId, all[0].id)!;
+    return (await this.get(threadId, all[0].id))!;
   }
 
   /** Same rule for the tools' reads: one document needs no id, several do. */
-  resolve(threadId: string, docId?: number): Artifact | null {
-    return docId || this.list(threadId).length > 0 ? this.need(threadId, docId) : null;
+  async resolve(threadId: string, docId?: number): Promise<Artifact | null> {
+    return docId || (await this.list(threadId)).length > 0 ? this.need(threadId, docId) : null;
   }
 
   /** `base`, or `base 2`, `base 3`… when a file of that kind already has the name, since a create with an existing title would replace it. */
-  freeTitle(threadId: string, base: string, kind: ArtifactKind, format?: FileFormat): string {
+  async freeTitle(threadId: string, base: string, kind: ArtifactKind, format?: FileFormat): Promise<string> {
     const taken = new Set(
-      this.list(threadId)
+      (await this.list(threadId))
         .filter((document) => document.kind === kind && document.format === format)
         .map((document) => document.title.toLowerCase())
     );
@@ -233,81 +241,84 @@ export class ArtifactReader {
   }
 
   /** The file of an Office artifact, or of one of its saved versions. Null for other kinds or an id that is not this chat's. */
-  getBytes(threadId: string, docId: number, versionId?: number): Uint8Array | null {
-    const cur = this.get(threadId, docId);
+  async getBytes(threadId: string, docId: number, versionId?: number): Promise<Uint8Array | null> {
+    const cur = await this.get(threadId, docId);
     if (!cur || cur.kind !== 'file') {
       return null;
     }
 
-    if (versionId) {
-      return toBytes(
-        this.orm
-          .select({ bytes: artifactVersions.bytes })
-          .from(artifactVersions)
-          .where(and(eq(artifactVersions.id, versionId), eq(artifactVersions.docId, docId)))
-          .get()?.bytes
-      );
+    const blobKey = versionId
+      ? (
+          await this.db
+            .selectFrom('artifact_versions')
+            .select('blob_key')
+            .where('id', '=', versionId)
+            .where('doc_id', '=', docId)
+            .executeTakeFirst()
+        )?.blob_key
+      : (await this.db.selectFrom('artifacts').select('blob_key').where('id', '=', docId).executeTakeFirst())?.blob_key;
+
+    if (!blobKey) {
+      return null;
     }
 
-    return toBytes(this.orm.select({ bytes: artifacts.bytes }).from(artifacts).where(eq(artifacts.id, docId)).get()?.bytes);
+    return toBytes(await this.blobs.get(blobKey));
   }
 
-  versions(threadId: string, docId: number): ArtifactVersion[] {
-    if (!this.get(threadId, docId)) {
+  async versions(threadId: string, docId: number): Promise<ArtifactVersion[]> {
+    if (!(await this.get(threadId, docId))) {
       return [];
     }
 
-    return this.orm
-      .select({
-        id: artifactVersions.id,
-        version: artifactVersions.version,
-        title: artifactVersions.title,
-        at: artifactVersions.at,
-        actor: artifactVersions.actor
-      })
-      .from(artifactVersions)
-      .where(eq(artifactVersions.docId, docId))
-      .orderBy(desc(artifactVersions.id))
-      .all()
-      .map((version) => ({ ...version, actor: toActor(version.actor) }));
+    const rows = await this.db
+      .selectFrom('artifact_versions')
+      .select(['id', 'version', 'title', 'at', 'actor'])
+      .where('doc_id', '=', docId)
+      .orderBy('id', 'desc')
+      .execute();
+
+    return rows.map((version) => ({ ...version, actor: toActor(version.actor) }));
   }
 
   /** The blocks of a document with their IDs, for an agent that changes them by ID. */
-  listBlocks(threadId: string, docId?: number): { id: string; text: string; tight: boolean }[] {
-    const artifact = this.need(threadId, docId);
+  async listBlocks(threadId: string, docId?: number): Promise<{ id: string; text: string; tight: boolean }[]> {
+    const artifact = await this.need(threadId, docId);
 
-    return this.blocks.list(artifact.id).map(({ id, text, tight }) => ({ id, text, tight }));
+    return (await this.blocks.list(artifact.id)).map(({ id, text, tight }) => ({ id, text, tight }));
   }
 
-  protected snapshot(artifact: Artifact) {
-    const bytes =
-      artifact.kind === 'file' ? (this.orm.select({ bytes: artifacts.bytes }).from(artifacts).where(eq(artifacts.id, artifact.id)).get()?.bytes ?? null) : null;
-    const saved = this.orm
-      .insert(artifactVersions)
+  protected async snapshot(artifact: Artifact): Promise<void> {
+    const blobKey =
+      artifact.kind === 'file'
+        ? ((await this.db.selectFrom('artifacts').select('blob_key').where('id', '=', artifact.id).executeTakeFirst())?.blob_key ?? null)
+        : null;
+    const saved = await this.db
+      .insertInto('artifact_versions')
       .values({
-        docId: artifact.id,
+        doc_id: artifact.id,
         version: artifact.version,
         title: artifact.title,
         markdown: artifact.markdown,
-        bytes,
+        blob_key: blobKey,
         at: Date.now(),
         actor: artifact.actor
       })
-      .returning({ id: artifactVersions.id })
-      .get();
+      .returning('id')
+      .executeTakeFirstOrThrow();
     if (artifact.kind === 'doc') {
-      this.blocks.snapshot(artifact.id, saved.id);
+      await this.blocks.snapshot(artifact.id, saved.id);
     }
 
-    const keep = this.orm
-      .select({ id: artifactVersions.id })
-      .from(artifactVersions)
-      .where(eq(artifactVersions.docId, artifact.id))
-      .orderBy(desc(artifactVersions.id))
-      .limit(artifact.kind === 'file' ? KEEP_FILE_VERSIONS : KEEP_VERSIONS);
-    this.orm
-      .delete(artifactVersions)
-      .where(and(eq(artifactVersions.docId, artifact.id), notInArray(artifactVersions.id, keep)))
-      .run();
+    const keep = await this.db
+      .selectFrom('artifact_versions')
+      .select('id')
+      .where('doc_id', '=', artifact.id)
+      .orderBy('id', 'desc')
+      .limit(artifact.kind === 'file' ? KEEP_FILE_VERSIONS : KEEP_VERSIONS)
+      .execute();
+    const keepIds = keep.map((row) => row.id);
+    if (keepIds.length) {
+      await this.db.deleteFrom('artifact_versions').where('doc_id', '=', artifact.id).where('id', 'not in', keepIds).execute();
+    }
   }
 }

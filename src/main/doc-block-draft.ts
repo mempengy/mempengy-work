@@ -1,11 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
-import { docBlocks } from './schema';
-import type { orm } from './migrations';
+import type { Transaction } from 'kysely';
+import type { AppDatabase } from './persistence/schema';
 import type { BlockWrite } from '../shared/block-write';
 import { positionBetween } from '../shared/position-keys';
 
-export type Transaction = Parameters<Parameters<ReturnType<typeof orm>['transaction']>[0]>[0];
+export type DbTransaction = Transaction<AppDatabase>;
 
 /** A block of a document as stored. */
 export interface StoredBlock {
@@ -49,7 +48,7 @@ export class BlockDraft {
   private readonly byId: Map<string, StoredBlock>;
 
   constructor(
-    private readonly transaction: Transaction,
+    private readonly transaction: DbTransaction,
     private readonly artifactId: number,
     blocks: StoredBlock[],
     private readonly options: ApplyOptions
@@ -62,15 +61,15 @@ export class BlockDraft {
     return [...this.byId.values()].sort(byPosition);
   }
 
-  run(operation: BlockWrite): void {
+  async run(operation: BlockWrite): Promise<void> {
     if (operation.kind === 'insert') {
-      this.insert(operation);
+      await this.insert(operation);
     } else if (operation.kind === 'update') {
-      this.update(operation);
+      await this.update(operation);
     } else if (operation.kind === 'delete') {
-      this.remove(operation.id);
+      await this.remove(operation.id);
     } else {
-      this.move(operation.id, operation.after);
+      await this.move(operation.id, operation.after);
     }
   }
 
@@ -112,22 +111,33 @@ export class BlockDraft {
     return positionBetween(order[index]?.position ?? null, order[index + 1]?.position ?? null);
   }
 
-  private put(id: string, after: string | null, text: string, tight: boolean | undefined) {
-    const row = { id, position: this.placeAfter(after, null), text, tight: tight ?? false, changedIn: this.options.revision };
-    this.transaction
-      .insert(docBlocks)
-      .values({ ...row, artifactId: this.artifactId })
-      .run();
+  private async put(id: string, after: string | null, text: string, tight: boolean | undefined) {
+    const row: StoredBlock = { id, position: this.placeAfter(after, null), text, tight: tight ?? false, changedIn: this.options.revision };
+    await this.transaction
+      .insertInto('doc_blocks')
+      .values({
+        id: row.id,
+        artifact_id: this.artifactId,
+        position: row.position,
+        text: row.text,
+        tight: row.tight ? 1 : 0,
+        changed_in: row.changedIn
+      })
+      .execute();
     this.byId.set(id, row);
   }
 
-  private change(block: StoredBlock, text: string, tight: boolean | undefined) {
-    const row = { ...block, text, tight: tight ?? block.tight, changedIn: this.options.revision };
-    this.transaction.update(docBlocks).set(row).where(eq(docBlocks.id, block.id)).run();
+  private async change(block: StoredBlock, text: string, tight: boolean | undefined) {
+    const row: StoredBlock = { ...block, text, tight: tight ?? block.tight, changedIn: this.options.revision };
+    await this.transaction
+      .updateTable('doc_blocks')
+      .set({ position: row.position, text: row.text, tight: row.tight ? 1 : 0, changed_in: row.changedIn })
+      .where('id', '=', block.id)
+      .execute();
     this.byId.set(block.id, row);
   }
 
-  private insert(operation: Extract<BlockWrite, { kind: 'insert' }>) {
+  private async insert(operation: Extract<BlockWrite, { kind: 'insert' }>) {
     const id = operation.id ?? newBlockId();
     const found = this.byId.get(id);
     if (!this.options.isLenient && found) {
@@ -139,39 +149,39 @@ export class BlockDraft {
     }
 
     if (found) {
-      this.change(found, operation.text, operation.tight);
+      await this.change(found, operation.text, operation.tight);
     } else {
-      this.put(id, operation.after, operation.text, operation.tight);
+      await this.put(id, operation.after, operation.text, operation.tight);
     }
   }
 
-  private update(operation: Extract<BlockWrite, { kind: 'update' }>) {
+  private async update(operation: Extract<BlockWrite, { kind: 'update' }>) {
     if (!this.byId.has(operation.id) && this.options.isLenient) {
       // The user typed in a block that was removed since: it comes back, last, as it has no place to go back to.
-      this.put(operation.id, this.result().at(-1)?.id ?? null, operation.text, operation.tight);
+      await this.put(operation.id, this.result().at(-1)?.id ?? null, operation.text, operation.tight);
 
       return;
     }
 
-    this.change(this.need(operation.id), operation.text, operation.tight);
+    await this.change(this.need(operation.id), operation.text, operation.tight);
   }
 
-  private remove(id: string) {
+  private async remove(id: string) {
     if (this.byId.has(id) || !this.options.isLenient) {
       this.need(id);
-      this.transaction.delete(docBlocks).where(eq(docBlocks.id, id)).run();
+      await this.transaction.deleteFrom('doc_blocks').where('id', '=', id).execute();
       this.byId.delete(id);
     }
   }
 
-  private move(id: string, after: string | null) {
+  private async move(id: string, after: string | null) {
     if (!this.byId.has(id) && this.options.isLenient) {
       return;
     }
 
     const block = this.need(id);
-    const row = { ...block, position: this.placeAfter(after, block.id) };
-    this.transaction.update(docBlocks).set({ position: row.position }).where(eq(docBlocks.id, block.id)).run();
+    const row: StoredBlock = { ...block, position: this.placeAfter(after, block.id) };
+    await this.transaction.updateTable('doc_blocks').set({ position: row.position }).where('id', '=', block.id).execute();
     this.byId.set(block.id, row);
   }
 }

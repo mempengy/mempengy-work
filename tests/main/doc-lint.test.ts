@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { wrapSqliteDatabase } from '../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -101,7 +102,7 @@ test('writes report broken syntax, and artifact_lint checks what is there', asyn
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const tools = artifactTools(new ArtifactStore(db), new CommentStore(db));
+  const tools = artifactTools(new ArtifactStore(wrapSqliteDatabase(db)), new CommentStore(wrapSqliteDatabase(db)));
   const call = async (name: string, args: object) =>
     String(await (tools.find((tool) => tool.name === name) as unknown as Invokable).invoke(args, { configurable: { thread_id: 't1' } }));
   const broken = fence('mermaid', 'flowchart LR\n  A[Start --> B');

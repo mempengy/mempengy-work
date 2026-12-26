@@ -29,10 +29,10 @@ export class ClaimGuard {
   private readonly taskOf = (cfg: ToolConfig) => threadOf(cfg, this.identity.resourceThreadId);
   private readonly actorFor = (cfg: ToolConfig) => this.identity.actorOf(threadOf(cfg));
 
-  private heldByOthers(cfg: ToolConfig, artifactId: number): ClaimRow[] {
+  private async heldByOthers(cfg: ToolConfig, artifactId: number): Promise<ClaimRow[]> {
     const actor = this.actorFor(cfg);
 
-    return this.claims?.store.list(artifactId).filter((claim) => claim.actor !== actor) ?? [];
+    return this.claims ? (await this.claims.store.list(artifactId)).filter((claim) => claim.actor !== actor) : [];
   }
 
   /** Whether this call is a member's, while members work side by side. */
@@ -41,39 +41,39 @@ export class ClaimGuard {
   }
 
   /** Whether a change has to be compared with what is claimed, or claimed once made. */
-  isTracking(cfg: ToolConfig, artifactId: number): boolean {
-    return this.isMemberAmongOthers(cfg) || this.heldByOthers(cfg, artifactId).length > 0;
+  async isTracking(cfg: ToolConfig, artifactId: number): Promise<boolean> {
+    return this.isMemberAmongOthers(cfg) || (await this.heldByOthers(cfg, artifactId)).length > 0;
   }
 
   /** The caller is working on the artifact, so what it holds there gets its full time again. */
-  renew(cfg: ToolConfig, artifactId: number) {
-    this.claims?.store.renew(this.actorFor(cfg), artifactId);
+  async renew(cfg: ToolConfig, artifactId: number): Promise<void> {
+    await this.claims?.store.renew(this.actorFor(cfg), artifactId);
   }
 
   /** For a change the store cannot see into, such as a file's slide or cells: the tool says which parts it touches. */
-  assertFree(cfg: ToolConfig, artifactId: number, isTouched: (part: string) => boolean) {
-    this.claims?.store.assertUntouched(artifactId, this.actorFor(cfg), (claim) => isTouched(claim.part));
+  async assertFree(cfg: ToolConfig, artifactId: number, isTouched: (part: string) => boolean): Promise<void> {
+    await this.claims?.store.assertUntouched(artifactId, this.actorFor(cfg), (claim) => isTouched(claim.part));
   }
 
   /** While members work side by side, a member holds what it has just written, unless that would cover what another holds. */
-  take(cfg: ToolConfig, artifactId: number, parts: Written[], blocks: Identified[] = []) {
+  async take(cfg: ToolConfig, artifactId: number, parts: Written[], blocks: Identified[] = []): Promise<void> {
     if (!this.isMemberAmongOthers(cfg) || !parts.length) {
       return;
     }
 
-    const others = this.heldByOthers(cfg, artifactId);
+    const others = await this.heldByOthers(cfg, artifactId);
     const isFree = (part: Written) => !others.some((claim) => doPartsOverlap(part, claim, blocks));
     for (const part of parts.flatMap((wanted) => (isFree(wanted) ? [wanted] : (wanted.instead ?? []).filter(isFree)))) {
-      this.claims!.store.claim(artifactId, part, this.actorFor(cfg), CLAIM_TTL_MS);
+      await this.claims!.store.claim(artifactId, part, this.actorFor(cfg), CLAIM_TTL_MS);
     }
 
     this.claims!.changed(this.taskOf(cfg));
   }
 
   /** `take` for a rewrite of an artifact's text. */
-  takeChanged(cfg: ToolConfig, before: string, after: Pick<Artifact, 'id' | 'kind' | 'markdown'>) {
+  async takeChanged(cfg: ToolConfig, before: string, after: Pick<Artifact, 'id' | 'kind' | 'markdown'>): Promise<void> {
     // Only a document's parts are blocks.
-    const blocks = after.kind === 'doc' && this.isMemberAmongOthers(cfg) ? this.claims!.store.blocks.list(after.id) : [];
-    this.take(cfg, after.id, changedParts(after.kind, before, after.markdown, blocks), blocks);
+    const blocks = after.kind === 'doc' && this.isMemberAmongOthers(cfg) ? await this.claims!.store.blocks.list(after.id) : [];
+    await this.take(cfg, after.id, changedParts(after.kind, before, after.markdown, blocks), blocks);
   }
 }

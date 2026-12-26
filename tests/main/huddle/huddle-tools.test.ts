@@ -29,8 +29,8 @@ async function setup() {
   const service = new HuddleService({
     huddles: newHuddleStore(db),
     threads,
-    artifacts: { list: () => [] },
-    comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
+    artifacts: { list: async () => [] },
+    comments: { add: async () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: async () => undefined, list: async () => [] },
     runs: { start: (threadId) => void started.push(threadId), stop: () => undefined, isBusy: () => false },
     usage: () => 0,
     personaName: () => 'Pengy'

@@ -165,8 +165,8 @@ export class ThreadService {
     try {
       await this.d.transcripts.copy(id, forked.id, cut.beforeItemId);
       await this.d.agent.forkThread(id, forked.id, upToCheckpointId);
-      const documents = this.d.artifacts.copyThread(id, forked.id);
-      const comments = this.d.comments.copyThread(id, forked.id, documents);
+      const documents = await this.d.artifacts.copyThread(id, forked.id);
+      const comments = await this.d.comments.copyThread(id, forked.id, documents);
       for (const hooks of this.d.hooks ?? []) {
         await hooks.onFork?.({ from: id, to: forked.id, documents, comments, copyChat });
       }

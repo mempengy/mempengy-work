@@ -1,6 +1,7 @@
 // What keeps experts from sending whole documents over and over: several edits in one call, reading a part, and not repeating a text
 // that is still in view.
 import { test } from 'node:test';
+import { wrapSqliteDatabase } from '../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
@@ -22,53 +23,53 @@ import type { AgentEvent } from '../../src/shared/events';
 const LONG = 'Prices rise in spring. '.repeat(40).trim();
 const BRIEF = `# Brief\n\nIntro.\n\n## Pricing\n\n${LONG}\n\n### Tiers\n\nThree tiers.\n\n## Risks\n\nChurn.\n\n## Later\n\n[[pending: next steps]]\n`;
 
-function setup() {
+async function setup() {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(db);
-  const tools = artifactTools(store, new CommentStore(db)) as unknown as StructuredToolInterface[];
-  const document = store.create('t1', 'Brief', BRIEF);
+  const store = new ArtifactStore(wrapSqliteDatabase(db));
+  const tools = artifactTools(store, new CommentStore(wrapSqliteDatabase(db))) as unknown as StructuredToolInterface[];
+  const document = (await store.create('t1', 'Brief', BRIEF));
   const call = async (name: string, args: object) =>
     String(await tools.find((candidate) => candidate.name === name)!.invoke(args, { configurable: { thread_id: 't1' } }));
 
-  return { store, tools, document, call, text: () => store.get('t1', document.id)!.markdown };
+  return { store, tools, document, call, text: async () => (await store.get('t1', document.id))!.markdown };
 }
 
 test('one artifact_block call makes several changes, in order, as one new version', async () => {
-  const { store, document, call, text } = setup();
-  const block = (words: string) => store.listBlocks('t1', document.id).find((candidate) => candidate.text === words)!.id;
+  const { store, document, call, text } = await setup();
+  const block = async (words: string) => (await store.listBlocks('t1', document.id)).find((candidate) => candidate.text === words)!.id;
   const operations = [
-    { op: 'replace', block_id: block('Churn.'), old_text: 'Churn.', new_text: 'Churn and price.' },
-    { op: 'replace', block_id: block('Churn.'), old_text: 'and price', new_text: 'and cost' },
-    { op: 'delete', block_id: block('Three tiers.') }
+    { op: 'replace', block_id: await block('Churn.'), old_text: 'Churn.', new_text: 'Churn and price.' },
+    { op: 'replace', block_id: await block('Churn.'), old_text: 'and price', new_text: 'and cost' },
+    { op: 'delete', block_id: await block('Three tiers.') }
   ];
   assert.match(await call('artifact_block', { base_revision: 1, operations }), /^Changed 3 blocks of artifact #1 \(version 2/);
-  assert.match(text(), /Churn and cost\./);
-  assert.doesNotMatch(text(), /Three tiers/);
-  assert.equal(store.get('t1', document.id)!.version, 2);
+  assert.match(await text(), /Churn and cost\./);
+  assert.doesNotMatch(await text(), /Three tiers/);
+  assert.equal((await store.get('t1', document.id))!.version, 2);
 });
 
 test('when one operation fails none are made, and the message names it', async () => {
-  const { store, document, call, text } = setup();
-  const churn = store.listBlocks('t1', document.id).find((candidate) => candidate.text === 'Churn.')!.id;
+  const { store, document, call, text } = await setup();
+  const churn = (await store.listBlocks('t1', document.id)).find((candidate) => candidate.text === 'Churn.')!.id;
   const operations = [
     { op: 'replace', block_id: churn, old_text: 'Churn.', new_text: 'Price.' },
     { op: 'replace', block_id: churn, old_text: 'Churn.', new_text: 'Cost.' }
   ];
   assert.match(await call('artifact_block', { base_revision: 1, operations }), new RegExp(`^Error: old_text was not found in block ${churn}`));
-  assert.equal(text(), BRIEF);
-  assert.equal(store.get('t1', document.id)!.version, 1);
+  assert.equal(await text(), BRIEF);
+  assert.equal((await store.get('t1', document.id))!.version, 1);
 });
 
 test('artifact_edit refuses a document and points to artifact_block', async () => {
-  const { call } = setup();
+  const { call } = await setup();
   assert.match(await call('artifact_edit', { edits: [{ old_text: 'Churn.', new_text: 'Price.' }] }), /is a document: change it with artifact_block/);
   assert.match(await call('artifact_edit', {}), /^Error: Give edits/);
 });
 
 test('artifact_read gives the outline or only the named sections', async () => {
-  const { call } = setup();
+  const { call } = await setup();
   const outline = await call('artifact_read', { outline: true });
   assert.match(outline, /^# artifact #1 "Brief" \(version 1, revision 1/);
   assert.match(outline, /\n### Tiers \(12 characters\)\n## Risks \(6 characters\)\n## Later \(pending\)$/);
@@ -84,13 +85,13 @@ test('artifact_read gives the outline or only the named sections', async () => {
 });
 
 test('a heading used twice gives both sections, and a canvas has none', async () => {
-  const { store, call } = setup();
-  const twice = store.create('t1', 'Twice', '# Twice\n\n## Notes\n\nOne.\n\n## Notes\n\nTwo.\n');
+  const { store, call } = await setup();
+  const twice = (await store.create('t1', 'Twice', '# Twice\n\n## Notes\n\nOne.\n\n## Notes\n\nTwo.\n'));
   assert.match(
     await call('artifact_read', { artifact_id: twice.id, sections: ['Notes'] }),
     /\] ## Notes\n\n\[[^\]]+\] One\.\n\n\[[^\]]+\] ## Notes\n\n\[[^\]]+\] Two\.$/
   );
-  const canvas = store.create('t1', 'Page', '<p>Hi</p>', { kind: 'html' });
+  const canvas = (await store.create('t1', 'Page', '<p>Hi</p>', { kind: 'html' }));
   assert.match(await call('artifact_read', { artifact_id: canvas.id, outline: true }), /^Error: .*has no sections/);
 });
 
@@ -100,14 +101,14 @@ const page = (body: string, { id = 1, version = 1 } = {}) => `# artifact #${id} 
 const again = (messages: BaseMessage[], content: string, state = {}) =>
   String(withoutRepeatedText(read('now', content), { messages: [...messages, asking('now')] as never, ...state }).content);
 
-test('a text still in view is not repeated, but its current first line is', () => {
+test('a text still in view is not repeated, but its current first line is', async () => {
   const messages = [new HumanMessage('go'), asking('r1'), read('r1', page(LONG))];
   const repeated = again(messages, page(LONG, { version: 2 }));
   assert.match(repeated, /^# artifact #1 "Brief" \(version 2\)\n\n\[This text has not changed/);
   assert.ok(!repeated.includes(LONG));
 });
 
-test('a changed text, another artifact, a short text and a first read are given whole', () => {
+test('a changed text, another artifact, a short text and a first read are given whole', async () => {
   const messages = [new HumanMessage('go'), asking('r1'), read('r1', page(LONG))];
   const changed = page(`${LONG} More.`);
   assert.equal(again(messages, changed), changed);
@@ -117,7 +118,7 @@ test('a changed text, another artifact, a short text and a first read are given 
   assert.equal(again([], page(LONG)), page(LONG));
 });
 
-test('a text that is out of view is given again: cleared, summarized away, or only noted as unchanged', () => {
+test('a text that is out of view is given again: cleared, summarized away, or only noted as unchanged', async () => {
   const messages = [new HumanMessage('go'), asking('r1'), read('r1', page(LONG))];
   const later = Array.from({ length: KEEP_RECENT }, (_, i) => new ToolMessage({ content: 'ok', tool_call_id: `x${i}`, name: 'web_search' }));
   assert.equal(again([...messages, ...later], page(LONG)), page(LONG));
@@ -150,7 +151,7 @@ class ReadsEachTurn extends BaseChatModel {
 }
 
 test('in a running chat the second read is short, and after the chat is summarized the text comes back', async () => {
-  const { tools } = setup();
+  const { tools } = await setup();
   const service = new AgentService({ resolveModel: () => new ReadsEachTurn({}) as never, tools: () => tools as never });
   const options = { threadId: 't1', workspace: mkdtempSync(join(tmpdir(), 'reads-')), model: 'x', permission: 'auto', mode: 'work' } as const;
   const turn = async () => {

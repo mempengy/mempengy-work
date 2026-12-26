@@ -48,9 +48,10 @@ async function createWorkbench(providers: ProviderRegistry, model: string) {
   const ws = mkdtempSync(join(tmpdir(), 'pengy-e2e-'));
   const db = openAppDb(':memory:');
   const { wrapSqliteDatabase } = await import('../persistence');
-  const th = await new ThreadStore(wrapSqliteDatabase(db)).create(ws, model, { title: 'e2e' });
-  const store = new ArtifactStore(db);
-  const cs = new CommentStore(db);
+  const appDb = wrapSqliteDatabase(db);
+  const th = await new ThreadStore(appDb).create(ws, model, { title: 'e2e' });
+  const store = new ArtifactStore(appDb);
+  const cs = new CommentStore(appDb);
   const win = new BrowserWindow({ width: 900, height: 700, show: false });
   const benches = await Promise.all(mainFeatures.flatMap((feature) => (feature.devBench ? [feature.devBench(win)] : [])));
   const spill = mkdtempSync(join(tmpdir(), 'pengy-spill-'));
@@ -82,15 +83,15 @@ async function contentFor(prompt: string): Promise<string | unknown[]> {
 }
 
 /** What the run left behind: files, the document, comments and what the features' tools left. */
-function report({ ws, store, cs, benches, spill, runOptions }: Awaited<ReturnType<typeof createWorkbench>>) {
+async function report({ ws, store, cs, benches, spill, runOptions }: Awaited<ReturnType<typeof createWorkbench>>) {
   const { threadId } = runOptions;
   console.log('E2E> workspace files:', readdirSync(ws).join(',') || '(none)', '| spill files:', readdirSync(spill, { recursive: true }).join(',') || '(none)');
-  const art = store.get(threadId);
+  const art = await store.get(threadId);
   if (art) {
     console.log('E2E> artifact:', art.title, `v${art.version}`, JSON.stringify(art.markdown.slice(0, 300)));
   }
 
-  for (const change of cs.list(threadId)) {
+  for (const change of await cs.list(threadId)) {
     console.log('E2E> comment', change.id, change.parentId, change.author, change.resolved ? 'resolved' : 'open', JSON.stringify(change.body.slice(0, 80)));
   }
 

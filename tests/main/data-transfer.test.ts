@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { wrapSqliteDatabase } from '../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,7 @@ function library() {
   const top = mkdtempSync(join(tmpdir(), 'pengy-transfer-'));
   const paths = appPaths(join(top, 'data'), join(top, 'cache'));
   const { db, threads, transcripts } = openStores(join(top, 'pengy.db'));
-  const artifacts = new ArtifactStore(db);
+  const artifacts = new ArtifactStore(wrapSqliteDatabase(db));
   const seen: DataProgress[] = [];
   const transfer = new DataTransfer({
     db,
@@ -32,9 +33,9 @@ function library() {
 test('what one library exports another brings in, once the file was looked at', async () => {
   const from = library();
   const chat = await from.threads.create(null, 'm');
-  from.artifacts.create(chat.id, 'Plan', '# Plan', { kind: 'doc', actor: 'user' });
+  (await from.artifacts.create(chat.id, 'Plan', '# Plan', { kind: 'doc', actor: 'user' }));
   assert.deepEqual(
-    from.artifacts.allDocuments().map((document) => [document.title, document.markdown]),
+    (await from.artifacts.allDocuments()).map((document) => [document.title, document.markdown]),
     [['Plan', '# Plan\n']]
   );
   const out = join(from.top, 'out.zip');

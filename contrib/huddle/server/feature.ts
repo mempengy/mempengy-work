@@ -10,6 +10,7 @@ import {
   type ArtifactStore,
   type ClaimAccess,
   ClaimStore,
+  createFeatureKysely,
   type FirstPartyFeature,
   locksOf,
   type Settings,
@@ -74,7 +75,7 @@ const expertNamesOf = (hats: HatStore, chatHats: ChatHatStore) => (name: string)
 /** A member's claims are named after it, and outlast their time while it waits for an answer. */
 const claimStoreOf = (db: DatabaseSync, huddles: HuddleStore, isWaiting: (threadId: string) => boolean) => {
   const claims = new ClaimStore(
-    db,
+    createFeatureKysely(db),
     (actor) => huddles.member(agentIdOf(actor) ?? '')?.name ?? huddleCopy.memberNotification,
     Date.now,
     (actor) => isWaiting(agentIdOf(actor) ?? '')

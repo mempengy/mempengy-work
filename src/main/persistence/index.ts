@@ -1,4 +1,4 @@
-export type { BlobMeta, BlobRecord, BlobStore } from './blob-store';
+export { InMemoryBlobStore, type BlobMeta, type BlobRecord, type BlobStore } from './blob-store';
 export { LocalBlobStore } from './local-blob-store';
 export {
   createFeatureKysely,

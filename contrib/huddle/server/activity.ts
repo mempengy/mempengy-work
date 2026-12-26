@@ -96,9 +96,18 @@ export class MemberActivity {
     return `Writing ${title ? `"${title}"` : 'a document'}`;
   }
 
+  private readonly titleCache = new Map<string, Map<number, string>>();
+
   private titleOf(huddleId: string, artifactId: number): string | undefined {
     const parent = this.deps.huddles.get(huddleId)?.threadId;
+    if (!parent) {
+      return undefined;
+    }
 
-    return parent ? this.deps.artifacts.list(parent).find((artifact) => artifact.id === artifactId)?.title : undefined;
+    void this.deps.artifacts.list(parent).then((list) => {
+      this.titleCache.set(parent, new Map(list.map((artifact) => [artifact.id, artifact.title])));
+    });
+
+    return this.titleCache.get(parent)?.get(artifactId);
   }
 }

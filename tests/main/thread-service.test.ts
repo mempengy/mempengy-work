@@ -36,8 +36,8 @@ async function setup() {
         return [];
       }
     },
-    artifacts: { copyThread: () => new Map() },
-    comments: { copyThread: () => new Map() }
+    artifacts: { copyThread: async () => new Map() },
+    comments: { copyThread: async () => new Map() }
   };
   const id = (await threads.create(null, 'm')).id;
   const turn = async (text: string, checkpoint: string | null) => {

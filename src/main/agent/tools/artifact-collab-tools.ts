@@ -18,20 +18,20 @@ function artifactClaimTool(session: ArtifactSession) {
         throw new Error('Claims are not available here.');
       }
 
-      const artifact = store.resolve(taskOf(cfg), artifact_id);
+      const artifact = (await store.resolve(taskOf(cfg), artifact_id));
       if (!artifact) {
         throw new Error('There is no artifact with that id in this chat.');
       }
 
-      const blocks = artifact.kind === 'doc' ? store.listBlocks(taskOf(cfg), artifact.id) : [];
+      const blocks = artifact.kind === 'doc' ? (await store.listBlocks(taskOf(cfg), artifact.id)) : [];
       const wanted = resolvePart(part, artifact, blocks);
       const parts = wanted.blockIds.map((blockId) => ({ part: wanted.part, blockId }));
       // All of them or none: every one is checked before any is taken.
       for (const each of parts) {
-        session.assertNoOverlap(cfg, artifact.id, each, blocks);
+        (await session.assertNoOverlap(cfg, artifact.id, each, blocks));
       }
 
-      const [claimed] = parts.map((each) => claims.store.claim(artifact.id, each, actorFor(cfg), CLAIM_TTL_MS));
+      const [claimed] = await Promise.all(parts.map((each) => claims.store.claim(artifact.id, each, actorFor(cfg), CLAIM_TTL_MS)));
       claims.changed(taskOf(cfg));
 
       return `Claimed ${claimed.part} of #${artifact.id} "${artifact.title}" until ${new Date(claimed.expiresAt).toTimeString().slice(0, 5)}. Release it with artifact_release when done.`;
@@ -68,19 +68,19 @@ function artifactReleaseTool(session: ArtifactSession) {
         throw new Error('Claims are not available here.');
       }
 
-      const artifact = store.resolve(taskOf(cfg), artifact_id);
+      const artifact = (await store.resolve(taskOf(cfg), artifact_id));
       if (!artifact) {
         throw new Error('There is no artifact with that id in this chat.');
       }
 
-      const mine = claims.store.list(artifact.id).filter((claim) => claim.actor === actorFor(cfg));
+      const mine = (await claims.store.list(artifact.id)).filter((claim) => claim.actor === actorFor(cfg));
       const wanted = part.replace(/:\s+/, ':').trim();
-      const blocks = artifact.kind === 'doc' ? store.listBlocks(taskOf(cfg), artifact.id) : [];
+      const blocks = artifact.kind === 'doc' ? (await store.listBlocks(taskOf(cfg), artifact.id)) : [];
       const held = mine.find((claim) => isSamePart(claim.part, wanted));
       // `heading:Notes#2` gives up one of two sections so headed, and `block:` any words of the paragraph held.
       const one = held ? undefined : mine.find((claim) => isNamedBy(claim, wanted, blocks));
       const released = held ?? one;
-      if (!released && claims.store.line.leave(artifact.id, actorFor(cfg), wanted)) {
+      if (!released && (await claims.store.line.leave(artifact.id, actorFor(cfg), wanted))) {
         return `You left the line for ${wanted} of #${artifact.id}.`;
       }
 
@@ -89,7 +89,7 @@ function artifactReleaseTool(session: ArtifactSession) {
         throw new Error(`You hold no claim on "${part.trim()}" of #${artifact.id}. You hold: ${holding}.`);
       }
 
-      claims.store.release(artifact.id, released.part, released.actor, one?.blockId);
+      (await claims.store.release(artifact.id, released.part, released.actor, one?.blockId));
       claims.changed(taskOf(cfg));
 
       return `Released ${one ? labelOf(one, blocks) : released.part} of #${artifact.id}.`;
@@ -109,7 +109,7 @@ function artifactCommentsTool(session: ArtifactSession) {
     safe(async (_i, cfg) => {
       const taskId = taskOf(cfg);
 
-      return comments.describeOpen(taskId, titles(taskId));
+      return (await comments.describeOpen(taskId, await titles(taskId)));
     }),
     {
       name: 'artifact_comments',
@@ -126,10 +126,10 @@ function artifactCommentReplyTool(session: ArtifactSession) {
     safe(async ({ id, text, quote }, cfg) => {
       // First, so that a wording that cannot be placed stores no reply.
       if (quote?.trim()) {
-        comments.move(taskOf(cfg), id, quote);
+        (await comments.move(taskOf(cfg), id, quote));
       }
 
-      comments.reply(taskOf(cfg), id, text, actorFor(cfg));
+      (await comments.reply(taskOf(cfg), id, text, actorFor(cfg)));
 
       return `Replied on comment #${id}.`;
     }),
@@ -154,7 +154,7 @@ function artifactCommentResolveTool(session: ArtifactSession) {
 
   return tool(
     safe(async ({ id }, cfg) => {
-      comments.resolveByAgent(taskOf(cfg), id);
+      (await comments.resolveByAgent(taskOf(cfg), id));
 
       return `Resolved comment #${id}.`;
     }),
@@ -173,15 +173,15 @@ function artifactCommentAddTool(session: ArtifactSession) {
   return tool(
     safe(async ({ artifact_id, quote, text, target, words }, cfg) => {
       const taskId = taskOf(cfg);
-      const artifact = store.resolve(taskId, artifact_id);
+      const artifact = (await store.resolve(taskId, artifact_id));
       if (!artifact) {
         return 'There is no artifact to comment on. Create one first.';
       }
 
-      guard.renew(cfg, artifact.id);
-      const bytes = artifact.format ? store.getBytes(taskId, artifact.id) : null;
+      (await guard.renew(cfg, artifact.id));
+      const bytes = artifact.format ? (await store.getBytes(taskId, artifact.id)) : null;
       const pin = artifact.format && bytes ? await anchorForFile(artifact.format, bytes, { quote, target, words }) : undefined;
-      const comment = comments.add(taskId, artifact.id, { quote, body: text, author: actorFor(cfg), pin });
+      const comment = (await comments.add(taskId, artifact.id, { quote, body: text, author: actorFor(cfg), pin }));
 
       return `Added comment #${comment.id} on artifact #${artifact.id}.`;
     }),

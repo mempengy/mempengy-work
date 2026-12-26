@@ -22,6 +22,8 @@ type EffectOf<Type extends HuddleEffect['type']> = Extract<HuddleEffect, { type:
 
 /** Ending, pausing and resuming a huddle, and the summary the main chat writes after it. What happens when is decided in `state.ts`. */
 export class HuddleEnding extends HuddleBus {
+  protected readonly holdersCache = new Map<string, Actor[]>();
+
   /** How each effect of a transition is carried out. */
   private carryOut: { [Type in HuddleEffect['type']]: (huddle: HuddleRow, effect: EffectOf<Type>) => void } = {
     setMember: (_, { threadId, status, reason }) => {
@@ -210,18 +212,20 @@ export class HuddleEnding extends HuddleBus {
 
   /** A lock left by the last run only times out, which would move no line: those in one are told to claim again. */
   private clearLine(huddleId: string) {
-    for (const { threadId } of this.d.huddles.members(huddleId)) {
-      const actor = agentActor(threadId);
-      const [wait] = this.d.claims?.line.waitsOf(actor) ?? [];
-      if (wait) {
-        this.d.claims?.line.leave(null, actor);
-        this.tellMember(
-          huddleId,
-          threadId,
-          `[Huddle] The app restarted, so you are no longer in line for ${wait.part} of #${wait.artifactId}. Claim it again if you still need it.`
-        );
+    void (async () => {
+      for (const { threadId } of this.d.huddles.members(huddleId)) {
+        const actor = agentActor(threadId);
+        const [wait] = (await this.d.claims?.line.waitsOf(actor)) ?? [];
+        if (wait) {
+          await this.d.claims?.line.leave(null, actor);
+          this.tellMember(
+            huddleId,
+            threadId,
+            `[Huddle] The app restarted, so you are no longer in line for ${wait.part} of #${wait.artifactId}. Claim it again if you still need it.`
+          );
+        }
       }
-    }
+    })();
   }
 
   /** The user lets a huddle that used its budget go on, with one more step of tokens. */
@@ -323,7 +327,11 @@ export class HuddleEnding extends HuddleBus {
     seen.add(threadId);
 
     // In line, it waits for whoever holds the part, while that one can still let go.
-    const isInLine = (this.d.claims?.line.holdersAhead(actor) ?? []).some((holder) => {
+    if (this.d.claims?.line) {
+      void this.d.claims.line.holdersAhead(actor).then((list) => this.holdersCache.set(actor, list));
+    }
+
+    const isInLine = (this.holdersCache.get(actor) ?? []).some((holder) => {
       const other = agentIdOf(holder);
 
       return !other || (!seen.has(other) && this.mayStillAnswer(other, seen));
@@ -358,7 +366,7 @@ export class HuddleEnding extends HuddleBus {
 
     const inLine = this.d.huddles
       .members(huddle.id)
-      .filter((member) => this.d.claims?.line.holdersAhead(agentActor(member.threadId)).length && this.isWaiting(member.threadId));
+      .filter((member) => (this.holdersCache.get(agentActor(member.threadId))?.length ?? 0) > 0 && this.isWaiting(member.threadId));
     if (inLine.length) {
       throw new Error(
         `The Huddle session cannot end yet: ${inLine.map((member) => member.name).join(', ')} still waits for a part another is editing. End your turn now with ${SILENT_MARKER}.`

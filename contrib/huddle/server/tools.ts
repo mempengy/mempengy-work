@@ -29,8 +29,8 @@ function floorTools(service: HuddleService) {
       }
     ),
     tool(
-      safe<{ member: string; question: string; artifact_id?: number; quote?: string }>(({ member, question, artifact_id, quote }, cfg) => {
-        const message = service.ask(threadOf(cfg), member, question, { artifactId: artifact_id, quote });
+      safe<{ member: string; question: string; artifact_id?: number; quote?: string }>(async ({ member, question, artifact_id, quote }, cfg) => {
+        const message = await service.ask(threadOf(cfg), member, question, { artifactId: artifact_id, quote });
 
         return `Asked ${member} (thread ${message.id}). The answer comes to you as a [Huddle] message.`;
       }),

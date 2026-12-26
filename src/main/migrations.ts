@@ -49,6 +49,14 @@ export function migrateDatabase(db: DatabaseSync) {
   adoptLegacy(db);
   const database = drizzle({ client: db });
   migrate(database, { migrationsFolder: MIGRATIONS_FOLDER });
+  // Ensure BlobStore columns exist during the Wave 4→5 transition before `migrations.ts` is deleted.
+  for (const table of ['artifacts', 'artifact_versions']) {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!cols.some((col) => col.name === 'blob_key')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN blob_key TEXT`);
+    }
+  }
+
   database.transaction((tx) => backfillThreadIdentity(tx));
 }
 

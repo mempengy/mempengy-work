@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { wrapSqliteDatabase } from '../../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
 import { HuddleService } from '../../../contrib/huddle/server/service';
@@ -11,9 +12,9 @@ import { newHuddleStore } from '../../support/huddle-db';
 async function setup() {
   const { db, threads } = openStores();
   const parent = (await threads.create(null, 'm', { title: 'Chat' }));
-  const artifacts = new ArtifactStore(db);
-  const doc = artifacts.create(parent.id, 'Brief', '# Pricing\n\nThe price is high.\n');
-  const comments = new CommentStore(db);
+  const artifacts = new ArtifactStore(wrapSqliteDatabase(db));
+  const doc = (await artifacts.create(parent.id, 'Brief', '# Pricing\n\nThe price is high.\n'));
+  const comments = new CommentStore(wrapSqliteDatabase(db));
   const huddles = newHuddleStore(db);
   const started: [string, string][] = [];
   const service = new HuddleService({
@@ -36,14 +37,15 @@ test('a member asks about a passage: the question is a comment, and its answer i
   (await service.start(parent.id, 'Review', [hat('critic'), hat('legal')]));
   const critic = memberOf('Critic');
   const legal = memberOf('Legal');
-  const asked = service.ask(critic, 'Legal', 'Is the price binding?', { artifactId: doc.id, quote: 'The price is high.' });
-  const thread = comments.list(parent.id, doc.id);
+  const asked = (await service.ask(critic, 'Legal', 'Is the price binding?', { artifactId: doc.id, quote: 'The price is high.' }));
+  const thread = (await comments.list(parent.id, doc.id));
   assert.equal(thread.length, 1);
   assert.equal(thread[0].author, `agent:${critic}`);
   assert.match(thread[0].body, /^@Legal Is the price binding\?/);
   // Legal answers in the thread: the answer is also a reply on the comment, by Legal.
-  service.reply(legal, asked.id, 'Yes, it binds.');
-  const replies = comments.list(parent.id, doc.id).filter((comment) => comment.parentId === thread[0].id);
+  (await service.reply(legal, asked.id, 'Yes, it binds.'));
+  await new Promise((resolve) => setImmediate(resolve));
+  const replies = (await comments.list(parent.id, doc.id)).filter((comment) => comment.parentId === thread[0].id);
   assert.deepEqual(
     replies.map((reply) => [reply.author, reply.body]),
     [[`agent:${legal}`, 'Yes, it binds.']]
@@ -54,9 +56,9 @@ test('a user comment that mentions a member reaches it in the huddle, and the an
   const { parent, doc, comments, service, hat, memberOf, started } = await setup();
   (await service.start(parent.id, 'Review', [hat('legal')]));
   const legal = memberOf('Legal');
-  const comment = comments.add(parent.id, doc.id, { quote: 'The price is high.', body: 'Check the contract terms', author: 'user' });
+  const comment = (await comments.add(parent.id, doc.id, { quote: 'The price is high.', body: 'Check the contract terms', author: 'user' }));
   started.length = 0;
-  service.mentionInComment(parent.id, 'Legal', { commentId: comment.id, others: [] });
+  (await service.mentionInComment(parent.id, 'Legal', { commentId: comment.id, others: [] }));
   assert.ok(
     started.some(
       ([startedId, text]) =>

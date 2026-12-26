@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { wrapSqliteDatabase } from '../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -8,14 +9,14 @@ import { ArtifactSession } from '../../src/main/agent/tools/artifact-session';
 import { artifactFlowTools } from '../../contrib/flow/server/tools';
 import { parseFlow, serializeFlow } from '../../contrib/flow/common/flow';
 
-function setup() {
+async function setup() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(db);
+  const store = new ArtifactStore(wrapSqliteDatabase(db));
   const tools = Object.fromEntries(
-    artifactFlowTools(new ArtifactSession(store, new CommentStore(db), undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' })).map((tool) => [
+    artifactFlowTools(new ArtifactSession(store, new CommentStore(wrapSqliteDatabase(db)), undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' })).map((tool) => [
       tool.name,
       tool
     ])
@@ -27,7 +28,7 @@ function setup() {
         { configurable: { thread_id: 't1' } }
       )
     );
-  const flow = store.create(
+  const flow = (await store.create(
     't1',
     'Process',
     serializeFlow({
@@ -42,20 +43,20 @@ function setup() {
       ]
     }),
     { kind: 'flow' }
-  );
-  const read = () => parseFlow(store.get('t1', flow.id)!.markdown);
+  ));
+  const read = async () => parseFlow((await store.get('t1', flow.id))!.markdown);
 
   return { store, flow, patch, read };
 }
 
 test('add_node adds a node and add_edge connects it', async () => {
-  const { patch, read } = setup();
+  const { patch, read } = await setup();
   const out = await patch([
     { op: 'add_node', node: { id: 'd', label: 'Archive' } },
     { op: 'add_edge', edge: { source: 'c', target: 'd' } }
   ]);
   assert.match(out, /Patched flow artifact/);
-  const flow = read();
+  const flow = await read();
   assert.deepEqual(
     flow.nodes.map((node) => node.id),
     ['a', 'b', 'c', 'd']
@@ -64,18 +65,18 @@ test('add_node adds a node and add_edge connects it', async () => {
 });
 
 test('update_node changes only the fields it is given and keeps the position', async () => {
-  const { patch, read } = setup();
+  const { patch, read } = await setup();
   await patch([{ op: 'update_node', id: 'b', changes: { label: 'Check' } }]);
-  const nodeB = read().nodes.find((node) => node.id === 'b')!;
+  const nodeB = (await read()).nodes.find((node) => node.id === 'b')!;
   assert.equal(nodeB.label, 'Check');
   assert.equal(nodeB.x, 200);
   assert.equal(nodeB.y, 20);
 });
 
 test('remove_node removes the node and its edges', async () => {
-  const { patch, read } = setup();
+  const { patch, read } = await setup();
   await patch([{ op: 'remove_node', id: 'b' }]);
-  const flow = read();
+  const flow = await read();
   assert.deepEqual(
     flow.nodes.map((node) => node.id),
     ['a', 'c']
@@ -84,9 +85,9 @@ test('remove_node removes the node and its edges', async () => {
 });
 
 test('remove_edge removes the edge between two nodes and keeps the nodes', async () => {
-  const { patch, read } = setup();
+  const { patch, read } = await setup();
   await patch([{ op: 'remove_edge', source: 'a', target: 'b' }]);
-  const flow = read();
+  const flow = await read();
   assert.deepEqual(
     flow.edges.map((e) => [e.source, e.target]),
     [['b', 'c']]
@@ -95,21 +96,21 @@ test('remove_edge removes the edge between two nodes and keeps the nodes', async
 });
 
 test('a failing change writes nothing, even when the changes before it applied', async () => {
-  const { patch, read, flow, store } = setup();
-  const before = store.get('t1', flow.id)!.version;
+  const { patch, read, flow, store } = await setup();
+  const before = (await store.get('t1', flow.id))!.version;
   const out = await patch([
     { op: 'add_node', node: { id: 'd', label: 'New' } },
     { op: 'update_node', id: 'zz', changes: { label: 'x' } }
   ]);
   assert.match(out, /^Error: .*no node with id "zz"/);
-  assert.equal(read().nodes.length, 3);
-  assert.equal(store.get('t1', flow.id)!.version, before);
+  assert.equal((await read()).nodes.length, 3);
+  assert.equal((await store.get('t1', flow.id))!.version, before);
 });
 
 test('a duplicate node id, an edge to a missing node and a missing edge are each refused with a plain message', async () => {
-  const { patch, read } = setup();
+  const { patch, read } = await setup();
   assert.match(await patch([{ op: 'add_node', node: { id: 'a', label: 'Again' } }]), /already exists/);
   assert.match(await patch([{ op: 'add_edge', edge: { source: 'a', target: 'nope' } }]), /no node with id "nope"/);
   assert.match(await patch([{ op: 'remove_edge', source: 'c', target: 'a' }]), /no edge from "c" to "a"/);
-  assert.equal(read().nodes.length, 3);
+  assert.equal((await read()).nodes.length, 3);
 });

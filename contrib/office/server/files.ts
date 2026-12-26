@@ -145,11 +145,11 @@ export class OfficeFiles {
   }
 
   /** The Office artifact a call refers to, and its file. */
-  readonly target = (taskId: string, id: number | undefined): { artifact: OfficeArtifact; bytes: Uint8Array } => {
-    const all = this.store.list(taskId).filter((doc) => doc.kind === 'file');
+  readonly target = async (taskId: string, id: number | undefined): Promise<{ artifact: OfficeArtifact; bytes: Uint8Array }> => {
+    const all = (await this.store.list(taskId)).filter((doc) => doc.kind === 'file');
     const onlyId = all.length === 1 ? all[0].id : undefined;
     const chosenId = id || onlyId;
-    const artifact = chosenId ? this.store.get(taskId, chosenId) : null;
+    const artifact = chosenId ? (await this.store.get(taskId, chosenId)) : null;
     if (!artifact || artifact.kind !== 'file' || !artifact.format) {
       if (id) {
         throw new Error(`#${id} is not an Excel or PowerPoint file in this chat. Use artifact_list.`);
@@ -162,7 +162,7 @@ export class OfficeFiles {
       throw new Error(`This chat has several Office files, so pass artifact_id: ${all.map((doc) => `#${doc.id} "${doc.title}" (${doc.format})`).join(', ')}.`);
     }
 
-    const bytes = this.store.getBytes(taskId, artifact.id);
+    const bytes = (await this.store.getBytes(taskId, artifact.id));
     if (!bytes) {
       throw new Error(`#${artifact.id} has no file stored.`);
     }
@@ -171,8 +171,8 @@ export class OfficeFiles {
   };
 
   /** Nothing waits between this read and the write that follows, so the file's version cannot change in between. */
-  private assertUnchanged(taskId: string, artifact: OfficeArtifact): void {
-    const now = this.store.get(taskId, artifact.id);
+  private async assertUnchanged(taskId: string, artifact: OfficeArtifact): Promise<void> {
+    const now = (await this.store.get(taskId, artifact.id));
     if (!now || now.version !== artifact.version) {
       throw new Error(CHANGED_MEANWHILE);
     }
@@ -183,16 +183,16 @@ export class OfficeFiles {
    * A file the user has open also gets the change merged into its editor. For Excel that takes `writes`, the cells written.
    */
   readonly change = async (taskId: string, id: number | undefined, fn: Edit, how: { writes?: Writes; cfg: ToolConfig }) =>
-    this.serial(this.target(taskId, id).artifact.id, async () => {
+    this.serial((await this.target(taskId, id)).artifact.id, async () => {
       // Saves what the user typed before the file is read.
-      const open = await this.live?.begin(this.target(taskId, id).artifact.id);
-      const { artifact, bytes } = this.target(taskId, id);
+      const open = await this.live?.begin((await this.target(taskId, id)).artifact.id);
+      const { artifact, bytes } = await this.target(taskId, id);
       try {
         const edited = await applyEdit({ artifact, bytes, open }, fn, how.writes);
         const text = await textOf(edited.out, artifact.format);
         const touched = await this.touchedBy(how, { artifact, bytes, open }, edited);
         this.assertUnchanged(taskId, artifact);
-        const next = this.writeClaimed(how.cfg, { taskId, artifactId: artifact.id, bytes: edited.out, markdown: text }, touched);
+        const next = await this.writeClaimed(how.cfg, { taskId, artifactId: artifact.id, bytes: edited.out, markdown: text }, touched);
         await this.showInEditor(next, edited, open, how.writes);
 
         return [
@@ -209,7 +209,7 @@ export class OfficeFiles {
   /** What the change touched, when anything claimed or to be claimed depends on it. */
   private async touchedBy(how: { writes?: Writes; cfg: ToolConfig }, file: OpenFile, edited: Edited): Promise<Touched | undefined> {
     const { artifact, bytes, open } = file;
-    if (!this.guard.isTracking(how.cfg, artifact.id)) {
+    if (!(await this.guard.isTracking(how.cfg, artifact.id))) {
       return undefined;
     }
 
@@ -225,15 +225,15 @@ export class OfficeFiles {
   }
 
   /** Stores a new version of a file, unless it would change what another agent holds. */
-  private writeClaimed(cfg: ToolConfig, write: { taskId: string; artifactId: number; bytes: Uint8Array; markdown: string }, touched: Touched | undefined) {
+  private async writeClaimed(cfg: ToolConfig, write: { taskId: string; artifactId: number; bytes: Uint8Array; markdown: string }, touched: Touched | undefined) {
     const { taskId, artifactId, bytes, markdown } = write;
     if (touched) {
-      this.guard.assertFree(cfg, artifactId, touched.isTouched);
+      (await this.guard.assertFree(cfg, artifactId, touched.isTouched));
     }
 
-    const next = this.store.writeOffice(taskId, artifactId, { bytes, markdown, actor: this.actorFor(cfg) });
+    const next = (await this.store.writeOffice(taskId, artifactId, { bytes, markdown, actor: this.actorFor(cfg) }));
     if (touched) {
-      this.guard.take(cfg, next.id, touched.parts);
+      (await this.guard.take(cfg, next.id, touched.parts));
     }
 
     return next;
@@ -256,10 +256,10 @@ export class OfficeFiles {
   readonly replaceOne = async (request: SlideRequest) => {
     const { taskId, id } = request;
 
-    return this.serial(this.target(taskId, id).artifact.id, async () => {
+    return this.serial((await this.target(taskId, id)).artifact.id, async () => {
       // Saves what the user typed before the file is read.
-      const open = await this.live?.begin(this.target(taskId, id).artifact.id);
-      const { artifact, bytes } = this.target(taskId, id);
+      const open = await this.live?.begin((await this.target(taskId, id)).artifact.id);
+      const { artifact, bytes } = await this.target(taskId, id);
       if (artifact.format !== 'pptx') {
         throw new Error('office_pptx_replace_slide works on PowerPoint files only.');
       }
@@ -282,9 +282,9 @@ export class OfficeFiles {
 
     const redone = await redoSlide(current, slide, spec, { resolveImage: (path) => inFolders(cfg, path), redo });
     const text = await textOf(redone.bytes, 'pptx');
-    const touched = this.guard.isTracking(cfg, artifact.id) ? await touchedSlides(current, redone.bytes) : undefined;
+    const touched = (await this.guard.isTracking(cfg, artifact.id)) ? await touchedSlides(current, redone.bytes) : undefined;
     this.assertUnchanged(taskId, artifact);
-    const next = this.writeClaimed(cfg, { taskId, artifactId: artifact.id, bytes: redone.bytes, markdown: text }, touched);
+    const next = await this.writeClaimed(cfg, { taskId, artifactId: artifact.id, bytes: redone.bytes, markdown: text }, touched);
     const lint = redone.warnings.length ? [`Layout problems to fix:\n- ${redone.warnings.join('\n- ')}`] : [];
 
     return [
@@ -308,7 +308,7 @@ export class OfficeFiles {
 
   /** A file the user just started, with nothing in it yet. */
   readonly isBlankFile = async (taskId: string, id: number, format: OfficeFormat) => {
-    const stored = this.store.get(taskId, id)?.markdown.trim();
+    const stored = (await this.store.get(taskId, id))?.markdown.trim();
     const blank = await textOf(await blankOffice(format), format);
 
     return stored === blank.trim();
@@ -316,8 +316,8 @@ export class OfficeFiles {
 
   /** Reads from the file without changing it. */
   readonly read = async <TResult>(cfg: ToolConfig, id: number | undefined, fn: (doc: Doc, artifact: Artifact) => TResult | Promise<TResult>) => {
-    const { artifact, bytes } = this.target(this.taskOf(cfg), id);
-    this.guard.renew(cfg, artifact.id);
+    const { artifact, bytes } = await this.target(this.taskOf(cfg), id);
+    (await this.guard.renew(cfg, artifact.id));
     try {
       return await withDocument(bytes, artifact.format, (doc) => fn(doc, artifact));
     } catch (e) {

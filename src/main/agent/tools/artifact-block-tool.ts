@@ -134,7 +134,7 @@ export function artifactBlockTool(session: ArtifactSession) {
   return tool(
     safe(async ({ artifact_id, base_revision, operations }, cfg) => {
       const taskId = taskOf(cfg);
-      const artifact = store.resolve(taskId, artifact_id);
+      const artifact = (await store.resolve(taskId, artifact_id));
       if (!artifact) {
         throw new Error('There is no artifact yet.');
       }
@@ -143,15 +143,15 @@ export function artifactBlockTool(session: ArtifactSession) {
         throw new Error(`Artifact #${artifact.id} "${artifact.title}" is a ${artifact.kind} artifact; only documents have blocks.`);
       }
 
-      const blocks = store.listBlocks(taskId, artifact.id);
+      const blocks = (await store.listBlocks(taskId, artifact.id));
       assertTitleStays(blocks, operations);
       const lost = session.lostComments();
-      const next = store.applyBlocks(taskId, artifact.id, writesFor(operations, blocks), {
+      const next = (await store.applyBlocks(taskId, artifact.id, writesFor(operations, blocks), {
         actor: actorFor(cfg),
         baseRevision: base_revision,
         onLost: lost.onLost
-      });
-      guard.takeChanged(cfg, artifact.markdown, next);
+      }));
+      (await guard.takeChanged(cfg, artifact.markdown, next));
 
       return `Changed ${operations.length} ${operations.length === 1 ? 'block' : 'blocks'} of artifact #${next.id} (version ${next.version}, revision ${next.revision}).${renameNote(artifact.title, next.title)} Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line.${lost.note()}${await lintNote(taskId, next)}`;
     }),

@@ -1,9 +1,10 @@
 import { eq, notExists, and, sql } from 'drizzle-orm';
 import type { DatabaseSync } from 'node:sqlite';
 import { splitBlocks } from '../../shared/block-merge';
-import { renderBlocks, DocBlockStore, newBlockId } from '../doc-blocks';
+import { renderBlocks, newBlockId } from '../doc-blocks';
 import { orm } from '../migrations';
 import { artifactVersions, artifacts, docBlockVersions, docBlocks } from '../schema';
+import { positionsBetween } from '../../shared/position-keys';
 
 /**
  * A file carries the text of a document, not its blocks. The text arrives here once, so the documents and versions that came in
@@ -11,7 +12,6 @@ import { artifactVersions, artifacts, docBlockVersions, docBlocks } from '../sch
  */
 export function buildImportedBlocks(db: DatabaseSync): void {
   const database = orm(db);
-  const blocks = new DocBlockStore(db);
   const documents = database
     .select({ id: artifacts.id, markdown: artifacts.markdown, revision: artifacts.revision })
     .from(artifacts)
@@ -29,7 +29,24 @@ export function buildImportedBlocks(db: DatabaseSync): void {
     .all();
   for (const document of documents) {
     const pieces = splitBlocks(document.markdown);
-    blocks.replaceWith(document.id, pieces, document.revision);
+    const positions = positionsBetween(null, null, pieces.length);
+    database.delete(docBlocks).where(eq(docBlocks.artifactId, document.id)).run();
+    if (pieces.length) {
+      database
+        .insert(docBlocks)
+        .values(
+          pieces.map((piece, i) => ({
+            id: newBlockId(),
+            artifactId: document.id,
+            position: positions[i],
+            text: piece.text,
+            tight: piece.tight,
+            changedIn: document.revision
+          }))
+        )
+        .run();
+    }
+
     database
       .update(artifacts)
       .set({ markdown: renderBlocks(pieces) })

@@ -86,22 +86,22 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
     'artifacts:new': async (_e, id, what) => {
       const made =
         what === 'doc'
-          ? (() => {
-              const title = artifacts.freeTitle(id, copy.system.files.untitledDocument, 'doc');
+          ? await (async () => {
+              const title = await artifacts.freeTitle(id, copy.system.files.untitledDocument, 'doc');
 
               return artifacts.create(id, title, BLANK_DOC, { kind: 'doc', actor: 'user' });
             })()
           : await (async () => {
               const bytes = await blankFile(what);
 
-              return artifacts.createFile(id, artifacts.freeTitle(id, untitledFile(what), 'file', what), {
+              return artifacts.createFile(id, await artifacts.freeTitle(id, untitledFile(what), 'file', what), {
                 format: what,
                 bytes,
                 markdown: (await textOfFile(bytes, what)) || '',
                 actor: 'user'
               });
             })();
-      const summary = artifacts.list(id).find((document) => document.id === made.id);
+      const summary = (await artifacts.list(id)).find((document) => document.id === made.id);
       if (!summary) {
         throw new Error(copy.system.files.notListed);
       }
@@ -109,10 +109,10 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
       return summary;
     },
     'artifacts:blank': (_e, format) => blankFile(format),
-    'artifacts:rename': (_e, id, doc, title) => {
-      artifacts.rename(id, doc, title, { actor: 'user' });
+    'artifacts:rename': async (_e, id, doc, title) => {
+      await artifacts.rename(id, doc, title, { actor: 'user' });
 
-      return artifacts.list(id).find((document) => document.id === doc)!;
+      return (await artifacts.list(id)).find((document) => document.id === doc)!;
     },
     'artifacts:delete': (_e, id, doc) => artifacts.remove(id, doc),
     'artifacts:save': (_e, ...[id, doc, md, base]) => artifacts.save(id, doc, md, base),
@@ -120,16 +120,21 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
     'artifacts:holdCursor': (_e, ...[id, doc, cursor]) => artifacts.holdCursor(id, doc, cursor),
     'artifacts:getBytes': (_e, id, doc, version) => artifacts.getBytes(id, doc, version),
     'artifacts:exportDocx': async (_e, id, doc) => {
-      const artifact = artifacts.get(id, doc);
+      const artifact = await artifacts.get(id, doc);
 
       return artifact?.kind === 'doc' ? writeDocx(artifact.markdown, 'uint8array') : null;
     },
-    'artifacts:exportPdf': (_e, id, doc) => writeArtifactPdf(artifacts.get(id, doc), () => artifacts.getBytes(id, doc)),
+    'artifacts:exportPdf': async (_e, id, doc) => {
+      const artifact = await artifacts.get(id, doc);
+      const bytes = await artifacts.getBytes(id, doc);
+
+      return writeArtifactPdf(artifact, () => bytes);
+    },
     'artifacts:saveBytes': async (_e, ...[id, doc, bytes, byUser]) => {
-      const artifact = artifacts.get(id, doc);
+      const artifact = await artifacts.get(id, doc);
       // If the engine cannot read the file, keep the old text rather than blanking it.
       const text = artifact?.kind === 'file' && artifact.format ? (await textOfFile(bytes, artifact.format)) || undefined : undefined;
-      artifacts.saveBytes(id, doc, { bytes, markdown: text, byUser });
+      await artifacts.saveBytes(id, doc, { bytes, markdown: text, byUser });
     },
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
     'artifacts:restore': (_e, id, doc, version) => artifacts.restore(id, doc, version, { actor: 'user' }),
@@ -140,10 +145,10 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
       return commentAsks.add(id, doc, { ...passage, pin: placed?.anchor }, body);
     },
     'comments:pin': async (_e, id, commentId, spot) => {
-      const comment = comments.list(id).find((candidate) => candidate.id === commentId && candidate.parentId === null);
+      const comment = (await comments.list(id)).find((candidate) => candidate.id === commentId && candidate.parentId === null);
       const placed = comment && (await anchorFor(artifacts, id, comment.docId, spot));
       if (placed) {
-        comments.setPin(id, commentId, placed.anchor, placed.quote);
+        await comments.setPin(id, commentId, placed.anchor, placed.quote);
       }
     },
     'comments:reply': (_e, id, parent, body) => commentAsks.reply(id, parent, body),

@@ -5,6 +5,7 @@ import { CommentStore } from '../comments';
 import { EventBus } from '../event-bus';
 import { AnchorFollower } from '../anchor-follow';
 import type { AppPaths } from '../paths';
+import { LocalBlobStore } from '../persistence';
 import type { ProjectStore } from '../projects';
 import { serveFrames, type FrameServer } from '../frame-scheme';
 import { tryElectron } from '../ipc/electron-ui';
@@ -19,11 +20,12 @@ export interface StoreOptions {
 
 /** What is saved for the chats. */
 export function createStores(paths: AppPaths, models: Models, projects: ProjectStore, options: StoreOptions = {}) {
-  const { db } = models;
-  const artifacts = new ArtifactStore(db);
-  const comments = new CommentStore(db);
-  artifacts.anchors = new AnchorFollower(comments, (threadId, docId) => {
-    const moved = artifacts.get(threadId, docId);
+  const { appDb } = models;
+  const blobs = new LocalBlobStore(join(paths.history, 'blobs'));
+  const artifacts = new ArtifactStore(appDb, Date.now, blobs);
+  const comments = new CommentStore(appDb);
+  artifacts.anchors = new AnchorFollower(comments, async (threadId, docId) => {
+    const moved = await artifacts.get(threadId, docId);
     if (moved) {
       artifacts.onChange?.(threadId, docId, moved.version, moved.actor);
     }

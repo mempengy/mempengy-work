@@ -85,11 +85,11 @@ export interface HuddleRunOptions {
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 function createStores() {
-  const { db, threads, transcripts } = openStores();
-  const artifacts = new ArtifactStore(db);
-  const comments = new CommentStore(db);
+  const { appDb, db, threads, transcripts } = openStores();
+  const artifacts = new ArtifactStore(appDb);
+  const comments = new CommentStore(appDb);
   const huddles = newHuddleStore(db);
-  const claims = new ClaimStore(db, (actor) => {
+  const claims = new ClaimStore(appDb, (actor) => {
     const member = huddles.member(agentIdOf(actor) ?? '');
 
     return member ? member.name : 'a member';
@@ -313,7 +313,7 @@ export async function runHuddle(task: HuddleTask, setup: Setup, options: HuddleR
   const { meter, threads, artifacts, runs, service, runText, lastAnswer } = world;
 
   const parent = await threads.create(null, options.model, { title: task.id });
-  const doc = artifacts.create(parent.id, task.id, startingDocument(task));
+  const doc = await artifacts.create(parent.id, task.id, startingDocument(task));
   const timeoutMs = options.timeoutMs ?? 20 * 60_000;
   const idleMs = options.idleMs ?? 30_000;
   const t0 = Date.now();
@@ -348,7 +348,7 @@ export async function runHuddle(task: HuddleTask, setup: Setup, options: HuddleR
     ended,
     ...(error ? { error } : {}),
     seconds: Math.round((Date.now() - t0) / 100) / 10,
-    document: artifacts.get(parent.id, doc.id)?.markdown ?? '',
+    document: (await artifacts.get(parent.id, doc.id))?.markdown ?? '',
     summary: lastAnswer.get(parent.id) ?? runText.get(parent.id) ?? '',
     floor,
     members,

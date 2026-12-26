@@ -7,8 +7,8 @@ import type { ArtifactStore } from '../../src/main/artifacts';
  * A user's edit of a document, as the editor would send it: the new text split into blocks, each paired with the stored block it
  * continues. A block with the same words keeps its ID; between two such blocks, the ones left over are paired in order.
  */
-export function saveText(store: ArtifactStore, threadId: string, docId: number, markdown: string) {
-  const stored = store.listBlocks(threadId, docId);
+export async function saveText(store: ArtifactStore, threadId: string, docId: number, markdown: string) {
+  const stored = (await store.listBlocks(threadId, docId));
   const incoming = splitBlocks(markdown);
   const ids: (string | undefined)[] = incoming.map(() => undefined);
   const taken = new Set<string>();
@@ -39,5 +39,5 @@ export function saveText(store: ArtifactStore, threadId: string, docId: number, 
   });
   const after = incoming.map((block, i) => ({ id: ids[i] ?? newBlockId(), text: block.text, tight: block.tight }));
 
-  return store.saveBlocks(threadId, docId, diffTextBlocks(stored, after));
+  return (await store.saveBlocks(threadId, docId, diffTextBlocks(stored, after)));
 }
