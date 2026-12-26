@@ -136,8 +136,8 @@ export const browserMain: MainFeature = {
           }
         },
         input: (tabId, event) => {
-          if (!isDesktop) {
-            void headless?.service(tabId)?.dispatchInput(event);
+          if (!isDesktop && headless?.isControlled(tabId)) {
+            void headless.service(tabId)?.dispatchInput(event);
           }
         }
       })

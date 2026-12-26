@@ -96,7 +96,9 @@ export const copy = featureCopy('browser', {
     shownElsewhere: 'This page is showing in the other pane.',
     showHere: 'Show it here',
     liveView: 'Live view',
-    liveViewNote: 'View only — watching your cloud browser'
+    liveViewNote: 'View only — click Take over to interact',
+    liveControl: "You're in control",
+    liveControlNote: 'Streamed from your cloud browser — clicks and typing may feel slightly delayed'
   },
   system: {
     typing: 'Typing',

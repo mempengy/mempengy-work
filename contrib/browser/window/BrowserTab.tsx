@@ -78,14 +78,44 @@ function pageRect(rect: DOMRect, isSplit: boolean): DOMRect {
   return { x: rect.x + left, y: rect.y + top, width: rect.width - left - right, height: rect.height - top - bottom } as DOMRect;
 }
 
-/** Headless livestream viewport used in Web App mode: displays a view-only live stream of the cloud browser. */
-function LivestreamSlot({ tabId, visible, title }: { tabId: string; visible: boolean; title: string }) {
-  const ref = useRef<HTMLDivElement>(null);
+/** Maps a pointer event inside an `object-contain` livestream image to CDP viewport coordinates. */
+function framePoint(event: MouseEvent, image: HTMLImageElement, frameWidth: number, frameHeight: number): { x: number; y: number } | null {
+  const rect = image.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0 || frameWidth <= 0 || frameHeight <= 0) {
+    return null;
+  }
+
+  const scale = Math.min(rect.width / frameWidth, rect.height / frameHeight);
+  const drawnWidth = frameWidth * scale;
+  const drawnHeight = frameHeight * scale;
+  const offsetX = rect.left + (rect.width - drawnWidth) / 2;
+  const offsetY = rect.top + (rect.height - drawnHeight) / 2;
+  const x = Math.round((event.clientX - offsetX) / scale);
+  const y = Math.round((event.clientY - offsetY) / scale);
+  if (x < 0 || y < 0 || x > frameWidth || y > frameHeight) {
+    return null;
+  }
+
+  return { x, y };
+}
+
+function mouseButtonOf(button: number): 'left' | 'middle' | 'right' {
+  if (button === 1) {
+    return 'middle';
+  }
+
+  return button === 2 ? 'right' : 'left';
+}
+
+/** Headless livestream viewport used in Web App mode: view-only by default, interactive once the user clicks Take over. */
+function LivestreamSlot({ tabId, visible, title, isControlled }: { tabId: string; visible: boolean; title: string; isControlled: boolean }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
   const frame = browserFrames.value[tabId];
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) {
+    const container = containerRef.current;
+    if (!container) {
       return;
     }
 
@@ -96,7 +126,7 @@ function LivestreamSlot({ tabId, visible, title }: { tabId: string; visible: boo
         return;
       }
 
-      const rect = el.getBoundingClientRect();
+      const rect = container.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         void browserApi.bounds(tabId, { x: 0, y: 0, width: Math.round(rect.width), height: Math.round(rect.height) });
       }
@@ -104,7 +134,7 @@ function LivestreamSlot({ tabId, visible, title }: { tabId: string; visible: boo
 
     report();
     const observer = new ResizeObserver(report);
-    observer.observe(el);
+    observer.observe(container);
 
     return () => {
       observer.disconnect();
@@ -112,21 +142,87 @@ function LivestreamSlot({ tabId, visible, title }: { tabId: string; visible: boo
     };
   }, [tabId, visible]);
 
+  useEffect(() => {
+    if (isControlled && visible) {
+      containerRef.current?.focus();
+    }
+  }, [isControlled, visible]);
+
+  const sendMouse = (type: 'mousePressed' | 'mouseReleased', event: MouseEvent) => {
+    if (!isControlled || !frame || !imageRef.current) {
+      return;
+    }
+
+    const point = framePoint(event, imageRef.current, frame.width, frame.height);
+    if (!point) {
+      return;
+    }
+
+    containerRef.current?.focus();
+    void browserApi.input(tabId, { kind: 'mouse', type, x: point.x, y: point.y, button: mouseButtonOf(event.button), clickCount: 1 });
+  };
+
+  const sendWheel = (event: WheelEvent) => {
+    if (!isControlled || !frame || !imageRef.current) {
+      return;
+    }
+
+    const point = framePoint(event, imageRef.current, frame.width, frame.height);
+    if (!point) {
+      return;
+    }
+
+    event.preventDefault();
+    void browserApi.input(tabId, { kind: 'wheel', x: point.x, y: point.y, deltaX: event.deltaX, deltaY: event.deltaY });
+  };
+
+  const sendKey = (type: 'keyDown' | 'keyUp', event: KeyboardEvent) => {
+    if (!isControlled) {
+      return;
+    }
+
+    if (event.metaKey || event.ctrlKey) {
+      return;
+    }
+
+    event.preventDefault();
+    const text = type === 'keyDown' && event.key.length === 1 ? event.key : undefined;
+    void browserApi.input(tabId, { kind: 'key', type, key: event.key, ...(text ? { text } : {}) });
+  };
+
   return (
     <div class="flex min-h-0 flex-1 flex-col bg-background">
-      <div class="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground transition-opacity duration-200">
-        <div class="flex items-center gap-2">
+      <div
+        class={cn(
+          'flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-xs text-muted-foreground transition-colors duration-200',
+          isControlled ? 'bg-primary/5' : 'bg-muted/40'
+        )}
+      >
+        <div class="flex min-w-0 items-center gap-2">
           <span class="relative flex size-2 shrink-0">
-            <span class="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60" />
-            <span class="relative inline-flex size-2 rounded-full bg-success" />
+            <span class={cn('absolute inline-flex size-full animate-ping rounded-full opacity-60', isControlled ? 'bg-primary' : 'bg-success')} />
+            <span class={cn('relative inline-flex size-2 rounded-full transition-colors duration-200', isControlled ? 'bg-primary' : 'bg-success')} />
           </span>
-          <span class="font-medium text-foreground">{browserCopy.pane.liveView}</span>
-          <span>{browserCopy.pane.liveViewNote}</span>
+          <span class="shrink-0 font-medium text-foreground">{isControlled ? browserCopy.pane.liveControl : browserCopy.pane.liveView}</span>
+          <span class="truncate">{isControlled ? browserCopy.pane.liveControlNote : browserCopy.pane.liveViewNote}</span>
         </div>
       </div>
-      <div ref={ref} class="relative min-h-0 flex-1 cursor-default overflow-hidden bg-background">
+      <div
+        ref={containerRef}
+        tabIndex={isControlled ? 0 : -1}
+        onMouseDown={(event) => sendMouse('mousePressed', event)}
+        onMouseUp={(event) => sendMouse('mouseReleased', event)}
+        onWheel={sendWheel}
+        onKeyDown={(event) => sendKey('keyDown', event)}
+        onKeyUp={(event) => sendKey('keyUp', event)}
+        class={cn(
+          'relative min-h-0 flex-1 overflow-hidden bg-background outline-none transition-shadow duration-200',
+          isControlled ? 'cursor-auto focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/40' : 'cursor-default'
+        )}
+      >
         {frame ? (
           <img
+            ref={imageRef}
             src={frame.dataUrl}
             alt={title}
             draggable={false}
@@ -141,9 +237,9 @@ function LivestreamSlot({ tabId, visible, title }: { tabId: string; visible: boo
 }
 
 /** In Electron, the page is a native WebContentsView laid over this slot; in Web mode, renders a CDP livestream. */
-function BrowserSlot(props: { tabId: string; visible: boolean; isOpened: boolean; title: string }) {
+function BrowserSlot(props: { tabId: string; visible: boolean; isOpened: boolean; title: string; isControlled: boolean }) {
   if (renderSurface() === 'web') {
-    return <LivestreamSlot tabId={props.tabId} visible={props.visible} title={props.title} />;
+    return <LivestreamSlot tabId={props.tabId} visible={props.visible} title={props.title} isControlled={props.isControlled} />;
   }
 
   return <NativeBrowserSlot {...props} />;
@@ -421,6 +517,7 @@ export function BrowserTab({ tab, live }: { tab: ContribTab; live: boolean }) {
             visible={live && !overlay.mounted && isPageHere}
             isOpened={isOpened}
             title={browserLabel({ url, title: pageInfo?.title ?? tab.title })}
+            isControlled={Boolean(pageInfo?.controlled)}
           />
         ) : (
           <FakeBrowserPage />

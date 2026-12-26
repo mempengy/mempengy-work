@@ -665,6 +665,10 @@ export class HeadlessBrowserManager implements BrowserToolManager {
         ? this.tabs.get(targetId)!
         : (await this.open(threadId, undefined, undefined, true), this.tabs.get(this.current.get(threadId)!)!);
     const id = opened.stateObj.id;
+    if (this.controlled.has(id)) {
+      throw new Error(`The user has taken over tab ${id}. Do not use it; use another tab or ask the user to hand it back.`);
+    }
+
     this.busyN.set(id, (this.busyN.get(id) ?? 0) + 1);
     this.emitEvent({ type: 'state', ...this.describeTab(id) });
     this.working.use(threadId, id);
