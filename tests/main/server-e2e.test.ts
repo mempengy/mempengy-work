@@ -125,17 +125,21 @@ describe('Full headless mempengy-server E2E', () => {
           assert.equal(docxBytes[0], 0x50); // 'P'
           assert.equal(docxBytes[1], 0x4b); // 'K'
 
-          // Cloud workspace file upload -> tree -> streaming download -> path/git refusal
-          const uploadBytes = new TextEncoder().encode('Q4 revenue forecast');
-          const uploaded = await transport.invoke('files:upload', 'briefs/q4.txt', uploadBytes, thread.id);
-          assert.equal(uploaded.path, 'briefs/q4.txt');
+          // Cloud workspace file upload -> files:read Uint8Array round-trip -> streaming download -> path/git refusal
+          const uploadBytes = new TextEncoder().encode('# Q4 Forecast\nRevenue up 20%');
+          const uploaded = await transport.invoke('files:upload', 'briefs/q4.md', uploadBytes, thread.id);
+          assert.equal(uploaded.path, 'briefs/q4.md');
           assert.equal(uploaded.size, uploadBytes.byteLength);
 
-          const dlResponse = await fetch(`${running.url}/api/files/download?path=${encodeURIComponent('briefs/q4.txt')}&threadId=${encodeURIComponent(thread.id)}`, {
+          const preview = await transport.invoke('files:read', 'briefs/q4.md', thread.id);
+          assert.ok(preview.bytes instanceof Uint8Array, 'files:read must decode bytes back into a Uint8Array');
+          assert.equal(new TextDecoder().decode(preview.bytes), '# Q4 Forecast\nRevenue up 20%');
+
+          const dlResponse = await fetch(`${running.url}/api/files/download?path=${encodeURIComponent('briefs/q4.md')}&threadId=${encodeURIComponent(thread.id)}`, {
             headers: { authorization: `Bearer ${token}` }
           });
           assert.equal(dlResponse.status, 200);
-          assert.match(dlResponse.headers.get('content-disposition') ?? '', /attachment; filename="q4\.txt"/);
+          assert.match(dlResponse.headers.get('content-disposition') ?? '', /attachment; filename="q4\.md"/);
           assert.deepEqual(new Uint8Array(await dlResponse.arrayBuffer()), uploadBytes);
 
           await assert.rejects(() => transport.invoke('files:upload', '.git/config', uploadBytes, thread.id));

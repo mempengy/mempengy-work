@@ -79,6 +79,10 @@ export class EventHub {
     return delivered;
   }
 
+  has(clientId: string): boolean {
+    return this.clients.has(clientId);
+  }
+
   get size(): number {
     return this.clients.size;
   }

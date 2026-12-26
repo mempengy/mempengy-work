@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { EventChannel, IpcEvents } from '../../shared/ipc';
-import { isBlobArgRef, type EventFrame, type HostDiscovery, type RpcRequest, type RpcResponse, type WebBootstrap } from '../../shared/transport';
+import { encodeRpcValue, isBlobArgRef, type EventFrame, type HostDiscovery, type RpcRequest, type RpcResponse, type WebBootstrap } from '../../shared/transport';
 import type { BlobStore } from '../persistence/blob-store';
 import type { EventHub } from '../platform/types';
 import { theme } from '../../themes/active';
@@ -305,7 +305,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           const { resolved, cleanupKeys: keys } = await resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs);
           cleanupKeys.push(...keys);
           const result = await handler(senderId, ...resolved);
-          sendJson(response, 200, { ok: true, result } satisfies RpcResponse);
+          sendJson(response, 200, { ok: true, result: encodeRpcValue(result) } satisfies RpcResponse);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           sendJson(response, 500, { ok: false, error: message } satisfies RpcResponse);

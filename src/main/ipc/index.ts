@@ -207,7 +207,7 @@ function nodeSinkRegistry() {
     const id = String(clientId ?? 'http');
     let sink = sinks.get(id);
     if (!sink) {
-      sink = { send: (delta) => push(id, 'chat:delta', delta), alive: () => (getEventHub()?.size ?? 0) > 0 };
+      sink = { send: (delta) => push(id, 'chat:delta', delta), alive: () => getEventHub()?.has(id) ?? false };
       sinks.set(id, sink);
     }
 

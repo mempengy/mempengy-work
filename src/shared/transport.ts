@@ -47,6 +47,85 @@ export function isBlobArgRef(value: unknown): value is BlobArgRef {
   return typeof value === 'object' && value !== null && typeof (value as BlobArgRef).__pengyBlobKey === 'string';
 }
 
+/** Inline binary marker for nested `Uint8Array` values inside JSON-RPC responses (e.g. `files:read`). */
+export interface BinaryValueRef {
+  __pengyBytes: string;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+  }
+
+  let binary = '';
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+
+  return btoa(binary);
+}
+
+function base64ToBytes(encoded: string): Uint8Array {
+  if (typeof Buffer !== 'undefined') {
+    const buf = Buffer.from(encoded, 'base64');
+
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  }
+
+  const binary = atob(encoded);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i);
+  }
+
+  return out;
+}
+
+/** Recursively encodes any nested `Uint8Array` values for JSON-RPC transport. */
+export function encodeRpcValue(value: unknown): unknown {
+  if (value instanceof Uint8Array) {
+    return { __pengyBytes: bytesToBase64(value) } satisfies BinaryValueRef;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(encodeRpcValue);
+  }
+
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      out[key] = encodeRpcValue(item);
+    }
+
+    return out;
+  }
+
+  return value;
+}
+
+/** Recursively decodes `{ __pengyBytes }` markers back into `Uint8Array` instances. */
+export function decodeRpcValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(decodeRpcValue);
+  }
+
+  if (value && typeof value === 'object') {
+    const candidate = value as Partial<BinaryValueRef>;
+    if (typeof candidate.__pengyBytes === 'string' && Object.keys(value).length === 1) {
+      return base64ToBytes(candidate.__pengyBytes);
+    }
+
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      out[key] = decodeRpcValue(item);
+    }
+
+    return out;
+  }
+
+  return value;
+}
+
 /** Well-known host discovery response (`GET /.well-known/mempengy`). */
 export interface HostDiscovery {
   name: string;

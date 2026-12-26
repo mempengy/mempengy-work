@@ -2,6 +2,7 @@ import type { ContribChannel } from '../../../shared/contrib';
 import type { Channel, EventChannel, IpcEvents, IpcInvoke, WorkspaceTree } from '../../../shared/ipc';
 import {
   BINARY_RETURN_CHANNELS,
+  decodeRpcValue,
   type BlobArgRef,
   type EventFrame,
   type RpcRequest,
@@ -34,10 +35,13 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
   const listeners = new Map<EventChannel, Set<(payload: unknown) => void>>();
 
   let closed = false;
-  let hasConnectedOnce = false;
   let attempt = 0;
   let socket: WebSocket | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let resolveReady: (() => void) | null = null;
+  let readyPromise: Promise<void> = new Promise((resolve) => {
+    resolveReady = resolve;
+  });
 
   const baseAuthHeaders = (): Record<string, string> => ({
     'x-pengy-client-id': clientId,
@@ -65,12 +69,10 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
     socket = ws;
 
     ws.onopen = () => {
-      const reconnected = hasConnectedOnce;
-      hasConnectedOnce = true;
       attempt = 0;
-      if (reconnected) {
-        options.onReconnect?.();
-      }
+      resolveReady?.();
+      resolveReady = null;
+      options.onReconnect?.();
     };
 
     ws.onmessage = (event) => {
@@ -94,6 +96,9 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
         return;
       }
 
+      readyPromise = new Promise((resolve) => {
+        resolveReady = resolve;
+      });
       const delay = Math.min(maxDelayMs, baseDelayMs * 2 ** attempt);
       attempt++;
       reconnectTimer = setTimeout(connectEvents, delay);
@@ -123,6 +128,11 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
   }
 
   async function rpc(channel: string, args: unknown[]): Promise<unknown> {
+    // Ensure the WebSocket clientId is registered on the server before attaching live chat deltas.
+    if (channel === 'chat:attach' && socket?.readyState !== WebSocket.OPEN) {
+      await Promise.race([readyPromise, new Promise((resolve) => setTimeout(resolve, 2000))]);
+    }
+
     const prepared = await prepareArgs(args);
     const body: RpcRequest = { channel, args: prepared };
 
@@ -158,7 +168,7 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
       throw new Error(data.error);
     }
 
-    return data.result;
+    return decodeRpcValue(data.result);
   }
 
   return {
