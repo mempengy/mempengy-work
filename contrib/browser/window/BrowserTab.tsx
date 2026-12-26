@@ -107,6 +107,27 @@ function mouseButtonOf(button: number): 'left' | 'middle' | 'right' {
   return button === 2 ? 'right' : 'left';
 }
 
+/** Status banner shown above the cloud browser viewport in Web mode. */
+function LivestreamBanner({ isControlled }: { isControlled: boolean }) {
+  return (
+    <div
+      class={cn(
+        'flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-xs text-muted-foreground transition-colors duration-200',
+        isControlled ? 'bg-primary/5' : 'bg-muted/40'
+      )}
+    >
+      <div class="flex min-w-0 items-center gap-2">
+        <span class="relative flex size-2 shrink-0">
+          <span class={cn('absolute inline-flex size-full animate-ping rounded-full opacity-60', isControlled ? 'bg-primary' : 'bg-success')} />
+          <span class={cn('relative inline-flex size-2 rounded-full transition-colors duration-200', isControlled ? 'bg-primary' : 'bg-success')} />
+        </span>
+        <span class="shrink-0 font-medium text-foreground">{isControlled ? browserCopy.pane.liveControl : browserCopy.pane.liveView}</span>
+        <span class="truncate">{isControlled ? browserCopy.pane.liveControlNote : browserCopy.pane.liveViewNote}</span>
+      </div>
+    </div>
+  );
+}
+
 /** Headless livestream viewport used in Web App mode: view-only by default, interactive once the user clicks Take over. */
 function LivestreamSlot({ tabId, visible, title, isControlled }: { tabId: string; visible: boolean; title: string; isControlled: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -191,47 +212,30 @@ function LivestreamSlot({ tabId, visible, title, isControlled }: { tabId: string
   };
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col bg-background">
-      <div
-        class={cn(
-          'flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-xs text-muted-foreground transition-colors duration-200',
-          isControlled ? 'bg-primary/5' : 'bg-muted/40'
-        )}
-      >
-        <div class="flex min-w-0 items-center gap-2">
-          <span class="relative flex size-2 shrink-0">
-            <span class={cn('absolute inline-flex size-full animate-ping rounded-full opacity-60', isControlled ? 'bg-primary' : 'bg-success')} />
-            <span class={cn('relative inline-flex size-2 rounded-full transition-colors duration-200', isControlled ? 'bg-primary' : 'bg-success')} />
-          </span>
-          <span class="shrink-0 font-medium text-foreground">{isControlled ? browserCopy.pane.liveControl : browserCopy.pane.liveView}</span>
-          <span class="truncate">{isControlled ? browserCopy.pane.liveControlNote : browserCopy.pane.liveViewNote}</span>
-        </div>
-      </div>
-      <div
-        ref={containerRef}
-        tabIndex={isControlled ? 0 : -1}
-        onMouseDown={(event) => sendMouse('mousePressed', event)}
-        onMouseUp={(event) => sendMouse('mouseReleased', event)}
-        onWheel={sendWheel}
-        onKeyDown={(event) => sendKey('keyDown', event)}
-        onKeyUp={(event) => sendKey('keyUp', event)}
-        class={cn(
-          'relative min-h-0 flex-1 overflow-hidden bg-background outline-none transition-shadow duration-200',
-          isControlled ? 'cursor-auto focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/40' : 'cursor-default'
-        )}
-      >
-        {frame ? (
-          <img
-            ref={imageRef}
-            src={frame.dataUrl}
-            alt={title}
-            draggable={false}
-            class="size-full select-none object-contain transition-opacity duration-200"
-          />
-        ) : (
-          <div class="grid h-full place-items-center text-xs text-muted-foreground">{browserCopy.newTab}</div>
-        )}
-      </div>
+    <div
+      ref={containerRef}
+      tabIndex={isControlled ? 0 : -1}
+      onMouseDown={(event) => sendMouse('mousePressed', event)}
+      onMouseUp={(event) => sendMouse('mouseReleased', event)}
+      onWheel={sendWheel}
+      onKeyDown={(event) => sendKey('keyDown', event)}
+      onKeyUp={(event) => sendKey('keyUp', event)}
+      class={cn(
+        'relative min-h-0 flex-1 overflow-hidden bg-background outline-none transition-shadow duration-200',
+        isControlled ? 'cursor-auto focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/40' : 'cursor-default'
+      )}
+    >
+      {frame ? (
+        <img
+          ref={imageRef}
+          src={frame.dataUrl}
+          alt={title}
+          draggable={false}
+          class="size-full select-none object-contain transition-opacity duration-200"
+        />
+      ) : (
+        <div class="grid h-full place-items-center text-xs text-muted-foreground">{browserCopy.newTab}</div>
+      )}
     </div>
   );
 }
@@ -510,6 +514,7 @@ export function BrowserTab({ tab, live }: { tab: ContribTab; live: boolean }) {
         <AskAreaButton isSelecting={!!shot} hasPage={!!url} onStart={() => void startSelect()} onCancel={endSelect} />
         <ControlButton tabId={tabId} pageInfo={pageInfo} />
       </div>
+      {renderSurface() === 'web' && <LivestreamBanner isControlled={Boolean(pageInfo?.controlled)} />}
       <div class="relative flex min-h-0 flex-1 flex-col">
         {window.pengy ? (
           <BrowserSlot
