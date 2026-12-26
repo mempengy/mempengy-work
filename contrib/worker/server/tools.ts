@@ -5,7 +5,7 @@ import type { ToolConfig } from '../../../src/feature-api/main';
 
 export interface WorkerToolDeps {
   workers: Pick<WorkerStore, 'isWorker' | 'running' | 'byName' | 'list' | 'createWorktree' | 'changes' | 'merge' | 'remove' | 'markTold'>;
-  rootOf: (threadId: string) => string | null;
+  rootOf: (threadId: string) => Promise<string | null> | string | null;
   /** Creates the worker's chat in its worktree and starts it on the task. Returns the chat's id. */
   startChat: (parentThreadId: string, name: string, worktree: { branch: string; path: string; baseCommit: string; deps: boolean }, task: string) => string;
   stop: (threadId: string) => void;
@@ -69,7 +69,7 @@ function spawnTool({ deps, guard }: WorkerContext) {
         return `Error: A worker called "${existing.name}" already exists (${existing.status}). Pick another name, or merge or discard it first.`;
       }
 
-      const root = deps.rootOf(parent);
+      const root = await deps.rootOf(parent);
       if (!root) {
         throw new Error('This chat has no project folder.');
       }
@@ -148,7 +148,7 @@ function mergeTool({ deps, guard, find }: WorkerContext) {
   return tool(
     guard(async (i: { name: string }, parent) => {
       const worker = find(parent, i.name);
-      const root = deps.rootOf(parent);
+      const root = await deps.rootOf(parent);
       if (!root) {
         throw new Error('This chat has no project folder.');
       }
@@ -172,7 +172,7 @@ function discardTool({ deps, guard, find }: WorkerContext) {
   return tool(
     guard(async (i: { name: string }, parent) => {
       const worker = find(parent, i.name);
-      const root = deps.rootOf(parent);
+      const root = await deps.rootOf(parent);
       if (!root) {
         throw new Error('This chat has no project folder.');
       }

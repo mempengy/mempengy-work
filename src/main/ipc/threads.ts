@@ -18,8 +18,8 @@ const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfA
     'threads:titles': (_e, query, mode) => threads.searchTitles(query, mode),
     'threads:search': (_e, query) => joinHits(transcripts.search(query), searchFeatures(query, SEARCH_LIMIT), SEARCH_LIMIT),
     // A chat in a project is always in the project's mode, whatever the caller says.
-    'threads:create': (_e, ...[title, projectId, workspaceId, mode, deferCodeProject, permission]) => {
-      const project = projectId ? projects.getProject(projectId) : undefined;
+    'threads:create': async (_e, ...[title, projectId, workspaceId, mode, deferCodeProject, permission]) => {
+      const project = projectId ? await projects.getProject(projectId) : undefined;
       const chosenMode = project?.mode ?? (mode === 'code' ? 'code' : 'work');
       // A new-chat draft may opt in to a brief projectless state while its folder-backed project is created.
       if (chosenMode === 'code' && !project?.folderPath && !deferCodeProject) {
@@ -51,13 +51,13 @@ const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfA
 
       threads.setSandbox(id, !!isEnabled);
     },
-    'threads:environment': (_e, id) => ({
-      folder: rootIfAny(id),
+    'threads:environment': async (_e, id) => ({
+      folder: await rootIfAny(id),
       sandbox: threads.sandboxChoice(id),
       isSandboxLocked: threads.sandboxFollowers(id).some((follower) => runs.isBusy(follower))
     }),
-    'threads:move': (_e, id, projectId) => {
-      const to = projectId ? projects.getProject(projectId) : undefined;
+    'threads:move': async (_e, id, projectId) => {
+      const to = projectId ? await projects.getProject(projectId) : undefined;
       const from = threads.get(id)?.mode;
       if (to && to.mode !== from) {
         throw new Error(copy.system.chats.wrongProject(to.mode, from));
@@ -76,34 +76,34 @@ const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfA
 const projectHandlers = ({ settings, projects }: Deps) =>
   ({
     'workspaces:list': () => projects.tree(),
-    'workspaces:create': (_e, name) => {
-      projects.createWorkspace(name);
+    'workspaces:create': async (_e, name) => {
+      await projects.createWorkspace(name);
 
       return projects.tree();
     },
-    'workspaces:rename': (_e, id, name) => {
-      projects.renameWorkspace(id, name);
+    'workspaces:rename': async (_e, id, name) => {
+      await projects.renameWorkspace(id, name);
 
       return projects.tree();
     },
-    'workspaces:delete': (_e, id) => {
-      projects.deleteWorkspace(id);
+    'workspaces:delete': async (_e, id) => {
+      await projects.deleteWorkspace(id);
 
       return projects.tree();
     },
     'projects:missingFolders': (_e, id) => projects.missingFolders(id),
-    'projects:create': (_e, ...[workspaceId, name, instructions, folderPath, mode, extraFolders]) => {
-      projects.createProject(workspaceId, name, { instructions, folderPath, mode: mode === 'code' ? 'code' : 'work', extraFolders });
+    'projects:create': async (_e, ...[workspaceId, name, instructions, folderPath, mode, extraFolders]) => {
+      await projects.createProject(workspaceId, name, { instructions, folderPath, mode: mode === 'code' ? 'code' : 'work', extraFolders });
 
       return projects.tree();
     },
-    'projects:update': (_e, id, patch) => {
-      projects.updateProject(id, patch);
+    'projects:update': async (_e, id, patch) => {
+      await projects.updateProject(id, patch);
 
       return projects.tree();
     },
-    'projects:delete': (_e, id) => {
-      projects.deleteProject(id);
+    'projects:delete': async (_e, id) => {
+      await projects.deleteProject(id);
 
       return projects.tree();
     },
@@ -115,8 +115,8 @@ const projectHandlers = ({ settings, projects }: Deps) =>
 
       return choice.canceled || !choice.filePaths[0] ? null : choice.filePaths[0];
     },
-    'projects:activate': (_e, id) => {
-      const project = id ? projects.getProject(id) : undefined;
+    'projects:activate': async (_e, id) => {
+      const project = id ? await projects.getProject(id) : undefined;
 
       return settings.setWorkspace(project?.folderPath ?? null);
     }

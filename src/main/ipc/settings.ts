@@ -51,14 +51,14 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
     'settings:finishOnboarding': () => settings.finishOnboarding(),
     'settings:restartOnboarding': () => settings.restartOnboarding(),
     'instructions:setGlobal': (_e, text) => settings.setInstructions(text),
-    'instructions:project': (_e, threadId) => readProject(threadId ? rootIfAny(threadId) : settings.workspace),
-    'instructions:saveProject': (_e, content, threadId) => {
-      const folder = threadId ? rootIfAny(threadId) : settings.workspace;
+    'instructions:project': async (_e, threadId) => readProject(threadId ? await rootIfAny(threadId) : settings.workspace),
+    'instructions:saveProject': async (_e, content, threadId) => {
+      const folder = threadId ? await rootIfAny(threadId) : settings.workspace;
       saveProject(folder, content);
 
       return readProject(folder);
     },
-    'instructions:draft': (_e, threadId, scope) => draftInstructions({ settings, agent }, threadId, rootIfAny(threadId), scope),
+    'instructions:draft': async (_e, threadId, scope) => draftInstructions({ settings, agent }, threadId, await rootIfAny(threadId), scope),
     'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
     'settings:setVariant': (_e, model, variant) => settings.setVariant(model, variant),
     'settings:selectModelVariant': (_e, model, variant) => settings.selectModelVariant(model, variant),

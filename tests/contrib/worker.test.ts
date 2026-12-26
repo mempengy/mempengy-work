@@ -161,15 +161,16 @@ test('the tools refuse from inside a worker, cap running workers, and wait for a
 test('a worker chat works in its worktree, and goes back to its project folder once merged', async () => {
   const { root, store, spawn, data: dataDir, db } = setup();
   const { ProjectStore } = await import('../../src/main/projects');
-  const projects = new ProjectStore(db, dataDir);
-  const ws = projects.tree().workspaces[0].id;
-  const project = projects.createProject(ws, 'App', { instructions: '', folderPath: root, mode: 'code' });
+  const { wrapSqliteDatabase } = await import('../../src/main/persistence');
+  const projects = new ProjectStore(wrapSqliteDatabase(db), dataDir);
+  const ws = (await projects.tree()).workspaces[0].id;
+  const project = await projects.createProject(ws, 'App', { instructions: '', folderPath: root, mode: 'code' });
   projects.worktreeOf = (id) => store.pathOf(id);
   const { child, wt } = await spawn('inplace');
   db.prepare('UPDATE threads SET project_id = ? WHERE id = ?').run(project.id, child.id);
-  assert.equal(projects.rootOf(child.id), wt.path);
+  assert.equal(await projects.rootOf(child.id), wt.path);
   await store.remove(root, store.get(child.id)!, 'discarded');
-  assert.equal(projects.rootOf(child.id), root);
+  assert.equal(await projects.rootOf(child.id), root);
 });
 
 test(

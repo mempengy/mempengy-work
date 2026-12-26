@@ -35,7 +35,7 @@ export class BrowserFiles {
    * The address that shows the file `raw` names (a path, or a `file://` URL), or null when it is not naming a file. Throws for a
    * file the chat may not open.
    */
-  addressOf(threadId: string, raw: string): URL | null {
+  async addressOf(threadId: string, raw: string): Promise<URL | null> {
     if (raw.startsWith(`${FILE_SCHEME}:`)) {
       return this.ownAddress(threadId, raw);
     }
@@ -43,7 +43,7 @@ export class BrowserFiles {
     const isFileUrl = /^file:/i.test(raw);
     const suffixAt = isFileUrl ? -1 : raw.search(/[?#]/);
     const path = suffixAt < 0 ? raw : raw.slice(0, suffixAt);
-    const roots = this.access.rootsOf(threadId);
+    const roots = await this.access.rootsOf(threadId);
     const isPath = isFileUrl || /^(\/|\.\.?\/)/.test(raw) || (!!roots.length && !/^[a-z][a-z0-9+.-]*:/i.test(raw) && existsSync(join(roots[0], path)));
     if (!isPath) {
       return null;

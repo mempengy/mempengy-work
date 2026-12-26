@@ -15,10 +15,10 @@ export function localAccessOf({ settings, threads, sandbox }: Models, { projects
 
       return enabled && !network && !services.networkApprovals.isAllowed(threadId);
     },
-    rootsOf: (threadId) => {
-      const root = rootOfThread(threadId);
+    rootsOf: async (threadId) => {
+      const root = await rootOfThread(threadId);
 
-      return root ? [root, ...projects.foldersOf(threadId).folders] : [];
+      return root ? [root, ...(await projects.foldersOf(threadId)).folders] : [];
     },
     deniedPaths: sandbox.deniedPaths
   };

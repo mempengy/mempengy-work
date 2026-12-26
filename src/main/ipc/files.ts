@@ -11,8 +11,8 @@ import { anchorFor } from '../anchor-follow';
 
 /** The channels for what can be done with the folder a chat works in. */
 const folderHandlers = ({ rootIfAny }: Deps) => {
-  const folderOf = (threadId: string) => {
-    const folder = rootIfAny(threadId);
+  const folderOf = async (threadId: string) => {
+    const folder = await rootIfAny(threadId);
     if (!folder) {
       throw new Error(copy.system.openFolderFirst);
     }
@@ -21,20 +21,20 @@ const folderHandlers = ({ rootIfAny }: Deps) => {
   };
 
   return {
-    'folder:details': async (_e, threadId) => ({ repositoryUrl: await repositoryUrl(folderOf(threadId)), apps: installedApps() }),
+    'folder:details': async (_e, threadId) => ({ repositoryUrl: await repositoryUrl(await folderOf(threadId)), apps: installedApps() }),
     'folder:reveal': async (_e, threadId) => {
-      const failure = await requireDesktop('Reveal folder').shell.openPath(folderOf(threadId));
+      const failure = await requireDesktop('Reveal folder').shell.openPath(await folderOf(threadId));
       if (failure) {
         throw new Error(failure);
       }
     },
     'folder:openRepository': async (_e, threadId) => {
-      const url = await repositoryUrl(folderOf(threadId));
+      const url = await repositoryUrl(await folderOf(threadId));
       if (url) {
         await requireDesktop('Open repository').shell.openExternal(url);
       }
     },
-    'folder:openIn': (_e, threadId, appId) => openInApp(folderOf(threadId), appId)
+    'folder:openIn': async (_e, threadId, appId) => openInApp(await folderOf(threadId), appId)
   } satisfies Partial<Handlers>;
 };
 
@@ -44,7 +44,7 @@ const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker }: D
     'files:search': (_e, ...[query, mode, currentThreadId]) => fileSearch.find(query, mode, currentThreadId),
     'files:read': (_e, path, threadId) => files.read(path, threadId),
     'files:open': async (_e, path, threadId) => {
-      const abs = files.locate(path, threadId);
+      const abs = await files.locate(path, threadId);
       if (!abs) {
         return;
       }
@@ -54,22 +54,22 @@ const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker }: D
         throw new Error(err);
       }
     },
-    'files:reveal': (_e, path, threadId) => {
-      const abs = files.locate(path, threadId);
+    'files:reveal': async (_e, path, threadId) => {
+      const abs = await files.locate(path, threadId);
       if (abs) {
         requireDesktop('Reveal file').shell.showItemInFolder(abs);
       }
     },
     'files:delete': (_e, path, threadId) => files.delete(path, threadId),
     'files:tree': (_e, threadId) => files.tree(threadId),
-    'files:changes': (_e, id) => {
-      const root = rootIfAny(id);
+    'files:changes': async (_e, id) => {
+      const root = await rootIfAny(id);
       const taskId = threads.resourceThreadId(id);
 
       return root ? tracker.changes(taskId, root) : [];
     },
-    'git:state': (_e, id) => {
-      const root = rootIfAny(id);
+    'git:state': async (_e, id) => {
+      const root = await rootIfAny(id);
 
       return root ? gitState(root) : null;
     },

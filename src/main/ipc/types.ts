@@ -59,7 +59,7 @@ export interface Deps {
   tracker: ChangeTracker;
   capture: { choose: (source: CaptureSource) => void };
   /** The folder a chat works in, or the open folder when no chat is given. Null when it cannot be found. */
-  rootIfAny: (threadId?: string) => string | null;
+  rootIfAny: (threadId?: string) => Promise<string | null> | string | null;
   /** The window that asked, as somewhere to send chat changes. */
   sinkFor: (wc: WebContents) => Sink;
 }

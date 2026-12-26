@@ -93,7 +93,7 @@ export class ThreadService {
       return { recorded: false, files: [] };
     }
 
-    const main = this.d.projects.rootOf(id);
+    const main = await this.d.projects.rootOf(id);
     const files: RewindPreview['files'] = [];
     const skipped: string[] = [];
     for (const [folder, list] of turnsByFolder(main, turns)) {
@@ -112,7 +112,7 @@ export class ThreadService {
 
   /** Puts back, folder by folder, what the chat changed from this message on. A folder that no longer exists is left out. */
   private async restoreFiles(id: string, userIndex: number) {
-    const main = this.d.projects.rootOf(id);
+    const main = await this.d.projects.rootOf(id);
     for (const [folder, list] of turnsByFolder(main, this.d.transcripts.turnsFrom(id, userIndex))) {
       if (folder === main || existsSync(folder)) {
         await this.d.snapshots.revert(folder, list);

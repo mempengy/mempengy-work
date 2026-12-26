@@ -4,56 +4,57 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStores } from '../support/stores';
+import { wrapSqliteDatabase } from '../../src/main/persistence';
 import { ProjectStore } from '../../src/main/projects';
 
-function stores() {
+async function stores() {
   const dir = mkdtempSync(join(tmpdir(), 'code-folder-'));
   const { db, threads } = openStores(join(dir, 'app.db'));
-  const projects = new ProjectStore(db, dir);
-  const ws = projects.tree().workspaces[0].id;
+  const projects = new ProjectStore(wrapSqliteDatabase(db), dir);
+  const ws = (await projects.tree()).workspaces[0].id;
 
   return { dir, threads, projects, ws };
 }
 
-test('a code project cannot be created without a folder, and a work project can', () => {
-  const { projects, ws, dir } = stores();
-  assert.throws(() => projects.createProject(ws, 'App', { instructions: '', folderPath: null, mode: 'code' }), /needs a linked folder/);
-  assert.throws(() => projects.createProject(ws, 'App', { instructions: '', folderPath: '', mode: 'code' }), /needs a linked folder/);
-  assert.equal(projects.createProject(ws, 'App', { instructions: '', folderPath: dir, mode: 'code' }).mode, 'code');
-  assert.equal(projects.createProject(ws, 'Notes').mode, 'work');
+test('a code project cannot be created without a folder, and a work project can', async () => {
+  const { projects, ws, dir } = await stores();
+  await assert.rejects(projects.createProject(ws, 'App', { instructions: '', folderPath: null, mode: 'code' }), /needs a linked folder/);
+  await assert.rejects(projects.createProject(ws, 'App', { instructions: '', folderPath: '', mode: 'code' }), /needs a linked folder/);
+  assert.equal((await projects.createProject(ws, 'App', { instructions: '', folderPath: dir, mode: 'code' })).mode, 'code');
+  assert.equal((await projects.createProject(ws, 'Notes')).mode, 'work');
 });
 
-test('the folder of a code project cannot be unlinked, but a work project can lose it', () => {
-  const { projects, ws, dir } = stores();
-  const code = projects.createProject(ws, 'App', { instructions: '', folderPath: dir, mode: 'code' });
-  assert.throws(() => projects.updateProject(code.id, { folderPath: null }), /needs a linked folder/);
-  projects.updateProject(code.id, { name: 'Renamed' });
-  assert.equal(projects.getProject(code.id)?.folderPath, dir);
-  const work = projects.createProject(ws, 'Notes', { instructions: '', folderPath: dir });
-  projects.updateProject(work.id, { folderPath: null });
-  assert.equal(projects.getProject(work.id)?.folderPath, null);
+test('the folder of a code project cannot be unlinked, but a work project can lose it', async () => {
+  const { projects, ws, dir } = await stores();
+  const code = await projects.createProject(ws, 'App', { instructions: '', folderPath: dir, mode: 'code' });
+  await assert.rejects(projects.updateProject(code.id, { folderPath: null }), /needs a linked folder/);
+  await projects.updateProject(code.id, { name: 'Renamed' });
+  assert.equal((await projects.getProject(code.id))?.folderPath, dir);
+  const work = await projects.createProject(ws, 'Notes', { instructions: '', folderPath: dir });
+  await projects.updateProject(work.id, { folderPath: null });
+  assert.equal((await projects.getProject(work.id))?.folderPath, null);
 });
 
-test('a code chat works in its project folder, and has no scratch folder to fall back on', () => {
-  const { projects, threads, ws, dir } = stores();
-  const project = projects.createProject(ws, 'App', { instructions: '', folderPath: dir, mode: 'code' });
+test('a code chat works in its project folder, and has no scratch folder to fall back on', async () => {
+  const { projects, threads, ws, dir } = await stores();
+  const project = await projects.createProject(ws, 'App', { instructions: '', folderPath: dir, mode: 'code' });
   const inProject = threads.create(null, 'm', { title: 'Chat', projectId: project.id, parentId: null, workspaceId: ws, mode: 'code' });
-  assert.equal(projects.rootOf(inProject.id), dir);
+  assert.equal(await projects.rootOf(inProject.id), dir);
   const orphan = threads.create(null, 'm', { title: 'Chat', projectId: null, parentId: null, workspaceId: ws, mode: 'code' });
-  assert.throws(() => projects.rootOf(orphan.id), /needs a project with a linked folder/);
+  await assert.rejects(projects.rootOf(orphan.id), /needs a project with a linked folder/);
   const work = threads.create(null, 'm', { title: 'Chat', projectId: null, parentId: null, workspaceId: ws, mode: 'work' });
-  assert.ok(projects.rootOf(work.id).includes('scratch'));
+  assert.ok((await projects.rootOf(work.id)).includes('scratch'));
 });
 
-test('a code project with chats cannot be deleted, nor can a workspace holding one', () => {
-  const { projects, threads, ws, dir } = stores();
-  const project = projects.createProject(ws, 'App', { instructions: '', folderPath: dir, mode: 'code' });
-  projects.createWorkspace('Other');
+test('a code project with chats cannot be deleted, nor can a workspace holding one', async () => {
+  const { projects, threads, ws, dir } = await stores();
+  const project = await projects.createProject(ws, 'App', { instructions: '', folderPath: dir, mode: 'code' });
+  await projects.createWorkspace('Other');
   const thread = threads.create(dir, 'm', { title: 'chat', projectId: project.id, parentId: null, workspaceId: ws, mode: 'code' });
-  assert.throws(() => projects.deleteProject(project.id), /still has 1 code chat/);
-  assert.throws(() => projects.deleteWorkspace(ws), /still has 1 code chat/);
-  assert.ok(projects.getProject(project.id), 'nothing was deleted');
+  await assert.rejects(projects.deleteProject(project.id), /still has 1 code chat/);
+  await assert.rejects(projects.deleteWorkspace(ws), /still has 1 code chat/);
+  assert.ok(await projects.getProject(project.id), 'nothing was deleted');
   threads.delete(thread.id);
-  projects.deleteProject(project.id);
-  assert.equal(projects.getProject(project.id), undefined);
+  await projects.deleteProject(project.id);
+  assert.equal(await projects.getProject(project.id), undefined);
 });

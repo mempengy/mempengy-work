@@ -24,24 +24,25 @@ const setup = () => {
   return { dir, make, web: make('web'), api: make('api'), data: make('data') };
 };
 
-test('a project keeps added folders, and refuses ones that overlap or are private', () => {
+test('a project keeps added folders, and refuses ones that overlap or are private', async () => {
   const { dir, make, web, api, data: dataDir } = setup();
   const { db, threads } = openStores(join(dir, 'a.db'));
-  const projects = new ProjectStore(db, dataDir);
-  const ws = projects.tree().workspaces[0].id;
-  const project = projects.createProject(ws, 'Shop', { instructions: '', folderPath: web, mode: 'code', extraFolders: [api, api] });
-  assert.deepEqual(projects.getProject(project.id)!.extraFolders, [api]);
-  assert.throws(() => projects.updateProject(project.id, { extraFolders: [make('web/inner')] }), /overlaps/);
-  assert.throws(() => projects.updateProject(project.id, { extraFolders: [dir] }), /overlaps/);
-  assert.throws(() => projects.updateProject(project.id, { extraFolders: [join(dataDir)] }), /cannot be added/);
-  assert.throws(() => projects.updateProject(project.id, { extraFolders: [join(dir, 'nope')] }), /not a folder/);
+  const { wrapSqliteDatabase } = await import('../../src/main/persistence');
+  const projects = new ProjectStore(wrapSqliteDatabase(db), dataDir);
+  const ws = (await projects.tree()).workspaces[0].id;
+  const project = await projects.createProject(ws, 'Shop', { instructions: '', folderPath: web, mode: 'code', extraFolders: [api, api] });
+  assert.deepEqual((await projects.getProject(project.id))!.extraFolders, [api]);
+  await assert.rejects(projects.updateProject(project.id, { extraFolders: [make('web/inner')] }), /overlaps/);
+  await assert.rejects(projects.updateProject(project.id, { extraFolders: [dir] }), /overlaps/);
+  await assert.rejects(projects.updateProject(project.id, { extraFolders: [join(dataDir)] }), /cannot be added/);
+  await assert.rejects(projects.updateProject(project.id, { extraFolders: [join(dir, 'nope')] }), /not a folder/);
   symlinkSync(web, join(dir, 'alias'));
-  assert.throws(() => projects.updateProject(project.id, { extraFolders: [join(dir, 'alias')] }), /overlaps/);
+  await assert.rejects(projects.updateProject(project.id, { extraFolders: [join(dir, 'alias')] }), /overlaps/);
   // "Set as main" swaps the two.
-  projects.updateProject(project.id, { folderPath: api, extraFolders: [web] });
-  assert.equal(projects.getProject(project.id)!.folderPath, api);
+  await projects.updateProject(project.id, { folderPath: api, extraFolders: [web] });
+  assert.equal((await projects.getProject(project.id))!.folderPath, api);
   const thread = threads.create(null, 'm', { title: 'x', projectId: project.id, parentId: null, workspaceId: ws, mode: 'code' });
-  assert.deepEqual(projects.foldersOf(thread.id), { folders: [web], missing: [], readOnly: false });
+  assert.deepEqual(await projects.foldersOf(thread.id), { folders: [web], missing: [], readOnly: false });
 });
 
 test('relative and virtual paths stay in the main folder; absolute ones reach their added folder and no further', () => {

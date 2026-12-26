@@ -5,7 +5,7 @@ export interface BrowserAccess {
   /** The chat's commands have no network, so neither do the pages made from what they produce. */
   isOffline(threadId: string): boolean;
   /** The folders whose files the chat may open, its main one first. Empty when it has none. */
-  rootsOf(threadId: string): string[];
+  rootsOf(threadId: string): Promise<string[]> | string[];
   /** Never served, whichever folder they are in. */
   deniedPaths: readonly string[];
 }

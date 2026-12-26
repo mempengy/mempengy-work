@@ -89,28 +89,28 @@ function folder() {
 test('files of the chat folders are served, and nothing else', async () => {
   const { root, outside } = folder();
   const files = new BrowserFiles(access({ rootsOf: () => [root] }));
-  const page = files.addressOf('mine', 'slides/index.html')!;
+  const page = (await files.addressOf('mine', 'slides/index.html'))!;
   assert.equal(page.protocol, 'com.mempengy.work.file:');
   assert.equal(await files.respond(page.href).text(), '<h1>Slides</h1>');
   assert.equal(await files.respond(new URL('/slides/', page).href).text(), '<h1>Slides</h1>', 'a folder shows its page');
-  assert.equal(files.addressOf('mine', 'slides')!.pathname, '/slides/');
-  assert.equal(files.addressOf('mine', join(root, 'slides', 'index.html'))!.href, page.href);
-  assert.equal(files.addressOf('mine', `file://${join(root, 'slides', 'index.html')}#2`)!.href, `${page.href}#2`);
+  assert.equal((await files.addressOf('mine', 'slides'))!.pathname, '/slides/');
+  assert.equal((await files.addressOf('mine', join(root, 'slides', 'index.html')))!.href, page.href);
+  assert.equal((await files.addressOf('mine', `file://${join(root, 'slides', 'index.html')}#2`))!.href, `${page.href}#2`);
   assert.equal(files.displayAddress(page.href), `file://${join(root, 'slides', 'index.html')}`);
-  assert.equal(files.addressOf('mine', 'example.com'), null);
-  assert.equal(files.addressOf('mine', 'localhost:3000'), null);
+  assert.equal(await files.addressOf('mine', 'example.com'), null);
+  assert.equal(await files.addressOf('mine', 'localhost:3000'), null);
 
   for (const name of ['.env', '.git/config', 'link.txt', '%2e%2e/secret.txt', '..%2F..%2Fetc%2Fpasswd']) {
     assert.equal(files.respond(new URL(name, new URL('/', page)).href).status, 404, name);
   }
 
-  assert.throws(() => files.addressOf('mine', '.env'), /secrets/);
-  assert.throws(() => files.addressOf('mine', join(outside, 'secret.txt')));
-  assert.throws(() => files.addressOf('mine', './link.txt'));
-  assert.throws(() => files.addressOf('theirs', page.href), "another chat's address");
+  await assert.rejects(files.addressOf('mine', '.env'), /secrets/);
+  await assert.rejects(files.addressOf('mine', join(outside, 'secret.txt')));
+  await assert.rejects(files.addressOf('mine', './link.txt'));
+  await assert.rejects(files.addressOf('theirs', page.href), "another chat's address");
 
   const hidden = new BrowserFiles(access({ rootsOf: () => [root], deniedPaths: [join(root, 'slides')] }));
-  assert.throws(() => hidden.addressOf('mine', 'slides/index.html'));
+  await assert.rejects(hidden.addressOf('mine', 'slides/index.html'));
 });
 
 test('a port is owned only when every listener on it is', () => {

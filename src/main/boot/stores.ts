@@ -31,9 +31,9 @@ export function createStores(paths: AppPaths, models: Models, projects: ProjectS
   const bus = new EventBus();
   const attachments = new AttachmentStore(join(paths.history, 'attachments'));
   const frames = options.frames ?? (tryElectron() ? serveFrames() : NOOP_FRAMES);
-  const rootOfThread = (threadId: string) => {
+  const rootOfThread = async (threadId: string) => {
     try {
-      return projects.rootOf(threadId);
+      return await projects.rootOf(threadId);
     } catch {
       return null;
     }

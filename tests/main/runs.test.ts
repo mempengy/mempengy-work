@@ -58,11 +58,11 @@ function setup(
     attachments: { resolve: (attachments) => attachments, content: async (content) => content },
     jobs: { finished: () => [], markTold: () => {} },
     projects: {
-      projectOf: () => undefined,
-      allowCommand: () => {},
-      foldersOf: () => ({ folders: [], missing: [], readOnly: false }),
-      rootOf: () => '/tmp/work',
-      instructionsOf: () => ''
+      projectOf: async () => undefined,
+      allowCommand: async () => {},
+      foldersOf: async () => ({ folders: [], missing: [], readOnly: false }),
+      rootOf: async () => '/tmp/work',
+      instructionsOf: async () => ''
     },
     tracker: { snapshot: (_t, _r, paths) => void snapshots.push(paths) },
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) }

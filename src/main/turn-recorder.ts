@@ -124,7 +124,7 @@ export class TurnRecorder {
         return;
       }
 
-      const root = turn.trees.root ?? this.deps.projects.rootOf(threadId);
+      const root = turn.trees.root ?? (await this.deps.projects.rootOf(threadId));
       const captured = await this.capture(threadId, root, Object.keys(turn.trees.folders ?? {}));
       this.saveEnd(turn, captured);
       await this.showChanges(threadId, turn.trees, captured);
@@ -203,7 +203,7 @@ export class TurnRecorder {
       }
 
       const turnDiff = await this.deps.snapshots.diff(folder, start, end);
-      isRelevant ||= worthShowing(mode, isAdded || !!this.deps.projects.projectOf(threadId)?.folderPath, turnDiff.files);
+      isRelevant ||= worthShowing(mode, isAdded || !!(await this.deps.projects.projectOf(threadId))?.folderPath, turnDiff.files);
       changes.files.push(...(isAdded ? turnDiff.files.map((file) => ({ ...file, path: join(folder, file.path), start, end })) : turnDiff.files));
       changes.additions += turnDiff.additions;
       changes.deletions += turnDiff.deletions;

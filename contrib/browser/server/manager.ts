@@ -72,7 +72,7 @@ export class BrowserManager {
   private gateFor(threadId: string): TabGate {
     return {
       resolve: async (raw) => {
-        const file = this.files.addressOf(threadId, raw);
+        const file = await this.files.addressOf(threadId, raw);
         if (file) {
           return file;
         }

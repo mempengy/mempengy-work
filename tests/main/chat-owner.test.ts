@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStores } from '../support/stores';
+import { wrapSqliteDatabase } from '../../src/main/persistence';
 import { ProjectStore } from '../../src/main/projects';
 import { newHuddleStore } from '../support/huddle-db';
 
@@ -11,7 +12,7 @@ const HAT = { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: ''
 
 function setup() {
   const { db, threads } = openStores();
-  const projects = new ProjectStore(db, mkdtempSync(join(tmpdir(), 'pengy-owner-')));
+  const projects = new ProjectStore(wrapSqliteDatabase(db), mkdtempSync(join(tmpdir(), 'pengy-owner-')));
   const huddles = newHuddleStore(db);
   const chat = threads.create(null, 'm').id;
   const member = threads.create(null, 'm', { title: 'H', projectId: null, parentId: chat }).id;
@@ -26,27 +27,27 @@ function setup() {
   return { threads, projects, chat, member, side };
 }
 
-test('a huddle member and a side chat work in the folder of the chat they belong to', () => {
+test('a huddle member and a side chat work in the folder of the chat they belong to', async () => {
   const { threads, projects, chat, member, side } = setup();
   const nested = side(member);
   for (const id of [member, side(chat), nested]) {
     assert.equal(threads.resourceThreadId(id), chat);
-    assert.equal(projects.rootOf(id), projects.rootOf(chat));
+    assert.equal(await projects.rootOf(id), await projects.rootOf(chat));
   }
 });
 
-test("deleting a huddle member leaves the chat's folder in place", () => {
+test("deleting a huddle member leaves the chat's folder in place", async () => {
   const { projects, chat, member } = setup();
-  const root = projects.rootOf(chat);
+  const root = await projects.rootOf(chat);
   projects.forgetThread(member);
   assert.equal(existsSync(root), true);
 });
 
-test("a huddle member and a side chat of a worker work in the worker's worktree", () => {
+test("a huddle member and a side chat of a worker work in the worker's worktree", async () => {
   const { projects, chat, member, side } = setup();
   projects.worktreeOf = (id) => (id === chat ? '/worktree' : null);
   for (const id of [member, side(chat)]) {
-    assert.equal(projects.rootOf(id), '/worktree');
-    assert.equal(projects.foldersOf(id).readOnly, true);
+    assert.equal(await projects.rootOf(id), '/worktree');
+    assert.equal((await projects.foldersOf(id)).readOnly, true);
   }
 });

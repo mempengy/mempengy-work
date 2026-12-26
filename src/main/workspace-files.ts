@@ -24,32 +24,32 @@ export class WorkspaceFiles {
   ) {}
 
   /** The folder a chat works in, or the open folder when no chat is given. Null when it cannot be found. */
-  root(threadId?: string): string | null {
+  async root(threadId?: string): Promise<string | null> {
     if (!threadId) {
       return this.options.openFolder();
     }
 
     try {
-      return this.options.projects.rootOf(threadId);
+      return await this.options.projects.rootOf(threadId);
     } catch {
       return null;
     }
   }
 
   /** A path from the interface, made safe in whichever of the chat's folders it names. Null when the chat has no folder. */
-  locate(path: string, threadId?: string): string | null {
-    const root = this.root(threadId);
+  async locate(path: string, threadId?: string): Promise<string | null> {
+    const root = await this.root(threadId);
     if (!root) {
       return null;
     }
 
-    const at = rootFor(root, this.added(threadId).folders, path);
+    const at = rootFor(root, (await this.added(threadId)).folders, path);
 
     return inWorkspace(at.root, at.path);
   }
 
-  read(path: string, threadId?: string): Result<'files:read'> {
-    const abs = this.need(path, threadId);
+  async read(path: string, threadId?: string): Promise<Awaited<Result<'files:read'>>> {
+    const abs = await this.need(path, threadId);
     const st = statSync(abs);
     if (!st.isFile()) {
       throw new Error(copy.system.files.notFile);
@@ -62,10 +62,12 @@ export class WorkspaceFiles {
     return { name: basename(abs), size: st.size, mtime: st.mtimeMs, bytes: new Uint8Array(readFileSync(abs)) };
   }
 
-  delete(path: string, threadId?: string): void {
-    const abs = this.need(path, threadId);
+  async delete(path: string, threadId?: string): Promise<void> {
+    const abs = await this.need(path, threadId);
+    const root = await this.root(threadId);
+    const added = await this.added(threadId);
     // `locate` follows links in the root, so the root is compared the same way.
-    if ([this.root(threadId)!, ...this.added(threadId).folders].some((root) => abs === root || abs === inWorkspace(root, '.'))) {
+    if ([root!, ...added.folders].some((dir) => abs === dir || abs === inWorkspace(dir, '.'))) {
       throw new Error(copy.system.files.rootFolder);
     }
 
@@ -73,13 +75,13 @@ export class WorkspaceFiles {
   }
 
   /** Paths in the main folder are relative; an added folder's are absolute, as the agent writes them. */
-  tree(threadId?: string): FileNode[] {
-    const root = this.root(threadId);
+  async tree(threadId?: string): Promise<FileNode[]> {
+    const root = await this.root(threadId);
     if (!root) {
       return [];
     }
 
-    const { folders, missing } = this.added(threadId);
+    const { folders, missing } = await this.added(threadId);
     if (!folders.length && !missing.length) {
       return listTree(root);
     }
@@ -103,12 +105,12 @@ export class WorkspaceFiles {
   }
 
   async gitChanges(threadId: string): Promise<Result<'git:changes'>> {
-    const root = this.root(threadId);
+    const root = await this.root(threadId);
     if (!root) {
       return [];
     }
 
-    const added = this.added(threadId).folders.map(async (dir) => {
+    const added = (await this.added(threadId)).folders.map(async (dir) => {
       const changes = await gitChanges(dir);
 
       return changes.map((change) => ({ ...change, path: join(dir, change.path) }));
@@ -121,12 +123,12 @@ export class WorkspaceFiles {
 
   /** What one turn did to a file, from the snapshots taken at its start and end. */
   async turnChange(threadId: string, start: string, end: string, path: string): Promise<Result<'files:turnChange'>> {
-    const root = this.root(threadId);
+    const root = await this.root(threadId);
     if (!root || !isTree(start) || !isTree(end)) {
       return null;
     }
 
-    const at = rootFor(root, this.added(threadId).folders, path);
+    const at = rootFor(root, (await this.added(threadId)).folders, path);
     const [before, after] = await Promise.all([this.options.snapshots.readAt(at.root, start, at.path), this.options.snapshots.readAt(at.root, end, at.path)]);
     if (before === null && after === null) {
       return null;
@@ -142,12 +144,12 @@ export class WorkspaceFiles {
     return { path, status, before: before ?? '', after: after ?? '' };
   }
 
-  private added(threadId?: string) {
+  private async added(threadId?: string) {
     return threadId ? this.options.projects.foldersOf(threadId) : { folders: [], missing: [] };
   }
 
-  private need(path: string, threadId?: string): string {
-    const abs = this.locate(path, threadId);
+  private async need(path: string, threadId?: string): Promise<string> {
+    const abs = await this.locate(path, threadId);
     if (!abs) {
       throw new Error(copy.system.files.noFolder);
     }

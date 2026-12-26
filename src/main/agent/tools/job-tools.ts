@@ -59,11 +59,11 @@ export interface JobToolPolicy {
   networkApprovals?: Pick<NetworkApprovals, 'isAllowed'>;
 }
 
-function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | null, policy: JobToolPolicy) {
+function startJobTool(jobs: JobManager, rootOf: (threadId: string) => Promise<string | null> | string | null, policy: JobToolPolicy) {
   return tool(
     safeJobResult(async (input: { command: string; name?: string; network?: boolean; listen?: boolean; unsandboxed?: boolean }, config) => {
       const threadId = threadOf(config);
-      const cwd = rootOf(threadId);
+      const cwd = await rootOf(threadId);
       if (!cwd) {
         throw new Error('This chat has no working folder.');
       }
@@ -205,6 +205,6 @@ function killJobTool(jobs: JobManager) {
  * Long commands that outlive one tool call: a build, a dev server, a test run. The command runs in the chat's folder
  * inside the configured sandbox. Output is read in pieces, by offset, so a chatty job never floods the conversation.
  */
-export function jobTools(jobs: JobManager, rootOf: (threadId: string) => string | null, policy: JobToolPolicy = {}) {
+export function jobTools(jobs: JobManager, rootOf: (threadId: string) => Promise<string | null> | string | null, policy: JobToolPolicy = {}) {
   return [startJobTool(jobs, rootOf, policy), jobStatusTool(jobs), jobOutputTool(jobs), killJobTool(jobs)];
 }

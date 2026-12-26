@@ -125,7 +125,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   // Expose lightweight server health ping alongside all real IPC channels.
   handlers['server:ping'] = () => ({ ok: true, surface: platform.surface, version: platform.appVersion });
   handlers['app:ready'] = () => undefined;
-  handlers['app:library'] = () => ({ tree: library.projects.tree(), page: library.threads.page(0, 50) });
+  handlers['app:library'] = async () => ({ tree: await library.projects.tree(), page: library.threads.page(0, 50) });
 
   const capabilities = ['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])];
 

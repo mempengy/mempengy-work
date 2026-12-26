@@ -27,7 +27,7 @@ function setup() {
     jobs: { killThread: (id) => void log.push(`jobs ${id}`) },
     networkApprovals: { forget: (id) => void log.push(`network ${id}`) },
     tracker: { forget: (id) => void log.push(`tracker ${id}`) },
-    projects: { forgetThread: (id) => void log.push(`scratch ${id}`), rootOf: () => '/tmp/work' },
+    projects: { forgetThread: (id) => void log.push(`scratch ${id}`), rootOf: async () => '/tmp/work' },
     snapshots: {
       preview: async () => [],
       revert: async () => {

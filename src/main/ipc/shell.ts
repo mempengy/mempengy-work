@@ -29,8 +29,7 @@ export const shellHandlers = ({ projects }: Deps) => {
         return null;
       }
 
-      const onFolder = projects
-        .tree()
+      const onFolder = (await projects.tree())
         .projects.filter((project) => project.mode === 'code' && project.folderPath && resolveFolder(project.folderPath) === folder);
 
       return { folder, projectIds: onFolder.map((project) => project.id) };

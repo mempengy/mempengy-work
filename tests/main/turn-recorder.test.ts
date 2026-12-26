@@ -19,7 +19,7 @@ function setup({ sharesFolder = false } = {}) {
       threads,
       transcripts,
       sessions,
-      projects: { rootOf: () => '/work', projectOf: () => undefined },
+      projects: { rootOf: async () => '/work', projectOf: async () => undefined },
       snapshots: {
         track: async (folder) => {
           if (now[folder] === 'broken') {

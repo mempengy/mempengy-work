@@ -6,13 +6,13 @@ import { foldersOf, rootFor, writableFoldersOf } from '../roots';
 import type { ToolConfig } from './tool-helpers';
 
 export interface CheckToolDeps extends CheckRunnerDeps {
-  rootOf: (threadId: string) => string | null;
+  rootOf: (threadId: string) => Promise<string | null> | string | null;
 }
 
 /** The folder to check: the chat's own, or the added one that was named. */
-function checkTarget(deps: CheckToolDeps, cfg: ToolConfig, folder: string | undefined): { cwd: string } | { error: string } {
+async function checkTarget(deps: CheckToolDeps, cfg: ToolConfig, folder: string | undefined): Promise<{ cwd: string } | { error: string }> {
   const threadId = cfg?.configurable?.thread_id;
-  const main = cfg?.configurable?.workspace ?? (threadId ? deps.rootOf(String(threadId)) : null);
+  const main = cfg?.configurable?.workspace ?? (threadId ? await deps.rootOf(String(threadId)) : null);
   if (!main) {
     return { error: 'Error: This chat has no working folder.' };
   }
@@ -30,7 +30,7 @@ export function checkTools(deps: CheckToolDeps) {
   return [
     tool(
       async (input: { only?: string[]; folder?: string }, cfg: ToolConfig): Promise<[string, { checkReport: CheckReport }]> => {
-        const target = checkTarget(deps, cfg, input.folder);
+        const target = await checkTarget(deps, cfg, input.folder);
         if ('error' in target) {
           return [target.error, { checkReport: { root: '', scope: input.only ? 'subset' : 'all', unmatched: [], rows: [] } }];
         }

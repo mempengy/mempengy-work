@@ -25,7 +25,7 @@ export class RunSteering extends RunTurns {
       this.handed.add(i.id);
     }
 
-    const captured = await this.recorder.capture(threadId, projects.rootOf(threadId), folders);
+    const captured = await this.recorder.capture(threadId, await projects.rootOf(threadId), folders);
     const checkpointId = agent.latestCheckpointId(threadId);
     const join = (text: string, files: Attachment[]) =>
       this.recorder.joinMessage(threadId, sessions.user(threadId, text, { attachments: files, checkpointId }), captured);

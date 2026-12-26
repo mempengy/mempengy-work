@@ -31,7 +31,7 @@ export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
     'plugins:staged': (_e, key) => plugins.stagedPreview(key),
     'plugins:toggle': (_e, key, on) => plugins.toggle(key, on),
     'plugins:uninstall': (_e, key) => plugins.uninstall(key),
-    'skills:list': (_e, threadId) => skills.list(rootIfAny(threadId)),
+    'skills:list': async (_e, threadId) => skills.list(await rootIfAny(threadId)),
     'skills:toggle': (_e, id, on) => skills.toggle(id, on),
     'skills:read': (_e, id) => skills.read(id),
     'skills:import': async (e) => {

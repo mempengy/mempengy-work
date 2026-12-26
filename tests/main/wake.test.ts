@@ -55,11 +55,11 @@ function setup({ hold = false, isWorker = false } = {}) {
     jobs: { finished: () => finished as never, markTold: (ids) => void (finished = finished.filter((job) => !ids.includes(job.id))) },
     hooks: { isBackground: () => isWorker } as RunDeps['hooks'],
     projects: {
-      projectOf: () => undefined,
-      allowCommand: () => {},
-      foldersOf: () => ({ folders: [], missing: [], readOnly: false }),
-      rootOf: () => '/tmp/work',
-      instructionsOf: () => ''
+      projectOf: async () => undefined,
+      allowCommand: async () => {},
+      foldersOf: async () => ({ folders: [], missing: [], readOnly: false }),
+      rootOf: async () => '/tmp/work',
+      instructionsOf: async () => ''
     },
     tracker: { snapshot: () => {} },
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) },

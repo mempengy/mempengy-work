@@ -39,7 +39,7 @@ export interface CoreToolDeps {
   search: SearchService;
   jobs: JobManager;
   firstParty: FirstParty;
-  rootOf: (threadId: string) => string | null;
+  rootOf: (threadId: string) => Promise<string | null> | string | null;
   /** What features say about the chats they made. */
   describeChat: (threadId: string) => string | undefined;
   stopRun: (threadId: string) => void;

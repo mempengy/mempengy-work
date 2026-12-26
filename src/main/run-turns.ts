@@ -168,7 +168,7 @@ export class RunTurns {
   }
 
   /** The file as it was before the agent first changed it, so the Files tab can show what changed. */
-  protected snapshotFile(threadId: string, path: unknown) {
+  protected async snapshotFile(threadId: string, path: unknown) {
     if (typeof path !== 'string') {
       return;
     }
@@ -176,9 +176,9 @@ export class RunTurns {
     try {
       this.deps.tracker.snapshot(
         this.deps.threads.resourceThreadId(threadId),
-        this.deps.projects.rootOf(threadId),
+        await this.deps.projects.rootOf(threadId),
         path,
-        this.deps.projects.foldersOf(threadId).folders
+        (await this.deps.projects.foldersOf(threadId)).folders
       );
     } catch {
       /* the folder is gone: the run is about to fail with a plain message */

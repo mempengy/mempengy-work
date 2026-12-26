@@ -55,12 +55,8 @@ export class RunCoordinator extends RunSteering {
     }
 
     this.wakes.reset(threadId);
-    const opts = this.optionsFor(threadId);
-    if (!opts) {
-      return false;
-    }
-
-    const model = opts.model;
+    const captured = this.snapshotHooked(threadId);
+    const model = captured.model;
     const files = attachments.resolve(atts);
     const checkpointId = agent.latestCheckpointId(threadId);
     const emit = this.emitter(threadId);
@@ -81,7 +77,12 @@ export class RunCoordinator extends RunSteering {
       void this.generateTitle(threadId, { model, prompt }, emit);
     }
 
-    void this.prepareAndSend({ ...opts, model }, { prep, itemId, text, files }, emit);
+    this.enqueueAction(threadId, async () => {
+      const opts = await this.optionsFor(threadId, captured);
+      if (opts && !prep.cancelled) {
+        await this.prepareAndSend({ ...opts, model }, { prep, itemId, text, files }, emit);
+      }
+    });
 
     return true;
   }
@@ -146,51 +147,51 @@ export class RunCoordinator extends RunSteering {
       return;
     }
 
-    const opts = this.optionsFor(threadId);
-    if (!opts) {
-      return;
-    }
-
-    this.wakes.count(threadId);
     const emit = this.emitter(threadId);
     const prep = { cancelled: false };
     this.preparing.set(threadId, prep);
+    this.wakes.count(threadId);
     emit({ type: 'wake', finished: news });
-    void this.prepareAndWake(opts, prep, emit);
+    void this.optionsFor(threadId).then((opts) => {
+      if (opts && !prep.cancelled) {
+        void this.prepareAndWake(opts, prep, emit);
+      }
+    });
   }
 
   /** The user decided on a tool call the run was waiting on. */
   resume(threadId: string, decisions: Decision[]) {
-    const opts = this.optionsFor(threadId);
-    if (!opts) {
-      return;
-    }
-
     const emit = this.emitter(threadId);
     const requests = pendingApproval(this.deps.sessions.snapshot(threadId).state)?.requests ?? [];
+    const captured = this.snapshotHooked(threadId);
     this.deps.hooks?.onAnswers?.(threadId, requests, decisions);
-    rememberForChat(this.deps.networkApprovals, { threadId, requests, decisions });
-
-    for (const decision of decisions) {
-      if (decision.type === 'approve' && decision.alwaysAllow) {
-        this.deps.projects.allowCommand(threadId, decision.alwaysAllow);
-      }
-    }
-
     emit({ type: 'decision', decisions });
-    void this.deps.agent.resume(opts, decisions, emit);
+    this.enqueueAction(threadId, async () => {
+      rememberForChat(this.deps.networkApprovals, { threadId, requests, decisions });
+      for (const decision of decisions) {
+        if (decision.type === 'approve' && decision.alwaysAllow) {
+          await this.deps.projects.allowCommand(threadId, decision.alwaysAllow);
+        }
+      }
+
+      const opts = await this.optionsFor(threadId, captured);
+      if (opts) {
+        await this.deps.agent.resume(opts, decisions, emit);
+      }
+    });
   }
 
   /** The user answered the agent's questions (null: skipped). */
   answer(threadId: string, callId: string, answers: AskAnswer[] | null) {
-    const opts = this.optionsFor(threadId);
-    if (!opts) {
-      return;
-    }
-
     const emit = this.emitter(threadId);
+    const captured = this.snapshotHooked(threadId);
     emit({ type: 'answered', callId, answers });
-    void this.deps.agent.answer(opts, answers, emit);
+    this.enqueueAction(threadId, async () => {
+      const opts = await this.optionsFor(threadId, captured);
+      if (opts) {
+        await this.deps.agent.answer(opts, answers, emit);
+      }
+    });
   }
 
   /** A run waiting on the user is paused, so it is let go first (the approval rejected, the question skipped), then stopped. */
@@ -263,6 +264,12 @@ export class RunCoordinator extends RunSteering {
           pending.requests.map(() => ({ type: 'reject' as const, message: 'Stopped by the user.' }))
         );
       }
+
+      this.enqueueAction(threadId, async () => {
+        this.deps.agent.stop(threadId);
+      });
+
+      return;
     }
 
     this.deps.agent.stop(threadId);
@@ -274,10 +281,11 @@ export class RunCoordinator extends RunSteering {
       return this.fail(threadId, NO_MODEL);
     }
 
-    const opts = this.optionsFor(threadId);
-    if (opts) {
-      void this.deps.agent.compact(opts, this.emitter(threadId));
-    }
+    void this.optionsFor(threadId).then((opts) => {
+      if (opts) {
+        void this.deps.agent.compact(opts, this.emitter(threadId));
+      }
+    });
   }
 
   /** The user lifted the pause on the waiting messages: send the next one. */
@@ -301,26 +309,48 @@ export class RunCoordinator extends RunSteering {
     };
   }
 
+  private readonly actionChains = new Map<string, Promise<void>>();
+
+  private enqueueAction(threadId: string, fn: () => Promise<void>): void {
+    const prev = this.actionChains.get(threadId) ?? Promise.resolve();
+    const next = prev.then(fn, fn).finally(() => {
+      if (this.actionChains.get(threadId) === next) {
+        this.actionChains.delete(threadId);
+      }
+    });
+    this.actionChains.set(threadId, next);
+  }
+
   /** Where the chat works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
-  private optionsFor(threadId: string) {
+  private snapshotHooked(threadId: string) {
+    const row = this.deps.threads.get(threadId);
+    const mode: ThreadMode = row?.mode ?? 'work';
+    const hooked = this.deps.hooks?.options?.(threadId);
+
+    return { mode, ...this.hookedOptions(hooked, { chosen: row?.permission, mode }) };
+  }
+
+  private modelFor(threadId: string): string {
+    return this.snapshotHooked(threadId).model;
+  }
+
+  /** Where the chat works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
+  private async optionsFor(threadId: string, captured?: ReturnType<RunCoordinator['snapshotHooked']>) {
     const { projects, settings } = this.deps;
     try {
-      const row = this.deps.threads.get(threadId);
-      const mode: ThreadMode = row?.mode ?? 'work';
-      const added = projects.foldersOf(threadId);
+      const hookState = captured ?? this.snapshotHooked(threadId);
+      const added = await projects.foldersOf(threadId);
       const folders = added.readOnly ? [] : added.folders;
-      const hooked = this.deps.hooks?.options?.(threadId);
 
       return {
         threadId,
-        ...this.hookedOptions(hooked, { chosen: row?.permission, mode }),
-        workspace: projects.rootOf(threadId),
+        ...hookState,
+        workspace: await projects.rootOf(threadId),
         folders: added.folders,
         readOnlyFolders: added.readOnly,
         missingFolders: added.missing,
-        instructions: projects.instructionsOf(threadId),
+        instructions: await projects.instructionsOf(threadId),
         sandbox: threadSandbox(settings, this.deps.threads)(threadId),
-        mode,
         steer: (task?: string) => (task ? this.steerSubagent(threadId, task) : this.steer(threadId, folders))
       };
     } catch (err) {

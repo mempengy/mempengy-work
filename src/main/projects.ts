@@ -1,15 +1,16 @@
-import { MAX_INSTRUCTIONS } from './instructions';
-import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
-import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import type { Selectable, Transaction } from 'kysely';
 import type { ThreadMode } from '../shared/events';
 import type { ProjectInfo, ProjectPatch, WorkspaceInfo, WorkspaceTree } from '../shared/ipc';
-import { ownerChatOf } from './chat-owner';
-import { orm } from './migrations';
-import { projects, threads, workspaces } from './schema';
 import { copy } from '../themes/active';
+import { ownerChatOfAsync } from './chat-owner';
+import { MAX_INSTRUCTIONS } from './instructions';
+import type { AppDb } from './persistence';
+import type { AppDatabase, ProjectsTable, WorkspacesTable } from './persistence/schema';
+
+type DbLike = AppDb | Transaction<AppDatabase>;
 
 const parseList = (json: string): string[] => {
   try {
@@ -21,16 +22,22 @@ const parseList = (json: string): string[] => {
   }
 };
 
-const toProject = (row: typeof projects.$inferSelect): ProjectInfo => ({
+const toWorkspace = (row: Selectable<WorkspacesTable>): WorkspaceInfo => ({
   id: row.id,
-  workspaceId: row.workspaceId,
+  name: row.name,
+  createdAt: row.created_at
+});
+
+const toProject = (row: Selectable<ProjectsTable>): ProjectInfo => ({
+  id: row.id,
+  workspaceId: row.workspace_id,
   name: row.name,
   instructions: row.instructions,
-  folderPath: row.folderPath,
-  extraFolders: parseList(row.extraFolders),
+  folderPath: row.folder_path,
+  extraFolders: parseList(row.extra_folders),
   mode: row.mode,
-  allowedCommands: parseList(row.allowedCommands),
-  createdAt: row.createdAt
+  allowedCommands: parseList(row.allowed_commands),
+  createdAt: row.created_at
 });
 
 /** A coding agent works in a real folder, so a code project cannot exist without one. */
@@ -53,8 +60,6 @@ const isFolder = (path: string) => {
   }
 };
 
-const firstWorkspaceFirst = [asc(workspaces.createdAt), asc(sql`rowid`)];
-
 function assertFits(instructions: string | undefined) {
   if (instructions !== undefined && instructions.length > MAX_INSTRUCTIONS) {
     throw new Error(copy.system.instructions.limit(MAX_INSTRUCTIONS.toLocaleString()));
@@ -66,63 +71,78 @@ function assertFits(instructions: string | undefined) {
  * (under `shared/`, so the sandbox can access them) unless the user links one. A chat outside any project gets a scratch directory of its own.
  */
 export class ProjectStore {
-  private orm;
+  private initPromise: Promise<void>;
+
   constructor(
-    db: DatabaseSync,
-    private dataDir: string,
-    private privateDirs: string[] = []
+    private readonly db: AppDb,
+    private readonly dataDir: string,
+    private readonly privateDirs: string[] = []
   ) {
-    this.orm = orm(db);
-    this.seed();
-    this.backfillWorkspaceIds();
+    this.initPromise = this.seed().then(() => this.backfillWorkspaceIds());
+  }
+
+  /** Ensures initial workspace seeding and backfill have completed. Safe to await multiple times. */
+  async ready(): Promise<void> {
+    await this.initPromise;
   }
 
   /** Every chat belongs to a workspace: project chats follow their project, the rest go to the first one. */
-  private backfillWorkspaceIds() {
-    this.orm
-      .update(threads)
-      .set({ workspaceId: sql`(SELECT ${projects.workspaceId} FROM ${projects} WHERE ${projects.id} = ${threads.projectId})` })
-      .where(and(isNull(threads.workspaceId), isNotNull(threads.projectId)))
-      .run();
-    this.orm
-      .update(threads)
-      .set({ workspaceId: sql`(SELECT ${workspaces.id} FROM ${workspaces} ORDER BY ${workspaces.createdAt}, rowid LIMIT 1)` })
-      .where(isNull(threads.workspaceId))
-      .run();
-  }
-
-  /** First run: a Personal workspace, and one project per folder that existing chats were using. */
-  private seed() {
-    if (this.orm.select({ id: workspaces.id }).from(workspaces).limit(1).get()) {
+  private async backfillWorkspaceIds(): Promise<void> {
+    const firstWs = await this.db.selectFrom('workspaces').select('id').orderBy('created_at', 'asc').limit(1).executeTakeFirst();
+    if (!firstWs) {
       return;
     }
 
-    this.orm.transaction((tx) => {
-      const ws = this.insertWorkspace(copy.system.projects.personal, tx);
-      const rows = tx
-        .selectDistinct({ workspace: threads.workspace })
-        .from(threads)
-        .where(and(isNotNull(threads.workspace), ne(threads.workspace, ''), isNull(threads.projectId)))
-        .all();
+    const withProject = await this.db
+      .selectFrom('threads')
+      .select(['id', 'project_id'])
+      .where('workspace_id', 'is', null)
+      .where('project_id', 'is not', null)
+      .execute();
+
+    for (const row of withProject) {
+      const proj = await this.db.selectFrom('projects').select('workspace_id').where('id', '=', row.project_id!).executeTakeFirst();
+      if (proj) {
+        await this.db.updateTable('threads').set({ workspace_id: proj.workspace_id }).where('id', '=', row.id).execute();
+      }
+    }
+
+    await this.db.updateTable('threads').set({ workspace_id: firstWs.id }).where('workspace_id', 'is', null).execute();
+  }
+
+  /** First run: a Personal workspace, and one project per folder that existing chats were using. */
+  private async seed(): Promise<void> {
+    const existing = await this.db.selectFrom('workspaces').select('id').limit(1).executeTakeFirst();
+    if (existing) {
+      return;
+    }
+
+    await this.db.transaction().execute(async (tx) => {
+      const ws = await this.insertWorkspace(copy.system.projects.personal, tx);
+      const rows = await tx
+        .selectFrom('threads')
+        .select('workspace')
+        .distinct()
+        .where('workspace', 'is not', null)
+        .where('workspace', '!=', '')
+        .where('project_id', 'is', null)
+        .execute();
       for (const row of rows) {
         const folder = row.workspace!;
-        const project = this.insertProject({ workspaceId: ws.id, name: basename(folder) || folder, instructions: '', folderPath: folder }, tx);
-        tx.update(threads)
-          .set({ projectId: project.id })
-          .where(and(eq(threads.workspace, folder), isNull(threads.projectId)))
-          .run();
+        const project = await this.insertProject({ workspaceId: ws.id, name: basename(folder) || folder, instructions: '', folderPath: folder }, tx);
+        await tx.updateTable('threads').set({ project_id: project.id }).where('workspace', '=', folder).where('project_id', 'is', null).execute();
       }
     });
   }
 
-  private insertWorkspace(name: string, tx: Pick<typeof this.orm, 'insert'> = this.orm): WorkspaceInfo {
-    const workspace = { id: randomUUID(), name: clean(name, copy.system.projects.workspace), createdAt: Date.now() };
-    tx.insert(workspaces).values(workspace).run();
+  private async insertWorkspace(name: string, tx: DbLike = this.db): Promise<WorkspaceInfo> {
+    const workspace = { id: randomUUID(), name: clean(name, copy.system.projects.workspace), created_at: Date.now() };
+    await tx.insertInto('workspaces').values(workspace).execute();
 
-    return workspace;
+    return { id: workspace.id, name: workspace.name, createdAt: workspace.created_at };
   }
 
-  private insertProject(
+  private async insertProject(
     {
       workspaceId,
       name,
@@ -130,21 +150,25 @@ export class ProjectStore {
       folderPath,
       mode = 'work'
     }: { workspaceId: string; name: string; instructions: string; folderPath: string | null; mode?: ThreadMode },
-    tx: Pick<typeof this.orm, 'insert'> = this.orm
-  ): ProjectInfo {
-    const row = tx
-      .insert(projects)
-      .values({ id: randomUUID(), workspaceId, name: clean(name, copy.system.projects.project), instructions, folderPath, mode, createdAt: Date.now() })
-      .returning()
-      .get();
+    tx: DbLike = this.db
+  ): Promise<ProjectInfo> {
+    const row = await tx
+      .insertInto('projects')
+      .values({
+        id: randomUUID(),
+        workspace_id: workspaceId,
+        name: clean(name, copy.system.projects.project),
+        instructions,
+        folder_path: folderPath,
+        mode,
+        created_at: Date.now()
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
 
     return toProject(row);
   }
 
-  /**
-   * The added folders as they will be saved, or a readable refusal. A new one must exist and lie outside the app's own data; no folder
-   * of a project may sit inside another, or one file would have two addresses. One already saved may be missing for now.
-   */
   private checkFolders(main: string | null, extra: string[], known: string[] = []): string[] {
     const out = [...new Set(extra.filter(Boolean).map((folder) => resolve(folder)))];
     const taken: [string, string][] = main ? [[main, realOf(main)]] : [];
@@ -172,80 +196,81 @@ export class ProjectStore {
     return out;
   }
 
-  tree(): WorkspaceTree {
-    const ws = this.orm
-      .select()
-      .from(workspaces)
-      .orderBy(...firstWorkspaceFirst)
-      .all();
-    const ps = this.orm
-      .select()
-      .from(projects)
-      .orderBy(asc(projects.createdAt), asc(sql`rowid`))
-      .all();
+  async tree(): Promise<WorkspaceTree> {
+    await this.ready();
+    const ws = await this.db.selectFrom('workspaces').selectAll().orderBy('created_at', 'asc').execute();
+    const ps = await this.db.selectFrom('projects').selectAll().orderBy('created_at', 'asc').execute();
 
-    return { workspaces: ws, projects: ps.map(toProject) };
+    return { workspaces: ws.map(toWorkspace), projects: ps.map(toProject) };
   }
 
-  getProject(id: string): ProjectInfo | undefined {
-    const row = this.orm.select().from(projects).where(eq(projects.id, id)).get();
+  async getProject(id: string): Promise<ProjectInfo | undefined> {
+    await this.ready();
+    const row = await this.db.selectFrom('projects').selectAll().where('id', '=', id).executeTakeFirst();
 
     return row ? toProject(row) : undefined;
   }
 
-  createWorkspace(name: string) {
-    this.insertWorkspace(name);
+  async createWorkspace(name: string): Promise<void> {
+    await this.ready();
+    await this.insertWorkspace(name);
   }
 
-  renameWorkspace(id: string, name: string) {
-    this.orm
-      .update(workspaces)
+  async renameWorkspace(id: string, name: string): Promise<void> {
+    await this.ready();
+    await this.db
+      .updateTable('workspaces')
       .set({ name: clean(name, copy.system.projects.workspace) })
-      .where(eq(workspaces.id, id))
-      .run();
+      .where('id', '=', id)
+      .execute();
   }
 
-  /** Deleting a workspace deletes its projects (and their app-storage files); their chats stay, outside any project, now in the first workspace. The last workspace cannot go. */
-  /** A code project with chats cannot be deleted: its chats belong to the code it points at. */
-  private assertDeletable(id: string) {
-    const chats = this.orm
-      .select({ n: sql<number>`count(*)`.mapWith(Number) })
-      .from(threads)
-      .where(eq(threads.projectId, id))
-      .get()!.n;
-    if (chats && this.getProject(id)?.mode === 'code') {
+  private async assertDeletable(id: string): Promise<void> {
+    const row = await this.db
+      .selectFrom('threads')
+      .select((eb) => eb.fn.countAll<number>().as('n'))
+      .where('project_id', '=', id)
+      .executeTakeFirst();
+    const chats = Number(row?.n ?? 0);
+    if (chats && (await this.getProject(id))?.mode === 'code') {
       throw new Error(copy.system.projects.hasCodeChats(chats));
     }
   }
 
-  deleteWorkspace(id: string) {
-    const name = this.orm
-      .select({ n: sql<number>`count(*)`.mapWith(Number) })
-      .from(workspaces)
-      .get()!.n;
-    if (name <= 1) {
+  async deleteWorkspace(id: string): Promise<void> {
+    await this.ready();
+    const countRow = await this.db
+      .selectFrom('workspaces')
+      .select((eb) => eb.fn.countAll<number>().as('n'))
+      .executeTakeFirst();
+    if (Number(countRow?.n ?? 0) <= 1) {
       throw new Error(copy.system.projects.keepOne);
     }
 
-    const inside = this.tree().projects.filter((project) => project.workspaceId === id);
-    // Check every project first, so a refusal cannot leave the workspace half deleted.
+    const inside = (await this.tree()).projects.filter((project) => project.workspaceId === id);
     for (const project of inside) {
-      this.assertDeletable(project.id);
+      await this.assertDeletable(project.id);
     }
 
     for (const project of inside) {
-      this.deleteProject(project.id);
+      await this.deleteProject(project.id);
     }
 
-    this.orm
-      .update(threads)
-      .set({ workspaceId: sql`(SELECT ${workspaces.id} FROM ${workspaces} WHERE ${workspaces.id} != ${id} ORDER BY ${workspaces.createdAt}, rowid LIMIT 1)` })
-      .where(eq(threads.workspaceId, id))
-      .run();
-    this.orm.delete(workspaces).where(eq(workspaces.id, id)).run();
+    const fallback = await this.db
+      .selectFrom('workspaces')
+      .select('id')
+      .where('id', '!=', id)
+      .orderBy('created_at', 'asc')
+      .limit(1)
+      .executeTakeFirst();
+    if (fallback) {
+      await this.db.updateTable('threads').set({ workspace_id: fallback.id }).where('workspace_id', '=', id).execute();
+    }
+
+    await this.db.deleteFrom('workspaces').where('id', '=', id).execute();
   }
 
-  createProject(
+  async createProject(
     workspaceId: string,
     name: string,
     {
@@ -254,8 +279,10 @@ export class ProjectStore {
       mode = 'work',
       extraFolders = []
     }: { instructions?: string; folderPath?: string | null; mode?: ThreadMode; extraFolders?: string[] } = {}
-  ): ProjectInfo {
-    if (!this.orm.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).get()) {
+  ): Promise<ProjectInfo> {
+    await this.ready();
+    const ws = await this.db.selectFrom('workspaces').select('id').where('id', '=', workspaceId).executeTakeFirst();
+    if (!ws) {
       throw new Error(copy.system.projects.noWorkspace);
     }
 
@@ -264,22 +291,19 @@ export class ProjectStore {
     }
 
     const extra = this.checkFolders(folderPath || null, extraFolders);
-    const project = this.insertProject({ workspaceId, name, instructions, folderPath: folderPath || null, mode });
+    const project = await this.insertProject({ workspaceId, name, instructions, folderPath: folderPath || null, mode });
     if (!extra.length) {
       return project;
     }
 
-    this.orm
-      .update(projects)
-      .set({ extraFolders: JSON.stringify(extra) })
-      .where(eq(projects.id, project.id))
-      .run();
+    await this.db.updateTable('projects').set({ extra_folders: JSON.stringify(extra) }).where('id', '=', project.id).execute();
 
     return { ...project, extraFolders: extra };
   }
 
-  updateProject(id: string, patch: ProjectPatch) {
-    const project = this.getProject(id);
+  async updateProject(id: string, patch: ProjectPatch): Promise<void> {
+    await this.ready();
+    const project = await this.getProject(id);
     if (!project) {
       throw new Error(copy.system.projects.noProject);
     }
@@ -295,62 +319,65 @@ export class ProjectStore {
         ? this.checkFolders(main, patch.extraFolders ?? project.extraFolders, project.extraFolders)
         : project.extraFolders;
     const next = {
-      extraFolders: JSON.stringify(extra),
+      extra_folders: JSON.stringify(extra),
       name: patch.name !== undefined ? clean(patch.name, project.name) : project.name,
       instructions: patch.instructions ?? project.instructions,
-      folderPath: main,
-      workspaceId: patch.workspaceId ?? project.workspaceId,
-      allowedCommands: patch.allowedCommands
+      folder_path: main,
+      workspace_id: patch.workspaceId ?? project.workspaceId,
+      allowed_commands: patch.allowedCommands
         ? JSON.stringify([...new Set(patch.allowedCommands.map((command) => command.trim()).filter(Boolean))])
         : JSON.stringify(project.allowedCommands)
     };
-    this.orm.update(projects).set(next).where(eq(projects.id, id)).run();
-    if (next.workspaceId !== project.workspaceId) {
-      this.orm.update(threads).set({ workspaceId: next.workspaceId }).where(eq(threads.projectId, id)).run();
+    await this.db.updateTable('projects').set(next).where('id', '=', id).execute();
+    if (next.workspace_id !== project.workspaceId) {
+      await this.db.updateTable('threads').set({ workspace_id: next.workspace_id }).where('project_id', '=', id).execute();
     }
   }
 
   /** Its chats stay, outside any project. Files in app storage go with it; a linked folder is never touched. */
-  deleteProject(id: string) {
-    this.assertDeletable(id);
-    this.orm.update(threads).set({ projectId: null }).where(eq(threads.projectId, id)).run();
-    this.orm.delete(projects).where(eq(projects.id, id)).run();
+  async deleteProject(id: string): Promise<void> {
+    await this.ready();
+    await this.assertDeletable(id);
+    await this.db.updateTable('threads').set({ project_id: null }).where('project_id', '=', id).execute();
+    await this.db.deleteFrom('projects').where('id', '=', id).execute();
     rmSync(join(this.dataDir, 'projects', id), { recursive: true, force: true });
   }
 
   /** Remembers a command prefix as always allowed in the chat's project. Does nothing for a chat outside any project. */
-  allowCommand(threadId: string, prefix: string) {
-    const project = this.projectOf(threadId);
+  async allowCommand(threadId: string, prefix: string): Promise<void> {
+    const project = await this.projectOf(threadId);
     const key = prefix.trim();
     if (project && key && !project.allowedCommands.includes(key)) {
-      this.updateProject(project.id, { allowedCommands: [...project.allowedCommands, key] });
+      await this.updateProject(project.id, { allowedCommands: [...project.allowedCommands, key] });
     }
   }
 
-  allowedCommandsOf(threadId: string | undefined): string[] {
-    return (threadId && this.projectOf(threadId)?.allowedCommands) || [];
+  async allowedCommandsOf(threadId: string | undefined): Promise<string[]> {
+    return (threadId && (await this.projectOf(threadId))?.allowedCommands) || [];
   }
 
-  projectOf(threadId: string): ProjectInfo | undefined {
-    const taskId = ownerChatOf(this.orm, threadId);
-    const row = this.orm.select({ projectId: threads.projectId }).from(threads).where(eq(threads.id, taskId)).get();
+  async projectOf(threadId: string): Promise<ProjectInfo | undefined> {
+    await this.ready();
+    const taskId = await ownerChatOfAsync(this.db, threadId);
+    const row = await this.db.selectFrom('threads').select('project_id').where('id', '=', taskId).executeTakeFirst();
 
-    return row?.projectId ? this.getProject(row.projectId) : undefined;
+    return row?.project_id ? this.getProject(row.project_id) : undefined;
   }
 
   /** A chat that works somewhere else than its project folder (a worker in its worktree). Set once at startup. */
   worktreeOf: (threadId: string) => string | null = () => null;
 
   /** Where this chat's agent works: the project's linked folder, else the project's storage, else the chat's own scratch directory. */
-  rootOf(threadId: string): string {
-    const taskId = ownerChatOf(this.orm, threadId);
+  async rootOf(threadId: string): Promise<string> {
+    await this.ready();
+    const taskId = await ownerChatOfAsync(this.db, threadId);
     const worktree = this.worktreeOf(taskId);
     if (worktree) {
       return worktree;
     }
 
-    const project = this.projectOf(threadId);
-    const mode = this.orm.select({ mode: threads.mode }).from(threads).where(eq(threads.id, taskId)).get()?.mode;
+    const project = await this.projectOf(threadId);
+    const mode = (await this.db.selectFrom('threads').select('mode').where('id', '=', taskId).executeTakeFirst())?.mode;
     if (mode === 'code' && !project?.folderPath) {
       throw new Error(copy.system.projects.chatNeedsFolder);
     }
@@ -367,7 +394,8 @@ export class ProjectStore {
     return dir;
   }
 
-  /** A project's main folder: the linked one, else its storage in the app. */ mainFolderOf(project: ProjectInfo): string {
+  /** A project's main folder: the linked one, else its storage in the app. */
+  mainFolderOf(project: ProjectInfo): string {
     return project.folderPath ?? join(this.dataDir, 'projects', project.id, 'files');
   }
 
@@ -377,21 +405,22 @@ export class ProjectStore {
   }
 
   /** The added folders this chat can reach: those that exist, those that are missing, and whether it may only read them. */
-  foldersOf(threadId: string): { folders: string[]; missing: string[]; readOnly: boolean } {
-    const all = this.projectOf(threadId)?.extraFolders ?? [];
+  async foldersOf(threadId: string): Promise<{ folders: string[]; missing: string[]; readOnly: boolean }> {
+    const all = (await this.projectOf(threadId))?.extraFolders ?? [];
+    const taskId = await ownerChatOfAsync(this.db, threadId);
 
     // A chat in a copy of the main folder (a worker's) edits that copy; writing to the user's other folders would break that isolation.
-    return { folders: all.filter(isFolder), missing: all.filter((folder) => !isFolder(folder)), readOnly: !!this.worktreeOf(ownerChatOf(this.orm, threadId)) };
+    return { folders: all.filter(isFolder), missing: all.filter((folder) => !isFolder(folder)), readOnly: !!this.worktreeOf(taskId) };
   }
 
-  missingFolders(id: string): string[] {
-    const project = this.getProject(id);
+  async missingFolders(id: string): Promise<string[]> {
+    const project = await this.getProject(id);
 
     return project ? [project.folderPath, ...project.extraFolders].filter((folder): folder is string => !!folder && !isFolder(folder)) : [];
   }
 
-  instructionsOf(threadId: string): string {
-    return this.projectOf(threadId)?.instructions.trim() ?? '';
+  async instructionsOf(threadId: string): Promise<string> {
+    return (await this.projectOf(threadId))?.instructions.trim() ?? '';
   }
 
   forgetThread(threadId: string) {

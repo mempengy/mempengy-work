@@ -42,7 +42,7 @@ export interface LocalAccess {
   /** The chat's commands have no network, so neither do the pages made from what they produce. */
   isOffline(threadId: string): boolean;
   /** The folders whose files the chat may open, its main one first. Empty when it has none. */
-  rootsOf(threadId: string): string[];
+  rootsOf(threadId: string): Promise<string[]> | string[];
   /** Never served, whichever folder they are in. */
   deniedPaths: readonly string[];
 }
@@ -102,7 +102,7 @@ export interface FeatureContext {
   /** The chat that owns what this one works on: its own id, or for a side chat or helper the chat it shares documents with. */
   resourceIdOf(threadId: string): string;
   /** The folder the chat works in, or null when it cannot be found. */
-  rootOf(threadId: string): string | null;
+  rootOf(threadId: string): Promise<string | null> | string | null;
   /** The app window that made the call being answered, for a handler that needs to know which window asked. Only meaningful at the start of a handler. */
   senderWindow(): BrowserWindow | undefined;
   /** Sends one of the contract's events to every window, and gives how many windows it reached. */

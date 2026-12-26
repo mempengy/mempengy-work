@@ -173,6 +173,16 @@ export function createAgent(parts: AgentParts) {
   const { skills, plugins, mcp } = extensions;
   const { features, appTools } = createTools(parts, () => agent.invalidate());
   const contributedProfiles = mainFeatures.flatMap((feature) => feature.profiles ?? []);
+  const allowedCache = new Map<string, string[]>();
+  const allowedCommands = (id: string | undefined) => {
+    if (!id) {
+      return [];
+    }
+
+    void stores.projects.allowedCommandsOf(id).then((list) => allowedCache.set(id, list));
+
+    return allowedCache.get(id) ?? [];
+  };
   const agent: AgentService = new AgentService({
     extension: features.privileged.agentExtension,
     resolveModel: (id, variant) => providers.resolveModel(id, variant),
@@ -199,7 +209,7 @@ export function createAgent(parts: AgentParts) {
     seesImages: (model) => providers.seesImages(model),
     takesImagesInToolResults: (model) => providers.takesImagesInToolResults(model),
     networkApprovals: parts.services.networkApprovals,
-    allowedCommands: (id) => stores.projects.allowedCommandsOf(id),
+    allowedCommands,
     isPlanning: (id) => !!threads.get(id)?.plan,
     snapshots: stores.snapshots,
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: threadSandbox(settings, threads) }

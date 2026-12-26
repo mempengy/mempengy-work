@@ -4,11 +4,12 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { FileSearch } from '../../src/main/file-search';
+import { wrapSqliteDatabase } from '../../src/main/persistence';
 import { ProjectStore } from '../../src/main/projects';
 import { SearchService } from '../../src/main/search';
 import { openStores } from '../support/stores';
 
-function setup() {
+async function setup() {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pengy-file-search-')));
   const write = (path: string) => {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -16,8 +17,8 @@ function setup() {
   };
 
   const { db, threads } = openStores(join(dir, 'a.db'));
-  const projects = new ProjectStore(db, join(dir, 'data'));
-  const workspaceId = projects.tree().workspaces[0].id;
+  const projects = new ProjectStore(wrapSqliteDatabase(db), join(dir, 'data'));
+  const workspaceId = (await projects.tree()).workspaces[0].id;
   const chat = (projectId: string | null, mode: 'work' | 'code' = 'work') =>
     threads.create(null, 'm', { title: 'x', projectId, parentId: null, workspaceId, mode }).id;
   const search = new FileSearch({ projects, threads, search: new SearchService() });
@@ -26,11 +27,11 @@ function setup() {
 }
 
 test('files of every project and loose chat are found by name, with the path a file tab takes', async () => {
-  const { dir, write, projects, workspaceId, chat, search } = setup();
+  const { dir, write, projects, workspaceId, chat, search } = await setup();
   write('web/src/SearchDialog.tsx');
   write('shared/dialog-copy.ts');
   write('web/dialog/unrelated.ts');
-  const project = projects.createProject(workspaceId, 'Web', { folderPath: join(dir, 'web'), extraFolders: [join(dir, 'shared')] });
+  const project = await projects.createProject(workspaceId, 'Web', { folderPath: join(dir, 'web'), extraFolders: [join(dir, 'shared')] });
   const loose = chat(null);
   write(`data/scratch/${loose}/dialog.md`);
 
@@ -48,12 +49,12 @@ test('files of every project and loose chat are found by name, with the path a f
 });
 
 test("the open chat's files come first, and every word must be in the name", async () => {
-  const { dir, write, projects, workspaceId, chat, search } = setup();
+  const { dir, write, projects, workspaceId, chat, search } = await setup();
   write('one/report.md');
   write('two/old-report.md');
   write('two/summary.md');
-  projects.createProject(workspaceId, 'One', { folderPath: join(dir, 'one') });
-  const two = projects.createProject(workspaceId, 'Two', { folderPath: join(dir, 'two') });
+  await projects.createProject(workspaceId, 'One', { folderPath: join(dir, 'one') });
+  const two = await projects.createProject(workspaceId, 'Two', { folderPath: join(dir, 'two') });
 
   const names = async (query: string, currentThreadId: string | null) => {
     const hits = await search.find(query, 'work', currentThreadId);

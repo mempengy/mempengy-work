@@ -75,7 +75,7 @@ export interface ShellToolDeps {
   networkApprovals: Pick<NetworkApprovals, 'isAllowed'>;
   sandboxManager: SandboxManager;
   getSandboxSettings: (threadId?: string) => SandboxSettings;
-  rootOf: (threadId: string) => string | null;
+  rootOf: (threadId: string) => Promise<string | null> | string | null;
 }
 
 const shellFailure = (message: string): [string, { shellOutcome: ShellOutcome }] => [
@@ -115,7 +115,7 @@ function shellResponse(
 
 async function runShell(deps: ShellToolDeps, input: ShellCommandArgs, config: ToolConfig): Promise<[string, { shellOutcome: ShellOutcome }]> {
   const threadId = config?.configurable?.thread_id;
-  const cwd = config?.configurable?.workspace ?? (threadId ? deps.rootOf(String(threadId)) : null);
+  const cwd = config?.configurable?.workspace ?? (threadId ? await deps.rootOf(String(threadId)) : null);
   if (!cwd) {
     return shellFailure('Error: This chat has no working folder.');
   }

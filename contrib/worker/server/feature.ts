@@ -59,7 +59,7 @@ export function createWorker({ context, database, threads, settings, worktreesDi
     started?.runs.workFinished(worker.parentThreadId);
   };
 
-  const rootOf = (threadId: string) => context.rootOf(threadId);
+  const rootOf = (threadId: string) => Promise.resolve(context.rootOf(threadId));
 
   return {
     tools: () =>
@@ -101,7 +101,7 @@ export function createWorker({ context, database, threads, settings, worktreesDi
       onDelete: async (threadId) => {
         const worker = workers.get(threadId);
         if (worker && worker.status !== 'merged' && worker.status !== 'discarded') {
-          await workers.remove(rootOf(worker.parentThreadId) ?? '', worker, 'discarded');
+          await workers.remove((await rootOf(worker.parentThreadId)) ?? '', worker, 'discarded');
         }
       },
       onDeleted: (threadId) => workers.forget(threadId)

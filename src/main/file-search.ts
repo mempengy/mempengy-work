@@ -72,8 +72,9 @@ export class FileSearch {
     }
 
     const current = this.options.threads.list().find((thread) => thread.id === currentThreadId);
+    const allFolders = await this.folders(mode);
     const perFolder = await Promise.all(
-      this.folders(mode).map(async (folder) => {
+      allFolders.map(async (folder) => {
         const isHere = !!current && (folder.projectId ? folder.projectId === current.projectId : folder.threadId === current.id);
 
         return this.matches(folder, terms, await this.filesIn(folder.dir), isHere);
@@ -121,10 +122,9 @@ export class FileSearch {
     });
   }
 
-  private folders(mode: ThreadMode): Folder[] {
+  private async folders(mode: ThreadMode): Promise<Folder[]> {
     const { projects, threads } = this.options;
-    const ofProjects = projects
-      .tree()
+    const ofProjects = (await projects.tree())
       .projects.filter((project) => project.mode === mode)
       .flatMap((project): Folder[] => [
         { dir: projects.mainFolderOf(project), prefix: '', label: '', projectId: project.id, threadId: null },
