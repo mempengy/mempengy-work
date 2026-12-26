@@ -6,10 +6,12 @@
   "main": "out/main/index.js",
   "type": "module",
   "scripts": {
-    "predev": "sh scripts/brand-electron.sh",
+    "postinstall": "node scripts/ensure-electron.mjs",
+    "predev": "node scripts/ensure-electron.mjs && sh scripts/brand-electron.sh",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "release": "sh scripts/release.sh",
+    "prepreview": "node scripts/ensure-electron.mjs",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p .",
     "bench": "tsx --expose-gc bench/run.ts",
