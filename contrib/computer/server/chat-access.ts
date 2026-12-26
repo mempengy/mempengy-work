@@ -6,7 +6,7 @@ interface ChatAccessTable {
   apps: string;
 }
 
-interface ComputerDatabase {
+export interface ComputerDatabase {
   chat_access: ChatAccessTable;
 }
 

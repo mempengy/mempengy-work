@@ -19,7 +19,7 @@ interface WorkersTable {
   created_at: number;
 }
 
-interface WorkerDatabase {
+export interface WorkerDatabase {
   workers: WorkersTable;
 }
 

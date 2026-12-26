@@ -34,54 +34,54 @@ async function setup() {
 
 test('a write to the block being typed in is refused; other blocks are not', async () => {
   const { store, chat, id, write, hold } = await setup();
-  hold('Ten per seat.');
+  await hold('Ten per seat.');
   await assert.rejects(() => write(['Ten', 'Nine']), HELD);
-  const [, , price] = (await store.listBlocks(chat, id));
+  const [, , price] = await store.listBlocks(chat, id);
   await assert.rejects(() => store.applyBlocks(chat, id, [{ kind: 'delete', id: price.id }]), HELD);
-  write(['## Price', '## Cost']);
+  await write(['## Price', '## Cost']);
 });
 
 test('the hold ends when the cursor leaves, and after a minute without typing', async () => {
   const { write, hold, wait } = await setup();
-  hold('Ten per seat.');
-  hold(null);
-  write(['Ten', 'Nine']);
-  hold('Nine per seat.');
+  await hold('Ten per seat.');
+  await hold(null);
+  await write(['Ten', 'Nine']);
+  await hold('Nine per seat.');
   wait(CURSOR_HOLD_MS);
-  write(['Nine', 'Eight']);
+  await write(['Nine', 'Eight']);
 });
 
 test('of two equal blocks only the one with the cursor is held', async () => {
   const { store, chat, id, hold } = await setup();
-  hold('- One year', { nth: 1 });
+  await hold('- One year', { nth: 1 });
   const [first, second] = (await store.listBlocks(chat, id)).filter((block) => block.text === '- One year');
-  (await store.applyBlocks(chat, id, [{ kind: 'update', id: first.id, text: '- Two years' }]));
+  await store.applyBlocks(chat, id, [{ kind: 'update', id: first.id, text: '- Two years' }]);
   await assert.rejects(() => store.applyBlocks(chat, id, [{ kind: 'update', id: second.id, text: '- Three years' }]), HELD);
 });
 
 test('a block the editor made is held once the user has saved it', async () => {
   const { store, chat, id, write, hold } = await setup();
-  hold(null, { key: 'made-by-editor' });
-  (await store.holdCursor(chat, id, { key: 'made-by-editor' }));
-  write(['Ten', 'Nine']);
-  (await store.saveBlocks(chat, id, [{ kind: 'insert', id: 'made-by-editor', after: (await store.listBlocks(chat, id))[2].id, text: 'Paid in advance.' }]));
-  (await store.holdCursor(chat, id, { key: 'made-by-editor' }));
+  await hold(null, { key: 'made-by-editor' });
+  await store.holdCursor(chat, id, { key: 'made-by-editor' });
+  await write(['Ten', 'Nine']);
+  await store.saveBlocks(chat, id, [{ kind: 'insert', id: 'made-by-editor', after: (await store.listBlocks(chat, id))[2].id, text: 'Paid in advance.' }]);
+  await store.holdCursor(chat, id, { key: 'made-by-editor' });
   await assert.rejects(() => write(['Paid in advance.', 'Paid later.']), HELD);
 });
 
 test('a block edited by the agent through operations keeps the hold on the block, not on its words', async () => {
   const { store, chat, id, hold } = await setup();
-  const [, , price] = (await store.listBlocks(chat, id));
-  hold('Ten per seat.');
+  const [, , price] = await store.listBlocks(chat, id);
+  await hold('Ten per seat.');
   await assert.rejects(() => store.applyBlocks(chat, id, [{ kind: 'update', id: price.id, text: 'Nine per seat.' }]), HELD);
-  (await store.applyBlocks(chat, id, [{ kind: 'insert', after: price.id, text: 'Another block.' }]));
+  await store.applyBlocks(chat, id, [{ kind: 'insert', after: price.id, text: 'Another block.' }]);
 });
 
 test('the title is held like a block, and the user is never refused', async () => {
   const { store, chat, id, write, hold } = await setup();
-  hold('# Brief', { key: 'title' });
+  await hold('# Brief', { key: 'title' });
   await assert.rejects(() => store.rename(chat, id, 'Offer'), HELD);
   await assert.rejects(() => write(['# Brief', '# Offer']), HELD);
-  (await saveText(store, chat, id, DOC.replace('# Brief', '# Mine')));
-  (await store.rename(chat, id, 'Theirs', { actor: 'user' }));
+  await saveText(store, chat, id, DOC.replace('# Brief', '# Mine'));
+  await store.rename(chat, id, 'Theirs', { actor: 'user' });
 });

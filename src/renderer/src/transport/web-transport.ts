@@ -137,8 +137,8 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
       }
 
       if (!response.ok) {
-        const err = (await response.json().catch(() => ({ error: `HTTP ${response.status}` }))) as { error?: string };
-        throw new Error(err.error ?? `HTTP ${response.status}`);
+        const errorBody = (await response.json().catch(() => ({ error: `HTTP ${response.status}` }))) as { error?: string };
+        throw new Error(errorBody.error ?? `HTTP ${response.status}`);
       }
 
       return new Uint8Array(await response.arrayBuffer());

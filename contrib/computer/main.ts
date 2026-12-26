@@ -1,5 +1,6 @@
 import type { MainFeature } from '../../src/feature-api/main';
 import { kindHas } from '../../src/feature-api/shared';
+import type { ComputerDatabase } from './server/chat-access';
 import { createComputer } from './server/feature';
 import { migrationModules } from './server/migrations';
 import { computer } from './shared';
@@ -9,7 +10,7 @@ export const computerMain: MainFeature = {
   manifest: computer,
   async setup(context) {
     const { threads, settings } = context.core!;
-    const database = await context.database(migrationModules);
+    const database = await context.database<ComputerDatabase>(migrationModules);
 
     return createComputer({
       context,

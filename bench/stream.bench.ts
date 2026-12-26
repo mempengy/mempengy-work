@@ -4,7 +4,7 @@
 import { performance } from 'node:perf_hooks';
 import { openFeatureDatabase } from '../src/main/persistence/sqlite-features';
 import { tmpdir } from 'node:os';
-import { WorkerStore } from '../contrib/worker/server/store';
+import { WorkerStore, type WorkerDatabase } from '../contrib/worker/server/store';
 import { migrationModules } from '../contrib/worker/server/migrations';
 import { joinHits } from '../src/main/search-hits';
 import { openStores } from '../tests/support/stores';
@@ -117,7 +117,7 @@ async function searchHistory(): Promise<{ transcriptMilliseconds: number; joined
   }
 
   await transcripts.flushAll();
-  const featureDatabase = await openFeatureDatabase<any>(':memory:', migrationModules);
+  const featureDatabase = await openFeatureDatabase<WorkerDatabase>(':memory:', migrationModules);
   const workers = new WorkerStore(featureDatabase, tmpdir());
   for (let i = 0; i < 30; i++) {
     await workers.register({ threadId: `w${i}`, parentThreadId: 'p', name: `auth ${i}`, branch: 'b', path: '/tmp/w', baseCommit: 'c' });

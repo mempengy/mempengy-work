@@ -3,12 +3,12 @@ import { type FeatureContext, type FeatureDb, type FeatureRuntime, type FirstPar
 import { workerContract } from '../common/ipc';
 import { workerCopy } from '../copy';
 import { workerModelHooks, workerModelOf } from './build-model';
-import { WorkerStore } from './store';
+import { WorkerStore, type WorkerDatabase } from './store';
 import { workerBrief, workerTools } from './tools';
 
 interface WorkerDeps {
   context: FeatureContext;
-  database: FeatureDb<any>;
+  database: FeatureDb<WorkerDatabase>;
   threads: ThreadStore;
   settings: Settings;
   notifyWhenAway: (title: () => string, body: string) => void;

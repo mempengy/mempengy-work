@@ -14,7 +14,7 @@ import {
 } from '../common/rules';
 import { implement, thumbnail } from '../../../src/feature-api/main';
 import { ComputerAccess, recordAccessAnswers } from './access';
-import { ChatAccessStore } from './chat-access';
+import { ChatAccessStore, type ComputerDatabase } from './chat-access';
 import { cuaDriver } from './driver';
 import { ControlLock } from './guard';
 import { LiveComputer } from './live';
@@ -47,7 +47,7 @@ const PERMISSION_PANES: Record<ComputerPermission, string> = {
 
 interface ComputerDeps {
   context: FeatureContext;
-  database: FeatureDb<any>;
+  database: FeatureDb<ComputerDatabase>;
   /** What the app's own settings said before this feature kept the mode itself. */
   worksAlone: (threadId: string) => boolean;
   personaName: () => string;
