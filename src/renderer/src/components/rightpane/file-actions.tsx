@@ -1,4 +1,4 @@
-import { Eye, FolderOpen, Trash2 } from 'lucide-preact';
+import { Download, Eye, FolderOpen, Trash2 } from 'lucide-preact';
 import { useRef, useState } from 'preact/hooks';
 import { notice } from '@/state';
 import { filesTick } from '@/agent';
@@ -9,6 +9,8 @@ import { Button } from '../ui/button';
 import { Modal } from '../ui/dialog';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { copy } from '../../../../themes/active';
+import { webSession } from '../../transport/web-session';
+import { downloadWorkspaceFile } from '../../transport/web-files';
 import type { RowMenu } from './files-tree';
 
 /** What can be done to a file or folder of the tree: preview, reveal and delete. */
@@ -44,6 +46,8 @@ interface FileMenuProps {
 }
 
 export function FileMenu({ menu, threadId, onClose, onDelete }: FileMenuProps) {
+  const isWeb = webSession.value !== null;
+
   return (
     <Menu open={menu !== null} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <MenuTrigger asChild>
@@ -56,10 +60,20 @@ export function FileMenu({ menu, threadId, onClose, onDelete }: FileMenuProps) {
             {copy.common.previewTab}
           </MenuItem>
         )}
-        <MenuItem onSelect={() => menu && reveal(menu.node, threadId)}>
-          <FolderOpen size={14} />
-          {copy.editor.file.showInFinder}
-        </MenuItem>
+        {isWeb ? (
+          menu &&
+          !menu.node.dir && (
+            <MenuItem onSelect={() => downloadWorkspaceFile(menu.node.path, threadId)}>
+              <Download size={14} />
+              <span title={copy.editor.file.downloadCopyNote}>{copy.editor.file.download}</span>
+            </MenuItem>
+          )
+        ) : (
+          <MenuItem onSelect={() => menu && reveal(menu.node, threadId)}>
+            <FolderOpen size={14} />
+            {copy.editor.file.showInFinder}
+          </MenuItem>
+        )}
         {menu && !menu.node.folder && (
           <>
             <MenuSeparator />

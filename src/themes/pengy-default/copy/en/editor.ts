@@ -162,6 +162,8 @@ export default {
     drawing: 'Drawing…',
     open: ' Open',
     showInFinder: 'Show in Finder',
+    download: 'Download',
+    downloadCopyNote: 'Downloads a copy to your computer. Edits to the downloaded file do not sync back.',
     openIt: 'Open it',
     openInApp: 'Open in the app that handles this file',
     unsupported: `${theme.brand.shortName} cannot show this kind of file here yet.`,

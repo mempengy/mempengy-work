@@ -43,6 +43,7 @@ const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker }: D
   ({
     'files:search': (_e, ...[query, mode, currentThreadId]) => fileSearch.find(query, mode, currentThreadId),
     'files:read': (_e, path, threadId) => files.read(path, threadId),
+    'files:upload': (_e, path, bytes, threadId) => files.upload(path, bytes, threadId),
     'files:open': async (_e, path, threadId) => {
       const abs = await files.locate(path, threadId);
       if (!abs) {

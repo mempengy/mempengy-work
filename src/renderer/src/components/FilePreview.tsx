@@ -1,4 +1,4 @@
-import { ExternalLink, FileText, FolderOpen } from 'lucide-preact';
+import { Download, ExternalLink, FileText, FolderOpen } from 'lucide-preact';
 import type { RefObject } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { filesTick } from '@/agent';
@@ -10,6 +10,8 @@ import { copy } from '../../../themes/active';
 import { classify } from './file-format';
 import { FileBody, type LoadedFile } from './file-views';
 import { usePaneThreadId } from '@/pane-context';
+import { webSession } from '../transport/web-session';
+import { downloadWorkspaceFile } from '../transport/web-files';
 
 export const PREVIEWABLE =
   /\.(pptx|docx|pdf|png|jpe?g|gif|webp|svg|bmp|ico|avif|mp4|webm|mov|ogv|m4v|mp3|wav|ogg|m4a|flac|aac|md|markdown|mdx|csv|tsv|txt|log|json|jsonl|ya?ml|toml|ini|cfg|conf|xml|html?|css|scss|less|js|jsx|mjs|cjs|ts|tsx|py|java|kt|go|rs|c|h|cc|cpp|hpp|cs|rb|php|swift|scala|sql|sh|bash|zsh|graphql|gql|diff|patch)$/i;
@@ -144,11 +146,13 @@ interface FileHeaderProps {
   path: string;
   file: LoadedFile | null;
   busy: string;
+  isWeb: boolean;
   onOpen: () => void;
   onReveal: () => void;
+  onDownload: () => void;
 }
 
-function FileHeader({ path, file, busy, onOpen, onReveal }: FileHeaderProps) {
+function FileHeader({ path, file, busy, isWeb, onOpen, onReveal, onDownload }: FileHeaderProps) {
   return (
     <div class="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-xs">
       <FileText size={14} class="shrink-0 text-muted-foreground" />
@@ -156,13 +160,22 @@ function FileHeader({ path, file, busy, onOpen, onReveal }: FileHeaderProps) {
         {file?.name ?? path}
       </span>
       {file && <span class="shrink-0 text-muted-foreground">{busy || size(file.size)}</span>}
-      <Button size="sm" variant="ghost" onClick={onOpen} title={copy.editor.file.openInApp}>
-        <ExternalLink size={13} />
-        {copy.editor.file.open}
-      </Button>
-      <Button size="icon" variant="ghost" aria-label={copy.editor.file.showInFinder} title={copy.editor.file.showInFinder} onClick={onReveal}>
-        <FolderOpen size={14} />
-      </Button>
+      {isWeb ? (
+        <Button size="sm" variant="ghost" onClick={onDownload} title={copy.editor.file.downloadCopyNote}>
+          <Download size={13} />
+          {copy.editor.file.download}
+        </Button>
+      ) : (
+        <>
+          <Button size="sm" variant="ghost" onClick={onOpen} title={copy.editor.file.openInApp}>
+            <ExternalLink size={13} />
+            {copy.editor.file.open}
+          </Button>
+          <Button size="icon" variant="ghost" aria-label={copy.editor.file.showInFinder} title={copy.editor.file.showInFinder} onClick={onReveal}>
+            <FolderOpen size={14} />
+          </Button>
+        </>
+      )}
     </div>
   );
 }
@@ -179,12 +192,14 @@ export function FilePreview({ path }: { path: string }) {
   const blobUrl = useBlobUrl(file, fileKind.mime);
   const busy = useOfficeDrawing({ host, file, path, isOffice, width, setErr });
 
+  const isWeb = webSession.value !== null;
   const run = (action: Promise<unknown>) => void action.catch((e) => setErr(errText(e)));
-  const openInApp = () => run(api.files.open(path, id));
+  const download = () => downloadWorkspaceFile(path, id);
+  const openInApp = () => (isWeb ? download() : run(api.files.open(path, id)));
 
   return (
     <div class="flex h-full flex-col">
-      <FileHeader path={path} file={file} busy={busy} onOpen={openInApp} onReveal={() => run(api.files.reveal(path, id))} />
+      <FileHeader path={path} file={file} busy={busy} isWeb={isWeb} onOpen={openInApp} onReveal={() => run(api.files.reveal(path, id))} onDownload={download} />
       <div ref={box} class={fileKind.kind === 'pdf' ? 'relative min-h-0 flex-1 bg-muted/40' : 'scroll-y min-h-0 flex-1 bg-muted/40'}>
         {err && (
           <Alert icon={false} class="m-3">

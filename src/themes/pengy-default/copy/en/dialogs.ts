@@ -31,6 +31,10 @@ export default {
     overlap: (picked: string | number | null | undefined, clash: string | number | null | undefined) =>
       `${picked} overlaps ${clash}. A project's folders cannot contain one another.`,
     codeDetail: 'A code project works in a folder on your computer. Chats in it read, edit and run commands there.',
+    cloudWorkNote: 'Files are stored in your cloud folder automatically. You can drag and drop files into the project anytime.',
+    cloudCodeFolder: 'Repository URL or server folder',
+    cloudCodePlaceholder: 'https://github.com/org/repo.git or /path/on/server',
+    cloudCodeHint: 'Paste a Git repository URL to clone it, or enter an existing folder path on the server.',
     notCode: 'The selected folder did not resolve to a Code project. Please select it again.'
   },
   workspace: {

@@ -6,6 +6,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuSub, MenuSubContent, Me
 import type { FolderDetails, ProjectInfo, ProjectPatch } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import { usePaneProject } from '@/pane-context';
+import { webSession } from '../../transport/web-session';
 
 /** Picks a folder and makes it the project's main one, or adds it to the project's further folders. */
 async function pickInto(project: ProjectInfo, patchWith: (folder: string) => ProjectPatch) {
@@ -42,8 +43,9 @@ export function FolderMenu({ threadId, folder, isRunning, rowClass }: FolderMenu
   const details = useFolderDetails(threadId, folder);
   const project = usePaneProject();
   const words = copy.chat.folderMenu;
+  const isWeb = webSession.value !== null;
   // A worker's folder is its worktree, not the project's: changing the project from there would not move it.
-  const canEditFolders = !!project && project.folderPath === folder;
+  const canEditFolders = !isWeb && !!project && project.folderPath === folder;
   const url = details?.repositoryUrl;
 
   return (
@@ -56,13 +58,13 @@ export function FolderMenu({ threadId, folder, isRunning, rowClass }: FolderMenu
         </button>
       </MenuTrigger>
       <MenuContent align="start" class="w-64">
-        <MenuItem onSelect={() => void api.folder.reveal(threadId)}>{words.reveal}</MenuItem>
+        {!isWeb && <MenuItem onSelect={() => void api.folder.reveal(threadId)}>{words.reveal}</MenuItem>}
         {url && (
-          <MenuItem onSelect={() => void api.folder.openRepository(threadId)}>
+          <MenuItem onSelect={() => (isWeb ? window.open(url, '_blank', 'noopener,noreferrer') : void api.folder.openRepository(threadId))}>
             {new URL(url).hostname === 'github.com' ? words.openOnGitHub : words.openRepository}
           </MenuItem>
         )}
-        <MenuSeparator />
+        {(!isWeb || url) && <MenuSeparator />}
         <MenuItem onSelect={() => void navigator.clipboard.writeText(folder)}>{words.copyPath}</MenuItem>
         {canEditFolders && (
           <>
@@ -74,7 +76,7 @@ export function FolderMenu({ threadId, folder, isRunning, rowClass }: FolderMenu
             </MenuItem>
           </>
         )}
-        {!!details?.apps.length && (
+        {!isWeb && !!details?.apps.length && (
           <>
             <MenuSeparator />
             <MenuSub>

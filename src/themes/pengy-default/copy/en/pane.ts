@@ -55,6 +55,8 @@ export default {
     chatFiles: 'Chat files',
     none: 'No files yet',
     reload: 'Reload files',
+    upload: 'Upload files',
+    dropToUpload: 'Drop files here to upload',
     deleteFolder: 'Delete folder',
     clean: 'Working tree clean.',
     missingFolder: "Can't find this folder",

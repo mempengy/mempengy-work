@@ -9,6 +9,8 @@ export interface ProjectIpc {
   'files:tree': (threadId?: string) => FileNode[];
   /** A file in the workspace, for previewing. Refuses anything outside it or over 30 MB. */
   'files:read': (path: string, threadId?: string) => { name: string; size: number; mtime: number; bytes: Uint8Array };
+  /** Upload a file into the workspace (up to 30 MB). Refuses paths outside the workspace or inside `.git`. */
+  'files:upload': (path: string, bytes: Uint8Array, threadId?: string) => { path: string; size: number };
   'files:open': (path: string, threadId?: string) => void;
   'files:reveal': (path: string, threadId?: string) => void;
   /** Permanently delete a file or folder inside the workspace. Refuses workspace roots and paths outside them. */

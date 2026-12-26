@@ -35,6 +35,7 @@ async function main() {
       events,
       blobs: core.blobs,
       handleFrameRequest: core.handleFrameRequest,
+      locateWorkspaceFile: core.locateWorkspaceFile,
       staticDir: existsSync(staticDir) ? staticDir : undefined,
       host: {
         name: process.env['PENGY_SERVER_NAME'] ?? `${theme.brand.shortName} Server`,

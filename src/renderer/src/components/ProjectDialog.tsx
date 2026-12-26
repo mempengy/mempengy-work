@@ -9,6 +9,7 @@ import { Select } from './ui/select';
 import { Textarea } from './ui/textarea';
 import { api } from '@/api';
 import { copy } from '../../../themes/active';
+import { webSession } from '../transport/web-session';
 import { useProjectFolders, FolderField, AllowedCommands } from './project-folders';
 
 export function WorkspaceDialog({
@@ -194,6 +195,7 @@ export function ProjectDialog({
   const [busy, setBusy] = useState(false);
   // A code project always works in a folder, so the folder is required and cannot be unlinked.
   const code = (project?.mode ?? appMode.value) === 'code';
+  const isCloudWeb = webSession.value !== null;
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -223,7 +225,26 @@ export function ProjectDialog({
       <form onSubmit={submit} class="space-y-4">
         <NameFields name={name} onName={setName} workspaceId={wsId} onWorkspace={setWsId} canMove={!!project} />
 
-        <FolderField isCode={code} folders={folders} missing={missing} error={folderError} onFolders={setFolders} onPick={(at) => void pick(at)} />
+        {isCloudWeb ? (
+          code ? (
+            <div class="space-y-1.5">
+              <Label>{copy.dialogs.project.cloudCodeFolder}</Label>
+              <Input
+                placeholder={copy.dialogs.project.cloudCodePlaceholder}
+                value={folderPath ?? ''}
+                onInput={(event) => {
+                  const next = (event.target as HTMLInputElement).value;
+                  setFolders(next.trim() ? [next] : []);
+                }}
+              />
+              <p class="text-xs text-muted-foreground">{copy.dialogs.project.cloudCodeHint}</p>
+            </div>
+          ) : (
+            <p class="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{copy.dialogs.project.cloudWorkNote}</p>
+          )
+        ) : (
+          <FolderField isCode={code} folders={folders} missing={missing} error={folderError} onFolders={setFolders} onPick={(at) => void pick(at)} />
+        )}
 
         {project && allowed.length > 0 && <AllowedCommands allowed={allowed} onAllowed={setAllowed} />}
 

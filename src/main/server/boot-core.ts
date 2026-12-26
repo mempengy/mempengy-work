@@ -19,13 +19,16 @@ import type { EventHub, HostPlatform } from '../platform/types';
 import { setEventHub } from '../push';
 import type { SessionStore } from '../sessions';
 import { Shutdown } from '../shutdown';
+import { WorkspaceFiles } from '../workspace-files';
 import { theme } from '../../themes/active';
+import { cloneRemoteRepo, isRemoteGitUrl, provisionCloudFolder } from './cloud-workspace';
 
 export interface CoreRuntime {
   handlers: Record<string, (senderId: string, ...args: unknown[]) => unknown>;
   capabilities: string[];
   blobs: BlobStore;
   handleFrameRequest(pathname: string, search?: string): Promise<Response>;
+  locateWorkspaceFile(path: string, threadId?: string): Promise<string | null>;
   shutdown(): Promise<void>;
 }
 
@@ -132,6 +135,22 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
 
   const capabilities = [...new Set(['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])];
 
+  const workspaceFiles = new WorkspaceFiles({ projects: stores.projects, snapshots: runs.snapshots, openFolder: () => models.settings.workspace });
+
+  // Cloud projects: auto-provision a cloud folder for Work projects, and clone remote Git URLs for Code projects.
+  const baseCreateProject = handlers['projects:create'];
+  handlers['projects:create'] = async (senderId, workspaceId, name, instructions, folderPath, mode, extraFolders) => {
+    const projectMode = mode === 'code' ? 'code' : 'work';
+    let resolvedFolder = typeof folderPath === 'string' && folderPath.trim() ? folderPath.trim() : null;
+    if (projectMode === 'work' && !resolvedFolder) {
+      resolvedFolder = provisionCloudFolder(paths.workspaces, String(name ?? 'project'));
+    } else if (projectMode === 'code' && isRemoteGitUrl(resolvedFolder)) {
+      resolvedFolder = await cloneRemoteRepo(paths.workspaces, String(name ?? 'project'), resolvedFolder);
+    }
+
+    return baseCreateProject(senderId, workspaceId, name, instructions, resolvedFolder, projectMode, extraFolders);
+  };
+
   // Expose lightweight server health ping and environment metadata alongside all real IPC channels.
   handlers['server:ping'] = () => ({ ok: true, surface: platform.surface, version: platform.appVersion });
   handlers['app:ready'] = () => undefined;
@@ -148,6 +167,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     capabilities,
     blobs: stores.blobs,
     handleFrameRequest: frames.handleRequest,
+    locateWorkspaceFile: (path, threadId) => workspaceFiles.locate(path, threadId),
     shutdown: async () => {
       await shutdown.run();
       setEventHub(null);

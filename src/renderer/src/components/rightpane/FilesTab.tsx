@@ -1,6 +1,6 @@
-import { RefreshCw } from 'lucide-preact';
+import { RefreshCw, Upload } from 'lucide-preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { baseName } from '@/state';
+import { baseName, notice } from '@/state';
 import { filesTick } from '@/agent';
 import type { FileChange, FileNode } from '../../../../shared/ipc';
 import { cn } from '@/lib/utils';
@@ -13,6 +13,7 @@ import { copy } from '../../../../themes/active';
 import { FileTree, NoFiles, type RowMenu } from './files-tree';
 import { DeleteFileDialog, FileMenu } from './file-actions';
 import { usePaneProject, usePaneThread, usePaneThreadId } from '@/pane-context';
+import { webSession } from '../../transport/web-session';
 
 function treeHeading(project: ReturnType<typeof usePaneProject>): string {
   if (!project) {
@@ -86,7 +87,28 @@ export function FilesTab() {
   const { expanded, toggle } = useExpandedFolders(id);
   const [menu, setMenu] = useState<RowMenu | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<FileNode | null>(null);
+  const [dropActive, setDropActive] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const isWeb = webSession.value !== null;
+
+  const uploadFiles = async (fileList: FileList | null) => {
+    if (!fileList?.length) {
+      return;
+    }
+
+    try {
+      for (const file of Array.from(fileList)) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        await api.files.upload(file.name, bytes, id ?? undefined);
+      }
+
+      refresh();
+    } catch (error) {
+      notice.value = error instanceof Error ? error.message : String(error);
+    }
+  };
+
   useEffect(() => {
     setMenu(null);
     setConfirmDelete(null);
@@ -94,7 +116,28 @@ export function FilesTab() {
   const badges = useMemo(() => new Map([...changes, ...repo].map((change) => [change.path, change.status])), [changes, repo]);
 
   return (
-    <div ref={scrollRef} class="scroll-y h-full p-3">
+    <div
+      ref={scrollRef}
+      class={cn('scroll-y h-full p-3', dropActive && 'ring-2 ring-inset ring-primary/50')}
+      onDragOver={(event) => {
+        if (!isWeb) {
+          return;
+        }
+
+        event.preventDefault();
+        setDropActive(true);
+      }}
+      onDragLeave={() => setDropActive(false)}
+      onDrop={(event) => {
+        if (!isWeb) {
+          return;
+        }
+
+        event.preventDefault();
+        setDropActive(false);
+        void uploadFiles(event.dataTransfer?.files ?? null);
+      }}
+    >
       <ArtifactsSection />
       {isCode && git && (
         <ChangeList
@@ -106,9 +149,29 @@ export function FilesTab() {
       {changes.length > 0 && <ChangeList title={copy.pane.files.changedHere} changes={changes} />}
       <div class="flex items-center justify-between px-2 pb-1">
         <span class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{treeHeading(proj)}</span>
-        <Button variant="ghost" size="icon-xs" title={copy.pane.files.reload} aria-label={copy.pane.files.reload} onClick={refresh}>
-          <RefreshCw size={12} class={cn(refreshing && 'animate-spin')} />
-        </Button>
+        <div class="flex items-center gap-0.5">
+          {isWeb && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                class="hidden"
+                onChange={(event) => {
+                  const input = event.currentTarget as HTMLInputElement;
+                  void uploadFiles(input.files);
+                  input.value = '';
+                }}
+              />
+              <Button variant="ghost" size="icon-xs" title={copy.pane.files.upload} aria-label={copy.pane.files.upload} onClick={() => fileInputRef.current?.click()}>
+                <Upload size={12} />
+              </Button>
+            </>
+          )}
+          <Button variant="ghost" size="icon-xs" title={copy.pane.files.reload} aria-label={copy.pane.files.reload} onClick={refresh}>
+            <RefreshCw size={12} class={cn(refreshing && 'animate-spin')} />
+          </Button>
+        </div>
       </div>
       {tree.length === 0 && <NoFiles detail={copy.pane.files.noneDetail(proj ? copy.pane.files.project : copy.pane.files.chat)} />}
       <FileTree

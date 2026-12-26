@@ -1,5 +1,5 @@
-import { readFileSync, rmSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import type { FileNode, IpcInvoke } from '../shared/ipc';
 import { copy } from '../themes/active';
 import { rootFor } from './agent/roots';
@@ -60,6 +60,31 @@ export class WorkspaceFiles {
     }
 
     return { name: basename(abs), size: st.size, mtime: st.mtimeMs, bytes: new Uint8Array(readFileSync(abs)) };
+  }
+
+  async upload(path: string, bytes: Uint8Array, threadId?: string): Promise<{ path: string; size: number }> {
+    if (bytes.byteLength > MAX_READ) {
+      throw new Error(copy.system.files.tooLarge);
+    }
+
+    const root = await this.root(threadId);
+    if (!root) {
+      throw new Error(copy.system.openFolderFirst);
+    }
+
+    const realRoot = inWorkspace(root, '.');
+    const abs = inWorkspace(root, path);
+    const rel = relative(realRoot, abs);
+    if (!rel || rel === '.' || rel.split(sep).includes('.git')) {
+      throw new Error(copy.system.files.notFile);
+    }
+
+    mkdirSync(dirname(abs), { recursive: true });
+    const temp = `${abs}.upload.${Date.now()}.tmp`;
+    writeFileSync(temp, bytes);
+    renameSync(temp, abs);
+
+    return { path: rel.split(sep).join('/'), size: bytes.byteLength };
   }
 
   async delete(path: string, threadId?: string): Promise<void> {

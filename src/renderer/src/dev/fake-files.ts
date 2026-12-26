@@ -83,6 +83,7 @@ export const fileAnswers: Answers = {
     { path: 'q3-review.pptx', name: 'q3-review.pptx', dir: false, depth: 0 },
     { path: 'summary.docx', name: 'summary.docx', dir: false, depth: 0 }
   ],
+  'files:upload': async (path, bytes) => ({ path, size: bytes.byteLength }),
   'files:read': async (...args) => {
     const path = args[0];
     const fromFeature = await featureFakeFile(path);

@@ -25,6 +25,7 @@ describe('Full headless mempengy-server E2E', () => {
         events,
         blobs: core.blobs,
         handleFrameRequest: core.handleFrameRequest,
+        locateWorkspaceFile: core.locateWorkspaceFile,
         host: { name: 'E2E Server', mode: 'server', auth: 'token', version: '0.1.0', capabilities: core.capabilities }
       },
       0,
@@ -72,7 +73,7 @@ describe('Full headless mempengy-server E2E', () => {
         const workspace = treeAfterWs.workspaces.find((w) => w.name === 'Cloud Work');
         assert.ok(workspace);
 
-        const treeAfterProj = await call<{ projects: { id: string; name: string; workspaceId: string }[] }>('projects:create', [
+        const treeAfterProj = await call<{ projects: { id: string; name: string; workspaceId: string; folderPath: string | null }[] }>('projects:create', [
           workspace.id,
           'Launch Brief',
           '',
@@ -81,6 +82,7 @@ describe('Full headless mempengy-server E2E', () => {
         ]);
         const project = treeAfterProj.projects.find((p) => p.name === 'Launch Brief');
         assert.ok(project);
+        assert.ok(project.folderPath, 'cloud Work project should auto-provision a persistent folder');
 
         const thread = await call<{ id: string; title: string }>('threads:create', ['work', null, project.id]);
         assert.ok(thread.id);
@@ -122,6 +124,22 @@ describe('Full headless mempengy-server E2E', () => {
           assert.ok(docxBytes instanceof Uint8Array && docxBytes.byteLength > 100);
           assert.equal(docxBytes[0], 0x50); // 'P'
           assert.equal(docxBytes[1], 0x4b); // 'K'
+
+          // Cloud workspace file upload -> tree -> streaming download -> path/git refusal
+          const uploadBytes = new TextEncoder().encode('Q4 revenue forecast');
+          const uploaded = await transport.invoke('files:upload', 'briefs/q4.txt', uploadBytes, thread.id);
+          assert.equal(uploaded.path, 'briefs/q4.txt');
+          assert.equal(uploaded.size, uploadBytes.byteLength);
+
+          const dlResponse = await fetch(`${running.url}/api/files/download?path=${encodeURIComponent('briefs/q4.txt')}&threadId=${encodeURIComponent(thread.id)}`, {
+            headers: { authorization: `Bearer ${token}` }
+          });
+          assert.equal(dlResponse.status, 200);
+          assert.match(dlResponse.headers.get('content-disposition') ?? '', /attachment; filename="q4\.txt"/);
+          assert.deepEqual(new Uint8Array(await dlResponse.arrayBuffer()), uploadBytes);
+
+          await assert.rejects(() => transport.invoke('files:upload', '.git/config', uploadBytes, thread.id));
+          await assert.rejects(() => transport.invoke('files:upload', '../escape.txt', uploadBytes, thread.id));
         } finally {
           transport.close();
         }

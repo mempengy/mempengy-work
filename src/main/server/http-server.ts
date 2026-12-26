@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { extname, normalize, resolve } from 'node:path';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { basename, extname, normalize, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -24,6 +24,8 @@ export interface HttpServerOptions {
   blobs: BlobStore;
   /** Optional headless frame handler backing `GET /frames/*`. */
   handleFrameRequest?: (pathname: string, search?: string) => Promise<Response>;
+  /** Optional workspace file resolver backing `GET /api/files/download`. */
+  locateWorkspaceFile?: (path: string, threadId?: string) => Promise<string | null>;
   /** Optional directory containing the built Vite renderer (`out/renderer`). */
   staticDir?: string;
   /** Advertised host metadata for `GET /.well-known/mempengy` and `/api/bootstrap`. */
@@ -332,6 +334,41 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           ...(meta ? { 'content-length': meta.size } : {})
         });
         Readable.fromWeb(stream as never).pipe(response);
+
+        return;
+      }
+
+      // Workspace file streaming download: GET /api/files/download?path=...&threadId=...
+      if (request.method === 'GET' && pathname === '/api/files/download' && options.locateWorkspaceFile) {
+        try {
+          const filePath = url.searchParams.get('path');
+          const threadId = url.searchParams.get('threadId') ?? undefined;
+          if (!filePath) {
+            sendJson(response, 400, { ok: false, error: 'Missing path parameter.' });
+
+            return;
+          }
+
+          const abs = await options.locateWorkspaceFile(filePath, threadId);
+          if (!abs || !existsSync(abs) || !statSync(abs).isFile()) {
+            response.writeHead(404);
+            response.end('File not found');
+
+            return;
+          }
+
+          const size = statSync(abs).size;
+          const filename = basename(abs).replace(/["\r\n]/g, '_');
+          response.writeHead(200, {
+            'content-type': MIME_BY_EXT[extname(abs).toLowerCase()] ?? 'application/octet-stream',
+            'content-disposition': `attachment; filename="${filename}"`,
+            'content-length': size
+          });
+          createReadStream(abs).pipe(response);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          sendJson(response, 500, { ok: false, error: message });
+        }
 
         return;
       }
