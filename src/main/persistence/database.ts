@@ -3,6 +3,8 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Kysely, sql } from 'kysely';
 import type { AppDatabase } from './schema';
+import { buildCoreMigrations } from './core-migrations';
+import { runKyselyMigrations } from './migrator';
 import { CORE_SCHEMA_STEPS } from './schema-steps';
 import { NodeSqliteDialect, execRawSqlite } from './sqlite-dialect';
 
@@ -70,7 +72,7 @@ export async function openAppDatabase(path: string): Promise<AppDb> {
   execRawSqlite(raw, 'PRAGMA foreign_keys = OFF');
   const db = new Kysely<AppDatabase>({ dialect: new NodeSqliteDialect(raw) });
   registerDialectMeta(db as unknown as Kysely<unknown>, 'sqlite', async (rawSql) => execRawSqlite(raw, rawSql));
-  await runMigrations(db as unknown as Kysely<unknown>, CORE_SCHEMA_STEPS, 'core');
+  await runKyselyMigrations(db as unknown as Kysely<unknown>, buildCoreMigrations('sqlite'));
   execRawSqlite(raw, 'PRAGMA foreign_keys = ON');
 
   return db;
@@ -81,7 +83,7 @@ export async function openMemoryDatabase(): Promise<AppDb> {
   const raw = new DatabaseSync(':memory:');
   const db = new Kysely<AppDatabase>({ dialect: new NodeSqliteDialect(raw) });
   registerDialectMeta(db as unknown as Kysely<unknown>, 'sqlite', async (rawSql) => execRawSqlite(raw, rawSql));
-  await runMigrations(db as unknown as Kysely<unknown>, CORE_SCHEMA_STEPS, 'core');
+  await runKyselyMigrations(db as unknown as Kysely<unknown>, buildCoreMigrations('sqlite'));
   execRawSqlite(raw, 'PRAGMA foreign_keys = ON');
 
   return db;

@@ -3,7 +3,23 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LocalBlobStore, openAppDatabase, openFeatureDb, openMemoryDatabase, runMigrations, type MigrationStep } from '../../src/main/persistence';
+import { DatabaseSync } from 'node:sqlite';
+import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely';
+import { computerMigrations } from '../../contrib/computer/server/database-steps';
+import { workerMigrations } from '../../contrib/worker/server/steps';
+import { codeReviewMigrations } from '../../contrib/code-review/server/migrations';
+import { buildHuddleMigrations } from '../../contrib/huddle/server/steps';
+import {
+  buildCoreMigrations,
+  LocalBlobStore,
+  openAppDatabase,
+  openFeatureDb,
+  openMemoryDatabase,
+  runKyselyMigrations,
+  runMigrations,
+  wrapSqliteDatabase,
+  type MigrationStep
+} from '../../src/main/persistence';
 
 describe('Kysely NodeSqliteDialect & migrations', () => {
   it('opens an in-memory database, inserts and queries with owner_id default', async () => {
@@ -131,5 +147,82 @@ describe('LocalBlobStore', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Kysely Migrator & portable db.schema', () => {
+  it('runs all 4 contrib migration maps via Kysely Migrator on SQLite (idempotently)', async () => {
+    const sets = [
+      ['computer', computerMigrations],
+      ['worker', workerMigrations],
+      ['code_review', codeReviewMigrations],
+      ['huddle', buildHuddleMigrations('sqlite')]
+    ] as const;
+
+    for (const [name, migrations] of sets) {
+      const db = wrapSqliteDatabase(new DatabaseSync(':memory:'));
+      try {
+        await runKyselyMigrations(db as unknown as Kysely<unknown>, migrations, { migrationTableName: `kysely_migrations_${name}` });
+        // Second run is a clean no-op.
+        await runKyselyMigrations(db as unknown as Kysely<unknown>, migrations, { migrationTableName: `kysely_migrations_${name}` });
+      } finally {
+        await db.destroy();
+      }
+    }
+  });
+
+  it('compiles core and all 4 contrib db.schema migrations for PostgreSQL with zero AUTOINCREMENT and proper types', async () => {
+    const compiledSql: string[] = [];
+    const pgDb = new Kysely<unknown>({
+      dialect: {
+        createAdapter: () => new PostgresAdapter(),
+        createDriver: () => {
+          const base = new DummyDriver();
+
+          return {
+            init: () => base.init(),
+            beginTransaction: () => base.beginTransaction(),
+            commitTransaction: () => base.commitTransaction(),
+            rollbackTransaction: () => base.rollbackTransaction(),
+            releaseConnection: () => base.releaseConnection(),
+            destroy: () => base.destroy(),
+            async acquireConnection() {
+              const conn = await base.acquireConnection();
+              const origExec = conn.executeQuery.bind(conn);
+
+              return {
+                ...conn,
+                async executeQuery(query) {
+                  compiledSql.push(query.sql);
+
+                  return origExec(query);
+                }
+              };
+            }
+          };
+        },
+        createIntrospector: (db) => new PostgresIntrospector(db),
+        createQueryCompiler: () => new PostgresQueryCompiler()
+      }
+    });
+
+    try {
+      const all = [buildCoreMigrations('postgres'), computerMigrations, workerMigrations, codeReviewMigrations, buildHuddleMigrations('postgres')];
+      for (const migrations of all) {
+        for (const migration of Object.values(migrations)) {
+          await migration.up(pgDb);
+        }
+      }
+    } finally {
+      await pgDb.destroy();
+    }
+
+    const joined = compiledSql.join('\n');
+    assert.ok(compiledSql.length > 30, 'expected compiled Postgres DDL statements');
+    assert.ok(!/\bAUTO_?INCREMENT\b/i.test(joined), 'Postgres SQL must not contain AUTOINCREMENT or auto_increment');
+    assert.match(joined, /\bserial primary key\b/i, 'integer autoIncrement PKs must compile to serial primary key');
+    assert.match(joined, /\bbigint\b/i, 'timestamps must compile to bigint');
+    assert.match(joined, /\bbytea\b/i, 'binary columns must compile to bytea');
+    assert.match(joined, /using gin \(to_tsvector/i, 'search indexes must compile to Postgres GIN tsvector');
   });
 });

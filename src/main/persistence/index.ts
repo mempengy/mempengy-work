@@ -15,5 +15,6 @@ export {
   type SqlDialect
 } from './database';
 export type { AppDatabase } from './schema';
-export { CORE_SCHEMA_STEPS } from './schema-steps';
+export { buildCoreMigrations } from './core-migrations';
+export { binaryColumnType, inMemoryMigrationProvider, runKyselyMigrations, type MigrationFactory, type MigrationMap } from './migrator';
 export { NodeSqliteDialect, execRawSqlite } from './sqlite-dialect';
