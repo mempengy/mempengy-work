@@ -87,6 +87,22 @@ export async function openMemoryDatabase(): Promise<AppDb> {
   return db;
 }
 
+/** Wraps an existing `DatabaseSync` handle in a Kysely `AppDb` without opening a second connection (used during incremental store migration). */
+export function wrapSqliteDatabase(raw: DatabaseSync): AppDb {
+  const db = new Kysely<AppDatabase>({ dialect: new NodeSqliteDialect(raw) });
+  registerDialectMeta(db as unknown as Kysely<unknown>, 'sqlite', async (rawSql) => execRawSqlite(raw, rawSql));
+
+  return db;
+}
+
+/** Wraps a feature's `DatabaseSync` handle in a typed Kysely instance during incremental migration. */
+export function createFeatureKysely<Schema>(raw: DatabaseSync): Kysely<Schema> {
+  const db = new Kysely<Schema>({ dialect: new NodeSqliteDialect(raw) });
+  registerDialectMeta(db as unknown as Kysely<unknown>, 'sqlite', async (rawSql) => execRawSqlite(raw, rawSql));
+
+  return db;
+}
+
 /** Runs a feature's migrations inside the shared app database under its own namespace, returning a typed Kysely handle. */
 export async function openFeatureDb<Schema>(appDb: AppDb, namespace: string, steps: readonly MigrationStep[]): Promise<Kysely<Schema>> {
   await runMigrations(appDb as unknown as Kysely<unknown>, steps, `contrib:${namespace}`);

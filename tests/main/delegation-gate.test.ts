@@ -435,8 +435,9 @@ test('a run whose helpers pass the ceiling pauses, and carries on when told to',
   assert.equal(run.models['p:design'].seen.length, 2, 'the lead carried on');
 });
 
-test('a chat’s totals by model match its recorded calls and leave out other chats', () => {
-  const usage = new UsageStore(memoryDatabase());
+test('a chat’s totals by model match its recorded calls and leave out other chats', async () => {
+  const { wrapSqliteDatabase } = await import('../../src/main/persistence');
+  const usage = new UsageStore(wrapSqliteDatabase(memoryDatabase()));
   const call = (threadId: string, model: string, input: number) => ({
     threadId,
     provider: 'p',
@@ -447,12 +448,12 @@ test('a chat’s totals by model match its recorded calls and leave out other ch
     cacheWrite: 0,
     reported: true
   });
-  usage.record(call('T', 'small', 10));
-  usage.record(call('T', 'big', 100));
-  usage.record(call('T', 'small', 10));
-  usage.record(call('U', 'big', 1000));
+  await usage.record(call('T', 'small', 10));
+  await usage.record(call('T', 'big', 100));
+  await usage.record(call('T', 'small', 10));
+  await usage.record(call('U', 'big', 1000));
   assert.deepEqual(
-    usage.byModel('T').map((row) => [row.model, row.input + row.cached + row.output, row.calls]),
+    (await usage.byModel('T')).map((row) => [row.model, row.input + row.cached + row.output, row.calls]),
     [
       ['big', 101, 1],
       ['small', 22, 2]

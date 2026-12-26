@@ -174,6 +174,13 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
     /** Makes the service, picks up what the last quit left, and returns the window's handlers. */
     start(deps) {
       deps.artifacts.locks = locksOf(claims, claiming.changed);
+      const usageCache = new Map<string, number>();
+      const readUsage = (ids: string[], since: number) => {
+        const key = `${since}:${ids.join(',')}`;
+        void deps.usage.spentBy(ids, since).then((value) => usageCache.set(key, value));
+
+        return usageCache.get(key) ?? 0;
+      };
       const started = new HuddleService({
         huddles,
         threads,
@@ -184,7 +191,7 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
         hatOf,
         chatHats,
         hatchEnabled: () => huddleSettings.get().canHatch,
-        usage: (ids, since) => deps.usage.spentBy(ids, since),
+        usage: readUsage,
         personaName: () => settings.profile.personaName,
         userName: () => settings.profile.userName,
         ...readLimitsFrom(settings, huddleSettings),

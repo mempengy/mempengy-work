@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HumanMessage } from '@langchain/core/messages';
 import { migrateDatabase } from '../../src/main/migrations';
+import { wrapSqliteDatabase } from '../../src/main/persistence';
 import { UsageStore } from '../../src/main/usage';
 import { ProviderRegistry, createBuiltinProviders } from '../../src/main/agent/providers';
 import { Settings, type Cipher } from '../../src/main/settings';
@@ -15,19 +16,19 @@ const store = () => {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
 
-  return new UsageStore(db);
+  return new UsageStore(wrapSqliteDatabase(db));
 };
 
 const call = { threadId: 't1', provider: 'anthropic', model: 'm', input: 100, output: 10, cacheRead: 60, cacheWrite: 5, reported: true };
 
-test('calls are summed by local day, with cached tokens taken out of input', () => {
+test('calls are summed by local day, with cached tokens taken out of input', async () => {
   const usage = store();
   const now = new Date(2026, 2, 10, 12);
-  usage.record(call, new Date(2026, 2, 10, 0, 1).getTime());
-  usage.record(call, new Date(2026, 2, 10, 23, 59).getTime());
-  usage.record({ ...call, model: 'other', input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reported: false }, new Date(2026, 2, 9, 23, 59).getTime());
-  usage.record(call, new Date(2026, 2, 3, 23, 59).getTime()); // the day before the range
-  const summary = usage.daily(7, now);
+  await usage.record(call, new Date(2026, 2, 10, 0, 1).getTime());
+  await usage.record(call, new Date(2026, 2, 10, 23, 59).getTime());
+  await usage.record({ ...call, model: 'other', input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reported: false }, new Date(2026, 2, 9, 23, 59).getTime());
+  await usage.record(call, new Date(2026, 2, 3, 23, 59).getTime()); // the day before the range
+  const summary = await usage.daily(7, now);
   assert.equal(summary.days.length, 7);
   assert.equal(summary.days[0].day, '2026-03-04');
   assert.deepEqual(summary.days[6], { day: '2026-03-10', input: 80, cached: 120, output: 20, calls: 2, unreported: 0 });
@@ -41,22 +42,22 @@ test('calls are summed by local day, with cached tokens taken out of input', () 
   );
 });
 
-test('a budget counts a cached token at a tenth of an uncached one', () => {
+test('a budget counts a cached token at a tenth of an uncached one', async () => {
   const usage = store();
-  usage.record({ ...call, input: 100_000, cacheRead: 90_000, output: 1000 });
-  usage.record({ ...call, input: 500, cacheRead: 0, output: 0 });
-  usage.record({ ...call, threadId: 'other' });
-  assert.equal(usage.spentBy(['t1'], 0), 10_000 + 9000 + 1000 + 500);
+  await usage.record({ ...call, input: 100_000, cacheRead: 90_000, output: 1000 });
+  await usage.record({ ...call, input: 500, cacheRead: 0, output: 0 });
+  await usage.record({ ...call, threadId: 'other' });
+  assert.equal(await usage.spentBy(['t1'], 0), 10_000 + 9000 + 1000 + 500);
 });
 
-test('calls older than a year are deleted, and newer ones kept', () => {
+test('calls older than a year are deleted, and newer ones kept', async () => {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
-  const usageStore = new UsageStore(db);
+  const usageStore = new UsageStore(wrapSqliteDatabase(db));
   const now = new Date(2026, 2, 10, 12);
-  usageStore.record(call, new Date(2025, 2, 8, 23, 59).getTime());
-  usageStore.record(call, new Date(2025, 2, 9, 0, 1).getTime());
-  usageStore.prune(now);
+  await usageStore.record(call, new Date(2025, 2, 8, 23, 59).getTime());
+  await usageStore.record(call, new Date(2025, 2, 9, 0, 1).getTime());
+  await usageStore.prune(now);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM token_usage').get() as { n: number }).n, 1);
 });
 
@@ -115,16 +116,17 @@ test('a model is recorded when invoked, streamed, or rebuilt with tools', async 
   await model
     .bindTools([{ type: 'function', function: { name: 'f', description: 'f', parameters: { type: 'object', properties: {} } } }])
     .invoke([new HumanMessage('hi')]);
-  const [day] = s.daily(1).days;
+  const [day] = (await s.daily(1)).days;
   assert.deepEqual([day.calls, day.input, day.cached, day.output, day.unreported], [3, 180, 120, 21, 0]);
   assert.deepEqual(
-    s.daily(1).models.map((entry) => `${entry.provider}:${entry.model}`),
-    ['openrouter:vendor/m']
+    (await s.daily(1)).models.map((entry) => [entry.provider, entry.model, entry.calls]),
+    [['openrouter', 'vendor/m', 3]]
   );
 });
 
-test('a reply without token counts is marked as not reported', async () => {
+test('a reply with no counts is still counted as a call, and marked unreported', async () => {
   const { s, model } = await modelFor(undefined);
-  await model.invoke('hi');
-  assert.deepEqual([s.daily(1).days[0].calls, s.daily(1).days[0].unreported], [1, 1]);
+  await model.invoke([new HumanMessage('hi')]);
+  const [day] = (await s.daily(1)).days;
+  assert.deepEqual([day.calls, day.input, day.output, day.unreported], [1, 0, 0, 1]);
 });

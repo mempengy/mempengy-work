@@ -38,7 +38,7 @@ function defaultModelsPlatform(): ModelsPlatform {
 }
 
 /** The sandbox, the settings, the model providers and the database: what everything else is built on. */
-export function createModels(paths: AppPaths, shutdown: Shutdown, { db, threads }: Library, platform: ModelsPlatform = defaultModelsPlatform()) {
+export function createModels(paths: AppPaths, shutdown: Shutdown, { db, appDb, threads }: Library, platform: ModelsPlatform = defaultModelsPlatform()) {
   const { cipher, openExternal } = platform;
   // Commands may read `shared` (their workspace, the skills copy) and nothing under `private` or feature caches.
   const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
@@ -63,10 +63,10 @@ export function createModels(paths: AppPaths, shutdown: Shutdown, { db, threads 
   providerAuth.onStateChange((state) => broadcast('providers:authState', state));
   const transcripts = new TranscriptStore(db, threads);
   shutdown.add('transcripts', () => transcripts.flushAll());
-  const usageStore = new UsageStore(db);
+  const usageStore = new UsageStore(appDb);
   usage = usageStore;
 
-  return { cipher, sandbox, settings, providers, providerAuth, db, threads, transcripts, usageStore };
+  return { cipher, sandbox, settings, providers, providerAuth, db, appDb, threads, transcripts, usageStore };
 }
 
 export type Models = ReturnType<typeof createModels>;

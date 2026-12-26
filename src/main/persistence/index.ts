@@ -1,6 +1,7 @@
 export type { BlobMeta, BlobRecord, BlobStore } from './blob-store';
 export { LocalBlobStore } from './local-blob-store';
 export {
+  createFeatureKysely,
   dialectOf,
   openAppDatabase,
   openFeatureDb,
@@ -8,6 +9,7 @@ export {
   registerDialectMeta,
   runMigrations,
   stepSql,
+  wrapSqliteDatabase,
   type AppDb,
   type MigrationStep,
   type SqlDialect
