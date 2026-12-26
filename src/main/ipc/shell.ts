@@ -35,8 +35,9 @@ export const shellHandlers = ({ projects }: Deps) => {
         return null;
       }
 
-      const onFolder = (await projects.tree())
-        .projects.filter((project) => project.mode === 'code' && project.folderPath && resolveFolder(project.folderPath) === folder);
+      const onFolder = (await projects.tree()).projects.filter(
+        (project) => project.mode === 'code' && project.folderPath && resolveFolder(project.folderPath) === folder
+      );
 
       return { folder, projectIds: onFolder.map((project) => project.id) };
     },
@@ -86,10 +87,11 @@ export const shellHandlers = ({ projects }: Deps) => {
     },
     'windows:tearOut': async (e, payload) => {
       const { BrowserWindow, screen } = requireDesktop('Window tear-out');
+      // The cursor may already have moved by the time the desktop modules finish loading.
+      const cursor = payload.dropPoint ?? screen.getCursorScreenPoint();
       const { setTearOutCueActive } = await import('../drag-indicator');
       const { appWindows, createWindow } = await import('../window');
       setTearOutCueActive(false);
-      const cursor = screen.getCursorScreenPoint();
       const rects = appWindows().map((window) => window.getBounds());
       if (!isPointOutsideAllRects(cursor, rects)) {
         return false;

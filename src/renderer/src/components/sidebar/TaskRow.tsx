@@ -5,7 +5,7 @@ import { api } from '@/api';
 import { renderSurface } from '@/surface';
 import { activeId, appPage, ago, moveThread, moveThreadWorkspace, removeThread, renameThread, selectThread } from '@/state';
 import { currentWindowId, isThreadDragging, openCountForThread, splitPaneWithThread, suppressNativeDragImage } from '@/state/pane-workspace';
-import { PANE_DRAG_MIME, serializePaneDrag } from '../../../../shared/pane-drag';
+import { getDragEndPoint, PANE_DRAG_MIME, serializePaneDrag } from '../../../../shared/pane-drag';
 import { cn } from '@/lib/utils';
 import { forkThread, statusOf } from '@/agent';
 import { runningJobs } from '@/jobs';
@@ -237,12 +237,12 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
     }
   };
 
-  const handleDragEnd = () => {
+  const handleDragEnd = (e: DragEvent) => {
     isThreadDragging.value = false;
     if (renderSurface() === 'electron') {
       void api.windows.setDragActive(false);
-      // Main checks whether the cursor ended outside all app windows before spawning a tear-out window.
       void api.windows.tearOut({
+        dropPoint: getDragEndPoint(e),
         threadId: t.id,
         sourcePaneId: null,
         isCopy: true

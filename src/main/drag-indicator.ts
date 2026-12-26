@@ -212,7 +212,12 @@ function syncIndicatorTitle(win: BrowserWindow, title: string) {
   const escaped = JSON.stringify(title || 'New chat');
   void win.webContents
     .executeJavaScript(
-      `const a = document.getElementById('t-pill'); if (a) { a.textContent = ${escaped}; } const b = document.getElementById('t-ghost'); if (b) { b.textContent = ${escaped}; }`
+      `{
+        const pill = document.getElementById('t-pill');
+        const ghost = document.getElementById('t-ghost');
+        if (pill) { pill.textContent = ${escaped}; }
+        if (ghost) { ghost.textContent = ${escaped}; }
+      }`
     )
     .catch(() => {});
 }

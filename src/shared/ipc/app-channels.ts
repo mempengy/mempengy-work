@@ -1,3 +1,4 @@
+import type { ScreenPoint } from '../pane-drag';
 import type { AppEnvironment, CliStatus, OpenRequest } from './common';
 import type { DataProgress, DataUsage, ImportPreview } from './data';
 
@@ -16,7 +17,13 @@ export interface AppIpc {
   /** Notifies a source window that one of its panes was docked into another window. */
   'windows:paneMovedOut': (sourceWindowId: number, sourcePaneId: string) => void;
   /** Spawns a new full-shell window (sidebar collapsed) if the cursor was released outside all app windows. */
-  'windows:tearOut': (payload: { threadId: string | null; sourcePaneId: string | null; isCopy: boolean; paneState?: unknown }) => boolean;
+  'windows:tearOut': (payload: {
+    threadId: string | null;
+    sourcePaneId: string | null;
+    isCopy: boolean;
+    paneState?: unknown;
+    dropPoint?: ScreenPoint;
+  }) => boolean;
   'cli:status': () => CliStatus;
   'cli:install': () => CliStatus;
   'cli:uninstall': () => CliStatus;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   computeTearOutBounds,
+  getDragEndPoint,
   isPointInsideRect,
   isPointOutsideAllRects,
   parsePaneDrag,
@@ -29,6 +30,12 @@ test('parsePaneDrag rejects malformed or incomplete payloads', () => {
   assert.equal(parsePaneDrag(JSON.stringify({ sourceType: 'other', sourceWindowId: 1, threadId: null, sourcePaneId: null })), null);
   assert.equal(parsePaneDrag(JSON.stringify({ sourceType: 'sidebar', sourceWindowId: '1', threadId: null, sourcePaneId: null })), null);
   assert.equal(parsePaneDrag(JSON.stringify({ sourceType: 'sidebar', sourceWindowId: 1, threadId: 42, sourcePaneId: null })), null);
+});
+
+test('drag end preserves the release point on another display and falls back when coordinates are missing', () => {
+  assert.deepEqual(getDragEndPoint({ screenX: -300, screenY: 0 }), { x: -300, y: 0 });
+  assert.equal(getDragEndPoint({ screenX: 0, screenY: 0 }), undefined);
+  assert.equal(getDragEndPoint({ screenX: NaN, screenY: 10 }), undefined);
 });
 
 test('isPointInsideRect and isPointOutsideAllRects check window containment', () => {

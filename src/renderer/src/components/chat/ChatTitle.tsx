@@ -6,7 +6,7 @@ import { usePaneContext } from '@/pane-context';
 import { renameThread } from '@/state';
 import { currentWindowId, isThreadDragging, readPaneState, suppressNativeDragImage } from '@/state/pane-workspace';
 import { cn } from '@/lib/utils';
-import { PANE_DRAG_MIME, serializePaneDrag } from '../../../../shared/pane-drag';
+import { getDragEndPoint, PANE_DRAG_MIME, serializePaneDrag } from '../../../../shared/pane-drag';
 import { copy } from '../../../../themes/active';
 import type { ThreadRow } from '../../../../shared/ipc';
 
@@ -102,8 +102,8 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
     isThreadDragging.value = false;
     if (renderSurface() === 'electron') {
       void api.windows.setDragActive(false);
-      // Main checks whether the cursor ended outside all app windows before spawning a tear-out window.
       void api.windows.tearOut({
+        dropPoint: getDragEndPoint(e),
         threadId: id,
         sourcePaneId: pane?.paneId ?? null,
         isCopy: e.altKey,

@@ -89,6 +89,15 @@ export function isPaneDragEvent(event: DragEvent | PointerEvent | undefined | nu
   return Array.from(types).includes(PANE_DRAG_MIME);
 }
 
+/** Some native drags end without screen coordinates. Let Electron sample the cursor in that case. */
+export function getDragEndPoint({ screenX, screenY }: Pick<DragEvent, 'screenX' | 'screenY'>): ScreenPoint | undefined {
+  if (!Number.isFinite(screenX) || !Number.isFinite(screenY) || (screenX === 0 && screenY === 0)) {
+    return undefined;
+  }
+
+  return { x: screenX, y: screenY };
+}
+
 /** True when a point falls inside a rectangle (inclusive of edges). */
 export function isPointInsideRect(point: ScreenPoint, rect: ScreenRect): boolean {
   return point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
