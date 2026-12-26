@@ -85,7 +85,7 @@ The browser page is a native `WebContentsView` laid over a slot in the window, a
 | Looking for                               | Go to                                                                                                             |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Start-up order and what depends on what   | `src/main/boot/`                                                                                                  |
-| The database tables and migrations        | `src/main/schema/`, `drizzle/`                                                                                    |
+| The database tables and migrations        | `src/main/persistence/`, `src/main/migrations.ts`                                                                 |
 | Agent tools                               | `src/main/agent/tools/`, `contrib/*/server/tools.ts`                                                              |
 | Model providers and per-model tuning      | `src/main/agent/providers/`, `src/main/agent/profiles/`                                                           |
 | Documents, comments and claims            | `src/main/artifacts.ts` and the `artifact-*`, `comment-*`, `claim*` files beside it                               |

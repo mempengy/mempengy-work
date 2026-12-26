@@ -4,7 +4,7 @@
   "categories": {
     "correctness": "off"
   },
-  "ignorePatterns": [".claude/**", "out/**", "release/**", "build/**", "drizzle/**"],
+  "ignorePatterns": [".claude/**", "out/**", "release/**", "build/**"],
   "rules": {
     "no-unused-vars": "error",
     "prefer-const": "error",

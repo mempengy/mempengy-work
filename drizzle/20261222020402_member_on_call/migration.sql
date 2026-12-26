@@ -1,1 +1,0 @@
-ALTER TABLE `huddle_members` ADD `on_call` integer DEFAULT false NOT NULL;

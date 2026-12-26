@@ -9,13 +9,12 @@ import electron from 'electron';
 // Seed outside the timed process. Both profiles use the same migrated schema and no provider credentials.
 async function seed(root, count, turns) {
   const { DatabaseSync } = await import('node:sqlite');
-  const { drizzle } = await import('drizzle-orm/node-sqlite');
-  const { migrate } = await import('drizzle-orm/node-sqlite/migrator');
+  const { migrateDatabase } = await import('../src/main/migrations.ts');
   const history = join(root, 'private/history');
   mkdirSync(history, { recursive: true });
   const db = new DatabaseSync(join(history, 'pengy.db'));
   try {
-    migrate(drizzle({ client: db }), { migrationsFolder: join(import.meta.dirname, '../drizzle') });
+    migrateDatabase(db);
     const thread = db.prepare("INSERT INTO threads(id,title,title_source,kind,model,created_at,updated_at) VALUES(?,?,'user','chat','',?,?)");
     const message = db.prepare("INSERT INTO items(thread_id,kind,json,at) VALUES(?,'user',?,?)");
     const event = db.prepare("INSERT INTO items(thread_id,kind,json,at) VALUES(?,'event',?,?)");

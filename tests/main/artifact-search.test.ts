@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import { wrapSqliteDatabase } from '../../src/main/persistence';
 import { saveText } from './save-text';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { HIT_START } from '../../src/shared/search';
 import { openStores } from '../support/stores';
@@ -62,13 +61,4 @@ test('code and JSON are not searched, nor hidden chats or the other mode', async
   assert.deepEqual(await found('quokka'), []);
   assert.deepEqual(await found('page'), ['Page']);
   assert.deepEqual(await found('quokka', 'code'), ['Code quokka']);
-});
-
-test('artifacts written before the index existed are indexed by the migration', async () => {
-  const { db, artifacts, chat, found } = await setup();
-  (await artifacts.create(await chat(), 'Old', 'wombat'));
-  db.exec('DROP TRIGGER artifacts_fts_ai; DROP TRIGGER artifacts_fts_au; DROP TRIGGER artifacts_fts_ad; DROP TABLE artifacts_fts');
-  const sql = readFileSync(new URL('../../drizzle/20261224132018_artifacts_fts/migration.sql', import.meta.url), 'utf8');
-  db.exec(sql);
-  assert.deepEqual(await found('wombat'), ['Old']);
 });

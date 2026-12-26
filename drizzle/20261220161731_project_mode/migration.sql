@@ -1,1 +1,0 @@
-ALTER TABLE `projects` ADD `mode` text DEFAULT 'work' NOT NULL;

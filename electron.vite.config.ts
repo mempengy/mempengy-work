@@ -21,7 +21,6 @@ const BUNDLED_IN_MAIN = [
   '@langchain/openai',
   '@modelcontextprotocol/client',
   'deepagents',
-  'drizzle-orm',
   'jsonrepair',
   'jszip',
   'langchain',

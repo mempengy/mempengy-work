@@ -1,1 +1,0 @@
-CREATE INDEX `token_usage_thread` ON `token_usage` (`thread_id`);

@@ -7,7 +7,6 @@ directories:
   buildResources: build
 files:
   - out/**
-  - drizzle/**
   - THIRD-PARTY-NOTICES.md
   - package.json
   # CodeGraph runs in the app's own Node; its platform package also carries a 117 MB Node binary and a CLI launcher this app never starts.

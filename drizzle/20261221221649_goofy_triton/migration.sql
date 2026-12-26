@@ -1,1 +1,0 @@
-ALTER TABLE `huddle_messages` ADD `comment_id` integer;

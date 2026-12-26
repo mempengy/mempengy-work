@@ -1,1 +1,0 @@
-ALTER TABLE `threads` ADD `computer_apps` text DEFAULT '[]' NOT NULL;
