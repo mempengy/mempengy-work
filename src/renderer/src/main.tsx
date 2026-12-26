@@ -9,8 +9,8 @@ async function bootstrap() {
   // When served by mempengy-server (no Electron preload), probe /api/bootstrap and install the HTTP/WS window.pengy shim.
   if (!window.pengy && typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)) {
     try {
-      const res = await fetch('/api/bootstrap', { method: 'GET' });
-      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+      const response = await fetch('/api/bootstrap', { method: 'GET' });
+      if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
         const token = new URLSearchParams(window.location.search).get('token') ?? undefined;
         window.pengy = createWebTransport({ token });
       }

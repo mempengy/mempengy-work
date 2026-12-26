@@ -35,15 +35,15 @@ export function createElectronPlatform(): HostPlatform {
 
       return result.canceled ? null : (result.filePath ?? null);
     },
-    onSleep: (cb) => {
-      powerMonitor.on('suspend', cb);
+    onSleep: (listener) => {
+      powerMonitor.on('suspend', listener);
 
-      return () => void powerMonitor.off('suspend', cb);
+      return () => void powerMonitor.off('suspend', listener);
     },
-    onResume: (cb) => {
-      powerMonitor.on('resume', cb);
+    onResume: (listener) => {
+      powerMonitor.on('resume', listener);
 
-      return () => void powerMonitor.off('resume', cb);
+      return () => void powerMonitor.off('resume', listener);
     },
     broadcast: (channel, payload) => {
       for (const win of BrowserWindow.getAllWindows()) {

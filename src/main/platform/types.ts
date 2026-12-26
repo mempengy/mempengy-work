@@ -15,8 +15,8 @@ export interface HostPlatform {
   notify(title: string, body: string): void;
   pickFolder?(): Promise<string | null>;
   pickSavePath?(defaultPath: string): Promise<string | null>;
-  onSleep?(cb: () => void): () => void;
-  onResume?(cb: () => void): () => void;
+  onSleep?(listener: () => void): () => void;
+  onResume?(listener: () => void): () => void;
   broadcast<Channel extends EventChannel>(channel: Channel, payload: IpcEvents[Channel]): void;
   push<Channel extends EventChannel>(clientId: string, channel: Channel, payload: IpcEvents[Channel]): boolean;
 }

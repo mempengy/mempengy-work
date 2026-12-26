@@ -198,11 +198,11 @@ export const CORE_SCHEMA_STEPS: readonly MigrationStep[] = [
   {
     sqlite: `CREATE VIRTUAL TABLE IF NOT EXISTS artifacts_fts USING fts5(title, body, tokenize = 'unicode61 remove_diacritics 2');
     CREATE TRIGGER IF NOT EXISTS artifacts_fts_ai AFTER INSERT ON artifacts BEGIN
-      INSERT INTO artifacts_fts (rowid, title, body) VALUES (NEW.id, NEW.title, CASE WHEN NEW.kind IN ('doc', 'file', 'office') THEN NEW.markdown ELSE '' END);
+      INSERT INTO artifacts_fts (rowid, title, body) VALUES (NEW.id, NEW.title, CASE WHEN NEW.kind IN ('doc', 'file') THEN NEW.markdown ELSE '' END);
     END;
     CREATE TRIGGER IF NOT EXISTS artifacts_fts_au AFTER UPDATE OF title, markdown, kind ON artifacts WHEN (OLD.title IS NOT NEW.title OR OLD.markdown IS NOT NEW.markdown OR OLD.kind IS NOT NEW.kind) BEGIN
       DELETE FROM artifacts_fts WHERE rowid = OLD.id;
-      INSERT INTO artifacts_fts (rowid, title, body) VALUES (NEW.id, NEW.title, CASE WHEN NEW.kind IN ('doc', 'file', 'office') THEN NEW.markdown ELSE '' END);
+      INSERT INTO artifacts_fts (rowid, title, body) VALUES (NEW.id, NEW.title, CASE WHEN NEW.kind IN ('doc', 'file') THEN NEW.markdown ELSE '' END);
     END;
     CREATE TRIGGER IF NOT EXISTS artifacts_fts_ad AFTER DELETE ON artifacts BEGIN
       DELETE FROM artifacts_fts WHERE rowid = OLD.id;

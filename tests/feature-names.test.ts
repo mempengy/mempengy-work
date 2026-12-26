@@ -47,6 +47,7 @@ const REASONS: Record<string, string> = {
   'src/renderer/src/components/FilePreview.tsx': 'Previews .pptx files in the Files tab: the workspace file browser, not the Office artifact.',
   'src/renderer/src/components/file-format.ts': 'Says which workspace files open in a preview, by extension; see FilePreview.tsx.',
   'src/renderer/src/dev/fake-files.ts': 'Dev preview with no main process: it hands out sample Excel and PowerPoint files so their editors can be tried.',
+  'src/main/artifact-rows.ts': 'Maps .xlsx and .pptx file extensions to standard MIME types in MIME_OF_FORMAT.',
   'src/shared/attachments.ts': 'The MIME types of the files a user may attach, .xlsx and .pptx among them.'
 };
 

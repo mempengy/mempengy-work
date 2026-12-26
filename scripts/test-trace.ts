@@ -90,14 +90,16 @@ const ws = mkdtempSync(join(tmpdir(), 'trace-'));
 const svc = new AgentService({ resolveModel: () => new Spy({}), tools: () => [web] });
 const evs: AgentEvent[] = [];
 const { db, threads, transcripts } = openStores();
-const tid = threads.create(null, 'x').id;
-transcripts.appendUser(tid, 'go');
+const tid = (await threads.create(null, 'x')).id;
+await transcripts.appendUser(tid, 'go');
+const writes: Promise<unknown>[] = [];
 let live: TState = applyEvent(emptyState(), { type: 'run_start', threadId: 'T' });
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'go', (e) => {
   evs.push(e);
-  transcripts.appendEvent(tid, e);
+  writes.push(transcripts.appendEvent(tid, e));
   live = applyEvent(live, e);
 });
+await Promise.all(writes);
 
 /** The fields a sub-agent's events carry, whichever kind they are. */
 type SubEvent = { ns?: unknown[]; task?: string; text?: string; call?: { args?: { query?: string } } };
@@ -139,7 +141,7 @@ const check = (state: TState, where: string) => {
 };
 
 check(live, 'live');
-check(fromItems(transcripts.load(tid)), 'after reload');
+check(fromItems(await transcripts.load(tid)), 'after reload');
 
 // ---- reducer cases ----
 const task = (id: string, desc = 'd') => ({ type: 'tool_start', ns: [], call: { id, name: 'task', args: { description: desc } } }) as AgentEvent;

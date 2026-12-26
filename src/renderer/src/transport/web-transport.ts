@@ -53,8 +53,8 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
           return;
         }
 
-        for (const cb of set) {
-          cb(frame.payload);
+        for (const listener of set) {
+          listener(frame.payload);
         }
       } catch {
         // Ignore malformed event frames.
@@ -95,17 +95,17 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
       rpc(channel, args) as Promise<Awaited<ReturnType<IpcInvoke[Name]>>>,
     invokeContrib: (channel: ContribChannel, ...args: unknown[]) =>
       channel.startsWith('contrib:') ? rpc(channel, args) : Promise.reject(new Error(`Not a contrib channel: ${channel}`)),
-    on: <Name extends EventChannel>(channel: Name, cb: (payload: IpcEvents[Name]) => void): (() => void) => {
+    on: <Name extends EventChannel>(channel: Name, listener: (payload: IpcEvents[Name]) => void): (() => void) => {
       let set = listeners.get(channel);
       if (!set) {
         set = new Set();
         listeners.set(channel, set);
       }
 
-      set.add(cb as (payload: unknown) => void);
+      set.add(listener as (payload: unknown) => void);
 
       return () => {
-        set?.delete(cb as (payload: unknown) => void);
+        set?.delete(listener as (payload: unknown) => void);
       };
     },
     close: () => {

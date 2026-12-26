@@ -68,33 +68,33 @@ ok('ollama needs no key');
 
 // --- thread store ---
 const { db, threads, transcripts } = openStores(join(dir, 't.db'));
-const thread = threads.create('/a', 'anthropic:x');
-assert.equal(threads.list().length, 1);
-transcripts.appendUser(thread.id, 'Research competitor pricing for me please and write a long brief about it, thanks a lot');
-assert.equal(threads.list()[0].title.length, 48);
+const thread = await threads.create('/a', 'anthropic:x');
+assert.equal((await threads.list()).length, 1);
+await transcripts.appendUser(thread.id, 'Research competitor pricing for me please and write a long brief about it, thanks a lot');
+assert.equal((await threads.list())[0].title.length, 48);
 ok('first message titles thread (48 chars)');
-transcripts.appendEvent(thread.id, { type: 'token', ns: [], text: 'Hel' });
-transcripts.appendEvent(thread.id, { type: 'token', ns: [], text: 'lo' });
-transcripts.appendEvent(thread.id, { type: 'tool_start', ns: [], call: { id: 'c', name: 'ls', args: {} } });
-transcripts.appendEvent(thread.id, { type: 'token', ns: [], text: 'Done' });
-const items = transcripts.load(thread.id);
+await transcripts.appendEvent(thread.id, { type: 'token', ns: [], text: 'Hel' });
+await transcripts.appendEvent(thread.id, { type: 'token', ns: [], text: 'lo' });
+await transcripts.appendEvent(thread.id, { type: 'tool_start', ns: [], call: { id: 'c', name: 'ls', args: {} } });
+await transcripts.appendEvent(thread.id, { type: 'token', ns: [], text: 'Done' });
+const items = await transcripts.load(thread.id);
 assert.deepEqual(
   items.map((i) => (i.kind === 'user' ? 'user' : i.event.type)),
   ['user', 'token', 'tool_start', 'token']
 );
 assert.equal((items[1] as { event: { text: string } }).event.text, 'Hello');
 ok('tokens coalesced, order preserved');
-const t2 = threads.create(null, 'm');
-transcripts.appendUser(t2.id, 'later');
-assert.equal(threads.list()[0].id, t2.id);
+const t2 = await threads.create(null, 'm');
+await transcripts.appendUser(t2.id, 'later');
+assert.equal((await threads.list())[0].id, t2.id);
 ok('list ordered by recent activity');
-threads.delete(thread.id);
-assert.equal(transcripts.load(thread.id).length, 0);
-assert.equal(threads.list().length, 1);
+await threads.delete(thread.id);
+assert.equal((await transcripts.load(thread.id)).length, 0);
+assert.equal((await threads.list()).length, 1);
 ok('delete cascades');
 db.close();
 const reopened = openStores(join(dir, 't.db'));
-assert.equal(reopened.threads.list().length, 1);
+assert.equal((await reopened.threads.list()).length, 1);
 reopened.db.close();
 ok('threads survive restart');
 console.log('\nALL PASSED');

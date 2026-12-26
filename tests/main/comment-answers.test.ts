@@ -38,7 +38,7 @@ async function answerIn(thread: { author: Actor; body: string }[]) {
 }
 
 test('an answer said only in the chat is put in the thread', async () => {
-  assert.deepEqual(answerIn([{ author: 'user', body: '@Pengy why?' }]), ['Because it costs money.']);
+  assert.deepEqual(await answerIn([{ author: 'user', body: '@Pengy why?' }]), ['Because it costs money.']);
 });
 
 test('a thread the agent has answered gets nothing more', async () => {
@@ -46,7 +46,7 @@ test('a thread the agent has answered gets nothing more', async () => {
     { author: 'user' as Actor, body: '@Pengy why?' },
     { author: 'persona' as Actor, body: 'Done.' }
   ];
-  assert.deepEqual(answerIn(thread), []);
+  assert.deepEqual(await answerIn(thread), []);
 });
 
 test('a request about a comment is told apart and brings the tool that answers it', async () => {

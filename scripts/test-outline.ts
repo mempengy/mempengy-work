@@ -1,6 +1,7 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert/strict';
 import { openStores } from '../tests/support/stores';
+import { wrapSqliteDatabase } from '../src/main/persistence';
 import { ArtifactStore } from '../src/main/artifacts';
 import { artifactTools } from '../src/main/agent/tools/artifact-tools';
 import { CommentStore } from '../src/main/comments';
@@ -42,9 +43,10 @@ assert.throws(() => fillSection(code, 'comment', 'x'), /There is no heading/);
 
 // through the tools
 const { db, threads } = openStores();
-const outlineThreadId = threads.create('/w', 'm', { title: 'x' }).id;
-const store = new ArtifactStore(db);
-const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(store, new CommentStore(db)).map((tool) => [tool.name, tool]));
+const appDb = wrapSqliteDatabase(db);
+const outlineThreadId = (await threads.create('/w', 'm', { title: 'x' })).id;
+const store = new ArtifactStore(appDb);
+const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(store, new CommentStore(appDb)).map((tool) => [tool.name, tool]));
 const run = (toolName: string, args: object) => tools[toolName].invoke(args, { configurable: { thread_id: outlineThreadId } }) as Promise<string>;
 const made = await run('artifact_create', { title: 'Brief', outline: [{ heading: 'One', intent: 'a' }, { heading: 'Two' }] });
 assert.match(made, /Created artifact #\d+ "Brief".*2 sections are pending/);
@@ -52,5 +54,5 @@ assert.match(await run('artifact_section', { heading: 'One', markdown: 'First.' 
 assert.match(await run('artifact_section', { heading: 'Two', markdown: 'Second.' }), /No sections pending/);
 assert.match(await run('artifact_section', { heading: 'Two', markdown: 'again' }), /^Error: Section "Two" already has content/);
 assert.match(await run('artifact_create', { title: 'X' }), /^Error: Give either/);
-assert.equal(store.get(outlineThreadId)!.markdown.includes('[[pending'), false);
+assert.equal((await store.get(outlineThreadId))!.markdown.includes('[[pending'), false);
 console.log('outline: all checks passed');

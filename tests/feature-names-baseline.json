@@ -5,6 +5,9 @@
   "src/main/agent/tools/doc-tools.ts": {
     "office": 4
   },
+  "src/main/artifact-rows.ts": {
+    "office": 2
+  },
   "src/main/plugins/contents.ts": {
     "lsp": 1
   },

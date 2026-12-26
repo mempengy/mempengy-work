@@ -6,6 +6,7 @@ import { LocalBlobStore } from '../persistence';
 import { createNodePlatform } from '../platform';
 import { bootCore } from './boot-core';
 import { startHttpServer } from './http-server';
+import { theme } from '../../themes/active';
 
 function argValue(flag: string): string | undefined {
   const index = process.argv.indexOf(flag);
@@ -34,7 +35,7 @@ async function main() {
       blobs,
       staticDir: existsSync(staticDir) ? staticDir : undefined,
       host: {
-        name: process.env['PENGY_SERVER_NAME'] ?? 'Mempengy Server',
+        name: process.env['PENGY_SERVER_NAME'] ?? `${theme.brand.shortName} Server`,
         mode: 'server',
         auth: 'token',
         version: platform.appVersion,
@@ -61,7 +62,7 @@ async function main() {
   process.once('SIGTERM', () => void stop());
 }
 
-main().catch((err) => {
-  console.error('[mempengy-server] Fatal error:', err);
+main().catch((error) => {
+  console.error('[mempengy-server] Fatal error:', error);
   process.exit(1);
 });

@@ -31,9 +31,9 @@ export function migrateDatabase(db: DatabaseSync): void {
       execRawSqlite(db, ddl);
       insert.run(i + 1, Date.now());
       db.exec('COMMIT');
-    } catch (err) {
+    } catch (error) {
       db.exec('ROLLBACK');
-      throw err;
+      throw error;
     }
   }
 }

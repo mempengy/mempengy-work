@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { a2uiLinkMarker, getAtPath, parseA2UI, parseA2UILink, resolveBinding, serializeA2UI, setAtPath } from '../contrib/a2ui/common/surface';
 import { buildMockupSrcDoc, htmlLinkMarker, MOCKUP_CSP, parseHtmlLink, validateHtml } from '../contrib/html/common/html';
 import { ArtifactStore } from '../src/main/artifacts';
+import { wrapSqliteDatabase } from '../src/main/persistence';
 import { migrateDatabase } from '../src/main/migrations';
 
 let pass = 0;
@@ -136,22 +137,24 @@ ok('html validateHtml rejects blank input', () => {
   assert.equal(validateHtml(' <div>ok</div> '), '<div>ok</div>');
 });
 
-ok('ArtifactStore preserves a2ui and html kinds separately', () => {
+{
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
   db.exec("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 't', 'm', 1, 1)");
-  const store = new ArtifactStore(db);
-  const ui = store.create('t1', 'Signup', JSON.stringify({ root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'Hi' } }] }), { kind: 'a2ui' });
-  const html = store.create('t1', 'Signup', '<div>Mockup</div>', { kind: 'html' });
+  const store = new ArtifactStore(wrapSqliteDatabase(db));
+  const ui = await store.create('t1', 'Signup', JSON.stringify({ root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'Hi' } }] }), { kind: 'a2ui' });
+  const html = await store.create('t1', 'Signup', '<div>Mockup</div>', { kind: 'html' });
   assert.equal(ui.kind, 'a2ui');
   assert.equal(html.kind, 'html');
   assert.notEqual(ui.id, html.id);
-  const list = store.list('t1');
+  const list = await store.list('t1');
   assert.equal(list.length, 2);
   assert.equal(list.find((artifact) => artifact.id === ui.id)?.kind, 'a2ui');
   assert.equal(list.find((artifact) => artifact.id === html.id)?.kind, 'html');
-  assert.equal(store.get('t1', ui.id)?.kind, 'a2ui');
-  assert.equal(store.get('t1', html.id)?.kind, 'html');
-});
+  assert.equal((await store.get('t1', ui.id))?.kind, 'a2ui');
+  assert.equal((await store.get('t1', html.id))?.kind, 'html');
+  console.log('ok  ArtifactStore preserves a2ui and html kinds separately');
+  pass++;
+}
 
 console.log(`\n${pass} checks passed.`);

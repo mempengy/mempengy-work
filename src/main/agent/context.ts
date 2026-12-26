@@ -5,6 +5,7 @@ export const DEFAULT_LIMIT = 128_000;
 export const OLLAMA_LIMIT = 32_000;
 /** The system prompt and tool definitions alone take about 7k tokens, so a smaller window leaves no room to work. */
 import { parseModelRef } from '../../shared/model-ref';
+import { theme } from '../../themes/active';
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { Command } from '@langchain/langgraph';
 import { isCompactionNote } from './internal-messages';
@@ -83,7 +84,7 @@ export function summarizationFor(limit: number, compactAt = 0.75, now = false) {
   };
 }
 
-const CONTINUATION_MARKER = '[Mempengy continuation context]';
+const CONTINUATION_MARKER = `[${theme.brand.shortName} continuation context]`;
 
 type ContinuationMessage = {
   content?: unknown;

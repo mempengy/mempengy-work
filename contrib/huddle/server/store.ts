@@ -344,9 +344,9 @@ export class HuddleStore {
       this.db.exec('COMMIT');
 
       return toHuddle(row);
-    } catch (err) {
+    } catch (error) {
       this.db.exec('ROLLBACK');
-      throw err;
+      throw error;
     }
   }
 
@@ -529,9 +529,9 @@ export class HuddleStore {
       this.db.exec('COMMIT');
 
       return rows.map(toMessage);
-    } catch (err) {
+    } catch (error) {
       this.db.exec('ROLLBACK');
-      throw err;
+      throw error;
     }
   }
 

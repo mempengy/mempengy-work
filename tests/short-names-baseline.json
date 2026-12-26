@@ -106,7 +106,6 @@
   "src/main/sandbox/registry-proxy.ts": 2,
   "src/main/sandbox/seatbelt.ts": 4,
   "src/main/sandbox/types.ts": 7,
-  "src/main/schema/index.ts": 1,
   "src/main/search/ast-grep.ts": 5,
   "src/main/search/ripgrep.ts": 3,
   "src/main/snapshots.ts": 3,

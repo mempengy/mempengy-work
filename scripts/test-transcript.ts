@@ -118,15 +118,15 @@ assert.deepEqual(restored.blocks[0], { id: 1, kind: 'model_change', from: 'anthr
 ok('model-change marker precedes the message and survives transcript replay');
 
 const { db, threads: store, transcripts } = openStores();
-const thread = store.create(null, 'anthropic:claude-sonnet');
-store.setModel(thread.id, 'openai:gpt-5');
-transcripts.appendEvent(thread.id, switchModel);
-transcripts.appendUser(thread.id, 'next question');
-const saved = transcripts.load(thread.id);
+const thread = await store.create(null, 'anthropic:claude-sonnet');
+await store.setModel(thread.id, 'openai:gpt-5');
+await transcripts.appendEvent(thread.id, switchModel);
+await transcripts.appendUser(thread.id, 'next question');
+const saved = await transcripts.load(thread.id);
 assert.equal(saved[0].kind, 'event');
 assert.deepEqual(saved[0].kind === 'event' ? saved[0].event : null, switchModel);
 assert.equal(saved[1].kind, 'user');
-assert.equal(store.get(thread.id)?.model, 'openai:gpt-5');
+assert.equal((await store.get(thread.id))?.model, 'openai:gpt-5');
 db.close();
 ok('model-change marker and latest model persist in the thread store');
 let errRun = applyUser(emptyState(), 'go');

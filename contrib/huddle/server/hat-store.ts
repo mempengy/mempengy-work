@@ -220,9 +220,9 @@ export class ChatHatStore {
       }
 
       this.db.exec('COMMIT');
-    } catch (err) {
+    } catch (error) {
       this.db.exec('ROLLBACK');
-      throw err;
+      throw error;
     }
 
     return map;
@@ -281,9 +281,9 @@ export class ChatHatStore {
         .run(saved.id, id, threadId);
       this.db.prepare('DELETE FROM chat_hats WHERE id = ?').run(id);
       this.db.exec('COMMIT');
-    } catch (err) {
+    } catch (error) {
       this.db.exec('ROLLBACK');
-      throw err;
+      throw error;
     }
 
     return saved;

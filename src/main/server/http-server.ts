@@ -7,6 +7,7 @@ import type { EventChannel, IpcEvents } from '../../shared/ipc';
 import type { EventFrame, HostDiscovery, RpcRequest, RpcResponse, WebBootstrap } from '../../shared/transport';
 import type { BlobStore } from '../persistence/blob-store';
 import type { EventHub } from '../platform/types';
+import { theme } from '../../themes/active';
 
 export type RpcHandler = (senderId: string, ...args: unknown[]) => unknown | Promise<unknown>;
 
@@ -49,18 +50,18 @@ const MIME_BY_EXT: Record<string, string> = {
   '.ico': 'image/x-icon'
 };
 
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
+function sendJson(response: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(payload) });
-  res.end(payload);
+  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(payload) });
+  response.end(payload);
 }
 
-function readBody(req: IncomingMessage): Promise<Buffer> {
+function readBody(request: IncomingMessage): Promise<Buffer> {
   return new Promise((resolveBody, rejectBody) => {
     const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => resolveBody(Buffer.concat(chunks)));
-    req.on('error', rejectBody);
+    request.on('data', (chunk: Buffer) => chunks.push(chunk));
+    request.on('end', () => resolveBody(Buffer.concat(chunks)));
+    request.on('error', rejectBody);
   });
 }
 
@@ -74,12 +75,12 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB);
 }
 
-function isAuthorized(req: IncomingMessage, url: URL, expectedToken?: string): boolean {
+function isAuthorized(request: IncomingMessage, url: URL, expectedToken?: string): boolean {
   if (!expectedToken) {
     return true;
   }
 
-  const header = req.headers.authorization;
+  const header = request.headers.authorization;
   if (header?.startsWith('Bearer ')) {
     return safeEqual(header.slice('Bearer '.length).trim(), expectedToken);
   }
@@ -92,7 +93,7 @@ function isAuthorized(req: IncomingMessage, url: URL, expectedToken?: string): b
   return false;
 }
 
-function serveStatic(staticDir: string, pathname: string, res: ServerResponse): void {
+function serveStatic(staticDir: string, pathname: string, response: ServerResponse): void {
   const root = resolve(staticDir);
   const clean = normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, '');
   const candidate = resolve(root, clean === '/' ? 'index.html' : clean.replace(/^\/+/, ''));
@@ -101,150 +102,150 @@ function serveStatic(staticDir: string, pathname: string, res: ServerResponse): 
     candidate.startsWith(root) && existsSync(candidate) && statSync(candidate).isFile() ? candidate : resolve(root, 'index.html');
 
   if (!existsSync(target)) {
-    res.writeHead(404);
-    res.end('Not found');
+    response.writeHead(404);
+    response.end('Not found');
 
     return;
   }
 
   const ext = extname(target).toLowerCase();
   const content = readFileSync(target);
-  res.writeHead(200, {
+  response.writeHead(200, {
     'content-type': MIME_BY_EXT[ext] ?? 'application/octet-stream',
     'content-length': content.byteLength
   });
-  res.end(content);
+  response.end(content);
 }
 
 /** Creates and starts the transport-agnostic HTTP + WebSocket server for Mempengy Work. */
 export async function startHttpServer(options: HttpServerOptions, port = 0, host = '127.0.0.1'): Promise<RunningHttpServer> {
   const discovery: HostDiscovery = {
-    name: options.host?.name ?? 'Mempengy Server',
+    name: options.host?.name ?? `${theme.brand.shortName} Server`,
     mode: options.host?.mode ?? 'server',
     auth: options.host?.auth ?? 'token',
     version: options.host?.version ?? '0.1.0',
     capabilities: options.host?.capabilities ?? ['livestreamBrowser']
   };
 
-  const server = createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
     const { pathname } = url;
 
     // Public discovery endpoint (never requires auth).
-    if (req.method === 'GET' && pathname === '/.well-known/mempengy') {
-      sendJson(res, 200, discovery);
+    if (request.method === 'GET' && pathname === '/.well-known/mempengy') {
+      sendJson(response, 200, discovery);
 
       return;
     }
 
     // Bootstrap payload for the web renderer.
-    if (req.method === 'GET' && pathname === '/api/bootstrap') {
+    if (request.method === 'GET' && pathname === '/api/bootstrap') {
       const payload: WebBootstrap = {
         surface: 'web',
         platform: 'server',
         capabilities: discovery.capabilities,
         appVersion: discovery.version
       };
-      sendJson(res, 200, payload);
+      sendJson(response, 200, payload);
 
       return;
     }
 
     // Protected API routes.
     if (pathname.startsWith('/api/')) {
-      if (!isAuthorized(req, url, options.token)) {
-        sendJson(res, 401, { ok: false, error: 'Unauthorized' } satisfies RpcResponse);
+      if (!isAuthorized(request, url, options.token)) {
+        sendJson(response, 401, { ok: false, error: 'Unauthorized' } satisfies RpcResponse);
 
         return;
       }
 
       // JSON-RPC dispatch: POST /api/rpc
-      if (req.method === 'POST' && pathname === '/api/rpc') {
+      if (request.method === 'POST' && pathname === '/api/rpc') {
         try {
-          const raw = await readBody(req);
+          const raw = await readBody(request);
           const body = JSON.parse(raw.toString('utf8')) as RpcRequest;
           const handler = options.handlers[body.channel];
           if (!handler) {
-            sendJson(res, 404, { ok: false, error: `Unknown channel: ${body.channel}` } satisfies RpcResponse);
+            sendJson(response, 404, { ok: false, error: `Unknown channel: ${body.channel}` } satisfies RpcResponse);
 
             return;
           }
 
-          const senderId = String(req.headers['x-pengy-client-id'] ?? 'http');
+          const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
           const result = await handler(senderId, ...(Array.isArray(body.args) ? body.args : []));
-          sendJson(res, 200, { ok: true, result } satisfies RpcResponse);
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          sendJson(res, 500, { ok: false, error: message } satisfies RpcResponse);
+          sendJson(response, 200, { ok: true, result } satisfies RpcResponse);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          sendJson(response, 500, { ok: false, error: message } satisfies RpcResponse);
         }
 
         return;
       }
 
       // Blob upload: PUT /api/blobs
-      if (req.method === 'PUT' && pathname === '/api/blobs') {
+      if (request.method === 'PUT' && pathname === '/api/blobs') {
         try {
-          const data = new Uint8Array(await readBody(req));
-          const contentType = String(req.headers['content-type'] ?? 'application/octet-stream');
-          const filename = typeof req.headers['x-pengy-filename'] === 'string' ? req.headers['x-pengy-filename'] : undefined;
+          const data = new Uint8Array(await readBody(request));
+          const contentType = String(request.headers['content-type'] ?? 'application/octet-stream');
+          const filename = typeof request.headers['x-pengy-filename'] === 'string' ? request.headers['x-pengy-filename'] : undefined;
           const blobKey = await options.blobs.put(data, { ownerId: 'local', contentType, filename });
-          sendJson(res, 201, { ok: true, blobKey });
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          sendJson(res, 500, { ok: false, error: message });
+          sendJson(response, 201, { ok: true, blobKey });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          sendJson(response, 500, { ok: false, error: message });
         }
 
         return;
       }
 
       // Blob download: GET /api/blobs/:key
-      if (req.method === 'GET' && pathname.startsWith('/api/blobs/')) {
+      if (request.method === 'GET' && pathname.startsWith('/api/blobs/')) {
         const key = pathname.slice('/api/blobs/'.length);
         const data = await options.blobs.get(key);
         if (!data) {
-          res.writeHead(404);
-          res.end('Blob not found');
+          response.writeHead(404);
+          response.end('Blob not found');
 
           return;
         }
 
         const meta = await options.blobs.meta(key);
-        res.writeHead(200, {
+        response.writeHead(200, {
           'content-type': meta?.contentType ?? 'application/octet-stream',
           'content-length': data.byteLength
         });
-        res.end(data);
+        response.end(data);
 
         return;
       }
 
-      sendJson(res, 404, { ok: false, error: 'Not found' });
+      sendJson(response, 404, { ok: false, error: 'Not found' });
 
       return;
     }
 
     if (options.staticDir) {
-      serveStatic(options.staticDir, pathname, res);
+      serveStatic(options.staticDir, pathname, response);
 
       return;
     }
 
-    res.writeHead(404);
-    res.end('Not found');
+    response.writeHead(404);
+    response.end('Not found');
   });
 
   const wss = new WebSocketServer({ noServer: true });
 
-  server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
-    if (url.pathname !== '/api/events' || !isAuthorized(req, url, options.token)) {
+  server.on('upgrade', (request, socket, head) => {
+    const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
+    if (url.pathname !== '/api/events' || !isAuthorized(request, url, options.token)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
 
       return;
     }
 
-    wss.handleUpgrade(req, socket, head, (ws: WebSocket) => {
+    wss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
       const clientId = url.searchParams.get('clientId') || randomUUID();
       const unregister = options.events.register({
         id: clientId,
@@ -287,7 +288,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       }
 
       await new Promise<void>((resolveWss) => wss.close(() => resolveWss()));
-      await new Promise<void>((resolveHttp, rejectHttp) => server.close((err) => (err ? rejectHttp(err) : resolveHttp())));
+      await new Promise<void>((resolveHttp, rejectHttp) => server.close((error) => (error ? rejectHttp(error) : resolveHttp())));
     }
   };
 }

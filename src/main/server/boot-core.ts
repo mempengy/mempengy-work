@@ -17,6 +17,7 @@ import type { EventHub, HostPlatform } from '../platform/types';
 import { setEventHub } from '../push';
 import type { SessionStore } from '../sessions';
 import { Shutdown } from '../shutdown';
+import { theme } from '../../themes/active';
 
 export interface CoreRuntime {
   handlers: Record<string, (senderId: string, ...args: unknown[]) => unknown>;
@@ -33,7 +34,7 @@ export interface BootCoreOptions {
 }
 
 function loadOAuthThemeCss(): string {
-  const cssPath = fileURLToPath(new URL('../../themes/pengy-default/tokens.css', import.meta.url));
+  const cssPath = fileURLToPath(new URL(`../../themes/${theme.id}/tokens.css`, import.meta.url));
   if (!existsSync(cssPath)) {
     return '';
   }
