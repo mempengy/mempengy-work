@@ -31,12 +31,32 @@ function endsInCompactTurn(msgs: MsgLike[] | undefined): boolean {
 export class SqliteSaver extends MemorySaver {
   private readonly appDb: AppDb;
   private readonly rawDb: DatabaseSync;
+  private readonly latestRoot = new Map<string, string>();
 
   constructor(db: DatabaseSync) {
     super();
     this.rawDb = db;
     this.appDb = wrapSqliteDatabase(db);
     this.hydrate();
+  }
+
+  /** Async hydration path for non-SQLite Kysely dialects (PostgreSQL). */
+  async hydrateAsync(): Promise<void> {
+    const cpRows = await this.appDb
+      .selectFrom('lg_checkpoints')
+      .select(['thread', 'ns', 'id', 'checkpoint', 'metadata', 'parent'])
+      .execute();
+    for (const row of cpRows) {
+      this.remember(row);
+    }
+
+    const wRows = await this.appDb
+      .selectFrom('lg_writes')
+      .select(['thread', 'ns', 'checkpoint_id', 'task_id', 'idx', 'channel', 'value', 'path'])
+      .execute();
+    for (const row of wRows) {
+      this.rememberWrite(row);
+    }
   }
 
   private hydrate() {
@@ -57,6 +77,9 @@ export class SqliteSaver extends MemorySaver {
     threadStorage[row.ns] ??= Object.create(null);
     const namespaceStorage = threadStorage[row.ns];
     namespaceStorage[row.id] = [u8(row.checkpoint), u8(row.metadata), row.parent ?? undefined];
+    if (row.ns === '') {
+      this.latestRoot.set(row.thread, row.id);
+    }
   }
 
   private rememberWrite(row: WriteRow) {
@@ -79,6 +102,9 @@ export class SqliteSaver extends MemorySaver {
       metadata: buf(metadataBytes),
       parent: parent ?? null
     });
+    if (ns === '') {
+      this.latestRoot.set(thread, checkpoint.id);
+    }
 
     return out;
   }
@@ -128,17 +154,14 @@ export class SqliteSaver extends MemorySaver {
 
   override async deleteThread(threadId: string) {
     await super.deleteThread(threadId);
+    this.latestRoot.delete(threadId);
     await this.appDb.deleteFrom('lg_checkpoints').where('thread', '=', threadId).execute();
     await this.appDb.deleteFrom('lg_writes').where('thread', '=', threadId).execute();
   }
 
   /** Latest root checkpoint id for a thread, or null if the thread has no saved graph state yet. */
   latestCheckpointId(threadId: string): string | null {
-    const row = this.rawDb
-      .prepare("SELECT id FROM lg_checkpoints WHERE thread = ? AND ns = '' ORDER BY rowid DESC LIMIT 1")
-      .get(threadId) as { id: string } | undefined;
-
-    return row?.id ?? null;
+    return this.latestRoot.get(threadId) ?? null;
   }
 
   /** Walk back from the latest root checkpoint past any trailing manual-compaction turns. */
@@ -241,6 +264,7 @@ export class SqliteSaver extends MemorySaver {
     });
 
     this.pruneStorage(threadId, keep);
+    this.latestRoot.set(threadId, checkpointId);
 
     const prefix = `${JSON.stringify([threadId]).slice(0, -1)},`;
     for (const key of Object.keys(this.writes)) {
@@ -270,12 +294,20 @@ export class SqliteSaver extends MemorySaver {
       throw new Error(`Checkpoint ${upToCheckpointId} was not found for this conversation.`);
     }
 
-    const cpRows = (this.rawDb
-      .prepare('SELECT thread, ns, id, checkpoint, metadata, parent FROM lg_checkpoints WHERE thread = ? ORDER BY rowid ASC')
-      .all(fromThreadId) as unknown as CheckpointRow[]).filter((row) => !keep || (row.ns === '' && keep.has(row.id)));
-    const wRows = (this.rawDb
-      .prepare('SELECT thread, ns, checkpoint_id, task_id, idx, channel, value, path FROM lg_writes WHERE thread = ?')
-      .all(fromThreadId) as unknown as WriteRow[]).filter((row) => !keep || (row.ns === '' && keep.has(row.checkpoint_id)));
+    const cpRows = (
+      await this.appDb
+        .selectFrom('lg_checkpoints')
+        .select(['thread', 'ns', 'id', 'checkpoint', 'metadata', 'parent'])
+        .where('thread', '=', fromThreadId)
+        .execute()
+    ).filter((row) => !keep || (row.ns === '' && keep.has(row.id)));
+    const wRows = (
+      await this.appDb
+        .selectFrom('lg_writes')
+        .select(['thread', 'ns', 'checkpoint_id', 'task_id', 'idx', 'channel', 'value', 'path'])
+        .where('thread', '=', fromThreadId)
+        .execute()
+    ).filter((row) => !keep || (row.ns === '' && keep.has(row.checkpoint_id)));
 
     await this.appDb.transaction().execute(async (tx) => {
       for (const row of cpRows) {

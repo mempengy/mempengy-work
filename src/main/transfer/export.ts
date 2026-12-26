@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, lstatSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { Readable, Transform } from 'node:stream';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import yazl from 'yazl';
+import { wrapSqliteDatabase, type AppDb } from '../persistence';
 import { encodeRow, featurePath, FORMAT, FORMAT_VERSION, MANIFEST, tablePath, TABLES, type Manifest, type ManifestFile, type TableName } from './format';
 import { copy } from '../../themes/active';
 
@@ -144,13 +145,18 @@ function addEntry(zip: yazl.ZipFile, source: Readable, name: string, onBytes: (l
   });
 }
 
-/** Rows as JSON Lines, in 64 KB pieces. */
-function* tableLines(db: DatabaseSync, table: TableName, report: Report): Generator<Buffer> {
-  const order = table === 'items' ? 'thread_id, id' : 'rowid';
+/** Rows as JSON Lines, in 64 KB pieces, built via Kysely without SQLite `rowid`. */
+async function* tableLines(appDb: AppDb, table: TableName, report: Report): AsyncGenerator<Buffer> {
+  let query = appDb.selectFrom(table as never).selectAll();
+  if (table === 'items') {
+    query = query.orderBy('thread_id' as never, 'asc').orderBy('id' as never, 'asc');
+  }
+
+  const rows = (await query.execute()) as Record<string, SQLOutputValue>[];
   let buf = '';
   let seen = '';
   let chats = 0;
-  for (const row of db.prepare(`SELECT * FROM ${table} ORDER BY ${order}`).iterate()) {
+  for (const row of rows) {
     buf += `${JSON.stringify(encodeRow(row))}\n`;
     if (table === 'items' && row.thread_id !== seen) {
       seen = String(row.thread_id);
@@ -182,10 +188,12 @@ const isFile = (path: string): boolean => {
 /** What one export works with. */
 interface ExportRun {
   options: ExportOptions;
+  appDb: AppDb;
   report: Report;
   aborted: () => void;
   add: (source: Readable, name: string) => Promise<void>;
-  count: (sql: string) => number;
+  countTable: (table: TableName) => Promise<number>;
+  schemaVersion: number;
 }
 
 async function addTables(run: ExportRun, chatsTotal: number) {
@@ -193,7 +201,7 @@ async function addTables(run: ExportRun, chatsTotal: number) {
     run.aborted();
     const isChatsPhase = !PHASE[table];
     run.report({ phase: PHASE[table] ?? copy.system.export.chats, ...(isChatsPhase ? { done: 0, total: chatsTotal } : { done: undefined, total: undefined }) });
-    await run.add(Readable.from(tableLines(run.options.db, table, run.report)), tablePath(table));
+    await run.add(Readable.from(tableLines(run.appDb, table, run.report)), tablePath(table));
   }
 }
 
@@ -230,24 +238,24 @@ async function addFeatureParts(run: ExportRun) {
   }
 }
 
-function buildManifest(
+async function buildManifest(
   run: ExportRun,
   files: Record<string, ManifestFile>,
   counts: Pick<Manifest['counts'], 'chats' | 'attachments' | 'workspaceFiles'>
-): Manifest {
-  const { options, count } = run;
+): Promise<Manifest> {
+  const { options, countTable, schemaVersion } = run;
 
   return {
     format: FORMAT,
     formatVersion: FORMAT_VERSION,
     appVersion: options.appVersion,
-    dbSchemaVersion: count("SELECT COALESCE(MAX(step), 0) AS n FROM _feature_migrations WHERE feature_id = 'core'"),
+    dbSchemaVersion: schemaVersion,
     exportedAt: Date.now(),
     workspaceRoot: options.workspaceRoot,
     counts: {
       chats: counts.chats,
-      projects: count('SELECT COUNT(*) AS n FROM projects'),
-      artifacts: count('SELECT COUNT(*) AS n FROM artifacts'),
+      projects: await countTable('projects'),
+      artifacts: await countTable('artifacts'),
       attachments: counts.attachments,
       workspaceFiles: counts.workspaceFiles
     },
@@ -257,11 +265,23 @@ function buildManifest(
 
 export async function exportAll(options: ExportOptions): Promise<{ path: string; bytes: number }> {
   const { db } = options;
+  const appDb = wrapSqliteDatabase(db);
   const attachments = listFiles(join(options.dir, 'attachments'), 'attachments');
   const workspace = listFiles(options.workspaceRoot, 'workspaces');
-  const count = (sql: string) => Number((db.prepare(sql).get() as { n: number }).n);
-  const chatsTotal = count('SELECT COUNT(*) AS n FROM threads');
-  const dbBytes = count('SELECT page_count * page_size AS n FROM pragma_page_count, pragma_page_size');
+  const countTable = async (table: TableName) => {
+    const row = (await appDb
+      .selectFrom(table as never)
+      .select((eb) => eb.fn.countAll().as('n'))
+      .executeTakeFirst()) as { n: number | string | bigint } | undefined;
+
+    return Number(row?.n ?? 0);
+  };
+  const schemaRow = db
+    .prepare("SELECT COALESCE(MAX(step), 0) AS n FROM _feature_migrations WHERE feature_id = 'core'")
+    .get() as { n: number };
+  const schemaVersion = Number(schemaRow.n);
+  const chatsTotal = await countTable('threads');
+  const dbBytes = Number((db.prepare('SELECT page_count * page_size AS n FROM pragma_page_count, pragma_page_size').get() as { n: number }).n);
   const contrib = listFiles(join(options.dir, 'contrib'), 'contrib');
   const fileBytes = [...attachments, ...contrib, ...workspace].reduce((total, file) => total + file.size, 0);
   const totalBytes = dbBytes + fileBytes;
@@ -290,7 +310,7 @@ export async function exportAll(options: ExportOptions): Promise<{ path: string;
     });
   };
 
-  const run: ExportRun = { options, report, aborted, add, count };
+  const run: ExportRun = { options, appDb, report, aborted, add, countTable, schemaVersion };
 
   try {
     await addTables(run, chatsTotal);
@@ -302,7 +322,7 @@ export async function exportAll(options: ExportOptions): Promise<{ path: string;
 
     aborted();
     report({ finishing: true });
-    const manifest = buildManifest(run, manifestFiles, {
+    const manifest = await buildManifest(run, manifestFiles, {
       chats: chatsTotal,
       attachments: attachments.filter((file) => !file.name.endsWith('.json')).length,
       workspaceFiles: workspace.length

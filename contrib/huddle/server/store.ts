@@ -1,7 +1,11 @@
-import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import type { Kysely } from 'kysely';
+import { createFeatureKysely } from '../../../src/feature-api/main';
 import { agentActor, agentIdOf, type Actor } from '../../../src/feature-api/shared';
 import { DEFAULT_BUDGET_TOKENS, type Hat } from '../common/hats';
+import type { HuddleDatabase, HuddleMembersTable, HuddleMessagesTable, HuddlesTable } from './db-types';
+import { execAll, execFirst, execRun, execTransaction } from './query-exec';
 import { QuestionStore } from './question-store';
 
 export type HuddleStatus = 'running' | 'paused' | 'ending' | 'ended';
@@ -56,44 +60,9 @@ export interface NewMessage {
   commentId?: number | null;
 }
 
-interface RawHuddleRow {
-  id: string;
-  thread_id: string;
-  status: HuddleStatus;
-  goal: string;
-  budget_tokens: number;
-  started_at: number;
-  ended_at: number | null;
-  summary: string;
-}
+type RawMessageRow = Omit<HuddleMessagesTable, 'id'> & { id: number };
 
-interface RawMemberRow {
-  thread_id: string;
-  huddle_id: string;
-  hat_id: string;
-  name: string;
-  status: MemberStatus;
-  note: string;
-  on_call: number;
-  assumptions: string;
-  created_at: number;
-}
-
-interface RawMessageRow {
-  id: number;
-  huddle_id: string;
-  from: string;
-  to: string | null;
-  root_id: number | null;
-  artifact_id: number | null;
-  comment_id: number | null;
-  quote: string;
-  body: string;
-  depth: number;
-  created_at: number;
-}
-
-const toHuddle = (row: RawHuddleRow): HuddleRow => ({
+const toHuddle = (row: HuddlesTable): HuddleRow => ({
   id: row.id,
   threadId: row.thread_id,
   status: row.status,
@@ -104,7 +73,7 @@ const toHuddle = (row: RawHuddleRow): HuddleRow => ({
   summary: row.summary
 });
 
-const toMember = (row: RawMemberRow): MemberRow => ({
+const toMember = (row: HuddleMembersTable): MemberRow => ({
   threadId: row.thread_id,
   huddleId: row.huddle_id,
   hatId: row.hat_id,
@@ -132,7 +101,7 @@ const toMessage = (row: RawMessageRow): MessageRow => ({
 
 type CopyMaps = { memberMap: Map<string, string>; hatMap: Map<string, string>; docMap: Map<number, number>; commentMap: Map<number, number> };
 
-function copyMessages(db: DatabaseSync, huddleId: string, newHuddleId: string, maps: CopyMaps): Map<number, number> {
+function copyMessages(db: DatabaseSync, kysely: Kysely<HuddleDatabase>, huddleId: string, newHuddleId: string, maps: CopyMaps): Map<number, number> {
   const actor = (value: string | null) => {
     if (value === null) {
       return null;
@@ -146,116 +115,125 @@ function copyMessages(db: DatabaseSync, huddleId: string, newHuddleId: string, m
     return maps.memberMap.get(value) ?? value;
   };
 
-  const msgs = db.prepare('SELECT * FROM huddle_messages WHERE huddle_id = ? ORDER BY id ASC').all(huddleId) as unknown as RawMessageRow[];
-  const insert = db.prepare(
-    `INSERT INTO huddle_messages (huddle_id, "from", "to", root_id, artifact_id, comment_id, quote, body, depth, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     RETURNING id`
-  );
-  const msgMap = new Map<number, number>();
-  for (const msg of msgs) {
-    const copy = insert.get(
-      newHuddleId,
-      actor(msg.from)!,
-      actor(msg.to),
-      msg.root_id === null ? null : (msgMap.get(msg.root_id) ?? null),
-      msg.artifact_id === null ? null : (maps.docMap.get(msg.artifact_id) ?? msg.artifact_id),
-      msg.comment_id === null ? null : (maps.commentMap.get(msg.comment_id) ?? null),
-      msg.quote,
-      msg.body,
-      msg.depth,
-      msg.created_at
-    ) as unknown as { id: number };
-    msgMap.set(msg.id, copy.id);
+  const messages = execAll(
+    db,
+    kysely.selectFrom('huddle_messages').selectAll().where('huddle_id', '=', huddleId).orderBy('id', 'asc')
+  ) as RawMessageRow[];
+  const messageMap = new Map<number, number>();
+  for (const message of messages) {
+    const copy = execFirst(
+      db,
+      kysely
+        .insertInto('huddle_messages')
+        .values({
+          huddle_id: newHuddleId,
+          from: actor(message.from)!,
+          to: actor(message.to),
+          root_id: message.root_id === null ? null : (messageMap.get(message.root_id) ?? null),
+          artifact_id: message.artifact_id === null ? null : (maps.docMap.get(message.artifact_id) ?? message.artifact_id),
+          comment_id: message.comment_id === null ? null : (maps.commentMap.get(message.comment_id) ?? null),
+          quote: message.quote,
+          body: message.body,
+          depth: message.depth,
+          created_at: message.created_at
+        })
+        .returning('id')
+    ) as { id: number };
+    messageMap.set(message.id, copy.id);
   }
 
-  return msgMap;
+  return messageMap;
 }
 
 function copyQuestions(
   db: DatabaseSync,
+  kysely: Kysely<HuddleDatabase>,
   huddleId: string,
   newHuddleId: string,
-  { memberMap, msgMap }: { memberMap: Map<string, string>; msgMap: Map<number, number> }
+  { memberMap, messageMap }: { memberMap: Map<string, string>; messageMap: Map<number, number> }
 ) {
-  const questions = db.prepare('SELECT * FROM huddle_questions WHERE huddle_id = ? ORDER BY id ASC').all(huddleId) as unknown as {
-    id: number;
-    asked_by: string;
-    message_id: number;
-    header: string;
-    question: string;
-    options: string;
-    recommendation: string;
-    why: string;
-    status: string;
-    answer: string;
-    created_at: number;
-  }[];
-  const insert = db.prepare(
-    `INSERT INTO huddle_questions (huddle_id, asked_by, message_id, header, question, options, recommendation, why, status, answer, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
+  const questions = execAll(db, kysely.selectFrom('huddle_questions').selectAll().where('huddle_id', '=', huddleId).orderBy('id', 'asc'));
   for (const question of questions) {
     const member = agentIdOf(question.asked_by);
-    insert.run(
-      newHuddleId,
-      member ? agentActor(memberMap.get(member) ?? member) : question.asked_by,
-      msgMap.get(question.message_id) ?? question.message_id,
-      question.header,
-      question.question,
-      question.options,
-      question.recommendation,
-      question.why,
-      question.status,
-      question.answer,
-      question.created_at
+    execRun(
+      db,
+      kysely.insertInto('huddle_questions').values({
+        huddle_id: newHuddleId,
+        asked_by: member ? agentActor(memberMap.get(member) ?? member) : question.asked_by,
+        message_id: messageMap.get(question.message_id) ?? question.message_id,
+        header: question.header,
+        question: question.question,
+        options: question.options,
+        recommendation: question.recommendation,
+        why: question.why,
+        status: question.status,
+        answer: question.answer,
+        created_at: question.created_at
+      })
     );
   }
 }
 
-function copyInboxes(db: DatabaseSync, msgMap: Map<number, number>, memberMap: Map<string, string>) {
-  const select = db.prepare('SELECT recipient, delivered FROM huddle_inbox WHERE message_id = ?');
-  const insert = db.prepare('INSERT INTO huddle_inbox (recipient, message_id, delivered) VALUES (?, ?, ?)');
-  for (const [oldId, newId] of msgMap) {
-    const entries = select.all(oldId) as unknown as { recipient: string; delivered: number }[];
+function copyInboxes(db: DatabaseSync, kysely: Kysely<HuddleDatabase>, messageMap: Map<number, number>, memberMap: Map<string, string>) {
+  for (const [oldId, newId] of messageMap) {
+    const entries = execAll(
+      db,
+      kysely.selectFrom('huddle_inbox').select(['recipient', 'delivered']).where('message_id', '=', oldId)
+    );
     for (const entry of entries) {
-      insert.run(memberMap.get(entry.recipient) ?? entry.recipient, newId, entry.delivered);
+      execRun(
+        db,
+        kysely.insertInto('huddle_inbox').values({
+          recipient: memberMap.get(entry.recipient) ?? entry.recipient,
+          message_id: newId,
+          delivered: entry.delivered
+        })
+      );
     }
   }
 }
 
-/** The database side of a huddle: its rows and nothing else. The service decides what happens and calls these to record it. */
+/** The database side of a huddle: its rows via Kysely (`HuddleDatabase`) and nothing else. */
 export class HuddleStore {
   readonly questions: QuestionStore;
+  private readonly kysely: Kysely<HuddleDatabase>;
+  private lastTimestamp = 0;
 
   constructor(
     private readonly db: DatabaseSync,
     private markAsAgent: (threadId: string) => void = () => undefined
   ) {
+    this.kysely = createFeatureKysely<HuddleDatabase>(db);
     this.questions = new QuestionStore(db);
   }
 
+  /** Monotonic millisecond timestamp so tie-breaking never depends on SQLite `rowid` (PostgreSQL-safe). */
+  private nextTimestamp(): number {
+    this.lastTimestamp = Math.max(Date.now(), this.lastTimestamp + 1);
+
+    return this.lastTimestamp;
+  }
+
   private copyMembers(huddleId: string, newHuddleId: string, maps: CopyMaps) {
-    const insert = this.db.prepare(
-      `INSERT INTO huddle_members (thread_id, huddle_id, hat_id, name, status, note, on_call, assumptions, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    );
     for (const member of this.everyMember(huddleId)) {
       const threadId = maps.memberMap.get(member.threadId);
       if (!threadId) {
         continue;
       }
 
-      insert.run(
-        threadId,
-        newHuddleId,
-        maps.hatMap.get(member.hatId) ?? member.hatId,
-        member.name,
-        member.status === 'running' || member.status === 'queued' ? 'idle' : member.status,
-        member.note,
-        member.onCall ? 1 : 0,
-        JSON.stringify(member.assumptions),
-        member.createdAt
+      execRun(
+        this.db,
+        this.kysely.insertInto('huddle_members').values({
+          thread_id: threadId,
+          huddle_id: newHuddleId,
+          hat_id: maps.hatMap.get(member.hatId) ?? member.hatId,
+          name: member.name,
+          status: member.status === 'running' || member.status === 'queued' ? 'idle' : member.status,
+          note: member.note,
+          on_call: member.onCall ? 1 : 0,
+          assumptions: JSON.stringify(member.assumptions),
+          created_at: member.createdAt
+        })
       );
       this.markAsAgent(threadId);
     }
@@ -263,146 +241,166 @@ export class HuddleStore {
 
   /** A new huddle in a chat, running, with the given budget (the default if none). The chat must already exist. */
   create(threadId: string, goal: string, budget: number = DEFAULT_BUDGET_TOKENS): HuddleRow {
-    const id = randomUUID();
-    const row = this.db
-      .prepare(
-        `INSERT INTO huddles (id, thread_id, status, goal, budget_tokens, started_at, summary)
-         VALUES (?, ?, 'running', ?, ?, ?, '')
-         RETURNING *`
-      )
-      .get(id, threadId, goal, budget, Date.now()) as unknown as RawHuddleRow;
+    const row = execFirst(
+      this.db,
+      this.kysely
+        .insertInto('huddles')
+        .values({ id: randomUUID(), thread_id: threadId, status: 'running', goal, budget_tokens: budget, started_at: Date.now(), ended_at: null, summary: '' })
+        .returningAll()
+    )!;
 
     return toHuddle(row);
   }
 
   /** The expert the user is talking to in this chat (a hat id), or null. */
   focus(threadId: string): string | null {
-    const row = this.db.prepare('SELECT hat_id FROM huddle_focus WHERE thread_id = ?').get(threadId) as unknown as { hat_id: string } | undefined;
+    const row = execFirst(this.db, this.kysely.selectFrom('huddle_focus').select('hat_id').where('thread_id', '=', threadId));
 
     return row?.hat_id ?? null;
   }
 
   setFocus(threadId: string, hatId: string | null): void {
     if (hatId === null) {
-      this.db.prepare('DELETE FROM huddle_focus WHERE thread_id = ?').run(threadId);
+      execRun(this.db, this.kysely.deleteFrom('huddle_focus').where('thread_id', '=', threadId));
     } else {
-      this.db
-        .prepare('INSERT INTO huddle_focus (thread_id, hat_id) VALUES (?, ?) ON CONFLICT (thread_id) DO UPDATE SET hat_id = excluded.hat_id')
-        .run(threadId, hatId);
+      execRun(
+        this.db,
+        this.kysely
+          .insertInto('huddle_focus')
+          .values({ thread_id: threadId, hat_id: hatId })
+          .onConflict((oc) => oc.column('thread_id').doUpdateSet({ hat_id: hatId }))
+      );
     }
   }
 
   /** The chat's huddle that has not ended, if any. */
   active(threadId: string): HuddleRow | undefined {
-    const row = this.db.prepare("SELECT * FROM huddles WHERE thread_id = ? AND status != 'ended'").get(threadId) as unknown as RawHuddleRow | undefined;
+    const row = execFirst(this.db, this.kysely.selectFrom('huddles').selectAll().where('thread_id', '=', threadId).where('status', '!=', 'ended'));
 
     return row ? toHuddle(row) : undefined;
   }
 
   /** Every huddle that has not ended, in any chat. */
   unfinished(): HuddleRow[] {
-    const rows = this.db.prepare("SELECT * FROM huddles WHERE status != 'ended'").all() as unknown as RawHuddleRow[];
+    const rows = execAll(this.db, this.kysely.selectFrom('huddles').selectAll().where('status', '!=', 'ended'));
 
     return rows.map(toHuddle);
   }
 
   /** Every huddle a chat has had, oldest first. */
   ofThread(threadId: string): HuddleRow[] {
-    const rows = this.db.prepare('SELECT * FROM huddles WHERE thread_id = ? ORDER BY started_at ASC').all(threadId) as unknown as RawHuddleRow[];
+    const rows = execAll(this.db, this.kysely.selectFrom('huddles').selectAll().where('thread_id', '=', threadId).orderBy('started_at', 'asc'));
 
     return rows.map(toHuddle);
   }
 
   /** Every member of a huddle, removed ones too. */
   everyMember(huddleId: string): MemberRow[] {
-    const rows = this.db.prepare('SELECT * FROM huddle_members WHERE huddle_id = ? ORDER BY created_at ASC').all(huddleId) as unknown as RawMemberRow[];
+    const rows = execAll(this.db, this.kysely.selectFrom('huddle_members').selectAll().where('huddle_id', '=', huddleId).orderBy('created_at', 'asc'));
 
     return rows.map(toMember);
   }
 
-  /**
-   * Copies one huddle into another chat: its members, the floor and the member threads, and what is waiting in inboxes. The members' own
-   * chats are copied by the caller; `memberMap` says which copy stands for which. A huddle that was still going is copied paused, since
-   * no run goes with it.
-   */
+  /** Copies one huddle into another chat: its members, messages, inboxes, and questions. */
   copyTo(huddleId: string, toThreadId: string, maps: CopyMaps): HuddleRow {
-    const src = this.get(huddleId)!;
+    const source = this.get(huddleId)!;
     const id = randomUUID();
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const row = this.db
-        .prepare(
-          `INSERT INTO huddles (id, thread_id, status, goal, budget_tokens, started_at, ended_at, summary)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-           RETURNING *`
-        )
-        .get(id, toThreadId, src.status === 'ended' ? 'ended' : 'paused', src.goal, src.budgetTokens, src.startedAt, src.endedAt, src.summary) as unknown as RawHuddleRow;
+
+    return execTransaction(this.db, () => {
+      const row = execFirst(
+        this.db,
+        this.kysely
+          .insertInto('huddles')
+          .values({
+            id,
+            thread_id: toThreadId,
+            status: source.status === 'ended' ? 'ended' : 'paused',
+            goal: source.goal,
+            budget_tokens: source.budgetTokens,
+            started_at: source.startedAt,
+            ended_at: source.endedAt,
+            summary: source.summary
+          })
+          .returningAll()
+      )!;
       this.copyMembers(huddleId, id, maps);
-      const msgMap = copyMessages(this.db, huddleId, id, maps);
-      copyInboxes(this.db, msgMap, maps.memberMap);
-      copyQuestions(this.db, huddleId, id, { memberMap: maps.memberMap, msgMap });
-      this.db.exec('COMMIT');
+      const messageMap = copyMessages(this.db, this.kysely, huddleId, id, maps);
+      copyInboxes(this.db, this.kysely, messageMap, maps.memberMap);
+      copyQuestions(this.db, this.kysely, huddleId, id, { memberMap: maps.memberMap, messageMap });
 
       return toHuddle(row);
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
 
   get(huddleId: string): HuddleRow | undefined {
-    const row = this.db.prepare('SELECT * FROM huddles WHERE id = ?').get(huddleId) as unknown as RawHuddleRow | undefined;
+    const row = execFirst(this.db, this.kysely.selectFrom('huddles').selectAll().where('id', '=', huddleId));
 
     return row ? toHuddle(row) : undefined;
   }
 
   setStatus(huddleId: string, status: HuddleStatus): void {
-    this.db.prepare('UPDATE huddles SET status = ? WHERE id = ?').run(status, huddleId);
+    execRun(this.db, this.kysely.updateTable('huddles').set({ status }).where('id', '=', huddleId));
   }
 
   setBudget(huddleId: string, tokens: number): void {
-    this.db.prepare('UPDATE huddles SET budget_tokens = ? WHERE id = ?').run(tokens, huddleId);
+    execRun(this.db, this.kysely.updateTable('huddles').set({ budget_tokens: tokens }).where('id', '=', huddleId));
   }
 
   end(huddleId: string, summary: string): void {
-    this.db.prepare("UPDATE huddles SET status = 'ended', ended_at = ?, summary = ? WHERE id = ?").run(Date.now(), summary, huddleId);
+    execRun(this.db, this.kysely.updateTable('huddles').set({ status: 'ended', ended_at: Date.now(), summary }).where('id', '=', huddleId));
   }
 
   /** The summary the main chat wrote after the huddle closed. */
   setSummary(huddleId: string, summary: string): void {
-    this.db.prepare('UPDATE huddles SET summary = ? WHERE id = ?').run(summary, huddleId);
+    execRun(this.db, this.kysely.updateTable('huddles').set({ summary }).where('id', '=', huddleId));
   }
 
   /** A member joins a huddle with its hat. Its thread must already exist. */
   addMember(huddleId: string, memberThreadId: string, hat: Hat, onCall = false): MemberRow {
     this.markAsAgent(memberThreadId);
-    const row = this.db
-      .prepare(
-        `INSERT INTO huddle_members (thread_id, huddle_id, hat_id, name, status, note, on_call, assumptions, created_at)
-         VALUES (?, ?, ?, ?, 'idle', '', ?, '[]', ?)
-         RETURNING *`
-      )
-      .get(memberThreadId, huddleId, hat.id, hat.name, onCall ? 1 : 0, Date.now()) as unknown as RawMemberRow;
+    const row = execFirst(
+      this.db,
+      this.kysely
+        .insertInto('huddle_members')
+        .values({
+          thread_id: memberThreadId,
+          huddle_id: huddleId,
+          hat_id: hat.id,
+          name: hat.name,
+          status: 'idle',
+          note: '',
+          on_call: onCall ? 1 : 0,
+          assumptions: '[]',
+          created_at: this.nextTimestamp()
+        })
+        .returningAll()
+    )!;
 
     return toMember(row);
   }
 
   /** An on-call member has been called: it takes part like any other from now on. */
   setOnCall(memberThreadId: string, onCall: boolean): void {
-    this.db.prepare('UPDATE huddle_members SET on_call = ? WHERE thread_id = ?').run(onCall ? 1 : 0, memberThreadId);
+    execRun(this.db, this.kysely.updateTable('huddle_members').set({ on_call: onCall ? 1 : 0 }).where('thread_id', '=', memberThreadId));
   }
 
   member(memberThreadId: string): MemberRow | undefined {
-    const row = this.db.prepare('SELECT * FROM huddle_members WHERE thread_id = ?').get(memberThreadId) as unknown as RawMemberRow | undefined;
+    const row = execFirst(this.db, this.kysely.selectFrom('huddle_members').selectAll().where('thread_id', '=', memberThreadId));
 
     return row ? toMember(row) : undefined;
   }
 
   /** Members still in the huddle: removed ones are left out. */
   members(huddleId: string): MemberRow[] {
-    const rows = this.db
-      .prepare("SELECT * FROM huddle_members WHERE huddle_id = ? AND status != 'removed' ORDER BY created_at ASC")
-      .all(huddleId) as unknown as RawMemberRow[];
+    const rows = execAll(
+      this.db,
+      this.kysely
+        .selectFrom('huddle_members')
+        .selectAll()
+        .where('huddle_id', '=', huddleId)
+        .where('status', '!=', 'removed')
+        .orderBy('created_at', 'asc')
+    );
 
     return rows.map(toMember);
   }
@@ -413,64 +411,69 @@ export class HuddleStore {
   }
 
   setMemberStatus(memberThreadId: string, status: MemberStatus, note?: string): void {
-    if (note === undefined) {
-      this.db.prepare('UPDATE huddle_members SET status = ? WHERE thread_id = ?').run(status, memberThreadId);
-    } else {
-      this.db.prepare('UPDATE huddle_members SET status = ?, note = ? WHERE thread_id = ?').run(status, note, memberThreadId);
-    }
+    const patch = note === undefined ? { status } : { status, note };
+    execRun(this.db, this.kysely.updateTable('huddle_members').set(patch).where('thread_id', '=', memberThreadId));
   }
 
   /** Keeps what a member settled for the user, after what it reported before. */
   addAssumptions(memberThreadId: string, added: string[]): void {
     const before = this.member(memberThreadId)?.assumptions ?? [];
     const assumptions = [...new Set([...before, ...added.map((assumption) => assumption.trim()).filter(Boolean)])];
-    this.db.prepare('UPDATE huddle_members SET assumptions = ? WHERE thread_id = ?').run(JSON.stringify(assumptions), memberThreadId);
+    execRun(this.db, this.kysely.updateTable('huddle_members').set({ assumptions: JSON.stringify(assumptions) }).where('thread_id', '=', memberThreadId));
   }
 
   /** A member that was in an ended huddle joins this one again, keeping its thread and its context. */
   moveMember(memberThreadId: string, huddleId: string, onCall = false): void {
-    this.db
-      .prepare("UPDATE huddle_members SET huddle_id = ?, status = 'idle', note = '', assumptions = '[]', on_call = ?, created_at = ? WHERE thread_id = ?")
-      .run(huddleId, onCall ? 1 : 0, Date.now(), memberThreadId);
+    execRun(
+      this.db,
+      this.kysely
+        .updateTable('huddle_members')
+        .set({ huddle_id: huddleId, status: 'idle', note: '', assumptions: '[]', on_call: onCall ? 1 : 0, created_at: this.nextTimestamp() })
+        .where('thread_id', '=', memberThreadId)
+    );
   }
 
   /** Every member a chat has had in any huddle, removed ones included, for the names the window shows. */
   allMembers(threadId: string): MemberRow[] {
-    const rows = this.db
-      .prepare(
-        `SELECT m.* FROM huddle_members m
-         INNER JOIN huddles h ON h.id = m.huddle_id
-         WHERE h.thread_id = ?
-         ORDER BY m.created_at ASC`
-      )
-      .all(threadId) as unknown as RawMemberRow[];
+    const rows = execAll(
+      this.db,
+      this.kysely
+        .selectFrom('huddle_members as m')
+        .innerJoin('huddles as h', 'h.id', 'm.huddle_id')
+        .selectAll('m')
+        .where('h.thread_id', '=', threadId)
+        .orderBy('m.created_at', 'asc')
+    );
 
     return rows.map(toMember);
   }
 
   pastMember(threadId: string, hatId: string): MemberRow | undefined {
-    const row = this.db
-      .prepare(
-        `SELECT m.* FROM huddle_members m
-         INNER JOIN huddles h ON h.id = m.huddle_id
-         WHERE h.thread_id = ? AND h.status = 'ended' AND m.hat_id = ?
-         ORDER BY m.rowid DESC
-         LIMIT 1`
-      )
-      .get(threadId, hatId) as unknown as RawMemberRow | undefined;
+    const row = execFirst(
+      this.db,
+      this.kysely
+        .selectFrom('huddle_members as m')
+        .innerJoin('huddles as h', 'h.id', 'm.huddle_id')
+        .selectAll('m')
+        .where('h.thread_id', '=', threadId)
+        .where('h.status', '=', 'ended')
+        .where('m.hat_id', '=', hatId)
+        .orderBy('m.created_at', 'desc')
+        .limit(1)
+    );
 
     return row ? toMember(row) : undefined;
   }
 
   message(id: number): MessageRow | undefined {
-    const row = this.db.prepare('SELECT * FROM huddle_messages WHERE id = ?').get(id) as unknown as RawMessageRow | undefined;
+    const row = execFirst(this.db, this.kysely.selectFrom('huddle_messages').selectAll().where('id', '=', id)) as RawMessageRow | undefined;
 
     return row ? toMessage(row) : undefined;
   }
 
   /** The members one member has asked in a thread of their own and not heard back from. */
   unansweredAsks(huddleId: string, from: Actor): string[] {
-    const rows = this.db.prepare('SELECT * FROM huddle_messages WHERE huddle_id = ?').all(huddleId) as unknown as RawMessageRow[];
+    const rows = execAll(this.db, this.kysely.selectFrom('huddle_messages').selectAll().where('huddle_id', '=', huddleId)) as RawMessageRow[];
     const messages = rows.map(toMessage);
     const isAnswered = (ask: MessageRow) => messages.some((reply) => reply.rootId === ask.id && reply.from === agentActor(ask.to!));
 
@@ -478,71 +481,95 @@ export class HuddleStore {
   }
 
   thread(rootId: number): MessageRow[] {
-    const rows = this.db
-      .prepare('SELECT * FROM huddle_messages WHERE id = ? OR root_id = ? ORDER BY id ASC')
-      .all(rootId, rootId) as unknown as RawMessageRow[];
+    const rows = execAll(
+      this.db,
+      this.kysely
+        .selectFrom('huddle_messages')
+        .selectAll()
+        .where((eb) => eb.or([eb('id', '=', rootId), eb('root_id', '=', rootId)]))
+        .orderBy('id', 'asc')
+    ) as RawMessageRow[];
 
     return rows.map(toMessage);
   }
 
-  post(msg: NewMessage): MessageRow {
-    const row = this.db
-      .prepare(
-        `INSERT INTO huddle_messages (huddle_id, "from", "to", root_id, artifact_id, comment_id, quote, body, depth, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         RETURNING *`
-      )
-      .get(msg.huddleId, msg.from, msg.to, msg.rootId, msg.artifactId, msg.commentId ?? null, msg.quote, msg.body, msg.depth, Date.now()) as unknown as RawMessageRow;
+  post(message: NewMessage): MessageRow {
+    const row = execFirst(
+      this.db,
+      this.kysely
+        .insertInto('huddle_messages')
+        .values({
+          huddle_id: message.huddleId,
+          from: message.from,
+          to: message.to,
+          root_id: message.rootId,
+          artifact_id: message.artifactId,
+          comment_id: message.commentId ?? null,
+          quote: message.quote,
+          body: message.body,
+          depth: message.depth,
+          created_at: Date.now()
+        })
+        .returningAll()
+    ) as RawMessageRow;
 
     return toMessage(row);
   }
 
   /** The floor's messages so far, oldest first: posts and questions to the facilitator, not thread replies. */
   floor(huddleId: string): MessageRow[] {
-    const rows = this.db
-      .prepare('SELECT * FROM huddle_messages WHERE huddle_id = ? AND root_id IS NULL ORDER BY id ASC')
-      .all(huddleId) as unknown as RawMessageRow[];
+    const rows = execAll(
+      this.db,
+      this.kysely.selectFrom('huddle_messages').selectAll().where('huddle_id', '=', huddleId).where('root_id', 'is', null).orderBy('id', 'asc')
+    ) as RawMessageRow[];
 
     return rows.map(toMessage);
   }
 
   queue(recipient: string, messageId: number): void {
-    this.db.prepare('INSERT INTO huddle_inbox (recipient, message_id, delivered) VALUES (?, ?, 0)').run(recipient, messageId);
+    execRun(this.db, this.kysely.insertInto('huddle_inbox').values({ recipient, message_id: messageId, delivered: 0 }));
   }
 
   /** The messages waiting for a recipient, oldest first, marked delivered in the same step. */
   takeInbox(recipient: string): MessageRow[] {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const rows = this.db
-        .prepare(
-          `SELECT m.* FROM huddle_inbox i
-           INNER JOIN huddle_messages m ON m.id = i.message_id
-           WHERE i.recipient = ? AND i.delivered = 0
-           ORDER BY i.id ASC`
-        )
-        .all(recipient) as unknown as RawMessageRow[];
+    return execTransaction(this.db, () => {
+      const rows = execAll(
+        this.db,
+        this.kysely
+          .selectFrom('huddle_inbox as i')
+          .innerJoin('huddle_messages as m', 'm.id', 'i.message_id')
+          .selectAll('m')
+          .where('i.recipient', '=', recipient)
+          .where('i.delivered', '=', 0)
+          .orderBy('i.id', 'asc')
+      ) as RawMessageRow[];
       if (rows.length) {
-        this.db.prepare('UPDATE huddle_inbox SET delivered = 1 WHERE recipient = ? AND delivered = 0').run(recipient);
+        execRun(this.db, this.kysely.updateTable('huddle_inbox').set({ delivered: 1 }).where('recipient', '=', recipient).where('delivered', '=', 0));
       }
 
-      this.db.exec('COMMIT');
-
       return rows.map(toMessage);
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
 
   hasInbox(recipient: string): boolean {
-    return Boolean(this.db.prepare('SELECT id FROM huddle_inbox WHERE recipient = ? AND delivered = 0 LIMIT 1').get(recipient));
+    return Boolean(
+      execFirst(
+        this.db,
+        this.kysely.selectFrom('huddle_inbox').select('id').where('recipient', '=', recipient).where('delivered', '=', 0).limit(1)
+      )
+    );
   }
 
   /** How many messages a thread has: its first message and the replies to it. */
   threadLength(rootId: number): number {
-    const row = this.db.prepare('SELECT COUNT(*) AS n FROM huddle_messages WHERE id = ? OR root_id = ?').get(rootId, rootId) as unknown as { n: number };
+    const row = execFirst(
+      this.db,
+      this.kysely
+        .selectFrom('huddle_messages')
+        .select((eb) => eb.fn.countAll().as('count'))
+        .where((eb) => eb.or([eb('id', '=', rootId), eb('root_id', '=', rootId)]))
+    ) as { count: number | string | bigint } | undefined;
 
-    return Number(row?.n ?? 0);
+    return Number(row?.count ?? 0);
   }
 }

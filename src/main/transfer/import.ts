@@ -199,7 +199,8 @@ export const schemaVersionOf = (db: DatabaseSync) => Number((db.prepare("SELECT 
 export async function previewImport(path: string, db: DatabaseSync): Promise<ImportPreview> {
   const archive = await openExport(path, schemaVersionOf(db));
   try {
-    const have = new Set((db.prepare('SELECT id FROM threads').all() as { id: string }[]).map((row) => row.id));
+    const appDb = wrapSqliteDatabase(db);
+    const have = new Set((await appDb.selectFrom('threads').select('id').execute()).map((row) => row.id));
     let existingChats = 0;
     for await (const line of zipLines(archive, tablePath('threads'))) {
       if (have.has(JSON.parse(line).id)) {
