@@ -218,7 +218,7 @@ export class ThreadStore {
     model: string,
     {
       title,
-      titleSource = title === undefined ? 'default' : 'user',
+      titleSource = title == null ? 'default' : 'user',
       projectId = null,
       parentId = null,
       workspaceId = null,

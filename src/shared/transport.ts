@@ -47,9 +47,14 @@ export function isBlobArgRef(value: unknown): value is BlobArgRef {
   return typeof value === 'object' && value !== null && typeof (value as BlobArgRef).__pengyBlobKey === 'string';
 }
 
-/** Inline binary marker for nested `Uint8Array` values inside JSON-RPC responses (e.g. `files:read`). */
+/** Inline binary marker for nested `Uint8Array` values inside JSON-RPC payloads (e.g. `files:read`). */
 export interface BinaryValueRef {
   __pengyBytes: string;
+}
+
+/** Marker preserving `undefined` RPC arguments across `JSON.stringify` (which otherwise turns array holes into `null`). */
+export interface UndefinedValueRef {
+  __pengyUndefined: true;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -81,8 +86,12 @@ function base64ToBytes(encoded: string): Uint8Array {
   return out;
 }
 
-/** Recursively encodes any nested `Uint8Array` values for JSON-RPC transport. */
+/** Recursively encodes `undefined` and nested `Uint8Array` values for JSON-RPC transport. */
 export function encodeRpcValue(value: unknown): unknown {
+  if (value === undefined) {
+    return { __pengyUndefined: true } satisfies UndefinedValueRef;
+  }
+
   if (value instanceof Uint8Array) {
     return { __pengyBytes: bytesToBase64(value) } satisfies BinaryValueRef;
   }
@@ -94,7 +103,9 @@ export function encodeRpcValue(value: unknown): unknown {
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
-      out[key] = encodeRpcValue(item);
+      if (item !== undefined) {
+        out[key] = encodeRpcValue(item);
+      }
     }
 
     return out;
@@ -103,16 +114,23 @@ export function encodeRpcValue(value: unknown): unknown {
   return value;
 }
 
-/** Recursively decodes `{ __pengyBytes }` markers back into `Uint8Array` instances. */
+/** Recursively decodes `{ __pengyUndefined }` and `{ __pengyBytes }` markers back into JS values. */
 export function decodeRpcValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(decodeRpcValue);
   }
 
   if (value && typeof value === 'object') {
-    const candidate = value as Partial<BinaryValueRef>;
-    if (typeof candidate.__pengyBytes === 'string' && Object.keys(value).length === 1) {
-      return base64ToBytes(candidate.__pengyBytes);
+    const keys = Object.keys(value);
+    if (keys.length === 1) {
+      const candidate = value as Partial<BinaryValueRef & UndefinedValueRef>;
+      if (candidate.__pengyUndefined === true) {
+        return undefined;
+      }
+
+      if (typeof candidate.__pengyBytes === 'string') {
+        return base64ToBytes(candidate.__pengyBytes);
+      }
     }
 
     const out: Record<string, unknown> = {};

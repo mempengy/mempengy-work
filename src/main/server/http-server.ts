@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { EventChannel, IpcEvents } from '../../shared/ipc';
-import { encodeRpcValue, isBlobArgRef, type EventFrame, type HostDiscovery, type RpcRequest, type RpcResponse, type WebBootstrap } from '../../shared/transport';
+import { decodeRpcValue, encodeRpcValue, isBlobArgRef, type EventFrame, type HostDiscovery, type RpcRequest, type RpcResponse, type WebBootstrap } from '../../shared/transport';
 import type { BlobStore } from '../persistence/blob-store';
 import type { EventHub } from '../platform/types';
 import { theme } from '../../themes/active';
@@ -125,7 +125,7 @@ async function resolveBlobArgs(args: unknown[], blobs: BlobStore): Promise<{ res
   const resolved = await Promise.all(
     args.map(async (arg) => {
       if (!isBlobArgRef(arg)) {
-        return arg;
+        return decodeRpcValue(arg);
       }
 
       const bytes = await blobs.get(arg.__pengyBlobKey);

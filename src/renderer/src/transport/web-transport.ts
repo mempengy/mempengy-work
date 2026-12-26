@@ -3,6 +3,7 @@ import type { Channel, EventChannel, IpcEvents, IpcInvoke, WorkspaceTree } from 
 import {
   BINARY_RETURN_CHANNELS,
   decodeRpcValue,
+  encodeRpcValue,
   type BlobArgRef,
   type EventFrame,
   type RpcRequest,
@@ -124,7 +125,7 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
   }
 
   async function prepareArgs(args: unknown[]): Promise<unknown[]> {
-    return Promise.all(args.map((arg) => (arg instanceof Uint8Array ? uploadBlobArg(arg) : arg)));
+    return Promise.all(args.map((arg) => (arg instanceof Uint8Array ? uploadBlobArg(arg) : encodeRpcValue(arg))));
   }
 
   async function rpc(channel: string, args: unknown[]): Promise<unknown> {
