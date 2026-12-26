@@ -1,9 +1,6 @@
-import { and, asc, eq, isNull, or } from 'drizzle-orm';
+import type { DatabaseSync } from 'node:sqlite';
 import { provisionalTitle } from '../shared/title';
-import type { orm } from './migrations';
-import { items, sideChats, threads, type ThreadKind, type TitleSource } from './schema';
-
-type Database = Pick<ReturnType<typeof orm>, 'select' | 'update'>;
+import type { ThreadKind, TitleSource } from './persistence/schema';
 
 /** The titles and the opening line older builds wrote. They are fixed here: a change to the app's wording must not change how old rows are read. */
 const OLD_DEFAULT_TITLE = 'New chat';
@@ -14,14 +11,10 @@ interface FirstMessage {
   attachments?: { name: string }[];
 }
 
-function firstMessageOf(db: Database, threadId: string): FirstMessage | null {
+function firstMessageOf(db: DatabaseSync, threadId: string): FirstMessage | null {
   const row = db
-    .select({ json: items.json })
-    .from(items)
-    .where(and(eq(items.threadId, threadId), eq(items.kind, 'user')))
-    .orderBy(asc(items.id))
-    .limit(1)
-    .get();
+    .prepare("SELECT json FROM items WHERE thread_id = ? AND kind = 'user' ORDER BY id ASC LIMIT 1")
+    .get(threadId) as { json: string } | undefined;
 
   return row ? (JSON.parse(row.json) as FirstMessage) : null;
 }
@@ -30,25 +23,25 @@ function firstMessageOf(db: Database, threadId: string): FirstMessage | null {
  * What a chat is, for one saved before kinds were recorded: from the record its feature keeps, else from having a parent that is still
  * here. Only side chats and the chats features run for another chat ever had one; a fork has none.
  */
-function kindOf(db: Database, thread: { id: string; parentThreadId: string | null }): ThreadKind {
-  if (db.select({ id: sideChats.threadId }).from(sideChats).where(eq(sideChats.threadId, thread.id)).get()) {
+function kindOf(db: DatabaseSync, thread: { id: string; parent_thread_id: string | null }): ThreadKind {
+  if (db.prepare('SELECT thread_id FROM side_chats WHERE thread_id = ?').get(thread.id)) {
     return 'side';
   }
 
-  const hasParent = !!thread.parentThreadId && !!db.select({ id: threads.id }).from(threads).where(eq(threads.id, thread.parentThreadId)).get();
+  const hasParent = Boolean(thread.parent_thread_id && db.prepare('SELECT id FROM threads WHERE id = ?').get(thread.parent_thread_id));
 
   return hasParent ? 'agent' : 'chat';
 }
 
 /** A title that is not one the app would have made counts as chosen, so it is never replaced. */
-function titleSourceOf(db: Database, thread: { id: string; title: string }, first: FirstMessage | null): TitleSource {
+function titleSourceOf(db: DatabaseSync, thread: { id: string; title: string }, first: FirstMessage | null): TitleSource {
   if (thread.title === OLD_DEFAULT_TITLE) {
     return 'default';
   }
 
-  const side = db.select({ label: sideChats.sourceLabel }).from(sideChats).where(eq(sideChats.threadId, thread.id)).get();
+  const side = db.prepare('SELECT source_label FROM side_chats WHERE thread_id = ?').get(thread.id) as { source_label: string } | undefined;
   if (side) {
-    return thread.title === oldSideTitle(side.label) ? 'provisional' : 'user';
+    return thread.title === oldSideTitle(side.source_label) ? 'provisional' : 'user';
   }
 
   return first && thread.title === provisionalTitle(first.text, first.attachments?.[0]?.name) ? 'provisional' : 'user';
@@ -58,17 +51,13 @@ function titleSourceOf(db: Database, thread: { id: string; title: string }, firs
  * Works out the kind and the title's source of chats saved before these were recorded. It only touches rows that lack one, so it can
  * run at every start, and again after an older export is imported.
  */
-export function backfillThreadIdentity(db: Database) {
+export function backfillThreadIdentity(db: DatabaseSync): void {
   const unknown = db
-    .select({ id: threads.id, title: threads.title, parentThreadId: threads.parentThreadId, kind: threads.kind, titleSource: threads.titleSource })
-    .from(threads)
-    .where(or(isNull(threads.kind), isNull(threads.titleSource)))
-    .all();
+    .prepare('SELECT id, title, parent_thread_id, kind, title_source FROM threads WHERE kind IS NULL OR title_source IS NULL')
+    .all() as { id: string; title: string; parent_thread_id: string | null; kind: ThreadKind | null; title_source: TitleSource | null }[];
+  const update = db.prepare('UPDATE threads SET kind = ?, title_source = ? WHERE id = ?');
   for (const thread of unknown) {
     const first = firstMessageOf(db, thread.id);
-    db.update(threads)
-      .set({ kind: thread.kind ?? kindOf(db, thread), titleSource: thread.titleSource ?? titleSourceOf(db, thread, first) })
-      .where(eq(threads.id, thread.id))
-      .run();
+    update.run(thread.kind ?? kindOf(db, thread), thread.title_source ?? titleSourceOf(db, thread, first), thread.id);
   }
 }

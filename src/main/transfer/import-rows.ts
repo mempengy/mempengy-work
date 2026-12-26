@@ -2,7 +2,6 @@ import type { ImportShift } from './shift';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { join, basename, sep } from 'node:path';
 import { copy } from '../../themes/active';
-import { orm } from '../migrations';
 import { backfillThreadIdentity } from '../thread-identity';
 import { buildImportedBlocks } from './import-blocks';
 import { ImportError } from './import-error';
@@ -170,7 +169,7 @@ export function insertRows(options: ImportOptions, manifest: Manifest, temporary
     }
 
     // Chats from an export made before the kind and the title's source were recorded.
-    backfillThreadIdentity(orm(db));
+    backfillThreadIdentity(db);
     // A file carries a document's text; the blocks it is made of are built here, once.
     buildImportedBlocks(db);
 

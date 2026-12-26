@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { and, asc, eq, inArray } from 'drizzle-orm';
-import { huddleOrm } from './orm';
-import { chatHats, hats, huddleMembers, huddles, huddleTeams } from './schema';
 import { PRESET_HATS, SHORT_LIMIT, type Hat } from '../common/hats';
 import { type AvatarLook, DEFAULT_PERSONA, guessField, type HatInput, pickLook } from '../../../src/feature-api/shared';
 import type { HuddleTeam } from '../common/types';
@@ -12,30 +9,59 @@ const fail = (msg: string): never => {
   throw new Error(msg);
 };
 
+interface RawHatRow {
+  id: string;
+  name: string;
+  initials: string;
+  color: number;
+  short: string;
+  prompt: string;
+  avatar: string | null;
+  model: string | null;
+  created_at: number;
+}
+
+interface RawChatHatRow {
+  id: string;
+  thread_id: string;
+  name: string;
+  initials: string;
+  color: number;
+  short: string;
+  prompt: string;
+  avatar: string | null;
+  created_at: number;
+}
+
+interface RawTeamRow {
+  id: string;
+  name: string;
+  hat_ids: string;
+  created_at: number;
+}
+
 /** The user's own experts. Presets are never stored here: a custom id is always new, so it cannot take a preset's place. */
 export class HatStore {
-  private orm: ReturnType<typeof huddleOrm>;
-
   constructor(
-    db: DatabaseSync,
+    private readonly db: DatabaseSync,
     private readonly personaName: () => string = () => DEFAULT_PERSONA
-  ) {
-    this.orm = huddleOrm(db);
-  }
+  ) {}
 
   /** An @ name finds one of them: an expert with the agent's name could not be told apart from it. */
-  assertNotPersona(name: string) {
+  assertNotPersona(name: string): void {
     if (name.toLowerCase() === this.personaName().toLowerCase()) {
       fail(huddleCopy.expertErrors.personaName(name));
     }
   }
 
   list(): Hat[] {
-    return this.orm.select().from(hats).orderBy(asc(hats.createdAt)).all().map(toHat);
+    const rows = this.db.prepare('SELECT * FROM hats ORDER BY created_at ASC').all() as unknown as RawHatRow[];
+
+    return rows.map(toHat);
   }
 
   get(id: string): Hat | undefined {
-    const row = this.orm.select().from(hats).where(eq(hats.id, id)).get();
+    const row = this.db.prepare('SELECT * FROM hats WHERE id = ?').get(id) as unknown as RawHatRow | undefined;
 
     return row ? toHat(row) : undefined;
   }
@@ -49,28 +75,29 @@ export class HatStore {
 
     this.assertNotPersona(row.name);
 
-    const withModel = { ...row, model: input.model || null };
+    const model = input.model || null;
     if (input.id && this.get(input.id)) {
-      this.orm.update(hats).set(withModel).where(eq(hats.id, input.id)).run();
+      this.db
+        .prepare('UPDATE hats SET name = ?, initials = ?, color = ?, short = ?, prompt = ?, avatar = ?, model = ? WHERE id = ?')
+        .run(row.name, row.initials, row.color, row.short, row.prompt, row.avatar, model, input.id);
 
       return this.get(input.id)!;
     }
 
     const id = `custom-${randomUUID().slice(0, 8)}`;
-    this.orm
-      .insert(hats)
-      .values({ id, ...withModel, createdAt: Date.now() })
-      .run();
+    this.db
+      .prepare('INSERT INTO hats (id, name, initials, color, short, prompt, avatar, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, row.name, row.initials, row.color, row.short, row.prompt, row.avatar, model, Date.now());
 
     return this.get(id)!;
   }
 
-  remove(id: string) {
+  remove(id: string): void {
     if (PRESET_HATS.some((hat) => hat.id === id)) {
       fail(huddleCopy.expertErrors.presetKeep);
     }
 
-    this.orm.delete(hats).where(eq(hats.id, id)).run();
+    this.db.prepare('DELETE FROM hats WHERE id = ?').run(id);
   }
 }
 
@@ -135,7 +162,7 @@ function lookOf(row: { name: string; short: string; avatar: string | null }): Av
   return row.avatar ? (JSON.parse(row.avatar) as AvatarLook) : pickLook(guessField(row.name, row.short), row.name);
 }
 
-function toHat(row: typeof hats.$inferSelect): Hat {
+function toHat(row: RawHatRow): Hat {
   return {
     id: row.id,
     name: row.name,
@@ -153,30 +180,26 @@ function toHat(row: typeof hats.$inferSelect): Hat {
  * and the user can make one permanent.
  */
 export class ChatHatStore {
-  private orm: ReturnType<typeof huddleOrm>;
-
   constructor(
-    db: DatabaseSync,
+    private readonly db: DatabaseSync,
     private readonly custom: HatStore
-  ) {
-    this.orm = huddleOrm(db);
-  }
+  ) {}
 
   list(threadId: string): Hat[] {
-    return this.orm.select().from(chatHats).where(eq(chatHats.threadId, threadId)).orderBy(asc(chatHats.createdAt)).all().map(toChatHat);
+    const rows = this.db.prepare('SELECT * FROM chat_hats WHERE thread_id = ? ORDER BY created_at ASC').all(threadId) as unknown as RawChatHatRow[];
+
+    return rows.map(toChatHat);
   }
 
   /** The hatched experts of every chat. */
   listAll(): Hat[] {
-    return this.orm.select().from(chatHats).all().map(toChatHat);
+    const rows = this.db.prepare('SELECT * FROM chat_hats').all() as unknown as RawChatHatRow[];
+
+    return rows.map(toChatHat);
   }
 
   get(threadId: string, id: string): Hat | undefined {
-    const row = this.orm
-      .select()
-      .from(chatHats)
-      .where(and(eq(chatHats.threadId, threadId), eq(chatHats.id, id)))
-      .get();
+    const row = this.db.prepare('SELECT * FROM chat_hats WHERE thread_id = ? AND id = ?').get(threadId, id) as unknown as RawChatHatRow | undefined;
 
     return row ? toChatHat(row) : undefined;
   }
@@ -184,16 +207,23 @@ export class ChatHatStore {
   /** Gives a copy of the chat the same hatched experts, under new ids. Returns old id to new id. */
   copyThread(fromThreadId: string, toThreadId: string): Map<string, string> {
     const map = new Map<string, string>();
-    const rows = this.orm.select().from(chatHats).where(eq(chatHats.threadId, fromThreadId)).orderBy(asc(chatHats.createdAt)).all();
-    this.orm.transaction((tx) => {
+    const rows = this.db.prepare('SELECT * FROM chat_hats WHERE thread_id = ? ORDER BY created_at ASC').all(fromThreadId) as unknown as RawChatHatRow[];
+    const insert = this.db.prepare(
+      'INSERT INTO chat_hats (id, thread_id, name, initials, color, short, prompt, avatar, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
       for (const row of rows) {
         const id = `hatched-${randomUUID().slice(0, 8)}`;
-        tx.insert(chatHats)
-          .values({ ...row, id, threadId: toThreadId })
-          .run();
+        insert.run(id, toThreadId, row.name, row.initials, row.color, row.short, row.prompt, row.avatar, row.created_at);
         map.set(row.id, id);
       }
-    });
+
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
 
     return map;
   }
@@ -212,10 +242,9 @@ export class ChatHatStore {
     }
 
     const id = `hatched-${randomUUID().slice(0, 8)}`;
-    this.orm
-      .insert(chatHats)
-      .values({ id, threadId, ...row, createdAt: Date.now() })
-      .run();
+    this.db
+      .prepare('INSERT INTO chat_hats (id, thread_id, name, initials, color, short, prompt, avatar, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, threadId, row.name, row.initials, row.color, row.short, row.prompt, row.avatar, Date.now());
 
     return this.get(threadId, id)!;
   }
@@ -245,20 +274,23 @@ export class ChatHatStore {
       avatar: hat.avatar,
       model: null
     });
-    this.orm.transaction((tx) => {
-      const ofChat = tx.select({ id: huddles.id }).from(huddles).where(eq(huddles.threadId, threadId));
-      tx.update(huddleMembers)
-        .set({ hatId: saved.id })
-        .where(and(eq(huddleMembers.hatId, id), inArray(huddleMembers.huddleId, ofChat)))
-        .run();
-      tx.delete(chatHats).where(eq(chatHats.id, id)).run();
-    });
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db
+        .prepare('UPDATE huddle_members SET hat_id = ? WHERE hat_id = ? AND huddle_id IN (SELECT id FROM huddles WHERE thread_id = ?)')
+        .run(saved.id, id, threadId);
+      this.db.prepare('DELETE FROM chat_hats WHERE id = ?').run(id);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
 
     return saved;
   }
 }
 
-function toChatHat(row: typeof chatHats.$inferSelect): Hat {
+function toChatHat(row: RawChatHatRow): Hat {
   return {
     id: row.id,
     name: row.name,
@@ -278,14 +310,12 @@ export function hatLookup(store: HatStore, chat?: ChatHatStore): (id: string, th
 
 /** The saved teams of experts. */
 export class TeamStore {
-  private orm: ReturnType<typeof huddleOrm>;
-
-  constructor(db: DatabaseSync) {
-    this.orm = huddleOrm(db);
-  }
+  constructor(private readonly db: DatabaseSync) {}
 
   list(): HuddleTeam[] {
-    return this.orm.select().from(huddleTeams).orderBy(asc(huddleTeams.createdAt)).all().map(toTeam);
+    const rows = this.db.prepare('SELECT * FROM huddle_teams ORDER BY created_at ASC').all() as unknown as RawTeamRow[];
+
+    return rows.map(toTeam);
   }
 
   /** Saves a team by its id, or makes a new one. At least one expert is needed. */
@@ -301,29 +331,26 @@ export class TeamStore {
 
     const hatIds = JSON.stringify([...new Set(input.hatIds)]);
     if (input.id) {
-      const found = this.orm
-        .select()
-        .from(huddleTeams)
-        .where(and(eq(huddleTeams.id, input.id)))
-        .get();
+      const found = this.db.prepare('SELECT * FROM huddle_teams WHERE id = ?').get(input.id) as unknown as RawTeamRow | undefined;
       if (found) {
-        this.orm.update(huddleTeams).set({ name, hatIds }).where(eq(huddleTeams.id, input.id)).run();
+        this.db.prepare('UPDATE huddle_teams SET name = ?, hat_ids = ? WHERE id = ?').run(name, hatIds, input.id);
 
-        return toTeam({ ...found, name, hatIds });
+        return toTeam({ ...found, name, hat_ids: hatIds });
       }
     }
 
     const id = `team-${randomUUID().slice(0, 8)}`;
-    this.orm.insert(huddleTeams).values({ id, name, hatIds, createdAt: Date.now() }).run();
+    const now = Date.now();
+    this.db.prepare('INSERT INTO huddle_teams (id, name, hat_ids, created_at) VALUES (?, ?, ?, ?)').run(id, name, hatIds, now);
 
-    return toTeam({ id, name, hatIds, createdAt: Date.now() });
+    return toTeam({ id, name, hat_ids: hatIds, created_at: now });
   }
 
-  remove(id: string) {
-    this.orm.delete(huddleTeams).where(eq(huddleTeams.id, id)).run();
+  remove(id: string): void {
+    this.db.prepare('DELETE FROM huddle_teams WHERE id = ?').run(id);
   }
 }
 
-function toTeam(row: { id: string; name: string; hatIds: string; createdAt: number }): HuddleTeam {
-  return { id: row.id, name: row.name, hatIds: JSON.parse(row.hatIds) as string[] };
+function toTeam(row: RawTeamRow): HuddleTeam {
+  return { id: row.id, name: row.name, hatIds: JSON.parse(row.hat_ids) as string[] };
 }

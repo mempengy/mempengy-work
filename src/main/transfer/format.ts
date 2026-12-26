@@ -43,6 +43,8 @@ export const ADDED_LATER: ReadonlySet<string> = new Set<string>();
 /** Claims expire by themselves, and the search index is rebuilt as rows are added. */
 // A file carries a document's text; the importing side builds its blocks (and those of its versions) from it, with IDs of its own.
 export const NOT_EXPORTED: readonly string[] = [
+  '_feature_migrations',
+  'blobs',
   'doc_blocks',
   'doc_block_versions',
   'artifact_claim_waits',
@@ -79,8 +81,10 @@ const PART_OF_CHAT = { row: 'threads', isPartOf: 'always' } as const;
 
 /** The columns that cannot simply be copied. A test fails when a table gains an id, a foreign key or a path that is not described here. */
 export const COLUMN_RULES: Partial<Record<TableName, Record<string, ColumnRule>>> = {
-  projects: { workspace_id: { row: 'workspaces' }, folder_path: 'path' },
+  workspaces: { owner_id: 'same' },
+  projects: { owner_id: 'same', workspace_id: { row: 'workspaces' }, folder_path: 'path' },
   threads: {
+    owner_id: 'same',
     project_id: { row: 'projects' },
     parent_thread_id: { row: 'threads' },
     workspace_id: { row: 'workspaces' },
@@ -91,12 +95,12 @@ export const COLUMN_RULES: Partial<Record<TableName, Record<string, ColumnRule>>
   thread_meta: { thread_id: PART_OF_CHAT },
   chat_modes: { thread_id: PART_OF_CHAT },
   side_chats: { thread_id: PART_OF_CHAT },
-  artifacts: { id: { row: 'artifacts' }, thread_id: PART_OF_CHAT, markdown: 'links' },
+  artifacts: { id: { row: 'artifacts' }, owner_id: 'same', thread_id: PART_OF_CHAT, markdown: 'links' },
   artifact_versions: { id: 'new-id', doc_id: { row: 'artifacts', isPartOf: 'always' }, markdown: 'links' },
-  comments: { id: { row: 'comments' }, thread_id: PART_OF_CHAT, parent_id: { row: 'comments' }, doc_id: { row: 'artifacts' }, body: 'links' },
+  comments: { id: { row: 'comments' }, owner_id: 'same', thread_id: PART_OF_CHAT, parent_id: { row: 'comments' }, doc_id: { row: 'artifacts' }, body: 'links' },
   lg_checkpoints: { thread: { row: 'threads', isPartOf: 'unless-here' } },
   lg_writes: { thread: { row: 'threads', isPartOf: 'unless-here' }, checkpoint_id: 'same', task_id: 'same', path: 'same' },
-  token_usage: { id: 'new-id', thread_id: { row: 'threads', isPartOf: 'unless-here' } }
+  token_usage: { id: 'new-id', owner_id: 'same', thread_id: { row: 'threads', isPartOf: 'unless-here' } }
 };
 
 export const tablePath = (table: TableName) => `data/${table}.jsonl`;

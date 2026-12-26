@@ -196,16 +196,34 @@ export const CORE_SCHEMA_STEPS: readonly MigrationStep[] = [
   );
   CREATE UNIQUE INDEX IF NOT EXISTS artifact_claims_block ON artifact_claims (artifact_id, part, block_id)`,
   {
-    sqlite: `CREATE VIRTUAL TABLE IF NOT EXISTS artifacts_fts USING fts5(title, markdown, content='artifacts', content_rowid='id');
-    CREATE TRIGGER IF NOT EXISTS artifacts_ai AFTER INSERT ON artifacts BEGIN
-      INSERT INTO artifacts_fts(rowid, title, markdown) VALUES (new.id, new.title, new.markdown);
+    sqlite: `CREATE VIRTUAL TABLE IF NOT EXISTS artifacts_fts USING fts5(title, body, tokenize = 'unicode61 remove_diacritics 2');
+    CREATE TRIGGER IF NOT EXISTS artifacts_fts_ai AFTER INSERT ON artifacts BEGIN
+      INSERT INTO artifacts_fts (rowid, title, body) VALUES (NEW.id, NEW.title, CASE WHEN NEW.kind IN ('doc', 'file', 'office') THEN NEW.markdown ELSE '' END);
     END;
-    CREATE TRIGGER IF NOT EXISTS artifacts_ad AFTER DELETE ON artifacts BEGIN
-      INSERT INTO artifacts_fts(artifacts_fts, rowid, title, markdown) VALUES('delete', old.id, old.title, old.markdown);
+    CREATE TRIGGER IF NOT EXISTS artifacts_fts_au AFTER UPDATE OF title, markdown, kind ON artifacts WHEN (OLD.title IS NOT NEW.title OR OLD.markdown IS NOT NEW.markdown OR OLD.kind IS NOT NEW.kind) BEGIN
+      DELETE FROM artifacts_fts WHERE rowid = OLD.id;
+      INSERT INTO artifacts_fts (rowid, title, body) VALUES (NEW.id, NEW.title, CASE WHEN NEW.kind IN ('doc', 'file', 'office') THEN NEW.markdown ELSE '' END);
     END;
-    CREATE TRIGGER IF NOT EXISTS artifacts_au AFTER UPDATE ON artifacts BEGIN
-      INSERT INTO artifacts_fts(artifacts_fts, rowid, title, markdown) VALUES('delete', old.id, old.title, old.markdown);
-      INSERT INTO artifacts_fts(rowid, title, markdown) VALUES (new.id, new.title, new.markdown);
+    CREATE TRIGGER IF NOT EXISTS artifacts_fts_ad AFTER DELETE ON artifacts BEGIN
+      DELETE FROM artifacts_fts WHERE rowid = OLD.id;
+    END;
+    CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(text, thread_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
+    CREATE TRIGGER IF NOT EXISTS items_fts_ai AFTER INSERT ON items WHEN (NEW.kind = 'user' OR (NEW.kind = 'event' AND json_extract(NEW.json, '$.type') = 'token' AND json_array_length(json_extract(NEW.json, '$.ns')) = 0)) BEGIN
+      INSERT INTO items_fts (rowid, text, thread_id) VALUES (NEW.id, json_extract(NEW.json, '$.text'), NEW.thread_id);
+    END;
+    CREATE TRIGGER IF NOT EXISTS items_fts_ad AFTER DELETE ON items BEGIN
+      DELETE FROM items_fts WHERE rowid = OLD.id;
+    END;
+    CREATE INDEX IF NOT EXISTS threads_updated ON threads (updated_at);
+    CREATE VIRTUAL TABLE IF NOT EXISTS thread_titles USING fts5(title, thread_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
+    CREATE TRIGGER IF NOT EXISTS thread_titles_insert AFTER INSERT ON threads BEGIN
+      INSERT INTO thread_titles(rowid, title, thread_id) VALUES (NEW.rowid, NEW.title, NEW.id);
+    END;
+    CREATE TRIGGER IF NOT EXISTS thread_titles_delete AFTER DELETE ON threads BEGIN
+      DELETE FROM thread_titles WHERE rowid = OLD.rowid;
+    END;
+    CREATE TRIGGER IF NOT EXISTS thread_titles_update AFTER UPDATE OF title ON threads BEGIN
+      UPDATE thread_titles SET title = NEW.title WHERE rowid = NEW.rowid;
     END`,
     postgres: `CREATE INDEX IF NOT EXISTS artifacts_fts_idx ON artifacts USING gin (to_tsvector('english', coalesce(title, '') || ' ' || coalesce(markdown, '')))`
   }

@@ -190,7 +190,7 @@ async function* zipLines(archive: Zip, name: string): AsyncGenerator<string> {
   }
 }
 
-export const schemaVersionOf = (db: DatabaseSync) => Number((db.prepare('SELECT COUNT(*) AS n FROM __drizzle_migrations').get() as { n: number }).n);
+export const schemaVersionOf = (db: DatabaseSync) => Number((db.prepare("SELECT COALESCE(MAX(step), 0) AS n FROM _feature_migrations WHERE feature_id = 'core'").get() as { n: number }).n);
 
 /** What an import would do, without doing it. Closes the zip. */
 export async function previewImport(path: string, db: DatabaseSync): Promise<ImportPreview> {

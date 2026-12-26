@@ -241,7 +241,7 @@ function buildManifest(
     format: FORMAT,
     formatVersion: FORMAT_VERSION,
     appVersion: options.appVersion,
-    dbSchemaVersion: count('SELECT COUNT(*) AS n FROM __drizzle_migrations'),
+    dbSchemaVersion: count("SELECT COALESCE(MAX(step), 0) AS n FROM _feature_migrations WHERE feature_id = 'core'"),
     exportedAt: Date.now(),
     workspaceRoot: options.workspaceRoot,
     counts: {

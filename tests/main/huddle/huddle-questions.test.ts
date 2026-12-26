@@ -162,9 +162,9 @@ test('a skipped question goes back to the expert, and one with no answer yet sta
 test('a huddle does not end over an open question, and goes on to its end once it is answered', async () => {
   const { service, chat, critic, finance, endTurn, finish, startsOf, statusOf } = await setup();
   const { id } = service.askUser(finance, DISCOUNT);
-  finish(critic);
+  await finish(critic);
   endTurn(chat);
-  finish(finance);
+  await finish(finance);
   assert.match(startsOf(chat).at(-1)!, /the user has not answered yet/);
   assert.throws(() => service.endFor(chat), /cannot end yet: the user has not answered/);
   endTurn(chat);
@@ -184,9 +184,9 @@ test('the user can end it over an open question, and the report keeps apart who 
   assert.match(service.inboxFor(finance)[0], /answered your question/, 'an expert at work reads it at its next step');
   endTurn(chat);
   service.askUser(finance, { ...DISCOUNT, question: 'Who signs it off?' });
-  finish(critic, ['The survey is good enough', 'The survey is good enough']);
+  await finish(critic, ['The survey is good enough', 'The survey is good enough']);
   endTurn(chat);
-  finish(finance);
+  await finish(finance);
   endTurn(chat);
   service.end(service.info(chat)!.id);
   assert.equal(statusOf(), 'ended');
@@ -224,7 +224,7 @@ test('the facilitator asks on the same card when experts are stuck, and is woken
 test('removing an expert withdraws its question, and the huddle that waited for it can close', async () => {
   const { service, chat, critic, finance, endTurn, finish, startsOf, statusOf } = await setup();
   service.askUser(finance, DISCOUNT);
-  finish(critic);
+  await finish(critic);
   endTurn(chat);
   (await service.remove(chat, 'CFO'));
   assert.equal(service.info(chat)!.questions.length, 0);
@@ -289,6 +289,7 @@ test('a member that ends its run waiting for nothing lets its claims go', async 
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
   (await claims.claim(1, 'heading:Price', agentActor(finance), 60_000));
   endTurn(finance);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual((await claims.list(1)), []);
   assert.equal(service.isWaiting(finance), false);
 });

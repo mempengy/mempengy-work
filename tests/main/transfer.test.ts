@@ -26,8 +26,8 @@ function seed(db: DatabaseSync, id = 't1') {
     "INSERT INTO threads (id, title, model, created_at, updated_at, project_id, workspace_id, workspace) VALUES (?, 'Plan', 'm', 1, 2, 'p1', 'w1', ?)"
   ).run(id, `/old/root/${id}`);
   const artifactRow = db
-    .prepare("INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, bytes) VALUES (?, 'Doc', '# hi\n', 1, 3, ?)")
-    .run(id, Buffer.from([0, 1, 2, 255])).lastInsertRowid;
+    .prepare("INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, blob_key) VALUES (?, 'Doc', '# hi\n', 1, 3, ?)")
+    .run(id, 'blob-1').lastInsertRowid;
   db.prepare("INSERT INTO artifact_versions (doc_id, version, title, markdown, at) VALUES (?, 1, 'Doc', '# hi\n', 3)").run(artifactRow);
   db.prepare("INSERT INTO comments (thread_id, body, author, created_at, doc_id) VALUES (?, 'nice', 'user', 4, ?)").run(id, artifactRow);
   db.prepare("INSERT INTO items (thread_id, kind, json, at) VALUES (?, 'user', ?, 5)").run(id, JSON.stringify({ text: 'hello' }));
@@ -218,7 +218,7 @@ test('document links shift by the offset and nothing else changes', () => {
 test('every table is exported, or listed as left out', () => {
   const rows = freshDb()
     .prepare(
-      "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite_%' AND name <> '__drizzle_migrations'"
+      "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite_%'"
     )
     .all() as { name: string }[];
   assert.deepEqual(rows.map((row) => row.name).sort(), [...TABLES, ...NOT_EXPORTED].sort());
