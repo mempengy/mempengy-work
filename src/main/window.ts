@@ -1,5 +1,5 @@
 import { BrowserWindow, screen, shell, type Rectangle } from 'electron';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import * as dev from './dev';
 import { windowEvents } from './window-observers';
 import { isOverlay } from './overlay-windows';
@@ -54,6 +54,9 @@ function buildWindowQuery(options?: CreateWindowOptions): Record<string, string>
   return Object.keys(query).length > 0 ? query : undefined;
 }
 
+/** The `out/main` directory, even when Rollup places this module inside `out/main/chunks/`. */
+const mainDir = basename(import.meta.dirname) === 'chunks' ? join(import.meta.dirname, '..') : import.meta.dirname;
+
 export function createWindow(options?: CreateWindowOptions): BrowserWindow {
   const bounds = options?.bounds ?? screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
@@ -71,7 +74,7 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
     visualEffectState: 'followWindow',
     backgroundColor: '#00000000',
     webPreferences: {
-      preload: join(import.meta.dirname, '../preload/index.cjs'),
+      preload: join(mainDir, '../preload/index.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
@@ -119,7 +122,7 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
 
     win.loadURL(url.toString());
   } else {
-    win.loadFile(join(import.meta.dirname, '../renderer/index.html'), query ? { query } : undefined);
+    win.loadFile(join(mainDir, '../renderer/index.html'), query ? { query } : undefined);
   }
 
   return win;
