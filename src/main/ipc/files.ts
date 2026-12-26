@@ -1,5 +1,5 @@
-import { shell } from 'electron';
 import type { Deps, Handlers } from './types';
+import { requireDesktop } from './electron-ui';
 import { blankFile, textOfFile, untitledFile } from '../file-engine';
 import { writeDocx } from '../agent/documents/docx-writer';
 import { writeArtifactPdf } from '../export/artifact-pdf';
@@ -23,7 +23,7 @@ const folderHandlers = ({ rootIfAny }: Deps) => {
   return {
     'folder:details': async (_e, threadId) => ({ repositoryUrl: await repositoryUrl(folderOf(threadId)), apps: installedApps() }),
     'folder:reveal': async (_e, threadId) => {
-      const failure = await shell.openPath(folderOf(threadId));
+      const failure = await requireDesktop('Reveal folder').shell.openPath(folderOf(threadId));
       if (failure) {
         throw new Error(failure);
       }
@@ -31,7 +31,7 @@ const folderHandlers = ({ rootIfAny }: Deps) => {
     'folder:openRepository': async (_e, threadId) => {
       const url = await repositoryUrl(folderOf(threadId));
       if (url) {
-        await shell.openExternal(url);
+        await requireDesktop('Open repository').shell.openExternal(url);
       }
     },
     'folder:openIn': (_e, threadId, appId) => openInApp(folderOf(threadId), appId)
@@ -49,7 +49,7 @@ const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker }: D
         return;
       }
 
-      const err = await shell.openPath(abs);
+      const err = await requireDesktop('Open file').shell.openPath(abs);
       if (err) {
         throw new Error(err);
       }
@@ -57,7 +57,7 @@ const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker }: D
     'files:reveal': (_e, path, threadId) => {
       const abs = files.locate(path, threadId);
       if (abs) {
-        shell.showItemInFolder(abs);
+        requireDesktop('Reveal file').shell.showItemInFolder(abs);
       }
     },
     'files:delete': (_e, path, threadId) => files.delete(path, threadId),

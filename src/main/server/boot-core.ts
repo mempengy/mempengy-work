@@ -1,0 +1,140 @@
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mainFeatures } from '../../../contrib/main';
+import { CONTRIB_EVENT } from '../../shared/contrib';
+import { createAgent } from '../boot/agent';
+import { createExtensions } from '../boot/extensions';
+import { createHeadlessHandlers } from '../boot/handlers';
+import { openLibrary } from '../boot/library';
+import { createModels } from '../boot/models';
+import { createRuns, createSessions, type Runs } from '../boot/runs';
+import { createServices } from '../boot/services';
+import { createStores } from '../boot/stores';
+import { initializeOAuthThemeTokens } from '../oauth-page';
+import { appPaths } from '../paths';
+import type { EventHub, HostPlatform } from '../platform/types';
+import { setEventHub } from '../push';
+import type { SessionStore } from '../sessions';
+import { Shutdown } from '../shutdown';
+
+export interface CoreRuntime {
+  handlers: Record<string, (senderId: string, ...args: unknown[]) => unknown>;
+  capabilities: string[];
+  shutdown(): Promise<void>;
+}
+
+export interface BootCoreOptions {
+  dataDir: string;
+  cacheDir?: string;
+  appPath?: string;
+  platform: HostPlatform;
+  events: EventHub;
+}
+
+function loadOAuthThemeCss(): string {
+  const cssPath = fileURLToPath(new URL('../../themes/pengy-default/tokens.css', import.meta.url));
+  if (!existsSync(cssPath)) {
+    return '';
+  }
+
+  return readFileSync(cssPath, 'utf8')
+    .replace(/@import[^;]+;/g, '')
+    .replace(/\.dark\s*\{([\s\S]*?)\}/, '@media (prefers-color-scheme: dark) { :root { $1 } }');
+}
+
+/**
+ * Boots the full Mempengy Work engine in plain Node.js with zero Electron imports.
+ * Skips desktop-only features (`environments: ['desktop']` or `requiresWindow: true`).
+ */
+export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
+  const { dataDir, platform, events } = options;
+  const cacheDir = options.cacheDir ?? join(dataDir, 'cache');
+  const paths = appPaths(dataDir, cacheDir);
+
+  for (const dir of [paths.history, paths.config, paths.user, paths.workspaces, paths.cache]) {
+    mkdirSync(dir, { recursive: true });
+  }
+
+  setEventHub(events);
+  initializeOAuthThemeTokens(loadOAuthThemeCss());
+
+  const shutdown = new Shutdown();
+  const library = openLibrary(paths, shutdown);
+  const models = createModels(paths, shutdown, library, {
+    cipher: platform.cipher,
+    openExternal: (url) => void platform.openExternal(url)
+  });
+  const stores = createStores(paths, models, library.projects, { frames: { serve: () => undefined } });
+  const extensions = createExtensions(paths, models, shutdown, {
+    isPackaged: platform.isPackaged,
+    appPath: options.appPath ?? process.cwd(),
+    openExternal: (url) => void platform.openExternal(url)
+  });
+  const services = createServices(models, shutdown, (title, body) => platform.notify(title(), body));
+
+  const headlessFeatures = mainFeatures.filter((feature) => {
+    const envs = feature.manifest.environments;
+    if (envs && !envs.includes('headless')) {
+      return false;
+    }
+
+    return !feature.manifest.requiresWindow;
+  });
+
+  // oxlint-disable-next-line prefer-const -- referenced by agent callbacks before assignment
+  let runs: Runs | undefined;
+  // oxlint-disable-next-line prefer-const -- referenced by chat tools before assignment
+  let sessions: SessionStore | undefined;
+
+  const agent = createAgent({
+    paths,
+    models,
+    stores,
+    extensions,
+    services,
+    startRun: (id, text) => runs!.runs.start(id, text),
+    stopRun: (id) => runs!.runs.stop(id),
+    canWake: (id) => runs!.runs.canWake(id),
+    sessionStatus: (id) => sessions?.statusOf(id) ?? null,
+    shutdown,
+    platform: {
+      featureList: headlessFeatures,
+      windowOfSender: () => undefined,
+      send: (event) => events.broadcast(CONTRIB_EVENT, event),
+      notifyWhenAway: (title, body) => platform.notify(title(), body),
+      openExternal: (url) => void platform.openExternal(url)
+    }
+  });
+
+  sessions = createSessions({ models, stores, extensions, agent: agent.agent, features: agent.features });
+  runs = createRuns({ paths, models, stores, services, agent, sessions });
+
+  const handlers = createHeadlessHandlers({
+    paths,
+    models,
+    stores,
+    extensions,
+    services,
+    agent,
+    sessions,
+    runs,
+    appVersion: platform.appVersion
+  });
+
+  // Expose lightweight server health ping alongside all real IPC channels.
+  handlers['server:ping'] = () => ({ ok: true, surface: platform.surface, version: platform.appVersion });
+  handlers['app:ready'] = () => undefined;
+  handlers['app:library'] = () => ({ tree: library.projects.tree(), page: library.threads.page(0, 50) });
+
+  const capabilities = ['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])];
+
+  return {
+    handlers,
+    capabilities: [...new Set(capabilities)],
+    shutdown: async () => {
+      await shutdown.run();
+      setEventHub(null);
+    }
+  };
+}

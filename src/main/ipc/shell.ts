@@ -1,26 +1,29 @@
-import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
 import type { Deps, Handlers } from './types';
 import { computeTearOutBounds, isPointOutsideAllRects } from '../../shared/pane-drag';
 import { CliCommand } from '../cli-command';
-import { setTearOutCueActive } from '../drag-indicator';
-import { resolveFolder, takeOpenFolder } from '../open-folder';
 import { broadcast, push } from '../push';
-import { appWindows, createWindow } from '../window';
+import { requireDesktop, tryElectron } from './electron-ui';
 
 const CLI_LINK = '/usr/local/bin/mempengy';
 
 /** The channels between the app and the system around it: folders opened from outside, windows, and the `mempengy` command. */
 export const shellHandlers = ({ projects }: Deps) => {
+  const electron = tryElectron();
   const cli = new CliCommand({
-    source: join(process.resourcesPath, 'bin', 'mempengy'),
+    source: join(process.resourcesPath ?? '', 'bin', 'mempengy'),
     link: CLI_LINK,
     platform: process.platform,
-    isPackaged: app.isPackaged
+    isPackaged: electron?.app.isPackaged ?? false
   });
 
   return {
-    'app:takeOpenRequest': () => {
+    'app:takeOpenRequest': async () => {
+      if (!electron) {
+        return null;
+      }
+
+      const { resolveFolder, takeOpenFolder } = await import('../open-folder');
       const folder = takeOpenFolder();
       if (!folder) {
         return null;
@@ -32,24 +35,39 @@ export const shellHandlers = ({ projects }: Deps) => {
 
       return { folder, projectIds: onFolder.map((project) => project.id) };
     },
-    'windows:id': (e) => BrowserWindow.fromWebContents(e.sender)?.id ?? 0,
+    'windows:id': (e) => tryElectron()?.BrowserWindow.fromWebContents(e.sender)?.id ?? 0,
     'windows:close': (e) => {
-      const win = BrowserWindow.fromWebContents(e.sender);
+      const win = tryElectron()?.BrowserWindow.fromWebContents(e.sender);
       if (win && !win.isDestroyed()) {
         win.close();
       }
     },
-    'windows:setDragActive': (_e, isActive, title) => {
+    'windows:setDragActive': async (_e, isActive, title) => {
       broadcast('drag:active', isActive);
+      const desktop = tryElectron();
+      if (!desktop) {
+        return;
+      }
+
+      const { setTearOutCueActive } = await import('../drag-indicator');
+      const { appWindows } = await import('../window');
       setTearOutCueActive(isActive, title, () => appWindows().map((window) => window.getBounds()));
     },
-    'windows:paneMovedOut': (_e, sourceWindowId, sourcePaneId) => {
+    'windows:paneMovedOut': async (_e, sourceWindowId, sourcePaneId) => {
+      if (!tryElectron()) {
+        return;
+      }
+
+      const { appWindows } = await import('../window');
       const sourceWindow = appWindows().find((window) => window.id === sourceWindowId);
       if (sourceWindow) {
         push(sourceWindow.webContents, 'pane:close', { paneId: sourcePaneId });
       }
     },
-    'windows:tearOut': (e, payload) => {
+    'windows:tearOut': async (e, payload) => {
+      const { BrowserWindow, screen } = requireDesktop('Window tear-out');
+      const { setTearOutCueActive } = await import('../drag-indicator');
+      const { appWindows, createWindow } = await import('../window');
       setTearOutCueActive(false);
       const cursor = screen.getCursorScreenPoint();
       const rects = appWindows().map((window) => window.getBounds());

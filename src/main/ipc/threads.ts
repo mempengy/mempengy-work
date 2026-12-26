@@ -1,5 +1,5 @@
-import { BrowserWindow, dialog } from 'electron';
 import { writeFileSync } from 'node:fs';
+import { requireDesktop } from './electron-ui';
 import { exportFileName, threadToMarkdown } from '../../shared/export';
 import { PERMISSION_MODES, type PermissionMode } from '../../shared/events';
 import { chatModelOf } from '../../shared/ipc/settings';
@@ -108,6 +108,7 @@ const projectHandlers = ({ settings, projects }: Deps) =>
       return projects.tree();
     },
     'projects:pickFolder': async (e) => {
+      const { BrowserWindow, dialog } = requireDesktop('Folder picker');
       const win = BrowserWindow.fromWebContents(e.sender);
       const opts = { title: copy.system.chats.addFolder, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
       const choice = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
@@ -133,6 +134,7 @@ const historyHandlers = ({ threads, transcripts, attachments, threadService }: D
         throw new Error(copy.system.chats.notFound);
       }
 
+      const { BrowserWindow, dialog } = requireDesktop('Export dialog');
       const win = BrowserWindow.fromWebContents(e.sender);
       const opts = {
         title: copy.system.chats.exportTitle,

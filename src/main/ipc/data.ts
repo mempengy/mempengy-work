@@ -1,6 +1,6 @@
-import { app, BrowserWindow, dialog } from 'electron';
 import type { Deps, Handlers } from './types';
 import { copy } from '../../themes/active';
+import { requireDesktop, tryElectron } from './electron-ui';
 
 /** Long enough to read that the import finished. */
 const RESTART_AFTER_MS = 1800;
@@ -8,13 +8,16 @@ const RESTART_AFTER_MS = 1800;
 const today = () => new Date().toISOString().slice(0, 10);
 
 const restart = () => {
-  app.relaunch();
-  app.quit();
+  const electron = tryElectron();
+  if (electron) {
+    electron.app.relaunch();
+    electron.app.quit();
+  }
 };
 
 /** The `data` channels: sizes, export, import and clear. */
 export const dataHandlers = ({ transfer }: Deps) => {
-  const owner = (e: Electron.IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender);
+  const owner = (e: Electron.IpcMainInvokeEvent) => tryElectron()?.BrowserWindow.fromWebContents(e.sender);
 
   return {
     'data:usage': () => transfer.usage(),
@@ -25,6 +28,7 @@ export const dataHandlers = ({ transfer }: Deps) => {
         return transfer.status();
       }
 
+      const { dialog } = requireDesktop('Export dialog');
       const opts = {
         title: copy.system.data.exportTitle,
         defaultPath: `pengy-export-${today()}.zip`,
@@ -37,6 +41,7 @@ export const dataHandlers = ({ transfer }: Deps) => {
     },
     'data:importPick': async (e) => {
       transfer.assertIdle();
+      const { dialog } = requireDesktop('Import dialog');
       const opts = {
         title: copy.system.data.importTitle,
         properties: ['openFile' as const],

@@ -1,10 +1,10 @@
-import { BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import type { Channel } from '../../shared/ipc';
-import { push } from '../push';
+import { getEventHub, push } from '../push';
 import type { Sink } from '../sessions';
 import { captureHandlers } from './capture';
 import { chatHandlers } from './chat';
 import { dataHandlers } from './data';
+import { tryElectron } from './electron-ui';
 import { extensionsHandlers } from './extensions';
 import { filesHandlers } from './files';
 import { settingsHandlers } from './settings';
@@ -14,12 +14,65 @@ import type { Deps, Handlers } from './types';
 
 export type IpcDeps = Omit<Deps, 'rootIfAny' | 'sinkFor'>;
 
-/** Registers every channel in the contract. The combined type makes a missing handler a compile error. */
-export function registerIpc(base: IpcDeps) {
+/** Builds the complete channel handler map without binding Electron's `ipcMain` (shared by Electron and `mempengy-server`). */
+export function createHandlers(base: IpcDeps): Record<string, (senderId: string, ...args: unknown[]) => unknown> {
   const deps: Deps = {
     ...base,
     rootIfAny: (threadId) => base.files.root(threadId),
-    sinkFor: sinkRegistry()
+    sinkFor: nodeSinkRegistry()
+  };
+
+  const handlers = {
+    ...chatHandlers(deps),
+    ...settingsHandlers(deps),
+    ...shellHandlers(deps),
+    ...dataHandlers(deps),
+    ...extensionsHandlers(deps),
+    ...filesHandlers(deps),
+    ...threadsHandlers(deps),
+    ...captureHandlers(deps)
+  } as Handlers;
+
+  const out: Record<string, (senderId: string, ...args: unknown[]) => unknown> = {};
+  for (const ch of Object.keys(handlers) as Channel[]) {
+    const handle = handlers[ch] as (e: unknown, ...rest: unknown[]) => unknown;
+    const change = changeOf(ch);
+    if (DOC_SAVES.has(ch)) {
+      out[ch] = async (senderId, ...args) => {
+        const result = await handle({ sender: senderId }, ...args);
+        if (typeof args[0] === 'string' && typeof args[1] === 'number') {
+          getEventHub()?.broadcastExcept(senderId, 'artifact:saved', { threadId: args[0], docId: args[1] });
+        }
+
+        return result;
+      };
+    } else if (change) {
+      out[ch] = async (senderId, ...args) => {
+        const result = await handle({ sender: senderId }, ...args);
+        getEventHub()?.broadcastExcept(senderId, change, null);
+
+        return result;
+      };
+    } else {
+      out[ch] = (senderId, ...args) => handle({ sender: senderId }, ...args);
+    }
+  }
+
+  return out;
+}
+
+/** Registers every channel in the contract on Electron's `ipcMain`. */
+export function registerIpc(base: IpcDeps) {
+  const electron = tryElectron();
+  if (!electron) {
+    throw new Error('registerIpc requires Electron. Use createHandlers in Node.js.');
+  }
+
+  const { BrowserWindow, ipcMain } = electron;
+  const deps: Deps = {
+    ...base,
+    rootIfAny: (threadId) => base.files.root(threadId),
+    sinkFor: electronSinkRegistry()
   };
 
   const handlers = {
@@ -34,12 +87,12 @@ export function registerIpc(base: IpcDeps) {
   } as Handlers;
 
   for (const ch of Object.keys(handlers) as Channel[]) {
-    const handle = handlers[ch] as (e: IpcMainInvokeEvent, ...rest: unknown[]) => unknown;
+    const handle = handlers[ch] as (e: import('electron').IpcMainInvokeEvent, ...rest: unknown[]) => unknown;
     const change = changeOf(ch);
     if (DOC_SAVES.has(ch)) {
-      ipcMain.handle(ch, async (e, ...args) => tellDocSaved(e.sender, args[0], args[1], await handle(e, ...args)));
+      ipcMain.handle(ch, async (e, ...args) => tellDocSaved(BrowserWindow, e.sender, args[0], args[1], await handle(e, ...args)));
     } else {
-      ipcMain.handle(ch, change ? async (e, ...args) => tellOtherWindows(e.sender, change, await handle(e, ...args)) : handle);
+      ipcMain.handle(ch, change ? async (e, ...args) => tellOtherWindows(BrowserWindow, e.sender, change, await handle(e, ...args)) : handle);
     }
   }
 }
@@ -88,7 +141,13 @@ const SETTINGS_CHANGES = new Set<Channel>([
 /** The user's own saves of a document. Another window showing it reloads it, or says it changed when it has unsaved edits. */
 const DOC_SAVES = new Set<Channel>(['artifacts:save', 'artifacts:saveBlocks', 'artifacts:saveBytes']);
 
-function tellDocSaved<Result>(sender: WebContents, threadId: unknown, docId: unknown, result: Result): Result {
+function tellDocSaved<Result>(
+  BrowserWindow: typeof import('electron').BrowserWindow,
+  sender: import('electron').WebContents,
+  threadId: unknown,
+  docId: unknown,
+  result: Result
+): Result {
   if (typeof threadId === 'string' && typeof docId === 'number') {
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.webContents !== sender) {
@@ -109,7 +168,12 @@ function changeOf(ch: Channel) {
   return SETTINGS_CHANGES.has(ch) ? 'settings:changed' : null;
 }
 
-function tellOtherWindows<Result>(sender: WebContents, change: 'library:changed' | 'settings:changed', result: Result): Result {
+function tellOtherWindows<Result>(
+  BrowserWindow: typeof import('electron').BrowserWindow,
+  sender: import('electron').WebContents,
+  change: 'library:changed' | 'settings:changed',
+  result: Result
+): Result {
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.webContents !== sender) {
       push(win.webContents, change, null);
@@ -120,14 +184,30 @@ function tellOtherWindows<Result>(sender: WebContents, change: 'library:changed'
 }
 
 /** A window is one sink for as long as it lives. A reload keeps the window, and the page attaches again on load. */
-function sinkRegistry() {
-  const sinks = new WeakMap<WebContents, Sink>();
+function electronSinkRegistry() {
+  const sinks = new WeakMap<import('electron').WebContents, Sink>();
 
-  return (wc: WebContents): Sink => {
+  return (wc: import('electron').WebContents): Sink => {
     let sink = sinks.get(wc);
     if (!sink) {
       sink = { send: (delta) => push(wc, 'chat:delta', delta), alive: () => !wc.isDestroyed() };
       sinks.set(wc, sink);
+    }
+
+    return sink;
+  };
+}
+
+/** WebSocket client sink keyed by client ID string. */
+function nodeSinkRegistry() {
+  const sinks = new Map<string, Sink>();
+
+  return (clientId: unknown): Sink => {
+    const id = String(clientId ?? 'http');
+    let sink = sinks.get(id);
+    if (!sink) {
+      sink = { send: (delta) => push(id, 'chat:delta', delta), alive: () => (getEventHub()?.size ?? 0) > 0 };
+      sinks.set(id, sink);
     }
 
     return sink;

@@ -1,6 +1,6 @@
-import { BrowserWindow, dialog, shell } from 'electron';
 import type { Deps, Handlers } from './types';
 import { copy } from '../../themes/active';
+import { requireDesktop, tryElectron } from './electron-ui';
 
 /** The `extensions` channels. */
 export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
@@ -35,6 +35,7 @@ export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
     'skills:toggle': (_e, id, on) => skills.toggle(id, on),
     'skills:read': (_e, id) => skills.read(id),
     'skills:import': async (e) => {
+      const { BrowserWindow, dialog } = requireDesktop('Skill import dialog');
       const win = BrowserWindow.fromWebContents(e.sender);
       const choice = await dialog.showOpenDialog(win!, {
         title: copy.system.skills.chooseTitle,
@@ -53,5 +54,5 @@ export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
     'skills:stagedGithub': (_e, key) => skills.stagedGithubSkill(key),
     'skills:create': (_e, ...[name, description, body, where]) => skills.create(name, description, body, where),
     'skills:remove': (_e, id) => skills.remove(id),
-    'skills:reveal': () => void shell.openPath(skills.userDir)
+    'skills:reveal': () => void tryElectron()?.shell.openPath(skills.userDir)
   }) satisfies Partial<Handlers>;

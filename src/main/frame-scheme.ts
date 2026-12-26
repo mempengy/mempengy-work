@@ -1,11 +1,12 @@
-import { protocol, session } from 'electron';
 import { FRAME_SCHEME } from '../shared/frame-scheme';
 import { FILE_SCHEME } from './file-scheme';
+import { requireDesktop } from './ipc/electron-ui';
 
 const ofFrame = (url: string | undefined) => !!url && url.startsWith(`${FRAME_SCHEME}:`);
 
 /** Must run before the app is ready, and Electron takes only one such call: the browser's file scheme is here too. */
 export function registerFrameScheme() {
+  const { protocol } = requireDesktop('Frame scheme');
   protocol.registerSchemesAsPrivileged([
     { scheme: FRAME_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
     { scheme: FILE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
@@ -23,6 +24,7 @@ export interface FrameServer {
  * serves the files. WebRTC gets past both; that gap is known (docs/show-tools-plan.md).
  */
 export function serveFrames(): FrameServer {
+  const { session } = requireDesktop('Frame server');
   let answer: ((url: string) => Response | Promise<Response>) | undefined;
   const defaultSession = session.defaultSession;
   defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'file://*/*'] }, (details, callback) => {

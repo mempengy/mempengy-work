@@ -1,27 +1,34 @@
-import { BrowserWindow, shell, type WebContents } from 'electron';
 import { join } from 'node:path';
 import { mainFeatures } from '../../../contrib/main';
-import { CONTRIB_EVENT } from '../../shared/contrib';
+import { CONTRIB_EVENT, type ContribEvent } from '../../shared/contrib';
 import { theme } from '../../themes/active';
 import { SqliteSaver } from '../agent/checkpointer';
 import { modelInfo, profileFor } from '../agent/profiles';
 import { AgentService } from '../agent/service';
 import { createFeatureHost } from '../contrib-host/host';
+import type { MainFeature } from '../contrib-host/types';
 import { coreTools } from '../core-tools';
 import type { Status } from '../../shared/transcript';
+import { tryElectron } from '../ipc/electron-ui';
 import type { AppPaths } from '../paths';
 import type { Shutdown } from '../shutdown';
-import { push } from '../push';
-import { appWindows } from '../window';
-import { windowEvents } from '../window-observers';
+import { getEventHub, push } from '../push';
 import { localAccessOf } from './local-access';
 import type { Extensions } from './extensions';
 import type { Models } from './models';
 import type { Services } from './services';
-import { notifyWhenAway } from '../notify';
 import type { Stores } from './stores';
 import { scrubbedEnv } from '../sandbox';
 import { threadSandbox } from '../thread-sandbox';
+
+export interface AgentPlatform {
+  featureList?: readonly MainFeature[];
+  windowOfSender?: (sender: unknown) => unknown;
+  send?: (event: ContribEvent) => number;
+  notifyWhenAway?: (title: () => string, body: string) => void;
+  openExternal?: (url: string) => void;
+  observeWindows?: (observers: readonly unknown[]) => void;
+}
 
 export interface AgentParts {
   paths: AppPaths;
@@ -35,13 +42,55 @@ export interface AgentParts {
   canWake: (threadId: string) => boolean;
   sessionStatus: (threadId: string) => Status | null;
   shutdown: Shutdown;
+  platform?: AgentPlatform;
 }
 
 function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const { paths, models, stores, services, extensions } = parts;
   const { threads, settings, sandbox } = models;
+  const electron = tryElectron();
+  const ap = parts.platform;
+
+  const featureList = ap?.featureList ?? mainFeatures;
+  const windowOfSender =
+    ap?.windowOfSender ??
+    ((sender: unknown) => (electron ? electron.BrowserWindow.fromWebContents(sender as import('electron').WebContents) ?? undefined : undefined));
+  const send =
+    ap?.send ??
+    ((event: ContribEvent) => {
+      const hub = getEventHub();
+      if (hub) {
+        return hub.broadcast(CONTRIB_EVENT, event);
+      }
+
+      if (!electron) {
+        return 0;
+      }
+
+      return electron.BrowserWindow.getAllWindows().filter((window) => push(window.webContents, CONTRIB_EVENT, event)).length;
+    });
+  const notifyWhenAway =
+    ap?.notifyWhenAway ??
+    ((title: () => string, body: string) => {
+      if (!electron) {
+        return;
+      }
+
+      const win = electron.BrowserWindow.getFocusedWindow() ?? electron.BrowserWindow.getAllWindows()[0];
+      if (win && !win.isFocused() && electron.Notification.isSupported()) {
+        new electron.Notification({ title: title(), body }).show();
+      }
+    });
+  const openExternal =
+    ap?.openExternal ??
+    ((url: string) => {
+      if (electron && url.startsWith('https://')) {
+        void electron.shell.openExternal(url);
+      }
+    });
+
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
-  const features = createFeatureHost(mainFeatures, {
+  const features = createFeatureHost(featureList, {
     settingsDir: join(paths.config, 'contrib'),
     secretsOf: (feature) => settings.featureSecrets(feature),
     core: {
@@ -70,8 +119,8 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),
     astGrep: () => services.search.astGrep(),
     invalidateAgents,
-    windowOfSender: (sender) => BrowserWindow.fromWebContents(sender as WebContents) ?? undefined,
-    send: (event) => appWindows().filter((window) => push(window.webContents, CONTRIB_EVENT, event)).length,
+    windowOfSender: windowOfSender as (sender: unknown) => import('electron').BrowserWindow | undefined,
+    send,
     skills: {
       list: (workspace) => extensions.skills.list(workspace),
       read: (id, workspace) => extensions.skills.read(id, workspace)
@@ -84,16 +133,14 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
 
       return models.providers.resolveModel(ref);
     },
-    openExternal: (url) => {
-      if (url.startsWith('https://')) {
-        void shell.openExternal(url);
-      }
-    },
+    openExternal,
     personaName: () => settings.public().profile.personaName?.trim() || theme.brand.persona
   });
   stores.artifacts.people = features.privileged.people;
   features.privileged.listen(stores.bus);
-  features.windowObservers.forEach((observer) => windowEvents.observe(observer, appWindows()));
+  if (ap?.observeWindows) {
+    ap.observeWindows(features.windowObservers);
+  }
   stores.projects.worktreeOf = features.privileged.workspaceOf;
   // A crash between deleting a chat and a feature removing what it kept for it leaves rows behind: they go now.
   void features.sweepOrphans(new Set(threads.allIds()));

@@ -1,5 +1,5 @@
-import { BrowserWindow, dialog } from 'electron';
 import type { Deps, Handlers } from './types';
+import { requireDesktop } from './electron-ui';
 import type { InstructionScope, Profile } from '../../shared/ipc';
 import { readProject, saveProject, draftPrompt, MAX_INSTRUCTIONS } from '../instructions';
 import { copy } from '../../themes/active';
@@ -39,6 +39,7 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
     'settings:clearKey': (_e, provider) => connections.disconnect(provider),
     'settings:update': (_e, patch) => settings.update(patch),
     'workspace:pick': async (e) => {
+      const { BrowserWindow, dialog } = requireDesktop('Folder picker');
       const win = BrowserWindow.fromWebContents(e.sender);
       const opts = { title: copy.system.workspaceFolder, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
       const choice = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);

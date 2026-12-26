@@ -1,6 +1,6 @@
-import { app, shell } from 'electron';
 import { join } from 'node:path';
 import { McpManager } from '../agent/mcp';
+import { tryElectron } from '../ipc/electron-ui';
 import type { AppPaths } from '../paths';
 import { PluginManager } from '../plugins';
 import type { Shutdown } from '../shutdown';
@@ -9,8 +9,32 @@ import { SkillMirror } from '../skill-mirror';
 import { SkillStore } from '../skills';
 import type { Models } from './models';
 
+export interface ExtensionsPlatform {
+  isPackaged: boolean;
+  appPath: string;
+  openExternal(url: string): void;
+}
+
+function defaultExtensionsPlatform(): ExtensionsPlatform {
+  const electron = tryElectron();
+  if (!electron) {
+    return { isPackaged: false, appPath: process.cwd(), openExternal: () => undefined };
+  }
+
+  return {
+    isPackaged: electron.app.isPackaged,
+    appPath: electron.app.getAppPath(),
+    openExternal: (url: string) => void electron.shell.openExternal(url)
+  };
+}
+
 /** Plugins, skills and MCP connectors. */
-export function createExtensions(paths: AppPaths, { settings, cipher }: Models, shutdown: Shutdown) {
+export function createExtensions(
+  paths: AppPaths,
+  { settings, cipher }: Models,
+  shutdown: Shutdown,
+  platform: ExtensionsPlatform = defaultExtensionsPlatform()
+) {
   const plugins = new PluginManager(join(paths.user, 'plugins'));
   shutdown.add('plugins', () => plugins.dispose());
   shutdown.add(
@@ -18,7 +42,7 @@ export function createExtensions(paths: AppPaths, { settings, cipher }: Models, 
     plugins.marketplacesAdded.on(() => broadcast('plugins:marketplacesAdded', null))
   );
   // Shipped beside app.asar when packaged (see electron-builder.yml), so that a shell and a plain copy can read them.
-  const builtinDir = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'skills');
+  const builtinDir = join(platform.isPackaged ? process.resourcesPath : platform.appPath, 'skills');
   const skills = new SkillStore(join(paths.user, 'skills'), {
     builtinDir,
     getWorkspace: () => settings.workspace,
@@ -43,7 +67,7 @@ export function createExtensions(paths: AppPaths, { settings, cipher }: Models, 
     store.changed.on(() => void skillSources(null).catch((error) => console.warn('[skills]', error)));
   }
 
-  const mcp = new McpManager(join(paths.config, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() });
+  const mcp = new McpManager(join(paths.config, 'mcp.json'), { cipher, open: platform.openExternal, extra: () => plugins.connectors() });
   shutdown.add('connectors', () => mcp.close());
   plugins.changed.on(() => void mcp.reload()); // a plugin brings connectors
 

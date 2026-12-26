@@ -1,14 +1,12 @@
-import type { WebFrameMain } from 'electron';
-import { app, ipcMain } from 'electron';
 import { serveCapture } from '../capture';
-import { registerIpc } from '../ipc';
+import { createHandlers, registerIpc } from '../ipc';
+import { tryElectron } from '../ipc/electron-ui';
 import type { AppPaths } from '../paths';
 import { ProviderConnections } from '../provider-connections';
 import { broadcast } from '../push';
 import type { SessionStore } from '../sessions';
 import { ThreadService } from '../thread-service';
 import { DataTransfer } from '../transfer/service';
-import { mainWindow } from '../window';
 import { WorkspaceFiles } from '../workspace-files';
 import { FileSearch } from '../file-search';
 import type { Agent } from './agent';
@@ -27,6 +25,7 @@ export interface HandlerParts {
   agent: Agent;
   sessions: SessionStore;
   runs: Runs;
+  appVersion?: string;
 }
 
 function createThreadService({ models, stores, services, agent: { agent, features }, sessions, runs }: HandlerParts) {
@@ -48,8 +47,7 @@ function createThreadService({ models, stores, services, agent: { agent, feature
   });
 }
 
-/** Registers the window's handlers. */
-export function registerHandlers(parts: HandlerParts) {
+function buildIpcDeps(parts: HandlerParts) {
   const { paths, models, stores, extensions, services, sessions } = parts;
   const { settings, providers, providerAuth, db, threads, transcripts } = models;
   const { artifacts, comments, projects, attachments } = stores;
@@ -64,6 +62,8 @@ export function registerHandlers(parts: HandlerParts) {
     }
   })();
 
+  const electron = tryElectron();
+  const appVersion = parts.appVersion ?? (electron ? electron.app.getVersion() : '0.1.0');
   const connections = new ProviderConnections(settings, providers, providerAuth);
   const files = new WorkspaceFiles({ projects, snapshots, openFolder: () => settings.workspace });
   const fileSearch = new FileSearch({ projects, threads, search: services.search });
@@ -73,11 +73,12 @@ export function registerHandlers(parts: HandlerParts) {
     transcripts,
     artifacts,
     paths,
-    appVersion: app.getVersion(),
+    appVersion,
     features: { exportData: features.exportData, importData: features.importData },
     onProgress: (progress) => broadcast('data:progress', progress)
   });
-  registerIpc({
+
+  const ipcDeps = {
     settings,
     connections,
     files,
@@ -89,10 +90,15 @@ export function registerHandlers(parts: HandlerParts) {
     threads,
     transcripts,
     artifacts,
-    capture: serveCapture(() => mainWindow()?.webContents.mainFrame, {
-      windowId: features.privileged.workingWindowId,
-      tabFrame: (tabId) => features.privileged.workingTabFrame(tabId) as WebFrameMain | undefined
-    }),
+    capture: electron
+      ? serveCapture(
+          () => (electron.BrowserWindow.getFocusedWindow() ?? electron.BrowserWindow.getAllWindows()[0])?.webContents.mainFrame,
+          {
+            windowId: features.privileged.workingWindowId,
+            tabFrame: (tabId) => features.privileged.workingTabFrame(tabId) as import('electron').WebFrameMain | undefined
+          }
+        )
+      : { choose: () => undefined },
     comments,
     attachments,
     agent,
@@ -109,6 +115,30 @@ export function registerHandlers(parts: HandlerParts) {
     isNameTaken: features.privileged.isNameTaken,
     searchFeatures: features.search,
     tracker
-  });
-  features.registerIpc((channel, listener) => ipcMain.handle(channel, listener), privilegedIpc);
+  };
+
+  return { ipcDeps, privilegedIpc, features };
+}
+
+/** Registers the window's handlers in Electron. */
+export function registerHandlers(parts: HandlerParts) {
+  const { ipcDeps, privilegedIpc, features } = buildIpcDeps(parts);
+  const electron = tryElectron();
+  if (!electron) {
+    throw new Error('registerHandlers requires Electron. Use createHeadlessHandlers in Node.js.');
+  }
+
+  registerIpc(ipcDeps);
+  features.registerIpc((channel, listener) => electron.ipcMain.handle(channel, listener), privilegedIpc);
+}
+
+/** Returns all core + headless contrib handlers as a flat map keyed by channel name (for `mempengy-server`). */
+export function createHeadlessHandlers(parts: HandlerParts): Record<string, (senderId: string, ...args: unknown[]) => unknown> {
+  const { ipcDeps, privilegedIpc, features } = buildIpcDeps(parts);
+  const map: Record<string, (senderId: string, ...args: unknown[]) => unknown> = createHandlers(ipcDeps);
+  features.registerIpc((channel, listener) => {
+    map[channel] = (senderId, ...args) => listener({ sender: senderId }, ...args);
+  }, privilegedIpc);
+
+  return map;
 }

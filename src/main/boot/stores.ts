@@ -6,12 +6,19 @@ import { EventBus } from '../event-bus';
 import { AnchorFollower } from '../anchor-follow';
 import type { AppPaths } from '../paths';
 import type { ProjectStore } from '../projects';
-import { serveFrames } from '../frame-scheme';
+import { serveFrames, type FrameServer } from '../frame-scheme';
+import { tryElectron } from '../ipc/electron-ui';
 import type { Models } from './models';
 import { SnapshotStore } from '../snapshots';
 
+const NOOP_FRAMES: FrameServer = { serve: () => undefined };
+
+export interface StoreOptions {
+  frames?: FrameServer;
+}
+
 /** What is saved for the chats. */
-export function createStores(paths: AppPaths, models: Models, projects: ProjectStore) {
+export function createStores(paths: AppPaths, models: Models, projects: ProjectStore, options: StoreOptions = {}) {
   const { db } = models;
   const artifacts = new ArtifactStore(db);
   const comments = new CommentStore(db);
@@ -23,7 +30,7 @@ export function createStores(paths: AppPaths, models: Models, projects: ProjectS
   });
   const bus = new EventBus();
   const attachments = new AttachmentStore(join(paths.history, 'attachments'));
-  const frames = serveFrames();
+  const frames = options.frames ?? (tryElectron() ? serveFrames() : NOOP_FRAMES);
   const rootOfThread = (threadId: string) => {
     try {
       return projects.rootOf(threadId);

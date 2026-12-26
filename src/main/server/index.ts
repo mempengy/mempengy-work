@@ -2,9 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { LocalBlobStore, openAppDatabase } from '../persistence';
+import { LocalBlobStore } from '../persistence';
 import { createNodePlatform } from '../platform';
-import { startHttpServer, type RpcHandler } from './http-server';
+import { bootCore } from './boot-core';
+import { startHttpServer } from './http-server';
 
 function argValue(flag: string): string | undefined {
   const index = process.argv.indexOf(flag);
@@ -20,20 +21,15 @@ async function main() {
   const staticDir = resolve(argValue('--static-dir') ?? join(process.cwd(), 'out/renderer'));
 
   mkdirSync(dataDir, { recursive: true });
-  const db = await openAppDatabase(join(dataDir, 'app.sqlite'));
   const blobs = new LocalBlobStore(join(dataDir, 'blobs'));
   const { platform, events } = createNodePlatform({ appVersion: '0.1.0' });
 
-  // Stage 0 server exposes discovery, bootstrap, health, blob streaming, and WebSocket events.
-  // Full core store/agent handler wiring replaces these stubs once Chunk 0.1 store migration lands.
-  const handlers: Record<string, RpcHandler> = {
-    'server:ping': () => ({ ok: true, surface: platform.surface, version: platform.appVersion })
-  };
+  const core = await bootCore({ dataDir, platform, events });
 
   const running = await startHttpServer(
     {
       token,
-      handlers,
+      handlers: core.handlers,
       events,
       blobs,
       staticDir: existsSync(staticDir) ? staticDir : undefined,
@@ -42,7 +38,7 @@ async function main() {
         mode: 'server',
         auth: 'token',
         version: platform.appVersion,
-        capabilities: ['livestreamBrowser']
+        capabilities: core.capabilities
       }
     },
     port,
@@ -50,12 +46,14 @@ async function main() {
   );
 
   console.log(`[mempengy-server] Listening at ${running.url}`);
+  console.log(`[mempengy-server] Open in browser: ${running.url}/?token=${token}`);
   console.log(`[mempengy-server] Data dir: ${dataDir}`);
   console.log(`[mempengy-server] Dev token: ${token}`);
+  console.log(`[mempengy-server] Loaded ${Object.keys(core.handlers).length} RPC handlers`);
 
   const stop = async () => {
     await running.close();
-    await db.destroy();
+    await core.shutdown();
     process.exit(0);
   };
 

@@ -1,25 +1,45 @@
-import { safeStorage, shell } from 'electron';
 import { join } from 'node:path';
 import { mainFeatures } from '../../../contrib/main';
 import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders } from '../agent/providers';
 import { createRejectedRequestFetch } from '../agent/providers/rejected-requests';
+import { tryElectron } from '../ipc/electron-ui';
 import type { Library } from './library';
 import type { AppPaths } from '../paths';
+import { createNodeCipher } from '../platform/node-platform';
 import { broadcast } from '../push';
 import { SandboxManager } from '../sandbox';
-import { Settings } from '../settings';
+import { Settings, type Cipher } from '../settings';
 import type { Shutdown } from '../shutdown';
 import { toolSetup } from '../tool-setup';
 import { TranscriptStore } from '../transcript-store';
 import { UsageStore } from '../usage';
 
-/** The sandbox, the settings, the model providers and the database: what everything else is built on. */
-export function createModels(paths: AppPaths, shutdown: Shutdown, { db, threads }: Library) {
-  const cipher = {
-    available: () => safeStorage.isEncryptionAvailable(),
-    encrypt: (plainText: string) => safeStorage.encryptString(plainText).toString('base64'),
-    decrypt: (encryptedText: string) => safeStorage.decryptString(Buffer.from(encryptedText, 'base64'))
+export interface ModelsPlatform {
+  cipher: Cipher;
+  openExternal(url: string): void;
+}
+
+function defaultModelsPlatform(): ModelsPlatform {
+  const electron = tryElectron();
+  if (!electron) {
+    return { cipher: createNodeCipher(), openExternal: () => undefined };
+  }
+
+  const { safeStorage, shell } = electron;
+
+  return {
+    cipher: {
+      available: () => safeStorage.isEncryptionAvailable(),
+      encrypt: (plainText: string) => safeStorage.encryptString(plainText).toString('base64'),
+      decrypt: (encryptedText: string) => safeStorage.decryptString(Buffer.from(encryptedText, 'base64'))
+    },
+    openExternal: (url: string) => void shell.openExternal(url)
   };
+}
+
+/** The sandbox, the settings, the model providers and the database: what everything else is built on. */
+export function createModels(paths: AppPaths, shutdown: Shutdown, { db, threads }: Library, platform: ModelsPlatform = defaultModelsPlatform()) {
+  const { cipher, openExternal } = platform;
   // Commands may read `shared` (their workspace, the skills copy) and nothing under `private` or feature caches.
   const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
   shutdown.add('sandbox', () => sandbox.dispose());
@@ -37,7 +57,7 @@ export function createModels(paths: AppPaths, shutdown: Shutdown, { db, threads 
     fetch: createRejectedRequestFetch(join(paths.history, 'rejected-requests')),
     callbacksFor: (provider, model) => (usage ? [usage.recorder(provider, model)] : [])
   });
-  const providerAuth = new ProviderAuthManager(settings, providers, { openExternal: (url) => void shell.openExternal(url) });
+  const providerAuth = new ProviderAuthManager(settings, providers, { openExternal });
   shutdown.add('sign-in', () => providerAuth.cancel());
   providers.onUsage((limits) => broadcast('providers:usage', limits));
   providerAuth.onStateChange((state) => broadcast('providers:authState', state));

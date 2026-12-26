@@ -416,14 +416,19 @@ test('the core does not name the huddle', () => {
   assert.deepEqual(naming, []);
 });
 
-test('headless persistence, server, and node platform layers do not import electron', () => {
+test('headless persistence, server, boot, ipc, and node platform layers do not import electron at runtime', () => {
+  const allowed = ['src/main/ipc/electron-ui.ts'];
   const headlessFiles = [
     ...files('src/main/persistence'),
     ...files('src/main/server'),
+    ...files('src/main/boot'),
+    ...files('src/main/ipc'),
     ...files('src/main/platform').filter((file) => !file.endsWith('electron-platform.ts'))
-  ];
+  ].filter((file) => !allowed.includes(file));
+  const runtimeImports = (file: string) =>
+    [...readFileSync(join(root, file), 'utf8').matchAll(/^\s*import\s+(?!type\b)[^;]*?from\s+['"]([^'"]+)['"]/gm)].map((match) => match[1]);
   assert.deepEqual(
-    offenders(headlessFiles, (source) => source === 'electron'),
+    headlessFiles.filter((file) => runtimeImports(file).some((source) => source === 'electron')),
     []
   );
 });
