@@ -14,6 +14,8 @@ const PERMISSIONS: string[] = PERMISSION_MODES.map((mode) => mode.id);
 const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfAny, searchFeatures }: Deps) =>
   ({
     'threads:list': () => threads.list(),
+    'threads:page': (_e, offset, size) => threads.page(offset, size),
+    'threads:titles': (_e, query, mode) => threads.searchTitles(query, mode),
     'threads:search': (_e, query) => joinHits(transcripts.search(query), searchFeatures(query, SEARCH_LIMIT), SEARCH_LIMIT),
     // A chat in a project is always in the project's mode, whatever the caller says.
     'threads:create': (_e, ...[title, projectId, workspaceId, mode, deferCodeProject, permission]) => {

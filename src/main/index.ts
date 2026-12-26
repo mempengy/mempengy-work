@@ -1,3 +1,5 @@
+import type { Library } from './boot/library';
+import { Shutdown } from './shutdown';
 import * as dev from './dev';
 import { registerFrameScheme } from './frame-scheme';
 import { app, ipcMain, type BrowserWindow } from 'electron';
@@ -83,12 +85,24 @@ function compileOnAnotherThread(): Promise<void> {
 
 /**
  * This file stays small so the window can open before the rest of the main process is loaded: the agent, providers, stores
- * and tools live in `./bootstrap`, which is imported once the window shows. The window's preload holds every request back until
- * `app:ready` answers, so the renderer can start at once and still never meets a missing handler.
+ * and tools live in `./bootstrap`. The draft gets a local snapshot first. Other requests wait for `app:ready`.
  */
 let booted: () => void;
 const ready = new Promise<void>((resolve) => (booted = resolve));
 ipcMain.handle('app:ready', () => ready);
+const shutdown = new Shutdown();
+app.on('before-quit', () => shutdown.run());
+let publishLibrary: (value: Library | null) => void;
+const libraryReady = new Promise<Library | null>((resolve) => (publishLibrary = resolve));
+// Only this read-only snapshot is available before all handlers have been registered.
+ipcMain.handle('app:library', async () => {
+  const library = await libraryReady;
+  if (!library?.onboarded) {
+    return null;
+  }
+
+  return { tree: library.projects.tree(), page: library.threads.page(0, 50) };
+});
 
 /** The longest the rest of the app waits for the page: a dev server that is down must not keep it from starting. */
 const PAGE_WAIT_MS = 2000;
@@ -157,14 +171,14 @@ app.whenReady().then(async () => {
 
   const started = sinceStart();
   try {
-    // The first launch of a build compiles the code on another thread, so the window stays free to move meanwhile.
-    if (!isCodeCompiled) {
-      await compileOnAnotherThread();
-    }
-
+    const compilation = isCodeCompiled ? Promise.resolve() : compileOnAnotherThread();
+    const { openLibrary } = await import('./boot/library');
+    const library = openLibrary(paths, shutdown);
+    publishLibrary(library);
+    await compilation;
     const { boot } = await import('./bootstrap');
     const loaded = sinceStart();
-    await boot(paths);
+    await boot(paths, library, shutdown);
     // Written now rather than at quit, which a crash or a forced quit would skip.
     flushCompileCache();
     writeFileSync(cacheStamp, buildStamp);
@@ -174,6 +188,7 @@ app.whenReady().then(async () => {
   } catch (e) {
     console.error('[startup] The app failed to start:', e);
   } finally {
+    publishLibrary(null);
     booted();
   }
 });

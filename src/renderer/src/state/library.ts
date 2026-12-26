@@ -3,6 +3,7 @@ import { signal } from '@preact/signals';
 import type { PermissionMode, ThreadMode } from '../../../shared/events';
 import type { ThreadRow, WorkspaceTree } from '../../../shared/ipc';
 import { api } from '../api';
+import { whenQuiet } from '../lib/idle';
 import { store } from '@/lib/store';
 import { guarded } from './notice';
 import { settings } from './settings';
@@ -71,8 +72,80 @@ export function showTree(full: WorkspaceTree) {
   applyMode();
 }
 
+// A replacement (rename, creation, deletion or another window) invalidates in-flight pages.
+let paging = false;
+let loading = false;
+let cancelPage: (() => void) | undefined;
+
+function schedulePage() {
+  cancelPage?.();
+  cancelPage = whenQuiet((budget) => {
+    cancelPage = undefined;
+    const max = navigator.hardwareConcurrency <= 4 ? 150 : 350;
+    void loadNextPage(Math.max(50, Math.min(max, Math.floor(budget * 12))));
+  });
+}
+
+export function beginPaging() {
+  paging = true;
+  schedulePage();
+}
+
+export async function loadNextPage(size = 250) {
+  if (!paging || loading) {
+    return;
+  }
+
+  // Scrolling can request a page ahead of the idle callback.
+  cancelPage?.();
+  cancelPage = undefined;
+  const current = allThreads.peek();
+  loading = true;
+  try {
+    const page = await guarded(api.threads.page(current.length, size));
+    if (!page || allThreads.peek() !== current) {
+      return;
+    }
+
+    const known = new Set(current.map((row) => row.id));
+    if (page.rows.some((row) => known.has(row.id))) {
+      // The sort order changed between requests.
+      await guarded(refreshThreads());
+
+      return;
+    }
+
+    allThreads.value = current.concat(page.rows);
+    threads.value = threads.peek().concat(page.rows.filter((thread) => thread.mode === appMode.peek()));
+    paging = page.more;
+    if (paging) {
+      schedulePage();
+    }
+  } finally {
+    loading = false;
+  }
+}
+
+// Actions that require a complete list can overtake the idle pages.
+let completing: Promise<void> | undefined;
+
+export function completeLibrary() {
+  if (!paging) {
+    return;
+  }
+
+  completing ??= refreshThreads().finally(() => {
+    completing = undefined;
+  });
+
+  return completing;
+}
+
 export async function refreshThreads() {
   allThreads.value = await api.threads.list();
+  paging = false;
+  cancelPage?.();
+  cancelPage = undefined;
   applyMode();
 }
 

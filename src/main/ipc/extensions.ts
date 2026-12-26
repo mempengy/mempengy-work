@@ -17,7 +17,11 @@ export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
 
       return mcp.list();
     },
-    'plugins:state': () => plugins.snapshot(),
+    'plugins:state': () => {
+      void plugins.prepareMarketplaces();
+
+      return plugins.snapshot();
+    },
     'plugins:addMarketplace': (_e, input) => plugins.addMarketplace(input),
     'plugins:refreshMarketplace': (_e, name) => plugins.refreshMarketplace(name),
     'plugins:removeMarketplace': (_e, name) => plugins.removeMarketplace(name),

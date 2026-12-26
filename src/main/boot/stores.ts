@@ -5,13 +5,13 @@ import { CommentStore } from '../comments';
 import { EventBus } from '../event-bus';
 import { AnchorFollower } from '../anchor-follow';
 import type { AppPaths } from '../paths';
-import { ProjectStore } from '../projects';
+import type { ProjectStore } from '../projects';
 import { serveFrames } from '../frame-scheme';
 import type { Models } from './models';
 import { SnapshotStore } from '../snapshots';
 
 /** What is saved for the chats. */
-export function createStores(paths: AppPaths, models: Models) {
+export function createStores(paths: AppPaths, models: Models, projects: ProjectStore) {
   const { db } = models;
   const artifacts = new ArtifactStore(db);
   const comments = new CommentStore(db);
@@ -21,7 +21,6 @@ export function createStores(paths: AppPaths, models: Models) {
       artifacts.onChange?.(threadId, docId, moved.version, moved.actor);
     }
   });
-  const projects = new ProjectStore(db, paths.workspaces, [paths.root, paths.cache]);
   const bus = new EventBus();
   const attachments = new AttachmentStore(join(paths.history, 'attachments'));
   const frames = serveFrames();

@@ -63,6 +63,7 @@ export default defineConfig({
   // Sandboxed preloads must be CommonJS.
   preload: { build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } } },
   renderer: {
+    build: { minify: true },
     resolve: { alias: { '@': resolve('src/renderer/src') } },
     plugins: [preact(), tailwindcss(), { name: 'pengy:theme-html', transformIndexHtml: withTheme }],
     server: { port: 5173, host: '127.0.0.1' }

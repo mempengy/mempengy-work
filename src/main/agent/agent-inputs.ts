@@ -14,12 +14,12 @@ import { promptContext } from './prompt-context';
 const MODEL_ROLES = [...HELPER_ROLES, 'build'] as const;
 
 /** The user's own additions to the prompt and the skills. Both are part of what the agent is built from: when they change, so does the key. */
-export function personalInputs(deps: ServiceDeps, options: RunOptions, map: string): Pick<AgentParts, 'instructions' | 'skillSources'> {
+export async function personalInputs(deps: ServiceDeps, options: RunOptions, map: string): Promise<Pick<AgentParts, 'instructions' | 'skillSources'>> {
   const aboutUser = deps.personal?.aboutUser?.() ?? '';
   const profile = deps.personal?.profile ? profileBlock(deps.personal.profile()) : '';
   const instructions = promptContext(options, { profile, standing: deps.personal?.instructions() ?? '', map, aboutUser });
 
-  return { instructions, skillSources: deps.personal?.skillSources(options.workspace) ?? [] };
+  return { instructions, skillSources: (await deps.personal?.skillSources(options.workspace)) ?? [] };
 }
 
 /**

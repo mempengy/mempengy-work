@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../../shared/ipc';
 import { activeId } from '@/state';
 import { cn } from '@/lib/utils';
@@ -64,23 +65,92 @@ interface TreeContext {
   children: Map<string, ThreadRow[]>;
 }
 
-function renderNode(thread: ThreadRow, depth: number, visited: Set<string>, context: TreeContext): preact.JSX.Element {
-  if (visited.has(thread.id)) {
-    return <></>;
+interface Branch {
+  thread: ThreadRow;
+  depth: number;
+}
+
+/** Preserve fork order while allowing long subtrees to be virtualized row by row. */
+function flatten(roots: ThreadRow[], children: Map<string, ThreadRow[]>) {
+  const pending = roots.map((thread) => ({ thread, depth: 0 })).reverse();
+  const rows: Branch[] = [];
+  while (pending.length) {
+    const row = pending.pop()!;
+    rows.push(row);
+    const kids = children.get(row.thread.id) ?? [];
+    for (let i = kids.length - 1; i >= 0; i--) {
+      pending.push({ thread: kids[i], depth: row.depth + 1 });
+    }
   }
 
-  const { projects, workspaces, wsIds, byId, children } = context;
-  const nextVisited = new Set(visited);
-  nextVisited.add(thread.id);
-  const kids = children.get(thread.id) ?? [];
-  const parentTitle = thread.parentId ? byId.get(thread.parentId)?.title : undefined;
+  return rows;
+}
+
+function branchRow({ thread, depth }: Branch, { projects, workspaces, wsIds, byId }: TreeContext) {
+  return (
+    <div key={thread.id} style={{ paddingLeft: depth * 20 }}>
+      <TaskRow
+        t={thread}
+        projects={projects}
+        workspaces={workspaces}
+        wsIds={wsIds}
+        depth={depth}
+        parentTitle={thread.parentId ? byId.get(thread.parentId)?.title : undefined}
+      />
+    </div>
+  );
+}
+
+function VirtualTree({ rows, context }: { rows: Branch[]; context: TreeContext }) {
+  const list = useRef<HTMLDivElement>(null);
+  const [margin, setMargin] = useState(0);
+  const scroller = () => list.current?.closest('nav') ?? null;
+  useLayoutEffect(() => {
+    const nav = scroller();
+    const element = list.current;
+    if (!nav || !element) {
+      return;
+    }
+
+    const sync = () => setMargin(element.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop);
+    sync();
+    const observer = new ResizeObserver(sync);
+    for (const section of nav.children) {
+      observer.observe(section);
+    }
+
+    return () => observer.disconnect();
+  }, [rows]);
+  const virtual = useVirtualizer({
+    count: rows.length,
+    getScrollElement: scroller,
+    getItemKey: (index) => rows[index].thread.id,
+    estimateSize: () => 32,
+    gap: 2,
+    scrollMargin: margin,
+    overscan: 6
+  });
+  const selected = activeId.value;
+  const selectedIndex = rows.findIndex(({ thread }) => thread.id === selected);
+  useEffect(() => {
+    if (selectedIndex >= 0) {
+      virtual.scrollToIndex(selectedIndex, { align: 'auto' });
+    }
+  }, [selected, selectedIndex, margin, virtual]);
 
   return (
-    <div key={thread.id} class="space-y-0.5">
-      <TaskRow t={thread} projects={projects} workspaces={workspaces} wsIds={wsIds} depth={depth} parentTitle={parentTitle} />
-      {kids.length > 0 && (
-        <div class="ml-3 space-y-0.5 border-l border-border/70 pl-2.5">{kids.map((child) => renderNode(child, depth + 1, nextVisited, context))}</div>
-      )}
+    <div ref={list} class="relative" style={{ height: virtual.getTotalSize() }}>
+      {virtual.getVirtualItems().map((item) => (
+        <div
+          key={rows[item.index].thread.id}
+          data-index={item.index}
+          ref={virtual.measureElement}
+          class="absolute inset-x-0 top-0"
+          style={{ transform: `translateY(${item.start - margin}px)` }}
+        >
+          {branchRow(rows[item.index], context)}
+        </div>
+      ))}
     </div>
   );
 }
@@ -151,7 +221,7 @@ export function TaskTree({ list, projects, workspaces, wsIds, allThreads, limit 
     }
   }, [curActiveId]);
 
-  const visibleRoots = roots.slice(0, visibleLimit);
+  const visible = useMemo(() => flatten(roots.slice(0, visibleLimit), children), [roots, children, visibleLimit]);
   const remainingRoots = roots.slice(visibleLimit);
   const hasMore = remainingRoots.length > 0;
   const isExpanded = visibleLimit > limit && roots.length > limit;
@@ -161,7 +231,7 @@ export function TaskTree({ list, projects, workspaces, wsIds, allThreads, limit 
 
   return (
     <>
-      {visibleRoots.map((root) => renderNode(root, 0, new Set(), context))}
+      {visible.length > 60 ? <VirtualTree rows={visible} context={context} /> : visible.map((row) => branchRow(row, context))}
       {(hasMore || isExpanded) && (
         <ShowMoreRow
           moreCount={hasMore ? nextBatchCount : null}

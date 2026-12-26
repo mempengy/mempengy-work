@@ -24,7 +24,14 @@ export function usePlugins() {
     }
   };
 
-  useEffect(() => void call('load', api.plugins.state()), []);
+  useEffect(() => {
+    const off = window.pengy?.on('plugins:marketplacesAdded', () => {
+      void api.plugins.state().then(setState, (error) => setErr(errText(error)));
+    });
+    void call('load', api.plugins.state());
+
+    return off;
+  }, []);
 
   return { state, setState, busy, err, call };
 }

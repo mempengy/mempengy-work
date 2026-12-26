@@ -9,13 +9,18 @@ const kind = process.env['PENGY_SPIKE'];
 
 /** A stand-alone check (the real model, a feature's own) that replaces the app. True when one ran. */
 export async function runStandalone(paths: AppPaths): Promise<boolean> {
+  // Importing the feature checks loads the agent stack before the window can appear.
+  if (!kind || kind === 'ipc') {
+    return false;
+  }
+
   if (kind === 'e2e') {
     const { runE2e } = await import('./e2e');
     await runE2e(paths);
   } else {
     // Any other name is a check a feature brings (`devChecks` in its main half).
     const { mainFeatures } = await import('../../../contrib/main');
-    const check = mainFeatures.map((feature) => feature.devChecks?.[kind ?? '']).find((candidate) => candidate !== undefined);
+    const check = mainFeatures.map((feature) => feature.devChecks?.[kind]).find((candidate) => candidate !== undefined);
     if (!check) {
       return false;
     }

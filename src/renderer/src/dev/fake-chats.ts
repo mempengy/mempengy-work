@@ -1,4 +1,5 @@
 // Chats, workspaces, projects and the agent. Part of the stand-in backend, see fakeBackend.
+import { matchesWords } from '../../../shared/search';
 import { type PermissionMode, type ThreadMode } from '../../../shared/events';
 import { type ProjectInfo, type SideChatInfo, type ThreadRow, type WorkspaceTree } from '../../../shared/ipc';
 import { threads as mockThreads } from './mock';
@@ -66,6 +67,17 @@ export const chatAnswers: Answers = {
     const sideIds = new Set([...fakeSideChats.values()].flatMap((items) => items.map((item) => item.thread.id)));
 
     return fakeThreads.filter((thread) => !sideIds.has(thread.id));
+  },
+  'threads:page': async (...args) => {
+    const rows = (await chatAnswers['threads:list']!()) as ThreadRow[];
+    const end = Number(args[0]) + Number(args[1]);
+
+    return { rows: rows.slice(Number(args[0]), end), more: rows.length > end };
+  },
+  'threads:titles': async (query, mode) => {
+    const rows = await chatAnswers['threads:list']!();
+
+    return rows.filter((row) => row.mode === mode && matchesWords(row.title, query)).slice(0, 8);
   },
   'threads:search': async (...args) => {
     const query = String(args[0]).toLowerCase().trim();

@@ -1,5 +1,6 @@
 import { ArrowUp, ListPlus, Paperclip, Square } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
+import { settings } from '@/state';
 import { addFiles, pendingOf } from '@/attachments';
 import { stopRun } from '@/agent';
 import { chatSlots } from '@/chat-slots';
@@ -65,6 +66,11 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, onSubmit }: Compos
           <Paperclip size={14} />
         </Button>
       </Tip>
+      {!settings.value && (
+        <span role="status" class="text-xs text-muted-foreground">
+          {copy.common.starting}
+        </span>
+      )}
       <ModelPicker />
       <PermissionPicker />
       {FeatureToggle && <FeatureToggle />}

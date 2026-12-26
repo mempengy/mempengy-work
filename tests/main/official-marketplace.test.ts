@@ -86,3 +86,15 @@ test('a partial failure still adds the other built-in marketplace and retries th
   await restarted.addBuiltinMarketplaces();
   assert.deepEqual(sources(restarted), ['mempengy/coding-skills']);
 });
+
+test('the Plugins page shares the startup download and hears when its cached catalog changes', async () => {
+  const plugins = new PluginManager(folder(), online);
+  let updates = 0;
+  plugins.marketplacesAdded.on(() => updates++);
+  const started = plugins.prepareMarketplaces();
+  assert.equal(plugins.prepareMarketplaces(), started);
+  await started;
+  assert.equal(updates, 1);
+  assert.equal(sources(plugins).length, 2);
+  assert.equal(plugins.prepareMarketplaces(), started);
+});

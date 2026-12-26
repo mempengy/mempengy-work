@@ -14,6 +14,7 @@ import {
   appMode,
   fullTree,
   projectById,
+  completeLibrary,
   setActiveThread,
   setActiveWorkspace,
   setAppModeSilently,
@@ -76,6 +77,14 @@ export async function enterPane(threadId: string | null) {
 }
 
 export async function selectThread(id: string, record = true) {
+  if (!threadById(id)) {
+    // Search can find a chat whose sidebar page has not arrived yet.
+    await completeLibrary();
+    if (!threadById(id)) {
+      return;
+    }
+  }
+
   appPage.value = 'chat';
   setActiveThread(id);
   if (record) {
@@ -153,6 +162,7 @@ export async function setAppMode(mode: ThreadMode) {
     return;
   }
 
+  await completeLibrary();
   setAppModeSilently(mode);
   appPage.value = 'chat';
   resetNewChat();

@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, PanelLeft } from 'lucide-preact';
 import type { ComponentType } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { lazy, Suspense } from 'preact/compat';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { featurePageById } from './contrib-host/registry';
 import type { FeaturePage } from './contrib-host/types';
 import { Sidebar } from './components/Sidebar';
@@ -13,6 +14,7 @@ import {
   composerFocusTick,
   connectProviderAuthState,
   connectProviderUsage,
+  refreshProviderUsage,
   goBack,
   goForward,
   connectOpenRequests,
@@ -27,15 +29,30 @@ import {
 import { closeFocusedPane, currentWindowId, focusAdjacentPane, getBootOptions } from './state/pane-workspace';
 import { canGoBack, canGoForward } from './history';
 import { connectAgent, ensureLoaded } from './agent';
-import { SearchDialog } from './components/SearchDialog';
-import { Onboarding } from './components/Onboarding';
-import { PluginsWorkspace, SettingsDialog } from './components/SettingsDialog';
 import { Button } from './components/ui/button';
 import { Tip } from './components/ui/tooltip';
 import { ipcErrorMessage } from './lib/errors';
 import { cn } from './lib/utils';
+import { whenQuiet } from './lib/idle';
 import { finishSplash, splashUp } from './splash';
 import { copy } from '../../themes/active';
+
+const SearchDialog = lazy(() => import('./components/SearchDialog').then((module) => ({ default: module.SearchDialog })));
+const Onboarding = lazy(() => import('./components/Onboarding').then((module) => ({ default: module.Onboarding })));
+const SettingsDialog = lazy(() => import('./components/SettingsDialog').then((module) => ({ default: module.SettingsDialog })));
+const PluginsWorkspace = lazy(() => import('./components/SettingsDialog').then((module) => ({ default: module.PluginsWorkspace })));
+
+// Keep Radix mounted after first use so it can finish closing and restore keyboard focus.
+function DeferredDialog({ open, Dialog }: { open: boolean; Dialog: ComponentType }) {
+  const requested = useRef(false);
+  requested.current ||= open;
+
+  return requested.current ? (
+    <Suspense fallback={null}>
+      <Dialog />
+    </Suspense>
+  ) : null;
+}
 
 /** Dispatches Cmd+Alt+Arrow to focus the nearest split pane in that direction. */
 function runPaneFocusKey(e: KeyboardEvent): boolean {
@@ -160,9 +177,17 @@ function useAppConnections() {
       });
     }
 
-    const started = initState()
+    let cancelUsage: (() => void) | undefined;
+    let disposed = false;
+    const uncover = () => finishSplash(() => composerFocusTick.value++);
+    const started = initState(uncover)
       .catch((e) => (notice.value = ipcErrorMessage(e)))
-      .finally(() => finishSplash(() => composerFocusTick.value++)); // the composer could not take focus under the splash
+      .finally(() => {
+        uncover();
+        if (!disposed) {
+          cancelUsage = whenQuiet(() => void refreshProviderUsage());
+        }
+      });
     const offOpen = connectOpenRequests(started);
     const off = connectAgent();
     const offUsage = connectProviderUsage();
@@ -174,6 +199,9 @@ function useAppConnections() {
     return () => {
       removeEventListener('keydown', onKey);
       removeEventListener('mouseup', onMouseUp);
+      disposed = true;
+      cancelUsage?.();
+
       offOpen?.();
       off?.();
       offUsage?.();
@@ -225,7 +253,9 @@ export function App() {
         </div>
         {isOnPlugins && (
           <div class="absolute inset-0 flex">
-            <PluginsWorkspace />
+            <Suspense fallback={copy.common.loading}>
+              <PluginsWorkspace />
+            </Suspense>
           </div>
         )}
         {activeFeaturePage && (
@@ -235,9 +265,13 @@ export function App() {
         )}
       </div>
       <TitleBarControls />
-      <SettingsDialog />
-      <SearchDialog />
-      {settings.value && !settings.value.onboarded && <Onboarding />}
+      <DeferredDialog open={settingsOpen.value} Dialog={SettingsDialog} />
+      <DeferredDialog open={searchOpen.value} Dialog={SearchDialog} />
+      {settings.value && !settings.value.onboarded && (
+        <Suspense fallback={<div class="fixed inset-0 z-50 grid place-items-center bg-background">{copy.common.loading}</div>}>
+          <Onboarding />
+        </Suspense>
+      )}
       {notice.value && !settingsOpen.value && <NoticeToast />}
     </div>
   );

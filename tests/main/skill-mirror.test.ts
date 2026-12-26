@@ -24,15 +24,15 @@ function setup() {
   return { root, data: dataDir, mirror };
 }
 
-test('the copy follows which skills are on and what is in them', () => {
+test('the copy follows which skills are on and what is in them', async () => {
   const { root, data: dataDir, mirror } = setup();
   const script = join(mirror.root, 'user', 'github', 'demo', 'scripts', 'run.sh');
-  mirror.sync(['/skills/user/github/demo/', '/skills/user/other/', '/skills/plugins/p/skills/x/', '/.pengy/skills/local/']);
+  await mirror.sync(['/skills/user/github/demo/', '/skills/user/other/', '/skills/plugins/p/skills/x/', '/.pengy/skills/local/']);
   assert.equal(readFileSync(script, 'utf8'), 'echo ran\n');
   assert.ok(existsSync(join(mirror.root, 'plugins', 'p', 'skills', 'x', 'SKILL.md')));
 
   put(join(dataDir, 'skills', 'github', 'demo', 'scripts', 'run.sh'), 'echo changed\n');
-  mirror.sync(['/skills/user/github/demo/']);
+  await mirror.sync(['/skills/user/github/demo/']);
   assert.equal(readFileSync(script, 'utf8'), 'echo changed\n');
   assert.ok(!existsSync(join(mirror.root, 'user', 'other')));
   assert.ok(!existsSync(join(mirror.root, 'plugins')));
@@ -41,7 +41,7 @@ test('the copy follows which skills are on and what is in them', () => {
 
 test('a sandboxed command runs a skill script but cannot change it or read the original', { skip: process.platform !== 'darwin' }, async () => {
   const { root, data: dataDir, mirror } = setup();
-  mirror.sync(['/skills/user/github/demo/']);
+  await mirror.sync(['/skills/user/github/demo/']);
   const workspace = join(root, 'ws');
   mkdirSync(workspace);
   const sandbox = new SandboxManager({ denyReadPaths: [dataDir], toolSetup: toolSetup(join(root, 'cache'), mirror.root) });
@@ -58,4 +58,12 @@ test('a sandboxed command runs a skill script but cannot change it or read the o
   assert.equal(cache.exitCode, 0, cache.output);
   await sandbox.dispose();
   rmSync(root, { recursive: true, force: true });
+});
+
+test('overlapping mirror requests finish in order and keep the latest selection', async (context) => {
+  const { root, mirror } = setup();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  await Promise.all([mirror.sync(['/skills/user/github/demo/']), mirror.sync(['/skills/user/other/'])]);
+  assert.ok(!existsSync(join(mirror.root, 'user', 'github')));
+  assert.ok(existsSync(join(mirror.root, 'user', 'other', 'SKILL.md')));
 });

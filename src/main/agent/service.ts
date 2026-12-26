@@ -197,7 +197,7 @@ export class AgentService {
     const limit = this.deps.contextLimit(options.model);
     const externalTools = await this.deps.externalTools().catch(() => [] as StructuredToolInterface[]);
     const map = options.mode === 'code' ? await pinnedRepoMap(this.threadRepoMaps, options) : '';
-    const { instructions, skillSources } = personalInputs(this.deps, options, map);
+    const { instructions, skillSources } = await personalInputs(this.deps, options, map);
     const { chosen, helpers, hasBuilder, buildFallback } = await resolveHelpers(this.deps, limit, options);
     const parts: AgentParts = {
       limit,

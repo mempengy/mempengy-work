@@ -316,3 +316,25 @@ test('numbers stay above what a window has seen after a chat is rebuilt, so the 
   sessions.enqueue(first, 'next', []);
   assert.ok(got[got.length - 1].seq > seen);
 });
+
+test('recovery checks the last run boundary per chat even when messages and other events follow', () => {
+  const { threads, transcripts, sessions, id } = setup();
+  const done = threads.create(null, 'm').id;
+  const neverStarted = threads.create(null, 'm').id;
+  assert.equal(sessions.hasRunningChat(), false);
+  for (const threadId of [id, done]) {
+    sessions.emit(threadId, { type: 'run_start', threadId });
+    sessions.emit(threadId, { type: 'run_end', threadId, reason: 'done' });
+  }
+
+  sessions.emit(id, { type: 'run_start', threadId: id });
+  assert.equal(sessions.hasRunningChat(), true);
+  for (const threadId of [id, done, neverStarted]) {
+    transcripts.appendUser(threadId, 'follow-up');
+    transcripts.appendEvent(threadId, { type: 'decision', decisions: [{ type: 'approve' }] });
+  }
+
+  assert.deepEqual(transcripts.orphanedRuns(), [id]);
+  assert.deepEqual(new SessionStore(threads, transcripts).recover(), [id]);
+  assert.deepEqual(transcripts.orphanedRuns(), []);
+});

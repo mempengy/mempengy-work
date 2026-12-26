@@ -9,7 +9,7 @@
   place-items: center;
   background: oklch(0.985 0.004 78);
   color: oklch(0.22 0.01 75);
-  transition: opacity 0.25s ease-in-out;
+  transition: opacity 0.12s ease-in-out;
   user-select: none;
   -webkit-app-region: drag;
 }
@@ -25,9 +25,6 @@
   opacity: 0;
   pointer-events: none;
 }
-#splash svg {
-  overflow: visible;
-}
 #splash p {
   position: absolute;
   top: calc(50% + 72px);
@@ -39,20 +36,14 @@
   opacity: 0;
   animation: splash-late 0.3s ease-out 8s forwards;
 }
-.splash-body {
-  transform-origin: 16px 26.2px;
-  animation: splash-waddle 0.9s ease-in-out infinite;
+#splash svg {
+  overflow: visible;
+  transform-origin: 50% 82%;
+  animation: splash-waddle 1.25s ease-in-out infinite;
 }
-.splash-wing {
-  transform-origin: 13.5px 14.5px;
-  animation: splash-wing 0.9s ease-in-out infinite;
-}
-.splash-eye {
-  transform-origin: 19.2px 9.3px;
-  animation: splash-blink 2.7s linear infinite;
-}
-.splash-snow {
-  animation: splash-snow 0.9s linear infinite;
+#splash.done svg,
+#splash.paused svg {
+  animation-play-state: paused;
 }
 @keyframes splash-waddle {
   0%,
@@ -61,39 +52,10 @@
     transform: none;
   }
   25% {
-    transform: translate(-0.5px, -1.1px) rotate(-7deg);
+    transform: translateY(-2px) rotate(-4deg);
   }
   75% {
-    transform: translate(0.5px, -1.1px) rotate(7deg);
-  }
-}
-@keyframes splash-wing {
-  0%,
-  50%,
-  100% {
-    transform: none;
-  }
-  25% {
-    transform: rotate(16deg);
-  }
-  75% {
-    transform: rotate(-8deg);
-  }
-}
-@keyframes splash-blink {
-  0%,
-  58%,
-  64%,
-  100% {
-    transform: none;
-  }
-  61% {
-    transform: scaleY(0.12);
-  }
-}
-@keyframes splash-snow {
-  to {
-    transform: translateX(-7px);
+    transform: translateY(-2px) rotate(4deg);
   }
 }
 @keyframes splash-late {
@@ -102,10 +64,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .splash-body,
-  .splash-wing,
-  .splash-eye,
-  .splash-snow {
+  #splash {
+    transition: none;
+  }
+  #splash svg {
     animation: none;
   }
 }

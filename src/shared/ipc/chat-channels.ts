@@ -13,6 +13,8 @@ export interface ChatIpc {
   'folder:openIn': (threadId: string, appId: string) => void;
   /** The branch and uncommitted counts of the chat's project folder, or null when it is not a git repository. */
   'threads:list': () => ThreadRow[];
+  'threads:page': (offset: number, size: number) => { rows: ThreadRow[]; more: boolean };
+  'threads:titles': (query: string, mode: ThreadMode) => ThreadRow[];
   'threads:search': (query: string) => ContentHit[];
   // oxlint-disable-next-line max-params -- IPC contract shared with the main process
   'threads:create': (

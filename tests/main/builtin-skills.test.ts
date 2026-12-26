@@ -67,10 +67,10 @@ test('a built-in skill ranks below the user’s own, can be switched off, and ca
   assert.deepEqual(skills.sources(null), ['/skills/user/shipped/']);
 });
 
-test('the shell’s copy holds the built-in skills', () => {
+test('the shell’s copy holds the built-in skills', async () => {
   const { root, builtinDir, skills } = store();
   const mirror = new SkillMirror(join(root, 'mirror'), { builtin: builtinDir });
-  mirror.sync(skills.sources(null));
+  await mirror.sync(skills.sources(null));
   assert.ok(existsSync(join(root, 'mirror/builtin/shipped/SKILL.md')));
 });
 

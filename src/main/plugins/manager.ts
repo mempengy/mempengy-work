@@ -118,6 +118,14 @@ export class PluginManager {
     return this.snapshot();
   }
 
+  readonly marketplacesAdded = new Changed();
+  private initialCatalog?: Promise<void>;
+
+  /** The idle task and Plugins share one attempt per launch. */
+  prepareMarketplaces() {
+    return (this.initialCatalog ??= this.addBuiltinMarketplaces().catch((error) => console.warn('[plugins] Could not add the built-in marketplaces:', error)));
+  }
+
   /** Add built-in marketplaces the first time the app can reach each one. A failure is left for the next launch. */
   async addBuiltinMarketplaces(): Promise<void> {
     const added = new Set(this.state.addedBuiltins ?? []);
@@ -150,6 +158,7 @@ export class PluginManager {
     if (changed) {
       this.state.addedBuiltins = [...added];
       this.save();
+      this.marketplacesAdded.emit();
     }
 
     if (failures.length > 0) {

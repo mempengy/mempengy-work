@@ -38,7 +38,7 @@ export interface AgentDeps {
     profile?: () => Profile;
     /** What features know about the user (personal notes), for the prompt. */
     aboutUser?: () => string;
-    skillSources: (workspace: string) => string[];
+    skillSources: (workspace: string) => string[] | Promise<string[]>;
     userSkillsDir: string;
     pluginsDir?: string;
     builtinSkillsDir?: string;

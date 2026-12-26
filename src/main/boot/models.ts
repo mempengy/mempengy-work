@@ -3,8 +3,7 @@ import { join } from 'node:path';
 import { mainFeatures } from '../../../contrib/main';
 import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders } from '../agent/providers';
 import { createRejectedRequestFetch } from '../agent/providers/rejected-requests';
-import { ThreadStore } from '../db';
-import { openAppDb } from '../migrations';
+import type { Library } from './library';
 import type { AppPaths } from '../paths';
 import { broadcast } from '../push';
 import { SandboxManager } from '../sandbox';
@@ -15,7 +14,7 @@ import { TranscriptStore } from '../transcript-store';
 import { UsageStore } from '../usage';
 
 /** The sandbox, the settings, the model providers and the database: what everything else is built on. */
-export function createModels(paths: AppPaths, shutdown: Shutdown) {
+export function createModels(paths: AppPaths, shutdown: Shutdown, { db, threads }: Library) {
   const cipher = {
     available: () => safeStorage.isEncryptionAvailable(),
     encrypt: (plainText: string) => safeStorage.encryptString(plainText).toString('base64'),
@@ -42,9 +41,6 @@ export function createModels(paths: AppPaths, shutdown: Shutdown) {
   shutdown.add('sign-in', () => providerAuth.cancel());
   providers.onUsage((limits) => broadcast('providers:usage', limits));
   providerAuth.onStateChange((state) => broadcast('providers:authState', state));
-  const db = openAppDb(paths.db);
-  shutdown.add('database', () => db.close());
-  const threads = new ThreadStore(db);
   const transcripts = new TranscriptStore(db, threads);
   shutdown.add('transcripts', () => transcripts.flushAll());
   const usageStore = new UsageStore(db);

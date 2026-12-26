@@ -1,5 +1,9 @@
-import { app } from 'electron';
-import { existsSync, statSync, writeFileSync } from 'node:fs';
+import { powerMonitor } from 'electron';
+import { availableParallelism, totalmem } from 'node:os';
+import { performance } from 'node:perf_hooks';
+import { scheduleStartupTasks } from './startup-maintenance';
+import type { Library } from './boot/library';
+import { stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createAgent } from './boot/agent';
 import { createExtensions, type Extensions } from './boot/extensions';
@@ -10,34 +14,66 @@ import { createRuns, createSessions, type Runs } from './boot/runs';
 import { createServices } from './boot/services';
 import { createStores } from './boot/stores';
 import type { AppPaths } from './paths';
-import { Shutdown } from './shutdown';
-import { applyPendingClear } from './stored-data';
+import type { Shutdown } from './shutdown';
 
-const shutdown = new Shutdown();
-
-const CHORE_DELAY_MS = 1500;
 const MODEL_REFRESH_MS = 60 * 60 * 1000;
 
-/** Chores nothing waits for. */
-function doChores(paths: AppPaths, models: Models, extensions: Extensions) {
-  models.usageStore.prune();
-  extensions.skillSources(null); // brings the shell's copy of the skills up to date before the first run needs it
-  // Re-ask the connected providers what they offer, at most once an hour; an unreachable one keeps its stored list.
+async function refreshModels(paths: AppPaths, models: Models) {
   const stamp = join(paths.config, 'models-refreshed-at');
-  const last = existsSync(stamp) ? statSync(stamp).mtimeMs : 0;
+  const last = await stat(stamp).then(
+    (stats) => stats.mtimeMs,
+    () => 0
+  );
   if (Date.now() - last > MODEL_REFRESH_MS) {
-    void models.providers.refreshStoredModels().then(
-      () => writeFileSync(stamp, ''),
-      () => undefined
-    );
+    await models.providers.refreshStoredModels();
+    await writeFile(stamp, '');
   }
 }
 
+function scheduleMaintenance({
+  paths,
+  models,
+  extensions,
+  sessions,
+  shutdown
+}: {
+  paths: AppPaths;
+  models: Models;
+  extensions: Extensions;
+  sessions: SessionStore;
+  shutdown: Shutdown;
+}) {
+  const modestHardware = availableParallelism() <= 4 || totalmem() <= 8 * 1024 ** 3;
+  let previous = performance.eventLoopUtilization();
+  const stop = scheduleStartupTasks(
+    [
+      // The first run also prepares its own skills, even when this warmup is deferred.
+      { name: 'skills', run: () => extensions.skillSources(null) },
+      { name: 'usage', run: () => models.usageStore.prune() },
+      // A slow provider must not hold up local work.
+      { name: 'models', run: () => refreshModels(paths, models) },
+      { name: 'marketplaces', run: () => extensions.plugins.prepareMarketplaces() }
+    ],
+    () => {
+      const current = performance.eventLoopUtilization();
+      const { utilization } = performance.eventLoopUtilization(current, previous);
+      previous = current;
+      const thermal = process.platform === 'darwin' ? powerMonitor.getCurrentThermalState() : 'unknown';
+
+      return {
+        idleSeconds: powerMonitor.getSystemIdleTime(),
+        constrained: modestHardware || powerMonitor.isOnBatteryPower() || thermal === 'fair',
+        busy: utilization > 0.5 || sessions.hasRunningChat() || thermal === 'serious' || thermal === 'critical'
+      };
+    }
+  );
+  shutdown.add('maintenance', stop);
+}
+
 /** Everything the app is made of, built after the window is already loading. Handlers are registered last; until then the preload holds requests back. */
-export async function boot(paths: AppPaths): Promise<void> {
-  applyPendingClear(paths);
-  const models = createModels(paths, shutdown);
-  const stores = createStores(paths, models);
+export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown): Promise<void> {
+  const models = createModels(paths, shutdown, library);
+  const stores = createStores(paths, models, library.projects);
   const extensions = createExtensions(paths, models, shutdown);
   const services = createServices(models, shutdown);
   // oxlint-disable-next-line prefer-const -- the agent's callbacks name the run coordinator before it is made
@@ -59,8 +95,5 @@ export async function boot(paths: AppPaths): Promise<void> {
   sessions = createSessions({ models, stores, extensions, agent: agent.agent, features: agent.features });
   runs = createRuns({ paths, models, stores, services, agent, sessions });
   registerHandlers({ paths, models, stores, extensions, services, agent, sessions, runs });
-  // Chores run once the window has had time to paint, so they never delay it.
-  setTimeout(() => doChores(paths, models, extensions), CHORE_DELAY_MS);
+  scheduleMaintenance({ paths, models, extensions, sessions, shutdown });
 }
-
-app.on('before-quit', () => shutdown.run());

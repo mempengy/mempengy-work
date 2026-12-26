@@ -27,6 +27,8 @@ export interface IpcEvents {
   'artifact:saved': { threadId: string; docId: number };
   /** Another window changed the settings: read them again. */
   'settings:changed': null;
+  /** Built-in marketplace downloads finished after the Plugins page opened. */
+  'plugins:marketplacesAdded': null;
   /** Tells a source window to remove a pane after it was moved to another window or torn out. */
   'pane:close': { paneId: string };
   /** Every `contrib/` feature's events (see `onContribEvent`). */

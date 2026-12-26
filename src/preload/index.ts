@@ -1,14 +1,15 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { ContribChannel } from '../shared/contrib';
-import type { Channel, EventChannel, IpcEvents, IpcInvoke } from '../shared/ipc';
+import type { Channel, EventChannel, IpcEvents, IpcInvoke, WorkspaceTree } from '../shared/ipc';
 
 type Result<Name extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[Name]>>>;
 
-// Main answers once its handlers exist; until then every request waits, so the page can load while main is still starting.
+// Only initialLibrary may run before the agent and the regular IPC handlers are ready.
 const ready = ipcRenderer.invoke('app:ready');
 
 const api = {
   platform: process.platform,
+  initialLibrary: (): Promise<{ tree: WorkspaceTree; page: ReturnType<IpcInvoke['threads:page']> } | null> => ipcRenderer.invoke('app:library'),
   /** Typed request/response call: invoke('settings:get') etc. */
   invoke: <Name extends Channel>(channel: Name, ...args: Parameters<IpcInvoke[Name]>): Result<Name> => ready.then(() => ipcRenderer.invoke(channel, ...args)),
   /** A `contrib/` feature's channel. Its types come from the feature's contract (see `contribClient`). */

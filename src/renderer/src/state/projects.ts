@@ -18,7 +18,7 @@ import {
 import { selectThread } from './navigation';
 import { guarded } from './notice';
 
-function syncWorkspaceSelection(full: WorkspaceTree) {
+export function syncWorkspaceSelection(full: WorkspaceTree) {
   showTree(full);
   const tree = workspaceTree.value;
   const valid = tree.workspaces.some((workspace) => workspace.id === activeWorkspaceId.value);

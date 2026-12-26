@@ -21,6 +21,24 @@ The timings come from a shared machine, so `bench:check` allows a wide margin (t
 
 Record a new baseline only when a number got better, or when you changed what a metric measures and say so in the pull request.
 
-## What is not measured here
+## Electron startup
 
-Frame rate while streaming, start-up time and the transcript's scrolling need the real window. Measure those by hand with the DevTools performance panel until an Electron end-to-end suite exists, and describe the result in the pull request.
+Build once, then run five pairs for each history size on the same machine. The fourth argument adds a separate responsiveness probe in seconds.
+
+```sh
+npm run build
+node bench/startup.mjs 5 0 0 25
+node bench/startup.mjs 5 5000 100
+```
+
+Each run uses an isolated profile with onboarding complete and no provider credentials. The second command measures an empty history. The last command seeds 5,000 chats, each with 100 user messages and 100 assistant replies. Each turn includes a run start and end. A zero turn count retains the original one-message fixture. The harness creates and migrates the database outside the timer, then copies it for each pair. Set `PENGY_BENCH_FIXTURE` only to reuse a closed, synthetic benchmark database in place of seeding.
+
+With zero turns the second launch reuses the first launch's profile. With long conversations the harness primes a browser and compile cache independently on an empty history, then copies that cache for each primed launch. This allows a comparison even when uncached startup stalls. Neither method clears the OS disk cache. Timed launches have a 10-second cutoff. A timeout records any available composer measurement and sets a nonzero exit status.
+
+The optional probe requests the window ID every 50 ms after the backend and composer are ready. It reports the 95th percentile and maximum IPC round-trip time, then the same figures for the gap between responses, including the timer. It also checks for the skills copy and model refresh stamp. A probe has its own launch and is excluded from startup medians.
+
+Compare median milliseconds since process creation separately for each profile and launch type. The window timestamp records when Electron shows the window. The composer timestamp records the first frame with the app enabled and the textarea focused. The ready timestamp records when main has finished setting up handlers and saving its compile cache. A user can type before an agent can run. The harness waits for both milestones before quitting.
+
+## Other measurements
+
+Measure frame rate while streaming and scrolling through a transcript with the DevTools performance panel, and describe the result in the pull request.

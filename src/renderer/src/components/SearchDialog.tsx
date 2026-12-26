@@ -3,10 +3,10 @@ import { memo } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Maximize2, File, FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus, Puzzle, Search, Settings, Sparkles } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
-import type { ArtifactHit, ContentHit, FileHit } from '../../../shared/ipc';
+import type { ArtifactHit, ContentHit, FileHit, ThreadRow } from '../../../shared/ipc';
 import { matchesWords, splitSnippet } from '../../../shared/search';
 import { ArtifactIcon } from './artifact-types';
-import { findArtifacts, findFiles, findMessages, openArtifact, openFile, useFound } from './search-found';
+import { findArtifacts, findFiles, findMessages, findTitles, openArtifact, openFile, useFound } from './search-found';
 import { featurePages } from '@/contrib-host/registry';
 import {
   activeId,
@@ -22,6 +22,7 @@ import {
   threads,
   workspaceTree
 } from '../state';
+import { completeLibrary } from '../state/library';
 import { overlays, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from '../layout';
 import { cn } from '@/lib/utils';
 import { UNMOUNT_ON_CLOSE } from './ui/motion';
@@ -98,10 +99,15 @@ function actionRows(query: string): Row[] {
 }
 
 /** Chats whose title matches, then those where the words were said. */
-function chatRows(query: string, hits: ContentHit[]): Row[] {
+function chatRows(query: string, hits: ContentHit[], titles: ThreadRow[]): Row[] {
   const allThreads = threads.value;
   const threadsById = new Map(allThreads.map((thread) => [thread.id, thread]));
-  const byTitle = allThreads.filter((thread) => matchesWords(thread.title, query)).slice(0, MAX_TITLES);
+  const candidates = new Map(titles.map((row) => [row.id, row]));
+  for (const row of allThreads.slice(0, RECENT)) {
+    candidates.set(row.id, row);
+  }
+
+  const byTitle = [...candidates.values()].filter((thread) => matchesWords(thread.title, query)).slice(0, MAX_TITLES);
   const seen = new Set(byTitle.map((thread) => thread.id));
   const snippets = new Map(hits.map((hit) => [hit.threadId, hit.snippet]));
   const byContent = hits.flatMap((hit) => {
@@ -119,14 +125,16 @@ function projectRows(query: string): Row[] {
     .filter((project) => matchesWords(project.name, query))
     .slice(0, 4)
     .map<Row>((project) => {
-      const first = threads.value.find((thread) => thread.projectId === project.id);
-
       return {
         key: `p:${project.id}`,
         group: copy.dialogs.search.groups.projects,
         icon: <FolderOpen size={15} />,
         label: project.name,
-        run: go(() => void (first ? selectThread(first.id) : newThread(project.id)))
+        run: go(async () => {
+          await completeLibrary();
+          const first = threads.value.find((thread) => thread.projectId === project.id);
+          await (first ? selectThread(first.id) : newThread(project.id));
+        })
       };
     });
 }
@@ -171,6 +179,7 @@ function fileRows(hits: FileHit[]): Row[] {
 
 interface Found {
   messages: ContentHit[];
+  titles: ThreadRow[];
   artifacts: ArtifactHit[];
   files: FileHit[];
 }
@@ -182,7 +191,13 @@ function buildRows(query: string, found: Found): Row[] {
     return [...recent, ...actionRows(query)];
   }
 
-  return [...actionRows(query), ...chatRows(query, found.messages), ...artifactRows(found.artifacts), ...fileRows(found.files), ...projectRows(query)];
+  return [
+    ...actionRows(query),
+    ...chatRows(query, found.messages, found.titles),
+    ...artifactRows(found.artifacts),
+    ...fileRows(found.files),
+    ...projectRows(query)
+  ];
 }
 
 function Results({ rows, cursor, onCursor }: { rows: Row[]; cursor: number; onCursor: (cursor: number) => void }) {
@@ -257,6 +272,7 @@ function SearchField({ query, onQuery, onKeyDown, activeRow }: SearchFieldProps)
 export function SearchDialog() {
   const open = searchOpen.value;
   const [query, setQuery] = useState('');
+  const [titles, setTitles] = useFound(query, findTitles);
   const [messages, setMessages] = useFound(query, findMessages);
   const [artifacts, setArtifacts] = useFound(query, findArtifacts);
   const [files, setFiles] = useFound(query, findFiles);
@@ -270,18 +286,19 @@ export function SearchDialog() {
 
     overlays.value++;
     setQuery('');
+    setTitles([]);
     setMessages([]);
     setArtifacts([]);
     setFiles([]);
     setCursor(0);
 
     return () => void overlays.value--;
-  }, [open, setMessages, setArtifacts, setFiles]);
+  }, [open, setTitles, setMessages, setArtifacts, setFiles]);
 
   const rows = useMemo<Row[]>(
-    () => buildRows(query.trim(), { messages, artifacts, files }),
+    () => buildRows(query.trim(), { titles, messages, artifacts, files }),
     // oxlint-disable-next-line react/exhaustive-deps -- the signals are read inside, so their values are the triggers
-    [query, messages, artifacts, files, threads.value, workspaceTree.value]
+    [query, titles, messages, artifacts, files, threads.value, workspaceTree.value]
   );
 
   useEffect(() => setCursor(0), [query]);

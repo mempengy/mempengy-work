@@ -314,10 +314,16 @@ export class TranscriptStore {
    * ends with `run_end` too (reason "interrupted"), so those are not listed.
    */
   orphanedRuns(): string[] {
+    // Walk items_thread backwards once per chat. A long history of completed turns
+    // should cost one lookup, not a JSON scan of every event before the UI can send.
     const rows = this.orm.all<{ thread_id: string }>(sql`
-      SELECT thread_id FROM items i
-      WHERE kind = 'event' AND json_extract(json, '$.type') = 'run_start'
-        AND id = (SELECT MAX(j.id) FROM items j WHERE j.thread_id = i.thread_id AND j.kind = 'event' AND json_extract(j.json, '$.type') IN ('run_start', 'run_end'))`);
+      SELECT t.id AS thread_id FROM threads t
+      WHERE (
+        SELECT json_extract(i.json, '$.type') FROM items i INDEXED BY items_thread
+        WHERE i.thread_id = t.id AND i.kind = 'event'
+          AND json_extract(i.json, '$.type') IN ('run_start', 'run_end')
+        ORDER BY i.id DESC LIMIT 1
+      ) = 'run_start'`);
 
     return rows.map((row) => row.thread_id);
   }

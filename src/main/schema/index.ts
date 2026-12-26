@@ -36,29 +36,33 @@ export const projects = sqliteTable('projects', {
   createdAt: integer('created_at').notNull()
 });
 
-export const threads = sqliteTable('threads', {
-  id: text().primaryKey(),
-  title: text().notNull(),
-  /** Null only until `backfillThreadIdentity` has seen a row written before this was recorded. */
-  titleSource: text('title_source').$type<TitleSource>(),
-  /** Null only until `backfillThreadIdentity` has seen a row written before this was recorded. */
-  kind: text().$type<ThreadKind>(),
-  workspace: text(),
-  model: text().notNull(),
-  createdAt: integer('created_at').notNull(),
-  updatedAt: integer('updated_at').notNull(),
-  projectId: text('project_id'),
-  parentThreadId: text('parent_thread_id'),
-  workspaceId: text('workspace_id'),
-  /** 'work' (documents and artifacts) or 'code' (a coding agent); fixed when the chat is created. */
-  mode: text().$type<ThreadMode>().notNull().default('work'),
-  /** Plan mode: the agent may look but not change anything until the user approves its plan. */
-  plan: integer({ mode: 'boolean' }).notNull().default(false),
-  /** What the agent may do without asking, for this chat. Null (chats from before this existed) follows the default in settings. */
-  permission: text().$type<PermissionMode>(),
-  /** Whether this chat's commands run in the sandbox. Null follows its parent chat, else the setting. */
-  sandbox: integer({ mode: 'boolean' })
-});
+export const threads = sqliteTable(
+  'threads',
+  {
+    id: text().primaryKey(),
+    title: text().notNull(),
+    /** Null only until `backfillThreadIdentity` has seen a row written before this was recorded. */
+    titleSource: text('title_source').$type<TitleSource>(),
+    /** Null only until `backfillThreadIdentity` has seen a row written before this was recorded. */
+    kind: text().$type<ThreadKind>(),
+    workspace: text(),
+    model: text().notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    projectId: text('project_id'),
+    parentThreadId: text('parent_thread_id'),
+    workspaceId: text('workspace_id'),
+    /** 'work' (documents and artifacts) or 'code' (a coding agent); fixed when the chat is created. */
+    mode: text().$type<ThreadMode>().notNull().default('work'),
+    /** Plan mode: the agent may look but not change anything until the user approves its plan. */
+    plan: integer({ mode: 'boolean' }).notNull().default(false),
+    /** What the agent may do without asking, for this chat. Null (chats from before this existed) follows the default in settings. */
+    permission: text().$type<PermissionMode>(),
+    /** Whether this chat's commands run in the sandbox. Null follows its parent chat, else the setting. */
+    sandbox: integer({ mode: 'boolean' })
+  },
+  (table) => [index('threads_updated').on(table.updatedAt)]
+);
 
 export const items = sqliteTable(
   'items',

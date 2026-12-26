@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ArtifactHit, FileHit } from '../../../shared/ipc';
 import { api } from '../api';
 import { activeThread, appMode, projectById, refreshThreads, selectThread, threads } from '../state';
+import { completeLibrary, threadById } from '../state/library';
 import { setPane } from '../layout';
 import { openTab, type Tab } from '../tabs';
 
@@ -33,8 +34,20 @@ export function useFound<Hit>(query: string, ask: (query: string) => Promise<Hit
   return [hits, setHits] as const;
 }
 
-export const findMessages = (query: string) => api.threads.search(query);
-export const findArtifacts = (query: string) => api.artifacts.search(query, appMode.value);
+export const findTitles = (query: string) => api.threads.titles(query, appMode.value);
+
+// A full-text hit can precede its sidebar page. Resolve owners before filtering by mode.
+async function withOwners<Hit extends { threadId: string }>(pending: Promise<Hit[]>) {
+  const hits = await pending;
+  if (hits.some((hit) => !threadById(hit.threadId))) {
+    await completeLibrary();
+  }
+
+  return hits;
+}
+
+export const findMessages = (query: string) => withOwners(api.threads.search(query));
+export const findArtifacts = (query: string) => withOwners(api.artifacts.search(query, appMode.value));
 export const findFiles = (query: string) => api.files.search(query, appMode.value, activeThread()?.id ?? null);
 
 async function show(threadId: string, tab: Tab) {
@@ -52,6 +65,7 @@ export async function openFile(hit: FileHit) {
     return show(hit.threadId, tab);
   }
 
+  await completeLibrary();
   const current = activeThread();
   const chat = current?.projectId === hit.projectId ? current : threads.value.find((thread) => thread.projectId === hit.projectId);
   if (chat) {

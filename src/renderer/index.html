@@ -19,6 +19,14 @@
       if (sessionStorage.getItem('pengy.booted') === '1') {
         document.getElementById('splash').remove();
         document.getElementById('app').inert = false;
+      } else {
+        const pauseSplash = () => {
+          const splash = document.getElementById('splash');
+          if (splash) splash.classList.toggle('paused', document.hidden);
+          else document.removeEventListener('visibilitychange', pauseSplash);
+        };
+        document.addEventListener('visibilitychange', pauseSplash);
+        pauseSplash();
       }
     </script>
     <script type="module" src="/src/main.tsx"></script>

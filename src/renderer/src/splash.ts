@@ -1,5 +1,5 @@
 /** Longer than the fade in index.html, so the splash is gone from sight before it is removed. */
-const FADE_MS = 300;
+const FADE_MS = 160;
 
 const element = () => document.getElementById('splash');
 
@@ -14,6 +14,10 @@ export function finishSplash(uncovered: () => void) {
   }
 
   requestAnimationFrame(() => {
+    if (!splashUp()) {
+      return;
+    }
+
     splash.classList.add('done');
     document.getElementById('app')!.inert = false;
     uncovered();

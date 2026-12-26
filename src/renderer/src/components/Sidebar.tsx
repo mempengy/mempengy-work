@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../shared/ipc';
 import { activeWorkspaceId, threads, workspaceTree } from '@/state';
+import { loadNextPage } from '../state/library';
 import { cn } from '@/lib/utils';
 import { clamp, dragging, effSidebarW, overlayMode, SIDEBAR, sidebarMaxW, sidebarW, windowResizing } from '@/layout';
 import { ResizeHandle } from './ui/resize';
@@ -83,7 +84,14 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
           />
           <ProjectsHeader canCreate={!!activeWs} onCreate={() => setProjDialog({ open: true, proj: null })} />
 
-          <nav class="scroll-y mt-1 flex-1 space-y-2 px-2 pb-2">
+          <nav
+            class="scroll-y mt-1 flex-1 space-y-2 px-2 pb-2"
+            onScroll={({ currentTarget }) => {
+              if (currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 200) {
+                void loadNextPage();
+              }
+            }}
+          >
             {wsProjects.map((project) => (
               <ProjectSection
                 key={project.id}

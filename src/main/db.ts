@@ -165,6 +165,43 @@ export class ThreadStore {
       .all();
   }
 
+  /** Sidebar pages use the same stable ordering and visibility rules as the full list. */
+  page(offset: number, size: number) {
+    const limit = Math.min(500, Math.max(1, Math.trunc(size)));
+    const rows = this.orm
+      .select(threadRow)
+      .from(threads)
+      .where(listed(threads.kind))
+      .orderBy(desc(threads.updatedAt), desc(sql`rowid`))
+      .limit(limit + 1)
+      .offset(Math.max(0, Math.trunc(offset)))
+      .all();
+
+    return { rows: rows.slice(0, limit), more: rows.length > limit };
+  }
+
+  /** Titles match a prefix of every word, even for chats outside the loaded sidebar pages. */
+  searchTitles(query: string, mode: ThreadMode): ThreadRow[] {
+    const words = query
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .match(/[\p{L}\p{N}]+/gu);
+    if (!words) {
+      return [];
+    }
+
+    const match = words.map((word) => `"${word}"*`).join(' ');
+    const ids = sql`(select thread_id from thread_titles where thread_titles match ${match})`;
+
+    return this.orm
+      .select(threadRow)
+      .from(threads)
+      .where(and(listed(threads.kind), eq(threads.mode, mode), inArray(threads.id, ids)))
+      .orderBy(desc(threads.updatedAt), desc(sql`rowid`))
+      .limit(8)
+      .all();
+  }
+
   /** Summary metadata for one chat. */
   summary(id: string): ChatSummaryRow | null {
     return this.orm.select(chatSummaryRow).from(threads).where(eq(threads.id, id)).get() ?? null;

@@ -16,29 +16,30 @@ import {
   X,
   ToggleRight
 } from 'lucide-preact';
+import { lazy, Suspense } from 'preact/compat';
 import { Fragment } from 'preact';
 import { useEffect } from 'preact/hooks';
-import { notice, pluginSection, settings, settingsOpen, settingsTab } from '@/state';
+import { notice, personaName, pluginSection, settings, settingsOpen, settingsTab } from '@/state';
 import { overlays } from '@/layout';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { DialogFrame } from './ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
-import { Providers } from './settings/providers';
-import { Models } from './settings/models';
-import { Connectors } from './settings/connectors';
-import { Skills } from './settings/skills';
-import { Instructions } from './settings/instructions';
 import { chatSlots, type SettingsSlot } from '../chat-slots';
-import { Features } from './settings/experimental';
-import { ProfileTab } from './settings/profile';
-import { Plugins } from './settings/plugins';
-import { Data } from './settings/data';
-import { Advanced } from './settings/advanced';
-import { Usage } from './settings/usage';
-import { personaName } from '../state';
 import { settingsSections } from '@/contrib-host/registry';
 import { copy } from '../../../themes/active';
+
+const Providers = lazy(() => import('./settings/providers').then((module) => ({ default: module.Providers })));
+const Models = lazy(() => import('./settings/models').then((module) => ({ default: module.Models })));
+const Connectors = lazy(() => import('./settings/connectors').then((module) => ({ default: module.Connectors })));
+const Skills = lazy(() => import('./settings/skills').then((module) => ({ default: module.Skills })));
+const Instructions = lazy(() => import('./settings/instructions').then((module) => ({ default: module.Instructions })));
+const Features = lazy(() => import('./settings/experimental').then((module) => ({ default: module.Features })));
+const ProfileTab = lazy(() => import('./settings/profile').then((module) => ({ default: module.ProfileTab })));
+const Plugins = lazy(() => import('./settings/plugins').then((module) => ({ default: module.Plugins })));
+const Data = lazy(() => import('./settings/data').then((module) => ({ default: module.Data })));
+const Advanced = lazy(() => import('./settings/advanced').then((module) => ({ default: module.Advanced })));
+const Usage = lazy(() => import('./settings/usage').then((module) => ({ default: module.Usage })));
 
 const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
   [
@@ -239,7 +240,9 @@ export function SettingsDialog() {
                   </button>
                 </div>
               )}
-              <SettingsPanels featurePage={featurePage} />
+              <Suspense fallback={copy.common.loading}>
+                <SettingsPanels featurePage={featurePage} />
+              </Suspense>
             </div>
           </div>
         </RadixTabs.Root>

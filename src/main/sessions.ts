@@ -72,6 +72,11 @@ export class SessionStore {
     return this.sessions.size;
   }
 
+  /** Checking for background work must not load transcripts or wake a chat waiting for approval. */
+  hasRunningChat() {
+    return [...this.sessions.values()].some((session) => session.state.status === 'running');
+  }
+
   /** Live status of a chat if currently held in memory, without loading idle chats from disk. */
   statusOf(threadId: string): Status | null {
     return this.sessions.get(threadId)?.state.status ?? null;
