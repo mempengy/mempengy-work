@@ -32,7 +32,7 @@ export class RunSteering extends RunTurns {
     };
     const fromUsers = await Promise.all(
       waiting.map(async (waitingRun) => {
-        const files = attachments.resolve(waitingRun.attachments);
+        const files = await attachments.resolve(waitingRun.attachments);
 
         return {
           content: await attachments.content(waitingRun.text, files),

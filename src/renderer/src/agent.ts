@@ -203,10 +203,24 @@ export function resumeQueue(id: string | null) {
 export function connectAgent() {
   const offAgent = window.pengy?.on('chat:delta', onDelta);
   const offJobs = window.pengy?.on('jobs:event', onJobEvent);
+  const reattach = () => {
+    void api.chat.attach().then((live) => live.forEach((chat) => void sync(chat.threadId)));
+    if (activeId.value) {
+      void sync(activeId.value);
+    }
+  };
   // Listening first, then attaching: runs already under way (the page was reloaded) are loaded and carry on live.
   void api.chat.attach().then((live) => live.forEach((chat) => void ensureLoaded(chat.threadId)));
+  const onReconnected = () => reattach();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pengy:reconnected', onReconnected);
+  }
 
   return () => {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pengy:reconnected', onReconnected);
+    }
+
     offAgent?.();
 
     return offJobs?.();

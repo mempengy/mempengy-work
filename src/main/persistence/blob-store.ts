@@ -16,6 +16,7 @@ export interface BlobRecord extends BlobMeta {
 export interface BlobStore {
   put(data: Uint8Array, meta: BlobMeta): Promise<string>;
   get(blobKey: string): Promise<Uint8Array | null>;
+  stream(blobKey: string): Promise<ReadableStream<Uint8Array> | null>;
   meta(blobKey: string): Promise<BlobRecord | null>;
   delete(blobKey: string): Promise<void>;
 }
@@ -46,6 +47,22 @@ export class InMemoryBlobStore implements BlobStore {
     const entry = this.entries.get(blobKey);
 
     return entry ? new Uint8Array(entry.data) : null;
+  }
+
+  async stream(blobKey: string): Promise<ReadableStream<Uint8Array> | null> {
+    const entry = this.entries.get(blobKey);
+    if (!entry) {
+      return null;
+    }
+
+    const copy = new Uint8Array(entry.data);
+
+    return new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(copy);
+        controller.close();
+      }
+    });
   }
 
   async meta(blobKey: string): Promise<BlobRecord | null> {

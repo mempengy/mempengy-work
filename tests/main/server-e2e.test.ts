@@ -8,6 +8,7 @@ import { LocalBlobStore } from '../../src/main/persistence';
 import { createNodePlatform } from '../../src/main/platform';
 import { bootCore } from '../../src/main/server/boot-core';
 import { startHttpServer } from '../../src/main/server/http-server';
+import { createWebTransport } from '../../src/renderer/src/transport/web-transport';
 import type { EventFrame, RpcResponse } from '../../src/shared/transport';
 
 describe('Full headless mempengy-server E2E', () => {
@@ -16,13 +17,14 @@ describe('Full headless mempengy-server E2E', () => {
     const token = 'e2e-secret-token';
     const blobs = new LocalBlobStore(join(dir, 'blobs'));
     const { platform, events } = createNodePlatform({ appVersion: '0.1.0' });
-    const core = await bootCore({ dataDir: dir, platform, events });
+    const core = await bootCore({ dataDir: dir, platform, events, blobs });
     const running = await startHttpServer(
       {
         token,
         handlers: core.handlers,
         events,
-        blobs,
+        blobs: core.blobs,
+        handleFrameRequest: core.handleFrameRequest,
         host: { name: 'E2E Server', mode: 'server', auth: 'token', version: '0.1.0', capabilities: core.capabilities }
       },
       0,
@@ -97,6 +99,32 @@ describe('Full headless mempengy-server E2E', () => {
           receivedEvents.some((event) => event.channel === 'library:changed'),
           `expected library:changed event, got ${JSON.stringify(receivedEvents)}`
         );
+
+        // Verify createWebTransport end-to-end: app:environment, initialLibrary, binary upload (attachments:add), and binary download (artifacts:exportDocx).
+        const transport = createWebTransport({ baseUrl: running.url, token });
+        try {
+          const env = await transport.invoke('app:environment');
+          assert.equal(env.surface, 'web');
+          assert.ok(env.capabilities.includes('livestreamBrowser'));
+          assert.ok(!env.capabilities.includes('computer'));
+
+          const lib = await transport.initialLibrary();
+          assert.ok(lib);
+          assert.ok(lib.tree.projects.some((p) => p.id === project.id));
+
+          const noteBytes = new TextEncoder().encode('hello from web transport');
+          const att = await transport.invoke('attachments:add', 'note.txt', 'text/plain', noteBytes);
+          assert.equal(att.name, 'note.txt');
+          const dataUrl = await transport.invoke('attachments:data', att.id);
+          assert.equal(dataUrl, `data:text/plain;base64,${Buffer.from(noteBytes).toString('base64')}`);
+
+          const docxBytes = await transport.invoke('artifacts:exportDocx', thread.id, summary.id);
+          assert.ok(docxBytes instanceof Uint8Array && docxBytes.byteLength > 100);
+          assert.equal(docxBytes[0], 0x50); // 'P'
+          assert.equal(docxBytes[1], 0x4b); // 'K'
+        } finally {
+          transport.close();
+        }
       } finally {
         ws.close();
       }

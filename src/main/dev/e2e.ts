@@ -76,7 +76,7 @@ async function contentFor(prompt: string): Promise<string | unknown[]> {
   const { AttachmentStore } = await import('../attachments');
   const st = new AttachmentStore(mkdtempSync(join(tmpdir(), 'pengy-att-')));
   const bytes = readFileSync(att);
-  const attachment = st.add(att.split('/').pop()!, att.endsWith('.png') ? 'image/png' : 'text/plain', bytes);
+  const attachment = await st.add(att.split('/').pop()!, att.endsWith('.png') ? 'image/png' : 'text/plain', bytes);
 
   return st.content(prompt, [attachment]);
 }

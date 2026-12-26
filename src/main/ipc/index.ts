@@ -1,3 +1,4 @@
+import type { BrowserWindow as ElectronBrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron';
 import type { Channel } from '../../shared/ipc';
 import { getEventHub, push } from '../push';
 import type { Sink } from '../sessions';
@@ -87,7 +88,7 @@ export function registerIpc(base: IpcDeps) {
   } as Handlers;
 
   for (const ch of Object.keys(handlers) as Channel[]) {
-    const handle = handlers[ch] as (e: import('electron').IpcMainInvokeEvent, ...rest: unknown[]) => unknown;
+    const handle = handlers[ch] as (e: IpcMainInvokeEvent, ...rest: unknown[]) => unknown;
     const change = changeOf(ch);
     if (DOC_SAVES.has(ch)) {
       ipcMain.handle(ch, async (e, ...args) => tellDocSaved(BrowserWindow, e.sender, args[0], args[1], await handle(e, ...args)));
@@ -142,8 +143,8 @@ const SETTINGS_CHANGES = new Set<Channel>([
 const DOC_SAVES = new Set<Channel>(['artifacts:save', 'artifacts:saveBlocks', 'artifacts:saveBytes']);
 
 function tellDocSaved<Result>(
-  BrowserWindow: typeof import('electron').BrowserWindow,
-  sender: import('electron').WebContents,
+  BrowserWindow: typeof ElectronBrowserWindow,
+  sender: WebContents,
   threadId: unknown,
   docId: unknown,
   result: Result
@@ -169,8 +170,8 @@ function changeOf(ch: Channel) {
 }
 
 function tellOtherWindows<Result>(
-  BrowserWindow: typeof import('electron').BrowserWindow,
-  sender: import('electron').WebContents,
+  BrowserWindow: typeof ElectronBrowserWindow,
+  sender: WebContents,
   change: 'library:changed' | 'settings:changed',
   result: Result
 ): Result {
@@ -185,9 +186,9 @@ function tellOtherWindows<Result>(
 
 /** A window is one sink for as long as it lives. A reload keeps the window, and the page attaches again on load. */
 function electronSinkRegistry() {
-  const sinks = new WeakMap<import('electron').WebContents, Sink>();
+  const sinks = new WeakMap<WebContents, Sink>();
 
-  return (wc: import('electron').WebContents): Sink => {
+  return (wc: WebContents): Sink => {
     let sink = sinks.get(wc);
     if (!sink) {
       sink = { send: (delta) => push(wc, 'chat:delta', delta), alive: () => !wc.isDestroyed() };

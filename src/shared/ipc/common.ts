@@ -25,3 +25,11 @@ export interface Connected {
   settings: PublicSettings;
   warning?: string;
 }
+
+/** Execution environment and capabilities advertised by the host (Desktop or Web Server). */
+export interface AppEnvironment {
+  surface: 'electron' | 'web';
+  platform: string;
+  capabilities: string[];
+  appVersion: string;
+}

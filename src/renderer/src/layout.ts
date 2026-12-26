@@ -11,10 +11,11 @@ const load = (key: string, fallback: number) => {
 export const SIDEBAR = { min: 200, max: 420, def: 256 };
 export const PANE = { min: 320, max: 1400, def: 640 };
 export const CHAT_MIN = 400;
-/** Left inset clearing the macOS traffic lights in the hiddenInset titlebar. */
-export const TRAFFIC_LIGHT_W = 84;
+const HAS_TRAFFIC_LIGHTS = typeof window !== 'undefined' && window.pengy?.platform === 'darwin';
+/** Left inset clearing the macOS traffic lights in the hiddenInset titlebar (12px on Web / non-macOS). */
+export const TRAFFIC_LIGHT_W = HAS_TRAFFIC_LIGHTS ? 84 : 12;
 /** Chat header left padding when the sidebar is collapsed, clearing traffic lights + anchored window nav cluster. */
-export const HEADER_COLLAPSED_PL = 184;
+export const HEADER_COLLAPSED_PL = HAS_TRAFFIC_LIGHTS ? 184 : 112;
 /** Header right padding when it reaches the window's right edge, clearing the anchored right-pane toggle button. */
 export const HEADER_RIGHT_CLEARANCE = 44;
 /** Below this viewport width the sidebar and right pane float over the chat as drawers instead of squeezing it. */

@@ -1,3 +1,4 @@
+import type { WebFrameMain } from 'electron';
 import { serveCapture } from '../capture';
 import { createHandlers, registerIpc } from '../ipc';
 import { tryElectron } from '../ipc/electron-ui';
@@ -26,7 +27,7 @@ export interface HandlerParts {
   sessions: SessionStore;
   runs: Runs;
   appVersion?: string;
-  captureMainFrame?: () => import('electron').WebFrameMain | undefined;
+  captureMainFrame?: () => WebFrameMain | undefined;
 }
 
 function createThreadService({ models, stores, services, agent: { agent, features }, sessions, runs }: HandlerParts) {
@@ -95,7 +96,7 @@ async function buildIpcDeps(parts: HandlerParts) {
           parts.captureMainFrame ?? (() => (electron.BrowserWindow.getFocusedWindow() ?? electron.BrowserWindow.getAllWindows()[0])?.webContents.mainFrame),
           {
             windowId: features.privileged.workingWindowId,
-            tabFrame: (tabId) => features.privileged.workingTabFrame(tabId) as import('electron').WebFrameMain | undefined
+            tabFrame: (tabId) => features.privileged.workingTabFrame(tabId) as WebFrameMain | undefined
           }
         )
       : { choose: () => undefined },

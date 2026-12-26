@@ -1,33 +1,52 @@
 import type { ContribChannel } from '../../../shared/contrib';
-import type { Channel, EventChannel, IpcEvents, IpcInvoke } from '../../../shared/ipc';
-import type { EventFrame, RpcRequest, RpcResponse } from '../../../shared/transport';
+import type { Channel, EventChannel, IpcEvents, IpcInvoke, WorkspaceTree } from '../../../shared/ipc';
+import {
+  BINARY_RETURN_CHANNELS,
+  type BlobArgRef,
+  type EventFrame,
+  type RpcRequest,
+  type RpcResponse,
+  type WebBootstrap
+} from '../../../shared/transport';
 import type { PengyApi } from '../../../preload';
 
 export interface WebTransportOptions {
   baseUrl?: string;
   token?: string;
+  bootstrap?: WebBootstrap;
   reconnectDelayMs?: number;
+  maxReconnectDelayMs?: number;
+  onReconnect?: () => void;
 }
 
 /**
- * Browser implementation of `window.pengy` (`PengyApi`).
- * Uses `POST /api/rpc` for request/response calls and an auto-reconnecting `WebSocket /api/events` for delta pushes.
+ * Browser/Node implementation of `window.pengy` (`PengyApi`).
+ * Uses `POST /api/rpc` for JSON-RPC, `POST /api/rpc/binary` + `PUT /api/blobs` for binary channels,
+ * and an exponential-backoff `WebSocket /api/events` for live delta pushes.
  */
-export function createWebTransport(options: WebTransportOptions = {}): PengyApi & { close(): void } {
-  const baseUrl = (options.baseUrl ?? window.location.origin).replace(/\/+$/, '');
+export function createWebTransport(options: WebTransportOptions = {}): PengyApi & { close(): void; readonly clientId: string; readonly bootstrap?: WebBootstrap } {
+  const origin = typeof window !== 'undefined' && window.location ? window.location.origin : 'http://127.0.0.1:47800';
+  const baseUrl = (options.baseUrl ?? origin).replace(/\/+$/, '');
   const token = options.token;
-  const reconnectDelayMs = options.reconnectDelayMs ?? 1500;
+  const baseDelayMs = options.reconnectDelayMs ?? 1000;
+  const maxDelayMs = options.maxReconnectDelayMs ?? 15_000;
   const clientId = crypto.randomUUID();
   const listeners = new Map<EventChannel, Set<(payload: unknown) => void>>();
 
   let closed = false;
+  let hasConnectedOnce = false;
+  let attempt = 0;
   let socket: WebSocket | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const authHeaders = (): Record<string, string> => ({
-    'content-type': 'application/json',
+  const baseAuthHeaders = (): Record<string, string> => ({
     'x-pengy-client-id': clientId,
     ...(token ? { authorization: `Bearer ${token}` } : {})
+  });
+
+  const jsonHeaders = (): Record<string, string> => ({
+    'content-type': 'application/json',
+    ...baseAuthHeaders()
   });
 
   const connectEvents = () => {
@@ -44,6 +63,15 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
 
     const ws = new WebSocket(wsUrl.toString());
     socket = ws;
+
+    ws.onopen = () => {
+      const reconnected = hasConnectedOnce;
+      hasConnectedOnce = true;
+      attempt = 0;
+      if (reconnected) {
+        options.onReconnect?.();
+      }
+    };
 
     ws.onmessage = (event) => {
       try {
@@ -66,17 +94,59 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
         return;
       }
 
-      reconnectTimer = setTimeout(connectEvents, reconnectDelayMs);
+      const delay = Math.min(maxDelayMs, baseDelayMs * 2 ** attempt);
+      attempt++;
+      reconnectTimer = setTimeout(connectEvents, delay);
     };
   };
 
   connectEvents();
 
+  async function uploadBlobArg(bytes: Uint8Array): Promise<BlobArgRef> {
+    const response = await fetch(`${baseUrl}/api/blobs`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/octet-stream', ...baseAuthHeaders() },
+      body: bytes as unknown as BodyInit
+    });
+
+    const data = (await response.json()) as { ok: boolean; blobKey?: string; error?: string };
+    if (!response.ok || !data.ok || !data.blobKey) {
+      throw new Error(data.error ?? `Blob upload failed (${response.status})`);
+    }
+
+    return { __pengyBlobKey: data.blobKey };
+  }
+
+  async function prepareArgs(args: unknown[]): Promise<unknown[]> {
+    return Promise.all(args.map((arg) => (arg instanceof Uint8Array ? uploadBlobArg(arg) : arg)));
+  }
+
   async function rpc(channel: string, args: unknown[]): Promise<unknown> {
-    const body: RpcRequest = { channel, args };
+    const prepared = await prepareArgs(args);
+    const body: RpcRequest = { channel, args: prepared };
+
+    if (BINARY_RETURN_CHANNELS.has(channel)) {
+      const response = await fetch(`${baseUrl}/api/rpc/binary`, {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify(body)
+      });
+
+      if (response.status === 204) {
+        return null;
+      }
+
+      if (!response.ok) {
+        const err = (await response.json().catch(() => ({ error: `HTTP ${response.status}` }))) as { error?: string };
+        throw new Error(err.error ?? `HTTP ${response.status}`);
+      }
+
+      return new Uint8Array(await response.arrayBuffer());
+    }
+
     const response = await fetch(`${baseUrl}/api/rpc`, {
       method: 'POST',
-      headers: authHeaders(),
+      headers: jsonHeaders(),
       body: JSON.stringify(body)
     });
 
@@ -89,8 +159,16 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
   }
 
   return {
+    clientId,
+    bootstrap: options.bootstrap,
     platform: 'web' as NodeJS.Platform,
-    initialLibrary: async () => null,
+    initialLibrary: async () => {
+      try {
+        return (await rpc('app:library', [])) as { tree: WorkspaceTree; page: ReturnType<IpcInvoke['threads:page']> } | null;
+      } catch {
+        return null;
+      }
+    },
     invoke: <Name extends Channel>(channel: Name, ...args: Parameters<IpcInvoke[Name]>) =>
       rpc(channel, args) as Promise<Awaited<ReturnType<IpcInvoke[Name]>>>,
     invokeContrib: (channel: ContribChannel, ...args: unknown[]) =>

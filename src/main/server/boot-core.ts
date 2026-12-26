@@ -11,8 +11,10 @@ import { createModels } from '../boot/models';
 import { createRuns, createSessions, type Runs } from '../boot/runs';
 import { createServices } from '../boot/services';
 import { createStores } from '../boot/stores';
+import { createHeadlessFrameServer } from '../frame-scheme';
 import { initializeOAuthThemeTokens } from '../oauth-page';
 import { appPaths } from '../paths';
+import type { BlobStore } from '../persistence';
 import type { EventHub, HostPlatform } from '../platform/types';
 import { setEventHub } from '../push';
 import type { SessionStore } from '../sessions';
@@ -22,11 +24,14 @@ import { theme } from '../../themes/active';
 export interface CoreRuntime {
   handlers: Record<string, (senderId: string, ...args: unknown[]) => unknown>;
   capabilities: string[];
+  blobs: BlobStore;
+  handleFrameRequest(pathname: string, search?: string): Promise<Response>;
   shutdown(): Promise<void>;
 }
 
 export interface BootCoreOptions {
   database?: LibraryBackend;
+  blobs?: BlobStore;
   dataDir: string;
   cacheDir?: string;
   appPath?: string;
@@ -67,7 +72,8 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     cipher: platform.cipher,
     openExternal: (url) => void platform.openExternal(url)
   });
-  const stores = createStores(paths, models, library.projects, { frames: { serve: () => undefined } });
+  const frames = createHeadlessFrameServer();
+  const stores = createStores(paths, models, library.projects, { frames, blobs: options.blobs });
   const extensions = createExtensions(paths, models, shutdown, {
     isPackaged: platform.isPackaged,
     appPath: options.appPath ?? process.cwd(),
@@ -124,16 +130,24 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     appVersion: platform.appVersion
   });
 
-  // Expose lightweight server health ping alongside all real IPC channels.
+  const capabilities = [...new Set(['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])];
+
+  // Expose lightweight server health ping and environment metadata alongside all real IPC channels.
   handlers['server:ping'] = () => ({ ok: true, surface: platform.surface, version: platform.appVersion });
   handlers['app:ready'] = () => undefined;
   handlers['app:library'] = async () => ({ tree: await library.projects.tree(), page: await library.threads.page(0, 50) });
-
-  const capabilities = ['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])];
+  handlers['app:environment'] = () => ({
+    surface: platform.surface,
+    platform: 'server',
+    capabilities,
+    appVersion: platform.appVersion
+  });
 
   return {
     handlers,
-    capabilities: [...new Set(capabilities)],
+    capabilities,
+    blobs: stores.blobs,
+    handleFrameRequest: frames.handleRequest,
     shutdown: async () => {
       await shutdown.run();
       setEventHub(null);

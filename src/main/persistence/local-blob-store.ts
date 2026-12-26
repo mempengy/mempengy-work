@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
 import { join } from 'node:path';
 import type { BlobMeta, BlobRecord, BlobStore } from './blob-store';
 
@@ -50,6 +51,14 @@ export class LocalBlobStore implements BlobStore {
     }
 
     return new Uint8Array(readFileSync(this.dataPath(blobKey)));
+  }
+
+  async stream(blobKey: string): Promise<ReadableStream<Uint8Array> | null> {
+    if (!this.assertKey(blobKey) || !existsSync(this.dataPath(blobKey))) {
+      return null;
+    }
+
+    return Readable.toWeb(createReadStream(this.dataPath(blobKey))) as ReadableStream<Uint8Array>;
   }
 
   async meta(blobKey: string): Promise<BlobRecord | null> {

@@ -273,6 +273,7 @@ export const settingsAnswers: Answers = {
 
     return Object.fromEntries(Object.entries(sample).filter(([provider]) => settings.keys[provider]));
   },
+  'app:environment': async () => ({ surface: 'web' as const, platform: 'web', capabilities: ['livestreamBrowser'], appVersion: '0.1.0' }),
   'app:takeOpenRequest': async () => null,
   'cli:status': async () => ({ state: 'missing', path: '/usr/local/bin/mempengy' }),
   'cli:install': async () => ({ state: 'installed', path: '/usr/local/bin/mempengy' }),

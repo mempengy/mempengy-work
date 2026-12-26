@@ -5,15 +5,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { LocalBlobStore } from '../../src/main/persistence';
+import { createHeadlessFrameServer } from '../../src/main/frame-scheme';
 import { EventHub } from '../../src/main/platform';
 import { startHttpServer } from '../../src/main/server/http-server';
 import type { EventFrame, HostDiscovery, RpcResponse, WebBootstrap } from '../../src/shared/transport';
 
 describe('HTTP + WebSocket transport server', () => {
-  it('serves discovery, bootstrap, auth-protected RPC, binary blobs, and WebSocket events', async () => {
+  it('serves discovery, bootstrap, auth-protected RPC, binary blobs, headless frames, and WebSocket events', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pengy-http-'));
     const events = new EventHub();
     const blobs = new LocalBlobStore(dir);
+    const frames = createHeadlessFrameServer();
+    frames.serve(() => new Response('<h1>sandbox</h1>', { status: 200, headers: { 'content-type': 'text/html' } }));
     const token = 'stage-0-test-token';
 
     const running = await startHttpServer(
@@ -21,9 +24,12 @@ describe('HTTP + WebSocket transport server', () => {
         token,
         events,
         blobs,
+        handleFrameRequest: frames.handleRequest,
         handlers: {
           'test:echo': (senderId, message) => ({ senderId, message }),
           'contrib:demo:add': (_sender, a, b) => Number(a) + Number(b),
+          'test:binEcho': (_sender, bytes: unknown) => bytes,
+          'test:binNull': () => null,
           'test:fail': () => {
             throw new Error('bad input');
           }
@@ -83,6 +89,29 @@ describe('HTTP + WebSocket transport server', () => {
 
       const downloaded = new Uint8Array(await (await fetch(`${running.url}/api/blobs/${upload.blobKey}`, { headers: { authorization: `Bearer ${token}` } })).arrayBuffer());
       assert.deepEqual(downloaded, payload);
+
+      // Binary RPC round-trip (staging blob arg resolved & cleaned up, binary response streamed)
+      const binRes = await fetch(`${running.url}/api/rpc/binary`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ channel: 'test:binEcho', args: [{ __pengyBlobKey: upload.blobKey }] })
+      });
+      assert.equal(binRes.status, 200);
+      assert.deepEqual(new Uint8Array(await binRes.arrayBuffer()), payload);
+      assert.equal(await blobs.get(upload.blobKey), null, 'staging blob should be cleaned up after RPC');
+
+      const nullRes = await fetch(`${running.url}/api/rpc/binary`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ channel: 'test:binNull', args: [] })
+      });
+      assert.equal(nullRes.status, 204);
+
+      // Headless sandboxed frame route
+      const frameRes = await fetch(`${running.url}/frames/demo/index.html`);
+      assert.equal(frameRes.status, 200);
+      assert.match(frameRes.headers.get('content-security-policy') ?? '', /connect-src 'none'/);
+      assert.equal(await frameRes.text(), '<h1>sandbox</h1>');
 
       // WebSocket event stream
       const wsUrl = running.url.replace(/^http:/, 'ws:') + `/api/events?token=${token}&clientId=ws-1`;

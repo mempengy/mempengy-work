@@ -1,8 +1,10 @@
-import type { CliStatus, OpenRequest } from './common';
+import type { AppEnvironment, CliStatus, OpenRequest } from './common';
 import type { DataProgress, DataUsage, ImportPreview } from './data';
 
 /** The app itself: windows, the command line tool and the data it keeps. */
 export interface AppIpc {
+  /** Execution surface (`electron` vs `web`), platform, and supported host capabilities. */
+  'app:environment': () => AppEnvironment;
   /** The folder waiting to be opened, once; null when there is none. */
   'app:takeOpenRequest': () => OpenRequest | null;
   /** The Electron window ID of the caller window. */

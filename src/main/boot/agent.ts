@@ -1,3 +1,4 @@
+import type { BrowserWindow, WebContents } from 'electron';
 import { join } from 'node:path';
 import { mainFeatures } from '../../../contrib/main';
 import { CONTRIB_EVENT, type ContribEvent } from '../../shared/contrib';
@@ -54,7 +55,7 @@ async function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const featureList = ap?.featureList ?? mainFeatures;
   const windowOfSender =
     ap?.windowOfSender ??
-    ((sender: unknown) => (electron ? (electron.BrowserWindow.fromWebContents(sender as import('electron').WebContents) ?? undefined) : undefined));
+    ((sender: unknown) => (electron ? (electron.BrowserWindow.fromWebContents(sender as WebContents) ?? undefined) : undefined));
   const send =
     ap?.send ??
     ((event: ContribEvent) => {
@@ -122,7 +123,7 @@ async function createTools(parts: AgentParts, invalidateAgents: () => void) {
     spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),
     astGrep: () => services.search.astGrep(),
     invalidateAgents,
-    windowOfSender: windowOfSender as (sender: unknown) => import('electron').BrowserWindow | undefined,
+    windowOfSender: windowOfSender as (sender: unknown) => BrowserWindow | undefined,
     send,
     skills: {
       list: (workspace) => extensions.skills.list(workspace),

@@ -57,7 +57,6 @@ export class RunCoordinator extends RunSteering {
     this.wakes.reset(threadId);
     const captured = this.snapshotHooked(threadId);
     const model = captured.model;
-    const files = attachments.resolve(atts);
     const checkpointId = agent.latestCheckpointId(threadId);
     const emit = this.emitter(threadId);
     const previousModel = threads.cached(threadId)?.model;
@@ -69,6 +68,11 @@ export class RunCoordinator extends RunSteering {
     const prep = { cancelled: false };
     this.preparing.set(threadId, prep);
     this.enqueueAction(threadId, async () => {
+      if (prep.cancelled) {
+        return;
+      }
+
+      const files = await attachments.resolve(atts);
       if (prep.cancelled) {
         return;
       }

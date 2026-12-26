@@ -1,69 +1,79 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { extractText, kindOf } from './agent/documents/documents';
+import { LocalBlobStore, type BlobStore } from './persistence';
 import { classify, MAX_PER_MESSAGE, type Attachment } from '../shared/attachments';
 import { errorMessage } from '../shared/errors';
 
 const DOC_CHARS = 50_000;
 const ID = /^[0-9a-f-]{36}$/;
 
-/** Attached files live in app data, never in the workspace. Each has a bytes file and a small metadata file. */
+/** Attached files live in BlobStore, never in the workspace. */
 export class AttachmentStore {
-  constructor(private dir: string) {
-    mkdirSync(dir, { recursive: true });
+  private readonly blobs: BlobStore;
+
+  constructor(storeOrDir: BlobStore | string, private readonly ownerId = 'local') {
+    this.blobs = typeof storeOrDir === 'string' ? new LocalBlobStore(storeOrDir) : storeOrDir;
   }
 
-  add(name: string, mime: string, bytes: Uint8Array): Attachment {
+  async add(name: string, mime: string, bytes: Uint8Array): Promise<Attachment> {
     const name1 = name.replace(/[\\/]/g, '_').slice(0, 120) || 'file';
     const verdict = classify(name1, mime, bytes.byteLength, bytes.subarray(0, 8000));
     if (!verdict.ok) {
       throw new Error(verdict.reason);
     }
 
-    const att: Attachment = { id: randomUUID(), name: name1, kind: verdict.kind, mime: verdict.mime, size: bytes.byteLength };
-    writeFileSync(join(this.dir, att.id), bytes);
-    writeFileSync(join(this.dir, `${att.id}.json`), JSON.stringify(att));
+    const id = await this.blobs.put(bytes, { ownerId: this.ownerId, contentType: verdict.mime, filename: name1 });
 
-    return att;
+    return { id, name: name1, kind: verdict.kind, mime: verdict.mime, size: bytes.byteLength };
   }
 
-  /** Metadata from disk, so a message can only reference files this store made. */
-  get(id: string): Attachment | undefined {
-    if (!ID.test(id) || !existsSync(join(this.dir, `${id}.json`))) {
+  /** Metadata from BlobStore, so a message can only reference files this store made. */
+  async get(id: string): Promise<Attachment | undefined> {
+    if (!ID.test(id)) {
       return undefined;
     }
 
-    try {
-      return JSON.parse(readFileSync(join(this.dir, `${id}.json`), 'utf8'));
-    } catch {
+    const record = await this.blobs.meta(id);
+    if (!record) {
       return undefined;
     }
+
+    const name = record.filename ?? 'file';
+    const verdict = classify(name, record.contentType, record.size, new Uint8Array(0));
+    if (!verdict.ok) {
+      return undefined;
+    }
+
+    return { id: record.key, name, kind: verdict.kind, mime: record.contentType, size: record.size };
   }
 
-  bytes(id: string): Buffer | undefined {
-    return this.get(id) ? readFileSync(join(this.dir, id)) : undefined;
+  async bytes(id: string): Promise<Buffer | undefined> {
+    if (!ID.test(id)) {
+      return undefined;
+    }
+
+    const data = await this.blobs.get(id);
+
+    return data ? Buffer.from(data.buffer, data.byteOffset, data.byteLength) : undefined;
   }
 
-  dataUrl(id: string): string | undefined {
-    const attachment = this.get(id);
-    const bytes = attachment && this.bytes(id);
+  async dataUrl(id: string): Promise<string | undefined> {
+    const attachment = await this.get(id);
+    const bytes = attachment ? await this.bytes(id) : undefined;
 
     return attachment && bytes ? `data:${attachment.mime};base64,${bytes.toString('base64')}` : undefined;
   }
 
-  remove(id: string) {
+  async remove(id: string): Promise<void> {
     if (!ID.test(id)) {
       return;
     }
 
-    rmSync(join(this.dir, id), { force: true });
-    rmSync(join(this.dir, `${id}.json`), { force: true });
+    await this.blobs.delete(id);
   }
 
   /** Check the ids a message claims, and return the stored metadata. */
-  resolve(atts: Attachment[]): Attachment[] {
-    const out = atts.slice(0, MAX_PER_MESSAGE).map((attachment) => this.get(attachment.id));
+  async resolve(atts: Attachment[]): Promise<Attachment[]> {
+    const out = await Promise.all(atts.slice(0, MAX_PER_MESSAGE).map((attachment) => this.get(attachment.id)));
 
     return out.filter((attachment): attachment is Attachment => !!attachment);
   }
@@ -80,9 +90,10 @@ export class AttachmentStore {
     }
 
     for (const attachment of atts.filter((attachment) => attachment.kind === 'text')) {
+      const data = await this.bytes(attachment.id);
       parts.push({
         type: 'text',
-        text: `<attached_file name="${attachment.name.replace(/"/g, "'")}">\n${this.bytes(attachment.id)?.toString('utf8') ?? ''}\n</attached_file>`
+        text: `<attached_file name="${attachment.name.replace(/"/g, "'")}">\n${data?.toString('utf8') ?? ''}\n</attached_file>`
       });
     }
 
@@ -91,7 +102,8 @@ export class AttachmentStore {
       let body: string;
       try {
         const kind = kindOf(attachment.name);
-        body = kind ? await extractText(this.bytes(attachment.id) ?? Buffer.alloc(0), kind) : '(unsupported file)';
+        const data = await this.bytes(attachment.id);
+        body = kind ? await extractText(data ?? Buffer.alloc(0), kind) : '(unsupported file)';
       } catch (e) {
         body = `(Could not read this file: ${errorMessage(e)})`;
       }
@@ -104,7 +116,8 @@ export class AttachmentStore {
     }
 
     for (const attachment of atts.filter((attachment) => attachment.kind === 'image')) {
-      parts.push({ type: 'image_url', image_url: { url: this.dataUrl(attachment.id) } });
+      const url = await this.dataUrl(attachment.id);
+      parts.push({ type: 'image_url', image_url: { url } });
     }
 
     if (!parts.length) {

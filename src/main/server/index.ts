@@ -26,14 +26,15 @@ async function main() {
   const blobs = new LocalBlobStore(join(dataDir, 'blobs'));
   const { platform, events } = createNodePlatform({ appVersion: '0.1.0' });
 
-  const core = await bootCore({ dataDir, platform, events, database: backendFromUrl(process.env.PENGY_DATABASE_URL) });
+  const core = await bootCore({ dataDir, platform, events, blobs, database: backendFromUrl(process.env.PENGY_DATABASE_URL) });
 
   const running = await startHttpServer(
     {
       token,
       handlers: core.handlers,
       events,
-      blobs,
+      blobs: core.blobs,
+      handleFrameRequest: core.handleFrameRequest,
       staticDir: existsSync(staticDir) ? staticDir : undefined,
       host: {
         name: process.env['PENGY_SERVER_NAME'] ?? `${theme.brand.shortName} Server`,

@@ -160,7 +160,7 @@ const historyHandlers = ({ threads, transcripts, attachments, threadService }: D
     'threads:createSideChat': (_e, id, userIndex, source) => threadService.createSideChat(id, userIndex, source),
     'sideChats:list': (_e, id) => threads.sideChats(id),
     'attachments:add': (_e, name, mime, bytes) => attachments.add(name, mime, bytes),
-    'attachments:data': (_e, id) => attachments.dataUrl(id) ?? null,
+    'attachments:data': async (_e, id) => (await attachments.dataUrl(id)) ?? null,
     'attachments:remove': (_e, id) => attachments.remove(id)
   }) satisfies Partial<Handlers>;
 

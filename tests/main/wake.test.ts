@@ -51,7 +51,7 @@ async function setup({ hold = false, isWorker = false } = {}) {
     sessions,
     agent: agent as unknown as RunDeps['agent'],
     networkApprovals: { allow: () => {}, allowListening: () => {} },
-    attachments: { resolve: (attachments) => attachments, content: async (content) => content },
+    attachments: { resolve: async (attachments) => attachments, content: async (content) => content },
     jobs: { finished: () => finished as never, markTold: (ids) => void (finished = finished.filter((job) => !ids.includes(job.id))) },
     hooks: { isBackground: () => isWorker } as RunDeps['hooks'],
     projects: {

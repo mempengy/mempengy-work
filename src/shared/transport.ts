@@ -23,8 +23,20 @@ export interface WebBootstrap {
   appVersion: string;
 }
 
-/** Channels that carry large binary payloads and should stream over `/api/blobs/*` instead of JSON-RPC. */
-export const BINARY_CHANNELS = new Set<string>(['artifacts:getBytes', 'artifacts:saveBytes', 'artifacts:exportDocx', 'artifacts:exportPdf']);
+/** Channels that return `Uint8Array | null` and stream via `POST /api/rpc/binary` instead of JSON-RPC. */
+export const BINARY_RETURN_CHANNELS = new Set<string>(['artifacts:getBytes', 'artifacts:exportDocx', 'artifacts:exportPdf', 'artifacts:blank']);
+
+/** Channels that carry large binary payloads (uploads or downloads). */
+export const BINARY_CHANNELS = new Set<string>([...BINARY_RETURN_CHANNELS, 'artifacts:saveBytes', 'attachments:add']);
+
+/** Placeholder substituted for `Uint8Array` RPC arguments uploaded via `PUT /api/blobs`. */
+export interface BlobArgRef {
+  __pengyBlobKey: string;
+}
+
+export function isBlobArgRef(value: unknown): value is BlobArgRef {
+  return typeof value === 'object' && value !== null && typeof (value as BlobArgRef).__pengyBlobKey === 'string';
+}
 
 /** Well-known host discovery response (`GET /.well-known/mempengy`). */
 export interface HostDiscovery {

@@ -1,10 +1,11 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, normalize, resolve } from 'node:path';
+import { Readable } from 'node:stream';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { EventChannel, IpcEvents } from '../../shared/ipc';
-import type { EventFrame, HostDiscovery, RpcRequest, RpcResponse, WebBootstrap } from '../../shared/transport';
+import { isBlobArgRef, type EventFrame, type HostDiscovery, type RpcRequest, type RpcResponse, type WebBootstrap } from '../../shared/transport';
 import type { BlobStore } from '../persistence/blob-store';
 import type { EventHub } from '../platform/types';
 import { theme } from '../../themes/active';
@@ -20,6 +21,8 @@ export interface HttpServerOptions {
   events: EventHub;
   /** Binary storage backend backing `/api/blobs/*`. */
   blobs: BlobStore;
+  /** Optional headless frame handler backing `GET /frames/*`. */
+  handleFrameRequest?: (pathname: string, search?: string) => Promise<Response>;
   /** Optional directory containing the built Vite renderer (`out/renderer`). */
   staticDir?: string;
   /** Advertised host metadata for `GET /.well-known/mempengy` and `/api/bootstrap`. */
@@ -117,6 +120,32 @@ function serveStatic(staticDir: string, pathname: string, response: ServerRespon
   response.end(content);
 }
 
+function isBinaryResult(value: unknown): value is Uint8Array {
+  return value instanceof Uint8Array || Buffer.isBuffer(value);
+}
+
+async function resolveBlobArgs(args: unknown[], blobs: BlobStore): Promise<{ resolved: unknown[]; cleanupKeys: string[] }> {
+  const cleanupKeys: string[] = [];
+  const resolved = await Promise.all(
+    args.map(async (arg) => {
+      if (!isBlobArgRef(arg)) {
+        return arg;
+      }
+
+      const bytes = await blobs.get(arg.__pengyBlobKey);
+      if (!bytes) {
+        throw new Error(`Uploaded blob not found: ${arg.__pengyBlobKey}`);
+      }
+
+      cleanupKeys.push(arg.__pengyBlobKey);
+
+      return bytes;
+    })
+  );
+
+  return { resolved, cleanupKeys };
+}
+
 /** Creates and starts the transport-agnostic HTTP + WebSocket server for Mempengy Work. */
 export async function startHttpServer(options: HttpServerOptions, port = 0, host = '127.0.0.1'): Promise<RunningHttpServer> {
   const discovery: HostDiscovery = {
@@ -151,6 +180,26 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       return;
     }
 
+    // Sandboxed HTML/A2UI frame route: GET /frames/*
+    if (request.method === 'GET' && pathname.startsWith('/frames/') && options.handleFrameRequest) {
+      try {
+        const frameResponse = await options.handleFrameRequest(pathname, url.search);
+        const headers: Record<string, string> = {};
+        frameResponse.headers.forEach((value, key) => {
+          headers[key] = value;
+        });
+        const body = Buffer.from(await frameResponse.arrayBuffer());
+        response.writeHead(frameResponse.status, { ...headers, 'content-length': body.byteLength });
+        response.end(body);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        response.writeHead(500);
+        response.end(message);
+      }
+
+      return;
+    }
+
     // Protected API routes.
     if (pathname.startsWith('/api/')) {
       if (!isAuthorized(request, url, options.token)) {
@@ -159,8 +208,9 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         return;
       }
 
-      // JSON-RPC dispatch: POST /api/rpc
-      if (request.method === 'POST' && pathname === '/api/rpc') {
+      // Binary-return RPC dispatch: POST /api/rpc/binary (streams Uint8Array directly without JSON bloat)
+      if (request.method === 'POST' && pathname === '/api/rpc/binary') {
+        const cleanupKeys: string[] = [];
         try {
           const raw = await readBody(request);
           const body = JSON.parse(raw.toString('utf8')) as RpcRequest;
@@ -172,11 +222,60 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           }
 
           const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
-          const result = await handler(senderId, ...(Array.isArray(body.args) ? body.args : []));
+          const { resolved, cleanupKeys: keys } = await resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs);
+          cleanupKeys.push(...keys);
+          const result = await handler(senderId, ...resolved);
+          if (result === null || result === undefined) {
+            response.writeHead(204);
+            response.end();
+
+            return;
+          }
+
+          if (!isBinaryResult(result)) {
+            sendJson(response, 500, { ok: false, error: `Channel ${body.channel} did not return binary data` } satisfies RpcResponse);
+
+            return;
+          }
+
+          response.writeHead(200, {
+            'content-type': 'application/octet-stream',
+            'content-length': result.byteLength
+          });
+          response.end(result);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          sendJson(response, 500, { ok: false, error: message } satisfies RpcResponse);
+        } finally {
+          await Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined)));
+        }
+
+        return;
+      }
+
+      // JSON-RPC dispatch: POST /api/rpc
+      if (request.method === 'POST' && pathname === '/api/rpc') {
+        const cleanupKeys: string[] = [];
+        try {
+          const raw = await readBody(request);
+          const body = JSON.parse(raw.toString('utf8')) as RpcRequest;
+          const handler = options.handlers[body.channel];
+          if (!handler) {
+            sendJson(response, 404, { ok: false, error: `Unknown channel: ${body.channel}` } satisfies RpcResponse);
+
+            return;
+          }
+
+          const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
+          const { resolved, cleanupKeys: keys } = await resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs);
+          cleanupKeys.push(...keys);
+          const result = await handler(senderId, ...resolved);
           sendJson(response, 200, { ok: true, result } satisfies RpcResponse);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           sendJson(response, 500, { ok: false, error: message } satisfies RpcResponse);
+        } finally {
+          await Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined)));
         }
 
         return;
@@ -198,11 +297,11 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         return;
       }
 
-      // Blob download: GET /api/blobs/:key
+      // Blob download (streamed): GET /api/blobs/:key
       if (request.method === 'GET' && pathname.startsWith('/api/blobs/')) {
         const key = pathname.slice('/api/blobs/'.length);
-        const data = await options.blobs.get(key);
-        if (!data) {
+        const stream = await options.blobs.stream(key);
+        if (!stream) {
           response.writeHead(404);
           response.end('Blob not found');
 
@@ -212,9 +311,9 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         const meta = await options.blobs.meta(key);
         response.writeHead(200, {
           'content-type': meta?.contentType ?? 'application/octet-stream',
-          'content-length': data.byteLength
+          ...(meta ? { 'content-length': meta.size } : {})
         });
-        response.end(data);
+        Readable.fromWeb(stream as never).pipe(response);
 
         return;
       }

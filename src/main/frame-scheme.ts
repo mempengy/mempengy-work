@@ -19,6 +19,43 @@ export interface FrameServer {
   serve(respond: (url: string) => Response | Promise<Response>): void;
 }
 
+export interface HeadlessFrameServer extends FrameServer {
+  /** Handles an HTTP `GET /frames/<host>/<path>` request by forwarding it to the registered frame handler. */
+  handleRequest(pathname: string, search?: string): Promise<Response>;
+}
+
+const HEADLESS_FRAME_CSP =
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: 'self'; font-src data: 'self'; connect-src 'none'";
+
+/** Headless HTTP-backed FrameServer for `mempengy-server` (maps `/frames/<rest>` to `${FRAME_SCHEME}://<rest>`). */
+export function createHeadlessFrameServer(): HeadlessFrameServer {
+  let answer: ((url: string) => Response | Promise<Response>) | undefined;
+
+  return {
+    serve: (respond) => {
+      answer = respond;
+    },
+    handleRequest: async (pathname, search = '') => {
+      if (!answer) {
+        return new Response('Not found', { status: 404 });
+      }
+
+      const rest = pathname.replace(/^\/frames\/?/, '');
+      if (!rest) {
+        return new Response('Not found', { status: 404 });
+      }
+
+      const upstream = await answer(`${FRAME_SCHEME}://${rest}${search}`);
+      const headers = new Headers(upstream.headers);
+      if (!headers.has('content-security-policy')) {
+        headers.set('content-security-policy', HEADLESS_FRAME_CSP);
+      }
+
+      return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers });
+    }
+  };
+}
+
 /**
  * The app's sandboxed page scheme. Its frames are kept off the network and away from the camera, microphone and the like, whoever
  * serves the files. WebRTC gets past both; that gap is known (docs/show-tools-plan.md).
