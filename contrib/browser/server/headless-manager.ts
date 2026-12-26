@@ -3,6 +3,7 @@ import type { BrowserEvent, BrowserFrameEvent, BrowserInputEvent, BrowserTabInfo
 import { parseWebAddress } from './address';
 import { CdpClient } from './cdp-client';
 import { wait } from './wait';
+import { WorkingTabs } from './working';
 
 const DEFAULT_WIDTH = 1280;
 const DEFAULT_HEIGHT = 800;
@@ -19,6 +20,7 @@ interface HeadlessTabState {
   canForward: boolean;
   width: number;
   height: number;
+  visible: boolean;
   streaming: boolean;
   lastFrame: string;
   refs: Map<string, { role: string; name: string; backendDOMNodeId?: number }>;
@@ -306,11 +308,33 @@ export class HeadlessBrowserManager {
   private readonly current = new Map<string, string>();
   private readonly busyN = new Map<string, number>();
   private readonly controlled = new Set<string>();
+  private readonly working: WorkingTabs;
 
   constructor(
     private readonly emitEvent: (event: BrowserEvent) => void,
     private readonly emitFrame: (frame: BrowserFrameEvent) => void
-  ) {}
+  ) {
+    this.working = new WorkingTabs((id, isWorking) => {
+      if (!this.tabs.has(id)) {
+        return;
+      }
+
+      this.emitEvent({ type: isWorking ? 'working' : 'idle', ...this.describeTab(id) });
+      const service = this.tabs.get(id);
+      if (service) {
+        this.syncScreencast(service);
+      }
+    });
+  }
+
+  private syncScreencast(service: HeadlessBrowserService): void {
+    const shouldStream = service.stateObj.visible || this.working.has(service.stateObj.id);
+    if (shouldStream) {
+      void service.startScreencast().catch(() => undefined);
+    } else {
+      void service.stopScreencast();
+    }
+  }
 
   private async ensureClient(): Promise<CdpClient> {
     if (this.cdp) {
@@ -421,6 +445,7 @@ export class HeadlessBrowserManager {
       canForward: false,
       width: DEFAULT_WIDTH,
       height: DEFAULT_HEIGHT,
+      visible: false,
       streaming: false,
       lastFrame: '',
       refs: new Map()
@@ -449,10 +474,14 @@ export class HeadlessBrowserManager {
   }
 
   workingTabs(): BrowserTabInfo[] {
-    return [...this.busyN.entries()]
-      .filter(([, count]) => count > 0)
-      .map(([id]) => this.describeTab(id))
-      .filter((tab) => Boolean(tab.threadId));
+    return this.working
+      .list()
+      .filter((id) => this.tabs.has(id))
+      .map((id) => this.describeTab(id));
+  }
+
+  endTurn(threadId: string): void {
+    this.working.end(threadId);
   }
 
   use(threadId: string, tabId?: string): { id: string; svc: HeadlessBrowserService } {
@@ -490,13 +519,15 @@ export class HeadlessBrowserManager {
     }
 
     if (!rect || rect.width <= 0 || rect.height <= 0) {
-      await svc.stopScreencast();
+      svc.stateObj.visible = false;
+      this.syncScreencast(svc);
 
       return;
     }
 
+    svc.stateObj.visible = true;
     await svc.setViewport(rect.width, rect.height);
-    await svc.startScreencast();
+    this.syncScreencast(svc);
   }
 
   async close(tabId: string): Promise<void> {
@@ -505,6 +536,7 @@ export class HeadlessBrowserManager {
       return;
     }
 
+    this.working.drop(tabId);
     const info = this.describeTab(tabId);
     this.tabs.delete(tabId);
     this.busyN.delete(tabId);
@@ -524,14 +556,14 @@ export class HeadlessBrowserManager {
     const opened = targetId && this.tabs.has(targetId) ? this.tabs.get(targetId)! : (await this.open(threadId, undefined, undefined, true), this.tabs.get(this.current.get(threadId)!)!);
     const id = opened.stateObj.id;
     this.busyN.set(id, (this.busyN.get(id) ?? 0) + 1);
-    this.emitEvent({ type: 'working', ...this.describeTab(id) });
+    this.emitEvent({ type: 'state', ...this.describeTab(id) });
+    this.working.use(threadId, id);
     try {
-      return await task({ id, svc: opened, isLast: () => true });
+      return await task({ id, svc: opened, isLast: () => (this.busyN.get(id) ?? 1) <= 1 });
     } finally {
-      const next = Math.max(0, (this.busyN.get(id) ?? 1) - 1);
-      this.busyN.set(id, next);
-      if (next === 0) {
-        this.emitEvent({ type: 'idle', ...this.describeTab(id) });
+      this.busyN.set(id, Math.max(0, (this.busyN.get(id) ?? 1) - 1));
+      if (this.tabs.has(id)) {
+        this.emitEvent({ type: 'state', ...this.describeTab(id) });
       }
     }
   }

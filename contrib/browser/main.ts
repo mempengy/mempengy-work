@@ -84,7 +84,12 @@ export const browserMain: MainFeature = {
       agentExtension: {
         promptNote: (toolNames) => (toolNames.has('browser_navigate') ? `\n\n${BROWSING_NOTE}` : '')
       },
-      hooks: { onTurnEnd: (threadId) => manager?.endTurn(threadId) },
+      hooks: {
+        onTurnEnd: (threadId) => {
+          manager?.endTurn(threadId);
+          headless?.endTurn(threadId);
+        }
+      },
       onThreadDeleted: (threadId) => {
         manager?.closeThread(threadId);
         void headless?.closeThread(threadId);
