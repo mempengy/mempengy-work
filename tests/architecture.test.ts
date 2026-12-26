@@ -415,3 +415,15 @@ test('the core does not name the huddle', () => {
   );
   assert.deepEqual(naming, []);
 });
+
+test('headless persistence, server, and node platform layers do not import electron', () => {
+  const headlessFiles = [
+    ...files('src/main/persistence'),
+    ...files('src/main/server'),
+    ...files('src/main/platform').filter((file) => !file.endsWith('electron-platform.ts'))
+  ];
+  assert.deepEqual(
+    offenders(headlessFiles, (source) => source === 'electron'),
+    []
+  );
+});

@@ -3,6 +3,24 @@ import './index.css';
 import { App } from './App';
 import { startFeatures } from './contrib-host/registry';
 import { rendererFeatures } from '../../../contrib/renderer';
+import { createWebTransport } from './transport/web-transport';
 
-startFeatures(rendererFeatures);
-render(<App />, document.getElementById('app')!);
+async function bootstrap() {
+  // When served by mempengy-server (no Electron preload), probe /api/bootstrap and install the HTTP/WS window.pengy shim.
+  if (!window.pengy && typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)) {
+    try {
+      const res = await fetch('/api/bootstrap', { method: 'GET' });
+      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+        const token = new URLSearchParams(window.location.search).get('token') ?? undefined;
+        window.pengy = createWebTransport({ token });
+      }
+    } catch {
+      // Static preview mode (dev/fakeBackend) continues without window.pengy.
+    }
+  }
+
+  startFeatures(rendererFeatures);
+  render(<App />, document.getElementById('app')!);
+}
+
+void bootstrap();

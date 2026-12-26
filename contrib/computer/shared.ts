@@ -15,6 +15,8 @@ const seeing = (tools: Record<string, ContribTool>): Record<string, ContribTool>
 export const computer: FeatureManifest = {
   id: 'computer',
   requiresWindow: true,
+  environments: ['desktop'],
+  hostCapabilities: ['computer'],
   // It asks the user on cards of its own, guards every agent's shell, keeps its state in its own database and can stop a run.
   capabilities: ['agent-extension', 'full-hooks', 'runs', 'core-stores'],
   tools: seeing({

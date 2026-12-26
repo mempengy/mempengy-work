@@ -31,6 +31,7 @@ const showingPages = (tools: Record<string, ContribTool>): Record<string, Contri
 export const browser: FeatureManifest = {
   id: 'browser',
   requiresWindow: true,
+  hostCapabilities: ['nativeBrowser'],
   // It keeps one native view for each tab, in the windows, follows the chats' jobs and folders, and reads what the sandbox denies.
   capabilities: ['agent-extension', 'runs', 'core-stores'],
   tools: showingPages({
