@@ -7,7 +7,7 @@ import { createSqliteBackend, sqliteSchema, wrapSqliteDatabase } from '../../src
 import { postgresSchema } from '../../src/main/persistence/postgres-dialect';
 import { openLocalDatabase } from '../../src/main/persistence/sqlite-local';
 import { ThreadStore } from '../../src/main/db';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely';
 import { buildMigrations as computerMigrations } from '../../contrib/computer/server/migrations';
 import { buildMigrations as workerMigrations } from '../../contrib/worker/server/migrations';
@@ -208,7 +208,7 @@ describe('Kysely Migrator & portable db.schema', () => {
     ] as const;
 
     for (const [name, migrations] of sets) {
-      const db = wrapSqliteDatabase(new DatabaseSync(':memory:'));
+      const db = wrapSqliteDatabase(createTestDb());
       try {
         await runKyselyMigrations(db as unknown as Kysely<unknown>, migrations, { migrationTableName: `kysely_migrations_${name}` });
         // Second run is a clean no-op.

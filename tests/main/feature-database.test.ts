@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sql } from 'kysely';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
 import { openFeatureDatabase, localFeatureDatabases } from '../../src/main/persistence/sqlite-features';
 import type { MainFeature } from '../../src/main/contrib-host/types';
@@ -144,7 +144,7 @@ test("a feature's data travels in an export and comes back for the chats that we
   const srcFeatureDb = sourceFeature.db();
   await srcFeatureDb.run(srcFeatureDb.kysely.insertInto('note').values({ chat: 't1', body: 'from the file' }));
   await srcFeatureDb.run(srcFeatureDb.kysely.insertInto('note').values({ chat: 't2', body: 'this chat is already there' }));
-  const sourceDb = new DatabaseSync(':memory:');
+  const sourceDb = createTestDb();
   migrateDatabase(sourceDb);
   for (const id of ['t1', 't2']) {
     sourceDb.prepare("INSERT INTO threads (id, title, model, created_at, updated_at, workspace) VALUES (?, 'Chat', 'm', 1, 2, '/x')").run(id);
@@ -163,7 +163,7 @@ test("a feature's data travels in an export and comes back for the chats that we
   const target = mkdtempSync(join(tmpdir(), 'feature-db-'));
   const targetFeature = notesFeature();
   const targetHost = await createFeatureHost([targetFeature], hostDeps(target));
-  const targetDb = new DatabaseSync(':memory:');
+  const targetDb = createTestDb();
   migrateDatabase(targetDb);
   targetDb.prepare("INSERT INTO threads (id, title, model, created_at, updated_at, workspace) VALUES ('t2', 'Chat', 'm', 1, 2, '/x')").run();
   await applyImport({

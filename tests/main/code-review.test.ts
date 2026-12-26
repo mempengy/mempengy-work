@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { codeReviewMain } from '../../contrib/code-review/main';
 import {
   estimateDiffTokens,
@@ -113,7 +113,7 @@ test('mention-guard detects and strips dynamic persona names cleanly', () => {
 });
 
 test('CodeReviewStore persists sessions, local threads, private notes, and review runs', async () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   for (const step of compileMigrationSteps(migrationModules)) {
     db.exec(step);
   }
@@ -237,7 +237,7 @@ test('git-provider keeps every file of a diff longer than the 30,000 characters 
 });
 
 test('a reply to a finding keeps its link to the finding', async () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   for (const step of compileMigrationSteps(migrationModules)) {
     db.exec(step);
   }

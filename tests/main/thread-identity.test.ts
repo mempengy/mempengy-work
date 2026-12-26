@@ -1,6 +1,6 @@
 import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb, type TestDb } from '../support/db-fixture';
 import { test } from 'node:test';
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { emptyCheckpoint } from '@langchain/langgraph';
@@ -8,7 +8,7 @@ import { DatabaseSaver } from '../../src/main/agent/checkpointer';
 import { compactionNote } from '../../src/main/agent/internal-messages';
 import { openStores } from '../support/stores';
 import { migrateDatabase } from '../../src/main/migrations';
-const identities = (db: DatabaseSync) =>
+const identities = (db: TestDb) =>
   Object.fromEntries(
     (db.prepare('SELECT id, kind, title_source AS source FROM threads ORDER BY id').all() as { id: string; kind: string; source: string }[]).map((row) => [
       row.id,
@@ -28,7 +28,7 @@ test('a chosen title is kept even when it reads like one the app would write', a
 });
 
 test('opening a database again changes nothing', () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at, kind, title_source) VALUES ('t', 'New chat', 'm', 1, 1, 'chat', 'user')").run();
   migrateDatabase(db);
@@ -40,7 +40,7 @@ test('a compaction turn is found by its mark, and in older checkpoints by its pr
   marked.content = 'Reworded since.';
   const notes = { marked, old: new HumanMessage('[Mempengy] The earlier conversation was just summarized.') };
   for (const [name, note] of Object.entries(notes)) {
-    const db = new DatabaseSync(':memory:');
+    const db = createTestDb();
     migrateDatabase(db);
     const saver = await DatabaseSaver.open(wrapSqliteDatabase(db));
     const save = (id: string, messages: unknown[], parent?: string) =>

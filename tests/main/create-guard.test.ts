@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
@@ -9,7 +9,7 @@ import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
 import { BLANK_DOC } from '../../src/shared/blank-doc';
 
 test('a create with a title in use changes nothing unless replace is passed', async () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(wrapSqliteDatabase(db));
@@ -23,7 +23,7 @@ test('a create with a title in use changes nothing unless replace is passed', as
 });
 
 test('a new doc with only the empty title and body can be filled without replace', async () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(wrapSqliteDatabase(db));

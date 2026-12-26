@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import { test } from 'node:test';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { BlockRefusal, DocBlockStore, renderBlocks } from '../../src/main/doc-blocks';
 import { migrateDatabase } from '../../src/main/migrations';
 import { splitBlocks } from '../../src/shared/block-merge';
 import { positionBetween } from '../../src/shared/position-keys';
 
 async function setup() {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();

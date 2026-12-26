@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb, type TestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../../src/main/migrations';
 import { openStores } from '../support/stores';
 
-const names = (db: DatabaseSync) => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((row) => row.name);
-const columns = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name);
+const names = (db: TestDb) => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((row) => row.name);
+const columns = (db: TestDb, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name);
 
 test('a new database gets every table including FTS5 indexes, and running again changes nothing', () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   migrateDatabase(db);
   for (const table of ['threads', 'items', 'items_fts', 'thread_titles', 'artifacts_fts', 'projects', 'workspaces', 'artifacts', 'comments', 'lg_checkpoints', 'blobs', '_feature_migrations']) {

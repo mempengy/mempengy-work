@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, createWriteStream } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb, type TestDb } from '../support/db-fixture';
 import { test } from 'node:test';
 import yazl from 'yazl';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -13,7 +13,7 @@ import { exportAll } from '../../src/main/transfer/export';
 import { applyImport, ImportError, previewImport, shiftArtifactRefs } from '../../src/main/transfer/import';
 
 function freshDb() {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   db.exec('PRAGMA foreign_keys = ON');
 
@@ -21,7 +21,7 @@ function freshDb() {
 }
 
 /** A small but complete library: one chat that links a document, with a version, a comment, a checkpoint and usage. */
-function seed(db: DatabaseSync, id = 't1') {
+function seed(db: TestDb, id = 't1') {
   db.prepare("INSERT OR IGNORE INTO workspaces (id, name, created_at) VALUES ('w1', 'Personal', 1)").run();
   db.prepare("INSERT OR IGNORE INTO projects (id, workspace_id, name, created_at) VALUES ('p1', 'w1', 'Notes', 1)").run();
   db.prepare(
@@ -43,7 +43,7 @@ function seed(db: DatabaseSync, id = 't1') {
   ).run(id);
 }
 
-const dump = (db: DatabaseSync, sql: string) =>
+const dump = (db: TestDb, sql: string) =>
   JSON.parse(JSON.stringify(db.prepare(sql).all(), (_k, value) => (value instanceof Uint8Array ? Buffer.from(value).toString('base64') : value)));
 
 function folders() {
@@ -55,7 +55,7 @@ function folders() {
   return { root, dir, workspaceRoot: `${dir}-workspaces` };
 }
 
-async function exportOf(db: DatabaseSync, paths: ReturnType<typeof folders>) {
+async function exportOf(db: TestDb, paths: ReturnType<typeof folders>) {
   const out = join(paths.root, 'out.zip');
   await exportAll({
     db: wrapSqliteDatabase(db),
@@ -258,7 +258,7 @@ test('every id, foreign key and path of an exported table says how it is importe
 });
 
 /** A chat whose document names itself, with a comment and a reply, so that ids shift on import. */
-function seedLinked(db: DatabaseSync, id: string) {
+function seedLinked(db: TestDb, id: string) {
   seed(db, id);
   const documentId = (db.prepare('SELECT MAX(id) AS id FROM artifacts').get() as { id: number }).id;
   const commentId = (db.prepare('SELECT MAX(id) AS id FROM comments').get() as { id: number }).id;

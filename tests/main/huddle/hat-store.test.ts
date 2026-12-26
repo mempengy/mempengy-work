@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../../support/db-fixture';
 import { migrateDatabase } from '../../../src/main/migrations';
 import { HatStore, TeamStore, hatLookup } from '../../../contrib/huddle/server/hat-store';
 import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
 import { huddleDbOf } from '../../support/huddle-db';
 
 function setup() {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
 
   return { hats: new HatStore(huddleDbOf(db)), teams: new TeamStore(huddleDbOf(db)) };
@@ -58,7 +58,7 @@ test('a saved team keeps its experts in order, and an edit keeps its id', () => 
 });
 
 test('a description over the limit is refused, and one cut mid-word by the old limit is tidied on read', async () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   const hats = new HatStore(huddleDbOf(db));
   const hat = hats.save({ ...input, short: 'a'.repeat(160) });
@@ -74,7 +74,7 @@ test('a description over the limit is refused, and one cut mid-word by the old l
 });
 
 test('an expert cannot take the name of the agent', () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   const hats = new HatStore(huddleDbOf(db), () => 'Pengy');
   assert.throws(() => hats.save({ ...input, name: 'pengy' }), /main chat/);

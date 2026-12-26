@@ -7,7 +7,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
 import type { StructuredToolInterface } from '@langchain/core/tools';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,7 +24,7 @@ const LONG = 'Prices rise in spring. '.repeat(40).trim();
 const BRIEF = `# Brief\n\nIntro.\n\n## Pricing\n\n${LONG}\n\n### Tiers\n\nThree tiers.\n\n## Risks\n\nChurn.\n\n## Later\n\n[[pending: next steps]]\n`;
 
 async function setup() {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(wrapSqliteDatabase(db));

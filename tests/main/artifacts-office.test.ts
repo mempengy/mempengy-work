@@ -3,14 +3,14 @@ import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import { saveText } from './save-text';
 import { editText } from './edit-text';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { officeTools } from '../../contrib/office/server/tools';
 import { blankOffice, textOf } from '../../contrib/office/common/engine/office';
 
 async function setup() {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   for (const id of ['t1', 't2']) {

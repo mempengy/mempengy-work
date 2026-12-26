@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../../src/main/migrations';
 import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import { ThreadStore } from '../../src/main/db';
@@ -9,7 +9,7 @@ import { SessionStore } from '../../src/main/sessions';
 import { chatTools } from '../../src/main/agent/tools/chat-tools';
 
 async function setup() {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   const appDb = wrapSqliteDatabase(db);
   const threads = new ThreadStore(appDb);

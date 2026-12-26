@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
@@ -99,7 +99,7 @@ test('unsupported blocks, wide table rows and pending sections', async () => {
 });
 
 test('writes report broken syntax, and artifact_lint checks what is there', async () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const tools = artifactTools(new ArtifactStore(wrapSqliteDatabase(db)), new CommentStore(wrapSqliteDatabase(db)));

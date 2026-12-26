@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { openStores } from '../support/stores';
 import { wrapFeatureDatabase } from '../../src/main/persistence/sqlite-features';
 import { WorkerStore } from '../../contrib/worker/server/store';
@@ -26,7 +26,7 @@ async function setup() {
   git(root, 'add', '.');
   git(root, 'commit', '-q', '-m', 'first');
   const { db, threads, appDb } = openStores(join(dataDir, 'app.db'));
-  const workerDatabase = new DatabaseSync(':memory:');
+  const workerDatabase = createTestDb();
   compileMigrationSteps(migrationModules).forEach((step) => workerDatabase.exec(step));
   const store = new WorkerStore(wrapFeatureDatabase(workerDatabase), dataDir);
   const parent = await threads.create(null, 'm', { title: 'Parent', projectId: null, parentId: null, workspaceId: null, mode: 'code' });

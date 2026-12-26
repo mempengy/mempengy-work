@@ -1,19 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { DatabaseSync } from 'node:sqlite';
+import { type TestDb } from '../../support/db-fixture';
 import { wrapFeatureDatabase } from '../../../src/main/persistence/sqlite-features';
 import type { HuddleDatabase } from '../../../contrib/huddle/server/db-types';
 import { dropChatData, exportHuddleData, importHuddleData, sweepHuddleData } from '../../../contrib/huddle/server/data';
 import { huddleFixture as open } from '../../support/huddle-db';
 
-const all = (db: DatabaseSync, sql: string) =>
+const all = (db: TestDb, sql: string) =>
   db
     .prepare(sql)
     .all()
     .map((row) => ({ ...row }));
 
 /** A chat's huddle: one member, a message that names a document and a comment, a reply to it, a question about it, and an inbox line. */
-function seed(db: DatabaseSync, chat: string) {
+function seed(db: TestDb, chat: string) {
   db.prepare("INSERT INTO huddles (id, thread_id, status, budget_tokens, started_at) VALUES (?, ?, 'ended', 1, 1)").run(`${chat}-huddle`, chat);
   db.prepare("INSERT INTO huddle_members (thread_id, huddle_id, hat_id, name, status, created_at) VALUES (?, ?, 'critic', 'Critic', 'done', 1)").run(
     `${chat}-critic`,

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import { replaceByTool } from './edit-text';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
@@ -15,7 +15,7 @@ import type { Actor } from '../../src/shared/actor';
 const HTML = '<!doctype html><html><body><p>Hi</p></body></html>';
 
 async function setup(areRequired: boolean) {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();

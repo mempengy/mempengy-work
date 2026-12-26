@@ -437,3 +437,9 @@ test('no file in contrib/ imports node:sqlite or references DatabaseSync', () =>
   const offending = files('contrib').filter((file) => /node:sqlite|\bDatabaseSync\b/.test(readFileSync(join(root, file), 'utf8')));
   assert.deepEqual(offending, []);
 });
+
+test('tests import the database driver only through tests/support/db-fixture.ts', () => {
+  const importsDirectDriver = (file: string) => /^\s*import\s+(?:type\s+)?[^;]*?from\s+['"]node:sqlite['"]/m.test(readFileSync(join(root, file), 'utf8'));
+  const offending = files('tests').filter((file) => file !== 'tests/support/db-fixture.ts' && importsDirectDriver(file));
+  assert.deepEqual(offending, []);
+});

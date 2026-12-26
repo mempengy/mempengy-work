@@ -1,24 +1,17 @@
 import { HuddleRecords } from '../../contrib/huddle/server/records';
-import { DatabaseSync } from 'node:sqlite';
-import { wrapFeatureDatabase } from '../../src/main/persistence/sqlite-features';
 import type { HuddleDatabase } from '../../contrib/huddle/server/db-types';
 import { migrationModules } from '../../contrib/huddle/server/migrations';
 import { HuddleStore } from '../../contrib/huddle/server/store';
+import { openFeatureFixture, type TestDb, wrapFeatureDatabase } from './db-fixture';
 
-import { compileMigrationSteps } from '../../src/main/persistence/sqlite-dialect';
-
-export function huddleFixture() {
-  const raw = new DatabaseSync(':memory:');
-  for (const step of compileMigrationSteps(migrationModules)) {
-    raw.exec(step);
-  }
-  return raw;
+export function huddleFixture(): TestDb {
+  return openFeatureFixture<HuddleDatabase>(migrationModules).raw;
 }
 
-const opened = new WeakMap<DatabaseSync, HuddleRecords>();
+const opened = new WeakMap<TestDb, HuddleRecords>();
 
 /** The huddle's own database for a test's app database: one per app database, in memory. */
-export function huddleDbOf(appDb: DatabaseSync): HuddleRecords {
+export function huddleDbOf(appDb: TestDb): HuddleRecords {
   let database = opened.get(appDb);
   if (!database) {
     opened.set(
@@ -41,7 +34,7 @@ export function huddleDbOf(appDb: DatabaseSync): HuddleRecords {
 }
 
 /** A huddle store on that database, which marks a member's chat in the app's database as the app does. */
-export function newHuddleStore(appDb: DatabaseSync): HuddleStore {
+export function newHuddleStore(appDb: TestDb): HuddleStore {
   return new HuddleStore(huddleDbOf(appDb), (threadId) => {
     appDb.prepare("UPDATE threads SET kind = 'agent' WHERE id = ?").run(threadId);
   });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +13,7 @@ import { Settings, type Cipher } from '../../src/main/settings';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 
 const store = () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
 
   return new UsageStore(wrapSqliteDatabase(db));
@@ -51,7 +51,7 @@ test('a budget counts a cached token at a tenth of an uncached one', async () =>
 });
 
 test('calls older than a year are deleted, and newer ones kept', async () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   const usageStore = new UsageStore(wrapSqliteDatabase(db));
   const now = new Date(2026, 2, 10, 12);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestDb } from '../support/db-fixture';
 import JSZip from 'jszip';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ArtifactStore } from '../../src/main/artifacts';
@@ -13,7 +13,7 @@ import { buildDeck, numberFormat } from '../../contrib/office/common/engine/pptx
 import { blankOffice, stripAnchors, textOf } from '../../contrib/office/common/engine/office';
 
 async function setup(workspace = '') {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   for (const id of ['t1', 't2']) {
@@ -415,7 +415,7 @@ test('office_preview without a page shows every slide at once', async () => {
 });
 
 test('office_create fills a blank file the user started without being asked to replace it', async () => {
-  const db = new DatabaseSync(':memory:');
+  const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(wrapSqliteDatabase(db));
