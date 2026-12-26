@@ -15,8 +15,11 @@ import type { SessionStore } from './sessions';
 import { createRuns, createSessions, type Runs } from './boot/runs';
 import { createServices } from './boot/services';
 import { createStores } from './boot/stores';
+import { notifyWhenAway } from './notify';
 import type { AppPaths } from './paths';
 import type { Shutdown } from './shutdown';
+import { appWindows, mainWindow } from './window';
+import { windowEvents } from './window-observers';
 
 const MODEL_REFRESH_MS = 60 * 60 * 1000;
 
@@ -78,7 +81,7 @@ export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown
   const models = createModels(paths, shutdown, library);
   const stores = createStores(paths, models, library.projects);
   const extensions = createExtensions(paths, models, shutdown);
-  const services = createServices(models, shutdown);
+  const services = createServices(models, shutdown, notifyWhenAway);
   // oxlint-disable-next-line prefer-const -- the agent's callbacks name the run coordinator before it is made
   let runs: Runs | undefined;
   // oxlint-disable-next-line prefer-const -- the chat tools query live session state after sessions is made
@@ -93,10 +96,25 @@ export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown
     stopRun: (id) => runs!.runs.stop(id),
     canWake: (id) => runs!.runs.canWake(id),
     sessionStatus: (id) => sessions?.statusOf(id) ?? null,
-    shutdown
+    shutdown,
+    platform: {
+      notifyWhenAway,
+      observeWindows: (observers) =>
+        observers.forEach((observer) => windowEvents.observe(observer as Parameters<typeof windowEvents.observe>[0], appWindows()))
+    }
   });
   sessions = createSessions({ models, stores, extensions, agent: agent.agent, features: agent.features });
   runs = createRuns({ paths, models, stores, services, agent, sessions });
-  registerHandlers({ paths, models, stores, extensions, services, agent, sessions, runs });
+  registerHandlers({
+    paths,
+    models,
+    stores,
+    extensions,
+    services,
+    agent,
+    sessions,
+    runs,
+    captureMainFrame: () => mainWindow()?.webContents.mainFrame
+  });
   scheduleMaintenance({ paths, models, extensions, sessions, shutdown });
 }

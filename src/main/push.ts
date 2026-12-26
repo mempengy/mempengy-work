@@ -1,5 +1,5 @@
-import { createRequire } from 'node:module';
 import type { EventChannel, IpcEvents } from '../shared/ipc';
+import { tryElectron } from './ipc/electron-ui';
 import type { EventHub } from './platform/types';
 
 let activeHub: EventHub | null = null;
@@ -42,13 +42,12 @@ export function broadcast<Channel extends EventChannel>(channel: Channel, payloa
     return;
   }
 
-  try {
-    const req = createRequire(import.meta.url);
-    const { BrowserWindow } = req('electron') as { BrowserWindow: { getAllWindows(): { webContents: ElectronWebContents }[] } };
-    for (const win of BrowserWindow.getAllWindows()) {
-      push(win.webContents, channel, payload);
-    }
-  } catch {
-    // No Electron runtime and no EventHub attached (e.g. unit tests).
+  const electron = tryElectron();
+  if (!electron) {
+    return;
+  }
+
+  for (const win of electron.BrowserWindow.getAllWindows()) {
+    push(win.webContents, channel, payload);
   }
 }
