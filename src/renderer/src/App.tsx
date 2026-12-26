@@ -97,6 +97,7 @@ function runCommandKey(e: KeyboardEvent) {
   }
 
   if (e.key === 'b') {
+    e.preventDefault();
     setSidebarOpen(!sidebarOpen.value);
   }
 
@@ -111,6 +112,7 @@ function runCommandKey(e: KeyboardEvent) {
   // Off the chat page the panes are not on screen.
   const isChatPage = appPage.value === 'chat';
   if (isChatPage && e.key === '\\' && !e.shiftKey) {
+    e.preventDefault();
     setPane(activeId.value, !paneOpen.value);
   } else if (isChatPage && e.shiftKey && (e.code === 'Backslash' || e.key === '|')) {
     e.preventDefault();
@@ -135,15 +137,17 @@ function onKey(e: KeyboardEvent) {
     return;
   }
 
-  if (e.key === 'k') {
+  const key = e.key.toLowerCase();
+  if (key === 'k' && !e.shiftKey && !e.altKey) {
     e.preventDefault();
     searchOpen.value = !searchOpen.value;
-  } else if (!e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') {
+  } else if ((!e.shiftKey && !e.altKey && key === 'n') || (e.shiftKey && !e.altKey && key === 'o')) {
     e.preventDefault();
+    e.stopPropagation();
     searchOpen.value = false;
     settingsOpen.value = false;
     void newThread();
-  } else if (e.metaKey) {
+  } else if (e.metaKey || e.ctrlKey) {
     runCommandKey(e);
   }
 }
@@ -193,11 +197,11 @@ function useAppConnections() {
     const offUsage = connectProviderUsage();
     const offAuth = connectProviderAuthState();
     const offWindows = connectOtherWindows();
-    addEventListener('keydown', onKey);
+    addEventListener('keydown', onKey, true);
     addEventListener('mouseup', onMouseUp);
 
     return () => {
-      removeEventListener('keydown', onKey);
+      removeEventListener('keydown', onKey, true);
       removeEventListener('mouseup', onMouseUp);
       disposed = true;
       cancelUsage?.();
