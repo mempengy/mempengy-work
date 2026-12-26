@@ -21,7 +21,7 @@ export const shellHandlers = ({ projects }: Deps) => {
     'app:environment': () => ({
       surface: electron ? 'electron' : 'web',
       platform: electron ? process.platform : 'server',
-      capabilities: electron ? ['localFolders', 'nativeBrowser', 'computer', 'windowTearOut'] : ['livestreamBrowser'],
+      capabilities: electron ? ['localFolders', 'windowTearOut'] : ['livestreamBrowser'],
       appVersion: electron?.app.getVersion() ?? '0.1.0'
     }),
     'app:takeOpenRequest': async () => {
