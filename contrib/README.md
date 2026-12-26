@@ -485,7 +485,7 @@ the tests, and would not follow dark mode.
 | --------------------------------------------- | -------------------------------------------------------- | ---------------------- | ----------------------------------- |
 | The feature's settings                        | `context.settings`                                       | no                     | no                                  |
 | Data that belongs to chats                    | files in `context.dataDir()`                             | yes                    | yes (as files)                      |
-| Data that needs queries, indexes or many rows | the feature's own SQLite file, `context.database(steps)` | yes                    | yes (as JSON, through `exportData`) |
+| Data that needs queries, indexes or many rows | the feature's own database via Kysely (`server/schema.ts` + `server/migrations/`) | yes                    | yes (as JSON, through `exportData`) |
 
 Use `readJson` and `writeJson` from `src/main/json-file`: `writeJson` replaces a file in one step, so a crash leaves the old one intact.
 `scratchpad/store.ts` is a small store to copy. For data that belongs to chats:
@@ -496,22 +496,71 @@ Use `readJson` and `writeJson` from `src/main/json-file`: `writeJson` replaces a
 
 ### A database of its own
 
-`context.database(steps)` opens a SQLite file that only the feature uses and returns the same handle every time. `steps` is a list of
-SQL strings, run in order, once each; never edit one that has shipped, add a step at the end. A file from a newer build is refused.
+Features that need relational tables define a declarative schema in `contrib/<id>/server/schema.ts` and keep generated Kysely migrations in an optional `contrib/<id>/server/migrations/` folder (Django-style). Never import `node:sqlite` or write raw `CREATE TABLE` SQL in `contrib/` — queries run through Kysely so the same feature works on both SQLite and PostgreSQL.
+
+1. **Define your tables in `server/schema.ts`:**
 
 ```ts
-setup(context) {
-  const db = context.database(['CREATE TABLE note (chat TEXT NOT NULL, body TEXT NOT NULL)', 'CREATE INDEX note_chat ON note (chat)'])
-  return {
-    onThreadDeleted: (chatId) => void db.prepare('DELETE FROM note WHERE chat = ?').run(chatId),
-    sweepOrphans: (liveChatIds) => { /* delete rows of chats that are not in liveChatIds */ },
-    exportData: () => db.prepare('SELECT chat, body FROM note').all(),
-    importData: (data, importedChatIds) => { /* insert the rows of those chats, validating each */ }
+import { col, defineSchema } from '../../../src/feature-api/main';
+
+export const schema = defineSchema({
+  note: {
+    columns: {
+      id: col.autoId(),
+      chat: col.text({ notNull: true }),
+      body: col.text({ notNull: true }),
+      created_at: col.bigint({ notNull: true }) // always use bigint for epoch-ms timestamps
+    },
+    indexes: [{ name: 'note_chat', columns: ['chat'] }]
   }
+});
+```
+
+2. **Generate migrations from the schema diff:**
+
+```sh
+# Scans core + every contrib/*/server/schema.ts and writes numbered Kysely migrations
+npm run make:migration
+
+# Target one feature (optional custom name)
+npm run make:migration -- notes --name add_priority
+
+# Create an empty custom migration (e.g. data backfill or dialect-specific index)
+npm run make:migration -- --empty notes backfill_defaults
+
+# CI check: fails if any schema.ts has unmigrated changes
+npm run make:migration -- --check
+```
+
+This creates `server/migrations/0001_initial.ts` (and subsequent `0002_...ts` files), updates `server/migrations/_snapshot.json`, and regenerates `server/migrations/index.ts` with static imports (so it bundles cleanly into Electron `app.asar` and single-binary servers). Never edit a migration that has shipped — edit `schema.ts` and run `npm run make:migration` again.
+
+3. **Open and query via `FeatureDb<Schema>` (Kysely):**
+
+```ts
+import { compiledSqliteSteps } from './server/migrations';
+
+interface NotesDatabase {
+  note: { id: number; chat: string; body: string; created_at: number };
+}
+
+setup(context) {
+  const db = context.database<NotesDatabase>(compiledSqliteSteps());
+  return {
+    onThreadDeleted: (chatId) => void db.run(db.kysely.deleteFrom('note').where('chat', '=', chatId)),
+    sweepOrphans: (liveChatIds) => {
+      for (const { chat } of db.all(db.kysely.selectFrom('note').select('chat').distinct())) {
+        if (!liveChatIds.has(chat)) {
+          db.run(db.kysely.deleteFrom('note').where('chat', '=', chat));
+        }
+      }
+    },
+    exportData: () => db.all(db.kysely.selectFrom('note').select(['chat', 'body'])),
+    importData: (exported, importedChatIds) => { /* validate and insert via db.kysely.insertInto('note')... */ }
+  };
 }
 ```
 
-- The file is not part of the app's database, so no foreign key reaches a chat. Delete what belongs to a chat in `onThreadDeleted`;
+- The database is isolated from the app's tables, so no foreign key reaches a chat. Delete what belongs to a chat in `onThreadDeleted`;
   `sweepOrphans` is called once at start with the ids of every chat, for what a crash left behind.
 - `exportData` returns JSON that goes into the export as `features/<id>.json`. On import, `importData` gets it back with the ids of the chats
   the import added; chats that were already here are left alone, so ignore rows that belong to any other. Chat ids do not change.
@@ -527,6 +576,7 @@ Tests enforce these, most of them in `tests/architecture.test.ts`:
   `@/components/ui/`. The facade only re-exports, so the core stays free to move what is behind it. To use something else, add its name to the
   facade in the same change, one name at a time: the core then has to keep it working. npm packages are free to use.
 - A file named after a component is capitalized and exports it: `DiceTab.tsx` exports `DiceTab`.
+- No file in `contrib/` may import `node:sqlite` or reference `DatabaseSync` — use `context.database<Schema>()` (Kysely) and `server/schema.ts` + `npm run make:migration`.
 - No new `any`, literal colours, or text written directly in JSX. Take the app's name from `theme.brand` in `src/themes/active`.
 
 ## Troubleshooting
