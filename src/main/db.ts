@@ -1,34 +1,14 @@
-import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { PermissionMode, ThreadMode } from '../shared/events';
 import type { Queue } from '../shared/queue';
 import type { SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
-import { and, desc, eq, inArray, isNotNull, isNull, notExists, sql, type SQLWrapper } from 'drizzle-orm';
-import { OWNED_KINDS, ownerChatOf } from './chat-owner';
-import { orm } from './migrations';
+import { and, sql as drizzleSql, type SQLWrapper } from 'drizzle-orm';
+import { sql, type Selectable } from 'kysely';
+import { OWNED_KINDS, ownerChatOfAsync } from './chat-owner';
 import { kindsWith } from '../shared/thread-kinds';
-import { chatModes, sideChats, threadMeta, threads, type ThreadKind, type TitleSource } from './schema';
+import type { AppDb } from './persistence';
+import type { ThreadKind, ThreadsTable, TitleSource } from './persistence/schema';
 import { copy } from '../themes/active';
-
-/** What a chat list row carries. */
-export const threadRow = {
-  id: threads.id,
-  title: threads.title,
-  workspace: threads.workspace,
-  workspaceId: threads.workspaceId,
-  projectId: threads.projectId,
-  parentId: threads.parentThreadId,
-  model: threads.model,
-  mode: threads.mode,
-  plan: threads.plan,
-  /** The modes features have switched on for the chat, by feature id. */
-  modes: sql<string>`(SELECT COALESCE(group_concat(feature), '') FROM chat_modes WHERE thread_id = ${threads.id})`.mapWith((joined) =>
-    joined ? String(joined).split(',') : []
-  ),
-  permission: threads.permission,
-  sandbox: threads.sandbox,
-  updatedAt: threads.updatedAt
-};
 
 /** What a chat summary row carries for cross-chat inspection. */
 export interface ChatSummaryRow {
@@ -42,42 +22,206 @@ export interface ChatSummaryRow {
   updatedAt: number;
 }
 
-const chatSummaryRow = {
-  id: threads.id,
-  title: threads.title,
-  kind: threads.kind,
-  mode: threads.mode,
-  projectId: threads.projectId,
-  workspaceId: threads.workspaceId,
-  parentId: threads.parentThreadId,
-  updatedAt: threads.updatedAt
-};
-
 /** A chat of one of these kinds belongs to another chat: it is left out of the chat list and of search. */
 const HIDDEN_KINDS: ThreadKind[] = ['side', 'agent'];
 /** Chats of their own that follow the sandbox choice of the chat that started them, until they make one. */
 const sandboxHeirs = (): readonly ThreadKind[] => kindsWith('inheritsSandbox');
 const internalKinds = (): ThreadKind[] => ['side', 'agent', ...kindsWith('isInternal')];
 
-/** The condition that a chat of this kind is one of the user's own, not hidden. `IS NOT` keeps a chat whose kind is not known yet. */
-export const listed = (kind: SQLWrapper) => and(...HIDDEN_KINDS.map((hidden) => sql`${kind} IS NOT ${hidden}`))!;
+/** Legacy Drizzle condition kept until Wave 4 migrates `artifact-reads.ts`. */
+export const listed = (kind: SQLWrapper) => and(...HIDDEN_KINDS.map((hidden) => drizzleSql`${kind} IS NOT ${hidden}`))!;
 
-/** Excludes side chats and the chats features run for others or keep for themselves (a feature's `isInternal` kinds). `IS NOT` keeps rows whose kind is not known yet. */
-export const userChatsOnly = (kind: SQLWrapper) => and(...internalKinds().map((hidden) => sql`${kind} IS NOT ${hidden}`))!;
+/** Legacy Drizzle condition kept until Wave 4 migrates `artifact-reads.ts`. */
+export const userChatsOnly = (kind: SQLWrapper) => and(...internalKinds().map((hidden) => drizzleSql`${kind} IS NOT ${hidden}`))!;
+
+/** Kysely condition: row is not a hidden internal kind (`IS NOT` preserves NULL). */
+export const listedSql = (columnRef = 'kind') =>
+  sql<boolean>`(${sql.join(HIDDEN_KINDS.map((hidden) => sql`${sql.raw(columnRef)} IS NOT ${hidden}`), sql` AND `)})`;
+
+/** Kysely condition: user-owned chats only (`IS NOT` preserves NULL). */
+export const userChatsOnlySql = (columnRef = 'kind') =>
+  sql<boolean>`(${sql.join(internalKinds().map((hidden) => sql`${sql.raw(columnRef)} IS NOT ${hidden}`), sql` AND `)})`;
+
+function toThreadRow(row: Selectable<ThreadsTable>, modesJoined: string | null | undefined): ThreadRow {
+  return {
+    id: row.id,
+    title: row.title,
+    workspace: row.workspace,
+    workspaceId: row.workspace_id,
+    projectId: row.project_id,
+    parentId: row.parent_thread_id,
+    model: row.model,
+    mode: row.mode,
+    plan: Boolean(row.plan),
+    modes: modesJoined ? String(modesJoined).split(',') : [],
+    permission: row.permission,
+    sandbox: row.sandbox === null ? null : Boolean(row.sandbox),
+    updatedAt: row.updated_at
+  };
+}
+
+function toSummaryRow(row: Pick<Selectable<ThreadsTable>, 'id' | 'title' | 'kind' | 'mode' | 'project_id' | 'workspace_id' | 'parent_thread_id' | 'updated_at'>): ChatSummaryRow {
+  return {
+    id: row.id,
+    title: row.title,
+    kind: row.kind,
+    mode: row.mode,
+    projectId: row.project_id,
+    workspaceId: row.workspace_id,
+    parentId: row.parent_thread_id,
+    updatedAt: row.updated_at
+  };
+}
+
+export interface CachedThreadMeta {
+  id: string;
+  title: string;
+  kind: ThreadKind | null;
+  mode: ThreadMode;
+  plan: boolean;
+  permission: PermissionMode | null;
+  sandbox: boolean | null;
+  parentId: string | null;
+  model: string;
+  modes: Set<string>;
+}
 
 /** The chats: what each is, what it is called, how it is set up and what waits in it. What was said in them is in `TranscriptStore`. */
 export class ThreadStore {
-  private orm;
+  private readonly metaCache = new Map<string, CachedThreadMeta>();
 
-  constructor(db: DatabaseSync) {
-    this.orm = orm(db);
+  constructor(private readonly db: AppDb) {}
+
+  private cacheRow(row: Selectable<ThreadsTable>, modes?: Iterable<string>) {
+    const existing = this.metaCache.get(row.id);
+    this.metaCache.set(row.id, {
+      id: row.id,
+      title: row.title,
+      kind: row.kind,
+      mode: row.mode,
+      plan: Boolean(row.plan),
+      permission: row.permission,
+      sandbox: row.sandbox === null ? null : Boolean(row.sandbox),
+      parentId: row.parent_thread_id,
+      model: row.model,
+      modes: modes ? new Set(modes) : (existing?.modes ?? new Set())
+    });
   }
 
-  get(id: string): ThreadRow | null {
-    return this.orm.select(threadRow).from(threads).where(eq(threads.id, id)).get() ?? null;
+  /** Populate the in-memory metadata cache for synchronous hook readers (called once at startup). */
+  async hydrateCache(): Promise<void> {
+    const [rows, modeRows] = await Promise.all([
+      this.db.selectFrom('threads').selectAll().execute(),
+      this.db.selectFrom('chat_modes').select(['thread_id', 'feature']).execute()
+    ]);
+    const modesByThread = new Map<string, string[]>();
+    for (const row of modeRows) {
+      const list = modesByThread.get(row.thread_id);
+      if (list) {
+        list.push(row.feature);
+      } else {
+        modesByThread.set(row.thread_id, [row.feature]);
+      }
+    }
+
+    this.metaCache.clear();
+    for (const row of rows) {
+      this.cacheRow(row, modesByThread.get(row.id) ?? []);
+    }
   }
 
-  create(
+  /** Synchronous read of cached thread metadata for hot non-async hooks (`coreTools`, `run-hooks`, `snapshotHooked`). */
+  cached(id: string): CachedThreadMeta | null {
+    return this.metaCache.get(id) ?? null;
+  }
+
+  /** Synchronous list of cached thread IDs for startup orphan sweeps. */
+  cachedIds(): string[] {
+    return [...this.metaCache.keys()];
+  }
+
+  /** Synchronous owner lookup from cache (matches `ownerChatOfAsync`). */
+  cachedResourceThreadId(threadId: string): string {
+    const seen = new Set<string>();
+    let current: string | undefined = threadId;
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      const row = this.metaCache.get(current);
+      if (row?.kind && OWNED_KINDS.includes(row.kind) && row.parentId) {
+        current = row.parentId;
+        continue;
+      }
+
+      return current;
+    }
+
+    return threadId;
+  }
+
+  /** Synchronous sandbox choice lookup from cache (matches `sandboxChoice`). */
+  cachedSandboxChoice(id: string): boolean | null {
+    const seen = new Set<string>();
+    let current: string | undefined = this.cachedResourceThreadId(id);
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      const row = this.metaCache.get(current);
+      if (row && row.sandbox !== null) {
+        return row.sandbox;
+      }
+
+      current = row?.kind && sandboxHeirs().includes(row.kind) && row.parentId ? this.cachedResourceThreadId(row.parentId) : undefined;
+    }
+
+    return null;
+  }
+
+  /** Synchronous feature-mode check from cache (matches `hasMode`). */
+  cachedHasMode(id: string, feature: string): boolean {
+    return this.metaCache.get(id)?.modes.has(feature) ?? false;
+  }
+
+  private async modesFor(ids: string[]): Promise<Map<string, string[]>> {
+    const out = new Map<string, string[]>();
+    if (!ids.length) {
+      return out;
+    }
+
+    const rows = await this.db.selectFrom('chat_modes').select(['thread_id', 'feature']).where('thread_id', 'in', ids).execute();
+    for (const row of rows) {
+      const list = out.get(row.thread_id);
+      if (list) {
+        list.push(row.feature);
+      } else {
+        out.set(row.thread_id, [row.feature]);
+      }
+    }
+
+    return out;
+  }
+
+  private async hydrate(rows: Selectable<ThreadsTable>[]): Promise<ThreadRow[]> {
+    const modes = await this.modesFor(rows.map((row) => row.id));
+
+    return rows.map((row) => {
+      const list = modes.get(row.id) ?? [];
+      this.cacheRow(row, list);
+
+      return { ...toThreadRow(row, null), modes: list };
+    });
+  }
+
+  async get(id: string): Promise<ThreadRow | null> {
+    const row = await this.db.selectFrom('threads').selectAll().where('id', '=', id).executeTakeFirst();
+    if (!row) {
+      return null;
+    }
+
+    const [hydrated] = await this.hydrate([row]);
+
+    return hydrated;
+  }
+
+  async create(
     workspace: string | null,
     model: string,
     {
@@ -100,88 +244,107 @@ export class ThreadStore {
       permission?: PermissionMode | null;
       sandbox?: boolean | null;
     } = {}
-  ): ThreadRow {
+  ): Promise<ThreadRow> {
     const now = Date.now();
     const id = randomUUID();
     const shownTitle = title ?? copy.system.chats.newTitle;
-    this.orm
-      .insert(threads)
+    await this.db
+      .insertInto('threads')
       .values({
         id,
         title: shownTitle,
-        titleSource,
+        title_source: titleSource,
         kind: 'chat',
         workspace,
-        workspaceId,
-        projectId,
-        parentThreadId: parentId,
+        workspace_id: workspaceId,
+        project_id: projectId,
+        parent_thread_id: parentId,
         model,
         mode,
         permission,
-        sandbox,
-        createdAt: now,
-        updatedAt: now
+        sandbox: sandbox === null ? null : sandbox ? 1 : 0,
+        created_at: now,
+        updated_at: now
       })
-      .run();
+      .execute();
+
+    this.metaCache.set(id, {
+      id,
+      title: shownTitle,
+      kind: 'chat',
+      mode,
+      plan: false,
+      permission,
+      sandbox,
+      parentId,
+      model,
+      modes: new Set()
+    });
 
     return { id, title: shownTitle, workspace, workspaceId, projectId, parentId, model, mode, plan: false, modes: [], permission, sandbox, updatedAt: now };
   }
 
   /** What a chat remembers beside its transcript: messages waiting to be sent, and the last context usage. */
-  meta(threadId: string): { queue?: Queue; usage?: { input: number; limit: number } } {
-    const row = this.orm.select({ queue: threadMeta.queue, usage: threadMeta.usage }).from(threadMeta).where(eq(threadMeta.threadId, threadId)).get();
+  async meta(threadId: string): Promise<{ queue?: Queue; usage?: { input: number; limit: number } }> {
+    const row = await this.db.selectFrom('thread_meta').select(['queue', 'usage']).where('thread_id', '=', threadId).executeTakeFirst();
 
     return { queue: row?.queue ? JSON.parse(row.queue) : undefined, usage: row?.usage ? JSON.parse(row.usage) : undefined };
   }
 
   /** An empty queue is not stored. */
-  setQueue(threadId: string, queue: Queue) {
-    this.setMeta(threadId, 'queue', queue.items.length || queue.paused ? JSON.stringify(queue) : null);
+  async setQueue(threadId: string, queue: Queue): Promise<void> {
+    await this.setMeta(threadId, 'queue', queue.items.length || queue.paused ? JSON.stringify(queue) : null);
   }
 
-  setUsage(threadId: string, usage: { input: number; limit: number } | null) {
-    this.setMeta(threadId, 'usage', usage ? JSON.stringify(usage) : null);
+  async setUsage(threadId: string, usage: { input: number; limit: number } | null): Promise<void> {
+    await this.setMeta(threadId, 'usage', usage ? JSON.stringify(usage) : null);
   }
 
-  private setMeta(threadId: string, column: 'queue' | 'usage', value: string | null) {
-    this.orm
-      .insert(threadMeta)
-      .values({ threadId, [column]: value })
-      .onConflictDoUpdate({ target: threadMeta.threadId, set: { [column]: value } })
-      .run();
+  private async setMeta(threadId: string, column: 'queue' | 'usage', value: string | null): Promise<void> {
+    await this.db
+      .insertInto('thread_meta')
+      .values({ thread_id: threadId, queue: column === 'queue' ? value : null, usage: column === 'usage' ? value : null })
+      .onConflict((oc) => oc.column('thread_id').doUpdateSet({ [column]: value }))
+      .execute();
   }
 
   /** The id of every chat, hidden ones too. */
-  allIds(): string[] {
-    return (this.orm.select({ id: threads.id }).from(threads).all() as { id: string }[]).map((row) => row.id);
+  async allIds(): Promise<string[]> {
+    const rows = await this.db.selectFrom('threads').select('id').execute();
+
+    return rows.map((row) => row.id);
   }
 
-  list(): ThreadRow[] {
-    return this.orm
-      .select(threadRow)
-      .from(threads)
-      .where(listed(threads.kind))
-      .orderBy(desc(threads.updatedAt), desc(sql`rowid`))
-      .all();
+  async list(): Promise<ThreadRow[]> {
+    const rows = await this.db
+      .selectFrom('threads')
+      .selectAll()
+      .where(listedSql('kind'))
+      .orderBy('updated_at', 'desc')
+      .orderBy(sql`rowid`, 'desc')
+      .execute();
+
+    return this.hydrate(rows);
   }
 
   /** Sidebar pages use the same stable ordering and visibility rules as the full list. */
-  page(offset: number, size: number) {
+  async page(offset: number, size: number): Promise<{ rows: ThreadRow[]; more: boolean }> {
     const limit = Math.min(500, Math.max(1, Math.trunc(size)));
-    const rows = this.orm
-      .select(threadRow)
-      .from(threads)
-      .where(listed(threads.kind))
-      .orderBy(desc(threads.updatedAt), desc(sql`rowid`))
+    const rows = await this.db
+      .selectFrom('threads')
+      .selectAll()
+      .where(listedSql('kind'))
+      .orderBy('updated_at', 'desc')
+      .orderBy(sql`rowid`, 'desc')
       .limit(limit + 1)
       .offset(Math.max(0, Math.trunc(offset)))
-      .all();
+      .execute();
 
-    return { rows: rows.slice(0, limit), more: rows.length > limit };
+    return { rows: await this.hydrate(rows.slice(0, limit)), more: rows.length > limit };
   }
 
   /** Titles match a prefix of every word, even for chats outside the loaded sidebar pages. */
-  searchTitles(query: string, mode: ThreadMode): ThreadRow[] {
+  async searchTitles(query: string, mode: ThreadMode): Promise<ThreadRow[]> {
     const words = query
       .normalize('NFD')
       .replace(/\p{M}/gu, '')
@@ -191,24 +354,33 @@ export class ThreadStore {
     }
 
     const match = words.map((word) => `"${word}"*`).join(' ');
-    const ids = sql`(select thread_id from thread_titles where thread_titles match ${match})`;
-
-    return this.orm
-      .select(threadRow)
-      .from(threads)
-      .where(and(listed(threads.kind), eq(threads.mode, mode), inArray(threads.id, ids)))
-      .orderBy(desc(threads.updatedAt), desc(sql`rowid`))
+    const rows = await this.db
+      .selectFrom('threads')
+      .selectAll()
+      .where(listedSql('kind'))
+      .where('mode', '=', mode)
+      .where(sql<boolean>`id IN (select thread_id from thread_titles where thread_titles match ${match})`)
+      .orderBy('updated_at', 'desc')
+      .orderBy(sql`rowid`, 'desc')
       .limit(8)
-      .all();
+      .execute();
+
+    return this.hydrate(rows);
   }
 
   /** Summary metadata for one chat. */
-  summary(id: string): ChatSummaryRow | null {
-    return this.orm.select(chatSummaryRow).from(threads).where(eq(threads.id, id)).get() ?? null;
+  async summary(id: string): Promise<ChatSummaryRow | null> {
+    const row = await this.db
+      .selectFrom('threads')
+      .select(['id', 'title', 'kind', 'mode', 'project_id', 'workspace_id', 'parent_thread_id', 'updated_at'])
+      .where('id', '=', id)
+      .executeTakeFirst();
+
+    return row ? toSummaryRow(row) : null;
   }
 
   /** Lists chats scoped by project, workspace, or parent thread, optionally including internal threads (workers, agents, side chats). */
-  listScoped({
+  async listScoped({
     projectId,
     workspaceId,
     parentThreadId,
@@ -220,134 +392,149 @@ export class ThreadStore {
     parentThreadId?: string | null;
     includeInternal?: boolean;
     limit?: number;
-  } = {}): ChatSummaryRow[] {
-    const conditions = [];
+  } = {}): Promise<ChatSummaryRow[]> {
+    let query = this.db
+      .selectFrom('threads')
+      .select(['id', 'title', 'kind', 'mode', 'project_id', 'workspace_id', 'parent_thread_id', 'updated_at']);
+
     if (parentThreadId !== undefined && parentThreadId !== null) {
-      conditions.push(eq(threads.parentThreadId, parentThreadId));
+      query = query.where('parent_thread_id', '=', parentThreadId);
     } else {
       if (projectId) {
-        conditions.push(eq(threads.projectId, projectId));
+        query = query.where('project_id', '=', projectId);
       } else if (workspaceId) {
-        conditions.push(eq(threads.workspaceId, workspaceId));
+        query = query.where('workspace_id', '=', workspaceId);
       }
 
       if (!includeInternal) {
-        conditions.push(userChatsOnly(threads.kind));
+        query = query.where(userChatsOnlySql('kind'));
       }
     }
 
-    return this.orm
-      .select(chatSummaryRow)
-      .from(threads)
-      .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(desc(threads.updatedAt), desc(sql`${threads}.rowid`))
-      .limit(limit)
-      .all();
+    const rows = await query.orderBy('updated_at', 'desc').orderBy(sql`rowid`, 'desc').limit(limit).execute();
+
+    return rows.map(toSummaryRow);
   }
 
   /**
    * Chats a feature ran for a chat that is gone (an expert's work log): they are deleted with it, and this finds those that were not. A
    * fork also has a missing parent, but is a chat of its own.
    */
-  orphanedAgentChats(): string[] {
-    return this.orm
-      .select({ id: threads.id })
-      .from(threads)
-      .where(
-        and(eq(threads.kind, 'agent'), isNotNull(threads.parentThreadId), notExists(sql`(SELECT 1 FROM threads p WHERE p.id = ${threads.parentThreadId})`))
-      )
-      .all()
-      .map((row) => row.id);
+  async orphanedAgentChats(): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('threads')
+      .select('id')
+      .where('kind', '=', 'agent')
+      .where('parent_thread_id', 'is not', null)
+      .where(sql<boolean>`NOT EXISTS (SELECT 1 FROM threads p WHERE p.id = threads.parent_thread_id)`)
+      .execute();
+
+    return rows.map((row) => row.id);
   }
 
   /** Side chats and agents have their own transcript and checkpoints, but share the resources of the chat they belong to. */
-  resourceThreadId(threadId: string): string {
-    return ownerChatOf(this.orm, threadId);
+  async resourceThreadId(threadId: string): Promise<string> {
+    return ownerChatOfAsync(this.db, threadId);
   }
 
-  move(id: string, projectId: string | null) {
+  async move(id: string, projectId: string | null): Promise<void> {
     if (projectId) {
-      this.orm
-        .update(threads)
-        .set({ projectId, workspaceId: sql`(SELECT workspace_id FROM projects WHERE id = ${projectId})` })
-        .where(eq(threads.id, id))
-        .run();
+      const proj = await this.db.selectFrom('projects').select('workspace_id').where('id', '=', projectId).executeTakeFirst();
+      await this.db
+        .updateTable('threads')
+        .set({ project_id: projectId, ...(proj ? { workspace_id: proj.workspace_id } : {}) })
+        .where('id', '=', id)
+        .execute();
     } else {
-      this.orm.update(threads).set({ projectId: null }).where(eq(threads.id, id)).run();
+      await this.db.updateTable('threads').set({ project_id: null }).where('id', '=', id).execute();
     }
   }
 
-  moveWorkspace(id: string, workspaceId: string | null) {
-    this.orm.update(threads).set({ workspaceId, projectId: null }).where(eq(threads.id, id)).run();
+  async moveWorkspace(id: string, workspaceId: string | null): Promise<void> {
+    await this.db.updateTable('threads').set({ workspace_id: workspaceId, project_id: null }).where('id', '=', id).execute();
   }
 
-  setPlan(id: string, on: boolean) {
-    this.orm.update(threads).set({ plan: on }).where(eq(threads.id, id)).run();
+  async setPlan(id: string, on: boolean): Promise<void> {
+    await this.db.updateTable('threads').set({ plan: on ? 1 : 0 }).where('id', '=', id).execute();
+    const cached = this.metaCache.get(id);
+    if (cached) {
+      cached.plan = on;
+    }
   }
 
   /** A feature switches one of its modes on or off for a chat. */
-  setMode(id: string, feature: string, on: boolean) {
+  async setMode(id: string, feature: string, on: boolean): Promise<void> {
     if (on) {
-      this.orm.insert(chatModes).values({ threadId: id, feature }).onConflictDoNothing().run();
+      await this.db.insertInto('chat_modes').values({ thread_id: id, feature }).onConflict((oc) => oc.doNothing()).execute();
+      this.metaCache.get(id)?.modes.add(feature);
     } else {
-      this.orm
-        .delete(chatModes)
-        .where(and(eq(chatModes.threadId, id), eq(chatModes.feature, feature)))
-        .run();
+      await this.db.deleteFrom('chat_modes').where('thread_id', '=', id).where('feature', '=', feature).execute();
+      this.metaCache.get(id)?.modes.delete(feature);
     }
   }
 
-  hasMode(id: string, feature: string): boolean {
-    return !!this.orm
-      .select({ feature: chatModes.feature })
-      .from(chatModes)
-      .where(and(eq(chatModes.threadId, id), eq(chatModes.feature, feature)))
-      .get();
+  async hasMode(id: string, feature: string): Promise<boolean> {
+    const row = await this.db.selectFrom('chat_modes').select('feature').where('thread_id', '=', id).where('feature', '=', feature).executeTakeFirst();
+
+    return Boolean(row);
   }
 
-  setPermission(id: string, permission: PermissionMode) {
-    this.orm.update(threads).set({ permission }).where(eq(threads.id, id)).run();
+  async setPermission(id: string, permission: PermissionMode): Promise<void> {
+    await this.db.updateTable('threads').set({ permission }).where('id', '=', id).execute();
+    const cached = this.metaCache.get(id);
+    if (cached) {
+      cached.permission = permission;
+    }
   }
 
-  setSandbox(id: string, isEnabled: boolean) {
-    this.orm.update(threads).set({ sandbox: isEnabled }).where(eq(threads.id, id)).run();
+  async setSandbox(id: string, isEnabled: boolean): Promise<void> {
+    await this.db.updateTable('threads').set({ sandbox: isEnabled ? 1 : 0 }).where('id', '=', id).execute();
+    const cached = this.metaCache.get(id);
+    if (cached) {
+      cached.sandbox = isEnabled;
+    }
   }
 
   /**
    * The sandbox choice that applies to a chat: its own, else that of the chat it works for (a side chat's or agent's owner,
    * the chat that started one of an `inheritsSandbox` kind). Null when none of them chose, so the setting applies.
    */
-  sandboxChoice(id: string): boolean | null {
+  async sandboxChoice(id: string): Promise<boolean | null> {
     const seen = new Set<string>();
-    let current: string | undefined = ownerChatOf(this.orm, id);
+    let current: string | undefined = await ownerChatOfAsync(this.db, id);
     while (current && !seen.has(current)) {
       seen.add(current);
-      const row = this.orm.select({ sandbox: threads.sandbox }).from(threads).where(eq(threads.id, current)).get();
+      const row = await this.db.selectFrom('threads').select(['sandbox', 'kind', 'parent_thread_id']).where('id', '=', current).executeTakeFirst();
       if (row && row.sandbox !== null) {
-        return row.sandbox;
+        return Boolean(row.sandbox);
       }
 
-      const parent = this.orm.select({ kind: threads.kind, parent: threads.parentThreadId }).from(threads).where(eq(threads.id, current)).get();
-      current = parent?.kind && sandboxHeirs().includes(parent.kind) && parent.parent ? ownerChatOf(this.orm, parent.parent) : undefined;
+      current = row?.kind && sandboxHeirs().includes(row.kind) && row.parent_thread_id ? await ownerChatOfAsync(this.db, row.parent_thread_id) : undefined;
     }
 
     return null;
   }
 
   /** The chat and every chat whose sandbox follows its choice: none of them may be running when it changes. */
-  sandboxFollowers(id: string): string[] {
+  async sandboxFollowers(id: string): Promise<string[]> {
     const found = new Set([id]);
     for (const current of found) {
-      const owned = this.orm
-        .select({ id: threads.id })
-        .from(threads)
-        .where(and(eq(threads.parentThreadId, current), inArray(threads.kind, [...OWNED_KINDS])))
-        .all();
-      const helpers = this.orm
-        .select({ id: threads.id })
-        .from(threads)
-        .where(and(eq(threads.parentThreadId, current), inArray(threads.kind, [...sandboxHeirs()]), isNull(threads.sandbox)))
-        .all();
+      const owned = await this.db
+        .selectFrom('threads')
+        .select('id')
+        .where('parent_thread_id', '=', current)
+        .where('kind', 'in', [...OWNED_KINDS])
+        .execute();
+      const heirs = [...sandboxHeirs()];
+      const helpers = heirs.length
+        ? await this.db
+            .selectFrom('threads')
+            .select('id')
+            .where('parent_thread_id', '=', current)
+            .where('kind', 'in', heirs)
+            .where('sandbox', 'is', null)
+            .execute()
+        : [];
       for (const follower of [...owned, ...helpers]) {
         if (follower.id) {
           found.add(follower.id);
@@ -358,65 +545,72 @@ export class ThreadStore {
     return [...found];
   }
 
-  setModel(id: string, model: string) {
-    this.orm.update(threads).set({ model }).where(eq(threads.id, id)).run();
+  async setModel(id: string, model: string): Promise<void> {
+    await this.db.updateTable('threads').set({ model }).where('id', '=', id).execute();
+    const cached = this.metaCache.get(id);
+    if (cached) {
+      cached.model = model;
+    }
   }
 
   /** Whether a generated title may still replace this one: nobody chose it, and none was written yet. */
-  canRetitle(id: string): boolean {
-    const source = this.titleSource(id);
+  async canRetitle(id: string): Promise<boolean> {
+    const source = await this.titleSource(id);
 
     return source === 'default' || source === 'provisional';
   }
 
   /** The first message names the chat until a better title is written. A chat that already has a title of its own keeps it. */
-  setProvisionalTitle(id: string, title: string) {
-    if (title && this.titleSource(id) === 'default') {
-      this.setTitle(id, title, 'provisional');
+  async setProvisionalTitle(id: string, title: string): Promise<void> {
+    if (title && (await this.titleSource(id)) === 'default') {
+      await this.setTitle(id, title, 'provisional');
     }
   }
 
   /** Set a generated title, but only while the thread still has its provisional one. Side chats start with one made from their source. */
-  setGeneratedTitle(id: string, title: string): boolean {
-    if (!title.trim() || !this.canRetitle(id)) {
+  async setGeneratedTitle(id: string, title: string): Promise<boolean> {
+    if (!title.trim() || !(await this.canRetitle(id))) {
       return false;
     }
 
-    this.setTitle(id, title, 'generated');
+    await this.setTitle(id, title, 'generated');
 
     return true;
   }
 
-  private titleSource(id: string): TitleSource | null {
-    return this.orm.select({ source: threads.titleSource }).from(threads).where(eq(threads.id, id)).get()?.source ?? null;
+  private async titleSource(id: string): Promise<TitleSource | null> {
+    const row = await this.db.selectFrom('threads').select('title_source').where('id', '=', id).executeTakeFirst();
+
+    return row?.title_source ?? null;
   }
 
   /** The user names the chat: no generated title replaces it from now on. */
-  rename(id: string, title: string) {
-    this.setTitle(id, title, 'user');
+  async rename(id: string, title: string): Promise<void> {
+    await this.setTitle(id, title, 'user');
   }
 
-  private setTitle(id: string, title: string, titleSource: TitleSource) {
-    this.orm
-      .update(threads)
-      .set({ title: title.trim() || copy.system.artifacts.untitled, titleSource })
-      .where(eq(threads.id, id))
-      .run();
+  private async setTitle(id: string, title: string, titleSource: TitleSource): Promise<void> {
+    await this.db
+      .updateTable('threads')
+      .set({ title: title.trim() || copy.system.artifacts.untitled, title_source: titleSource })
+      .where('id', '=', id)
+      .execute();
   }
 
   /** Something happened in the chat: it moves up the list. */
-  touch(id: string) {
-    this.orm.update(threads).set({ updatedAt: Date.now() }).where(eq(threads.id, id)).run();
+  async touch(id: string): Promise<void> {
+    await this.db.updateTable('threads').set({ updated_at: Date.now() }).where('id', '=', id).execute();
   }
 
   /** Its transcript, documents and other records go with it. */
-  delete(id: string) {
-    this.orm.delete(threads).where(eq(threads.id, id)).run();
+  async delete(id: string): Promise<void> {
+    await this.db.deleteFrom('threads').where('id', '=', id).execute();
+    this.metaCache.delete(id);
   }
 
   /** A new thread set up like `sourceId`, with nothing said in it yet: `TranscriptStore.copy` brings the messages. */
-  clone(sourceId: string, { title, titleSource, parentId = sourceId }: { title?: string; titleSource?: TitleSource; parentId?: string } = {}): ThreadRow {
-    const source = this.get(sourceId);
+  async clone(sourceId: string, { title, titleSource, parentId = sourceId }: { title?: string; titleSource?: TitleSource; parentId?: string } = {}): Promise<ThreadRow> {
+    const source = await this.get(sourceId);
     if (!source) {
       throw new Error(copy.system.chats.conversationNotFound);
     }
@@ -434,29 +628,41 @@ export class ThreadStore {
   }
 
   /** What the chat is, when a feature takes it over (a side chat has its own call, which also records its source). */
-  setKind(threadId: string, kind: ThreadKind) {
-    this.orm.update(threads).set({ kind }).where(eq(threads.id, threadId)).run();
+  async setKind(threadId: string, kind: ThreadKind): Promise<void> {
+    await this.db.updateTable('threads').set({ kind }).where('id', '=', threadId).execute();
+    const cached = this.metaCache.get(threadId);
+    if (cached) {
+      cached.kind = kind;
+    }
   }
 
-  markSideChat(threadId: string, source: SideChatSource) {
-    this.orm.transaction((tx) => {
-      tx.insert(sideChats).values({ threadId, sourceType: source.type, sourceLabel: source.label, quote: source.quote }).run();
-      tx.update(threads).set({ kind: 'side' }).where(eq(threads.id, threadId)).run();
+  async markSideChat(threadId: string, source: SideChatSource): Promise<void> {
+    await this.db.transaction().execute(async (tx) => {
+      await tx.insertInto('side_chats').values({ thread_id: threadId, source_type: source.type, source_label: source.label, quote: source.quote }).execute();
+      await tx.updateTable('threads').set({ kind: 'side' }).where('id', '=', threadId).execute();
     });
+    const cached = this.metaCache.get(threadId);
+    if (cached) {
+      cached.kind = 'side';
+    }
   }
 
-  sideChats(parentId: string): SideChatInfo[] {
-    const rows = this.orm
-      .select({ ...threadRow, sourceType: sideChats.sourceType, sourceLabel: sideChats.sourceLabel, quote: sideChats.quote })
-      .from(sideChats)
-      .innerJoin(threads, eq(threads.id, sideChats.threadId))
-      .where(eq(threads.parentThreadId, parentId))
-      .orderBy(desc(threads.updatedAt), desc(sql`${threads}.rowid`))
-      .all();
+  async sideChats(parentId: string): Promise<SideChatInfo[]> {
+    const rows = await this.db
+      .selectFrom('side_chats')
+      .innerJoin('threads', 'threads.id', 'side_chats.thread_id')
+      .selectAll('threads')
+      .select(['side_chats.source_type', 'side_chats.source_label', 'side_chats.quote'])
+      .where('threads.parent_thread_id', '=', parentId)
+      .orderBy('threads.updated_at', 'desc')
+      .orderBy(sql`threads.rowid`, 'desc')
+      .execute();
 
-    return rows.map(({ sourceType, sourceLabel, quote, ...thread }) => ({
-      thread,
-      source: { type: sourceType as SideChatSource['type'], label: sourceLabel, quote }
+    const modes = await this.modesFor(rows.map((row) => row.id));
+
+    return rows.map((row) => ({
+      thread: { ...toThreadRow(row, null), modes: modes.get(row.id) ?? [] },
+      source: { type: row.source_type as SideChatSource['type'], label: row.source_label, quote: row.quote }
     }));
   }
 }

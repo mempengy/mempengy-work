@@ -85,13 +85,13 @@ export class Consultations {
    * question to one expert is not a reason for a Huddle session. The facilitator is not woken. An expert this chat never had gets a thread
    * kept in a closed huddle that shows nothing, so it is the same expert at the next question. False when there is no such expert.
    */
-  consult(chatId: string, hatId: string, text: string): boolean {
+  async consult(chatId: string, hatId: string, text: string): Promise<boolean> {
     const { huddles, recordUser, awaitReply } = this.deps;
     if (huddles.active(chatId)) {
       return false;
     }
 
-    const member = this.expertFor(chatId, hatId);
+    const member = await this.expertFor(chatId, hatId);
     if (!member) {
       return false;
     }
@@ -179,8 +179,8 @@ export class Consultations {
    * A comment to one expert while no Huddle session runs. It answers under the comment, so the chat shows nothing and whom the user is
    * talking to stays as it was. False when there is no such expert, or a Huddle session runs.
    */
-  askInThread(chatId: string, hatId: string, text: string, commentId: number): boolean {
-    const member = this.deps.huddles.active(chatId) ? undefined : this.expertFor(chatId, hatId);
+  async askInThread(chatId: string, hatId: string, text: string, commentId: number): Promise<boolean> {
+    const member = this.deps.huddles.active(chatId) ? undefined : await this.expertFor(chatId, hatId);
     if (!member) {
       return false;
     }
@@ -192,8 +192,8 @@ export class Consultations {
   }
 
   /** The member that is this expert in the chat, seated now if it never was. None for a removed one. */
-  private expertFor(chatId: string, hatId: string): MemberRow | undefined {
-    const member = this.deps.huddles.pastMember(chatId, hatId) ?? this.seat(chatId, hatId);
+  private async expertFor(chatId: string, hatId: string): Promise<MemberRow | undefined> {
+    const member = this.deps.huddles.pastMember(chatId, hatId) ?? (await this.seat(chatId, hatId));
 
     return member?.status === 'removed' ? undefined : member;
   }
@@ -207,7 +207,7 @@ export class Consultations {
     }
   }
 
-  private seat(chatId: string, hatId: string): MemberRow | undefined {
+  private async seat(chatId: string, hatId: string): Promise<MemberRow | undefined> {
     const { huddles, threads } = this.deps;
     let hat: Hat;
     try {
@@ -216,14 +216,14 @@ export class Consultations {
       return undefined;
     }
 
-    const parent = threads.get(chatId);
+    const parent = await threads.get(chatId);
     if (!parent) {
       return undefined;
     }
 
     const closed = huddles.create(chatId, huddleCopy.errors.expertQuestions);
     huddles.end(closed.id, '');
-    const thread = threads.create(parent.workspace, parent.model, {
+    const thread = await threads.create(parent.workspace, parent.model, {
       title: hat.name,
       projectId: parent.projectId,
       parentId: chatId,

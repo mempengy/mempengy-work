@@ -187,14 +187,14 @@ function moderatorTools(service: HuddleService) {
 
 function startTool(service: HuddleService) {
   return tool(
-    safe<{ goal: string; hats: string[]; title?: string; first_take: string[] }>(({ goal, hats, title, first_take }, cfg) => {
+    safe<{ goal: string; hats: string[]; title?: string; first_take: string[] }>(async ({ goal, hats, title, first_take }, cfg) => {
       if (new Set(hats).size < 2) {
         throw new Error(
           'A Huddle session is for two or more experts to work out something together. One expert alone is not a Huddle session: the user can ask it directly with @, so answer from the chat or leave it to them.'
         );
       }
 
-      const huddle = service.start(threadOf(cfg), goal, hats, { title, firstTake: first_take });
+      const huddle = await service.start(threadOf(cfg), goal, hats, { title, firstTake: first_take });
       const late = service.onCallNames(threadOf(cfg));
 
       return `Huddle started: ${huddle.goal}. ${service.members(threadOf(cfg))}${late.length ? ` On call, waiting for you: ${late.join(', ')}. Call each with the huddle_tell tool once the documents they work on exist.` : ''} Do not answer the question yourself and say nothing about the Huddle session: the experts do the work and their messages appear in the chat. End your turn now with ${SILENT_MARKER} and no other tool call: their [Huddle] messages wake you.`;
@@ -225,8 +225,8 @@ function startTool(service: HuddleService) {
 function rosterTools(service: HuddleService) {
   return [
     tool(
-      safe<{ hat: string }>(({ hat }, cfg) => {
-        const member = service.addMember(threadOf(cfg), hat);
+      safe<{ hat: string }>(async ({ hat }, cfg) => {
+        const member = await service.addMember(threadOf(cfg), hat);
 
         return `${member.name} joined the Huddle session.`;
       }),

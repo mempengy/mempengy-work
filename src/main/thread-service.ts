@@ -53,7 +53,7 @@ export class ThreadService {
 
   /** Removes a chat, its side chats, and everything that belonged to them. */
   async delete(id: string) {
-    for (const { thread } of this.d.threads.sideChats(id)) {
+    for (const { thread } of await this.d.threads.sideChats(id)) {
       await this.delete(thread.id);
     }
 
@@ -69,9 +69,9 @@ export class ThreadService {
     await agent.forget(id);
     networkApprovals.forget(id);
     tracker.forget(id);
-    projects.forgetThread(id);
+    await projects.forgetThread(id);
     sessions.drop(id);
-    threads.delete(id);
+    await threads.delete(id);
     await this.tellHooks('onDeleted', id);
   }
 
@@ -88,7 +88,7 @@ export class ThreadService {
 
   /** The files a rewind to this message would put back: only those the chat changed from there on. */
   async rewindPreview(id: string, userIndex: number): Promise<RewindPreview> {
-    const turns = this.d.transcripts.turnsFrom(id, userIndex);
+    const turns = await this.d.transcripts.turnsFrom(id, userIndex);
     if (!turns[0]?.start && !Object.keys(turns[0]?.folders ?? {}).length) {
       return { recorded: false, files: [] };
     }
@@ -113,7 +113,7 @@ export class ThreadService {
   /** Puts back, folder by folder, what the chat changed from this message on. A folder that no longer exists is left out. */
   private async restoreFiles(id: string, userIndex: number) {
     const main = await this.d.projects.rootOf(id);
-    for (const [folder, list] of turnsByFolder(main, this.d.transcripts.turnsFrom(id, userIndex))) {
+    for (const [folder, list] of turnsByFolder(main, await this.d.transcripts.turnsFrom(id, userIndex))) {
       if (folder === main || existsSync(folder)) {
         await this.d.snapshots.revert(folder, list);
       }
@@ -124,7 +124,7 @@ export class ThreadService {
   async rewind(id: string, userIndex: number, restoreFiles = false): Promise<{ text: string; attachments?: Attachment[] }> {
     const { agent, transcripts, sessions } = this.d;
     agent.stop(id);
-    const cut = this.cutAt(id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noRewindPoint });
+    const cut = await this.cutAt(id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noRewindPoint });
     const row = cut.row!;
     // Files first: if they cannot be put back, nothing else has changed yet.
     if (restoreFiles) {
@@ -132,8 +132,8 @@ export class ThreadService {
     }
 
     await agent.rewindTo(id, cut.upToCheckpointId ?? null);
-    transcripts.truncateFromItem(id, row.id);
-    sessions.rewound(id);
+    await transcripts.truncateFromItem(id, row.id);
+    await sessions.rewound(id);
     for (const hooks of this.d.hooks ?? []) {
       hooks.onRewound?.(id, userIndex - 1);
     }
@@ -145,25 +145,25 @@ export class ThreadService {
   async fork(id: string, userIndex?: number): Promise<ThreadRow> {
     const cut: Cut =
       userIndex === undefined
-        ? (this.d.transcripts.trailingCompactionCut(id) ?? {})
-        : this.cutAt(id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noForkPoint });
+        ? ((await this.d.transcripts.trailingCompactionCut(id)) ?? {})
+        : await this.cutAt(id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noForkPoint });
     const upToCheckpointId =
       cut.beforeItemId !== undefined && cut.upToCheckpointId === undefined && this.d.agent.checkpointBeforeCompact
         ? await this.d.agent.checkpointBeforeCompact(id)
         : cut.upToCheckpointId;
-    const forked = this.d.threads.clone(id);
+    const forked = await this.d.threads.clone(id);
     const copiedChats: string[] = [];
     const copyChat = async (chatId: string, title: string) => {
-      const copy = this.d.threads.clone(chatId, { title, parentId: forked.id });
+      const copy = await this.d.threads.clone(chatId, { title, parentId: forked.id });
       copiedChats.push(copy.id);
-      this.d.transcripts.copy(chatId, copy.id);
+      await this.d.transcripts.copy(chatId, copy.id);
       await this.d.agent.forkThread(chatId, copy.id);
 
       return copy.id;
     };
 
     try {
-      this.d.transcripts.copy(id, forked.id, cut.beforeItemId);
+      await this.d.transcripts.copy(id, forked.id, cut.beforeItemId);
       await this.d.agent.forkThread(id, forked.id, upToCheckpointId);
       const documents = this.d.artifacts.copyThread(id, forked.id);
       const comments = this.d.comments.copyThread(id, forked.id, documents);
@@ -173,10 +173,10 @@ export class ThreadService {
     } catch (err) {
       for (const copied of copiedChats) {
         await this.d.agent.forget(copied).catch(() => undefined);
-        this.d.threads.delete(copied);
+        await this.d.threads.delete(copied);
       }
 
-      this.d.threads.delete(forked.id);
+      await this.d.threads.delete(forked.id);
       throw err;
     }
 
@@ -195,21 +195,23 @@ export class ThreadService {
     }
 
     const cut =
-      userIndex === undefined ? {} : this.cutAt(id, userIndex, { missing: catalog.system.chats.pointGone, noCheckpoint: catalog.system.chats.noSidePoint });
-    if (!this.d.threads.get(id)) {
+      userIndex === undefined
+        ? {}
+        : await this.cutAt(id, userIndex, { missing: catalog.system.chats.pointGone, noCheckpoint: catalog.system.chats.noSidePoint });
+    if (!(await this.d.threads.get(id))) {
       throw new Error(catalog.system.chats.conversationNotFound);
     }
 
-    const forked = this.d.threads.clone(id, {
+    const forked = await this.d.threads.clone(id, {
       title: catalog.system.chats.sideTitle(clean.label.slice(0, 42)),
       titleSource: 'provisional'
     });
     try {
       await this.d.agent.forkThread(id, forked.id, cut.upToCheckpointId);
-      this.d.threads.markSideChat(forked.id, clean);
+      await this.d.threads.markSideChat(forked.id, clean);
     } catch (err) {
       await this.d.agent.forget(forked.id);
-      this.d.threads.delete(forked.id);
+      await this.d.threads.delete(forked.id);
       throw err;
     }
 
@@ -217,8 +219,8 @@ export class ThreadService {
   }
 
   /** The 0-based user message, as a place to cut the transcript and the saved agent state. The first message has no checkpoint: cutting there empties the chat. */
-  private cutAt(id: string, userIndex: number, say: Wording): Cut {
-    const row = this.d.transcripts.userRow(id, userIndex);
+  private async cutAt(id: string, userIndex: number, say: Wording): Promise<Cut> {
+    const row = await this.d.transcripts.userRow(id, userIndex);
     if (!row) {
       throw new Error(say.missing);
     }

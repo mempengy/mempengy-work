@@ -30,7 +30,7 @@ test('a database from before Drizzle upgrades in place and keeps its data', () =
   assert.equal((db.prepare("SELECT title FROM threads WHERE id = 't1'").get() as { title: string }).title, 'Old chat');
 });
 
-test('a database that already has the old version table and search index is adopted without duplicating the index', () => {
+test('a database that already has the old version table and search index is adopted without duplicating the index', async () => {
   const file = join(mkdtempSync(join(tmpdir(), 'mig-')), 'v2.db');
   const current = new DatabaseSync(file);
   // A database from before Drizzle has what the first two migrations create, and nothing later ones add.
@@ -45,13 +45,13 @@ test('a database that already has the old version table and search index is adop
   const { db, transcripts } = openStores(file);
   assert.ok(!names(db).includes('schema_versions'));
   assert.deepEqual(
-    transcripts.search('pangol').map((hit) => hit.threadId),
+    (await transcripts.search('pangol')).map((hit) => hit.threadId),
     ['t1']
   );
   assert.equal((db.prepare('SELECT COUNT(*) n FROM items_fts').get() as { n: number }).n, 1);
 });
 
-test('chats written before the search index existed are indexed on upgrade', () => {
+test('chats written before the search index existed are indexed on upgrade', async () => {
   const file = join(mkdtempSync(join(tmpdir(), 'mig-')), 'v1.db');
   const old = new DatabaseSync(file);
   old.exec(`CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT NOT NULL, workspace TEXT, model TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, project_id TEXT, parent_thread_id TEXT, workspace_id TEXT);
@@ -63,7 +63,7 @@ test('chats written before the search index existed are indexed on upgrade', () 
   old.close();
   const { transcripts } = openStores(file);
   assert.deepEqual(
-    transcripts.search('pangol').map((hit) => hit.threadId),
+    (await transcripts.search('pangol')).map((hit) => hit.threadId),
     ['t1']
   );
 });

@@ -73,10 +73,10 @@ export function createRuns({ models, stores, services, agent: { agent, features 
     tracker,
     snapshots,
     hooks,
-    onTurnEnd: (id, outcome, text) => {
+    onTurnEnd: async (id, outcome, text) => {
       stores.bus.emit('turnEnded', { threadId: id, text, outcome });
       commentAsks.turnEnded(id, outcome);
-      const model = threads.get(id)?.model || settings.activeModel;
+      const model = (await threads.get(id))?.model || settings.activeModel;
       const providerId = model ? parseModelRef(model).provider : '';
       if (providerId) {
         void providers.getUsageLimits(providerId, { force: true });

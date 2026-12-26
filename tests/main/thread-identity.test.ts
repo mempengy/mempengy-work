@@ -88,15 +88,15 @@ const identities = (db: DatabaseSync) =>
     ])
   );
 
-test('an older database learns what each chat is and where its title came from', () => {
+test('an older database learns what each chat is and where its title came from', async () => {
   const path = join(temporaryFolder(), 'old.db');
   const old = openOldDatabase(path);
   seedOldChats(old);
   old.close();
   const { db, threads } = openStores(path);
   assert.deepEqual(identities(db), EXPECTED);
-  assert.deepEqual(threads.orphanedAgentChats(), []);
-  const listed = threads.list().map((thread) => thread.id);
+  assert.deepEqual(await threads.orphanedAgentChats(), []);
+  const listed = (await threads.list()).map((thread) => thread.id);
   assert.deepEqual(listed.sort(), ['empty', 'lost-fork', 'lost-member', 'named', 'picture', 'quoting', 'untitled']);
 });
 
@@ -112,8 +112,8 @@ test('an export from an older build gets the same, and the chats already here ke
   await exportAll({ db: old, dir, workspaceRoot: join(folder, 'work'), appVersion: 'old', out, readable: () => [] });
 
   const { db, threads, transcripts } = openStores();
-  const own = threads.create(null, 'm', { title: 'Mine' });
-  transcripts.appendUser(own.id, 'Mine');
+  const own = await threads.create(null, 'm', { title: 'Mine' });
+  await transcripts.appendUser(own.id, 'Mine');
   await applyImport({
     path: await withoutPart(out, 'data/huddle_questions.jsonl'),
     db,
@@ -124,15 +124,15 @@ test('an export from an older build gets the same, and the chats already here ke
   assert.deepEqual(identities(db), { ...EXPECTED, worker: ['agent', 'user'], [own.id]: ['chat', 'user'] });
 });
 
-test('a chosen title is kept even when it reads like one the app would write', () => {
+test('a chosen title is kept even when it reads like one the app would write', async () => {
   const { threads, transcripts } = openStores();
-  const chat = threads.create(null, 'm').id;
-  transcripts.appendUser(chat, 'Budget');
-  threads.rename(chat, 'Budget');
-  assert.equal(threads.setGeneratedTitle(chat, 'Something else'), false);
-  threads.rename(chat, 'New chat');
-  transcripts.appendUser(chat, 'and another thing');
-  assert.equal(threads.get(chat)?.title, 'New chat');
+  const chat = (await threads.create(null, 'm')).id;
+  await transcripts.appendUser(chat, 'Budget');
+  await threads.rename(chat, 'Budget');
+  assert.equal(await threads.setGeneratedTitle(chat, 'Something else'), false);
+  await threads.rename(chat, 'New chat');
+  await transcripts.appendUser(chat, 'and another thing');
+  assert.equal((await threads.get(chat))?.title, 'New chat');
 });
 
 test('opening a database again changes nothing', () => {
@@ -165,14 +165,14 @@ test('a compaction turn is found by its mark, and in older checkpoints by its pr
   }
 });
 
-test("a feature's mode is on for a chat until it is switched off, and shows on the chat's row", () => {
+test("a feature's mode is on for a chat until it is switched off, and shows on the chat's row", async () => {
   const { threads } = openStores();
-  const chat = threads.create(null, 'm').id;
-  assert.deepEqual(threads.get(chat)!.modes, []);
-  threads.setMode(chat, 'huddle', true);
-  threads.setMode(chat, 'huddle', true);
-  assert.deepEqual(threads.get(chat)!.modes, ['huddle']);
-  assert.equal(threads.hasMode(chat, 'huddle'), true);
-  threads.setMode(chat, 'huddle', false);
-  assert.deepEqual(threads.get(chat)!.modes, []);
+  const chat = (await threads.create(null, 'm')).id;
+  assert.deepEqual((await threads.get(chat))!.modes, []);
+  await threads.setMode(chat, 'huddle', true);
+  await threads.setMode(chat, 'huddle', true);
+  assert.deepEqual((await threads.get(chat))!.modes, ['huddle']);
+  assert.equal(await threads.hasMode(chat, 'huddle'), true);
+  await threads.setMode(chat, 'huddle', false);
+  assert.deepEqual((await threads.get(chat))!.modes, []);
 });

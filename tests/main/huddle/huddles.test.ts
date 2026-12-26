@@ -8,7 +8,7 @@ import { newHuddleStore } from '../../support/huddle-db';
 
 const [CRITIC, CFO, LEGAL] = PRESET_HATS;
 
-function setup() {
+async function setup() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
@@ -19,8 +19,8 @@ function setup() {
   return { db, store: newHuddleStore(db) };
 }
 
-test("a new huddle is running with the default budget, and is the chat's active one until it ends", () => {
-  const { store } = setup();
+test("a new huddle is running with the default budget, and is the chat's active one until it ends", async () => {
+  const { store } = await setup();
   const huddle = store.create('chat', 'Review the price');
   assert.equal(huddle.status, 'running');
   assert.equal(huddle.budgetTokens, DEFAULT_BUDGET_TOKENS);
@@ -34,8 +34,8 @@ test("a new huddle is running with the default budget, and is the chat's active 
   assert.ok(store.get(huddle.id)!.endedAt !== null);
 });
 
-test('status and budget can be changed', () => {
-  const { store } = setup();
+test('status and budget can be changed', async () => {
+  const { store } = await setup();
   const huddle = store.create('chat', 'g');
   store.setStatus(huddle.id, 'paused');
   store.setBudget(huddle.id, DEFAULT_BUDGET_TOKENS + BUDGET_STEP_TOKENS);
@@ -43,8 +43,8 @@ test('status and budget can be changed', () => {
   assert.equal(store.get(huddle.id)!.budgetTokens, DEFAULT_BUDGET_TOKENS + BUDGET_STEP_TOKENS);
 });
 
-test('members join idle, are found by thread and by name, and removed ones leave the list', () => {
-  const { store } = setup();
+test('members join idle, are found by thread and by name, and removed ones leave the list', async () => {
+  const { store } = await setup();
   const huddle = store.create('chat', 'g');
   const member = store.addMember(huddle.id, 'mA', CRITIC);
   store.addMember(huddle.id, 'mB', CFO);
@@ -64,8 +64,8 @@ test('members join idle, are found by thread and by name, and removed ones leave
   assert.equal(store.memberByName(huddle.id, 'Critic'), undefined);
 });
 
-test('setMemberStatus keeps the note unless one is given', () => {
-  const { store } = setup();
+test('setMemberStatus keeps the note unless one is given', async () => {
+  const { store } = await setup();
   const huddle = store.create('chat', 'g');
   store.addMember(huddle.id, 'mA', CRITIC);
   store.setMemberStatus('mA', 'done', 'Checked the total.');
@@ -74,8 +74,8 @@ test('setMemberStatus keeps the note unless one is given', () => {
   assert.equal(store.member('mA')!.status, 'idle');
 });
 
-test('a past member of an ended huddle in the same chat can be found again by its hat', () => {
-  const { store } = setup();
+test('a past member of an ended huddle in the same chat can be found again by its hat', async () => {
+  const { store } = await setup();
   const first = store.create('chat', 'first');
   store.addMember(first.id, 'mA', LEGAL);
   store.end(first.id, '');
@@ -88,8 +88,8 @@ test('a past member of an ended huddle in the same chat can be found again by it
   assert.equal(store.pastMember('chat', 'critic'), undefined);
 });
 
-test('messages queue for a recipient and are taken once, oldest first', () => {
-  const { store } = setup();
+test('messages queue for a recipient and are taken once, oldest first', async () => {
+  const { store } = await setup();
   const huddle = store.create('chat', 'g');
   store.addMember(huddle.id, 'mA', CRITIC);
   const m1 = store.post({ huddleId: huddle.id, from: 'agent:mA', to: null, rootId: null, artifactId: null, quote: '', body: 'first', depth: 0 });
@@ -105,8 +105,8 @@ test('messages queue for a recipient and are taken once, oldest first', () => {
   assert.deepEqual(store.takeInbox('mA'), []);
 });
 
-test('a thread counts its first message and its replies', () => {
-  const { store } = setup();
+test('a thread counts its first message and its replies', async () => {
+  const { store } = await setup();
   const huddle = store.create('chat', 'g');
   const root = store.post({ huddleId: huddle.id, from: 'agent:mA', to: 'mB', rootId: null, artifactId: null, quote: '', body: 'q', depth: 0 });
   assert.equal(store.threadLength(root.id), 1);
@@ -117,16 +117,16 @@ test('a thread counts its first message and its replies', () => {
 
 test('a member resolves to its parent chat for documents, and stays out of the chat list and search', async () => {
   const { db, threads, transcripts } = openStores();
-  const parent = threads.create(null, 'm', { title: 'Parent chat' });
-  const member = threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id });
+  const parent = (await threads.create(null, 'm', { title: 'Parent chat' }));
+  const member = (await threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id }));
   const store = newHuddleStore(db);
   const huddle = store.create(parent.id, 'Review');
   store.addMember(huddle.id, member.id, CRITIC);
-  transcripts.appendEvent(member.id, { type: 'token', ns: [], text: 'pangolin notes' } as never);
-  assert.equal(threads.resourceThreadId(member.id), parent.id);
-  assert.equal(threads.resourceThreadId(parent.id), parent.id);
-  const listed = threads.list().map((thread) => thread.id);
+  (await transcripts.appendEvent(member.id, { type: 'token', ns: [], text: 'pangolin notes' } as never));
+  assert.equal(await threads.resourceThreadId(member.id), parent.id);
+  assert.equal(await threads.resourceThreadId(parent.id), parent.id);
+  const listed = (await threads.list()).map((thread) => thread.id);
   assert.ok(listed.includes(parent.id));
   assert.ok(!listed.includes(member.id));
-  assert.ok(!transcripts.search('pangolin').some((hit) => hit.threadId === member.id));
+  assert.ok(!(await transcripts.search('pangolin')).some((hit) => hit.threadId === member.id));
 });

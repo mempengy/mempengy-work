@@ -19,8 +19,8 @@ async function setup() {
   const { db, threads } = openStores(join(dir, 'a.db'));
   const projects = new ProjectStore(wrapSqliteDatabase(db), join(dir, 'data'));
   const workspaceId = (await projects.tree()).workspaces[0].id;
-  const chat = (projectId: string | null, mode: 'work' | 'code' = 'work') =>
-    threads.create(null, 'm', { title: 'x', projectId, parentId: null, workspaceId, mode }).id;
+  const chat = async (projectId: string | null, mode: 'work' | 'code' = 'work') =>
+    (await threads.create(null, 'm', { title: 'x', projectId, parentId: null, workspaceId, mode })).id;
   const search = new FileSearch({ projects, threads, search: new SearchService() });
 
   return { dir, write, projects, workspaceId, chat, search };
@@ -32,7 +32,7 @@ test('files of every project and loose chat are found by name, with the path a f
   write('shared/dialog-copy.ts');
   write('web/dialog/unrelated.ts');
   const project = await projects.createProject(workspaceId, 'Web', { folderPath: join(dir, 'web'), extraFolders: [join(dir, 'shared')] });
-  const loose = chat(null);
+  const loose = await chat(null);
   write(`data/scratch/${loose}/dialog.md`);
 
   const hits = await search.find('dialog', 'work', null);
@@ -62,6 +62,6 @@ test("the open chat's files come first, and every word must be in the name", asy
     return hits.map((hit) => hit.name);
   };
 
-  assert.deepEqual(await names('report', chat(two.id)), ['old-report.md', 'report.md']);
+  assert.deepEqual(await names('report', await chat(two.id)), ['old-report.md', 'report.md']);
   assert.deepEqual(await names('old report', null), ['old-report.md']);
 });

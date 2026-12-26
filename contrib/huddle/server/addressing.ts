@@ -43,7 +43,9 @@ export class HuddleAddressing {
     }
 
     const target = hasAttachments ? undefined : this.expertAlone(threadId, text);
-    if (target && this.deps.service.consult(threadId, target, text)) {
+    if (target) {
+      void this.deps.service.consult(threadId, target, text);
+
       return true;
     }
 
@@ -103,7 +105,7 @@ export class HuddleAddressing {
     const members = huddles.members(huddle.id);
     const joining = named.filter((hat) => !members.some((member) => member.hatId === hat.id));
     for (const hat of joining) {
-      service.addMember(threadId, hat.id);
+      void service.addMember(threadId, hat.id);
     }
 
     service.expectAnswer(
@@ -140,7 +142,7 @@ export class HuddleAddressing {
     const names = [...members, ...hats.map((hat) => hat.name)];
     if (this.deps.huddles.active(threadId)) {
       for (const hat of hats) {
-        this.deps.service.addMember(threadId, hat.id);
+        void this.deps.service.addMember(threadId, hat.id);
       }
 
       for (const name of names) {
@@ -165,17 +167,19 @@ export class HuddleAddressing {
     // An expert asked alone has not seen the comment, so it is told where it points.
     const asked = pinned ? `${text}\n${pinned}` : text;
     const others = names.filter((other) => other !== hat.name);
-    if (this.deps.service.askInThread(threadId, hat.id, withAlsoAsked(asked, others), commentId)) {
-      return;
-    }
+    void this.deps.service.askInThread(threadId, hat.id, withAlsoAsked(asked, others), commentId).then((handled) => {
+      if (handled) {
+        return;
+      }
 
-    // Another expert's question may have started a huddle already, or this one was removed and can only come back in one.
-    if (this.deps.huddles.active(threadId)) {
-      this.deps.service.addMember(threadId, hat.id);
-    } else {
-      this.deps.service.start(threadId, `@${hat.name} ${askMessage({ id: commentId, body: asked })}`, [hat.id]);
-    }
+      // Another expert's question may have started a huddle already, or this one was removed and can only come back in one.
+      if (this.deps.huddles.active(threadId)) {
+        void this.deps.service.addMember(threadId, hat.id);
+      } else {
+        void this.deps.service.start(threadId, `@${hat.name} ${askMessage({ id: commentId, body: asked })}`, [hat.id]);
+      }
 
-    this.mention(threadId, hat.name, { commentId, names });
+      this.mention(threadId, hat.name, { commentId, names });
+    });
   }
 }

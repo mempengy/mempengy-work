@@ -29,7 +29,7 @@ export interface ExportOptions {
   signal?: AbortSignal;
   onProgress?: (progress: Progress) => void;
   /** Plain-reading copies (Markdown) made from the database; the importer ignores them. */
-  readable?: () => Iterable<{ path: string; content: string }>;
+  readable?: () => Iterable<{ path: string; content: string }> | AsyncIterable<{ path: string; content: string }>;
   /** What each feature keeps in a database of its own, by feature id. Each goes in as `features/<id>.json`. */
   features?: Record<string, unknown>;
 }
@@ -215,7 +215,7 @@ async function addTexts(run: ExportRun) {
   const text = (name: string, content: string) => run.add(Readable.from([Buffer.from(content)]), name);
   run.report({ phase: copy.system.export.readable, done: undefined, total: undefined });
   if (run.options.readable) {
-    for (const row of run.options.readable()) {
+    for await (const row of run.options.readable()) {
       run.aborted();
       await text(row.path, row.content);
     }

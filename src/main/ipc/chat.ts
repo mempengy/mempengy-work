@@ -13,7 +13,11 @@ export const chatHandlers = ({ jobs, sessions, runs, submission, sinkFor }: Deps
 
       return sessions.attach(sink);
     },
-    'chat:snapshot': (_e, id) => sessions.snapshot(id),
+    'chat:snapshot': async (_e, id) => {
+      await sessions.ensure(id);
+
+      return sessions.snapshot(id);
+    },
     'chat:submit': (_e, threadId, text, attachments) => submission.submit(threadId, text, attachments),
     'agent:send': (_e, threadId, text, atts = []) => void runs.start(threadId, text, atts),
     'agent:resume': (_e, threadId, decisions) => runs.resume(threadId, decisions),

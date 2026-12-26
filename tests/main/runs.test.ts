@@ -7,7 +7,7 @@ import type { AgentEvent, Decision } from '../../src/shared/events';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function setup(
+async function setup(
   script: (turn: number, emit: (e: AgentEvent) => void) => void = (_n, emit) => {
     emit({ type: 'run_start', threadId: 't' });
     emit({ type: 'token', ns: [], text: 'hi' });
@@ -17,7 +17,7 @@ function setup(
 ) {
   const { threads, transcripts } = openStores();
   const sessions = new SessionStore(threads, transcripts);
-  const id = threads.create(null, model).id;
+  const id = (await threads.create(null, model)).id;
   const calls: string[] = [];
   const permissions: unknown[] = [];
   let sends = 0;
@@ -72,7 +72,7 @@ function setup(
 }
 
 test('a message is recorded, the run streams into the chat, and the chat ends idle', async () => {
-  const { runs, sessions, id } = setup();
+  const { runs, sessions, id } = await setup();
   runs.start(id, 'hello', []);
   await tick();
   const st = sessions.snapshot(id).state;
@@ -84,7 +84,7 @@ test('a message is recorded, the run streams into the chat, and the chat ends id
 });
 
 test('with no model connected the chat gets a plain error and the agent is never asked', async () => {
-  const { runs, sessions, id, calls, settings } = setup();
+  const { runs, sessions, id, calls, settings } = await setup();
   settings.activeModel = '';
   runs.start(id, 'hello', []);
   await tick();
@@ -95,7 +95,7 @@ test('with no model connected the chat gets a plain error and the agent is never
 });
 
 test('when a run ends, the next waiting message is sent, one at a time', async () => {
-  const { runs, sessions, id, calls } = setup();
+  const { runs, sessions, id, calls } = await setup();
   sessions.enqueue(id, 'second', []);
   sessions.enqueue(id, 'third', []);
   runs.start(id, 'first', []);
@@ -106,7 +106,7 @@ test('when a run ends, the next waiting message is sent, one at a time', async (
 });
 
 test('a failed run holds the waiting messages instead of sending them', async () => {
-  const { runs, sessions, id, calls } = setup((_n, emit) => emit({ type: 'error', message: 'boom' }));
+  const { runs, sessions, id, calls } = await setup((_n, emit) => emit({ type: 'error', message: 'boom' }));
   sessions.enqueue(id, 'second', []);
   runs.start(id, 'first', []);
   await tick();
@@ -115,7 +115,7 @@ test('a failed run holds the waiting messages instead of sending them', async ()
 });
 
 test('resuming a paused queue sends the next message even though the chat reads as failed', async () => {
-  const { runs, sessions, id, calls } = setup((callIndex, emit) =>
+  const { runs, sessions, id, calls } = await setup((callIndex, emit) =>
     callIndex === 1 ? emit({ type: 'error', message: 'boom' }) : emit({ type: 'run_end', threadId: id, reason: 'done' })
   );
   sessions.enqueue(id, 'second', []);
@@ -128,7 +128,7 @@ test('resuming a paused queue sends the next message even though the chat reads 
 });
 
 test('a stop while waiting on an approval rejects it first, then stops the run', async () => {
-  const { runs, sessions, id, calls } = setup();
+  const { runs, sessions, id, calls } = await setup();
   sessions.user(id, 'q', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_start', threadId: id });
   sessions.emit(id, {
@@ -145,7 +145,7 @@ test('a stop while waiting on an approval rejects it first, then stops the run',
 });
 
 test('allowing the network for the chat is recorded before the run goes on; a plain approval or a rejection records nothing', async () => {
-  const { runs, id, calls } = setup();
+  const { runs, id, calls } = await setup();
   runs.resume(id, [{ type: 'approve' }]);
   runs.resume(id, [{ type: 'approve', scope: 'chat' }]);
   await tick();
@@ -153,7 +153,7 @@ test('allowing the network for the chat is recorded before the run goes on; a pl
 });
 
 test('a stop while waiting on a question skips it first', async () => {
-  const { runs, sessions, id, calls } = setup();
+  const { runs, sessions, id, calls } = await setup();
   sessions.user(id, 'q', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_start', threadId: id });
   sessions.emit(id, { type: 'ask', callId: 'c', questions: [] });
@@ -164,7 +164,7 @@ test('a stop while waiting on a question skips it first', async () => {
 });
 
 test('a stop with nothing waiting only stops', async () => {
-  const { runs, id, calls } = setup();
+  const { runs, id, calls } = await setup();
   runs.stop(id);
   assert.deepEqual(calls, ['stop']);
 });
@@ -172,7 +172,7 @@ test('a stop with nothing waiting only stops', async () => {
 test('the first message gives the chat a written title right away without waiting for a reply, once', async () => {
   let finishSend!: () => void;
   const titleCalls: [string, string][] = [];
-  const { runs, threads, id, deps } = setup();
+  const { runs, threads, id, deps } = await setup();
   deps.agent = {
     ...deps.agent,
     send: async (_o, _content, emit) => {
@@ -191,7 +191,7 @@ test('the first message gives the chat a written title right away without waitin
   runs.start(id, 'help me plan a trip to Lisbon', []);
   await tick();
   await tick();
-  assert.equal(threads.list().find((thread) => thread.id === id)?.title, 'A written title');
+  assert.equal((await threads.list()).find((thread) => thread.id === id)?.title, 'A written title');
   assert.deepEqual(titleCalls, [['p:m', 'help me plan a trip to Lisbon']]);
   finishSend();
   await tick();
@@ -202,7 +202,7 @@ test('the first message gives the chat a written title right away without waitin
 
 test('a manual rename while title generation is in flight is not overwritten', async () => {
   let finishTitle!: (title: string | null) => void;
-  const { runs, threads, id, deps } = setup();
+  const { runs, threads, id, deps } = await setup();
   deps.agent = {
     ...deps.agent,
     title: () =>
@@ -211,16 +211,17 @@ test('a manual rename while title generation is in flight is not overwritten', a
       })
   };
   runs.start(id, 'draft a launch email', []);
-  threads.rename(id, 'My own title');
+  await tick();
+  await threads.rename(id, 'My own title');
   finishTitle('A written title');
   await tick();
   await tick();
-  assert.equal(threads.list().find((thread) => thread.id === id)?.title, 'My own title');
+  assert.equal((await threads.list()).find((thread) => thread.id === id)?.title, 'My own title');
 });
 
 test('title generation falls back to the chat model if the quick helper model fails', async () => {
   const models: string[] = [];
-  const { runs, threads, id, settings, deps } = setup();
+  const { runs, threads, id, settings, deps } = await setup();
   settings.helperFor = () => 'p:quick';
   deps.agent = {
     ...deps.agent,
@@ -234,11 +235,11 @@ test('title generation falls back to the chat model if the quick helper model fa
   await tick();
   await tick();
   assert.deepEqual(models, ['p:quick', 'p:m']);
-  assert.equal(threads.list().find((thread) => thread.id === id)?.title, 'Fallback title');
+  assert.equal((await threads.list()).find((thread) => thread.id === id)?.title, 'Fallback title');
 });
 
 test('switching models is noted in the chat before the message', async () => {
-  const { runs, sessions, id } = setup(undefined, 'p:old');
+  const { runs, sessions, id } = await setup(undefined, 'p:old');
   runs.start(id, 'hello', []);
   await tick();
   assert.deepEqual(
@@ -251,7 +252,7 @@ test('switching models is noted in the chat before the message', async () => {
 });
 
 test('a file the agent is about to write is remembered as it was', async () => {
-  const { runs, id, snapshots } = setup((_n, emit) => {
+  const { runs, id, snapshots } = await setup((_n, emit) => {
     emit({ type: 'run_start', threadId: id });
     emit({ type: 'tool_start', ns: [], call: { id: 'w', name: 'write_file', args: { file_path: 'notes.md' } } });
     emit({ type: 'run_end', threadId: id, reason: 'done' });
@@ -262,7 +263,7 @@ test('a file the agent is about to write is remembered as it was', async () => {
 });
 
 test('a turn that changed files is saved with its message and ends with a changes summary', async () => {
-  const { runs, sessions, id, deps, transcripts } = setup();
+  const { runs, sessions, id, deps, transcripts } = await setup();
   let count = 0;
   deps.snapshots = {
     track: async () => (++count === 1 ? 'a'.repeat(40) : 'b'.repeat(40)),
@@ -274,7 +275,7 @@ test('a turn that changed files is saved with its message and ends with a change
   await tick();
   await tick();
   assert.deepEqual(
-    transcripts.turnsFrom(id, 0).map((turn) => [turn.start?.[0], turn.end?.[0]]),
+    (await transcripts.turnsFrom(id, 0)).map((turn) => [turn.start?.[0], turn.end?.[0]]),
     [['a', 'b']]
   );
   const last = sessions.snapshot(id).state.blocks.at(-1);
@@ -282,7 +283,7 @@ test('a turn that changed files is saved with its message and ends with a change
 });
 
 test('a work turn that only added scratch files shows no summary, but still saves its snapshots', async () => {
-  const { runs, sessions, id, deps, transcripts } = setup();
+  const { runs, sessions, id, deps, transcripts } = await setup();
   let count = 0;
   deps.snapshots = {
     track: async () => (++count === 1 ? 'a'.repeat(40) : 'b'.repeat(40)),
@@ -294,14 +295,14 @@ test('a work turn that only added scratch files shows no summary, but still save
   await tick();
   await tick();
   assert.deepEqual(
-    transcripts.turnsFrom(id, 0).map((turn) => [turn.start?.[0], turn.end?.[0]]),
+    (await transcripts.turnsFrom(id, 0)).map((turn) => [turn.start?.[0], turn.end?.[0]]),
     [['a', 'b']]
   );
   assert.notEqual(sessions.snapshot(id).state.blocks.at(-1)?.kind, 'changes');
 });
 
 test('a turn that changed nothing shows no summary', async () => {
-  const { runs, sessions, id, deps } = setup();
+  const { runs, sessions, id, deps } = await setup();
   deps.snapshots = { track: async () => 'c'.repeat(40), diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) };
   runs.start(id, 'go');
   await tick();
@@ -312,17 +313,17 @@ test('a turn that changed nothing shows no summary', async () => {
 });
 
 test('a chat runs with its own permission mode; one without follows the default in settings', async () => {
-  const { runs, threads, id, permissions, settings } = setup();
+  const { runs, threads, id, permissions, settings } = await setup();
   settings.permissionMode = 'edits' as never;
   runs.start(id, 'one', []);
   await tick();
-  threads.setPermission(id, 'auto');
+  await threads.setPermission(id, 'auto');
   runs.start(id, 'two', []);
   await tick();
   assert.deepEqual(permissions, ['edits', 'auto']);
-  const other = threads.create(null, 'p:m', { title: 'x', projectId: null, parentId: null, workspaceId: null, mode: 'work', permission: 'ask' }).id;
-  assert.equal(threads.get(other)?.permission, 'ask');
-  assert.equal(threads.clone(id).permission, 'auto');
+  const other = (await threads.create(null, 'p:m', { title: 'x', projectId: null, parentId: null, workspaceId: null, mode: 'work', permission: 'ask' })).id;
+  assert.equal((await threads.get(other))?.permission, 'ask');
+  assert.equal((await threads.clone(id)).permission, 'auto');
 });
 
 /** A run that stays under way until the test ends it. */
@@ -334,7 +335,7 @@ const hanging = (callIndex: number, emit: (e: AgentEvent) => void) => {
 };
 
 async function busy() {
-  const harness = setup(hanging);
+  const harness = await setup(hanging);
   harness.runs.start(harness.id, 'first', []);
   await tick();
   await tick();
@@ -401,7 +402,7 @@ test('send now from a paused queue sends one message and leaves the others held'
 });
 
 test('a stop while the message is still being prepared keeps the run from starting', async () => {
-  const harness = setup(hanging);
+  const harness = await setup(hanging);
   harness.runs.start(harness.id, 'first', []);
   harness.runs.stop(harness.id);
   for (let i = 0; i < 4; i++) {
@@ -413,7 +414,7 @@ test('a stop while the message is still being prepared keeps the run from starti
 });
 
 test('an expert of a huddle takes no folder snapshots: its changes belong to the facilitator turn', async () => {
-  const { runs, deps, id, calls } = setup();
+  const { runs, deps, id, calls } = await setup();
   let tracked = 0;
   deps.snapshots.track = async () => {
     tracked++;
@@ -430,7 +431,7 @@ test('an expert of a huddle takes no folder snapshots: its changes belong to the
 });
 
 test("a hook that only adds to the prompt leaves the chat's snapshots on, and its notes join the message", async () => {
-  const { runs, deps, id, calls } = setup();
+  const { runs, deps, id, calls } = await setup();
   let tracked = 0;
   deps.snapshots.track = async () => {
     tracked++;
@@ -447,8 +448,8 @@ test("a hook that only adds to the prompt leaves the chat's snapshots on, and it
 });
 
 test("a hook's permission cap tightens the run", async () => {
-  const { runs, deps, id, threads, permissions } = setup();
-  threads.setPermission(id, 'auto');
+  const { runs, deps, id, threads, permissions } = await setup();
+  await threads.setPermission(id, 'auto');
   deps.hooks = { options: () => ({ permissionCap: 'edits' }) };
   runs.start(id, 'hello', []);
   await tick();
@@ -456,7 +457,7 @@ test("a hook's permission cap tightens the run", async () => {
 });
 
 test('an ordinary chat still snapshots the folder before its run', async () => {
-  const { runs, deps, id } = setup();
+  const { runs, deps, id } = await setup();
   let tracked = 0;
   deps.snapshots.track = async () => {
     tracked++;
@@ -471,7 +472,7 @@ test('an ordinary chat still snapshots the folder before its run', async () => {
 });
 
 test('a message that cannot be prepared ends the run with an error, and the chat is free again', async () => {
-  const { runs, sessions, deps, id, calls } = setup();
+  const { runs, sessions, deps, id, calls } = await setup();
   deps.attachments.content = async () => {
     throw new Error('The file is gone.');
   };
@@ -489,7 +490,7 @@ test('a message that cannot be prepared ends the run with an error, and the chat
 });
 
 test('a message stopped while it is prepared reports the stop only, even if the preparation then fails', async () => {
-  const { runs, sessions, deps, id, calls } = setup();
+  const { runs, sessions, deps, id, calls } = await setup();
   let fail = (_e: Error) => {};
   deps.attachments.content = () => new Promise((_r, reject) => (fail = reject));
   runs.start(id, 'hello', []);
@@ -501,7 +502,7 @@ test('a message stopped while it is prepared reports the stop only, even if the 
 });
 
 test('finished jobs count as told only when the message goes out', async () => {
-  const { runs, deps, id, calls } = setup();
+  const { runs, deps, id, calls } = await setup();
   let waiting = [{ id: 'j1', name: 'dev', status: 'exited', exitCode: 0 }];
   deps.jobs = { finished: () => waiting as never, markTold: (ids) => void (waiting = waiting.filter((j) => !ids.includes(j.id))) };
   const setTurnTrees = deps.transcripts.setTurnTrees;
@@ -523,7 +524,7 @@ test('finished jobs count as told only when the message goes out', async () => {
 });
 
 test('every tool that edits a file has it remembered as it was', async () => {
-  const { runs, id, snapshots } = setup((_n, emit) => {
+  const { runs, id, snapshots } = await setup((_n, emit) => {
     emit({ type: 'run_start', threadId: 't' });
     emit({ type: 'tool_start', ns: [], call: { id: '1', name: 'write_file', args: { file_path: '/a.txt' } } });
     emit({ type: 'tool_start', ns: [], call: { id: '2', name: 'edit_file', args: { file_path: '/b.txt' } } });
@@ -537,7 +538,7 @@ test('every tool that edits a file has it remembered as it was', async () => {
 });
 
 test('a message for a sub-agent waits for it alone, and can be sent to the chat if it never arrives', async () => {
-  const { runs, sessions, id, calls } = setup((turn, emit) => {
+  const { runs, sessions, id, calls } = await setup((turn, emit) => {
     emit({ type: 'run_start', threadId: 't' });
     if (turn === 1) {
       emit({ type: 'tool_start', ns: [], call: { id: 'task-1', name: 'task', args: {} } });
@@ -571,16 +572,18 @@ test('a message for a sub-agent waits for it alone, and can be sent to the chat 
 
 test('with Orchestrator on a code chat runs on Design, and a work chat or a feature with its own model does not', async () => {
   const seen: { model?: string; isOrchestrated?: boolean }[] = [];
-  const { deps, threads, settings } = setup();
+  const { deps, threads, settings } = await setup();
   settings.orchestrator = { isOn: true, design: 'p:design', build: 'p:build', explore: '' };
   const hooked: { model?: string } = {};
   const agent = { ...deps.agent, send: async (options: { model: string; isOrchestrated?: boolean }) => void seen.push(options) };
   const runs = new RunCoordinator({ ...deps, agent: agent as unknown as RunDeps['agent'], hooks: { options: () => hooked } });
-  const code = threads.create(null, 'p:m', { mode: 'code' }).id;
+  const code = (await threads.create(null, 'p:m', { mode: 'code' })).id;
   runs.start(code, 'go', []);
-  runs.start(threads.create(null, 'p:m').id, 'go', []);
+  await tick();
+  runs.start((await threads.create(null, 'p:m')).id, 'go', []);
+  await tick();
   hooked.model = 'p:hat';
-  runs.start(threads.create(null, 'p:m', { mode: 'code' }).id, 'go', []);
+  runs.start((await threads.create(null, 'p:m', { mode: 'code' })).id, 'go', []);
   await tick();
   assert.deepEqual(
     seen.map(({ model, isOrchestrated }) => [model, isOrchestrated]),

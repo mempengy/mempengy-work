@@ -181,6 +181,12 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
 
         return usageCache.get(key) ?? 0;
       };
+      const transcriptCache = new Map<string, import('../../../src/feature-api/shared').ThreadItem[]>();
+      const readTranscript = (id: string) => {
+        void transcripts.load(id).then((items) => transcriptCache.set(id, items));
+
+        return transcriptCache.get(id) ?? [];
+      };
       const started = new HuddleService({
         huddles,
         threads,
@@ -198,7 +204,7 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
         summaryOf: (id) => lastSaid.get(id) ?? '',
         recordUser: (id, text, replyTo, focusHatId) =>
           void deps.sessions.user(id, text, { attachments: [], checkpointId: null, quiet: true, replyTo, focusHatId }),
-        transcriptOf: (id) => transcripts.load(id),
+        transcriptOf: readTranscript,
         emit: (id, ev) => deps.sessions.emit(id, toFeatureEvent(ev))
       });
       service = started;

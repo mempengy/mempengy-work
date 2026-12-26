@@ -1,14 +1,13 @@
-import type { DatabaseSync } from 'node:sqlite';
+import { sql } from 'kysely';
 import { provisionalTitle } from '../shared/title';
 import type { AgentEvent, ThreadMode } from '../shared/events';
 import type { Attachment } from '../shared/attachments';
 import type { ContentHit, ThreadItem } from '../shared/ipc';
 import { HIT_END, HIT_START } from '../shared/search';
-import { and, asc, desc, eq, gte, like, lt, sql } from 'drizzle-orm';
-import { listed, userChatsOnly, type ThreadStore } from './db';
+import { listedSql, userChatsOnlySql, type ThreadStore } from './db';
 import { toMatch } from './fts';
-import { orm } from './migrations';
-import { items, type ThreadKind } from './schema';
+import type { AppDb } from './persistence';
+import type { ThreadKind } from './persistence/schema';
 import type { TurnRecord } from './snapshots';
 
 /** What is kept of a message the user sent. */
@@ -32,19 +31,15 @@ export interface ScopedContentHit extends ContentHit {
 
 /** What was said in each chat, user messages and agent events in order: appending, reading back, searching, and cutting or copying at an earlier message. */
 export class TranscriptStore {
-  private orm;
-
   /** Runs of tokens and of reasoning, joined here and saved as one item when something else follows. */
   private pending = new Map<string, { type: 'token' | 'thought'; ns: string[]; task?: string; text: string; startedAt: number }>();
 
   constructor(
-    db: DatabaseSync,
-    private threads: Pick<ThreadStore, 'setProvisionalTitle' | 'touch'>
-  ) {
-    this.orm = orm(db);
-  }
+    private readonly db: AppDb,
+    private readonly threads: Pick<ThreadStore, 'setProvisionalTitle' | 'touch'>
+  ) {}
 
-  appendUser(
+  async appendUser(
     threadId: string,
     text: string,
     {
@@ -54,8 +49,8 @@ export class TranscriptStore {
       replyTo,
       focusHatId
     }: { attachments?: Attachment[]; checkpointId?: string | null; quiet?: boolean; replyTo?: string; focusHatId?: string } = {}
-  ) {
-    this.flush(threadId);
+  ): Promise<number> {
+    await this.flush(threadId);
     const payload: SavedUserMessage = { text };
     if (focusHatId) {
       payload.focusHatId = focusHatId;
@@ -77,10 +72,10 @@ export class TranscriptStore {
       payload.checkpointId = checkpointId;
     }
 
-    const id = this.insert(threadId, 'user', payload);
+    const id = await this.insert(threadId, 'user', payload);
     // First message names the thread.
-    this.threads.setProvisionalTitle(threadId, provisionalTitle(text, attachments[0]?.name));
-    this.threads.touch(threadId);
+    await this.threads.setProvisionalTitle(threadId, provisionalTitle(text, attachments[0]?.name));
+    await this.threads.touch(threadId);
 
     return id;
   }
@@ -89,71 +84,65 @@ export class TranscriptStore {
    * Remember what the folder looked like when this message was sent (`start`) or when its turn ended (`end`). Kept on the
    * message itself, so a rewind or a fork takes them along with it.
    */
-  setTurnTrees(itemId: number, trees: Partial<TurnRecord>) {
-    const j = this.userItem(itemId);
-    if (!j) {
+  async setTurnTrees(itemId: number, trees: Partial<TurnRecord>): Promise<void> {
+    const saved = await this.userItem(itemId);
+    if (!saved) {
       return;
     }
 
-    const folders = { ...j.turn?.folders };
+    const folders = { ...saved.turn?.folders };
     for (const [folder, tree] of Object.entries(trees.folders ?? {})) {
       folders[folder] = { ...folders[folder], ...tree };
     }
 
-    j.turn = {
-      ...j.turn,
+    saved.turn = {
+      ...saved.turn,
       ...Object.fromEntries(Object.entries(trees).filter(([, value]) => value !== undefined)),
       ...(Object.keys(folders).length ? { folders } : {})
     };
-    this.orm
-      .update(items)
-      .set({ json: JSON.stringify(j) })
-      .where(eq(items.id, itemId))
-      .run();
+    await this.db.updateTable('items').set({ json: JSON.stringify(saved) }).where('id', '=', itemId).execute();
   }
 
   /** What the folder looked like around one turn, or null when that message is gone. */
-  turnOf(itemId: number): TurnRecord | null {
-    const saved = this.userItem(itemId);
+  async turnOf(itemId: number): Promise<TurnRecord | null> {
+    const saved = await this.userItem(itemId);
 
     return saved && { ...saved.turn, start: saved.turn?.start ?? null, end: saved.turn?.end ?? null };
   }
 
   /** The user message saved as this item, or null when it is gone. */
-  private userItem(itemId: number): SavedUserMessage | null {
-    const row = this.orm
-      .select({ json: items.json })
-      .from(items)
-      .where(and(eq(items.id, itemId), eq(items.kind, 'user')))
-      .get();
+  private async userItem(itemId: number): Promise<SavedUserMessage | null> {
+    const row = await this.db.selectFrom('items').select('json').where('id', '=', itemId).where('kind', '=', 'user').executeTakeFirst();
 
     return row ? (JSON.parse(row.json) as SavedUserMessage) : null;
   }
 
   /** The newest user message of a chat, which a turn that outlived the app belongs to. */
-  latestUserItem(threadId: string): number | null {
-    return (
-      this.orm
-        .select({ id: items.id })
-        .from(items)
-        .where(and(eq(items.threadId, threadId), eq(items.kind, 'user')))
-        .orderBy(desc(items.id))
-        .limit(1)
-        .get()?.id ?? null
-    );
+  async latestUserItem(threadId: string): Promise<number | null> {
+    const row = await this.db
+      .selectFrom('items')
+      .select('id')
+      .where('thread_id', '=', threadId)
+      .where('kind', '=', 'user')
+      .orderBy('id', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+
+    return row?.id ?? null;
   }
 
   /** What the folder looked like around every turn from the given user message (0-based) on. */
-  turnsFrom(threadId: string, userIndex: number): (TurnRecord & { id: number })[] {
-    this.flush(threadId);
-    const rows = this.orm
-      .select({ id: items.id, json: items.json })
-      .from(items)
-      .where(and(eq(items.threadId, threadId), eq(items.kind, 'user')))
-      .orderBy(asc(items.id))
+  async turnsFrom(threadId: string, userIndex: number): Promise<(TurnRecord & { id: number })[]> {
+    await this.flush(threadId);
+    const rows = await this.db
+      .selectFrom('items')
+      .select(['id', 'json'])
+      .where('thread_id', '=', threadId)
+      .where('kind', '=', 'user')
+      .orderBy('id', 'asc')
       .limit(10_000)
       .offset(Math.max(0, userIndex))
-      .all();
+      .execute();
 
     return rows.map((row) => {
       const turn = (JSON.parse(row.json) as SavedUserMessage).turn;
@@ -166,14 +155,14 @@ export class TranscriptStore {
    * If the chat ends with one or more manual compactions (no user message, text or tool work after them),
    * returns the cut just before the earliest of them so a fork keeps the uncompacted conversation.
    */
-  trailingCompactionCut(threadId: string): { beforeItemId: number; upToCheckpointId?: string | null } | null {
-    this.flush(threadId);
-    const rows = this.orm
-      .select({ id: items.id, kind: items.kind, json: items.json })
-      .from(items)
-      .where(eq(items.threadId, threadId))
-      .orderBy(desc(items.id))
-      .all();
+  async trailingCompactionCut(threadId: string): Promise<{ beforeItemId: number; upToCheckpointId?: string | null } | null> {
+    await this.flush(threadId);
+    const rows = await this.db
+      .selectFrom('items')
+      .select(['id', 'kind', 'json'])
+      .where('thread_id', '=', threadId)
+      .orderBy('id', 'desc')
+      .execute();
     let cut: { beforeItemId: number; upToCheckpointId?: string | null } | null = null;
     let inCompactRun = false;
     for (const row of rows) {
@@ -209,94 +198,89 @@ export class TranscriptStore {
   }
 
   /** The Nth user message (0-based) of a chat, as saved. */
-  private userMessage(threadId: string, userIndex: number): { id: number; saved: SavedUserMessage } | null {
+  private async userMessage(threadId: string, userIndex: number): Promise<{ id: number; saved: SavedUserMessage } | null> {
     if (userIndex < 0) {
       return null;
     }
 
-    const row = this.orm
-      .select({ id: items.id, json: items.json })
-      .from(items)
-      .where(and(eq(items.threadId, threadId), eq(items.kind, 'user')))
-      .orderBy(asc(items.id))
+    const row = await this.db
+      .selectFrom('items')
+      .select(['id', 'json'])
+      .where('thread_id', '=', threadId)
+      .where('kind', '=', 'user')
+      .orderBy('id', 'asc')
       .limit(1)
       .offset(userIndex)
-      .get();
+      .executeTakeFirst();
 
     return row ? { id: row.id, saved: JSON.parse(row.json) as SavedUserMessage } : null;
   }
 
   /** Locate the Nth user message row (0-based) for a thread. */
-  userRow(threadId: string, userIndex: number): { id: number; text: string; attachments?: Attachment[]; checkpointId?: string | null } | null {
-    const message = this.userMessage(threadId, userIndex);
+  async userRow(threadId: string, userIndex: number): Promise<{ id: number; text: string; attachments?: Attachment[]; checkpointId?: string | null } | null> {
+    const message = await this.userMessage(threadId, userIndex);
 
     return message && { id: message.id, text: message.saved.text, attachments: message.saved.attachments, checkpointId: message.saved.checkpointId };
   }
 
   /** The expert the user was talking to once the Nth user message (0-based) was sent: null when that message went to nobody in particular, or there is no such message. */
-  focusAfter(threadId: string, userIndex: number): string | null {
-    return this.userMessage(threadId, userIndex)?.saved.focusHatId ?? null;
+  async focusAfter(threadId: string, userIndex: number): Promise<string | null> {
+    return (await this.userMessage(threadId, userIndex))?.saved.focusHatId ?? null;
   }
 
   /** Delete the user message at `itemId` and every item after it in the thread. */
-  truncateFromItem(threadId: string, itemId: number) {
+  async truncateFromItem(threadId: string, itemId: number): Promise<void> {
     this.pending.delete(threadId);
-    this.orm
-      .delete(items)
-      .where(and(eq(items.threadId, threadId), gte(items.id, itemId)))
-      .run();
-    this.threads.touch(threadId);
+    await this.db.deleteFrom('items').where('thread_id', '=', threadId).where('id', '>=', itemId).execute();
+    await this.threads.touch(threadId);
   }
 
   /** Whether a saved transcript contains this text (an id), so a fork can tell which huddles it still has. */
-  transcriptHas(threadId: string, text: string): boolean {
-    this.flush(threadId);
-
-    return !!this.orm
-      .select({ id: items.id })
-      .from(items)
-      .where(and(eq(items.threadId, threadId), sql`instr(${items.json}, ${text}) > 0`))
+  async transcriptHas(threadId: string, text: string): Promise<boolean> {
+    await this.flush(threadId);
+    const row = await this.db
+      .selectFrom('items')
+      .select('id')
+      .where('thread_id', '=', threadId)
+      .where(sql<boolean>`instr(json, ${text}) > 0`)
       .limit(1)
-      .get();
+      .executeTakeFirst();
+
+    return Boolean(row);
   }
 
   /** Swaps ids in a copied transcript for the ids of their copies (a huddle's marker points at the huddle it opened). */
-  renameInTranscript(threadId: string, renames: Map<string, string>) {
+  async renameInTranscript(threadId: string, renames: Map<string, string>): Promise<void> {
     for (const [from, to] of renames) {
-      this.orm
-        .update(items)
-        .set({ json: sql`replace(${items.json}, ${from}, ${to})` })
-        .where(eq(items.threadId, threadId))
-        .run();
+      await this.db
+        .updateTable('items')
+        .set({ json: sql`replace(json, ${from}, ${to})` })
+        .where('thread_id', '=', threadId)
+        .execute();
     }
   }
 
-  appendEvent(threadId: string, e: AgentEvent) {
+  async appendEvent(threadId: string, e: AgentEvent): Promise<void> {
     if (e.type === 'token' || e.type === 'thought') {
       const pending = this.pending.get(threadId);
       if (pending && pending.type === e.type && pending.ns.join('/') === e.ns.join('/') && pending.task === e.task) {
         pending.text += e.text;
       } else {
-        this.flush(threadId);
+        await this.flush(threadId);
         this.pending.set(threadId, { type: e.type, ns: e.ns, task: e.task, text: e.text, startedAt: Date.now() });
       }
 
       return;
     }
 
-    this.flush(threadId);
-    this.insert(threadId, 'event', e);
-    this.threads.touch(threadId);
+    await this.flush(threadId);
+    await this.insert(threadId, 'event', e);
+    await this.threads.touch(threadId);
   }
 
-  load(threadId: string): ThreadItem[] {
-    this.flush(threadId);
-    const rows = this.orm
-      .select({ kind: items.kind, json: items.json, at: items.at })
-      .from(items)
-      .where(eq(items.threadId, threadId))
-      .orderBy(asc(items.id))
-      .all();
+  async load(threadId: string): Promise<ThreadItem[]> {
+    await this.flush(threadId);
+    const rows = await this.db.selectFrom('items').select(['kind', 'json', 'at']).where('thread_id', '=', threadId).orderBy('id', 'asc').execute();
 
     return rows.map((row) => {
       if (row.kind !== 'user') {
@@ -313,42 +297,39 @@ export class TranscriptStore {
    * Chats whose log says a run started and never ended: the app quit or crashed mid-run. A run that stopped to ask the user
    * ends with `run_end` too (reason "interrupted"), so those are not listed.
    */
-  orphanedRuns(): string[] {
-    // Walk items_thread backwards once per chat. A long history of completed turns
-    // should cost one lookup, not a JSON scan of every event before the UI can send.
-    const rows = this.orm.all<{ thread_id: string }>(sql`
+  async orphanedRuns(): Promise<string[]> {
+    const result = await sql<{ thread_id: string }>`
       SELECT t.id AS thread_id FROM threads t
       WHERE (
         SELECT json_extract(i.json, '$.type') FROM items i INDEXED BY items_thread
         WHERE i.thread_id = t.id AND i.kind = 'event'
           AND json_extract(i.json, '$.type') IN ('run_start', 'run_end')
         ORDER BY i.id DESC LIMIT 1
-      ) = 'run_start'`);
+      ) = 'run_start'`.execute(this.db);
 
-    return rows.map((row) => row.thread_id);
+    return result.rows.map((row) => row.thread_id);
   }
 
   /** Chats whose messages match `query`, best first, one hit per chat. Words match by prefix, so results follow the typing. */
-  search(query: string, limit = 20): ContentHit[] {
+  async search(query: string, limit = 20): Promise<ContentHit[]> {
     const match = toMatch(query);
     if (!match) {
       return [];
     }
 
-    this.flushAll();
-    // items_fts is a virtual table that the schema does not describe, so this one stays SQL.
-    const rows = this.orm.all<ContentHit>(sql`
+    await this.flushAll();
+    const result = await sql<ContentHit>`
       SELECT f.thread_id AS threadId, snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
       FROM items_fts f JOIN threads t ON t.id = f.thread_id
-      WHERE items_fts MATCH ${match} AND ${listed(sql`t.kind`)}
-      ORDER BY rank LIMIT ${limit * 5}`);
+      WHERE items_fts MATCH ${match} AND ${listedSql('t.kind')}
+      ORDER BY rank LIMIT ${limit * 5}`.execute(this.db);
     const seen = new Set<string>();
 
-    return rows.filter((row) => !seen.has(row.threadId) && !!seen.add(row.threadId)).slice(0, limit);
+    return result.rows.filter((row) => !seen.has(row.threadId) && !!seen.add(row.threadId)).slice(0, limit);
   }
 
   /** Searches chat transcripts with optional scope filters for project, workspace, parent thread, or a single thread. */
-  searchScoped(
+  async searchScoped(
     query: string,
     {
       projectId,
@@ -365,13 +346,13 @@ export class TranscriptStore {
       includeInternal?: boolean;
       limit?: number;
     } = {}
-  ): ScopedContentHit[] {
+  ): Promise<ScopedContentHit[]> {
     const match = toMatch(query);
     if (!match) {
       return [];
     }
 
-    this.flushAll();
+    await this.flushAll();
     const conditions = [sql`items_fts MATCH ${match}`];
     if (threadId) {
       conditions.push(sql`f.thread_id = ${threadId}`);
@@ -385,48 +366,42 @@ export class TranscriptStore {
       }
 
       if (!includeInternal) {
-        conditions.push(userChatsOnly(sql`t.kind`));
+        conditions.push(userChatsOnlySql('t.kind'));
       }
     }
 
     const where = sql.join(conditions, sql` AND `);
-    const rows = this.orm.all<ScopedContentHit>(sql`
+    const result = await sql<ScopedContentHit>`
       SELECT f.thread_id AS threadId, t.title AS title, t.kind AS kind, t.mode AS mode, t.updated_at AS updatedAt,
              snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
       FROM items_fts f JOIN threads t ON t.id = f.thread_id
       WHERE ${where}
-      ORDER BY rank LIMIT ${limit * 5}`);
+      ORDER BY rank LIMIT ${limit * 5}`.execute(this.db);
     const seen = new Set<string>();
 
-    return rows.filter((row) => !seen.has(row.threadId) && !!seen.add(row.threadId)).slice(0, limit);
+    return result.rows.filter((row) => !seen.has(row.threadId) && !!seen.add(row.threadId)).slice(0, limit);
   }
 
   /** Whether any saved transcript still refers to this shown item. */
-  mentions(shownId: string): boolean {
-    return !!this.orm
-      .select({ id: items.id })
-      .from(items)
-      .where(like(items.json, `%${shownId}%`))
-      .limit(1)
-      .get();
+  async mentions(shownId: string): Promise<boolean> {
+    const row = await this.db.selectFrom('items').select('id').where('json', 'like', `%${shownId}%`).limit(1).executeTakeFirst();
+
+    return Boolean(row);
   }
 
   /** Copies what was said in one chat into another: all of it, or what came before the item `beforeItemId`. */
-  copy(fromThreadId: string, toThreadId: string, beforeItemId?: number) {
-    this.flush(fromThreadId);
-    const isFromSource = eq(items.threadId, fromThreadId);
-    const copied = this.orm
-      .select({ kind: items.kind, json: items.json, at: items.at })
-      .from(items)
-      .where(beforeItemId === undefined ? isFromSource : and(isFromSource, lt(items.id, beforeItemId)))
-      .orderBy(asc(items.id))
-      .all();
-    this.orm.transaction((tx) => {
-      // In batches, to stay under SQLite's limit on bound values per statement.
+  async copy(fromThreadId: string, toThreadId: string, beforeItemId?: number): Promise<void> {
+    await this.flush(fromThreadId);
+    let query = this.db.selectFrom('items').select(['kind', 'json', 'at']).where('thread_id', '=', fromThreadId);
+    if (beforeItemId !== undefined) {
+      query = query.where('id', '<', beforeItemId);
+    }
+
+    const copied = await query.orderBy('id', 'asc').execute();
+    await this.db.transaction().execute(async (tx) => {
       for (let i = 0; i < copied.length; i += 500) {
-        tx.insert(items)
-          .values(copied.slice(i, i + 500).map((item) => ({ ...item, threadId: toThreadId })))
-          .run();
+        const chunk = copied.slice(i, i + 500).map((item) => ({ thread_id: toThreadId, kind: item.kind, json: item.json, at: item.at }));
+        await tx.insertInto('items').values(chunk).execute();
       }
     });
   }
@@ -436,7 +411,7 @@ export class TranscriptStore {
     this.pending.delete(threadId);
   }
 
-  private flush(threadId: string) {
+  private async flush(threadId: string): Promise<void> {
     const pending = this.pending.get(threadId);
     if (!pending) {
       return;
@@ -444,20 +419,21 @@ export class TranscriptStore {
 
     this.pending.delete(threadId);
     const { startedAt, ...event } = pending;
-    // Saved as of its first piece, as the live chat has it, so a thought is as long after a reload as it was live.
-    this.insert(threadId, 'event', event satisfies AgentEvent, startedAt);
+    await this.insert(threadId, 'event', event satisfies AgentEvent, startedAt);
   }
 
-  flushAll() {
-    [...this.pending.keys()].forEach((id) => this.flush(id));
+  async flushAll(): Promise<void> {
+    for (const id of [...this.pending.keys()]) {
+      await this.flush(id);
+    }
   }
 
-  private insert(threadId: string, kind: string, payload: unknown, at = Date.now()): number {
-    return Number(
-      this.orm
-        .insert(items)
-        .values({ threadId, kind, json: JSON.stringify(payload), at })
-        .run().lastInsertRowid
-    );
+  private async insert(threadId: string, kind: string, payload: unknown, at = Date.now()): Promise<number> {
+    const result = await this.db
+      .insertInto('items')
+      .values({ thread_id: threadId, kind, json: JSON.stringify(payload), at })
+      .executeTakeFirst();
+
+    return Number(result.insertId ?? 0);
   }
 }

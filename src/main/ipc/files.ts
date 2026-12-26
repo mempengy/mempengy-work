@@ -64,7 +64,7 @@ const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker }: D
     'files:tree': (_e, threadId) => files.tree(threadId),
     'files:changes': async (_e, id) => {
       const root = await rootIfAny(id);
-      const taskId = threads.resourceThreadId(id);
+      const taskId = await threads.resourceThreadId(id);
 
       return root ? tracker.changes(taskId, root) : [];
     },

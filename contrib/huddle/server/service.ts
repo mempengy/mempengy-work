@@ -17,7 +17,7 @@ export class HuddleService extends HuddleQuestions {
   // The facilitator's calls
 
   /** Starts a huddle in a chat with the given experts. Each joins with its own thread and a brief. */
-  start(threadId: string, goal: string, hatIds: string[], { title, firstTake }: { title?: string; firstTake?: string[] } = {}): HuddleRow {
+  async start(threadId: string, goal: string, hatIds: string[], { title, firstTake }: { title?: string; firstTake?: string[] } = {}): Promise<HuddleRow> {
     if (this.d.huddles.active(threadId)) {
       throw new Error('This chat already has a Huddle session. Add experts to it with the huddle_add tool.');
     }
@@ -41,10 +41,10 @@ export class HuddleService extends HuddleQuestions {
     const huddle = this.d.huddles.create(threadId, goal.trim(), this.d.budget?.());
     this.d.huddles.setFocus(threadId, null); // a Huddle session takes over the conversation
     // Huddle mode did its job: the toggle goes off while the huddle runs and stays off after it.
-    this.d.threads.setMode?.(threadId, 'huddle', false);
+    void this.d.threads.setMode?.(threadId, 'huddle', false);
     this.d.emit?.(threadId, { type: 'huddle_marker', at: 'start', huddleId: huddle.id, goal: huddle.goal, title: title?.trim() || undefined, ts: Date.now() });
     for (const id of hatIds) {
-      this.join(threadId, id, !first.includes(id)); // the start line says who is in it
+      await this.join(threadId, id, !first.includes(id)); // the start line says who is in it
     }
 
     return this.d.huddles.get(huddle.id)!;
@@ -58,15 +58,15 @@ export class HuddleService extends HuddleQuestions {
   }
 
   /** Adds an expert to the chat's running huddle, and says so in the chat. */
-  addMember(threadId: string, hatId: string, onCall = false): MemberRow {
-    const member = this.join(threadId, hatId, onCall);
+  async addMember(threadId: string, hatId: string, onCall = false): Promise<MemberRow> {
+    const member = await this.join(threadId, hatId, onCall);
     this.d.emit?.(threadId, { type: 'huddle_roster', change: 'joined', name: member.name });
 
     return member;
   }
 
   /** Puts an expert in the running huddle. A member that was in an earlier huddle here rejoins with its thread. */
-  private join(threadId: string, hatId: string, onCall: boolean): MemberRow {
+  private async join(threadId: string, hatId: string, onCall: boolean): Promise<MemberRow> {
     const huddle = this.d.huddles.active(threadId);
     if (!huddle) {
       throw new Error('This chat has no huddle. Start one with the huddle_start tool.');
@@ -84,12 +84,12 @@ export class HuddleService extends HuddleQuestions {
       this.d.huddles.moveMember(past.threadId, huddle.id, onCall);
       memberThreadId = past.threadId;
     } else {
-      const parent = this.d.threads.get(threadId);
+      const parent = await this.d.threads.get(threadId);
       if (!parent) {
         throw new Error(huddleCopy.chatGone);
       }
 
-      const thread = this.d.threads.create(parent.workspace, parent.model, {
+      const thread = await this.d.threads.create(parent.workspace, parent.model, {
         title: hat.name,
         projectId: parent.projectId,
         parentId: threadId,

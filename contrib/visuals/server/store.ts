@@ -97,10 +97,10 @@ export class ShownStore {
   }
 
   /** Removes what belonged to deleted chats, unless a fork or side chat still shows it. */
-  prune(chatExists: (threadId: string) => boolean, stillShown: (id: string) => boolean) {
+  async prune(chatExists: (threadId: string) => boolean, stillShown: (id: string) => boolean | Promise<boolean>) {
     for (const id of readdirSync(this.dir)) {
       const meta = this.meta(id);
-      if (meta && !chatExists(meta.threadId) && !stillShown(id)) {
+      if (meta && !chatExists(meta.threadId) && !(await stillShown(id))) {
         rmSync(join(this.dir, id), { recursive: true, force: true });
       }
     }

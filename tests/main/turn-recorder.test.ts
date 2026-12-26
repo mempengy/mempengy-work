@@ -8,10 +8,10 @@ import type { AgentEvent } from '../../src/shared/events';
 const done: AgentEvent = { type: 'run_end', threadId: 't', reason: 'done' };
 
 /** A recorder over folders whose current state is a word in `now`: a snapshot of a folder is that word. */
-function setup({ sharesFolder = false } = {}) {
+async function setup({ sharesFolder = false } = {}) {
   const { threads, transcripts } = openStores();
   const sessions = new SessionStore(threads, transcripts);
-  const id = threads.create(null, 'm').id;
+  const id = (await threads.create(null, 'm')).id;
   const now: Record<string, string> = { '/work': 'w0', '/added': 'a0' };
   const diffs: string[] = [];
   const recorder = new TurnRecorder(
@@ -40,7 +40,7 @@ function setup({ sharesFolder = false } = {}) {
   const say = (text: string) => sessions.user(id, text, { attachments: [], checkpointId: null });
 
   const start = async () => {
-    const itemId = say('go');
+    const itemId = await say('go');
     recorder.begin(id, itemId);
     await recorder.recordStart(id, itemId, { workspace: '/work', folders: ['/added'] });
 
@@ -49,8 +49,8 @@ function setup({ sharesFolder = false } = {}) {
 
   const join = async (text: string) => {
     const captured = await recorder.capture(id, '/work', ['/added']);
-    const itemId = say(text);
-    recorder.joinMessage(id, itemId, captured);
+    const itemId = await say(text);
+    await recorder.joinMessage(id, itemId, captured);
 
     return itemId;
   };
@@ -61,37 +61,37 @@ function setup({ sharesFolder = false } = {}) {
 }
 
 test('a message that joins mid-run ends the one before it, and the changes are measured from the first', async () => {
-  const { id, now, diffs, recorder, transcripts, start, join, changesShown } = setup();
+  const { id, now, diffs, recorder, transcripts, start, join, changesShown } = await setup();
   const first = await start();
   now['/work'] = 'w1';
   now['/added'] = 'a1';
   const second = await join('also this');
   now['/work'] = 'w2';
   await recorder.end(id, done);
-  assert.deepEqual(transcripts.turnOf(first), { start: 'w0', end: 'w1', root: '/work', folders: { '/added': { start: 'a0', end: 'a1' } } });
-  assert.deepEqual(transcripts.turnOf(second), { start: 'w1', end: 'w2', root: '/work', folders: { '/added': { start: 'a1', end: 'a1' } } });
+  assert.deepEqual(await transcripts.turnOf(first), { start: 'w0', end: 'w1', root: '/work', folders: { '/added': { start: 'a0', end: 'a1' } } });
+  assert.deepEqual(await transcripts.turnOf(second), { start: 'w1', end: 'w2', root: '/work', folders: { '/added': { start: 'a1', end: 'a1' } } });
   assert.deepEqual(diffs, ['/work w0..w2', '/added a0..a1']);
   assert.equal(changesShown(), 1);
 });
 
 test('a run that stops to ask the user leaves the turn open', async () => {
-  const { id, now, recorder, transcripts, start } = setup();
+  const { id, now, recorder, transcripts, start } = await setup();
   const first = await start();
   await recorder.end(id, { type: 'run_end', threadId: id, reason: 'interrupted' });
-  assert.equal(transcripts.turnOf(first)?.end, null);
+  assert.equal((await transcripts.turnOf(first))?.end, null);
   now['/work'] = 'w1';
   await recorder.end(id, done);
-  assert.equal(transcripts.turnOf(first)?.end, 'w1');
+  assert.equal((await transcripts.turnOf(first))?.end, 'w1');
 });
 
 test('nothing is recorded for a chat that works in another chat’s folder', async () => {
-  const { id, now, diffs, recorder, transcripts, start, join, changesShown } = setup({ sharesFolder: true });
+  const { id, now, diffs, recorder, transcripts, start, join, changesShown } = await setup({ sharesFolder: true });
   const first = await start();
   const second = await join('more');
   now['/work'] = 'w1';
   await recorder.end(id, done);
-  assert.equal(transcripts.turnOf(first)?.start ?? null, null);
-  assert.equal(transcripts.turnOf(second)?.start ?? null, null);
+  assert.equal((await transcripts.turnOf(first))?.start ?? null, null);
+  assert.equal((await transcripts.turnOf(second))?.start ?? null, null);
   assert.deepEqual(diffs, []);
   assert.equal(changesShown(), 0);
 });
@@ -99,7 +99,7 @@ test('nothing is recorded for a chat that works in another chat’s folder', asy
 test('a folder that cannot be read is logged, and the others are still recorded', async () => {
   const warn = mock.method(console, 'warn', () => undefined);
   try {
-    const { id, now, diffs, recorder, start, changesShown } = setup();
+    const { id, now, diffs, recorder, start, changesShown } = await setup();
     await start();
     now['/work'] = 'broken';
     now['/added'] = 'a1';

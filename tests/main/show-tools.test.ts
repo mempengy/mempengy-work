@@ -74,16 +74,16 @@ test('what was shown lasts while any chat refers to it', async () => {
   const { store, run, image } = setup();
   const { show } = await run(image, { path: 'plot.png', alt: 'a' });
   const { threads, transcripts } = openStores();
-  const chat = threads.create(null, 'm').id;
-  transcripts.appendEvent(chat, { type: 'chat_view', feature: 'visuals', payload: JSON.stringify(show) });
+  const chat = (await threads.create(null, 'm')).id;
+  await transcripts.appendEvent(chat, { type: 'chat_view', feature: 'visuals', payload: JSON.stringify(show) });
   const status = () => store.respond(shownUrl(show!)).status;
-  store.prune(
+  await store.prune(
     () => false,
     (id) => transcripts.mentions(id)
   );
   assert.equal(status(), 200);
-  threads.delete(chat);
-  store.prune(
+  await threads.delete(chat);
+  await store.prune(
     () => false,
     (id) => transcripts.mentions(id)
   );

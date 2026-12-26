@@ -60,24 +60,32 @@ export class RunCoordinator extends RunSteering {
     const files = attachments.resolve(atts);
     const checkpointId = agent.latestCheckpointId(threadId);
     const emit = this.emitter(threadId);
-    const previousModel = threads.get(threadId)?.model;
+    const previousModel = threads.cached(threadId)?.model;
     if (previousModel && previousModel !== model) {
-      threads.setModel(threadId, model);
+      void threads.setModel(threadId, model);
       emit({ type: 'model_change', from: previousModel, to: model });
     }
 
-    const itemId = sessions.user(threadId, text, { attachments: files, checkpointId });
-    this.recorder.begin(threadId, itemId);
     const prep = { cancelled: false };
     this.preparing.set(threadId, prep);
-    // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).
-    if (!this.titled.has(threadId) && threads.canRetitle(threadId)) {
-      this.titled.add(threadId);
-      const prompt = splitQuotes(text).question || files[0]?.name || text;
-      void this.generateTitle(threadId, { model, prompt }, emit);
-    }
-
     this.enqueueAction(threadId, async () => {
+      if (prep.cancelled) {
+        return;
+      }
+
+      const itemId = await sessions.user(threadId, text, { attachments: files, checkpointId });
+      this.recorder.begin(threadId, itemId);
+      // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).
+      if (!this.titled.has(threadId) && (await threads.canRetitle(threadId))) {
+        this.titled.add(threadId);
+        const prompt = splitQuotes(text).question || files[0]?.name || text;
+        void this.generateTitle(threadId, { model, prompt }, emit);
+      }
+
+      if (prep.cancelled) {
+        return;
+      }
+
       const opts = await this.optionsFor(threadId, captured);
       if (opts && !prep.cancelled) {
         await this.prepareAndSend({ ...opts, model }, { prep, itemId, text, files }, emit);
@@ -136,7 +144,7 @@ export class RunCoordinator extends RunSteering {
   private wake(threadId: string) {
     const { settings, threads, sessions } = this.deps;
     // The chat may have been deleted while the wake-up was waiting.
-    if (!threads.get(threadId)) {
+    if (!threads.cached(threadId)) {
       return;
     }
 
@@ -323,7 +331,7 @@ export class RunCoordinator extends RunSteering {
 
   /** Where the chat works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
   private snapshotHooked(threadId: string) {
-    const row = this.deps.threads.get(threadId);
+    const row = this.deps.threads.cached(threadId);
     const mode: ThreadMode = row?.mode ?? 'work';
     const hooked = this.deps.hooks?.options?.(threadId);
 

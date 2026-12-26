@@ -11,14 +11,14 @@ import { ClaimStore } from '../../../src/main/claims';
 import { openStores } from '../../support/stores';
 import { newHuddleStore } from '../../support/huddle-db';
 
-function setup() {
+async function setup() {
   const { db, threads } = openStores();
   const huddles = newHuddleStore(db);
   const busy = new Set<string>();
   const starts: { threadId: string; text: string }[] = [];
   const items: ThreadItem[] = [];
   const said: { text: string; replyTo?: string }[] = [];
-  const chat = threads.create(null, 'm', { title: 'Chat' }).id;
+  const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const claims = new ClaimStore(db, () => 'Someone');
   const userSays = (text: string) => void items.push({ kind: 'user', text } as ThreadItem);
   const service: HuddleService = new HuddleService({
@@ -63,7 +63,7 @@ function setup() {
     service: () => service,
     addressing: () => undefined
   });
-  const huddle = service.start(chat, 'Set the price', ['critic', 'finance']);
+  const huddle = (await service.start(chat, 'Set the price', ['critic', 'finance']));
   const [critic, finance] = huddles.members(huddle.id).map((member) => member.threadId);
   const endTurn = (threadId: string) => {
     busy.delete(threadId);
@@ -83,8 +83,8 @@ function setup() {
 
 const HELD = /is being edited by Someone/;
 
-function queueSetup() {
-  const world = setup();
+async function queueSetup() {
+  const world = await setup();
   const { db, claims, critic, finance, huddle, huddles } = world;
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
   const [holder, waiter] = [agentActor(critic), agentActor(finance)];
@@ -95,8 +95,8 @@ function queueSetup() {
   return { ...world, holder, waiter, take, heldBy, waitingFor, huddleId: huddle.id, inbox: (threadId: string) => huddles.hasInbox(threadId) };
 }
 
-test('a refused member waits in line, and is woken holding the part when the holder is done', () => {
-  const { take, holder, waiter, heldBy, critic, finance, endTurn, startsOf, waitingFor, statusOf } = queueSetup();
+test('a refused member waits in line, and is woken holding the part when the holder is done', async () => {
+  const { take, holder, waiter, heldBy, critic, finance, endTurn, startsOf, waitingFor, statusOf } = await queueSetup();
   take('heading:Price', holder);
   assert.throws(() => take('heading:Price', waiter), /in line/);
   endTurn(finance);
@@ -110,24 +110,24 @@ test('a refused member waits in line, and is woken holding the part when the hol
   assert.equal(statusOf(), 'running');
 });
 
-test('a write that is refused puts the writer in line too', () => {
-  const { claims, take, holder, waiter, heldBy } = queueSetup();
+test('a write that is refused puts the writer in line too', async () => {
+  const { claims, take, holder, waiter, heldBy } = await queueSetup();
   take('heading:Price', holder);
   assert.throws(() => claims.assertUntouched(1, waiter, () => true), /in line/);
   claims.releaseAll(holder);
   assert.deepEqual(heldBy(), ['finance heading:Price']);
 });
 
-test('nobody is put in line in a circle', () => {
-  const { take, holder, waiter } = queueSetup();
+test('nobody is put in line in a circle', async () => {
+  const { take, holder, waiter } = await queueSetup();
   take('heading:Price', holder);
   take('heading:Term', waiter);
   assert.throws(() => take('heading:Price', waiter), /in line/);
   assert.throws(() => take('heading:Term', holder), /they are waiting for/);
 });
 
-test('a member in line cannot report itself done until it leaves the line, and the huddle is not ended for it', () => {
-  const { service, claims, take, holder, waiter, finance, chat, heldBy } = queueSetup();
+test('a member in line cannot report itself done until it leaves the line, and the huddle is not ended for it', async () => {
+  const { service, claims, take, holder, waiter, finance, chat, heldBy } = await queueSetup();
   take('heading:Price', holder);
   assert.throws(() => take('heading:Price', waiter), HELD);
   assert.throws(() => service.done(finance, 'Done.'), /still in line/);
@@ -138,8 +138,8 @@ test('a member in line cannot report itself done until it leaves the line, and t
   assert.deepEqual(heldBy(), []);
 });
 
-test('the user releases a lock: the next in line gets it, and the holder is told once on its next write', () => {
-  const { service, claims, take, holder, waiter, chat, heldBy } = queueSetup();
+test('the user releases a lock: the next in line gets it, and the holder is told once on its next write', async () => {
+  const { service, claims, take, holder, waiter, chat, heldBy } = await queueSetup();
   take('heading:Price', holder);
   assert.throws(() => take('heading:Price', waiter), HELD);
   service.releaseClaim(chat, { artifactId: 1, part: 'heading:Price', actor: holder });
@@ -148,8 +148,8 @@ test('the user releases a lock: the next in line gets it, and the holder is told
   claims.assertUntouched(1, holder, () => false);
 });
 
-test('ending the huddle clears the line and gives nothing away', () => {
-  const { service, take, holder, waiter, huddleId, heldBy, finance, startsOf } = queueSetup();
+test('ending the huddle clears the line and gives nothing away', async () => {
+  const { service, take, holder, waiter, huddleId, heldBy, finance, startsOf } = await queueSetup();
   take('heading:Price', holder);
   assert.throws(() => take('heading:Price', waiter), HELD);
   const before = startsOf(finance).length;
@@ -158,8 +158,8 @@ test('ending the huddle clears the line and gives nothing away', () => {
   assert.equal(startsOf(finance).length, before);
 });
 
-test('after a restart nobody stays in line: they are told to claim again', () => {
-  const { service, claims, take, holder, waiter, finance, inbox, huddles } = queueSetup();
+test('after a restart nobody stays in line: they are told to claim again', async () => {
+  const { service, claims, take, holder, waiter, finance, inbox, huddles } = await queueSetup();
   take('heading:Price', holder);
   assert.throws(() => take('heading:Price', waiter), HELD);
   service.recover();

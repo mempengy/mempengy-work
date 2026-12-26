@@ -29,7 +29,7 @@ import { threadSandbox } from './thread-sandbox';
 
 export interface CoreToolDeps {
   settings: Pick<Settings, 'sandbox'>;
-  threads: Pick<ThreadStore, 'get' | 'summary' | 'listScoped' | 'resourceThreadId' | 'sandboxChoice' | 'setPlan'>;
+  threads: Pick<ThreadStore, 'get' | 'summary' | 'listScoped' | 'cached' | 'cachedResourceThreadId' | 'cachedSandboxChoice' | 'setPlan'>;
   transcripts: Pick<TranscriptStore, 'load' | 'searchScoped'>;
   sessionStatus: (threadId: string) => Status | null;
   sandbox: SandboxManager;
@@ -50,8 +50,8 @@ export interface CoreToolDeps {
 /** Read every time an agent is built, so a setting that switches tools on or off takes effect with the next run. */
 export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
   const { settings, threads, artifacts, firstParty, networkApprovals, rootOf } = deps;
-  const worksAlone = (id: string) => kindHas(threads.summary(id)?.kind, 'worksAlone');
-  const resourceOf = (id: string) => threads.resourceThreadId(id) ?? id;
+  const worksAlone = (id: string) => kindHas(threads.cached(id)?.kind, 'worksAlone');
+  const resourceOf = (id: string) => threads.cachedResourceThreadId(id);
   const getSandboxSettings = threadSandbox(settings, threads);
   const sandboxed = { sandboxManager: deps.sandbox, getSandboxSettings, rootOf };
 
@@ -67,7 +67,7 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...settingsTools({ ...deps.extensions, worksAlone }),
     ...editTools(),
     ...chatTools({ threads, transcripts: deps.transcripts, worksAlone, sessionStatus: deps.sessionStatus, describeChat: deps.describeChat }),
-    ...planTools({ isPlanning: (id) => !!threads.get(id)?.plan, setPlanning: (id, on) => threads.setPlan(id, on) }),
+    ...planTools({ isPlanning: (id) => !!threads.cached(id)?.plan, setPlanning: (id, on) => void threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
     ...jobTools(deps.jobs, rootOf, { getSandboxSettings, networkApprovals, canWake: deps.canWake })
   ];

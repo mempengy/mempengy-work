@@ -14,7 +14,7 @@ export const computerMain: MainFeature = {
     return createComputer({
       context,
       database,
-      worksAlone: (threadId) => kindHas(threads.summary(threadId)?.kind, 'worksAlone'),
+      worksAlone: (threadId) => kindHas(threads.cached(threadId)?.kind, 'worksAlone'),
       personaName: () => settings.profile.personaName
     });
   }

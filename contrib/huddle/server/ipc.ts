@@ -42,13 +42,13 @@ export function huddleIpc({
     removeTeam: (id) => teams.remove(id),
     get: (threadId) => service.info(threadId),
     names: (threadId) => service.memberNames(threadId),
-    start: (threadId, goal, hatIds) => {
-      service.start(threadId, goal, hatIds);
+    start: async (threadId, goal, hatIds) => {
+      await service.start(threadId, goal, hatIds);
 
       return service.info(threadId)!;
     },
-    add: (threadId, hatId) => {
-      service.addMember(threadId, hatId);
+    add: async (threadId, hatId) => {
+      await service.addMember(threadId, hatId);
 
       return service.info(threadId)!;
     },

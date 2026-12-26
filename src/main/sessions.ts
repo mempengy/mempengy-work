@@ -61,11 +61,35 @@ export class SessionStore {
    */
   private highest = 0;
 
+  /** Per-thread FIFO chain for fire-and-forget DB writes so events/meta persist in exact order. */
+  private writeChains = new Map<string, Promise<void>>();
+
   constructor(
-    private threads: Pick<ThreadStore, 'meta' | 'setQueue' | 'setUsage' | 'resourceThreadId'>,
+    private threads: Pick<ThreadStore, 'meta' | 'setQueue' | 'setUsage' | 'cachedResourceThreadId'>,
     private transcripts: Pick<TranscriptStore, 'orphanedRuns' | 'appendEvent' | 'appendUser' | 'load' | 'forget'>,
     private maxIdle = MAX_IDLE
   ) {}
+
+  private enqueueWrite(threadId: string, fn: () => Promise<void>): void {
+    const prev = this.writeChains.get(threadId) ?? Promise.resolve();
+    const next = prev.then(fn, fn).finally(() => {
+      if (this.writeChains.get(threadId) === next) {
+        this.writeChains.delete(threadId);
+      }
+    });
+    this.writeChains.set(threadId, next);
+  }
+
+  /** Wait for any pending background DB writes for a thread (or all threads) to settle. */
+  async flush(threadId?: string): Promise<void> {
+    if (threadId) {
+      await this.writeChains.get(threadId);
+
+      return;
+    }
+
+    await Promise.all([...this.writeChains.values()]);
+  }
 
   /** How many chats are held in memory. */
   get loaded() {
@@ -86,17 +110,37 @@ export class SessionStore {
    * Run once at startup. A run that was under way when the app quit has no end in its log: end it as stopped, so it reads
    * as stopped everywhere, and hold its queue (the user decides whether the waiting messages still make sense). Returns the chats fixed.
    */
-  recover(): string[] {
-    const fixed = this.transcripts.orphanedRuns();
+  async recover(): Promise<string[]> {
+    const fixed = await this.transcripts.orphanedRuns();
     for (const id of fixed) {
-      this.transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'stopped' });
-      const { queue } = this.threads.meta(id);
+      await this.transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'stopped' });
+      const { queue } = await this.threads.meta(id);
       if (queue) {
-        this.threads.setQueue(id, afterRun(queue, 'stopped'));
+        await this.threads.setQueue(id, afterRun(queue, 'stopped'));
       }
     }
 
     return fixed;
+  }
+
+  /** Ensure a chat's transcript and meta are loaded into memory from the database. */
+  async ensure(threadId: string): Promise<ChatSnapshot> {
+    await this.flush(threadId);
+    let session = this.sessions.get(threadId);
+    if (!session) {
+      const [{ queue, usage }, items] = await Promise.all([this.threads.meta(threadId), this.transcripts.load(threadId)]);
+      // Re-check in case a live event created the session while awaiting.
+      session = this.sessions.get(threadId);
+      if (!session) {
+        session = new ChatSession({ ...fromItems(items), queue, usage }, this.highest);
+        this.sessions.set(threadId, session);
+        this.evict(threadId);
+      }
+    }
+
+    session.lastUsed = Date.now();
+
+    return { state: session.state, seq: session.seq };
   }
 
   /** A window starts listening. Returns the chats that are working now, so it can load them. Attaching twice is harmless. */
@@ -122,15 +166,16 @@ export class SessionStore {
   emit(threadId: string, event: AgentEvent) {
     const session = this.session(threadId); // before saving: a session made now must not also replay this event
     if (!NOT_SAVED.has(event.type) && !isMoment(event)) {
-      this.transcripts.appendEvent(threadId, event);
+      this.enqueueWrite(threadId, () => this.transcripts.appendEvent(threadId, event));
     }
 
     if (event.type === 'usage') {
-      this.threads.setUsage(threadId, { input: event.input, limit: event.limit });
+      const usage = { input: event.input, limit: event.limit };
+      this.enqueueWrite(threadId, () => this.threads.setUsage(threadId, usage));
     }
 
     if (TRANSIENT.has(event.type) || isMoment(event)) {
-      const target = event.type === 'artifact_draft' || event.type === 'artifact_changed' ? this.threads.resourceThreadId(threadId) : threadId;
+      const target = event.type === 'artifact_draft' || event.type === 'artifact_changed' ? this.threads.cachedResourceThreadId(threadId) : threadId;
       this.broadcast({ threadId: target, seq: this.sessions.get(target)?.seq ?? 0, at: Date.now(), transient: true, item: { kind: 'event', event } });
 
       return;
@@ -140,7 +185,7 @@ export class SessionStore {
   }
 
   /** The user sent a message. */
-  user(
+  async user(
     threadId: string,
     text: string,
     {
@@ -150,9 +195,10 @@ export class SessionStore {
       replyTo,
       focusHatId
     }: { attachments: Attachment[]; checkpointId: string | null; quiet?: boolean; replyTo?: string; focusHatId?: string }
-  ) {
+  ): Promise<number> {
+    await this.ensure(threadId);
     const session = this.session(threadId);
-    const id = this.transcripts.appendUser(threadId, text, { attachments, checkpointId, quiet, replyTo, focusHatId });
+    const id = await this.transcripts.appendUser(threadId, text, { attachments, checkpointId, quiet, replyTo, focusHatId });
     this.apply(threadId, session, {
       kind: 'user',
       text,
@@ -165,11 +211,12 @@ export class SessionStore {
   }
 
   /** The chat was rewound: rebuild from the saved history, forget the context usage and the waiting messages, and tell the windows to replace what they have. */
-  rewound(threadId: string) {
+  async rewound(threadId: string): Promise<void> {
+    await this.flush(threadId);
     const session = this.session(threadId);
-    this.threads.setUsage(threadId, null);
-    this.threads.setQueue(threadId, emptyQueue());
-    session.state = fromItems(this.transcripts.load(threadId));
+    await this.threads.setUsage(threadId, null);
+    await this.threads.setQueue(threadId, emptyQueue());
+    session.state = fromItems(await this.transcripts.load(threadId));
     this.apply(threadId, session, { kind: 'reset', state: session.state });
   }
 
@@ -238,21 +285,22 @@ export class SessionStore {
       return;
     }
 
-    this.threads.setQueue(threadId, queue);
+    this.enqueueWrite(threadId, () => this.threads.setQueue(threadId, queue));
     this.apply(threadId, session, { kind: 'queue', queue });
   }
 
   /** The chat is gone. */
   drop(threadId: string) {
-    this.transcripts.forget(threadId);
+    this.enqueueWrite(threadId, async () => {
+      this.transcripts.forget(threadId);
+    });
     this.sessions.delete(threadId);
   }
 
   private session(threadId: string): ChatSession {
     let session = this.sessions.get(threadId);
     if (!session) {
-      const { queue, usage } = this.threads.meta(threadId);
-      session = new ChatSession({ ...fromItems(this.transcripts.load(threadId)), queue, usage }, this.highest);
+      session = new ChatSession(fromItems([]), this.highest);
       this.sessions.set(threadId, session);
       this.evict(threadId);
     }

@@ -177,12 +177,12 @@ export class HuddleTalk extends HuddleEnding {
   }
 
   /** A question to one expert while no Huddle session runs: see `Consultations`. */
-  consult(threadId: string, hatId: string, text: string): boolean {
+  consult(threadId: string, hatId: string, text: string): Promise<boolean> {
     return this.consultations.consult(threadId, hatId, text);
   }
 
   /** A comment to one expert while no Huddle session runs: it answers under the comment. */
-  askInThread(threadId: string, hatId: string, text: string, commentId: number): boolean {
+  askInThread(threadId: string, hatId: string, text: string, commentId: number): Promise<boolean> {
     return this.consultations.askInThread(threadId, hatId, text, commentId);
   }
 

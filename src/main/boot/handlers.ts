@@ -58,7 +58,7 @@ function buildIpcDeps(parts: HandlerParts) {
   const threadService = createThreadService(parts);
   // Chats that features ran for a conversation that was deleted before they were deleted with it.
   void (async () => {
-    for (const id of threads.orphanedAgentChats()) {
+    for (const id of await threads.orphanedAgentChats()) {
       await threadService.delete(id).catch(() => undefined);
     }
   })();

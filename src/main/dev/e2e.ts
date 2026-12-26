@@ -47,7 +47,8 @@ function connect(paths: AppPaths) {
 async function createWorkbench(providers: ProviderRegistry, model: string) {
   const ws = mkdtempSync(join(tmpdir(), 'pengy-e2e-'));
   const db = openAppDb(':memory:');
-  const th = new ThreadStore(db).create(ws, model, { title: 'e2e' });
+  const { wrapSqliteDatabase } = await import('../persistence');
+  const th = await new ThreadStore(wrapSqliteDatabase(db)).create(ws, model, { title: 'e2e' });
   const store = new ArtifactStore(db);
   const cs = new CommentStore(db);
   const win = new BrowserWindow({ width: 900, height: 700, show: false });

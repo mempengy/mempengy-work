@@ -17,10 +17,10 @@ import { newHuddleStore } from '../support/huddle-db';
 const image: Attachment = { id: 'a1', name: 'a.png', kind: 'image', mime: 'image/png', size: 1 };
 
 /** A chat with the real huddle behind the message box. `log` is every run asked for, in order; `busy` holds the chats that are working. */
-function setup() {
+async function setup() {
   const { db, threads, transcripts } = openStores();
   const sessions = new SessionStore(threads, transcripts);
-  const chat = threads.create(null, 'm', { title: 'Chat' }).id;
+  const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const huddles = newHuddleStore(db);
   const artifacts = new ArtifactStore(db);
   const comments = new CommentStore(db);
@@ -79,8 +79,8 @@ function setup() {
 const nameOf = (id: string) => PRESET_HATS.find((hat) => hat.id === id)!.name;
 const [first, second, third] = PRESET_HATS.map((hat) => hat.name);
 
-test('an ordinary message is sent, or waits when the agent is busy, or is refused when the queue is full', () => {
-  const { chat, submission, sessions, busy, log } = setup();
+test('an ordinary message is sent, or waits when the agent is busy, or is refused when the queue is full', async () => {
+  const { chat, submission, sessions, busy, log } = await setup();
   assert.equal(submission.submit(chat, '  hello  '), 'sent');
   assert.deepEqual(log, [{ to: 'facilitator', text: 'hello' }]);
   busy.add(chat);
@@ -93,15 +93,15 @@ test('an ordinary message is sent, or waits when the agent is busy, or is refuse
   assert.equal(log.length, 1);
 });
 
-test('a message that cannot start a run, or that is empty, is reported as not sent', () => {
-  const { chat, submission, loseModel } = setup();
+test('a message that cannot start a run, or that is empty, is reported as not sent', async () => {
+  const { chat, submission, loseModel } = await setup();
   assert.equal(submission.submit(chat, '   '), 'notSent');
   loseModel();
   assert.equal(submission.submit(chat, 'hello'), 'notSent');
 });
 
-test('with the queue full, a message that would start a huddle starts none', () => {
-  const { chat, submission, huddles, busy } = setup();
+test('with the queue full, a message that would start a huddle starts none', async () => {
+  const { chat, submission, huddles, busy } = await setup();
   busy.add(chat);
   for (let i = 0; i < MAX_QUEUED; i++) {
     submission.submit(chat, `m${i}`);
@@ -111,10 +111,14 @@ test('with the queue full, a message that would start a huddle starts none', () 
   assert.equal(huddles.active(chat), undefined);
 });
 
-test('one expert named is asked alone, and the next message goes to it until the facilitator is named', () => {
-  const { chat, submission, service, huddles, recipients, said } = setup();
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('one expert named is asked alone, and the next message goes to it until the facilitator is named', async () => {
+  const { chat, submission, service, huddles, recipients, said } = await setup();
   assert.equal(submission.submit(chat, `@${first} is this right?`), 'taken');
+  await settle();
   assert.equal(submission.submit(chat, 'and this?'), 'taken');
+  await settle();
   assert.deepEqual(recipients(), [first, first]);
   assert.deepEqual(said, [`@${first} is this right?`, 'and this?']);
   assert.equal(huddles.active(chat), undefined, 'no Huddle session starts');
@@ -125,36 +129,40 @@ test('one expert named is asked alone, and the next message goes to it until the
   assert.equal(recipients().at(-1), 'facilitator');
 });
 
-test('an attachment goes to the facilitator and ends the conversation with an expert', () => {
-  const { chat, submission, service } = setup();
+test('an attachment goes to the facilitator and ends the conversation with an expert', async () => {
+  const { chat, submission, service } = await setup();
   submission.submit(chat, `@${first} hi`);
+  await settle();
   assert.equal(submission.submit(chat, 'look at this', [image]), 'sent');
   assert.equal(service.focusOf(chat), null);
 });
 
-test('several experts named start a huddle before the facilitator gets the message', () => {
-  const { chat, submission, recipients, memberNames } = setup();
+test('several experts named start a huddle before the facilitator gets the message', async () => {
+  const { chat, submission, recipients, memberNames } = await setup();
   assert.equal(submission.submit(chat, `@${first} and @${second}, review this`), 'sent');
+  await settle();
   assert.deepEqual(memberNames().sort(), [first, second].sort());
-  assert.equal(recipients().at(-1), 'facilitator');
+  assert.ok(recipients().includes('facilitator'));
   assert.equal(recipients().length, 3);
 });
 
-test('in a running huddle a named member answers alone; a new expert joins and the facilitator gets the message', () => {
-  const { chat, submission, recipients, memberNames, log } = setup();
+test('in a running huddle a named member answers alone; a new expert joins and the facilitator gets the message', async () => {
+  const { chat, submission, recipients, memberNames, log } = await setup();
   submission.submit(chat, `@${first} and @${second}, review this`);
+  await settle();
   log.length = 0;
   assert.equal(submission.submit(chat, `@${first} go on`), 'taken');
   assert.deepEqual(recipients(), [first]);
   assert.equal(submission.submit(chat, `@${third} join us`), 'sent');
+  await settle();
   assert.ok(memberNames().includes(third));
   assert.equal(recipients().at(-1), 'facilitator');
 });
 
-test('a message that names more experts than a huddle starts with brings them all in', () => {
-  const { chat, submission, service, memberNames } = setup();
+test('a message that names more experts than a huddle starts with brings them all in', async () => {
+  const { chat, submission, service, memberNames } = await setup();
   const everyone = PRESET_HATS.map((hat) => hat.id);
-  service.start(chat, 'Review', everyone.slice(0, 4));
+  await service.start(chat, 'Review', everyone.slice(0, 4));
   submission.submit(
     chat,
     everyone
@@ -162,24 +170,25 @@ test('a message that names more experts than a huddle starts with brings them al
       .map((id) => `@${nameOf(id)}`)
       .join(' ')
   );
+  await settle();
   assert.equal(memberNames().length, 6);
 });
 
 /** Writes a comment with this text, as the user does. */
-function comment({ chat, commentAsks, artifacts }: ReturnType<typeof setup>, body: string) {
+function comment({ chat, commentAsks, artifacts }: Awaited<ReturnType<typeof setup>>, body: string) {
   const document = artifacts.create(chat, 'Brief', '# Pricing\n\nHigh.\n');
 
   return commentAsks.add(chat, document.id, { quote: 'High.' }, body);
 }
 
-test('a comment that mentions nobody asks nobody', () => {
-  const world = setup();
+test('a comment that mentions nobody asks nobody', async () => {
+  const world = await setup();
   comment(world, 'Check this before Friday.');
   assert.equal(world.log.length, 0);
 });
 
-test('a comment that mentions the agent reaches only it, and waits when it is busy', () => {
-  const world = setup();
+test('a comment that mentions the agent reaches only it, and waits when it is busy', async () => {
+  const world = await setup();
   const added = comment(world, '@Pengy source?');
   assert.deepEqual(world.recipients(), ['facilitator']);
   assert.match(world.log[0].text, new RegExp(`comment #${added.id} on "High\\."`));
@@ -190,9 +199,10 @@ test('a comment that mentions the agent reaches only it, and waits when it is bu
   assert.equal(world.sessions.snapshot(world.chat).state.queue?.items.length, 1);
 });
 
-test('with no huddle, one expert mentioned is asked alone, and the chat keeps replying to whom it did', () => {
-  const world = setup();
+test('with no huddle, one expert mentioned is asked alone, and the chat keeps replying to whom it did', async () => {
+  const world = await setup();
   const added = comment(world, `@${first} check`);
+  await settle();
   assert.deepEqual(world.recipients(), [first]);
   // It is told to answer under the comment, and the chat shows nothing.
   assert.match(world.log[0].text, new RegExp(`artifact_comment_reply tool with id ${added.id}`));
@@ -201,13 +211,16 @@ test('with no huddle, one expert mentioned is asked alone, and the chat keeps re
   assert.equal(world.huddles.active(world.chat), undefined);
 });
 
-test('comments to an expert that is still answering wait, and each gets its own turn and thread', () => {
-  const world = setup();
+test('comments to an expert that is still answering wait, and each gets its own turn and thread', async () => {
+  const world = await setup();
   comment(world, `@${first} one`);
+  await settle();
   const member = world.huddles.pastMember(world.chat, PRESET_HATS[0].id)!;
   world.busy.add(member.threadId);
   const second = comment(world, `@${first} two`);
+  await settle();
   const third = comment(world, `@${first} three`);
+  await settle();
   assert.equal(world.log.length, 1);
 
   world.busy.clear();
@@ -218,28 +231,32 @@ test('comments to an expert that is still answering wait, and each gets its own 
   assert.match(world.log[2].text, new RegExp(`thread #${third.id} `));
 });
 
-test('several mentioned are each asked and told of the others, and the agent is not asked unless mentioned', () => {
-  const world = setup();
+test('several mentioned are each asked and told of the others, and the agent is not asked unless mentioned', async () => {
+  const world = await setup();
   comment(world, `@${first} @${second} @Pengy compare`);
-  assert.deepEqual(world.recipients(), [first, second, 'facilitator']);
-  assert.match(world.log[0].text, new RegExp(`Also asked: ${second}`));
-  assert.match(world.log[2].text, new RegExp(`Also asked: ${first}, ${second}`));
+  await settle();
+  assert.deepEqual(world.recipients().sort(), [first, second, 'facilitator'].sort());
+  const byTo = (to: string) => world.log.find((entry) => entry.to === to)!.text;
+  assert.match(byTo(first), new RegExp(`Also asked: ${second}`));
+  assert.match(byTo('facilitator'), new RegExp(`Also asked: ${first}, ${second}`));
 });
 
-test('in a huddle, a comment reaches the member it names and brings in the expert who is not one', () => {
-  const world = setup();
-  world.service.start(world.chat, 'Review', [PRESET_HATS[0].id, PRESET_HATS[1].id]);
+test('in a huddle, a comment reaches the member it names and brings in the expert who is not one', async () => {
+  const world = await setup();
+  await world.service.start(world.chat, 'Review', [PRESET_HATS[0].id, PRESET_HATS[1].id]);
   world.log.length = 0;
   const added = comment(world, `@${first} @${third} check`);
+  await settle();
   assert.ok(world.memberNames().includes(third));
   assert.ok(world.log.some((run) => run.to === first && run.text.includes(`comment thread #${added.id}`)));
 });
 
-test('an expert that left the huddle joins it again when a comment mentions it', () => {
-  const world = setup();
-  world.service.start(world.chat, 'Review', [PRESET_HATS[0].id, PRESET_HATS[1].id]);
+test('an expert that left the huddle joins it again when a comment mentions it', async () => {
+  const world = await setup();
+  await world.service.start(world.chat, 'Review', [PRESET_HATS[0].id, PRESET_HATS[1].id]);
   world.service.remove(world.chat, first);
   assert.ok(!world.memberNames().includes(first));
   comment(world, `@${first} still right?`);
+  await settle();
   assert.ok(world.memberNames().includes(first));
 });

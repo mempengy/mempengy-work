@@ -10,11 +10,11 @@ import { editText } from './edit-text';
 const DOC = '# Brief\n\n## Price\n\nTen per seat.\n\n## Term\n\n- One year\n- One year\n';
 const HELD = /user is editing/;
 
-function setup() {
+async function setup() {
   const { db, threads } = openStores();
   let now = 1_000;
   const store = new ArtifactStore(db, () => now);
-  const chat = threads.create(null, 'm', { title: 'Chat' }).id;
+  const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const { id } = store.create(chat, 'Brief', DOC);
   /** An agent's edit: each pair is the words and what they become. */
   const write = (...changes: [string, string][]) =>
@@ -32,8 +32,8 @@ function setup() {
   return { store, chat, id, write, hold, wait };
 }
 
-test('a write to the block being typed in is refused; other blocks are not', () => {
-  const { store, chat, id, write, hold } = setup();
+test('a write to the block being typed in is refused; other blocks are not', async () => {
+  const { store, chat, id, write, hold } = await setup();
   hold('Ten per seat.');
   assert.throws(() => write(['Ten', 'Nine']), HELD);
   const [, , price] = store.listBlocks(chat, id);
@@ -41,8 +41,8 @@ test('a write to the block being typed in is refused; other blocks are not', () 
   write(['## Price', '## Cost']);
 });
 
-test('the hold ends when the cursor leaves, and after a minute without typing', () => {
-  const { write, hold, wait } = setup();
+test('the hold ends when the cursor leaves, and after a minute without typing', async () => {
+  const { write, hold, wait } = await setup();
   hold('Ten per seat.');
   hold(null);
   write(['Ten', 'Nine']);
@@ -51,16 +51,16 @@ test('the hold ends when the cursor leaves, and after a minute without typing', 
   write(['Nine', 'Eight']);
 });
 
-test('of two equal blocks only the one with the cursor is held', () => {
-  const { store, chat, id, hold } = setup();
+test('of two equal blocks only the one with the cursor is held', async () => {
+  const { store, chat, id, hold } = await setup();
   hold('- One year', { nth: 1 });
   const [first, second] = store.listBlocks(chat, id).filter((block) => block.text === '- One year');
   store.applyBlocks(chat, id, [{ kind: 'update', id: first.id, text: '- Two years' }]);
   assert.throws(() => store.applyBlocks(chat, id, [{ kind: 'update', id: second.id, text: '- Three years' }]), HELD);
 });
 
-test('a block the editor made is held once the user has saved it', () => {
-  const { store, chat, id, write, hold } = setup();
+test('a block the editor made is held once the user has saved it', async () => {
+  const { store, chat, id, write, hold } = await setup();
   hold(null, { key: 'made-by-editor' });
   store.holdCursor(chat, id, { key: 'made-by-editor' });
   write(['Ten', 'Nine']);
@@ -69,16 +69,16 @@ test('a block the editor made is held once the user has saved it', () => {
   assert.throws(() => write(['Paid in advance.', 'Paid later.']), HELD);
 });
 
-test('a block edited by the agent through operations keeps the hold on the block, not on its words', () => {
-  const { store, chat, id, hold } = setup();
+test('a block edited by the agent through operations keeps the hold on the block, not on its words', async () => {
+  const { store, chat, id, hold } = await setup();
   const [, , price] = store.listBlocks(chat, id);
   hold('Ten per seat.');
   assert.throws(() => store.applyBlocks(chat, id, [{ kind: 'update', id: price.id, text: 'Nine per seat.' }]), HELD);
   store.applyBlocks(chat, id, [{ kind: 'insert', after: price.id, text: 'Another block.' }]);
 });
 
-test('the title is held like a block, and the user is never refused', () => {
-  const { store, chat, id, write, hold } = setup();
+test('the title is held like a block, and the user is never refused', async () => {
+  const { store, chat, id, write, hold } = await setup();
   hold('# Brief', { key: 'title' });
   assert.throws(() => store.rename(chat, id, 'Offer'), HELD);
   assert.throws(() => write(['# Brief', '# Offer']), HELD);

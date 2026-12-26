@@ -10,9 +10,9 @@ import { officeEngines } from '../../contrib/office/server/engine';
 import { askMessage } from '../../src/shared/comment-asks';
 import type { Block } from '../../src/shared/transcript';
 
-function setup() {
+async function setup() {
   const { db, threads } = openStores();
-  const chat = threads.create(null, 'm').id;
+  const chat = (await threads.create(null, 'm')).id;
   const comments = new CommentStore(db);
   const document = new ArtifactStore(db).create(chat, 'Brief', '# Pricing\n\nHigh.\n');
   const blocks: Block[] = [];
@@ -32,8 +32,8 @@ function setup() {
   return { chat, comments, commentAsks, blocks, asked, did, replies };
 }
 
-test('an agent that asked experts and said nothing gets one reply written from what it did', () => {
-  const { chat, commentAsks, blocks, did, replies } = setup();
+test('an agent that asked experts and said nothing gets one reply written from what it did', async () => {
+  const { chat, commentAsks, blocks, did, replies } = await setup();
   did('huddle_remove', { member: 'PR' }, 'PR left the Huddle session.');
   did('huddle_add', { hat: 'finance' }, 'CFO joined the Huddle session.');
   did('huddle_tell', { member: 'CFO' }, 'Sent to CFO.');
@@ -46,24 +46,24 @@ test('an agent that asked experts and said nothing gets one reply written from w
   );
 });
 
-test('an agent that replied itself gets no second reply', () => {
-  const { chat, comments, commentAsks, asked, did, replies } = setup();
+test('an agent that replied itself gets no second reply', async () => {
+  const { chat, comments, commentAsks, asked, did, replies } = await setup();
   did('huddle_tell', { member: 'CFO' }, 'Sent to CFO.');
   comments.reply(chat, asked.id, 'I asked the CFO.', 'persona');
   commentAsks.turnEnded(chat, 'done');
   assert.equal(replies().length, 1);
 });
 
-test('what an agent does in a later turn is not reported as its answer', () => {
-  const { chat, commentAsks, did, replies } = setup();
+test('what an agent does in a later turn is not reported as its answer', async () => {
+  const { chat, commentAsks, did, replies } = await setup();
   commentAsks.turnEnded(chat, 'done');
   did('huddle_tell', { member: 'CFO' }, 'Sent to CFO.');
   commentAsks.turnEnded(chat, 'done');
   assert.equal(replies().length, 0);
 });
 
-test('a deleted reply leaves the thread and its other replies', () => {
-  const { chat, comments, commentAsks, asked, replies } = setup();
+test('a deleted reply leaves the thread and its other replies', async () => {
+  const { chat, comments, commentAsks, asked, replies } = await setup();
   const first = comments.reply(chat, asked.id, 'First.', 'user');
   comments.reply(chat, asked.id, 'Second.', 'user');
   commentAsks.delete(chat, first.id);
@@ -74,8 +74,8 @@ test('a deleted reply leaves the thread and its other replies', () => {
   assert.ok(comments.list(chat).some((comment) => comment.id === asked.id));
 });
 
-test('a reply of the agent that the user deleted is not put back', () => {
-  const { chat, commentAsks, blocks, asked, replies } = setup();
+test('a reply of the agent that the user deleted is not put back', async () => {
+  const { chat, commentAsks, blocks, asked, replies } = await setup();
   blocks.push({ id: 2, kind: 'text', text: 'Lowered it.', streaming: false });
   commentAsks.turnEnded(chat, 'done');
   commentAsks.delete(chat, replies()[0].id);
@@ -90,7 +90,7 @@ test('a reply of the agent that the user deleted is not put back', () => {
   );
 });
 
-test('a request about a pinned comment says where the puck is, and only then', () => {
+test('a request about a pinned comment says where the puck is, and only then', async () => {
   const { line, focus } = officeEngines.pptx.wordsOfAnchor!({ slide: 256, at: { x: 0.5, y: 0.9 } })!;
 
   assert.match(askMessage({ id: 1, quote: 'Slide 2', body: 'Fix', pinned: line, focus }), /Pinned to empty space/);

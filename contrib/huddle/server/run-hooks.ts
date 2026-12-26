@@ -28,7 +28,7 @@ export function whatWasDone(blocks: Block[]): string[] {
 
 export interface HuddleRunHooksDeps {
   huddles: Pick<HuddleStore, 'member' | 'members' | 'get'>;
-  threads: Pick<ThreadStore, 'get' | 'hasMode'>;
+  threads: Pick<ThreadStore, 'cached' | 'cachedHasMode'>;
   /** Finds an expert by id: a preset, or one the user made. */
   hatOf: (id: string, chatId?: string) => Hat | undefined;
   /** Every expert a chat can use: the presets, the user's own, and those hatched in it. */
@@ -114,14 +114,14 @@ export function huddleRunHooks(deps: HuddleRunHooksDeps): RunHooks {
         }),
         model: preset.model || undefined,
         // Under the permission of the chat the huddle works in.
-        permission: deps.threads.get(huddle.threadId)?.permission ?? deps.defaultPermission()
+        permission: deps.threads.cached(huddle.threadId)?.permission ?? deps.defaultPermission()
       };
     },
     // Huddle mode is on for the chat: the user wants experts on this request. Starting a huddle switches it off.
     // Also catch the facilitator up on any post-huddle expert exchanges since its last turn.
     notes: (threadId) => {
       const notes: string[] = [];
-      if (deps.threads.hasMode(threadId, 'huddle')) {
+      if (deps.threads.cachedHasMode(threadId, 'huddle')) {
         notes.push(HUDDLE_MODE_NOTE);
       }
 

@@ -39,8 +39,8 @@ export class DataTransfer {
 
   constructor(private options: DataTransferOptions) {}
 
-  usage(): DataUsage {
-    return { ...dataSizes(this.options.paths), chats: this.options.threads.list().length };
+  async usage(): Promise<DataUsage> {
+    return { ...dataSizes(this.options.paths), chats: (await this.options.threads.list()).length };
   }
 
   status(): DataProgress | null {
@@ -141,16 +141,16 @@ export class DataTransfer {
   }
 
   /** Copies for reading, beside the data the importer uses. */
-  private *readable() {
+  private async *readable() {
     const used = new Set<string>();
-    for (const thread of this.options.threads.list()) {
+    for (const thread of await this.options.threads.list()) {
       let name = `readable/chats/${exportFileName(thread.title).replace(/\.md$/, '')}`;
       if (used.has(name)) {
         name += `-${thread.id.slice(0, 8)}`;
       }
 
       used.add(name);
-      yield { path: `${name}.md`, content: threadToMarkdown(thread.title, this.options.transcripts.load(thread.id)) };
+      yield { path: `${name}.md`, content: threadToMarkdown(thread.title, await this.options.transcripts.load(thread.id)) };
     }
 
     for (const artifact of this.options.artifacts.allDocuments()) {

@@ -71,7 +71,7 @@ export class FileSearch {
       return [];
     }
 
-    const current = this.options.threads.list().find((thread) => thread.id === currentThreadId);
+    const current = (await this.options.threads.list()).find((thread) => thread.id === currentThreadId);
     const allFolders = await this.folders(mode);
     const perFolder = await Promise.all(
       allFolders.map(async (folder) => {
@@ -133,8 +133,7 @@ export class FileSearch {
     // A code chat always works in a project's folder; only a work chat has one of its own.
     const ofChats =
       mode === 'work'
-        ? threads
-            .list()
+        ? (await threads.list())
             .filter((thread) => !thread.projectId && thread.mode === mode)
             .map((thread): Folder => ({ dir: projects.scratchFolderOf(thread.id), prefix: '', label: '', projectId: null, threadId: thread.id }))
         : [];

@@ -17,10 +17,10 @@ interface Job {
 }
 
 /** A chat whose runs end at once unless `hold` keeps them going, with jobs the test finishes by hand. */
-function setup({ hold = false, isWorker = false } = {}) {
+async function setup({ hold = false, isWorker = false } = {}) {
   const { threads, transcripts } = openStores();
   const sessions = new SessionStore(threads, transcripts);
-  const id = threads.create(null, 'p:m').id;
+  const id = (await threads.create(null, 'p:m')).id;
   const sent: string[] = [];
   const run: { options?: RunOptions; emit?: (ev: AgentEvent) => void } = {};
   let finished: Job[] = [];
@@ -77,7 +77,7 @@ function setup({ hold = false, isWorker = false } = {}) {
 }
 
 test('a job that ends while the chat is idle starts a turn that says so, with no user message', async () => {
-  const chat = setup();
+  const chat = await setup();
   chat.runs.start(chat.id, 'build it');
   await settle();
   chat.finish();
@@ -90,7 +90,7 @@ test('a job that ends while the chat is idle starts a turn that says so, with no
 });
 
 test('jobs that end together are told in one turn', async () => {
-  const chat = setup();
+  const chat = await setup();
   chat.runs.start(chat.id, 'build it');
   await settle();
   chat.finish({ id: 'a', name: 'Build' });
@@ -101,7 +101,7 @@ test('jobs that end together are told in one turn', async () => {
 });
 
 test('a job that ends during a run joins it after its next tool calls, and starts no second turn', async () => {
-  const chat = setup({ hold: true });
+  const chat = await setup({ hold: true });
   chat.runs.start(chat.id, 'build it');
   await settle();
   chat.finish();
@@ -117,7 +117,7 @@ test('a job that ends during a run joins it after its next tool calls, and start
 });
 
 test('a job that ends during a run which never looks again starts a turn when the run is over', async () => {
-  const chat = setup({ hold: true });
+  const chat = await setup({ hold: true });
   chat.runs.start(chat.id, 'build it');
   await settle();
   chat.finish();
@@ -129,7 +129,7 @@ test('a job that ends during a run which never looks again starts a turn when th
 });
 
 test('a stopped chat is not woken; it hears with the next message', async () => {
-  const chat = setup({ hold: true });
+  const chat = await setup({ hold: true });
   chat.runs.start(chat.id, 'build it');
   await settle();
   chat.runs.stop(chat.id);
@@ -143,14 +143,14 @@ test('a stopped chat is not woken; it hears with the next message', async () => 
 });
 
 test('a job somebody stopped, and any job of a worker, wake nothing', async () => {
-  const stopped = setup();
+  const stopped = await setup();
   stopped.runs.start(stopped.id, 'go');
   await settle();
   stopped.finish({ status: 'killed', exitCode: null });
   await settle();
   assert.equal(stopped.sent.length, 1);
 
-  const worker = setup({ isWorker: true });
+  const worker = await setup({ isWorker: true });
   worker.runs.start(worker.id, 'go');
   await settle();
   worker.finish();
@@ -159,7 +159,7 @@ test('a job somebody stopped, and any job of a worker, wake nothing', async () =
 });
 
 test('only so many turns start in a row without a word from the user', async () => {
-  const chat = setup();
+  const chat = await setup();
   chat.runs.start(chat.id, 'watch it');
   await settle();
   for (let i = 0; i <= MAX_WAKES; i++) {

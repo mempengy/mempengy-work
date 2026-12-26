@@ -12,7 +12,7 @@ import { workerTools } from '../../contrib/worker/server/tools';
 import { interruptFor } from '../../src/main/agent/permissions';
 import { toolsForMode } from '../../src/main/agent/modes';
 
-function setup() {
+async function setup() {
   const dataDir = mkdtempSync(join(tmpdir(), 'workers-data-'));
   const root = mkdtempSync(join(tmpdir(), 'workers-repo-'));
   const git = (cwd: string, ...gitArgs: string[]) => execFileSync('git', gitArgs, { cwd, stdio: 'pipe' }).toString();
@@ -27,10 +27,10 @@ function setup() {
   const workerDatabase = new DatabaseSync(':memory:');
   WORKER_STEPS.forEach((step) => workerDatabase.exec(step));
   const store = new WorkerStore(workerDatabase, dataDir);
-  const parent = threads.create(null, 'm', { title: 'Parent', projectId: null, parentId: null, workspaceId: null, mode: 'code' });
+  const parent = await threads.create(null, 'm', { title: 'Parent', projectId: null, parentId: null, workspaceId: null, mode: 'code' });
   const spawn = async (name: string) => {
     const wt = await store.createWorktree(root, name);
-    const child = threads.create(null, 'm', { title: `Worker · ${name}`, projectId: null, parentId: parent.id, workspaceId: null, mode: 'code' });
+    const child = await threads.create(null, 'm', { title: `Worker · ${name}`, projectId: null, parentId: parent.id, workspaceId: null, mode: 'code' });
     store.register({ threadId: child.id, parentThreadId: parent.id, name, ...wt });
 
     return { child, wt };
@@ -41,7 +41,7 @@ function setup() {
 }
 
 test('a worker gets its own worktree and branch, outside the project folder, from the last commit', async () => {
-  const { root, store, spawn, g } = setup();
+  const { root, store, spawn, g } = await setup();
   writeFileSync(join(root, 'uncommitted.txt'), 'mine\n');
   const { child, wt } = await spawn('Auth tests');
   assert.match(wt.branch, /^pengy\/auth-tests-[0-9a-f]{6}$/);
@@ -53,7 +53,7 @@ test('a worker gets its own worktree and branch, outside the project folder, fro
 });
 
 test('finishing saves the work as a commit once, and tells the parent once', async () => {
-  const { store, spawn, parent, g } = setup();
+  const { store, spawn, parent, g } = await setup();
   const { child, wt } = await spawn('docs');
   writeFileSync(join(wt.path, 'docs.md'), 'hello\n');
   const row = await store.finish(child.id, 'done', 'Wrote the docs.\nAll good.');
@@ -71,7 +71,7 @@ test('finishing saves the work as a commit once, and tells the parent once', asy
 });
 
 test('merging brings the work into the project and removes the worktree and branch', async () => {
-  const { root, store, spawn, g } = setup();
+  const { root, store, spawn, g } = await setup();
   const { child, wt } = await spawn('feature');
   writeFileSync(join(wt.path, 'new.txt'), 'from worker\n');
   await store.finish(child.id, 'done', 'Added new.txt');
@@ -86,7 +86,7 @@ test('merging brings the work into the project and removes the worktree and bran
 });
 
 test('a merge conflict is undone: the project folder is left as it was', async () => {
-  const { root, store, spawn, g } = setup();
+  const { root, store, spawn, g } = await setup();
   const { child, wt } = await spawn('clash');
   writeFileSync(join(wt.path, 'a.txt'), 'worker line\n');
   await store.finish(child.id, 'done', 'changed a');
@@ -102,7 +102,7 @@ test('a merge conflict is undone: the project folder is left as it was', async (
 });
 
 test('discarding deletes the worktree and branch; a running worker cannot be merged', async () => {
-  const { root, store, spawn, g } = setup();
+  const { root, store, spawn, g } = await setup();
   const { child, wt } = await spawn('tmp');
   const early = await store.merge(root, store.get(child.id)!);
   assert.equal(early.ok, false);
@@ -112,7 +112,7 @@ test('discarding deletes the worktree and branch; a running worker cannot be mer
 });
 
 test('a worker that was running when the app closed comes back as interrupted', async () => {
-  const { store, spawn, data: dataDir, workerDatabase } = setup();
+  const { store, spawn, data: dataDir, workerDatabase } = await setup();
   const { child } = await spawn('lost');
   assert.equal(store.get(child.id)?.status, 'running');
   const again = new WorkerStore(workerDatabase, dataDir);
@@ -120,7 +120,7 @@ test('a worker that was running when the app closed comes back as interrupted', 
 });
 
 test('the tools refuse from inside a worker, cap running workers, and wait for approval', async () => {
-  const { store, spawn, parent, root } = setup();
+  const { store, spawn, parent, root } = await setup();
   const { child } = await spawn('one');
   const started: string[] = [];
   const tools = Object.fromEntries(
@@ -159,7 +159,7 @@ test('the tools refuse from inside a worker, cap running workers, and wait for a
 });
 
 test('a worker chat works in its worktree, and goes back to its project folder once merged', async () => {
-  const { root, store, spawn, data: dataDir, db } = setup();
+  const { root, store, spawn, data: dataDir, db } = await setup();
   const { ProjectStore } = await import('../../src/main/projects');
   const { wrapSqliteDatabase } = await import('../../src/main/persistence');
   const projects = new ProjectStore(wrapSqliteDatabase(db), dataDir);
@@ -177,7 +177,7 @@ test(
   'installed dependencies are cloned into the worktree only when git ignores them, and never end up in a commit',
   { skip: process.platform !== 'darwin' },
   async () => {
-    const { root, g, store, spawn } = setup();
+    const { root, g, store, spawn } = await setup();
     mkdirSync(join(root, 'node_modules/pkg'), { recursive: true });
     writeFileSync(join(root, 'node_modules/pkg/index.js'), 'module.exports = 1\n');
     // Not ignored: a copy could be committed, so none is made.
@@ -200,7 +200,7 @@ test(
 );
 
 test('a running worker that stopped for an approval is flagged as waiting; a finished one never is', async () => {
-  const { store, spawn, parent } = setup();
+  const { store, spawn, parent } = await setup();
   const asks = await spawn('asks');
   const quiet = await spawn('quiet');
   await store.finish(quiet.child.id, 'done', 'ok');
@@ -211,7 +211,7 @@ test('a running worker that stopped for an approval is flagged as waiting; a fin
 });
 
 test('a search finds a worker by its name or its report, with the match marked, newest first', async () => {
-  const { store, spawn } = setup();
+  const { store, spawn } = await setup();
   const first = await spawn('Auth tests');
   const second = await spawn('Docs');
   store.setStatus(second.child.id, 'done', 'Wrote the API docs for the auth module.');

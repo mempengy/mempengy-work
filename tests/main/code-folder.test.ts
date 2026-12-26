@@ -38,11 +38,11 @@ test('the folder of a code project cannot be unlinked, but a work project can lo
 test('a code chat works in its project folder, and has no scratch folder to fall back on', async () => {
   const { projects, threads, ws, dir } = await stores();
   const project = await projects.createProject(ws, 'App', { instructions: '', folderPath: dir, mode: 'code' });
-  const inProject = threads.create(null, 'm', { title: 'Chat', projectId: project.id, parentId: null, workspaceId: ws, mode: 'code' });
+  const inProject = await threads.create(null, 'm', { title: 'Chat', projectId: project.id, parentId: null, workspaceId: ws, mode: 'code' });
   assert.equal(await projects.rootOf(inProject.id), dir);
-  const orphan = threads.create(null, 'm', { title: 'Chat', projectId: null, parentId: null, workspaceId: ws, mode: 'code' });
+  const orphan = await threads.create(null, 'm', { title: 'Chat', projectId: null, parentId: null, workspaceId: ws, mode: 'code' });
   await assert.rejects(projects.rootOf(orphan.id), /needs a project with a linked folder/);
-  const work = threads.create(null, 'm', { title: 'Chat', projectId: null, parentId: null, workspaceId: ws, mode: 'work' });
+  const work = await threads.create(null, 'm', { title: 'Chat', projectId: null, parentId: null, workspaceId: ws, mode: 'work' });
   assert.ok((await projects.rootOf(work.id)).includes('scratch'));
 });
 
@@ -50,11 +50,11 @@ test('a code project with chats cannot be deleted, nor can a workspace holding o
   const { projects, threads, ws, dir } = await stores();
   const project = await projects.createProject(ws, 'App', { instructions: '', folderPath: dir, mode: 'code' });
   await projects.createWorkspace('Other');
-  const thread = threads.create(dir, 'm', { title: 'chat', projectId: project.id, parentId: null, workspaceId: ws, mode: 'code' });
+  const thread = await threads.create(dir, 'm', { title: 'chat', projectId: project.id, parentId: null, workspaceId: ws, mode: 'code' });
   await assert.rejects(projects.deleteProject(project.id), /still has 1 code chat/);
   await assert.rejects(projects.deleteWorkspace(ws), /still has 1 code chat/);
   assert.ok(await projects.getProject(project.id), 'nothing was deleted');
-  threads.delete(thread.id);
+  await threads.delete(thread.id);
   await projects.deleteProject(project.id);
   assert.equal(await projects.getProject(project.id), undefined);
 });

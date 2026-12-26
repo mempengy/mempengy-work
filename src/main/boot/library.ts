@@ -14,7 +14,7 @@ export function openLibrary(paths: AppPaths, shutdown: Shutdown) {
   const db = openAppDb(paths.db);
   const appDb = wrapSqliteDatabase(db);
   shutdown.add('database', () => db.close());
-  const threads = new ThreadStore(db);
+  const threads = new ThreadStore(appDb);
   const projects = new ProjectStore(appDb, paths.workspaces, [paths.root, paths.cache]);
   const onboarded = readStored(join(paths.config, 'settings.json')).onboarded;
 

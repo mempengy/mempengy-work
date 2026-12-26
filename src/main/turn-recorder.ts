@@ -61,7 +61,7 @@ export class TurnRecorder {
    * measured from now.
    */
   async beginUnprompted(threadId: string, { workspace, folders, readOnlyFolders }: Pick<RunOptions, 'workspace' | 'folders' | 'readOnlyFolders'>) {
-    const itemId = this.deps.transcripts.latestUserItem(threadId);
+    const itemId = await this.deps.transcripts.latestUserItem(threadId);
     if (itemId == null) {
       return;
     }
@@ -73,7 +73,7 @@ export class TurnRecorder {
 
   /** What the folders look like before the agent touches them. */
   async recordStart(threadId: string, itemId: number, { workspace, folders, readOnlyFolders }: Pick<RunOptions, 'workspace' | 'folders' | 'readOnlyFolders'>) {
-    this.saveStart(itemId, await this.capture(threadId, workspace, readOnlyFolders ? [] : (folders ?? [])));
+    await this.saveStart(itemId, await this.capture(threadId, workspace, readOnlyFolders ? [] : (folders ?? [])));
   }
 
   /** What a chat's folders look like now. */
@@ -95,7 +95,7 @@ export class TurnRecorder {
   }
 
   /** A message joined the turn mid-run, with the folders as they were then: what came before it ends there, and a rewind to it can go back there. */
-  joinMessage(threadId: string, itemId: number, captured: FolderTrees) {
+  async joinMessage(threadId: string, itemId: number, captured: FolderTrees) {
     const turn = this.turns.get(threadId);
     this.turns.set(threadId, { first: turn?.first ?? itemId, last: itemId, since: turn?.since });
     if (this.sharesFolder(threadId)) {
@@ -103,10 +103,10 @@ export class TurnRecorder {
     }
 
     if (turn) {
-      this.endSegment(turn.last, captured);
+      await this.endSegment(turn.last, captured);
     }
 
-    this.saveStart(itemId, captured);
+    await this.saveStart(itemId, captured);
   }
 
   /**
@@ -119,14 +119,14 @@ export class TurnRecorder {
     }
 
     try {
-      const turn = this.takeTurn(threadId, ev);
+      const turn = await this.takeTurn(threadId, ev);
       if (!turn) {
         return;
       }
 
       const root = turn.trees.root ?? (await this.deps.projects.rootOf(threadId));
       const captured = await this.capture(threadId, root, Object.keys(turn.trees.folders ?? {}));
-      this.saveEnd(turn, captured);
+      await this.saveEnd(turn, captured);
       await this.showChanges(threadId, turn.trees, captured);
     } catch (e) {
       // The folder or the chat may be gone: then there is nothing to show.
@@ -144,31 +144,31 @@ export class TurnRecorder {
     }
   }
 
-  private saveStart(itemId: number, { root, tree, folders }: FolderTrees) {
+  private async saveStart(itemId: number, { root, tree, folders }: FolderTrees) {
     if (tree || Object.keys(folders).length) {
-      this.deps.transcripts.setTurnTrees(itemId, { start: tree, root, ...ifAny(mapValues(folders, (start) => ({ start, end: null }))) });
+      await this.deps.transcripts.setTurnTrees(itemId, { start: tree, root, ...ifAny(mapValues(folders, (start) => ({ start, end: null }))) });
     }
   }
 
-  private endSegment(itemId: number, { tree, folders }: FolderTrees) {
-    const before = this.deps.transcripts.turnOf(itemId);
+  private async endSegment(itemId: number, { tree, folders }: FolderTrees) {
+    const before = await this.deps.transcripts.turnOf(itemId);
     if (before) {
-      this.deps.transcripts.setTurnTrees(itemId, {
+      await this.deps.transcripts.setTurnTrees(itemId, {
         end: tree,
         ...ifAny(mapValues(before.folders ?? {}, ({ start }, folder) => ({ start, end: folders[folder] ?? null })))
       });
     }
   }
 
-  private saveEnd({ itemId, last, trees }: ClosedTurn, { tree, folders }: FolderTrees) {
+  private async saveEnd({ itemId, last, trees }: ClosedTurn, { tree, folders }: FolderTrees) {
     const ends = mapValues(folders, (end, folder) => ({ start: last.folders?.[folder]?.start ?? trees.folders![folder].start, end }));
     if (tree || Object.keys(ends).length) {
-      this.deps.transcripts.setTurnTrees(itemId, { ...(tree ? { end: tree } : {}), ...ifAny(ends) });
+      await this.deps.transcripts.setTurnTrees(itemId, { ...(tree ? { end: tree } : {}), ...ifAny(ends) });
     }
   }
 
   /** The turn this run closes: the message that started it, and the trees its changes are measured from. */
-  private takeTurn(threadId: string, ev: AgentEvent): ClosedTurn | null {
+  private async takeTurn(threadId: string, ev: AgentEvent): Promise<ClosedTurn | null> {
     const live = this.turns.get(threadId);
     if (this.sharesFolder(threadId)) {
       this.turns.delete(threadId);
@@ -176,26 +176,26 @@ export class TurnRecorder {
       return null;
     }
 
-    const itemId = live?.last ?? (ev.type === 'run_end' ? this.deps.transcripts.latestUserItem(threadId) : null);
+    const itemId = live?.last ?? (ev.type === 'run_end' ? await this.deps.transcripts.latestUserItem(threadId) : null);
     if (itemId == null) {
       return null;
     }
 
-    const last = this.deps.transcripts.turnOf(itemId);
+    const last = await this.deps.transcripts.turnOf(itemId);
     if (!last || (!live && last.end)) {
       return null;
     } // gone (rewound), or an earlier turn that already ended
 
     this.turns.delete(threadId);
     // What the turn changed is measured from the message that started it.
-    const trees = live?.since ?? ((live && live.first !== itemId && this.deps.transcripts.turnOf(live.first)) || last);
+    const trees = live?.since ?? ((live && live.first !== itemId && (await this.deps.transcripts.turnOf(live.first))) || last);
 
     return { itemId, last, trees };
   }
 
   private async showChanges(threadId: string, trees: TurnRecord, { root, tree, folders }: FolderTrees) {
     const changes: TurnChanges = { files: [], additions: 0, deletions: 0, truncated: false, start: trees.start ?? '', end: tree ?? '' };
-    const mode = this.deps.threads.get(threadId)?.mode;
+    const mode = (await this.deps.threads.get(threadId))?.mode;
     let isRelevant = false;
     const collect = async (folder: string, { start, end }: TurnTrees, isAdded: boolean) => {
       if (!start || !end || start === end) {

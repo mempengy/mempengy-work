@@ -112,8 +112,12 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     cacheDir: join(paths.cache, 'contrib'),
     // Under history, so "Clear data" removes them, but apart from `contrib/`, which an export copies as plain files.
     databaseDir: join(paths.history, 'feature-databases'),
-    chat: (id) => threads.get(id) ?? undefined,
-    resourceIdOf: (id) => threads.resourceThreadId(id) ?? id,
+    chat: (id) => {
+      const cached = threads.cached(id);
+
+      return cached ? { id: cached.id, mode: cached.mode, title: cached.title } : undefined;
+    },
+    resourceIdOf: (id) => threads.cachedResourceThreadId(id),
     rootOf: stores.rootOfThread,
     // Language servers and the like run where shell commands do, with no network.
     spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),
@@ -143,7 +147,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
   }
   stores.projects.worktreeOf = features.privileged.workspaceOf;
   // A crash between deleting a chat and a feature removing what it kept for it leaves rows behind: they go now.
-  void features.sweepOrphans(new Set(threads.allIds()));
+  void features.sweepOrphans(new Set(threads.cachedIds()));
   parts.shutdown.add('features', () => features.dispose());
   const appTools = coreTools({
     settings,
@@ -210,7 +214,7 @@ export function createAgent(parts: AgentParts) {
     takesImagesInToolResults: (model) => providers.takesImagesInToolResults(model),
     networkApprovals: parts.services.networkApprovals,
     allowedCommands,
-    isPlanning: (id) => !!threads.get(id)?.plan,
+    isPlanning: (id) => !!threads.cached(id)?.plan,
     snapshots: stores.snapshots,
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: threadSandbox(settings, threads) }
   });

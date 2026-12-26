@@ -4,26 +4,26 @@ import { openStores } from '../support/stores';
 import { SessionStore } from '../../src/main/sessions';
 import { newHuddleStore } from '../support/huddle-db';
 
-test('side chats and huddle members are left out of the chat list and of search', () => {
+test('side chats and huddle members are left out of the chat list and of search', async () => {
   const { db, threads, transcripts } = openStores();
   const sessions = new SessionStore(threads, transcripts);
-  const chat = () => {
-    const { id } = threads.create(null, 'm');
-    sessions.user(id, 'pelican', { attachments: [], checkpointId: null });
+  const chat = async () => {
+    const { id } = await threads.create(null, 'm');
+    await sessions.user(id, 'pelican', { attachments: [], checkpointId: null });
 
     return id;
   };
 
-  const own = chat();
-  threads.markSideChat(chat(), { type: 'general', label: 'l', quote: '' });
+  const own = await chat();
+  await threads.markSideChat(await chat(), { type: 'general', label: 'l', quote: '' });
   const huddles = newHuddleStore(db);
-  huddles.addMember(huddles.create(own, 'goal').id, chat(), { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: '' });
+  huddles.addMember(huddles.create(own, 'goal').id, await chat(), { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: '' });
   assert.deepEqual(
-    threads.list().map((thread) => thread.id),
+    (await threads.list()).map((thread) => thread.id),
     [own]
   );
   assert.deepEqual(
-    transcripts.search('pelican').map((hit) => hit.threadId),
+    (await transcripts.search('pelican')).map((hit) => hit.threadId),
     [own]
   );
 });

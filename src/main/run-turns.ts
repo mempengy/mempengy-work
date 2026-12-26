@@ -18,7 +18,7 @@ export type { RunHooks };
 export interface RunDeps extends TurnRecorderDeps {
   hooks?: RunHooks;
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'orchestrator' | 'permissionMode' | 'sandbox'>;
-  threads: Pick<ThreadStore, 'get' | 'setModel' | 'canRetitle' | 'setGeneratedTitle' | 'resourceThreadId' | 'sandboxChoice'>;
+  threads: Pick<ThreadStore, 'get' | 'setModel' | 'canRetitle' | 'setGeneratedTitle' | 'cached' | 'cachedResourceThreadId' | 'cachedSandboxChoice'>;
   sessions: Pick<SessionStore, 'emit' | 'enqueue' | 'release' | 'user' | 'snapshot' | 'takeNext' | 'take'>;
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>;
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>;
@@ -75,7 +75,7 @@ export class RunTurns {
   /** What the agent is told along with a message, not shown in the transcript. `told` marks what is said only once: call it when the message goes out. */
   protected notesFor(threadId: string): { notes: string[]; told: () => void } {
     const { threads, hooks } = this.deps;
-    const chat = threads.get(threadId);
+    const chat = threads.cached(threadId);
     const background = this.finishedWork(threadId);
     const notes = [...(chat?.plan ? [PLAN_NOTE] : []), ...background.notes, ...(hooks?.notes?.(threadId) ?? [])];
 
@@ -142,7 +142,7 @@ export class RunTurns {
         title = await agent.title(threadId, model, prompt);
       }
 
-      if (title && threads.setGeneratedTitle(threadId, title)) {
+      if (title && (await threads.setGeneratedTitle(threadId, title))) {
         emit({ type: 'title', title });
       }
     } catch {
@@ -175,7 +175,7 @@ export class RunTurns {
 
     try {
       this.deps.tracker.snapshot(
-        this.deps.threads.resourceThreadId(threadId),
+        this.deps.threads.cachedResourceThreadId(threadId),
         await this.deps.projects.rootOf(threadId),
         path,
         (await this.deps.projects.foldersOf(threadId)).folders

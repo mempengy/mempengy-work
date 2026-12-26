@@ -49,7 +49,11 @@ export function huddleThreadHooks(deps: HuddleThreadHooksDeps): ThreadHooks {
     // Members' chats are kept out of lists only by their huddle records, which go with this chat: they are deleted while those still say what they are.
     ownedChats: (threadId) => deps.huddles.allMembers(threadId).map((member) => member.threadId),
     // Who the user was talking to is put back as it was after the last message that is left.
-    onRewound: (threadId, lastUserIndex) => deps.huddles.setFocus(threadId, deps.transcripts.focusAfter(threadId, lastUserIndex)),
+    onRewound: (threadId, lastUserIndex) => {
+      void deps.transcripts.focusAfter(threadId, lastUserIndex).then((focus) => {
+        deps.huddles.setFocus(threadId, focus);
+      });
+    },
     onFork: (fork) => copyHuddles(deps, fork)
   };
 }

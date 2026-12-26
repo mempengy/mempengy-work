@@ -101,7 +101,7 @@ ipcMain.handle('app:library', async () => {
     return null;
   }
 
-  return { tree: await library.projects.tree(), page: library.threads.page(0, 50) };
+  return { tree: await library.projects.tree(), page: await library.threads.page(0, 50) };
 });
 
 /** The longest the rest of the app waits for the page: a dev server that is down must not keep it from starting. */

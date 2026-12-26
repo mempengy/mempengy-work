@@ -64,12 +64,12 @@ const formatArgs = (args: Record<string, unknown>): string => {
   }
 };
 
-function resolveScope(
+async function resolveScope(
   deps: ChatToolDeps,
   currentThreadId: string,
   requested?: ChatScope
-): { scope: ChatScope; filter: { projectId?: string; workspaceId?: string; parentThreadId?: string } } {
-  const current = deps.threads.get(currentThreadId);
+): Promise<{ scope: ChatScope; filter: { projectId?: string; workspaceId?: string; parentThreadId?: string } }> {
+  const current = await deps.threads.get(currentThreadId);
   const scope: ChatScope = requested ?? (current?.projectId ? 'project' : current?.workspaceId ? 'workspace' : 'all');
 
   if (scope === 'children') {
@@ -227,11 +227,11 @@ export function chatTools(deps: ChatToolDeps) {
   const list = tool(
     safe(async (input: { scope?: ChatScope; includeInternal?: boolean; status?: 'all' | 'active'; limit?: number }, cfg: ToolConfig) => {
       const currentId = needCaller(deps, cfg);
-      const { scope, filter } = resolveScope(deps, currentId, input.scope);
+      const { scope, filter } = await resolveScope(deps, currentId, input.scope);
       const limit = Math.min(Math.max(1, input.limit ?? DEFAULT_LIST_LIMIT), MAX_LIST_LIMIT);
       const includeInternal = scope === 'children' ? true : (input.includeInternal ?? false);
       const onlyActive = input.status === 'active';
-      const rows = deps.threads.listScoped({ ...filter, includeInternal, limit: onlyActive ? 200 : limit });
+      const rows = await deps.threads.listScoped({ ...filter, includeInternal, limit: onlyActive ? 200 : limit });
       const withStatus = rows.map((row) => ({ row, status: deps.sessionStatus(row.id) ?? ('idle' as Status) }));
       const filtered = onlyActive ? withStatus.filter(({ status }) => status === 'running' || status === 'approval').slice(0, limit) : withStatus;
 
@@ -274,7 +274,7 @@ export function chatTools(deps: ChatToolDeps) {
       const limit = Math.min(Math.max(1, input.limit ?? DEFAULT_SEARCH_LIMIT), MAX_SEARCH_LIMIT);
 
       if (input.threadId) {
-        const hits = deps.transcripts.searchScoped(input.query, { threadId: input.threadId, limit });
+        const hits = await deps.transcripts.searchScoped(input.query, { threadId: input.threadId, limit });
         if (!hits.length) {
           return `No matches in chat ${input.threadId} for "${input.query}".`;
         }
@@ -285,9 +285,9 @@ export function chatTools(deps: ChatToolDeps) {
         ].join('\n');
       }
 
-      const { scope, filter } = resolveScope(deps, currentId, input.scope);
+      const { scope, filter } = await resolveScope(deps, currentId, input.scope);
       const includeInternal = scope === 'children' ? true : (input.includeInternal ?? false);
-      const hits = deps.transcripts.searchScoped(input.query, { ...filter, includeInternal, limit });
+      const hits = await deps.transcripts.searchScoped(input.query, { ...filter, includeInternal, limit });
       if (!hits.length) {
         return `No chats matched "${input.query}" (scope: ${scope}).`;
       }
@@ -329,7 +329,7 @@ export function chatTools(deps: ChatToolDeps) {
   const read = tool(
     safe(async (input: { threadId: string; view?: ReadView; fromTurn?: number; limit?: number; maxChars?: number }, cfg: ToolConfig) => {
       needCaller(deps, cfg);
-      const summary = deps.threads.summary(input.threadId);
+      const summary = await deps.threads.summary(input.threadId);
       if (!summary) {
         throw new Error(`No chat found with id "${input.threadId}". Use chat_list or chat_search first.`);
       }
@@ -337,7 +337,7 @@ export function chatTools(deps: ChatToolDeps) {
       const view: ReadView = input.view ?? 'summary';
       const turnLimit = Math.min(Math.max(1, input.limit ?? DEFAULT_READ_TURNS), MAX_READ_TURNS);
       const maxChars = Math.min(Math.max(500, input.maxChars ?? DEFAULT_MAX_CHARS), HARD_MAX_CHARS);
-      const state = fromItems(deps.transcripts.load(input.threadId));
+      const state = fromItems(await deps.transcripts.load(input.threadId));
       const liveStatus = deps.sessionStatus(input.threadId) ?? state.status;
       const turns = groupIntoTurns(state.blocks);
       const total = turns.length;

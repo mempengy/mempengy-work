@@ -22,9 +22,9 @@ const base: Context = {
   awaitsAnswer: false
 };
 
-function setup() {
+async function setup() {
   const { db, threads } = openStores();
-  const parent = threads.create(null, 'm', { title: 'Chat' });
+  const parent = (await threads.create(null, 'm', { title: 'Chat' }));
   const started: string[] = [];
   const service = new HuddleService({
     huddles: newHuddleStore(db),
@@ -44,13 +44,13 @@ function setup() {
   return { parent, call, started, service };
 }
 
-test('every tool a member may use is in the policy table', () => {
+test('every tool a member may use is in the policy table', async () => {
   for (const name of MEMBER_TOOLS) {
     assert.ok(TOOLS[name], `${name} has no policy entry`);
   }
 });
 
-test('starting or adding an expert costs money: it asks in every mode, and plan mode refuses it', () => {
+test('starting or adding an expert costs money: it asks in every mode, and plan mode refuses it', async () => {
   assert.equal(TOOLS.huddle_start.effect, 'spend');
   assert.equal(TOOLS.huddle_add.effect, 'spend');
   assert.equal(TOOLS.huddle_remove.effect, 'spend', 'the user decides who is removed too');
@@ -62,7 +62,7 @@ test('starting or adding an expert costs money: it asks in every mode, and plan 
 });
 
 test('the facilitator starts a huddle, and a tool call names what happened in plain words', async () => {
-  const { parent, call, started } = setup();
+  const { parent, call, started } = await setup();
   const out = await call('huddle_start', { goal: 'Check the price', hats: ['critic', 'finance'], first_take: ['critic', 'finance'] }, parent.id);
   assert.match(out, /Huddle started: Check the price/);
   assert.equal(started.length, 2, 'each member was started with its brief');
@@ -71,7 +71,7 @@ test('the facilitator starts a huddle, and a tool call names what happened in pl
 });
 
 test('a Huddle session with one expert is refused: that is a question to the expert, not a Huddle session', async () => {
-  const { parent, call, started } = setup();
+  const { parent, call, started } = await setup();
   assert.match(
     await call('huddle_start', { goal: 'Is this in Indonesia?', hats: ['legal'], first_take: ['legal'] }, parent.id),
     /One expert alone is not a Huddle session/
@@ -81,7 +81,7 @@ test('a Huddle session with one expert is refused: that is a question to the exp
 });
 
 test('a member posts to the floor, and a chat outside a huddle is told so', async () => {
-  const { parent, call, started } = setup();
+  const { parent, call, started } = await setup();
   assert.match(await call('huddle_post', { text: 'hello' }, parent.id), /Only a member of Huddle/);
   await call('huddle_start', { goal: 'g', hats: ['critic', 'legal'], first_take: ['critic'] }, parent.id);
   const member = started[0];
@@ -89,7 +89,7 @@ test('a member posts to the floor, and a chat outside a huddle is told so', asyn
 });
 
 test('no card is shown to add an expert who is already in the session', async () => {
-  const { parent, call, service } = setup();
+  const { parent, call, service } = await setup();
   await call('huddle_start', { goal: 'g', hats: ['critic', 'legal'], first_take: ['critic'] }, parent.id);
   const extension = huddleAgentExtension(() => service);
   const gate = interruptFor('auto', { chat: 'work', isSureToFail: extension.isSureToFail }).huddle_add;

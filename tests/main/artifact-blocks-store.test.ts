@@ -9,19 +9,19 @@ import { editText } from './edit-text';
 
 const DOC = '# Plan\n\nAlpha\n\nBeta\n\nGamma\n';
 
-function setup() {
+async function setup() {
   const { db, threads } = openStores();
   const store = new ArtifactStore(db);
   const blocks = new DocBlockStore(db);
-  const chat = threads.create(null, 'm', { title: 'Chat' }).id;
+  const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const { id } = store.create(chat, 'Plan', DOC);
   const ids = () => blocks.list(id).map((block) => block.id);
 
   return { store, blocks, chat, id, ids };
 }
 
-test('a new document has blocks, and an edit or a save that keeps a block keeps its ID', () => {
-  const { store, chat, id, ids } = setup();
+test('a new document has blocks, and an edit or a save that keeps a block keeps its ID', async () => {
+  const { store, chat, id, ids } = await setup();
   const before = ids();
   assert.equal(before.length, 4);
   editText(store, chat, id, [{ oldText: 'Beta', newText: 'Beta changed' }]);
@@ -31,8 +31,8 @@ test('a new document has blocks, and an edit or a save that keeps a block keeps 
   assert.equal(ids().length, 5);
 });
 
-test('an agent changes one block by ID as one new version, and the text follows', () => {
-  const { store, blocks, chat, id, ids } = setup();
+test('an agent changes one block by ID as one new version, and the text follows', async () => {
+  const { store, blocks, chat, id, ids } = await setup();
   const [, alpha, beta] = ids();
   const written = store.applyBlocks(chat, id, [
     { kind: 'update', id: beta, text: 'Beta by block' },
@@ -44,8 +44,8 @@ test('an agent changes one block by ID as one new version, and the text follows'
   assert.equal(store.versions(chat, id).length, 1);
 });
 
-test('a block that changed since the agent read it is refused; the others are not', () => {
-  const { store, chat, id, ids } = setup();
+test('a block that changed since the agent read it is refused; the others are not', async () => {
+  const { store, chat, id, ids } = await setup();
   const [, alpha, beta] = ids();
   editText(store, chat, id, [{ oldText: 'Alpha', newText: 'Alpha two' }]); // version 2 changes Alpha only
   store.applyBlocks(chat, id, [{ kind: 'update', id: beta, text: 'Beta from an old read' }], { baseRevision: 1 });
@@ -56,8 +56,8 @@ test('a block that changed since the agent read it is refused; the others are no
   assert.match(store.get(chat, id)!.markdown, /Alpha two/);
 });
 
-test('the block the user is typing in refuses an agent operation and nothing is written', () => {
-  const { store, chat, id, ids } = setup();
+test('the block the user is typing in refuses an agent operation and nothing is written', async () => {
+  const { store, chat, id, ids } = await setup();
   const [, alpha, beta] = ids();
   store.holdCursor(chat, id, { key: beta });
   assert.throws(
@@ -72,8 +72,8 @@ test('the block the user is typing in refuses an agent operation and nothing is 
   assert.equal(store.get(chat, id)!.version, 1);
 });
 
-test('restoring a version brings back the block IDs it had', () => {
-  const { store, chat, id, ids } = setup();
+test('restoring a version brings back the block IDs it had', async () => {
+  const { store, chat, id, ids } = await setup();
   const original = ids();
   store.applyBlocks(chat, id, [{ kind: 'delete', id: original[1] }]);
   assert.equal(ids().length, 3);
@@ -87,8 +87,8 @@ test('restoring a version brings back the block IDs it had', () => {
   ); // what the restore returns names the restored blocks, for the editor to adopt
 });
 
-test('a copied chat has the document with block IDs of its own', () => {
-  const { store, blocks, chat, id, ids } = setup();
+test('a copied chat has the document with block IDs of its own', async () => {
+  const { store, blocks, chat, id, ids } = await setup();
   store.applyBlocks(chat, id, [{ kind: 'update', id: ids()[2], text: 'Beta 2' }]);
   const moved = store.copyThread(chat, chat);
   const copyId = moved.get(id)!;
@@ -98,8 +98,8 @@ test('a copied chat has the document with block IDs of its own', () => {
   assert.equal(copy.filter((block) => ids().includes(block.id)).length, 0);
 });
 
-test('a block the user edited since the agent read it is refused, though the version did not move', () => {
-  const { store, chat, id, ids } = setup();
+test('a block the user edited since the agent read it is refused, though the version did not move', async () => {
+  const { store, chat, id, ids } = await setup();
   const [, alpha, beta] = ids();
   const read = store.get(chat, id)!;
   saveText(store, chat, id, DOC.replace('Alpha', 'Alpha by user')); // a user save: the revision goes up, the version does not
@@ -114,8 +114,8 @@ test('a block the user edited since the agent read it is refused, though the ver
   assert.match(store.get(chat, id)!.markdown, /Alpha by user[\s\S]*Beta by agent/);
 });
 
-test('every change to a document raises its revision: agent writes, saves, renames and block writes', () => {
-  const { store, chat, id, ids } = setup();
+test('every change to a document raises its revision: agent writes, saves, renames and block writes', async () => {
+  const { store, chat, id, ids } = await setup();
   const revisions = [store.get(chat, id)!.revision];
   editText(store, chat, id, [{ oldText: 'Alpha', newText: 'A2' }]);
   revisions.push(store.get(chat, id)!.revision);
@@ -128,8 +128,8 @@ test('every change to a document raises its revision: agent writes, saves, renam
   assert.deepEqual(revisions, [1, 2, 3, 4, 5]);
 });
 
-test('a read of a document names its blocks, one ID for each block of its text', () => {
-  const { store, chat, id, ids } = setup();
+test('a read of a document names its blocks, one ID for each block of its text', async () => {
+  const { store, chat, id, ids } = await setup();
   const read = store.get(chat, id)!;
   assert.deepEqual(
     read.blocks?.map((block) => block.id),
@@ -138,8 +138,8 @@ test('a read of a document names its blocks, one ID for each block of its text',
   assert.equal(read.blocks!.length, 4);
 });
 
-test('the user saves block operations: never refused, one snapshot, and a revision that goes up', () => {
-  const { store, blocks, chat, id, ids } = setup();
+test('the user saves block operations: never refused, one snapshot, and a revision that goes up', async () => {
+  const { store, blocks, chat, id, ids } = await setup();
   const [, alpha, beta] = ids();
   store.holdCursor(chat, id, { key: beta });
   const saved = store.saveBlocks(chat, id, [
@@ -158,8 +158,8 @@ test('the user saves block operations: never refused, one snapshot, and a revisi
   assert.equal(store.versions(chat, id).length, 1); // only the first edit after an agent write snapshots
 });
 
-test('a user save naming a block an agent removed brings it back, and one naming a gone block to delete is skipped', () => {
-  const { store, chat, id, ids } = setup();
+test('a user save naming a block an agent removed brings it back, and one naming a gone block to delete is skipped', async () => {
+  const { store, chat, id, ids } = await setup();
   const [, alpha, beta] = ids();
   store.applyBlocks(chat, id, [{ kind: 'delete', id: beta }]);
   const saved = store.saveBlocks(chat, id, [
@@ -173,14 +173,14 @@ test('a user save naming a block an agent removed brings it back, and one naming
   assert.ok(saved.blocks!.some((block) => block.id === alpha));
 });
 
-test('saving no operations changes nothing', () => {
-  const { store, chat, id } = setup();
+test('saving no operations changes nothing', async () => {
+  const { store, chat, id } = await setup();
   const before = store.get(chat, id)!;
   assert.equal(store.saveBlocks(chat, id, [])!.revision, before.revision);
 });
 
-test('a whole text written gives every block a new ID', () => {
-  const { store, chat, id, ids } = setup();
+test('a whole text written gives every block a new ID', async () => {
+  const { store, chat, id, ids } = await setup();
   const before = ids();
   const written = store.write(chat, id, { markdown: DOC.replace('Alpha', 'A2') });
   assert.equal(written.markdown, DOC.replace('Alpha', 'A2'));
@@ -188,8 +188,8 @@ test('a whole text written gives every block a new ID', () => {
   assert.equal(ids().filter((blockId) => before.includes(blockId)).length, 0);
 });
 
-test('renaming changes the first block, or adds one', () => {
-  const { store, chat, id, ids } = setup();
+test('renaming changes the first block, or adds one', async () => {
+  const { store, chat, id, ids } = await setup();
   const first = ids()[0];
   store.rename(chat, id, 'Roadmap');
   assert.equal(ids()[0], first);

@@ -31,7 +31,7 @@ function library() {
 
 test('what one library exports another brings in, once the file was looked at', async () => {
   const from = library();
-  const chat = from.threads.create(null, 'm');
+  const chat = await from.threads.create(null, 'm');
   from.artifacts.create(chat.id, 'Plan', '# Plan', { kind: 'doc', actor: 'user' });
   assert.deepEqual(
     from.artifacts.allDocuments().map((document) => [document.title, document.markdown]),
@@ -53,7 +53,7 @@ test('what one library exports another brings in, once the file was looked at', 
   assert.equal(preview.counts.chats, 1);
   const imported = await to.transfer.import();
   assert.equal(imported.stage, 'done');
-  assert.equal(to.transfer.usage().chats, 1);
+  assert.equal((await to.transfer.usage()).chats, 1);
 });
 
 test('a file that is not an export is refused, and is not remembered', async () => {
@@ -67,13 +67,13 @@ test('a file that is not an export is refused, and is not remembered', async () 
 
 test('a sandbox choice stays on the machine it was made on', async () => {
   const from = library();
-  const chat = from.threads.create(null, 'm');
-  from.threads.setSandbox(chat.id, false);
+  const chat = await from.threads.create(null, 'm');
+  await from.threads.setSandbox(chat.id, false);
   const out = join(from.top, 'out.zip');
   await from.transfer.export(out);
 
   const to = library();
   await to.transfer.preview(out);
   await to.transfer.import();
-  assert.equal(to.threads.get(chat.id)?.sandbox, null);
+  assert.equal((await to.threads.get(chat.id))?.sandbox, null);
 });

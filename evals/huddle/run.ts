@@ -122,7 +122,7 @@ function createAgent({ threads, artifacts, comments, huddles, claims }: ReturnTy
     callbacks: [meter],
     tools: () => [
       ...artifactTools(artifacts, comments, {
-        resourceThreadId: (id) => threads.resourceThreadId(id),
+        resourceThreadId: (id) => threads.cachedResourceThreadId(id),
         actorOf,
         claims: {
           store: claims,
@@ -312,7 +312,7 @@ export async function runHuddle(task: HuddleTask, setup: Setup, options: HuddleR
   const world = createWorld(setup, options, { dir, spill });
   const { meter, threads, artifacts, runs, service, runText, lastAnswer } = world;
 
-  const parent = threads.create(null, options.model, { title: task.id });
+  const parent = await threads.create(null, options.model, { title: task.id });
   const doc = artifacts.create(parent.id, task.id, startingDocument(task));
   const timeoutMs = options.timeoutMs ?? 20 * 60_000;
   const idleMs = options.idleMs ?? 30_000;
@@ -322,10 +322,12 @@ export async function runHuddle(task: HuddleTask, setup: Setup, options: HuddleR
   let huddleId: string | undefined;
   try {
     if (service) {
-      huddleId = service.start(
-        parent.id,
-        task.request,
-        hatsOf(task, PRESET_HATS).map((hat) => hat.id)
+      huddleId = (
+        await service.start(
+          parent.id,
+          task.request,
+          hatsOf(task, PRESET_HATS).map((hat) => hat.id)
+        )
       ).id;
     }
 

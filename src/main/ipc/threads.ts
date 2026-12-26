@@ -16,7 +16,7 @@ const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfA
     'threads:list': () => threads.list(),
     'threads:page': (_e, offset, size) => threads.page(offset, size),
     'threads:titles': (_e, query, mode) => threads.searchTitles(query, mode),
-    'threads:search': (_e, query) => joinHits(transcripts.search(query), searchFeatures(query, SEARCH_LIMIT), SEARCH_LIMIT),
+    'threads:search': async (_e, query) => joinHits(await transcripts.search(query), searchFeatures(query, SEARCH_LIMIT), SEARCH_LIMIT),
     // A chat in a project is always in the project's mode, whatever the caller says.
     'threads:create': async (_e, ...[title, projectId, workspaceId, mode, deferCodeProject, permission]) => {
       const project = projectId ? await projects.getProject(projectId) : undefined;
@@ -44,21 +44,21 @@ const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfA
 
       threads.setPermission(id, permission);
     },
-    'threads:setSandbox': (_e, id, isEnabled) => {
-      if (threads.sandboxFollowers(id).some((follower) => runs.isBusy(follower))) {
+    'threads:setSandbox': async (_e, id, isEnabled) => {
+      if ((await threads.sandboxFollowers(id)).some((follower) => runs.isBusy(follower))) {
         throw new Error(copy.system.chats.sandboxLocked);
       }
 
-      threads.setSandbox(id, !!isEnabled);
+      await threads.setSandbox(id, !!isEnabled);
     },
     'threads:environment': async (_e, id) => ({
       folder: await rootIfAny(id),
-      sandbox: threads.sandboxChoice(id),
-      isSandboxLocked: threads.sandboxFollowers(id).some((follower) => runs.isBusy(follower))
+      sandbox: await threads.sandboxChoice(id),
+      isSandboxLocked: (await threads.sandboxFollowers(id)).some((follower) => runs.isBusy(follower))
     }),
     'threads:move': async (_e, id, projectId) => {
       const to = projectId ? await projects.getProject(projectId) : undefined;
-      const from = threads.get(id)?.mode;
+      const from = (await threads.get(id))?.mode;
       if (to && to.mode !== from) {
         throw new Error(copy.system.chats.wrongProject(to.mode, from));
       }
@@ -129,7 +129,7 @@ const historyHandlers = ({ threads, transcripts, attachments, threadService }: D
     'threads:delete': (_e, id) => threadService.delete(id),
     'threads:load': (_e, id) => transcripts.load(id),
     'threads:export': async (e, id, options) => {
-      const row = threads.get(id);
+      const row = await threads.get(id);
       if (!row) {
         throw new Error(copy.system.chats.notFound);
       }
@@ -148,7 +148,7 @@ const historyHandlers = ({ threads, transcripts, attachments, threadService }: D
 
       writeFileSync(
         choice.filePath,
-        threadToMarkdown(row.title, transcripts.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls }),
+        threadToMarkdown(row.title, await transcripts.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls }),
         'utf8'
       );
 

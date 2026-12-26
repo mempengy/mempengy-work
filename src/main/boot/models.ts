@@ -61,7 +61,8 @@ export function createModels(paths: AppPaths, shutdown: Shutdown, { db, appDb, t
   shutdown.add('sign-in', () => providerAuth.cancel());
   providers.onUsage((limits) => broadcast('providers:usage', limits));
   providerAuth.onStateChange((state) => broadcast('providers:authState', state));
-  const transcripts = new TranscriptStore(db, threads);
+  const transcripts = new TranscriptStore(appDb, threads);
+  void threads.hydrateCache();
   shutdown.add('transcripts', () => transcripts.flushAll());
   const usageStore = new UsageStore(appDb);
   usage = usageStore;

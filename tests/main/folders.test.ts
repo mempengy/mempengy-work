@@ -41,7 +41,7 @@ test('a project keeps added folders, and refuses ones that overlap or are privat
   // "Set as main" swaps the two.
   await projects.updateProject(project.id, { folderPath: api, extraFolders: [web] });
   assert.equal((await projects.getProject(project.id))!.folderPath, api);
-  const thread = threads.create(null, 'm', { title: 'x', projectId: project.id, parentId: null, workspaceId: ws, mode: 'code' });
+  const thread = await threads.create(null, 'm', { title: 'x', projectId: project.id, parentId: null, workspaceId: ws, mode: 'code' });
   assert.deepEqual(await projects.foldersOf(thread.id), { folders: [web], missing: [], readOnly: false });
 });
 

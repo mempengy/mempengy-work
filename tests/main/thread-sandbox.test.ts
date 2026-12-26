@@ -9,42 +9,42 @@ import { openStores } from '../support/stores';
 
 const shared = { enabled: true, network: false, registries: true };
 
-function chatWithHelpers() {
+async function chatWithHelpers() {
   const { threads } = openStores();
-  const chat = threads.create(null, 'm', { mode: 'code' });
-  const side = threads.create(null, 'm', { parentId: chat.id });
-  threads.markSideChat(side.id, { type: 'chat', label: 'Chat', quote: '' });
-  const worker = threads.create(null, 'm', { mode: 'code', parentId: chat.id });
-  threads.setKind(worker.id, 'worker');
+  const chat = await threads.create(null, 'm', { mode: 'code' });
+  const side = await threads.create(null, 'm', { parentId: chat.id });
+  await threads.markSideChat(side.id, { type: 'chat', label: 'Chat', quote: '' });
+  const worker = await threads.create(null, 'm', { mode: 'code', parentId: chat.id });
+  await threads.setKind(worker.id, 'worker');
 
   return { threads, chat, side, worker, sandboxOf: threadSandbox({ sandbox: shared }, threads) };
 }
 
-test('a chat follows the setting until it chooses, and only on or off changes', () => {
-  const { threads, chat, sandboxOf } = chatWithHelpers();
+test('a chat follows the setting until it chooses, and only on or off changes', async () => {
+  const { threads, chat, sandboxOf } = await chatWithHelpers();
   assert.deepEqual(sandboxOf(chat.id), shared);
-  threads.setSandbox(chat.id, false);
+  await threads.setSandbox(chat.id, false);
   assert.deepEqual(sandboxOf(chat.id), { ...shared, enabled: false });
   assert.deepEqual(sandboxOf(undefined), shared);
 });
 
-test('side chats and workers follow their parent, a worker until it chooses for itself', () => {
-  const { threads, chat, side, worker, sandboxOf } = chatWithHelpers();
-  threads.setSandbox(chat.id, false);
+test('side chats and workers follow their parent, a worker until it chooses for itself', async () => {
+  const { threads, chat, side, worker, sandboxOf } = await chatWithHelpers();
+  await threads.setSandbox(chat.id, false);
   assert.equal(sandboxOf(side.id).enabled, false);
   assert.equal(sandboxOf(worker.id).enabled, false);
-  assert.deepEqual(threads.sandboxFollowers(chat.id).sort(), [chat.id, side.id, worker.id].sort());
+  assert.deepEqual((await threads.sandboxFollowers(chat.id)).sort(), [chat.id, side.id, worker.id].sort());
 
-  threads.setSandbox(worker.id, true);
+  await threads.setSandbox(worker.id, true);
   assert.equal(sandboxOf(worker.id).enabled, true);
-  assert.deepEqual(threads.sandboxFollowers(chat.id).sort(), [chat.id, side.id].sort());
+  assert.deepEqual((await threads.sandboxFollowers(chat.id)).sort(), [chat.id, side.id].sort());
 });
 
-test('a fork copies the choice and then keeps its own', () => {
-  const { threads, chat, sandboxOf } = chatWithHelpers();
-  threads.setSandbox(chat.id, false);
-  const fork = threads.clone(chat.id);
-  threads.setSandbox(chat.id, true);
+test('a fork copies the choice and then keeps its own', async () => {
+  const { threads, chat, sandboxOf } = await chatWithHelpers();
+  await threads.setSandbox(chat.id, false);
+  const fork = await threads.clone(chat.id);
+  await threads.setSandbox(chat.id, true);
   assert.equal(sandboxOf(fork.id).enabled, false);
 });
 

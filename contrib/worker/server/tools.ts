@@ -7,7 +7,12 @@ export interface WorkerToolDeps {
   workers: Pick<WorkerStore, 'isWorker' | 'running' | 'byName' | 'list' | 'createWorktree' | 'changes' | 'merge' | 'remove' | 'markTold'>;
   rootOf: (threadId: string) => Promise<string | null> | string | null;
   /** Creates the worker's chat in its worktree and starts it on the task. Returns the chat's id. */
-  startChat: (parentThreadId: string, name: string, worktree: { branch: string; path: string; baseCommit: string; deps: boolean }, task: string) => string;
+  startChat: (
+    parentThreadId: string,
+    name: string,
+    worktree: { branch: string; path: string; baseCommit: string; deps: boolean },
+    task: string
+  ) => string | Promise<string>;
   stop: (threadId: string) => void;
 }
 
@@ -76,7 +81,7 @@ function spawnTool({ deps, guard }: WorkerContext) {
 
       const wt = await deps.workers.createWorktree(root, i.name);
       try {
-        deps.startChat(parent, i.name, wt, i.task);
+        await deps.startChat(parent, i.name, wt, i.task);
       } catch (e) {
         await deps.workers
           .remove(

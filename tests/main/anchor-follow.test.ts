@@ -23,7 +23,7 @@ const edit = (bytes: Uint8Array, edits: unknown[]) =>
 
 async function setup() {
   const { db, threads } = openStores();
-  const chat = threads.create(null, 'm').id;
+  const chat = (await threads.create(null, 'm')).id;
   const comments = new CommentStore(db);
   const files = new ArtifactStore(db);
   const bytes = await buildDeck({

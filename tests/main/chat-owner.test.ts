@@ -10,16 +10,16 @@ import { newHuddleStore } from '../support/huddle-db';
 
 const HAT = { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: '' };
 
-function setup() {
+async function setup() {
   const { db, threads } = openStores();
   const projects = new ProjectStore(wrapSqliteDatabase(db), mkdtempSync(join(tmpdir(), 'pengy-owner-')));
   const huddles = newHuddleStore(db);
-  const chat = threads.create(null, 'm').id;
-  const member = threads.create(null, 'm', { title: 'H', projectId: null, parentId: chat }).id;
+  const chat = (await threads.create(null, 'm')).id;
+  const member = (await threads.create(null, 'm', { title: 'H', projectId: null, parentId: chat })).id;
   huddles.addMember(huddles.create(chat, 'goal').id, member, HAT);
-  const side = (parent: string) => {
-    const { id } = threads.clone(parent, { title: 'Side' });
-    threads.markSideChat(id, { type: 'general', label: 'l', quote: '' });
+  const side = async (parent: string) => {
+    const { id } = await threads.clone(parent, { title: 'Side' });
+    await threads.markSideChat(id, { type: 'general', label: 'l', quote: '' });
 
     return id;
   };
@@ -28,25 +28,25 @@ function setup() {
 }
 
 test('a huddle member and a side chat work in the folder of the chat they belong to', async () => {
-  const { threads, projects, chat, member, side } = setup();
-  const nested = side(member);
-  for (const id of [member, side(chat), nested]) {
-    assert.equal(threads.resourceThreadId(id), chat);
+  const { threads, projects, chat, member, side } = await setup();
+  const nested = await side(member);
+  for (const id of [member, await side(chat), nested]) {
+    assert.equal(await threads.resourceThreadId(id), chat);
     assert.equal(await projects.rootOf(id), await projects.rootOf(chat));
   }
 });
 
 test("deleting a huddle member leaves the chat's folder in place", async () => {
-  const { projects, chat, member } = setup();
+  const { projects, chat, member } = await setup();
   const root = await projects.rootOf(chat);
-  projects.forgetThread(member);
+  await projects.forgetThread(member);
   assert.equal(existsSync(root), true);
 });
 
 test("a huddle member and a side chat of a worker work in the worker's worktree", async () => {
-  const { projects, chat, member, side } = setup();
+  const { projects, chat, member, side } = await setup();
   projects.worktreeOf = (id) => (id === chat ? '/worktree' : null);
-  for (const id of [member, side(chat)]) {
+  for (const id of [member, await side(chat)]) {
     assert.equal(await projects.rootOf(id), '/worktree');
     assert.equal((await projects.foldersOf(id)).readOnly, true);
   }

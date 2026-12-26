@@ -8,9 +8,9 @@ import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
 import { newHuddleStore } from '../../support/huddle-db';
 
 /** A chat with a document, a critic and a legal member, and a service wired to the real comment store. */
-function setup() {
+async function setup() {
   const { db, threads } = openStores();
-  const parent = threads.create(null, 'm', { title: 'Chat' });
+  const parent = (await threads.create(null, 'm', { title: 'Chat' }));
   const artifacts = new ArtifactStore(db);
   const doc = artifacts.create(parent.id, 'Brief', '# Pricing\n\nThe price is high.\n');
   const comments = new CommentStore(db);
@@ -31,9 +31,9 @@ function setup() {
   return { parent, doc, comments, huddles, service, hat, memberOf, started };
 }
 
-test('a member asks about a passage: the question is a comment, and its answer is a reply on that comment', () => {
-  const { parent, doc, comments, service, hat, memberOf } = setup();
-  service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
+test('a member asks about a passage: the question is a comment, and its answer is a reply on that comment', async () => {
+  const { parent, doc, comments, service, hat, memberOf } = await setup();
+  (await service.start(parent.id, 'Review', [hat('critic'), hat('legal')]));
   const critic = memberOf('Critic');
   const legal = memberOf('Legal');
   const asked = service.ask(critic, 'Legal', 'Is the price binding?', { artifactId: doc.id, quote: 'The price is high.' });
@@ -50,9 +50,9 @@ test('a member asks about a passage: the question is a comment, and its answer i
   );
 });
 
-test('a user comment that mentions a member reaches it in the huddle, and the answer is asked for on that comment', () => {
-  const { parent, doc, comments, service, hat, memberOf, started } = setup();
-  service.start(parent.id, 'Review', [hat('legal')]);
+test('a user comment that mentions a member reaches it in the huddle, and the answer is asked for on that comment', async () => {
+  const { parent, doc, comments, service, hat, memberOf, started } = await setup();
+  (await service.start(parent.id, 'Review', [hat('legal')]));
   const legal = memberOf('Legal');
   const comment = comments.add(parent.id, doc.id, { quote: 'The price is high.', body: 'Check the contract terms', author: 'user' });
   started.length = 0;

@@ -22,8 +22,13 @@ export function createWorker({ context, database, threads, settings, worktreesDi
   const workers = new WorkerStore(database, worktreesDir);
   let started: FirstPartyStartDeps | undefined;
 
-  const startChat = (parent: string, name: string, worktree: { branch: string; path: string; baseCommit: string; deps: boolean }, task: string): string => {
-    const parentThread = threads.get(parent);
+  const startChat = async (
+    parent: string,
+    name: string,
+    worktree: { branch: string; path: string; baseCommit: string; deps: boolean },
+    task: string
+  ): Promise<string> => {
+    const parentThread = await threads.get(parent);
     if (!parentThread) {
       throw new Error(workerCopy.parentGone);
     }
@@ -32,7 +37,7 @@ export function createWorker({ context, database, threads, settings, worktreesDi
       throw new Error('The workers are not ready yet.');
     }
 
-    const child = threads.create(null, workerModelOf(settings.orchestrator) ?? settings.activeModel, {
+    const child = await threads.create(null, workerModelOf(settings.orchestrator) ?? settings.activeModel, {
       title: workerCopy.chatTitle(name),
       projectId: parentThread.projectId,
       parentId: parent,
@@ -40,7 +45,7 @@ export function createWorker({ context, database, threads, settings, worktreesDi
       mode: 'code',
       permission: parentThread.permission ?? settings.permissionMode
     });
-    threads.setKind(child.id, 'worker');
+    await threads.setKind(child.id, 'worker');
     workers.register({ threadId: child.id, parentThreadId: parent, name, branch: worktree.branch, path: worktree.path, baseCommit: worktree.baseCommit });
     started.runs.start(child.id, workerBrief(name, worktree.branch, task, worktree.deps));
 

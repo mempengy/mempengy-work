@@ -21,14 +21,14 @@ const DISCOUNT = {
   why: 'The price table rests on it.'
 };
 
-function setup() {
+async function setup() {
   const { db, threads } = openStores();
   const huddles = newHuddleStore(db);
   const busy = new Set<string>();
   const starts: { threadId: string; text: string }[] = [];
   const items: ThreadItem[] = [];
   const said: { text: string; replyTo?: string }[] = [];
-  const chat = threads.create(null, 'm', { title: 'Chat' }).id;
+  const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const claims = new ClaimStore(db, () => 'Someone');
   const userSays = (text: string) => void items.push({ kind: 'user', text } as ThreadItem);
   const service: HuddleService = new HuddleService({
@@ -73,7 +73,7 @@ function setup() {
     service: () => service,
     addressing: () => undefined
   });
-  const huddle = service.start(chat, 'Set the price', ['critic', 'finance']);
+  const huddle = (await service.start(chat, 'Set the price', ['critic', 'finance']));
   const [critic, finance] = huddles.members(huddle.id).map((member) => member.threadId);
   const endTurn = (threadId: string) => {
     busy.delete(threadId);
@@ -98,8 +98,8 @@ const posted = (event: AgentEvent) => {
   return huddleEvent?.type === 'huddle_post' ? huddleEvent : undefined;
 };
 
-test('a question shows on the card and in the chat, and nobody is stopped or woken for it', () => {
-  const { service, huddles, chat, finance, items, startsOf } = setup();
+test('a question shows on the card and in the chat, and nobody is stopped or woken for it', async () => {
+  const { service, huddles, chat, finance, items, startsOf } = await setup();
   const { id } = service.askUser(finance, DISCOUNT);
   const [question] = service.info(chat)!.questions;
   assert.deepEqual(
@@ -112,8 +112,8 @@ test('a question shows on the card and in the chat, and nobody is stopped or wok
   assert.match(service.inboxFor(chat)[0], /CFO asked the user a question.*do not answer it/s);
 });
 
-test('one asker has one question open at a time, and hears what others have asked', () => {
-  const { service, critic, finance } = setup();
+test('one asker has one question open at a time, and hears what others have asked', async () => {
+  const { service, critic, finance } = await setup();
   service.askUser(finance, DISCOUNT);
   assert.throws(() => service.askUser(finance, { ...DISCOUNT, question: 'And the term?' }), /has not answered your last question/);
   const { others } = service.askUser(critic, { ...DISCOUNT, question: 'Who ran the survey?', options: [] });
@@ -124,8 +124,8 @@ test('one asker has one question open at a time, and hears what others have aske
   assert.throws(() => service.askUser(critic, { ...DISCOUNT, options: [{ label: 'Yes' }] }), /One option is not a choice/);
 });
 
-test('the answer wakes the one who asked and the facilitator, and every expert has it in its instructions', () => {
-  const { service, hooks, chat, critic, finance, said, endTurn, startsOf } = setup();
+test('the answer wakes the one who asked and the facilitator, and every expert has it in its instructions', async () => {
+  const { service, hooks, chat, critic, finance, said, endTurn, startsOf } = await setup();
   const { id } = service.askUser(finance, DISCOUNT);
   assert.match(hooks.options?.(critic)?.role?.prompt ?? '', /has not answered yet.*How far may the discount go/s);
   endTurn(finance);
@@ -140,8 +140,8 @@ test('the answer wakes the one who asked and the facilitator, and every expert h
   assert.match(prompt, /The goal the user approved.*Set the price/s);
 });
 
-test('a skipped question goes back to the expert, and one with no answer yet stays open', () => {
-  const { service, chat, critic, finance, endTurn, startsOf } = setup();
+test('a skipped question goes back to the expert, and one with no answer yet stays open', async () => {
+  const { service, chat, critic, finance, endTurn, startsOf } = await setup();
   const skipped = service.askUser(finance, DISCOUNT).id;
   const left = service.askUser(critic, { ...DISCOUNT, question: 'Who ran the survey?' }).id;
   endTurn(finance);
@@ -158,8 +158,8 @@ test('a skipped question goes back to the expert, and one with no answer yet sta
   assert.equal(service.decisions(service.info(chat)!.id)[0].answer, '', 'a settled question is not answered again');
 });
 
-test('a huddle does not end over an open question, and goes on to its end once it is answered', () => {
-  const { service, chat, critic, finance, endTurn, finish, startsOf, statusOf } = setup();
+test('a huddle does not end over an open question, and goes on to its end once it is answered', async () => {
+  const { service, chat, critic, finance, endTurn, finish, startsOf, statusOf } = await setup();
   const { id } = service.askUser(finance, DISCOUNT);
   finish(critic);
   endTurn(chat);
@@ -176,8 +176,8 @@ test('a huddle does not end over an open question, and goes on to its end once i
   assert.equal(statusOf(), 'ended');
 });
 
-test('the user can end it over an open question, and the report keeps apart who settled what', () => {
-  const { service, chat, critic, finance, endTurn, finish, startsOf, statusOf } = setup();
+test('the user can end it over an open question, and the report keeps apart who settled what', async () => {
+  const { service, chat, critic, finance, endTurn, finish, startsOf, statusOf } = await setup();
   const { id } = service.askUser(finance, DISCOUNT);
   service.answerQuestions(chat, [{ id, selected: ['Up to 10%'] }]);
   assert.match(service.inboxFor(finance)[0], /answered your question/, 'an expert at work reads it at its next step');
@@ -196,8 +196,8 @@ test('the user can end it over an open question, and the report keeps apart who 
   assert.match(request, /Decided by you.*Assumed, please confirm.*Still open/s);
 });
 
-test("an answer typed in the chat counts only in the user's own words, written after the question", () => {
-  const { service, chat, critic, finance, userSays, endTurn, startsOf } = setup();
+test("an answer typed in the chat counts only in the user's own words, written after the question", async () => {
+  const { service, chat, critic, finance, userSays, endTurn, startsOf } = await setup();
   userSays('Keep it cheap');
   const { id } = service.askUser(finance, DISCOUNT);
   endTurn(finance);
@@ -211,8 +211,8 @@ test("an answer typed in the chat counts only in the user's own words, written a
   assert.throws(() => service.userAnswered(chat, id, 'Ten percent at most'), /There is no open question/);
 });
 
-test('the facilitator asks on the same card when experts are stuck, and is woken by the answer', () => {
-  const { service, chat, items, startsOf } = setup();
+test('the facilitator asks on the same card when experts are stuck, and is woken by the answer', async () => {
+  const { service, chat, items, startsOf } = await setup();
   const { id } = service.askUser(chat, DISCOUNT);
   assert.equal(service.info(chat)!.questions[0].name, 'Pengy');
   assert.ok(items.some((item) => item.kind === 'event' && posted(item.event)?.from === 'persona'));
@@ -220,8 +220,8 @@ test('the facilitator asks on the same card when experts are stuck, and is woken
   assert.match(startsOf(chat).at(-1)!, /answered your question.*Tell each expert it affects/s);
 });
 
-test('removing an expert withdraws its question, and the huddle that waited for it can close', () => {
-  const { service, chat, critic, finance, endTurn, finish, startsOf, statusOf } = setup();
+test('removing an expert withdraws its question, and the huddle that waited for it can close', async () => {
+  const { service, chat, critic, finance, endTurn, finish, startsOf, statusOf } = await setup();
   service.askUser(finance, DISCOUNT);
   finish(critic);
   endTurn(chat);
@@ -232,13 +232,13 @@ test('removing an expert withdraws its question, and the huddle that waited for 
   assert.equal(statusOf(), 'ended');
 });
 
-test('an open question outlives a restart and goes with a fork', () => {
-  const { service, threads, huddles, huddle, chat, finance } = setup();
+test('an open question outlives a restart and goes with a fork', async () => {
+  const { service, threads, huddles, huddle, chat, finance } = await setup();
   service.askUser(finance, DISCOUNT);
   service.recover();
   assert.equal(service.info(chat)!.status, 'paused');
   assert.equal(service.info(chat)!.questions.length, 1);
-  const copied = threads.create(null, 'm').id;
+  const copied = (await threads.create(null, 'm')).id;
   const copy = huddles.copyTo(huddle.id, chat, { memberMap: new Map([[finance, copied]]), hatMap: new Map(), docMap: new Map(), commentMap: new Map() });
   const [question] = huddles.questions.open(copy.id);
   assert.equal(question.askedBy, agentActor(copied));
@@ -246,7 +246,7 @@ test('an open question outlives a restart and goes with a fork', () => {
 });
 
 test('without a huddle there is no card, and the tool says what to use instead', async () => {
-  const { service, huddle, chat, finance } = setup();
+  const { service, huddle, chat, finance } = await setup();
   const ask = huddleTools(service).find((tool) => tool.name === 'huddle_ask_user') as unknown as {
     invoke: (input: unknown, config: unknown) => Promise<unknown>;
   };
@@ -256,7 +256,7 @@ test('without a huddle there is no card, and the tool says what to use instead',
   assert.match(String(await ask.invoke(input, { configurable: { thread_id: chat } })), /ask_user tool/);
 });
 
-test('experts are told what is the user’s to decide, and have the tool to ask', () => {
+test('experts are told what is the user’s to decide, and have the tool to ask', async () => {
   assert.match(MEMBER_RULES, /You advise; the user decides/);
   assert.match(MEMBER_RULES, /Agreement between experts.*is not the user's approval/);
   for (const name of ['huddle_ask_user', 'huddle_user_answered']) {
@@ -265,8 +265,8 @@ test('experts are told what is the user’s to decide, and have the tool to ask'
   }
 });
 
-test('claims are kept while a member waits for the user or a colleague, and dropped when it does not', () => {
-  const { db, claims, service, critic, finance, endTurn } = setup();
+test('claims are kept while a member waits for the user or a colleague, and dropped when it does not', async () => {
+  const { db, claims, service, critic, finance, endTurn } = await setup();
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
   const held = () => claims.list(1).map((claim) => claim.actor);
   claims.claim(1, 'heading:Price', agentActor(finance), 60_000);
@@ -283,8 +283,8 @@ test('claims are kept while a member waits for the user or a colleague, and drop
   assert.ok(held().includes(agentActor(critic)));
 });
 
-test('a member that ends its run waiting for nothing lets its claims go', () => {
-  const { db, claims, service, finance, endTurn } = setup();
+test('a member that ends its run waiting for nothing lets its claims go', async () => {
+  const { db, claims, service, finance, endTurn } = await setup();
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
   claims.claim(1, 'heading:Price', agentActor(finance), 60_000);
   endTurn(finance);
@@ -292,8 +292,8 @@ test('a member that ends its run waiting for nothing lets its claims go', () => 
   assert.equal(service.isWaiting(finance), false);
 });
 
-test('removing a member that waits lets its claims go', () => {
-  const { db, claims, service, chat, finance, endTurn } = setup();
+test('removing a member that waits lets its claims go', async () => {
+  const { db, claims, service, chat, finance, endTurn } = await setup();
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
   claims.claim(1, 'heading:Price', agentActor(finance), 60_000);
   service.askUser(finance, DISCOUNT);
