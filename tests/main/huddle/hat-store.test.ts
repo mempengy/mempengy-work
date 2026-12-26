@@ -66,7 +66,8 @@ test('a description over the limit is refused, and one cut mid-word by the old l
   assert.throws(() => hats.save({ ...input, short: 'a'.repeat(161) }), /at most 160 characters/);
 
   const cutOff = 'Stress-tests access, identity, blast radius and auditability of an agentic emplo';
-  huddleDbOf(db).prepare('UPDATE hats SET short = ? WHERE id = ?').run(cutOff, hat.id);
+  const featureDb = huddleDbOf(db);
+  featureDb.run(featureDb.kysely.updateTable('hats').set({ short: cutOff }).where('id', '=', hat.id));
   assert.equal(hats.get(hat.id)?.short, 'Stress-tests access, identity, blast radius and auditability of an agentic…');
 });
 

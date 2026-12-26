@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import type { Kysely, Selectable } from 'kysely';
-import { createFeatureKysely } from '../../../src/feature-api/main';
+import type { FeatureDb } from '../../../src/feature-api/main';
 import type { CommentThread, DiffSide, FindingSeverity, PrivateNote, ReviewRun, ReviewSessionSummary, ReviewSource, ThreadComment } from '../common/types';
 
 export const STORE_STEPS: readonly string[] = [
@@ -202,8 +201,8 @@ function toReviewRun(row: ReviewRunRow): ReviewRun {
 export class CodeReviewStore {
   private readonly db: Kysely<CodeReviewDatabase>;
 
-  constructor(private readonly rawDb: DatabaseSync) {
-    this.db = createFeatureKysely<CodeReviewDatabase>(rawDb);
+  constructor(private readonly featureDb: FeatureDb<CodeReviewDatabase>) {
+    this.db = featureDb.kysely;
   }
 
   async upsertSession(input: Omit<ReviewSessionSummary, 'viewedFiles' | 'updatedAt' | 'openCommentCount'>): Promise<ReviewSessionSummary> {
@@ -564,11 +563,11 @@ export class CodeReviewStore {
 
   exportData(): unknown {
     return {
-      sessions: this.rawDb.prepare('SELECT * FROM review_sessions').all(),
-      localThreads: this.rawDb.prepare('SELECT * FROM local_threads').all(),
-      localComments: this.rawDb.prepare('SELECT * FROM local_comments').all(),
-      privateNotes: this.rawDb.prepare('SELECT * FROM private_notes WHERE dismissed_at IS NULL').all(),
-      reviewRuns: this.rawDb.prepare('SELECT * FROM review_runs').all()
+      sessions: this.featureDb.all(this.db.selectFrom('review_sessions').selectAll()),
+      localThreads: this.featureDb.all(this.db.selectFrom('local_threads').selectAll()),
+      localComments: this.featureDb.all(this.db.selectFrom('local_comments').selectAll()),
+      privateNotes: this.featureDb.all(this.db.selectFrom('private_notes').selectAll().where('dismissed_at', 'is', null)),
+      reviewRuns: this.featureDb.all(this.db.selectFrom('review_runs').selectAll())
     };
   }
 

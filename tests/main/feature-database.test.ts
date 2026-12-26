@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
-import { openFeatureDatabase } from '../../src/main/contrib-host/feature-database';
+import { openFeatureDatabase, type FeatureDb } from '../../src/main/contrib-host/feature-database';
 import type { MainFeature } from '../../src/main/contrib-host/types';
 import { exportAll } from '../../src/main/transfer/export';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -30,29 +30,29 @@ const hostDeps = (dir: string): HostDeps => ({
 });
 
 /** A feature that keeps a note per chat in a database of its own, and moves it with export and import. */
-function notesFeature(): MainFeature & { db: () => DatabaseSync } {
-  let db: DatabaseSync | undefined;
+function notesFeature(): MainFeature & { db: () => FeatureDb<{ note: { chat: string; body: string } }> } {
+  let db: FeatureDb<{ note: { chat: string; body: string } }> | undefined;
 
   return {
     manifest: { id: 'notes', tools: {} },
     db: () => db!,
     setup(context) {
-      db = context.database(STEPS);
+      db = context.database<{ note: { chat: string; body: string } }>(STEPS);
 
       return {
-        onThreadDeleted: (chatId) => void db!.prepare('DELETE FROM note WHERE chat = ?').run(chatId),
+        onThreadDeleted: (chatId) => void db!.run(db!.kysely.deleteFrom('note').where('chat', '=', chatId)),
         sweepOrphans: (live) => {
-          for (const { chat } of db!.prepare('SELECT DISTINCT chat FROM note').all() as { chat: string }[]) {
+          for (const { chat } of db!.all(db!.kysely.selectFrom('note').select('chat').distinct())) {
             if (!live.has(chat)) {
-              db!.prepare('DELETE FROM note WHERE chat = ?').run(chat);
+              db!.run(db!.kysely.deleteFrom('note').where('chat', '=', chat));
             }
           }
         },
-        exportData: () => db!.prepare('SELECT chat, body FROM note').all(),
+        exportData: () => db!.all(db!.kysely.selectFrom('note').select(['chat', 'body'])),
         importData: (exported, importedChatIds) => {
           for (const row of exported as { chat: string; body: string }[]) {
             if (importedChatIds.has(row.chat)) {
-              db!.prepare('INSERT INTO note (chat, body) VALUES (?, ?)').run(row.chat, row.body);
+              db!.run(db!.kysely.insertInto('note').values({ chat: row.chat, body: row.body }));
             }
           }
         }
@@ -95,21 +95,24 @@ test('a database made by a newer build is refused, not read wrongly', () => {
   assert.throws(() => openFeatureDatabase(path, STEPS.slice(0, 1)), /newer version/);
 });
 
+const bodiesInFeature = (db: FeatureDb<{ note: { chat: string; body: string } }>) =>
+  db.all(db.kysely.selectFrom('note').select(['chat', 'body']).orderBy('chat', 'asc')).map((row) => `${row.chat}:${row.body}`);
+
 test('the host gives a feature one database, and removes what a deleted or missing chat left', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'feature-db-'));
   const feature = notesFeature();
   const host = createFeatureHost([feature], hostDeps(dir));
   const db = feature.db();
-  db.prepare('INSERT INTO note VALUES (?, ?)').run('a', 'one');
-  db.prepare('INSERT INTO note VALUES (?, ?)').run('b', 'two');
-  db.prepare('INSERT INTO note VALUES (?, ?)').run('c', 'three');
+  db.run(db.kysely.insertInto('note').values({ chat: 'a', body: 'one' }));
+  db.run(db.kysely.insertInto('note').values({ chat: 'b', body: 'two' }));
+  db.run(db.kysely.insertInto('note').values({ chat: 'c', body: 'three' }));
 
   await host.threadDeleted('a');
-  assert.deepEqual(bodiesIn(db), ['b:two', 'c:three']);
+  assert.deepEqual(bodiesInFeature(db), ['b:two', 'c:three']);
   await host.sweepOrphans(new Set(['b']));
-  assert.deepEqual(bodiesIn(db), ['b:two']);
+  assert.deepEqual(bodiesInFeature(db), ['b:two']);
   host.dispose();
-  assert.throws(() => db.prepare('SELECT 1').get(), 'the database is closed with the app');
+  assert.throws(() => db.all(db.kysely.selectFrom('note').select('chat')), 'the database is closed with the app');
 });
 
 test('a feature that fails to export or import does not stop the others', () => {
@@ -135,8 +138,9 @@ test("a feature's data travels in an export and comes back for the chats that we
   const source = mkdtempSync(join(tmpdir(), 'feature-db-'));
   const sourceFeature = notesFeature();
   const sourceHost = createFeatureHost([sourceFeature], hostDeps(source));
-  sourceFeature.db().prepare('INSERT INTO note VALUES (?, ?)').run('t1', 'from the file');
-  sourceFeature.db().prepare('INSERT INTO note VALUES (?, ?)').run('t2', 'this chat is already there');
+  const srcFeatureDb = sourceFeature.db();
+  srcFeatureDb.run(srcFeatureDb.kysely.insertInto('note').values({ chat: 't1', body: 'from the file' }));
+  srcFeatureDb.run(srcFeatureDb.kysely.insertInto('note').values({ chat: 't2', body: 'this chat is already there' }));
   const sourceDb = new DatabaseSync(':memory:');
   migrateDatabase(sourceDb);
   for (const id of ['t1', 't2']) {
@@ -159,7 +163,7 @@ test("a feature's data travels in an export and comes back for the chats that we
     workspaceRoot: join(target, 'ws'),
     importFeature: targetHost.importData
   });
-  assert.deepEqual(bodiesIn(targetFeature.db()), ['t1:from the file']);
+  assert.deepEqual(bodiesInFeature(targetFeature.db()), ['t1:from the file']);
 });
 
 test('what a feature says about a chat it made is asked of every feature, and one that throws is skipped', () => {

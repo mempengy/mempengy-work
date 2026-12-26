@@ -1,6 +1,61 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import type { Compilable, CompiledQuery, Kysely } from 'kysely';
+import { createFeatureKysely } from '../persistence';
+
+/**
+ * Host-owned feature database abstraction backed by Kysely.
+ * Features receive this interface instead of a raw `node:sqlite` `DatabaseSync` handle,
+ * keeping `contrib/` free of SQLite driver imports and ready for PostgreSQL.
+ */
+export interface FeatureDb<Schema = unknown> {
+  readonly kysely: Kysely<Schema>;
+  all<Row>(query: Compilable<Row>): Row[];
+  first<Row>(query: Compilable<Row>): Row | undefined;
+  run(query: Compilable<unknown>): { changes: number; lastInsertRowid: number };
+  transaction<T>(work: () => T): T;
+  close(): void;
+}
+
+/** Wraps a feature's `DatabaseSync` connection into a `FeatureDb<Schema>` backed by Kysely. */
+export function wrapFeatureDatabase<Schema = unknown>(raw: DatabaseSync): FeatureDb<Schema> {
+  const kysely = createFeatureKysely<Schema>(raw);
+
+  const all = <Row>(query: Compilable<Row>): Row[] => {
+    const compiled: CompiledQuery<Row> = query.compile();
+    const params = compiled.parameters.map((value) => (typeof value === 'boolean' ? (value ? 1 : 0) : value)) as SQLInputValue[];
+    const rows = raw.prepare(compiled.sql).all(...params) as Row[];
+
+    return rows.map((row) => ({ ...row }));
+  };
+
+  return {
+    kysely,
+    all,
+    first: <Row>(query: Compilable<Row>): Row | undefined => all(query)[0],
+    run: (query: Compilable<unknown>) => {
+      const compiled = query.compile();
+      const params = compiled.parameters.map((value) => (typeof value === 'boolean' ? (value ? 1 : 0) : value)) as SQLInputValue[];
+      const result = raw.prepare(compiled.sql).run(...params);
+
+      return { changes: Number(result.changes), lastInsertRowid: Number(result.lastInsertRowid ?? 0) };
+    },
+    transaction: <T>(work: () => T): T => {
+      raw.exec('BEGIN IMMEDIATE');
+      try {
+        const result = work();
+        raw.exec('COMMIT');
+
+        return result;
+      } catch (error) {
+        raw.exec('ROLLBACK');
+        throw error;
+      }
+    },
+    close: () => raw.close()
+  };
+}
 
 /**
  * Opens a feature's own database, with its migrations applied. `steps` are SQL, in order, and are never edited once released: a change

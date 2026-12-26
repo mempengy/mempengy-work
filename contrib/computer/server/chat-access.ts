@@ -1,5 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
-import { createFeatureKysely } from '../../../src/feature-api/main';
+import type { FeatureDb } from '../../../src/feature-api/main';
 
 interface ChatAccessTable {
   thread_id: string;
@@ -32,8 +31,8 @@ export class ChatAccessStore {
   private readonly cache = new Map<string, CachedAccess>();
   private readonly hydrated: Promise<void>;
 
-  constructor(database: DatabaseSync) {
-    this.db = createFeatureKysely<ComputerDatabase>(database);
+  constructor(database: FeatureDb<ComputerDatabase>) {
+    this.db = database.kysely;
     // Load existing rows synchronously-enough for startup via hydrate(), and keep the promise for async callers/tests.
     this.hydrated = this.hydrate();
   }

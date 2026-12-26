@@ -1,17 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { ThreadStore } from '../../src/main/db';
-import { openFeatureDatabase } from '../../src/main/contrib-host/feature-database';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
+import { openFeatureDatabase, wrapFeatureDatabase, type FeatureDb } from '../../src/main/contrib-host/feature-database';
+import type { HuddleDatabase } from '../../contrib/huddle/server/db-types';
 import { HUDDLE_STEPS } from '../../contrib/huddle/server/steps';
 import { HuddleStore } from '../../contrib/huddle/server/store';
 
-const opened = new WeakMap<DatabaseSync, DatabaseSync>();
+const opened = new WeakMap<DatabaseSync, FeatureDb<HuddleDatabase>>();
 
 /** The huddle's own database for a test's app database: one per app database, in memory. */
-export function huddleDbOf(appDb: DatabaseSync): DatabaseSync {
+export function huddleDbOf(appDb: DatabaseSync): FeatureDb<HuddleDatabase> {
   let database = opened.get(appDb);
   if (!database) {
-    opened.set(appDb, (database = openFeatureDatabase(':memory:', HUDDLE_STEPS)));
+    opened.set(appDb, (database = wrapFeatureDatabase<HuddleDatabase>(openFeatureDatabase(':memory:', HUDDLE_STEPS))));
   }
 
   return database;

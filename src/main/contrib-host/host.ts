@@ -1,6 +1,6 @@
 import type { ImportShift } from '../transfer/shift';
 import { join } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import { openFeatureDatabase, wrapFeatureDatabase, type FeatureDb } from './feature-database';
 import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '../../shared/contrib';
 import type { ContentHit } from '../../shared/ipc/chats';
@@ -8,7 +8,6 @@ import { createSettingsFile } from '../settings-file';
 import type { RunHooks, RunOverrides } from '../run-hooks';
 import { joinFirstParty } from '../first-party';
 import { theme } from '../../themes/active';
-import { openFeatureDatabase } from './feature-database';
 import { grantedParts } from './privileged';
 import type { BrowserWindow } from 'electron';
 import { registerFileEngine } from '../file-engine';
@@ -56,7 +55,7 @@ function secretsInMemory(): FeatureContext['secrets'] {
   };
 }
 
-function contextFor(id: string, deps: HostDeps, opened: Map<string, DatabaseSync>, hasCoreStores: boolean, sender: { current: unknown }): FeatureContext {
+function contextFor(id: string, deps: HostDeps, opened: Map<string, FeatureDb<unknown>>, hasCoreStores: boolean, sender: { current: unknown }): FeatureContext {
   return {
     senderWindow: () => deps.windowOfSender(sender.current),
     ...(hasCoreStores && deps.core ? { core: deps.core } : {}),
@@ -74,13 +73,13 @@ function contextFor(id: string, deps: HostDeps, opened: Map<string, DatabaseSync
 
       return dir;
     },
-    database: (steps) => {
+    database: <Schema = unknown>(steps: readonly string[]): FeatureDb<Schema> => {
       let db = opened.get(id);
       if (!db) {
-        opened.set(id, (db = openFeatureDatabase(join(deps.databaseDir, id, 'feature.db'), steps)));
+        opened.set(id, (db = wrapFeatureDatabase(openFeatureDatabase(join(deps.databaseDir, id, 'feature.db'), steps))));
       }
 
-      return db;
+      return db as FeatureDb<Schema>;
     },
     chat: deps.chat,
     resourceIdOf: deps.resourceIdOf,
@@ -127,7 +126,7 @@ function guardedHooks(id: string, hooks: FeatureHooks): RunHooks {
 
 /** Sets up every feature once and gathers what each one contributes. */
 export function createFeatureHost(features: readonly MainFeature[], deps: HostDeps) {
-  const databases = new Map<string, DatabaseSync>();
+  const databases = new Map<string, FeatureDb<unknown>>();
   /** Who sent the call being answered, for `senderWindow`. Handlers start synchronously, so nothing else can change it before they read it. */
   const sender: { current: unknown } = { current: undefined };
   const running: (FeatureRuntime & { id: string })[] = features.map(({ manifest: { id, capabilities = [] }, setup }) => ({

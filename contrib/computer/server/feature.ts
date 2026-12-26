@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import type * as Electron from 'electron';
-import type { DatabaseSync } from 'node:sqlite';
+import type { FeatureContext, FeatureDb, FeatureRuntime, FirstPartyStartDeps } from '../../../src/feature-api/main';
 import {
   COMPUTER_MODES,
   computerContract,
@@ -12,7 +12,7 @@ import {
   type ComputerPermission,
   type ComputerStatus
 } from '../common/rules';
-import { type FeatureContext, type FeatureRuntime, type FirstPartyStartDeps, implement, thumbnail } from '../../../src/feature-api/main';
+import { implement, thumbnail } from '../../../src/feature-api/main';
 import { ComputerAccess, recordAccessAnswers } from './access';
 import { ChatAccessStore } from './chat-access';
 import { cuaDriver } from './driver';
@@ -47,7 +47,7 @@ const PERMISSION_PANES: Record<ComputerPermission, string> = {
 
 interface ComputerDeps {
   context: FeatureContext;
-  database: DatabaseSync;
+  database: FeatureDb<any>;
   /** What the app's own settings said before this feature kept the mode itself. */
   worksAlone: (threadId: string) => boolean;
   personaName: () => string;

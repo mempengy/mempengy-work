@@ -1,5 +1,6 @@
 import type { MainFeature } from '../../src/feature-api/main';
 import { exportHuddleData, importHuddleData, sweepHuddleData } from './server/data';
+import type { HuddleDatabase } from './server/db-types';
 import { createHuddle } from './server/feature';
 import { HuddleSettingsStore } from './server/settings';
 import { HUDDLE_STEPS } from './server/steps';
@@ -10,7 +11,7 @@ export const huddleMain: MainFeature = {
   manifest: huddle,
   setup(context) {
     const { db, threads, transcripts, settings } = context.core!;
-    const database = context.database(HUDDLE_STEPS);
+    const database = context.database<HuddleDatabase>(HUDDLE_STEPS);
     const {
       id: _id,
       hooks,

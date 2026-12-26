@@ -1,9 +1,7 @@
-import type { DatabaseSync } from 'node:sqlite';
 import type { Kysely } from 'kysely';
-import { createFeatureKysely } from '../../../src/feature-api/main';
+import type { FeatureDb } from '../../../src/feature-api/main';
 import type { Actor } from '../../../src/feature-api/shared';
 import type { HuddleDatabase, HuddleQuestionsTable } from './db-types';
-import { execAll, execFirst, execRun } from './query-exec';
 
 export type QuestionStatus = 'open' | 'answered' | 'skipped' | 'unanswered' | 'withdrawn';
 
@@ -54,13 +52,12 @@ const toQuestion = (row: RawQuestionRow): QuestionRow => ({
 export class QuestionStore {
   private readonly kysely: Kysely<HuddleDatabase>;
 
-  constructor(private readonly db: DatabaseSync) {
-    this.kysely = createFeatureKysely<HuddleDatabase>(db);
+  constructor(private readonly db: FeatureDb<HuddleDatabase>) {
+    this.kysely = db.kysely;
   }
 
   add(question: NewQuestion): QuestionRow {
-    const row = execFirst(
-      this.db,
+    const row = this.db.first(
       this.kysely
         .insertInto('huddle_questions')
         .values({
@@ -83,15 +80,14 @@ export class QuestionStore {
   }
 
   get(id: number): QuestionRow | undefined {
-    const row = execFirst(this.db, this.kysely.selectFrom('huddle_questions').selectAll().where('id', '=', id)) as RawQuestionRow | undefined;
+    const row = this.db.first(this.kysely.selectFrom('huddle_questions').selectAll().where('id', '=', id)) as RawQuestionRow | undefined;
 
     return row ? toQuestion(row) : undefined;
   }
 
   /** Every question of a huddle, oldest first. */
   list(huddleId: string): QuestionRow[] {
-    const rows = execAll(
-      this.db,
+    const rows = this.db.all(
       this.kysely.selectFrom('huddle_questions').selectAll().where('huddle_id', '=', huddleId).orderBy('id', 'asc')
     ) as RawQuestionRow[];
 
@@ -104,7 +100,7 @@ export class QuestionStore {
   }
 
   settle(id: number, status: QuestionStatus, answer = ''): void {
-    execRun(this.db, this.kysely.updateTable('huddle_questions').set({ status, answer }).where('id', '=', id));
+    this.db.run(this.kysely.updateTable('huddle_questions').set({ status, answer }).where('id', '=', id));
   }
 
   /** Nobody waits for an answer any more: all the open questions of a huddle, or only those of one asker. */
@@ -114,6 +110,6 @@ export class QuestionStore {
       query = query.where('asked_by', '=', askedBy);
     }
 
-    execRun(this.db, query);
+    this.db.run(query);
   }
 }

@@ -432,3 +432,8 @@ test('headless persistence, server, boot, ipc, and node platform layers do not i
     []
   );
 });
+
+test('no file in contrib/ imports node:sqlite or references DatabaseSync', () => {
+  const offending = files('contrib').filter((file) => /node:sqlite|\bDatabaseSync\b/.test(readFileSync(join(root, file), 'utf8')));
+  assert.deepEqual(offending, []);
+});

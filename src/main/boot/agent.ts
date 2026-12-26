@@ -18,6 +18,7 @@ import type { Extensions } from './extensions';
 import type { Models } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
+import { wrapSqliteDatabase } from '../persistence';
 import { scrubbedEnv } from '../sandbox';
 import { threadSandbox } from '../thread-sandbox';
 
@@ -94,7 +95,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     settingsDir: join(paths.config, 'contrib'),
     secretsOf: (feature) => settings.featureSecrets(feature),
     core: {
-      db: models.db,
+      db: wrapSqliteDatabase(models.db),
       threads,
       transcripts: models.transcripts,
       settings,

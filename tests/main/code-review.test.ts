@@ -25,6 +25,7 @@ import {
   WORKING_TREE_REF
 } from '../../contrib/code-review/server/git-provider';
 import { CodeReviewStore, STORE_STEPS } from '../../contrib/code-review/server/store';
+import { wrapFeatureDatabase } from '../../src/main/contrib-host/feature-database';
 import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
 import { channelOf, type ContribEvent } from '../../src/shared/contrib';
 
@@ -115,7 +116,7 @@ test('CodeReviewStore persists sessions, local threads, private notes, and revie
     db.exec(step);
   }
 
-  const store = new CodeReviewStore(db);
+  const store = new CodeReviewStore(wrapFeatureDatabase(db));
   const session = await store.upsertSession({
     id: 'git:/repo:main..feat',
     source: 'git',
@@ -239,7 +240,7 @@ test('a reply to a finding keeps its link to the finding', async () => {
     db.exec(step);
   }
 
-  const store = new CodeReviewStore(db);
+  const store = new CodeReviewStore(wrapFeatureDatabase(db));
   const session = await store.upsertSession({
     id: 'git:/r:a..b',
     source: 'git',

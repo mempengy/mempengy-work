@@ -1,6 +1,7 @@
 import type { ImportShift } from '../transfer/shift';
 /** What a `contrib/<feature>/main.ts` is given, and what it gives back. Features import their types from here. */
-import type { DatabaseSync } from 'node:sqlite';
+import type { AppDb } from '../persistence';
+import type { FeatureDb } from './feature-database';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { Contract, FeatureManifest } from '../../shared/contrib';
 import type { ContentHit } from '../../shared/ipc/chats';
@@ -48,7 +49,7 @@ export interface LocalAccess {
 }
 
 export interface CoreAccess {
-  db: DatabaseSync;
+  db: AppDb;
   threads: ThreadStore;
   transcripts: TranscriptStore;
   settings: Settings;
@@ -96,7 +97,7 @@ export interface FeatureContext {
    * the feature removes what belongs to a deleted chat itself (`onThreadDeleted`, and `sweepOrphans` for a crash in between).
    * "Clear data" deletes it with the chats' history.
    */
-  database(steps: readonly string[]): DatabaseSync;
+  database<Schema = unknown>(steps: readonly string[]): FeatureDb<Schema>;
   /** The chat with this id, or undefined when there is none. Check ids that come from the window with it. */
   chat(threadId: string): { id: string; mode: ThreadMode; title: string } | undefined;
   /** The chat that owns what this one works on: its own id, or for a side chat or helper the chat it shares documents with. */

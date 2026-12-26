@@ -2,15 +2,15 @@
  * The huddle as the rest of the main process sees it. It gives the core what a `contrib/` feature would (tools, run hooks,
  * handlers), and a few things only it needs: authorship of documents, and claims on them.
  */
-import type { DatabaseSync } from 'node:sqlite';
 import { type Actor, agentActor, agentIdOf, DEFAULT_PERSONA } from '../../../src/feature-api/shared';
 import { huddleCopy } from '../copy';
 import { PRESET_HATS } from '../common/hats';
 import {
+  type AppDb,
   type ArtifactStore,
   type ClaimAccess,
   ClaimStore,
-  createFeatureKysely,
+  type FeatureDb,
   type FirstPartyFeature,
   locksOf,
   type Settings,
@@ -60,7 +60,7 @@ function peopleOf(huddles: HuddleStore, settings: Settings): ArtifactStore['peop
 }
 
 /** The user's own experts and the ones chats hatched. */
-function expertStores(db: DatabaseSync, settings: Settings) {
+function expertStores(db: FeatureDb<any>, settings: Settings) {
   const hats = new HatStore(db, () => settings.profile.personaName || DEFAULT_PERSONA);
 
   const chatHats = new ChatHatStore(db, hats);
@@ -73,9 +73,9 @@ const expertNamesOf = (hats: HatStore, chatHats: ChatHatStore) => (name: string)
   [...PRESET_HATS, ...hats.list(), ...chatHats.listAll()].some((hat) => hat.name.toLowerCase() === name.toLowerCase());
 
 /** A member's claims are named after it, and outlast their time while it waits for an answer. */
-const claimStoreOf = (db: DatabaseSync, huddles: HuddleStore, isWaiting: (threadId: string) => boolean) => {
+const claimStoreOf = (db: AppDb, huddles: HuddleStore, isWaiting: (threadId: string) => boolean) => {
   const claims = new ClaimStore(
-    createFeatureKysely(db),
+    db,
     (actor) => huddles.member(agentIdOf(actor) ?? '')?.name ?? huddleCopy.memberNotification,
     Date.now,
     (actor) => isWaiting(agentIdOf(actor) ?? '')
@@ -119,9 +119,9 @@ const toolsOf = (service: HuddleService | undefined, huddleSettings: HuddleSetti
 
 export interface HuddleParts {
   /** The app's database: the claims on documents are kept there. */
-  db: DatabaseSync;
+  db: AppDb;
   /** The huddle's own database (see `steps.ts`). */
-  database: DatabaseSync;
+  database: FeatureDb<any>;
   threads: ThreadStore;
   transcripts: TranscriptStore;
   settings: Settings;

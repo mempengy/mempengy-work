@@ -1,9 +1,8 @@
-import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { createFeatureKysely, gitRaw } from '../../../src/feature-api/main';
+import { type FeatureDb, gitRaw } from '../../../src/feature-api/main';
 import { type ContentHit, HIT_END, HIT_START, theme } from '../../../src/feature-api/shared';
 import type { WorkerInfo, WorkerStatus } from '../common/types';
 
@@ -69,10 +68,10 @@ export class WorkerStore {
   private readonly readyPromise: Promise<void>;
 
   constructor(
-    database: DatabaseSync,
+    database: FeatureDb<WorkerDatabase>,
     private dataDir: string
   ) {
-    this.db = createFeatureKysely<WorkerDatabase>(database);
+    this.db = database.kysely;
     // Load existing rows and mark any workers left 'running' from a previous process as 'interrupted'.
     this.readyPromise = this.enqueue(async () => {
       await this.db.updateTable('workers').set({ status: 'interrupted' }).where('status', '=', 'running').execute();

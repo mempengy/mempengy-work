@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openStores } from '../support/stores';
+import { wrapFeatureDatabase } from '../../src/main/contrib-host/feature-database';
 import { WorkerStore } from '../../contrib/worker/server/store';
 import { WORKER_STEPS } from '../../contrib/worker/server/steps';
 import { workerTools } from '../../contrib/worker/server/tools';
@@ -26,7 +27,7 @@ async function setup() {
   const { db, threads } = openStores(join(dataDir, 'app.db'));
   const workerDatabase = new DatabaseSync(':memory:');
   WORKER_STEPS.forEach((step) => workerDatabase.exec(step));
-  const store = new WorkerStore(workerDatabase, dataDir);
+  const store = new WorkerStore(wrapFeatureDatabase(workerDatabase), dataDir);
   const parent = await threads.create(null, 'm', { title: 'Parent', projectId: null, parentId: null, workspaceId: null, mode: 'code' });
   const spawn = async (name: string) => {
     const wt = await store.createWorktree(root, name);
@@ -115,7 +116,7 @@ test('a worker that was running when the app closed comes back as interrupted', 
   const { store, spawn, data: dataDir, workerDatabase } = await setup();
   const { child } = await spawn('lost');
   assert.equal(store.get(child.id)?.status, 'running');
-  const again = new WorkerStore(workerDatabase, dataDir);
+  const again = new WorkerStore(wrapFeatureDatabase(workerDatabase), dataDir);
   await again.whenReady();
   assert.equal(again.get(child.id)?.status, 'interrupted');
 });

@@ -1,6 +1,5 @@
-import type { DatabaseSync } from 'node:sqlite';
 import type { FinishedWork } from '../../../src/feature-api/shared';
-import { type FeatureContext, type FeatureRuntime, type FirstPartyStartDeps, implement, type Settings, type ThreadStore } from '../../../src/feature-api/main';
+import { type FeatureContext, type FeatureDb, type FeatureRuntime, type FirstPartyStartDeps, implement, type Settings, type ThreadStore } from '../../../src/feature-api/main';
 import { workerContract } from '../common/ipc';
 import { workerCopy } from '../copy';
 import { workerModelHooks, workerModelOf } from './build-model';
@@ -9,7 +8,7 @@ import { workerBrief, workerTools } from './tools';
 
 interface WorkerDeps {
   context: FeatureContext;
-  database: DatabaseSync;
+  database: FeatureDb<any>;
   threads: ThreadStore;
   settings: Settings;
   notifyWhenAway: (title: () => string, body: string) => void;
