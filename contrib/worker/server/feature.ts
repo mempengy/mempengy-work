@@ -118,9 +118,9 @@ export function createWorker({ context, database, threads, settings, worktreesDi
     },
     search: (query, limit) => workers.search(query, limit),
     sweepOrphans: (liveChatIds) => {
-      for (const row of database.prepare('SELECT thread_id FROM workers').all() as { thread_id: string }[]) {
-        if (!liveChatIds.has(row.thread_id)) {
-          workers.forget(row.thread_id);
+      for (const threadId of workers.allThreadIds()) {
+        if (!liveChatIds.has(threadId)) {
+          workers.forget(threadId);
         }
       }
     }

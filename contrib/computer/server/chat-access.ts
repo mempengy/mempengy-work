@@ -1,44 +1,93 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { createFeatureKysely } from '../../../src/feature-api/main';
 
-/** What the user allowed each chat: the computer for good, and the high-risk apps. Kept in the feature's own database. */
+interface ChatAccessTable {
+  thread_id: string;
+  is_allowed: number;
+  apps: string;
+}
+
+interface ComputerDatabase {
+  chat_access: ChatAccessTable;
+}
+
+interface CachedAccess {
+  isAllowed: boolean;
+  apps: string[];
+}
+
+function parseApps(raw: string | undefined): string[] {
+  try {
+    const apps: unknown = JSON.parse(raw ?? '[]');
+
+    return Array.isArray(apps) ? apps.filter((app): app is string => typeof app === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** What the user allowed each chat: the computer for good, and the high-risk apps. Kept in the feature's own database via Kysely. */
 export class ChatAccessStore {
-  constructor(private database: DatabaseSync) {}
+  private readonly db;
+  private readonly cache = new Map<string, CachedAccess>();
+  private readonly hydrated: Promise<void>;
 
-  isAllowed(threadId: string): boolean {
-    const row = this.database.prepare('SELECT is_allowed FROM chat_access WHERE thread_id = ?').get(threadId) as { is_allowed: number } | undefined;
-
-    return !!row?.is_allowed;
+  constructor(database: DatabaseSync) {
+    this.db = createFeatureKysely<ComputerDatabase>(database);
+    // Load existing rows synchronously-enough for startup via hydrate(), and keep the promise for async callers/tests.
+    this.hydrated = this.hydrate();
   }
 
-  allow(threadId: string): void {
-    this.database.prepare('INSERT INTO chat_access (thread_id, is_allowed) VALUES (?, 1) ON CONFLICT (thread_id) DO UPDATE SET is_allowed = 1').run(threadId);
-  }
-
-  apps(threadId: string): string[] {
-    const row = this.database.prepare('SELECT apps FROM chat_access WHERE thread_id = ?').get(threadId) as { apps: string } | undefined;
-    try {
-      const apps: unknown = JSON.parse(row?.apps ?? '[]');
-
-      return Array.isArray(apps) ? apps.filter((app): app is string => typeof app === 'string') : [];
-    } catch {
-      return [];
+  async hydrate(): Promise<void> {
+    const rows = await this.db.selectFrom('chat_access').selectAll().execute();
+    this.cache.clear();
+    for (const row of rows) {
+      this.cache.set(row.thread_id, { isAllowed: !!row.is_allowed, apps: parseApps(row.apps) });
     }
   }
 
+  whenReady(): Promise<void> {
+    return this.hydrated;
+  }
+
+  isAllowed(threadId: string): boolean {
+    return !!this.cache.get(threadId)?.isAllowed;
+  }
+
+  allow(threadId: string): void {
+    const current = this.cache.get(threadId) ?? { isAllowed: false, apps: [] };
+    this.cache.set(threadId, { ...current, isAllowed: true });
+    void this.db
+      .insertInto('chat_access')
+      .values({ thread_id: threadId, is_allowed: 1, apps: JSON.stringify(current.apps) })
+      .onConflict((oc) => oc.column('thread_id').doUpdateSet({ is_allowed: 1 }))
+      .execute();
+  }
+
+  apps(threadId: string): string[] {
+    return [...(this.cache.get(threadId)?.apps ?? [])];
+  }
+
   allowApps(threadId: string, apps: string[]): void {
-    const all = JSON.stringify([...new Set([...this.apps(threadId), ...apps])]);
-    this.database
-      .prepare('INSERT INTO chat_access (thread_id, apps) VALUES (?, ?) ON CONFLICT (thread_id) DO UPDATE SET apps = excluded.apps')
-      .run(threadId, all);
+    const current = this.cache.get(threadId) ?? { isAllowed: false, apps: [] };
+    const merged = [...new Set([...current.apps, ...apps])];
+    this.cache.set(threadId, { ...current, apps: merged });
+    const serialized = JSON.stringify(merged);
+    void this.db
+      .insertInto('chat_access')
+      .values({ thread_id: threadId, is_allowed: current.isAllowed ? 1 : 0, apps: serialized })
+      .onConflict((oc) => oc.column('thread_id').doUpdateSet({ apps: serialized }))
+      .execute();
   }
 
   forget(threadId: string): void {
-    this.database.prepare('DELETE FROM chat_access WHERE thread_id = ?').run(threadId);
+    this.cache.delete(threadId);
+    void this.db.deleteFrom('chat_access').where('thread_id', '=', threadId).execute();
   }
 
   /** Removes what belongs to a chat that is gone. */
   sweep(liveChatIds: ReadonlySet<string>): void {
-    for (const { thread_id: threadId } of this.database.prepare('SELECT thread_id FROM chat_access').all() as { thread_id: string }[]) {
+    for (const threadId of [...this.cache.keys()]) {
       if (!liveChatIds.has(threadId)) {
         this.forget(threadId);
       }

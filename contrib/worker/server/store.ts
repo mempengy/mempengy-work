@@ -3,9 +3,26 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { gitRaw } from '../../../src/feature-api/main';
+import { createFeatureKysely, gitRaw } from '../../../src/feature-api/main';
 import { type ContentHit, HIT_END, HIT_START, theme } from '../../../src/feature-api/shared';
 import type { WorkerInfo, WorkerStatus } from '../common/types';
+
+interface WorkersTable {
+  thread_id: string;
+  parent_thread_id: string;
+  name: string;
+  branch: string;
+  path: string;
+  base_commit: string;
+  status: WorkerStatus;
+  summary: string;
+  notified: number;
+  created_at: number;
+}
+
+interface WorkerDatabase {
+  workers: WorkersTable;
+}
 
 export const MAX_RUNNING_WORKERS = 3;
 const LIVE: WorkerStatus[] = ['running', 'done', 'failed', 'stopped', 'interrupted'];
@@ -46,16 +63,57 @@ const slugOf = (name: string) =>
  * The worker's changes come back by merging its branch, which the parent agent asks the user to approve.
  */
 export class WorkerStore {
+  private readonly db;
+  private readonly cache = new Map<string, WorkerRow & { notified: number }>();
+  private writeQueue: Promise<unknown> = Promise.resolve();
+  private readonly readyPromise: Promise<void>;
+
   constructor(
-    private database: DatabaseSync,
+    database: DatabaseSync,
     private dataDir: string
   ) {
-    // A worker that was running when the app closed has no run any more.
-    this.database.prepare(`UPDATE workers SET status = 'interrupted' WHERE status = 'running'`).run();
+    this.db = createFeatureKysely<WorkerDatabase>(database);
+    // Load existing rows and mark any workers left 'running' from a previous process as 'interrupted'.
+    this.readyPromise = this.enqueue(async () => {
+      await this.db.updateTable('workers').set({ status: 'interrupted' }).where('status', '=', 'running').execute();
+      const rows = await this.db.selectFrom('workers').selectAll().execute();
+      this.cache.clear();
+      for (const row of rows) {
+        const parsed = this.read(row);
+        if (parsed) {
+          this.cache.set(parsed.threadId, { ...parsed, notified: Number(row.notified) });
+        }
+      }
+    });
+  }
+
+  private enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.writeQueue.then(work, work);
+    this.writeQueue = next.then(
+      () => undefined,
+      () => undefined
+    );
+
+    return next;
+  }
+
+  whenReady(): Promise<void> {
+    return this.readyPromise;
   }
 
   get(threadId: string): WorkerRow | undefined {
-    return this.read(this.database.prepare('SELECT * FROM workers WHERE thread_id = ?').get(threadId));
+    const row = this.cache.get(threadId);
+    if (!row) {
+      return undefined;
+    }
+
+    const { notified: _notified, ...worker } = row;
+
+    return worker;
+  }
+
+  allThreadIds(): string[] {
+    return [...this.cache.keys()];
   }
 
   private read(row: unknown): WorkerRow | undefined {
@@ -90,10 +148,10 @@ export class WorkerStore {
   }
 
   list(parentThreadId: string): WorkerRow[] {
-    return this.database
-      .prepare('SELECT * FROM workers WHERE parent_thread_id = ? ORDER BY created_at DESC')
-      .all(parentThreadId)
-      .flatMap((row) => this.read(row) ?? []);
+    return [...this.cache.values()]
+      .filter((worker) => worker.parentThreadId === parentThreadId)
+      .sort((left, right) => right.createdAt - left.createdAt)
+      .map(({ notified: _notified, ...worker }) => worker);
   }
 
   /** Workers whose name or report holds the words typed, newest first, as hits with the match marked. */
@@ -103,16 +161,15 @@ export class WorkerStore {
       return [];
     }
 
-    const conditions = words.map(() => `(lower(name) LIKE ? ESCAPE '\\' OR lower(summary) LIKE ? ESCAPE '\\')`).join(' AND ');
-    const patterns = words.flatMap((word) => {
-      const pattern = `%${word.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+    const rows = [...this.cache.values()]
+      .filter((worker) => {
+        const lowerName = worker.name.toLowerCase();
+        const lowerSummary = worker.summary.toLowerCase();
 
-      return [pattern, pattern];
-    });
-    const rows = this.database
-      .prepare(`SELECT * FROM workers WHERE ${conditions} ORDER BY created_at DESC LIMIT ?`)
-      .all(...patterns, limit)
-      .flatMap((row) => this.read(row) ?? []);
+        return words.every((word) => lowerName.includes(word) || lowerSummary.includes(word));
+      })
+      .sort((left, right) => right.createdAt - left.createdAt)
+      .slice(0, limit);
 
     return rows.map((worker) => ({ threadId: worker.threadId, snippet: markedSnippet(`${worker.name}: ${worker.summary}`.trim(), words) }));
   }
@@ -182,25 +239,54 @@ export class WorkerStore {
 
   register(row: Omit<WorkerRow, 'status' | 'summary' | 'createdAt'>) {
     const { threadId, parentThreadId, name, branch, path, baseCommit } = row;
-    this.database
-      .prepare(
-        `INSERT INTO workers (thread_id, parent_thread_id, name, branch, path, base_commit, status, summary, notified, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'running', '', 0, ?)`
-      )
-      .run(threadId, parentThreadId, name, branch, path, baseCommit, Date.now());
+    const createdAt = Date.now();
+    this.cache.set(threadId, { threadId, parentThreadId, name, branch, path, baseCommit, status: 'running', summary: '', createdAt, notified: 0 });
+    void this.enqueue(() =>
+      this.db
+        .insertInto('workers')
+        .values({
+          thread_id: threadId,
+          parent_thread_id: parentThreadId,
+          name,
+          branch,
+          path,
+          base_commit: baseCommit,
+          status: 'running',
+          summary: '',
+          notified: 0,
+          created_at: createdAt
+        })
+        .execute()
+    );
   }
 
   setStatus(threadId: string, status: WorkerStatus, summary?: string) {
-    if (summary === undefined) {
-      this.database.prepare('UPDATE workers SET status = ? WHERE thread_id = ?').run(status, threadId);
-    } else {
-      this.database.prepare('UPDATE workers SET status = ?, summary = ? WHERE thread_id = ?').run(status, summary, threadId);
+    const existing = this.cache.get(threadId);
+    if (existing) {
+      this.cache.set(threadId, { ...existing, status, ...(summary !== undefined ? { summary } : {}) });
     }
+
+    void this.enqueue(() => {
+      const patch: Partial<WorkersTable> = summary === undefined ? { status } : { status, summary };
+
+      return this.db.updateTable('workers').set(patch).where('thread_id', '=', threadId).execute();
+    });
   }
 
   /** Removes what the feature kept for a chat that was deleted. */
   forget(threadId: string) {
-    this.database.prepare('DELETE FROM workers WHERE thread_id = ? OR parent_thread_id = ?').run(threadId, threadId);
+    for (const [id, worker] of [...this.cache.entries()]) {
+      if (id === threadId || worker.parentThreadId === threadId) {
+        this.cache.delete(id);
+      }
+    }
+
+    void this.enqueue(() =>
+      this.db
+        .deleteFrom('workers')
+        .where((eb) => eb.or([eb('thread_id', '=', threadId), eb('parent_thread_id', '=', threadId)]))
+        .execute()
+    );
   }
 
   /** Saves whatever the worker changed as a commit on its branch. Returns a note when that failed. */
@@ -244,23 +330,43 @@ export class WorkerStore {
     const note = text + (await this.save(worker, text.split('\n')[0]));
     // Tell the parent again only when this is the first end after a run, not a repeat of a finished one.
     const first = worker.status === 'running' || worker.status === 'interrupted';
-    this.database.prepare(`UPDATE workers SET status = ?, summary = ?${first ? ', notified = 0' : ''} WHERE thread_id = ?`).run(outcome, note, threadId);
+    const existing = this.cache.get(threadId);
+    if (existing) {
+      this.cache.set(threadId, { ...existing, status: outcome, summary: note, notified: first ? 0 : existing.notified });
+    }
+
+    await this.enqueue(() =>
+      this.db
+        .updateTable('workers')
+        .set({ status: outcome, summary: note, ...(first ? { notified: 0 } : {}) })
+        .where('thread_id', '=', threadId)
+        .execute()
+    );
 
     return this.get(threadId);
   }
 
   /** Workers that ended and the parent has not been told of. */
   finished(parentThreadId: string): WorkerRow[] {
-    return this.database
-      .prepare(`SELECT * FROM workers WHERE parent_thread_id = ? AND notified = 0 AND status IN ('done', 'failed', 'stopped')`)
-      .all(parentThreadId)
-      .flatMap((row) => this.read(row) ?? []);
+    return [...this.cache.values()]
+      .filter((worker) => worker.parentThreadId === parentThreadId && worker.notified === 0 && ['done', 'failed', 'stopped'].includes(worker.status))
+      .map(({ notified: _notified, ...worker }) => worker);
   }
 
   /** The parent has been told these ended: each is said once. */
   markTold(threadIds: string[]) {
-    const mark = this.database.prepare('UPDATE workers SET notified = 1 WHERE thread_id = ?');
-    threadIds.forEach((threadId) => mark.run(threadId));
+    for (const threadId of threadIds) {
+      const existing = this.cache.get(threadId);
+      if (existing) {
+        this.cache.set(threadId, { ...existing, notified: 1 });
+      }
+    }
+
+    if (threadIds.length === 0) {
+      return;
+    }
+
+    void this.enqueue(() => this.db.updateTable('workers').set({ notified: 1 }).where('thread_id', 'in', threadIds).execute());
   }
 
   /** What the worker changed, as git's own summary of base..branch. */

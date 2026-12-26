@@ -116,6 +116,7 @@ test('a worker that was running when the app closed comes back as interrupted', 
   const { child } = await spawn('lost');
   assert.equal(store.get(child.id)?.status, 'running');
   const again = new WorkerStore(workerDatabase, dataDir);
+  await again.whenReady();
   assert.equal(again.get(child.id)?.status, 'interrupted');
 });
 

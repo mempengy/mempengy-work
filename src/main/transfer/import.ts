@@ -11,6 +11,8 @@ import { ADDED_LATER, featureOfPath, FORMAT, FORMAT_VERSION, MANIFEST, safeEntry
 import type { Progress } from './export';
 import { copy } from '../../themes/active';
 import { ImportCancelled, ImportError } from './import-error';
+import { backfillThreadIdentity } from '../thread-identity';
+import { wrapSqliteDatabase } from '../persistence';
 import { insertRows, type ImportedRows } from './import-rows';
 
 /** An error whose text is fit to show: it says what is wrong with the file and what to do. */
@@ -259,6 +261,8 @@ export async function applyImport(options: ImportOptions): Promise<ImportResult>
     // 2. All the rows in one go. Nothing here waits, so the rest of the app cannot write in between, and a failure undoes it all.
     report({ phase: copy.system.import.adding, finishing: true });
     const { result, ...imported } = insertRows(options, archive.manifest, temporaryDir);
+    // Chats from an export made before the kind and the title's source were recorded.
+    await backfillThreadIdentity(wrapSqliteDatabase(options.db));
     importFeatureParts(options, archive.manifest, temporaryDir, imported);
 
     // 3. Files. Files already here are kept.
