@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 
-const require = createRequire(import.meta.url);
+const loadCjs = createRequire(import.meta.url);
 
 /**
  * Lazy loader for Electron runtime modules used by desktop-only IPC fallbacks (dialogs, shell, BrowserWindow).
@@ -12,7 +12,7 @@ export function tryElectron(): typeof import('electron') | null {
   }
 
   try {
-    return require('electron') as typeof import('electron');
+    return loadCjs('electron') as typeof import('electron');
   } catch {
     return null;
   }
