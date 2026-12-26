@@ -1,5 +1,15 @@
 import { signal } from '@preact/signals';
-import { notice, setPane, activateTab, closeTabEverywhere, layoutOf, openTab, patchTab, ipcErrorMessage } from '../../../src/feature-api/renderer';
+import {
+  notice,
+  setPane,
+  activateTab,
+  closeTabEverywhere,
+  layoutOf,
+  openTab,
+  patchTab,
+  ipcErrorMessage,
+  renderSurface
+} from '../../../src/feature-api/renderer';
 import type { BrowserEvent, BrowserFrameEvent, BrowserTabInfo } from '../common/types';
 import { browserApi } from './api';
 
@@ -130,6 +140,11 @@ const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() 
 
 /** Puts a still picture of the page where the native view is (when one can be captured), and hides the view, so a menu can open over it. */
 export async function freezeBrowserView(tabId: string) {
+  // Only Electron's native WebContentsView sits above HTML popovers; web livestreams are regular DOM elements.
+  if (renderSurface() !== 'electron') {
+    return;
+  }
+
   try {
     const image = await browserApi.screenshot(tabId);
     if (image) {
