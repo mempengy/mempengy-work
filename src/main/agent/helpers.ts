@@ -14,7 +14,7 @@ import type { interruptFor } from './permissions';
 import { planGuard } from './plan-mode';
 import { loopGuard } from './loop-guard';
 import type { ModelProfile, ProfileSettings } from './profiles';
-import { RESEARCHER } from './prompts';
+import { codeGuidanceMiddleware, RESEARCHER } from './prompts';
 import { subagentSteering } from './steering';
 import type { ShellNudge } from './extension';
 import { BUILDER, EXPLORER, REVIEWER } from './subagents';
@@ -27,7 +27,7 @@ export interface Build {
   tuning: ProfileSettings;
   /** The chat's model, wrapped so its summaries stream. */
   model: BaseLanguageModel;
-  /** The guards the app's features add to every agent that has their tools. */
+  /** Tool guards shared with the lead, builder, and guarded general-purpose helper, including path-scoped project guidance. */
   guards: AgentMiddleware[];
   /** The tips the app's features add for shell commands one of their tools does better. */
   nudges: ShellNudge[];
@@ -75,7 +75,8 @@ function guardedHelpers({ blueprint, mode, tuning, model, guards, nudges }: Buil
       ...(blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
       summarizerFor(blueprint, backend, { mode, model, limit: blueprint.contextLimit, tuning }),
       toolResultOrder(),
-      subagentSteering(blueprint.modelIds?.chat)
+      subagentSteering(blueprint.modelIds?.chat),
+      ...(mode === 'code' ? [codeGuidanceMiddleware()] : [])
     ],
     ...(blueprint.skillSources.length ? { skills: blueprint.skillSources } : {}),
     interruptOn
@@ -112,7 +113,8 @@ function builderHelpers(build: Build, backend: Backend, tools: StructuredTool[],
         ...editDiagnostics(build),
         helperSummarizer(blueprint, backend, { role: 'build', mode, model, tuning }),
         toolResultOrder(),
-        subagentSteering(blueprint.modelIds?.build ?? blueprint.modelIds?.chat)
+        subagentSteering(blueprint.modelIds?.build ?? blueprint.modelIds?.chat),
+        codeGuidanceMiddleware()
       ],
       interruptOn
     }
@@ -145,7 +147,8 @@ export function subagentsFor(build: Build, backend: Backend, tools: StructuredTo
           onlyTools([...RESEARCHER.tools(), ...READ_TOOLS]),
           helperSummarizer(blueprint, backend, { role: 'research', mode, model: build.model, tuning }),
           toolResultOrder(),
-          subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat)
+          subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat),
+          ...(mode === 'code' ? [codeGuidanceMiddleware()] : [])
         ],
         interruptOn
       },
@@ -162,7 +165,8 @@ export function subagentsFor(build: Build, backend: Backend, tools: StructuredTo
               onlyTools(subagent.tools),
               helperSummarizer(blueprint, backend, { role: 'explore', mode, model: build.model, tuning }),
               toolResultOrder(),
-              subagentSteering(blueprint.modelIds?.explore ?? blueprint.modelIds?.chat)
+              subagentSteering(blueprint.modelIds?.explore ?? blueprint.modelIds?.chat),
+              codeGuidanceMiddleware()
             ],
             interruptOn
           }))

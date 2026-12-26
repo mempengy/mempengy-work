@@ -111,7 +111,7 @@ export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
 
         const content = textOf(result.content);
         const cfg = (request.runtime as { configurable?: Partial<RunFolders> } | undefined)?.configurable;
-        if (/^Error/i.test(content) || !cfg?.workspace) {
+        if (!cfg?.workspace) {
           return result;
         }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentKey, type AgentInputs } from '../../src/main/agent/agent-key';
+import { agentKey, profileFingerprint, type AgentInputs } from '../../src/main/agent/agent-key';
 
 const base: AgentInputs = {
   workspace: '/w',
@@ -52,4 +52,24 @@ test('values that join into the same text do not collide', () => {
 test('two inputs that differ only in the huddle hat give different agents', () => {
   assert.notEqual(agentKey({ ...base, role: 'critic:You are the Critic.' }), agentKey(base));
   assert.notEqual(agentKey({ ...base, role: 'critic:You are the Critic.' }), agentKey({ ...base, role: 'cfo:You are the CFO.' }));
+});
+
+test('effective lead and helper profiles participate in the agent key', () => {
+  assert.notEqual(agentKey({ ...base, profiles: ['lead:base:keepRecent=2'] }), agentKey({ ...base, profiles: ['lead:base:keepRecent=3'] }));
+  assert.notEqual(
+    agentKey({ ...base, profiles: ['lead:base', 'helper:small:keepRecent=2'] }),
+    agentKey({ ...base, profiles: ['lead:base', 'helper:small:keepRecent=3'] })
+  );
+});
+
+test('profile fingerprints canonicalize object keys, retain array order and omit executable or secret metadata', () => {
+  assert.equal(
+    profileFingerprint({ keepRecent: 2, loop: { refuseAt: 8, warnAt: 4 } }),
+    profileFingerprint({ loop: { warnAt: 4, refuseAt: 8 }, keepRecent: 2 })
+  );
+  assert.notEqual(profileFingerprint({ excludedTools: ['a', 'b'] }), profileFingerprint({ excludedTools: ['b', 'a'] }));
+  assert.equal(
+    profileFingerprint({ value: 1, helper: () => 3, apiKey: 'secret', timestamp: 10 }),
+    profileFingerprint({ value: 1, helper: () => 4, apiKey: 'other', timestamp: 11 })
+  );
 });

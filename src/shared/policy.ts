@@ -57,6 +57,8 @@ interface Entry {
   forResearch?: true;
   /** A line for the reviewer helper's prompt. */
   forReview?: string;
+  /** A short Code-mode hint about when to use the tool. */
+  codeHint?: string;
   /** How an old result of the tool is shortened. */
   clearsTo?: 'symbols';
   /** The shell command it replaces, for the hint on a refused command. */
@@ -72,7 +74,7 @@ const edit = (pathArg: string, chats?: ThreadMode[]): Entry => ({ ...entry('work
 const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
   Object.fromEntries(
     Object.entries(manifest.tools ?? {}).map(
-      ([name, { effect, chats, subagentRead, category, readsOnly, forResearch, forReview, clearsTo, replacesCommand }]) => [
+      ([name, { effect, chats, subagentRead, category, readsOnly, forResearch, forReview, codeHint, clearsTo, replacesCommand }]) => [
         name,
         {
           ...entry(effect, chats, subagentRead),
@@ -80,6 +82,7 @@ const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
           ...(readsOnly ? { readsOnly } : {}),
           ...(forResearch ? { forResearch } : {}),
           ...(forReview ? { forReview } : {}),
+          ...(codeHint ? { codeHint } : {}),
           ...(clearsTo ? { clearsTo } : {}),
           ...(replacesCommand ? { replacesCommand } : {})
         }

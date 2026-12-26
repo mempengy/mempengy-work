@@ -5,7 +5,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessageChunk } from '@langchain/core/messages';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
 import { tool } from 'langchain';
-import { mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -569,6 +569,172 @@ test('multi_edit is announced before it changes the file, so the file can be rem
   });
   assert.equal(seen, 'before');
   assert.equal(readFileSync(join(chat.workspace, 'a.txt'), 'utf8'), 'after');
+});
+
+test('a failed multi_edit is one error tool_end and earns no edit credit', async () => {
+  const missing = { path: 'missing.ts', edits: [{ old_string: 'before', new_string: 'after' }] };
+  const chat = harness(new Scripted([[call('bad-edit', 'multi_edit', missing)], [call('checks', 'run_checks', {})], [text('blocked')]]), editTools());
+  await chat.svc.send({ ...chat.opts, mode: 'code' }, 'go', chat.emit);
+  const failures = chat.events.filter((event) => event.type === 'tool_end' && event.name === 'multi_edit');
+  assert.equal(failures.length, 1);
+  assert.equal((failures[0] as EventOf<'tool_end'>).error, true);
+  assert.doesNotMatch((chat.events.find((event) => event.type === 'tool_end' && event.name === 'run_checks') as EventOf<'tool_end'>).output, /reviewer/);
+});
+
+test('failed repeated multi_edit calls stay errors and are not treated as project changes', async () => {
+  const args = { path: 'missing.ts', edits: [{ old_string: 'before', new_string: 'after' }] };
+  const chat = harness(
+    new Scripted([[call('bad-1', 'multi_edit', args)], [call('bad-2', 'multi_edit', args)], [call('bad-3', 'multi_edit', args)], [text('blocked')]]),
+    editTools()
+  );
+  await chat.svc.send({ ...chat.opts, mode: 'code' }, 'go', chat.emit);
+  const failures = chat.events.filter((event) => event.type === 'tool_end' && event.name === 'multi_edit');
+  assert.equal(failures.length, 3);
+  assert.ok(failures.every((event) => (event as EventOf<'tool_end'>).error));
+});
+
+test('nested project guidance defers the first write, then permits a fresh retry', async () => {
+  const chat = harness(
+    new Scripted([
+      [call('w1', 'write_file', { file_path: '/src/sub/file.ts', content: 'after' })],
+      [call('w2', 'write_file', { file_path: '/src/sub/file.ts', content: 'after' })],
+      [text('Done.')]
+    ])
+  );
+  mkdirSync(join(chat.workspace, 'src', 'sub'), { recursive: true });
+  writeFileSync(join(chat.workspace, 'src', 'sub', 'AGENTS.md'), 'Keep this module pure.');
+  writeFileSync(join(chat.workspace, 'src', 'sub', 'file.ts'), 'before');
+
+  await chat.svc.send({ ...chat.opts, mode: 'code' }, 'change it', chat.emit);
+
+  const ends = chat.events.filter((event) => event.type === 'tool_end') as EventOf<'tool_end'>[];
+  assert.equal(ends.length, 2);
+  assert.equal(ends[0].error, true);
+  assert.match(ends[0].output, /Keep this module pure/);
+  assert.match(ends[0].output, /did not write anything/);
+  assert.notEqual(ends[1].error, true);
+  assert.equal(readFileSync(join(chat.workspace, 'src', 'sub', 'file.ts'), 'utf8'), 'after');
+});
+
+test('successful nested reads append local guidance once while it remains visible', async () => {
+  const modelInputs: string[] = [];
+  const chat = harness(
+    new Scripted((messages, turn) => {
+      modelInputs.push(JSON.stringify(messages));
+      if (turn === 0) {
+        return [call('r1', 'read_file', { file_path: '/src/sub/file.ts' })];
+      }
+
+      if (turn === 1) {
+        return [call('r2', 'read_file', { file_path: '/src/sub/file.ts' })];
+      }
+
+      return [text('Read.')];
+    })
+  );
+  mkdirSync(join(chat.workspace, 'src', 'sub'), { recursive: true });
+  writeFileSync(join(chat.workspace, 'src', 'sub', 'AGENTS.md'), 'Use the local naming convention.');
+  writeFileSync(join(chat.workspace, 'src', 'sub', 'file.ts'), 'const value = 1;');
+
+  await chat.svc.send({ ...chat.opts, mode: 'code' }, 'inspect twice', chat.emit);
+
+  const ends = chat.events.filter((event) => event.type === 'tool_end') as EventOf<'tool_end'>[];
+  assert.equal(ends.length, 2);
+  assert.match(ends[0].output, /Use the local naming convention/);
+  assert.match(ends[1].output, /Use the local naming convention/, 'saved history keeps the complete read and current local guidance');
+  assert.match(modelInputs[2], /Unchanged since your recent read_file/, 'the pointer is sent only after its source survives the final projection');
+});
+
+test('a rule update after a read defers the stale write until the new version is visible', async () => {
+  let instructions = '';
+  const chat = harness(
+    new Scripted((_messages, turn) => {
+      if (turn === 0) {
+        return [call('r1', 'read_file', { file_path: '/src/sub/file.ts' })];
+      }
+
+      if (turn === 1) {
+        writeFileSync(instructions, 'Updated rule.');
+
+        return [call('w1', 'write_file', { file_path: '/src/sub/file.ts', content: 'after' })];
+      }
+
+      if (turn === 2) {
+        return [call('w2', 'write_file', { file_path: '/src/sub/file.ts', content: 'after' })];
+      }
+
+      return [text('Done.')];
+    })
+  );
+  mkdirSync(join(chat.workspace, 'src', 'sub'), { recursive: true });
+  instructions = join(chat.workspace, 'src', 'sub', 'AGENTS.md');
+  writeFileSync(instructions, 'First rule.');
+  writeFileSync(join(chat.workspace, 'src', 'sub', 'file.ts'), 'before');
+
+  await chat.svc.send({ ...chat.opts, mode: 'code' }, 'change it', chat.emit);
+
+  const ends = chat.events.filter((event) => event.type === 'tool_end') as EventOf<'tool_end'>[];
+  assert.equal(ends[1].error, true);
+  assert.match(ends[1].output, /Updated rule/);
+  assert.notEqual(ends[2].error, true);
+  assert.equal(readFileSync(join(chat.workspace, 'src', 'sub', 'file.ts'), 'utf8'), 'after');
+});
+
+test('the file backend keeps read-only added-root denials authoritative', async () => {
+  let added = '';
+  const chat = harness(new Scripted(() => [call('w1', 'write_file', { file_path: `${added}/sub/file.ts`, content: 'after' })]));
+  added = join(chat.workspace, 'readonly');
+  mkdirSync(join(added, 'sub'), { recursive: true });
+  writeFileSync(join(added, 'sub', 'AGENTS.md'), 'Never write this file.');
+  writeFileSync(join(added, 'sub', 'file.ts'), 'before');
+
+  await chat.svc.send({ ...chat.opts, mode: 'code', folders: [added], readOnlyFolders: true }, 'change it', chat.emit);
+
+  const end = chat.events.find((event) => event.type === 'tool_end') as EventOf<'tool_end'>;
+  assert.equal(end.error, true);
+  assert.doesNotMatch(end.output, /local project instructions/);
+  assert.equal(readFileSync(join(added, 'sub', 'file.ts'), 'utf8'), 'before');
+});
+
+test('plan mode denial remains authoritative ahead of scoped guidance', async () => {
+  const script = new Scripted([[call('w1', 'write_file', { file_path: '/src/sub/file.ts', content: 'after' })], [text('Done.')]]);
+  const chat = harness(script);
+  mkdirSync(join(chat.workspace, 'src', 'sub'), { recursive: true });
+  writeFileSync(join(chat.workspace, 'src', 'sub', 'AGENTS.md'), 'Do not write before review.');
+  writeFileSync(join(chat.workspace, 'src', 'sub', 'file.ts'), 'before');
+  chat.svc = new AgentService({ resolveModel: () => script, isPlanning: () => true });
+
+  await chat.svc.send({ ...chat.opts, mode: 'code' }, 'change it', chat.emit);
+
+  const end = chat.events.find((event) => event.type === 'tool_end') as EventOf<'tool_end'>;
+  assert.equal(end.error, true);
+  assert.match(end.output, /Plan mode is on/);
+  assert.equal(readFileSync(join(chat.workspace, 'src', 'sub', 'file.ts'), 'utf8'), 'before');
+});
+
+test('the guarded general-purpose helper checks its own visible history', async () => {
+  const chat = harness(
+    new Scripted([
+      [call('r1', 'read_file', { file_path: '/src/sub/file.ts' })],
+      [call('t1', 'task', { description: 'Edit src/sub/file.ts.', subagent_type: 'general-purpose' })],
+      [call('w1', 'write_file', { file_path: '/src/sub/file.ts', content: 'after' })],
+      [call('w2', 'write_file', { file_path: '/src/sub/file.ts', content: 'after' })],
+      [text('The file is changed.')],
+      [text('Done.')]
+    ])
+  );
+  mkdirSync(join(chat.workspace, 'src', 'sub'), { recursive: true });
+  writeFileSync(join(chat.workspace, 'src', 'sub', 'AGENTS.md'), 'Keep the module pure.');
+  writeFileSync(join(chat.workspace, 'src', 'sub', 'file.ts'), 'before');
+
+  await chat.svc.send({ ...chat.opts, mode: 'code' }, 'inspect then delegate', chat.emit);
+
+  const helperEnds = chat.events.filter((event) => event.type === 'tool_end' && event.ns.length > 0) as EventOf<'tool_end'>[];
+  assert.equal(helperEnds.length, 2);
+  assert.equal(helperEnds[0].error, true);
+  assert.match(helperEnds[0].output, /Keep the module pure/);
+  assert.notEqual(helperEnds[1].error, true);
+  assert.equal(readFileSync(join(chat.workspace, 'src', 'sub', 'file.ts'), 'utf8'), 'after');
 });
 
 // A Code chat's `general-purpose` helper is the app's own and a Work chat's is the framework's: each gets its steering its own way.

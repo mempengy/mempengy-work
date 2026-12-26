@@ -9,6 +9,7 @@ import { SilentFilter } from './silent';
 import { SUMMARY_TAG, summaryText } from './summaries';
 import { ThreadStream } from './thread-stream';
 import type { NormalizerOptions } from './stream-payloads';
+import type { VerificationEvent } from './verification';
 
 export type Emit = (e: AgentEvent) => void;
 
@@ -357,6 +358,13 @@ export class StreamNormalizer {
       error: message.status === 'error',
       ...image,
       ...files
+    });
+    this.options.onToolOutcome?.({
+      namespace: [...ns],
+      toolCallId: message.tool_call_id,
+      toolName: message.name ?? '',
+      failed: message.status === 'error',
+      ...(Array.isArray(message.additional_kwargs?.verificationEvents) ? { events: message.additional_kwargs.verificationEvents as VerificationEvent[] } : {})
     });
     this.emitChatView(ns, message);
   }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
+import { tool } from 'langchain';
 import { MemorySaver } from '@langchain/langgraph';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,6 +12,9 @@ import { buildAgent } from '../../src/main/agent/agent-factory';
 import { base, modelInfo, profileFor, PROFILES, type ModelProfile } from '../../src/main/agent/profiles';
 import type { ChatResult } from '@langchain/core/outputs';
 import type { BaseMessage } from '@langchain/core/messages';
+import type { AgentBlueprint } from '../../src/main/agent/agent-factory';
+import { renderCodeGuidance } from '../../src/main/agent/prompts';
+import { z } from 'zod';
 
 const EXPECTED: [string, string, number?][] = [
   ['anthropic:claude-sonnet-5-5', 'claude'],
@@ -71,8 +75,9 @@ class Probe extends BaseChatModel {
   }
 }
 
-async function sent(profile: ModelProfile) {
-  const model = new Probe();
+const fakeTool = (name: string) => tool(async () => 'ok', { name, description: name, schema: z.object({}) });
+
+async function sent(profile: ModelProfile, overrides: Partial<AgentBlueprint> = {}, model = new Probe()) {
   const { agent } = buildAgent({
     workspace: mkdtempSync(join(tmpdir(), 'profile-')),
     model,
@@ -85,7 +90,8 @@ async function sent(profile: ModelProfile) {
     externalTools: [],
     instructions: '',
     skillSources: [],
-    checkpointer: new MemorySaver()
+    checkpointer: new MemorySaver(),
+    ...overrides
   });
   await agent.invoke({ messages: [{ role: 'user', content: 'hi' }] }, { configurable: { thread_id: 'T' } });
 
@@ -102,4 +108,56 @@ test("a profile's prompt suffix and excluded tools reach the model; `base` chang
     tuned.tools,
     plain.tools.filter((tool) => tool !== 'write_file')
   );
+});
+
+test('capability guidance matches the tools and helpers in the provider request', async () => {
+  const navigation = [fakeTool('lsp_symbols'), fakeTool('lsp_definition'), fakeTool('lsp_references')];
+  const ordinary = await sent(base, { tools: navigation });
+  assert.ok(ordinary.system.includes('lsp_symbols:'));
+  assert.ok(ordinary.system.includes('lsp_definition:'));
+  assert.ok(ordinary.system.includes('lsp_references:'));
+  assert.ok(ordinary.system.includes('Use the explorer'));
+  assert.ok(!ordinary.system.includes('the builder'));
+
+  const excluded = await sent({ ...base, settings: { ...base.settings, excludedTools: ['lsp_references'] } }, { tools: navigation });
+  assert.ok(!excluded.tools.includes('lsp_references'));
+  assert.ok(!excluded.system.includes('lsp_references:'));
+  assert.ok(excluded.system.includes('lsp_definition:'));
+
+  const restricted = await sent(base, {
+    tools: navigation,
+    role: { id: 'reader', prompt: 'Read only.', tools: ['read_file', 'lsp_symbols'] }
+  });
+  assert.ok(restricted.tools.includes('lsp_symbols'));
+  assert.ok(!restricted.tools.includes('lsp_definition'));
+  assert.ok(!restricted.system.includes('lsp_definition:'));
+  assert.ok(!restricted.system.includes('Use the explorer'));
+
+  const noVision = await sent(base, {
+    images: { vision: false, inToolResults: false },
+    tools: [...navigation, fakeTool('computer_click')]
+  });
+  assert.ok(!noVision.tools.includes('computer_click'));
+  assert.ok(!noVision.system.includes('computer_click'));
+  assert.ok(noVision.system.includes('lsp_symbols:'));
+
+  const builder = await sent(base, { hasBuilder: true, tools: navigation });
+  assert.ok(builder.tools.includes('task'));
+  assert.ok(builder.system.includes('task (builder):'));
+  assert.ok(builder.system.includes('task (reviewer):'));
+});
+
+test('capability renderer is stable and omits unavailable helpers and tools', () => {
+  const text = renderCodeGuidance(['task', 'lsp_references', 'lsp_symbols', 'search', 'lsp_references'], ['explorer']);
+  assert.equal((text.match(/lsp_references:/g) ?? []).length, 1);
+  assert.ok(text.indexOf('lsp_references:') < text.indexOf('lsp_symbols:'));
+  assert.ok(text.includes('task (explorer):'));
+  assert.ok(!text.includes('task (builder):'));
+  assert.ok(!text.includes('lsp_definition:'));
+});
+
+test('Work keeps its prompt and tools outside Code capability guidance', async () => {
+  const work = await sent(base, { mode: 'work' });
+  assert.ok(!work.system.includes('<code-capability-guidance>'));
+  assert.ok(work.tools.includes('write_file'));
 });

@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CompositeBackend, FilesystemBackend } from 'deepagents';
 import { withPipefail } from '../../src/main/sandbox/pipefail';
-import { exitNote } from '../../src/main/agent/tools/shell-tools';
+import { exitNote, shellTools } from '../../src/main/agent/tools/shell-tools';
+import { ToolMessage } from '@langchain/core/messages';
 import { ProjectBackend } from '../../src/main/agent/project-backend';
 
 const sh = (command: string) => spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8' });
@@ -39,6 +40,34 @@ test('exit notes: 141 is explained as a cut-off pipe, not reported as a plain fa
   assert.match(exitNote(2), /failed with exit code 2/);
   assert.match(exitNote(141), /cut off/);
   assert.doesNotMatch(exitNote(141), /failed/);
+});
+
+test('bash keeps its text response and exposes the real command outcome as an artifact', async () => {
+  const bash = shellTools({
+    networkApprovals: { isAllowed: () => false },
+    sandboxManager: {
+      async execute() {
+        return { output: 'suite failed', exitCode: 2, truncated: true, sandboxed: true };
+      }
+    } as never,
+    getSandboxSettings: () => ({ enabled: true, network: false }),
+    rootOf: () => '/work'
+  })[0];
+
+  const plain = await bash.invoke({ command: 'npm test' }, { configurable: { workspace: '/work' } } as never);
+  assert.equal(typeof plain, 'string');
+  const message = (await bash.invoke({ command: 'npm test' }, {
+    configurable: { workspace: '/work' },
+    toolCall: { id: 'call-1', name: 'bash', args: { command: 'npm test' } }
+  } as never)) as unknown as ToolMessage;
+
+  assert.ok(ToolMessage.isInstance(message));
+  assert.match(String(message.content), /suite failed/);
+  assert.match(String(message.content), /failed with exit code 2/);
+  assert.deepEqual(message.artifact, {
+    shellOutcome: { exitCode: 2, truncated: true, cancelled: false, executed: true, unsandboxed: false }
+  });
+  assert.equal(JSON.stringify(message.artifact).includes('npm test'), false);
 });
 
 test("the project listing hides the app's own routes, which stay readable", async () => {

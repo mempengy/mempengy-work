@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { AIMessageChunk, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SqliteSaver } from '../../src/main/agent/checkpointer';
@@ -14,6 +14,7 @@ import { SnapshotStore } from '../../src/main/snapshots';
 import { UsageStore } from '../../src/main/usage';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
 import type { AgentEvent, RunOptions } from '../../src/shared/events';
+import { verificationFor, type VerificationEvent } from '../../src/main/agent/verification';
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0];
 type Step = Chunk | Error | (() => Promise<Chunk>);
@@ -115,6 +116,30 @@ function chat({
 
 const testRuns = (commands: string[]) => commands.filter((command) => command.includes('npm')).length;
 
+async function historyOf(run: ReturnType<typeof chat>, threadId = 'T'): Promise<BaseMessage[]> {
+  const built = [
+    ...(
+      run.service as unknown as { agents: Map<string, { agent: { getState(config: unknown): Promise<{ values: { messages: BaseMessage[] } }> } }> }
+    ).agents.values()
+  ][0];
+  assert.ok(built, 'the lead agent was built');
+
+  return (await built.agent.getState({ configurable: { thread_id: threadId } })).values.messages;
+}
+
+function taskResultOf(messages: BaseMessage[]): ToolMessage {
+  const result = messages.find((message) => ToolMessage.isInstance(message) && message.name === 'task');
+  assert.ok(result && ToolMessage.isInstance(result), 'the delegated task result is in the lead history');
+
+  return result;
+}
+
+function verificationEventsOf(message: ToolMessage): VerificationEvent[] {
+  const events = message.additional_kwargs.verificationEvents;
+
+  return Array.isArray(events) ? (events as VerificationEvent[]) : [];
+}
+
 test('passing checks are added to the report and told to the window', async () => {
   const run = chat();
   await run.send();
@@ -125,12 +150,102 @@ test('passing checks are added to the report and told to the window', async () =
   );
 });
 
+test('builder result carries one ordered root change and check batch for the lead', async () => {
+  const snapshots = new SnapshotStore(mkdtempSync(join(tmpdir(), 'gate-verification-')));
+  const run = chat({ deps: { snapshots } });
+  await run.send();
+
+  const messages = await historyOf(run);
+  const result = taskResultOf(messages);
+  const events = verificationEventsOf(result);
+  assert.deepEqual(
+    events.map((event) => event.kind),
+    ['changed', 'checked']
+  );
+  assert.deepEqual(
+    events.map((event) => event.ordinal),
+    [0, 1]
+  );
+  assert.ok(events[0].kind === 'changed' && events[0].paths.includes('new.txt'));
+  assert.ok(events[1].kind === 'checked' && events[1].rows.length === 1 && events[1].rows[0].status === 'passed');
+  assert.equal(events[0].requestId, events[1].requestId);
+  assert.equal(events[0].toolCallId, 't1');
+  assert.equal(result.additional_kwargs.wasChecked, true);
+  assert.equal((result.additional_kwargs.checkReports as unknown[]).length, 1);
+  assert.equal(
+    [...verificationFor(messages).roots.get(run.workspace)!.checks.values()].some((row) => row.status === 'passed'),
+    true
+  );
+});
+
 test('failing checks come with what failed', async () => {
   const run = chat({ exitCode: 1 });
   await run.send();
   assert.match(run.told(), /1 of 1 checks failed/);
   assert.match(run.told(), /boom in new\.txt/);
   assert.equal(run.checks()[0].state, 'failed');
+});
+
+test('a changed folder with no checks is reported as skipped, not passed', async () => {
+  const workspace = mkdtempSync(join(tmpdir(), 'gate-mixed-'));
+  const extra = mkdtempSync(join(tmpdir(), 'gate-extra-'));
+  const snapshots = new SnapshotStore(mkdtempSync(join(tmpdir(), 'gate-snapshots-')));
+  const run = chat({
+    workspace,
+    builder: [
+      calls(
+        ['main-write', 'write_file', { file_path: '/main.txt', content: 'main' }],
+        ['extra-write', 'write_file', { file_path: `${extra}/extra.txt`, content: 'extra' }]
+      )
+    ],
+    deps: { snapshots }
+  });
+  await run.send({ folders: [extra] });
+  assert.equal(run.checks()[0]?.state, 'skipped');
+  assert.match(run.checks()[0]?.summary ?? '', new RegExp(`${extra.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: checks skipped`));
+});
+
+test('delegated reports retain duplicate check names and identify the folder without checks', async () => {
+  const workspace = mkdtempSync(join(tmpdir(), 'gate-duplicate-checks-'));
+  const extra = mkdtempSync(join(tmpdir(), 'gate-no-checks-'));
+  const snapshots = new SnapshotStore(mkdtempSync(join(tmpdir(), 'gate-snapshots-')));
+  mkdirSync(join(workspace, '.pengy'), { recursive: true });
+  writeFileSync(
+    join(workspace, '.pengy', 'checks.json'),
+    JSON.stringify({
+      checks: [
+        { name: 'test', command: 'one' },
+        { name: 'test', command: 'two' }
+      ]
+    })
+  );
+  const run = chat({
+    workspace,
+    builder: [
+      calls(
+        ['main-write', 'write_file', { file_path: '/main.txt', content: 'main' }],
+        ['extra-write', 'write_file', { file_path: `${extra}/extra.txt`, content: 'extra' }]
+      )
+    ],
+    deps: { snapshots }
+  });
+  await run.send({ folders: [extra] });
+
+  const result = taskResultOf(await historyOf(run));
+  const reports = result.additional_kwargs.checkReports as Array<{ root: string; rows: Array<{ id: string; name: string; status: string }> }>;
+  const main = reports.find((report) => report.root === workspace)!;
+  const skipped = reports.find((report) => report.root === extra)!;
+  assert.equal(main.rows.length, 2);
+  assert.deepEqual(
+    main.rows.map((row) => row.name),
+    ['test', 'test']
+  );
+  assert.notEqual(main.rows[0].id, main.rows[1].id);
+  assert.equal(skipped.rows.length, 0);
+  assert.match(run.told(), new RegExp(`${extra.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: checks skipped`));
+  const events = verificationEventsOf(result);
+  assert.ok(events.some((event) => event.kind === 'checked' && event.root === workspace && event.rows.length === 2));
+  assert.ok(events.some((event) => event.kind === 'uncertain' && event.root === extra));
 });
 
 test('a report says why no checks ran: none known, not allowed, or nothing changed', async () => {
@@ -166,6 +281,57 @@ test('an edit approved part way through is still seen as a change, and checked',
   await run.service.resume({ ...run.options, permission: 'ask' }, [{ type: 'reject' }], run.emit);
   assert.equal(run.checks().at(-1)?.state, 'passed');
   assert.equal(testRuns(run.commands), 1);
+  const result = taskResultOf(await historyOf(run));
+  const events = verificationEventsOf(result);
+  assert.deepEqual(
+    events.map((event) => event.kind),
+    ['changed', 'checked']
+  );
+  assert.deepEqual(
+    events.map((event) => event.ordinal),
+    [0, 1],
+    'approval replay uses one stable ordered batch'
+  );
+});
+
+test('unavailable builder snapshots keep delegated changes uncertain', async () => {
+  const run = chat({ builder: [write()], deps: {} });
+  await run.send();
+  const result = taskResultOf(await historyOf(run));
+  assert.ok(verificationEventsOf(result).some((event) => event.kind === 'uncertain' && event.root === run.workspace));
+  assert.equal(
+    verificationEventsOf(result).some((event) => event.kind === 'checked'),
+    false
+  );
+});
+
+test('a failed editing helper with unavailable state is uncertain, while read-only helpers have no edit evidence', async () => {
+  const failed = chat({ builder: [new Error('model down')], deps: {} });
+  await failed.send();
+  const failure = taskResultOf(await historyOf(failed));
+  assert.equal(failure.status, 'error');
+  assert.equal(failure.additional_kwargs.wasChecked, false);
+  assert.ok(verificationEventsOf(failure).some((event) => event.kind === 'uncertain'));
+
+  const reader = chat({ lead: [calls(task('reader', 'explorer'))], builder: [], deps: {} });
+  await reader.send();
+  const readOnlyResult = taskResultOf(await historyOf(reader));
+  assert.deepEqual(verificationEventsOf(readOnlyResult), []);
+});
+
+test('a later lead edit invalidates the builder check evidence', async () => {
+  const snapshots = new SnapshotStore(mkdtempSync(join(tmpdir(), 'gate-lead-edit-')));
+  const run = chat({
+    lead: [calls(task('t1')), calls(['lead-edit', 'write_file', { file_path: '/new.txt', content: 'changed by lead' }]), { content: 'Done.' }],
+    deps: { snapshots }
+  });
+  await run.send();
+  const messages = await historyOf(run);
+  const state = verificationFor(messages);
+  const root = state.roots.get(run.workspace)!;
+  assert.equal(root.checks.size, 0);
+  assert.equal(root.checkRevision, undefined);
+  assert.ok(state.roots.get(run.workspace)?.paths.includes('new.txt'));
 });
 
 test('a second editing helper is refused while one works, and a read-only one is not', async () => {
@@ -238,7 +404,7 @@ test('what the builder changed counts towards asking for a review', async () => 
     deps: { snapshots: new SnapshotStore(mkdtempSync(join(tmpdir(), 'gate-snapshots-'))) }
   });
   await run.send();
-  assert.match(run.told(), /have not asked the reviewer/);
+  assert.match(run.told(), /Relevant checks pass.*reviewer/);
 });
 
 test('stopping a run ends a command that is under way', async () => {

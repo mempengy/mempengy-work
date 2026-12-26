@@ -36,6 +36,8 @@ export interface ContribTool {
   readsOnly?: true;
   /** A line for the reviewer helper's prompt, which adds it for every tool that has one: how this tool reads the change under review. */
   forReview?: string;
+  /** A short Code-mode hint about when to use the tool. */
+  codeHint?: string;
   /** What the tool replaces in the shell, by command name (`git`): a read-only shell that refuses that command points to the tools that name it, and a tool that is `readsOnly` is the one it points to. */
   replacesCommand?: string;
   /** How an old result is shortened when the history is cleared: by the kind of answer it holds, one of the few shapes the core knows. */

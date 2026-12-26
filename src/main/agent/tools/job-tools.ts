@@ -1,10 +1,12 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
+import { errorMessage } from '../../../shared/errors';
 import type { JobManager } from '../../jobs';
+import type { JobInfo } from '../../../shared/ipc/chats';
 import { DEFAULT_SANDBOX_SETTINGS, type SandboxSettings } from '../../sandbox';
 import type { NetworkApprovals } from '../network-approvals';
 import { blockedHintMessage, withChatNetwork } from './shell-tools';
-import { safe, threadOf } from './tool-helpers';
+import { threadOf, type ToolConfig } from './tool-helpers';
 import { writableFoldersOf } from '../roots';
 
 const ago = (time: number) => `${Math.max(0, Math.round((Date.now() - time) / 1000))}s`;
@@ -29,6 +31,27 @@ function markSeen(jobs: JobManager, seen: { id: string; status: string }[]) {
 
 const waitArg = z.number().min(1).max(MAX_WAIT_SEC).optional();
 
+interface JobToolResult {
+  text: string;
+  artifact: Record<string, unknown>;
+}
+
+function safeJobResult<Args>(run: (args: Args, config: ToolConfig) => Promise<JobToolResult>) {
+  return async (args: Args, config: ToolConfig): Promise<[string, Record<string, unknown>]> => {
+    try {
+      const result = await run(args, config);
+
+      return [result.text, result.artifact];
+    } catch (error) {
+      return [`Error: ${errorMessage(error)}`, {}];
+    }
+  };
+}
+
+function statusArtifact(job: Pick<JobInfo, 'id' | 'status' | 'exitCode' | 'startedAt' | 'endedAt'>) {
+  return { id: job.id, status: job.status, exitCode: job.exitCode, startedAt: job.startedAt, endedAt: job.endedAt };
+}
+
 export interface JobToolPolicy {
   getSandboxSettings?: (threadId?: string) => SandboxSettings;
   /** Whether the chat gets a turn when one of its jobs ends. */
@@ -38,8 +61,8 @@ export interface JobToolPolicy {
 
 function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | null, policy: JobToolPolicy) {
   return tool(
-    safe(async (input: { command: string; name?: string; network?: boolean; listen?: boolean; unsandboxed?: boolean }, cfg) => {
-      const threadId = threadOf(cfg);
+    safeJobResult(async (input: { command: string; name?: string; network?: boolean; listen?: boolean; unsandboxed?: boolean }, config) => {
+      const threadId = threadOf(config);
       const cwd = rootOf(threadId);
       if (!cwd) {
         throw new Error('This chat has no working folder.');
@@ -50,15 +73,18 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | n
       const j = jobs.start(threadId, cwd, args.command, {
         name: args.name,
         sandbox,
-        call: { network: args.network, listen: args.listen, unsandboxed: args.unsandboxed, folders: writableFoldersOf(cfg) }
+        call: { network: args.network, listen: args.listen, unsandboxed: args.unsandboxed, folders: writableFoldersOf(config) }
       });
 
-      return policy.canWake?.(threadId)
+      const text = policy.canWake?.(threadId)
         ? `Started job ${j.id}. It keeps running while you work, and you are told when it ends: if you have nothing else to do until then, end your turn instead of polling. Read its output with bash_output.`
         : `Started job ${j.id}. It keeps running while you work; read it with bash_output and check it with bash_status.`;
+
+      return { text, artifact: { jobStart: statusArtifact(j) } };
     }),
     {
       name: 'bash_start',
+      responseFormat: 'content_and_artifact',
       description:
         'Start a shell command in the background and return at once with a job id. Use it for anything that takes more than about a minute or never ends (builds, test suites, dev servers, watchers). Runs in the workspace sandbox with network access disabled by default. A server needs listen: true to accept connections; open it afterwards at http://localhost in the browser. Set network: true or unsandboxed: true only when needed (the user may be asked to approve any of these). The user sees it under Background tasks. For quick commands use bash instead.',
       schema: z.object({
@@ -87,27 +113,31 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | n
 
 function jobStatusTool(jobs: JobManager) {
   return tool(
-    safe(async ({ job_id, wait_seconds }, cfg) => {
-      const threadId = threadOf(cfg);
+    safeJobResult<{ job_id?: string; wait_seconds?: number }>(async ({ job_id, wait_seconds }, config) => {
+      const threadId = threadOf(config);
       if (job_id) {
         const j = jobs.get(job_id);
         if (!j || j.threadId !== threadId) {
           throw new Error('No such job in this chat.');
         }
 
-        await waitUntil(() => j.status !== 'running', wait_seconds, cfg?.signal);
+        await waitUntil(() => j.status !== 'running', wait_seconds, config?.signal);
         markSeen(jobs, [j]);
 
-        return line(j);
+        return { text: line(j), artifact: { jobStatus: statusArtifact(j) } };
       }
 
       const listed = jobs.list(threadId);
       markSeen(jobs, listed);
 
-      return listed.length ? listed.map(line).join('\n') : 'No background jobs in this chat.';
+      return {
+        text: listed.length ? listed.map(line).join('\n') : 'No background jobs in this chat.',
+        artifact: { jobStatuses: listed.map(statusArtifact) }
+      };
     }),
     {
       name: 'bash_status',
+      responseFormat: 'content_and_artifact',
       description: `Status of one background job, or of all this chat's jobs when job_id is left out. With job_id and wait_seconds (up to ${MAX_WAIT_SEC}) it waits for the job to finish and returns early when it does; use that instead of sleeping in bash, and only when you need the result before you can go on.`,
       schema: z.object({ job_id: z.string().optional(), wait_seconds: waitArg.describe('Wait up to this long for the job to finish.') })
     }
@@ -116,23 +146,27 @@ function jobStatusTool(jobs: JobManager) {
 
 function jobOutputTool(jobs: JobManager) {
   return tool(
-    safe(async ({ job_id, from, wait_seconds }, cfg) => {
+    safeJobResult<{ job_id: string; from?: number; wait_seconds?: number }>(async ({ job_id, from, wait_seconds }, config) => {
       const j = jobs.get(job_id);
-      if (!j || j.threadId !== threadOf(cfg)) {
+      if (!j || j.threadId !== threadOf(config)) {
         throw new Error('No such job in this chat.');
       }
 
       // Nothing new yet: wait for output or for the job to end.
-      await waitUntil(() => j.status !== 'running' || jobs.output(job_id, from ?? 0).text.length > 0, wait_seconds, cfg?.signal);
+      await waitUntil(() => j.status !== 'running' || jobs.output(job_id, from ?? 0).text.length > 0, wait_seconds, config?.signal);
       const output = jobs.output(job_id, from ?? 0);
       markSeen(jobs, [j]);
       const text = output.text.length > 20_000 ? `...${output.text.slice(-20_000)}` : output.text;
       const hint = jobs.isListenBlocked(job_id) ? blockedHintMessage('listen') : '';
 
-      return `${output.skipped ? `[${output.skipped} earlier bytes were dropped]\n` : ''}${text || '(no new output)'}\n[status: ${j.status}${j.exitCode !== null ? `, exit ${j.exitCode}` : ''}; next offset ${output.next}]${hint}`;
+      return {
+        text: `${output.skipped ? `[${output.skipped} earlier bytes were dropped]\n` : ''}${text || '(no new output)'}\n[status: ${j.status}${j.exitCode !== null ? `, exit ${j.exitCode}` : ''}; next offset ${output.next}]${hint}`,
+        artifact: { jobStatus: statusArtifact(j) }
+      };
     }),
     {
       name: 'bash_output',
+      responseFormat: 'content_and_artifact',
       description: `Read output of a background job from a byte offset. Pass the "next offset" from the last read to get only new output. With wait_seconds (up to ${
         MAX_WAIT_SEC
       }) and nothing new yet, it waits for new output or for the job to end.`,
@@ -147,18 +181,20 @@ function jobOutputTool(jobs: JobManager) {
 
 function killJobTool(jobs: JobManager) {
   return tool(
-    safe(async ({ job_id }, cfg) => {
+    safeJobResult<{ job_id: string }>(async ({ job_id }, config) => {
       const j = jobs.get(job_id);
-      if (!j || j.threadId !== threadOf(cfg)) {
+      if (!j || j.threadId !== threadOf(config)) {
         throw new Error('No such job in this chat.');
       }
 
       jobs.kill(job_id);
+      const stopped = jobs.get(job_id);
 
-      return `Stopping job ${job_id}.`;
+      return { text: `Stopping job ${job_id}.`, artifact: stopped ? { jobStatus: statusArtifact(stopped) } : {} };
     }),
     {
       name: 'bash_kill',
+      responseFormat: 'content_and_artifact',
       description: 'Stop a background job and its child processes.',
       schema: z.object({ job_id: z.string() })
     }

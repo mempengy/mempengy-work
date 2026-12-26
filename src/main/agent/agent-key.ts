@@ -13,6 +13,8 @@ export interface AgentInputs {
   model: string;
   /** The models chosen for helpers (explore, research, quick), "" for the chat's own. */
   helpers: string[];
+  /** Effective profiles used by the lead and any distinct helper model. */
+  profiles?: string[];
   /** Whether Orchestrator offers a builder, which it can do on the chat's own model. */
   hasBuilder?: boolean;
   variant: string;
@@ -34,11 +36,50 @@ export interface AgentInputs {
   role?: string;
 }
 
+const OMIT_PROFILE_KEYS = new Set(['apiKey', 'credentials', 'secret', 'token', 'timestamp', 'createdAt', 'updatedAt']);
+
+/** Canonicalizes profile data for the agent cache key; arrays keep their declared order and executable values are omitted. */
+export function profileFingerprint(value: unknown): string {
+  const normalize = (part: unknown): unknown => {
+    if (Array.isArray(part)) {
+      return part.filter((value) => typeof value !== 'function' && value !== undefined).map(normalize);
+    }
+
+    if (part && typeof part === 'object') {
+      return Object.fromEntries(
+        Object.entries(part)
+          .filter(([key, entry]) => !OMIT_PROFILE_KEYS.has(key) && typeof entry !== 'function' && entry !== undefined)
+          .sort(([first], [second]) => {
+            if (first < second) {
+              return -1;
+            }
+
+            if (first > second) {
+              return 1;
+            }
+
+            return 0;
+          })
+          .map(([key, entry]) => [key, normalize(entry)])
+      );
+    }
+
+    if (typeof part === 'function' || typeof part === 'undefined') {
+      return undefined;
+    }
+
+    return part;
+  };
+
+  return JSON.stringify(normalize(value));
+}
+
 export function agentKey(i: AgentInputs): string {
   const stable = [
     i.workspace,
     i.model,
     i.helpers,
+    i.profiles ?? [],
     !!i.hasBuilder,
     i.variant,
     !!i.vision,

@@ -19,6 +19,7 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { AgentDeps } from '../../src/main/agent/service';
 import type { AgentEvent, PermissionMode } from '../../src/shared/events';
 import type { ChatResult } from '@langchain/core/outputs';
+import type { BaseMessage } from '@langchain/core/messages';
 
 /** The one hook these tests call, loosely typed so a fake request can be passed. */
 type Middleware = { wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<ToolMessage>) => Promise<ToolMessage> };
@@ -28,6 +29,7 @@ type Chunk = ConstructorParameters<typeof AIMessageChunk>[0];
 /** Calls `task` for the named sub-agent on the first model call, then answers; remembers the tools each binding offered. */
 class Recorder extends BaseChatModel {
   bindings: string[][] = [];
+  prompts: string[] = [];
   calls = 0;
   constructor(
     private sub: string,
@@ -71,7 +73,8 @@ class Recorder extends BaseChatModel {
     return { generations: [{ message: new AIMessageChunk({ content: 'ok' }), text: 'ok' }] };
   }
 
-  async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
+  async *_streamResponseChunks(messages: BaseMessage[]): AsyncGenerator<ChatGenerationChunk> {
+    this.root.prompts.push(JSON.stringify(messages[0]?.content ?? ''));
     for (const chunk of this.next()) {
       const message = new AIMessageChunk(chunk);
       yield new ChatGenerationChunk({ text: typeof message.content === 'string' ? message.content : '', message });
@@ -79,7 +82,7 @@ class Recorder extends BaseChatModel {
   }
 }
 
-async function offeredTo(sub: string): Promise<string[]> {
+async function offeredTo(sub: string): Promise<{ tools: string[]; prompts: string[] }> {
   const model = new Recorder(sub);
   const svc = new AgentService({ resolveModel: () => model, tools: () => gitTools() });
   const events: AgentEvent[] = [];
@@ -91,12 +94,12 @@ async function offeredTo(sub: string): Promise<string[]> {
     'the main agent has the writing tools, so the limit below means something'
   );
 
-  return model.bindings[1];
+  return { tools: model.bindings[1], prompts: model.prompts };
 }
 
 test('the explorer and reviewer see only reading tools, though the framework would give them the file and shell tools', async () => {
   for (const sub of [EXPLORER.name, REVIEWER.name]) {
-    const tools = await offeredTo(sub);
+    const { tools, prompts } = await offeredTo(sub);
     assert.ok(tools.includes('read_file') && tools.includes('git_diff'), `${sub}: ${tools.join(',')}`);
     for (const bad of ['write_file', 'edit_file', 'execute', 'task', 'write_todos']) {
       assert.ok(!tools.includes(bad), `${sub} must not get ${bad}`);
@@ -106,7 +109,41 @@ test('the explorer and reviewer see only reading tools, though the framework wou
       tools.every((tool) => READ_TOOLS.includes(tool)),
       `${sub}: ${tools.join(',')}`
     );
+    assert.match(prompts[0], new RegExp(`task \\(${sub}\\):`), 'lead prompt only recommends an available helper');
+    assert.equal((prompts[1].match(/<code-capability-guidance>/g) ?? []).length, 1, 'helper request has one guidance block');
+    assert.match(prompts[1], /read_file:/, 'helper prompt guidance follows its read-only tools');
+    assert.doesNotMatch(prompts[1], /task \(/, 'read-only helper is not told to delegate');
   }
+});
+
+test('builder provider guidance follows its separate filtered request', async () => {
+  const main = new Recorder('builder');
+  const builder = new Recorder('builder', false);
+  const svc = new AgentService({
+    resolveModel: (id) => (id === 'builder-model' ? builder : main),
+    tools: () => gitTools(),
+    orchestrator: () => ({ isOn: true, design: 'main-model', build: 'builder-model', explore: '' })
+  });
+  await svc.send(
+    {
+      threadId: 'builder-guidance',
+      workspace: mkdtempSync(join(tmpdir(), 'sub-builder-')),
+      model: 'main-model',
+      permission: 'auto',
+      mode: 'code',
+      isOrchestrated: true
+    },
+    'go',
+    () => {}
+  );
+
+  assert.ok(main.prompts[0].includes('task (builder):'));
+  assert.equal((builder.prompts[0].match(/<code-capability-guidance>/g) ?? []).length, 1);
+  assert.match(builder.prompts[0], /read_file:/);
+  assert.doesNotMatch(builder.prompts[0], /run_checks:/);
+  assert.doesNotMatch(builder.prompts[0], /task \(/);
+  assert.ok(!builder.bindings[0].includes('run_checks'));
+  assert.ok(!builder.bindings[0].includes('task'));
 });
 
 test('a call to a tool outside the list is refused with a message', async () => {

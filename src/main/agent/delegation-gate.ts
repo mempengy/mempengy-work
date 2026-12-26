@@ -1,28 +1,30 @@
 // Orchestrator's hold on the helpers that edit: one at a time in a chat, and the project's checks run on what the builder changed.
 import { ToolMessage } from '@langchain/core/messages';
 import { getConfig, getWriter, isGraphInterrupt } from '@langchain/langgraph';
-import { createMiddleware } from 'langchain';
+import { createMiddleware, type ToolCallHandler, type ToolCallRequest } from 'langchain';
 import { randomUUID } from 'node:crypto';
-import { detectChecks } from '../checks/detect';
-import { formatChecks, runChecks } from '../checks/run';
+import { checkDetectionSource, detectChecks } from '../checks/detect';
+import { formatChecks, runChecks, type CheckReport } from '../checks/run';
 import type { ChecksResult } from '../../shared/events';
-import type { SnapshotStore } from '../snapshots';
 import type { AgentBlueprint } from './agent-factory';
 import { mayRunChecks } from './helpers';
 import { toolMessagesOf } from './messages';
 import { writableFoldersOf } from './roots';
 import { BUILDER } from './subagents';
+import {
+  appendBuilderReport,
+  appendVerificationEvents,
+  changesSince,
+  delegatedEvents,
+  requestContext,
+  takeBaseline,
+  uncertainForChanges,
+  type Baseline,
+  type FolderSnapshots,
+  type HelperEdits
+} from './delegation-evidence';
 
-export type FolderSnapshots = Pick<SnapshotStore, 'track' | 'diff'>;
-
-/** What a delegated edit changed: the files, where they could be told apart, and the lines added to them. */
-export interface HelperEdits {
-  files: string[];
-  lines: number;
-}
-
-/** Each folder as it was before the builder started; null where it has no snapshot. */
-type Baseline = Map<string, string | null>;
+export type { FolderSnapshots, HelperEdits };
 
 export class DelegationState {
   /** The call of the editing helper at work, by chat. */
@@ -40,41 +42,118 @@ const BUSY =
 const delegatesTo = (call: { name: string; args?: Record<string, unknown> }) => (call.name === 'task' ? String(call.args?.subagent_type ?? '') : '');
 const keyOf = (threadId: string, callId: string) => `${threadId}:${callId}`;
 
-async function takeBaseline(snapshots: FolderSnapshots | undefined, folders: string[]): Promise<Baseline> {
-  return new Map(await Promise.all(folders.map(async (folder) => [folder, (await snapshots?.track(folder)) ?? null] as const)));
+interface GeneralPurposeInput {
+  request: ToolCallRequest;
+  handler: ToolCallHandler;
+  blueprint: AgentBlueprint;
+  snapshots: FolderSnapshots | undefined;
+  callId: string;
+  baselineChanged: (baseline: Baseline) => void;
 }
 
-/** What changed in the folders since the baseline. A folder that cannot be compared counts as changed. */
-async function changesSince(snapshots: FolderSnapshots | undefined, folders: string[], baseline: Baseline | undefined) {
-  const changed: string[] = [];
-  const edits: HelperEdits = { files: [], lines: 0 };
-  for (const folder of folders) {
-    const before = baseline?.get(folder);
-    const after = before ? await snapshots?.track(folder) : null;
-    if (before && after && before === after) {
-      continue;
-    }
-
-    changed.push(folder);
-    if (before && after) {
-      // The list only feeds the review note: failing to read it must not fail the run.
-      const diff = await snapshots!.diff(folder, before, after).catch(() => null);
-      edits.files.push(...(diff?.files.map((file) => `${folder}/${file.path}`) ?? [folder]));
-      edits.lines += diff?.additions ?? 0;
-    } else {
-      edits.files.push(folder);
+async function handleGeneralPurpose({ request, handler, blueprint, snapshots, callId, baselineChanged }: GeneralPurposeInput) {
+  const context = requestContext(request);
+  const folders = [blueprint.workspace, ...writableFoldersOf({ configurable: getConfig().configurable })];
+  const baseline = await takeBaseline(snapshots, folders);
+  baselineChanged(baseline);
+  const result = await handler(request);
+  const { changed, edits } = await changesSince(snapshots, folders, baseline);
+  if (changed.length) {
+    appendVerificationEvents(result, uncertainForChanges(changed, { ...context, callId }, 'editing helper changed files without a structured check report'));
+    for (const message of toolMessagesOf(result)) {
+      message.additional_kwargs = { ...message.additional_kwargs, helperEdits: edits, wasChecked: false };
     }
   }
 
-  return { changed, edits };
+  return result;
+}
+
+interface BuilderInput {
+  request: ToolCallRequest;
+  handler: ToolCallHandler;
+  blueprint: AgentBlueprint;
+  state: DelegationState;
+  snapshots: FolderSnapshots | undefined;
+  threadId: string;
+  callId: string;
+  key: string;
+}
+
+async function handleBuilder({ request, handler, blueprint, state, snapshots, threadId, callId, key }: BuilderInput) {
+  const result = await handler(request);
+  const context = requestContext(request);
+  await reportChecks(result, blueprint, {
+    threadId,
+    callId,
+    requestId: context.requestId,
+    namespace: context.namespace,
+    baseline: state.baselines.get(key),
+    snapshots
+  });
+
+  return result;
+}
+
+interface FailedEditorInput {
+  error: unknown;
+  request: ToolCallRequest;
+  blueprint: AgentBlueprint;
+  helperBaseline: Baseline | undefined;
+  snapshots: FolderSnapshots | undefined;
+  callId: string;
+}
+
+async function failedEditorResult({ error, request, blueprint, helperBaseline, snapshots, callId }: FailedEditorInput): Promise<ToolMessage> {
+  const context = requestContext(request);
+  const folders = [blueprint.workspace, ...writableFoldersOf({ configurable: getConfig().configurable })];
+  const changes = await changesSince(snapshots, folders, helperBaseline).catch(() => ({
+    changed: folders,
+    edits: { files: [...folders], lines: 0 },
+    revisions: new Map()
+  }));
+  const failure = new ToolMessage({
+    content: `The builder could not finish: ${String((error as Error)?.message ?? error)}`,
+    tool_call_id: callId,
+    name: 'task',
+    status: 'error'
+  });
+  failure.additional_kwargs = { helperEdits: changes.edits, wasChecked: false };
+  appendVerificationEvents(failure, uncertainForChanges(changes.changed, { ...context, callId }, 'builder failed before it could report reliable check state'));
+  getWriter()?.({ subChecks: { task: callId, checks: { state: 'skipped', summary: 'builder failed before checks could run' } } });
+
+  return failure;
 }
 
 interface Outcome extends ChecksResult {
   /** What goes to the model, under the builder's report. */
   report: string;
+  reports: CheckReport[];
 }
 
-const skipped = (reason: string): Outcome => ({ state: 'skipped', summary: reason, report: `Checks: not run, because ${reason}.` });
+const skipped = (reason: string): Outcome => ({ state: 'skipped', summary: reason, report: `Checks: not run, because ${reason}.`, reports: [] });
+
+interface RanCheck {
+  cwd: string;
+  failed: number;
+  head: string;
+  details: string[];
+  report: CheckReport;
+}
+
+function checkSummary(changed: string[], ran: RanCheck[], missing: string[]): { summary: string; report: string } {
+  const heads = [
+    ...ran.map((run) => (changed.length > 1 ? `${run.cwd}: ${run.head}` : run.head)),
+    ...missing.map((root) => `${root}: checks skipped (no recognized checks)`)
+  ];
+
+  return {
+    summary: heads.join('\n'),
+    report: `Checks run by the app after the builder finished. ${ran
+      .map((run) => formatChecks({ head: changed.length > 1 ? `${run.cwd}: ${run.head}` : run.head, details: run.details }))
+      .concat(missing.map((root) => `${root}: checks skipped (no recognized checks)`))
+      .join('\n\n')}`
+  };
+}
 
 /** Why the checks may not run now, or undefined when they may. */
 function refusalFor(blueprint: AgentBlueprint, threadId: string): string | undefined {
@@ -93,31 +172,73 @@ async function checkChanges(blueprint: AgentBlueprint, changed: string[], thread
   }
 
   if (refusal || !deps) {
-    return skipped(refusal ?? 'commands cannot run here');
+    const reports = changed.map((root) => {
+      const source = checkDetectionSource(root);
+
+      return {
+        root,
+        scope: 'all' as const,
+        unmatched: [],
+        rows: detectChecks(root).map((check, index) => ({ id: `${root}#${source}:${index}`, name: check.name, status: 'skipped' as const, exitCode: null }))
+      };
+    });
+    const reason = refusal ?? 'commands cannot run here';
+    const folders = changed.map((root) => `${root}: checks skipped (${reason})`);
+
+    return {
+      ...skipped(reason),
+      summary: folders.length ? folders.join('\n') : reason,
+      report: folders.length ? `Checks not run. ${folders.join('\n')}` : `Checks: not run, because ${reason}.`,
+      reports
+    };
   }
 
   const { signal, configurable } = getConfig();
   const folders = writableFoldersOf({ configurable });
-  const ran = [];
+  const ran: RanCheck[] = [];
+  const reports: CheckReport[] = [];
+  const missing: string[] = [];
   for (const cwd of changed) {
     const checks = detectChecks(cwd);
     if (checks.length) {
-      ran.push({ cwd, ...(await runChecks(deps, checks, { cwd, folders, skipsTests: true, threadId, signal })) });
+      const source = checkDetectionSource(cwd);
+      const result = await runChecks(deps, checks, {
+        cwd,
+        folders,
+        skipsTests: true,
+        threadId,
+        signal,
+        source,
+        ids: checks.map((_, index) => `${source}:${index}`),
+        scope: 'all'
+      });
+      ran.push({ cwd, ...result });
+      reports.push({ ...result.report, root: cwd });
+    } else {
+      missing.push(cwd);
+      reports.push({ root: cwd, scope: 'all', unmatched: [], rows: [] });
     }
   }
 
   if (!ran.length) {
-    return skipped('the project has no checks that are known');
+    return { ...skipped('the project has no checks that are known'), reports };
   }
 
-  const isPassing = ran.every((run) => !run.failed);
-  // With one folder, naming it would say nothing.
-  const heads = ran.map((run) => (ran.length > 1 ? `${run.cwd}: ${run.head}` : run.head));
+  const hasFailure = ran.some((run) => run.failed > 0);
+  const hasSkippedRoot = missing.length > 0;
+  let state: ChecksResult['state'] = 'passed';
+  if (hasFailure) {
+    state = 'failed';
+  } else if (hasSkippedRoot) {
+    state = 'skipped';
+  }
+
+  const rendered = checkSummary(changed, ran, missing);
 
   return {
-    state: isPassing ? 'passed' : 'failed',
-    summary: heads.join('\n'),
-    report: `Checks run by the app after the builder finished. ${ran.map((run, i) => formatChecks({ head: heads[i], details: run.details })).join('\n\n')}`
+    state,
+    ...rendered,
+    reports
   };
 }
 
@@ -125,18 +246,19 @@ async function checkChanges(blueprint: AgentBlueprint, changed: string[], thread
 async function reportChecks(
   result: unknown,
   blueprint: AgentBlueprint,
-  call: { threadId: string; callId: string; baseline: Baseline | undefined; snapshots?: FolderSnapshots }
+  call: { threadId: string; callId: string; requestId?: string; namespace: string; baseline: Baseline | undefined; snapshots?: FolderSnapshots }
 ) {
   const { configurable } = getConfig();
   const folders = [blueprint.workspace, ...writableFoldersOf({ configurable })];
-  const { changed, edits } = await changesSince(call.snapshots, folders, call.baseline);
-  const { report, state, summary } = await checkChanges(blueprint, changed, call.threadId);
+  const { changed, edits, revisions } = await changesSince(call.snapshots, folders, call.baseline);
+  const { report, state, summary, reports } = await checkChanges(blueprint, changed, call.threadId);
   getWriter()?.({ subChecks: { task: call.callId, checks: { state, summary } } });
-  for (const message of toolMessagesOf(result)) {
-    message.content = typeof message.content === 'string' ? `${message.content}\n\n${report}` : [...message.content, { type: 'text' as const, text: report }];
-    if (changed.length) {
-      message.additional_kwargs = { ...message.additional_kwargs, helperEdits: edits, wasChecked: state !== 'skipped' };
-    }
+
+  const context = { callId: call.callId, requestId: call.requestId, namespace: call.namespace };
+  const verificationEvents = await delegatedEvents({ changed, revisions, reports, snapshots: call.snapshots, context });
+  appendBuilderReport({ result, report, edits, wasChecked: state !== 'skipped', reports });
+  if (verificationEvents.length) {
+    appendVerificationEvents(result, verificationEvents);
   }
 }
 
@@ -170,9 +292,19 @@ export function delegationGate(blueprint: AgentBlueprint, { state, snapshots }: 
       state.editors.set(threadId, callId);
       const key = keyOf(threadId, callId);
       let isWaiting = false;
+      let helperBaseline: Baseline | undefined;
       try {
         if (helper !== BUILDER.name) {
-          return await handler(request);
+          return await handleGeneralPurpose({
+            request,
+            handler,
+            blueprint,
+            snapshots,
+            callId,
+            baselineChanged: (baseline) => {
+              helperBaseline = baseline;
+            }
+          });
         }
 
         if (state.unstarted.delete(key)) {
@@ -180,12 +312,15 @@ export function delegationGate(blueprint: AgentBlueprint, { state, snapshots }: 
           state.baselines.set(key, await takeBaseline(snapshots, folders));
         }
 
-        const result = await handler(request);
-        await reportChecks(result, blueprint, { threadId, callId, baseline: state.baselines.get(key), snapshots });
+        helperBaseline = state.baselines.get(key);
 
-        return result;
+        return await handleBuilder({ request, handler, blueprint, state, snapshots, threadId, callId, key });
       } catch (e) {
         isWaiting = isGraphInterrupt(e);
+        if (EDITORS.has(helper) && !isWaiting) {
+          return await failedEditorResult({ error: e, request, blueprint, helperBaseline, snapshots, callId });
+        }
+
         throw e;
       } finally {
         state.editors.delete(threadId);

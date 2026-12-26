@@ -4,6 +4,14 @@ import type { BaseMessage, UsageMetadata } from '@langchain/core/messages';
 import type { ChatGeneration, LLMResult } from '@langchain/core/outputs';
 import { parseModelRef } from '../../src/shared/model-ref';
 
+export interface ModelInterval {
+  model: string;
+  callId: string;
+  startedAtMs: number;
+  endedAtMs?: number;
+  helper?: boolean;
+}
+
 export interface ModelUsage {
   calls: number;
   /** All tokens sent, including the two cache counts below. */
@@ -37,9 +45,15 @@ export class Meter extends BaseCallbackHandler {
   name = 'eval-meter';
   private byModel = new Map<string, ModelUsage>();
   private running = new Map<string, string>();
+  private starts = new Map<string, number>();
+  private intervals: ModelInterval[] = [];
 
   /** `ids` are the "provider:model" ids the run was started with. */
-  constructor(private ids: string[]) {
+  constructor(
+    private ids: string[],
+    private readonly now: () => number = () => performance.now(),
+    private readonly leadModel?: string
+  ) {
     super();
   }
 
@@ -53,16 +67,22 @@ export class Meter extends BaseCallbackHandler {
     _tags?: string[],
     metadata?: Record<string, unknown>
   ) {
-    this.running.set(runId, this.idOf(metadata));
+    const model = this.idOf(metadata);
+    this.running.set(runId, model);
+    const startedAtMs = this.now();
+    this.starts.set(runId, startedAtMs);
+    this.intervals.push({ model, callId: runId, startedAtMs, ...(this.leadModel && model !== this.leadModel ? { helper: true } : {}) });
   }
 
   handleLLMError(_error: unknown, runId: string) {
     this.running.delete(runId);
+    this.finishInterval(runId);
   }
 
   handleLLMEnd(output: LLMResult, runId: string) {
     const id = this.running.get(runId) ?? UNKNOWN_MODEL;
     this.running.delete(runId);
+    this.finishInterval(runId);
     const usage = this.byModel.get(id) ?? noUsage();
     this.byModel.set(id, usage);
     usage.calls++;
@@ -83,6 +103,24 @@ export class Meter extends BaseCallbackHandler {
   /** What each model has used so far. A copy, so it does not move while a run that timed out goes on. */
   snapshot(): Record<string, ModelUsage> {
     return Object.fromEntries([...this.byModel].map(([id, usage]) => [id, { ...usage }]));
+  }
+
+  /** Model call spans retain overlapping work separately from wall time. */
+  snapshotIntervals(startedAtMs = 0): ModelInterval[] {
+    return this.intervals.map((interval) => ({
+      ...interval,
+      startedAtMs: Math.max(0, interval.startedAtMs - startedAtMs),
+      ...(interval.endedAtMs === undefined ? {} : { endedAtMs: Math.max(0, interval.endedAtMs - startedAtMs) })
+    }));
+  }
+
+  private finishInterval(runId: string): void {
+    const startedAtMs = this.starts.get(runId);
+    this.starts.delete(runId);
+    const interval = this.intervals.find((item) => item.callId === runId);
+    if (startedAtMs !== undefined && interval) {
+      interval.endedAtMs = this.now();
+    }
   }
 
   /** The run's id for the model LangChain names. */

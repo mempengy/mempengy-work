@@ -6,7 +6,7 @@ import type { RunOptions } from '../../shared/events';
 import { profileBlock } from '../instructions';
 import { type AgentParts, HELPER_ROLES, roleKey, type ServiceDeps } from './agent-deps';
 import { type AgentBlueprint, modelIdsFor } from './agent-factory';
-import { agentKey } from './agent-key';
+import { agentKey, profileFingerprint } from './agent-key';
 import type { ThreadCheckpointer } from './checkpointer';
 import { promptContext } from './prompt-context';
 
@@ -62,6 +62,18 @@ export const variantFor = (deps: ServiceDeps, options: RunOptions) => (options.i
 
 export function keyFor(deps: ServiceDeps, options: RunOptions, parts: AgentParts): string {
   const { limit, permission, mode, sandbox, compactNow, instructions, skillSources, chosen, helpers, hasBuilder } = parts;
+  const profiles = [`lead:${options.model}:${deps.profileFor(options.model, limit).id}:${profileFingerprint(deps.profileFor(options.model, limit).settings)}`];
+  const seenModels = new Set([options.model]);
+  for (const role of MODEL_ROLES) {
+    const model = chosen[role];
+    if (!model || !helpers[role] || seenModels.has(model)) {
+      continue;
+    }
+
+    seenModels.add(model);
+    const profile = deps.profileFor(model, deps.contextLimit(model));
+    profiles.push(`helper:${model}:${profile.id}:${profileFingerprint(profile.settings)}`);
+  }
 
   return agentKey({
     workspace: options.workspace,
@@ -69,6 +81,7 @@ export function keyFor(deps: ServiceDeps, options: RunOptions, parts: AgentParts
     readOnlyFolders: options.readOnlyFolders,
     model: options.model,
     helpers: MODEL_ROLES.map((role) => (helpers[role] ? `${chosen[role]}@${deps.contextLimit(chosen[role]!)}` : '')),
+    profiles,
     hasBuilder,
     variant: variantFor(deps, options),
     vision: deps.seesImages(options.model),
@@ -128,6 +141,7 @@ export function blueprintFor(
     networkApprovals: deps.networkApprovals,
     isPlanning: deps.isPlanning,
     diagnostics: deps.diagnostics,
+    snapshots: deps.snapshots,
     delegation: parts.hasBuilder ? { state: kept.delegations, snapshots: deps.snapshots } : undefined,
     instructions: parts.instructions,
     skillSources: parts.skillSources,

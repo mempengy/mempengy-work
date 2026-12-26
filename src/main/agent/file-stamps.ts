@@ -80,4 +80,35 @@ export function staleMessage(abs: string, shown: string, thread = ''): string | 
   return `Error: '${shown}' changed since you last read it (someone else edited it). Read it again with read_file, then redo your edit.`;
 }
 
+/** A version only when this chat has a stamp and the file still matches it. Missing or uncertain state fails closed. */
+export function currentFileVersion(abs: string, thread = ''): string | null {
+  const key = keyOf(abs, thread);
+  const before = stamps.get(key);
+  if (!before) {
+    return null;
+  }
+
+  const now = stampOf(abs);
+  if (!now) {
+    return null;
+  }
+
+  if (before.hash !== null && now.hash !== null) {
+    if (before.hash !== now.hash) {
+      return null;
+    }
+
+    // A touch does not change the version of the content the chat saw.
+    stamps.set(key, now);
+
+    return `hash:${now.hash}`;
+  }
+
+  if (before.quick === now.quick && before.hash === now.hash) {
+    return `quick:${now.quick}`;
+  }
+
+  return null;
+}
+
 export const forgetStamps = () => stamps.clear();

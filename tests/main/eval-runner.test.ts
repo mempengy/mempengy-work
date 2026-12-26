@@ -5,13 +5,16 @@ import assert from 'node:assert/strict';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessageChunk } from '@langchain/core/messages';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
-import { runTask } from '../../evals/code/run';
+import { runTask, runThreadWithTimeout, type RunResult } from '../../evals/code/run';
+import { VerificationMeter } from '../../evals/code/observations';
 import { summarize } from '../../evals/code/report';
 import { appModels } from '../../evals/code/models';
 import { base as baseProfile } from '../../src/main/agent/profiles';
 import { TASKS } from '../../evals/code/tasks';
+import { applyCandidate, pairedCases, selectCandidate, type EvalCandidate } from '../../evals/code/candidates';
 import { costOf, type Prices } from '../../evals/code/prices';
 import type { ChatResult } from '@langchain/core/outputs';
+import type { VerificationEvent, VerificationObservation } from '../../src/main/agent/verification';
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0];
 
@@ -56,6 +59,137 @@ const call = (id: string, name: string, args: object, usageMetadata = usage(100,
 const say = (text: string, usageMetadata = usage(120, 12)): Chunk => ({ content: text, usage_metadata: usageMetadata });
 const task = (id: string) => TASKS.find((evalTask) => evalTask.id === id)!;
 
+test('candidate profiles clone the resolved control and paired cases alternate fresh arms', () => {
+  const normal = baseProfile;
+  const candidate: EvalCandidate = { id: 'test-keep-recent', settings: { keepRecent: 2 } };
+  const changed = applyCandidate(normal, candidate);
+  assert.equal(normal.settings.keepRecent, baseProfile.settings.keepRecent);
+  assert.equal(changed.id, normal.id);
+  assert.equal(changed.appliesTo, normal.appliesTo);
+  assert.equal(changed.settings.clearAt, normal.settings.clearAt);
+  assert.equal(changed.settings.keepRecent, 2);
+  assert.deepEqual(
+    pairedCases(['m'], ['t'], [0, 1]).map(({ rep, arm }) => [rep, arm]),
+    [
+      [0, 'control'],
+      [0, 'candidate'],
+      [1, 'candidate'],
+      [1, 'control']
+    ]
+  );
+});
+
+test('unknown candidates and explicit profile comparisons fail before model setup', () => {
+  const candidates: EvalCandidate[] = [{ id: 'test-keep-recent', settings: { keepRecent: 2 } }];
+  const modelSetups = { count: 0 };
+  assert.throws(() => {
+    const candidate = selectCandidate('missing', [], candidates);
+    if (candidate) {
+      modelSetups.count++;
+    }
+  }, /No such eval candidate/);
+  assert.throws(() => selectCandidate('test-keep-recent', ['base'], candidates), /cannot be combined/);
+  assert.equal(modelSetups.count, 0);
+});
+
+test('timeout stops the thread and waits for an aborted run before grading or cleanup', async () => {
+  const order: string[] = [];
+  const controller = new AbortController();
+  let sentThreadId = '';
+  const outcome = await runThreadWithTimeout({
+    threadId: 'eval-answer-3',
+    send: (threadId) => {
+      sentThreadId = threadId;
+
+      return new Promise<void>((resolve) => {
+        controller.signal.addEventListener('abort', () => {
+          order.push('abort');
+          queueMicrotask(() => {
+            order.push('settlement');
+            resolve();
+          });
+        });
+      });
+    },
+    stop: (threadId) => {
+      assert.equal(threadId, sentThreadId);
+      order.push('timeout/stop');
+      controller.abort();
+    },
+    timeoutMs: 0,
+    shutdownGraceMs: 100
+  });
+  order.push('grader', 'cleanup');
+  assert.equal(sentThreadId, 'eval-answer-3');
+  assert.deepEqual(order, ['timeout/stop', 'abort', 'settlement', 'grader', 'cleanup']);
+  assert.deepEqual(outcome, { timedOut: true, settled: true, failed: false });
+});
+
+test('an unresponsive timeout is bounded and reported unsettled', async () => {
+  let finish!: () => void;
+  const outcome = await runThreadWithTimeout({
+    threadId: 'eval-stuck',
+    send: () => new Promise<void>((resolve) => (finish = resolve)),
+    stop: () => {},
+    timeoutMs: 0,
+    shutdownGraceMs: 1
+  });
+  assert.deepEqual(outcome, { timedOut: true, settled: false, failed: false });
+  finish();
+});
+
+test('verification meter counts only typed failed edits, repeated checks, stale results and gaps', () => {
+  const meter = new VerificationMeter();
+  const observe = (value: VerificationObservation) => meter.observe(value);
+  const base = { namespace: [], failed: false };
+  const passedRows = [{ id: 'test', name: 'test', status: 'passed', exitCode: 0 }];
+  const event = (kind: VerificationEvent['kind'], ordinal: number, details: Record<string, unknown>): VerificationEvent =>
+    ({
+      version: 1 as const,
+      requestId: 'request',
+      namespace: '',
+      toolCallId: `tool-${ordinal}`,
+      ordinal,
+      kind,
+      ...details
+    }) as VerificationEvent;
+  observe({ ...base, toolCallId: 'edit', toolName: 'multi_edit', failed: true });
+  observe({ ...base, toolCallId: 'first-check', toolName: 'run_checks', events: [event('changed', 1, { root: '/work', paths: ['a.ts'], revision: 'rev-1' })] });
+  observe({
+    ...base,
+    toolCallId: 'check-one',
+    toolName: 'run_checks',
+    events: [event('checked', 2, { root: '/work', revision: 'rev-1', scope: 'all', unmatched: [], rows: passedRows })]
+  });
+  observe({
+    ...base,
+    toolCallId: 'check-repeat',
+    toolName: 'run_checks',
+    events: [event('checked', 3, { root: '/work', revision: 'rev-1', scope: 'all', unmatched: [], rows: passedRows })]
+  });
+  observe({
+    ...base,
+    toolCallId: 'changed-again',
+    toolName: 'multi_edit',
+    events: [event('changed', 4, { root: '/work', paths: ['a.ts'], revision: 'rev-2' })]
+  });
+  observe({
+    ...base,
+    toolCallId: 'stale-check',
+    toolName: 'run_checks',
+    events: [
+      event('checked', 5, { root: '/work', revision: 'rev-1', scope: 'all', unmatched: [], rows: passedRows }),
+      event('uncertain', 6, { reason: 'unknown state' })
+    ]
+  });
+  const result = {} as RunResult;
+  meter.apply(result);
+  assert.equal(result.failedEdits, 1);
+  assert.equal(result.repeatedChecks, 2, 'both repeats of the known revision are counted');
+  assert.equal(result.staleResults, 1);
+  assert.equal(result.verificationGaps, 2, 'the uncertainty and the unchecked latest revision remain visible');
+});
+
 test('every task starts out failing, so passing it means something', async () => {
   for (const evalTask of TASKS.filter((evalTask) => evalTask.id !== 'answer-from-code')) {
     const result = await runTask(evalTask, { model: 'x', resolveModel: () => new Scripted([[say('I give up.')]]) });
@@ -75,6 +209,14 @@ test('a model that fixes the bug passes, and the run records what it did and cos
   assert.equal(result.inputTokens, 220);
   assert.equal(result.outputTokens, 22);
   assert.deepEqual(result.tools, { multi_edit: 1 });
+  assert.equal(typeof result.wallTimeMs, 'number');
+  assert.ok(result.wallTimeMs! >= 0);
+  assert.equal(typeof result.firstOutputMs, 'number');
+  assert.equal(typeof result.firstUsefulToolMs, 'number');
+  assert.equal(result.toolIntervals?.length, 1);
+  assert.equal(result.toolIntervals?.[0].callId, '1');
+  assert.equal(result.toolIntervals?.[0].namespace, '');
+  assert.equal(result.failedEdits, undefined, 'successful edits do not manufacture a failure count');
 });
 
 test('changing the test instead of the code does not pass', async () => {
@@ -101,8 +243,57 @@ test('a question task is judged on the answer, and a changed file fails it', asy
     resolveModel: () => new Scripted([[say('At most 5 calls: the loop runs from 0 to retries inclusive, and retries defaults to 4.')]])
   });
   assert.equal(good.pass, true, good.detail);
-  const wrong = await runTask(task('answer-from-code'), { model: 'm', resolveModel: () => new Scripted([[say('3 calls.')]]) });
+  const wrong = await runTask(task('answer-from-code'), { model: 'm', resolveModel: () => new Scripted([[say('3 calls. Because retries default to four.')]]) });
   assert.equal(wrong.pass, false);
+});
+
+test('an answer is judged on its final response after tool use', async () => {
+  const result = await runTask(task('answer-from-code'), {
+    model: 'm',
+    resolveModel: () =>
+      new Scripted([
+        [say('It is five calls because the initial attempt and four retries count.')],
+        [call('1', 'read_file', { path: 'src/client.js' })],
+        [say('3 calls. The loop stops after three tries.')]
+      ])
+  });
+  assert.equal(result.pass, false);
+  assert.match(result.detail, /does not say 5 calls/);
+});
+
+test('answer task requires an explanation and rejects any fixture change', async () => {
+  const evalTask = task('answer-from-code');
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync, unlinkSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { dirname, join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-answer-check-'));
+  try {
+    for (const [file, body] of Object.entries(evalTask.files)) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), body);
+    }
+
+    const verify = evalTask.verify;
+    const missingExplanation = await verify(dir, 'Five calls. That is the answer.');
+    assert.equal(missingExplanation.pass, false);
+    const attemptExplanation = await verify(dir, 'There are five calls: one initial attempt plus four retries. The loop includes the initial call.');
+    assert.equal(attemptExplanation.pass, true);
+    const loopExplanation = await verify(dir, 'Five calls: retries plus one. The loop runs from zero through retries.');
+    assert.equal(loopExplanation.pass, true);
+    writeFileSync(join(dir, 'src/config.js'), 'module.exports = {}\n');
+    const modifiedFixture = await verify(dir, 'Five calls: one initial attempt plus four retries. The loop includes both ends.');
+    assert.equal(modifiedFixture.pass, false);
+    writeFileSync(join(dir, 'src/config.js'), evalTask.files['src/config.js']);
+    writeFileSync(join(dir, 'extra.js'), 'unexpected');
+    const addedFile = await verify(dir, 'Five calls: one initial attempt plus four retries. The loop includes both ends.');
+    assert.equal(addedFile.pass, false);
+    rmSync(join(dir, 'extra.js'));
+    unlinkSync(join(dir, 'src/client.js'));
+    const missingFile = await verify(dir, 'Five calls: one initial attempt plus four retries. The loop includes both ends.');
+    assert.equal(missingFile.pass, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('a run that errors is recorded as such, not thrown', async () => {
@@ -156,7 +347,7 @@ test('every task can be passed: its reference solution laid over the start passe
       writeFileSync(join(dir, file), body);
     }
 
-    const verdict = await evalTask.verify(dir, 'It makes at most 5 calls: the loop runs retries + 1 times.');
+    const verdict = await evalTask.verify(dir, 'It makes at most five calls: one initial attempt plus four retries. The loop includes the initial attempt.');
     assert.equal(verdict.pass, true, `${evalTask.id}: ${verdict.detail}`);
   }
 });

@@ -1,7 +1,7 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { detectChecks } from '../../checks/detect';
-import { formatChecks, runChecks, type CheckRunnerDeps } from '../../checks/run';
+import { checkDetectionSource, detectChecks } from '../../checks/detect';
+import { formatChecks, runChecks, type CheckReport, type CheckRunnerDeps } from '../../checks/run';
 import { foldersOf, rootFor, writableFoldersOf } from '../roots';
 import type { ToolConfig } from './tool-helpers';
 
@@ -29,35 +29,48 @@ function checkTarget(deps: CheckToolDeps, cfg: ToolConfig, folder: string | unde
 export function checkTools(deps: CheckToolDeps) {
   return [
     tool(
-      async (input: { only?: string[]; folder?: string }, cfg: ToolConfig): Promise<string> => {
+      async (input: { only?: string[]; folder?: string }, cfg: ToolConfig): Promise<[string, { checkReport: CheckReport }]> => {
         const target = checkTarget(deps, cfg, input.folder);
         if ('error' in target) {
-          return target.error;
+          return [target.error, { checkReport: { root: '', scope: input.only ? 'subset' : 'all', unmatched: [], rows: [] } }];
         }
 
         const { cwd } = target;
         const all = detectChecks(cwd);
         if (!all.length) {
-          return 'No checks found. The project has no test, lint or typecheck script that I recognize. Run the right command with bash, or list them in .pengy/checks.json as {"checks":[{"name":"test","command":"..."}]}.';
+          const text =
+            'No checks found. The project has no test, lint or typecheck script that I recognize. Run the right command with bash, or list them in .pengy/checks.json as {"checks":[{"name":"test","command":"..."}]}.';
+
+          return [text, { checkReport: { root: cwd, scope: input.only ? 'subset' : 'all', unmatched: input.only ?? [], rows: [] } }];
         }
 
         const wanted = input.only?.map((name) => name.toLowerCase());
-        const checks = wanted ? all.filter((check) => wanted.includes(check.name.toLowerCase())) : all;
+        const selected = all.map((check, index) => ({ check, index })).filter(({ check }) => !wanted || wanted.includes(check.name.toLowerCase()));
+        const checks = selected.map(({ check }) => check);
+        const unmatched = input.only?.filter((name) => !all.some((check) => check.name.toLowerCase() === name.toLowerCase())) ?? [];
         if (!checks.length) {
-          return `No check named ${input.only?.join(', ')}. Available: ${all.map((check) => check.name).join(', ')}.`;
+          const text = `No check named ${input.only?.join(', ')}. Available: ${all.map((check) => check.name).join(', ')}.`;
+
+          return [text, { checkReport: { root: cwd, scope: 'subset', unmatched, rows: [] } }];
         }
 
         const ran = await runChecks(deps, checks, {
           cwd,
           folders: writableFoldersOf(cfg),
           skipsTests: !wanted,
-          threadId: cfg?.configurable?.thread_id ? String(cfg.configurable.thread_id) : undefined
+          threadId: cfg?.configurable?.thread_id ? String(cfg.configurable.thread_id) : undefined,
+          signal: cfg.signal,
+          source: checkDetectionSource(cwd),
+          ids: selected.map(({ index }) => `${checkDetectionSource(cwd)}:${index}`),
+          scope: wanted ? 'subset' : 'all',
+          unmatched
         });
 
-        return formatChecks(ran);
+        return [formatChecks(ran), { checkReport: ran.report }];
       },
       {
         name: 'run_checks',
+        responseFormat: 'content_and_artifact',
         description:
           'Run the project\'s checks (type check, lint, tests) in the sandbox and report which pass and what failed. Checks are detected from package.json, pyproject.toml, Cargo.toml, go.mod, pom.xml or Gradle files, or listed in .pengy/checks.json. Run this after changing code, and fix failures before saying the work is done. Use only to run a subset, e.g. ["test"]. Network is off; use bash if a test needs it.',
         schema: z.object({

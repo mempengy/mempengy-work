@@ -86,7 +86,7 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
     const out = await super.read(filePath, capped ? 0 : offset, capped ? UNPAGED_READ_LIMIT : limit);
     noteFile(abs);
     if (capped && typeof out.content === 'string') {
-      const note = `\n\n[File has ${total} lines; showing lines 1-${UNPAGED_READ_LIMIT}. Use symbols("${filePath.replace(/^\/+/, '')}") for an outline, or read_file with offset and limit to read specific sections.]`;
+      const note = `\n\n[File has ${total} lines; showing lines 1-${UNPAGED_READ_LIMIT}. Use read_file with offset and limit to read specific sections.]`;
 
       return { ...out, content: out.content + note };
     }

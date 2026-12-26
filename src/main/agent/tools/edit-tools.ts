@@ -1,5 +1,5 @@
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
-import { tool } from 'langchain';
+import { ToolMessage, tool } from 'langchain';
 import { z } from 'zod';
 import { noteFile, staleMessage } from '../file-stamps';
 import { duplicateHint, notFoundHint } from './edit-hints';
@@ -56,10 +56,12 @@ export function applyEdits(text: string, edits: z.infer<typeof EditSchema>[]): A
 export function editTools() {
   return [
     tool(
-      async (input: { path: string; edits: z.infer<typeof EditSchema>[] }, cfg: ToolConfig): Promise<string> => {
+      async (input: { path: string; edits: z.infer<typeof EditSchema>[] }, cfg: ToolConfig): Promise<string | ToolMessage> => {
+        const failure = (message: string): string | ToolMessage =>
+          cfg?.toolCall?.id ? new ToolMessage({ content: message, tool_call_id: cfg.toolCall.id, name: 'multi_edit', status: 'error' }) : message;
         const workspace = cfg?.configurable?.workspace;
         if (!workspace) {
-          return 'Error: This chat has no working folder.';
+          return failure('Error: This chat has no working folder.');
         }
 
         try {
@@ -67,13 +69,13 @@ export function editTools() {
           assertWritable(cfg, at.added);
           const abs = inWorkspace(at.root, at.path);
           if (!statSync(abs).isFile()) {
-            return `Error: '${input.path}' is not a file.`;
+            return failure(`Error: '${input.path}' is not a file.`);
           }
 
           const thread = String(cfg?.configurable?.thread_id ?? '');
           const stale = staleMessage(abs, input.path, thread);
           if (stale) {
-            return stale;
+            return failure(stale);
           }
 
           const { text, replaced } = applyEdits(readFileSync(abs, 'utf8'), input.edits);
@@ -84,7 +86,7 @@ export function editTools() {
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);
 
-          return message.startsWith('Error') ? message : `Error: ${message}`;
+          return failure(message.startsWith('Error') ? message : `Error: ${message}`);
         }
       },
       {

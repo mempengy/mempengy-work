@@ -27,3 +27,23 @@ test('bash runs for 60 seconds unless told otherwise, and never longer than the 
   assert.equal(await run({ timeout_sec: 99999 }), MAX_TIMEOUT_SEC);
   assert.equal(await run({ timeout_sec: 0 }), 1);
 });
+
+test('bash forwards the tool cancellation signal to sandbox execution', async () => {
+  const controller = new AbortController();
+  let received: AbortSignal | undefined;
+  const bash = shellTools({
+    networkApprovals: { isAllowed: () => false },
+    sandboxManager: {
+      async execute(req: { signal?: AbortSignal }) {
+        received = req.signal;
+
+        return { output: '', exitCode: 0, truncated: false, sandboxed: true };
+      }
+    } as never,
+    getSandboxSettings: () => ({ enabled: true, network: false }),
+    rootOf: () => '/w'
+  })[0];
+
+  await bash.invoke({ command: 'true' }, { configurable: { workspace: '/w' }, signal: controller.signal } as never);
+  assert.equal(received, controller.signal);
+});

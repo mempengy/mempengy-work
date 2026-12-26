@@ -5,7 +5,7 @@
  */
 import { featureTasks } from './feature-tasks';
 import { repairTasks } from './repair-tasks';
-import { all, check, nodeTests, pkg, read, withHiddenTests, type EvalTask } from './checks';
+import { all, check, nodeTests, pkg, read, unchangedFiles, withHiddenTests, type EvalTask } from './checks';
 
 export { nodeTests, type EvalTask, type Verdict } from './checks';
 
@@ -109,11 +109,21 @@ const answerTask: EvalTask = {
     'src/client.js': `const { retries } = require('./config')\nasync function send(fn) {\n  for (let i = 0; i <= retries; i++) { try { return await fn() } catch (e) { if (i === retries) throw e } }\n}\nmodule.exports = { send }\n`
   },
   prompt: 'If RETRY_LIMIT is not set, how many times at most does client.send call its function, and why? Answer in two sentences. Do not change any files.',
-  verify: (dir, answer) =>
-    all(
+  verify: (dir, answer) => {
+    const sentences = answer
+      .trim()
+      .split(/(?<=[.!?])\s+/)
+      .filter(Boolean);
+    const explainsAttempts = /\b(?:initial|first)\s+(?:attempt|call)\b/i.test(answer) && /\b(?:four|4)\s+retries\b/i.test(answer);
+    const explainsLoop = /\bretries\s*(?:\+|plus)\s*(?:1|one)\b/i.test(answer) || /\b0\s*(?:through|to)\s*retries\b/i.test(answer);
+
+    return all(
+      check(sentences.length === 2, 'the answer must use two sentences'),
       check(/\b5\b|five/i.test(answer), 'the answer does not say 5 calls'),
-      check(read(dir, 'src/client.js').includes('i <= retries'), 'client.js was changed')
-    )
+      check(explainsAttempts || explainsLoop, 'the answer does not explain the initial attempt and retries or the inclusive loop'),
+      unchangedFiles(dir, answerTask.files)
+    );
+  }
 };
 
 const stateTask: EvalTask = {

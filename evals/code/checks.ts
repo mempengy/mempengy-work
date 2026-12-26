@@ -1,6 +1,6 @@
 /** What every task is made of and judged with. */
 import { execFile } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export interface EvalTask {
@@ -51,6 +51,35 @@ function describeFailure(output: string): string {
 }
 
 export const read = (dir: string, file: string) => readFileSync(join(dir, file), 'utf8');
+/** Checks that a no-edit task left the complete fixture unchanged, including untracked files. */
+export function unchangedFiles(dir: string, initial: Record<string, string>): Verdict {
+  const actual = new Map<string, string>();
+  const walk = (folder: string, prefix = '') => {
+    for (const name of readdirSync(folder)) {
+      if (!prefix && name === '.git') {
+        continue;
+      }
+
+      const relative = prefix ? `${prefix}/${name}` : name;
+      const path = join(folder, name);
+      if (statSync(path).isDirectory()) {
+        walk(path, relative);
+      } else {
+        actual.set(relative, readFileSync(path, 'utf8'));
+      }
+    }
+  };
+
+  walk(dir);
+  const added = [...actual.keys()].filter((file) => !(file in initial));
+  const missing = Object.keys(initial).filter((file) => !actual.has(file));
+  const changed = Object.keys(initial).filter((file) => actual.has(file) && actual.get(file) !== initial[file]);
+
+  return check(
+    !added.length && !missing.length && !changed.length,
+    `fixture changed (added: ${added.join(', ') || 'none'}; missing: ${missing.join(', ') || 'none'}; modified: ${changed.join(', ') || 'none'})`
+  );
+}
 export const all = (...vs: Verdict[]): Verdict => ({ pass: vs.every((verdict) => verdict.pass), detail: vs.map((verdict) => verdict.detail).join('; ') });
 export const check = (pass: boolean, detail: string): Verdict => ({ pass, detail: pass ? 'ok' : detail });
 

@@ -10,6 +10,7 @@ import { LspClient, type LspTransport } from '../../contrib/lsp/client';
 import { LspService, findSymbol } from '../../contrib/lsp/service';
 import { serverCommand } from '../../contrib/lsp/servers';
 import { SandboxManager, scrubbedEnv } from '../../src/main/sandbox';
+import { TOOLS } from '../../src/shared/policy';
 
 type Symbolish = { name: string };
 type Reference = { path: string; line: number };
@@ -160,6 +161,11 @@ test('the language server feature offers its three tools by their prefixed names
       .sort(),
     ['lsp_definition', 'lsp_references', 'lsp_symbols']
   );
+  assert.match(TOOLS.lsp_symbols.codeHint ?? '', /outline a file/);
+  assert.match(TOOLS.lsp_definition.codeHint ?? '', /declaration/);
+  assert.match(TOOLS.lsp_references.codeHint ?? '', /renaming or changing a signature/);
+  assert.notEqual(TOOLS.lsp_symbols.codeHint, TOOLS.lsp_definition.codeHint);
+  assert.notEqual(TOOLS.lsp_definition.codeHint, TOOLS.lsp_references.codeHint);
   assert.deepEqual(started, []);
   host.dispose();
 });

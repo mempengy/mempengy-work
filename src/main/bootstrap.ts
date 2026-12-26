@@ -1,4 +1,6 @@
 import { powerMonitor } from 'electron';
+import { oauthThemeTokensCss } from '../themes/active-tokens';
+import { initializeOAuthThemeTokens } from './oauth-page';
 import { availableParallelism, totalmem } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { scheduleStartupTasks } from './startup-maintenance';
@@ -72,6 +74,7 @@ function scheduleMaintenance({
 
 /** Everything the app is made of, built after the window is already loading. Handlers are registered last; until then the preload holds requests back. */
 export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown): Promise<void> {
+  initializeOAuthThemeTokens(oauthThemeTokensCss);
   const models = createModels(paths, shutdown, library);
   const stores = createStores(paths, models, library.projects);
   const extensions = createExtensions(paths, models, shutdown);

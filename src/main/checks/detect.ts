@@ -174,3 +174,8 @@ function gradleChecks(root: string): Check[] {
 export function detectChecks(root: string): Check[] {
   return configured(root) ?? [...nodeChecks(root), ...pythonChecks(root), ...rustChecks(root), ...goChecks(root), ...mavenChecks(root), ...gradleChecks(root)];
 }
+
+/** Stable discriminator for check IDs; callers append the check's original list position. */
+export function checkDetectionSource(root: string): 'configured' | 'detected' {
+  return configured(root) ? 'configured' : 'detected';
+}

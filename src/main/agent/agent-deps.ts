@@ -4,6 +4,7 @@ import { migrateDatabase } from '../migrations';
 import type { NetworkApprovals } from './network-approvals';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
+import type { VerificationObservation } from './verification';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { RunOptions } from '../../shared/events';
 import type { HelperModels, Orchestrator, Profile } from '../../shared/ipc';
@@ -69,6 +70,8 @@ export interface AgentDeps {
   extension?: AgentExtension;
   /** Told of every model call in a run, helpers and summaries included. The eval runner meters with it. */
   callbacks?: BaseCallbackHandler[];
+  /** Optional observer for bounded tool outcome metadata, used by offline evaluations. */
+  onToolOutcome?: (observation: VerificationObservation) => void;
 }
 
 export const HELPER_ROLES = ['explore', 'research', 'quick'] as const;
@@ -120,6 +123,7 @@ export type PassedThroughDeps = Pick<
   | 'runBudget'
   | 'extension'
   | 'callbacks'
+  | 'onToolOutcome'
 >;
 
 /** A throwaway database with the app's tables, for runs that keep no history. */

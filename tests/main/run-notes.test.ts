@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ToolMessage } from 'langchain';
+import { AIMessage, HumanMessage, ToolMessage } from 'langchain';
 import { LOOKUP_BUDGET, REVIEW_FILES, REVIEW_LINES, runNotes } from '../../src/main/agent/run-notes';
 import { MAX_WAIT_SEC, jobTools, waitUntil } from '../../src/main/agent/tools/job-tools';
 
@@ -13,10 +13,22 @@ type Invokable = { invoke: (input: object, config: object) => Promise<unknown> }
 const mk = () => {
   const mw = runNotes() as unknown as Middleware;
 
-  return async (name: string, args: object = {}, opts: { status?: 'error' | 'success'; content?: string; thread?: string } = {}) => {
+  return async (
+    name: string,
+    args: object = {},
+    opts: { status?: 'error' | 'success'; content?: string; thread?: string; messages?: unknown[]; events?: unknown[]; toolCallId?: string } = {}
+  ) => {
+    const toolCallId = opts.toolCallId ?? 'c';
     const result = await mw.wrapToolCall(
-      { toolCall: { id: 'c', name, args }, runtime: { configurable: { thread_id: opts.thread ?? 'T' } } },
-      async () => new ToolMessage({ content: opts.content ?? 'ok', tool_call_id: 'c', name, status: opts.status ?? 'success' })
+      { toolCall: { id: toolCallId, name, args }, messages: opts.messages, runtime: { configurable: { thread_id: opts.thread ?? 'T' } } },
+      async () =>
+        new ToolMessage({
+          content: opts.content ?? 'ok',
+          tool_call_id: toolCallId,
+          name,
+          status: opts.status ?? 'success',
+          additional_kwargs: opts.events ? { verificationEvents: opts.events } : {}
+        })
     );
 
     return String(result.content);
@@ -31,20 +43,144 @@ test('a call that ran unsandboxed says so, for the final report', async () => {
   assert.match(await call('bash_start', { command: 'x', unsandboxed: true }), /outside the sandbox/);
 });
 
-test('after a sizeable change, the first verifying run reminds about the reviewer, until it is called', async () => {
+test('review reminders require structured current passing evidence, and stop after review', async () => {
   const call = mk();
   const big = 'x\n'.repeat(REVIEW_LINES);
   assert.equal(await call('run_checks'), 'ok'); // nothing changed yet
   await call('edit_file', { file_path: '/a', old_string: 'a', new_string: 'b' });
   assert.equal(await call('run_checks'), 'ok'); // a one-line edit is the model's call
   await call('write_file', { file_path: '/b', content: big });
-  assert.match(await call('run_checks'), /have not asked the reviewer/);
-  await call('task', { subagent_type: 'reviewer', description: 'x' });
+  const request = [new HumanMessage({ id: 'r', content: 'change' }), new AIMessage({ content: '', tool_calls: [{ id: 'c', name: 'run_checks', args: {} }] })];
+  const eventBase = { version: 1, requestId: 'r', namespace: 'lead', toolCallId: 'edit-evidence', ordinal: 0 };
+  const changed = { ...eventBase, kind: 'changed', root: '/work', paths: ['src/a.ts'], revision: 'A' };
+  const passed = {
+    ...eventBase,
+    toolCallId: 'c',
+    ordinal: 0,
+    kind: 'checked',
+    root: '/work',
+    revision: 'A',
+    scope: 'all',
+    unmatched: [],
+    rows: [{ id: 'unit', name: 'unit', status: 'passed', exitCode: 0 }]
+  };
+  assert.match(
+    await call(
+      'run_checks',
+      {},
+      {
+        messages: [
+          request[0],
+          request[1],
+          new AIMessage({ content: '', tool_calls: [{ id: 'edit-evidence', name: 'edit_file', args: {} }] }),
+          new ToolMessage({ content: 'edit', tool_call_id: 'edit-evidence', name: 'edit_file', additional_kwargs: { verificationEvents: [changed] } })
+        ],
+        events: [passed]
+      }
+    ),
+    /Relevant checks pass.*reviewer/
+  );
+  const reviewed = { ...eventBase, toolCallId: 'c', ordinal: 1, kind: 'reviewed', root: '/work', revision: 'A', passed: true };
+  await call(
+    'task',
+    { subagent_type: 'reviewer', description: 'x' },
+    {
+      messages: [
+        request[0],
+        request[1],
+        new AIMessage({ content: '', tool_calls: [{ id: 'edit-evidence', name: 'edit_file', args: {} }] }),
+        new ToolMessage({ content: 'edit', tool_call_id: 'edit-evidence', name: 'edit_file', additional_kwargs: { verificationEvents: [changed] } })
+      ],
+      events: [passed, reviewed]
+    }
+  );
   assert.equal(await call('run_checks'), 'ok');
   await call('write_file', { file_path: '/c', content: big }); // a new big change needs a new review
-  assert.match(await call('bash', { command: 'mvn -o test' }), /reviewer/);
-  assert.match(await call('run_checks'), /reviewer/);
+  assert.equal(await call('bash', { command: 'mvn -o test' }), 'ok'); // command text is not verification evidence
+  assert.equal(await call('run_checks'), 'ok'); // size alone cannot request review
   assert.equal(await call('run_checks'), 'ok'); // at most twice in a row
+});
+
+test('a failed reviewer gives no review credit', async () => {
+  const call = mk();
+  await call('write_file', { file_path: '/large', content: 'x\n'.repeat(REVIEW_LINES) });
+  await call('task', { subagent_type: 'reviewer' }, { status: 'error' });
+  assert.equal(await call('run_checks'), 'ok');
+});
+
+test('a repeated diagnosed failure warns once after two confirmed repairs', async () => {
+  const call = mk();
+  const request = new HumanMessage({ id: 'repeat-r', content: 'Fix failing test.' });
+  const history: unknown[] = [request];
+  const event = (id: string, ordinal: number, kind: 'changed' | 'checked', revision: string, location?: string) =>
+    kind === 'changed'
+      ? { version: 1, requestId: 'repeat-r', namespace: 'lead', toolCallId: id, ordinal, kind, root: '/work', paths: ['src/a.ts'], revision }
+      : {
+          version: 1,
+          requestId: 'repeat-r',
+          namespace: 'lead',
+          toolCallId: id,
+          ordinal,
+          kind,
+          root: '/work',
+          revision,
+          scope: 'all',
+          unmatched: [],
+          rows: [{ id: 'unit', name: 'unit tests', status: 'failed', exitCode: 1, diagnosticCode: 'TS2345', location }]
+        };
+  const add = async (toolName: string, eventId: string, verificationEvent: object) => {
+    history.push(new AIMessage({ content: '', tool_calls: [{ id: eventId, name: toolName, args: {} }] }));
+    const output = await call(toolName, {}, { messages: history, events: [verificationEvent], toolCallId: eventId });
+    history.push(new ToolMessage({ content: output, name: toolName, tool_call_id: eventId, additional_kwargs: { verificationEvents: [verificationEvent] } }));
+    return output;
+  };
+  await add('edit_file', 'edit-1', event('edit-1', 0, 'changed', 'A'));
+  await add('run_checks', 'check-1', event('check-1', 0, 'checked', 'A', 'src/a.test.ts:10'));
+  await add('edit_file', 'edit-2', event('edit-2', 0, 'changed', 'B'));
+  await add('run_checks', 'check-2', event('check-2', 0, 'checked', 'B', 'src/a.test.ts:11'));
+  await add('edit_file', 'edit-3', event('edit-3', 0, 'changed', 'C'));
+  const warning = await add('run_checks', 'check-3', event('check-3', 0, 'checked', 'C', 'src/a.test.ts:99'));
+  assert.match(warning, /two confirmed repairs/);
+  assert.doesNotMatch(await add('run_checks', 'check-4', event('check-4', 0, 'checked', 'C', 'src/a.test.ts:7')), /two confirmed repairs/);
+});
+
+test('a reviewer fix needs another check and does not trigger a recursive review', async () => {
+  const call = mk();
+  await call('write_file', { file_path: '/large', content: 'x\n'.repeat(REVIEW_LINES) });
+  const human = new HumanMessage({ id: 'review-fix', content: 'change' });
+  const changed = {
+    version: 1,
+    requestId: 'review-fix',
+    namespace: 'lead',
+    toolCallId: 'edit',
+    ordinal: 0,
+    kind: 'changed',
+    root: '/work',
+    paths: ['src/a.ts'],
+    revision: 'A'
+  };
+  const passed = {
+    version: 1,
+    requestId: 'review-fix',
+    namespace: 'lead',
+    toolCallId: 'c',
+    ordinal: 0,
+    kind: 'checked',
+    root: '/work',
+    revision: 'A',
+    scope: 'all',
+    unmatched: [],
+    rows: [{ id: 'unit', name: 'unit', status: 'passed', exitCode: 0 }]
+  };
+  const history = [
+    human,
+    new AIMessage({ content: '', tool_calls: [{ id: 'edit', name: 'edit_file', args: {} }] }),
+    new ToolMessage({ content: 'edit', tool_call_id: 'edit', name: 'edit_file', additional_kwargs: { verificationEvents: [changed] } })
+  ];
+  const checkCall = new AIMessage({ content: '', tool_calls: [{ id: 'c', name: 'run_checks', args: {} }] });
+  assert.match(await call('run_checks', {}, { messages: [...history, checkCall], events: [passed] }), /Relevant checks pass/);
+  await call('task', { subagent_type: 'reviewer' }, { messages: [...history, checkCall], events: [passed] });
+  assert.equal(await call('run_checks', {}, { messages: [...history, checkCall], events: [passed] }), 'ok');
 });
 
 test('several small edits across enough files also count as sizeable', async () => {
@@ -55,7 +191,7 @@ test('several small edits across enough files also count as sizeable', async () 
 
   assert.equal(await call('run_checks'), 'ok');
   await call('multi_edit', { path: '/last', edits: [{ old_string: 'a', new_string: 'b' }] });
-  assert.match(await call('run_checks'), /reviewer/);
+  assert.equal(await call('run_checks'), 'ok'); // size alone does not bypass the passing-check gate
 });
 
 test('a long run of lookups gets a nudge to act, twice at most, and a change resets it', async () => {

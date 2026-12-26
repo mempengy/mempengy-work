@@ -29,6 +29,15 @@ export interface ShellCommandArgs {
   timeout_sec?: number;
 }
 
+export interface ShellOutcome {
+  exitCode: number | null;
+  truncated: boolean;
+  cancelled: boolean;
+  executed: boolean;
+  unsandboxed: boolean;
+  blockedHint?: BlockedHint;
+}
+
 /** Gives a command network access without asking when the user allowed it for its chat (`isAllowed`). */
 export function withChatNetwork<TArgs extends ShellCommandArgs>(isAllowed: boolean, sandbox: SandboxSettings, args: TArgs): TArgs {
   return sandbox.enabled && !sandbox.network && !args.unsandboxed && isAllowed ? { ...args, network: true } : args;
@@ -69,77 +78,99 @@ export interface ShellToolDeps {
   rootOf: (threadId: string) => string | null;
 }
 
+const shellFailure = (message: string): [string, { shellOutcome: ShellOutcome }] => [
+  message,
+  { shellOutcome: { exitCode: null, truncated: false, cancelled: false, executed: false, unsandboxed: false } }
+];
+
+function shellResponse(
+  result: Awaited<ReturnType<SandboxManager['execute']>>,
+  config: ToolConfig,
+  unsandboxed: boolean
+): [string, { shellOutcome: ShellOutcome }] {
+  const shaped = shapeShellOutput(result.output, BASH_MAX_CHARS);
+  const parts = [shaped.text];
+  if (result.exitCode !== null) {
+    parts.push(exitNote(result.exitCode));
+  }
+  if (result.truncated || shaped.truncated) {
+    parts.push('\n[Output was truncated: showing head and tail]');
+  }
+  parts.push(blockedHintMessage(result.blockedHint));
+
+  return [
+    parts.join(''),
+    {
+      shellOutcome: {
+        exitCode: result.exitCode,
+        truncated: result.truncated || shaped.truncated,
+        cancelled: config.signal?.aborted ?? false,
+        executed: true,
+        unsandboxed,
+        ...(result.blockedHint ? { blockedHint: result.blockedHint } : {})
+      }
+    }
+  ];
+}
+
+async function runShell(deps: ShellToolDeps, input: ShellCommandArgs, config: ToolConfig): Promise<[string, { shellOutcome: ShellOutcome }]> {
+  const threadId = config?.configurable?.thread_id;
+  const cwd = config?.configurable?.workspace ?? (threadId ? deps.rootOf(String(threadId)) : null);
+  if (!cwd) {
+    return shellFailure('Error: This chat has no working folder.');
+  }
+  if (!input.command || typeof input.command !== 'string') {
+    return shellFailure('Error: Command must be a non-empty string.');
+  }
+  const chatId = threadId ? String(threadId) : undefined;
+  const sandbox = deps.getSandboxSettings(chatId);
+  const args = withChatNetwork(deps.networkApprovals.isAllowed(chatId), sandbox, input);
+  const result = await deps.sandboxManager.execute(
+    {
+      command: withPipefail(args.command),
+      cwd,
+      env: scrubbedEnv(),
+      timeoutSec: Math.min(Math.max(Math.round(input.timeout_sec ?? 60), 1), MAX_TIMEOUT_SEC),
+      signal: config.signal
+    },
+    cwd,
+    sandbox,
+    { network: args.network, unsandboxed: args.unsandboxed, folders: writableFoldersOf(config) }
+  );
+
+  return shellResponse(result, config, !!args.unsandboxed || !result.sandboxed);
+}
+
 /**
  * Custom `execute` tool replacing deepagents's built-in unsandboxed LocalShellBackend execute tool.
  * Runs inside the configured SandboxProvider with optional per-command escalation flags.
  */
 export function shellTools(deps: ShellToolDeps) {
   return [
-    tool(
-      async (input: ShellCommandArgs, cfg: ToolConfig): Promise<string> => {
-        const threadId = cfg?.configurable?.thread_id;
-        const cwd = cfg?.configurable?.workspace ?? (threadId ? deps.rootOf(String(threadId)) : null);
-        if (!cwd) {
-          return 'Error: This chat has no working folder.';
-        }
-
-        if (!input.command || typeof input.command !== 'string') {
-          return 'Error: Command must be a non-empty string.';
-        }
-
-        const chatId = threadId ? String(threadId) : undefined;
-        const sandbox = deps.getSandboxSettings(chatId);
-        const args = withChatNetwork(deps.networkApprovals.isAllowed(chatId), sandbox, input);
-
-        const result = await deps.sandboxManager.execute(
-          {
-            command: withPipefail(args.command),
-            cwd,
-            env: scrubbedEnv(),
-            timeoutSec: Math.min(Math.max(Math.round(input.timeout_sec ?? 60), 1), MAX_TIMEOUT_SEC)
-          },
-          cwd,
-          sandbox,
-          { network: args.network, unsandboxed: args.unsandboxed, folders: writableFoldersOf(cfg) }
-        );
-        const shaped = shapeShellOutput(result.output, BASH_MAX_CHARS);
-        const parts = [shaped.text];
-        if (result.exitCode !== null) {
-          parts.push(exitNote(result.exitCode));
-        }
-
-        if (result.truncated || shaped.truncated) {
-          parts.push('\n[Output was truncated: showing head and tail]');
-        }
-
-        parts.push(blockedHintMessage(result.blockedHint));
-
-        return parts.join('');
-      },
-      {
-        name: 'bash',
-        description:
-          'Run a shell command in the workspace folder. Commands run in a sandbox with writes limited to the workspace and network access disabled by default. Set network: true only when a command genuinely needs network access. Set unsandboxed: true only if a command cannot work inside the sandbox. The user may be asked to approve either. A pipeline fails if any command in it fails. File tools take paths rooted at the project folder (such as /src/App.java); here, use relative paths from the project folder. For long-running commands or servers use bash_start instead.',
-        schema: z.object({
-          command: z.string().describe('The shell command to execute'),
-          network: z
-            .boolean()
-            .optional()
-            .describe('Request network access for this single command (default false). The user may be asked to approve it when network is disabled.'),
-          timeout_sec: z
-            .number()
-            .optional()
-            .describe(
-              `How long to let the command run before it is stopped (default 60, at most ${MAX_TIMEOUT_SEC}). Raise it for a build or a test run that takes a few minutes; for anything longer or endless use bash_start.`
-            ),
-          unsandboxed: z
-            .boolean()
-            .optional()
-            .describe(
-              'Request running outside the sandbox for this single command (default false). The user may be asked to approve it when the sandbox is enabled.'
-            )
-        })
-      }
-    )
+    tool((input: ShellCommandArgs, config: ToolConfig) => runShell(deps, input, config), {
+      name: 'bash',
+      responseFormat: 'content_and_artifact',
+      description:
+        'Run a shell command in the workspace folder. Commands run in a sandbox with writes limited to the workspace and network access disabled by default. Set network: true only when a command genuinely needs network access. Set unsandboxed: true only if a command cannot work inside the sandbox. The user may be asked to approve either. A pipeline fails if any command in it fails. File tools take paths rooted at the project folder (such as /src/App.java); here, use relative paths from the project folder. For long-running commands or servers use bash_start instead.',
+      schema: z.object({
+        command: z.string().describe('The shell command to execute'),
+        network: z
+          .boolean()
+          .optional()
+          .describe('Request network access for this single command (default false). The user may be asked to approve it when network is disabled.'),
+        timeout_sec: z
+          .number()
+          .optional()
+          .describe(
+            `How long to let the command run before it is stopped (default 60, at most ${MAX_TIMEOUT_SEC}). Raise it for a build or a test run that takes a few minutes; for anything longer or endless use bash_start.`
+          ),
+        unsandboxed: z
+          .boolean()
+          .optional()
+          .describe(
+            'Request running outside the sandbox for this single command (default false). The user may be asked to approve it when the sandbox is enabled.'
+          )
+      })
+    })
   ];
 }

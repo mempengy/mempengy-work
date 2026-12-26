@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk, HumanMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
+import type { BaseMessage } from '@langchain/core/messages';
 import { tool } from 'langchain';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,26 +71,25 @@ test('use_tools says what became available and rejects an unknown group', async 
   await assert.rejects(groupTool.invoke({ groups: ['nope'] }));
 });
 
-test('the coding prompt lists the groups', () => {
+test('the stable coding prompt leaves tool and group suggestions to capabilities', () => {
   const prompt = codingPrompt({ enabled: true, network: false }, '');
-  assert.match(prompt, /use_tools/);
-  for (const group of GROUP_NAMES) {
-    assert.ok(prompt.includes(group), group);
-  }
-
   assert.ok(groupIndex().length < 900);
+  assert.doesNotMatch(prompt, /\b(?:use_tools|glob|grep|lsp_symbols|lsp_definition|lsp_references)\b/);
 });
 
 /** Calls use_tools for documents on its first step, then tries artifact_create, then a hidden browser tool, then answers. Remembers what each call offered. */
 class Script extends BaseChatModel {
   offered: string[][] = [];
+  descriptions: Record<string, string>[] = [];
+  prompts: string[] = [];
   step = 0;
   _llmType() {
     return 'script';
   }
 
-  bindTools(tools: { name?: string; function?: { name: string } }[]) {
+  bindTools(tools: { name?: string; description?: string; function?: { name: string } }[]) {
     this.offered.push(tools.map((groupTool) => groupTool.name ?? groupTool.function?.name ?? '?'));
+    this.descriptions.push(Object.fromEntries(tools.map((groupTool) => [groupTool.name ?? groupTool.function?.name ?? '?', groupTool.description ?? ''])));
 
     return this as never;
   }
@@ -98,7 +98,8 @@ class Script extends BaseChatModel {
     throw new Error('streams only');
   }
 
-  async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
+  async *_streamResponseChunks(messages: BaseMessage[]): AsyncGenerator<ChatGenerationChunk> {
+    this.prompts.push(JSON.stringify(messages[0]?.content ?? ''));
     const callIndex = this.step++;
     const call = (id: string, name: string, args: object) =>
       new AIMessageChunk({ content: '', tool_call_chunks: [{ id, name, args: JSON.stringify(args), index: 0 }] });
@@ -131,6 +132,13 @@ test('in a code chat the grouped tools are hidden until use_tools; a call before
   assert.equal(ends[2].output, 'artifact made');
   const last = model.offered.at(-1)!;
   assert.ok(last.includes('artifact_create') && !last.includes('browser_navigate'), last.join(','));
+  assert.match(model.descriptions[0].use_tools, /documents \(/);
+  assert.doesNotMatch(model.descriptions[0].use_tools, /settings \(|chats \(/);
+  assert.match(model.descriptions.at(-1)!.use_tools, /documents \(/);
+  for (const prompt of model.prompts) {
+    assert.equal((prompt.match(/<code-capability-guidance>/g) ?? []).length, 1);
+    assert.match(prompt, /use_tools:/);
+  }
 });
 
 test('a work chat starts with documents but without visuals, office and browser, and can load them', async () => {
@@ -162,6 +170,7 @@ test('loading a group hands over its guide, and the work prompt no longer carrie
   assert.match(out, /never write a \[\[\.\.\.\]\] marker/);
   assert.doesNotMatch(await groupTool.invoke({ groups: ['documents'] }), /a2ui|office_create/);
   const work = systemPrompt({ enabled: true, network: false }, '');
+  assert.match(work, /file tools \(ls, read_file, glob, grep, edit_file, write_file\)/);
   for (const gone of ['a2ui_show', 'flow_create', 'html_create', 'office_create', 'office_pptx_edit', 'browser_show']) {
     assert.ok(!work.includes(gone), gone);
   }

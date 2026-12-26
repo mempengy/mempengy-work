@@ -3,11 +3,10 @@ import { limitsOf } from '../../shared/limits';
 import { categoryOf, editedPath, effectOf } from '../../shared/policy';
 import type { HelperEdits } from './delegation-gate';
 import { textOf, toolMessagesOf } from './messages';
+import { verificationFor, verificationNote, type VerificationState } from './verification';
 
 /** Tools that look at things without changing them. A feature's own lookups count by their effect and limits below. */
 const LOOKUPS = new Set(['read_file', 'ls', 'search', 'ast_search', 'find_files', 'grep', 'glob']);
-/** A shell command that runs the project's tests or build: the usual last step before saying the work is done. */
-const VERIFYING = /\b(test|tests|check|verify|build|compile|package|lint)\b/;
 
 /** How many lookups in a row before the model is told it probably knows enough. The trace that prompted this took 43 calls to change one constant. */
 export const LOOKUP_BUDGET = 20;
@@ -18,15 +17,21 @@ interface ChatState {
   budgetNotes: number;
   edited: boolean;
   reviewed: boolean;
+  reviewAttempted: boolean;
   reviewNotes: number;
   files: Set<string>;
   lines: number;
+  verificationNoteKey?: string;
+  repairWarningKey?: string;
 }
 
 const stateFor = (map: Map<string, ChatState>, thread: string): ChatState => {
   let notes = map.get(thread);
   if (!notes) {
-    map.set(thread, (notes = { lookups: 0, budgetNotes: 0, edited: false, reviewed: false, reviewNotes: 0, files: new Set(), lines: 0 }));
+    map.set(
+      thread,
+      (notes = { lookups: 0, budgetNotes: 0, edited: false, reviewed: false, reviewAttempted: false, reviewNotes: 0, files: new Set(), lines: 0 })
+    );
   }
 
   return notes;
@@ -35,8 +40,7 @@ const stateFor = (map: Map<string, ChatState>, thread: string): ChatState => {
 /** A change this big is reviewed whatever its content: this many files, or this many lines added or replaced since the last review. */
 export const REVIEW_FILES = 3;
 export const REVIEW_LINES = 40;
-const REVIEW_NOTE =
-  'You made a sizeable change in this chat (several files or many lines) and have not asked the reviewer to look at it. Before you report the work as done, call task with subagent_type "reviewer". For smaller changes it is your call: skip it for anything you can fully check by reading the diff yourself.';
+const REVIEW_NOTE = 'Relevant checks pass for this sizeable change. Before reporting it done, ask task with subagent_type "reviewer" to inspect it once.';
 
 const linesIn = (text: unknown) => (typeof text === 'string' && text ? text.split('\n').length : 0);
 
@@ -65,6 +69,7 @@ type CallArgs = { command?: unknown; unsandboxed?: unknown; subagent_type?: unkn
 function trackHelperEdits(state: ChatState, { files, lines }: HelperEdits): void {
   state.edited = true;
   state.reviewed = false;
+  state.reviewAttempted = false;
   for (const file of files) {
     state.files.add(file);
   }
@@ -77,15 +82,10 @@ function trackHelperEdits(state: ChatState, { files, lines }: HelperEdits): void
 
 /** Records what a finished call changed about the run so far. */
 function trackProgress(state: ChatState, name: string, args: CallArgs, failed: boolean): void {
-  if (name === 'task' && args.subagent_type === 'reviewer') {
-    state.reviewed = true;
-    state.files.clear();
-    state.lines = 0;
-  }
-
   if (categoryOf(name) === 'edit' && !failed) {
     state.edited = true;
     state.reviewed = false;
+    state.reviewAttempted = false;
     state.files.add(editedPath(name, args) ?? '');
     state.lines += changedLines(name, args);
     state.reviewNotes = 0;
@@ -99,18 +99,28 @@ function trackProgress(state: ChatState, name: string, args: CallArgs, failed: b
   }
 }
 
-const isLookup = (name: string, runsVerification: boolean): boolean =>
-  LOOKUPS.has(name) || (effectOf(name) === 'read' && limitsOf(name).repeat === 'guard') || (name === 'bash' && !runsVerification);
+const isLookup = (name: string): boolean => LOOKUPS.has(name) || (effectOf(name) === 'read' && limitsOf(name).repeat === 'guard');
 
 /** The notes this call has earned, counted so each is given only a few times. */
-function dueNotes(state: ChatState, name: string, args: CallArgs, call: { failed: boolean; output: string; wasChecked: boolean }): string[] {
+function dueNotes(
+  state: ChatState,
+  name: string,
+  args: CallArgs,
+  call: { failed: boolean; output: string },
+  evidence: VerificationState,
+  relevant: boolean
+): string[] {
   const notes: string[] = [];
-  const runsVerification = name === 'bash' && VERIFYING.test(String(args.command ?? ''));
+  if ([...evidence.roots.values()].some((root) => root.reviewedRevision && root.reviewedRevision === root.revision)) {
+    state.reviewed = true;
+    state.files.clear();
+    state.lines = 0;
+  }
   if (!call.failed && args.unsandboxed === true && effectOf(name) === 'shell' && !/^(Plan mode is on|Error)/.test(call.output)) {
     notes.push(UNSANDBOXED_NOTE);
   }
 
-  if (isLookup(name, runsVerification)) {
+  if (isLookup(name)) {
     state.lookups++;
     if (state.lookups >= LOOKUP_BUDGET * (state.budgetNotes + 1) && state.budgetNotes < BUDGET_NOTES_MAX) {
       state.budgetNotes++;
@@ -118,16 +128,45 @@ function dueNotes(state: ChatState, name: string, args: CallArgs, call: { failed
     }
   }
 
-  if ((name === 'run_checks' || runsVerification || call.wasChecked) && needsReview(state)) {
+  if (relevant && allCurrentChecksPass(evidence) && needsReview(state)) {
     state.reviewNotes++;
     notes.push(REVIEW_NOTE);
+  }
+
+  const note = verificationNote(evidence);
+  if (relevant && note && !call.failed && state.verificationNoteKey !== `${evidence.requestId ?? ''}\0${note}`) {
+    state.verificationNoteKey = `${evidence.requestId ?? ''}\0${note}`;
+    notes.push(note);
+  }
+
+  const repairWarning = evidence.repeatedRepairWarning;
+  const repairWarningKey = repairWarning ? `${evidence.requestId ?? ''}\0${repairWarning}` : undefined;
+  if (relevant && repairWarning && repairWarningKey !== state.repairWarningKey) {
+    state.repairWarningKey = repairWarningKey;
+    notes.push(repairWarning);
   }
 
   return notes;
 }
 
+function allCurrentChecksPass(state: VerificationState): boolean {
+  const roots = [...state.roots.values()];
+  return (
+    roots.length > 0 &&
+    roots.every(
+      (root) =>
+        root.checks.size > 0 &&
+        root.checkScope === 'all' &&
+        !root.unmatched.length &&
+        !root.uncertain &&
+        root.checkRevision === root.revision &&
+        [...root.checks.values()].every((row) => row.status === 'passed')
+    )
+  );
+}
+
 const needsReview = (state: ChatState): boolean =>
-  state.edited && !state.reviewed && state.reviewNotes < 2 && (state.files.size >= REVIEW_FILES || state.lines >= REVIEW_LINES);
+  state.edited && !state.reviewed && !state.reviewAttempted && state.reviewNotes < 2 && (state.files.size >= REVIEW_FILES || state.lines >= REVIEW_LINES);
 
 /**
  * Three things the prompt asks for and models skip, done by watching the calls instead:
@@ -160,8 +199,16 @@ export function runNotes() {
         if (helperEdits) {
           trackHelperEdits(state, helperEdits);
         }
+        if (name === 'task' && args.subagent_type === 'reviewer' && !failed) {
+          // A reviewer may have requested a fix. Fresh checks are still required, but do not recursively ask again.
+          state.reviewAttempted = true;
+        }
 
-        const notes = dueNotes(state, name, args, { failed, output: textOf(message.content), wasChecked: !!message.additional_kwargs.wasChecked });
+        const source = request as typeof request & { messages?: unknown[]; state?: { messages?: unknown[] } };
+        const history = source.messages ?? source.state?.messages ?? [];
+        const hasVerificationEvent = Array.isArray(message.additional_kwargs?.verificationEvents) && message.additional_kwargs.verificationEvents.length > 0;
+        const evidence = hasVerificationEvent ? verificationFor([...history, ...toolMessagesOf(result)]) : verificationFor(history);
+        const notes = dueNotes(state, name, args, { failed, output: textOf(message.content) }, evidence, hasVerificationEvent);
         if (notes.length) {
           message.content = `${textOf(message.content)}\n\n${notes.map((note) => `[${note}]`).join('\n')}`;
         }

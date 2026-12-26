@@ -68,7 +68,8 @@ export class AgentService {
       personal: deps.personal,
       runBudget: deps.runBudget,
       extension: deps.extension,
-      callbacks: deps.callbacks
+      callbacks: deps.callbacks,
+      onToolOutcome: deps.onToolOutcome
     };
   }
 
@@ -264,6 +265,7 @@ export class AgentService {
         thread: await this.threadStream(options.threadId, agent),
         streamedText: options.role?.streamedText,
         emit,
+        onToolOutcome: this.deps.onToolOutcome,
         onCompacted: (summary) => {
           if (compactNow) {
             emit({ type: 'usage', input: Math.ceil((summary?.length ?? 0) / 4), limit });

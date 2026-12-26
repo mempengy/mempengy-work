@@ -65,6 +65,40 @@ test('multi_edit changes the file and reports it', async () => {
   assert.equal(readFileSync(join(dir, 'f.ts'), 'utf8'), '1 2');
 });
 
+test('a LangChain call envelope receives an error ToolMessage with the original id', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'edit-call-'));
+  const result = await multi.invoke(
+    {
+      type: 'tool_call',
+      id: 'fixed-call-id',
+      name: 'multi_edit',
+      args: { path: 'missing.ts', edits: [{ old_string: 'a', new_string: 'b' }] }
+    } as never,
+    cfg(dir)
+  );
+  assert.equal((result as { tool_call_id?: string }).tool_call_id, 'fixed-call-id');
+  assert.equal((result as { status?: string }).status, 'error');
+  assert.match(String((result as { content?: unknown }).content), /^Error: .{3,}/);
+});
+
+test('without a workspace the tool reports the plain error string', async () => {
+  const out = await multi.invoke({ path: 'missing.ts', edits: [{ old_string: 'a', new_string: 'b' }] }, {});
+  assert.equal(out, 'Error: This chat has no working folder.');
+});
+
+test('a read-only added root refuses the edit and leaves bytes unchanged', async () => {
+  const workspace = mkdtempSync(join(tmpdir(), 'edit-root-'));
+  const added = mkdtempSync(join(tmpdir(), 'edit-added-'));
+  const file = join(added, 'f.ts');
+  writeFileSync(file, 'before');
+  const out = await multi.invoke(
+    { path: file, edits: [{ old_string: 'before', new_string: 'after' }] },
+    { configurable: { workspace, folders: [added], readOnlyFolders: true } }
+  );
+  assert.match(String(out), /read-only/);
+  assert.equal(readFileSync(file, 'utf8'), 'before');
+});
+
 test('paths outside the workspace and inside .git are refused', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'edit-'));
   const other = mkdtempSync(join(tmpdir(), 'other-'));
@@ -104,14 +138,15 @@ test('duplicate match errors report the 1-based line numbers', async () => {
   assert.match(String(response.error), /at lines 1, 3/);
 });
 
-test('unpaged reads on large files are capped with an outline hint, while paged reads work', async () => {
+test('unpaged reads on large files are capped with an offset and limit hint, while paged reads work', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'read-cap-'));
   const body = `${Array.from({ length: 400 }, (_, i) => `const line${i + 1} = ${i + 1}`).join('\n')}\n`;
   writeFileSync(join(dir, 'big.ts'), body);
   const backend = new GuardedFilesystemBackend({ rootDir: dir, virtualMode: true });
   const unpaged = await backend.read('/big.ts');
   assert.match(String(unpaged.content), /File has 400 lines; showing lines 1-250/);
-  assert.match(String(unpaged.content), /symbols\("big\.ts"\)/);
+  assert.match(String(unpaged.content), /read_file with offset and limit/);
+  assert.doesNotMatch(String(unpaged.content), /symbols\(/);
   assert.doesNotMatch(String(unpaged.content), /const line350 = 350/);
   const paged = await backend.read('/big.ts', 340, 20);
   assert.match(String(paged.content), /const line350 = 350/);

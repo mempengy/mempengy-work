@@ -3,8 +3,8 @@ import { createMiddleware, ToolMessage } from 'langchain';
 import { limitsOf } from '../../shared/limits';
 import { effectOf } from '../../shared/policy';
 import { KEEP_RECENT, MIN_CHARS } from './clear-results';
-import { staleMessage } from './file-stamps';
-import { textOf } from './messages';
+import { currentFileVersion } from './file-stamps';
+import { textOf, toolMessagesOf } from './messages';
 import { inWorkspace } from './workspace-path';
 import { foldersOf, rootFor } from './roots';
 
@@ -21,20 +21,60 @@ interface MsgLike {
   content?: unknown;
   tool_call_id?: unknown;
   tool_calls?: CallLike[];
+  additional_kwargs?: Record<string, unknown>;
 }
 
-const DEDUP_PREFIX = '[Unchanged since your recent read_file';
+interface ReadState {
+  messages?: MsgLike[];
+  /** Set once older messages were summarized: the model no longer sees those before the cut-off. */
+  _summarizationEvent?: { cutoffIndex?: number };
+}
 
-function readKey(args: Record<string, unknown> | undefined): string | null {
+interface ReadScope {
+  keepRecent?: number;
+  workspace?: string;
+  folders?: string[];
+  version?: string;
+}
+
+interface FileReadVersion {
+  root: string;
+  path: string;
+  version: string;
+}
+
+export const DEDUP_PREFIX = '[Unchanged since your recent read_file';
+const MAX_DEDUP_PATH = 300;
+
+function readTarget(args: Record<string, unknown> | undefined, scope: ReadScope = {}): { root: string; path: string } | null {
   const path = pathArgument(args);
   if (!path) {
+    return null;
+  }
+
+  if (!scope.workspace) {
+    return { root: '', path: path.replace(/^\/+/, '') };
+  }
+
+  try {
+    const at = rootFor(scope.workspace, scope.folders ?? [], path);
+
+    return { root: at.root, path: at.path.replace(/^\/+/, '') };
+  } catch {
+    return null;
+  }
+}
+
+function readKey(args: Record<string, unknown> | undefined, scope: ReadScope = {}): string | null {
+  const target = readTarget(args, scope);
+  if (!target) {
     return null;
   }
 
   const off = typeof args?.offset === 'number' ? args.offset : '';
   const lim = typeof args?.limit === 'number' ? args.limit : '';
 
-  return `${path.replace(/^\/+/, '')}\0${off}\0${lim}`;
+  return JSON.stringify([target.root, target.path, off, lim]);
 }
 
 /** The file a tool call names, under either argument name. */
@@ -50,55 +90,95 @@ function pathArgument(args: { file_path?: unknown; path?: unknown } | undefined)
  * True when an identical `read_file` call already succeeded within the last `KEEP_RECENT` tool results (so it is still
  * verbatim in the model's context, never cleared by `clearOldResults`), and no mutating tool ran after it.
  */
-export function hasRecentUnchangedRead(messages: readonly unknown[], args: Record<string, unknown>): boolean {
-  const target = readKey(args);
+function asReadState(input: readonly unknown[] | ReadState): ReadState {
+  return Array.isArray(input) ? { messages: input as MsgLike[] } : (input as ReadState);
+}
+
+function recentToolResults(state: ReadState, keepRecent: number): MsgLike[] {
+  const messages = state.messages ?? [];
+  const seen = messages.slice(Math.max(0, state._summarizationEvent?.cutoffIndex ?? 0));
+  const toolMessages = seen.filter((message) => message._getType?.() === 'tool');
+  const returnedIds = new Set(toolMessages.map((message) => (typeof message.tool_call_id === 'string' ? message.tool_call_id : '')).filter(Boolean));
+  const latestCalls = seen.filter((message) => message._getType?.() === 'ai').at(-1)?.tool_calls ?? [];
+  const pending = latestCalls.filter((call) => typeof call.id === 'string' && !returnedIds.has(call.id)).length;
+  const slots = Math.max(0, Math.floor(keepRecent) - pending);
+
+  return slots === 0 ? [] : toolMessages.slice(-slots);
+}
+
+/** Only identical successful reads still visible in the projected history can replace a real read. */
+export function hasRecentUnchangedRead(input: readonly unknown[] | ReadState, args: Record<string, unknown>, scope: ReadScope = {}): boolean {
+  return !!recentUnchangedRead(input, args, scope);
+}
+
+/** The known, version-matched read result that still proves the requested range is unchanged. */
+function recentUnchangedRead(input: readonly unknown[] | ReadState, args: Record<string, unknown>, scope: ReadScope = {}): MsgLike | undefined {
+  const target = readKey(args, scope);
   if (!target) {
+    return undefined;
+  }
+
+  const state = asReadState(input);
+  const callArgs = callArgsOf(state);
+
+  for (const message of recentToolResults(state, scope.keepRecent ?? KEEP_RECENT).reverse()) {
+    // Any tool that can modify files invalidates earlier reads (bash may also modify files).
+    if (isMutatingResult(message)) {
+      return undefined;
+    }
+
+    if (matchesRead(message, target, callArgs, scope)) {
+      return message;
+    }
+  }
+
+  return undefined;
+}
+
+function callArgsOf(state: ReadState): Map<string, Record<string, unknown>> {
+  const cutoff = Math.max(0, state._summarizationEvent?.cutoffIndex ?? 0);
+  const callArgs = new Map<string, Record<string, unknown>>();
+  for (const message of (state.messages ?? []).slice(cutoff)) {
+    for (const call of message.tool_calls ?? []) {
+      if (typeof call?.id === 'string' && call.args && typeof call.args === 'object') {
+        callArgs.set(call.id, call.args);
+      }
+    }
+  }
+
+  return callArgs;
+}
+
+function isMutatingResult(message: MsgLike): boolean {
+  const name = String(message.name ?? '');
+
+  return limitsOf(name).changes || effectOf(name) === 'shell';
+}
+
+function matchesRead(message: MsgLike, target: string, callArgs: Map<string, Record<string, unknown>>, scope: ReadScope): boolean {
+  if (message.name !== 'read_file' || message.status === 'error') {
     return false;
   }
 
-  const callArgs = new Map<string, Record<string, unknown>>();
-  const toolIndices: number[] = [];
-  messages.forEach((raw, i) => {
-    const message = raw as MsgLike | undefined;
-    if (Array.isArray(message?.tool_calls)) {
-      for (const call of message.tool_calls) {
-        if (typeof call?.id === 'string' && call.args && typeof call.args === 'object') {
-          callArgs.set(call.id, call.args);
-        }
-      }
-    }
-
-    if (message?._getType?.() === 'tool') {
-      toolIndices.push(i);
-    }
-  });
-
-  const recent = toolIndices.slice(-KEEP_RECENT);
-  for (let i = recent.length - 1; i >= 0; i--) {
-    const message = messages[recent[i]] as MsgLike;
-    const name = String(message.name ?? '');
-    // Any tool that can modify files invalidates earlier reads (bash may also modify files).
-    if (limitsOf(name).changes || effectOf(name) === 'shell') {
-      return false;
-    }
-
-    if (name !== 'read_file' || message.status === 'error') {
-      continue;
-    }
-
-    const text = textOf(message.content);
-    if (text.startsWith('[Earlier ') || text.startsWith(DEDUP_PREFIX) || /^Error/i.test(text)) {
-      continue;
-    }
-
-    const id = typeof message.tool_call_id === 'string' ? message.tool_call_id : '';
-    const prev = callArgs.get(id);
-    if (prev && readKey(prev) === target) {
-      return true;
-    }
+  const text = textOf(message.content);
+  if (text.startsWith('[Earlier ') || text.startsWith(DEDUP_PREFIX)) {
+    return false;
   }
 
-  return false;
+  const id = typeof message.tool_call_id === 'string' ? message.tool_call_id : '';
+  const previousArgs = callArgs.get(id);
+  if (!previousArgs || readKey(previousArgs, scope) !== target) {
+    return false;
+  }
+
+  if (!scope.version) {
+    return true;
+  }
+
+  const stamped = message.additional_kwargs?.fileReadVersion as FileReadVersion | undefined;
+  const targetPath = readTarget(previousArgs, scope);
+
+  return !!stamped && !!targetPath && stamped.version === scope.version && stamped.root === targetPath.root && stamped.path === targetPath.path;
 }
 
 /** What a read of an artifact returned: the line that names it, and the text after the blank line. */
@@ -108,18 +188,9 @@ function splitArtifact(text: string): { id?: string; head: string; body: string 
   return { id: /^# artifact #(\d+) /.exec(text)?.[1], head: text.slice(0, at), body: at < 0 ? '' : text.slice(at + 2) };
 }
 
-interface ReadState {
-  messages?: MsgLike[];
-  /** Set once older messages were summarized: the model no longer sees those before the cut-off. */
-  _summarizationEvent?: { cutoffIndex?: number };
-}
-
 /** The tool results the model still sees whole when this step's own results have joined them. */
-function resultsInView({ messages = [], _summarizationEvent: summary }: ReadState): MsgLike[] {
-  const seen = messages.slice(summary?.cutoffIndex ?? 0);
-  const running = seen.filter((message) => message._getType?.() === 'ai').at(-1)?.tool_calls?.length ?? 1;
-
-  return seen.filter((message) => message._getType?.() === 'tool').slice(-Math.max(1, KEEP_RECENT - running));
+function resultsInView(state: ReadState, keepRecent = KEEP_RECENT): MsgLike[] {
+  return recentToolResults(state, keepRecent);
 }
 
 /**
@@ -155,38 +226,136 @@ interface ReadRequest {
 }
 
 /** The note that stands in for a `read_file` result the model still has, or undefined when the file must be read. */
-function repeatedFileRead(request: ReadRequest): ToolMessage | undefined {
+function repeatedFileRead(request: ReadRequest, keepRecent: number): ToolMessage | undefined {
   const args = (request.toolCall.args ?? {}) as Record<string, unknown>;
-  const cfg = (request.runtime as { configurable?: { workspace?: string; folders?: string[]; thread_id?: unknown } } | undefined)?.configurable;
-  const workspace = cfg?.workspace;
+  const config = (request.runtime as { configurable?: { workspace?: string; folders?: string[]; thread_id?: unknown } } | undefined)?.configurable;
+  const workspace = config?.workspace;
   const shown = pathArgument(args);
   const messages = (request.state as { messages?: unknown[] } | undefined)?.messages;
-  if (workspace && shown && Array.isArray(messages) && hasRecentUnchangedRead(messages, args)) {
-    try {
-      const at = rootFor(workspace, foldersOf({ configurable: cfg }), shown);
-      const abs = inWorkspace(at.root, at.path);
-      const thread = cfg?.thread_id ? String(cfg.thread_id) : '';
-      if (staleMessage(abs, shown, thread) === null) {
-        return new ToolMessage({
-          content: `${DEDUP_PREFIX} of ${shown}. Refer to that earlier result instead of re-reading it.]`,
-          tool_call_id: request.toolCall.id ?? randomUUID(),
-          name: 'read_file',
-          status: 'success'
-        });
-      }
-    } catch {
-      // Path outside workspace or unreadable: let the real tool handle it.
-    }
+  const source = workspace && shown && Array.isArray(messages) ? repeatedReadSource({ request, args, workspace, shown, keepRecent }) : undefined;
+  if (!source) {
+    return undefined;
   }
 
-  return undefined;
+  return new ToolMessage({
+    content: source.content as ConstructorParameters<typeof ToolMessage>[0]['content'],
+    tool_call_id: request.toolCall.id ?? randomUUID(),
+    name: 'read_file',
+    status: 'success',
+    additional_kwargs: {
+      ...source.additional_kwargs,
+      deduplicatedReadFrom: source.tool_call_id,
+      deduplicatedReadPath: shown.slice(0, MAX_DEDUP_PATH)
+    }
+  });
+}
+
+function repeatedReadSource({
+  request,
+  args,
+  workspace,
+  shown,
+  keepRecent
+}: {
+  request: ReadRequest;
+  args: Record<string, unknown>;
+  workspace: string;
+  shown: string;
+  keepRecent: number;
+}): MsgLike | undefined {
+  const config = (request.runtime as { configurable?: { workspace?: string; folders?: string[]; thread_id?: unknown } } | undefined)?.configurable;
+  const messages = (request.state as { messages?: unknown[] } | undefined)?.messages;
+  if (!Array.isArray(messages)) {
+    return undefined;
+  }
+
+  const scope = freshnessScope({
+    workspace,
+    folders: foldersOf({ configurable: config }),
+    shown,
+    thread: config?.thread_id ? String(config.thread_id) : '',
+    keepRecent
+  });
+  if (!scope?.version) {
+    return undefined;
+  }
+
+  const state = (request.state ?? {}) as ReadState;
+  const source = recentUnchangedRead({ ...state, messages: messages as MsgLike[] }, args, scope);
+
+  return source && typeof source.tool_call_id === 'string' ? source : undefined;
+}
+
+function freshnessScope({
+  workspace,
+  folders,
+  shown,
+  thread,
+  keepRecent
+}: {
+  workspace: string;
+  folders: string[];
+  shown: string;
+  thread: string;
+  keepRecent: number;
+}): ReadScope | undefined {
+  try {
+    const at = rootFor(workspace, folders, shown);
+    const version = currentFileVersion(inWorkspace(at.root, at.path), thread);
+
+    return version ? { keepRecent, workspace, folders, version } : undefined;
+  } catch {
+    // Path outside workspace or unreadable: let the real tool handle it.
+    return undefined;
+  }
+}
+
+function rememberReadVersion<Result>(result: Result, request: ReadRequest): Result {
+  const args = (request.toolCall.args ?? {}) as Record<string, unknown>;
+  const config = (request.runtime as { configurable?: { workspace?: string; folders?: string[]; thread_id?: unknown } } | undefined)?.configurable;
+  if (!config?.workspace) {
+    return result;
+  }
+
+  const shown = pathArgument(args);
+  if (!shown) {
+    return result;
+  }
+
+  try {
+    const at = rootFor(config.workspace, config.folders ?? [], shown);
+    const version = currentFileVersion(inWorkspace(at.root, at.path), config.thread_id ? String(config.thread_id) : '');
+    if (!version) {
+      return result;
+    }
+
+    for (const message of toolMessagesOf(result)) {
+      if (message.name !== 'read_file' || message.status === 'error') {
+        continue;
+      }
+
+      const content = textOf(message.content);
+      if (content.startsWith('[Earlier ') || content.startsWith(DEDUP_PREFIX)) {
+        continue;
+      }
+
+      message.additional_kwargs = {
+        ...message.additional_kwargs,
+        fileReadVersion: { root: at.root, path: at.path.replace(/^\/+/, ''), version } satisfies FileReadVersion
+      };
+    }
+  } catch {
+    // A path that cannot be resolved receives no freshness evidence.
+  }
+
+  return result;
 }
 
 /**
  * Skips redundant `read_file` calls when the exact same file range was already read in the recent uncapped window,
  * no mutating tool ran in between, and the file has not changed on disk. An artifact is read, and its text left out when it is the same.
  */
-export function dedupeReads() {
+export function dedupeReads(keepRecent = KEEP_RECENT) {
   return createMiddleware({
     name: 'dedupeReads',
     wrapToolCall: async (request, handler) => {
@@ -196,9 +365,18 @@ export function dedupeReads() {
         return ToolMessage.isInstance(result) ? withoutRepeatedText(result, (request.state ?? {}) as ReadState) : result;
       }
 
-      const repeated = request.toolCall.name === 'read_file' ? repeatedFileRead(request) : undefined;
+      if (request.toolCall.name !== 'read_file') {
+        return handler(request);
+      }
 
-      return repeated ?? handler(request);
+      const repeated = repeatedFileRead(request, keepRecent);
+      if (repeated) {
+        return repeated;
+      }
+
+      const result = await handler(request);
+
+      return rememberReadVersion(result, request);
     }
   });
 }

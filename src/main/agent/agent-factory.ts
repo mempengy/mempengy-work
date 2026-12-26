@@ -19,11 +19,16 @@ import { ignoredArguments } from './arg-check';
 import { runNotes } from './run-notes';
 import { summarizerFor } from './history-limits';
 import { type Build, editDiagnostics, subagentsFor, withSuffix } from './helpers';
+import { scopedInstructionsMiddleware } from './scoped-instructions';
 import type { DiagnosticsDeps } from './diagnostics-middleware';
+import type { SnapshotStore } from '../snapshots';
+import { verificationMiddleware } from './verification-middleware';
 import { steering, withSubagentSteering } from './steering';
 import { dedupeReads } from './read-dedup';
+import { projectDeduplicatedReads } from './read-projection';
+import { KEEP_RECENT } from './clear-results';
 import { loopGuard } from './loop-guard';
-import { CONTRIB_GROUPS, deferTools, WORK_DEFERRED, withOptionalGroups } from './tool-groups';
+import { CONTRIB_GROUPS, deferTools, deferredGroupsForTools, toolGroupTools, WORK_DEFERRED, withOptionalGroups } from './tool-groups';
 import { pruneScreenshots } from './screenshots';
 import { RUN_LIMITS } from '../../shared/limits';
 import { runBudget } from './run-budget';
@@ -32,7 +37,7 @@ import { callGate } from './call-gate';
 import { toolImages, type ImageSupport } from './tool-images';
 import { toolResultOrder } from './tool-results';
 import type { AgentExtension } from './extension';
-import { BUILDER_RULES, codingPrompt, SKILL_SHELL_NOTE, systemPrompt, WRITE_TODOS_DESCRIPTION, WRITE_TODOS_PROMPT } from './prompts';
+import { codeGuidanceMiddleware, codingPrompt, SKILL_SHELL_NOTE, systemPrompt, WRITE_TODOS_DESCRIPTION, WRITE_TODOS_PROMPT } from './prompts';
 import type { NetworkApprovals } from './network-approvals';
 import { streamSummaries } from './summaries';
 import { base, type ModelProfile } from './profiles';
@@ -78,6 +83,8 @@ export interface AgentBlueprint {
   networkApprovals?: NetworkApprovals;
   /** Runs checks on edited files in code chats; absent in tests. */
   diagnostics?: Pick<DiagnosticsDeps, 'sandboxManager' | 'getSandboxSettings'>;
+  /** Optional folder revisions for verification events. */
+  snapshots?: Pick<SnapshotStore, 'track' | 'diff'>;
   /** Whether a chat is in plan mode right now, read on every tool call. */
   isPlanning?: (threadId: string) => boolean;
   /** Orchestrator's hold on the editing helpers, set when the builder is offered. */
@@ -159,12 +166,32 @@ function promptFor(blueprint: AgentBlueprint, tools: StructuredTool[], promptSuf
     : blueprint.instructions;
   const kindPrompt =
     blueprint.mode === 'code' ? codingPrompt(blueprint.sandbox, instructions, blueprint.personaName) : workPrompt(blueprint, tools, instructions);
-  const basePrompt = withSuffix(blueprint.hasBuilder ? `${kindPrompt}\n\n${BUILDER_RULES}` : kindPrompt, promptSuffix);
+  const basePrompt = withSuffix(kindPrompt, promptSuffix);
   if (!blueprint.role) {
     return basePrompt + (blueprint.extension?.promptNoteInEveryMode?.(new Set(tools.map((tool) => tool.name))) ?? '');
   }
 
   return withSuffix(basePrompt, blueprint.role.prompt);
+}
+
+/** Restricts the group catalog to capabilities surviving static role, model and vision filters. */
+function groupCatalogTools(blueprint: AgentBlueprint, mode: ThreadMode, tuning: ModelProfile['settings'], tools: StructuredTool[]): StructuredTool[] {
+  if (mode !== 'code') {
+    return tools;
+  }
+
+  const names = tools
+    .filter((tool) => !blueprint.role || blueprint.role.tools.includes(tool.name))
+    .filter((tool) => !tuning.excludedTools?.includes(tool.name))
+    .filter((tool) => blueprint.role || !blueprint.extension?.roleOnlyTools?.names.includes(tool.name))
+    .map((tool) => tool.name);
+  const groups = deferredGroupsForTools(names, deferredGroups(mode, tuning.deferredGroups));
+  if (!groups.length) {
+    return tools.filter((tool) => tool.name !== 'use_tools');
+  }
+
+  const groupTool = toolGroupTools(groups)[0] as unknown as StructuredTool;
+  return tools.map((tool) => (tool.name === 'use_tools' ? groupTool : tool));
 }
 
 function workPrompt(blueprint: AgentBlueprint, tools: StructuredTool[], instructions: string): string {
@@ -212,7 +239,7 @@ function runGuards({ blueprint, mode, tuning, nudges }: Build) {
     // A short tip when bash is used for something a dedicated tool does better (reading files, git reads, finding code). Outside the plan guard, so a refusal carries it too.
     toolNudges(mode, nudges),
     // Deduplicate identical read_file calls when the earlier read is still in recent history and unchanged on disk.
-    dedupeReads(),
+    dedupeReads(tuning.keepRecent ?? KEEP_RECENT),
     // Notes on the result of a call: ran unsandboxed, changed code not yet reviewed, too many lookups in a row.
     ...(mode === 'code' ? [runNotes()] : []),
     // The same call giving the same result again and again, with nothing changed: a note, then a refusal.
@@ -262,11 +289,15 @@ function historyLimits(build: Build, backend: ReturnType<typeof backendFor>) {
 export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const backend = backendFor(blueprint);
   const mode = blueprint.mode ?? 'work';
-  const tools = describeBash(mode, withOptionalGroups(toolsForMode(mode, blueprint.tools), !!blueprint.images?.vision));
   const tuning = (blueprint.profile ?? base).settings;
+  const offeredTools = describeBash(mode, withOptionalGroups(toolsForMode(mode, blueprint.tools), !!blueprint.images?.vision));
+  const tools = groupCatalogTools({ ...blueprint, mode }, mode, tuning, offeredTools);
   const model = streamSummaries(blueprint.model);
   const toolNames = new Set(tools.map((tool) => tool.name));
-  const guards = blueprint.extension?.middleware?.(toolNames) ?? [];
+  const guards = [
+    ...(blueprint.extension?.middleware?.(toolNames) ?? []),
+    ...(mode === 'code' ? [scopedInstructionsMiddleware(blueprint.isPlanning), verificationMiddleware(blueprint.snapshots)] : [])
+  ];
   const nudges = blueprint.extension?.nudges?.(toolNames) ?? [];
   const build: Build = { blueprint, mode, tuning, model, guards, nudges };
   const interruptOn = interruptFor(blueprint.permission, {
@@ -280,6 +311,7 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
     offered: new Set(tools.map((tool) => tool.name)),
     isSureToFail: blueprint.extension?.isSureToFail
   });
+  const subagents = subagentsFor(build, backend, tools, interruptOn);
   const agent = createDeepAgent({
     model,
     backend,
@@ -292,10 +324,16 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
       }
     ],
     checkpointer: blueprint.checkpointer,
-    middleware: [...toolVisibility(build), ...runGuards(build), ...workChecks(build), ...historyLimits(build, backend)],
+    middleware: [
+      ...toolVisibility(build),
+      ...runGuards(build),
+      ...workChecks(build),
+      ...historyLimits(build, backend),
+      ...(mode === 'code' ? [codeGuidanceMiddleware(subagents.map((subagent) => subagent.name)), projectDeduplicatedReads()] : [])
+    ],
     ...(blueprint.skillSources.length ? { skills: blueprint.skillSources } : {}),
     tools: [...tools, ...blueprint.externalTools],
-    subagents: subagentsFor(build, backend, tools, interruptOn),
+    subagents,
     interruptOn,
     systemPrompt: promptFor({ ...blueprint, mode }, tools, tuning.promptSuffix)
   });

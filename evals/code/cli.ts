@@ -13,13 +13,14 @@
  */
 import { readFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { PROFILES, profileById } from '../../src/main/agent/profiles';
+import { PROFILES, profileById, type ModelProfile } from '../../src/main/agent/profiles';
 import { appModels } from './models';
 import { runTask, type RunResult } from './run';
 import { summarize } from './report';
 import { readPrices } from './prices';
 import { HELPER_ROLES, type HelperModels } from '../../src/shared/ipc/settings';
 import { TASKS } from './tasks';
+import { CANDIDATES, pairedCases, selectCandidate, type EvalArm, type EvalCandidate } from './candidates';
 
 const here = import.meta.dirname;
 
@@ -86,6 +87,14 @@ function profilesNamed(ids: string[]) {
   });
 }
 
+function candidateNamed(options: Record<string, string[]>) {
+  if ((options.candidate?.length ?? 0) > 1) {
+    throw new Error('Use one --candidate <id> per paired run.');
+  }
+
+  return selectCandidate(options.candidate?.[0], options.profile ?? [], CANDIDATES);
+}
+
 function parseRunFlags(rest: string[]) {
   const options = flags(rest);
   const models = options.model ?? [];
@@ -100,6 +109,7 @@ function parseRunFlags(rest: string[]) {
   }
 
   const reps = Number(options.reps?.[0] ?? 1);
+  const candidate = candidateNamed(options);
   const profiles = profilesNamed(options.profile ?? ['auto']);
 
   const helpers: Partial<HelperModels> = {};
@@ -118,6 +128,7 @@ function parseRunFlags(rest: string[]) {
     tasks,
     reps,
     profiles,
+    candidate,
     keep: options.keep?.[0] === 'true',
     helperModels: Object.keys(helpers).length ? helpers : undefined,
     prices
@@ -125,7 +136,7 @@ function parseRunFlags(rest: string[]) {
 }
 
 async function runEvals(rest: string[]) {
-  const { models, tasks, reps, profiles, keep, helperModels, prices } = parseRunFlags(rest);
+  const { models, tasks, reps, profiles, candidate, keep, helperModels, prices } = parseRunFlags(rest);
   const facts = await appModels([...models, ...Object.values(helperModels ?? {})]);
   mkdirSync(join(here, '..', 'results'), { recursive: true });
   const file = join(here, '..', 'results', `${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`);
@@ -135,13 +146,24 @@ async function runEvals(rest: string[]) {
     repetitions.push(rep);
   }
 
-  const cases = models.flatMap((model) => profiles.flatMap((profile) => tasks.flatMap((task) => repetitions.map((rep) => ({ model, profile, task, rep })))));
-  for (const { model, profile, task, rep } of cases) {
-    const result = await runTask(task, { model, helperModels, rep, profile, facts, resolveModel: facts.resolveModel, keep });
+  const cases: Array<{ model: string; task: (typeof tasks)[number]; rep: number; profile?: ModelProfile; candidate?: EvalCandidate; arm?: EvalArm }> = candidate
+    ? pairedCases(models, tasks, repetitions).map((item) => ({ ...item, profile: undefined, candidate }))
+    : models.flatMap((model) => profiles.flatMap((profile) => tasks.flatMap((task) => repetitions.map((rep) => ({ model, profile, task, rep })))));
+  for (const { model, profile, task, rep, candidate: pairedCandidate, arm } of cases) {
+    const result = await runTask(task, {
+      model,
+      helperModels,
+      rep,
+      profile,
+      ...(pairedCandidate ? { candidate: pairedCandidate, arm } : {}),
+      facts,
+      resolveModel: facts.resolveModel,
+      keep
+    });
     all.push(result);
     appendFileSync(file, `${JSON.stringify(result)}\n`);
     console.log(
-      `${result.pass ? 'PASS' : 'FAIL'}  ${task.id}  ${model} [${result.profile}] #${rep}  ${result.seconds}s  ${result.modelCalls} calls  ${result.inputTokens}+${result.outputTokens} tokens  ${result.ended}${result.pass ? '' : `  ${(result.error ?? result.detail).replace(/\s+/g, ' ').slice(0, 120)}`}`
+      `${result.pass ? 'PASS' : 'FAIL'}  ${task.id}  ${model} [${result.profile}]${result.arm ? ` ${result.arm}:${result.candidate}` : ''} #${rep}  ${result.seconds}s  ${result.modelCalls} calls  ${result.inputTokens}+${result.outputTokens} tokens  ${result.ended}${result.pass ? '' : `  ${(result.error ?? result.detail).replace(/\s+/g, ' ').slice(0, 120)}`}`
     );
     if (result.folder) {
       console.log(`      kept ${result.folder}`);
@@ -168,7 +190,7 @@ async function main() {
 
   if (cmd !== 'run') {
     console.log(
-      'Usage: cli.ts run --model <provider:model> [--task <id>] [--reps N] [--profile <id>] [--keep] [--explore|--research|--quick <p:m>] [--prices <file>] | report <files> [--prices <file>] | list'
+      'Usage: cli.ts run --model <provider:model> [--task <id>] [--reps N] [--profile <id> | --candidate <id>] [--keep] [--explore|--research|--quick <p:m>] [--prices <file>] | report <files> [--prices <file>] | list'
     );
     process.exit(2);
   }

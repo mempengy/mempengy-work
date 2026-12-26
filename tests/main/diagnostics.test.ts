@@ -98,7 +98,10 @@ test('no check runs when the chat may not run commands unasked, the sandbox is o
   await make(false).wrapToolCall(call('edit_file', { file_path: 'src/a.ts' }, dir), ok);
   await make(true, false).wrapToolCall(call('edit_file', { file_path: 'src/a.ts' }, dir), ok);
   await make(true).wrapToolCall(call('read_file', { file_path: 'src/a.ts' }, dir), ok);
-  await make(true).wrapToolCall(call('edit_file', { file_path: 'src/a.ts' }, dir), async () => new ToolMessage({ content: 'Error: nope', tool_call_id: 'c' }));
+  await make(true).wrapToolCall(
+    call('edit_file', { file_path: 'src/a.ts' }, dir),
+    async () => new ToolMessage({ content: 'Error: nope', tool_call_id: 'c', status: 'error' })
+  );
   assert.equal(ran, 0);
   await make(true).wrapToolCall(call('edit_file', { file_path: 'src/a.ts' }, dir), ok);
   assert.equal(ran, 1);

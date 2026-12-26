@@ -3,6 +3,8 @@
  * records what it cost and whether the result passes the task's own check. The model is the only thing swapped in.
  */
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
+import { createHash } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,21 +25,31 @@ import { LspService } from '../../contrib/lsp/service';
 import { SandboxManager, scrubbedEnv } from '../../src/main/sandbox';
 import { SearchService } from '../../src/main/search';
 import type { AgentEvent } from '../../src/shared/events';
+import type { VerificationObservation } from '../../src/main/agent/verification';
 import { HELPER_ROLES, type HelperModels } from '../../src/shared/ipc/settings';
 import { Meter, sumUsage, type ModelUsage } from './meter';
 import type { EvalTask } from './tasks';
+import { applyCandidate, type EvalArm, type EvalCandidate } from './candidates';
+import { RunObserver, type RunObservationFields } from './observations';
 
-export interface RunResult {
+export interface RunResult extends RunObservationFields {
   task: string;
   model: string;
   /** The profile the run used. Missing in results saved before profiles. */
   profile?: string;
+  /** Candidate for a paired experiment, when this result belongs to one. */
+  candidate?: string;
+  /** Paired arm; absent on ordinary single-profile runs. */
+  arm?: EvalArm;
+  /** Hash of the initial fixture files. Missing in older result files. */
+  fixtureVersion?: string;
   rep: number;
   pass: boolean;
   detail: string;
   /** How the run ended: done, asked (the agent stopped to ask the user), stopped, error or timeout. */
   ended: 'done' | 'asked' | 'stopped' | 'error' | 'timeout';
   seconds: number;
+  modelIntervals?: Array<{ model: string; callId: string; startedAtMs: number; endedAtMs?: number; helper?: boolean }>;
   modelCalls: number;
   inputTokens: number;
   outputTokens: number;
@@ -71,12 +83,71 @@ export interface RunOptions {
   facts?: Pick<AppModels, 'contextLimit' | 'seesImages' | 'takesImagesInToolResults'>;
   /** Use this profile in place of the one that applies to the model. */
   profile?: ModelProfile;
+  candidate?: EvalCandidate;
+  arm?: EvalArm;
   /** Stop a run after this long. */
   timeoutMs?: number;
   /** Tokens before the agent asks whether to go on (the app's own limit by default). */
   runBudget?: number;
   /** Leave the folder behind, to look at what the agent did. */
   keep?: boolean;
+}
+
+const SHUTDOWN_GRACE_MS = 5_000;
+
+interface TimedRunResult {
+  timedOut: boolean;
+  settled: boolean;
+  failed: boolean;
+  error?: unknown;
+}
+
+/** Stops timed-out work and waits briefly for it to settle before the caller touches its files. */
+export async function settleRunWithTimeout(
+  run: Promise<unknown>,
+  timeoutMs: number,
+  stop: () => void,
+  shutdownGraceMs = SHUTDOWN_GRACE_MS
+): Promise<TimedRunResult> {
+  let timeout: NodeJS.Timeout | undefined;
+  let shutdownTimer: NodeJS.Timeout | undefined;
+  const settlement = run.then(
+    () => ({ kind: 'settled' as const }),
+    (error: unknown) => ({ kind: 'rejected' as const, error })
+  );
+  const first = await Promise.race([
+    settlement,
+    new Promise<{ kind: 'timeout' }>((resolve) => (timeout = setTimeout(() => resolve({ kind: 'timeout' }), timeoutMs)))
+  ]);
+  clearTimeout(timeout);
+  if (first.kind !== 'timeout') {
+    return { timedOut: false, settled: true, failed: first.kind === 'rejected', ...(first.kind === 'rejected' ? { error: first.error } : {}) };
+  }
+
+  stop();
+  const afterStop = await Promise.race([
+    settlement,
+    new Promise<{ kind: 'shutdown-timeout' }>((resolve) => (shutdownTimer = setTimeout(() => resolve({ kind: 'shutdown-timeout' }), shutdownGraceMs)))
+  ]);
+  clearTimeout(shutdownTimer);
+
+  return {
+    timedOut: true,
+    settled: afterStop.kind !== 'shutdown-timeout',
+    failed: afterStop.kind === 'rejected',
+    ...(afterStop.kind === 'rejected' ? { error: afterStop.error } : {})
+  };
+}
+
+/** Starts and stops one evaluation thread by the same ID, including when its timeout fires. */
+export function runThreadWithTimeout(options: {
+  threadId: string;
+  send: (threadId: string) => Promise<unknown>;
+  stop: (threadId: string) => void;
+  timeoutMs: number;
+  shutdownGraceMs?: number;
+}): Promise<TimedRunResult> {
+  return settleRunWithTimeout(options.send(options.threadId), options.timeoutMs, () => options.stop(options.threadId), options.shutdownGraceMs);
 }
 
 function lay(dir: string, files: Record<string, string>) {
@@ -92,7 +163,11 @@ function lay(dir: string, files: Record<string, string>) {
 }
 
 /** The agent as the app builds it for code mode, over the run's folder. */
-function createCodeAgent(task: EvalTask, options: RunOptions, run: { dir: string; spill: string; meter: Meter }) {
+function createCodeAgent(
+  task: EvalTask,
+  options: RunOptions,
+  run: { dir: string; spill: string; meter: Meter; onToolOutcome: (observation: VerificationObservation) => void }
+) {
   const { dir, spill, meter } = run;
   const sandbox = new SandboxManager();
   const settings = () => ({ enabled: true, network: false });
@@ -101,7 +176,8 @@ function createCodeAgent(task: EvalTask, options: RunOptions, run: { dir: string
   const lsp = new LspService({ spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, settings()) });
   const windowOf = (id: string) => options.facts?.contextLimit(id) ?? contextLimit(id);
   // Matched on the model's real window: a task that shrinks the window to force summaries must not turn every model into `local`.
-  const profile = options.profile ?? profileFor(modelInfo(options.model, windowOf(options.model)));
+  const normalProfile = options.profile ?? profileFor(modelInfo(options.model, windowOf(options.model)));
+  const profile = options.arm === 'candidate' && options.candidate ? applyCandidate(normalProfile, options.candidate) : normalProfile;
   const svc = new AgentService({
     // The profile asked for is the run's model's; a helper's own model is tuned as the app would tune it.
     profileFor: (id, window) => (id === options.model ? profile : profileFor(modelInfo(id, window))),
@@ -109,6 +185,7 @@ function createCodeAgent(task: EvalTask, options: RunOptions, run: { dir: string
     ...(options.facts ? { seesImages: options.facts.seesImages, takesImagesInToolResults: options.facts.takesImagesInToolResults } : {}),
     resolveModel: options.resolveModel,
     callbacks: [meter],
+    onToolOutcome: run.onToolOutcome,
     tools: () => [
       ...shellTools({ networkApprovals: { isAllowed: () => false }, sandboxManager: sandbox, getSandboxSettings: settings, rootOf }),
       ...editTools(),
@@ -136,6 +213,11 @@ function blankResult(task: EvalTask, options: RunOptions, profileId: string): Ru
     model: options.model,
     ...(options.helperModels ? { helpers: options.helperModels } : {}),
     profile: profileId,
+    ...(options.candidate ? { candidate: options.candidate.id } : {}),
+    ...(options.arm ? { arm: options.arm } : {}),
+    fixtureVersion: createHash('sha256')
+      .update(JSON.stringify(Object.entries(task.files).sort(([first], [second]) => first.localeCompare(second))))
+      .digest('hex'),
     rep: options.rep ?? 0,
     pass: false,
     detail: '',
@@ -156,38 +238,40 @@ function blankResult(task: EvalTask, options: RunOptions, profileId: string): Ru
   };
 }
 
-function recordToolEnd(result: RunResult, e: Extract<AgentEvent, { type: 'tool_end' }>) {
-  if (e.error) {
-    result.toolErrors++;
+function recordUsage(result: RunResult, meter: Meter): void {
+  result.usage = meter.snapshot();
+  const total = sumUsage(Object.values(result.usage));
+  result.modelCalls = total.calls;
+  result.inputTokens = total.input;
+  result.outputTokens = total.output;
+  result.cachedTokens = total.cached;
+}
+
+async function gradeRun(task: EvalTask, result: RunResult, grading: { dir: string; answer: string; canCleanUp: boolean }): Promise<void> {
+  if (result.ended === 'timeout') {
+    result.pass = false;
+    result.detail = grading.canCleanUp ? 'run timed out and was stopped before grading' : (result.error ?? 'run timed out before grading');
+
+    return;
   }
 
-  if (e.output.includes('You have made this exact call')) {
-    result.loopWarnings++;
-  }
-
-  if (e.output.startsWith('Refused:')) {
-    result.loopRefusals++;
+  try {
+    const verdict = await task.verify(grading.dir, grading.answer);
+    result.pass = verdict.pass && result.ended !== 'error';
+    result.detail = verdict.detail;
+  } catch (e) {
+    result.detail = `check failed to run: ${(e as Error).message}`;
   }
 }
 
-/** Counts what one event of the run says about its cost and how it ended. */
-function recordEvent(result: RunResult, e: AgentEvent) {
-  if (e.type === 'tool_start') {
-    result.toolCalls++;
-    result.tools[e.call.name] = (result.tools[e.call.name] ?? 0) + 1;
-  } else if (e.type === 'tool_end') {
-    recordToolEnd(result, e);
-  } else if (e.type === 'compacted') {
-    result.compactions++;
-  } else if (e.type === 'usage') {
-    result.peakInput = Math.max(result.peakInput, e.input);
-  } else if (e.type === 'ask' || e.type === 'interrupt') {
-    result.ended = 'asked';
-  } else if (e.type === 'error') {
-    result.ended = 'error';
-    result.error = e.message.slice(0, 300);
-  } else if (e.type === 'run_end' && e.reason === 'stopped') {
-    result.ended = 'stopped';
+function finishRunMetrics(result: RunResult, meter: Meter, observer: RunObserver, startedAt: number): void {
+  result.wallTimeMs = performance.now() - startedAt;
+  result.seconds = Math.round(result.wallTimeMs / 100) / 10;
+  result.modelIntervals = meter.snapshotIntervals(observer.startedAt);
+  recordUsage(result, meter);
+  observer.finish();
+  if (result.ended !== 'timeout') {
+    observer.acceptsEvents = false;
   }
 }
 
@@ -197,61 +281,66 @@ export async function runTask(task: EvalTask, options: RunOptions): Promise<RunR
   lay(dir, task.files);
   const helperIds = HELPER_ROLES.map((role) => options.helperModels?.[role]).filter((id): id is string => !!id);
   const meter = new Meter([...new Set([options.model, ...helperIds])]);
-  const { svc, lsp, profile } = createCodeAgent(task, options, { dir, spill, meter });
+  let onToolOutcome: (observation: VerificationObservation) => void = () => {};
+  const { svc, lsp, profile } = createCodeAgent(task, options, {
+    dir,
+    spill,
+    meter,
+    onToolOutcome: (observation) => onToolOutcome(observation)
+  });
 
   const result = blankResult(task, options, profile.id);
-  let answer = '';
-  const emit = (e: AgentEvent) => {
-    if (e.type === 'token' && !e.ns.length) {
-      answer += e.text;
-    } else {
-      recordEvent(result, e);
-    }
-  };
+  const observer = new RunObserver(result);
+  onToolOutcome = (observation) => observer.verification.observe(observation);
+  const emit = (event: AgentEvent) => observer.accept(event);
 
-  const t0 = Date.now();
-  let timer: NodeJS.Timeout | undefined;
+  const t0 = performance.now();
+  let canCleanUp = true;
+  const threadId = `eval-${task.id}-${result.rep}`;
   try {
-    const run = svc.send(
-      {
-        threadId: `eval-${task.id}-${result.rep}`,
-        workspace: dir,
-        model: options.model,
-        permission: 'auto',
-        mode: 'code',
-        sandbox: { enabled: true, network: false }
-      },
-      task.prompt,
-      emit
-    );
-    const timeout = new Promise<'timeout'>((resolve) => (timer = setTimeout(() => resolve('timeout'), options.timeoutMs ?? 15 * 60_000)));
-    if ((await Promise.race([run.then(() => 'ok' as const), timeout])) === 'timeout') {
+    const runResult = await runThreadWithTimeout({
+      threadId,
+      send: (id) =>
+        svc.send(
+          {
+            threadId: id,
+            workspace: dir,
+            model: options.model,
+            permission: 'auto',
+            mode: 'code',
+            sandbox: { enabled: true, network: false }
+          },
+          task.prompt,
+          emit
+        ),
+      stop: (id) => svc.stop(id),
+      timeoutMs: options.timeoutMs ?? 15 * 60_000
+    });
+    if (runResult.timedOut) {
       result.ended = 'timeout';
+      observer.acceptsEvents = false;
+
+      if (!runResult.settled) {
+        canCleanUp = false;
+        result.error = `Run did not settle within ${SHUTDOWN_GRACE_MS}ms after stop; retained folder for diagnosis.`;
+      }
+    } else if (runResult.failed) {
+      throw runResult.error;
     }
   } catch (e) {
     result.ended = 'error';
     result.error = String((e as Error)?.message ?? e).slice(0, 300);
   } finally {
-    clearTimeout(timer);
-    lsp.dispose();
+    if (canCleanUp) {
+      lsp.dispose();
+    }
   }
 
-  result.seconds = Math.round((Date.now() - t0) / 100) / 10;
-  result.usage = meter.snapshot();
-  const total = sumUsage(Object.values(result.usage));
-  result.modelCalls = total.calls;
-  result.inputTokens = total.input;
-  result.outputTokens = total.output;
-  result.cachedTokens = total.cached;
-  try {
-    const verdict = await task.verify(dir, answer);
-    result.pass = verdict.pass && result.ended !== 'error' && result.ended !== 'timeout';
-    result.detail = verdict.detail;
-  } catch (e) {
-    result.detail = `check failed to run: ${(e as Error).message}`;
-  }
+  finishRunMetrics(result, meter, observer, t0);
 
-  if (options.keep) {
+  await gradeRun(task, result, { dir, answer: observer.answer, canCleanUp });
+
+  if (options.keep || !canCleanUp) {
     result.folder = dir;
   } else {
     rmSync(dir, { recursive: true, force: true });

@@ -1,11 +1,15 @@
 import { theme } from '../themes/active';
-import { oauthThemeTokensCss } from '../themes/active-tokens';
+
+let themeTokensCss = '';
+
+/** Supplies the Vite-prepared theme tokens in the desktop process. Headless callers use the safe empty default. */
+export function initializeOAuthThemeTokens(css: string): void {
+  themeTokensCss = css;
+}
 
 function escapeHtml(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
-
-const THEME_TOKENS_CSS = oauthThemeTokensCss;
 
 const PENGY_MARK_SVG = `
 <svg class="pengy" width="52" height="52" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -44,7 +48,7 @@ export function renderOAuthPage(title: string, body: string, isOk: boolean): str
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${safeTitle} · ${safeAppName}</title>
 <style>
-${THEME_TOKENS_CSS}
+${themeTokensCss}
 :root { color-scheme: light dark; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }

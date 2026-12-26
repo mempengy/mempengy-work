@@ -1,5 +1,6 @@
 import type { ThreadStream } from './thread-stream';
 import type { AgentEvent, ChecksResult, RunRole } from '../../shared/events';
+import type { VerificationObservation } from './verification';
 
 /** The parts of LangGraph's stream payloads that are read here. */
 
@@ -20,6 +21,7 @@ export interface StateMessage {
   tool_calls?: { id: string; name: string; args: Record<string, unknown> }[];
   usage_metadata?: { input_tokens?: unknown };
   artifact?: { thumbnail?: unknown; files?: unknown; chatView?: { feature: string; payload: string } };
+  additional_kwargs?: Record<string, unknown>;
 }
 
 export interface NodeUpdate {
@@ -87,4 +89,5 @@ export interface NormalizerOptions {
   emit: (e: AgentEvent) => void;
   /** A summary of older messages was just reported. */
   onCompacted?: (summary?: string) => void;
+  onToolOutcome?: (observation: VerificationObservation) => void;
 }

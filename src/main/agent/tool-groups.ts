@@ -99,6 +99,16 @@ const GROUP_OF = new Map<string, string>(
 /** The group a tool is held back in, or undefined for a tool that is always offered. */
 export const groupOf = (tool: string): string | undefined => GROUP_OF.get(tool);
 
+/** Deferred groups that have at least one tool in the capability set offered to a model. */
+export function deferredGroupsForTools(toolNames: readonly string[], deferred?: readonly string[]): string[] {
+  const available = new Set(toolNames);
+  const candidates = deferred ?? Object.keys(TOOL_GROUPS);
+  return candidates.filter((group) => {
+    const definition = TOOL_GROUPS[group];
+    return !!definition && definition.tools.some((toolName) => available.has(toolName));
+  });
+}
+
 /** One line per group, for the prompt. */
 export const groupIndex = (names: readonly string[] = GROUP_NAMES): string => names.map((group) => `${group} (${TOOL_GROUPS[group].summary})`).join('; ');
 

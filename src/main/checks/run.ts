@@ -60,7 +60,7 @@ export async function runCheck(
   check: Check,
   cwd: string,
   { folders = [], threadId, signal }: { folders?: string[]; threadId?: string; signal?: AbortSignal } = {}
-): Promise<{ ok: boolean; summary: string; detail: string }> {
+): Promise<Outcome & { exitCode: number | null }> {
   const started = Date.now();
   const run = withCheckEnv(check, cwd);
   const result = await deps.sandboxManager.execute(
@@ -72,7 +72,7 @@ export async function runCheck(
   const took = seconds(Date.now() - started);
   const timedOut = result.exitCode === null;
   if (result.exitCode === 0) {
-    return { ok: true, summary: `✔ ${check.name} (${took})`, detail: '' };
+    return { ok: true, summary: `✔ ${check.name} (${took})`, detail: '', exitCode: 0 };
   }
 
   const failures = parseFailures(result.output);
@@ -84,11 +84,28 @@ export async function runCheck(
   return {
     ok: false,
     summary: `✖ ${check.name} (${took}, ${why})`,
-    detail: `--- ${check.name}: ${check.command}${run.note}\n${body}${blockedHintMessage(result.blockedHint, failures.length > 0)}`
+    detail: `--- ${check.name}: ${check.command}${run.note}\n${body}${blockedHintMessage(result.blockedHint, failures.length > 0)}`,
+    exitCode: result.exitCode
   };
 }
 
-export type Outcome = { ok: boolean; summary: string; detail: string };
+export type Outcome = { ok: boolean; summary: string; detail: string; exitCode?: number | null };
+
+export interface CheckRow {
+  id: string;
+  name: string;
+  status: 'passed' | 'failed' | 'skipped' | 'incomplete';
+  exitCode: number | null;
+  location?: string;
+  diagnosticCode?: string;
+}
+
+export interface CheckReport {
+  root: string;
+  scope: 'all' | 'subset';
+  unmatched: string[];
+  rows: CheckRow[];
+}
 
 interface RunOptions {
   cwd: string;
@@ -96,40 +113,86 @@ interface RunOptions {
   skipsTests: boolean;
   threadId?: string;
   signal?: AbortSignal;
+  source?: string;
+  ids?: string[];
+  scope?: 'all' | 'subset';
+  unmatched?: string[];
+}
+
+interface IndexedOutcome extends Outcome {
+  row: CheckRow;
+}
+
+function failureMetadata(detail: string): Pick<CheckRow, 'location' | 'diagnosticCode'> {
+  const location = detail.match(/\bFAILED\s+([^\s]+)/)?.[1] ?? detail.match(/(?:^|\n)([\w./-]+(?:\([^\n)]*\)|:\d+(?::\d+)?))(?::|\s)/)?.[1];
+  const diagnosticCode = detail.match(/\b(?:TS\d+|E\d{4}|[A-Z]+\d{3,})\b/)?.[0];
+  return { ...(location ? { location } : {}), ...(diagnosticCode ? { diagnosticCode } : {}) };
 }
 
 /** Runs the checks and describes them: a line that says how they went, then what failed. Tests are not worth running on code that does not compile, unless they were asked for. */
-async function runAll(deps: CheckRunnerDeps, checks: Check[], options: RunOptions): Promise<Map<string, Outcome>> {
+async function runAll(deps: CheckRunnerDeps, checks: Check[], options: RunOptions): Promise<IndexedOutcome[]> {
   const { cwd, folders, skipsTests, threadId, signal } = options;
   const at = { folders, threadId, signal };
-  const staticChecks = checks.filter((check) => STATIC_CHECK.test(check.name));
-  const otherChecks = checks.filter((check) => !STATIC_CHECK.test(check.name));
-  const byName = new Map<string, Outcome>();
+  const indexed = checks.map((check, index) => ({ check, index }));
+  const staticChecks = indexed.filter(({ check }) => STATIC_CHECK.test(check.name));
+  const otherChecks = indexed.filter(({ check }) => !STATIC_CHECK.test(check.name));
+  const results: IndexedOutcome[] = new Array(checks.length);
   // Run independent static checks (e.g. typecheck + lint) in parallel.
-  const staticResults = await Promise.all(staticChecks.map(async (check) => [check.name, await runCheck(deps, check, cwd, at)] as const));
-  for (const [name, result] of staticResults) {
-    byName.set(name, result);
+  const staticResults = await Promise.all(staticChecks.map(async ({ check, index }) => [index, await runCheck(deps, check, cwd, at)] as const));
+  for (const [index, result] of staticResults) {
+    results[index] = indexedOutcome(result, checks[index], options, index);
   }
 
-  const failedCompile = staticChecks.find((check) => COMPILE_CHECK.test(check.name) && !byName.get(check.name)?.ok);
-  for (const check of otherChecks) {
+  const failedCompile = staticChecks.find(({ check, index }) => COMPILE_CHECK.test(check.name) && !results[index].ok)?.check;
+  for (const { check, index } of otherChecks) {
     if (failedCompile && TEST_CHECK.test(check.name) && skipsTests) {
-      byName.set(check.name, { ok: true, summary: `⊘ ${check.name} (skipped: ${failedCompile.name} failed)`, detail: '' });
+      results[index] = indexedOutcome(
+        { ok: true, summary: `⊘ ${check.name} (skipped: ${failedCompile.name} failed)`, detail: '' },
+        check,
+        options,
+        index,
+        'skipped'
+      );
     } else {
-      byName.set(check.name, await runCheck(deps, check, cwd, at));
+      results[index] = indexedOutcome(await runCheck(deps, check, cwd, at), check, options, index);
     }
   }
 
-  return byName;
+  return results;
 }
 
-export async function runChecks(deps: CheckRunnerDeps, checks: Check[], options: RunOptions): Promise<{ failed: number; head: string; details: string[] }> {
-  const byName = await runAll(deps, checks, options);
-  const results = checks.map((check) => byName.get(check.name)!);
-  const failed = results.filter((result) => !result.ok);
-  const verdict = failed.length ? `${failed.length} of ${results.length} checks failed` : `All ${results.length} checks passed`;
+function indexedOutcome(result: Outcome, check: Check, options: RunOptions, index: number, forcedStatus?: CheckRow['status']): IndexedOutcome {
+  const status = forcedStatus ?? (result.ok ? 'passed' : result.exitCode === null ? 'incomplete' : 'failed');
+  return {
+    ...result,
+    row: {
+      id: `${options.cwd}#${options.ids?.[index] ?? `${options.source ?? 'checks'}:${index}`}`,
+      name: check.name,
+      status,
+      exitCode: status === 'skipped' ? null : (result.exitCode ?? null),
+      ...(status === 'failed' || status === 'incomplete' ? failureMetadata(result.detail) : {})
+    }
+  };
+}
 
-  return { failed: failed.length, head: `${verdict}: ${results.map((result) => result.summary).join(', ')}`, details: failed.map((result) => result.detail) };
+export async function runChecks(
+  deps: CheckRunnerDeps,
+  checks: Check[],
+  options: RunOptions
+): Promise<{ failed: number; head: string; details: string[]; outcomes: CheckRow[]; report: CheckReport }> {
+  const results = await runAll(deps, checks, options);
+  const failed = results.filter((result) => result.row.status === 'failed' || result.row.status === 'incomplete');
+  const verdict =
+    results.length === 0 ? 'No checks ran' : failed.length ? `${failed.length} of ${results.length} checks failed` : `All ${results.length} checks passed`;
+  const rows = results.map((result) => result.row);
+
+  return {
+    failed: failed.length,
+    head: `${verdict}: ${results.map((result) => result.summary).join(', ')}${options.unmatched?.length ? `; unmatched: ${options.unmatched.join(', ')}` : ''}`,
+    details: failed.map((result) => result.detail),
+    outcomes: rows,
+    report: { root: options.cwd, scope: options.scope ?? 'all', unmatched: [...(options.unmatched ?? [])], rows }
+  };
 }
 
 /** The report of a run of checks, cut to a length a model can take. */
