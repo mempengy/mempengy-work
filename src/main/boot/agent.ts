@@ -140,6 +140,10 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
   features.privileged.listen(stores.bus);
   if (ap?.observeWindows) {
     ap.observeWindows(features.windowObservers);
+  } else if (electron && features.windowObservers.length) {
+    void Promise.all([import('../window'), import('../window-observers')]).then(([{ appWindows }, { windowEvents }]) => {
+      features.windowObservers.forEach((observer) => windowEvents.observe(observer as Parameters<typeof windowEvents.observe>[0], appWindows()));
+    });
   }
   stores.projects.worktreeOf = features.privileged.workspaceOf;
   // A crash between deleting a chat and a feature removing what it kept for it leaves rows behind: they go now.
