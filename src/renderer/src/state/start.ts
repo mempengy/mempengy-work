@@ -10,6 +10,8 @@ import { syncWorkspaceSelection } from './projects';
 import { batch } from '@preact/signals';
 import { settings } from './settings';
 import { arePanesRestored, closePanesOf, getBootOptions, openPanes } from './pane-workspace';
+import { webSession } from '../transport/web-session';
+import { parseWebPath } from '../transport/web-url';
 
 /** After a reload the split panes are back where they were; a chat deleted meanwhile, in another window, is not. */
 async function resumePanes() {
@@ -83,6 +85,14 @@ export async function initState(onDraftReady: () => void) {
 
   if (bootOptions.hasInitialThread) {
     return openInitialThread(bootOptions.initialThreadId);
+  }
+
+  // In Web App mode, honor a direct `/p/:projectId/t/:threadId` or `/t/:threadId` URL on load or refresh.
+  if (webSession.value && typeof window !== 'undefined') {
+    const route = parseWebPath(window.location.pathname);
+    if (route.threadId && threadById(route.threadId)) {
+      return openInitialThread(route.threadId);
+    }
   }
 
   // sessionStorage survives a renderer reload but not an app launch: only a reload restores the open chat,

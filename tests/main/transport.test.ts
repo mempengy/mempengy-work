@@ -47,9 +47,54 @@ describe('HTTP + WebSocket transport server', () => {
       assert.equal(discovery.mode, 'server');
       assert.deepEqual(discovery.capabilities, ['livestreamBrowser']);
 
-      // Bootstrap (public)
+      // Bootstrap (public; reports authenticated: false without credentials)
       const bootstrap = (await (await fetch(`${running.url}/api/bootstrap`)).json()) as WebBootstrap;
       assert.equal(bootstrap.surface, 'web');
+      assert.equal(bootstrap.authenticated, false);
+      assert.equal(bootstrap.host.name, 'Test Cloud');
+
+      // Cookie-based login -> session cookie works for RPC, bootstrap, WebSocket, and logout invalidates it
+      const badLogin = await fetch(`${running.url}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token: 'wrong-token' })
+      });
+      assert.equal(badLogin.status, 401);
+
+      const goodLogin = await fetch(`${running.url}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https' },
+        body: JSON.stringify({ token })
+      });
+      assert.equal(goodLogin.status, 200);
+      const setCookie = goodLogin.headers.get('set-cookie') ?? '';
+      assert.match(setCookie, /pengy_session=/);
+      assert.match(setCookie, /HttpOnly/);
+      assert.match(setCookie, /SameSite=Lax/);
+      assert.match(setCookie, /Secure/);
+      const cookieHeader = setCookie.split(';')[0];
+
+      const authedBoot = (await (await fetch(`${running.url}/api/bootstrap`, { headers: { cookie: cookieHeader } })).json()) as WebBootstrap;
+      assert.equal(authedBoot.authenticated, true);
+
+      const cookieRpc = (await (
+        await fetch(`${running.url}/api/rpc`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie: cookieHeader, 'x-pengy-client-id': 'browser-1' },
+          body: JSON.stringify({ channel: 'test:echo', args: ['via-cookie'] })
+        })
+      ).json()) as RpcResponse;
+      assert.deepEqual(cookieRpc, { ok: true, result: { senderId: 'browser-1', message: 'via-cookie' } });
+
+      // Logout revokes the session cookie
+      const logoutRes = await fetch(`${running.url}/api/auth/logout`, { method: 'POST', headers: { cookie: cookieHeader } });
+      assert.equal(logoutRes.status, 200);
+      const afterLogout = await fetch(`${running.url}/api/rpc`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: cookieHeader },
+        body: JSON.stringify({ channel: 'test:echo', args: ['revoked'] })
+      });
+      assert.equal(afterLogout.status, 401);
 
       // Unauthorized RPC rejected
       const unauth = await fetch(`${running.url}/api/rpc`, {

@@ -56,6 +56,16 @@ export default {
   footer: {
     settings: 'Settings',
     dark: 'Dark mode',
-    light: 'Light mode'
+    light: 'Light mode',
+    active: 'Active',
+    openInDesktop: 'Open in Desktop app',
+    signOut: 'Sign out',
+    webSignInTitle: (name: string) => `Sign in to ${name}`,
+    webSignInHint: 'Enter the access code shown when your server started.',
+    accessCodeLabel: 'Access code',
+    accessCodePlaceholder: 'Paste access code',
+    signIn: 'Sign in',
+    signingIn: 'Signing in…',
+    signInFailed: 'That access code did not work. Check your server terminal and try again.'
   }
 };

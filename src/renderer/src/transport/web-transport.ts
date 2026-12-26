@@ -105,6 +105,7 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
   async function uploadBlobArg(bytes: Uint8Array): Promise<BlobArgRef> {
     const response = await fetch(`${baseUrl}/api/blobs`, {
       method: 'PUT',
+      credentials: 'same-origin',
       headers: { 'content-type': 'application/octet-stream', ...baseAuthHeaders() },
       body: bytes as unknown as BodyInit
     });
@@ -128,6 +129,7 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
     if (BINARY_RETURN_CHANNELS.has(channel)) {
       const response = await fetch(`${baseUrl}/api/rpc/binary`, {
         method: 'POST',
+        credentials: 'same-origin',
         headers: jsonHeaders(),
         body: JSON.stringify(body)
       });
@@ -146,6 +148,7 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
 
     const response = await fetch(`${baseUrl}/api/rpc`, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: jsonHeaders(),
       body: JSON.stringify(body)
     });

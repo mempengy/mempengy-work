@@ -8,6 +8,7 @@ import { store } from '@/lib/store';
 import { guarded } from './notice';
 import { settings } from './settings';
 import { setFocusedPaneThread } from './pane-workspace';
+import { syncWebUrl } from '../transport/web-url';
 
 export const threads = signal<ThreadRow[]>([]);
 export const activeId = signal<string | null>(null);
@@ -39,6 +40,7 @@ export function setActiveThread(id: string | null) {
   }
 
   setFocusedPaneThread(id);
+  syncWebUrl(threadById(id)?.projectId, id);
 }
 
 export function setActiveWorkspace(id: string | null) {

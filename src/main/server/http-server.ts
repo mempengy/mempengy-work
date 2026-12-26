@@ -2,13 +2,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, normalize, resolve } from 'node:path';
 import { Readable } from 'node:stream';
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { EventChannel, IpcEvents } from '../../shared/ipc';
 import { isBlobArgRef, type EventFrame, type HostDiscovery, type RpcRequest, type RpcResponse, type WebBootstrap } from '../../shared/transport';
 import type { BlobStore } from '../persistence/blob-store';
 import type { EventHub } from '../platform/types';
 import { theme } from '../../themes/active';
+import { formatSessionCookie, isSecureRequest, readCookie, ServerAuth, SESSION_COOKIE_NAME } from './auth';
 
 export type RpcHandler = (senderId: string, ...args: unknown[]) => unknown | Promise<unknown>;
 
@@ -53,9 +54,13 @@ const MIME_BY_EXT: Record<string, string> = {
   '.ico': 'image/x-icon'
 };
 
-function sendJson(response: ServerResponse, status: number, body: unknown): void {
+function sendJson(response: ServerResponse, status: number, body: unknown, extraHeaders: Record<string, string> = {}): void {
   const payload = JSON.stringify(body);
-  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(payload) });
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(payload),
+    ...extraHeaders
+  });
   response.end(payload);
 }
 
@@ -66,34 +71,6 @@ function readBody(request: IncomingMessage): Promise<Buffer> {
     request.on('end', () => resolveBody(Buffer.concat(chunks)));
     request.on('error', rejectBody);
   });
-}
-
-function safeEqual(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) {
-    return false;
-  }
-
-  return timingSafeEqual(bufA, bufB);
-}
-
-function isAuthorized(request: IncomingMessage, url: URL, expectedToken?: string): boolean {
-  if (!expectedToken) {
-    return true;
-  }
-
-  const header = request.headers.authorization;
-  if (header?.startsWith('Bearer ')) {
-    return safeEqual(header.slice('Bearer '.length).trim(), expectedToken);
-  }
-
-  const queryToken = url.searchParams.get('token');
-  if (queryToken) {
-    return safeEqual(queryToken, expectedToken);
-  }
-
-  return false;
 }
 
 function serveStatic(staticDir: string, pathname: string, response: ServerResponse): void {
@@ -148,6 +125,7 @@ async function resolveBlobArgs(args: unknown[], blobs: BlobStore): Promise<{ res
 
 /** Creates and starts the transport-agnostic HTTP + WebSocket server for Mempengy Work. */
 export async function startHttpServer(options: HttpServerOptions, port = 0, host = '127.0.0.1'): Promise<RunningHttpServer> {
+  const auth = new ServerAuth(options.token);
   const discovery: HostDiscovery = {
     name: options.host?.name ?? `${theme.brand.shortName} Server`,
     mode: options.host?.mode ?? 'server',
@@ -155,6 +133,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     version: options.host?.version ?? '0.1.0',
     capabilities: options.host?.capabilities ?? ['livestreamBrowser']
   };
+  const hostInfo = { name: discovery.name, mode: discovery.mode, auth: discovery.auth };
 
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
@@ -167,15 +146,54 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       return;
     }
 
-    // Bootstrap payload for the web renderer.
+    // Bootstrap payload for the web renderer (always readable; reports auth status).
     if (request.method === 'GET' && pathname === '/api/bootstrap') {
       const payload: WebBootstrap = {
         surface: 'web',
         platform: 'server',
+        authenticated: auth.isAuthorized(request, url),
+        host: hostInfo,
         capabilities: discovery.capabilities,
         appVersion: discovery.version
       };
       sendJson(response, 200, payload);
+
+      return;
+    }
+
+    // Session login: POST /api/auth/login -> sets HttpOnly session cookie.
+    if (request.method === 'POST' && pathname === '/api/auth/login') {
+      try {
+        const raw = await readBody(request);
+        const body = JSON.parse(raw.toString('utf8')) as { token?: string };
+        if (!auth.verifyToken(body.token)) {
+          sendJson(response, 401, { ok: false, error: 'Invalid access token.' });
+
+          return;
+        }
+
+        const sessionId = auth.createSession();
+        const cookie = formatSessionCookie(sessionId, isSecureRequest(request));
+        sendJson(response, 200, { ok: true, host: hostInfo }, { 'set-cookie': cookie });
+      } catch {
+        sendJson(response, 400, { ok: false, error: 'Invalid request body.' });
+      }
+
+      return;
+    }
+
+    // Session logout: POST /api/auth/logout -> invalidates and clears session cookie.
+    if (request.method === 'POST' && pathname === '/api/auth/logout') {
+      auth.deleteSession(readCookie(request.headers.cookie, SESSION_COOKIE_NAME));
+      const expired = formatSessionCookie('', isSecureRequest(request), 0);
+      sendJson(response, 200, { ok: true }, { 'set-cookie': expired });
+
+      return;
+    }
+
+    // Session status check: GET /api/auth/session
+    if (request.method === 'GET' && pathname === '/api/auth/session') {
+      sendJson(response, 200, { authenticated: auth.isAuthorized(request, url), host: hostInfo });
 
       return;
     }
@@ -202,7 +220,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // Protected API routes.
     if (pathname.startsWith('/api/')) {
-      if (!isAuthorized(request, url, options.token)) {
+      if (!auth.isAuthorized(request, url)) {
         sendJson(response, 401, { ok: false, error: 'Unauthorized' } satisfies RpcResponse);
 
         return;
@@ -337,7 +355,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
-    if (url.pathname !== '/api/events' || !isAuthorized(request, url, options.token)) {
+    if (url.pathname !== '/api/events' || !auth.isAuthorized(request, url)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
 

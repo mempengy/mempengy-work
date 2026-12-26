@@ -15,10 +15,19 @@ export interface EventFrame<Channel extends EventChannel = EventChannel> {
   payload: IpcEvents[Channel];
 }
 
+/** Host identity summary exposed to web clients in bootstrap and session responses. */
+export interface WebHostInfo {
+  name: string;
+  mode: 'server' | 'hub';
+  auth: 'token' | 'oauth';
+}
+
 /** Bootstrap payload served by `GET /api/bootstrap` for web clients. */
 export interface WebBootstrap {
   surface: 'web';
   platform: string;
+  authenticated: boolean;
+  host: WebHostInfo;
   capabilities: string[];
   appVersion: string;
 }
