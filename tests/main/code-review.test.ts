@@ -109,14 +109,14 @@ test('mention-guard detects and strips dynamic persona names cleanly', () => {
   assert.equal(stripPersonaMention('@Pengy does this leak?', 'Pengy'), 'does this leak?');
 });
 
-test('CodeReviewStore persists sessions, local threads, private notes, and review runs', () => {
+test('CodeReviewStore persists sessions, local threads, private notes, and review runs', async () => {
   const db = new DatabaseSync(':memory:');
   for (const step of STORE_STEPS) {
     db.exec(step);
   }
 
   const store = new CodeReviewStore(db);
-  const session = store.upsertSession({
+  const session = await store.upsertSession({
     id: 'git:/repo:main..feat',
     source: 'git',
     title: 'main ← feat',
@@ -128,26 +128,26 @@ test('CodeReviewStore persists sessions, local threads, private notes, and revie
     headRef: 'feat'
   });
 
-  assert.deepEqual(store.setFileViewed(session.id, 'src/a.ts', true), ['src/a.ts']);
-  assert.deepEqual(store.setFileViewed(session.id, 'src/a.ts', false), []);
+  assert.deepEqual(await store.setFileViewed(session.id, 'src/a.ts', true), ['src/a.ts']);
+  assert.deepEqual(await store.setFileViewed(session.id, 'src/a.ts', false), []);
 
-  const thread = store.createLocalThread({ sessionId: session.id, filePath: 'src/a.ts', side: 'new', lineStart: 10, body: 'Initial note' });
+  const thread = await store.createLocalThread({ sessionId: session.id, filePath: 'src/a.ts', side: 'new', lineStart: 10, body: 'Initial note' });
   assert.equal(thread.comments.length, 1);
 
-  const replied = store.replyLocalThread(thread.id, 'Follow-up', 'user');
+  const replied = await store.replyLocalThread(thread.id, 'Follow-up', 'user');
   assert.equal(replied.comments.length, 2);
 
-  const resolved = store.setLocalThreadResolved(thread.id, true);
+  const resolved = await store.setLocalThreadResolved(thread.id, true);
   assert.equal(resolved.isResolved, true);
 
-  const delChild = store.deleteLocalComment(thread.id, replied.comments[1].id);
+  const delChild = await store.deleteLocalComment(thread.id, replied.comments[1].id);
   assert.equal(delChild.threadDeleted, false);
 
-  const delRoot = store.deleteLocalComment(thread.id, replied.comments[0].id);
+  const delRoot = await store.deleteLocalComment(thread.id, replied.comments[0].id);
   assert.equal(delRoot.threadDeleted, true);
-  assert.equal(store.listLocalThreads(session.id).length, 0);
+  assert.equal((await store.listLocalThreads(session.id)).length, 0);
 
-  const note = store.addPrivateNote({
+  const note = await store.addPrivateNote({
     sessionId: session.id,
     filePath: 'src/a.ts',
     side: 'new',
@@ -158,14 +158,14 @@ test('CodeReviewStore persists sessions, local threads, private notes, and revie
     body: 'Check null',
     suggestedReply: 'Could we add a null check?'
   });
-  assert.equal(store.listPrivateNotes(session.id).length, 1);
-  store.dismissPrivateNote(note.id);
-  assert.equal(store.listPrivateNotes(session.id).length, 0);
+  assert.equal((await store.listPrivateNotes(session.id)).length, 1);
+  await store.dismissPrivateNote(note.id);
+  assert.equal((await store.listPrivateNotes(session.id)).length, 0);
 
-  const run = store.createReviewRun(session.id);
-  const done = store.finishReviewRun(run.id, 'done', 'Looks good.');
+  const run = await store.createReviewRun(session.id);
+  const done = await store.finishReviewRun(run.id, 'done', 'Looks good.');
   assert.equal(done.status, 'done');
-  assert.equal(store.latestReviewRun(session.id)?.summary, 'Looks good.');
+  assert.equal((await store.latestReviewRun(session.id))?.summary, 'Looks good.');
   db.close();
 });
 
@@ -233,14 +233,14 @@ test('git-provider keeps every file of a diff longer than the 30,000 characters 
   assert.ok(workingDiff.files.some((file) => file.path === 'z-last.txt'));
 });
 
-test('a reply to a finding keeps its link to the finding', () => {
+test('a reply to a finding keeps its link to the finding', async () => {
   const db = new DatabaseSync(':memory:');
   for (const step of STORE_STEPS) {
     db.exec(step);
   }
 
   const store = new CodeReviewStore(db);
-  const session = store.upsertSession({
+  const session = await store.upsertSession({
     id: 'git:/r:a..b',
     source: 'git',
     title: 't',
@@ -251,8 +251,8 @@ test('a reply to a finding keeps its link to the finding', () => {
     baseRef: 'a',
     headRef: 'b'
   });
-  const finding = store.addPrivateNote({ sessionId: session.id, filePath: 'a.ts', side: 'new', line: 4, role: 'assistant', body: 'Possible bug' });
-  const question = store.addPrivateNote({
+  const finding = await store.addPrivateNote({ sessionId: session.id, filePath: 'a.ts', side: 'new', line: 4, role: 'assistant', body: 'Possible bug' });
+  const question = await store.addPrivateNote({
     sessionId: session.id,
     parentNoteId: finding.id,
     filePath: 'a.ts',
@@ -265,7 +265,7 @@ test('a reply to a finding keeps its link to the finding', () => {
   assert.equal(finding.parentNoteId, null);
   assert.equal(question.parentNoteId, finding.id);
   assert.deepEqual(
-    store.listPrivateNotes(session.id).map((note) => note.parentNoteId),
+    (await store.listPrivateNotes(session.id)).map((note) => note.parentNoteId),
     [null, finding.id]
   );
 });

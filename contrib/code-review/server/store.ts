@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import type { Kysely, Selectable } from 'kysely';
+import { createFeatureKysely } from '../../../src/feature-api/main';
 import type { CommentThread, DiffSide, FindingSeverity, PrivateNote, ReviewRun, ReviewSessionSummary, ReviewSource, ThreadComment } from '../common/types';
 
 export const STORE_STEPS: readonly string[] = [
@@ -66,7 +68,7 @@ export const STORE_STEPS: readonly string[] = [
   `ALTER TABLE private_notes ADD COLUMN parent_note_id TEXT`
 ];
 
-interface SessionRow {
+interface ReviewSessionsTable {
   id: string;
   source: ReviewSource;
   title: string;
@@ -80,7 +82,7 @@ interface SessionRow {
   updated_at: number;
 }
 
-interface LocalThreadRow {
+interface LocalThreadsTable {
   id: string;
   session_id: string;
   file_path: string;
@@ -91,7 +93,7 @@ interface LocalThreadRow {
   created_at: number;
 }
 
-interface LocalCommentRow {
+interface LocalCommentsTable {
   id: string;
   thread_id: string;
   author_kind: 'user' | 'assistant';
@@ -100,7 +102,7 @@ interface LocalCommentRow {
   updated_at: number;
 }
 
-interface PrivateNoteRow {
+interface PrivateNotesTable {
   id: string;
   session_id: string;
   remote_thread_id: string | null;
@@ -117,7 +119,7 @@ interface PrivateNoteRow {
   created_at: number;
 }
 
-interface ReviewRunRow {
+interface ReviewRunsTable {
   id: string;
   session_id: string;
   status: ReviewRun['status'];
@@ -126,6 +128,19 @@ interface ReviewRunRow {
   created_at: number;
   finished_at: number | null;
 }
+
+export interface CodeReviewDatabase {
+  review_sessions: ReviewSessionsTable;
+  local_threads: LocalThreadsTable;
+  local_comments: LocalCommentsTable;
+  private_notes: PrivateNotesTable;
+  review_runs: ReviewRunsTable;
+}
+
+type SessionRow = Selectable<ReviewSessionsTable>;
+type LocalThreadRow = Selectable<LocalThreadsTable>;
+type PrivateNoteRow = Selectable<PrivateNotesTable>;
+type ReviewRunRow = Selectable<ReviewRunsTable>;
 
 function parseViewedFiles(raw: string): string[] {
   try {
@@ -185,53 +200,83 @@ function toReviewRun(row: ReviewRunRow): ReviewRun {
 }
 
 export class CodeReviewStore {
-  constructor(private db: DatabaseSync) {}
+  private readonly db: Kysely<CodeReviewDatabase>;
 
-  upsertSession(input: Omit<ReviewSessionSummary, 'viewedFiles' | 'updatedAt' | 'openCommentCount'>): ReviewSessionSummary {
-    const now = Date.now();
-    const existing = this.getSession(input.id);
-    if (existing) {
-      this.db
-        .prepare(
-          `UPDATE review_sessions
-           SET title = ?, repo_path = ?, host_id = ?, repo_slug = ?, external_id = ?, base_ref = ?, head_ref = ?, updated_at = ?
-           WHERE id = ?`
-        )
-        .run(input.title, input.repoPath, input.hostId, input.repoSlug, input.externalId, input.baseRef, input.headRef, now, input.id);
-
-      return this.getSession(input.id)!;
-    }
-
-    this.db
-      .prepare(
-        `INSERT INTO review_sessions (id, source, title, repo_path, host_id, repo_slug, external_id, base_ref, head_ref, viewed_files, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?)`
-      )
-      .run(input.id, input.source, input.title, input.repoPath, input.hostId, input.repoSlug, input.externalId, input.baseRef, input.headRef, now);
-
-    return this.getSession(input.id)!;
+  constructor(private readonly rawDb: DatabaseSync) {
+    this.db = createFeatureKysely<CodeReviewDatabase>(rawDb);
   }
 
-  getSession(id: string): ReviewSessionSummary | null {
-    const row = this.db.prepare('SELECT * FROM review_sessions WHERE id = ?').get(id) as SessionRow | undefined;
+  async upsertSession(input: Omit<ReviewSessionSummary, 'viewedFiles' | 'updatedAt' | 'openCommentCount'>): Promise<ReviewSessionSummary> {
+    const now = Date.now();
+    const existing = await this.getSession(input.id);
+    if (existing) {
+      await this.db
+        .updateTable('review_sessions')
+        .set({
+          title: input.title,
+          repo_path: input.repoPath,
+          host_id: input.hostId,
+          repo_slug: input.repoSlug,
+          external_id: input.externalId,
+          base_ref: input.baseRef,
+          head_ref: input.headRef,
+          updated_at: now
+        })
+        .where('id', '=', input.id)
+        .execute();
+
+      return (await this.getSession(input.id))!;
+    }
+
+    await this.db
+      .insertInto('review_sessions')
+      .values({
+        id: input.id,
+        source: input.source,
+        title: input.title,
+        repo_path: input.repoPath,
+        host_id: input.hostId,
+        repo_slug: input.repoSlug,
+        external_id: input.externalId,
+        base_ref: input.baseRef,
+        head_ref: input.headRef,
+        viewed_files: '[]',
+        updated_at: now
+      })
+      .execute();
+
+    return (await this.getSession(input.id))!;
+  }
+
+  async getSession(id: string): Promise<ReviewSessionSummary | null> {
+    const row = await this.db.selectFrom('review_sessions').selectAll().where('id', '=', id).executeTakeFirst();
 
     return row ? toSessionSummary(row) : null;
   }
 
-  listSessions(source?: ReviewSource, limit = 20): ReviewSessionSummary[] {
-    const rows = (source
-      ? this.db.prepare('SELECT * FROM review_sessions WHERE source = ? ORDER BY updated_at DESC LIMIT ?').all(source, limit)
-      : this.db.prepare('SELECT * FROM review_sessions ORDER BY updated_at DESC LIMIT ?').all(limit)) as unknown as SessionRow[];
+  async listSessions(source?: ReviewSource, limit = 20): Promise<ReviewSessionSummary[]> {
+    let query = this.db.selectFrom('review_sessions').selectAll();
+    if (source) {
+      query = query.where('source', '=', source);
+    }
 
-    return rows.map((row) => {
-      const open = this.db.prepare('SELECT COUNT(*) AS count FROM local_threads WHERE session_id = ? AND resolved_at IS NULL').get(row.id) as { count: number };
+    const rows = await query.orderBy('updated_at', 'desc').limit(limit).execute();
+    const summaries: ReviewSessionSummary[] = [];
+    for (const row of rows) {
+      const open = await this.db
+        .selectFrom('local_threads')
+        .select((eb) => eb.fn.countAll<number>().as('count'))
+        .where('session_id', '=', row.id)
+        .where('resolved_at', 'is', null)
+        .executeTakeFirst();
+      summaries.push(toSessionSummary(row, Number(open?.count ?? 0)));
+    }
 
-      return toSessionSummary(row, open.count);
-    });
+    return summaries;
   }
 
-  setFileViewed(sessionId: string, filePath: string, isViewed: boolean): string[] {
-    const session = this.getSession(sessionId);
+  async setFileViewed(sessionId: string, filePath: string, isViewed: boolean): Promise<string[]> {
+    const session = await this.getSession(sessionId);
     if (!session) {
       return [];
     }
@@ -244,26 +289,30 @@ export class CodeReviewStore {
     }
 
     const updated = [...next];
-    this.db.prepare('UPDATE review_sessions SET viewed_files = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(updated), Date.now(), sessionId);
+    await this.db
+      .updateTable('review_sessions')
+      .set({ viewed_files: JSON.stringify(updated), updated_at: Date.now() })
+      .where('id', '=', sessionId)
+      .execute();
 
     return updated;
   }
 
   // ---- Local Git Comment Threads ----
 
-  listLocalThreads(sessionId: string): CommentThread[] {
-    const threads = this.db.prepare('SELECT * FROM local_threads WHERE session_id = ? ORDER BY created_at ASC').all(sessionId) as unknown as LocalThreadRow[];
+  async listLocalThreads(sessionId: string): Promise<CommentThread[]> {
+    const threads = await this.db.selectFrom('local_threads').selectAll().where('session_id', '=', sessionId).orderBy('created_at', 'asc').execute();
 
-    return threads.map((thread) => this.hydrateLocalThread(thread));
+    return Promise.all(threads.map((thread) => this.hydrateLocalThread(thread)));
   }
 
-  getLocalThread(threadId: string): CommentThread | null {
-    const thread = this.db.prepare('SELECT * FROM local_threads WHERE id = ?').get(threadId) as LocalThreadRow | undefined;
+  async getLocalThread(threadId: string): Promise<CommentThread | null> {
+    const thread = await this.db.selectFrom('local_threads').selectAll().where('id', '=', threadId).executeTakeFirst();
 
     return thread ? this.hydrateLocalThread(thread) : null;
   }
 
-  createLocalThread(input: {
+  async createLocalThread(input: {
     sessionId: string;
     filePath: string;
     side: DiffSide;
@@ -271,100 +320,134 @@ export class CodeReviewStore {
     lineEnd?: number;
     authorKind?: 'user' | 'assistant';
     body: string;
-  }): CommentThread {
+  }): Promise<CommentThread> {
     const now = Date.now();
     const threadId = `lt-${randomUUID()}`;
     const commentId = `lc-${randomUUID()}`;
     const lineEnd = input.lineEnd ?? input.lineStart;
-    this.db
-      .prepare(
-        `INSERT INTO local_threads (id, session_id, file_path, side, line_start, line_end, resolved_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, ?)`
-      )
-      .run(threadId, input.sessionId, input.filePath, input.side, input.lineStart, lineEnd, now);
-    this.db
-      .prepare(
-        `INSERT INTO local_comments (id, thread_id, author_kind, body, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      )
-      .run(commentId, threadId, input.authorKind ?? 'user', input.body, now, now);
-    this.touchSession(input.sessionId);
+    await this.db
+      .insertInto('local_threads')
+      .values({
+        id: threadId,
+        session_id: input.sessionId,
+        file_path: input.filePath,
+        side: input.side,
+        line_start: input.lineStart,
+        line_end: lineEnd,
+        resolved_at: null,
+        created_at: now
+      })
+      .execute();
+    await this.db
+      .insertInto('local_comments')
+      .values({
+        id: commentId,
+        thread_id: threadId,
+        author_kind: input.authorKind ?? 'user',
+        body: input.body,
+        created_at: now,
+        updated_at: now
+      })
+      .execute();
+    await this.touchSession(input.sessionId);
 
-    return this.getLocalThread(threadId)!;
+    return (await this.getLocalThread(threadId))!;
   }
 
-  replyLocalThread(threadId: string, body: string, authorKind: 'user' | 'assistant' = 'user'): CommentThread {
-    const thread = this.db.prepare('SELECT * FROM local_threads WHERE id = ?').get(threadId) as LocalThreadRow | undefined;
+  async replyLocalThread(threadId: string, body: string, authorKind: 'user' | 'assistant' = 'user'): Promise<CommentThread> {
+    const thread = await this.db.selectFrom('local_threads').selectAll().where('id', '=', threadId).executeTakeFirst();
     if (!thread) {
       throw new Error('Comment thread not found.');
     }
 
     const now = Date.now();
-    this.db
-      .prepare(
-        `INSERT INTO local_comments (id, thread_id, author_kind, body, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      )
-      .run(`lc-${randomUUID()}`, threadId, authorKind, body, now, now);
-    this.touchSession(thread.session_id);
+    await this.db
+      .insertInto('local_comments')
+      .values({
+        id: `lc-${randomUUID()}`,
+        thread_id: threadId,
+        author_kind: authorKind,
+        body,
+        created_at: now,
+        updated_at: now
+      })
+      .execute();
+    await this.touchSession(thread.session_id);
 
-    return this.getLocalThread(threadId)!;
+    return (await this.getLocalThread(threadId))!;
   }
 
-  setLocalThreadResolved(threadId: string, isResolved: boolean): CommentThread {
-    const thread = this.db.prepare('SELECT * FROM local_threads WHERE id = ?').get(threadId) as LocalThreadRow | undefined;
+  async setLocalThreadResolved(threadId: string, isResolved: boolean): Promise<CommentThread> {
+    const thread = await this.db.selectFrom('local_threads').selectAll().where('id', '=', threadId).executeTakeFirst();
     if (!thread) {
       throw new Error('Comment thread not found.');
     }
 
-    this.db.prepare('UPDATE local_threads SET resolved_at = ? WHERE id = ?').run(isResolved ? Date.now() : null, threadId);
-    this.touchSession(thread.session_id);
+    await this.db
+      .updateTable('local_threads')
+      .set({ resolved_at: isResolved ? Date.now() : null })
+      .where('id', '=', threadId)
+      .execute();
+    await this.touchSession(thread.session_id);
 
-    return this.getLocalThread(threadId)!;
+    return (await this.getLocalThread(threadId))!;
   }
 
-  deleteLocalComment(threadId: string, commentId: string): { threadDeleted: boolean } {
-    const thread = this.db.prepare('SELECT * FROM local_threads WHERE id = ?').get(threadId) as LocalThreadRow | undefined;
+  async deleteLocalComment(threadId: string, commentId: string): Promise<{ threadDeleted: boolean }> {
+    const thread = await this.db.selectFrom('local_threads').selectAll().where('id', '=', threadId).executeTakeFirst();
     if (!thread) {
       return { threadDeleted: false };
     }
 
-    const first = this.db.prepare('SELECT id FROM local_comments WHERE thread_id = ? ORDER BY created_at ASC LIMIT 1').get(threadId) as
-      { id: string } | undefined;
+    const first = await this.db
+      .selectFrom('local_comments')
+      .select('id')
+      .where('thread_id', '=', threadId)
+      .orderBy('created_at', 'asc')
+      .limit(1)
+      .executeTakeFirst();
 
     if (first && first.id === commentId) {
-      this.db.prepare('DELETE FROM local_comments WHERE thread_id = ?').run(threadId);
-      this.db.prepare('DELETE FROM local_threads WHERE id = ?').run(threadId);
-      this.touchSession(thread.session_id);
+      await this.db.deleteFrom('local_comments').where('thread_id', '=', threadId).execute();
+      await this.db.deleteFrom('local_threads').where('id', '=', threadId).execute();
+      await this.touchSession(thread.session_id);
 
       return { threadDeleted: true };
     }
 
-    this.db.prepare('DELETE FROM local_comments WHERE id = ? AND thread_id = ?').run(commentId, threadId);
-    const remaining = this.db.prepare('SELECT COUNT(*) AS count FROM local_comments WHERE thread_id = ?').get(threadId) as { count: number };
-    if (remaining.count === 0) {
-      this.db.prepare('DELETE FROM local_threads WHERE id = ?').run(threadId);
-      this.touchSession(thread.session_id);
+    await this.db.deleteFrom('local_comments').where('id', '=', commentId).where('thread_id', '=', threadId).execute();
+    const remaining = await this.db
+      .selectFrom('local_comments')
+      .select((eb) => eb.fn.countAll<number>().as('count'))
+      .where('thread_id', '=', threadId)
+      .executeTakeFirst();
+    if (Number(remaining?.count ?? 0) === 0) {
+      await this.db.deleteFrom('local_threads').where('id', '=', threadId).execute();
+      await this.touchSession(thread.session_id);
 
       return { threadDeleted: true };
     }
 
-    this.touchSession(thread.session_id);
+    await this.touchSession(thread.session_id);
 
     return { threadDeleted: false };
   }
 
   // ---- Strictly Local Private AI Notes (never read by GitHub/GitLab providers) ----
 
-  listPrivateNotes(sessionId: string): PrivateNote[] {
-    const rows = this.db
-      .prepare('SELECT * FROM private_notes WHERE session_id = ? AND dismissed_at IS NULL ORDER BY created_at ASC')
-      .all(sessionId) as unknown as PrivateNoteRow[];
+  async listPrivateNotes(sessionId: string): Promise<PrivateNote[]> {
+    const rows = await this.db
+      .selectFrom('private_notes')
+      .selectAll()
+      .where('session_id', '=', sessionId)
+      .where('dismissed_at', 'is', null)
+      .orderBy('created_at', 'asc')
+      .execute();
 
     return rows.map(toPrivateNote);
   }
 
-  addPrivateNote(input: {
+  async addPrivateNote(input: {
     id?: string;
     sessionId: string;
     remoteThreadId?: string | null;
@@ -377,89 +460,120 @@ export class CodeReviewStore {
     shortTitle?: string;
     body: string;
     suggestedReply?: string | null;
-  }): PrivateNote {
+  }): Promise<PrivateNote> {
     const id = input.id ?? `pn-${randomUUID()}`;
     const now = Date.now();
-    this.db
-      .prepare(
-        `INSERT INTO private_notes (id, session_id, remote_thread_id, parent_note_id, file_path, side, line, role, severity, short_title, body, suggested_reply, dismissed_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
-      )
-      .run(
+    await this.db
+      .insertInto('private_notes')
+      .values({
         id,
-        input.sessionId,
-        input.remoteThreadId ?? null,
-        input.parentNoteId ?? null,
-        input.filePath,
-        input.side,
-        input.line,
-        input.role,
-        input.severity ?? null,
-        input.shortTitle ?? null,
-        input.body,
-        input.suggestedReply ?? null,
-        now
-      );
+        session_id: input.sessionId,
+        remote_thread_id: input.remoteThreadId ?? null,
+        parent_note_id: input.parentNoteId ?? null,
+        file_path: input.filePath,
+        side: input.side,
+        line: input.line,
+        role: input.role,
+        severity: input.severity ?? null,
+        short_title: input.shortTitle ?? null,
+        body: input.body,
+        suggested_reply: input.suggestedReply ?? null,
+        dismissed_at: null,
+        created_at: now
+      })
+      .execute();
 
-    return toPrivateNote(this.db.prepare('SELECT * FROM private_notes WHERE id = ?').get(id) as unknown as PrivateNoteRow);
+    const row = await this.db.selectFrom('private_notes').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
+
+    return toPrivateNote(row);
   }
 
-  updatePrivateNote(id: string, patch: { body?: string; suggestedReply?: string | null }): PrivateNote | null {
-    const existing = this.db.prepare('SELECT * FROM private_notes WHERE id = ?').get(id) as PrivateNoteRow | undefined;
+  async updatePrivateNote(id: string, patch: { body?: string; suggestedReply?: string | null }): Promise<PrivateNote | null> {
+    const existing = await this.db.selectFrom('private_notes').selectAll().where('id', '=', id).executeTakeFirst();
     if (!existing) {
       return null;
     }
 
-    this.db
-      .prepare('UPDATE private_notes SET body = ?, suggested_reply = ? WHERE id = ?')
-      .run(patch.body ?? existing.body, patch.suggestedReply !== undefined ? patch.suggestedReply : existing.suggested_reply, id);
+    await this.db
+      .updateTable('private_notes')
+      .set({
+        body: patch.body ?? existing.body,
+        suggested_reply: patch.suggestedReply !== undefined ? patch.suggestedReply : existing.suggested_reply
+      })
+      .where('id', '=', id)
+      .execute();
 
-    return toPrivateNote(this.db.prepare('SELECT * FROM private_notes WHERE id = ?').get(id) as unknown as PrivateNoteRow);
+    const row = await this.db.selectFrom('private_notes').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
+
+    return toPrivateNote(row);
   }
 
-  dismissPrivateNote(id: string): void {
-    this.db.prepare('UPDATE private_notes SET dismissed_at = ? WHERE id = ?').run(Date.now(), id);
+  async dismissPrivateNote(id: string): Promise<void> {
+    await this.db.updateTable('private_notes').set({ dismissed_at: Date.now() }).where('id', '=', id).execute();
   }
 
   // ---- Review Runs ----
 
-  createReviewRun(sessionId: string): ReviewRun {
+  async createReviewRun(sessionId: string): Promise<ReviewRun> {
     const id = `rr-${randomUUID()}`;
     const now = Date.now();
-    this.db
-      .prepare(`INSERT INTO review_runs (id, session_id, status, summary, error, created_at, finished_at) VALUES (?, ?, 'running', '', NULL, ?, NULL)`)
-      .run(id, sessionId, now);
+    await this.db
+      .insertInto('review_runs')
+      .values({
+        id,
+        session_id: sessionId,
+        status: 'running',
+        summary: '',
+        error: null,
+        created_at: now,
+        finished_at: null
+      })
+      .execute();
 
-    return toReviewRun(this.db.prepare('SELECT * FROM review_runs WHERE id = ?').get(id) as unknown as ReviewRunRow);
+    const row = await this.db.selectFrom('review_runs').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
+
+    return toReviewRun(row);
   }
 
-  finishReviewRun(id: string, status: Exclude<ReviewRun['status'], 'running'>, summary: string, error?: string): ReviewRun {
+  async finishReviewRun(id: string, status: Exclude<ReviewRun['status'], 'running'>, summary: string, error?: string): Promise<ReviewRun> {
     const now = Date.now();
-    this.db.prepare('UPDATE review_runs SET status = ?, summary = ?, error = ?, finished_at = ? WHERE id = ?').run(status, summary, error ?? null, now, id);
+    await this.db
+      .updateTable('review_runs')
+      .set({ status, summary, error: error ?? null, finished_at: now })
+      .where('id', '=', id)
+      .execute();
 
-    return toReviewRun(this.db.prepare('SELECT * FROM review_runs WHERE id = ?').get(id) as unknown as ReviewRunRow);
+    const row = await this.db.selectFrom('review_runs').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
+
+    return toReviewRun(row);
   }
 
-  latestReviewRun(sessionId: string): ReviewRun | null {
-    const row = this.db.prepare('SELECT * FROM review_runs WHERE session_id = ? ORDER BY created_at DESC LIMIT 1').get(sessionId) as ReviewRunRow | undefined;
+  async latestReviewRun(sessionId: string): Promise<ReviewRun | null> {
+    const row = await this.db
+      .selectFrom('review_runs')
+      .selectAll()
+      .where('session_id', '=', sessionId)
+      .orderBy('created_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
 
     return row ? toReviewRun(row) : null;
   }
 
-  // ---- Export / Import (never contains secrets/tokens) ----
+  // ---- Export / Import (kept sync until Wave 5 switches DataTransfer to async) ----
 
   exportData(): unknown {
     return {
-      sessions: this.db.prepare('SELECT * FROM review_sessions').all(),
-      localThreads: this.db.prepare('SELECT * FROM local_threads').all(),
-      localComments: this.db.prepare('SELECT * FROM local_comments').all(),
-      privateNotes: this.db.prepare('SELECT * FROM private_notes WHERE dismissed_at IS NULL').all(),
-      reviewRuns: this.db.prepare('SELECT * FROM review_runs').all()
+      sessions: this.rawDb.prepare('SELECT * FROM review_sessions').all(),
+      localThreads: this.rawDb.prepare('SELECT * FROM local_threads').all(),
+      localComments: this.rawDb.prepare('SELECT * FROM local_comments').all(),
+      privateNotes: this.rawDb.prepare('SELECT * FROM private_notes WHERE dismissed_at IS NULL').all(),
+      reviewRuns: this.rawDb.prepare('SELECT * FROM review_runs').all()
     };
   }
 
-  private hydrateLocalThread(row: LocalThreadRow): CommentThread {
-    const comments = this.db.prepare('SELECT * FROM local_comments WHERE thread_id = ? ORDER BY created_at ASC').all(row.id) as unknown as LocalCommentRow[];
+  private async hydrateLocalThread(row: LocalThreadRow): Promise<CommentThread> {
+    const comments = await this.db.selectFrom('local_comments').selectAll().where('thread_id', '=', row.id).orderBy('created_at', 'asc').execute();
 
     return {
       id: row.id,
@@ -480,7 +594,7 @@ export class CodeReviewStore {
     };
   }
 
-  private touchSession(sessionId: string): void {
-    this.db.prepare('UPDATE review_sessions SET updated_at = ? WHERE id = ?').run(Date.now(), sessionId);
+  private async touchSession(sessionId: string): Promise<void> {
+    await this.db.updateTable('review_sessions').set({ updated_at: Date.now() }).where('id', '=', sessionId).execute();
   }
 }

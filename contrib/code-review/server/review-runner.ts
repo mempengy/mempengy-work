@@ -141,7 +141,7 @@ export class ReviewRunner {
     const { active } = input;
     const sessionId = active.review.session.id;
     const runId = `qa-${randomUUID()}`;
-    const userNote = this.store.addPrivateNote({
+    const userNote = await this.store.addPrivateNote({
       sessionId,
       remoteThreadId: input.remoteThreadId ?? null,
       parentNoteId: input.parentNoteId ?? null,
@@ -152,7 +152,7 @@ export class ReviewRunner {
       body: input.question
     });
 
-    const assistantNote = this.store.addPrivateNote({
+    const assistantNote = await this.store.addPrivateNote({
       sessionId,
       remoteThreadId: input.remoteThreadId ?? null,
       parentNoteId: input.parentNoteId ?? null,
@@ -167,10 +167,10 @@ export class ReviewRunner {
     this.activeRuns.set(runId, controller);
 
     void this.runPrivateQa(runId, active, input, assistantNote, controller.signal)
-      .catch((e) => {
+      .catch(async (e) => {
         if (!controller.signal.aborted) {
           const message = e instanceof Error ? e.message : String(e);
-          this.store.updatePrivateNote(assistantNote.id, { body: `Error: ${message}` });
+          await this.store.updatePrivateNote(assistantNote.id, { body: `Error: ${message}` });
           this.context.push(codeReviewContract, 'runError', { runId, sessionId, message });
         }
       })
@@ -203,7 +203,7 @@ export class ReviewRunner {
 
       const { body } = splitSuggestedReply(raw);
       if (body && !controller.signal.aborted) {
-        const updated = this.store.replyLocalThread(input.thread.id, body, 'assistant');
+        const updated = await this.store.replyLocalThread(input.thread.id, body, 'assistant');
         this.context.push(codeReviewContract, 'localCommentAdded', {
           sessionId: input.active.review.session.id,
           threadId: input.thread.id,
@@ -231,15 +231,15 @@ export class ReviewRunner {
     instructions?: string;
   }): Promise<{ runId: string }> {
     const sessionId = input.active.review.session.id;
-    const run = this.store.createReviewRun(sessionId);
+    const run = await this.store.createReviewRun(sessionId);
     const controller = new AbortController();
     this.activeRuns.set(run.id, controller);
 
     void this.executeFullReview(run.id, input, controller.signal)
-      .catch((e) => {
+      .catch(async (e) => {
         const isCancelled = controller.signal.aborted;
         const message = e instanceof Error ? e.message : String(e);
-        const finished = this.store.finishReviewRun(run.id, isCancelled ? 'cancelled' : 'error', '', isCancelled ? undefined : message);
+        const finished = await this.store.finishReviewRun(run.id, isCancelled ? 'cancelled' : 'error', '', isCancelled ? undefined : message);
         this.context.push(codeReviewContract, 'reviewDone', { runId: run.id, sessionId, run: finished });
         if (!isCancelled) {
           this.context.push(codeReviewContract, 'runError', { runId: run.id, sessionId, message });
@@ -266,9 +266,7 @@ export class ReviewRunner {
     const thread = input.remoteThreadId ? active.review.threads.find((entry) => entry.id === input.remoteThreadId) : undefined;
     const publicHistory = thread ? thread.comments.map((comment) => `${comment.author}: ${comment.body}`).join('\n') : '';
 
-    const priorNotes = this.store
-      .listPrivateNotes(sessionId)
-      .filter(
+    const priorNotes = (await this.store.listPrivateNotes(sessionId)).filter(
         (note) =>
           note.id !== assistantNote.id &&
           (input.parentNoteId
@@ -305,13 +303,13 @@ export class ReviewRunner {
     });
 
     if (signal.aborted) {
-      this.store.dismissPrivateNote(assistantNote.id);
+      await this.store.dismissPrivateNote(assistantNote.id);
 
       return;
     }
 
     const { body, suggestedReply } = splitSuggestedReply(raw);
-    const saved = this.store.updatePrivateNote(assistantNote.id, { body: body || '(No response)', suggestedReply }) ?? assistantNote;
+    const saved = (await this.store.updatePrivateNote(assistantNote.id, { body: body || '(No response)', suggestedReply })) ?? assistantNote;
     this.context.push(codeReviewContract, 'noteDone', { runId, sessionId, note: saved });
   }
 
@@ -326,7 +324,7 @@ export class ReviewRunner {
     const totalFiles = reviewableFiles.length;
 
     if (totalFiles === 0) {
-      const done = this.store.finishReviewRun(runId, 'done', 'No text file changes to review.');
+      const done = await this.store.finishReviewRun(runId, 'done', 'No text file changes to review.');
       this.context.push(codeReviewContract, 'reviewDone', { runId, sessionId, run: done });
 
       return;
@@ -352,7 +350,7 @@ export class ReviewRunner {
       });
       await active.lookup.ensureReady();
       if (signal.aborted) {
-        const cancelled = this.store.finishReviewRun(runId, 'cancelled', '');
+        const cancelled = await this.store.finishReviewRun(runId, 'cancelled', '');
         this.context.push(codeReviewContract, 'reviewDone', { runId, sessionId, run: cancelled });
 
         return;
@@ -365,7 +363,7 @@ export class ReviewRunner {
     const findings: PrivateNote[] = [];
     const perFileCount = new Map<string, number>();
 
-    const recordFinding = (finding: {
+    const recordFinding = async (finding: {
       filePath: string;
       side: DiffSide;
       line: number;
@@ -373,7 +371,7 @@ export class ReviewRunner {
       shortTitle: string;
       body: string;
       suggestedReply?: string;
-    }): string => {
+    }): Promise<string> => {
       if (findings.length >= MAX_FINDINGS_TOTAL) {
         return 'Finding cap reached for this review.';
       }
@@ -394,7 +392,7 @@ export class ReviewRunner {
       }
 
       perFileCount.set(file.path, fileCount + 1);
-      const note = this.store.addPrivateNote({
+      const note = await this.store.addPrivateNote({
         sessionId,
         remoteThreadId: null,
         filePath: file.path,
@@ -543,7 +541,7 @@ export class ReviewRunner {
     }
 
     const status = signal.aborted ? 'cancelled' : 'done';
-    const finished = this.store.finishReviewRun(runId, status, finalSummary || this.defaultSummary(findings.length));
+    const finished = await this.store.finishReviewRun(runId, status, finalSummary || this.defaultSummary(findings.length));
     this.context.push(codeReviewContract, 'reviewDone', { runId, sessionId, run: finished });
   }
 
@@ -739,10 +737,10 @@ export class ReviewRunner {
       shortTitle: string;
       body: string;
       suggestedReply?: string;
-    }) => string
+    }) => string | Promise<string>
   ): StructuredToolInterface {
     return tool(
-      (input: { filePath: string; side: DiffSide; line: number; severity: FindingSeverity; shortTitle: string; body: string; suggestedReply?: string }) =>
+      async (input: { filePath: string; side: DiffSide; line: number; severity: FindingSeverity; shortTitle: string; body: string; suggestedReply?: string }) =>
         onReport(input),
       {
         name: 'report_finding',

@@ -7,6 +7,7 @@
 // Describing and running a feature.
 export { implement } from '../main/contrib-host/types';
 export type { FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature, SandboxHandle } from '../main/contrib-host/types';
+export { createFeatureKysely } from '../main/persistence';
 
 // Writing the agent's tools.
 export { safe, threadOf, workspaceOf } from '../main/agent/tools/tool-helpers';
