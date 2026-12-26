@@ -2,15 +2,19 @@
 // and what the run cost is read from the model's usage.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessageChunk } from '@langchain/core/messages';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
-import { runTask, runThreadWithTimeout, type RunResult } from '../../evals/code/run';
+import { materializeTask, runTask, runThreadWithTimeout, type RunResult } from '../../evals/code/run';
 import { VerificationMeter } from '../../evals/code/observations';
 import { summarize } from '../../evals/code/report';
 import { appModels } from '../../evals/code/models';
 import { base as baseProfile } from '../../src/main/agent/profiles';
 import { TASKS } from '../../evals/code/tasks';
+import { HELD_OUT_TASKS } from '../../evals/code/held-out';
 import { applyCandidate, pairedCases, selectCandidate, type EvalCandidate } from '../../evals/code/candidates';
 import { costOf, type Prices } from '../../evals/code/prices';
 import type { ChatResult } from '@langchain/core/outputs';
@@ -197,6 +201,21 @@ test('every task starts out failing, so passing it means something', async () =>
   }
 });
 
+test('Git initialization defaults on and can be disabled for a held-out fixture', () => {
+  const source = HELD_OUT_TASKS.find((entry) => entry.id === 'd4b-python-duration')!;
+  const defaultDir = mkdtempSync(join(tmpdir(), 'eval-git-default-'));
+  const plainDir = mkdtempSync(join(tmpdir(), 'eval-git-disabled-'));
+  try {
+    materializeTask(defaultDir, { files: { 'fixture.txt': 'default' } });
+    materializeTask(plainDir, source);
+    assert.equal(existsSync(join(defaultDir, '.git')), true);
+    assert.equal(existsSync(join(plainDir, '.git')), false);
+  } finally {
+    rmSync(defaultDir, { recursive: true, force: true });
+    rmSync(plainDir, { recursive: true, force: true });
+  }
+});
+
 test('a model that fixes the bug passes, and the run records what it did and cost', async () => {
   const fix = new Scripted([
     [call('1', 'multi_edit', { path: 'src/range.js', edits: [{ old_string: 'i < end', new_string: 'i <= end' }] })],
@@ -348,6 +367,17 @@ test('every task can be passed: its reference solution laid over the start passe
     }
 
     const verdict = await evalTask.verify(dir, 'It makes at most five calls: one initial attempt plus four retries. The loop includes the initial attempt.');
+    assert.equal(verdict.pass, true, `${evalTask.id}: ${verdict.detail}`);
+  }
+
+  for (const evalTask of HELD_OUT_TASKS) {
+    const dir = mkdtempSync(join(tmpdir(), 'pengy-held-ref-'));
+    for (const [file, body] of Object.entries({ ...evalTask.files, ...evalTask.solution })) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), body);
+    }
+
+    const verdict = await evalTask.verify(dir, 'Reference solution.');
     assert.equal(verdict.pass, true, `${evalTask.id}: ${verdict.detail}`);
   }
 });

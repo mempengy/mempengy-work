@@ -150,16 +150,29 @@ export function runThreadWithTimeout(options: {
   return settleRunWithTimeout(options.send(options.threadId), options.timeoutMs, () => options.stop(options.threadId), options.shutdownGraceMs);
 }
 
-function lay(dir: string, files: Record<string, string>) {
-  for (const [file, body] of Object.entries(files)) {
+export function materializeTask(dir: string, task: Pick<EvalTask, 'files' | 'initializeGit' | 'userOwnedFiles'>): void {
+  for (const [file, body] of Object.entries(task.files)) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), body);
+  }
+
+  if (task.initializeGit === false) {
+    for (const [file, body] of Object.entries(task.userOwnedFiles ?? {})) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), body);
+    }
+
+    return;
   }
 
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=eval', '-c', 'user.email=eval@example.com', ...args], { cwd: dir, stdio: 'ignore' });
   git('init', '-q');
   git('add', '-A');
   git('commit', '-q', '-m', 'start');
+  for (const [file, body] of Object.entries(task.userOwnedFiles ?? {})) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), body);
+  }
 }
 
 /** The agent as the app builds it for code mode, over the run's folder. */
@@ -216,7 +229,16 @@ function blankResult(task: EvalTask, options: RunOptions, profileId: string): Ru
     ...(options.candidate ? { candidate: options.candidate.id } : {}),
     ...(options.arm ? { arm: options.arm } : {}),
     fixtureVersion: createHash('sha256')
-      .update(JSON.stringify(Object.entries(task.files).sort(([first], [second]) => first.localeCompare(second))))
+      .update(
+        JSON.stringify(
+          task.userOwnedFiles
+            ? {
+                files: Object.entries(task.files).sort(([first], [second]) => first.localeCompare(second)),
+                userOwnedFiles: Object.entries(task.userOwnedFiles).sort(([first], [second]) => first.localeCompare(second))
+              }
+            : Object.entries(task.files).sort(([first], [second]) => first.localeCompare(second))
+        )
+      )
       .digest('hex'),
     rep: options.rep ?? 0,
     pass: false,
@@ -278,7 +300,7 @@ function finishRunMetrics(result: RunResult, meter: Meter, observer: RunObserver
 export async function runTask(task: EvalTask, options: RunOptions): Promise<RunResult> {
   const dir = mkdtempSync(join(tmpdir(), `pengy-eval-${task.id}-`));
   const spill = mkdtempSync(join(tmpdir(), 'pengy-eval-spill-'));
-  lay(dir, task.files);
+  materializeTask(dir, task);
   const helperIds = HELPER_ROLES.map((role) => options.helperModels?.[role]).filter((id): id is string => !!id);
   const meter = new Meter([...new Set([options.model, ...helperIds])]);
   let onToolOutcome: (observation: VerificationObservation) => void = () => {};

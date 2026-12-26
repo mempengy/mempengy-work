@@ -7,12 +7,14 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { AgentService } from '../../src/main/agent/service';
+import { textOf } from '../../src/main/agent/messages';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
 import type { AgentEvent } from '../../src/shared/events';
 
 /** A chat that hands one question to the explorer, which reads a file in pieces until its history outgrows its window. */
 class Reader extends BaseChatModel {
   private reads = 0;
+  readonly observed: string[] = [];
   constructor() {
     super({});
   }
@@ -26,6 +28,7 @@ class Reader extends BaseChatModel {
   }
 
   private answer(messages: BaseMessage[]): AIMessage {
+    this.observed.push(messages.map((message) => textOf(message.content)).join('\n'));
     const system = messages[0].text;
     if (system.startsWith('You are a conversation summarizer') || messages[0].text.startsWith('Summarize the coding session')) {
       return new AIMessage('SUMMARY OF THE READS');
@@ -80,6 +83,12 @@ test('a helper summarizes at the app’s limits, and its summary stays in its ow
     'and said so while writing'
   );
   assert.ok(summaries.every((event) => event.task === 'delegate'));
+  assert.ok(model.observed.some((input) => input.includes('[Mempengy continuation context]')));
+  assert.ok(model.observed.some((input) => input.includes('Useful read ranges')));
+  for (const input of model.observed) {
+    assert.ok(input.split('[Mempengy continuation context]').length <= 2, 'the projection contains at most one continuation block');
+  }
+
   const state = events.reduce((current, event) => applyEvent(current, event, 1), emptyState());
   assert.ok(!state.blocks.some((block) => block.kind === 'compacted'), 'nothing in the chat');
   assert.ok(state.subs?.delegate.blocks.some((block) => block.kind === 'compacted'));

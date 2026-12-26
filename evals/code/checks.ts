@@ -9,6 +9,10 @@ export interface EvalTask {
   about: string;
   files: Record<string, string>;
   prompt: string;
+  /** Whether the runner initializes a local Git repository for this fixture. Defaults to true. */
+  initializeGit?: boolean;
+  /** Files owned by the user and already dirty before the agent starts. */
+  userOwnedFiles?: Record<string, string>;
   /** Judges the folder after the run. `answer` is the model's final text. */
   verify: (dir: string, answer: string) => Promise<Verdict> | Verdict;
   /** Smaller than the model's real window, to make clearing and summarizing happen on a short task. */

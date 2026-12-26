@@ -3,6 +3,7 @@ import { parseModelRef } from '../../src/shared/model-ref';
 import { HELPER_ROLES } from '../../src/shared/ipc/settings';
 import { sumUsage } from './meter';
 import { costOf, type Prices } from './prices';
+import { formatPairedReport } from './comparison';
 
 const median = (xs: number[]) => (xs.length ? [...xs].sort((left, right) => left - right)[Math.floor(xs.length / 2)] : 0);
 const formatThousands = (value: number) => (value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(Math.round(value)));
@@ -92,5 +93,8 @@ export function summarize(results: RunResult[], prices?: Prices): string {
     }
   }
 
-  return out.join('\n');
+  const summary = out.join('\n');
+  const paired = formatPairedReport(results);
+
+  return paired ? `${summary}\n\n${paired}` : summary;
 }

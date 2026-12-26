@@ -15,6 +15,8 @@ import { editTools } from '../../src/main/agent/tools/edit-tools';
 import { askTools } from '../../src/main/agent/tools/ask-tools';
 import { planTools } from '../../src/main/agent/plan-mode';
 import { toolGroupTools } from '../../src/main/agent/tool-groups';
+import { noteFile } from '../../src/main/agent/file-stamps';
+import { verificationFor } from '../../src/main/agent/verification';
 import type { AgentEvent, PermissionMode } from '../../src/shared/events';
 import type { ChatResult } from '@langchain/core/outputs';
 import type { BaseMessage } from '@langchain/core/messages';
@@ -710,6 +712,153 @@ test('plan mode denial remains authoritative ahead of scoped guidance', async ()
   assert.equal(end.error, true);
   assert.match(end.output, /Plan mode is on/);
   assert.equal(readFileSync(join(chat.workspace, 'src', 'sub', 'file.ts'), 'utf8'), 'before');
+});
+
+test('D4d plan denial emits an error before any workspace change', async () => {
+  const script = new Scripted([
+    [call('d4d-plan-write', 'write_file', { file_path: '/src/value.ts', content: 'changed' })],
+    [text('I will wait for approval.')]
+  ]);
+  const chat = harness(script);
+  mkdirSync(join(chat.workspace, 'src'), { recursive: true });
+  writeFileSync(join(chat.workspace, 'src', 'value.ts'), 'original');
+  chat.svc = new AgentService({ resolveModel: () => script, isPlanning: () => true });
+
+  await chat.svc.send({ ...chat.opts, mode: 'code' }, 'Do not edit before approval.', chat.emit);
+
+  const events = types(chat.events);
+  const callStart = events.indexOf('tool_start');
+  const toolEnd = events.indexOf('tool_end');
+  assert.ok(callStart >= 0 && toolEnd > callStart, events.join(', '));
+  assert.deepEqual(events.slice(-3), ['tool_end', 'token', 'run_end'], JSON.stringify(chat.events));
+  const denied = chat.events.find((event) => event.type === 'tool_end') as EventOf<'tool_end'>;
+  assert.equal(denied.error, true);
+  assert.match(denied.output, /Plan mode is on/);
+  assert.equal(readFileSync(join(chat.workspace, 'src', 'value.ts'), 'utf8'), 'original');
+});
+
+test('D4d steering survives two manual compactions in the scripted Code thread', async () => {
+  const inputs: string[] = [];
+  const script = new Scripted((messages, index) => {
+    inputs.push(JSON.stringify(messages));
+
+    return index === 0 ? [call('d4d-echo', 'echo', { word: 'started' })] : [text('Summary ready.')];
+  });
+  const chat = harness(script, [echo]);
+  let sentCorrection = false;
+  const steer = async () => {
+    if (sentCorrection) {
+      return [];
+    }
+
+    sentCorrection = true;
+
+    return [{ content: 'Preserve the existing public API exactly.', record: () => {} }];
+  };
+
+  const options = { ...chat.opts, mode: 'code' as const, steer };
+
+  await chat.svc.send(options, 'Inspect the public API.', chat.emit);
+  await chat.svc.compact(options, chat.emit);
+  await chat.svc.compact(options, chat.emit);
+
+  assert.ok(chat.events.filter((event) => event.type === 'compacted').length >= 2);
+  assert.ok(inputs.length >= 4, `expected initial run and two summaries, saw ${inputs.length} calls`);
+  const secondCompactionInput = inputs.at(-1) ?? '';
+  assert.match(secondCompactionInput, /Mempengy continuation context/);
+  assert.match(secondCompactionInput, /Preserve the existing public API exactly/);
+  assert.deepEqual(chat.events.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' });
+});
+
+test('D4d approval after a user edit preserves the new bytes and rejects the stale edit', async () => {
+  const script = new Scripted([
+    [call('d4d-read', 'inspect_file', { file_path: '/src/value.ts' })],
+    [call('d4d-edit', 'multi_edit', { path: 'src/value.ts', edits: [{ old_string: 'original', new_string: 'agent edit' }] })],
+    [text('The file changed while the edit awaited approval.')]
+  ]);
+  const chat = harness(script, []);
+  mkdirSync(join(chat.workspace, 'src'), { recursive: true });
+  const file = join(chat.workspace, 'src', 'value.ts');
+  writeFileSync(file, 'original');
+
+  const read = tool(
+    async ({ file_path }: { file_path: string }, config: { configurable?: { thread_id?: string } }) => {
+      const absolute = join(chat.workspace, file_path.replace(/^\/+/, ''));
+      noteFile(absolute, config.configurable?.thread_id ?? 'T');
+
+      return readFileSync(absolute, 'utf8');
+    },
+    { name: 'inspect_file', description: 'record the file version before proposing an edit', schema: z.object({ file_path: z.string() }) }
+  );
+  chat.svc = new AgentService({ resolveModel: () => script, tools: () => [read, ...editTools()] });
+  const options = { ...chat.opts, mode: 'code' as const, permission: 'ask' as const };
+
+  await chat.svc.send(options, 'Read and update the file.', chat.emit);
+  assert.deepEqual(types(chat.events).slice(-2), ['interrupt', 'run_end'], JSON.stringify(chat.events));
+  assert.equal(readFileSync(file, 'utf8'), 'original');
+  writeFileSync(file, 'user edit');
+
+  const resumed: AgentEvent[] = [];
+  await chat.svc.resume(options, [{ type: 'approve' }], (event) => resumed.push(event));
+
+  const editResult = resumed.find((event) => event.type === 'tool_end' && event.name === 'multi_edit') as EventOf<'tool_end'>;
+  assert.equal(editResult.error, true);
+  assert.match(editResult.output, /changed since you last read it/);
+  assert.equal(readFileSync(file, 'utf8'), 'user edit');
+  assert.deepEqual(resumed.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' });
+});
+
+test('D4d a check that finishes before a later edit remains historical evidence', async () => {
+  const script = new Scripted([
+    [call('d4d-first-edit', 'multi_edit', { path: 'src/value.ts', edits: [{ old_string: 'original', new_string: 'checked' }] })],
+    [call('d4d-late-check', 'run_checks', {})],
+    [call('d4d-later-edit', 'multi_edit', { path: 'src/value.ts', edits: [{ old_string: 'checked', new_string: 'final' }] })],
+    [text('The last edit needs a fresh check.')]
+  ]);
+  const chat = harness(script, []);
+  const file = join(chat.workspace, 'src', 'value.ts');
+  mkdirSync(join(chat.workspace, 'src'), { recursive: true });
+  writeFileSync(file, 'original');
+  const runChecks = tool(
+    async () => [
+      'All configured checks passed.',
+      { checkReport: { root: chat.workspace, scope: 'all', unmatched: [], rows: [{ id: 'test:0', name: 'test', status: 'passed', exitCode: 0 }] } }
+    ],
+    {
+      name: 'run_checks',
+      description: 'return a scripted passing check report',
+      schema: z.object({}),
+      responseFormat: 'content_and_artifact'
+    }
+  );
+  const snapshots = {
+    async track(root: string) {
+      return `${root}:${readFileSync(file, 'utf8')}`;
+    },
+    async diff(_root: string) {
+      return { files: [{ path: 'src/value.ts', status: 'M' as const, additions: 1, deletions: 1 }], additions: 1, deletions: 1, truncated: false };
+    }
+  };
+  chat.svc = new AgentService({ resolveModel: () => script, tools: () => [...editTools(), runChecks], snapshots: snapshots as never });
+  await chat.svc.send({ ...chat.opts, mode: 'code' }, 'Update and check the file.', chat.emit);
+
+  const toolNames = chat.events.filter((event) => event.type === 'tool_start').map((event) => (event as EventOf<'tool_start'>).call.name);
+  assert.deepEqual(toolNames, ['multi_edit', 'run_checks', 'multi_edit']);
+  assert.equal(readFileSync(file, 'utf8'), 'final');
+  const built = [
+    ...(
+      chat.svc as unknown as { agents: Map<string, { agent: { getState(config: unknown): Promise<{ values: { messages: BaseMessage[] } }> } }> }
+    ).agents.values()
+  ][0];
+  assert.ok(built);
+  const checkpoint = await built.agent.getState({ configurable: { thread_id: 'T' } });
+  const verification = verificationFor(checkpoint.values.messages);
+  const root = verification.roots.get(chat.workspace);
+  assert.ok(root);
+  assert.equal(root.checks.size, 0, 'the later edit invalidates the earlier passing check');
+  assert.equal(root.historicalChecks.length, 1);
+  assert.equal(root.historicalChecks[0].rows[0].status, 'passed');
+  assert.equal(root.paths[0], 'src/value.ts');
 });
 
 test('the guarded general-purpose helper checks its own visible history', async () => {

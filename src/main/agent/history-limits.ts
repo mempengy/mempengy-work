@@ -6,7 +6,7 @@ import { countTokensApproximately } from 'langchain';
 import type { ThreadMode } from '../../shared/events';
 import type { AgentBlueprint } from './agent-factory';
 import { clearOldResults, clearThreshold, KEEP_RECENT, STEP } from './clear-results';
-import { CODE_SUMMARY_PROMPT, summarizationFor } from './context';
+import { CODE_SUMMARY_PROMPT, continuationContext, continuationMessages, persistContinuationSummary, summarizationFor } from './context';
 import type { ProfileSettings } from './profiles';
 import { withSubagentSummaryReport } from './steering';
 import { streamSummaries } from './summaries';
@@ -21,7 +21,7 @@ function withClearedResults<TMiddleware extends { wrapModelCall?: (request: neve
   summarization: TMiddleware,
   limit: number,
   tuning: ProfileSettings,
-  skipReply = false
+  options: { continuation: boolean; skipReply: boolean }
 ): TMiddleware {
   const inner = summarization.wrapModelCall as ((request: unknown, handler: unknown) => unknown) | undefined;
   if (!inner) {
@@ -30,24 +30,30 @@ function withClearedResults<TMiddleware extends { wrapModelCall?: (request: neve
 
   return {
     ...summarization,
-    wrapModelCall: (request: { messages?: Parameters<typeof clearOldResults>[0] }, handler: unknown) => {
-      const nextHandler = skipReply
+    wrapModelCall: async (request: { messages?: Parameters<typeof clearOldResults>[0]; state?: { messages?: unknown[] } }, handler: unknown) => {
+      const block = options.continuation && request.state?.messages ? continuationContext(request.state.messages, limit) : '';
+      const nextHandler = options.skipReply
         ? async (req: { messages?: unknown[] }) => {
             const input = countTokensApproximately((req?.messages ?? []) as never);
 
             return new AIMessage({ content: 'OK', usage_metadata: { input_tokens: input, output_tokens: 1, total_tokens: input + 1 } });
           }
-        : handler;
+        : async (req: { messages?: unknown[] }) => {
+            const projected = continuationMessages(req.messages ?? [], block);
+
+            return (handler as (value: unknown) => Promise<unknown>)({ ...req, messages: projected });
+          };
+
       const messages = request.messages ?? [];
       const keep = tuning.keepRecent ?? KEEP_RECENT;
       if (messages.length > keep + STEP && countTokensApproximately(messages as never) >= clearThreshold(limit, tuning.clearAt, tuning.clearMax)) {
         const cleared = clearOldResults(messages, keep);
         if (cleared !== messages) {
-          return inner.call(summarization, { ...request, messages: cleared }, nextHandler);
+          return persistContinuationSummary(await inner.call(summarization, { ...request, messages: cleared }, nextHandler), block);
         }
       }
 
-      return inner.call(summarization, request, nextHandler);
+      return persistContinuationSummary(await inner.call(summarization, request, nextHandler), block);
     }
   };
 }
@@ -71,7 +77,7 @@ export function summarizerFor(
     }),
     limit,
     tuning,
-    isNow
+    { continuation: mode === 'code', skipReply: isNow }
   );
 
   return withSubagentSummaryReport(summarizer);

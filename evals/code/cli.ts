@@ -20,6 +20,7 @@ import { summarize } from './report';
 import { readPrices } from './prices';
 import { HELPER_ROLES, type HelperModels } from '../../src/shared/ipc/settings';
 import { TASKS } from './tasks';
+import { HELD_OUT_TASKS } from './held-out';
 import { CANDIDATES, pairedCases, selectCandidate, type EvalArm, type EvalCandidate } from './candidates';
 
 const here = import.meta.dirname;
@@ -39,8 +40,9 @@ function flags(argv: string[]) {
   return parsed;
 }
 
-function listTasks() {
-  for (const task of TASKS) {
+function listTasks(heldOut = false) {
+  const tasks = heldOut ? HELD_OUT_TASKS : TASKS;
+  for (const task of tasks) {
     console.log(`${task.id.padEnd(28)} ${task.about}`);
   }
 }
@@ -52,20 +54,20 @@ function printReport(rest: string[]) {
     throw new Error('Give one or more result files.');
   }
 
-  // Several files: keep them apart by tagging each model with its file, so two runs of one model are two rows.
+  // Keep ordinary historical files as separate rows while allowing paired arms from separate files to match.
   const tag = (file: string) => (files.length > 1 ? `@${basename(file, '.jsonl')}` : '');
+  const parsed = files.flatMap((file) =>
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => ({ file, result: JSON.parse(line) as RunResult }))
+  );
   console.log(
     summarize(
-      files.flatMap((file) =>
-        readFileSync(file, 'utf8')
-          .split('\n')
-          .filter(Boolean)
-          .map((line) => {
-            const result = JSON.parse(line) as RunResult;
-
-            return { ...result, model: result.model + tag(file) };
-          })
-      ),
+      parsed.map(({ file, result }) => ({
+        ...result,
+        model: result.candidate && result.arm ? result.model : result.model + tag(file)
+      })),
       priceFile ? readPrices(priceFile) : undefined
     )
   );
@@ -95,6 +97,25 @@ function candidateNamed(options: Record<string, string[]>) {
   return selectCandidate(options.candidate?.[0], options.profile ?? [], CANDIDATES);
 }
 
+function selectedTasks(want: string[] | undefined, heldOut: string[] | undefined) {
+  if (want && heldOut) {
+    throw new Error('Use either --task or --held-out, not both.');
+  }
+
+  if (!want && !heldOut) {
+    return TASKS;
+  }
+
+  const taskCatalog = heldOut ? HELD_OUT_TASKS : TASKS;
+  const ids = want ?? heldOut ?? [];
+  const tasks = taskCatalog.filter((task) => ids.includes(task.id));
+  if (!tasks.length) {
+    throw new Error(`No such ${heldOut ? 'held-out ' : ''}task. Known: ${taskCatalog.map((task) => task.id).join(', ')}`);
+  }
+
+  return tasks;
+}
+
 function parseRunFlags(rest: string[]) {
   const options = flags(rest);
   const models = options.model ?? [];
@@ -103,10 +124,9 @@ function parseRunFlags(rest: string[]) {
   }
 
   const want = options.task;
-  const tasks = want ? TASKS.filter((task) => want.includes(task.id)) : TASKS;
-  if (!tasks.length) {
-    throw new Error(`No such task. Known: ${TASKS.map((task) => task.id).join(', ')}`);
-  }
+  const heldOut = options['held-out'];
+
+  const tasks = selectedTasks(want, heldOut);
 
   const reps = Number(options.reps?.[0] ?? 1);
   const candidate = candidateNamed(options);
@@ -177,7 +197,7 @@ async function runEvals(rest: string[]) {
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   if (cmd === 'list') {
-    listTasks();
+    listTasks(rest.includes('--held-out'));
 
     return;
   }
