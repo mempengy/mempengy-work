@@ -58,6 +58,11 @@ export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: strin
   // Network is denied by default; allow only when explicitly enabled or approved for this command.
   if (!policy.network) {
     lines.push('(deny network*)');
+    // Tools such as tsx talk to their own child processes over a unix socket in the temp dir; that never leaves this machine.
+    lines.push(
+      `(allow network-bind (local unix-socket (subpath "${escapeSbpl(temporaryDir)}")))`,
+      `(allow network-inbound (local unix-socket (subpath "${escapeSbpl(temporaryDir)}")))`
+    );
     // Seatbelt's "localhost" matches any address of this machine, so a listener can also be reached from the local network.
     if (policy.listen) {
       lines.push('(allow network-bind (local ip "localhost:*"))', '(allow network-inbound (local ip "localhost:*"))');

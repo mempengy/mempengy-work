@@ -74,6 +74,20 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
     return super.delete(filePath);
   }
 
+  /** A listing of a folder that does not exist is an error, not an empty folder: the model then knows the path was wrong. */
+  async ls(path: string) {
+    const abs = this.real(path);
+    try {
+      if (!statSync(abs).isDirectory()) {
+        return { error: `'${path}' is a file, not a folder. Use read_file to read it.` };
+      }
+    } catch {
+      return { error: `'${path}' does not exist in this folder. Paths start with / and mean the folder root, for example /src.` };
+    }
+
+    return super.ls(path);
+  }
+
   private real(path: string) {
     return resolve(this.root, path.replace(/^\/+/, ''));
   }

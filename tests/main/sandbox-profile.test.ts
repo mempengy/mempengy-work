@@ -94,3 +94,9 @@ test(
     assert.notEqual(mirrorWrite.exitCode, 0, 'the skills copy is read-only');
   }
 );
+
+test('a unix socket in the sandbox temp dir may be bound even with the network denied', () => {
+  const profile = buildSeatbeltProfile(policy('/work/app'), '/tmp/sb');
+  assert.ok(profile.includes('(allow network-bind (local unix-socket (subpath "/tmp/sb")))'));
+  assert.ok(profile.indexOf('(deny network*)') < profile.indexOf('(allow network-bind (local unix-socket'), 'the allow comes after the deny');
+});

@@ -16,6 +16,7 @@ import { delegationGate, type DelegationState, type FolderSnapshots } from './de
 import { describeBash, toolNudges } from './nudges';
 import { onlyTools, withoutBuilder, withoutTools } from './tool-filters';
 import { ignoredArguments } from './arg-check';
+import { normalizedFilePaths } from './file-path-normalizer';
 import { runNotes } from './run-notes';
 import { summarizerFor } from './history-limits';
 import { type Build, editDiagnostics, subagentsFor, withSuffix } from './helpers';
@@ -213,6 +214,8 @@ function toolVisibility({ blueprint, mode, tuning, guards }: Build) {
     ...(mode === 'code' && !blueprint.hasBuilder ? [withoutBuilder()] : []),
     // Says which arguments a tool dropped because it does not declare them.
     ignoredArguments(),
+    // Real, relative and ../ paths are mapped to the workspace-rooted form the file backend takes.
+    normalizedFilePaths(blueprint.workspace, blueprint.folders ?? []),
     // Code chats find things with search and find_files; the framework's grep (plain text only) and glob (no ignore rules) mislead.
     ...(mode === 'code'
       ? [

@@ -122,7 +122,8 @@ test('listening is allowed by the profile only when asked for', () => {
   const base = { workspace: '/tmp', denyReadPaths: [], network: false };
   assert.match(buildSeatbeltProfile({ ...base, listen: true }, '/tmp/x'), /allow network-inbound/);
   assert.doesNotMatch(buildSeatbeltProfile({ ...base, listen: true }, '/tmp/x'), /network-outbound/);
-  assert.doesNotMatch(buildSeatbeltProfile(base, '/tmp/x'), /allow network/);
+  // Only the sandbox temp dir's unix sockets are open without `listen`; no address of this machine is.
+  assert.doesNotMatch(buildSeatbeltProfile(base, '/tmp/x'), /allow network[^\n]*local ip/);
   assert.equal(detectBlockedHint('Error: listen EPERM: operation not permitted 127.0.0.1:3000', 1, base), 'listen');
   assert.equal(detectBlockedHint('self.socket.bind(address)\nPermissionError: [Errno 1] Operation not permitted', 1, base), 'listen');
 });
