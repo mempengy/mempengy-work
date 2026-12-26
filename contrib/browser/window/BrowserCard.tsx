@@ -1,7 +1,17 @@
-import { usePaneId, isPaneShown, layoutOf, frameKey, lastFrames, PreviewCard, useLiveStream } from '../../../src/feature-api/renderer';
+import type { RefObject } from 'preact';
+import {
+  usePaneId,
+  isPaneShown,
+  layoutOf,
+  frameKey,
+  lastFrames,
+  PreviewCard,
+  supportsNativeCapture,
+  useLiveStream
+} from '../../../src/feature-api/renderer';
 import { Globe } from 'lucide-preact';
-import { useRef } from 'preact/hooks';
-import { browserInfo, browserLabel, showBrowserTab, workingTabs, BROWSER_TAB } from './state';
+import { useEffect, useRef } from 'preact/hooks';
+import { browserFrames, browserInfo, browserLabel, showBrowserTab, workingTabs, BROWSER_TAB } from './state';
 import { tabOf } from '../common/tag';
 import { type Block } from '../../../src/feature-api/shared';
 import { copy as browserCopy } from '../copy';
@@ -30,27 +40,69 @@ function readBlocks(blocks: Block[], tabId: string) {
 const isInPane = (threadId: string, tabId: string, paneId: string | undefined) =>
   isPaneShown(threadId, paneId) && layoutOf(threadId, paneId).active === `${BROWSER_TAB}:${tabId}`;
 
+interface PreviewMediaProps {
+  card: RefObject<HTMLDivElement | null>;
+  threadId: string;
+  tabId: string;
+  title: string;
+  fallback: string | undefined;
+}
+
+/** Electron desktop preview: streams the native WebContentsView via `getDisplayMedia`. */
+function NativePreviewMedia({ card, threadId, tabId, title, fallback }: PreviewMediaProps) {
+  const video = useRef<HTMLVideoElement>(null);
+  const hasFrame = useLiveStream(card, video, threadId, { kind: 'tab', tabId });
+  const still = hasFrame ? undefined : fallback;
+
+  return (
+    <>
+      <video ref={video} muted playsInline aria-label={browserCopy.chatCard.preview(title)} class="h-full w-full object-contain" />
+      {still && <img src={still} alt="" class="absolute inset-0 h-full w-full bg-muted object-contain" />}
+      {!still && !hasFrame && <Globe size={24} class="absolute text-muted-foreground" />}
+    </>
+  );
+}
+
+/** Web / headless preview: displays CDP screencast frames pushed over the event stream and remembers the last frame. */
+function LivestreamPreviewMedia({ threadId, tabId, title, fallback }: Omit<PreviewMediaProps, 'card'>) {
+  const frameUrl = browserFrames.value[tabId]?.dataUrl ?? fallback;
+  const latestFrame = useRef<string | undefined>(frameUrl);
+  latestFrame.current = frameUrl;
+
+  useEffect(() => {
+    return () => {
+      if (latestFrame.current) {
+        lastFrames.value = { ...lastFrames.value, [frameKey(threadId, tabId)]: latestFrame.current };
+      }
+    };
+  }, [threadId, tabId]);
+
+  return frameUrl ? (
+    <img src={frameUrl} alt={browserCopy.chatCard.preview(title)} class="h-full w-full bg-muted object-contain transition-opacity duration-150" />
+  ) : (
+    <Globe size={24} class="text-muted-foreground" />
+  );
+}
+
+function BrowserPreviewMedia(props: PreviewMediaProps) {
+  if (supportsNativeCapture()) {
+    return <NativePreviewMedia {...props} />;
+  }
+
+  return <LivestreamPreviewMedia threadId={props.threadId} tabId={props.tabId} title={props.title} fallback={props.fallback} />;
+}
+
 function LiveCard({ threadId, tabId, blocks }: { threadId: string; tabId: string; blocks: Block[] }) {
   const card = useRef<HTMLDivElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
   const isShownBeside = isInPane(threadId, tabId, usePaneId());
-  const hasFrame = useLiveStream(card, video, threadId, isShownBeside ? undefined : { kind: 'tab', tabId });
   const { doing, screenshot } = readBlocks(blocks, tabId);
-  const still = hasFrame ? undefined : (lastFrames.value[frameKey(threadId, tabId)] ?? screenshot);
+  const fallback = lastFrames.value[frameKey(threadId, tabId)] ?? screenshot;
   const title = labelOf(threadId, tabId);
 
   return (
     <PreviewCard
       cardRef={card}
-      picture={
-        !isShownBeside && (
-          <>
-            <video ref={video} muted playsInline aria-label={browserCopy.chatCard.preview(title)} class="h-full w-full object-contain" />
-            {still && <img src={still} alt="" class="absolute inset-0 h-full w-full bg-muted object-contain" />}
-            {!still && !hasFrame && <Globe size={24} class="absolute text-muted-foreground" />}
-          </>
-        )
-      }
+      picture={!isShownBeside && <BrowserPreviewMedia card={card} threadId={threadId} tabId={tabId} title={title} fallback={fallback} />}
       icon={<Globe size={16} class="shrink-0" />}
       title={title}
       detail={browserInfo.value[tabId]?.controlled ? browserCopy.chatCard.takenOver : doing}

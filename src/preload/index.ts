@@ -8,6 +8,7 @@ type Result<Name extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[Name]>>
 const ready = ipcRenderer.invoke('app:ready');
 
 const api = {
+  surface: 'electron' as 'electron' | 'web',
   platform: process.platform,
   initialLibrary: (): Promise<{ tree: WorkspaceTree; page: ReturnType<IpcInvoke['threads:page']> } | null> => ipcRenderer.invoke('app:library'),
   /** Typed request/response call: invoke('settings:get') etc. */

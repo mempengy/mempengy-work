@@ -172,6 +172,7 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
   }
 
   return {
+    surface: 'web' as const,
     clientId,
     bootstrap: options.bootstrap,
     platform: 'web' as NodeJS.Platform,

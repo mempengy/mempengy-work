@@ -13,6 +13,7 @@ import {
   dragging,
   menusOverNativeView,
   overlays,
+  renderSurface,
   resizeIntent,
   type ContribTab,
   cn
@@ -141,7 +142,7 @@ function LivestreamSlot({ tabId, visible, title }: { tabId: string; visible: boo
 
 /** In Electron, the page is a native WebContentsView laid over this slot; in Web mode, renders a CDP livestream. */
 function BrowserSlot(props: { tabId: string; visible: boolean; isOpened: boolean; title: string }) {
-  if ((window.pengy?.platform as string | undefined) === 'web') {
+  if (renderSurface() === 'web') {
     return <LivestreamSlot tabId={props.tabId} visible={props.visible} title={props.title} />;
   }
 

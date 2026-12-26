@@ -35,6 +35,8 @@ export { fillChatSlots } from '../renderer/src/chat-slots';
 export type { WorkedView } from '../renderer/src/chat-slots';
 export { PreviewCard } from '../renderer/src/components/chat/PreviewCard';
 export { useLiveStream } from '../renderer/src/components/chat/use-live-stream';
+export { renderSurface, supportsNativeCapture } from '../renderer/src/surface';
+export type { RenderSurface } from '../renderer/src/surface';
 export { stream } from '../renderer/src/dev/fake-stream';
 export { dragging, HEADER_COLLAPSED_PL, isPaneShown, menusOverNativeView, overlays, resizeIntent, setPane, sidebarOpen } from '../renderer/src/layout';
 export { ipcErrorMessage } from '../renderer/src/lib/errors';

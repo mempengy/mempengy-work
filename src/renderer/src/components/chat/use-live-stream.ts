@@ -2,6 +2,7 @@ import type { RefObject } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
 import { frameKey, lastFrames } from '@/state/previews';
+import { supportsNativeCapture } from '@/surface';
 import type { CaptureSource } from '../../../../shared/capture';
 
 /** The most a stream is asked for: enough for the larger preview on a sharp screen. */
@@ -117,8 +118,8 @@ export function useLiveStream(
 
   useEffect(() => {
     const element = video.current;
-    // A browser tab has no main process to pick the source, and would ask the user to share their screen.
-    if (!element || target === undefined || !isSeen || !window.pengy) {
+    // Only Electron's main process intercepts `getDisplayMedia`; a browser tab would prompt the user to share their screen.
+    if (!element || target === undefined || !isSeen || !supportsNativeCapture()) {
       return;
     }
 
