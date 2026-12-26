@@ -94,7 +94,9 @@ export const copy = featureCopy('browser', {
     noPage: 'There is no page to capture yet.',
     captureFailed: 'Could not capture browser preview',
     shownElsewhere: 'This page is showing in the other pane.',
-    showHere: 'Show it here'
+    showHere: 'Show it here',
+    liveView: 'Live view',
+    liveViewNote: 'View only — watching your cloud browser'
   },
   system: {
     typing: 'Typing',

@@ -77,7 +77,7 @@ function pageRect(rect: DOMRect, isSplit: boolean): DOMRect {
   return { x: rect.x + left, y: rect.y + top, width: rect.width - left - right, height: rect.height - top - bottom } as DOMRect;
 }
 
-/** Headless livestream viewport used in Web App mode: renders CDP screencast frames and forwards mouse/wheel/key input. */
+/** Headless livestream viewport used in Web App mode: displays a view-only live stream of the cloud browser. */
 function LivestreamSlot({ tabId, visible, title }: { tabId: string; visible: boolean; title: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const frame = browserFrames.value[tabId];
@@ -111,59 +111,30 @@ function LivestreamSlot({ tabId, visible, title }: { tabId: string; visible: boo
     };
   }, [tabId, visible]);
 
-  const toViewport = (event: MouseEvent) => {
-    const el = ref.current;
-    if (!el) {
-      return { x: 0, y: 0 };
-    }
-
-    const rect = el.getBoundingClientRect();
-    const scaleX = frame ? frame.width / Math.max(1, rect.width) : 1;
-    const scaleY = frame ? frame.height / Math.max(1, rect.height) : 1;
-
-    return { x: Math.round((event.clientX - rect.left) * scaleX), y: Math.round((event.clientY - rect.top) * scaleY) };
-  };
-
   return (
-    <div
-      ref={ref}
-      tabIndex={0}
-      class="relative min-h-0 flex-1 overflow-hidden bg-background outline-none"
-      onMouseDown={(event) => {
-        ref.current?.focus();
-        const { x, y } = toViewport(event);
-        void browserApi.input(tabId, { kind: 'mouse', type: 'mousePressed', x, y, button: event.button === 2 ? 'right' : 'left', clickCount: 1 });
-      }}
-      onMouseUp={(event) => {
-        const { x, y } = toViewport(event);
-        void browserApi.input(tabId, { kind: 'mouse', type: 'mouseReleased', x, y, button: event.button === 2 ? 'right' : 'left', clickCount: 1 });
-      }}
-      onWheel={(event) => {
-        const { x, y } = toViewport(event);
-        void browserApi.input(tabId, { kind: 'wheel', x, y, deltaX: Math.round(event.deltaX), deltaY: Math.round(event.deltaY) });
-      }}
-      onKeyDown={(event) => {
-        if (event.metaKey || event.ctrlKey) {
-          return;
-        }
-
-        event.preventDefault();
-        const text = event.key.length === 1 ? event.key : undefined;
-        void browserApi.input(tabId, { kind: 'key', type: 'keyDown', key: event.key, ...(text ? { text } : {}) });
-      }}
-      onKeyUp={(event) => {
-        if (event.metaKey || event.ctrlKey) {
-          return;
-        }
-
-        void browserApi.input(tabId, { kind: 'key', type: 'keyUp', key: event.key });
-      }}
-    >
-      {frame ? (
-        <img src={frame.dataUrl} alt={title} draggable={false} class="size-full select-none object-contain" />
-      ) : (
-        <div class="grid h-full place-items-center text-xs text-muted-foreground">{browserCopy.newTab}</div>
-      )}
+    <div class="flex min-h-0 flex-1 flex-col bg-background">
+      <div class="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground transition-opacity duration-200">
+        <div class="flex items-center gap-2">
+          <span class="relative flex size-2 shrink-0">
+            <span class="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60" />
+            <span class="relative inline-flex size-2 rounded-full bg-success" />
+          </span>
+          <span class="font-medium text-foreground">{browserCopy.pane.liveView}</span>
+          <span>{browserCopy.pane.liveViewNote}</span>
+        </div>
+      </div>
+      <div ref={ref} class="relative min-h-0 flex-1 cursor-default overflow-hidden bg-background">
+        {frame ? (
+          <img
+            src={frame.dataUrl}
+            alt={title}
+            draggable={false}
+            class="size-full select-none object-contain transition-opacity duration-200"
+          />
+        ) : (
+          <div class="grid h-full place-items-center text-xs text-muted-foreground">{browserCopy.newTab}</div>
+        )}
+      </div>
     </div>
   );
 }
