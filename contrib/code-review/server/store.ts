@@ -3,7 +3,9 @@ import type { Kysely, Selectable } from 'kysely';
 import type { FeatureDb } from '../../../src/feature-api/main';
 import type { CommentThread, DiffSide, FindingSeverity, PrivateNote, ReviewRun, ReviewSessionSummary, ReviewSource, ThreadComment } from '../common/types';
 
-export { CODE_REVIEW_STEPS as STORE_STEPS } from './migrations';
+import { compiledSqliteSteps } from './migrations';
+
+export const STORE_STEPS: readonly string[] = compiledSqliteSteps();
 
 interface ReviewSessionsTable {
   id: string;

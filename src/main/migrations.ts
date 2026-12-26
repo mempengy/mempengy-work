@@ -1,20 +1,15 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { coreBaselineBuilders, coreSearchIndexStatements } from './persistence/core-migrations';
-import { createSqliteCompilerDb } from './persistence/migrator';
+import { compiledSqliteSteps } from './persistence/migrations';
 import { execRawSqlite } from './persistence/sqlite-dialect';
 
 /**
- * Brings a SQLite app database up to date synchronously using Kysely `db.schema` builders
+ * Brings a SQLite app database up to date synchronously using Kysely `db.schema` migrations
  * compiled via `SqliteQueryCompiler`.
  */
 export function migrateDatabase(db: DatabaseSync): void {
-  const compilerDb = createSqliteCompilerDb();
-  const statements = [
-    ...coreBaselineBuilders(compilerDb, 'sqlite').map((builder) => builder.compile().sql),
-    ...coreSearchIndexStatements('sqlite')
-  ];
+  const statements = compiledSqliteSteps();
 
   db.exec('BEGIN IMMEDIATE');
   try {

@@ -8,7 +8,17 @@
 export { implement } from '../main/contrib-host/types';
 export type { FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature, SandboxHandle } from '../main/contrib-host/types';
 export type { FeatureDb } from '../main/contrib-host/feature-database';
-export { autoIdColumn, createSqliteCompilerDb } from '../main/persistence/migrator';
+export { autoIdColumn, binaryColumnType, createSqliteCompilerDb } from '../main/persistence/migrator';
+export {
+  col,
+  compileMigrationModulesToSqlite,
+  defineSchema,
+  type ColumnDef,
+  type IndexDef,
+  type MigrationModule,
+  type SchemaDef,
+  type TableDef
+} from '../main/persistence/schema-dsl';
 export type { AppDb, SqlDialect } from '../main/persistence';
 
 // Writing the agent's tools.

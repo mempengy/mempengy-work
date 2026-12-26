@@ -1,0 +1,22 @@
+{
+  "tables": {
+    "chat_access": {
+      "columns": {
+        "thread_id": {
+          "type": "text",
+          "primaryKey": true
+        },
+        "is_allowed": {
+          "type": "integer",
+          "notNull": true,
+          "default": 0
+        },
+        "apps": {
+          "type": "text",
+          "notNull": true,
+          "default": "[]"
+        }
+      }
+    }
+  }
+}

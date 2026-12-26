@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely';
 import { computerMigrations } from '../../contrib/computer/server/database-steps';
 import { workerMigrations } from '../../contrib/worker/server/steps';
-import { codeReviewMigrations } from '../../contrib/code-review/server/migrations';
+import { migrations as codeReviewMigrations } from '../../contrib/code-review/server/migrations';
 import { buildHuddleMigrations } from '../../contrib/huddle/server/steps';
 import {
   buildCoreMigrations,

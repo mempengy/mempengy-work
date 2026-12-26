@@ -1,0 +1,58 @@
+{
+  "tables": {
+    "workers": {
+      "columns": {
+        "thread_id": {
+          "type": "text",
+          "primaryKey": true
+        },
+        "parent_thread_id": {
+          "type": "text",
+          "notNull": true
+        },
+        "name": {
+          "type": "text",
+          "notNull": true
+        },
+        "branch": {
+          "type": "text",
+          "notNull": true
+        },
+        "path": {
+          "type": "text",
+          "notNull": true
+        },
+        "base_commit": {
+          "type": "text",
+          "notNull": true
+        },
+        "status": {
+          "type": "text",
+          "notNull": true
+        },
+        "summary": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "notified": {
+          "type": "integer",
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "workers_parent",
+          "columns": [
+            "parent_thread_id"
+          ]
+        }
+      ]
+    }
+  }
+}

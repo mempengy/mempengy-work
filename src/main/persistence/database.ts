@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Kysely, sql } from 'kysely';
 import type { AppDatabase } from './schema';
-import { buildCoreMigrations } from './core-migrations';
+import { buildMigrations as buildCoreMigrations } from './migrations';
 import { runKyselyMigrations } from './migrator';
 import { NodeSqliteDialect, execRawSqlite } from './sqlite-dialect';
 
