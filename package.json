@@ -15,6 +15,7 @@
     "dev:server": "tsx src/main/server/index.ts",
     "build": "electron-vite build",
     "cli": "tsx src/cli/index.ts",
+    "make:migration": "tsx scripts/make-migration.ts",
     "release": "sh scripts/release.sh",
     "prepreview": "node scripts/ensure-electron.mjs",
     "preview": "electron-vite preview",
