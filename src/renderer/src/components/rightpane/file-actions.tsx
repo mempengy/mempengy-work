@@ -9,7 +9,7 @@ import { Button } from '../ui/button';
 import { Modal } from '../ui/dialog';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { copy } from '../../../../themes/active';
-import { webSession } from '../../transport/web-session';
+import { renderSurface } from '../../surface';
 import { downloadWorkspaceFile } from '../../transport/web-files';
 import type { RowMenu } from './files-tree';
 
@@ -46,7 +46,7 @@ interface FileMenuProps {
 }
 
 export function FileMenu({ menu, threadId, onClose, onDelete }: FileMenuProps) {
-  const isWeb = webSession.value !== null;
+  const isWeb = renderSurface() === 'web';
 
   return (
     <Menu open={menu !== null} onOpenChange={(isOpen) => !isOpen && onClose()}>

@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserEvent, BrowserFrameEvent, BrowserInputEvent, BrowserTabInfo } from '../common/types';
+import { NO_ACCESS, type BrowserAccess } from './access';
 import { parseWebAddress } from './address';
 import { CdpClient } from './cdp-client';
 import type { BrowserPage, BrowserToolManager, Shot, WorkingPage } from './contract';
+import { isNavigationAllowed, isRequestAllowed } from './guard';
 import {
   callOn,
   centreOf,
@@ -54,7 +56,8 @@ export class HeadlessBrowserService implements BrowserPage {
   constructor(
     private readonly cdp: CdpClient,
     state: HeadlessTabState,
-    private readonly onStateChange: () => void
+    private readonly onStateChange: () => void,
+    private readonly isAllowedUrl: (from: string, to: string) => boolean | Promise<boolean> = () => true
   ) {
     this.stateObj = state;
     this.send = <Result = unknown>(method: string, params?: object) =>
@@ -129,6 +132,10 @@ export class HeadlessBrowserService implements BrowserPage {
     }
 
     const url = parsed.href;
+    if (!(await this.isAllowedUrl(this.stateObj.url, url))) {
+      throw new Error(`Blocked navigation to ${url}`);
+    }
+
     this.stateObj.loading = true;
     this.stateObj.url = url;
     this.onStateChange();
@@ -392,11 +399,14 @@ export class HeadlessBrowserManager implements BrowserToolManager {
   private readonly busyN = new Map<string, number>();
   private readonly controlled = new Set<string>();
   private readonly working: WorkingTabs;
+  private readonly access: BrowserAccess;
 
   constructor(
     private readonly emitEvent: (event: BrowserEvent) => void,
-    private readonly emitFrame: (frame: BrowserFrameEvent) => void
+    private readonly emitFrame: (frame: BrowserFrameEvent) => void,
+    options: { access?: BrowserAccess } = {}
   ) {
+    this.access = options.access ?? NO_ACCESS;
     this.working = new WorkingTabs((id, isWorking) => {
       if (!this.tabs.has(id)) {
         return;
@@ -424,13 +434,25 @@ export class HeadlessBrowserManager implements BrowserToolManager {
       return this.cdp;
     }
 
-    this.launching ??= CdpClient.launch().then(async (client) => {
-      this.cdp = client;
-      client.onEvent((method, params, sessionId) => this.handleCdpEvent(method, params, sessionId));
-      await client.send('Target.setDiscoverTargets', { discover: true }).catch(() => undefined);
+    this.launching ??= CdpClient.launch()
+      .then(async (client) => {
+        this.cdp = client;
+        client.onEvent((method, params, sessionId) => this.handleCdpEvent(method, params, sessionId));
+        client.onClose(() => {
+          if (this.cdp === client) {
+            this.cdp = null;
+            this.launching = null;
+            this.tabs.clear();
+          }
+        });
+        await client.send('Target.setDiscoverTargets', { discover: true }).catch(() => undefined);
 
-      return client;
-    });
+        return client;
+      })
+      .catch((error) => {
+        this.launching = null;
+        throw error;
+      });
 
     return this.launching;
   }
@@ -458,6 +480,28 @@ export class HeadlessBrowserManager implements BrowserToolManager {
 
     const service = [...this.tabs.values()].find((candidate) => candidate.stateObj.sessionId === sessionId);
     if (!service) {
+      return;
+    }
+
+    if (method === 'Fetch.requestPaused') {
+      const requestId = String(params.requestId ?? '');
+      const requestInfo = params.request as { url?: string } | undefined;
+      const resourceType = String(params.resourceType ?? '');
+      const requestUrl = requestInfo?.url ?? '';
+      if (requestId) {
+        const pages = service.stateObj.url ? [service.stateObj.url] : [];
+        void isRequestAllowed(
+          { url: requestUrl, pages, threadId: service.stateObj.threadId, isTopLevel: resourceType === 'Document' },
+          this.access
+        )
+          .then((allowed) =>
+            allowed
+              ? this.cdp?.send('Fetch.continueRequest', { requestId }, sessionId)
+              : this.cdp?.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }, sessionId)
+          )
+          .catch(() => undefined);
+      }
+
       return;
     }
 
@@ -531,6 +575,7 @@ export class HeadlessBrowserManager implements BrowserToolManager {
     await cdp.send('Page.enable', {}, sessionId);
     await cdp.send('Runtime.enable', {}, sessionId);
     await cdp.send('DOM.enable', {}, sessionId);
+    await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }, sessionId);
     await cdp.send(
       'Emulation.setDeviceMetricsOverride',
       { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT, deviceScaleFactor: 1, mobile: false },
@@ -554,7 +599,12 @@ export class HeadlessBrowserManager implements BrowserToolManager {
       lastFrame: ''
     };
 
-    const service = new HeadlessBrowserService(cdp, state, () => this.emitEvent({ type: 'state', ...this.describeTab(tabId) }));
+    const service = new HeadlessBrowserService(
+      cdp,
+      state,
+      () => this.emitEvent({ type: 'state', ...this.describeTab(tabId) }),
+      (from, to) => isNavigationAllowed(from, to, threadId, this.access)
+    );
     this.tabs.set(tabId, service);
     this.current.set(threadId, tabId);
     await service.startScreencast();

@@ -254,6 +254,7 @@ export const chatAnswers: Answers = {
   },
   'threads:load': async (...args) => [...(fakeItems[args[0]] ?? [])],
   'threads:export': async () => null,
+  'threads:exportMarkdown': async () => ({ filename: 'chat.md', content: '' }),
   'chat:attach': async () => [],
   'chat:snapshot': async (...args) => fakeSnapshot(args[0]),
   'threads:rewindPreview': async () => ({

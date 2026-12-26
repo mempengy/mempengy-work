@@ -6,7 +6,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuSub, MenuSubContent, Me
 import type { FolderDetails, ProjectInfo, ProjectPatch } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
 import { usePaneProject } from '@/pane-context';
-import { webSession } from '../../transport/web-session';
+import { renderSurface } from '../../surface';
 
 /** Picks a folder and makes it the project's main one, or adds it to the project's further folders. */
 async function pickInto(project: ProjectInfo, patchWith: (folder: string) => ProjectPatch) {
@@ -43,7 +43,7 @@ export function FolderMenu({ threadId, folder, isRunning, rowClass }: FolderMenu
   const details = useFolderDetails(threadId, folder);
   const project = usePaneProject();
   const words = copy.chat.folderMenu;
-  const isWeb = webSession.value !== null;
+  const isWeb = renderSurface() === 'web';
   // A worker's folder is its worktree, not the project's: changing the project from there would not move it.
   const canEditFolders = !isWeb && !!project && project.folderPath === folder;
   const url = details?.repositoryUrl;

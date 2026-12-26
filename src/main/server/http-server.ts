@@ -1,11 +1,11 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, extname, normalize, resolve } from 'node:path';
+import { basename, extname, normalize, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { EventChannel, IpcEvents } from '../../shared/ipc';
-import { decodeRpcValue, encodeRpcValue, isBlobArgRef, type EventFrame, type HostDiscovery, type RpcRequest, type RpcResponse, type WebBootstrap } from '../../shared/transport';
+import { decodeRpcValue, encodeRpcValue, isBlobArgRef, type HostDiscovery, type RpcRequest, type RpcResponse, type WebBootstrap } from '../../shared/transport';
 import type { BlobStore } from '../persistence/blob-store';
 import type { EventHub } from '../platform/types';
 import { theme } from '../../themes/active';
@@ -68,20 +68,75 @@ function sendJson(response: ServerResponse, status: number, body: unknown, extra
   response.end(payload);
 }
 
-function readBody(request: IncomingMessage): Promise<Buffer> {
+const MAX_AUTH_BYTES = 64 * 1024;
+const MAX_RPC_BYTES = 16 * 1024 * 1024;
+const MAX_BLOB_BYTES = 100 * 1024 * 1024;
+
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super('Request body too large');
+  }
+}
+
+function readBody(request: IncomingMessage, maxBytes: number): Promise<Buffer> {
   return new Promise((resolveBody, rejectBody) => {
     const chunks: Buffer[] = [];
-    request.on('data', (chunk: Buffer) => chunks.push(chunk));
-    request.on('end', () => resolveBody(Buffer.concat(chunks)));
-    request.on('error', rejectBody);
+    let total = 0;
+    let failed = false;
+    request.on('data', (chunk: Buffer) => {
+      if (failed) {
+        return;
+      }
+
+      total += chunk.byteLength;
+      if (total > maxBytes) {
+        failed = true;
+        request.destroy();
+        rejectBody(new PayloadTooLargeError());
+
+        return;
+      }
+
+      chunks.push(chunk);
+    });
+    request.on('end', () => {
+      if (!failed) {
+        resolveBody(Buffer.concat(chunks));
+      }
+    });
+    request.on('error', (error) => {
+      if (!failed) {
+        rejectBody(error);
+      }
+    });
   });
+}
+
+/** Prevents Cross-Site WebSocket Hijacking (CSWSH) when a browser sends an Origin header. */
+function isAllowedWsOrigin(request: IncomingMessage): boolean {
+  const origin = request.headers.origin;
+  if (!origin) {
+    return true;
+  }
+
+  const host = request.headers.host;
+  if (!host) {
+    return false;
+  }
+
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 }
 
 function serveStatic(staticDir: string, pathname: string, response: ServerResponse): void {
   const root = resolve(staticDir);
   const clean = normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, '');
   const candidate = resolve(root, clean === '/' ? 'index.html' : clean.replace(/^\/+/, ''));
-  const isFileHit = candidate.startsWith(root) && existsSync(candidate) && statSync(candidate).isFile();
+  const isInsideRoot = candidate === root || candidate.startsWith(`${root}${sep}`);
+  const isFileHit = isInsideRoot && existsSync(candidate) && statSync(candidate).isFile();
 
   // Never serve index.html for missing JS/CSS/font/image assets.
   if (!isFileHit && extname(clean) && extname(clean).toLowerCase() !== '.html') {
@@ -183,7 +238,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     // Session login: POST /api/auth/login -> sets HttpOnly session cookie.
     if (request.method === 'POST' && pathname === '/api/auth/login') {
       try {
-        const raw = await readBody(request);
+        const raw = await readBody(request, MAX_AUTH_BYTES);
         const body = JSON.parse(raw.toString('utf8')) as { token?: string };
         if (!auth.verifyToken(body.token)) {
           sendJson(response, 401, { ok: false, error: 'Invalid access token.' });
@@ -230,8 +285,15 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       return;
     }
 
-    // Sandboxed HTML/A2UI frame route: GET /frames/*
+    // Sandboxed HTML/A2UI frame route: GET /frames/* (protected by the same session/token auth as /api/*)
     if (request.method === 'GET' && pathname.startsWith('/frames/') && options.handleFrameRequest) {
+      if (!auth.isAuthorized(request, url)) {
+        response.writeHead(401);
+        response.end('Unauthorized');
+
+        return;
+      }
+
       try {
         const frameResponse = await options.handleFrameRequest(pathname, url.search);
         const headers: Record<string, string> = {};
@@ -262,7 +324,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       if (request.method === 'POST' && pathname === '/api/rpc/binary') {
         const cleanupKeys: string[] = [];
         try {
-          const raw = await readBody(request);
+          const raw = await readBody(request, MAX_RPC_BYTES);
           const body = JSON.parse(raw.toString('utf8')) as RpcRequest;
           const handler = options.handlers[body.channel];
           if (!handler) {
@@ -294,8 +356,9 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           });
           response.end(result);
         } catch (error) {
+          const status = error instanceof PayloadTooLargeError ? 413 : 500;
           const message = error instanceof Error ? error.message : String(error);
-          sendJson(response, 500, { ok: false, error: message } satisfies RpcResponse);
+          sendJson(response, status, { ok: false, error: message } satisfies RpcResponse);
         } finally {
           await Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined)));
         }
@@ -307,7 +370,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       if (request.method === 'POST' && pathname === '/api/rpc') {
         const cleanupKeys: string[] = [];
         try {
-          const raw = await readBody(request);
+          const raw = await readBody(request, MAX_RPC_BYTES);
           const body = JSON.parse(raw.toString('utf8')) as RpcRequest;
           const handler = options.handlers[body.channel];
           if (!handler) {
@@ -322,8 +385,9 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           const result = await handler(senderId, ...resolved);
           sendJson(response, 200, { ok: true, result: encodeRpcValue(result) } satisfies RpcResponse);
         } catch (error) {
+          const status = error instanceof PayloadTooLargeError ? 413 : 500;
           const message = error instanceof Error ? error.message : String(error);
-          sendJson(response, 500, { ok: false, error: message } satisfies RpcResponse);
+          sendJson(response, status, { ok: false, error: message } satisfies RpcResponse);
         } finally {
           await Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined)));
         }
@@ -334,14 +398,15 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       // Blob upload: PUT /api/blobs
       if (request.method === 'PUT' && pathname === '/api/blobs') {
         try {
-          const data = new Uint8Array(await readBody(request));
+          const data = new Uint8Array(await readBody(request, MAX_BLOB_BYTES));
           const contentType = String(request.headers['content-type'] ?? 'application/octet-stream');
           const filename = typeof request.headers['x-pengy-filename'] === 'string' ? request.headers['x-pengy-filename'] : undefined;
           const blobKey = await options.blobs.put(data, { ownerId: 'local', contentType, filename });
           sendJson(response, 201, { ok: true, blobKey });
         } catch (error) {
+          const status = error instanceof PayloadTooLargeError ? 413 : 500;
           const message = error instanceof Error ? error.message : String(error);
-          sendJson(response, 500, { ok: false, error: message });
+          sendJson(response, status, { ok: false, error: message });
         }
 
         return;
@@ -396,8 +461,9 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           });
           createReadStream(abs).pipe(response);
         } catch (error) {
+          const status = error instanceof PayloadTooLargeError ? 413 : 500;
           const message = error instanceof Error ? error.message : String(error);
-          sendJson(response, 500, { ok: false, error: message });
+          sendJson(response, status, { ok: false, error: message });
         }
 
         return;
@@ -422,7 +488,21 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
-    if (url.pathname !== '/api/events' || !auth.isAuthorized(request, url)) {
+    if (url.pathname !== '/api/events') {
+      socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+      socket.destroy();
+
+      return;
+    }
+
+    if (!isAllowedWsOrigin(request)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+
+      return;
+    }
+
+    if (!auth.isAuthorized(request, url)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
 
@@ -438,7 +518,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
             return false;
           }
 
-          const frame: EventFrame<Channel> = { channel, payload };
+          const frame = { channel, payload: encodeRpcValue(payload) };
           ws.send(JSON.stringify(frame));
 
           return true;

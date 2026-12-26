@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { settings, updateSettings, personaName } from '@/state';
 import { cn } from '@/lib/utils';
 import { api } from '@/api';
+import { renderSurface } from '@/surface';
 import { Input } from '../ui/input';
 import { Switch } from '../ui/switch';
 import { CommandLineSection } from './command-line';
@@ -130,7 +131,7 @@ export function Advanced() {
     <div class="space-y-6">
       <SandboxSection />
       <ContextSection />
-      <CommandLineSection />
+      {renderSurface() !== 'web' && <CommandLineSection />}
     </div>
   );
 }

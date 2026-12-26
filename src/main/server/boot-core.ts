@@ -45,9 +45,13 @@ export interface BootCoreOptions {
   events: EventHub;
 }
 
-function loadOAuthThemeCss(): string {
-  const cssPath = fileURLToPath(new URL(`../../themes/${theme.id}/tokens.css`, import.meta.url));
-  if (!existsSync(cssPath)) {
+function loadOAuthThemeCss(appPath?: string): string {
+  const candidates = [
+    fileURLToPath(new URL(`../../themes/${theme.id}/tokens.css`, import.meta.url)),
+    join(appPath ?? process.cwd(), 'src', 'themes', theme.id, 'tokens.css')
+  ];
+  const cssPath = candidates.find((candidate) => existsSync(candidate));
+  if (!cssPath) {
     return '';
   }
 
@@ -70,7 +74,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   }
 
   setEventHub(events);
-  initializeOAuthThemeTokens(loadOAuthThemeCss());
+  initializeOAuthThemeTokens(loadOAuthThemeCss(options.appPath));
 
   const shutdown = new Shutdown();
   const library = await openLibrary(paths, shutdown, options.database);
@@ -140,7 +144,9 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     appVersion: platform.appVersion
   });
 
-  const capabilities = [...new Set(['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])];
+  const capabilities = [
+    ...new Set(['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])
+  ].filter((capability) => capability !== 'nativeBrowser');
 
   const workspaceFiles = new WorkspaceFiles({ projects: stores.projects, snapshots: runs.snapshots, openFolder: () => models.settings.workspace });
 
@@ -156,6 +162,20 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     }
 
     return baseCreateProject(senderId, workspaceId, name, instructions, resolvedFolder, projectMode, extraFolders);
+  };
+
+  const baseUpdateProject = handlers['projects:update'];
+  handlers['projects:update'] = async (senderId, projectId, patch) => {
+    if (patch && typeof patch === 'object' && 'folderPath' in patch) {
+      const candidate = (patch as { folderPath?: unknown; name?: unknown }).folderPath;
+      if (typeof candidate === 'string' && isRemoteGitUrl(candidate)) {
+        const cloned = await cloneRemoteRepo(paths.workspaces, String((patch as { name?: unknown }).name ?? projectId), candidate);
+
+        return baseUpdateProject(senderId, projectId, { ...(patch as Record<string, unknown>), folderPath: cloned });
+      }
+    }
+
+    return baseUpdateProject(senderId, projectId, patch);
   };
 
   // Expose lightweight server health ping and environment metadata alongside all real IPC channels.

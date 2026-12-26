@@ -34,7 +34,11 @@ const folderHandlers = ({ rootIfAny }: Deps) => {
         await requireDesktop('Open repository').shell.openExternal(url);
       }
     },
-    'folder:openIn': async (_e, threadId, appId) => openInApp(await folderOf(threadId), appId)
+    'folder:openIn': async (_e, threadId, appId) => {
+      requireDesktop('Open folder in app');
+
+      return openInApp(await folderOf(threadId), appId);
+    }
   } satisfies Partial<Handlers>;
 };
 

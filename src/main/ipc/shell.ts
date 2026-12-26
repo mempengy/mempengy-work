@@ -40,7 +40,21 @@ export const shellHandlers = ({ projects }: Deps) => {
 
       return { folder, projectIds: onFolder.map((project) => project.id) };
     },
-    'windows:id': (e) => tryElectron()?.BrowserWindow.fromWebContents(e.sender)?.id ?? 0,
+    'windows:id': (e) => {
+      const desktop = tryElectron();
+      if (desktop) {
+        return desktop.BrowserWindow.fromWebContents(e.sender)?.id ?? 0;
+      }
+
+      // Give each WebSocket clientId a stable non-zero numeric ID so tabs do not collide on `0`.
+      const raw = String(e.sender ?? '');
+      let hash = 0;
+      for (let i = 0; i < raw.length; i++) {
+        hash = (hash * 31 + raw.charCodeAt(i)) | 0;
+      }
+
+      return Math.abs(hash) || 1;
+    },
     'windows:close': (e) => {
       const win = tryElectron()?.BrowserWindow.fromWebContents(e.sender);
       if (win && !win.isDestroyed()) {
@@ -48,11 +62,12 @@ export const shellHandlers = ({ projects }: Deps) => {
       }
     },
     'windows:setDragActive': async (_e, isActive, title) => {
-      broadcast('drag:active', isActive);
       const desktop = tryElectron();
       if (!desktop) {
         return;
       }
+
+      broadcast('drag:active', isActive);
 
       const { setTearOutCueActive } = await import('../drag-indicator');
       const { appWindows } = await import('../window');

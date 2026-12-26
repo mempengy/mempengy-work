@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { countMenuOverNativeView } from '@/layout';
 import { featureTab } from '@/contrib-host/registry';
+import { renderSurface } from '@/surface';
 import { isContribTab, type Tab } from '@/tabs';
 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -50,7 +51,7 @@ export function useMenuOverNativeView(activeTab: Tab | undefined) {
 
     pending.current = true;
     window.clearTimeout(clearTimer.current);
-    const view = window.pengy ? nativeViewOf(activeTab) : undefined;
+    const view = renderSurface() === 'electron' ? nativeViewOf(activeTab) : undefined;
     void (async () => {
       if (view) {
         await view.freeze();

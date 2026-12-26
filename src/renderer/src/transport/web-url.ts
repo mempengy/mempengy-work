@@ -1,11 +1,11 @@
-import { webSession } from './web-session';
+import { renderSurface } from '../surface';
 
 export interface WebRoute {
   projectId: string | null;
   threadId: string | null;
 }
 
-/** Parses `/p/:projectId/t/:threadId` or `/t/:threadId` from a browser pathname. */
+/** Parses `/p/:projectId/t/:threadId`, `/t/:threadId`, or `/p/:projectId` from a browser pathname. */
 export function parseWebPath(pathname: string): WebRoute {
   const projectThread = /^\/p\/([^/]+)\/t\/([^/]+)\/?$/.exec(pathname);
   if (projectThread) {
@@ -15,6 +15,11 @@ export function parseWebPath(pathname: string): WebRoute {
   const standalone = /^\/t\/([^/]+)\/?$/.exec(pathname);
   if (standalone) {
     return { projectId: null, threadId: decodeURIComponent(standalone[1]) };
+  }
+
+  const projectOnly = /^\/p\/([^/]+)\/?$/.exec(pathname);
+  if (projectOnly) {
+    return { projectId: decodeURIComponent(projectOnly[1]), threadId: null };
   }
 
   return { projectId: null, threadId: null };
@@ -33,14 +38,34 @@ export function formatWebPath(projectId: string | null | undefined, threadId: st
   return `/t/${encodeURIComponent(threadId)}`;
 }
 
+let isApplyingPopState = false;
+
 /** Keeps the browser URL bar in sync with the active thread when running in Web App mode. */
 export function syncWebUrl(projectId: string | null | undefined, threadId: string | null | undefined): void {
-  if (!webSession.value || typeof window === 'undefined') {
+  if (renderSurface() !== 'web' || typeof window === 'undefined' || isApplyingPopState) {
     return;
   }
 
   const nextPath = formatWebPath(projectId, threadId);
   if (window.location.pathname !== nextPath) {
-    window.history.replaceState(null, '', nextPath);
+    window.history.pushState(null, '', nextPath);
   }
+}
+
+/** Subscribes to browser Back/Forward navigation in Web App mode. */
+export function listenWebUrl(onRoute: (route: WebRoute) => void | Promise<void>): () => void {
+  if (renderSurface() !== 'web' || typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const handler = () => {
+    isApplyingPopState = true;
+    void Promise.resolve(onRoute(parseWebPath(window.location.pathname))).finally(() => {
+      isApplyingPopState = false;
+    });
+  };
+
+  window.addEventListener('popstate', handler);
+
+  return () => window.removeEventListener('popstate', handler);
 }

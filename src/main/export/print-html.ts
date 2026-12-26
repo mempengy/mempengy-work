@@ -32,7 +32,20 @@ function findHeadlessChrome(): string | null {
   return null;
 }
 
-async function printWithHeadlessChrome(html: string): Promise<Uint8Array> {
+const PDF_CSP_META =
+  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\' data:; img-src data: blob:; font-src data:; script-src \'none\';" />';
+
+function hardenHtmlForPdf(html: string, size?: { width: number; height: number }): string {
+  const pageRule = size ? `<style>@page { size: ${size.width}in ${size.height}in; margin: 0; }</style>` : '';
+  const injection = `${PDF_CSP_META}${pageRule}`;
+  if (/<head\b[^>]*>/i.test(html)) {
+    return html.replace(/<head\b([^>]*)>/i, `<head$1>${injection}`);
+  }
+
+  return `<!doctype html><html><head>${injection}</head><body>${html}</body></html>`;
+}
+
+async function printWithHeadlessChrome(html: string, size?: { width: number; height: number }): Promise<Uint8Array> {
   const chrome = findHeadlessChrome();
   if (!chrome) {
     throw new Error('PDF export requires Chrome or Chromium on the server (set PENGY_CHROME_PATH).');
@@ -42,10 +55,20 @@ async function printWithHeadlessChrome(html: string): Promise<Uint8Array> {
   const htmlPath = join(dir, 'doc.html');
   const pdfPath = join(dir, 'doc.pdf');
   try {
-    writeFileSync(htmlPath, html, 'utf8');
+    writeFileSync(htmlPath, hardenHtmlForPdf(html, size), 'utf8');
     await execFileAsync(
       chrome,
-      ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-pdf-header-footer', `--print-to-pdf=${pdfPath}`, `file://${htmlPath}`],
+      [
+        '--headless=new',
+        '--disable-gpu',
+        '--no-sandbox',
+        '--disable-javascript',
+        '--disable-extensions',
+        '--disable-background-networking',
+        '--no-pdf-header-footer',
+        `--print-to-pdf=${pdfPath}`,
+        `file://${htmlPath}`
+      ],
       { timeout: 30_000 }
     );
 
@@ -59,7 +82,7 @@ async function printWithHeadlessChrome(html: string): Promise<Uint8Array> {
 export async function printHtmlToPdf(html: string, size?: { width: number; height: number }): Promise<Uint8Array> {
   const electron = tryElectron();
   if (!electron) {
-    return printWithHeadlessChrome(html);
+    return printWithHeadlessChrome(html, size);
   }
 
   const printer = new electron.BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } });

@@ -1,6 +1,7 @@
 // The window's one way into `contrib/`. Everything is looked up when asked, so a feature may import core modules that import this.
 // The features are handed in when the window starts (`startFeatures`), so that this file does not import them and they may import the core.
 import type { ContribTab } from '@/tabs';
+import { renderSurface } from '@/surface';
 import type { AgentEvent, Decision, ThreadMode } from '../../../shared/events';
 import { setPreviews } from './client';
 import { setFeatureArtifactTypes } from './artifact-types';
@@ -71,8 +72,21 @@ export function provideFeatures(features: RendererFeature[]) {
   rendererFeatures = features;
 }
 
+function isSupportedOnSurface(feature: RendererFeature): boolean {
+  if (renderSurface() !== 'web') {
+    return true;
+  }
+
+  const environments = feature.manifest.environments;
+  if (environments && !environments.includes('headless')) {
+    return false;
+  }
+
+  return !feature.manifest.requiresWindow;
+}
+
 export function startFeatures(features: RendererFeature[]) {
-  provideFeatures(features);
+  provideFeatures(features.filter(isSupportedOnSurface));
   rendererFeatures.forEach((feature) => setFeatureArtifactTypes(feature.artifactTypes ?? {}));
   setPreviews((id) => rendererFeatures.find((feature) => feature.manifest.id === id)?.preview);
   rendererFeatures.forEach((feature) => feature.start?.());

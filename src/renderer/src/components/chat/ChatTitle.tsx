@@ -1,6 +1,7 @@
 import { GripVertical, Pencil } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '@/api';
+import { renderSurface } from '@/surface';
 import { usePaneContext } from '@/pane-context';
 import { renameThread } from '@/state';
 import { currentWindowId, isThreadDragging, readPaneState, suppressNativeDragImage } from '@/state/pane-workspace';
@@ -92,14 +93,14 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
     e.dataTransfer.effectAllowed = e.altKey ? 'copy' : 'copyMove';
     suppressNativeDragImage(e.dataTransfer);
     isThreadDragging.value = true;
-    if (window.pengy) {
+    if (renderSurface() === 'electron') {
       void api.windows.setDragActive(true, title);
     }
   };
 
   const handleDragEnd = (e: DragEvent) => {
     isThreadDragging.value = false;
-    if (window.pengy) {
+    if (renderSurface() === 'electron') {
       void api.windows.setDragActive(false);
       // Main checks whether the cursor ended outside all app windows before spawning a tear-out window.
       void api.windows.tearOut({

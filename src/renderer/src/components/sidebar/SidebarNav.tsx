@@ -2,6 +2,7 @@ import { Briefcase, Code, Plus, Puzzle, Search } from 'lucide-preact';
 import { THREAD_MODES } from '../../../../shared/events';
 import { featurePages } from '@/contrib-host/registry';
 import { appPage, appMode, newThread, openFeaturePage, openPlugins, searchOpen, setAppMode } from '@/state';
+import { renderSurface } from '@/surface';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { copy } from '../../../../themes/active';
@@ -49,7 +50,9 @@ export function SidebarNav() {
       <Button class="w-full justify-start" variant="outline" onClick={() => void newThread()}>
         <Plus size={14} />
         {copy.sidebar.nav.newChat}
-        <kbd class="ml-auto rounded-sm border px-1 font-mono text-[11px] font-normal text-muted-foreground">{copy.sidebar.nav.newChatKeys}</kbd>
+        <kbd class="ml-auto rounded-sm border px-1 font-mono text-[11px] font-normal text-muted-foreground">
+          {renderSurface() === 'web' ? copy.sidebar.nav.newChatKeysWeb : copy.sidebar.nav.newChatKeys}
+        </kbd>
       </Button>
       <div class="space-y-1">
         <button

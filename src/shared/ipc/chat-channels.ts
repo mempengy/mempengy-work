@@ -39,6 +39,8 @@ export interface ChatIpc {
   'threads:load': (id: string) => ThreadItem[];
   /** Asks where to save, then writes the chat there as Markdown. Returns the path, or null if the user cancelled. */
   'threads:export': (id: string, options?: { reasoning?: boolean; toolCalls?: boolean }) => string | null;
+  /** Formats a chat as Markdown for browser download without a native save dialog. */
+  'threads:exportMarkdown': (id: string, options?: { reasoning?: boolean; toolCalls?: boolean }) => { filename: string; content: string };
   /** A window starts receiving `chat:delta`s. Returns the chats working right now. Safe to call again after a reload. */
   'chat:attach': () => LiveChat[];
   /** A chat's current state and where it is in its sequence. Apply deltas with a higher `seq` on top of it. */

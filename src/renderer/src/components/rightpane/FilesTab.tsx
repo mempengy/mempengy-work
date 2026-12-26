@@ -13,7 +13,7 @@ import { copy } from '../../../../themes/active';
 import { FileTree, NoFiles, type RowMenu } from './files-tree';
 import { DeleteFileDialog, FileMenu } from './file-actions';
 import { usePaneProject, usePaneThread, usePaneThreadId } from '@/pane-context';
-import { webSession } from '../../transport/web-session';
+import { renderSurface } from '../../surface';
 
 function treeHeading(project: ReturnType<typeof usePaneProject>): string {
   if (!project) {
@@ -90,7 +90,7 @@ export function FilesTab() {
   const [dropActive, setDropActive] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const isWeb = webSession.value !== null;
+  const isWeb = renderSurface() === 'web';
 
   const uploadFiles = async (fileList: FileList | null) => {
     if (!fileList?.length) {

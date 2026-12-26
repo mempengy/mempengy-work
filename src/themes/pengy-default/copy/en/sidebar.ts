@@ -1,6 +1,7 @@
 export default {
   nav: {
     newChatKeys: '⌘N',
+    newChatKeysWeb: '⌘⇧O',
     searchKeys: '⌘K',
     mode: 'Mode',
     search: 'Search',

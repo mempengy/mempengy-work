@@ -25,7 +25,7 @@ export interface HeadlessFrameServer extends FrameServer {
 }
 
 const HEADLESS_FRAME_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: 'self'; font-src data: 'self'; connect-src 'none'";
+  "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
 
 /** Headless HTTP-backed FrameServer for `mempengy-server` (maps `/frames/<rest>` to `${FRAME_SCHEME}://<rest>`). */
 export function createHeadlessFrameServer(): HeadlessFrameServer {
@@ -47,9 +47,8 @@ export function createHeadlessFrameServer(): HeadlessFrameServer {
 
       const upstream = await answer(`${FRAME_SCHEME}://${rest}${search}`);
       const headers = new Headers(upstream.headers);
-      if (!headers.has('content-security-policy')) {
-        headers.set('content-security-policy', HEADLESS_FRAME_CSP);
-      }
+      // Always replace the Electron scheme CSP with the HTTP `/frames/*` CSP so local frame assets load while staying offline.
+      headers.set('content-security-policy', HEADLESS_FRAME_CSP);
 
       return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers });
     }

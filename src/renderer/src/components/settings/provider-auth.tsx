@@ -9,10 +9,10 @@ import { Input } from '../ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { escapeOnly } from './shared';
 import { copy } from '../../../../themes/active';
-import { webSession } from '../../transport/web-session';
+import { renderSurface } from '../../surface';
 
 function openAuthPage(providerId: string, uri?: string) {
-  if (webSession.value && uri && /^https?:\/\//.test(uri)) {
+  if (renderSurface() === 'web' && uri && /^https?:\/\//.test(uri)) {
     window.open(uri, '_blank', 'noopener,noreferrer');
 
     return;

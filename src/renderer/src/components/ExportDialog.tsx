@@ -2,6 +2,8 @@ import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import type { ThreadRow } from '../../../shared/ipc';
 import { api } from '@/api';
+import { renderSurface } from '@/surface';
+import { save as saveDownload } from './downloads';
 import { Button } from './ui/button';
 import { Checkbox } from './ui/checkbox';
 import { Modal } from './ui/dialog';
@@ -55,10 +57,16 @@ export function ExportDialog() {
     setBusy(true);
     setError('');
     try {
-      const path = await api.threads.export(target.id, { reasoning, toolCalls });
-      if (path) {
+      if (renderSurface() === 'web') {
+        const exported = await api.threads.exportMarkdown(target.id, { reasoning, toolCalls });
+        saveDownload(new Blob([exported.content], { type: 'text/markdown' }), exported.filename);
         close();
-      } // null: the user cancelled the save dialog, so stay here
+      } else {
+        const path = await api.threads.export(target.id, { reasoning, toolCalls });
+        if (path) {
+          close();
+        } // null: the user cancelled the save dialog, so stay here
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

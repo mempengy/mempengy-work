@@ -14,7 +14,19 @@ export interface Shown {
 
 export const FRAME_HEIGHT = { min: 120, start: 360, max: 720 };
 
-export const shownUrl = (shown: Pick<Shown, 'id' | 'entry'>): string =>
-  `${FRAME_SCHEME}://${shown.id}/${shown.entry.split('/').map(encodeURIComponent).join('/')}`;
+function isWebSurface(): boolean {
+  const host = globalThis as { window?: { pengy?: { surface?: string } } };
+
+  return host.window?.pengy?.surface === 'web';
+}
+
+export const shownUrl = (shown: Pick<Shown, 'id' | 'entry'>): string => {
+  const encodedEntry = shown.entry.split('/').map(encodeURIComponent).join('/');
+  if (isWebSurface()) {
+    return `/frames/${encodeURIComponent(shown.id)}/${encodedEntry}`;
+  }
+
+  return `${FRAME_SCHEME}://${shown.id}/${encodedEntry}`;
+};
 
 export const clampHeight = (height: number): number => Math.min(FRAME_HEIGHT.max, Math.max(FRAME_HEIGHT.min, Math.round(height)));

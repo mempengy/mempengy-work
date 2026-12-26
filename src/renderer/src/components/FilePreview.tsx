@@ -10,7 +10,7 @@ import { copy } from '../../../themes/active';
 import { classify } from './file-format';
 import { FileBody, type LoadedFile } from './file-views';
 import { usePaneThreadId } from '@/pane-context';
-import { webSession } from '../transport/web-session';
+import { renderSurface } from '../surface';
 import { downloadWorkspaceFile } from '../transport/web-files';
 
 export const PREVIEWABLE =
@@ -192,7 +192,7 @@ export function FilePreview({ path }: { path: string }) {
   const blobUrl = useBlobUrl(file, fileKind.mime);
   const busy = useOfficeDrawing({ host, file, path, isOffice, width, setErr });
 
-  const isWeb = webSession.value !== null;
+  const isWeb = renderSurface() === 'web';
   const run = (action: Promise<unknown>) => void action.catch((e) => setErr(errText(e)));
   const download = () => downloadWorkspaceFile(path, id);
   const openInApp = () => (isWeb ? download() : run(api.files.open(path, id)));

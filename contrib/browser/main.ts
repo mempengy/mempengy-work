@@ -41,7 +41,8 @@ export const browserMain: MainFeature = {
         const mod = await import('./server/headless-manager');
         headless = new mod.HeadlessBrowserManager(
           (event) => void context.push(browserContract, 'event', event),
-          (frame) => void context.push(browserContract, 'frame', frame)
+          (frame) => void context.push(browserContract, 'frame', frame),
+          { access: localAccess }
         );
       }
 
@@ -93,6 +94,10 @@ export const browserMain: MainFeature = {
       onThreadDeleted: (threadId) => {
         manager?.closeThread(threadId);
         void headless?.closeThread(threadId);
+      },
+      onQuit: () => {
+        headless?.destroy();
+        headless = undefined;
       },
       workingTabFrame: (tabId) => manager?.workingFrame(tabId),
       ipc: implement(browserContract, {

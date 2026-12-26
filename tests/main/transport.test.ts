@@ -155,8 +155,11 @@ describe('HTTP + WebSocket transport server', () => {
       });
       assert.equal(nullRes.status, 204);
 
-      // Headless sandboxed frame route
-      const frameRes = await fetch(`${running.url}/frames/demo/index.html`);
+      // Headless sandboxed frame route requires authentication
+      const unauthFrameRes = await fetch(`${running.url}/frames/demo/index.html`);
+      assert.equal(unauthFrameRes.status, 401);
+
+      const frameRes = await fetch(`${running.url}/frames/demo/index.html`, { headers });
       assert.equal(frameRes.status, 200);
       assert.match(frameRes.headers.get('content-security-policy') ?? '', /connect-src 'none'/);
       assert.equal(await frameRes.text(), '<h1>sandbox</h1>');

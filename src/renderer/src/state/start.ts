@@ -10,8 +10,8 @@ import { syncWorkspaceSelection } from './projects';
 import { batch } from '@preact/signals';
 import { settings } from './settings';
 import { arePanesRestored, closePanesOf, getBootOptions, openPanes } from './pane-workspace';
-import { webSession } from '../transport/web-session';
-import { parseWebPath } from '../transport/web-url';
+import { renderSurface } from '../surface';
+import { listenWebUrl, parseWebPath } from '../transport/web-url';
 
 /** After a reload the split panes are back where they were; a chat deleted meanwhile, in another window, is not. */
 async function resumePanes() {
@@ -63,10 +63,12 @@ async function startDraft(onDraftReady: () => void) {
 const hasBooted = () => globalThis.sessionStorage?.getItem('pengy.booted') === '1';
 
 export async function initState(onDraftReady: () => void) {
-  // Reloads and torn-out windows validate restored pane IDs against the complete library.
+  // Reloads, deep-linked web URLs, and torn-out windows validate restored IDs against the complete library.
   const isReload = hasBooted();
   const bootOptions = getBootOptions();
-  if (!isReload && !arePanesRestored && !bootOptions.hasInitialThread && (await startDraft(onDraftReady))) {
+  const webRoute = renderSurface() === 'web' && typeof window !== 'undefined' ? parseWebPath(window.location.pathname) : null;
+  const hasWebDeepLink = Boolean(webRoute?.threadId);
+  if (!isReload && !arePanesRestored && !bootOptions.hasInitialThread && !hasWebDeepLink && (await startDraft(onDraftReady))) {
     return;
   }
 
@@ -77,6 +79,22 @@ export async function initState(onDraftReady: () => void) {
     allThreads.value = rows;
     syncWorkspaceSelection(tree);
   });
+
+  if (renderSurface() === 'web') {
+    listenWebUrl(async (route) => {
+      if (route.threadId && threadById(route.threadId)) {
+        await openInitialThread(route.threadId);
+      } else if (!route.threadId) {
+        await newThread(route.projectId, false);
+      }
+    });
+  }
+
+  // Honor an explicit web deep-link URL even when split panes were previously saved in localStorage.
+  if (webRoute?.threadId && threadById(webRoute.threadId)) {
+    return openInitialThread(webRoute.threadId);
+  }
+
   if (arePanesRestored) {
     await resumePanes();
 
@@ -85,14 +103,6 @@ export async function initState(onDraftReady: () => void) {
 
   if (bootOptions.hasInitialThread) {
     return openInitialThread(bootOptions.initialThreadId);
-  }
-
-  // In Web App mode, honor a direct `/p/:projectId/t/:threadId` or `/t/:threadId` URL on load or refresh.
-  if (webSession.value && typeof window !== 'undefined') {
-    const route = parseWebPath(window.location.pathname);
-    if (route.threadId && threadById(route.threadId)) {
-      return openInitialThread(route.threadId);
-    }
   }
 
   // sessionStorage survives a renderer reload but not an app launch: only a reload restores the open chat,

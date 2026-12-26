@@ -1,6 +1,6 @@
 import { ArrowLeftRight, Folder, FolderOpen, GitBranch, GitMerge, GitPullRequest } from 'lucide-preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { cn, pickProjectFolder } from '../../../src/feature-api/renderer';
+import { cn, pickProjectFolder, renderSurface } from '../../../src/feature-api/renderer';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -60,10 +60,12 @@ function RepositoryRow({ folder, folders }: { folder: string; folders: string[] 
           emptyText={copy.home.noMatch}
           onSelect={(path) => (reviewRepoFolder.value = path)}
         />
-        <Button variant="outline" class="h-9 rounded-lg px-3.5 text-[13px]" onClick={() => void browse()}>
-          <FolderOpen size={13} />
-          {copy.git.browse}
-        </Button>
+        {renderSurface() !== 'web' && (
+          <Button variant="outline" class="h-9 rounded-lg px-3.5 text-[13px]" onClick={() => void browse()}>
+            <FolderOpen size={13} />
+            {copy.git.browse}
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -19,6 +19,7 @@ export interface WebTransportOptions {
   reconnectDelayMs?: number;
   maxReconnectDelayMs?: number;
   onReconnect?: () => void;
+  onUnauthorized?: () => void;
 }
 
 /**
@@ -36,6 +37,8 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
   const listeners = new Map<EventChannel, Set<(payload: unknown) => void>>();
 
   let closed = false;
+  let hasConnected = false;
+  let unauthorizedNotified = false;
   let attempt = 0;
   let socket: WebSocket | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -54,6 +57,22 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
     ...baseAuthHeaders()
   });
 
+  const notifyUnauthorized = () => {
+    if (unauthorizedNotified) {
+      return;
+    }
+
+    unauthorizedNotified = true;
+    closed = true;
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+
+    socket?.close();
+    options.onUnauthorized?.();
+  };
+
   const connectEvents = () => {
     if (closed) {
       return;
@@ -66,14 +85,20 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
       wsUrl.searchParams.set('token', token);
     }
 
+    let openedThisAttempt = false;
     const ws = new WebSocket(wsUrl.toString());
     socket = ws;
 
     ws.onopen = () => {
+      openedThisAttempt = true;
       attempt = 0;
       resolveReady?.();
       resolveReady = null;
-      options.onReconnect?.();
+      if (hasConnected) {
+        options.onReconnect?.();
+      }
+
+      hasConnected = true;
     };
 
     ws.onmessage = (event) => {
@@ -84,8 +109,9 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
           return;
         }
 
+        const payload = decodeRpcValue(frame.payload);
         for (const listener of set) {
-          listener(frame.payload);
+          listener(payload);
         }
       } catch {
         // Ignore malformed event frames.
@@ -100,6 +126,17 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
       readyPromise = new Promise((resolve) => {
         resolveReady = resolve;
       });
+      if (!openedThisAttempt && options.onUnauthorized) {
+        void fetch(`${baseUrl}/api/auth/session`, { method: 'GET', credentials: 'same-origin', headers: baseAuthHeaders() })
+          .then((response) => (response.ok ? (response.json() as Promise<{ authenticated?: boolean }>) : null))
+          .then((session) => {
+            if (session && session.authenticated === false) {
+              notifyUnauthorized();
+            }
+          })
+          .catch(() => undefined);
+      }
+
       const delay = Math.min(maxDelayMs, baseDelayMs * 2 ** attempt);
       attempt++;
       reconnectTimer = setTimeout(connectEvents, delay);
@@ -115,6 +152,11 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
       headers: { 'content-type': 'application/octet-stream', ...baseAuthHeaders() },
       body: bytes as unknown as BodyInit
     });
+
+    if (response.status === 401) {
+      notifyUnauthorized();
+      throw new Error('Unauthorized');
+    }
 
     const data = (await response.json()) as { ok: boolean; blobKey?: string; error?: string };
     if (!response.ok || !data.ok || !data.blobKey) {
@@ -145,6 +187,11 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
         body: JSON.stringify(body)
       });
 
+      if (response.status === 401) {
+        notifyUnauthorized();
+        throw new Error('Unauthorized');
+      }
+
       if (response.status === 204) {
         return null;
       }
@@ -163,6 +210,11 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
       headers: jsonHeaders(),
       body: JSON.stringify(body)
     });
+
+    if (response.status === 401) {
+      notifyUnauthorized();
+      throw new Error('Unauthorized');
+    }
 
     const data = (await response.json()) as RpcResponse;
     if (!data.ok) {

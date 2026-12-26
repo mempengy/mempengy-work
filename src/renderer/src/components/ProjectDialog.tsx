@@ -9,7 +9,7 @@ import { Select } from './ui/select';
 import { Textarea } from './ui/textarea';
 import { api } from '@/api';
 import { copy } from '../../../themes/active';
-import { webSession } from '../transport/web-session';
+import { renderSurface } from '../surface';
 import { useProjectFolders, FolderField, AllowedCommands } from './project-folders';
 
 export function WorkspaceDialog({
@@ -195,7 +195,7 @@ export function ProjectDialog({
   const [busy, setBusy] = useState(false);
   // A code project always works in a folder, so the folder is required and cannot be unlinked.
   const code = (project?.mode ?? appMode.value) === 'code';
-  const isCloudWeb = webSession.value !== null;
+  const isCloudWeb = renderSurface() === 'web';
 
   const submit = async (e: Event) => {
     e.preventDefault();

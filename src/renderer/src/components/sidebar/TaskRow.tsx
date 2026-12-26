@@ -2,6 +2,7 @@ import { Check, Download, Folder, GitFork, Layers, Loader2, MoreHorizontal, Penc
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../../shared/ipc';
 import { api } from '@/api';
+import { renderSurface } from '@/surface';
 import { activeId, appPage, ago, moveThread, moveThreadWorkspace, removeThread, renameThread, selectThread } from '@/state';
 import { currentWindowId, isThreadDragging, openCountForThread, splitPaneWithThread, suppressNativeDragImage } from '@/state/pane-workspace';
 import { PANE_DRAG_MIME, serializePaneDrag } from '../../../../shared/pane-drag';
@@ -231,14 +232,14 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
     e.dataTransfer.effectAllowed = 'copyMove';
     suppressNativeDragImage(e.dataTransfer);
     isThreadDragging.value = true;
-    if (window.pengy) {
+    if (renderSurface() === 'electron') {
       void api.windows.setDragActive(true, t.title);
     }
   };
 
   const handleDragEnd = () => {
     isThreadDragging.value = false;
-    if (window.pengy) {
+    if (renderSurface() === 'electron') {
       void api.windows.setDragActive(false);
       // Main checks whether the cursor ended outside all app windows before spawning a tear-out window.
       void api.windows.tearOut({

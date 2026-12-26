@@ -25,6 +25,10 @@ function mountApp(boot?: WebBootstrap) {
       bootstrap: boot,
       onReconnect: () => {
         window.dispatchEvent(new CustomEvent('pengy:reconnected'));
+      },
+      onUnauthorized: () => {
+        setWebSession(null);
+        window.location.reload();
       }
     });
     transport.on('app:openExternal', (url) => {

@@ -199,9 +199,12 @@ function electronSinkRegistry() {
   };
 }
 
-/** WebSocket client sink keyed by client ID string. */
+/** WebSocket client sink keyed by client ID string, cleaned up on socket disconnect. */
 function nodeSinkRegistry() {
   const sinks = new Map<string, Sink>();
+  getEventHub()?.onDisconnect((id) => {
+    sinks.delete(id);
+  });
 
   return (clientId: unknown): Sink => {
     const id = String(clientId ?? 'http');

@@ -1,6 +1,7 @@
 import { Check, ChevronDown, Folder, FolderPlus } from 'lucide-preact';
 import { activeWorkspaceId, addCodeProjectFromFolder, baseName, fullTree, moveThread, setDraftProject } from '@/state';
 import { cn } from '@/lib/utils';
+import { renderSurface } from '@/surface';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { copy } from '../../../../themes/active';
 import { usePaneMode, usePaneNewChat, usePaneProject } from '@/pane-context';
@@ -68,17 +69,24 @@ export function ProjectPicker({ id }: { id: string | null }) {
             {project?.id === proj.id && <Check size={13} class="text-primary" />}
           </MenuItem>
         ))}
-        <MenuSeparator />
         {mode === 'code' ? (
-          <MenuItem onSelect={() => void addCodeProjectFromFolder()}>
-            <FolderPlus size={13} class="text-muted-foreground" />
-            <span class="flex-1 truncate">{copy.chat.empty.addFolder}</span>
-          </MenuItem>
+          renderSurface() !== 'web' && (
+            <>
+              <MenuSeparator />
+              <MenuItem onSelect={() => void addCodeProjectFromFolder()}>
+                <FolderPlus size={13} class="text-muted-foreground" />
+                <span class="flex-1 truncate">{copy.chat.empty.addFolder}</span>
+              </MenuItem>
+            </>
+          )
         ) : (
-          <MenuItem onSelect={() => pickProject(null)}>
-            <span class="flex-1 truncate">{copy.chat.empty.noProject}</span>
-            {!project && <Check size={13} class="text-primary" />}
-          </MenuItem>
+          <>
+            <MenuSeparator />
+            <MenuItem onSelect={() => pickProject(null)}>
+              <span class="flex-1 truncate">{copy.chat.empty.noProject}</span>
+              {!project && <Check size={13} class="text-primary" />}
+            </MenuItem>
+          </>
         )}
       </MenuContent>
     </Menu>

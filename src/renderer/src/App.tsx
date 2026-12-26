@@ -132,8 +132,14 @@ function runCommandKey(e: KeyboardEvent) {
   }
 }
 
+function isPrimaryModifier(e: KeyboardEvent): boolean {
+  const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
+
+  return isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+}
+
 function onKey(e: KeyboardEvent) {
-  if (splashUp() || e.defaultPrevented || (!e.metaKey && !e.ctrlKey) || settings.value?.onboarded === false) {
+  if (splashUp() || e.defaultPrevented || !isPrimaryModifier(e) || settings.value?.onboarded === false) {
     return;
   }
 
@@ -143,11 +149,10 @@ function onKey(e: KeyboardEvent) {
     searchOpen.value = !searchOpen.value;
   } else if ((!e.shiftKey && !e.altKey && key === 'n') || (e.shiftKey && !e.altKey && key === 'o')) {
     e.preventDefault();
-    e.stopPropagation();
     searchOpen.value = false;
     settingsOpen.value = false;
     void newThread();
-  } else if (e.metaKey || e.ctrlKey) {
+  } else {
     runCommandKey(e);
   }
 }
@@ -197,11 +202,11 @@ function useAppConnections() {
     const offUsage = connectProviderUsage();
     const offAuth = connectProviderAuthState();
     const offWindows = connectOtherWindows();
-    addEventListener('keydown', onKey, true);
+    addEventListener('keydown', onKey);
     addEventListener('mouseup', onMouseUp);
 
     return () => {
-      removeEventListener('keydown', onKey, true);
+      removeEventListener('keydown', onKey);
       removeEventListener('mouseup', onMouseUp);
       disposed = true;
       cancelUsage?.();

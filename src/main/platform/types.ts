@@ -29,6 +29,15 @@ export interface EventClient {
 /** Transport-agnostic event fan-out shared by Electron windows and WebSocket clients. */
 export class EventHub {
   private readonly clients = new Map<string, EventClient>();
+  private readonly disconnectListeners = new Set<(clientId: string) => void>();
+
+  onDisconnect(listener: (clientId: string) => void): () => void {
+    this.disconnectListeners.add(listener);
+
+    return () => {
+      this.disconnectListeners.delete(listener);
+    };
+  }
 
   register(client: EventClient): () => void {
     this.clients.set(client.id, client);
@@ -36,6 +45,9 @@ export class EventHub {
     return () => {
       if (this.clients.get(client.id) === client) {
         this.clients.delete(client.id);
+        for (const listener of this.disconnectListeners) {
+          listener(client.id);
+        }
       }
     };
   }

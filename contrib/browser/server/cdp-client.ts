@@ -41,6 +41,7 @@ export class CdpClient {
   private nextId = 1;
   private readonly pending = new Map<number, PendingCall>();
   private readonly listeners = new Set<EventListener>();
+  private readonly closeListeners = new Set<() => void>();
 
   private constructor(
     private readonly child: ChildProcess,
@@ -90,6 +91,9 @@ export class CdpClient {
       }
 
       this.pending.clear();
+      for (const listener of this.closeListeners) {
+        listener();
+      }
     });
   }
 
@@ -156,6 +160,14 @@ export class CdpClient {
 
     return () => {
       this.listeners.delete(listener);
+    };
+  }
+
+  onClose(listener: () => void): () => void {
+    this.closeListeners.add(listener);
+
+    return () => {
+      this.closeListeners.delete(listener);
     };
   }
 

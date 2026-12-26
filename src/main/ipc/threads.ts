@@ -154,6 +154,17 @@ const historyHandlers = ({ threads, transcripts, attachments, threadService }: D
 
       return choice.filePath;
     },
+    'threads:exportMarkdown': async (_e, id, options) => {
+      const row = await threads.get(id);
+      if (!row) {
+        throw new Error(copy.system.chats.notFound);
+      }
+
+      return {
+        filename: exportFileName(row.title),
+        content: threadToMarkdown(row.title, await transcripts.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls })
+      };
+    },
     'threads:rewindPreview': (_e, id, userIndex) => threadService.rewindPreview(id, userIndex),
     'threads:rewind': (_e, id, userIndex, restoreFiles) => threadService.rewind(id, userIndex, restoreFiles),
     'threads:fork': (_e, id, userIndex) => threadService.fork(id, userIndex),

@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
 import { api } from '@/api';
+import { renderSurface } from '@/surface';
 import { Switch } from '../ui/switch';
 import { ConfirmRemove, errText } from './shared';
 import { GithubSkillDialog } from './skill-github';
@@ -88,6 +89,8 @@ function useSkillList(workspace: string | null | undefined) {
 type SkillList = ReturnType<typeof useSkillList>;
 
 function Toolbar({ skills, onNew, onGithub }: { skills: SkillList; onNew: () => void; onGithub: () => void }) {
+  const isWeb = renderSurface() === 'web';
+
   return (
     <div class="flex flex-wrap items-center gap-2">
       <Button size="sm" onClick={onNew}>
@@ -98,14 +101,18 @@ function Toolbar({ skills, onNew, onGithub }: { skills: SkillList; onNew: () => 
         <GitFork size={13} />
         {copy.settings.skills.importGithub}
       </Button>
-      <Button size="sm" variant="outline" disabled={skills.busy} onClick={() => void skills.run(api.skills.import())}>
-        <FolderInput size={13} />
-        {copy.settings.skills.importFolder}
-      </Button>
-      <Button size="sm" variant="ghost" onClick={() => void api.skills.reveal()}>
-        <FolderOpen size={13} />
-        {copy.settings.skills.openFolder}
-      </Button>
+      {!isWeb && (
+        <>
+          <Button size="sm" variant="outline" disabled={skills.busy} onClick={() => void skills.run(api.skills.import())}>
+            <FolderInput size={13} />
+            {copy.settings.skills.importFolder}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => void api.skills.reveal()}>
+            <FolderOpen size={13} />
+            {copy.settings.skills.openFolder}
+          </Button>
+        </>
+      )}
     </div>
   );
 }

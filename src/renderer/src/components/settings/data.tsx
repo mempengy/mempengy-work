@@ -4,6 +4,7 @@ import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import type { DataProgress, DataUsage, ImportPreview } from '../../../../shared/ipc';
 import { api } from '@/api';
+import { renderSurface } from '@/surface';
 import { Button } from '../ui/button';
 import { Modal } from '../ui/dialog';
 import { errText } from './shared';
@@ -257,6 +258,7 @@ export function Data() {
   const progress = useDataProgress();
   const busy = progress?.stage === 'running' || progress?.stage === 'finishing';
   const actions = useBackupActions();
+  const isWeb = renderSurface() === 'web';
   useEffect(() => void api.data.usage().then(setUsage, () => {}), [progress?.stage]);
 
   return (
@@ -270,23 +272,27 @@ export function Data() {
           />
           <Stat label={copy.settings.data.workspaceFiles} value={usage ? bytes(usage.workspaces) : '…'} />
         </div>
-        <p class="mt-2 text-xs text-muted-foreground">{copy.settings.data.local}</p>
+        {!isWeb && <p class="mt-2 text-xs text-muted-foreground">{copy.settings.data.local}</p>}
       </section>
-      <section>
-        <h4 class="text-[13px] font-medium">{copy.settings.data.backup.title}</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.data.backup.detail}</p>
-        <div class="mt-3 space-y-2">
-          {busy && progress ? (
-            <ProgressRow p={progress} onCancel={() => void api.data.cancel()} />
-          ) : (
-            <BackupChoices progress={progress ?? null} actions={actions} />
-          )}
-        </div>
-      </section>
-      <ClearSection isBusy={busy} onOpen={() => setOpen(true)} />
-      <ResetRow isBusy={busy} />
-      <ClearDialog open={open} onOpenChange={setOpen} usage={usage} onExport={() => void actions.startExport()} />
-      <ImportDialog preview={actions.preview} onClose={actions.closePreview} onConfirm={() => void actions.runImport()} />
+      {!isWeb && (
+        <>
+          <section>
+            <h4 class="text-[13px] font-medium">{copy.settings.data.backup.title}</h4>
+            <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.data.backup.detail}</p>
+            <div class="mt-3 space-y-2">
+              {busy && progress ? (
+                <ProgressRow p={progress} onCancel={() => void api.data.cancel()} />
+              ) : (
+                <BackupChoices progress={progress ?? null} actions={actions} />
+              )}
+            </div>
+          </section>
+          <ClearSection isBusy={busy} onOpen={() => setOpen(true)} />
+          <ResetRow isBusy={busy} />
+          <ClearDialog open={open} onOpenChange={setOpen} usage={usage} onExport={() => void actions.startExport()} />
+          <ImportDialog preview={actions.preview} onClose={actions.closePreview} onConfirm={() => void actions.runImport()} />
+        </>
+      )}
     </div>
   );
 }
