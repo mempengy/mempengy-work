@@ -8,7 +8,7 @@
 export { implement } from '../main/contrib-host/types';
 export type { FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature, SandboxHandle } from '../main/contrib-host/types';
 export type { FeatureDb } from '../main/contrib-host/feature-database';
-export { autoIdColumn } from '../main/persistence/migrator';
+export { autoIdColumn, createSqliteCompilerDb } from '../main/persistence/migrator';
 export type { AppDb, SqlDialect } from '../main/persistence';
 
 // Writing the agent's tools.

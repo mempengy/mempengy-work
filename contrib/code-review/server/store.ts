@@ -3,69 +3,7 @@ import type { Kysely, Selectable } from 'kysely';
 import type { FeatureDb } from '../../../src/feature-api/main';
 import type { CommentThread, DiffSide, FindingSeverity, PrivateNote, ReviewRun, ReviewSessionSummary, ReviewSource, ThreadComment } from '../common/types';
 
-export const STORE_STEPS: readonly string[] = [
-  `CREATE TABLE review_sessions (
-    id TEXT PRIMARY KEY,
-    source TEXT NOT NULL,
-    title TEXT NOT NULL,
-    repo_path TEXT,
-    host_id TEXT,
-    repo_slug TEXT,
-    external_id TEXT,
-    base_ref TEXT NOT NULL,
-    head_ref TEXT NOT NULL,
-    viewed_files TEXT NOT NULL DEFAULT '[]',
-    updated_at INTEGER NOT NULL
-  )`,
-  `CREATE INDEX idx_review_sessions_updated ON review_sessions (updated_at DESC)`,
-  `CREATE TABLE local_threads (
-    id TEXT PRIMARY KEY,
-    session_id TEXT NOT NULL,
-    file_path TEXT NOT NULL,
-    side TEXT NOT NULL,
-    line_start INTEGER NOT NULL,
-    line_end INTEGER NOT NULL,
-    resolved_at INTEGER,
-    created_at INTEGER NOT NULL
-  )`,
-  `CREATE INDEX idx_local_threads_session ON local_threads (session_id, file_path)`,
-  `CREATE TABLE local_comments (
-    id TEXT PRIMARY KEY,
-    thread_id TEXT NOT NULL,
-    author_kind TEXT NOT NULL,
-    body TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
-  )`,
-  `CREATE INDEX idx_local_comments_thread ON local_comments (thread_id, created_at ASC)`,
-  `CREATE TABLE private_notes (
-    id TEXT PRIMARY KEY,
-    session_id TEXT NOT NULL,
-    remote_thread_id TEXT,
-    file_path TEXT NOT NULL,
-    side TEXT NOT NULL,
-    line INTEGER NOT NULL,
-    role TEXT NOT NULL,
-    severity TEXT,
-    short_title TEXT,
-    body TEXT NOT NULL,
-    suggested_reply TEXT,
-    dismissed_at INTEGER,
-    created_at INTEGER NOT NULL
-  )`,
-  `CREATE INDEX idx_private_notes_session ON private_notes (session_id, file_path)`,
-  `CREATE TABLE review_runs (
-    id TEXT PRIMARY KEY,
-    session_id TEXT NOT NULL,
-    status TEXT NOT NULL,
-    summary TEXT NOT NULL DEFAULT '',
-    error TEXT,
-    created_at INTEGER NOT NULL,
-    finished_at INTEGER
-  )`,
-  `CREATE INDEX idx_review_runs_session ON review_runs (session_id, created_at DESC)`,
-  `ALTER TABLE private_notes ADD COLUMN parent_note_id TEXT`
-];
+export { CODE_REVIEW_STEPS as STORE_STEPS } from './migrations';
 
 interface ReviewSessionsTable {
   id: string;

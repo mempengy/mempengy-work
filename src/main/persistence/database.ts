@@ -5,20 +5,22 @@ import { Kysely, sql } from 'kysely';
 import type { AppDatabase } from './schema';
 import { buildCoreMigrations } from './core-migrations';
 import { runKyselyMigrations } from './migrator';
-import { CORE_SCHEMA_STEPS } from './schema-steps';
 import { NodeSqliteDialect, execRawSqlite } from './sqlite-dialect';
 
 export type AppDb = Kysely<AppDatabase>;
 export type SqlDialect = 'sqlite' | 'postgres';
 export type MigrationStep = string | { sqlite: string; postgres: string };
 
-const MIGRATIONS_TABLE_DDL = `
-CREATE TABLE IF NOT EXISTS _feature_migrations (
-  feature_id TEXT NOT NULL,
-  step INTEGER NOT NULL,
-  applied_at INTEGER NOT NULL,
-  PRIMARY KEY (feature_id, step)
-)`;
+async function ensureMigrationsTable(db: Kysely<unknown>): Promise<void> {
+  await db.schema
+    .createTable('_feature_migrations')
+    .ifNotExists()
+    .addColumn('feature_id', 'text', (col) => col.notNull())
+    .addColumn('step', 'integer', (col) => col.notNull())
+    .addColumn('applied_at', 'bigint', (col) => col.notNull())
+    .addPrimaryKeyConstraint('_feature_migrations_pk', ['feature_id', 'step'])
+    .execute();
+}
 
 /** Resolves a portable migration step to SQL for the active dialect. */
 export function stepSql(step: MigrationStep, dialect: SqlDialect): string {
@@ -46,7 +48,7 @@ export async function runMigrations(db: Kysely<unknown>, steps: readonly Migrati
     throw new Error(`Database dialect metadata missing for namespace "${namespace}".`);
   }
 
-  await meta.execRaw(MIGRATIONS_TABLE_DDL);
+  await ensureMigrationsTable(db);
 
   const row = await sql<{ max_step: number | null }>`SELECT MAX(step) AS max_step FROM _feature_migrations WHERE feature_id = ${namespace}`.execute(db);
   const done = Number(row.rows[0]?.max_step ?? 0);

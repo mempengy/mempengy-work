@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely';
+import { DummyDriver, Kysely, SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler } from 'kysely';
 import { Migrator, type Migration, type MigrationProvider } from 'kysely/migration';
 import type { SqlDialect } from './database';
 
@@ -62,4 +62,16 @@ export async function runKyselyMigrations(
     const name = failed ? ` (${failed.migrationName})` : '';
     throw new Error(`Migration failed${name}: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+/** Creates a side-effect-free Kysely instance wired to `SqliteQueryCompiler` for synchronous DDL compilation. */
+export function createSqliteCompilerDb(): Kysely<unknown> {
+  return new Kysely<unknown>({
+    dialect: {
+      createAdapter: () => new SqliteAdapter(),
+      createDriver: () => new DummyDriver(),
+      createIntrospector: (db) => new SqliteIntrospector(db),
+      createQueryCompiler: () => new SqliteQueryCompiler()
+    }
+  });
 }
