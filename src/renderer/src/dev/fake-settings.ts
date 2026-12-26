@@ -65,7 +65,7 @@ export const fakeSettings: PublicSettings = {
   recents: ['/Users/demo/pengy-harness', '/Users/demo/notes'],
   contextLimits: {},
   activeVariants: {},
-  permissionMode: 'ask',
+  permissionMode: 'edits',
   sandbox: { enabled: true, network: false, registries: true },
   sandboxAvailable: true,
   sandboxLabel: 'macOS Seatbelt',

@@ -132,6 +132,8 @@ export type Decision =
 
 /** What each mode asks about is defined in policy.ts. ask: changes, commands, page actions and connectors wait. edits: workspace edits and sandboxed commands go through. auto: only installing and removing skills, plugins and connectors asks. */
 export type PermissionMode = 'ask' | 'edits' | 'auto';
+/** What a chat starts with when neither the chat nor the user has chosen: auto-approve edits. */
+export const DEFAULT_PERMISSION_MODE: PermissionMode = 'edits';
 export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: (name: string) => string }[] = [
   { id: 'ask', label: copy.common.permissions.ask.label, hint: (name) => copy.common.permissions.ask.hint(name) },
   { id: 'edits', label: copy.common.permissions.edits.label, hint: (name) => copy.common.permissions.edits.hint(name) },
@@ -192,7 +194,7 @@ export interface RunOptions {
   /** Instructions of the chat's project, added to the system prompt. */
   instructions?: string;
   model: string; // "provider:model", resolved with initChatModel
-  permission?: PermissionMode; // defaults to ask
+  permission?: PermissionMode; // defaults to DEFAULT_PERMISSION_MODE
   mode?: ThreadMode; // defaults to work
   sandbox?: SandboxConfig;
   /** A Code chat with Orchestrator on: `model` is its Design model, and helpers run on the other roles' models. */

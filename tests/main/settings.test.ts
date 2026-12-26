@@ -65,3 +65,9 @@ test("disconnecting a provider takes its models, and the chat's choice of them, 
   assert.equal(changes, 1);
   assert.deepEqual([shown.models, shown.activeModel, shown.activeVariants], [[], '', {}]);
 });
+
+test('a chat defaults to auto-approve edits, and a saved choice still wins', () => {
+  assert.equal(openSettings().settings.permissionMode, 'edits');
+  assert.equal(openSettings({ permissionMode: 'ask' }).settings.permissionMode, 'ask');
+  assert.equal(openSettings({ permissionMode: 'auto' }).settings.permissionMode, 'auto');
+});

@@ -1,6 +1,6 @@
 import { type CustomProvider, type HelperModels, type ModelEntry, type Orchestrator, type Profile, DEFAULT_PERSONA, ORCHESTRATOR_OFF } from '../../shared/ipc';
 import { readJson } from '../json-file';
-import type { PermissionMode, SandboxConfig } from '../../shared/events';
+import { DEFAULT_PERMISSION_MODE, type PermissionMode, type SandboxConfig } from '../../shared/events';
 import { DEFAULT_PARALLEL_AGENTS } from '../../shared/parallel-agents';
 
 /** What the settings file holds, the values it starts from, and how an old one is brought up to date. */
@@ -41,7 +41,7 @@ export const DEFAULTS: Stored = {
   recents: [],
   contextLimits: {},
   activeVariants: {},
-  permissionMode: 'ask',
+  permissionMode: DEFAULT_PERMISSION_MODE,
   sandbox: { enabled: true, network: false, registries: true },
   instructions: '',
   profile: { personaName: DEFAULT_PERSONA, tone: '', userName: '' },
