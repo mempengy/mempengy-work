@@ -1,31 +1,18 @@
 #!/bin/sh
-# Opens a folder in Mempengy Work, in Code mode. It lives inside the app; the one on the PATH is a link to it.
+# Opens a folder in Mempengy Work (Code mode), or runs the headless CLI when `run` or headless flags are passed.
+# It lives inside the app; the one on the PATH is a link to it.
 set -eu
 
 usage() {
-  echo 'Usage: mempengy [folder]'
-  echo 'Opens a folder in Mempengy Work, in Code mode. The folder defaults to the current one.'
+  echo 'Usage:'
+  echo '  mempengy [folder]                Open a folder in Mempengy Work, in Code mode.'
+  echo '  mempengy [run] [options]         Run the agent headlessly (see mempengy run --help).'
 }
 
 fail() {
   echo "mempengy: $1" >&2
   exit 1
 }
-
-case "${1:-}" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  -*) fail "unknown option $1 (see mempengy --help)" ;;
-esac
-
-[ "$#" -le 1 ] || fail 'give one folder at a time'
-
-target=${1:-.}
-[ -e "$target" ] || fail "no such folder: $target"
-[ -d "$target" ] || fail "not a folder: $target"
-folder=$(CDPATH= cd -- "$target" && pwd -P)
 
 # Follow the links back to this file, to find the app it belongs to.
 self=$0
@@ -39,5 +26,34 @@ done
 
 # <app>/Contents/Resources/bin/mempengy
 bundle=$(CDPATH= cd -- "$(dirname -- "$self")/../../.." && pwd -P)
+
+run_headless() {
+  cli="$bundle/Contents/Resources/app.asar/out/main/cli.js"
+  if [ ! -f "$cli" ]; then
+    cli="$bundle/Contents/Resources/app/out/main/cli.js"
+  fi
+  ELECTRON_RUN_AS_NODE=1 exec "$bundle/Contents/MacOS/Mempengy Work" "$cli" "$@"
+}
+
+first="${1:-}"
+case "$first" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  run | -v | --version | -C | --workspace | --workspace=* | -m | --model | --model=* | -p | --prompt | --prompt=* | --prompt-file | --prompt-file=* | -o | --out | --out=* | --mode | --mode=* | --permission | --permission=* | --sandbox | --sandbox=* | --network | --timeout | --timeout=* | --run-budget | --run-budget=* | --profile | --profile=* | --explore | --explore=* | --research | --research=* | --quick | --quick=* | --build | --build=* | --format | --format=* | --quiet | --verbose)
+    run_headless "$@"
+    ;;
+  -*)
+    fail "unknown option $first (see mempengy --help)"
+    ;;
+esac
+
+[ "$#" -le 1 ] || fail 'give one folder at a time'
+
+target=${1:-.}
+[ -e "$target" ] || fail "no such folder: $target"
+[ -d "$target" ] || fail "not a folder: $target"
+folder=$(CDPATH= cd -- "$target" && pwd -P)
 
 exec open -a "$bundle" "$folder"

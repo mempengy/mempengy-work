@@ -2,14 +2,18 @@
  * What the user sees while a chat controls the computer: a pill at the top of the screen with a Stop button, and the agent's own
  * cursor moving to each target.
  */
+import { createRequire } from 'node:module';
+import type * as Electron from 'electron';
 import { theme } from '../../../src/feature-api/shared';
-import electron, { type BrowserWindow } from 'electron';
+import type { BrowserWindow } from 'electron';
 import { STOP_KEYS } from '../common/rules';
 import { AGENT_CURSOR_COLOR } from '../../../src/feature-api/main';
 import { WindowCursor, type CursorAim } from './cursor';
 import { openCursorWindow } from './cursor-window';
 import type { WindowInfo } from './driver';
 import { floating, page } from './floating';
+
+const nodeRequire = createRequire(import.meta.url);
 
 /** What is being done, for the pill and the cursor's label. A step in no one window leaves the cursor where it is. */
 export type Step = { text: string; windowId?: undefined } | CursorAim;
@@ -62,6 +66,7 @@ export class ComputerOverlay {
   }
 
   private async openPill(): Promise<BrowserWindow> {
+    const electron = nodeRequire('electron') as typeof Electron;
     const area = electron.screen.getPrimaryDisplay().workArea;
     const width = Math.min(460, area.width);
     const window = floating({ x: Math.round(area.x + (area.width - width) / 2), y: area.y, width, height: 46 });

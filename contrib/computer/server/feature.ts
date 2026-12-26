@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
+import type * as Electron from 'electron';
 import type { DatabaseSync } from 'node:sqlite';
-import electron from 'electron';
 import {
   COMPUTER_MODES,
   computerContract,
@@ -23,9 +24,13 @@ import { computerTools } from './tools';
 import { COMPUTER_NOTE } from './prompt';
 import { shellGuard } from './shell-guard';
 
+const nodeRequire = createRequire(import.meta.url);
+const loadElectron = () => nodeRequire('electron') as typeof Electron;
+
 const STOP_COMPUTER = 'Control+Alt+Command+Escape';
 
 function statusOf(): ComputerStatus {
+  const electron = loadElectron();
   const isSupported = process.platform === 'darwin';
 
   return {
@@ -79,6 +84,7 @@ export function createComputer({ context, database, worksAlone, personaName }: C
     personaName,
     async () => (driver ? driver.windows() : [])
   );
+  const electron = loadElectron();
   const live = driver ? new LiveComputer(driver, (state) => context.push(computerContract, 'session', state)) : null;
   const isTimed = !electron.app.isPackaged || !!process.env['PENGY_COMPUTER_TIMING'];
   const timings = isTimed ? new TimingLog((line) => console.log(`[computer] ${line}`)) : null;

@@ -4,12 +4,16 @@
   "private": true,
   "license": "MIT",
   "main": "out/main/index.js",
+  "bin": {
+    "mempengy": "out/main/cli.js"
+  },
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/ensure-electron.mjs",
     "predev": "node scripts/ensure-electron.mjs && sh scripts/brand-electron.sh",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "cli": "tsx src/cli/index.ts",
     "release": "sh scripts/release.sh",
     "prepreview": "node scripts/ensure-electron.mjs",
     "preview": "electron-vite preview",

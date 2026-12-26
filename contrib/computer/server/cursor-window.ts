@@ -3,11 +3,15 @@
  * directly above the one worked in, so macOS itself covers it with whatever covers that window. It is for show only: it lets every
  * click through, and never takes focus.
  */
-import electron, { type BrowserWindow } from 'electron';
+import { createRequire } from 'node:module';
+import type * as Electron from 'electron';
+import type { BrowserWindow } from 'electron';
 import { errorMessage } from '../../../src/feature-api/shared';
 import { CURSOR_PAINTER } from '../../../src/feature-api/main';
 import { frameFor, type CursorSurface, type Point } from './cursor';
 import { floating, page } from './floating';
+
+const nodeRequire = createRequire(import.meta.url);
 
 /** The margin leaves room for the ring around the tip. The rest is the label, beside and below it. */
 const SIZE = { width: 300, height: 96, margin: 28 };
@@ -40,6 +44,7 @@ export async function openCursorWindow(): Promise<CursorSurface> {
         return;
       }
 
+      const electron = nodeRequire('electron') as typeof Electron;
       const display = electron.screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) });
       const { corner, tip } = frameFor(point, display.bounds, SIZE);
       window.setBounds({ ...corner, width: SIZE.width, height: SIZE.height });

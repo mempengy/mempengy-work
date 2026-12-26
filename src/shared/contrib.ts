@@ -85,6 +85,8 @@ export interface ThreadKindTraits {
 export interface FeatureManifest {
   /** Lower case, the folder's name. Tool names, tool groups, channels and tab kinds are all prefixed with it. */
   id: string;
+  /** True when the feature depends on Electron windows or OS desktop integration and is skipped in headless CLI runs. */
+  requiresWindow?: true;
   /** What its tools and groups are named after, when that is not its id (`show` for `visuals`: `show_frame`). */
   toolPrefix?: string;
   /** What it may do beyond the rest. See `CAPABILITIES`. */

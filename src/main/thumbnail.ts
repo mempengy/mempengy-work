@@ -1,7 +1,11 @@
-import electron from 'electron';
+import { createRequire } from 'node:module';
+import type * as Electron from 'electron';
+
+const nodeRequire = createRequire(import.meta.url);
 
 /** A small JPEG of a screenshot, for the transcript. */
 export function thumbnail(base64: string): string | undefined {
+  const electron = nodeRequire('electron') as typeof Electron;
   const image = electron.nativeImage.createFromBuffer(Buffer.from(base64, 'base64'));
 
   return image.isEmpty()

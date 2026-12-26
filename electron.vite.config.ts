@@ -59,7 +59,18 @@ function bundledModelPackages(): Plugin {
 }
 
 export default defineConfig({
-  main: { plugins: [bundledModelPackages()], build: { externalizeDeps: { exclude: BUNDLED_IN_MAIN } } },
+  main: {
+    plugins: [bundledModelPackages()],
+    build: {
+      externalizeDeps: { exclude: BUNDLED_IN_MAIN },
+      rollupOptions: {
+        input: {
+          index: resolve('src/main/index.ts'),
+          cli: resolve('src/cli/index.ts')
+        }
+      }
+    }
+  },
   // Sandboxed preloads must be CommonJS.
   preload: { build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } } },
   renderer: {
