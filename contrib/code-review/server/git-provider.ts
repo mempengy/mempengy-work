@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { gitExec, gitRaw } from '../../../src/feature-api/main';
 import { parseUnifiedDiff } from '../common/diff-parser';
@@ -228,6 +228,25 @@ export async function hasLocalCommit(repoPath: string, sha: string): Promise<boo
   }
 }
 
+function readWorkingTreeFileSafe(folder: string, filePath: string): string {
+  const resolved = resolve(folder, filePath);
+  if (resolved !== folder && !resolved.startsWith(`${folder}${sep}`)) {
+    throw new Error('File path is outside the repository.');
+  }
+
+  if (!existsSync(resolved)) {
+    return '';
+  }
+
+  const realFolder = realpathSync(folder);
+  const realTarget = realpathSync(resolved);
+  if (realTarget !== realFolder && !realTarget.startsWith(`${realFolder}${sep}`)) {
+    throw new Error('File path resolves outside the repository.');
+  }
+
+  return readFileSync(realTarget, 'utf8');
+}
+
 /** Reads a slice of a file from a local git repository (used by read-only review runner tools). */
 export async function readLocalFileRange(repoPath: string, filePath: string, startLine: number, endLine: number, ref?: string): Promise<string> {
   const folder = resolve(repoPath);
@@ -241,8 +260,8 @@ export async function readLocalFileRange(repoPath: string, filePath: string, sta
     const safeRef = assertSafeRef(ref);
     const res = await gitExec(folder, ['show', `${safeRef}:${filePath}`], { acceptExitCodes: [0, 128] });
     content = res.code === 0 ? res.stdout : '';
-  } else if (existsSync(resolved)) {
-    content = readFileSync(resolved, 'utf8');
+  } else {
+    content = readWorkingTreeFileSafe(folder, filePath);
   }
 
   if (!content) {
@@ -282,8 +301,8 @@ export async function readLocalFileLines(repoPath: string, filePath: string, ref
   let content = '';
   if (ref !== WORKING_TREE_REF) {
     content = await gitRaw(folder, ['show', `${assertSafeRef(ref)}:${filePath}`]).catch(() => '');
-  } else if (existsSync(resolved)) {
-    content = readFileSync(resolved, 'utf8');
+  } else {
+    content = readWorkingTreeFileSafe(folder, filePath);
   }
 
   return content ? splitFileLines(content) : null;

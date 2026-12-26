@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,9 +9,11 @@ import {
   detectGitRemotes,
   findFilesInRepo,
   hasLocalCommit,
+  readLocalFileLines,
   readLocalFileRange,
   resolveLocalCommitSha,
-  searchLocalRepo
+  searchLocalRepo,
+  WORKING_TREE_REF
 } from '../../contrib/code-review/server/git-provider';
 import { GitHubProvider } from '../../contrib/code-review/server/github-provider';
 import { GitLabProvider } from '../../contrib/code-review/server/gitlab-provider';
@@ -417,4 +419,20 @@ test('GitLabProvider.findMergeRequestByCommit matches opened, squash-merged, and
   const divergedMatch = await gitlab.findMergeRequestByCommit('gitlab.com', 'g/p', unpushedSha, { upstreamSha });
   assert.equal(divergedMatch?.number, 40);
   assert.equal(divergedMatch?.matchKind, 'branch_diverged');
+});
+
+test('readLocalFileRange and readLocalFileLines reject symlinks escaping the repository on WORKING_TREE_REF', async () => {
+  const repo = makeTempRepo();
+  const outsideDir = mkdtempSync(join(tmpdir(), 'cr-outside-'));
+  try {
+    const secretFile = join(outsideDir, 'secret.txt');
+    writeFileSync(secretFile, 'TOP_SECRET_VALUE\n', 'utf8');
+    symlinkSync(secretFile, join(repo.dir, 'escape.txt'));
+
+    await assert.rejects(() => readLocalFileRange(repo.dir, 'escape.txt', 1, 5, WORKING_TREE_REF), /outside the repository/);
+    await assert.rejects(() => readLocalFileLines(repo.dir, 'escape.txt', WORKING_TREE_REF), /outside the repository/);
+  } finally {
+    repo.cleanup();
+    rmSync(outsideDir, { recursive: true, force: true });
+  }
 });

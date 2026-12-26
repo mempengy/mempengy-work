@@ -211,11 +211,12 @@ export class RepoCacheManager {
 
     const env = authEnv(request.authHeader);
     const fetchOpts = { env, signal, timeoutMs: this.fetchTimeoutMs, acceptExitCodes: [0] as const };
+    const fetchBase = ['-c', 'protocol.ext.allow=never', 'fetch'];
 
     // 1. Try direct shallow fetch by commit SHA (supported by GitHub and modern GitLab).
     let fetched = false;
     try {
-      await gitExec(bareRepoPath, ['fetch', '--depth=1', '--no-tags', '--quiet', request.cloneUrl, request.headSha], fetchOpts);
+      await gitExec(bareRepoPath, [...fetchBase, '--depth=1', '--no-tags', '--quiet', request.cloneUrl, request.headSha], fetchOpts);
       fetched = await hasCommit(bareRepoPath, request.headSha);
     } catch {
       fetched = false;
@@ -225,7 +226,7 @@ export class RepoCacheManager {
     if (!fetched && request.fallbackRef) {
       const safeFallback = assertSafeRef(request.fallbackRef);
       try {
-        await gitExec(bareRepoPath, ['fetch', '--depth=1', '--no-tags', '--quiet', request.cloneUrl, safeFallback], fetchOpts);
+        await gitExec(bareRepoPath, [...fetchBase, '--depth=1', '--no-tags', '--quiet', request.cloneUrl, safeFallback], fetchOpts);
         fetched = await hasCommit(bareRepoPath, request.headSha);
       } catch {
         fetched = false;
@@ -234,7 +235,7 @@ export class RepoCacheManager {
       // If a commit was pushed in between loading the diff and fetching, grab a few more commits to locate headSha.
       if (!fetched) {
         try {
-          await gitExec(bareRepoPath, ['fetch', '--depth=5', '--no-tags', '--quiet', request.cloneUrl, safeFallback], fetchOpts);
+          await gitExec(bareRepoPath, [...fetchBase, '--depth=5', '--no-tags', '--quiet', request.cloneUrl, safeFallback], fetchOpts);
           fetched = await hasCommit(bareRepoPath, request.headSha);
         } catch {
           fetched = false;
