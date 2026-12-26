@@ -91,7 +91,15 @@ let booted: () => void;
 const ready = new Promise<void>((resolve) => (booted = resolve));
 ipcMain.handle('app:ready', () => ready);
 const shutdown = new Shutdown();
-app.on('before-quit', () => shutdown.run());
+let quitting = false;
+app.on('before-quit', (event) => {
+  if (quitting) {
+    return;
+  }
+  event.preventDefault();
+  quitting = true;
+  void shutdown.run().finally(() => app.quit());
+});
 let publishLibrary: (value: Library | null) => void;
 const libraryReady = new Promise<Library | null>((resolve) => (publishLibrary = resolve));
 // Only this read-only snapshot is available before all handlers have been registered.
@@ -173,7 +181,7 @@ app.whenReady().then(async () => {
   try {
     const compilation = isCodeCompiled ? Promise.resolve() : compileOnAnotherThread();
     const { openLibrary } = await import('./boot/library');
-    const library = openLibrary(paths, shutdown);
+    const library = await openLibrary(paths, shutdown);
     publishLibrary(library);
     await compilation;
     const { boot } = await import('./bootstrap');

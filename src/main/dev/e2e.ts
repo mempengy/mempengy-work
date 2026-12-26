@@ -9,7 +9,8 @@ import { AgentService } from '../agent/service';
 import { ProviderRegistry, createBuiltinProviders } from '../agent/providers';
 import { Settings } from '../settings';
 import { ThreadStore } from '../db';
-import { openAppDb } from '../migrations';
+import { openAppDatabase } from '../persistence';
+import { createSqliteBackend } from '../persistence/sqlite-dialect';
 import { ArtifactStore } from '../artifacts';
 import { CommentStore } from '../comments';
 import { mainFeatures } from '../../../contrib/main';
@@ -46,9 +47,7 @@ function connect(paths: AppPaths) {
 /** A throwaway chat and workspace, with an agent that has the document and ask tools, and the tools features bring for it. */
 async function createWorkbench(providers: ProviderRegistry, model: string) {
   const ws = mkdtempSync(join(tmpdir(), 'pengy-e2e-'));
-  const db = openAppDb(':memory:');
-  const { wrapSqliteDatabase } = await import('../persistence');
-  const appDb = wrapSqliteDatabase(db);
+  const appDb = await openAppDatabase(createSqliteBackend(':memory:'));
   const th = await new ThreadStore(appDb).create(ws, model, { title: 'e2e' });
   const store = new ArtifactStore(appDb);
   const cs = new CommentStore(appDb);

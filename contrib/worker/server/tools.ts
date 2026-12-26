@@ -125,7 +125,7 @@ function statusTool({ deps, guard }: WorkerContext) {
         return 'No workers.';
       }
 
-      deps.workers.markTold(rows.filter((worker) => worker.status !== 'running').map((worker) => worker.threadId));
+      await deps.workers.markTold(rows.filter((worker) => worker.status !== 'running').map((worker) => worker.threadId));
       const parts = await Promise.all(
         rows.map(async (worker) => {
           const head = `${worker.name}: ${worker.status} (branch ${worker.branch})`;

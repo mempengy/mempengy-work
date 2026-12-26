@@ -6,7 +6,6 @@ import { HuddleService } from '../../../contrib/huddle/server/service';
 import { ChatHatStore, HatStore, hatLookup } from '../../../contrib/huddle/server/hat-store';
 import { huddleTools } from '../../../contrib/huddle/server/tools';
 import { DEFAULT_HATCH_LIMIT } from '../../../contrib/huddle/common/hats';
-import { dropChatData } from '../../../contrib/huddle/server/data';
 import { huddleDbOf, newHuddleStore } from '../../support/huddle-db';
 
 const spec = { name: 'Security Reviewer', short: 'Finds exploitable holes', prompt: 'You are the Security Reviewer. Look for exploitable holes.' };
@@ -45,7 +44,7 @@ test('a hatched expert belongs to its chat: found there, not in another chat, an
   assert.equal(find(hat.id, other.id), undefined);
   assert.equal(find(hat.id), undefined);
   assert.equal(custom.list().length, 0);
-  dropChatData(huddleDbOf(db), chat.id);
+  await huddleDbOf(db).drop(chat.id);
   assert.equal(chatHats.list(chat.id).length, 0);
 });
 

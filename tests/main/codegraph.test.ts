@@ -1,3 +1,4 @@
+import { localFeatureDatabases } from '../../src/main/persistence/sqlite-features';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -169,13 +170,13 @@ test('the real CodeGraph indexes a project and answers from it', { timeout: 120_
   svc.dispose();
 });
 
-test('the contrib feature starts off, toggles via IPC, and declares read-only code policy', () => {
+test('the contrib feature starts off, toggles via IPC, and declares read-only code policy', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cg-contrib-'));
   let invalidated = 0;
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
-    databaseDir: join(dir, 'databases'),
+    openDatabase: localFeatureDatabases(join(dir, 'databases')),
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf: () => null,
@@ -187,7 +188,7 @@ test('the contrib feature starts off, toggles via IPC, and declares read-only co
     windowOfSender: () => undefined,
     send: () => 0
   };
-  const host = createFeatureHost([codegraphMain], deps);
+  const host = await createFeatureHost([codegraphMain], deps);
   const handlers = new Map<string, (e: unknown, ...args: unknown[]) => unknown>();
   host.registerIpc((channel, listener) => void handlers.set(channel, listener));
   const call = (method: string, ...args: unknown[]) => handlers.get(channelOf('codegraph', method))!(null, ...args);
@@ -212,7 +213,7 @@ test('the contrib feature starts off, toggles via IPC, and declares read-only co
   assert.deepEqual(call('getSettings'), { enabled: false, dirName: '.codegraph', restartRequired: false });
   assert.equal(invalidated, 2);
   assert.deepEqual(host.tools(), []);
-  host.dispose();
+  await host.dispose();
 
   assert.equal(effectOf('codegraph_explore'), 'read');
   assert.equal(offeredIn('codegraph_explore', 'code'), true);

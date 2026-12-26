@@ -1,5 +1,4 @@
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { ArtifactStore } from '../../src/main/artifacts';
@@ -23,10 +22,10 @@ const edit = (bytes: Uint8Array, edits: unknown[]) =>
   });
 
 async function setup() {
-  const { db, threads } = openStores();
+  const { appDb, threads } = openStores();
   const chat = (await threads.create(null, 'm')).id;
-  const comments = new CommentStore(wrapSqliteDatabase(db));
-  const files = new ArtifactStore(wrapSqliteDatabase(db));
+  const comments = new CommentStore(appDb);
+  const files = new ArtifactStore(appDb);
   const bytes = await buildDeck({
     slides: [
       { layout: 'bullets', title: 'First', bullets: ['alpha point'] },

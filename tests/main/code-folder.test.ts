@@ -4,13 +4,12 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStores } from '../support/stores';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
 import { ProjectStore } from '../../src/main/projects';
 
 async function stores() {
   const dir = mkdtempSync(join(tmpdir(), 'code-folder-'));
-  const { db, threads } = openStores(join(dir, 'app.db'));
-  const projects = new ProjectStore(wrapSqliteDatabase(db), dir);
+  const { appDb, threads } = openStores(join(dir, 'app.db'));
+  const projects = new ProjectStore(appDb, dir);
   const ws = (await projects.tree()).workspaces[0].id;
 
   return { dir, threads, projects, ws };

@@ -1,5 +1,6 @@
 import type { ImportShift } from './shift';
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import { sql, type Kysely } from 'kysely';
+import type { AppDatabase } from '../persistence';
 import { join, basename, sep } from 'node:path';
 import { copy } from '../../themes/active';
 import { ImportError } from './import-error';
@@ -23,9 +24,9 @@ export function shiftArtifactRefs(json: string, offset: number): string {
 
 /** What the rows of one import share while they go in. Rows are remembered by the id they have in the file. */
 interface RowImport {
-  db: DatabaseSync;
+  db: Kysely<AppDatabase>;
   /** Inserts the columns both sides have; one only the file has is dropped, one only this app has keeps its default. Returns whether a row was added. */
-  insert: (table: TableName, row: Row) => boolean;
+  insert: (table: TableName, row: Row) => Promise<boolean>;
   /** How far the numbers of the file's rows move so that they do not collide with the ones here. */
   offsets: Map<TableName, number>;
   /** A path under the other machine's workspace folder, moved under this one. */
@@ -38,23 +39,27 @@ interface RowImport {
   result: ImportResult;
 }
 
-function makeInsert(db: DatabaseSync): RowImport['insert'] {
-  const columns = new Map<string, Set<string>>();
-  const colsOf = (table: string) =>
-    columns.get(table) ??
-    columns.set(table, new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name))).get(table)!;
-  const stmts = new Map<string, ReturnType<DatabaseSync['prepare']>>();
+async function makeInsert(db: Kysely<AppDatabase>): Promise<RowImport['insert']> {
+  const tables = await db.introspection.getTables();
+  const columns = new Map(tables.map((table) => [table.name, new Set(table.columns.map((column) => column.name))]));
 
-  return (table, row) => {
-    const have = colsOf(table);
-    const keys = Object.keys(row).filter((key) => have.has(key));
-    const sql = `INSERT OR IGNORE INTO ${table} (${keys.map((key) => `"${key}"`).join(',')}) VALUES (${keys.map(() => '?').join(',')})`;
-    let st = stmts.get(sql);
-    if (!st) {
-      stmts.set(sql, (st = db.prepare(sql)));
+  return async (table, row) => {
+    const have = columns.get(table);
+    if (!have) {
+      throw new Error(`Missing table: ${table}`);
     }
+    const values = Object.fromEntries(
+      Object.entries(row)
+        .filter(([key]) => have.has(key))
+        .map(([key, value]) => [key, decodeValue(value)])
+    );
+    const result = await db
+      .insertInto(table)
+      .values(values as never)
+      .onConflict((conflict) => conflict.doNothing())
+      .executeTakeFirst();
 
-    return Number(st.run(...keys.map((key): SQLInputValue => decodeValue(row[key]))).changes) > 0;
+    return Number(result.numInsertedOrUpdatedRows) > 0;
   };
 }
 
@@ -89,15 +94,21 @@ function valueHere(run: RowImport, rule: ColumnRule, value: unknown): unknown {
 }
 
 /** Spending has no id to tell it by, so a row that says exactly the same counts as already here. */
-function isUsageHere(db: DatabaseSync, row: Row): boolean {
+async function isUsageHere(db: Kysely<AppDatabase>, row: Row): Promise<boolean> {
   const columns = ['at', 'provider', 'model', 'input', 'output', 'cache_read', 'cache_write'];
+  const thread = row.thread_id ?? null;
+  const predicates = columns.map((column) => sql`${sql.ref(column)} = ${decodeValue(row[column])}`);
+  predicates.push(thread === null ? sql`thread_id IS NULL` : sql`thread_id = ${decodeValue(thread)}`);
+  const result = await db
+    .selectFrom('token_usage')
+    .select('at')
+    .where(sql<boolean>`${sql.join(predicates, sql` AND `)}`)
+    .executeTakeFirst();
 
-  return !!db
-    .prepare(`SELECT 1 FROM token_usage WHERE ${columns.map((column) => `${column} = ?`).join(' AND ')} AND thread_id IS ?`)
-    .get(...columns.map((column) => decodeValue(row[column])), (row.thread_id as string | null) ?? null);
+  return !!result;
 }
 
-function isHere(run: RowImport, table: TableName, row: Row): boolean {
+async function isHere(run: RowImport, table: TableName, row: Row): Promise<boolean> {
   if (table === 'threads') {
     return run.haveThreads.has(row.id as string);
   }
@@ -105,9 +116,9 @@ function isHere(run: RowImport, table: TableName, row: Row): boolean {
   return table === 'token_usage' && isUsageHere(run.db, row);
 }
 
-function importRow(run: RowImport, table: TableName, row: Row): boolean {
+async function importRow(run: RowImport, table: TableName, row: Row): Promise<boolean> {
   const rules = Object.entries(COLUMN_RULES[table] ?? {});
-  if (!belongsHere(run, rules, row) || isHere(run, table, row)) {
+  if (!belongsHere(run, rules, row) || (await isHere(run, table, row))) {
     return false;
   }
 
@@ -123,28 +134,33 @@ function importRow(run: RowImport, table: TableName, row: Row): boolean {
   return run.insert(table, moved);
 }
 
-function startRowImport(options: ImportOptions, manifest: Manifest): RowImport {
-  const { db } = options;
-  const highestId = (table: TableName) => Number((db.prepare(`SELECT COALESCE(MAX(id), 0) AS n FROM ${table}`).get() as { n: number }).n);
+async function startRowImport(db: Kysely<AppDatabase>, options: ImportOptions, manifest: Manifest): Promise<RowImport> {
+  const offsets = new Map<TableName, number>();
+  for (const table of TABLES) {
+    if (isReference(COLUMN_RULES[table]?.id ?? 'same')) {
+      const row = await sql<{ n: number }>`SELECT MAX(id) AS n FROM ${sql.table(table)}`.execute(db);
+      offsets.set(table, Number(row.rows[0]?.n ?? 0));
+    }
+  }
   const setPerTable = () => new Map(TABLES.map((table) => [table, new Set<unknown>()]));
 
   return {
     db,
-    insert: makeInsert(db),
-    offsets: new Map(TABLES.filter((table) => isReference(COLUMN_RULES[table]?.id ?? 'same')).map((table) => [table, highestId(table)])),
+    insert: await makeInsert(db),
+    offsets,
     relocate: (path) =>
       typeof path === 'string' && path.startsWith(manifest.workspaceRoot + sep) ? options.workspaceRoot + path.slice(manifest.workspaceRoot.length) : path,
-    haveThreads: new Set((db.prepare('SELECT id FROM threads').all() as { id: string }[]).map((row) => row.id)),
+    haveThreads: new Set((await db.selectFrom('threads').select('id').execute()).map((row) => row.id)),
     added: setPerTable(),
     skipped: setPerTable(),
     result: { chats: 0, skippedChats: 0, artifacts: 0, attachments: 0, workspaceFiles: 0 }
   };
 }
 
-function insertTable(run: RowImport, table: TableName, temporaryDir: string) {
+async function insertTable(run: RowImport, table: TableName, temporaryDir: string) {
   for (const line of linesOf(join(temporaryDir, basename(tablePath(table))))) {
     const row = JSON.parse(line) as Row;
-    const outcome = importRow(run, table, row) ? run.added : run.skipped;
+    const outcome = (await importRow(run, table, row)) ? run.added : run.skipped;
     outcome.get(table)!.add(row.id);
   }
 }
@@ -156,26 +172,25 @@ export interface ImportedRows {
   shift: ImportShift;
 }
 
-export function insertRows(options: ImportOptions, manifest: Manifest, temporaryDir: string): ImportedRows & { result: ImportResult } {
-  const { db } = options;
-  const run = startRowImport(options, manifest);
-  db.exec('BEGIN IMMEDIATE');
+export async function insertRows(options: ImportOptions, manifest: Manifest, temporaryDir: string): Promise<ImportedRows & { result: ImportResult }> {
+  let run: RowImport;
   try {
-    const inFile = TABLES.filter((table) => tablePath(table) in manifest.files || !ADDED_LATER.has(table));
-    for (const table of inFile) {
-      insertTable(run, table, temporaryDir);
-    }
-
-
-    run.result.chats = run.added.get('threads')!.size;
-    run.result.skippedChats = run.skipped.get('threads')!.size;
-    run.result.artifacts = run.added.get('artifacts')!.size;
-    db.exec('COMMIT');
+    run = await options.db.transaction().execute(async (tx) => {
+      const pending = await startRowImport(tx, options, manifest);
+      const inFile = TABLES.filter((table) => tablePath(table) in manifest.files || !ADDED_LATER.has(table));
+      for (const table of inFile) {
+        await insertTable(pending, table, temporaryDir);
+      }
+      await options.db.queries.afterImport?.(tx);
+      return pending;
+    });
   } catch (e) {
-    db.exec('ROLLBACK');
     throw new ImportError(copy.system.import.failed(e instanceof Error ? e.message : String(e)));
   }
 
+  run.result.chats = run.added.get('threads')!.size;
+  run.result.skippedChats = run.skipped.get('threads')!.size;
+  run.result.artifacts = run.added.get('artifacts')!.size;
   const shiftBy = (table: TableName) => (id: number) => Number(valueHere(run, { row: table }, id));
 
   return {

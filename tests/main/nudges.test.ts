@@ -6,7 +6,7 @@ import { codingPrompt } from '../../src/main/agent/prompts';
 import { gitMain } from '../../contrib/git/main';
 
 /** The tips the git feature adds for a chat that has its tools. */
-const gitNudges = gitMain.setup?.({} as never).agentExtension?.nudges?.(new Set(['git_status'])) ?? [];
+const gitNudges = (await gitMain.setup?.({} as never))?.agentExtension?.nudges?.(new Set(['git_status'])) ?? [];
 
 /** The one hook these tests call, loosely typed so a fake request can be passed. */
 type Middleware = { wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<ToolMessage>) => Promise<ToolMessage> };

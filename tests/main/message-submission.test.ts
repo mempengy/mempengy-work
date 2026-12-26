@@ -1,5 +1,4 @@
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { ArtifactStore } from '../../src/main/artifacts';
@@ -19,12 +18,12 @@ const image: Attachment = { id: 'a1', name: 'a.png', kind: 'image', mime: 'image
 
 /** A chat with the real huddle behind the message box. `log` is every run asked for, in order; `busy` holds the chats that are working. */
 async function setup() {
-  const { db, threads, transcripts } = openStores();
+  const { db, threads, transcripts, appDb } = openStores();
   const sessions = new SessionStore(threads, transcripts);
   const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const huddles = newHuddleStore(db);
-  const artifacts = new ArtifactStore(wrapSqliteDatabase(db));
-  const comments = new CommentStore(wrapSqliteDatabase(db));
+  const artifacts = new ArtifactStore(appDb);
+  const comments = new CommentStore(appDb);
   const busy = new Set<string>();
   const log: { to: string; text: string }[] = [];
   let hasModel = true;

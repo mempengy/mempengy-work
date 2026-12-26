@@ -1,7 +1,7 @@
 // What keeps experts from sending whole documents over and over: several edits in one call, reading a part, and not repeating a text
 // that is still in view.
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
+import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import assert from 'node:assert/strict';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';

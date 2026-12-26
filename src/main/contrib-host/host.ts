@@ -1,6 +1,6 @@
 import type { ImportShift } from '../transfer/shift';
 import { join } from 'node:path';
-import { openFeatureDatabase, wrapFeatureDatabase, type FeatureDb } from './feature-database';
+import type { FeatureDb, FeatureMigrations, OpenFeatureDatabase } from './feature-database';
 import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '../../shared/contrib';
 import type { ContentHit } from '../../shared/ipc/chats';
@@ -21,8 +21,7 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   dataDir: string;
   /** User-private OS cache root for disposable feature data, outside exports and OS backups. Defaults next to `dataDir` in tests. */
   cacheDir?: string;
-  /** Where each feature's database lives, in `<id>/feature.db`. Outside the data folder, which an export copies as plain files. */
-  databaseDir: string;
+  openDatabase: OpenFeatureDatabase;
   /** The app's own stores, given to the features that have the `core-stores` capability. */
   core?: CoreAccess;
   /** The app window that a call from the window came from. */
@@ -55,7 +54,13 @@ function secretsInMemory(): FeatureContext['secrets'] {
   };
 }
 
-function contextFor(id: string, deps: HostDeps, opened: Map<string, FeatureDb<unknown>>, hasCoreStores: boolean, sender: { current: unknown }): FeatureContext {
+function contextFor(
+  id: string,
+  deps: HostDeps,
+  opened: Map<string, Promise<FeatureDb<unknown>>>,
+  hasCoreStores: boolean,
+  sender: { current: unknown }
+): FeatureContext {
   return {
     senderWindow: () => deps.windowOfSender(sender.current),
     ...(hasCoreStores && deps.core ? { core: deps.core } : {}),
@@ -73,13 +78,14 @@ function contextFor(id: string, deps: HostDeps, opened: Map<string, FeatureDb<un
 
       return dir;
     },
-    database: <Schema = unknown>(steps: readonly string[]): FeatureDb<Schema> => {
+    database: <Schema = unknown>(migrations: FeatureMigrations): Promise<FeatureDb<Schema>> => {
       let db = opened.get(id);
       if (!db) {
-        opened.set(id, (db = wrapFeatureDatabase(openFeatureDatabase(join(deps.databaseDir, id, 'feature.db'), steps))));
+        db = deps.openDatabase(id, migrations);
+        opened.set(id, db);
       }
 
-      return db as FeatureDb<Schema>;
+      return db as Promise<FeatureDb<Schema>>;
     },
     chat: deps.chat,
     resourceIdOf: deps.resourceIdOf,
@@ -110,6 +116,15 @@ function guarded<Result>(id: string, what: string, run: () => Result, otherwise:
   }
 }
 
+async function guardedAsync<Result>(id: string, what: string, run: () => Result | Promise<Result>): Promise<Result | undefined> {
+  try {
+    return await run();
+  } catch (error) {
+    console.warn(`[contrib] ${id}: ${what} failed:`, error);
+    return undefined;
+  }
+}
+
 /** Only what a feature may change, even if it returns more. */
 const allowed = (overrides: RunOverrides | undefined): RunOverrides | undefined =>
   overrides && { model: overrides.model, promptExtra: overrides.promptExtra, permissionCap: overrides.permissionCap };
@@ -125,14 +140,28 @@ function guardedHooks(id: string, hooks: FeatureHooks): RunHooks {
 }
 
 /** Sets up every feature once and gathers what each one contributes. */
-export function createFeatureHost(features: readonly MainFeature[], deps: HostDeps) {
-  const databases = new Map<string, FeatureDb<unknown>>();
+export async function createFeatureHost(features: readonly MainFeature[], deps: HostDeps) {
+  const databases = new Map<string, Promise<FeatureDb<unknown>>>();
   /** Who sent the call being answered, for `senderWindow`. Handlers start synchronously, so nothing else can change it before they read it. */
   const sender: { current: unknown } = { current: undefined };
-  const running: (FeatureRuntime & { id: string })[] = features.map(({ manifest: { id, capabilities = [] }, setup }) => ({
-    id,
-    ...guarded(id, 'setup', () => setup?.(contextFor(id, deps, databases, capabilities.includes('core-stores'), sender)), undefined)
-  }));
+  const running: (FeatureRuntime & { id: string })[] = [];
+  for (const {
+    manifest: { id, capabilities = [] },
+    setup
+  } of features) {
+    try {
+      const runtime = await setup?.(contextFor(id, deps, databases, capabilities.includes('core-stores'), sender));
+      running.push({ id, ...runtime });
+    } catch (error) {
+      console.warn(`[contrib] ${id}: setup failed:`, error);
+      const pending = databases.get(id);
+      databases.delete(id);
+      if (pending) {
+        await pending.then((db) => db.close()).catch((failure) => console.warn(`[contrib] ${id}: database cleanup failed:`, failure));
+      }
+      running.push({ id });
+    }
+  }
   const privileged = joinFirstParty(
     running.flatMap((runtime, i) => {
       const {
@@ -149,6 +178,7 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
         search: _e,
         sweepOrphans: _f,
         onQuit: _g,
+        flush: _flush,
         partRules: _h,
         fileEngines: _i,
         windows: _j,
@@ -193,10 +223,18 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
     registerIpc(handle: (channel: ContribChannel, listener: (event: unknown, ...args: unknown[]) => unknown) => void, more: FeatureIpc[] = []) {
       for (const ipc of [...running.map((feature) => feature.ipc), ...more]) {
         for (const [method, handler] of Object.entries(ipc?.handlers ?? {})) {
+          const feature = running.find((entry) => entry.id === ipc!.id);
           handle(channelOf(ipc!.id, method), (e, ...args) => {
             sender.current = (e as { sender?: unknown } | undefined)?.sender;
 
-            return handler(...args);
+            const result = handler(...args);
+            if (!feature?.flush) {
+              return result;
+            }
+            return Promise.resolve(result).then(async (value) => {
+              await feature.flush?.();
+              return value;
+            });
           });
         }
       }
@@ -204,10 +242,10 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
     threadDeleted: (threadId: string) => each('onThreadDeleted', (feature) => feature.onThreadDeleted?.(threadId)),
     threadForked: (from: string, to: string) => each('onThreadForked', (feature) => feature.onThreadForked?.(from, to)),
     /** Each feature's part of an export, by feature id. A feature with nothing to give, or one that throws, is left out. */
-    exportData(): Record<string, unknown> {
+    async exportData(): Promise<Record<string, unknown>> {
       const parts: Record<string, unknown> = {};
       for (const feature of running) {
-        const exported = guarded(feature.id, 'exportData', () => feature.exportData?.(), undefined);
+        const exported = await guardedAsync(feature.id, 'exportData', () => feature.exportData?.());
         if (exported !== undefined) {
           parts[feature.id] = exported;
         }
@@ -216,10 +254,10 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
       return parts;
     },
     /** A feature's part of an import. A part for a feature this build does not have is ignored. */
-    importData(id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) {
+    async importData(id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) {
       const feature = running.find((candidate) => candidate.id === id);
       if (feature?.importData) {
-        guarded(id, 'importData', () => feature.importData?.(exported, importedChatIds, shift), undefined);
+        await guardedAsync(id, 'importData', () => feature.importData?.(exported, importedChatIds, shift));
       }
     },
     /** What the features found for a search, in the order the features are listed. A feature that throws finds nothing. */
@@ -227,16 +265,13 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
       running.flatMap((feature) => guarded(feature.id, 'search', () => feature.search?.(query, limit) ?? [], [])),
     describeChat: (threadId: string) =>
       running.map((feature) => guarded(feature.id, 'describeChat', () => feature.describeChat?.(threadId), undefined)).find(Boolean),
-    sweepOrphans: (liveChatIds: ReadonlySet<string>) => void each('sweepOrphans', (feature) => feature.sweepOrphans?.(liveChatIds)),
-    dispose() {
-      for (const feature of running) {
-        guarded(feature.id, 'onQuit', () => feature.onQuit?.(), undefined);
+    sweepOrphans: (liveChatIds: ReadonlySet<string>) => each('sweepOrphans', (feature) => feature.sweepOrphans?.(liveChatIds)),
+    async dispose() {
+      await each('onQuit', (feature) => feature.onQuit?.());
+      await each('flush', (feature) => feature.flush?.());
+      for (const [id, pending] of databases) {
+        await guardedAsync(id, 'closing a database', async () => (await pending).close());
       }
-
-      for (const db of databases.values()) {
-        guarded('host', 'closing a database', () => db.close(), undefined);
-      }
-
       databases.clear();
     }
   };

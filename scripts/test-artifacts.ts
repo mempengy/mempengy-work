@@ -1,7 +1,6 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert';
 import { openStores } from '../tests/support/stores';
-import { wrapSqliteDatabase } from '../src/main/persistence';
 import { saveText } from '../tests/main/save-text';
 import { editText } from '../tests/main/edit-text';
 import { ArtifactStore } from '../src/main/artifacts';
@@ -13,8 +12,7 @@ import { artifactHtmlTools } from '../contrib/html/server/tools';
 import { flowLinkMarker, parseFlow, parseFlowLink } from '../contrib/flow/common/flow';
 import { docLinkMarker, parseDocLink } from '../src/shared/doc-link';
 
-const { db, threads } = openStores();
-const appDb = wrapSqliteDatabase(db);
+const { appDb, threads } = openStores();
 const thread = await threads.create('/w', 'm', { title: 'x' });
 const t2 = await threads.create('/w', 'm', { title: 'y' });
 const store = new ArtifactStore(appDb);

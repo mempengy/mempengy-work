@@ -10,7 +10,6 @@ import {
   type ArtifactStore,
   type ClaimAccess,
   ClaimStore,
-  type FeatureDb,
   type FirstPartyFeature,
   locksOf,
   type Settings,
@@ -18,7 +17,7 @@ import {
   type TranscriptStore
 } from '../../../src/feature-api/main';
 import { HuddleAddressing } from './addressing';
-import { dropChatData } from './data';
+import type { HuddleRecords } from './records';
 import { huddleAgentExtension } from './agent-extension';
 import { ChatHatStore, HatStore, TeamStore, hatLookup } from './hat-store';
 import { huddleIpc } from './ipc';
@@ -60,7 +59,7 @@ function peopleOf(huddles: HuddleStore, settings: Settings): ArtifactStore['peop
 }
 
 /** The user's own experts and the ones chats hatched. */
-function expertStores(db: FeatureDb<any>, settings: Settings) {
+function expertStores(db: HuddleRecords, settings: Settings) {
   const hats = new HatStore(db, () => settings.profile.personaName || DEFAULT_PERSONA);
 
   const chatHats = new ChatHatStore(db, hats);
@@ -120,8 +119,8 @@ const toolsOf = (service: HuddleService | undefined, huddleSettings: HuddleSetti
 export interface HuddleParts {
   /** The app's database: the claims on documents are kept there. */
   db: AppDb;
-  /** The huddle's own database (see `steps.ts`). */
-  database: FeatureDb<any>;
+  /** Hydrated huddle records for synchronous hooks. */
+  database: HuddleRecords;
   threads: ThreadStore;
   transcripts: TranscriptStore;
   settings: Settings;
@@ -166,7 +165,7 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
       huddles,
       chatHats,
       transcripts,
-      drop: (threadId) => dropChatData(database, threadId),
+      drop: (threadId) => database.drop(threadId),
       forget: (id) => {
         service?.forget(id);
         lastSaid.delete(id);

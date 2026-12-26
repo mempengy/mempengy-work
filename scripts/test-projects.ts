@@ -3,7 +3,6 @@ import { mkdtempSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStores } from '../tests/support/stores';
-import { wrapSqliteDatabase } from '../src/main/persistence';
 import { ProjectStore } from '../src/main/projects';
 
 const dir = mkdtempSync(join(tmpdir(), 'pengy-proj-'));
@@ -11,8 +10,7 @@ const folder = join(dir, 'client-site');
 mkdirSync(folder);
 
 // Existing install: tasks that used a folder, and one that used none.
-const { db, threads } = openStores(join(dir, 'a.db'));
-const appDb = wrapSqliteDatabase(db);
+const { appDb, threads } = openStores(join(dir, 'a.db'));
 const old1 = await threads.create(folder, 'm', { title: 'old one' });
 const old2 = await threads.create(folder, 'm', { title: 'old two' });
 const old3 = await threads.create(null, 'm', { title: 'no folder' });

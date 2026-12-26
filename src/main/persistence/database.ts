@@ -1,15 +1,28 @@
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { Kysely, sql } from 'kysely';
+import { Kysely, sql, type ColumnDefinitionBuilder, type CreateTableBuilder, type Dialect } from 'kysely';
 import type { AppDatabase } from './schema';
+import type { DatabaseQueries } from './queries';
 import { buildMigrations as buildCoreMigrations } from './migrations';
 import { runKyselyMigrations } from './migrator';
-import { NodeSqliteDialect, execRawSqlite } from './sqlite-dialect';
 
-export type AppDb = Kysely<AppDatabase>;
-export type SqlDialect = 'sqlite' | 'postgres';
-export type MigrationStep = string | { sqlite: string; postgres: string };
+export type AppDb = Kysely<AppDatabase> & { readonly queries: DatabaseQueries };
+type DataTypeExpression = Parameters<CreateTableBuilder<string>['addColumn']>[1];
+
+/** Schema capabilities supplied by the selected driver, including its own search DDL. */
+export interface SqlDialect {
+  autoId: { type: DataTypeExpression; build: (column: ColumnDefinitionBuilder) => ColumnDefinitionBuilder };
+  binary: DataTypeExpression;
+  searchIndexes: readonly string[];
+}
+
+export interface DatabaseBackend {
+  dialect: Dialect;
+  queries: DatabaseQueries;
+  schema: SqlDialect;
+  estimateDatabaseBytes?: () => number;
+  afterMigrations?: () => void | Promise<void>;
+}
+
+export type MigrationStep = string | ((tx: Kysely<unknown>) => Promise<void>);
 
 async function ensureMigrationsTable(db: Kysely<unknown>): Promise<void> {
   await db.schema
@@ -22,32 +35,11 @@ async function ensureMigrationsTable(db: Kysely<unknown>): Promise<void> {
     .execute();
 }
 
-/** Resolves a portable migration step to SQL for the active dialect. */
-export function stepSql(step: MigrationStep, dialect: SqlDialect): string {
-  return typeof step === 'string' ? step : step[dialect];
-}
-
-/** Tracks which dialect a Kysely instance uses and its raw exec helper for DDL migrations. */
-const DIALECT_META = new WeakMap<Kysely<unknown>, { dialect: SqlDialect; execRaw: (rawSql: string) => Promise<void> }>();
-
-export function dialectOf(db: Kysely<unknown>): SqlDialect {
-  return DIALECT_META.get(db)?.dialect ?? 'sqlite';
-}
-
-export function registerDialectMeta(db: Kysely<unknown>, dialect: SqlDialect, execRaw: (rawSql: string) => Promise<void>): void {
-  DIALECT_META.set(db, { dialect, execRaw });
-}
-
 /**
  * Applies ordered migration steps once per namespace using `_feature_migrations`.
  * Refuses databases ahead of `steps.length` so newer schemas are never misread by older builds.
  */
 export async function runMigrations(db: Kysely<unknown>, steps: readonly MigrationStep[], namespace: string): Promise<void> {
-  const meta = DIALECT_META.get(db);
-  if (!meta) {
-    throw new Error(`Database dialect metadata missing for namespace "${namespace}".`);
-  }
-
   await ensureMigrationsTable(db);
 
   const row = await sql<{ max_step: number | null }>`SELECT MAX(step) AS max_step FROM _feature_migrations WHERE feature_id = ${namespace}`.execute(db);
@@ -58,53 +50,30 @@ export async function runMigrations(db: Kysely<unknown>, steps: readonly Migrati
 
   for (let i = done; i < steps.length; i++) {
     const stepNumber = i + 1;
-    const ddl = stepSql(steps[i], meta.dialect);
+    const step = steps[i];
     await db.transaction().execute(async (tx) => {
-      await meta.execRaw(ddl);
+      if (typeof step === 'string') {
+        await sql.raw(step).execute(tx);
+      } else {
+        await step(tx);
+      }
+
       await sql`INSERT INTO _feature_migrations (feature_id, step, applied_at) VALUES (${namespace}, ${stepNumber}, ${Date.now()})`.execute(tx);
     });
   }
 }
 
-/** Opens the app's SQLite database (fresh-install schema, WAL mode, foreign keys on) via Kysely. */
-export async function openAppDatabase(path: string): Promise<AppDb> {
-  mkdirSync(dirname(path), { recursive: true });
-  const raw = new DatabaseSync(path);
-  execRawSqlite(raw, 'PRAGMA journal_mode = WAL');
-  execRawSqlite(raw, 'PRAGMA foreign_keys = OFF');
-  const db = new Kysely<AppDatabase>({ dialect: new NodeSqliteDialect(raw) });
-  registerDialectMeta(db as unknown as Kysely<unknown>, 'sqlite', async (rawSql) => execRawSqlite(raw, rawSql));
-  await runKyselyMigrations(db as unknown as Kysely<unknown>, buildCoreMigrations('sqlite'));
-  execRawSqlite(raw, 'PRAGMA foreign_keys = ON');
+export async function openAppDatabase(backend: DatabaseBackend): Promise<AppDb> {
+  const db = Object.assign(new Kysely<AppDatabase>({ dialect: backend.dialect }), { queries: backend.queries });
+  try {
+    await runKyselyMigrations(db as unknown as Kysely<unknown>, buildCoreMigrations(backend.schema));
+    await backend.afterMigrations?.();
 
-  return db;
-}
-
-/** Opens an isolated in-memory SQLite database with the full core schema applied (for tests & ephemeral runs). */
-export async function openMemoryDatabase(): Promise<AppDb> {
-  const raw = new DatabaseSync(':memory:');
-  const db = new Kysely<AppDatabase>({ dialect: new NodeSqliteDialect(raw) });
-  registerDialectMeta(db as unknown as Kysely<unknown>, 'sqlite', async (rawSql) => execRawSqlite(raw, rawSql));
-  await runKyselyMigrations(db as unknown as Kysely<unknown>, buildCoreMigrations('sqlite'));
-  execRawSqlite(raw, 'PRAGMA foreign_keys = ON');
-
-  return db;
-}
-
-/** Wraps an existing `DatabaseSync` handle in a Kysely `AppDb` without opening a second connection (used during incremental store migration). */
-export function wrapSqliteDatabase(raw: DatabaseSync): AppDb {
-  const db = new Kysely<AppDatabase>({ dialect: new NodeSqliteDialect(raw) });
-  registerDialectMeta(db as unknown as Kysely<unknown>, 'sqlite', async (rawSql) => execRawSqlite(raw, rawSql));
-
-  return db;
-}
-
-/** Wraps a feature's `DatabaseSync` handle in a typed Kysely instance during incremental migration. */
-export function createFeatureKysely<Schema>(raw: DatabaseSync): Kysely<Schema> {
-  const db = new Kysely<Schema>({ dialect: new NodeSqliteDialect(raw) });
-  registerDialectMeta(db as unknown as Kysely<unknown>, 'sqlite', async (rawSql) => execRawSqlite(raw, rawSql));
-
-  return db;
+    return db;
+  } catch (error) {
+    await db.destroy();
+    throw error;
+  }
 }
 
 /** Runs a feature's migrations inside the shared app database under its own namespace, returning a typed Kysely handle. */

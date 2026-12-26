@@ -2,23 +2,22 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import type { AppDb } from '../src/main/persistence';
 import type { ThreadStore } from '../src/main/db';
 import type { TranscriptStore } from '../src/main/transcript-store';
 import { openStores } from '../tests/support/stores';
-import { wrapSqliteDatabase } from '../src/main/persistence';
 import { ArtifactStore } from '../src/main/artifacts';
 import { CommentStore } from '../src/main/comments';
-import { SqliteSaver } from '../src/main/agent/checkpointer';
+import { DatabaseSaver } from '../src/main/agent/checkpointer';
 
 /** The stores over one database, and the thread the forks and rewinds start from. */
 interface Fixture {
-  db: DatabaseSync;
+  appDb: AppDb;
   threads: ThreadStore;
   transcripts: TranscriptStore;
   artifacts: ArtifactStore;
   comments: CommentStore;
-  saver: SqliteSaver;
+  saver: DatabaseSaver;
   src: Awaited<ReturnType<ThreadStore['create']>>;
 }
 
@@ -149,7 +148,7 @@ async function checkFullFork({ threads, transcripts, saver, src }: Fixture, fork
   return forkFull;
 }
 
-async function checkRewind({ saver, src, transcripts, db }: Fixture, forkMid: { id: string }, forkFull: { id: string }) {
+async function checkRewind({ saver, src, transcripts, appDb }: Fixture, forkMid: { id: string }, forkFull: { id: string }) {
   // --- Rewind source thread to before turn 1 ---
   const row1 = (await transcripts.userRow(src.id, 1))!;
   await saver.truncateTo(src.id, row1.checkpointId ?? null);
@@ -159,11 +158,11 @@ async function checkRewind({ saver, src, transcripts, db }: Fixture, forkMid: { 
   assert.equal(afterRewind.filter((i) => i.kind === 'user').length, 1);
   assert.equal(saver.latestCheckpointId(src.id), 'cp-1');
   // Sub-agent checkpoint from turn 1 should also be pruned
-  const subCount = (db.prepare("SELECT COUNT(*) AS n FROM lg_checkpoints WHERE thread = ? AND ns != ''").get(src.id) as { n: number }).n;
-  assert.equal(subCount, 0);
+  const subCount = await appDb.selectFrom('lg_checkpoints').select((eb) => eb.fn.countAll().as('n')).where('thread', '=', src.id).where('ns', '!=', '').executeTakeFirstOrThrow();
+  assert.equal(Number(subCount.n), 0);
 
-  // Re-hydrate a brand-new SqliteSaver to confirm SQLite matches memory
-  const reloadedSaver = new SqliteSaver(db);
+  // Reopen the saver to check the persisted state against memory.
+  const reloadedSaver = await DatabaseSaver.open(appDb);
   const sourceTuple = await reloadedSaver.getTuple({ configurable: { thread_id: src.id } });
   assert.equal(sourceTuple?.checkpoint.id, 'cp-1');
   const midTuple = await reloadedSaver.getTuple({ configurable: { thread_id: forkMid.id } });
@@ -185,15 +184,14 @@ async function checkRewindToStart({ saver, src, transcripts }: Fixture) {
 async function main() {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-rf-'));
   const dbPath = join(dir, 'test.db');
-  const { db, threads, transcripts } = openStores(dbPath);
-  const appDb = wrapSqliteDatabase(db);
+  const { db, appDb, threads, transcripts } = openStores(dbPath);
   const artifacts = new ArtifactStore(appDb);
   const comments = new CommentStore(appDb);
-  const saver = new SqliteSaver(db);
+  const saver = await DatabaseSaver.open(appDb);
 
   const src = await threads.create('/tmp/ws', 'openai:gpt-4o', { title: 'Initial chat', projectId: 'proj-1' });
   assert.equal(saver.latestCheckpointId(src.id), null);
-  const fixture = { db, threads, transcripts, artifacts, comments, saver, src };
+  const fixture = { appDb, threads, transcripts, artifacts, comments, saver, src };
 
   const doc = await seedSource(fixture);
   await checkUserRows(fixture);

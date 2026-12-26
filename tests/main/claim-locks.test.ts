@@ -1,6 +1,6 @@
 // Locks on document sections stay with their section as the text changes, and the store itself refuses another agent's change.
 import { saveText } from './save-text';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
+import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import { replaceByTool } from './edit-text';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

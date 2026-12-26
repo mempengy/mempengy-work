@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { FileSearch } from '../../src/main/file-search';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
 import { ProjectStore } from '../../src/main/projects';
 import { SearchService } from '../../src/main/search';
 import { openStores } from '../support/stores';
@@ -16,8 +15,8 @@ async function setup() {
     writeFileSync(join(dir, path), 'x');
   };
 
-  const { db, threads } = openStores(join(dir, 'a.db'));
-  const projects = new ProjectStore(wrapSqliteDatabase(db), join(dir, 'data'));
+  const { appDb, threads } = openStores(join(dir, 'a.db'));
+  const projects = new ProjectStore(appDb, join(dir, 'data'));
   const workspaceId = (await projects.tree()).workspaces[0].id;
   const chat = async (projectId: string | null, mode: 'work' | 'code' = 'work') =>
     (await threads.create(null, 'm', { title: 'x', projectId, parentId: null, workspaceId, mode })).id;

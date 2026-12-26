@@ -48,20 +48,18 @@ function createThreadService({ models, stores, services, agent: { agent, feature
   });
 }
 
-function buildIpcDeps(parts: HandlerParts) {
+async function buildIpcDeps(parts: HandlerParts) {
   const { paths, models, stores, extensions, services, sessions } = parts;
-  const { settings, providers, providerAuth, db, threads, transcripts } = models;
+  const { settings, providers, providerAuth, appDb, threads, transcripts } = models;
   const { artifacts, comments, projects, attachments } = stores;
   const { agent, features } = parts.agent;
   const { runs, submission, commentAsks, tracker, snapshots } = parts.runs;
   const privilegedIpc = features.privileged.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
   const threadService = createThreadService(parts);
   // Chats that features ran for a conversation that was deleted before they were deleted with it.
-  void (async () => {
-    for (const id of await threads.orphanedAgentChats()) {
-      await threadService.delete(id).catch(() => undefined);
-    }
-  })();
+  for (const id of await threads.orphanedAgentChats()) {
+    await threadService.delete(id).catch(() => undefined);
+  }
 
   const electron = tryElectron();
   const appVersion = parts.appVersion ?? (electron ? electron.app.getVersion() : '0.1.0');
@@ -69,7 +67,8 @@ function buildIpcDeps(parts: HandlerParts) {
   const files = new WorkspaceFiles({ projects, snapshots, openFolder: () => settings.workspace });
   const fileSearch = new FileSearch({ projects, threads, search: services.search });
   const transfer = new DataTransfer({
-    db,
+    db: appDb,
+    estimateDatabaseBytes: models.estimateDatabaseBytes,
     threads,
     transcripts,
     artifacts,
@@ -122,8 +121,8 @@ function buildIpcDeps(parts: HandlerParts) {
 }
 
 /** Registers the window's handlers in Electron. */
-export function registerHandlers(parts: HandlerParts) {
-  const { ipcDeps, privilegedIpc, features } = buildIpcDeps(parts);
+export async function registerHandlers(parts: HandlerParts) {
+  const { ipcDeps, privilegedIpc, features } = await buildIpcDeps(parts);
   const electron = tryElectron();
   if (!electron) {
     throw new Error('registerHandlers requires Electron. Use createHeadlessHandlers in Node.js.');
@@ -134,8 +133,8 @@ export function registerHandlers(parts: HandlerParts) {
 }
 
 /** Returns all core + headless contrib handlers as a flat map keyed by channel name (for `mempengy-server`). */
-export function createHeadlessHandlers(parts: HandlerParts): Record<string, (senderId: string, ...args: unknown[]) => unknown> {
-  const { ipcDeps, privilegedIpc, features } = buildIpcDeps(parts);
+export async function createHeadlessHandlers(parts: HandlerParts): Promise<Record<string, (senderId: string, ...args: unknown[]) => unknown>> {
+  const { ipcDeps, privilegedIpc, features } = await buildIpcDeps(parts);
   const map: Record<string, (senderId: string, ...args: unknown[]) => unknown> = createHandlers(ipcDeps);
   features.registerIpc((channel, listener) => {
     map[channel] = (senderId, ...args) => listener({ sender: senderId }, ...args);

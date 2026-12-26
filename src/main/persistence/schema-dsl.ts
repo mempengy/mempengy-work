@@ -1,6 +1,5 @@
 import type { Compilable, Kysely } from 'kysely';
 import type { SqlDialect } from './database';
-import { createSqliteCompilerDb } from './migrator';
 
 export type ColumnType = 'text' | 'integer' | 'bigint' | 'binary' | 'autoId';
 
@@ -49,26 +48,7 @@ export const defineSchema = (tables: Record<string, TableDef>): SchemaDef => ({ 
 
 export interface MigrationModule {
   builders?: (db: Kysely<unknown>, dialect: SqlDialect) => Compilable<unknown>[];
-  rawStatements?: (dialect: SqlDialect) => string[];
+  rawStatements?: (dialect: SqlDialect) => readonly string[];
   up: (dialect: SqlDialect) => (db: Kysely<unknown>) => Promise<void>;
   down?: (dialect: SqlDialect) => (db: Kysely<unknown>) => Promise<void>;
-}
-
-/** Compiles an ordered list of migration modules into SQLite DDL statements via Kysely's `SqliteQueryCompiler`. */
-export function compileMigrationModulesToSqlite(modules: readonly MigrationModule[]): readonly string[] {
-  const compilerDb = createSqliteCompilerDb();
-  const statements: string[] = [];
-  for (const mod of modules) {
-    if (mod.builders) {
-      for (const builder of mod.builders(compilerDb, 'sqlite')) {
-        statements.push(builder.compile().sql);
-      }
-    }
-
-    if (mod.rawStatements) {
-      statements.push(...mod.rawStatements('sqlite'));
-    }
-  }
-
-  return statements;
 }

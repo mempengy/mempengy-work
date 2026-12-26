@@ -393,7 +393,7 @@ test('nothing in the main process imports the huddle but the huddle', () => {
   );
 });
 
-// The huddle keeps its tables in a database of its own (contrib/huddle/server/steps.ts): the core's schema and its export do not name them.
+// The huddle keeps its tables in a database of its own (contrib/huddle/server/migrations/): the core's schema and its export do not name them.
 test('the core does not name the huddle tables', () => {
   const naming = files('src/main').filter((file) =>
     /\b(huddles|huddleMembers|huddleMessages|huddleQuestions|huddleInbox|huddleTeams|chatHats|huddle_[a-z]+|chat_hats)\b/.test(

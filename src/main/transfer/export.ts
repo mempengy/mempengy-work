@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, lstatSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { Readable, Transform } from 'node:stream';
-import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import yazl from 'yazl';
-import { wrapSqliteDatabase, type AppDb } from '../persistence';
+import type { AppDb } from '../persistence';
+import { schemaVersionOf } from './schema-version';
 import { encodeRow, featurePath, FORMAT, FORMAT_VERSION, MANIFEST, tablePath, TABLES, type Manifest, type ManifestFile, type TableName } from './format';
 import { copy } from '../../themes/active';
 
@@ -20,7 +20,8 @@ export interface Progress {
 }
 
 export interface ExportOptions {
-  db: DatabaseSync;
+  db: AppDb;
+  estimateDatabaseBytes?: () => number;
   /** The folder that holds `attachments/` and `contrib/`. */
   dir: string;
   workspaceRoot: string;
@@ -145,14 +146,14 @@ function addEntry(zip: yazl.ZipFile, source: Readable, name: string, onBytes: (l
   });
 }
 
-/** Rows as JSON Lines, in 64 KB pieces, built via Kysely without SQLite `rowid`. */
+/** Rows as JSON Lines, in 64 KB pieces, in stable table order. */
 async function* tableLines(appDb: AppDb, table: TableName, report: Report): AsyncGenerator<Buffer> {
   let query = appDb.selectFrom(table as never).selectAll();
   if (table === 'items') {
     query = query.orderBy('thread_id' as never, 'asc').orderBy('id' as never, 'asc');
   }
 
-  const rows = (await query.execute()) as Record<string, SQLOutputValue>[];
+  const rows = (await query.execute()) as Record<string, unknown>[];
   let buf = '';
   let seen = '';
   let chats = 0;
@@ -264,8 +265,7 @@ async function buildManifest(
 }
 
 export async function exportAll(options: ExportOptions): Promise<{ path: string; bytes: number }> {
-  const { db } = options;
-  const appDb = wrapSqliteDatabase(db);
+  const { db: appDb } = options;
   const attachments = listFiles(join(options.dir, 'attachments'), 'attachments');
   const workspace = listFiles(options.workspaceRoot, 'workspaces');
   const countTable = async (table: TableName) => {
@@ -276,12 +276,9 @@ export async function exportAll(options: ExportOptions): Promise<{ path: string;
 
     return Number(row?.n ?? 0);
   };
-  const schemaRow = db
-    .prepare("SELECT COALESCE(MAX(step), 0) AS n FROM _feature_migrations WHERE feature_id = 'core'")
-    .get() as { n: number };
-  const schemaVersion = Number(schemaRow.n);
+  const schemaVersion = await schemaVersionOf(appDb);
   const chatsTotal = await countTable('threads');
-  const dbBytes = Number((db.prepare('SELECT page_count * page_size AS n FROM pragma_page_count, pragma_page_size').get() as { n: number }).n);
+  const dbBytes = options.estimateDatabaseBytes?.() ?? 0;
   const contrib = listFiles(join(options.dir, 'contrib'), 'contrib');
   const fileBytes = [...attachments, ...contrib, ...workspace].reduce((total, file) => total + file.size, 0);
   const totalBytes = dbBytes + fileBytes;

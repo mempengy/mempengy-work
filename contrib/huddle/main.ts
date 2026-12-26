@@ -1,24 +1,26 @@
 import type { MainFeature } from '../../src/feature-api/main';
 import { exportHuddleData, importHuddleData, sweepHuddleData } from './server/data';
 import type { HuddleDatabase } from './server/db-types';
+import { HuddleRecords } from './server/records';
 import { createHuddle } from './server/feature';
 import { HuddleSettingsStore } from './server/settings';
-import { HUDDLE_STEPS } from './server/steps';
+import { migrationModules } from './server/migrations';
 import { huddle } from './shared';
 
 /** The huddle joins like any feature, with the capabilities its manifest declares and a database of its own. */
 export const huddleMain: MainFeature = {
   manifest: huddle,
-  setup(context) {
+  async setup(context) {
     const { db, threads, transcripts, settings } = context.core!;
-    const database = context.database<HuddleDatabase>(HUDDLE_STEPS);
+    const database = await context.database<HuddleDatabase>(migrationModules);
+    const records = await HuddleRecords.open(database);
     const {
       id: _id,
       hooks,
       ...parts
     } = createHuddle({
       db,
-      database,
+      database: records,
       threads,
       transcripts,
       settings,
@@ -28,9 +30,21 @@ export const huddleMain: MainFeature = {
     return {
       ...parts,
       fullHooks: hooks,
-      exportData: () => exportHuddleData(database),
-      importData: (exported, importedChatIds, shift) => importHuddleData(database, exported, importedChatIds, shift),
-      sweepOrphans: (liveChatIds) => sweepHuddleData(database, liveChatIds)
+      flush: () => records.flush(),
+      exportData: async () => {
+        await records.flush();
+        return exportHuddleData(database);
+      },
+      importData: async (exported, importedChatIds, shift) => {
+        await records.flush();
+        await importHuddleData(database, exported, importedChatIds, shift);
+        await records.reload();
+      },
+      sweepOrphans: async (liveChatIds) => {
+        await records.flush();
+        await sweepHuddleData(database, liveChatIds);
+        await records.reload();
+      }
     };
   }
 };

@@ -1,5 +1,4 @@
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
 import { saveText } from './save-text';
 import assert from 'node:assert/strict';
 import { ArtifactStore } from '../../src/main/artifacts';
@@ -8,7 +7,7 @@ import { openStores } from '../support/stores';
 
 async function setup() {
   const stores = openStores();
-  const artifacts = new ArtifactStore(wrapSqliteDatabase(stores.db));
+  const artifacts = new ArtifactStore(stores.appDb);
 
   const chat = async (mode: 'work' | 'code' = 'work') =>
     (await stores.threads.create(null, 'm', { title: 'Chat', projectId: null, parentId: null, workspaceId: null, mode })).id;

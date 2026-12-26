@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
+import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import { saveText } from './save-text';
 import { editText } from './edit-text';
 import assert from 'node:assert/strict';

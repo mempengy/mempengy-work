@@ -1,13 +1,11 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert';
 import { openStores } from '../tests/support/stores';
-import { wrapSqliteDatabase } from '../src/main/persistence';
 import { ArtifactStore } from '../src/main/artifacts';
 import { CommentStore } from '../src/main/comments';
 import { artifactTools } from '../src/main/agent/tools/artifact-tools';
 
-const { db, threads: th } = openStores();
-const appDb = wrapSqliteDatabase(db);
+const { appDb, threads: th } = openStores();
 const first = await th.create('/w', 'm', { title: 'a' }),
   second = await th.create('/w', 'm', { title: 'b' });
 const comments = new CommentStore(appDb);

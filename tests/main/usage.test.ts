@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HumanMessage } from '@langchain/core/messages';
 import { migrateDatabase } from '../../src/main/migrations';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
+import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import { UsageStore } from '../../src/main/usage';
 import { ProviderRegistry, createBuiltinProviders } from '../../src/main/agent/providers';
 import { Settings, type Cipher } from '../../src/main/settings';

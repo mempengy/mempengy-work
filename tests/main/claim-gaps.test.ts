@@ -1,6 +1,6 @@
 // Each way a claim used to let another member's change through, or failed to hold.
 import { replaceByTool } from './edit-text';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
+import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';

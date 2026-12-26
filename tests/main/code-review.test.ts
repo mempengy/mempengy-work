@@ -1,3 +1,4 @@
+import { compileMigrationSteps } from '../../src/main/persistence/sqlite-dialect';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -24,8 +25,9 @@ import {
   splitFileLines,
   WORKING_TREE_REF
 } from '../../contrib/code-review/server/git-provider';
-import { CodeReviewStore, STORE_STEPS } from '../../contrib/code-review/server/store';
-import { wrapFeatureDatabase } from '../../src/main/contrib-host/feature-database';
+import { migrationModules } from '../../contrib/code-review/server/migrations';
+import { CodeReviewStore } from '../../contrib/code-review/server/store';
+import { wrapFeatureDatabase, localFeatureDatabases } from '../../src/main/persistence/sqlite-features';
 import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
 import { channelOf, type ContribEvent } from '../../src/shared/contrib';
 
@@ -112,7 +114,7 @@ test('mention-guard detects and strips dynamic persona names cleanly', () => {
 
 test('CodeReviewStore persists sessions, local threads, private notes, and review runs', async () => {
   const db = new DatabaseSync(':memory:');
-  for (const step of STORE_STEPS) {
+  for (const step of compileMigrationSteps(migrationModules)) {
     db.exec(step);
   }
 
@@ -236,7 +238,7 @@ test('git-provider keeps every file of a diff longer than the 30,000 characters 
 
 test('a reply to a finding keeps its link to the finding', async () => {
   const db = new DatabaseSync(':memory:');
-  for (const step of STORE_STEPS) {
+  for (const step of compileMigrationSteps(migrationModules)) {
     db.exec(step);
   }
 
@@ -300,7 +302,7 @@ test('codeReviewMain IPC host manages config, GitLab servers, and local git revi
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
-    databaseDir: join(dir, 'databases'),
+    openDatabase: localFeatureDatabases(join(dir, 'databases')),
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf: () => null,
@@ -313,7 +315,7 @@ test('codeReviewMain IPC host manages config, GitLab servers, and local git revi
     send: (event) => sent.push(event)
   };
 
-  const host = createFeatureHost([codeReviewMain], deps);
+  const host = await createFeatureHost([codeReviewMain], deps);
   const handlers = new Map<string, (e: unknown, ...args: unknown[]) => unknown>();
   host.registerIpc((channel, listener) => void handlers.set(channel, listener));
   const call = <T>(method: string, ...args: unknown[]) => handlers.get(channelOf('code-review', method))!(null, ...args) as Promise<T> | T;
@@ -336,7 +338,7 @@ test('codeReviewMain IPC host manages config, GitLab servers, and local git revi
   assert.equal(updated.reviewModel, 'openai:gpt-5.4');
   assert.deepEqual(updated.reviewSkillIds, ['ts-concurrency']);
 
-  host.dispose();
+  await host.dispose();
 });
 
 function createMockAuthContext() {

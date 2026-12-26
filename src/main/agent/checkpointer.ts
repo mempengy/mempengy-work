@@ -1,7 +1,6 @@
 import { MemorySaver, type BaseCheckpointSaver } from '@langchain/langgraph';
-import type { DatabaseSync } from 'node:sqlite';
 import type { Selectable, Transaction } from 'kysely';
-import { wrapSqliteDatabase, type AppDb } from '../persistence';
+import type { AppDb } from '../persistence';
 import type { AppDatabase, LgCheckpointsTable, LgWritesTable } from '../persistence/schema';
 import { isCompactionNote, typeOf } from './internal-messages';
 
@@ -23,25 +22,22 @@ function endsInCompactTurn(msgs: MsgLike[] | undefined): boolean {
   return isCompactionNote(last) || (typeOf(last) === 'ai' && isCompactionNote(msgs[msgs.length - 2]));
 }
 
-/**
- * LangGraph checkpointer that survives restarts. It subclasses MemorySaver (so every read path and
- * the serializer stay upstream's) and writes each checkpoint / pending write through to the app database via Kysely,
- * then rebuilds the in-memory maps on startup.
- */
-export class SqliteSaver extends MemorySaver {
-  private readonly appDb: AppDb;
-  private readonly rawDb: DatabaseSync;
+/** LangGraph checkpointer backed by the app database. Open existing stores before accepting runs. */
+export class DatabaseSaver extends MemorySaver {
   private readonly latestRoot = new Map<string, string>();
 
-  constructor(db: DatabaseSync) {
+  constructor(private readonly appDb: AppDb) {
     super();
-    this.rawDb = db;
-    this.appDb = wrapSqliteDatabase(db);
-    this.hydrate();
   }
 
-  /** Async hydration path for non-SQLite Kysely dialects (PostgreSQL). */
-  async hydrateAsync(): Promise<void> {
+  static async open(db: AppDb): Promise<DatabaseSaver> {
+    const saver = new DatabaseSaver(db);
+    await saver.hydrate();
+
+    return saver;
+  }
+
+  private async hydrate(): Promise<void> {
     const cpRows = await this.appDb
       .selectFrom('lg_checkpoints')
       .select(['thread', 'ns', 'id', 'checkpoint', 'metadata', 'parent'])
@@ -54,18 +50,6 @@ export class SqliteSaver extends MemorySaver {
       .selectFrom('lg_writes')
       .select(['thread', 'ns', 'checkpoint_id', 'task_id', 'idx', 'channel', 'value', 'path'])
       .execute();
-    for (const row of wRows) {
-      this.rememberWrite(row);
-    }
-  }
-
-  private hydrate() {
-    const cpRows = this.rawDb.prepare('SELECT thread, ns, id, checkpoint, metadata, parent FROM lg_checkpoints').all() as unknown as CheckpointRow[];
-    for (const row of cpRows) {
-      this.remember(row);
-    }
-
-    const wRows = this.rawDb.prepare('SELECT thread, ns, checkpoint_id, task_id, idx, channel, value, path FROM lg_writes').all() as unknown as WriteRow[];
     for (const row of wRows) {
       this.rememberWrite(row);
     }
@@ -335,7 +319,7 @@ export class SqliteSaver extends MemorySaver {
 
 /**
  * What the app asks of a checkpointer beyond what LangGraph needs: a chat's saved graph state can be found, cut back, copied and removed.
- * `SqliteSaver` is the one that provides it, in memory and on disk.
+ * `DatabaseSaver` is the one that provides it, in memory and on disk.
  */
 export interface ThreadCheckpointer extends BaseCheckpointSaver {
   /** The newest root checkpoint of a chat, or null before it has any. */

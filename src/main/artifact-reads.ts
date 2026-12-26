@@ -1,15 +1,14 @@
-import { sql } from 'kysely';
+import { insertWithId } from './persistence/insert';
 import type { CursorBlock } from '../shared/cursor-block';
 import type { AnchorFollower } from './anchor-follow';
 import { CursorHolds } from './cursor-hold';
 import { DocBlockStore } from './doc-blocks';
 import type { Identified } from '../shared/block-ids';
 import { listedSql } from './db';
-import { toMatch } from './fts';
 import { InMemoryBlobStore, type AppDb, type BlobStore } from './persistence';
 import type { Artifact, ArtifactHit, ArtifactKind, ArtifactSummary, ArtifactVersion, FileFormat } from '../shared/ipc';
 import type { ThreadMode } from '../shared/events';
-import { HIT_END, HIT_START } from '../shared/search';
+import { HIT_START } from '../shared/search';
 import { toActor, type Actor } from '../shared/actor';
 import { pendingCount } from '../shared/outline';
 import {
@@ -105,18 +104,8 @@ export class ArtifactReader {
 
   /** Artifacts of the mode's chats that match `query`, a match in the title ahead of one in the text. Hidden chats are left out. */
   async search(query: string, mode: ThreadMode, limit = 8): Promise<ArtifactHit[]> {
-    const match = toMatch(query);
-    if (!match) {
-      return [];
-    }
-
-    const result = await sql<{ threadId: string; id: number; kind: string; format: string | null; title: string; snippet: string }>`
-      SELECT a.thread_id AS threadId, a.id, a.kind, a.format, a.title, snippet(artifacts_fts, 1, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
-      FROM artifacts_fts f JOIN artifacts a ON a.id = f.rowid JOIN threads t ON t.id = a.thread_id
-      WHERE artifacts_fts MATCH ${match} AND coalesce(t.mode, 'work') = ${mode} AND ${listedSql('t.kind')}
-      ORDER BY bm25(artifacts_fts, 10.0, 1.0), a.updated_at DESC LIMIT ${limit}`.execute(this.db);
-
-    return result.rows.map((row) => {
+    const rows = await this.db.queries.searchArtifacts(this.db, query, mode, listedSql('t.kind'), limit);
+    return rows.map((row) => {
       const kind = toKind(row.kind);
 
       return {
@@ -134,21 +123,7 @@ export class ArtifactReader {
   async list(threadId: string): Promise<ArtifactSummary[]> {
     const rows = await this.db
       .selectFrom('artifacts')
-      .select([
-        'id',
-        'kind',
-        'format',
-        'title',
-        'markdown',
-        'version',
-        'updated_at',
-        'actor',
-        'created_at',
-        'author',
-        'author_name',
-        'editor',
-        'editor_name'
-      ])
+      .select(['id', 'kind', 'format', 'title', 'markdown', 'version', 'updated_at', 'actor', 'created_at', 'author', 'author_name', 'editor', 'editor_name'])
       .where('thread_id', '=', threadId)
       .orderBy('id', 'asc')
       .execute();
@@ -227,9 +202,7 @@ export class ArtifactReader {
   /** `base`, or `base 2`, `base 3`… when a file of that kind already has the name, since a create with an existing title would replace it. */
   async freeTitle(threadId: string, base: string, kind: ArtifactKind, format?: FileFormat): Promise<string> {
     const taken = new Set(
-      (await this.list(threadId))
-        .filter((document) => document.kind === kind && document.format === format)
-        .map((document) => document.title.toLowerCase())
+      (await this.list(threadId)).filter((document) => document.kind === kind && document.format === format).map((document) => document.title.toLowerCase())
     );
     let suffixNumber = 1;
     let name = base;
@@ -248,14 +221,7 @@ export class ArtifactReader {
     }
 
     const blobKey = versionId
-      ? (
-          await this.db
-            .selectFrom('artifact_versions')
-            .select('blob_key')
-            .where('id', '=', versionId)
-            .where('doc_id', '=', docId)
-            .executeTakeFirst()
-        )?.blob_key
+      ? (await this.db.selectFrom('artifact_versions').select('blob_key').where('id', '=', versionId).where('doc_id', '=', docId).executeTakeFirst())?.blob_key
       : (await this.db.selectFrom('artifacts').select('blob_key').where('id', '=', docId).executeTakeFirst())?.blob_key;
 
     if (!blobKey) {
@@ -292,9 +258,9 @@ export class ArtifactReader {
       artifact.kind === 'file'
         ? ((await this.db.selectFrom('artifacts').select('blob_key').where('id', '=', artifact.id).executeTakeFirst())?.blob_key ?? null)
         : null;
-    const saved = await this.db
-      .insertInto('artifact_versions')
-      .values({
+    const saved = await insertWithId(
+      this.db,
+      this.db.insertInto('artifact_versions').values({
         doc_id: artifact.id,
         version: artifact.version,
         title: artifact.title,
@@ -303,8 +269,7 @@ export class ArtifactReader {
         at: Date.now(),
         actor: artifact.actor
       })
-      .returning('id')
-      .executeTakeFirstOrThrow();
+    );
     if (artifact.kind === 'doc') {
       await this.blocks.snapshot(artifact.id, saved.id);
     }

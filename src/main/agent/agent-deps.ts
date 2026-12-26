@@ -1,6 +1,5 @@
 import type { FolderSnapshots } from './delegation-gate';
-import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from '../migrations';
+import { openLocalDatabase } from '../persistence/sqlite-local';
 import type { NetworkApprovals } from './network-approvals';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
@@ -127,9 +126,4 @@ export type PassedThroughDeps = Pick<
 >;
 
 /** A throwaway database with the app's tables, for runs that keep no history. */
-export const memoryDatabase = () => {
-  const db = new DatabaseSync(':memory:');
-  migrateDatabase(db);
-
-  return db;
-};
+export const memoryDatabase = () => openLocalDatabase(':memory:').appDb;

@@ -1,6 +1,5 @@
 // Experts ask the user what is the user's to decide: the card, where the answer goes, and what waits for it.
 import { huddleEventOf, toFeatureEvent } from '../../../contrib/huddle/common/events';
-import { wrapSqliteDatabase } from '../../../src/main/persistence';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agentActor } from '../../../src/shared/actor';
@@ -23,14 +22,14 @@ const DISCOUNT = {
 };
 
 async function setup() {
-  const { db, threads } = openStores();
+  const { db, threads, appDb } = openStores();
   const huddles = newHuddleStore(db);
   const busy = new Set<string>();
   const starts: { threadId: string; text: string }[] = [];
   const items: ThreadItem[] = [];
   const said: { text: string; replyTo?: string }[] = [];
   const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
-  const claims = new ClaimStore(wrapSqliteDatabase(db), () => 'Someone');
+  const claims = new ClaimStore(appDb, () => 'Someone');
   const userSays = (text: string) => void items.push({ kind: 'user', text } as ThreadItem);
   const service: HuddleService = new HuddleService({
     huddles,

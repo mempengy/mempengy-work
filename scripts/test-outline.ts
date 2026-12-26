@@ -1,7 +1,6 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert/strict';
 import { openStores } from '../tests/support/stores';
-import { wrapSqliteDatabase } from '../src/main/persistence';
 import { ArtifactStore } from '../src/main/artifacts';
 import { artifactTools } from '../src/main/agent/tools/artifact-tools';
 import { CommentStore } from '../src/main/comments';
@@ -42,8 +41,7 @@ assert.ok(fillSection(code, 'Setup', 'hi').includes('## Setup\n\nhi'));
 assert.throws(() => fillSection(code, 'comment', 'x'), /There is no heading/);
 
 // through the tools
-const { db, threads } = openStores();
-const appDb = wrapSqliteDatabase(db);
+const { appDb, threads } = openStores();
 const outlineThreadId = (await threads.create('/w', 'm', { title: 'x' })).id;
 const store = new ArtifactStore(appDb);
 const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(store, new CommentStore(appDb)).map((tool) => [tool.name, tool]));

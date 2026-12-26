@@ -1,11 +1,10 @@
 name: Check
 
 on:
-  # Pull request runs are off for now (restore `pull_request:` to turn them back on). It can still be run by hand.
   workflow_dispatch:
-  # pull_request:
-  # push:
-  #   branches: [main]
+  pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -15,7 +14,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  database-boundary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run check:database
+
   check:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 20
     steps:

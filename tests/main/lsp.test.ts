@@ -1,3 +1,4 @@
+import { localFeatureDatabases } from '../../src/main/persistence/sqlite-features';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -135,13 +136,13 @@ test('a real TypeScript server finds symbols, definitions and references', { ski
   }
 });
 
-test('the language server feature offers its three tools by their prefixed names, and starts no server until one is used', () => {
+test('the language server feature offers its three tools by their prefixed names, and starts no server until one is used', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-lsp-feature-'));
   const started: string[] = [];
-  const host = createFeatureHost([lspMain], {
+  const host = await createFeatureHost([lspMain], {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
-    databaseDir: join(dir, 'databases'),
+    openDatabase: localFeatureDatabases(join(dir, 'databases')),
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf: () => null,
@@ -167,5 +168,5 @@ test('the language server feature offers its three tools by their prefixed names
   assert.notEqual(TOOLS.lsp_symbols.codeHint, TOOLS.lsp_definition.codeHint);
   assert.notEqual(TOOLS.lsp_definition.codeHint, TOOLS.lsp_references.codeHint);
   assert.deepEqual(started, []);
-  host.dispose();
+  await host.dispose();
 });

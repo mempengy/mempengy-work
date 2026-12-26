@@ -1,3 +1,4 @@
+import { insertWithId } from './persistence/insert';
 import { newBlockId } from './doc-blocks';
 import type { AppDb } from './persistence';
 
@@ -11,11 +12,7 @@ export async function copyArtifacts(db: AppDb, fromThreadId: string, toThreadId:
 
   await db.transaction().execute(async (tx) => {
     for (const { id, ...document } of docs) {
-      const inserted = await tx
-        .insertInto('artifacts')
-        .values({ ...document, thread_id: toThreadId })
-        .returning('id')
-        .executeTakeFirstOrThrow();
+      const inserted = await insertWithId(tx, tx.insertInto('artifacts').values({ ...document, thread_id: toThreadId }));
       const newId = inserted.id;
       docMap.set(id, newId);
       // Block IDs are unique across documents, so the copy gets IDs of its own.
@@ -37,11 +34,7 @@ export async function copyArtifacts(db: AppDb, fromThreadId: string, toThreadId:
 
       const versions = await tx.selectFrom('artifact_versions').selectAll().where('doc_id', '=', id).orderBy('id', 'asc').execute();
       for (const { id: versionId, ...version } of versions) {
-        const copyVersion = await tx
-          .insertInto('artifact_versions')
-          .values({ ...version, doc_id: newId })
-          .returning('id')
-          .executeTakeFirstOrThrow();
+        const copyVersion = await insertWithId(tx, tx.insertInto('artifact_versions').values({ ...version, doc_id: newId }));
         const savedBlocks = await tx.selectFrom('doc_block_versions').selectAll().where('version_id', '=', versionId).execute();
         if (savedBlocks.length) {
           await tx

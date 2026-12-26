@@ -7,7 +7,7 @@ Every file below is real: the feature was built, type-checked and tested exactly
 ## What you need to know first
 
 - A feature is a folder in `contrib/`. It is compiled into the app, so there is no runtime loading and most mistakes are a type error or a failing test.
-- It has two halves because the app has two processes. The **main** half has Node, the file system and SQLite, and no DOM. The **window** half has the DOM and no Node. They talk over typed channels that the feature declares once.
+- It has two halves because the app has two processes. The **main** half has Node, the file system and database access, and no DOM. The **window** half has the DOM and no Node. They talk over typed channels that the feature declares once.
 - The core never names a feature. It reads three lists (`contrib/shared.ts`, `main.ts`, `renderer.ts`), and you add a line to each.
 - Tests enforce the boundaries (`tests/architecture.test.ts`). A feature imports from the core only through the facade, `src/feature-api/` (`main.ts`, `renderer.ts`, `shared.ts`), and the parts in `@/components/ui/`. The facade only re-exports, so the core stays free to move what is behind it.
 
@@ -84,41 +84,48 @@ Pure code needs no setup to test. Put every decision that is not about Electron 
 
 ## 3. Store the rolls
 
-A feature that needs queries, indexes or many rows opens its own SQLite file. `steps` are SQL run in order, once each. Never edit a step that has shipped: add one at the end.
+Define the tables in `server/schema.ts` and run `npm run make:migration -- dice`. The host applies the generated migration modules in order. Add new migrations for later changes.
+
+```ts
+// contrib/dice/server/schema.ts
+import { col, defineSchema } from '../../../src/feature-api/main';
+
+export const schema = defineSchema({
+  roll: {
+    columns: { id: col.autoId(), chat: col.text({ notNull: true }), value: col.integer({ notNull: true }) },
+    indexes: [{ name: 'roll_chat', columns: ['chat'] }]
+  }
+});
+```
 
 ```ts
 // contrib/dice/server/store.ts
-import type { DatabaseSync } from 'node:sqlite';
+import type { Generated } from 'kysely';
+import type { FeatureDb } from '../../../src/feature-api/main';
 
-/** Steps run in order, once each. Never edit one that has shipped: add a new one at the end. */
-export const STEPS = ['CREATE TABLE roll (chat TEXT NOT NULL, value INTEGER NOT NULL)', 'CREATE INDEX roll_chat ON roll (chat)'];
+export interface DiceDatabase {
+  roll: { id: Generated<number>; chat: string; value: number };
+}
 
-export function createRollStore(db: DatabaseSync) {
+export function createRollStore(db: FeatureDb<DiceDatabase>) {
+  const rolls = db.kysely.selectFrom('roll').orderBy('id');
+  const add = async (chat: string, value: number) => void await db.run(db.kysely.insertInto('roll').values({ chat, value }));
+  const list = async (chat: string) => (await db.all(rolls.select('value').where('chat', '=', chat))).map((row) => row.value);
+
   return {
-    add: (chatId: string, value: number) => void db.prepare('INSERT INTO roll (chat, value) VALUES (?, ?)').run(chatId, value),
-    list: (chatId: string) =>
-      db
-        .prepare('SELECT value FROM roll WHERE chat = ? ORDER BY rowid')
-        .all(chatId)
-        .map((row) => Number(row.value)),
-    remove: (chatId: string) => void db.prepare('DELETE FROM roll WHERE chat = ?').run(chatId),
-    copy: (fromChatId: string, toChatId: string) =>
-      void db.prepare('INSERT INTO roll (chat, value) SELECT ?, value FROM roll WHERE chat = ?').run(toChatId, fromChatId),
-    chats: () =>
-      db
-        .prepare('SELECT DISTINCT chat FROM roll')
-        .all()
-        .map((row) => String(row.chat)),
-    all: () =>
-      db
-        .prepare('SELECT chat, value FROM roll ORDER BY rowid')
-        .all()
-        .map((row) => ({ chat: String(row.chat), value: Number(row.value) }))
+    add,
+    list,
+    remove: async (chat: string) => void await db.run(db.kysely.deleteFrom('roll').where('chat', '=', chat)),
+    copy: async (from: string, to: string) => {
+      for (const value of await list(from)) await add(to, value);
+    },
+    chats: async () => (await db.all(db.kysely.selectFrom('roll').select('chat').distinct())).map((row) => row.chat),
+    all: () => db.all(rolls.select(['chat', 'value']))
   };
 }
 ```
 
-The file is not part of the app's database, so no foreign key reaches a chat. The feature removes what belongs to a deleted chat itself (step 5). For a few small values, `context.settings` or a JSON file in `context.dataDir()` is enough: see [storing data](../contrib/README.md#storing-data).
+The feature owns its tables and removes what belongs to a deleted chat itself (step 5). For a few small values, `context.settings` or a JSON file in `context.dataDir()` is enough: see [storing data](../contrib/README.md#storing-data).
 
 ## 4. Give the agent a tool
 
@@ -146,11 +153,11 @@ import type { createRollStore } from './store';
 export function createDiceTools(context: FeatureContext, rolls: ReturnType<typeof createRollStore>) {
   return [
     tool(
-      safe(({ sides }: { sides: number }, config) => {
+      safe(async ({ sides }: { sides: number }, config) => {
         // Side chats and helpers share their parent's rolls, so everything is stored under the chat that owns them.
         const threadId = threadOf(config, context.resourceIdOf);
         const value = rollDie(sides);
-        rolls.add(threadId, value);
+        await rolls.add(threadId, value);
         context.push(diceContract, 'rolled', { threadId, value });
 
         return JSON.stringify({ sides, value });
@@ -176,13 +183,14 @@ export function createDiceTools(context: FeatureContext, rolls: ReturnType<typeo
 // contrib/dice/main.ts
 import { implement, type MainFeature } from '../../src/feature-api/main';
 import { createDiceTools } from './server/tools';
-import { createRollStore, STEPS } from './server/store';
+import { createRollStore, type DiceDatabase } from './server/store';
+import { migrationModules } from './server/migrations';
 import { dice, diceContract } from './shared';
 
 export const diceMain: MainFeature = {
   manifest: dice,
-  setup(context) {
-    const rolls = createRollStore(context.database(STEPS));
+  async setup(context) {
+    const rolls = createRollStore(await context.database<DiceDatabase>(migrationModules));
 
     return {
       tools: () => createDiceTools(context, rolls),
@@ -191,19 +199,19 @@ export const diceMain: MainFeature = {
       onThreadDeleted: (threadId) => rolls.remove(threadId),
       onThreadForked: (fromThreadId, toThreadId) => rolls.copy(fromThreadId, toThreadId),
       // Once at start, with every chat that exists: drop what a crash left behind.
-      sweepOrphans: (liveChatIds) => {
-        for (const chatId of rolls.chats()) {
+      sweepOrphans: async (liveChatIds) => {
+        for (const chatId of await rolls.chats()) {
           if (!liveChatIds.has(chatId)) {
-            rolls.remove(chatId);
+            await rolls.remove(chatId);
           }
         }
       },
       exportData: () => rolls.all(),
-      importData: (exported, importedChatIds) => {
+      importData: async (exported, importedChatIds) => {
         // Whoever wrote the file may not be this app, so check each row.
         for (const row of Array.isArray(exported) ? exported : []) {
           if (typeof row?.chat === 'string' && importedChatIds.has(row.chat) && Number.isInteger(row.value)) {
-            rolls.add(row.chat, row.value);
+            await rolls.add(row.chat, row.value);
           }
         }
       }
@@ -331,17 +339,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rollDie } from '../../contrib/dice/common/roll';
 import { diceMain } from '../../contrib/dice/main';
+import { localFeatureDatabases } from '../../src/main/persistence/sqlite-features';
 import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
 import { channelOf, type ContribEvent } from '../../src/shared/contrib';
 
 /** A host with one chat, `c1`, and a side chat `side` that shares its rolls. */
-function startHost() {
+async function startHost() {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-dice-'));
   const sent: ContribEvent[] = [];
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
-    databaseDir: join(dir, 'databases'),
+    openDatabase: localFeatureDatabases(join(dir, 'databases')),
     chat: (id) => (id === 'c1' || id === 'side' ? { id, mode: 'work', title: id } : undefined),
     resourceIdOf: (id) => (id === 'side' ? 'c1' : id),
     rootOf: () => null,
@@ -354,10 +363,10 @@ function startHost() {
     send: (event) => sent.push(event)
   };
 
-  const host = createFeatureHost([diceMain], deps);
+  const host = await createFeatureHost([diceMain], deps);
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   host.registerIpc((channel, listener) => void handlers.set(channel, listener));
-  const list = (threadId: string) => handlers.get(channelOf('dice', 'list'))!(null, threadId) as number[];
+  const list = (threadId: string) => handlers.get(channelOf('dice', 'list'))!(null, threadId) as Promise<number[]>;
 
   return { host, sent, list };
 }
@@ -374,30 +383,30 @@ test('a die gives a number from 1 up to the number of sides', () => {
 });
 
 test('a roll is kept for the chat that owns it, announced, and shown to the window', async () => {
-  const { host, sent, list } = startHost();
+  const { host, sent, list } = await startHost();
   const [roll] = host.tools() as unknown as { invoke: (input: object, config: object) => Promise<string> }[];
   const result = JSON.parse(await roll.invoke({ sides: 6 }, { configurable: { thread_id: 'side' } }));
 
   assert.equal(result.sides, 6);
-  assert.deepEqual(list('c1'), [result.value], 'a side chat rolls into its parent');
+  assert.deepEqual(await list('c1'), [result.value], 'a side chat rolls into its parent');
   assert.deepEqual(sent, [{ feature: 'dice', name: 'rolled', payload: { threadId: 'c1', value: result.value } }]);
-  assert.deepEqual(list('nobody'), [], 'a chat that does not exist has no rolls');
+  assert.deepEqual(await list('nobody'), [], 'a chat that does not exist has no rolls');
 });
 
 test('rolls follow a fork, leave with a deleted chat, and survive an export and import', async () => {
-  const { host, list } = startHost();
+  const { host, list } = await startHost();
   const [roll] = host.tools() as unknown as { invoke: (input: object, config: object) => Promise<string> }[];
   await roll.invoke({ sides: 20 }, { configurable: { thread_id: 'c1' } });
-  const exported = host.exportData().dice as { chat: string; value: number }[];
+  const exported = (await host.exportData()).dice as { chat: string; value: number }[];
 
   assert.equal(exported.length, 1);
   await host.threadForked('c1', 'c1');
-  assert.equal(list('c1').length, 2, 'a fork copies the rolls');
+  assert.equal((await list('c1')).length, 2, 'a fork copies the rolls');
   await host.threadDeleted('c1');
-  assert.deepEqual(list('c1'), []);
+  assert.deepEqual(await list('c1'), []);
 
-  host.importData('dice', [...exported, { chat: 'someone-else', value: 3 }, { chat: 'c1', value: 'x' }], new Set(['c1']), {} as never);
-  assert.deepEqual(list('c1'), [exported[0].value], 'only valid rows of the chats that were imported come in');
+  await host.importData('dice', [...exported, { chat: 'someone-else', value: 3 }, { chat: 'c1', value: 'x' }], new Set(['c1']), {} as never);
+  assert.deepEqual(await list('c1'), [exported[0].value], 'only valid rows of the chats that were imported come in');
 });
 ```
 

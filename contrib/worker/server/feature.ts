@@ -17,8 +17,9 @@ interface WorkerDeps {
 }
 
 /** The background workers as a feature: tools, the chats' folder and model, and telling the parent when one ends. */
-export function createWorker({ context, database, threads, settings, worktreesDir, notifyWhenAway }: WorkerDeps): FeatureRuntime {
+export async function createWorker({ context, database, threads, settings, worktreesDir, notifyWhenAway }: WorkerDeps): Promise<FeatureRuntime> {
   const workers = new WorkerStore(database, worktreesDir);
+  await workers.whenReady();
   let started: FirstPartyStartDeps | undefined;
 
   const startChat = async (
@@ -45,7 +46,7 @@ export function createWorker({ context, database, threads, settings, worktreesDi
       permission: parentThread.permission ?? settings.permissionMode
     });
     await threads.setKind(child.id, 'worker');
-    workers.register({ threadId: child.id, parentThreadId: parent, name, branch: worktree.branch, path: worktree.path, baseCommit: worktree.baseCommit });
+    await workers.register({ threadId: child.id, parentThreadId: parent, name, branch: worktree.branch, path: worktree.path, baseCommit: worktree.baseCommit });
     started.runs.start(child.id, workerBrief(name, worktree.branch, task, worktree.deps));
 
     return child.id;
@@ -116,10 +117,10 @@ export function createWorker({ context, database, threads, settings, worktreesDi
       return worker ? `worker:${worker.name} (${worker.branch}) [${worker.status}]` : undefined;
     },
     search: (query, limit) => workers.search(query, limit),
-    sweepOrphans: (liveChatIds) => {
+    sweepOrphans: async (liveChatIds) => {
       for (const threadId of workers.allThreadIds()) {
         if (!liveChatIds.has(threadId)) {
-          workers.forget(threadId);
+          await workers.forget(threadId);
         }
       }
     }

@@ -236,11 +236,11 @@ export class WorkerStore {
     return { branch, path, baseCommit, deps: await this.cloneDependencies(root, path) };
   }
 
-  register(row: Omit<WorkerRow, 'status' | 'summary' | 'createdAt'>) {
+  async register(row: Omit<WorkerRow, 'status' | 'summary' | 'createdAt'>) {
     const { threadId, parentThreadId, name, branch, path, baseCommit } = row;
     const createdAt = Date.now();
     this.cache.set(threadId, { threadId, parentThreadId, name, branch, path, baseCommit, status: 'running', summary: '', createdAt, notified: 0 });
-    void this.enqueue(() =>
+    await this.enqueue(() =>
       this.db
         .insertInto('workers')
         .values({
@@ -259,13 +259,13 @@ export class WorkerStore {
     );
   }
 
-  setStatus(threadId: string, status: WorkerStatus, summary?: string) {
+  async setStatus(threadId: string, status: WorkerStatus, summary?: string) {
     const existing = this.cache.get(threadId);
     if (existing) {
       this.cache.set(threadId, { ...existing, status, ...(summary !== undefined ? { summary } : {}) });
     }
 
-    void this.enqueue(() => {
+    await this.enqueue(() => {
       const patch: Partial<WorkersTable> = summary === undefined ? { status } : { status, summary };
 
       return this.db.updateTable('workers').set(patch).where('thread_id', '=', threadId).execute();
@@ -273,14 +273,14 @@ export class WorkerStore {
   }
 
   /** Removes what the feature kept for a chat that was deleted. */
-  forget(threadId: string) {
+  async forget(threadId: string) {
     for (const [id, worker] of [...this.cache.entries()]) {
       if (id === threadId || worker.parentThreadId === threadId) {
         this.cache.delete(id);
       }
     }
 
-    void this.enqueue(() =>
+    await this.enqueue(() =>
       this.db
         .deleteFrom('workers')
         .where((eb) => eb.or([eb('thread_id', '=', threadId), eb('parent_thread_id', '=', threadId)]))
@@ -353,7 +353,7 @@ export class WorkerStore {
   }
 
   /** The parent has been told these ended: each is said once. */
-  markTold(threadIds: string[]) {
+  async markTold(threadIds: string[]) {
     for (const threadId of threadIds) {
       const existing = this.cache.get(threadId);
       if (existing) {
@@ -365,7 +365,7 @@ export class WorkerStore {
       return;
     }
 
-    void this.enqueue(() => this.db.updateTable('workers').set({ notified: 1 }).where('thread_id', 'in', threadIds).execute());
+    await this.enqueue(() => this.db.updateTable('workers').set({ notified: 1 }).where('thread_id', 'in', threadIds).execute());
   }
 
   /** What the worker changed, as git's own summary of base..branch. */
@@ -423,6 +423,6 @@ export class WorkerStore {
 
     await gitRaw(root, ['worktree', 'prune']).catch(() => undefined);
     await gitRaw(root, ['branch', status === 'merged' ? '-d' : '-D', worker.branch]).catch(() => undefined);
-    this.setStatus(worker.threadId, status);
+    await this.setStatus(worker.threadId, status);
   }
 }

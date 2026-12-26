@@ -1,9 +1,10 @@
+import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { emptyCheckpoint } from '@langchain/langgraph';
-import { SqliteSaver } from '../../src/main/agent/checkpointer';
+import { DatabaseSaver } from '../../src/main/agent/checkpointer';
 import { compactionNote } from '../../src/main/agent/internal-messages';
 import { openStores } from '../support/stores';
 import { migrateDatabase } from '../../src/main/migrations';
@@ -41,7 +42,7 @@ test('a compaction turn is found by its mark, and in older checkpoints by its pr
   for (const [name, note] of Object.entries(notes)) {
     const db = new DatabaseSync(':memory:');
     migrateDatabase(db);
-    const saver = new SqliteSaver(db);
+    const saver = await DatabaseSaver.open(wrapSqliteDatabase(db));
     const save = (id: string, messages: unknown[], parent?: string) =>
       saver.put(
         { configurable: { thread_id: 't', checkpoint_ns: '', checkpoint_id: parent } },
@@ -52,7 +53,8 @@ test('a compaction turn is found by its mark, and in older checkpoints by its pr
     await save('1', talk);
     await save('2', [...talk, note], '1');
     await save('3', [...talk, note, new AIMessage('OK')], '2');
-    assert.equal(await new SqliteSaver(db).checkpointBeforeCompact('t'), '1', name);
+    const reopened = await DatabaseSaver.open(wrapSqliteDatabase(db));
+    assert.equal(await reopened.checkpointBeforeCompact('t'), '1', name);
   }
 });
 

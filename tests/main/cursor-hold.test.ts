@@ -1,6 +1,5 @@
 // The block the user is typing in is theirs for that moment: an agent's write to it is refused, everything else stays open.
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CURSOR_HOLD_MS } from '../../src/main/cursor-hold';
@@ -12,9 +11,9 @@ const DOC = '# Brief\n\n## Price\n\nTen per seat.\n\n## Term\n\n- One year\n- On
 const HELD = /user is editing/;
 
 async function setup() {
-  const { db, threads } = openStores();
+  const { appDb, threads } = openStores();
   let now = 1_000;
-  const store = new ArtifactStore(wrapSqliteDatabase(db), () => now);
+  const store = new ArtifactStore(appDb, () => now);
   const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const { id } = (await store.create(chat, 'Brief', DOC));
   /** An agent's edit: each pair is the words and what they become. */

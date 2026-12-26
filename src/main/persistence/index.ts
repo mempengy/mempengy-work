@@ -1,25 +1,12 @@
 export { InMemoryBlobStore, type BlobMeta, type BlobRecord, type BlobStore } from './blob-store';
 export { LocalBlobStore } from './local-blob-store';
-export {
-  createFeatureKysely,
-  dialectOf,
-  openAppDatabase,
-  openFeatureDb,
-  openMemoryDatabase,
-  registerDialectMeta,
-  runMigrations,
-  stepSql,
-  wrapSqliteDatabase,
-  type AppDb,
-  type MigrationStep,
-  type SqlDialect
-} from './database';
+export { openAppDatabase, openFeatureDb, runMigrations, type AppDb, type DatabaseBackend, type MigrationStep, type SqlDialect } from './database';
 export type { AppDatabase } from './schema';
+export type { DatabaseQueries, ArtifactSearchRow } from './queries';
 export { buildMigrations as buildCoreMigrations } from './migrations';
-export { binaryColumnType, createSqliteCompilerDb, inMemoryMigrationProvider, runKyselyMigrations, type MigrationFactory, type MigrationMap } from './migrator';
+export { binaryColumnType, inMemoryMigrationProvider, runKyselyMigrations, type MigrationFactory, type MigrationMap } from './migrator';
 export {
   col,
-  compileMigrationModulesToSqlite,
   defineSchema,
   type ColumnDef,
   type ColumnType,
@@ -29,4 +16,4 @@ export {
   type SchemaDef,
   type TableDef
 } from './schema-dsl';
-export { NodeSqliteDialect, execRawSqlite } from './sqlite-dialect';
+export { insertWithId } from './insert';

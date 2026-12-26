@@ -1,5 +1,4 @@
 import { whatWasDone } from '../../contrib/huddle/server/run-hooks';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
 import { isHuddleLine } from '../../contrib/huddle/common/lines';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,10 +11,10 @@ import { askMessage } from '../../src/shared/comment-asks';
 import type { Block } from '../../src/shared/transcript';
 
 async function setup() {
-  const { db, threads } = openStores();
+  const { appDb, threads } = openStores();
   const chat = (await threads.create(null, 'm')).id;
-  const comments = new CommentStore(wrapSqliteDatabase(db));
-  const document = await new ArtifactStore(wrapSqliteDatabase(db)).create(chat, 'Brief', '# Pricing\n\nHigh.\n');
+  const comments = new CommentStore(appDb);
+  const document = await new ArtifactStore(appDb).create(chat, 'Brief', '# Pricing\n\nHigh.\n');
   const blocks: Block[] = [];
   const commentAsks = new CommentAsks({
     comments,

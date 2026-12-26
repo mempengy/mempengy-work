@@ -86,7 +86,7 @@ export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown
   let runs: Runs | undefined;
   // oxlint-disable-next-line prefer-const -- the chat tools query live session state after sessions is made
   let sessions: SessionStore | undefined;
-  const agent = createAgent({
+  const agent = await createAgent({
     paths,
     models,
     stores,
@@ -105,7 +105,7 @@ export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown
   });
   sessions = createSessions({ models, stores, extensions, agent: agent.agent, features: agent.features });
   runs = createRuns({ paths, models, stores, services, agent, sessions });
-  registerHandlers({
+  await registerHandlers({
     paths,
     models,
     stores,

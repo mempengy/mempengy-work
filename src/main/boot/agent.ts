@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { mainFeatures } from '../../../contrib/main';
 import { CONTRIB_EVENT, type ContribEvent } from '../../shared/contrib';
 import { theme } from '../../themes/active';
-import { SqliteSaver } from '../agent/checkpointer';
+import { DatabaseSaver } from '../agent/checkpointer';
 import { modelInfo, profileFor } from '../agent/profiles';
 import { AgentService } from '../agent/service';
 import { createFeatureHost } from '../contrib-host/host';
@@ -18,7 +18,6 @@ import type { Extensions } from './extensions';
 import type { Models } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
-import { wrapSqliteDatabase } from '../persistence';
 import { scrubbedEnv } from '../sandbox';
 import { threadSandbox } from '../thread-sandbox';
 
@@ -46,7 +45,7 @@ export interface AgentParts {
   platform?: AgentPlatform;
 }
 
-function createTools(parts: AgentParts, invalidateAgents: () => void) {
+async function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const { paths, models, stores, services, extensions } = parts;
   const { threads, settings, sandbox } = models;
   const electron = tryElectron();
@@ -55,7 +54,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const featureList = ap?.featureList ?? mainFeatures;
   const windowOfSender =
     ap?.windowOfSender ??
-    ((sender: unknown) => (electron ? electron.BrowserWindow.fromWebContents(sender as import('electron').WebContents) ?? undefined : undefined));
+    ((sender: unknown) => (electron ? (electron.BrowserWindow.fromWebContents(sender as import('electron').WebContents) ?? undefined) : undefined));
   const send =
     ap?.send ??
     ((event: ContribEvent) => {
@@ -91,11 +90,11 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     });
 
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
-  const features = createFeatureHost(featureList, {
+  const features = await createFeatureHost(featureList, {
     settingsDir: join(paths.config, 'contrib'),
     secretsOf: (feature) => settings.featureSecrets(feature),
     core: {
-      db: wrapSqliteDatabase(models.db),
+      db: models.appDb,
       threads,
       transcripts: models.transcripts,
       settings,
@@ -111,8 +110,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     },
     dataDir: join(paths.history, 'contrib'),
     cacheDir: join(paths.cache, 'contrib'),
-    // Under history, so "Clear data" removes them, but apart from `contrib/`, which an export copies as plain files.
-    databaseDir: join(paths.history, 'feature-databases'),
+    openDatabase: models.openFeature,
     chat: (id) => {
       const cached = threads.cached(id);
 
@@ -147,8 +145,6 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     ap.observeWindows(features.windowObservers);
   }
   stores.projects.worktreeOf = features.privileged.workspaceOf;
-  // A crash between deleting a chat and a feature removing what it kept for it leaves rows behind: they go now.
-  void features.sweepOrphans(new Set(threads.cachedIds()));
   parts.shutdown.add('features', () => features.dispose());
   const appTools = coreTools({
     settings,
@@ -172,11 +168,14 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
   return { features, appTools };
 }
 
-export function createAgent(parts: AgentParts) {
+export async function createAgent(parts: AgentParts) {
   const { paths, models, stores, extensions } = parts;
-  const { db, threads, settings, providers, sandbox } = models;
+  const { appDb, threads, settings, providers, sandbox } = models;
+  await stores.projects.ready();
+  await threads.hydrateCache();
+  const checkpointer = await DatabaseSaver.open(appDb);
   const { skills, plugins, mcp } = extensions;
-  const { features, appTools } = createTools(parts, () => agent.invalidate());
+  const { features, appTools } = await createTools(parts, () => agent.invalidate());
   const contributedProfiles = mainFeatures.flatMap((feature) => feature.profiles ?? []);
   const allowedCache = new Map<string, string[]>();
   const allowedCommands = (id: string | undefined) => {
@@ -195,7 +194,7 @@ export function createAgent(parts: AgentParts) {
     orchestrator: () => settings.orchestrator,
     tools: () => [...appTools(), ...features.tools()],
     profileFor: (model, window) => profileFor(modelInfo(model, window), contributedProfiles),
-    checkpointer: new SqliteSaver(db),
+    checkpointer,
     spillDir: join(paths.history, 'spill'),
     contextOverrides: () => settings.contextLimits,
     contextLimit: (model) => providers.contextLimit(model),
@@ -220,7 +219,9 @@ export function createAgent(parts: AgentParts) {
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: threadSandbox(settings, threads) }
   });
 
+  // Only sweep after loading the full set of live chats.
+  await features.sweepOrphans(new Set(threads.cachedIds()));
   return { agent, features };
 }
 
-export type Agent = ReturnType<typeof createAgent>;
+export type Agent = Awaited<ReturnType<typeof createAgent>>;

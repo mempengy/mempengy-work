@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ThreadStore } from '../../src/main/db';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
+import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
 
 test('sidebar pages preserve order across timestamp ties and exclude private threads', async (context) => {
   const db = new DatabaseSync(':memory:');

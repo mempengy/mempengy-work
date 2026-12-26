@@ -128,7 +128,7 @@ Safety (web content is untrusted input):
 
 ## Phase 2 results (real chat)
 - Chat renders from the live transcript store (user/text/tool/plan/approval/error blocks); approve, reject and edit all work against the fake agent in the preview; history reloads per thread; the old mock store is gone.
-- Approvals survive restart: `SqliteSaver` persists LangGraph checkpoints (`scripts/test-resume.ts`).
+- Approvals survive restart: `DatabaseSaver` persists LangGraph checkpoints (`scripts/test-resume.ts`).
 - Checks: `test-phase1` 19/19, `test-transcript` 13/13, `test-resume` pass, `PENGY_SPIKE=ipc` bridge OK, `tsc --noEmit` clean.
 
 ## Providers and models (current design)

@@ -30,7 +30,7 @@ test('follows a clock change in the middle of the day', () => {
 });
 
 test('a zone or date that does not exist is an error the agent can act on', async () => {
-  const [tool] = meetingMain.setup!({} as FeatureContext).tools!() as unknown as { invoke: (input: object) => Promise<string> }[];
+  const [tool] = (await meetingMain.setup!({} as FeatureContext)).tools!() as unknown as { invoke: (input: object) => Promise<string> }[];
   assert.match(await tool.invoke({ date: '2027-01-14', places: [at('Mars/Base'), at('Asia/Jakarta')] }), /^Error: .*Mars\/Base/);
   assert.match(await tool.invoke({ date: '2027-02-31', places: [at('Asia/Tokyo'), at('Asia/Jakarta')] }), /^Error: 2027-02-31 is not a date/);
   assert.equal(JSON.parse(await tool.invoke({ date: '2027-01-14', places: [at('Asia/Tokyo'), at('Asia/Jakarta')] })).places.length, 2);

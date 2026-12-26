@@ -12,12 +12,11 @@ test('what was made last is shut down first, once, and a failure does not stop t
   });
   shutdown.add('connectors', () => Promise.reject(new Error('gone')));
   shutdown.add('features', () => order.push('features'));
-  shutdown.run();
-  shutdown.run();
+  await shutdown.run();
+  await shutdown.run();
   assert.deepEqual(order, ['features', 'database']);
-  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(
     warnings.mock.calls.map((call) => String(call.arguments[0])),
-    ['[shutdown] jobs:', '[shutdown] connectors:']
+    ['[shutdown] connectors:', '[shutdown] jobs:']
   );
 });

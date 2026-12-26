@@ -330,7 +330,7 @@ Hooks take part in every chat's runs, so return quickly and only for chats you c
 
 - `onThreadDeleted(id)`: delete what you keep for the chat.
 - `onThreadForked(fromId, toId)`: copy it. Side chats are not forks.
-- `onQuit()`: stop timers and processes. It must finish synchronously.
+- `onQuit()`: stop timers and processes. The host awaits cleanup before closing the database.
 
 ### Providers
 
@@ -496,7 +496,7 @@ Use `readJson` and `writeJson` from `src/main/json-file`: `writeJson` replaces a
 
 ### A database of its own
 
-Features that need relational tables define a declarative schema in `contrib/<id>/server/schema.ts` and keep generated Kysely migrations in an optional `contrib/<id>/server/migrations/` folder (Django-style). Never import `node:sqlite` or write raw `CREATE TABLE` SQL in `contrib/` — queries run through Kysely so the same feature works on both SQLite and PostgreSQL.
+Features that need relational tables define a declarative schema in `contrib/<id>/server/schema.ts` and keep generated Kysely migrations in an optional `contrib/<id>/server/migrations/` folder (Django-style). Never import `node:sqlite` or write raw `CREATE TABLE` SQL in `contrib/` — the host selects the database and applies the migrations for its dialect.
 
 1. **Define your tables in `server/schema.ts`:**
 
@@ -537,20 +537,20 @@ This creates `server/migrations/0001_initial.ts` (and subsequent `0002_...ts` fi
 3. **Open and query via `FeatureDb<Schema>` (Kysely):**
 
 ```ts
-import { compiledSqliteSteps } from './server/migrations';
+import { migrationModules } from './server/migrations';
 
 interface NotesDatabase {
   note: { id: number; chat: string; body: string; created_at: number };
 }
 
-setup(context) {
-  const db = context.database<NotesDatabase>(compiledSqliteSteps());
+async setup(context) {
+  const db = await context.database<NotesDatabase>(migrationModules);
   return {
-    onThreadDeleted: (chatId) => void db.run(db.kysely.deleteFrom('note').where('chat', '=', chatId)),
-    sweepOrphans: (liveChatIds) => {
-      for (const { chat } of db.all(db.kysely.selectFrom('note').select('chat').distinct())) {
+    onThreadDeleted: async (chatId) => void await db.run(db.kysely.deleteFrom('note').where('chat', '=', chatId)),
+    sweepOrphans: async (liveChatIds) => {
+      for (const { chat } of await db.all(db.kysely.selectFrom('note').select('chat').distinct())) {
         if (!liveChatIds.has(chat)) {
-          db.run(db.kysely.deleteFrom('note').where('chat', '=', chat));
+          await db.run(db.kysely.deleteFrom('note').where('chat', '=', chat));
         }
       }
     },

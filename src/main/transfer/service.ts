@@ -1,5 +1,5 @@
 import type { ImportShift } from './shift';
-import type { DatabaseSync } from 'node:sqlite';
+import type { AppDb } from '../persistence';
 import type { DataProgress, DataUsage, ImportPreview } from '../../shared/ipc';
 import { exportFileName, threadToMarkdown } from '../../shared/export';
 import { copy } from '../../themes/active';
@@ -14,7 +14,8 @@ import { applyImport, ImportCancelled, ImportError, previewImport } from './impo
 const SEND_EVERY_MS = 250;
 
 export interface DataTransferOptions {
-  db: DatabaseSync;
+  db: AppDb;
+  estimateDatabaseBytes?: () => number;
   threads: ThreadStore;
   transcripts: TranscriptStore;
   artifacts: ArtifactStore;
@@ -22,8 +23,8 @@ export interface DataTransferOptions {
   appVersion: string;
   /** What features keep in databases of their own: given to an export, and taken back from an import. */
   features: {
-    exportData: () => Record<string, unknown>;
-    importData: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void;
+    exportData: () => Record<string, unknown> | Promise<Record<string, unknown>>;
+    importData: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void | Promise<void>;
   };
   /** Told where the export or import stands, a few times a second. */
   onProgress: (progress: DataProgress) => void;
@@ -62,6 +63,7 @@ export class DataTransfer {
       transcripts.flushAll();
       const exported = await exportAll({
         db,
+        estimateDatabaseBytes: this.options.estimateDatabaseBytes,
         dir: paths.history,
         workspaceRoot: paths.workspaces,
         appVersion,
@@ -69,7 +71,7 @@ export class DataTransfer {
         signal,
         onProgress,
         readable: () => this.readable(),
-        features: this.options.features.exportData()
+        features: await this.options.features.exportData()
       });
 
       return { path: exported.path, bytes: exported.bytes, totalBytes: exported.bytes };

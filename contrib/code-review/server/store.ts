@@ -3,10 +3,6 @@ import type { Kysely, Selectable } from 'kysely';
 import type { FeatureDb } from '../../../src/feature-api/main';
 import type { CommentThread, DiffSide, FindingSeverity, PrivateNote, ReviewRun, ReviewSessionSummary, ReviewSource, ThreadComment } from '../common/types';
 
-import { compiledSqliteSteps } from './migrations';
-
-export const STORE_STEPS: readonly string[] = compiledSqliteSteps();
-
 interface ReviewSessionsTable {
   id: string;
   source: ReviewSource;
@@ -501,13 +497,13 @@ export class CodeReviewStore {
 
   // ---- Export / Import (kept sync until Wave 5 switches DataTransfer to async) ----
 
-  exportData(): unknown {
+  async exportData(): Promise<unknown> {
     return {
-      sessions: this.featureDb.all(this.db.selectFrom('review_sessions').selectAll()),
-      localThreads: this.featureDb.all(this.db.selectFrom('local_threads').selectAll()),
-      localComments: this.featureDb.all(this.db.selectFrom('local_comments').selectAll()),
-      privateNotes: this.featureDb.all(this.db.selectFrom('private_notes').selectAll().where('dismissed_at', 'is', null)),
-      reviewRuns: this.featureDb.all(this.db.selectFrom('review_runs').selectAll())
+      sessions: await this.featureDb.all(this.db.selectFrom('review_sessions').selectAll()),
+      localThreads: await this.featureDb.all(this.db.selectFrom('local_threads').selectAll()),
+      localComments: await this.featureDb.all(this.db.selectFrom('local_comments').selectAll()),
+      privateNotes: await this.featureDb.all(this.db.selectFrom('private_notes').selectAll().where('dismissed_at', 'is', null)),
+      reviewRuns: await this.featureDb.all(this.db.selectFrom('review_runs').selectAll())
     };
   }
 

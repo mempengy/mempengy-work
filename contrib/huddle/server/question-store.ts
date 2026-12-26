@@ -1,7 +1,6 @@
-import type { Kysely } from 'kysely';
-import type { FeatureDb } from '../../../src/feature-api/main';
+import type { HuddleRecords } from './records';
 import type { Actor } from '../../../src/feature-api/shared';
-import type { HuddleDatabase, HuddleQuestionsTable } from './db-types';
+import type { HuddleQuestionsTable } from './db-types';
 
 export type QuestionStatus = 'open' | 'answered' | 'skipped' | 'unanswered' | 'withdrawn';
 
@@ -50,48 +49,37 @@ const toQuestion = (row: RawQuestionRow): QuestionRow => ({
 
 /** What the user was asked in each huddle, and what they said. */
 export class QuestionStore {
-  private readonly kysely: Kysely<HuddleDatabase>;
-
-  constructor(private readonly db: FeatureDb<HuddleDatabase>) {
-    this.kysely = db.kysely;
-  }
+  constructor(private readonly records: HuddleRecords) {}
 
   add(question: NewQuestion): QuestionRow {
-    const row = this.db.first(
-      this.kysely
-        .insertInto('huddle_questions')
-        .values({
-          huddle_id: question.huddleId,
-          asked_by: question.askedBy,
-          message_id: question.messageId,
-          header: question.header,
-          question: question.question,
-          options: JSON.stringify(question.options),
-          recommendation: question.recommendation,
-          why: question.why,
-          status: 'open',
-          answer: '',
-          created_at: Date.now()
-        })
-        .returningAll()
-    ) as RawQuestionRow;
+    const row: RawQuestionRow = {
+      id: this.records.nextId('questions'),
+      huddle_id: question.huddleId,
+      asked_by: question.askedBy,
+      message_id: question.messageId,
+      header: question.header,
+      question: question.question,
+      options: JSON.stringify(question.options),
+      recommendation: question.recommendation,
+      why: question.why,
+      status: 'open',
+      answer: '',
+      created_at: Date.now()
+    };
+    this.records.rows.questions.push(row);
+    this.records.write((tx) => tx.insertInto('huddle_questions').values(row).execute());
 
     return toQuestion(row);
   }
 
   get(id: number): QuestionRow | undefined {
-    const row = this.db.first(this.kysely.selectFrom('huddle_questions').selectAll().where('id', '=', id)) as RawQuestionRow | undefined;
+    const row = this.records.rows.questions.find((item) => item.id === id);
 
-    return row ? toQuestion(row) : undefined;
+    return row && toQuestion(row);
   }
 
-  /** Every question of a huddle, oldest first. */
   list(huddleId: string): QuestionRow[] {
-    const rows = this.db.all(
-      this.kysely.selectFrom('huddle_questions').selectAll().where('huddle_id', '=', huddleId).orderBy('id', 'asc')
-    ) as RawQuestionRow[];
-
-    return rows.map(toQuestion);
+    return this.records.rows.questions.filter((row) => row.huddle_id === huddleId).map(toQuestion);
   }
 
   /** The questions that still wait for the user, oldest first. */
@@ -100,16 +88,31 @@ export class QuestionStore {
   }
 
   settle(id: number, status: QuestionStatus, answer = ''): void {
-    this.db.run(this.kysely.updateTable('huddle_questions').set({ status, answer }).where('id', '=', id));
+    const row = this.records.rows.questions.find((item) => item.id === id);
+    if (row) {
+      Object.assign(row, { status, answer });
+      this.records.write((tx) => tx.updateTable('huddle_questions').set({ status, answer }).where('id', '=', id).execute());
+    }
   }
 
-  /** Nobody waits for an answer any more: all the open questions of a huddle, or only those of one asker. */
   close(huddleId: string, status: 'unanswered' | 'withdrawn', askedBy?: Actor): void {
-    let query = this.kysely.updateTable('huddle_questions').set({ status }).where('huddle_id', '=', huddleId).where('status', '=', 'open');
-    if (askedBy) {
-      query = query.where('asked_by', '=', askedBy);
-    }
+    const rows = this.records.rows.questions.filter((row) => row.huddle_id === huddleId && row.status === 'open' && (!askedBy || row.asked_by === askedBy));
+    if (rows.length) {
+      for (const row of rows) {
+        row.status = status;
+      }
 
-    this.db.run(query);
+      this.records.write((tx) =>
+        tx
+          .updateTable('huddle_questions')
+          .set({ status })
+          .where(
+            'id',
+            'in',
+            rows.map((row) => row.id)
+          )
+          .execute()
+      );
+    }
   }
 }

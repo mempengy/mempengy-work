@@ -1,3 +1,4 @@
+import { insertWithId } from './persistence/insert';
 import type { Selectable } from 'kysely';
 import type { Comment, FileAnchor } from '../shared/ipc';
 import { toActor, type Actor } from '../shared/actor';
@@ -67,12 +68,7 @@ export class CommentStore {
 
   /** The document's text and blocks, when it is a written document of this chat. */
   private async documentOf(threadId: string, docId: number) {
-    const row = await this.db
-      .selectFrom('artifacts')
-      .select(['markdown', 'kind'])
-      .where('id', '=', docId)
-      .where('thread_id', '=', threadId)
-      .executeTakeFirst();
+    const row = await this.db.selectFrom('artifacts').select(['markdown', 'kind']).where('id', '=', docId).where('thread_id', '=', threadId).executeTakeFirst();
 
     return row?.kind === 'doc' ? { markdown: row.markdown, blocks: await this.blocks.list(docId) } : null;
   }
@@ -99,9 +95,9 @@ export class CommentStore {
     const found = anchor ?? (await this.anchorInDocument(threadId, docId, kept));
     const placed = await this.blocksOfQuote(threadId, docId, kept, found);
 
-    const row = await this.db
-      .insertInto('comments')
-      .values({
+    const { id } = await insertWithId(
+      this.db,
+      this.db.insertInto('comments').values({
         thread_id: threadId,
         doc_id: docId,
         parent_id: null,
@@ -114,8 +110,8 @@ export class CommentStore {
         author,
         created_at: Date.now()
       })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+    );
+    const row = await this.db.selectFrom('comments').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
 
     return this.row(row);
   }
@@ -162,11 +158,13 @@ export class CommentStore {
       throw new Error(catalog.system.comments.noThread(parentId));
     }
 
-    const row = await this.db
-      .insertInto('comments')
-      .values({ thread_id: threadId, doc_id: root.doc_id, parent_id: parentId, quote: '', body: text, author, created_at: Date.now() })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+    const { id } = await insertWithId(
+      this.db,
+      this.db
+        .insertInto('comments')
+        .values({ thread_id: threadId, doc_id: root.doc_id, parent_id: parentId, quote: '', body: text, author, created_at: Date.now() })
+    );
+    const row = await this.db.selectFrom('comments').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
 
     return this.row(row);
   }
@@ -236,9 +234,9 @@ export class CommentStore {
 
     await this.db.transaction().execute(async (tx) => {
       const copy = async (row: (typeof rows)[number], parentId: number | null) => {
-        const inserted = await tx
-          .insertInto('comments')
-          .values({
+        const inserted = await insertWithId(
+          tx,
+          tx.insertInto('comments').values({
             thread_id: toThreadId,
             doc_id: row.doc_id ? (docMap.get(row.doc_id) ?? 0) : 0,
             parent_id: parentId,
@@ -251,8 +249,7 @@ export class CommentStore {
             resolved: row.resolved,
             created_at: row.created_at
           })
-          .returning('id')
-          .executeTakeFirstOrThrow();
+        );
 
         return inserted.id;
       };

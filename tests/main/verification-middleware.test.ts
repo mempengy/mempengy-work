@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService } from '../../src/main/agent/service';
-import { SqliteSaver } from '../../src/main/agent/checkpointer';
+import { DatabaseSaver } from '../../src/main/agent/checkpointer';
 import { memoryDatabase } from '../../src/main/agent/agent-deps';
 import { editTools } from '../../src/main/agent/tools/edit-tools';
 import { verificationForCurrentFiles, verificationMiddleware, verificationRequestId } from '../../src/main/agent/verification-middleware';
@@ -194,7 +194,7 @@ test('event metadata works inside Command-style updates and request ids skip ste
 
 test('Work tool results do not receive verification metadata or snapshot scans', async () => {
   const workspace = mkdtempSync(join(tmpdir(), 'verification-work-'));
-  const checkpointer = new SqliteSaver(memoryDatabase());
+  const checkpointer = new DatabaseSaver(memoryDatabase());
   let snapshotCalls = 0;
   const model = new Scripted([
     [{ content: '', tool_call_chunks: [{ id: 'write-1', name: 'write_file', args: JSON.stringify({ file_path: 'src/file.ts', content: 'ok' }), index: 0 }] }],
@@ -375,7 +375,7 @@ test('checkpoint restart, fork, and rewind restore only events before the select
     tool_call_chunks: [{ id, name, args: JSON.stringify(args), index: 0 }]
   });
   const db = memoryDatabase();
-  const firstSaver = new SqliteSaver(db);
+  const firstSaver = await DatabaseSaver.open(db);
   const firstThread = 'verification-source';
   const firstModel = new Scripted(
     [
@@ -435,7 +435,7 @@ test('checkpoint restart, fork, and rewind restore only events before the select
   assert.equal(verificationFor(originalHistory).roots.get(workspace)?.paths.length, 2);
 
   const restartedService = new AgentService({
-    checkpointer: new SqliteSaver(db),
+    checkpointer: await DatabaseSaver.open(db),
     resolveModel: () => new Scripted([[{ content: 'Acknowledged.' }]]),
     tools: () => editTools(),
     snapshots: snapshots as never
@@ -486,7 +486,7 @@ test('an approval resume keeps the active request identity and writes its eviden
   ]);
   const threadId = 'verification-resume';
   const service = new AgentService({
-    checkpointer: new SqliteSaver(memoryDatabase()),
+    checkpointer: new DatabaseSaver(memoryDatabase()),
     resolveModel: () => model,
     tools: () => editTools(),
     snapshots: snapshots as never

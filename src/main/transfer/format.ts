@@ -1,5 +1,3 @@
-import type { SQLInputValue, SQLOutputValue } from 'node:sqlite';
-
 /** The one description of the export file. A new reader must keep reading old versions; bump `FORMAT_VERSION` only when a reader could misread a file. */
 export const FORMAT = 'pengy-export';
 export const FORMAT_VERSION = 1;
@@ -44,14 +42,13 @@ export const ADDED_LATER: ReadonlySet<string> = new Set<string>();
 // A file carries a document's text; the importing side builds its blocks (and those of its versions) from it, with IDs of its own.
 export const NOT_EXPORTED: readonly string[] = [
   '_feature_migrations',
+  'kysely_migrations',
+  'kysely_migrations_lock',
   'blobs',
   'doc_blocks',
   'doc_block_versions',
   'artifact_claim_waits',
-  'artifact_claims',
-  'items_fts',
-  'artifacts_fts',
-  'thread_titles'
+  'artifact_claims'
 ];
 export type TableName = (typeof TABLES)[number];
 
@@ -110,7 +107,7 @@ export const featurePath = (id: string) => `features/${id}.json`;
 /** The id of the feature a part belongs to, or undefined when the name is not a feature's part. */
 export const featureOfPath = (name: string) => /^features\/([a-z][a-z0-9-]*)\.json$/.exec(name)?.[1];
 
-function encodeValue(value: SQLOutputValue): unknown {
+function encodeValue(value: unknown): unknown {
   if (value instanceof Uint8Array) {
     return { $b64: Buffer.from(value).toString('base64') };
   }
@@ -119,7 +116,7 @@ function encodeValue(value: SQLOutputValue): unknown {
 }
 
 /** Blobs travel as `{ "$b64": "..." }` so every row stays one line of plain JSON. */
-export function encodeRow(row: Record<string, SQLOutputValue>): Record<string, unknown> {
+export function encodeRow(row: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(row)) {
     out[key] = encodeValue(value);
@@ -128,7 +125,7 @@ export function encodeRow(row: Record<string, SQLOutputValue>): Record<string, u
   return out;
 }
 
-export function decodeValue(value: unknown): SQLInputValue {
+export function decodeValue(value: unknown): string | number | Uint8Array | null {
   if (value && typeof value === 'object' && '$b64' in value && typeof value.$b64 === 'string') {
     return Buffer.from(value.$b64, 'base64');
   }

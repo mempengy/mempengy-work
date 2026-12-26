@@ -7,12 +7,11 @@ export class Shutdown {
   }
 
   /** Runs the steps once, the last one added first: a part goes before what it was built on. One that fails does not keep the others from running. */
-  run() {
+  async run() {
     for (const { name, run } of this.steps.splice(0).reverse()) {
       const report = (e: unknown) => console.warn(`[shutdown] ${name}:`, e);
       try {
-        // The app does not wait for one that takes a while.
-        void Promise.resolve(run()).catch(report);
+        await run();
       } catch (e) {
         report(e);
       }

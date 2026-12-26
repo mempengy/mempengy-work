@@ -6,7 +6,7 @@ import { CONTRIB_EVENT } from '../../shared/contrib';
 import { createAgent } from '../boot/agent';
 import { createExtensions } from '../boot/extensions';
 import { createHeadlessHandlers } from '../boot/handlers';
-import { openLibrary } from '../boot/library';
+import { openLibrary, type LibraryBackend } from '../boot/library';
 import { createModels } from '../boot/models';
 import { createRuns, createSessions, type Runs } from '../boot/runs';
 import { createServices } from '../boot/services';
@@ -26,6 +26,7 @@ export interface CoreRuntime {
 }
 
 export interface BootCoreOptions {
+  database?: LibraryBackend;
   dataDir: string;
   cacheDir?: string;
   appPath?: string;
@@ -61,7 +62,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   initializeOAuthThemeTokens(loadOAuthThemeCss());
 
   const shutdown = new Shutdown();
-  const library = openLibrary(paths, shutdown);
+  const library = await openLibrary(paths, shutdown, options.database);
   const models = createModels(paths, shutdown, library, {
     cipher: platform.cipher,
     openExternal: (url) => void platform.openExternal(url)
@@ -88,7 +89,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   // oxlint-disable-next-line prefer-const -- referenced by chat tools before assignment
   let sessions: SessionStore | undefined;
 
-  const agent = createAgent({
+  const agent = await createAgent({
     paths,
     models,
     stores,
@@ -111,7 +112,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   sessions = createSessions({ models, stores, extensions, agent: agent.agent, features: agent.features });
   runs = createRuns({ paths, models, stores, services, agent, sessions });
 
-  const handlers = createHeadlessHandlers({
+  const handlers = await createHeadlessHandlers({
     paths,
     models,
     stores,

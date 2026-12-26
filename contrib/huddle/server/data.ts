@@ -1,5 +1,5 @@
-import type { Kysely } from 'kysely';
-import type { FeatureDb, ImportShift } from '../../../src/feature-api/main';
+import type { Kysely, Selectable } from 'kysely';
+import { insertWithId, type FeatureDb, type ImportShift } from '../../../src/feature-api/main';
 import type { HuddleDatabase } from './db-types';
 
 type Row = Record<string, unknown>;
@@ -17,22 +17,22 @@ const EXPORTED = {
   focus: 'huddle_focus'
 } as const;
 
-type Exported = Record<keyof typeof EXPORTED, Row[]>;
+export type Exported = { -readonly [Name in keyof typeof EXPORTED]: Selectable<HuddleDatabase[(typeof EXPORTED)[Name]]>[] };
 
-/** What goes into an export: every row of every table, ordered deterministically without SQLite `rowid`. */
-export function exportHuddleData(db: FeatureDb<HuddleDatabase>): Exported {
+/** What goes into an export: every row of every table, in deterministic order. */
+export async function exportHuddleData(db: FeatureDb<HuddleDatabase>): Promise<Exported> {
   const kysely = db.kysely;
 
   return {
-    hats: db.all(kysely.selectFrom('hats').selectAll().orderBy('created_at', 'asc')),
-    teams: db.all(kysely.selectFrom('huddle_teams').selectAll().orderBy('created_at', 'asc')),
-    chatHats: db.all(kysely.selectFrom('chat_hats').selectAll().orderBy('created_at', 'asc')),
-    huddles: db.all(kysely.selectFrom('huddles').selectAll().orderBy('started_at', 'asc')),
-    members: db.all(kysely.selectFrom('huddle_members').selectAll().orderBy('created_at', 'asc')),
-    messages: db.all(kysely.selectFrom('huddle_messages').selectAll().orderBy('id', 'asc')),
-    questions: db.all(kysely.selectFrom('huddle_questions').selectAll().orderBy('id', 'asc')),
-    inbox: db.all(kysely.selectFrom('huddle_inbox').selectAll().orderBy('id', 'asc')),
-    focus: db.all(kysely.selectFrom('huddle_focus').selectAll().orderBy('thread_id', 'asc'))
+    hats: await db.all(kysely.selectFrom('hats').selectAll().orderBy('created_at', 'asc')),
+    teams: await db.all(kysely.selectFrom('huddle_teams').selectAll().orderBy('created_at', 'asc')),
+    chatHats: await db.all(kysely.selectFrom('chat_hats').selectAll().orderBy('created_at', 'asc')),
+    huddles: await db.all(kysely.selectFrom('huddles').selectAll().orderBy('started_at', 'asc')),
+    members: await db.all(kysely.selectFrom('huddle_members').selectAll().orderBy('created_at', 'asc')),
+    messages: await db.all(kysely.selectFrom('huddle_messages').selectAll().orderBy('id', 'asc')),
+    questions: await db.all(kysely.selectFrom('huddle_questions').selectAll().orderBy('id', 'asc')),
+    inbox: await db.all(kysely.selectFrom('huddle_inbox').selectAll().orderBy('id', 'asc')),
+    focus: await db.all(kysely.selectFrom('huddle_focus').selectAll().orderBy('thread_id', 'asc'))
   };
 }
 
@@ -42,56 +42,64 @@ const rowsOf = (exported: unknown, name: keyof Exported): Row[] => {
   return Array.isArray(rows) ? rows.filter((row): row is Row => typeof row === 'object' && row !== null) : [];
 };
 
-const withoutKeys = (row: Row, leaveOut: readonly string[]): Row =>
-  Object.fromEntries(Object.entries(row).filter(([key]) => !leaveOut.includes(key)));
+const withoutKeys = (row: Row, leaveOut: readonly string[]): Row => Object.fromEntries(Object.entries(row).filter(([key]) => !leaveOut.includes(key)));
 
-function insertIgnoringConflict(
-  db: FeatureDb<HuddleDatabase>,
+async function insertIgnoringConflict(
   kysely: Kysely<HuddleDatabase>,
   table: keyof HuddleDatabase,
   row: Row,
   conflictColumns: string | string[],
   leaveOut: readonly string[] = []
-): number | null {
+): Promise<number | null> {
   const values = withoutKeys(row, leaveOut);
   const query = kysely
     .insertInto(table)
     .values(values as never)
     .onConflict((oc) => (Array.isArray(conflictColumns) ? oc.columns(conflictColumns as never) : oc.column(conflictColumns as never)).doNothing());
 
-  const result = db.run(query);
+  const result = await query.executeTakeFirst();
 
-  return result.changes > 0 ? result.lastInsertRowid : null;
+  return Number(result.numInsertedOrUpdatedRows) > 0 ? Number(result.insertId ?? 0) : null;
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const numberOr = (value: unknown, orElse: (id: number) => number) => (typeof value === 'number' && value > 0 ? orElse(value) : value);
 
 /** The huddles of the chats an import brought in, with what they hold. Experts and teams the user made come in too. */
-export function importHuddleData(db: FeatureDb<HuddleDatabase>, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) {
-  const kysely = db.kysely;
-  db.transaction(() => {
-    rowsOf(exported, 'hats').forEach((row) => insertIgnoringConflict(db, kysely, 'hats', row, 'id'));
-    rowsOf(exported, 'teams').forEach((row) => insertIgnoringConflict(db, kysely, 'huddle_teams', row, 'id'));
+export async function importHuddleData(db: FeatureDb<HuddleDatabase>, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) {
+  await db.transaction(async (kysely) => {
     const isHere = (row: Row) => importedChatIds.has(text(row.thread_id));
-    rowsOf(exported, 'chatHats')
-      .filter(isHere)
-      .forEach((row) => insertIgnoringConflict(db, kysely, 'chat_hats', row, 'id'));
-    rowsOf(exported, 'focus')
-      .filter(isHere)
-      .forEach((row) => insertIgnoringConflict(db, kysely, 'huddle_focus', row, 'thread_id'));
-    const huddleIds = new Set(
-      rowsOf(exported, 'huddles')
-        .filter(isHere)
-        .filter((row) => insertIgnoringConflict(db, kysely, 'huddles', row, 'id') !== null)
-        .map((row) => text(row.id))
-    );
-    rowsOf(exported, 'members')
-      .filter((row) => huddleIds.has(text(row.huddle_id)))
-      .forEach((row) => insertIgnoringConflict(db, kysely, 'huddle_members', row, 'thread_id'));
-    const messageIds = importMessages(db, kysely, rowsOf(exported, 'messages'), huddleIds, shift);
-    importQuestions(
-      db,
+    for (const row of rowsOf(exported, 'hats')) {
+      await insertIgnoringConflict(kysely, 'hats', row, 'id');
+    }
+
+    for (const row of rowsOf(exported, 'teams')) {
+      await insertIgnoringConflict(kysely, 'huddle_teams', row, 'id');
+    }
+
+    for (const row of rowsOf(exported, 'chatHats').filter(isHere)) {
+      await insertIgnoringConflict(kysely, 'chat_hats', row, 'id');
+    }
+
+    for (const row of rowsOf(exported, 'focus').filter(isHere)) {
+      await insertIgnoringConflict(kysely, 'huddle_focus', row, 'thread_id');
+    }
+
+    const huddleIds = new Set<string>();
+    for (const row of rowsOf(exported, 'huddles').filter(isHere)) {
+      if ((await insertIgnoringConflict(kysely, 'huddles', row, 'id')) !== null) {
+        huddleIds.add(text(row.id));
+      }
+    }
+
+    for (const row of rowsOf(exported, 'members')) {
+      if (huddleIds.has(text(row.huddle_id))) {
+        await insertIgnoringConflict(kysely, 'huddle_members', row, 'thread_id');
+      }
+    }
+
+    const messageIds = await importMessages(kysely, rowsOf(exported, 'messages'), huddleIds, shift);
+    await importQuestions(
       kysely,
       rowsOf(exported, 'questions').filter((row) => huddleIds.has(text(row.huddle_id))),
       messageIds,
@@ -100,14 +108,17 @@ export function importHuddleData(db: FeatureDb<HuddleDatabase>, exported: unknow
     for (const row of rowsOf(exported, 'inbox')) {
       const messageId = messageIds.get(Number(row.message_id));
       if (messageId !== undefined) {
-        db.run(kysely.insertInto('huddle_inbox').values(withoutKeys({ ...row, message_id: messageId }, ['id']) as never));
+        await kysely
+          .insertInto('huddle_inbox')
+          .values(withoutKeys({ ...row, message_id: messageId }, ['id']) as never)
+          .execute();
       }
     }
   });
 }
 
 /** The floor's messages and the threads between members: each takes a number of its own here, and the replies follow their roots. */
-function importMessages(db: FeatureDb<HuddleDatabase>, kysely: Kysely<HuddleDatabase>, rows: Row[], huddleIds: Set<string>, shift: ImportShift): Map<number, number> {
+async function importMessages(kysely: Kysely<HuddleDatabase>, rows: Row[], huddleIds: Set<string>, shift: ImportShift): Promise<Map<number, number>> {
   const messageIds = new Map<number, number>();
   const mine = rows.filter((row) => huddleIds.has(text(row.huddle_id)));
   for (const row of mine) {
@@ -122,7 +133,7 @@ function importMessages(db: FeatureDb<HuddleDatabase>, kysely: Kysely<HuddleData
       },
       ['id']
     );
-    const inserted = db.first(kysely.insertInto('huddle_messages').values(moved as never).returning('id')) as { id: number } | undefined;
+    const inserted = await insertWithId(kysely, kysely.insertInto('huddle_messages').values(moved as never));
     if (inserted) {
       messageIds.set(Number(row.id), inserted.id);
     }
@@ -132,59 +143,60 @@ function importMessages(db: FeatureDb<HuddleDatabase>, kysely: Kysely<HuddleData
     const root = typeof row.root_id === 'number' ? messageIds.get(row.root_id) : undefined;
     const newId = messageIds.get(Number(row.id));
     if (root !== undefined && newId !== undefined) {
-      db.run(kysely.updateTable('huddle_messages').set({ root_id: root }).where('id', '=', newId));
+      await kysely.updateTable('huddle_messages').set({ root_id: root }).where('id', '=', newId).execute();
     }
   }
 
   return messageIds;
 }
 
-function importQuestions(db: FeatureDb<HuddleDatabase>, kysely: Kysely<HuddleDatabase>, rows: Row[], messageIds: Map<number, number>, shift: ImportShift) {
+async function importQuestions(kysely: Kysely<HuddleDatabase>, rows: Row[], messageIds: Map<number, number>, shift: ImportShift) {
   for (const row of rows) {
     const messageId = messageIds.get(Number(row.message_id));
     if (messageId !== undefined) {
-      const moved = withoutKeys(
-        { ...row, message_id: messageId, question: shift.links(text(row.question)), answer: shift.links(text(row.answer)) },
-        ['id']
-      );
-      db.run(kysely.insertInto('huddle_questions').values(moved as never));
+      const moved = withoutKeys({ ...row, message_id: messageId, question: shift.links(text(row.question)), answer: shift.links(text(row.answer)) }, ['id']);
+      await kysely
+        .insertInto('huddle_questions')
+        .values(moved as never)
+        .execute();
     }
   }
 }
 
 /** What a chat leaves behind: its huddles (and what hangs on them), the experts hatched in it, who it was talking to, and what waits for it. */
-export function dropChatData(db: FeatureDb<HuddleDatabase>, threadId: string) {
-  const kysely = db.kysely;
-  db.run(kysely.deleteFrom('huddles').where('thread_id', '=', threadId));
-  db.run(kysely.deleteFrom('huddle_members').where('thread_id', '=', threadId));
-  db.run(kysely.deleteFrom('chat_hats').where('thread_id', '=', threadId));
-  db.run(kysely.deleteFrom('huddle_focus').where('thread_id', '=', threadId));
-  db.run(kysely.deleteFrom('huddle_inbox').where('recipient', '=', threadId));
+export async function dropChatData(db: FeatureDb<HuddleDatabase>, threadId: string) {
+  await db.transaction(async (kysely) => {
+    await kysely.deleteFrom('huddles').where('thread_id', '=', threadId).execute();
+    await kysely.deleteFrom('huddle_members').where('thread_id', '=', threadId).execute();
+    await kysely.deleteFrom('chat_hats').where('thread_id', '=', threadId).execute();
+    await kysely.deleteFrom('huddle_focus').where('thread_id', '=', threadId).execute();
+    await kysely.deleteFrom('huddle_inbox').where('recipient', '=', threadId).execute();
+  });
 }
 
 /** Removes what belongs to a chat that is not there any more: a crash between a chat's deletion and its huddle's can leave such rows. */
-export function sweepHuddleData(db: FeatureDb<HuddleDatabase>, liveChatIds: ReadonlySet<string>) {
+export async function sweepHuddleData(db: FeatureDb<HuddleDatabase>, liveChatIds: ReadonlySet<string>) {
   const kysely = db.kysely;
   const ids = new Set<string>();
-  for (const row of db.all(kysely.selectFrom('huddles').select('thread_id').distinct())) {
+  for (const row of await db.all(kysely.selectFrom('huddles').select('thread_id').distinct())) {
     ids.add(row.thread_id);
   }
 
-  for (const row of db.all(kysely.selectFrom('huddle_members').select('thread_id').distinct())) {
+  for (const row of await db.all(kysely.selectFrom('huddle_members').select('thread_id').distinct())) {
     ids.add(row.thread_id);
   }
 
-  for (const row of db.all(kysely.selectFrom('chat_hats').select('thread_id').distinct())) {
+  for (const row of await db.all(kysely.selectFrom('chat_hats').select('thread_id').distinct())) {
     ids.add(row.thread_id);
   }
 
-  for (const row of db.all(kysely.selectFrom('huddle_focus').select('thread_id').distinct())) {
+  for (const row of await db.all(kysely.selectFrom('huddle_focus').select('thread_id').distinct())) {
     ids.add(row.thread_id);
   }
 
   for (const id of ids) {
     if (!liveChatIds.has(id)) {
-      dropChatData(db, id);
+      await dropChatData(db, id);
     }
   }
 }

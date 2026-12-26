@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { Transform, Writable, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { DatabaseSync } from 'node:sqlite';
+import type { AppDb } from '../persistence';
 import yauzl from 'yauzl';
 import { ADDED_LATER, featureOfPath, FORMAT, FORMAT_VERSION, MANIFEST, safeEntryName, tablePath, TABLES, type Manifest } from './format';
 import type { Progress } from './export';
 import { copy } from '../../themes/active';
 import { ImportCancelled, ImportError } from './import-error';
 import { backfillThreadIdentity } from '../thread-identity';
-import { wrapSqliteDatabase } from '../persistence';
+import { schemaVersionOf } from './schema-version';
 import { buildImportedBlocks } from './import-blocks';
 import { insertRows, type ImportedRows } from './import-rows';
 
@@ -193,14 +193,11 @@ async function* zipLines(archive: Zip, name: string): AsyncGenerator<string> {
   }
 }
 
-export const schemaVersionOf = (db: DatabaseSync) => Number((db.prepare("SELECT COALESCE(MAX(step), 0) AS n FROM _feature_migrations WHERE feature_id = 'core'").get() as { n: number }).n);
-
 /** What an import would do, without doing it. Closes the zip. */
-export async function previewImport(path: string, db: DatabaseSync): Promise<ImportPreview> {
-  const archive = await openExport(path, schemaVersionOf(db));
+export async function previewImport(path: string, db: AppDb): Promise<ImportPreview> {
+  const archive = await openExport(path, await schemaVersionOf(db));
   try {
-    const appDb = wrapSqliteDatabase(db);
-    const have = new Set((await appDb.selectFrom('threads').select('id').execute()).map((row) => row.id));
+    const have = new Set((await db.selectFrom('threads').select('id').execute()).map((row) => row.id));
     let existingChats = 0;
     for await (const line of zipLines(archive, tablePath('threads'))) {
       if (have.has(JSON.parse(line).id)) {
@@ -223,12 +220,12 @@ export async function previewImport(path: string, db: DatabaseSync): Promise<Imp
 
 export interface ImportOptions {
   path: string;
-  db: DatabaseSync;
+  db: AppDb;
   /** The folder that holds `attachments/` and `contrib/`. */
   dir: string;
   workspaceRoot: string;
   /** Hands a feature its part of the file once the chats are in. Left out, the parts are not read. */
-  importFeature?: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void;
+  importFeature?: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void | Promise<void>;
   signal?: AbortSignal;
   onProgress?: (progress: Progress) => void;
 }
@@ -241,7 +238,7 @@ export async function applyImport(options: ImportOptions): Promise<ImportResult>
     }
   };
 
-  const archive = await openExport(options.path, schemaVersionOf(db));
+  const archive = await openExport(options.path, await schemaVersionOf(db));
   const temporaryDir = mkdtempSync(join(tmpdir(), 'pengy-import-'));
   const totalBytes = Object.values(archive.manifest.files).reduce((total, file) => total + file.size, 0);
   let bytes = 0;
@@ -260,15 +257,14 @@ export async function applyImport(options: ImportOptions): Promise<ImportResult>
     });
     aborted();
 
-    // 2. All the rows in one go. Nothing here waits, so the rest of the app cannot write in between, and a failure undoes it all.
+    // 2. All the rows in one go. The transaction keeps the ID offsets and row inserts together.
     report({ phase: copy.system.import.adding, finishing: true });
-    const { result, ...imported } = insertRows(options, archive.manifest, temporaryDir);
+    const { result, ...imported } = await insertRows(options, archive.manifest, temporaryDir);
     // Chats from an export made before the kind and the title's source were recorded.
-    const appDb = wrapSqliteDatabase(options.db);
-    await backfillThreadIdentity(appDb);
+    await backfillThreadIdentity(db);
     // A file carries a document's text; the blocks it is made of are built here, once.
-    await buildImportedBlocks(appDb);
-    importFeatureParts(options, archive.manifest, temporaryDir, imported);
+    await buildImportedBlocks(db);
+    await importFeatureParts(options, archive.manifest, temporaryDir, imported);
 
     // 3. Files. Files already here are kept.
     report({ phase: copy.system.import.attachments, finishing: false });
@@ -285,7 +281,7 @@ export async function applyImport(options: ImportOptions): Promise<ImportResult>
 const partFileOf = (name: string) => (featureOfPath(name) ? `feature-${featureOfPath(name)}.json` : basename(name));
 
 /** Each feature's part goes to the feature, which brings in what belongs to the chats that were added. One that fails does not undo the import. */
-function importFeatureParts(options: ImportOptions, manifest: Manifest, temporaryDir: string, imported: ImportedRows) {
+async function importFeatureParts(options: ImportOptions, manifest: Manifest, temporaryDir: string, imported: ImportedRows) {
   for (const name of Object.keys(manifest.files)) {
     const id = featureOfPath(name);
     if (!id || !options.importFeature) {
@@ -293,7 +289,7 @@ function importFeatureParts(options: ImportOptions, manifest: Manifest, temporar
     }
 
     try {
-      options.importFeature(id, JSON.parse(readFileSync(join(temporaryDir, partFileOf(name)), 'utf8')), imported.importedChatIds, imported.shift);
+      await options.importFeature(id, JSON.parse(readFileSync(join(temporaryDir, partFileOf(name)), 'utf8')), imported.importedChatIds, imported.shift);
     } catch (e) {
       console.warn(`[import] The part of ${id} could not be brought in:`, e);
     }

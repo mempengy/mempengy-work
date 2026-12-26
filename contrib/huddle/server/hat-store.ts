@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { Kysely } from 'kysely';
-import type { FeatureDb } from '../../../src/feature-api/main';
+import type { HuddleRecords } from './records';
 import { type AvatarLook, DEFAULT_PERSONA, guessField, type HatInput, pickLook } from '../../../src/feature-api/shared';
 import { PRESET_HATS, SHORT_LIMIT, type Hat } from '../common/hats';
 import type { HuddleTeam } from '../common/types';
 import { huddleCopy } from '../copy';
-import type { ChatHatsTable, HatsTable, HuddleDatabase, HuddleTeamsTable } from './db-types';
+import type { ChatHatsTable, HatsTable, HuddleTeamsTable } from './db-types';
 
 const fail = (message: string): never => {
   throw new Error(message);
@@ -13,14 +12,10 @@ const fail = (message: string): never => {
 
 /** The user's own experts. Presets are never stored here: a custom id is always new, so it cannot take a preset's place. */
 export class HatStore {
-  private readonly kysely: Kysely<HuddleDatabase>;
-
   constructor(
-    private readonly db: FeatureDb<HuddleDatabase>,
+    private readonly records: HuddleRecords,
     private readonly personaName: () => string = () => DEFAULT_PERSONA
-  ) {
-    this.kysely = db.kysely;
-  }
+  ) {}
 
   /** An @ name finds one of them: an expert with the agent's name could not be told apart from it. */
   assertNotPersona(name: string): void {
@@ -30,13 +25,13 @@ export class HatStore {
   }
 
   list(): Hat[] {
-    const rows = this.db.all(this.kysely.selectFrom('hats').selectAll().orderBy('created_at', 'asc'));
+    const rows = this.records.rows.hats;
 
     return rows.map(toHat);
   }
 
   get(id: string): Hat | undefined {
-    const row = this.db.first(this.kysely.selectFrom('hats').selectAll().where('id', '=', id));
+    const row = this.records.rows.hats.find((item) => item.id === id);
 
     return row ? toHat(row) : undefined;
   }
@@ -51,31 +46,17 @@ export class HatStore {
     this.assertNotPersona(row.name);
 
     const model = input.model || null;
-    if (input.id && this.get(input.id)) {
-      this.db.run(this.kysely
-          .updateTable('hats')
-          .set({ name: row.name, initials: row.initials, color: row.color, short: row.short, prompt: row.prompt, avatar: row.avatar, model })
-          .where('id', '=', input.id)
-      );
-
-      return this.get(input.id)!;
+    const previous = this.records.rows.hats.find((item) => item.id === input.id);
+    const saved = { ...row, id: previous?.id ?? `custom-${randomUUID().slice(0, 8)}`, model, created_at: previous?.created_at ?? Date.now() };
+    if (previous) {
+      Object.assign(previous, saved);
+      this.records.write((tx) => tx.updateTable('hats').set(saved).where('id', '=', saved.id).execute());
+    } else {
+      this.records.rows.hats.push(saved);
+      this.records.write((tx) => tx.insertInto('hats').values(saved).execute());
     }
 
-    const id = `custom-${randomUUID().slice(0, 8)}`;
-    this.db.run(this.kysely.insertInto('hats').values({
-        id,
-        name: row.name,
-        initials: row.initials,
-        color: row.color,
-        short: row.short,
-        prompt: row.prompt,
-        avatar: row.avatar,
-        model,
-        created_at: Date.now()
-      })
-    );
-
-    return this.get(id)!;
+    return toHat(saved);
   }
 
   remove(id: string): void {
@@ -83,7 +64,8 @@ export class HatStore {
       fail(huddleCopy.expertErrors.presetKeep);
     }
 
-    this.db.run(this.kysely.deleteFrom('hats').where('id', '=', id));
+    this.records.rows.hats = this.records.rows.hats.filter((row) => row.id !== id);
+    this.records.write((tx) => tx.deleteFrom('hats').where('id', '=', id).execute());
   }
 }
 
@@ -166,30 +148,26 @@ function toHat(row: HatsTable): Hat {
  * and the user can make one permanent.
  */
 export class ChatHatStore {
-  private readonly kysely: Kysely<HuddleDatabase>;
-
   constructor(
-    private readonly db: FeatureDb<HuddleDatabase>,
+    private readonly records: HuddleRecords,
     private readonly custom: HatStore
-  ) {
-    this.kysely = db.kysely;
-  }
+  ) {}
 
   list(threadId: string): Hat[] {
-    const rows = this.db.all(this.kysely.selectFrom('chat_hats').selectAll().where('thread_id', '=', threadId).orderBy('created_at', 'asc'));
+    const rows = this.records.rows.chatHats.filter((row) => row.thread_id === threadId);
 
     return rows.map(toChatHat);
   }
 
   /** The hatched experts of every chat. */
   listAll(): Hat[] {
-    const rows = this.db.all(this.kysely.selectFrom('chat_hats').selectAll());
+    const rows = this.records.rows.chatHats;
 
     return rows.map(toChatHat);
   }
 
   get(threadId: string, id: string): Hat | undefined {
-    const row = this.db.first(this.kysely.selectFrom('chat_hats').selectAll().where('thread_id', '=', threadId).where('id', '=', id));
+    const row = this.records.rows.chatHats.find((item) => item.thread_id === threadId && item.id === id);
 
     return row ? toChatHat(row) : undefined;
   }
@@ -197,25 +175,17 @@ export class ChatHatStore {
   /** Gives a copy of the chat the same hatched experts, under new ids. Returns old id to new id. */
   copyThread(fromThreadId: string, toThreadId: string): Map<string, string> {
     const map = new Map<string, string>();
-    const rows = this.db.all(this.kysely.selectFrom('chat_hats').selectAll().where('thread_id', '=', fromThreadId).orderBy('created_at', 'asc'));
-    this.db.transaction(() => {
-      for (const row of rows) {
-        const id = `hatched-${randomUUID().slice(0, 8)}`;
-        this.db.run(this.kysely.insertInto('chat_hats').values({
-            id,
-            thread_id: toThreadId,
-            name: row.name,
-            initials: row.initials,
-            color: row.color,
-            short: row.short,
-            prompt: row.prompt,
-            avatar: row.avatar,
-            created_at: row.created_at
-          })
-        );
-        map.set(row.id, id);
-      }
+    const rows = this.records.rows.chatHats.filter((row) => row.thread_id === fromThreadId);
+    const copies = rows.map((row) => {
+      const id = `hatched-${randomUUID().slice(0, 8)}`;
+      map.set(row.id, id);
+
+      return { ...row, id, thread_id: toThreadId };
     });
+    if (copies.length) {
+      this.records.rows.chatHats.push(...copies);
+      this.records.write((tx) => tx.insertInto('chat_hats').values(copies).execute());
+    }
 
     return map;
   }
@@ -234,20 +204,11 @@ export class ChatHatStore {
     }
 
     const id = `hatched-${randomUUID().slice(0, 8)}`;
-    this.db.run(this.kysely.insertInto('chat_hats').values({
-        id,
-        thread_id: threadId,
-        name: row.name,
-        initials: row.initials,
-        color: row.color,
-        short: row.short,
-        prompt: row.prompt,
-        avatar: row.avatar,
-        created_at: Date.now()
-      })
-    );
+    const saved = { ...row, id, thread_id: threadId, created_at: Date.now() };
+    this.records.rows.chatHats.push(saved);
+    this.records.write((tx) => tx.insertInto('chat_hats').values(saved).execute());
 
-    return this.get(threadId, id)!;
+    return toChatHat(saved);
   }
 
   /**
@@ -275,14 +236,20 @@ export class ChatHatStore {
       avatar: hat.avatar,
       model: null
     });
-    this.db.transaction(() => {
-      const huddleIds = this.db.all(this.kysely.selectFrom('huddles').select('id').where('thread_id', '=', threadId)).map((row) => row.id);
+    const huddleIds = this.records.rows.huddles.filter((row) => row.thread_id === threadId).map((row) => row.id);
+    for (const member of this.records.rows.members) {
+      if (member.hat_id === id && huddleIds.includes(member.huddle_id)) {
+        member.hat_id = saved.id;
+      }
+    }
+
+    this.records.rows.chatHats = this.records.rows.chatHats.filter((row) => row.id !== id);
+    this.records.write(async (tx) => {
       if (huddleIds.length > 0) {
-        this.db.run(this.kysely.updateTable('huddle_members').set({ hat_id: saved.id }).where('hat_id', '=', id).where('huddle_id', 'in', huddleIds)
-        );
+        await tx.updateTable('huddle_members').set({ hat_id: saved.id }).where('hat_id', '=', id).where('huddle_id', 'in', huddleIds).execute();
       }
 
-      this.db.run(this.kysely.deleteFrom('chat_hats').where('id', '=', id));
+      await tx.deleteFrom('chat_hats').where('id', '=', id).execute();
     });
 
     return saved;
@@ -309,14 +276,10 @@ export function hatLookup(store: HatStore, chat?: ChatHatStore): (id: string, th
 
 /** The saved teams of experts. */
 export class TeamStore {
-  private readonly kysely: Kysely<HuddleDatabase>;
-
-  constructor(private readonly db: FeatureDb<HuddleDatabase>) {
-    this.kysely = db.kysely;
-  }
+  constructor(private readonly records: HuddleRecords) {}
 
   list(): HuddleTeam[] {
-    const rows = this.db.all(this.kysely.selectFrom('huddle_teams').selectAll().orderBy('created_at', 'asc'));
+    const rows = this.records.rows.teams;
 
     return rows.map(toTeam);
   }
@@ -334,9 +297,10 @@ export class TeamStore {
 
     const hatIds = JSON.stringify([...new Set(input.hatIds)]);
     if (input.id) {
-      const found = this.db.first(this.kysely.selectFrom('huddle_teams').selectAll().where('id', '=', input.id));
+      const found = this.records.rows.teams.find((item) => item.id === input.id);
       if (found) {
-        this.db.run(this.kysely.updateTable('huddle_teams').set({ name, hat_ids: hatIds }).where('id', '=', input.id));
+        Object.assign(found, { name, hat_ids: hatIds });
+        this.records.write((tx) => tx.updateTable('huddle_teams').set({ name, hat_ids: hatIds }).where('id', '=', found.id).execute());
 
         return toTeam({ ...found, name, hat_ids: hatIds });
       }
@@ -344,13 +308,16 @@ export class TeamStore {
 
     const id = `team-${randomUUID().slice(0, 8)}`;
     const now = Date.now();
-    this.db.run(this.kysely.insertInto('huddle_teams').values({ id, name, hat_ids: hatIds, created_at: now }));
+    const saved = { id, name, hat_ids: hatIds, created_at: now };
+    this.records.rows.teams.push(saved);
+    this.records.write((tx) => tx.insertInto('huddle_teams').values(saved).execute());
 
     return toTeam({ id, name, hat_ids: hatIds, created_at: now });
   }
 
   remove(id: string): void {
-    this.db.run(this.kysely.deleteFrom('huddle_teams').where('id', '=', id));
+    this.records.rows.teams = this.records.rows.teams.filter((row) => row.id !== id);
+    this.records.write((tx) => tx.deleteFrom('huddle_teams').where('id', '=', id).execute());
   }
 }
 

@@ -1,5 +1,4 @@
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,11 +12,11 @@ import { DataTransfer } from '../../src/main/transfer/service';
 function library() {
   const top = mkdtempSync(join(tmpdir(), 'pengy-transfer-'));
   const paths = appPaths(join(top, 'data'), join(top, 'cache'));
-  const { db, threads, transcripts } = openStores(join(top, 'pengy.db'));
-  const artifacts = new ArtifactStore(wrapSqliteDatabase(db));
+  const { appDb, threads, transcripts } = openStores(join(top, 'pengy.db'));
+  const artifacts = new ArtifactStore(appDb);
   const seen: DataProgress[] = [];
   const transfer = new DataTransfer({
-    db,
+    db: appDb,
     threads,
     transcripts,
     artifacts,

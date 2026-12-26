@@ -3,33 +3,78 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createSqliteBackend, sqliteSchema, wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { postgresSchema } from '../../src/main/persistence/postgres-dialect';
+import { openLocalDatabase } from '../../src/main/persistence/sqlite-local';
+import { ThreadStore } from '../../src/main/db';
 import { DatabaseSync } from 'node:sqlite';
 import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely';
-import { computerMigrations } from '../../contrib/computer/server/database-steps';
-import { workerMigrations } from '../../contrib/worker/server/steps';
-import { migrations as codeReviewMigrations } from '../../contrib/code-review/server/migrations';
-import { buildHuddleMigrations } from '../../contrib/huddle/server/steps';
+import { buildMigrations as computerMigrations } from '../../contrib/computer/server/migrations';
+import { buildMigrations as workerMigrations } from '../../contrib/worker/server/migrations';
+import { buildMigrations as codeReviewMigrations } from '../../contrib/code-review/server/migrations';
+import { buildMigrations as buildHuddleMigrations } from '../../contrib/huddle/server/migrations';
 import {
   buildCoreMigrations,
   LocalBlobStore,
   openAppDatabase,
   openFeatureDb,
-  openMemoryDatabase,
   runKyselyMigrations,
   runMigrations,
-  wrapSqliteDatabase,
   type MigrationStep
 } from '../../src/main/persistence';
 
 describe('Kysely NodeSqliteDialect & migrations', () => {
+  it('upgrades a populated legacy file and preserves its search index across restarts', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pengy-upgrade-'));
+    const file = join(dir, 'app.db');
+    try {
+      const legacy = openLocalDatabase(file);
+      const thread = await new ThreadStore(legacy.appDb).create(null, 'm', { title: 'Migration history' });
+      await legacy.appDb.destroy();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const db = await openAppDatabase(createSqliteBackend(file));
+        try {
+          const hits = await new ThreadStore(db).searchTitles('mig hist', 'work');
+          assert.deepEqual(
+            hits.map((hit) => hit.id),
+            [thread.id]
+          );
+          const history = await db.introspection.getTables({ withInternalKyselyTables: true });
+          assert.ok(history.some((table) => table.name === 'kysely_migrations'));
+        } finally {
+          await db.destroy();
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rolls back a failed feature step and allows retry on the same connection', async () => {
+    const db = await openAppDatabase(createSqliteBackend(':memory:'));
+    const create = 'CREATE TABLE example (id INTEGER PRIMARY KEY)';
+    try {
+      await assert.rejects(
+        openFeatureDb(db, 'demo', [
+          async (tx) => {
+            await tx.schema.createTable('example').addColumn('id', 'integer').execute();
+            throw new Error('interrupted');
+          }
+        ]),
+        /interrupted/
+      );
+      await openFeatureDb(db, 'demo', [create]);
+      await openFeatureDb(db, 'demo', [create]);
+    } finally {
+      await db.destroy();
+    }
+  });
+
   it('opens an in-memory database, inserts and queries with owner_id default', async () => {
-    const db = await openMemoryDatabase();
+    const db = await openAppDatabase(createSqliteBackend(':memory:'));
     try {
       await db.insertInto('workspaces').values({ id: 'ws-1', name: 'Personal', created_at: 100 }).execute();
-      await db
-        .insertInto('projects')
-        .values({ id: 'proj-1', workspace_id: 'ws-1', name: 'Q4 Brief', created_at: 101 })
-        .execute();
+      await db.insertInto('projects').values({ id: 'proj-1', workspace_id: 'ws-1', name: 'Q4 Brief', created_at: 101 }).execute();
 
       const row = await db.selectFrom('projects').selectAll().where('id', '=', 'proj-1').executeTakeFirst();
       assert.ok(row);
@@ -45,11 +90,11 @@ describe('Kysely NodeSqliteDialect & migrations', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pengy-db-'));
     const file = join(dir, 'app.sqlite');
     try {
-      const db1 = await openAppDatabase(file);
+      const db1 = await openAppDatabase(createSqliteBackend(file));
       await db1.insertInto('workspaces').values({ id: 'ws-disk', name: 'Disk WS', created_at: 1 }).execute();
       await db1.destroy();
 
-      const db2 = await openAppDatabase(file);
+      const db2 = await openAppDatabase(createSqliteBackend(file));
       const found = await db2.selectFrom('workspaces').select(['id', 'name', 'owner_id']).where('id', '=', 'ws-disk').executeTakeFirst();
       assert.deepEqual(found, { id: 'ws-disk', name: 'Disk WS', owner_id: 'local' });
       await db2.destroy();
@@ -59,7 +104,7 @@ describe('Kysely NodeSqliteDialect & migrations', () => {
   });
 
   it('rolls back failed transactions cleanly', async () => {
-    const db = await openMemoryDatabase();
+    const db = await openAppDatabase(createSqliteBackend(':memory:'));
     try {
       await assert.rejects(
         db.transaction().execute(async (tx) => {
@@ -77,13 +122,16 @@ describe('Kysely NodeSqliteDialect & migrations', () => {
   });
 
   it('serializes concurrent transactions on the single SQLite connection', async () => {
-    const db = await openMemoryDatabase();
+    const db = await openAppDatabase(createSqliteBackend(':memory:'));
     try {
       await Promise.all(
         [1, 2, 3, 4, 5].map((n) =>
           db.transaction().execute(async (tx) => {
             await new Promise((resolve) => setTimeout(resolve, 10 - n));
-            await tx.insertInto('workspaces').values({ id: `ws-${n}`, name: `WS ${n}`, created_at: n }).execute();
+            await tx
+              .insertInto('workspaces')
+              .values({ id: `ws-${n}`, name: `WS ${n}`, created_at: n })
+              .execute();
           })
         )
       );
@@ -103,7 +151,7 @@ describe('Kysely NodeSqliteDialect & migrations', () => {
       `CREATE TABLE contrib_demo_items (id TEXT PRIMARY KEY, label TEXT NOT NULL)`,
       `CREATE INDEX contrib_demo_items_label ON contrib_demo_items (label)`
     ];
-    const db = await openMemoryDatabase();
+    const db = await openAppDatabase(createSqliteBackend(':memory:'));
     try {
       const demo = await openFeatureDb<DemoDb>(db, 'demo', steps);
       await demo.insertInto('contrib_demo_items').values({ id: '1', label: 'hello' }).execute();
@@ -153,10 +201,10 @@ describe('LocalBlobStore', () => {
 describe('Kysely Migrator & portable db.schema', () => {
   it('runs all 4 contrib migration maps via Kysely Migrator on SQLite (idempotently)', async () => {
     const sets = [
-      ['computer', computerMigrations],
-      ['worker', workerMigrations],
-      ['code_review', codeReviewMigrations],
-      ['huddle', buildHuddleMigrations('sqlite')]
+      ['computer', computerMigrations(sqliteSchema)],
+      ['worker', workerMigrations(sqliteSchema)],
+      ['code_review', codeReviewMigrations(sqliteSchema)],
+      ['huddle', buildHuddleMigrations(sqliteSchema)]
     ] as const;
 
     for (const [name, migrations] of sets) {
@@ -207,7 +255,13 @@ describe('Kysely Migrator & portable db.schema', () => {
     });
 
     try {
-      const all = [buildCoreMigrations('postgres'), computerMigrations, workerMigrations, codeReviewMigrations, buildHuddleMigrations('postgres')];
+      const all = [
+        buildCoreMigrations(postgresSchema),
+        computerMigrations(postgresSchema),
+        workerMigrations(postgresSchema),
+        codeReviewMigrations(postgresSchema),
+        buildHuddleMigrations(postgresSchema)
+      ];
       for (const migrations of all) {
         for (const migration of Object.values(migrations)) {
           await migration.up(pgDb);

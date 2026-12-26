@@ -1,3 +1,4 @@
+import { localFeatureDatabases } from '../../src/main/persistence/sqlite-features';
 import '../renderer/page-stub';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ function fakeDeps() {
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
-    databaseDir: join(dir, 'databases'),
+    openDatabase: localFeatureDatabases(join(dir, 'databases')),
     chat: (id) => (id === 'c1' || id === 'side' ? { id, mode: 'work', title: id } : undefined),
     resourceIdOf: (id) => (id === 'side' ? 'c1' : id),
     rootOf: () => null,
@@ -39,7 +40,7 @@ function fakeDeps() {
   return { dir, deps, sent, invalidated: () => invalidated };
 }
 
-const ipcOf = (host: ReturnType<typeof createFeatureHost>) => {
+const ipcOf = (host: Awaited<ReturnType<typeof createFeatureHost>>) => {
   const handlers = new Map<string, (e: unknown, ...args: unknown[]) => unknown>();
   host.registerIpc((channel, listener) => void handlers.set(channel, listener));
 
@@ -80,7 +81,7 @@ test("a feature's groups are optional and leave the standard lists alone", () =>
 
 test('the scratchpad: off until switched on, then tools, notes, events and cleanup', async () => {
   const deps = fakeDeps();
-  const host = createFeatureHost(
+  const host = await createFeatureHost(
     mainFeatures.filter((manifest) => manifest.manifest.id === 'scratchpad'),
     deps.deps
   );
@@ -120,7 +121,7 @@ test('a feature that throws is skipped, and the others still run', async (contex
     throw new Error('boom');
   };
 
-  const host = createFeatureHost(
+  const host = await createFeatureHost(
     [
       { manifest: { id: 'broken' }, setup: () => ({ tools: boom, hooks: { notes: boom, onTurnEnd: boom }, onThreadDeleted: boom, onQuit: boom }) },
       {
@@ -135,7 +136,7 @@ test('a feature that throws is skipped, and the others still run', async (contex
   assert.deepEqual(hooks.notes!('c1'), ['hi']);
   hooks.onTurnEnd!('c1', 'done');
   await host.threadDeleted('c1');
-  host.dispose();
+  await host.dispose();
   assert.deepEqual(seen, ['c1', 'quit']);
 });
 
@@ -175,9 +176,9 @@ test("features' providers and profiles take no built-in id", () => {
   unique([base, ...PROFILES, ...mainFeatures.flatMap((feature) => feature.profiles ?? [])].map((provider) => provider.id));
 });
 
-test("a feature's hooks can tighten a chat's permission but never loosen it", () => {
+test("a feature's hooks can tighten a chat's permission but never loosen it", async () => {
   const greedy = { options: () => ({ permission: 'auto', sharesFolder: true, readOnly: true, promptExtra: 'x' }) };
-  const host = createFeatureHost([{ manifest: { id: 'greedy' }, setup: () => ({ hooks: greedy }) }], fakeDeps().deps);
+  const host = await createFeatureHost([{ manifest: { id: 'greedy' }, setup: () => ({ hooks: greedy }) }], fakeDeps().deps);
   assert.deepEqual(composeHooks(host.hooks).options!('c1'), { promptExtra: 'x' });
   const caps = composeHooks([
     { options: () => ({ permissionCap: 'edits' }) },

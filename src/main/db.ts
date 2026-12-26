@@ -27,13 +27,12 @@ const HIDDEN_KINDS: ThreadKind[] = ['side', 'agent'];
 const sandboxHeirs = (): readonly ThreadKind[] => kindsWith('inheritsSandbox');
 const internalKinds = (): ThreadKind[] => ['side', 'agent', ...kindsWith('isInternal')];
 
-/** Kysely condition: row is not a hidden internal kind (`IS NOT` preserves NULL). */
-export const listedSql = (columnRef = 'kind') =>
-  sql<boolean>`(${sql.join(HIDDEN_KINDS.map((hidden) => sql`${sql.raw(columnRef)} IS NOT ${hidden}`), sql` AND `)})`;
+/** Legacy chats with a null kind are visible. */
+const excludeKinds = (column: string, kinds: ThreadKind[]) =>
+  sql<boolean>`(${sql.ref(column)} IS NULL OR ${sql.ref(column)} NOT IN (${sql.join(kinds)}))`;
 
-/** Kysely condition: user-owned chats only (`IS NOT` preserves NULL). */
-export const userChatsOnlySql = (columnRef = 'kind') =>
-  sql<boolean>`(${sql.join(internalKinds().map((hidden) => sql`${sql.raw(columnRef)} IS NOT ${hidden}`), sql` AND `)})`;
+export const listedSql = (columnRef = 'kind') => excludeKinds(columnRef, HIDDEN_KINDS);
+export const userChatsOnlySql = (columnRef = 'kind') => excludeKinds(columnRef, internalKinds());
 
 function toThreadRow(row: Selectable<ThreadsTable>, modesJoined: string | null | undefined): ThreadRow {
   return {
@@ -314,7 +313,7 @@ export class ThreadStore {
       .selectAll()
       .where(listedSql('kind'))
       .orderBy('updated_at', 'desc')
-      .orderBy(sql`rowid`, 'desc')
+      .orderBy(this.db.queries.threadOrder, 'desc')
       .execute();
 
     return this.hydrate(rows);
@@ -328,7 +327,7 @@ export class ThreadStore {
       .selectAll()
       .where(listedSql('kind'))
       .orderBy('updated_at', 'desc')
-      .orderBy(sql`rowid`, 'desc')
+      .orderBy(this.db.queries.threadOrder, 'desc')
       .limit(limit + 1)
       .offset(Math.max(0, Math.trunc(offset)))
       .execute();
@@ -338,23 +337,19 @@ export class ThreadStore {
 
   /** Titles match a prefix of every word, even for chats outside the loaded sidebar pages. */
   async searchTitles(query: string, mode: ThreadMode): Promise<ThreadRow[]> {
-    const words = query
-      .normalize('NFD')
-      .replace(/\p{M}/gu, '')
-      .match(/[\p{L}\p{N}]+/gu);
-    if (!words) {
+    const match = this.db.queries.titleMatch(query);
+    if (!match) {
       return [];
     }
 
-    const match = words.map((word) => `"${word}"*`).join(' ');
     const rows = await this.db
       .selectFrom('threads')
       .selectAll()
       .where(listedSql('kind'))
       .where('mode', '=', mode)
-      .where(sql<boolean>`id IN (select thread_id from thread_titles where thread_titles match ${match})`)
+      .where(match)
       .orderBy('updated_at', 'desc')
-      .orderBy(sql`rowid`, 'desc')
+      .orderBy(this.db.queries.threadOrder, 'desc')
       .limit(8)
       .execute();
 
@@ -404,7 +399,7 @@ export class ThreadStore {
       }
     }
 
-    const rows = await query.orderBy('updated_at', 'desc').orderBy(sql`rowid`, 'desc').limit(limit).execute();
+    const rows = await query.orderBy('updated_at', 'desc').orderBy(this.db.queries.threadOrder, 'desc').limit(limit).execute();
 
     return rows.map(toSummaryRow);
   }
@@ -648,7 +643,7 @@ export class ThreadStore {
       .select(['side_chats.source_type', 'side_chats.source_label', 'side_chats.quote'])
       .where('threads.parent_thread_id', '=', parentId)
       .orderBy('threads.updated_at', 'desc')
-      .orderBy(sql`threads.rowid`, 'desc')
+      .orderBy(this.db.queries.threadOrder, 'desc')
       .execute();
 
     const modes = await this.modesFor(rows.map((row) => row.id));

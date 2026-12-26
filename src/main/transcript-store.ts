@@ -3,9 +3,7 @@ import { provisionalTitle } from '../shared/title';
 import type { AgentEvent, ThreadMode } from '../shared/events';
 import type { Attachment } from '../shared/attachments';
 import type { ContentHit, ThreadItem } from '../shared/ipc';
-import { HIT_END, HIT_START } from '../shared/search';
 import { listedSql, userChatsOnlySql, type ThreadStore } from './db';
-import { toMatch } from './fts';
 import type { AppDb } from './persistence';
 import type { ThreadKind } from './persistence/schema';
 import type { TurnRecord } from './snapshots';
@@ -242,7 +240,7 @@ export class TranscriptStore {
       .selectFrom('items')
       .select('id')
       .where('thread_id', '=', threadId)
-      .where(sql<boolean>`instr(json, ${text}) > 0`)
+      .where(this.db.queries.containsText(text))
       .limit(1)
       .executeTakeFirst();
 
@@ -298,34 +296,14 @@ export class TranscriptStore {
    * ends with `run_end` too (reason "interrupted"), so those are not listed.
    */
   async orphanedRuns(): Promise<string[]> {
-    const result = await sql<{ thread_id: string }>`
-      SELECT t.id AS thread_id FROM threads t
-      WHERE (
-        SELECT json_extract(i.json, '$.type') FROM items i INDEXED BY items_thread
-        WHERE i.thread_id = t.id AND i.kind = 'event'
-          AND json_extract(i.json, '$.type') IN ('run_start', 'run_end')
-        ORDER BY i.id DESC LIMIT 1
-      ) = 'run_start'`.execute(this.db);
-
-    return result.rows.map((row) => row.thread_id);
+    return this.db.queries.orphanedRuns(this.db);
   }
 
   /** Chats whose messages match `query`, best first, one hit per chat. Words match by prefix, so results follow the typing. */
   async search(query: string, limit = 20): Promise<ContentHit[]> {
-    const match = toMatch(query);
-    if (!match) {
-      return [];
-    }
-
     await this.flushAll();
-    const result = await sql<ContentHit>`
-      SELECT f.thread_id AS threadId, snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
-      FROM items_fts f JOIN threads t ON t.id = f.thread_id
-      WHERE items_fts MATCH ${match} AND ${listedSql('t.kind')}
-      ORDER BY rank LIMIT ${limit * 5}`.execute(this.db);
-    const seen = new Set<string>();
-
-    return result.rows.filter((row) => !seen.has(row.threadId) && !!seen.add(row.threadId)).slice(0, limit);
+    const rows = await this.db.queries.searchContent(this.db, query, [listedSql('t.kind')], limit);
+    return rows.map(({ threadId, snippet }) => ({ threadId, snippet }));
   }
 
   /** Searches chat transcripts with optional scope filters for project, workspace, parent thread, or a single thread. */
@@ -347,15 +325,10 @@ export class TranscriptStore {
       limit?: number;
     } = {}
   ): Promise<ScopedContentHit[]> {
-    const match = toMatch(query);
-    if (!match) {
-      return [];
-    }
-
     await this.flushAll();
-    const conditions = [sql`items_fts MATCH ${match}`];
+    const conditions = [];
     if (threadId) {
-      conditions.push(sql`f.thread_id = ${threadId}`);
+      conditions.push(sql`t.id = ${threadId}`);
     } else if (parentThreadId) {
       conditions.push(sql`t.parent_thread_id = ${parentThreadId}`);
     } else {
@@ -370,16 +343,7 @@ export class TranscriptStore {
       }
     }
 
-    const where = sql.join(conditions, sql` AND `);
-    const result = await sql<ScopedContentHit>`
-      SELECT f.thread_id AS threadId, t.title AS title, t.kind AS kind, t.mode AS mode, t.updated_at AS updatedAt,
-             snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
-      FROM items_fts f JOIN threads t ON t.id = f.thread_id
-      WHERE ${where}
-      ORDER BY rank LIMIT ${limit * 5}`.execute(this.db);
-    const seen = new Set<string>();
-
-    return result.rows.filter((row) => !seen.has(row.threadId) && !!seen.add(row.threadId)).slice(0, limit);
+    return this.db.queries.searchContent(this.db, query, conditions, limit);
   }
 
   /** Whether any saved transcript still refers to this shown item. */
@@ -429,11 +393,6 @@ export class TranscriptStore {
   }
 
   private async insert(threadId: string, kind: string, payload: unknown, at = Date.now()): Promise<number> {
-    const result = await this.db
-      .insertInto('items')
-      .values({ thread_id: threadId, kind, json: JSON.stringify(payload), at })
-      .executeTakeFirst();
-
-    return Number(result.insertId ?? 0);
+    return this.db.queries.insertItem(this.db, { thread_id: threadId, kind, json: JSON.stringify(payload), at });
   }
 }

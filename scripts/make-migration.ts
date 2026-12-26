@@ -389,8 +389,8 @@ export function rebuildIndexBarrel(dir: string, isCore: boolean): string {
     .sort();
 
   const headerImports = isCore
-    ? `import type { SqlDialect } from '../database';\nimport type { MigrationMap } from '../migrator';\nimport { compileMigrationModulesToSqlite, type MigrationModule } from '../schema-dsl';`
-    : `import { compileMigrationModulesToSqlite, type MigrationModule, type SqlDialect } from '../../../../src/feature-api/main';`;
+    ? `import type { SqlDialect } from '../database';\nimport type { MigrationMap } from '../migrator';\nimport type { MigrationModule } from '../schema-dsl';`
+    : `import type { MigrationModule, SqlDialect } from '../../../../src/feature-api/main';`;
 
   const moduleImports = files.map((file) => {
     const stem = file.replace(/\.ts$/, '');
@@ -420,11 +420,6 @@ export function buildMigrations(dialect: SqlDialect)${returnType} {
 ${entries.join(',\n')}
   };
 }
-
-export const migrations = buildMigrations('sqlite');
-
-/** Compiled SQLite DDL statements derived from all migrations via Kysely's \`SqliteQueryCompiler\`. */
-export const compiledSqliteSteps = (): readonly string[] => compileMigrationModulesToSqlite(migrationModules);
 `;
 }
 

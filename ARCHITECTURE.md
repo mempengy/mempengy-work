@@ -6,7 +6,7 @@ Mempengy Work is an Electron app: a main process that runs the agent and owns th
 
 | Folder          | Runs in               | Has                                             | Does not have             |
 | --------------- | --------------------- | ----------------------------------------------- | ------------------------- |
-| `src/main/`     | Electron main process | Node, the file system, SQLite, the agent, tools | the DOM                   |
+| `src/main/`     | Electron main process | Node, the file system, database adapters, the agent, tools | the DOM                   |
 | `src/renderer/` | The window            | the DOM, Preact, signals                        | Node                      |
 | `src/shared/`   | Both                  | pure types and logic                            | anything process-specific |
 
@@ -45,12 +45,12 @@ contrib/<id>/
 
 ### What the core gives a feature
 
-- **Main process.** `FeatureContext` (`src/main/contrib-host/types.ts`): settings, a data folder, a SQLite file of its own (`database(steps)`), the chat's id, mode and folder, `push` for events, and the sandbox. It hands the core what it makes as a `FeatureRuntime`: tools, run hooks, IPC handlers, `onThreadDeleted`, `onThreadForked`, `search`, `exportData`, `importData`, `sweepOrphans`, `partRules`, `windows` and `fileEngine`.
+- **Main process.** `FeatureContext` (`src/main/contrib-host/types.ts`): settings, a data folder, a database of its own (`database(migrationModules)`), the chat's id, mode and folder, `push` for events, and the sandbox. It hands the core what it makes as a `FeatureRuntime`: tools, run hooks, IPC handlers, `onThreadDeleted`, `onThreadForked`, `search`, `exportData`, `importData`, `sweepOrphans`, `partRules`, `windows` and `fileEngine`.
 - **Window.** `RendererFeature` (`src/renderer/src/contrib-host/types.ts`): tabs (`FeatureTab`, which may be a native view), settings pages, tool wording and tool views, `artifactTypes`. The chat takes slots through `fillChatSlots` (`src/renderer/src/chat-slots.tsx`): a strip under the header, a live card under the rows, cards for approvals, tool icons, groups, and the places a turn worked in.
 - **One entry point.** A feature imports from the core only through `src/feature-api/` (`main.ts`, `renderer.ts`, `shared.ts`), which only re-exports, plus the design system's parts in `@/components/ui/`. The core may move anything behind it as long as those names keep working; a feature that needs another name asks for it in the same change. A feature that declares capabilities is not held to the facade yet, and shrinking what it reaches around it is the next step.
 - **One bus.** The core says what happened on `src/main/event-bus.ts` (`turnEnded`, `documentChanged`); a feature listens with `listen(bus)`. A new event is one line in `AppEvents` and one `emit`.
 - **Capabilities.** What the core keeps to itself, a feature asks for in its manifest: `participants`, `claims`, `agent-extension`, `full-hooks`, `runs`, `core-stores` (`CAPABILITIES` in `src/shared/contrib.ts`). A part that needs one is ignored without it (`src/main/contrib-host/privileged.ts`). The huddle declares all of them, the kinds of artifact declare `core-stores`, and a plain tool feature declares none. Boot joins what the features give (`src/main/first-party.ts`); it never asks for a feature by name.
-- **Data.** Each feature keeps its tables in its own SQLite file, exports and imports them as JSON, and deletes a removed chat's rows itself. The core keeps only owner, kind and label on a thread.
+- **Data.** Each feature has its own database, exports and imports them as JSON, and deletes a removed chat's rows itself. The core keeps only owner, kind and label on a thread. The library selects a backend for the app and its features. The local adapter uses one file per feature.
 
 ### Kinds of artifact
 

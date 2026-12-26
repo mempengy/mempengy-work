@@ -152,10 +152,11 @@ export class ProjectStore {
     }: { workspaceId: string; name: string; instructions: string; folderPath: string | null; mode?: ThreadMode },
     tx: DbLike = this.db
   ): Promise<ProjectInfo> {
-    const row = await tx
+    const id = randomUUID();
+    await tx
       .insertInto('projects')
       .values({
-        id: randomUUID(),
+        id,
         workspace_id: workspaceId,
         name: clean(name, copy.system.projects.project),
         instructions,
@@ -163,8 +164,8 @@ export class ProjectStore {
         mode,
         created_at: Date.now()
       })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+      .execute();
+    const row = await tx.selectFrom('projects').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
 
     return toProject(row);
   }

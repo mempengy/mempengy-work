@@ -54,7 +54,7 @@ interface ComputerDeps {
 }
 
 /** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
-export function createComputer({ context, database, worksAlone, personaName }: ComputerDeps): FeatureRuntime {
+export async function createComputer({ context, database, worksAlone, personaName }: ComputerDeps): Promise<FeatureRuntime> {
   let started: FirstPartyStartDeps | undefined;
   const stopRun = (threadId: string) => started?.runs.stop(threadId);
   const stored = context.settings.read<{ mode?: ComputerMode }>({});
@@ -68,6 +68,7 @@ export function createComputer({ context, database, worksAlone, personaName }: C
     return mode;
   };
   const chats = new ChatAccessStore(database);
+  await chats.whenReady();
   const access = new ComputerAccess({
     mode: () => mode,
     allowAlways: () => void setMode('always'),
@@ -187,6 +188,7 @@ export function createComputer({ context, database, worksAlone, personaName }: C
     },
     onThreadDeleted: (threadId) => chats.forget(threadId),
     sweepOrphans: (liveChatIds) => chats.sweep(liveChatIds),
+    flush: () => chats.flush(),
     onQuit: () => void electron.globalShortcut.unregisterAll()
   };
 }

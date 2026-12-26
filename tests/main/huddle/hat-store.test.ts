@@ -57,7 +57,7 @@ test('a saved team keeps its experts in order, and an edit keeps its id', () => 
   assert.equal(teams.list().length, 0);
 });
 
-test('a description over the limit is refused, and one cut mid-word by the old limit is tidied on read', () => {
+test('a description over the limit is refused, and one cut mid-word by the old limit is tidied on read', async () => {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
   const hats = new HatStore(huddleDbOf(db));
@@ -67,7 +67,9 @@ test('a description over the limit is refused, and one cut mid-word by the old l
 
   const cutOff = 'Stress-tests access, identity, blast radius and auditability of an agentic emplo';
   const featureDb = huddleDbOf(db);
-  featureDb.run(featureDb.kysely.updateTable('hats').set({ short: cutOff }).where('id', '=', hat.id));
+  await featureDb.flush();
+  await featureDb.db.run(featureDb.db.kysely.updateTable('hats').set({ short: cutOff }).where('id', '=', hat.id));
+  await featureDb.reload();
   assert.equal(hats.get(hat.id)?.short, 'Stress-tests access, identity, blast radius and auditability of an agentic…');
 });
 

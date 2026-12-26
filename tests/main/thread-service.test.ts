@@ -1,4 +1,3 @@
-import { dropChatData } from '../../contrib/huddle/server/data';
 import { toFeatureEvent } from '../../contrib/huddle/common/events';
 import { ChatHatStore, HatStore } from '../../contrib/huddle/server/hat-store';
 import type { HuddleStore } from '../../contrib/huddle/server/store';
@@ -212,7 +211,7 @@ test("deleting a chat also deletes its huddle members' chats, the removed ones t
   const chatHats = new ChatHatStore(huddleDbOf(db), new HatStore(huddleDbOf(db)));
   const service = new ThreadService({
     ...deps,
-    hooks: [huddleThreadHooks({ huddles, chatHats, transcripts, forget, drop: (id) => dropChatData(huddleDbOf(db), id) })]
+    hooks: [huddleThreadHooks({ huddles, chatHats, transcripts, forget, drop: (id) => huddleDbOf(db).drop(id) })]
   });
   await service.delete(id);
   assert.ok(!(await threads.get(id)));
@@ -259,7 +258,7 @@ test('forking copies the huddles in the copied transcript with their members, fl
   await turn('one', 'cp-1');
   const service = new ThreadService({
     ...deps,
-    hooks: [huddleThreadHooks({ huddles, chatHats, transcripts, forget: () => undefined, drop: (id) => dropChatData(huddleDbOf(db), id) })]
+    hooks: [huddleThreadHooks({ huddles, chatHats, transcripts, forget: () => undefined, drop: (id) => huddleDbOf(db).drop(id) })]
   });
   const forked = await service.fork(id);
 

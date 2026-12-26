@@ -29,11 +29,12 @@ function parseApps(raw: string | undefined): string[] {
 export class ChatAccessStore {
   private readonly db;
   private readonly cache = new Map<string, CachedAccess>();
+  private pending = Promise.resolve();
+  private failure: unknown;
   private readonly hydrated: Promise<void>;
 
   constructor(database: FeatureDb<ComputerDatabase>) {
     this.db = database.kysely;
-    // Load existing rows synchronously-enough for startup via hydrate(), and keep the promise for async callers/tests.
     this.hydrated = this.hydrate();
   }
 
@@ -49,6 +50,23 @@ export class ChatAccessStore {
     return this.hydrated;
   }
 
+  private write(work: () => Promise<unknown>) {
+    this.pending = this.pending
+      .then(async () => {
+        await work();
+      })
+      .catch((error) => {
+        this.failure = error;
+      });
+  }
+
+  async flush() {
+    await this.pending;
+    if (this.failure) {
+      throw this.failure;
+    }
+  }
+
   isAllowed(threadId: string): boolean {
     return !!this.cache.get(threadId)?.isAllowed;
   }
@@ -56,11 +74,13 @@ export class ChatAccessStore {
   allow(threadId: string): void {
     const current = this.cache.get(threadId) ?? { isAllowed: false, apps: [] };
     this.cache.set(threadId, { ...current, isAllowed: true });
-    void this.db
-      .insertInto('chat_access')
-      .values({ thread_id: threadId, is_allowed: 1, apps: JSON.stringify(current.apps) })
-      .onConflict((oc) => oc.column('thread_id').doUpdateSet({ is_allowed: 1 }))
-      .execute();
+    this.write(() =>
+      this.db
+        .insertInto('chat_access')
+        .values({ thread_id: threadId, is_allowed: 1, apps: JSON.stringify(current.apps) })
+        .onConflict((oc) => oc.column('thread_id').doUpdateSet({ is_allowed: 1 }))
+        .execute()
+    );
   }
 
   apps(threadId: string): string[] {
@@ -72,23 +92,26 @@ export class ChatAccessStore {
     const merged = [...new Set([...current.apps, ...apps])];
     this.cache.set(threadId, { ...current, apps: merged });
     const serialized = JSON.stringify(merged);
-    void this.db
-      .insertInto('chat_access')
-      .values({ thread_id: threadId, is_allowed: current.isAllowed ? 1 : 0, apps: serialized })
-      .onConflict((oc) => oc.column('thread_id').doUpdateSet({ apps: serialized }))
-      .execute();
+    this.write(() =>
+      this.db
+        .insertInto('chat_access')
+        .values({ thread_id: threadId, is_allowed: current.isAllowed ? 1 : 0, apps: serialized })
+        .onConflict((oc) => oc.column('thread_id').doUpdateSet({ apps: serialized }))
+        .execute()
+    );
   }
 
-  forget(threadId: string): void {
+  async forget(threadId: string) {
     this.cache.delete(threadId);
-    void this.db.deleteFrom('chat_access').where('thread_id', '=', threadId).execute();
+    this.write(() => this.db.deleteFrom('chat_access').where('thread_id', '=', threadId).execute());
+    await this.flush();
   }
 
   /** Removes what belongs to a chat that is gone. */
-  sweep(liveChatIds: ReadonlySet<string>): void {
+  async sweep(liveChatIds: ReadonlySet<string>) {
     for (const threadId of [...this.cache.keys()]) {
       if (!liveChatIds.has(threadId)) {
-        this.forget(threadId);
+        await this.forget(threadId);
       }
     }
   }

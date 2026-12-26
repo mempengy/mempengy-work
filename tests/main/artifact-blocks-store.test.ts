@@ -1,6 +1,5 @@
 // A document's blocks are stored beside its text: their IDs hold across writes, and an agent can change one block by ID.
 import assert from 'node:assert/strict';
-import { wrapSqliteDatabase } from '../../src/main/persistence';
 import { test } from 'node:test';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { DocBlockStore } from '../../src/main/doc-blocks';
@@ -11,9 +10,9 @@ import { editText } from './edit-text';
 const DOC = '# Plan\n\nAlpha\n\nBeta\n\nGamma\n';
 
 async function setup() {
-  const { db, threads } = openStores();
-  const store = new ArtifactStore(wrapSqliteDatabase(db));
-  const blocks = new DocBlockStore(wrapSqliteDatabase(db));
+  const { appDb, threads } = openStores();
+  const store = new ArtifactStore(appDb);
+  const blocks = new DocBlockStore(appDb);
   const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const { id } = (await store.create(chat, 'Plan', DOC));
   const ids = async () => (await blocks.list(id)).map((block) => block.id);

@@ -28,7 +28,7 @@ function regressions(baseline: BenchResult, current: BenchResult): string[] {
   });
 }
 
-const current = measure();
+const current = await measure();
 if (mode === 'record') {
   writeFileSync(baselineFile, `${JSON.stringify(current, null, 2)}\n`);
   console.log(`Saved ${Object.keys(current).length} numbers to bench/baseline.json`);

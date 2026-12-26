@@ -1,3 +1,4 @@
+import { localFeatureDatabases } from '../persistence/sqlite-features';
 /**
  * Runs a single non-interactive agent task against a workspace folder using the same AgentService, tools, profiles,
  * and non-window contrib features as the desktop app.
@@ -271,11 +272,11 @@ export async function runHeadless(options: HeadlessRunOptions): Promise<Headless
   const search = new SearchService();
 
   const headlessFeatures = mainFeatures.filter((feature) => !feature.manifest.requiresWindow && !feature.manifest.capabilities?.includes('core-stores'));
-  const features = createFeatureHost(headlessFeatures, {
+  const features = await createFeatureHost(headlessFeatures, {
     settingsDir: join(tempRoot, 'contrib-settings'),
     dataDir: join(tempRoot, 'contrib-data'),
     cacheDir: join(tempRoot, 'contrib-cache'),
-    databaseDir: join(tempRoot, 'contrib-db'),
+    openDatabase: localFeatureDatabases(join(tempRoot, 'contrib-db')),
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf,
@@ -380,7 +381,7 @@ export async function runHeadless(options: HeadlessRunOptions): Promise<Headless
     live.error = String((e as Error)?.message ?? e).slice(0, 500);
   } finally {
     live.acceptEvents = false;
-    features.dispose();
+    await features.dispose();
     await sandbox.dispose();
     if (canCleanUp) {
       rmSync(tempRoot, { recursive: true, force: true });

@@ -1,7 +1,7 @@
 import type { ImportShift } from '../transfer/shift';
 /** What a `contrib/<feature>/main.ts` is given, and what it gives back. Features import their types from here. */
 import type { AppDb } from '../persistence';
-import type { FeatureDb } from './feature-database';
+import type { FeatureDb, FeatureMigrations } from './feature-database';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { Contract, FeatureManifest } from '../../shared/contrib';
 import type { ContentHit } from '../../shared/ipc/chats';
@@ -92,12 +92,10 @@ export interface FeatureContext {
    */
   cacheDir(): string;
   /**
-   * The feature's own SQLite database, a file only it opens. `steps` are SQL, run in order once each and never edited after release: a
-   * change is a new step at the end. The same handle comes back on every call. Nothing here is a foreign key to the app's tables, so
-   * the feature removes what belongs to a deleted chat itself (`onThreadDeleted`, and `sweepOrphans` for a crash in between).
-   * "Clear data" deletes it with the chats' history.
+   * The feature's own database. The host applies migrations in order and returns the same handle on every call.
+   * The feature owns cleanup of deleted chats and orphaned rows.
    */
-  database<Schema = unknown>(steps: readonly string[]): FeatureDb<Schema>;
+  database<Schema = unknown>(migrations: FeatureMigrations): Promise<FeatureDb<Schema>>;
   /** The chat with this id, or undefined when there is none. Check ids that come from the window with it. */
   chat(threadId: string): { id: string; mode: ThreadMode; title: string } | undefined;
   /** The chat that owns what this one works on: its own id, or for a side chat or helper the chat it shares documents with. */
@@ -179,11 +177,13 @@ export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' 
    * are left as they are, so ignore what belongs to any other. `shift` says where the app's own documents and comments went, for what
    * points to them. Whoever wrote the file may not be this app: validate what you read.
    */
-  importData?: (exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void;
+  importData?: (exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void | Promise<void>;
   /** Called once at start with the ids of every chat that exists: delete what belongs to any other (a crash can leave rows behind). */
-  sweepOrphans?: (liveChatIds: ReadonlySet<string>) => void;
+  sweepOrphans?: (liveChatIds: ReadonlySet<string>) => void | Promise<void>;
+  /** Wait for writes scheduled by synchronous hooks before completing an IPC request or closing. */
+  flush?: () => Promise<void>;
   /** The app is quitting. Called before the database closes. */
-  onQuit?: () => void;
+  onQuit?: () => void | Promise<void>;
   /** Hooks that decide more than the restricted ones above (a role, who takes a message). Needs the `full-hooks` capability. The parts above that need a capability (see `CAPABILITIES`) are ignored without it. */
   fullHooks?: RunHooks;
 }
@@ -201,7 +201,7 @@ export interface MainFeature {
   /** Asked before anything else is made, because settings need to know every provider. */
   providers?: () => ModelProvider[];
   profiles?: readonly ModelProfile[];
-  setup?: (context: FeatureContext) => FeatureRuntime;
+  setup?: (context: FeatureContext) => FeatureRuntime | Promise<FeatureRuntime>;
   /**
    * Stand-alone checks for developers, by the name given in `PENGY_SPIKE`: each runs instead of the app and ends it. Load what a check
    * needs inside it, so a normal launch never reads it.

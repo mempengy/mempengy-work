@@ -3,11 +3,11 @@ import type { ChatHatStore } from './hat-store';
 import type { HuddleStore } from './store';
 
 export interface HuddleThreadHooksDeps {
-  huddles: Pick<HuddleStore, 'allMembers' | 'copyTo' | 'everyMember' | 'ofThread' | 'setFocus'>;
+  huddles: Pick<HuddleStore, 'allMembers' | 'copyTo' | 'everyMember' | 'ofThread' | 'setFocus' | 'records'>;
   chatHats: Pick<ChatHatStore, 'copyThread'>;
   transcripts: Pick<TranscriptStore, 'focusAfter' | 'renameInTranscript' | 'transcriptHas'>;
   /** Removes what the huddle kept for the chat, once it is deleted. */
-  drop: (threadId: string) => void;
+  drop: (threadId: string) => void | Promise<void>;
   /** Stops the chat's Huddle session and drops what is held in memory for the chat. */
   forget: (threadId: string) => void;
 }
@@ -20,7 +20,7 @@ async function copyHuddles({ huddles, chatHats, transcripts }: HuddleThreadHooks
   const hatMap = chatHats.copyThread(from, to);
   const renames = new Map<string, string>();
   for (const huddle of huddles.ofThread(from)) {
-    if (!transcripts.transcriptHas(to, huddle.id)) {
+    if (!(await transcripts.transcriptHas(to, huddle.id))) {
       continue;
     }
 
@@ -36,8 +36,9 @@ async function copyHuddles({ huddles, chatHats, transcripts }: HuddleThreadHooks
     }
   }
 
+  await huddles.records.flush();
   if (renames.size) {
-    transcripts.renameInTranscript(to, renames);
+    await transcripts.renameInTranscript(to, renames);
   }
 }
 

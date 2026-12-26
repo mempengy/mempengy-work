@@ -1,3 +1,4 @@
+import { compileMigrationSteps } from '../../src/main/persistence/sqlite-dialect';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -6,9 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openStores } from '../support/stores';
-import { wrapFeatureDatabase } from '../../src/main/contrib-host/feature-database';
+import { wrapFeatureDatabase } from '../../src/main/persistence/sqlite-features';
 import { WorkerStore } from '../../contrib/worker/server/store';
-import { WORKER_STEPS } from '../../contrib/worker/server/steps';
+import { migrationModules } from '../../contrib/worker/server/migrations';
 import { workerTools } from '../../contrib/worker/server/tools';
 import { interruptFor } from '../../src/main/agent/permissions';
 import { toolsForMode } from '../../src/main/agent/modes';
@@ -24,21 +25,21 @@ async function setup() {
   writeFileSync(join(root, 'a.txt'), 'one\n');
   git(root, 'add', '.');
   git(root, 'commit', '-q', '-m', 'first');
-  const { db, threads } = openStores(join(dataDir, 'app.db'));
+  const { db, threads, appDb } = openStores(join(dataDir, 'app.db'));
   const workerDatabase = new DatabaseSync(':memory:');
-  WORKER_STEPS.forEach((step) => workerDatabase.exec(step));
+  compileMigrationSteps(migrationModules).forEach((step) => workerDatabase.exec(step));
   const store = new WorkerStore(wrapFeatureDatabase(workerDatabase), dataDir);
   const parent = await threads.create(null, 'm', { title: 'Parent', projectId: null, parentId: null, workspaceId: null, mode: 'code' });
   const spawn = async (name: string) => {
     const wt = await store.createWorktree(root, name);
     const child = await threads.create(null, 'm', { title: `Worker · ${name}`, projectId: null, parentId: parent.id, workspaceId: null, mode: 'code' });
-    store.register({ threadId: child.id, parentThreadId: parent.id, name, ...wt });
+    await store.register({ threadId: child.id, parentThreadId: parent.id, name, ...wt });
 
     return { child, wt };
   };
 
   // oxlint-disable-next-line id-denylist -- `data` is the fixture property the tests read, and property keys are kept
-  return { root, g: git, db, workerDatabase, threads, store, parent, spawn, data: dataDir };
+  return { root, g: git, db, appDb, workerDatabase, threads, store, parent, spawn, data: dataDir };
 }
 
 test('a worker gets its own worktree and branch, outside the project folder, from the last commit', async () => {
@@ -67,7 +68,7 @@ test('finishing saves the work as a commit once, and tells the parent once', asy
     ['docs']
   );
   assert.equal(store.finished(parent.id).length, 1, 'only telling the parent settles it');
-  store.markTold(done.map((worker) => worker.threadId));
+  await store.markTold(done.map((worker) => worker.threadId));
   assert.deepEqual(store.finished(parent.id), []);
 });
 
@@ -161,10 +162,9 @@ test('the tools refuse from inside a worker, cap running workers, and wait for a
 });
 
 test('a worker chat works in its worktree, and goes back to its project folder once merged', async () => {
-  const { root, store, spawn, data: dataDir, db } = await setup();
+  const { root, store, spawn, data: dataDir, db, appDb } = await setup();
   const { ProjectStore } = await import('../../src/main/projects');
-  const { wrapSqliteDatabase } = await import('../../src/main/persistence');
-  const projects = new ProjectStore(wrapSqliteDatabase(db), dataDir);
+  const projects = new ProjectStore(appDb, dataDir);
   const ws = (await projects.tree()).workspaces[0].id;
   const project = await projects.createProject(ws, 'App', { instructions: '', folderPath: root, mode: 'code' });
   projects.worktreeOf = (id) => store.pathOf(id);
@@ -216,7 +216,7 @@ test('a search finds a worker by its name or its report, with the match marked, 
   const { store, spawn } = await setup();
   const first = await spawn('Auth tests');
   const second = await spawn('Docs');
-  store.setStatus(second.child.id, 'done', 'Wrote the API docs for the auth module.');
+  await store.setStatus(second.child.id, 'done', 'Wrote the API docs for the auth module.');
   const hits = store.search('auth', 10);
   assert.deepEqual(
     hits.map((hit) => hit.threadId),

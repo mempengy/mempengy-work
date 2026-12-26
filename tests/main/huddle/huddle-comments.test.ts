@@ -1,5 +1,4 @@
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../../src/main/persistence';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
 import { HuddleService } from '../../../contrib/huddle/server/service';
@@ -10,11 +9,11 @@ import { newHuddleStore } from '../../support/huddle-db';
 
 /** A chat with a document, a critic and a legal member, and a service wired to the real comment store. */
 async function setup() {
-  const { db, threads } = openStores();
+  const { db, threads, appDb } = openStores();
   const parent = (await threads.create(null, 'm', { title: 'Chat' }));
-  const artifacts = new ArtifactStore(wrapSqliteDatabase(db));
+  const artifacts = new ArtifactStore(appDb);
   const doc = (await artifacts.create(parent.id, 'Brief', '# Pricing\n\nThe price is high.\n'));
-  const comments = new CommentStore(wrapSqliteDatabase(db));
+  const comments = new CommentStore(appDb);
   const huddles = newHuddleStore(db);
   const started: [string, string][] = [];
   const service = new HuddleService({

@@ -26,9 +26,8 @@ const setup = () => {
 
 test('a project keeps added folders, and refuses ones that overlap or are private', async () => {
   const { dir, make, web, api, data: dataDir } = setup();
-  const { db, threads } = openStores(join(dir, 'a.db'));
-  const { wrapSqliteDatabase } = await import('../../src/main/persistence');
-  const projects = new ProjectStore(wrapSqliteDatabase(db), dataDir);
+  const { appDb, threads } = openStores(join(dir, 'a.db'));
+  const projects = new ProjectStore(appDb, dataDir);
   const ws = (await projects.tree()).workspaces[0].id;
   const project = await projects.createProject(ws, 'Shop', { instructions: '', folderPath: web, mode: 'code', extraFolders: [api, api] });
   assert.deepEqual((await projects.getProject(project.id))!.extraFolders, [api]);

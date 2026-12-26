@@ -204,7 +204,7 @@ export interface FeatureMigrationsTable {
   applied_at: number;
 }
 
-/** Single Kysely schema shared across SQLite (Desktop/Server) and PostgreSQL (Hub). */
+/** Shared application tables. Each backend supplies its own column types and indexes. */
 export interface AppDatabase {
   workspaces: WorkspacesTable;
   projects: ProjectsTable;

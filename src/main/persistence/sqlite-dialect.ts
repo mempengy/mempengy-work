@@ -1,4 +1,6 @@
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import {
   CompiledQuery,
   SqliteAdapter,
@@ -9,10 +11,23 @@ import {
   type Dialect,
   type DialectAdapter,
   type Driver,
-  type Kysely,
+  Kysely,
+  DummyDriver,
   type QueryCompiler,
   type QueryResult
 } from 'kysely';
+
+import type { AppDb, DatabaseBackend, SqlDialect } from './database';
+import type { AppDatabase } from './schema';
+import type { MigrationModule } from './schema-dsl';
+import { sqliteQueries } from './sqlite-queries';
+import { searchIndexes } from './sqlite-search';
+
+export const sqliteSchema: SqlDialect = {
+  autoId: { type: 'integer', build: (column) => column.primaryKey().autoIncrement() },
+  binary: 'blob',
+  searchIndexes
+};
 
 class AsyncMutex {
   private tail: Promise<void> = Promise.resolve();
@@ -70,7 +85,7 @@ class NodeSqliteDriver implements Driver {
   }
 
   async init(): Promise<void> {
-    // Initialization handled by openNodeSqliteDatabase.
+    // The connection is configured before Kysely acquires it.
   }
 
   async acquireConnection(): Promise<DatabaseConnection> {
@@ -123,7 +138,47 @@ export class NodeSqliteDialect implements Dialect {
   }
 }
 
-/** Executes raw multi-statement SQL directly on the underlying `DatabaseSync` connection (used for migrations & PRAGMAs). */
-export function execRawSqlite(db: DatabaseSync, sql: string): void {
-  db.exec(sql);
+export function createSqliteBackend(path: string): DatabaseBackend {
+  if (path !== ':memory:') {
+    mkdirSync(dirname(path), { recursive: true });
+  }
+  const raw = new DatabaseSync(path);
+  try {
+    raw.exec('PRAGMA journal_mode = WAL');
+    raw.exec('PRAGMA foreign_keys = OFF');
+    return {
+      dialect: new NodeSqliteDialect(raw),
+      schema: sqliteSchema,
+      queries: sqliteQueries,
+      estimateDatabaseBytes: () => {
+        const row = raw.prepare('SELECT page_count * page_size AS n FROM pragma_page_count, pragma_page_size').get();
+        return Number(row?.n ?? 0);
+      },
+      afterMigrations: () => raw.exec('PRAGMA foreign_keys = ON')
+    };
+  } catch (error) {
+    raw.close();
+    throw error;
+  }
+}
+
+/** Bridge for the local file and legacy import code that still use the same raw connection. */
+export function wrapSqliteDatabase(raw: DatabaseSync): AppDb {
+  return Object.assign(new Kysely<AppDatabase>({ dialect: new NodeSqliteDialect(raw) }), { queries: sqliteQueries });
+}
+
+/** Compile the exact statement order used by the existing feature file version counters. */
+export function compileMigrationSteps(modules: readonly MigrationModule[]): readonly string[] {
+  const compiler = new Kysely<unknown>({
+    dialect: {
+      createAdapter: () => new SqliteAdapter(),
+      createDriver: () => new DummyDriver(),
+      createIntrospector: (db) => new SqliteIntrospector(db),
+      createQueryCompiler: () => new SqliteQueryCompiler()
+    }
+  });
+  return modules.flatMap((mod) => [
+    ...(mod.builders?.(compiler, sqliteSchema) ?? []).map((builder) => builder.compile().sql),
+    ...(mod.rawStatements?.(sqliteSchema) ?? [])
+  ]);
 }

@@ -14,7 +14,7 @@ import { HelperUsage } from './helper-usage';
 import { ORCHESTRATOR_OFF } from '../../shared/ipc';
 import { buildAgent, type BuiltAgent } from './agent-factory';
 import { NetworkApprovals } from './network-approvals';
-import { SqliteSaver, type ThreadCheckpointer } from './checkpointer';
+import { DatabaseSaver, type ThreadCheckpointer } from './checkpointer';
 import { seesImages, takesImagesInToolResults } from '../../shared/vision';
 import { contextLimit as limitOf } from './context';
 import { textOf } from './messages';
@@ -43,7 +43,7 @@ export class AgentService {
   private toldBuildFallback = new Set<string>();
 
   constructor(deps: AgentDeps = {}) {
-    this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase());
+    this.checkpointer = deps.checkpointer ?? new DatabaseSaver(memoryDatabase());
     const contextOverrides = deps.contextOverrides ?? (() => ({}));
     this.deps = {
       resolveModel: deps.resolveModel ?? ((id) => initChatModel(id) as Promise<BaseLanguageModel>),
