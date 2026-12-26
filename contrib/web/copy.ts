@@ -43,7 +43,7 @@ export const copy = featureCopy('web', {
     keyHint: (hint: string) => `API key (${hint})`,
     saveUrl: 'Save URL',
     removeKey: 'Remove key',
-    detail: (name: string) => `Choose how ${name} searches the web. Keys stay on this Mac.`
+    detail: (name: string) => `Choose how ${name} searches the web. Keys stay private and encrypted.`
   },
   settingsTab: {
     label: 'Web search',

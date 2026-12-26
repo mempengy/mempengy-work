@@ -6,7 +6,7 @@ export default {
     // oxlint-disable-next-line id-denylist -- theme copy key
     data: {
       label: 'Data',
-      blurb: (name: string | number | null | undefined) => `What ${name} keeps on this Mac, and how to start fresh.`
+      blurb: (name: string | number | null | undefined) => `What ${name} keeps in this workspace, and how to start fresh.`
     },
     usage: {
       label: 'Usage',
@@ -36,7 +36,7 @@ export default {
     },
     providers: {
       label: 'Providers',
-      blurb: 'Connect the services that supply models. Your keys stay on this Mac.'
+      blurb: 'Connect the services that supply models. Your keys stay private and encrypted.'
     },
     instructions: {
       label: 'Instructions',
@@ -110,7 +110,7 @@ export default {
     offNote: (name: string | number | null | undefined) =>
       `A plugin that is off keeps its files but gives ${name} no skills or connectors. Changes apply from your next message.`,
     programsWarning: (count: number) =>
-      `This plugin starts ${count === 1 ? 'a program' : `${count} programs`} on your Mac when it is on, with your permissions. Only install plugins from people you trust. Tools it adds still ask before they run.`
+      `This plugin starts ${count === 1 ? 'a program' : `${count} programs`} in your workspace when it is on, with your permissions. Only install plugins from people you trust. Tools it adds still ask before they run.`
   },
   dialog: {
     title: 'Settings',
@@ -200,7 +200,7 @@ export default {
       ownClient: ' Advanced: use my own client',
       authServerHint: 'Naming the authorization server makes sure the secret is only ever sent there.',
       ownClientHint: `Only needed if the server does not register apps automatically. Register ${theme.brand.shortName} there with the redirect address `,
-      secretsNote: (isUrl: string | number | null | undefined) => `${isUrl}Other secrets are kept in a private file on this Mac and never shown again.`
+      secretsNote: (isUrl: string | number | null | undefined) => `${isUrl}Other secrets are kept in a private file and never shown again.`
     },
     status: {
       needsSignIn: 'Sign-in needed',
@@ -248,7 +248,7 @@ export default {
       settings: 'Settings and API keys',
       artifacts: 'Artifacts and comments',
       copyFirst: 'Want a copy first?',
-      folders: 'Folders you linked from your Mac',
+      folders: 'Folders you linked',
       sectionDetail: 'Start over without reinstalling.',
       open: 'Clear data…',
       typeConfirm: (CONFIRM_WORD: string | number | null | undefined) => `Type "${CONFIRM_WORD}" to confirm.`,
@@ -270,7 +270,7 @@ export default {
       settings: 'Settings, API keys and connectors',
       extras: 'Skills, plugins and what features keep',
       files: (name: string | number | null | undefined) => `Files in ${name}'s workspaces`,
-      folders: 'Folders you linked from your Mac are not touched.'
+      folders: 'Folders you linked are not touched.'
     },
     import: {
       action: 'Import',
@@ -330,7 +330,7 @@ export default {
     folderExample: 'Use TypeScript strict mode.\nRun npm test before saying a change is done.\nNever edit files under /generated.',
     linkFolder: 'Link a folder to edit its AGENTS.md here. Projects without a folder keep their instructions in Project settings.',
     globalExample:
-      'I am a product manager. Keep answers short and lead with the conclusion.\nUse plain language, no jargon.\nAsk before sending anything outside this Mac.'
+      'I am a product manager. Keep answers short and lead with the conclusion.\nUse plain language, no jargon.\nAsk before sending anything outside this workspace.'
   },
   models: {
     defaultOption: 'Default',
@@ -414,7 +414,7 @@ export default {
     approve: 'Approve access in your browser to connect.',
     signInTo: (provider?: string) => `Sign in${provider ? ` to ${provider}` : ''}`,
     noStorage: 'Secure storage is unavailable, so credentials cannot be saved.',
-    keychain: `Credentials are locked in your Mac’s Keychain. ${theme.brand.shortName} can’t show them again.`,
+    keychain: "Credentials are stored encrypted and can't be shown again.",
     customNote: `Any service that speaks the OpenAI API: point ${theme.brand.shortName} at its base URL (ending in /v1) and give it a key. Its model list is loaded from the service.`
   },
   skills: {
