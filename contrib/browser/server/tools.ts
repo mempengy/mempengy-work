@@ -1,7 +1,7 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { actionTools, tabArg, tag, type Manager, type Thumbnail } from './action-tools';
-import type { BrowserManager } from './manager';
+import type { BrowserToolManager } from './contract';
 import { safe, threadOf } from '../../../src/feature-api/main';
 
 /** The tools that open a page and read it. */
@@ -72,7 +72,7 @@ function openTabTool(mgr: Manager) {
       const same = url ? tabs.find((tab) => tab.url && key(tab.url) === key(url)) : undefined;
       const blank = tabs.find((tab) => !tab.url);
       const reuse = same ?? blank;
-      const openedTab = reuse ?? manager.open(thread, undefined, undefined, true);
+      const openedTab = reuse ?? (await manager.open(thread, undefined, undefined, true));
       if (show) {
         manager.reveal(openedTab.id, true);
       }
@@ -142,7 +142,7 @@ function tabTools(mgr: Manager) {
       safe<{ tab: string }>(async ({ tab }, cfg) => {
         const manager = mgr();
         const entry = manager.use(threadOf(cfg), tab);
-        manager.close(entry.id, true);
+        await manager.close(entry.id, true);
 
         return `Closed tab ${entry.id}.`;
       }),
@@ -159,7 +159,7 @@ function tabTools(mgr: Manager) {
  * Agent-facing browser tools. A chat can have several browser tabs; every tool acts on one of them.
  * Results name the tab they came from, outside the untrusted-content envelope.
  */
-export function browserTools(get: () => BrowserManager | undefined, thumbnail?: Thumbnail) {
+export function browserTools(get: () => BrowserToolManager | undefined, thumbnail?: Thumbnail) {
   const mgr: Manager = () => {
     const manager = get();
     if (!manager) {

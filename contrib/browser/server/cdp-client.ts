@@ -159,7 +159,7 @@ export class CdpClient {
     };
   }
 
-  send<Result = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<Result> {
+  send<Result = Record<string, unknown>>(method: string, params: object = {}, sessionId?: string): Promise<Result> {
     if (this.ws.readyState !== WebSocket.OPEN) {
       return Promise.reject(new Error('Headless browser is not connected.'));
     }

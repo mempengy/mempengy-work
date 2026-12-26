@@ -1,18 +1,12 @@
 /** Pictures of a page for the model: what is visible, one element, or the whole page. */
 import { nativeImage, type NativeImage, type Rectangle, type WebContents } from 'electron';
+import type { Shot } from './contract';
 import type { Send } from './input';
+
+export type { Shot } from './contract';
 
 /** The longest side of a screenshot sent to the model. */
 const MAX_SHOT = 1568;
-
-export interface Shot {
-  /** A JPEG. */
-  base64: string;
-  width: number;
-  height: number;
-  /** Whether x and y in it can be clicked. */
-  isClickable: boolean;
-}
 
 export async function boxOf(send: Send, backendNodeId: number): Promise<Rectangle> {
   await send('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => {});

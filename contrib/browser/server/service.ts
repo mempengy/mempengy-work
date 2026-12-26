@@ -1,6 +1,7 @@
 import { type BrowserWindow, WebContentsView, type Rectangle } from 'electron';
 
 import { copy as browserCopy } from '../copy';
+import type { BrowserPage } from './contract';
 import { openGate, TabGuard, type TabGate } from './gate';
 import { wait, waitForText } from './wait';
 import { PageCursor } from './cursor';
@@ -40,7 +41,7 @@ const SETTLE_DELAYS_MS = [150, 200, 300, 500]; // before each read of the page a
 /** The longest a picture of the page is waited for. */
 const STILL_WAIT_MS = 600;
 
-export class BrowserService {
+export class BrowserService implements BrowserPage {
   readonly view: WebContentsView;
   readonly tree = new PageTree();
   readonly cursor = new PageCursor(() => this.wc);
@@ -76,6 +77,10 @@ export class BrowserService {
 
   get wc() {
     return this.view.webContents;
+  }
+
+  get currentUrl(): string {
+    return this.wc.getURL();
   }
 
   /** What the UI shows for this tab. */

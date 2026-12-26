@@ -80,7 +80,7 @@ export const browserMain: MainFeature = {
           headless = undefined;
         }
       },
-      tools: () => browserTools(() => (isDesktop ? manager : (headless as unknown as BrowserManager | undefined)), makeThumbnail),
+      tools: () => browserTools(() => (isDesktop ? manager : headless), makeThumbnail),
       agentExtension: {
         promptNote: (toolNames) => (toolNames.has('browser_navigate') ? `\n\n${BROWSING_NOTE}` : '')
       },

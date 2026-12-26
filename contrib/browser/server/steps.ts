@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { isConsequential, errorMessage, isEnter } from '../../../src/feature-api/shared';
-import type { BrowserService } from './service';
+import type { BrowserPage } from './contract';
 
 export const MAX_STEPS = 25;
 
@@ -50,7 +50,7 @@ function checkSteps(steps: PlanStep[]): void {
 }
 
 interface Plan {
-  page: BrowserService;
+  page: BrowserPage;
   signal: AbortSignal | undefined;
   isControlled: () => boolean;
   /** How many dialogs the page showed at the last read. */
@@ -75,7 +75,7 @@ async function checkConsequential({ page }: Plan, step: PlanStep, ref: string | 
   }
 }
 
-const perform: Record<Exclude<PlanStep['action'], 'expect'>, (page: BrowserService, step: PlanStep, ref: string) => Promise<string>> = {
+const perform: Record<Exclude<PlanStep['action'], 'expect'>, (page: BrowserPage, step: PlanStep, ref: string) => Promise<string>> = {
   click: (page, _step, ref) => page.click(ref),
   type: (page, step, ref) => page.type(ref, step.text!, step.submit),
   key: (page, step) => page.press(step.key!, step.modifiers),
@@ -110,7 +110,7 @@ async function runStep(plan: Plan, step: PlanStep, isLastStep: boolean): Promise
 
   const ref = refOf(plan, step);
   await checkConsequential(plan, step, ref);
-  const origin = originOf(page.wc.getURL());
+  const origin = originOf(page.currentUrl);
   await perform[step.action](page, step, ref ?? '');
   const { dialogs } = await page.settle();
   const isNewDialog = dialogs > plan.dialogs;
@@ -123,7 +123,7 @@ async function runStep(plan: Plan, step: PlanStep, isLastStep: boolean): Promise
     throw new Error('A dialog opened.');
   }
 
-  if (step.action !== 'back' && originOf(page.wc.getURL()) !== origin) {
+  if (step.action !== 'back' && originOf(page.currentUrl) !== origin) {
     throw new Error('The page moved to another site.');
   }
 }

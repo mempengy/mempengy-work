@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { session, type BrowserWindow, type Rectangle } from 'electron';
 import type { BrowserEvent, BrowserTabInfo } from '../common/types';
+import type { BrowserToolManager } from './contract';
 import { BrowserService, type BrowserOptions } from './service';
 import type { TabGate } from './gate';
 import { NO_ACCESS, type BrowserAccess } from './access';
@@ -29,7 +30,7 @@ export interface WorkingTab {
  * Owns every browser tab. A tab belongs to one chat, so an agent can only see and drive its own chat's tabs.
  * Each tab is its own native view, in the window that shows it. The page reports where each of its panes has room for one.
  */
-export class BrowserManager {
+export class BrowserManager implements BrowserToolManager {
   private tabs = new Map<string, Entry>();
   private current = new Map<string, string>(); // chat -> the tab the agent or user used last
   private busyN = new Map<string, number>(); // tab -> agent calls in flight

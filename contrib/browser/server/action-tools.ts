@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { tag } from '../common/tag';
 import { errorMessage, seesImages } from '../../../src/feature-api/shared';
 import { safe, threadOf, type ToolConfig } from '../../../src/feature-api/main';
-import type { BrowserManager, WorkingTab } from './manager';
+import type { BrowserToolManager, WorkingPage } from './contract';
 import { direction, keyFields, MAX_STEPS, runSteps, stepSchema, type PlanStep } from './steps';
 import type { Modifier } from './input';
 
@@ -13,7 +13,7 @@ export const tabArg = z
   .optional()
   .describe('Browser tab id from browser_list_tabs or browser_open_tab. Omit to use the tab you used last (one is created if there is none).');
 
-export type Manager = () => BrowserManager;
+export type Manager = () => BrowserToolManager;
 
 export { tag };
 
@@ -26,7 +26,7 @@ type Config = ToolConfig & { configurable?: { vision?: boolean } };
  * What happened, then the page as it is afterwards. With another call waiting on the tab its refs must stay good and the page is
  * not read: the last one shows it.
  */
-async function withPage(page: WorkingTab, outcome: string): Promise<string> {
+async function withPage(page: WorkingPage, outcome: string): Promise<string> {
   if (!page.isLast()) {
     return tag(page.id, outcome);
   }
@@ -46,7 +46,7 @@ async function withPage(page: WorkingTab, outcome: string): Promise<string> {
 function actionTool<Args extends { tab?: string }>(
   mgr: Manager,
   fields: { name: string; description: string; schema: z.ZodRawShape },
-  perform: (page: WorkingTab, args: Args, signal: AbortSignal | undefined) => Promise<string>
+  perform: (page: WorkingPage, args: Args, signal: AbortSignal | undefined) => Promise<string>
 ) {
   return tool(
     safe<Args>((args, cfg) =>

@@ -2,11 +2,29 @@ import { randomUUID } from 'node:crypto';
 import type { BrowserEvent, BrowserFrameEvent, BrowserInputEvent, BrowserTabInfo } from '../common/types';
 import { parseWebAddress } from './address';
 import { CdpClient } from './cdp-client';
-import { wait } from './wait';
+import type { BrowserPage, BrowserToolManager, Shot, WorkingPage } from './contract';
+import {
+  callOn,
+  centreOf,
+  checkUncovered,
+  chooseOption,
+  clickAt,
+  fillField,
+  nameAt,
+  pressKey,
+  SUBMIT_LABEL,
+  type Modifier,
+  type Point,
+  type Send
+} from './input';
+import { PageTree, type AccessibilityNode, type PageRead } from './tree';
+import { wait, waitForText } from './wait';
 import { WorkingTabs } from './working';
 
 const DEFAULT_WIDTH = 1280;
 const DEFAULT_HEIGHT = 800;
+const MAX_SHOT = 1568;
+const SETTLE_DELAYS_MS = [150, 200, 300, 500];
 
 interface HeadlessTabState {
   id: string;
@@ -23,12 +41,15 @@ interface HeadlessTabState {
   visible: boolean;
   streaming: boolean;
   lastFrame: string;
-  refs: Map<string, { role: string; name: string; backendDOMNodeId?: number }>;
 }
 
 /** One headless Chromium tab controlled over CDP with live JPEG screencast streaming. */
-export class HeadlessBrowserService {
+export class HeadlessBrowserService implements BrowserPage {
   readonly stateObj: HeadlessTabState;
+  readonly tree = new PageTree();
+  /** Image pixels per CSS pixel of the last clickable viewport screenshot, and the viewport width it was taken at. */
+  private shot: { scale: number; width: number } | null = null;
+  private readonly send: Send;
 
   constructor(
     private readonly cdp: CdpClient,
@@ -36,26 +57,45 @@ export class HeadlessBrowserService {
     private readonly onStateChange: () => void
   ) {
     this.stateObj = state;
+    this.send = <Result = unknown>(method: string, params?: object) =>
+      this.cdp.send<Result>(method, params ?? {}, this.stateObj.sessionId);
   }
 
   get currentUrl(): string {
     return this.stateObj.url;
   }
 
+  private async evaluate<Result>(expression: string): Promise<Result> {
+    const evaluation = await this.send<{ result?: { value?: Result } }>('Runtime.evaluate', { expression, returnByValue: true });
+
+    return evaluation.result?.value as Result;
+  }
+
+  private async read(): Promise<PageRead> {
+    const { nodes } = await this.send<{ nodes?: AccessibilityNode[] }>('Accessibility.getFullAXTree');
+
+    return this.tree.read(nodes ?? []);
+  }
+
+  private describePage(pageText: string): string {
+    return `URL: ${this.stateObj.url}\nTitle: ${this.stateObj.title}\n${pageText}`;
+  }
+
   async setViewport(width: number, height: number): Promise<void> {
-    const clampedW = Math.max(320, Math.min(1920, Math.round(width)));
-    const clampedH = Math.max(240, Math.min(1440, Math.round(height)));
-    if (this.stateObj.width === clampedW && this.stateObj.height === clampedH) {
+    const clampedWidth = Math.max(320, Math.min(1920, Math.round(width)));
+    const clampedHeight = Math.max(240, Math.min(1440, Math.round(height)));
+    if (this.stateObj.width === clampedWidth && this.stateObj.height === clampedHeight) {
       return;
     }
 
-    this.stateObj.width = clampedW;
-    this.stateObj.height = clampedH;
-    await this.cdp.send(
-      'Emulation.setDeviceMetricsOverride',
-      { width: clampedW, height: clampedH, deviceScaleFactor: 1, mobile: false },
-      this.stateObj.sessionId
-    );
+    this.stateObj.width = clampedWidth;
+    this.stateObj.height = clampedHeight;
+    await this.send('Emulation.setDeviceMetricsOverride', {
+      width: clampedWidth,
+      height: clampedHeight,
+      deviceScaleFactor: 1,
+      mobile: false
+    });
   }
 
   async startScreencast(): Promise<void> {
@@ -64,11 +104,13 @@ export class HeadlessBrowserService {
     }
 
     this.stateObj.streaming = true;
-    await this.cdp.send(
-      'Page.startScreencast',
-      { format: 'jpeg', quality: 65, maxWidth: this.stateObj.width, maxHeight: this.stateObj.height, everyNthFrame: 1 },
-      this.stateObj.sessionId
-    );
+    await this.send('Page.startScreencast', {
+      format: 'jpeg',
+      quality: 65,
+      maxWidth: this.stateObj.width,
+      maxHeight: this.stateObj.height,
+      everyNthFrame: 1
+    });
   }
 
   async stopScreencast(): Promise<void> {
@@ -77,7 +119,7 @@ export class HeadlessBrowserService {
     }
 
     this.stateObj.streaming = false;
-    await this.cdp.send('Page.stopScreencast', {}, this.stateObj.sessionId).catch(() => undefined);
+    await this.send('Page.stopScreencast', {}).catch(() => undefined);
   }
 
   async navigate(rawUrl: string): Promise<string> {
@@ -90,7 +132,7 @@ export class HeadlessBrowserService {
     this.stateObj.loading = true;
     this.stateObj.url = url;
     this.onStateChange();
-    await this.cdp.send('Page.navigate', { url }, this.stateObj.sessionId);
+    await this.send('Page.navigate', { url });
     await wait(400);
     await this.refreshMeta();
 
@@ -99,21 +141,13 @@ export class HeadlessBrowserService {
 
   async refreshMeta(): Promise<void> {
     try {
-      const evalResult = await this.cdp.send<{ result?: { value?: { url: string; title: string } } }>(
-        'Runtime.evaluate',
-        { expression: '({ url: location.href, title: document.title })', returnByValue: true },
-        this.stateObj.sessionId
-      );
-      if (evalResult.result?.value) {
-        this.stateObj.url = evalResult.result.value.url;
-        this.stateObj.title = evalResult.result.value.title;
+      const meta = await this.evaluate<{ url: string; title: string } | undefined>('({ url: location.href, title: document.title })');
+      if (meta) {
+        this.stateObj.url = meta.url;
+        this.stateObj.title = meta.title;
       }
 
-      const history = await this.cdp.send<{ currentIndex: number; entries: unknown[] }>(
-        'Page.getNavigationHistory',
-        {},
-        this.stateObj.sessionId
-      );
+      const history = await this.send<{ currentIndex: number; entries: unknown[] }>('Page.getNavigationHistory');
       this.stateObj.canBack = history.currentIndex > 0;
       this.stateObj.canForward = history.currentIndex < history.entries.length - 1;
     } catch {
@@ -125,19 +159,15 @@ export class HeadlessBrowserService {
 
   async nav(action: 'back' | 'forward' | 'reload' | 'stop'): Promise<void> {
     if (action === 'reload') {
-      await this.cdp.send('Page.reload', {}, this.stateObj.sessionId);
+      await this.send('Page.reload');
     } else if (action === 'stop') {
-      await this.cdp.send('Page.stopLoading', {}, this.stateObj.sessionId);
+      await this.send('Page.stopLoading');
     } else {
-      const history = await this.cdp.send<{ currentIndex: number; entries: { id: number }[] }>(
-        'Page.getNavigationHistory',
-        {},
-        this.stateObj.sessionId
-      );
+      const history = await this.send<{ currentIndex: number; entries: { id: number }[] }>('Page.getNavigationHistory');
       const nextIndex = action === 'back' ? history.currentIndex - 1 : history.currentIndex + 1;
       const entry = history.entries[nextIndex];
       if (entry) {
-        await this.cdp.send('Page.navigateToHistoryEntry', { entryId: entry.id }, this.stateObj.sessionId);
+        await this.send('Page.navigateToHistoryEntry', { entryId: entry.id });
       }
     }
 
@@ -145,163 +175,216 @@ export class HeadlessBrowserService {
     await this.refreshMeta();
   }
 
-  async screenshot(): Promise<string> {
-    const result = await this.cdp.send<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality: 75 }, this.stateObj.sessionId);
-    const dataUrl = `data:image/jpeg;base64,${result.data}`;
-    this.stateObj.lastFrame = dataUrl;
+  async back(): Promise<string> {
+    const history = await this.send<{ currentIndex: number; entries: { id: number }[] }>('Page.getNavigationHistory');
+    const previous = history.entries[history.currentIndex - 1];
+    if (!previous) {
+      throw new Error('There is no earlier page in this tab.');
+    }
 
-    return dataUrl;
+    await this.send('Page.navigateToHistoryEntry', { entryId: previous.id });
+    await wait(250);
+    await this.refreshMeta();
+
+    return `Went back to ${this.stateObj.url}`;
+  }
+
+  async screenshot(): Promise<string> {
+    // oxlint-disable-next-line id-denylist -- field name in CDP Page.captureScreenshot response
+    const result = await this.send<{ data: string }>('Page.captureScreenshot', { format: 'png' });
+    this.stateObj.lastFrame = `data:image/png;base64,${result.data}`;
+
+    return result.data;
   }
 
   async still(): Promise<string> {
-    return this.stateObj.lastFrame || (await this.screenshot());
+    if (this.stateObj.lastFrame) {
+      return this.stateObj.lastFrame;
+    }
+
+    const base64 = await this.screenshot();
+
+    return `data:image/png;base64,${base64}`;
   }
 
-  async text(): Promise<string> {
-    const result = await this.cdp.send<{ result?: { value?: string } }>(
-      'Runtime.evaluate',
-      { expression: '(document.body?.innerText ?? "").slice(0, 40000)', returnByValue: true },
-      this.stateObj.sessionId
-    );
+  async look({ ref, fullPage }: { ref?: string; fullPage?: boolean } = {}): Promise<Shot> {
+    let element: { x: number; y: number; width: number; height: number } | undefined;
+    if (ref) {
+      const backendNodeId = this.tree.nodeOf(ref);
+      await this.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => undefined);
+      const { model } = await this.send<{ model: { border: number[] } }>('DOM.getBoxModel', { backendNodeId });
+      const [left, top, right, , , bottom] = model.border;
+      element = {
+        x: Math.max(0, Math.floor(left)),
+        y: Math.max(0, Math.floor(top)),
+        width: Math.max(1, Math.ceil(right - left)),
+        height: Math.max(1, Math.ceil(bottom - top))
+      };
+    }
 
-    return result.result?.value ?? '';
+    const [viewportWidth, viewportHeight, fullHeight] = await this.evaluate<[number, number, number]>(
+      '[innerWidth, innerHeight, document.documentElement.scrollHeight]'
+    );
+    const clipWidth = element ? element.width : viewportWidth;
+    const clipHeight = element ? element.height : fullPage ? Math.min(fullHeight, viewportWidth * 4) : viewportHeight;
+    const scale = Math.min(1, MAX_SHOT / Math.max(1, clipWidth, clipHeight));
+    const width = Math.max(1, Math.round(clipWidth * scale));
+    const height = Math.max(1, Math.round(clipHeight * scale));
+
+    // oxlint-disable-next-line id-denylist -- field name in CDP Page.captureScreenshot response
+    const { data } = await this.send<{ data: string }>('Page.captureScreenshot', {
+      format: 'jpeg',
+      quality: 80,
+      captureBeyondViewport: Boolean(fullPage || element),
+      clip: {
+        x: element ? element.x : 0,
+        y: element ? element.y : 0,
+        width: clipWidth,
+        height: clipHeight,
+        scale
+      }
+    });
+
+    const isClickable = !element && !fullPage;
+    if (isClickable) {
+      this.shot = { scale: width / viewportWidth, width: viewportWidth };
+    }
+
+    return { base64: data, width, height, isClickable };
+  }
+
+  async text(max = 8000): Promise<string> {
+    const body = await this.evaluate<string>('document.body?.innerText ?? ""');
+
+    return String(body ?? '').slice(0, max);
   }
 
   async snapshot(): Promise<string> {
     await this.refreshMeta();
-    const ax = await this.cdp.send<{
-      nodes?: { role?: { value?: string }; name?: { value?: string }; backendDOMNodeId?: number; ignored?: boolean }[];
-    }>('Accessibility.getFullAXTree', { depth: 6 }, this.stateObj.sessionId);
+    const { text } = await this.read();
 
-    this.stateObj.refs.clear();
-    const lines: string[] = [`URL: ${this.stateObj.url}`, `Title: ${this.stateObj.title}`];
-    let refCounter = 1;
-    for (const node of ax.nodes ?? []) {
-      if (node.ignored) {
-        continue;
-      }
+    return this.describePage(text);
+  }
 
-      const role = node.role?.value ?? '';
-      const name = (node.name?.value ?? '').trim();
-      if (!name || role === 'none' || role === 'generic' || role === 'InlineTextBox') {
-        continue;
-      }
-
-      const ref = `ref_${refCounter++}`;
-      this.stateObj.refs.set(ref, { role, name, backendDOMNodeId: node.backendDOMNodeId });
-      lines.push(`[${ref}] ${role}: ${name.slice(0, 140)}`);
-      if (lines.length >= 250) {
+  async settle(): Promise<PageRead & { page: string }> {
+    let previous: PageRead | undefined;
+    for (const delay of SETTLE_DELAYS_MS) {
+      await wait(delay);
+      await this.refreshMeta();
+      const next = await this.read();
+      const isSettled = previous?.text === next.text;
+      previous = next;
+      if (isSettled) {
         break;
       }
     }
 
-    return lines.join('\n');
+    return { ...previous!, page: this.describePage(previous!.text) };
   }
 
-  async settle(): Promise<{ page: string }> {
-    await wait(250);
-
-    return { page: await this.snapshot() };
-  }
-
-  async click(ref?: string, point?: { x: number; y: number }): Promise<string> {
-    let x = point?.x ?? 0;
-    let y = point?.y ?? 0;
-    if (ref) {
-      const target = this.stateObj.refs.get(ref);
-      if (!target?.backendDOMNodeId) {
-        throw new Error(`Unknown element ref: ${ref}`);
-      }
-
-      const box = await this.cdp.send<{ model?: { content?: number[] } }>(
-        'DOM.getBoxModel',
-        { backendNodeId: target.backendDOMNodeId },
-        this.stateObj.sessionId
-      );
-      const quad = box.model?.content;
-      if (!quad || quad.length < 8) {
-        throw new Error(`Element ${ref} has no visible bounding box.`);
-      }
-
-      x = (quad[0] + quad[2] + quad[4] + quad[6]) / 4;
-      y = (quad[1] + quad[3] + quad[5] + quad[7]) / 4;
+  async click(target: string | Point): Promise<string> {
+    if (typeof target !== 'string') {
+      return this.clickPoint(target);
     }
 
-    await this.dispatchInput({ kind: 'mouse', type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-    await this.dispatchInput({ kind: 'mouse', type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    const backendNodeId = this.tree.nodeOf(target);
+    const point = await centreOf(this.send, backendNodeId);
+    await checkUncovered(this.send, backendNodeId, point);
+    await clickAt(this.send, point);
 
-    return ref ? `Clicked ${ref}` : `Clicked (${Math.round(x)}, ${Math.round(y)})`;
+    return `Clicked ${target}`;
   }
 
-  async type(ref: string | undefined, text: string, submit?: boolean): Promise<string> {
-    if (ref) {
-      await this.click(ref);
+  private async clickPoint({ x, y }: Point): Promise<string> {
+    const width = await this.evaluate<number>('innerWidth');
+    if (!this.shot || this.shot.width !== width) {
+      throw new Error('Take a screenshot of the visible page first: x and y are pixels of it.');
     }
 
-    await this.cdp.send('Input.insertText', { text }, this.stateObj.sessionId);
+    const point = { x: x / this.shot.scale, y: y / this.shot.scale };
+    const label = await nameAt(this.send, point);
+    await clickAt(this.send, point);
+
+    return `Clicked at ${x}, ${y}${label ? ` (${JSON.stringify(label.slice(0, 80))})` : ''}`;
+  }
+
+  async type(ref: string, text: string, submit = false, append = false): Promise<string> {
+    const backendNodeId = this.tree.nodeOf(ref);
+    await centreOf(this.send, backendNodeId);
+    await fillField(this.send, backendNodeId, text, append);
     if (submit) {
-      await this.key('Enter');
+      await pressKey(this.send, 'enter');
     }
 
-    return `Typed ${text.length} characters`;
+    return `Typed into ${ref}${submit ? ' and pressed Enter' : ''}`;
   }
 
-  async key(keyName: string): Promise<string> {
-    await this.dispatchInput({ kind: 'key', type: 'keyDown', key: keyName });
-    await this.dispatchInput({ kind: 'key', type: 'keyUp', key: keyName });
+  async press(key: string, modifiers: Modifier[] = []): Promise<string> {
+    await pressKey(this.send, key, modifiers);
 
-    return `Pressed ${keyName}`;
+    return `Pressed ${[...modifiers, key].join('+')}`;
   }
 
-  async scroll(direction: 'up' | 'down' | 'left' | 'right', amount = 500): Promise<string> {
-    const deltaX = direction === 'left' ? -amount : direction === 'right' ? amount : 0;
-    const deltaY = direction === 'up' ? -amount : direction === 'down' ? amount : 0;
-    await this.dispatchInput({ kind: 'wheel', x: this.stateObj.width / 2, y: this.stateObj.height / 2, deltaX, deltaY });
+  async select(ref: string, option: string): Promise<string> {
+    const backendNodeId = this.tree.nodeOf(ref);
+    await centreOf(this.send, backendNodeId);
+    await chooseOption(this.send, backendNodeId, option);
+
+    return `Chose ${JSON.stringify(option)} in ${ref}`;
+  }
+
+  async scroll(direction: 'up' | 'down' | 'left' | 'right', ref?: string): Promise<string> {
+    const [width, height] = await this.evaluate<[number, number]>('[innerWidth, innerHeight]');
+    const point = ref ? await centreOf(this.send, this.tree.nodeOf(ref)) : { x: width / 2, y: height / 2 };
+    const sign = direction === 'up' || direction === 'left' ? -1 : 1;
+    const isSideways = direction === 'left' || direction === 'right';
+    await this.send('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      ...point,
+      deltaX: isSideways ? sign * width * 0.8 : 0,
+      deltaY: isSideways ? 0 : sign * height * 0.8
+    });
 
     return `Scrolled ${direction}`;
   }
 
+  waitFor(text: string, seconds: number, signal?: AbortSignal): Promise<boolean> {
+    return waitForText(() => this.evaluate<string>('document.body?.innerText ?? ""'), text, { seconds, signal });
+  }
+
+  async submitLabel(ref?: string): Promise<string> {
+    return ref ? callOn<string>(this.send, this.tree.nodeOf(ref), SUBMIT_LABEL) : this.evaluate<string>(`(${SUBMIT_LABEL}).call(null)`);
+  }
+
   async dispatchInput(input: BrowserInputEvent): Promise<void> {
     if (input.kind === 'mouse') {
-      await this.cdp.send(
-        'Input.dispatchMouseEvent',
-        {
-          type: input.type,
-          x: input.x,
-          y: input.y,
-          button: input.button ?? 'left',
-          clickCount: input.clickCount ?? 1
-        },
-        this.stateObj.sessionId
-      );
+      await this.send('Input.dispatchMouseEvent', {
+        type: input.type,
+        x: input.x,
+        y: input.y,
+        button: input.button ?? 'left',
+        clickCount: input.clickCount ?? 1
+      });
     } else if (input.kind === 'wheel') {
-      await this.cdp.send(
-        'Input.dispatchMouseEvent',
-        {
-          type: 'mouseWheel',
-          x: input.x,
-          y: input.y,
-          deltaX: input.deltaX,
-          deltaY: input.deltaY
-        },
-        this.stateObj.sessionId
-      );
+      await this.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        x: input.x,
+        y: input.y,
+        deltaX: input.deltaX,
+        deltaY: input.deltaY
+      });
     } else if (input.kind === 'key') {
-      await this.cdp.send(
-        'Input.dispatchKeyEvent',
-        {
-          type: input.type,
-          key: input.key,
-          ...(input.text ? { text: input.text } : {})
-        },
-        this.stateObj.sessionId
-      );
+      await this.send('Input.dispatchKeyEvent', {
+        type: input.type,
+        key: input.key,
+        ...(input.text ? { text: input.text } : {})
+      });
     }
   }
 }
 
 /** Manages headless Chromium tabs over CDP for `mempengy-server` with live screencast frames. */
-export class HeadlessBrowserManager {
+export class HeadlessBrowserManager implements BrowserToolManager {
   private cdp: CdpClient | null = null;
   private launching: Promise<CdpClient> | null = null;
   private readonly tabs = new Map<string, HeadlessBrowserService>();
@@ -341,9 +424,10 @@ export class HeadlessBrowserManager {
       return this.cdp;
     }
 
-    this.launching ??= CdpClient.launch().then((client) => {
+    this.launching ??= CdpClient.launch().then(async (client) => {
       this.cdp = client;
       client.onEvent((method, params, sessionId) => this.handleCdpEvent(method, params, sessionId));
+      await client.send('Target.setDiscoverTargets', { discover: true }).catch(() => undefined);
 
       return client;
     });
@@ -352,12 +436,28 @@ export class HeadlessBrowserManager {
   }
 
   private handleCdpEvent(method: string, params: Record<string, unknown>, sessionId?: string): void {
+    // Redirect target="_blank" popups into the opener tab, matching Electron's setWindowOpenHandler.
+    if (method === 'Target.targetCreated') {
+      const info = params.targetInfo as { targetId?: string; type?: string; openerId?: string; url?: string } | undefined;
+      if (info?.type === 'page' && info.openerId && info.targetId) {
+        const opener = [...this.tabs.values()].find((candidate) => candidate.stateObj.targetId === info.openerId);
+        if (opener) {
+          void this.cdp?.send('Target.closeTarget', { targetId: info.targetId }).catch(() => undefined);
+          if (info.url && /^https?:\/\//.test(info.url)) {
+            void opener.navigate(info.url).catch(() => undefined);
+          }
+        }
+      }
+
+      return;
+    }
+
     if (!sessionId) {
       return;
     }
 
-    const svc = [...this.tabs.values()].find((candidate) => candidate.stateObj.sessionId === sessionId);
-    if (!svc) {
+    const service = [...this.tabs.values()].find((candidate) => candidate.stateObj.sessionId === sessionId);
+    if (!service) {
       return;
     }
 
@@ -370,23 +470,23 @@ export class HeadlessBrowserManager {
 
       if (data) {
         const dataUrl = `data:image/jpeg;base64,${data}`;
-        svc.stateObj.lastFrame = dataUrl;
+        service.stateObj.lastFrame = dataUrl;
         this.emitFrame({
-          tabId: svc.stateObj.id,
+          tabId: service.stateObj.id,
           dataUrl,
-          width: svc.stateObj.width,
-          height: svc.stateObj.height
+          width: service.stateObj.width,
+          height: service.stateObj.height
         });
       }
     } else if (method === 'Page.loadEventFired' || method === 'Page.frameNavigated') {
-      svc.stateObj.loading = false;
-      void svc.refreshMeta();
+      service.stateObj.loading = false;
+      void service.refreshMeta();
     }
   }
 
   private describeTab(id: string): BrowserTabInfo {
-    const svc = this.tabs.get(id);
-    if (!svc) {
+    const service = this.tabs.get(id);
+    if (!service) {
       return {
         id,
         threadId: '',
@@ -400,16 +500,16 @@ export class HeadlessBrowserManager {
       };
     }
 
-    const s = svc.stateObj;
+    const tabState = service.stateObj;
 
     return {
-      id: s.id,
-      threadId: s.threadId,
-      url: s.url,
-      title: s.title,
-      loading: s.loading,
-      canBack: s.canBack,
-      canForward: s.canForward,
+      id: tabState.id,
+      threadId: tabState.threadId,
+      url: tabState.url,
+      title: tabState.title,
+      loading: tabState.loading,
+      canBack: tabState.canBack,
+      canForward: tabState.canForward,
       busy: (this.busyN.get(id) ?? 0) > 0,
       controlled: this.controlled.has(id)
     };
@@ -431,7 +531,11 @@ export class HeadlessBrowserManager {
     await cdp.send('Page.enable', {}, sessionId);
     await cdp.send('Runtime.enable', {}, sessionId);
     await cdp.send('DOM.enable', {}, sessionId);
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT, deviceScaleFactor: 1, mobile: false }, sessionId);
+    await cdp.send(
+      'Emulation.setDeviceMetricsOverride',
+      { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT, deviceScaleFactor: 1, mobile: false },
+      sessionId
+    );
 
     const state: HeadlessTabState = {
       id: tabId,
@@ -447,19 +551,18 @@ export class HeadlessBrowserManager {
       height: DEFAULT_HEIGHT,
       visible: false,
       streaming: false,
-      lastFrame: '',
-      refs: new Map()
+      lastFrame: ''
     };
 
-    const svc = new HeadlessBrowserService(cdp, state, () => this.emitEvent({ type: 'state', ...this.describeTab(tabId) }));
-    this.tabs.set(tabId, svc);
+    const service = new HeadlessBrowserService(cdp, state, () => this.emitEvent({ type: 'state', ...this.describeTab(tabId) }));
+    this.tabs.set(tabId, service);
     this.current.set(threadId, tabId);
-    await svc.startScreencast();
+    await service.startScreencast();
 
     const info = this.describeTab(tabId);
     this.emitEvent({ type: 'opened', byAgent, ...info });
     if (url) {
-      await svc.navigate(url);
+      await service.navigate(url);
     }
 
     return this.describeTab(tabId);
@@ -470,7 +573,7 @@ export class HeadlessBrowserManager {
   }
 
   list(threadId: string): BrowserTabInfo[] {
-    return [...this.tabs.values()].filter((svc) => svc.stateObj.threadId === threadId).map((svc) => this.describeTab(svc.stateObj.id));
+    return [...this.tabs.values()].filter((service) => service.stateObj.threadId === threadId).map((service) => this.describeTab(service.stateObj.id));
   }
 
   workingTabs(): BrowserTabInfo[] {
@@ -484,14 +587,18 @@ export class HeadlessBrowserManager {
     this.working.end(threadId);
   }
 
+  isControlled(tabId: string): boolean {
+    return this.controlled.has(tabId);
+  }
+
   use(threadId: string, tabId?: string): { id: string; svc: HeadlessBrowserService } {
     const id = tabId && this.tabs.has(tabId) ? tabId : this.current.get(threadId);
-    const svc = id ? this.tabs.get(id) : undefined;
-    if (!id || !svc) {
+    const service = id ? this.tabs.get(id) : undefined;
+    if (!id || !service) {
       throw new Error('No browser tab is open in this chat.');
     }
 
-    return { id, svc };
+    return { id, svc: service };
   }
 
   reveal(tabId: string, show: boolean): void {
@@ -513,26 +620,26 @@ export class HeadlessBrowserManager {
   }
 
   async setBounds(tabId: string, rect: { x: number; y: number; width: number; height: number } | null): Promise<void> {
-    const svc = this.tabs.get(tabId);
-    if (!svc) {
+    const service = this.tabs.get(tabId);
+    if (!service) {
       return;
     }
 
     if (!rect || rect.width <= 0 || rect.height <= 0) {
-      svc.stateObj.visible = false;
-      this.syncScreencast(svc);
+      service.stateObj.visible = false;
+      this.syncScreencast(service);
 
       return;
     }
 
-    svc.stateObj.visible = true;
-    await svc.setViewport(rect.width, rect.height);
-    this.syncScreencast(svc);
+    service.stateObj.visible = true;
+    await service.setViewport(rect.width, rect.height);
+    this.syncScreencast(service);
   }
 
   async close(tabId: string): Promise<void> {
-    const svc = this.tabs.get(tabId);
-    if (!svc) {
+    const service = this.tabs.get(tabId);
+    if (!service) {
       return;
     }
 
@@ -541,19 +648,22 @@ export class HeadlessBrowserManager {
     this.tabs.delete(tabId);
     this.busyN.delete(tabId);
     this.controlled.delete(tabId);
-    await svc.stopScreencast();
-    await this.cdp?.send('Target.closeTarget', { targetId: svc.stateObj.targetId }).catch(() => undefined);
+    await service.stopScreencast();
+    await this.cdp?.send('Target.closeTarget', { targetId: service.stateObj.targetId }).catch(() => undefined);
     this.emitEvent({ type: 'closed', ...info });
   }
 
   async closeThread(threadId: string): Promise<void> {
-    const ids = [...this.tabs.values()].filter((svc) => svc.stateObj.threadId === threadId).map((svc) => svc.stateObj.id);
+    const ids = [...this.tabs.values()].filter((service) => service.stateObj.threadId === threadId).map((service) => service.stateObj.id);
     await Promise.all(ids.map((id) => this.close(id)));
   }
 
-  async work<Result>(threadId: string, tabId: string | undefined, task: (page: { id: string; svc: HeadlessBrowserService; isLast: () => boolean }) => Promise<Result>): Promise<Result> {
+  async work<Result>(threadId: string, tabId: string | undefined, task: (page: WorkingPage) => Promise<Result>): Promise<Result> {
     const targetId = tabId && this.tabs.has(tabId) ? tabId : this.current.get(threadId);
-    const opened = targetId && this.tabs.has(targetId) ? this.tabs.get(targetId)! : (await this.open(threadId, undefined, undefined, true), this.tabs.get(this.current.get(threadId)!)!);
+    const opened =
+      targetId && this.tabs.has(targetId)
+        ? this.tabs.get(targetId)!
+        : (await this.open(threadId, undefined, undefined, true), this.tabs.get(this.current.get(threadId)!)!);
     const id = opened.stateObj.id;
     this.busyN.set(id, (this.busyN.get(id) ?? 0) + 1);
     this.emitEvent({ type: 'state', ...this.describeTab(id) });
