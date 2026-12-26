@@ -27,6 +27,11 @@ function mountApp(boot?: WebBootstrap) {
         window.dispatchEvent(new CustomEvent('pengy:reconnected'));
       }
     });
+    transport.on('app:openExternal', (url) => {
+      if (/^https?:\/\//.test(url)) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    });
     window.pengy = transport;
     setWebSession(boot, transport.close);
   }

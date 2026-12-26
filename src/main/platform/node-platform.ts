@@ -57,7 +57,11 @@ export function createNodePlatform(options: NodePlatformOptions = {}): { platfor
     appVersion: options.appVersion ?? '0.1.0',
     isPackaged: options.isPackaged ?? false,
     cipher,
-    openExternal: async () => undefined,
+    openExternal: async (url: string) => {
+      if (/^https?:\/\//.test(url)) {
+        events.broadcast('app:openExternal', url);
+      }
+    },
     notify: () => undefined,
     broadcast: (channel, payload) => {
       events.broadcast(channel, payload);

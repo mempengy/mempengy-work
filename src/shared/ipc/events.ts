@@ -8,6 +8,8 @@ import type { DataProgress } from './data';
 export interface IpcEvents {
   /** A folder is waiting: take it with `app:takeOpenRequest`. */
   'app:openRequested': null;
+  /** Asks a web client to open an external HTTPS URL (such as an OAuth sign-in page) in a new browser tab. */
+  'app:openExternal': string;
   /** Changes to any chat, in order. Call `chat:attach` once listening. */
   'chat:delta': ChatDelta;
   /** Browser tab changes, including tabs the agent opens or closes. */
