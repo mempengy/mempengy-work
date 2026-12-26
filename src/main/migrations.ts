@@ -1,11 +1,18 @@
+import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrate } from 'drizzle-orm/node-sqlite/migrator';
 import { backfillThreadIdentity } from './thread-identity';
 
-/** Where `drizzle-kit generate` writes the SQL. From both src/main and out/main this is `<project>/drizzle`. */
-const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../drizzle', import.meta.url));
+/** Where `drizzle-kit generate` writes the SQL. Bundled code may sit in `out/main/chunks/` instead of `out/main/`. */
+function resolveMigrationsFolder(): string {
+  const candidates = ['../../drizzle', '../../../drizzle'].map((relative) => fileURLToPath(new URL(relative, import.meta.url)));
+
+  return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
+}
+
+const MIGRATIONS_FOLDER = resolveMigrationsFolder();
 
 /** Columns that were added by hand-written steps before Drizzle took over: databases made by an older build may lack them. */
 const LEGACY_COLUMNS: [table: string, column: string, definition: string][] = [
