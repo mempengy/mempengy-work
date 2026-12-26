@@ -136,9 +136,9 @@ export function loadWorkingTabs() {
   }
 }
 
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
-/** Puts a still picture of the page where the native view is (when one can be captured), and hides the view, so a menu can open over it. */
+/** Puts a still picture of the page under the native view so the menu can hide the view smoothly without a flash or jitter. */
 export async function freezeBrowserView(tabId: string) {
   // Only Electron's native WebContentsView sits above HTML popovers; web livestreams are regular DOM elements.
   if (renderSurface() !== 'electron') {
@@ -146,19 +146,19 @@ export async function freezeBrowserView(tabId: string) {
   }
 
   try {
-    const image = await browserApi.screenshot(tabId);
-    if (image) {
+    const still = await browserApi.still(tabId);
+    const png = still ? '' : await browserApi.screenshot(tabId);
+    const src = still || (png ? `data:image/png;base64,${png}` : '');
+    if (src) {
       const preview = new Image();
-      preview.src = `data:image/png;base64,${image}`;
+      preview.src = src;
       await preview.decode();
-      showBrowserPreview(tabId, image);
-      await nextFrame();
+      showBrowserPreview(tabId, src);
+      await afterPaint();
     }
   } catch {
-    // No website open or capture unavailable: still hide the native view so the menu can open.
+    // No website open or capture unavailable: menu still hides the native view via menusOverNativeView.
   }
-
-  await browserApi.bounds(tabId, null).catch(() => {});
 }
 
 /** A new tab's id: one per tab, so a chat can have several pages. */

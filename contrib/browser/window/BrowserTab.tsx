@@ -295,7 +295,7 @@ function NativeBrowserSlot({ tabId, visible, isOpened, title }: { tabId: string;
   return (
     <div ref={ref} class="relative flex-1 overflow-hidden">
       <div class="absolute overflow-hidden" style={{ left: insets.left, top: insets.top, right: insets.right, bottom: insets.bottom }}>
-        {preview && <img src={`data:image/png;base64,${preview}`} class="absolute inset-0 size-full object-fill" />}
+        {preview && <img src={preview} class="absolute inset-0 size-full object-fill" />}
         {still && (
           <>
             {/* Kept at the size it was taken and cropped by the slot, so the page never looks stretched. */}
