@@ -5,6 +5,7 @@ import type { AgentMiddleware } from 'langchain';
 import type { ThreadMode } from '../../shared/events';
 import type { AgentBlueprint } from './agent-factory';
 import { ignoredArguments } from './arg-check';
+import { malformedCalls } from './malformed-calls';
 import { diagnosticsMiddleware } from './diagnostics-middleware';
 import { generalPurposeHelper } from './general-purpose';
 import { helperMeter } from './helper-usage';
@@ -106,6 +107,7 @@ function builderHelpers(build: Build, backend: Backend, tools: StructuredTool[],
         ...metered(build),
         ...guards,
         onlyTools(BUILDER.tools, 'You can use'),
+        malformedCalls(),
         ignoredArguments(),
         ...(blueprint.isPlanning ? [planGuard(blueprint.isPlanning)] : []),
         // A guard of its own: a shared one would count the lead's calls and the builder's together.

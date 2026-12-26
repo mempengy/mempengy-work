@@ -16,6 +16,7 @@ import { delegationGate, type DelegationState, type FolderSnapshots } from './de
 import { describeBash, toolNudges } from './nudges';
 import { onlyTools, withoutBuilder, withoutTools } from './tool-filters';
 import { ignoredArguments } from './arg-check';
+import { malformedCalls } from './malformed-calls';
 import { normalizedFilePaths } from './file-path-normalizer';
 import { runNotes } from './run-notes';
 import { summarizerFor } from './history-limits';
@@ -212,6 +213,8 @@ function toolVisibility({ blueprint, mode, tuning, guards }: Build) {
     ...(role ? [onlyTools(role.tools)] : []),
     // A builder call left waiting on an approval when Orchestrator was turned off has no builder to run it.
     ...(mode === 'code' && !blueprint.hasBuilder ? [withoutBuilder()] : []),
+    // Refuses a call whose arguments are one fragment repeated, and shortens an error that would echo them back.
+    malformedCalls(),
     // Says which arguments a tool dropped because it does not declare them.
     ignoredArguments(),
     // Real, relative and ../ paths are mapped to the workspace-rooted form the file backend takes.
