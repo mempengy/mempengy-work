@@ -132,18 +132,21 @@ export class PengyOAuthProvider implements OAuthClientProvider {
 
   private port: number;
 
+  private callbackUrl?: string;
+
   constructor(
     private name: string,
     private cfg: Extract<McpAuth, { type: 'oauth' }>,
-    { store, open, port = OAUTH_PORT }: { store: OAuthStore; open: (url: string) => void; port?: number }
+    { store, open, port = OAUTH_PORT, callbackUrl }: { store: OAuthStore; open: (url: string) => void; port?: number; callbackUrl?: string }
   ) {
     this.store = store;
     this.open = open;
     this.port = port;
+    this.callbackUrl = callbackUrl;
   }
 
   get redirectUrl() {
-    return `http://127.0.0.1:${this.port}/callback`;
+    return this.callbackUrl ?? `http://127.0.0.1:${this.port}/callback`;
   }
 
   get clientMetadata(): OAuthClientMetadata {
@@ -310,6 +313,104 @@ export function listenForCallback(port: number, expectedState: () => string, tim
   };
 
   return { ready, result, close, cancel };
+}
+
+export interface CallbackListener {
+  ready: Promise<void>;
+  result: Promise<{ code: string; iss?: string }>;
+  close: () => void;
+  cancel: () => void;
+}
+
+/** Validates an HTTPS public server URL and builds its `/oauth/connectors/callback` redirect URI. */
+export function connectorCallbackUrl(publicUrl: string | undefined): string | undefined {
+  if (!publicUrl?.trim()) {
+    return undefined;
+  }
+
+  const parsed = new URL(publicUrl.trim());
+  if (parsed.protocol !== 'https:') {
+    throw new Error('PENGY_PUBLIC_URL must use https:// for OAuth connectors.');
+  }
+
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}/oauth/connectors/callback`;
+}
+
+/**
+ * Control-plane OAuth callback router for headless `mempengy-server` / Hub deployments.
+ * Replaces loopback `127.0.0.1:47617` with `GET /oauth/connectors/callback` on the public HTTPS origin.
+ */
+export class OAuthCallbackHub {
+  private readonly pending = new Set<{
+    expectedState: () => string;
+    resolve: (value: { code: string; iss?: string }) => void;
+    reject: (error: Error) => void;
+    cleanup: () => void;
+  }>();
+
+  waitForCallback(expectedState: () => string, timeoutMs = 5 * 60_000): CallbackListener {
+    let timer: NodeJS.Timeout | undefined;
+    let entry:
+      | {
+          expectedState: () => string;
+          resolve: (value: { code: string; iss?: string }) => void;
+          reject: (error: Error) => void;
+          cleanup: () => void;
+        }
+      | undefined;
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (entry) {
+        this.pending.delete(entry);
+      }
+    };
+
+    let abort: (error: Error) => void = () => {};
+    const result = new Promise<{ code: string; iss?: string }>((resolve, reject) => {
+      abort = reject;
+      entry = { expectedState, resolve, reject, cleanup };
+      this.pending.add(entry);
+      timer = setTimeout(() => {
+        cleanup();
+        reject(new Error(copy.system.auth.timedOut));
+      }, timeoutMs);
+    });
+    result.catch(() => {});
+
+    return {
+      ready: Promise.resolve(),
+      result,
+      close: cleanup,
+      cancel: () => {
+        cleanup();
+        abort(new Error(copy.system.auth.cancelled));
+      }
+    };
+  }
+
+  handleCallback(requestUrl: URL): { status: number; html: string } {
+    const state = requestUrl.searchParams.get('state');
+    const matched = [...this.pending].find((candidate) => state && candidate.expectedState() === state);
+    if (!matched) {
+      return { status: 400, html: PAGE(copy.system.auth.page.failed, copy.system.auth.page.mismatchRetry, false) };
+    }
+
+    const oauthError = requestUrl.searchParams.get('error');
+    const code = requestUrl.searchParams.get('code');
+    matched.cleanup();
+
+    if (oauthError || !code) {
+      const detail = oauthError ? copy.system.auth.page.serverSaid(oauthError.replace(/[<>&]/g, '')) : copy.system.auth.page.noCode;
+      matched.reject(new Error(oauthError ? copy.system.auth.refused(oauthError) : copy.system.auth.noCodeReturned));
+
+      return { status: 400, html: PAGE(copy.system.auth.page.failed, detail, false) };
+    }
+
+    matched.resolve({ code, iss: requestUrl.searchParams.get('iss') ?? undefined });
+
+    return { status: 200, html: PAGE(copy.system.auth.page.signedIn, copy.system.auth.page.close, true) };
+  }
 }
 
 /**

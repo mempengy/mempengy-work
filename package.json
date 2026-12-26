@@ -13,6 +13,7 @@
     "predev": "node scripts/ensure-electron.mjs && sh scripts/brand-electron.sh",
     "dev": "electron-vite dev",
     "dev:server": "tsx src/main/server/index.ts",
+    "start:server": "node out/main/server.js",
     "build": "electron-vite build",
     "cli": "tsx src/cli/index.ts",
     "make:migration": "tsx scripts/make-migration.ts",

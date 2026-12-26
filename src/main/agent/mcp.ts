@@ -6,7 +6,7 @@ import { MultiServerMCPClient, type Connection } from '@langchain/mcp-adapters';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { McpServerInfo, McpServerInput } from '../../shared/ipc';
 import type { Cipher } from '../settings';
-import { listenForCallback, offersSignIn, OAUTH_PORT, OAuthStore, PengyOAuthProvider } from './mcp-auth';
+import { listenForCallback, offersSignIn, OAUTH_PORT, OAuthStore, PengyOAuthProvider, type OAuthCallbackHub } from './mcp-auth';
 import { newServer, parseMcpConfig, type McpServerConfig } from './mcp-config';
 import { writeJson } from '../json-file';
 import { copy } from '../../themes/active';
@@ -73,6 +73,8 @@ export class McpManager {
   private oauth: OAuthStore;
   private open: (url: string) => void;
   private port: number;
+  private callbackUrl?: string;
+  private callbackHub?: OAuthCallbackHub;
   private extra: () => Record<string, McpServerConfig & { plugin: string }>;
   private flows = new Map<string, () => void>();
 
@@ -83,6 +85,8 @@ export class McpManager {
       cipher?: Cipher;
       open?: (url: string) => void;
       port?: number;
+      callbackUrl?: string;
+      callbackHub?: OAuthCallbackHub;
       /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, McpServerConfig & { plugin: string }>;
     } = {}
   ) {
@@ -92,6 +96,8 @@ export class McpManager {
     );
     this.open = opts.open ?? (() => {});
     this.port = opts.port ?? OAUTH_PORT;
+    this.callbackUrl = opts.callbackUrl;
+    this.callbackHub = opts.callbackHub;
     this.extra = opts.extra ?? (() => ({}));
   }
 
@@ -103,7 +109,7 @@ export class McpManager {
 
     const { auth, ...rest } = cfg;
     if (auth?.type === 'oauth') {
-      const provider = new PengyOAuthProvider(name, auth, { store: this.oauth, open: this.open, port: this.port });
+      const provider = new PengyOAuthProvider(name, auth, { store: this.oauth, open: this.open, port: this.port, callbackUrl: this.callbackUrl });
 
       return { conn: { ...rest, authProvider: provider.asAuthProvider() }, provider };
     }
@@ -321,13 +327,19 @@ export class McpManager {
       throw new Error(copy.system.connectors.noOauth);
     }
 
-    const provider = new PengyOAuthProvider(name, cfg.auth, { store: this.oauth, open: this.open, port: this.port });
+    if (this.callbackHub && !this.callbackUrl) {
+      throw new Error('HTTPS is required for OAuth connectors on remote servers. Set PENGY_PUBLIC_URL=https://...');
+    }
+
+    const provider = new PengyOAuthProvider(name, cfg.auth, { store: this.oauth, open: this.open, port: this.port, callbackUrl: this.callbackUrl });
     provider.interactive = true;
     if (this.flows.has(name)) {
       throw new Error(copy.system.connectors.waiting);
     }
 
-    const listener = listenForCallback(this.port, () => provider.pendingState);
+    const listener = this.callbackHub
+      ? this.callbackHub.waitForCallback(() => provider.pendingState)
+      : listenForCallback(this.port, () => provider.pendingState);
     this.flows.set(name, listener.cancel);
     try {
       await listener.ready;

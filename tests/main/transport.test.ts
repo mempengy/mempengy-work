@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { LocalBlobStore } from '../../src/main/persistence';
+import { connectorCallbackUrl, OAuthCallbackHub } from '../../src/main/agent/mcp-auth';
 import { createHeadlessFrameServer } from '../../src/main/frame-scheme';
 import { EventHub } from '../../src/main/platform';
 import { startHttpServer } from '../../src/main/server/http-server';
@@ -17,6 +18,7 @@ describe('HTTP + WebSocket transport server', () => {
     const blobs = new LocalBlobStore(dir);
     const frames = createHeadlessFrameServer();
     frames.serve(() => new Response('<h1>sandbox</h1>', { status: 200, headers: { 'content-type': 'text/html' } }));
+    const oauthHub = new OAuthCallbackHub();
     const token = 'stage-0-test-token';
 
     const running = await startHttpServer(
@@ -25,6 +27,7 @@ describe('HTTP + WebSocket transport server', () => {
         events,
         blobs,
         handleFrameRequest: frames.handleRequest,
+        handleOAuthCallback: (callbackUrl) => oauthHub.handleCallback(callbackUrl),
         handlers: {
           'test:echo': (senderId, message) => ({ senderId, message }),
           'contrib:demo:add': (_sender, a, b) => Number(a) + Number(b),
@@ -157,6 +160,18 @@ describe('HTTP + WebSocket transport server', () => {
       assert.equal(frameRes.status, 200);
       assert.match(frameRes.headers.get('content-security-policy') ?? '', /connect-src 'none'/);
       assert.equal(await frameRes.text(), '<h1>sandbox</h1>');
+
+      // HTTPS requirement for remote OAuth connectors + /oauth/connectors/callback hub
+      assert.equal(connectorCallbackUrl('https://pengy.example.com/'), 'https://pengy.example.com/oauth/connectors/callback');
+      assert.throws(() => connectorCallbackUrl('http://192.168.1.50:47800'), /https:\/\//);
+
+      const pendingOAuth = oauthHub.waitForCallback(() => 'expected-state-123');
+      const badState = await fetch(`${running.url}/oauth/connectors/callback?state=wrong&code=abc`);
+      assert.equal(badState.status, 400);
+
+      const goodCallback = await fetch(`${running.url}/oauth/connectors/callback?state=expected-state-123&code=auth-code-99&iss=https://idp.example`);
+      assert.equal(goodCallback.status, 200);
+      assert.deepEqual(await pendingOAuth.result, { code: 'auth-code-99', iss: 'https://idp.example' });
 
       // WebSocket event stream
       const wsUrl = running.url.replace(/^http:/, 'ws:') + `/api/events?token=${token}&clientId=ws-1`;

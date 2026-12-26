@@ -26,6 +26,8 @@ export interface HttpServerOptions {
   handleFrameRequest?: (pathname: string, search?: string) => Promise<Response>;
   /** Optional workspace file resolver backing `GET /api/files/download`. */
   locateWorkspaceFile?: (path: string, threadId?: string) => Promise<string | null>;
+  /** Optional HTTPS OAuth connector callback handler backing `GET /oauth/connectors/callback`. */
+  handleOAuthCallback?: (url: URL) => { status: number; html: string };
   /** Optional directory containing the built Vite renderer (`out/renderer`). */
   staticDir?: string;
   /** Advertised host metadata for `GET /.well-known/mempengy` and `/api/bootstrap`. */
@@ -211,6 +213,19 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     // Session status check: GET /api/auth/session
     if (request.method === 'GET' && pathname === '/api/auth/session') {
       sendJson(response, 200, { authenticated: auth.isAuthorized(request, url), host: hostInfo });
+
+      return;
+    }
+
+    // Public HTTPS OAuth connector callback: GET /oauth/connectors/callback
+    if (request.method === 'GET' && pathname === '/oauth/connectors/callback' && options.handleOAuthCallback) {
+      const outcome = options.handleOAuthCallback(url);
+      const body = Buffer.from(outcome.html, 'utf8');
+      response.writeHead(outcome.status, {
+        'content-type': 'text/html; charset=utf-8',
+        'content-length': body.byteLength
+      });
+      response.end(body);
 
       return;
     }

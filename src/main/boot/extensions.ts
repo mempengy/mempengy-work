@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { McpManager } from '../agent/mcp';
+import type { OAuthCallbackHub } from '../agent/mcp-auth';
 import { tryElectron } from '../ipc/electron-ui';
 import type { AppPaths } from '../paths';
 import { PluginManager } from '../plugins';
@@ -13,6 +14,8 @@ export interface ExtensionsPlatform {
   isPackaged: boolean;
   appPath: string;
   openExternal(url: string): void;
+  oauthCallbackUrl?: string;
+  oauthCallbackHub?: OAuthCallbackHub;
 }
 
 function defaultExtensionsPlatform(): ExtensionsPlatform {
@@ -67,7 +70,13 @@ export function createExtensions(
     store.changed.on(() => void skillSources(null).catch((error) => console.warn('[skills]', error)));
   }
 
-  const mcp = new McpManager(join(paths.config, 'mcp.json'), { cipher, open: platform.openExternal, extra: () => plugins.connectors() });
+  const mcp = new McpManager(join(paths.config, 'mcp.json'), {
+    cipher,
+    open: platform.openExternal,
+    callbackUrl: platform.oauthCallbackUrl,
+    callbackHub: platform.oauthCallbackHub,
+    extra: () => plugins.connectors()
+  });
   shutdown.add('connectors', () => mcp.close());
   plugins.changed.on(() => void mcp.reload()); // a plugin brings connectors
 

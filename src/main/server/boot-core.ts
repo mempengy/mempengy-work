@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mainFeatures } from '../../../contrib/main';
 import { CONTRIB_EVENT } from '../../shared/contrib';
+import { connectorCallbackUrl, OAuthCallbackHub } from '../agent/mcp-auth';
 import { createAgent } from '../boot/agent';
 import { createExtensions } from '../boot/extensions';
 import { createHeadlessHandlers } from '../boot/handlers';
@@ -29,12 +30,14 @@ export interface CoreRuntime {
   blobs: BlobStore;
   handleFrameRequest(pathname: string, search?: string): Promise<Response>;
   locateWorkspaceFile(path: string, threadId?: string): Promise<string | null>;
+  handleOAuthCallback(url: URL): { status: number; html: string };
   shutdown(): Promise<void>;
 }
 
 export interface BootCoreOptions {
   database?: LibraryBackend;
   blobs?: BlobStore;
+  publicUrl?: string;
   dataDir: string;
   cacheDir?: string;
   appPath?: string;
@@ -77,10 +80,14 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   });
   const frames = createHeadlessFrameServer();
   const stores = createStores(paths, models, library.projects, { frames, blobs: options.blobs });
+  const oauthCallbackHub = new OAuthCallbackHub();
+  const oauthCallbackUrl = connectorCallbackUrl(options.publicUrl);
   const extensions = createExtensions(paths, models, shutdown, {
     isPackaged: platform.isPackaged,
     appPath: options.appPath ?? process.cwd(),
-    openExternal: (url) => void platform.openExternal(url)
+    openExternal: (url) => void platform.openExternal(url),
+    oauthCallbackUrl,
+    oauthCallbackHub
   });
   const services = createServices(models, shutdown, (title, body) => platform.notify(title(), body));
 
@@ -168,6 +175,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     blobs: stores.blobs,
     handleFrameRequest: frames.handleRequest,
     locateWorkspaceFile: (path, threadId) => workspaceFiles.locate(path, threadId),
+    handleOAuthCallback: (url) => oauthCallbackHub.handleCallback(url),
     shutdown: async () => {
       await shutdown.run();
       setEventHub(null);
