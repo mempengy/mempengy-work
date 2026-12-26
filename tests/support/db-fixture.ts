@@ -2,7 +2,7 @@
 // Tests import from here instead of a specific DB driver so the test backend stays swappable.
 import { DatabaseSync } from 'node:sqlite';
 import { compileMigrationSteps, wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
-import { wrapFeatureDatabase } from '../../src/main/persistence/sqlite-features';
+import { localFeatureDatabases, wrapFeatureDatabase } from '../../src/main/persistence/sqlite-features';
 import { migrateDatabase, openLocalDatabase } from '../../src/main/persistence/sqlite-local';
 
 export type TestDb = DatabaseSync;
@@ -27,4 +27,4 @@ export function openFeatureFixture<Schema = unknown>(modules: Parameters<typeof 
   return { raw, db: wrapFeatureDatabase<Schema>(raw) };
 }
 
-export { migrateDatabase, wrapFeatureDatabase, wrapSqliteDatabase as wrapTestDb };
+export { localFeatureDatabases as openFeatureDatabases, migrateDatabase, wrapFeatureDatabase, wrapSqliteDatabase as wrapTestDb };

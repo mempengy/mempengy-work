@@ -20,7 +20,9 @@ contrib/dice/
   main.ts              the main half
   renderer.ts          the window half
   common/roll.ts       pure logic, no Electron
-  server/store.ts      the database
+  server/schema.ts     declarative table definitions
+  server/migrations/   generated Kysely migrations (`0001_initial.ts`, `_snapshot.json`, `index.ts`)
+  server/store.ts      async Kysely queries
   server/tools.ts      the agent's tool
   window/DiceTab.tsx   the tab
   window/DiceResult.tsx  the card in the chat
@@ -84,7 +86,7 @@ Pure code needs no setup to test. Put every decision that is not about Electron 
 
 ## 3. Store the rolls
 
-Define the tables in `server/schema.ts` and run `npm run make:migration -- dice`. The host applies the generated migration modules in order. Add new migrations for later changes.
+Features never import `node:sqlite` or write raw `CREATE TABLE` SQL. Instead, declare your tables in `server/schema.ts` and generate portable Kysely migrations (the host runs them against SQLite, PostgreSQL, or MySQL depending on the deployment).
 
 ```ts
 // contrib/dice/server/schema.ts
@@ -97,6 +99,16 @@ export const schema = defineSchema({
   }
 });
 ```
+
+Generate the initial migration from your schema:
+
+```sh
+npm run make:migration -- dice
+```
+
+This creates `contrib/dice/server/migrations/0001_initial.ts`, updates `_snapshot.json`, and generates `index.ts` exporting `migrationModules` with static imports (so it bundles cleanly into Electron and standalone server builds). For later schema changes, edit `server/schema.ts` and run `npm run make:migration -- dice` again—never edit a migration that has already shipped. Use `col.bigint({ notNull: true })` for epoch-millisecond timestamps so they fit in PostgreSQL and MySQL too.
+
+Next, write an async store using Kysely (`FeatureDb<DiceDatabase>`):
 
 ```ts
 // contrib/dice/server/store.ts
@@ -339,9 +351,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rollDie } from '../../contrib/dice/common/roll';
 import { diceMain } from '../../contrib/dice/main';
-import { localFeatureDatabases } from '../../src/main/persistence/sqlite-features';
 import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
 import { channelOf, type ContribEvent } from '../../src/shared/contrib';
+import { openFeatureDatabases } from '../support/db-fixture';
 
 /** A host with one chat, `c1`, and a side chat `side` that shares its rolls. */
 async function startHost() {
@@ -350,7 +362,7 @@ async function startHost() {
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
-    openDatabase: localFeatureDatabases(join(dir, 'databases')),
+    openDatabase: openFeatureDatabases(join(dir, 'databases')),
     chat: (id) => (id === 'c1' || id === 'side' ? { id, mode: 'work', title: id } : undefined),
     resourceIdOf: (id) => (id === 'side' ? 'c1' : id),
     rootOf: () => null,
@@ -415,6 +427,8 @@ Name each test as a sentence about behaviour. Use the fakes in `tests/support/` 
 ## 9. Run the checks
 
 ```sh
+npm run make:migration -- --check
+npm run check:database
 npm run format
 npm run lint        # add no new warnings
 npm run typecheck
