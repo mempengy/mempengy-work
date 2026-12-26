@@ -28,8 +28,9 @@ done
 bundle=$(CDPATH= cd -- "$(dirname -- "$self")/../../.." && pwd -P)
 
 run_headless() {
-  cli="$bundle/Contents/Resources/app.asar/out/main/cli.js"
-  if [ ! -f "$cli" ]; then
+  if [ -f "$bundle/Contents/Resources/app.asar" ]; then
+    cli="$bundle/Contents/Resources/app.asar/out/main/cli.js"
+  else
     cli="$bundle/Contents/Resources/app/out/main/cli.js"
   fi
   ELECTRON_RUN_AS_NODE=1 exec "$bundle/Contents/MacOS/Mempengy Work" "$cli" "$@"
