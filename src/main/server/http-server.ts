@@ -79,10 +79,17 @@ function serveStatic(staticDir: string, pathname: string, response: ServerRespon
   const root = resolve(staticDir);
   const clean = normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, '');
   const candidate = resolve(root, clean === '/' ? 'index.html' : clean.replace(/^\/+/, ''));
+  const isFileHit = candidate.startsWith(root) && existsSync(candidate) && statSync(candidate).isFile();
 
-  const target =
-    candidate.startsWith(root) && existsSync(candidate) && statSync(candidate).isFile() ? candidate : resolve(root, 'index.html');
+  // Never serve index.html for missing JS/CSS/font/image assets.
+  if (!isFileHit && extname(clean) && extname(clean).toLowerCase() !== '.html') {
+    response.writeHead(404);
+    response.end('Not found');
 
+    return;
+  }
+
+  const target = isFileHit ? candidate : resolve(root, 'index.html');
   if (!existsSync(target)) {
     response.writeHead(404);
     response.end('Not found');
@@ -91,7 +98,15 @@ function serveStatic(staticDir: string, pathname: string, response: ServerRespon
   }
 
   const ext = extname(target).toLowerCase();
-  const content = readFileSync(target);
+  let content: Buffer = readFileSync(target);
+  // Inject <base href="/"> so relative `./assets/...` paths resolve cleanly when refreshing nested SPA routes like `/p/:id/t/:id`.
+  if (ext === '.html') {
+    const html = content.toString('utf8');
+    if (!/<base\b/i.test(html)) {
+      content = Buffer.from(html.replace(/<head([^>]*)>/i, '<head$1><base href="/" />'), 'utf8');
+    }
+  }
+
   response.writeHead(200, {
     'content-type': MIME_BY_EXT[ext] ?? 'application/octet-stream',
     'content-length': content.byteLength

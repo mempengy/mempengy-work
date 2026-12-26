@@ -2,6 +2,7 @@ import { render } from 'preact';
 import './index.css';
 import { App } from './App';
 import { WebLoginGate } from './components/WebLoginGate';
+import { finishSplash } from './splash';
 import { startFeatures } from './contrib-host/registry';
 import { rendererFeatures } from '../../../contrib/renderer';
 import type { WebBootstrap } from '../../shared/transport';
@@ -64,6 +65,7 @@ async function bootstrap() {
             />,
             document.getElementById('app')!
           );
+          finishSplash(() => {});
 
           return;
         }

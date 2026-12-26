@@ -84,9 +84,9 @@ export async function createProject(
 
   syncWorkspaceSelection(tree);
 
-  return tree.projects.find(
-    (project) => !prev.has(project.id) && project.workspaceId === workspaceId && project.mode === mode && project.folderPath === folderPath
-  );
+  const created = tree.projects.filter((project) => !prev.has(project.id) && project.workspaceId === workspaceId && project.mode === mode);
+
+  return created.find((project) => project.folderPath === folderPath) ?? created[0];
 }
 
 export async function updateProject(id: string, patch: ProjectPatch) {
