@@ -7,7 +7,7 @@ WORKDIR /app
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 COPY . .
 RUN npm run build
@@ -33,6 +33,7 @@ COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/out ./out
 COPY --from=builder /app/skills ./skills
+COPY --from=builder /app/src/themes ./src/themes
 
 RUN useradd --create-home --shell /bin/bash pengy \
   && mkdir -p /data \
