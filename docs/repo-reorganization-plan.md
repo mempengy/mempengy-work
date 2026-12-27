@@ -126,3 +126,15 @@ The minimum before Stage 3 coding is Phases 0, 1, 3 and 6. Phases 2, 4, 5 and 7 
 3. **Package manager:** stay on npm workspaces, or move to pnpm separately?
 4. **Scope:** is `@mempengy` the right npm scope to reserve?
 5. **Freeze:** how long a freeze on other branches is acceptable for Phases 2 and 3?
+
+## As built
+
+Differences from the plan above, found while doing the move on `refactor/workspaces`:
+
+- Internal packages resolve through root `tsconfig.json` `paths` (`@mempengy/<name>/*`), and `tools/build/aliases.ts` turns the same paths into Vite aliases. Package `exports` are not used for source packages.
+- A feature's manifest, `common/` code and copy live in `packages/shared/src/features/<id>/` because `shared` imports the manifest registry. The rest is in `packages/features/src/<id>/`.
+- The renderer entry (`main.tsx`) is `apps/web`, since it wires the features. `packages/ui` stays feature-free.
+- The core no longer imports features: entry points pass `mainFeatures` into `createAgent`, `createModels` and `runHeadless`.
+- Electron is still imported by a short list of core and feature files (`ELECTRON_IN_CORE`, `ELECTRON_IN_FEATURES` in `tests/package-boundaries.test.ts`). The lists may only shrink. The server image therefore still installs the `electron` package.
+- Known portable-code debt: the Office engine in `packages/shared` uses `node:fs` and `@napi-rs/canvas`; `themes/active-html.ts` uses `node:fs`.
+- `tools/bench/stream.bench.ts` was already broken on `main` (imports a deleted module) and is outside typecheck.

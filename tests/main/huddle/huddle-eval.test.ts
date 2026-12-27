@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeListChatModel } from '@langchain/core/utils/testing';
-import { runHuddle } from '../../../evals/huddle/run';
-import { HUDDLE_TASKS } from '../../../evals/huddle/tasks';
+import { runHuddle } from '../../../tools/evals/huddle/run';
+import { HUDDLE_TASKS } from '../../../tools/evals/huddle/tasks';
 
 /** A scripted model: it answers in turn and takes no tools, so the harness can be run without any provider or cost. */
 function scripted(lines: string[]) {

@@ -4,9 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { formatPairedReport, matchPairs, pairedSummaries } from '../../evals/code/comparison';
-import type { RunResult } from '../../evals/code/run';
-import { summarize } from '../../evals/code/report';
+import { formatPairedReport, matchPairs, pairedSummaries } from '../../tools/evals/code/comparison';
+import type { RunResult } from '../../tools/evals/code/run';
+import { summarize } from '../../tools/evals/code/report';
 
 const usage = (input: number, output: number, cached = 0) => ({
   calls: 1,
@@ -146,7 +146,7 @@ test('legacy single-arm JSONL remains readable and CLI prints paired candidate c
   const lines = [run({ arm: 'control' }), run({ arm: 'candidate' }), legacy].map((result) => JSON.stringify(result));
   writeFileSync(file, `${lines.join('\n')}\n`);
   try {
-    const text = execFileSync(process.execPath, ['--import', 'tsx', 'evals/code/cli.ts', 'report', file], { encoding: 'utf8' });
+    const text = execFileSync(process.execPath, ['--import', 'tsx', 'tools/evals/code/cli.ts', 'report', file], { encoding: 'utf8' });
     assert.match(text, /Paired candidate comparison:/);
     assert.match(text, /candidate-x on provider:model/);
     assert.match(text, /task-a: control 1\/1, candidate 1\/1/);

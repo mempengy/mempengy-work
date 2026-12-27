@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parse } from '@babel/parser';
 import { isFacadeFile, storageSource } from './support/repo-paths';
-import { discoverSchemaTargets, rebuildIndexBarrel, targetPaths } from '../scripts/make-migration';
+import { discoverSchemaTargets, rebuildIndexBarrel, targetPaths } from '../tools/scripts/make-migration';
 
 const root = join(import.meta.dirname, '..');
 const engine = /sqlite/i;

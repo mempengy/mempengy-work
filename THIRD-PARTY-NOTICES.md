@@ -127,7 +127,7 @@ The components below are used unmodified. Their files remain under the Mozilla P
 |---|---|---|
 | BlockNote (`@blocknote/core`, `@blocknote/react`, `@blocknote/shadcn`) | 0.58.0 | https://github.com/TypeCellOS/BlockNote |
 | `@ubjs/core`, `@ubjs/node` and its platform packages | 0.31.0-3 | https://github.com/jhugman/uniffi-bindgen-react-native |
-| Node runtime in the `@trycua/cua-driver` platform packages | 0.82.1 | https://github.com/trycua/cua (build script `scripts/build-node-runtime.mjs`) |
+| Node runtime in the `@trycua/cua-driver` platform packages | 0.82.1 | https://github.com/trycua/cua (build script `tools/scripts/build-node-runtime.mjs`) |
 
 ```text
 Mozilla Public License Version 2.0

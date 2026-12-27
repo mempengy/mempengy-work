@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isUsageUnreported } from '@mempengy/ui/components/usage-windows';
-import { Meter } from '../../evals/code/meter';
+import { Meter } from '../../tools/evals/code/meter';
 
 test('only a provider that has nothing to report is unreported', () => {
   const base = { providerId: 'p', windows: [], updatedAt: 1 };

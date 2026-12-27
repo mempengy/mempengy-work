@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anonymise, checkJudgement, parseJson } from '../../../evals/huddle/judge';
-import { rowsFor, scoreOf, type JudgedRun } from '../../../evals/huddle/report';
-import { HUDDLE_TASKS } from '../../../evals/huddle/tasks';
+import { anonymise, checkJudgement, parseJson } from '../../../tools/evals/huddle/judge';
+import { rowsFor, scoreOf, type JudgedRun } from '../../../tools/evals/huddle/report';
+import { HUDDLE_TASKS } from '../../../tools/evals/huddle/tasks';
 
 test('names of experts and the assistant are taken out, whole words only, in any case', () => {
   const out = anonymise('Legal says the clause fails. legalese is fine. Pengy agrees with critic.', ['Legal', 'Critic', 'Pengy']);

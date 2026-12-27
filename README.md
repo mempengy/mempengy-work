@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src/themes/pengy-default/assets/icon.png" alt="Mempengy Work penguin logo" width="128">
+<img src="packages/themes/src/pengy-default/assets/icon.png" alt="Mempengy Work penguin logo" width="128">
 
 # Mempengy Work
 
@@ -129,32 +129,32 @@ npm run dev
 | `npm run lint` | Lint with Oxlint |
 | `npm run format` | Format with Prettier |
 | `npm run build` | Build main, preload and renderer into `out/` |
-| `npm run bench` | Measure streaming, opening a chat and memory (see [`bench/`](bench/README.md)) |
+| `npm run bench` | Measure streaming, opening a chat and memory (see [`tools/bench/`](tools/bench/README.md)) |
 
 The app is built with Electron, Vite, Preact, Tailwind CSS, LangGraph and [Deep Agents](https://github.com/langchain-ai/deepagentsjs).
 
 ```
-src/main/      Electron main process: agent, tools, sandbox, storage
-src/renderer/  The window (Preact)
-src/shared/    Types and logic used by both
-src/themes/    Branding, colors and interface text
+packages/core/src/      Electron main process: agent, tools, sandbox, storage
+apps/web/  The window (Preact)
+packages/shared/src/    Types and logic used by both
+packages/themes/src/    Branding, colors and interface text
 contrib/       Features: browser, computer use, Office, flow, a2ui, html, huddle, worker, git, lsp
 tests/         Tests
-bench/         Performance benchmarks
-evals/         Agent evaluations against real models
+tools/bench/         Performance benchmarks
+tools/evals/         Agent evaluations against real models
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code fits together and [CONTRIBUTING.md](CONTRIBUTING.md) for how to work in it.
 
 ### Adding a feature
 
-Everything beyond the plain chat is a feature in [`contrib/`](contrib/README.md): the browser, computer use, Office files, diagrams, git and the huddle. A feature can add agent tools, tabs, settings pages, kinds of artifact, chat cards and model providers without changing `src/`. [Write your first feature](docs/write-your-first-feature.md) is a step-by-step guide, and `contrib/README.md` is the reference.
+Everything beyond the plain chat is a feature in [`packages/features/`](packages/features/src/README.md): the browser, computer use, Office files, diagrams, git and the huddle. A feature can add agent tools, tabs, settings pages, kinds of artifact, chat cards and model providers without changing `src/`. [Write your first feature](docs/write-your-first-feature.md) is a step-by-step guide, and `packages/features/src/README.md` is the reference.
 
 ### File names
 
 - A file named after one component is capitalized and exports that component: `ArtifactEditor.tsx`.
 - Every other file is lower-case with dashes: `tool-display.tsx`, `change-tracker.ts`. So are the files in `components/ui/` and `components/settings/`.
-- In `src/main/agent/`, tools go in `tools/` and the code that builds, reads and checks documents and decks goes in `office/`.
+- In `packages/core/src/agent/`, tools go in `tools/` and the code that builds, reads and checks documents and decks goes in `office/`.
 
 ## Building a release
 
@@ -172,7 +172,7 @@ npm run release -- --dir
 
 ### Signed and notarized macOS build
 
-Without a signing identity, `scripts/release.sh` builds an unsigned app. To sign and notarize, set your Apple credentials first:
+Without a signing identity, `tools/scripts/release.sh` builds an unsigned app. To sign and notarize, set your Apple credentials first:
 
 ```sh
 export CSC_LINK=/path/to/DeveloperID.p12
