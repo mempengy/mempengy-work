@@ -1,5 +1,5 @@
-import { openAppDatabase } from '../../src/main/domains';
-import { storageRegistry } from '../../src/main/storage';
+import { openAppDatabase } from '@mempengy/core/domains';
+import { storageRegistry } from '@mempengy/core/storage';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, createWriteStream } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { createTestDb, migrateDatabase, wrapTestDb, type TestDb } from '../support/db-fixture';
 import { test } from 'node:test';
 import yazl from 'yazl';
-import { COLUMN_RULES, NOT_EXPORTED, TABLES } from '../../src/main/transfer/format';
-import { exportAll } from '../../src/main/transfer/export';
-import { applyImport, ImportError, previewImport, shiftArtifactRefs } from '../../src/main/transfer/import';
+import { COLUMN_RULES, NOT_EXPORTED, TABLES } from '@mempengy/core/transfer/format';
+import { exportAll } from '@mempengy/core/transfer/export';
+import { applyImport, ImportError, previewImport, shiftArtifactRefs } from '@mempengy/core/transfer/import';
 
 function freshDb() {
   const db = createTestDb();

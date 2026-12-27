@@ -1,0 +1,415 @@
+import { ConnectorSignIn } from './mcp-reauth';
+import { existsSync, readFileSync } from 'node:fs';
+import { Changed } from '../changes';
+import { dirname, join } from 'node:path';
+import { auth, ClientCredentialsProvider } from '@modelcontextprotocol/client';
+import { MultiServerMCPClient, type Connection } from '@langchain/mcp-adapters';
+import type { StructuredToolInterface } from '@langchain/core/tools';
+import type { McpServerInfo, McpServerInput } from '@mempengy/shared/ipc';
+import type { Cipher } from '../settings';
+import { listenForCallback, offersSignIn, OAUTH_PORT, OAuthStore, PengyOAuthProvider, type OAuthCallbackHub } from './mcp-auth';
+import { newServer, parseMcpConfig, type McpServerConfig } from './mcp-config';
+import { writeJson } from '../json-file';
+import { copy } from '@mempengy/themes/active';
+
+export { parseMcpConfig, splitCommand, type McpServerConfig } from './mcp-config';
+
+export interface McpStatus {
+  server: string;
+  ok: boolean;
+  tools: string[];
+  error?: string;
+  /** The server wants the user to sign in; no browser was opened. */
+  needsSignIn?: boolean;
+}
+
+/** What to tell the user to check, by how the server signs in. */
+function refusedCheck(cfg: Extract<McpServerConfig, { url: string }>) {
+  if (cfg.auth?.type === 'client_credentials') {
+    return copy.system.connectors.checkClient;
+  }
+
+  if (cfg.auth?.type === 'oauth') {
+    return copy.system.connectors.checkOauth;
+  }
+
+  return cfg.headers ? copy.system.connectors.checkToken : copy.system.connectors.checkAuth;
+}
+
+/** Turns a bare "401" into something the user can act on. */
+function hint(cfg: McpServerConfig, msg: string) {
+  if (!('url' in cfg) || !/\b40[13]\b|unauthori[sz]ed|forbidden/i.test(msg)) {
+    return msg;
+  }
+
+  return copy.system.connectors.refused(refusedCheck(cfg), msg.slice(0, 160));
+}
+
+function authKind(cfg: McpServerConfig) {
+  if (!('url' in cfg)) {
+    return 'none';
+  }
+
+  return cfg.auth?.type ?? (Object.keys(cfg.headers ?? {}).length ? 'header' : 'none');
+}
+
+/** The command line or address, and which env or header names are set. */
+function whereItPoints(cfg: McpServerConfig): Pick<McpServerInfo, 'kind' | 'target' | 'secretNames'> {
+  if ('url' in cfg) {
+    return { kind: 'url', target: cfg.url, secretNames: Object.keys(cfg.headers ?? {}) };
+  }
+
+  return { kind: 'command', target: [cfg.command, ...(cfg.args ?? [])].join(' '), secretNames: Object.keys(cfg.env ?? {}) };
+}
+
+/**
+ * Connects to the servers in `mcp.json` and hands their tools to the agent, named `<server>_<tool>`.
+ * Loaded once, on first use; a server that fails to start is reported in `status` and skipped, never fatal.
+ */
+export class McpManager {
+  /** The servers or their sign-in changed: agents built before now hold stale tools. */
+  readonly changed = new Changed();
+  private loaded?: Promise<StructuredToolInterface[]>;
+  status: McpStatus[] = [];
+  private oauth: OAuthStore;
+  private open: (url: string) => void;
+  private port: number;
+  private callbackUrl?: string;
+  private callbackHub?: OAuthCallbackHub;
+  private extra: () => Record<string, McpServerConfig & { plugin: string }>;
+  private readonly signIns = new ConnectorSignIn();
+  private flows = new Map<string, () => void>();
+
+  /** `open` sends the user to a sign-in page (the system browser in the app). */
+  constructor(
+    private file: string,
+    opts: {
+      cipher?: Cipher;
+      open?: (url: string) => void;
+      port?: number;
+      callbackUrl?: string;
+      callbackHub?: OAuthCallbackHub;
+      /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, McpServerConfig & { plugin: string }>;
+    } = {}
+  ) {
+    this.oauth = new OAuthStore(
+      join(dirname(file), 'mcp-oauth.json'),
+      opts.cipher ?? { available: () => false, encrypt: (plain) => plain, decrypt: (sealed) => sealed }
+    );
+    this.open = opts.open ?? (() => {});
+    this.port = opts.port ?? OAUTH_PORT;
+    this.callbackUrl = opts.callbackUrl;
+    this.callbackHub = opts.callbackHub;
+    this.extra = opts.extra ?? (() => ({}));
+  }
+
+  /** What to put in the connection for a remote server: its headers, plus an auth provider for OAuth. */
+  private connection(name: string, cfg: McpServerConfig): { conn: Record<string, unknown>; provider?: PengyOAuthProvider } {
+    if (!('url' in cfg)) {
+      return { conn: cfg };
+    }
+
+    const { auth, ...rest } = cfg;
+    if (auth?.type === 'oauth') {
+      const provider = new PengyOAuthProvider(name, auth, { store: this.oauth, open: this.open, port: this.port, callbackUrl: this.callbackUrl });
+
+      const authProvider = provider.asAuthProvider();
+      const refresh = authProvider.onUnauthorized!;
+      authProvider.onUnauthorized = async (context) => {
+        try {
+          await refresh(context);
+        } catch (error) {
+          if (!provider.needsSignIn) {
+            throw error;
+          }
+
+          await this.signIns.wait(name);
+          provider.needsSignIn = false;
+        }
+      };
+
+      return { conn: { ...rest, authProvider }, provider };
+    }
+
+    if (auth?.type === 'client_credentials') {
+      return {
+        conn: {
+          ...rest,
+          authProvider: new ClientCredentialsProvider({
+            clientId: auth.clientId,
+            clientSecret: auth.clientSecret,
+            scope: auth.scope,
+            ...(auth.issuer ? { expectedIssuer: auth.issuer } : {})
+          } as ConstructorParameters<typeof ClientCredentialsProvider>[0])
+        }
+      };
+    }
+
+    return { conn: rest };
+  }
+
+  tools(): Promise<StructuredToolInterface[]> {
+    return (this.loaded ??= this.load());
+  }
+
+  private async load(): Promise<StructuredToolInterface[]> {
+    const servers = this.config();
+    const all: StructuredToolInterface[] = [];
+    this.status = [];
+    for (const [name, cfg] of Object.entries(servers)) {
+      // One client per server, so one failure cannot hide the others.
+      const { conn, provider } = this.connection(name, cfg);
+      const client = new MultiServerMCPClient({
+        mcpServers: { [name]: conn as Connection },
+        prefixToolNameWithServerName: true,
+        additionalToolNamePrefix: '',
+        throwOnLoadError: true,
+        ...(provider ? { defaultToolTimeout: 330000 } : {})
+      });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const loadedTools = await Promise.race([
+          client.getTools(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error(copy.system.connectors.timedOut)), 20_000);
+          })
+        ]);
+        all.push(...loadedTools);
+        this.status.push({ server: name, ok: true, tools: loadedTools.map((tool) => tool.name) });
+        (this.clients ??= []).push(client);
+      } catch (e) {
+        if (provider?.needsSignIn) {
+          this.status.push({ server: name, ok: false, tools: [], needsSignIn: true });
+        } else {
+          this.status.push({ server: name, ok: false, tools: [], error: hint(cfg, String((e as { message?: unknown } | undefined)?.message ?? e)) });
+        }
+
+        void client.close().catch(() => {});
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    return all;
+  }
+
+  private clients?: MultiServerMCPClient[];
+  /** Connections that a reload replaced while runs still had their tools. */
+  private retired: MultiServerMCPClient[] = [];
+  private holds = 0;
+
+  /** A run holds the connections while it lasts, so a change made meanwhile does not cut off its tools. Returns the release. */
+  hold(): () => void {
+    let isHeld = true;
+    this.holds++;
+
+    return () => {
+      if (!isHeld) {
+        return;
+      }
+
+      isHeld = false;
+      this.holds--;
+      if (!this.holds) {
+        void this.closeRetired();
+      }
+    };
+  }
+
+  private async closeRetired() {
+    const retired = this.retired;
+    this.retired = [];
+    await Promise.all(retired.map((client) => client.close().catch(() => {})));
+  }
+
+  /** Only what the user added by hand: this is what gets written back to mcp.json. */
+  private fileConfig(): Record<string, McpServerConfig> {
+    return existsSync(this.file) ? parseMcpConfig(readFileSync(this.file, 'utf8')) : {};
+  }
+
+  /** Everything in use: the user's own, then those from enabled plugins (a plugin never replaces one of the user's). */
+  private config(): Record<string, McpServerConfig> {
+    const plugins = Object.fromEntries(
+      Object.entries(this.extra()).map(([serverName, { plugin: _p, ...serverConfig }]) => [serverName, serverConfig as McpServerConfig])
+    );
+
+    return { ...plugins, ...this.fileConfig() };
+  }
+
+  private write(servers: Record<string, McpServerConfig>) {
+    writeJson(this.file, { mcpServers: servers }, { pretty: true, mode: 0o600 }); // may hold tokens
+  }
+
+  /** What the interface may show: where each server points, and which env/header names are set, never their values. */
+  async list(): Promise<McpServerInfo[]> {
+    await this.tools();
+
+    return this.configured();
+  }
+
+  /** As `list`, without connecting to anything: a server not tried yet has no `ok`. */
+  configured(): McpServerInfo[] {
+    return Object.entries(this.config()).map(([name, serverConfig]) => this.describe(name, serverConfig));
+  }
+
+  private describe(name: string, serverConfig: McpServerConfig): McpServerInfo {
+    const state = this.status.find((entry) => entry.server === name);
+    const kind = authKind(serverConfig);
+
+    return {
+      name,
+      plugin: this.fileConfig()[name] ? undefined : this.extra()[name]?.plugin,
+      ...whereItPoints(serverConfig),
+      auth: kind,
+      needsSignIn: state?.needsSignIn,
+      signedIn: kind === 'oauth' ? !!this.oauth.get(name).tokens : undefined,
+      ok: state?.ok,
+      tools: state?.tools ?? [],
+      error: state?.error
+    } satisfies McpServerInfo;
+  }
+
+  async save(name: string, input: McpServerInput): Promise<McpServerInfo[]> {
+    if (!/^[A-Za-z0-9-]{1,32}$/.test(name)) {
+      throw new Error(copy.system.connectors.nameRule);
+    }
+
+    const servers = this.fileConfig();
+    if (servers[name] || this.config()[name]) {
+      throw new Error(copy.system.connectors.exists(name));
+    }
+
+    const target = input.target.trim();
+    if (!target) {
+      throw new Error(copy.system.connectors.needTarget);
+    }
+
+    servers[name] = newServer(input, target);
+
+    this.write(servers);
+    await this.reload();
+    await this.useSignIn(name);
+
+    return this.list();
+  }
+
+  /** An address added with no key that turns us away, and offers a browser sign-in, is saved as one that signs in. */
+  private async useSignIn(name: string) {
+    const servers = this.fileConfig();
+    const server = servers[name];
+    if (!server || !('url' in server) || server.auth || Object.keys(server.headers ?? {}).length) {
+      return;
+    }
+
+    await this.tools();
+    const error = this.status.find((entry) => entry.server === name)?.error;
+    if (!error || !/\b40[13]\b|unauthori[sz]ed|forbidden|refused access/i.test(error) || !(await offersSignIn(server.url))) {
+      return;
+    }
+
+    servers[name] = { ...server, auth: { type: 'oauth' } };
+    this.write(servers);
+    await this.reload();
+  }
+
+  async remove(name: string): Promise<McpServerInfo[]> {
+    const owner = this.extra()[name]?.plugin;
+    if (owner && !this.fileConfig()[name]) {
+      throw new Error(copy.system.connectors.fromPlugin(owner));
+    }
+
+    const servers = this.fileConfig();
+    delete servers[name];
+    this.write(servers);
+    this.signIns.finish(name, new Error('Connector disconnected'));
+    this.oauth.clear(name);
+    await this.reload();
+
+    return this.list();
+  }
+
+  /** Stop waiting for a sign-in that was started. */
+  cancelSignIn(name: string) {
+    this.flows.get(name)?.();
+    this.signIns.finish(name, new Error('Connector sign-in cancelled'));
+  }
+
+  /** Forget a server's tokens; it asks for sign-in again. */
+  async signOut(name: string): Promise<McpServerInfo[]> {
+    this.signIns.finish(name, new Error('Connector disconnected'));
+    this.oauth.clear(name);
+    await this.reload();
+
+    return this.list();
+  }
+
+  waitingFor(threadId: string) {
+    return this.signIns.waitingFor(threadId);
+  }
+
+  /**
+   * Sign in to an OAuth server: open its sign-in page in the browser, wait for the browser to return to a loopback
+   * address, trade the code for tokens, then reconnect. Resolves once signed in; throws if refused or timed out.
+   */
+  async signIn(name: string): Promise<McpServerInfo[]> {
+    const cfg = this.config()[name];
+    if (!cfg || !('url' in cfg) || cfg.auth?.type !== 'oauth') {
+      throw new Error(copy.system.connectors.noOauth);
+    }
+
+    if (this.callbackHub && !this.callbackUrl) {
+      throw new Error('HTTPS is required for OAuth connectors on remote servers. Set PENGY_PUBLIC_URL=https://...');
+    }
+
+    const provider = new PengyOAuthProvider(name, cfg.auth, { store: this.oauth, open: this.open, port: this.port, callbackUrl: this.callbackUrl });
+    provider.interactive = true;
+    if (this.flows.has(name)) {
+      throw new Error(copy.system.connectors.waiting);
+    }
+
+    const listener = this.callbackHub
+      ? this.callbackHub.waitForCallback(() => provider.pendingState)
+      : listenForCallback(this.port, () => provider.pendingState);
+    this.flows.set(name, listener.cancel);
+    try {
+      await listener.ready;
+      this.oauth.clearTokens(name);
+      const first = await auth(provider, { serverUrl: cfg.url, scope: cfg.auth.scope });
+      if (first === 'REDIRECT') {
+        const cb = await listener.result;
+        const second = await auth(provider, { serverUrl: cfg.url, authorizationCode: cb.code, iss: cb.iss, scope: cfg.auth.scope });
+        if (second !== 'AUTHORIZED') {
+          throw new Error(copy.system.connectors.incomplete);
+        }
+      }
+    } finally {
+      this.flows.delete(name);
+      listener.close();
+    }
+
+    this.signIns.finish(name);
+    await this.reload();
+
+    return this.list();
+  }
+
+  /** Forget what was loaded; the next run reconnects (after editing mcp.json). */
+  async reload() {
+    this.loaded = undefined;
+    // Taken first, so a load that starts meanwhile keeps the clients it opens.
+    this.retired.push(...(this.clients ?? []));
+    this.clients = undefined;
+    if (!this.holds) {
+      await this.closeRetired();
+    }
+
+    this.changed.emit();
+  }
+
+  async close() {
+    this.signIns.close();
+    const clients = this.clients ?? [];
+    this.clients = undefined;
+    await Promise.all([this.closeRetired(), ...clients.map((client) => client.close().catch(() => {}))]);
+  }
+}

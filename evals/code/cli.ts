@@ -13,12 +13,12 @@
  */
 import { readFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { PROFILES, profileById, type ModelProfile } from '../../src/main/agent/profiles';
+import { PROFILES, profileById, type ModelProfile } from '@mempengy/core/agent/profiles';
 import { appModels } from './models';
 import { runTask, type RunResult } from './run';
 import { summarize } from './report';
 import { readPrices } from './prices';
-import { HELPER_ROLES, type HelperModels } from '../../src/shared/ipc/settings';
+import { HELPER_ROLES, type HelperModels } from '@mempengy/shared/ipc/settings';
 import { TASKS } from './tasks';
 import { HELD_OUT_TASKS } from './held-out';
 import { CANDIDATES, pairedCases, selectCandidate, type EvalArm, type EvalCandidate } from './candidates';

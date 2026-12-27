@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
-import { HuddleService } from '../../../contrib/huddle/server/service';
-import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
+import { HuddleService } from '@mempengy/features/huddle/server/service';
+import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 import { newHuddleStore } from '../../support/huddle-db';
 
 test('a member thread is not listed among the side chats of its huddle chat', async () => {

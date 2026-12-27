@@ -5,17 +5,17 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mainFeatures } from '../../contrib/main';
-import { rendererFeatures } from '../../contrib/renderer';
-import { manifests } from '../../contrib/shared';
-import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
-import { base, profileFor, modelInfo, PROFILES, type ModelProfile } from '../../src/main/agent/profiles';
-import { ProviderRegistry, createBuiltinProviders } from '../../src/main/agent/providers';
-import { Settings } from '../../src/main/settings';
-import { capped, composeHooks } from '../../src/main/run-hooks';
-import { TOOL_GROUPS, CONTRIB_GROUPS, GROUP_NAMES, WORK_DEFERRED } from '../../src/main/agent/tool-groups';
-import { STANDALONE_TOOLS } from '../../src/shared/transcript';
-import { channelOf, mergeUnique, type ContribEvent } from '../../src/shared/contrib';
+import { mainFeatures } from '@mempengy/features/main';
+import { rendererFeatures } from '@mempengy/features/renderer';
+import { manifests } from '@mempengy/shared/features/registry';
+import { createFeatureHost, type HostDeps } from '@mempengy/core/contrib-host/host';
+import { base, profileFor, modelInfo, PROFILES, type ModelProfile } from '@mempengy/core/agent/profiles';
+import { ProviderRegistry, createBuiltinProviders } from '@mempengy/core/agent/providers';
+import { Settings } from '@mempengy/core/settings';
+import { capped, composeHooks } from '@mempengy/core/run-hooks';
+import { TOOL_GROUPS, CONTRIB_GROUPS, GROUP_NAMES, WORK_DEFERRED } from '@mempengy/core/agent/tool-groups';
+import { STANDALONE_TOOLS } from '@mempengy/shared/transcript';
+import { channelOf, mergeUnique, type ContribEvent } from '@mempengy/shared/contrib';
 
 function fakeDeps() {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-contrib-'));

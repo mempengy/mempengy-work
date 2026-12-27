@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import { saveText } from './save-text';
 import assert from 'node:assert/strict';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { HIT_START } from '../../src/shared/search';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { HIT_START } from '@mempengy/shared/search';
 import { openStores } from '../support/stores';
 
 async function setup() {

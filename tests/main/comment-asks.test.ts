@@ -1,14 +1,14 @@
-import { whatWasDone } from '../../contrib/huddle/server/run-hooks';
-import { isHuddleLine } from '../../contrib/huddle/common/lines';
+import { whatWasDone } from '@mempengy/features/huddle/server/run-hooks';
+import { isHuddleLine } from '@mempengy/shared/features/huddle/common/lines';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { CommentStore } from '../../src/main/comments';
-import { CommentAsks } from '../../src/main/comment-asks';
-import { officeEngines } from '../../contrib/office/server/engine';
-import { askMessage } from '../../src/shared/comment-asks';
-import type { Block } from '../../src/shared/transcript';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { CommentStore } from '@mempengy/core/comments';
+import { CommentAsks } from '@mempengy/core/comment-asks';
+import { officeEngines } from '@mempengy/features/office/server/engine';
+import { askMessage } from '@mempengy/shared/comment-asks';
+import type { Block } from '@mempengy/shared/transcript';
 
 async function setup() {
   const { appDb, threads } = openStores();

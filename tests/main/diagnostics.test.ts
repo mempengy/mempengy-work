@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ToolMessage } from 'langchain';
-import { describeDiagnostics, diagnosticsPlan, pickPython, pickTsc } from '../../src/main/diagnostics';
-import { diagnosticsMiddleware } from '../../src/main/agent/diagnostics-middleware';
+import { describeDiagnostics, diagnosticsPlan, pickPython, pickTsc } from '@mempengy/core/diagnostics';
+import { diagnosticsMiddleware } from '@mempengy/core/agent/diagnostics-middleware';
 
 /** The one hook these tests call, loosely typed so a fake request can be passed. */
 type Middleware = { wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<ToolMessage>) => Promise<ToolMessage> };

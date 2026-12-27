@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CommentAsks } from '../../src/main/comment-asks';
-import { whatWasDone } from '../../contrib/huddle/server/run-hooks';
-import { isHuddleLine } from '../../contrib/huddle/common/lines';
-import { loadedGroups } from '../../src/main/agent/tool-groups';
-import { askedComment, askMessage } from '../../src/shared/comment-asks';
-import type { Actor } from '../../src/shared/actor';
-import type { Comment } from '../../src/shared/ipc';
+import { CommentAsks } from '@mempengy/core/comment-asks';
+import { whatWasDone } from '@mempengy/features/huddle/server/run-hooks';
+import { isHuddleLine } from '@mempengy/shared/features/huddle/common/lines';
+import { loadedGroups } from '@mempengy/core/agent/tool-groups';
+import { askedComment, askMessage } from '@mempengy/shared/comment-asks';
+import type { Actor } from '@mempengy/shared/actor';
+import type { Comment } from '@mempengy/shared/ipc';
 
 const ask = askMessage({ id: 1, quote: 'High.', body: '@Pengy why?' });
 

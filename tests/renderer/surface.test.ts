@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { renderSurface, supportsNativeCapture } from '../../src/renderer/src/surface';
+import { renderSurface, supportsNativeCapture } from '@mempengy/ui/surface';
 
 const hadWindow = 'window' in globalThis;
 const originalWindow: unknown = Reflect.get(globalThis, 'window');

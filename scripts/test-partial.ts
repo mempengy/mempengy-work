@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { partialString } from '../src/shared/partial';
+import { partialString } from '@mempengy/shared/partial';
 
 const full = JSON.stringify({ artifact_id: 3, heading: 'Pricing', markdown: 'Line one\n\n| a | b |\n"quoted" \\ café ✓' });
 // every prefix parses without throwing, text only grows, and it ends equal to the real value

@@ -6,8 +6,8 @@ page.window ??= {};
 page.innerWidth ??= 1200;
 page.addEventListener ??= () => undefined;
 page.localStorage ??= { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
-const { runCommand } = await import('../../contrib/office/window/run-command');
-const { notice } = await import('../../src/renderer/src/state/notice');
+const { runCommand } = await import('@mempengy/features/office/window/run-command');
+const { notice } = await import('@mempengy/ui/state/notice');
 
 beforeEach(() => (notice.value = null));
 

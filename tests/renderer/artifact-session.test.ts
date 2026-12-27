@@ -1,11 +1,11 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { ArtifactSession } from '../../src/renderer/src/components/artifact-session';
-import type { Artifact } from '../../src/shared/ipc';
+import { ArtifactSession } from '@mempengy/ui/components/artifact-session';
+import type { Artifact } from '@mempengy/shared/ipc';
 
 // editor-state looks for the app's bridge as it loads.
 (globalThis as { window?: unknown }).window ??= {};
-const { flushEditors, onFlushEditors } = await import('../../src/renderer/src/components/editor-state');
+const { flushEditors, onFlushEditors } = await import('@mempengy/ui/components/editor-state');
 
 /** A store of one artifact that behaves like the main process: a save based on an older text is not written. */
 function setup(text = 'one') {

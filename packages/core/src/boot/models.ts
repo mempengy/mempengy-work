@@ -1,0 +1,78 @@
+import { join } from 'node:path';
+import { mainFeatures } from '@mempengy/features/main';
+import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders, type ModelProvider } from '../agent/providers';
+import { createRejectedRequestFetch } from '../agent/providers/rejected-requests';
+import { tryElectron } from '../ipc/electron-ui';
+import type { Library } from './library';
+import type { AppPaths } from '../paths';
+import { createNodeCipher } from '../platform/node-platform';
+import { broadcast } from '../push';
+import { SandboxManager } from '../sandbox';
+import { Settings, type Cipher } from '../settings';
+import type { Shutdown } from '../shutdown';
+import { toolSetup } from '../tool-setup';
+import { TranscriptStore } from '../transcript-store';
+import { UsageStore } from '../usage';
+
+export interface ModelsPlatform {
+  cipher: Cipher;
+  openExternal(url: string): void;
+  providers?: ModelProvider[];
+}
+
+function defaultModelsPlatform(): ModelsPlatform {
+  const electron = tryElectron();
+  if (!electron) {
+    return { cipher: createNodeCipher(), openExternal: () => undefined };
+  }
+
+  const { safeStorage, shell } = electron;
+
+  return {
+    cipher: {
+      available: () => safeStorage.isEncryptionAvailable(),
+      encrypt: (plainText: string) => safeStorage.encryptString(plainText).toString('base64'),
+      decrypt: (encryptedText: string) => safeStorage.decryptString(Buffer.from(encryptedText, 'base64'))
+    },
+    openExternal: (url: string) => void shell.openExternal(url)
+  };
+}
+
+/** The sandbox, the settings, the model providers and the database: what everything else is built on. */
+export function createModels(
+  paths: AppPaths,
+  shutdown: Shutdown,
+  { estimateDatabaseBytes, openFeature, appDb, threads }: Library,
+  platform: ModelsPlatform = defaultModelsPlatform()
+) {
+  const { cipher, openExternal } = platform;
+  // Commands may read `shared` (their workspace, the skills copy) and nothing under `private` or feature caches.
+  const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
+  shutdown.add('sandbox', () => sandbox.dispose());
+  const builtinProviders = [...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? []), ...(platform.providers ?? [])];
+  const settings = new Settings(
+    paths.config,
+    cipher,
+    () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }),
+    () => builtinProviders.map((provider) => provider.meta)
+  );
+  // oxlint-disable-next-line prefer-const -- read by a callback that may run before the store exists, which a const would not allow
+  let usage: UsageStore | undefined;
+  const providers = new ProviderRegistry(settings, {
+    providers: builtinProviders,
+    fetch: createRejectedRequestFetch(join(paths.history, 'rejected-requests')),
+    callbacksFor: (provider, model) => (usage ? [usage.recorder(provider, model)] : [])
+  });
+  const providerAuth = new ProviderAuthManager(settings, providers, { openExternal });
+  shutdown.add('sign-in', () => providerAuth.cancel());
+  providers.onUsage((limits) => broadcast('providers:usage', limits));
+  providerAuth.onStateChange((state) => broadcast('providers:authState', state));
+  const transcripts = new TranscriptStore(appDb, threads);
+  shutdown.add('transcripts', () => transcripts.flushAll());
+  const usageStore = new UsageStore(appDb);
+  usage = usageStore;
+
+  return { cipher, sandbox, settings, providers, providerAuth, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, usageStore };
+}
+
+export type Models = ReturnType<typeof createModels>;

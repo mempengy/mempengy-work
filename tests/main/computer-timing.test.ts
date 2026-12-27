@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { ComputerDriver, DriverResult } from '../../contrib/computer/server/driver';
-import { ControlLock } from '../../contrib/computer/server/guard';
-import { TimingLog, type CallTiming } from '../../contrib/computer/server/timing';
-import { computerTools } from '../../contrib/computer/server/tools';
+import type { ComputerDriver, DriverResult } from '@mempengy/features/computer/server/driver';
+import { ControlLock } from '@mempengy/features/computer/server/guard';
+import { TimingLog, type CallTiming } from '@mempengy/features/computer/server/timing';
+import { computerTools } from '@mempengy/features/computer/server/tools';
 
 const APP = 'com.example.notes';
 const wait = (durationMs: number) => new Promise((done) => setTimeout(done, durationMs));

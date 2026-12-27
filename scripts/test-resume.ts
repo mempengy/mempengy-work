@@ -7,9 +7,9 @@ import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { AgentService } from '../src/main/agent/service';
-import { DatabaseSaver } from '../src/main/agent/checkpointer';
-import type { AgentEvent } from '../src/shared/events';
+import { AgentService } from '@mempengy/core/agent/service';
+import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
+import type { AgentEvent } from '@mempengy/shared/events';
 
 class Scripted extends BaseChatModel {
   i = 0;

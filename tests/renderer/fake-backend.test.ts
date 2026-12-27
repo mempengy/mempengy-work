@@ -6,7 +6,7 @@ page.window ??= {};
 page.innerWidth ??= 1200;
 page.addEventListener ??= () => undefined;
 page.localStorage ??= { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
-const { fake } = await import('../../src/renderer/src/dev/fakeBackend');
+const { fake } = await import('@mempengy/ui/dev/fakeBackend');
 
 test('the preview answers as main does when a provider is connected', async () => {
   const result = await fake('settings:setKey', ['anthropic', 'k']);

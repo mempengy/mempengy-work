@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lintDeck } from '../../contrib/office/common/engine/deck-lint';
+import { lintDeck } from '@mempengy/shared/features/office/common/engine/deck-lint';
 
 test('lintDeck flags crowded, long and repeated slides', () => {
   const warnings = lintDeck([

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closestMatch, notFoundHint } from '../../src/main/agent/tools/edit-hints';
-import { applyEdits, editTools } from '../../src/main/agent/tools/edit-tools';
-import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend';
+import { closestMatch, notFoundHint } from '@mempengy/core/agent/tools/edit-hints';
+import { applyEdits, editTools } from '@mempengy/core/agent/tools/edit-tools';
+import { GuardedFilesystemBackend } from '@mempengy/core/agent/guarded-backend';
 
 const file = [
   'function total(items) {',

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { detectChecks } from '../../src/main/checks/detect';
-import { runChecks } from '../../src/main/checks/run';
-import { parseFailures, tailLines } from '../../src/main/checks/parse';
-import { checkTools } from '../../src/main/agent/tools/check-tools';
-import { interruptFor } from '../../src/main/agent/permissions';
+import { detectChecks } from '@mempengy/core/checks/detect';
+import { runChecks } from '@mempengy/core/checks/run';
+import { parseFailures, tailLines } from '@mempengy/core/checks/parse';
+import { checkTools } from '@mempengy/core/agent/tools/check-tools';
+import { interruptFor } from '@mempengy/core/agent/permissions';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'checks-'));
 const write = (root: string, file: string, text: string) => {

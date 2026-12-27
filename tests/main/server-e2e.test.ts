@@ -4,12 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import { storageRegistry } from '../../src/main/storage';
-import { createNodePlatform } from '../../src/main/platform';
-import { bootCore } from '../../src/main/server/boot-core';
-import { startHttpServer } from '../../src/main/server/http-server';
-import { createWebTransport } from '../../src/renderer/src/transport/web-transport';
-import type { EventFrame, RpcResponse } from '../../src/shared/transport';
+import { storageRegistry } from '@mempengy/core/storage';
+import { createNodePlatform } from '@mempengy/core/platform';
+import { bootCore } from '@mempengy/server/boot-core';
+import { startHttpServer } from '@mempengy/server/http-server';
+import { createWebTransport } from '@mempengy/ui/transport/web-transport';
+import type { EventFrame, RpcResponse } from '@mempengy/shared/transport';
 
 describe('Full headless mempengy-server E2E', () => {
   it('boots real Mempengy Work core in plain Node.js and executes real RPC channels with live WS events', async () => {

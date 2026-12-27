@@ -6,10 +6,10 @@ import { join } from 'node:path';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
-import { AgentService } from '../../src/main/agent/service';
-import { textOf } from '../../src/main/agent/messages';
-import { applyEvent, emptyState } from '../../src/shared/transcript';
-import type { AgentEvent } from '../../src/shared/events';
+import { AgentService } from '@mempengy/core/agent/service';
+import { textOf } from '@mempengy/core/agent/messages';
+import { applyEvent, emptyState } from '@mempengy/shared/transcript';
+import type { AgentEvent } from '@mempengy/shared/events';
 
 /** A chat that hands one question to the explorer, which reads a file in pieces until its history outgrows its window. */
 class Reader extends BaseChatModel {

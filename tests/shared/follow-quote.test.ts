@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { followQuotes, type Following, type Tracked } from '../../src/shared/follow-quote';
-import { matchQuote } from '../../src/shared/quote-anchor';
+import { followQuotes, type Following, type Tracked } from '@mempengy/shared/follow-quote';
+import { matchQuote } from '@mempengy/shared/quote-anchor';
 
 const DOC = '# Review\n\nAcme raised prices by 12% this quarter.\n\nGlobex added a free tier.\n';
 const QUOTE = 'Acme raised prices by 12%';

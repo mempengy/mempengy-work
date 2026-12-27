@@ -1,30 +1,30 @@
-import { bootCore } from '../../src/main/server/boot-core';
-import { createNodePlatform, EventHub } from '../../src/main/platform';
-import { RemoteManager } from '../../src/main/remote/manager';
-import { RemoteHosts } from '../../src/main/remote/hosts';
-import { SecretStore } from '../../src/main/settings/secrets';
-import { placeForCall } from '../../src/shared/place-rpc';
-import type { WorkspaceTree, ThreadRow } from '../../src/shared/ipc';
-import type { Attachment } from '../../src/shared/attachments';
+import { bootCore } from '@mempengy/server/boot-core';
+import { createNodePlatform, EventHub } from '@mempengy/core/platform';
+import { RemoteManager } from '@mempengy/core/remote/manager';
+import { RemoteHosts } from '@mempengy/core/remote/hosts';
+import { SecretStore } from '@mempengy/core/settings/secrets';
+import { placeForCall } from '@mempengy/shared/place-rpc';
+import type { WorkspaceTree, ThreadRow } from '@mempengy/shared/ipc';
+import type { Attachment } from '@mempengy/shared/attachments';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DesktopKeys } from '../../src/main/server/byok';
-import { requestIdentity, serverUser } from '../../src/main/server/identity';
-import { loadManagedModels } from '../../src/main/server/managed-models';
-import { signInWithBrowser } from '../../src/main/remote/pair';
-import { startHttpServer } from '../../src/main/server/http-server';
+import { DesktopKeys } from '@mempengy/server/byok';
+import { requestIdentity, serverUser } from '@mempengy/server/identity';
+import { loadManagedModels } from '@mempengy/server/managed-models';
+import { signInWithBrowser } from '@mempengy/core/remote/pair';
+import { startHttpServer } from '@mempengy/server/http-server';
 
-import { storageRegistry } from '../../src/main/storage';
-import { ConnectorSignIn } from '../../src/main/agent/mcp-reauth';
-import { McpManager } from '../../src/main/agent/mcp';
-import { OAuthCallbackHub } from '../../src/main/agent/mcp-auth';
+import { storageRegistry } from '@mempengy/core/storage';
+import { ConnectorSignIn } from '@mempengy/core/agent/mcp-reauth';
+import { McpManager } from '@mempengy/core/agent/mcp';
+import { OAuthCallbackHub } from '@mempengy/core/agent/mcp-auth';
 import { setTimeout as delay } from 'node:timers/promises';
-import { runInThread } from '../../src/main/agent/providers/thread-context';
-import { RemoteTransport } from '../../src/main/remote/transport';
+import { runInThread } from '@mempengy/core/agent/providers/thread-context';
+import { RemoteTransport } from '@mempengy/core/remote/transport';
 
 function pairDesktop(url: string) {
   return signInWithBrowser(url, async (address) => {

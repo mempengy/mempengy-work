@@ -1,6 +1,6 @@
 import type { RunResult } from './run';
-import { parseModelRef } from '../../src/shared/model-ref';
-import { HELPER_ROLES } from '../../src/shared/ipc/settings';
+import { parseModelRef } from '@mempengy/shared/model-ref';
+import { HELPER_ROLES } from '@mempengy/shared/ipc/settings';
 import { sumUsage } from './meter';
 import { costOf, type Prices } from './prices';
 import { formatPairedReport } from './comparison';

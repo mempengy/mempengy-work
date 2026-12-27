@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { test } from 'node:test';
-import { createOutputWriter } from '../../src/cli/output';
-import { exitCodeForOutcome, HEADLESS_SCHEMA_VERSION, type HeadlessRunResult } from '../../src/main/headless/runner';
+import { createOutputWriter } from '@mempengy/cli/output';
+import { exitCodeForOutcome, HEADLESS_SCHEMA_VERSION, type HeadlessRunResult } from '@mempengy/core/headless/runner';
 
 function captureStream() {
   let buffer = '';

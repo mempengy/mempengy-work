@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DOMAIN_MIGRATIONS, openAppDatabase } from '../../src/main/domains';
-import { ThreadStore } from '../../src/main/db';
-import { StorageRegistry, storageRegistry, type BlobProvider, type BlobStore, type RdbmsProvider } from '../../src/main/storage';
-import { migrations as computerMigrations } from '../../contrib/computer/server/migrations';
-import { migrations as workerMigrations } from '../../contrib/worker/server/migrations';
-import { migrations as codeReviewMigrations } from '../../contrib/code-review/server/migrations';
-import { migrations as huddleMigrations } from '../../contrib/huddle/server/migrations';
-import { migrations as visualsMigrations } from '../../contrib/visuals/server/migrations';
+import { DOMAIN_MIGRATIONS, openAppDatabase } from '@mempengy/core/domains';
+import { ThreadStore } from '@mempengy/core/db';
+import { StorageRegistry, storageRegistry, type BlobProvider, type BlobStore, type RdbmsProvider } from '@mempengy/core/storage';
+import { migrations as computerMigrations } from '@mempengy/features/computer/server/migrations';
+import { migrations as workerMigrations } from '@mempengy/features/worker/server/migrations';
+import { migrations as codeReviewMigrations } from '@mempengy/features/code-review/server/migrations';
+import { migrations as huddleMigrations } from '@mempengy/features/huddle/server/migrations';
+import { migrations as visualsMigrations } from '@mempengy/features/visuals/server/migrations';
 
 describe('Pluggable storage registry & domain-owned migrations', () => {
   it('opens an in-memory database, runs per-domain migrations, and queries with defaults', async () => {

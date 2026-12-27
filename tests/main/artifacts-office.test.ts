@@ -5,9 +5,9 @@ import { editText } from './edit-text';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { officeTools } from '../../contrib/office/server/tools';
-import { blankOffice, textOf } from '../../contrib/office/common/engine/office';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { officeTools } from '@mempengy/features/office/server/tools';
+import { blankOffice, textOf } from '@mempengy/shared/features/office/common/engine/office';
 
 async function setup() {
   const db = createTestDb();

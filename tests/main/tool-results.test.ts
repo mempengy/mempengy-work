@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AIMessage, createAgent, HumanMessage, ToolMessage } from 'langchain';
 import type { BaseMessage } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { orderToolResults, toolResultOrder } from '../../src/main/agent/tool-results';
+import { orderToolResults, toolResultOrder } from '@mempengy/core/agent/tool-results';
 
 const calls = (...ids: string[]) => new AIMessage({ content: '', tool_calls: ids.map((id) => ({ id, name: 'look', args: {} })) });
 const answer = (id: string) => new ToolMessage({ content: `result ${id}`, tool_call_id: id, name: 'look' });

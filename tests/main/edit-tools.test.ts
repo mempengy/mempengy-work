@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, symlinkSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyEdits, editTools } from '../../src/main/agent/tools/edit-tools';
-import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend';
-import { inWorkspace } from '../../src/main/agent/workspace-path';
+import { applyEdits, editTools } from '@mempengy/core/agent/tools/edit-tools';
+import { GuardedFilesystemBackend } from '@mempengy/core/agent/guarded-backend';
+import { inWorkspace } from '@mempengy/core/agent/workspace-path';
 
 const multi = editTools()[0] as unknown as { invoke: (input: unknown, config: unknown) => Promise<string> };
 const cfg = (workspace: string) => ({ configurable: { workspace } });

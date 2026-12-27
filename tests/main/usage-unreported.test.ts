@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isUsageUnreported } from '../../src/renderer/src/components/usage-windows';
+import { isUsageUnreported } from '@mempengy/ui/components/usage-windows';
 import { Meter } from '../../evals/code/meter';
 
 test('only a provider that has nothing to report is unreported', () => {

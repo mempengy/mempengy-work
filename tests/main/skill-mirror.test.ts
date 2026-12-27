@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { SkillMirror } from '../../src/main/skill-mirror';
-import { toolSetup } from '../../src/main/tool-setup';
-import { SandboxManager, scrubbedEnv } from '../../src/main/sandbox';
+import { SkillMirror } from '@mempengy/core/skill-mirror';
+import { toolSetup } from '@mempengy/core/tool-setup';
+import { SandboxManager, scrubbedEnv } from '@mempengy/core/sandbox';
 
 const put = (file: string, text: string) => {
   mkdirSync(dirname(file), { recursive: true });

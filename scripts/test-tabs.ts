@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { activated, closed, emptyLayout, forgotten, keyOf, layoutOf, opened, pruned, reopened, retitledSideChat, type Tab } from '../src/renderer/src/tabs';
+import { activated, closed, emptyLayout, forgotten, keyOf, layoutOf, opened, pruned, reopened, retitledSideChat, type Tab } from '@mempengy/ui/tabs';
 
 const docTab = (id: number): Tab => ({ kind: 'doc', id });
 const sideChats: Tab = { kind: 'sideChats' };

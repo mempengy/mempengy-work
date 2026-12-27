@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lineDelta } from '../../src/shared/line-diff';
+import { lineDelta } from '@mempengy/shared/line-diff';
 
 test('counts added and removed lines like git does', () => {
   assert.deepEqual(lineDelta('', 'a\nb\n'), { added: 2, removed: 0 });

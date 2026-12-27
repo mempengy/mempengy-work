@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHistory, pruneHistoryThread, pushHistory, replaceHistory, resetHistory, stepHistory, type NavEntry } from '../../src/renderer/src/history';
+import { createHistory, pruneHistoryThread, pushHistory, replaceHistory, resetHistory, stepHistory, type NavEntry } from '@mempengy/ui/history';
 
 const thread = (threadId: string, mode: 'work' | 'code' = 'work'): NavEntry => ({ kind: 'thread', threadId, mode });
 const draft = (projectId: string | null = null, mode: 'work' | 'code' = 'work'): NavEntry => ({ kind: 'draft', mode, projectId });

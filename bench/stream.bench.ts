@@ -4,13 +4,13 @@
 import { performance } from 'node:perf_hooks';
 import { openFeatureDatabase } from '../src/main/persistence/sqlite-features';
 import { tmpdir } from 'node:os';
-import { WorkerStore, type WorkerDatabase } from '../contrib/worker/server/store';
-import { migrationModules } from '../contrib/worker/server/migrations';
-import { joinHits } from '../src/main/search-hits';
+import { WorkerStore, type WorkerDatabase } from '@mempengy/features/worker/server/store';
+import { migrationModules } from '@mempengy/features/worker/server/migrations';
+import { joinHits } from '@mempengy/core/search-hits';
 import { openStores } from '../tests/support/stores';
-import { SessionStore, type Sink } from '../src/main/sessions';
-import { foldItem } from '../src/shared/session';
-import { emptyState } from '../src/shared/transcript';
+import { SessionStore, type Sink } from '@mempengy/core/sessions';
+import { foldItem } from '@mempengy/shared/session';
+import { emptyState } from '@mempengy/shared/transcript';
 
 const TOKEN_COUNT = 2000;
 const LONG_CHAT_TURNS = 500;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIELDS, FIELD_IDS, guessField, pickLook } from '../../src/themes/avatar-looks';
-import { EYEWEAR_IDS, HEADWEAR_IDS, OUTFIT_IDS, PROP_IDS } from '../../src/themes/avatar-ids';
+import { FIELDS, FIELD_IDS, guessField, pickLook } from '@mempengy/themes/avatar-looks';
+import { EYEWEAR_IDS, HEADWEAR_IDS, OUTFIT_IDS, PROP_IDS } from '@mempengy/themes/avatar-ids';
 
 test('every part a field lists exists', () => {
   for (const field of FIELD_IDS) {

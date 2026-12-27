@@ -7,10 +7,10 @@ import { join } from 'node:path';
 import { createTestDb } from '../support/db-fixture';
 import JSZip from 'jszip';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { officeTools } from '../../contrib/office/server/tools';
-import { buildDeck, numberFormat } from '../../contrib/office/common/engine/pptx';
-import { blankOffice, stripAnchors, textOf } from '../../contrib/office/common/engine/office';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { officeTools } from '@mempengy/features/office/server/tools';
+import { buildDeck, numberFormat } from '@mempengy/shared/features/office/common/engine/pptx';
+import { blankOffice, stripAnchors, textOf } from '@mempengy/shared/features/office/common/engine/office';
 
 async function setup(workspace = '') {
   const db = createTestDb();

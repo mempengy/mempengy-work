@@ -1,9 +1,9 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
-import { storageRegistry } from '../../src/main/storage';
-import { EventHub } from '../../src/main/platform';
-import { startHttpServer } from '../../src/main/server/http-server';
-import { PairingCodes } from '../../src/main/server/pairing';
+import { storageRegistry } from '@mempengy/core/storage';
+import { EventHub } from '@mempengy/core/platform';
+import { startHttpServer } from '@mempengy/server/http-server';
+import { PairingCodes } from '@mempengy/server/pairing';
 import WebSocket from 'ws';
 
 it('expires codes and accepts each code only once', () => {

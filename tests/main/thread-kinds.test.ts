@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kindHas, kindsWith } from '../../src/shared/thread-kinds';
+import { kindHas, kindsWith } from '@mempengy/shared/thread-kinds';
 
 test('a feature declares its kinds of chat, and the core asks by trait', () => {
   assert.deepEqual(kindsWith('inheritsSandbox'), ['worker']);

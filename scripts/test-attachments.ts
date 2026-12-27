@@ -1,8 +1,8 @@
 import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AttachmentStore } from '../src/main/attachments';
-import { classify } from '../src/shared/attachments';
+import { AttachmentStore } from '@mempengy/core/attachments';
+import { classify } from '@mempengy/shared/attachments';
 
 let bad = 0;
 const ok = (isPassing: boolean, label: string) => (isPassing ? console.log('ok  ', label) : (bad++, console.log('FAIL', label)));
@@ -50,8 +50,8 @@ ok(
 const only = (await st.content('', [textFile])) as ContentPart[];
 ok(only.length === 1 && only[0].text.includes('hello'), 'attachment-only message');
 // documents: text is pulled out when the message is built
-const { writeDocx } = await import('../src/main/agent/documents/documents');
-const { writeXlsx } = await import('../contrib/office/common/engine/xlsx-writer');
+const { writeDocx } = await import('@mempengy/core/agent/documents/documents');
+const { writeXlsx } = await import('@mempengy/shared/features/office/common/engine/xlsx-writer');
 const dd = await st.add('plan.docx', '', await writeDocx('# Budget\n\nTotal is **42**'));
 ok(dd.kind === 'document', 'docx is accepted as a document');
 const xx = await st.add('t.xlsx', '', await writeXlsx([{ name: 'S', rows: [['a'], [1]] }]));

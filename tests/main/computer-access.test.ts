@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { interruptFor } from '../../src/main/agent/permissions';
-import { ComputerAccess, recordAccessAnswers, type AccessDeps } from '../../contrib/computer/server/access';
-import { computerTools } from '../../contrib/computer/server/tools';
-import { ControlLock } from '../../contrib/computer/server/guard';
-import type { ComputerDriver } from '../../contrib/computer/server/driver';
-import type { ComputerMode } from '../../contrib/computer/common/rules';
-import { computer } from '../../contrib/computer/shared';
-import { highRiskApps, REQUEST_ACCESS } from '../../contrib/computer/common/rules';
-import { drivesDesktop } from '../../contrib/computer/common/desktop-control';
+import { interruptFor } from '@mempengy/core/agent/permissions';
+import { ComputerAccess, recordAccessAnswers, type AccessDeps } from '@mempengy/features/computer/server/access';
+import { computerTools } from '@mempengy/features/computer/server/tools';
+import { ControlLock } from '@mempengy/features/computer/server/guard';
+import type { ComputerDriver } from '@mempengy/features/computer/server/driver';
+import type { ComputerMode } from '@mempengy/shared/features/computer/common/rules';
+import { computer } from '@mempengy/shared/features/computer/shared';
+import { highRiskApps, REQUEST_ACCESS } from '@mempengy/shared/features/computer/common/rules';
+import { drivesDesktop } from '@mempengy/shared/features/computer/common/desktop-control';
 
 /** The names of the computer tools, as the agent has them. */
 const COMPUTER_TOOLS = new Set(Object.keys(computer.tools ?? {}));

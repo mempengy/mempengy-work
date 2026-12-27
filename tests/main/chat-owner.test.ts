@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStores } from '../support/stores';
-import { ProjectStore } from '../../src/main/projects';
+import { ProjectStore } from '@mempengy/core/projects';
 import { newHuddleStore } from '../support/huddle-db';
 
 const HAT = { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: '' };

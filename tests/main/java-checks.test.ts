@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findJdk, javaHomeFor, requiredJava } from '../../src/main/checks/java';
-import { detectChecks } from '../../src/main/checks/detect';
-import { withCheckEnv } from '../../src/main/checks/run';
-import { withJavaTmp } from '../../src/main/sandbox/java-tmp';
-import { blockedHintMessage } from '../../src/main/agent/tools/shell-tools';
+import { findJdk, javaHomeFor, requiredJava } from '@mempengy/core/checks/java';
+import { detectChecks } from '@mempengy/core/checks/detect';
+import { withCheckEnv } from '@mempengy/core/checks/run';
+import { withJavaTmp } from '@mempengy/core/sandbox/java-tmp';
+import { blockedHintMessage } from '@mempengy/core/agent/tools/shell-tools';
 
 const project = (files: Record<string, string>) => {
   const dir = mkdtempSync(join(tmpdir(), 'jdk-'));

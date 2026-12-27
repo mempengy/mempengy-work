@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MEMBER_TOOLS, MEMBER_RULES, PRESET_HATS } from '../../../contrib/huddle/common/hats';
+import { MEMBER_TOOLS, MEMBER_RULES, PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 
 test('preset hat ids are unique and each colour is 2 to 8', () => {
   const ids = PRESET_HATS.map((hat) => hat.id);

@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { summarize } from '../../src/shared/policy-summary';
-import { TOOLS, decide, describeMatrix, editedPath, effectOf, type Context } from '../../src/shared/policy';
+import { summarize } from '@mempengy/shared/policy-summary';
+import { TOOLS, decide, describeMatrix, editedPath, effectOf, type Context } from '@mempengy/shared/policy';
 
 const base: Context = {
   mode: 'ask',

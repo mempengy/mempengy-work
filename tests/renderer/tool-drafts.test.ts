@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clearToolDrafts, startDraftedCall, toolDrafts, updateToolDraft } from '../../src/renderer/src/tool-drafts';
+import { clearToolDrafts, startDraftedCall, toolDrafts, updateToolDraft } from '@mempengy/ui/tool-drafts';
 
 const THREAD = 't';
 const hatch = (index: number, chars: number, name?: string) =>

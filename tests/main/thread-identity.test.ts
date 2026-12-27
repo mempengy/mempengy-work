@@ -4,8 +4,8 @@ import { createTestDb, type TestDb } from '../support/db-fixture';
 import { test } from 'node:test';
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { emptyCheckpoint } from '@langchain/langgraph';
-import { DatabaseSaver } from '../../src/main/agent/checkpointer';
-import { compactionNote } from '../../src/main/agent/internal-messages';
+import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
+import { compactionNote } from '@mempengy/core/agent/internal-messages';
 import { openStores } from '../support/stores';
 import { migrateDatabase } from '../support/db-fixture';
 const identities = (db: TestDb) =>

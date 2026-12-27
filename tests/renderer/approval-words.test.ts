@@ -6,10 +6,10 @@ page.window ??= {};
 page.innerWidth ??= 1200;
 page.addEventListener ??= () => undefined;
 page.localStorage ??= { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
-const { rendererFeatures } = await import('../../contrib/renderer');
-const { provideFeatures } = await import('../../src/renderer/src/contrib-host/registry');
+const { rendererFeatures } = await import('@mempengy/features/renderer');
+const { provideFeatures } = await import('@mempengy/ui/contrib-host/registry');
 provideFeatures(rendererFeatures);
-const { describeRequest, editableText, editedArgs } = await import('../../src/renderer/src/components/chat/approval-words');
+const { describeRequest, editableText, editedArgs } = await import('@mempengy/ui/components/chat/approval-words');
 
 const describe = (name: string, args: Record<string, unknown>) => describeRequest(name, args, 'Pengy');
 

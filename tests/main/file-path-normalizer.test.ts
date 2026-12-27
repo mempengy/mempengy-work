@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { normalizeFilePath } from '../../src/main/agent/file-path-normalizer';
-import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend';
+import { normalizeFilePath } from '@mempengy/core/agent/file-path-normalizer';
+import { GuardedFilesystemBackend } from '@mempengy/core/agent/guarded-backend';
 
 const workspace = realpathSync(mkdtempSync(join(tmpdir(), 'norm-')));
 const folders = ['/other/added'];

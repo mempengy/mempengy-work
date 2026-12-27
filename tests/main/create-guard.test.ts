@@ -3,10 +3,10 @@ import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { CommentStore } from '../../src/main/comments';
-import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
-import { BLANK_DOC } from '../../src/shared/blank-doc';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { CommentStore } from '@mempengy/core/comments';
+import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
+import { BLANK_DOC } from '@mempengy/shared/blank-doc';
 
 test('a create with a title in use changes nothing unless replace is passed', async () => {
   const db = createTestDb();

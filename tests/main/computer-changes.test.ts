@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ToolMessage } from '@langchain/core/messages';
-import { dropOldScreenshots } from '../../src/main/agent/screenshots';
-import type { ComputerDriver, DriverResult } from '../../contrib/computer/server/driver';
-import { ControlLock } from '../../contrib/computer/server/guard';
-import { computerTools } from '../../contrib/computer/server/tools';
-import { assignIds, changedLines } from '../../contrib/computer/server/views';
+import { dropOldScreenshots } from '@mempengy/core/agent/screenshots';
+import type { ComputerDriver, DriverResult } from '@mempengy/features/computer/server/driver';
+import { ControlLock } from '@mempengy/features/computer/server/guard';
+import { computerTools } from '@mempengy/features/computer/server/tools';
+import { assignIds, changedLines } from '@mempengy/features/computer/server/views';
 
 const APP = 'com.example.notes';
 

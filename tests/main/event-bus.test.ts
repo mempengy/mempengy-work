@@ -1,7 +1,7 @@
 // The bus the core says what happened on: who hears it, who stops listening, and what a failing listener does.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EventBus } from '../../src/main/event-bus';
+import { EventBus } from '@mempengy/core/event-bus';
 
 test('every listener of an event hears it, and one of another event does not', () => {
   const bus = new EventBus();

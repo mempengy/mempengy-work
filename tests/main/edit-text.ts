@@ -1,5 +1,5 @@
-import type { ArtifactStore } from '../../src/main/artifacts';
-import type { BlockWrite } from '../../src/shared/block-write';
+import type { ArtifactStore } from '@mempengy/core/artifacts';
+import type { BlockWrite } from '@mempengy/shared/block-write';
 
 /** One change of words inside a document, the way an agent's `replace` makes it: the words are in one block, once. */
 export interface Replacement {

@@ -1,8 +1,8 @@
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { McpManager, parseMcpConfig, splitCommand } from '../src/main/agent/mcp';
-import { interruptFor } from '../src/main/agent/permissions';
+import { McpManager, parseMcpConfig, splitCommand } from '@mempengy/core/agent/mcp';
+import { interruptFor } from '@mempengy/core/agent/permissions';
 
 let bad = 0;
 const ok = (isPassing: boolean, label: string) => {

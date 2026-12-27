@@ -1,7 +1,7 @@
-import type { Block } from '../src/shared/transcript';
+import type { Block } from '@mempengy/shared/transcript';
 import assert from 'node:assert/strict';
-import { groupBlocks, summarize } from '../src/renderer/src/groups';
-import { fillChatSlots } from '../src/renderer/src/chat-slots';
+import { groupBlocks, summarize } from '@mempengy/ui/groups';
+import { fillChatSlots } from '@mempengy/ui/chat-slots';
 
 // The browser names its own group.
 fillChatSlots({ toolGroups: [{ prefix: 'browser_', label: (count) => `Used the browser ${count}×`, includesFailed: true }] });

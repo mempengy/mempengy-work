@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detectPort } from '../../src/main/jobs';
+import { detectPort } from '@mempengy/core/jobs';
 
 test("a dev server's port is found in what it prints", () => {
   assert.equal(detectPort('  VITE v5  ready in 300 ms\n\n  \u001b[32m➜\u001b[39m  Local:   http://localhost:5173/\n'), 5173);

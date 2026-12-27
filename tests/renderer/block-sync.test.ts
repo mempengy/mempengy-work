@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diffTextBlocks } from '../../src/shared/block-write';
-import { readEditorBlocks, readStoreBlocks } from '../../src/renderer/src/components/doc-editor/block-sync';
+import { diffTextBlocks } from '@mempengy/shared/block-write';
+import { readEditorBlocks, readStoreBlocks } from '@mempengy/ui/components/doc-editor/block-sync';
 
 const DOC = '# Plan\n\nAlpha\n\n- one\n- two\n\nOmega\n';
 const blocksOf = (ids: string[], texts: string[], tights: boolean[] = []) => ids.map((id, i) => ({ id, text: texts[i], tight: tights[i] ?? false }));

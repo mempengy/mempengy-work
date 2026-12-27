@@ -4,12 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import { storageRegistry } from '../../src/main/storage';
-import { connectorCallbackUrl, OAuthCallbackHub } from '../../src/main/agent/mcp-auth';
-import { createHeadlessFrameServer } from '../../src/main/frame-scheme';
-import { EventHub } from '../../src/main/platform';
-import { startHttpServer } from '../../src/main/server/http-server';
-import type { EventFrame, HostDiscovery, RpcResponse, WebBootstrap } from '../../src/shared/transport';
+import { storageRegistry } from '@mempengy/core/storage';
+import { connectorCallbackUrl, OAuthCallbackHub } from '@mempengy/core/agent/mcp-auth';
+import { createHeadlessFrameServer } from '@mempengy/core/frame-scheme';
+import { EventHub } from '@mempengy/core/platform';
+import { startHttpServer } from '@mempengy/server/http-server';
+import type { EventFrame, HostDiscovery, RpcResponse, WebBootstrap } from '@mempengy/shared/transport';
 
 describe('HTTP + WebSocket transport server', () => {
   it('serves discovery, bootstrap, auth-protected RPC, binary blobs, headless frames, and WebSocket events', async () => {

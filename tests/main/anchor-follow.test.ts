@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { CommentStore } from '../../src/main/comments';
-import { AnchorFollower, anchorFor } from '../../src/main/anchor-follow';
-import { registerFileEngine } from '../../src/main/file-engine';
-import { officeEngines } from '../../contrib/office/server/engine';
-import { buildDeck } from '../../contrib/office/common/engine/pptx';
-import { editDeck } from '../../contrib/office/common/engine/office-edit';
-import { withDocument } from '../../contrib/office/common/engine/office-document';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { CommentStore } from '@mempengy/core/comments';
+import { AnchorFollower, anchorFor } from '@mempengy/core/anchor-follow';
+import { registerFileEngine } from '@mempengy/core/file-engine';
+import { officeEngines } from '@mempengy/features/office/server/engine';
+import { buildDeck } from '@mempengy/shared/features/office/common/engine/pptx';
+import { editDeck } from '@mempengy/shared/features/office/common/engine/office-edit';
+import { withDocument } from '@mempengy/shared/features/office/common/engine/office-document';
 
 for (const [format, engine] of Object.entries(officeEngines)) {
   registerFileEngine(format, engine);

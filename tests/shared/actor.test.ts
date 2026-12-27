@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentActor, agentIdOf, toActor } from '../../src/shared/actor';
+import { agentActor, agentIdOf, toActor } from '@mempengy/shared/actor';
 
 test('an agent actor carries the thread id of the agent and reads back', () => {
   assert.equal(agentActor('th-7'), 'agent:th-7');

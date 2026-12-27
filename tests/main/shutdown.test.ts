@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Shutdown } from '../../src/main/shutdown';
+import { Shutdown } from '@mempengy/core/shutdown';
 
 test('what was made last is shut down first, once, and a failure does not stop the rest', async (context) => {
   const warnings = context.mock.method(console, 'warn', () => undefined);

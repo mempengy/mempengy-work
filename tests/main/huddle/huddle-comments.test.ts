@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
-import { HuddleService } from '../../../contrib/huddle/server/service';
-import { CommentStore } from '../../../src/main/comments';
-import { ArtifactStore } from '../../../src/main/artifacts';
-import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
+import { HuddleService } from '@mempengy/features/huddle/server/service';
+import { CommentStore } from '@mempengy/core/comments';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 import { newHuddleStore } from '../../support/huddle-db';
 
 /** A chat with a document, a critic and a legal member, and a service wired to the real comment store. */

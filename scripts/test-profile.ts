@@ -1,9 +1,9 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Settings } from '../src/main/settings';
-import { profileBlock } from '../src/main/instructions';
-import { agentKey } from '../src/main/agent/agent-key';
+import { Settings } from '@mempengy/core/settings';
+import { profileBlock } from '@mempengy/core/instructions';
+import { agentKey } from '@mempengy/core/agent/agent-key';
 
 let bad = 0;
 const ok = (isPassing: boolean, label: string) => (isPassing ? console.log('ok  ', label) : (bad++, console.log('FAIL', label)));

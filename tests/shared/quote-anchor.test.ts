@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { anchorAt, matchQuote, placeQuote } from '../../src/shared/quote-anchor';
+import { anchorAt, matchQuote, placeQuote } from '@mempengy/shared/quote-anchor';
 
 const TEXT = 'Acme pricing. The team plan costs ten. Globex pricing. The team plan costs twelve.';
 const second = TEXT.lastIndexOf('team plan');

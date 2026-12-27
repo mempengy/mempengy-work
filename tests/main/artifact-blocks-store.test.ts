@@ -1,8 +1,8 @@
 // A document's blocks are stored beside its text: their IDs hold across writes, and an agent can change one block by ID.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { DocBlockStore } from '../../src/main/doc-blocks';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { DocBlockStore } from '@mempengy/core/doc-blocks';
 import { openStores } from '../support/stores';
 import { saveText } from './save-text';
 import { editText } from './edit-text';

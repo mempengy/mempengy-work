@@ -2,14 +2,14 @@
 import './page-stub';
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareRows } from '../../src/renderer/src/components/chat/block-rows';
-import { chatSlots, fillChatSlots } from '../../src/renderer/src/chat-slots';
-import { createRowMarker } from '../../contrib/huddle/window/rows';
-import type { AgentEvent } from '../../src/shared/events';
-import { huddleBlockOf } from '../../contrib/huddle/common/blocks';
-import { toFeatureEvent } from '../../contrib/huddle/common/events';
-import { foldItem, type SessionItem } from '../../src/shared/session';
-import { emptyState } from '../../src/shared/transcript';
+import { prepareRows } from '@mempengy/ui/components/chat/block-rows';
+import { chatSlots, fillChatSlots } from '@mempengy/ui/chat-slots';
+import { createRowMarker } from '@mempengy/features/huddle/window/rows';
+import type { AgentEvent } from '@mempengy/shared/events';
+import { huddleBlockOf } from '@mempengy/shared/features/huddle/common/blocks';
+import { toFeatureEvent } from '@mempengy/shared/features/huddle/common/events';
+import { foldItem, type SessionItem } from '@mempengy/shared/session';
+import { emptyState } from '@mempengy/shared/transcript';
 
 const said = (text: string): SessionItem => ({ kind: 'user', text });
 const happened = (event: AgentEvent): SessionItem => ({ kind: 'event', event });

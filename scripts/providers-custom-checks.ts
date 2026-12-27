@@ -1,7 +1,7 @@
 // The custom-provider and gateway-wrapper half of scripts/test-providers.ts, which runs it.
-import { createStripMessageNamesFetch, ProviderError } from '../src/main/agent/providers';
-import type { CustomOpenAIProvider, ProviderRegistry } from '../src/main/agent/providers';
-import type { Settings } from '../src/main/settings';
+import { createStripMessageNamesFetch, ProviderError } from '@mempengy/core/agent/providers';
+import type { CustomOpenAIProvider, ProviderRegistry } from '@mempengy/core/agent/providers';
+import type { Settings } from '@mempengy/core/settings';
 
 /** What the built model was configured with. */
 export type Resolved = {

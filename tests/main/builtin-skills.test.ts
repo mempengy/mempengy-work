@@ -8,11 +8,11 @@ import { parseSkillMetadata } from 'deepagents';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
-import { AgentService } from '../../src/main/agent/service';
-import { SkillMirror } from '../../src/main/skill-mirror';
-import { SkillStore } from '../../src/main/skills';
-import { isSkillName, MAX_BYTES, MAX_FILES, measure } from '../../src/main/skills-library';
-import { NetworkApprovals } from '../../src/main/agent/network-approvals';
+import { AgentService } from '@mempengy/core/agent/service';
+import { SkillMirror } from '@mempengy/core/skill-mirror';
+import { SkillStore } from '@mempengy/core/skills';
+import { isSkillName, MAX_BYTES, MAX_FILES, measure } from '@mempengy/core/skills-library';
+import { NetworkApprovals } from '@mempengy/core/agent/network-approvals';
 
 const shipped = join(import.meta.dirname, '../../skills');
 

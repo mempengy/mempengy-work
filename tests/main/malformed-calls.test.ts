@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ToolMessage } from 'langchain';
-import { degenerateArgument, isDegenerateText, malformedCalls, shortenError } from '../../src/main/agent/malformed-calls';
+import { degenerateArgument, isDegenerateText, malformedCalls, shortenError } from '@mempengy/core/agent/malformed-calls';
 
 type Middleware = { wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<ToolMessage>) => Promise<ToolMessage> };
 

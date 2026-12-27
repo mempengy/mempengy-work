@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AIMessage, HumanMessage, ToolMessage } from 'langchain';
-import { LOOKUP_BUDGET, REVIEW_FILES, REVIEW_LINES, runNotes } from '../../src/main/agent/run-notes';
-import { MAX_WAIT_SEC, jobTools, waitUntil } from '../../src/main/agent/tools/job-tools';
+import { LOOKUP_BUDGET, REVIEW_FILES, REVIEW_LINES, runNotes } from '@mempengy/core/agent/run-notes';
+import { MAX_WAIT_SEC, jobTools, waitUntil } from '@mempengy/core/agent/tools/job-tools';
 
 /** The one hook these tests call, loosely typed so a fake request can be passed. */
 type Middleware = { wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<ToolMessage>) => Promise<ToolMessage> };

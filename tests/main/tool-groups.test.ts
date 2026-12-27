@@ -9,10 +9,10 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { AgentService } from '../../src/main/agent/service';
-import { GROUP_NAMES, TOOL_GROUPS, deferTools, groupIndex, groupOf, loadedGroups, toolGroupTools } from '../../src/main/agent/tool-groups';
-import { codingPrompt, systemPrompt } from '../../src/main/agent/prompts';
-import { TOOLS } from '../../src/shared/policy';
+import { AgentService } from '@mempengy/core/agent/service';
+import { GROUP_NAMES, TOOL_GROUPS, deferTools, groupIndex, groupOf, loadedGroups, toolGroupTools } from '@mempengy/core/agent/tool-groups';
+import { codingPrompt, systemPrompt } from '@mempengy/core/agent/prompts';
+import { TOOLS } from '@mempengy/shared/policy';
 
 test('every grouped tool is a tool the policy knows and in one group only', () => {
   const seen = new Set<string>();

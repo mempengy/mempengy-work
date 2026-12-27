@@ -1,11 +1,11 @@
 // What a feature's tool shows in the chat: a block of its own, drawn by the feature that owns it, and no row for the call.
-import '../renderer/page-stub';
+import './page-stub';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatSlots } from '../../src/renderer/src/chat-slots';
-import { a2uiRenderer } from '../../contrib/a2ui/renderer';
-import { foldItem, type SessionItem } from '../../src/shared/session';
-import { emptyState } from '../../src/shared/transcript';
+import { chatSlots } from '@mempengy/ui/chat-slots';
+import { a2uiRenderer } from '@mempengy/features/a2ui/renderer';
+import { foldItem, type SessionItem } from '@mempengy/shared/session';
+import { emptyState } from '@mempengy/shared/transcript';
 
 const blocksOf = (items: SessionItem[]) => items.reduce((state, item) => foldItem(state, item, 1), emptyState()).blocks;
 

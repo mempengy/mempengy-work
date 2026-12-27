@@ -1,0 +1,242 @@
+import { randomUUID } from 'node:crypto';
+import WebSocket from 'ws';
+import { BINARY_RETURN_CHANNELS, decodeRpcValue, encodeRpcValue, type EventFrame, type RpcResponse } from '@mempengy/shared/transport';
+import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
+import { remoteOrigin } from './hosts';
+import { discoverRemoteHost } from './pair';
+
+/** Main-process transport for one server. Credentials are sent in headers, never in the renderer or URL. */
+export class RemoteTransport {
+  private readonly baseUrl: string;
+  private readonly clientId = randomUUID();
+  private readonly listeners = new Map<EventChannel, Set<(value: unknown) => void>>();
+  private socket?: WebSocket;
+  private reconnectTimer?: ReturnType<typeof setTimeout>;
+  private closed = false;
+  private attempts = 0;
+  private ready?: Promise<void>;
+
+  constructor(
+    url: string,
+    private readonly credential: () => string | undefined,
+    private readonly onStatus: (status: 'connected' | 'disconnected' | 'sign-in-required') => void = () => undefined,
+    private readonly onEvent: (channel: EventChannel, payload: unknown) => void = () => undefined
+  ) {
+    this.baseUrl = remoteOrigin(url);
+  }
+
+  private authHeaders(): Record<string, string> {
+    const token = this.credential();
+    if (!token) {
+      this.onStatus('sign-in-required');
+      throw new Error('Sign in to this cloud to continue');
+    }
+
+    return { authorization: `Bearer ${token}`, 'x-pengy-client-id': this.clientId };
+  }
+
+  connect(): Promise<void> {
+    if (this.closed) {
+      return Promise.reject(new Error('Remote transport is closed'));
+    }
+
+    if (this.ready) {
+      return this.ready;
+    }
+
+    const endpoint = new URL('/api/events', this.baseUrl);
+    endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
+    endpoint.searchParams.set('clientId', this.clientId);
+    const socket = new WebSocket(endpoint, { headers: this.authHeaders(), handshakeTimeout: 10000 });
+    this.socket = socket;
+    this.ready = new Promise<void>((resolve, reject) => {
+      let opened = false;
+      let authRejected = false;
+      socket.once('open', () => {
+        opened = true;
+        this.attempts = 0;
+        this.onStatus('connected');
+        resolve();
+      });
+      socket.on('message', (message) => {
+        try {
+          const frame = JSON.parse(message.toString()) as EventFrame;
+          this.onEvent(frame.channel, decodeRpcValue(frame.payload));
+          for (const listener of this.listeners.get(frame.channel) ?? []) {
+            listener(decodeRpcValue(frame.payload));
+          }
+        } catch {
+          // Ignore invalid event frames without affecting other hosts.
+        }
+      });
+      socket.once('unexpected-response', (_request, response) => {
+        if (response.statusCode === 401) {
+          authRejected = true;
+          this.onStatus('sign-in-required');
+        }
+
+        response.resume();
+        socket.terminate();
+      });
+      socket.once('error', () => {
+        if (!opened) {
+          reject(new Error('Could not connect to cloud'));
+        }
+      });
+      socket.once('close', (code) => {
+        if (!opened) {
+          reject(new Error('Could not connect to cloud'));
+        }
+
+        if (this.socket !== socket) {
+          return;
+        }
+
+        this.socket = undefined;
+        this.ready = undefined;
+        if (!this.closed && code === 1008) {
+          this.onStatus('sign-in-required');
+
+          return;
+        }
+
+        if (!this.closed && !authRejected) {
+          this.onStatus('disconnected');
+          const delay = Math.min(15000, 1000 * 2 ** this.attempts++);
+          this.reconnectTimer = setTimeout(() => void this.connect().catch(() => undefined), delay);
+        }
+      });
+    });
+
+    return this.ready;
+  }
+
+  on<Channel extends EventChannel>(channel: Channel, listener: (payload: IpcEvents[Channel]) => void): () => void {
+    let listeners = this.listeners.get(channel);
+    if (!listeners) {
+      listeners = new Set();
+      this.listeners.set(channel, listeners);
+    }
+
+    listeners.add(listener as (value: unknown) => void);
+
+    return () => listeners.delete(listener as (value: unknown) => void);
+  }
+
+  /** Connects, and attaches to the chats' events, which a cloud needs before it will take a sign-in. */
+  async ensureSession(): Promise<unknown> {
+    await this.connect();
+
+    return this.invoke('chat:attach');
+  }
+
+  async invoke(channel: string, ...args: unknown[]): Promise<unknown> {
+    if (channel === 'chat:attach') {
+      await this.connect();
+    }
+
+    const prepared = await Promise.all(
+      args.map(async (arg) => {
+        if (!(arg instanceof Uint8Array)) {
+          return encodeRpcValue(arg);
+        }
+
+        const response = await fetch(`${this.baseUrl}/api/blobs`, {
+          method: 'PUT',
+          redirect: 'error',
+          headers: { ...this.authHeaders(), 'content-type': 'application/octet-stream' },
+          body: arg as unknown as BodyInit
+        });
+        if (response.status === 401) {
+          this.onStatus('sign-in-required');
+          throw new Error('Sign in to this cloud to continue');
+        }
+
+        if (!response.ok) {
+          throw new Error(`Cloud upload failed (${response.status})`);
+        }
+
+        const result = (await response.json()) as { ok: boolean; blobKey?: string };
+        if (!result.ok || !result.blobKey) {
+          throw new Error('Cloud upload failed');
+        }
+
+        return { __pengyBlobKey: result.blobKey };
+      })
+    );
+    const binary = BINARY_RETURN_CHANNELS.has(channel);
+    const response = await fetch(`${this.baseUrl}/api/rpc${binary ? '/binary' : ''}`, {
+      method: 'POST',
+      redirect: 'error',
+      headers: { ...this.authHeaders(), 'content-type': 'application/json' },
+      signal: AbortSignal.timeout(channel === 'mcp:signin' ? 310000 : 120000),
+      body: JSON.stringify({ channel, args: prepared })
+    });
+    if (response.status === 401) {
+      this.onStatus('sign-in-required');
+      throw new Error('Sign in to this cloud to continue');
+    }
+
+    if (binary && response.status === 204) {
+      return null;
+    }
+
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+      const detail = typeof body?.error === 'string' && body.error ? `: ${body.error}` : '';
+      throw new Error(`Cloud request failed (${response.status})${detail}`);
+    }
+
+    if (binary) {
+      return new Uint8Array(await response.arrayBuffer());
+    }
+
+    const result = (await response.json()) as RpcResponse;
+    if (!result.ok) {
+      throw new Error(result.error);
+    }
+
+    return decodeRpcValue(result.result);
+  }
+
+  async shareKey(key: string, providerId = 'openai', authKind: 'apiKey' | 'oauth' = 'apiKey') {
+    if (this.baseUrl.startsWith('http:')) {
+      // Recheck the live policy before sending a key, even if the saved host allowed HTTP.
+      const { capabilities } = await discoverRemoteHost(this.baseUrl);
+      if (!capabilities.includes('byokHttp')) {
+        throw new Error('Sharing a key requires HTTPS unless the server enables HTTP key sharing.');
+      }
+    }
+
+    await this.connect();
+    const response = await fetch(`${this.baseUrl}/api/byok`, {
+      method: 'POST',
+      redirect: 'error',
+      headers: { ...this.authHeaders(), 'content-type': 'application/json' },
+      body: JSON.stringify({ key, providerId, authKind }),
+      signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) {
+      throw new Error('Could not connect your API key to this cloud.');
+    }
+  }
+
+  async signOut(): Promise<void> {
+    await fetch(`${this.baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      redirect: 'error',
+      headers: this.authHeaders(),
+      signal: AbortSignal.timeout(5000)
+    });
+  }
+
+  close(): void {
+    this.closed = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+    }
+
+    this.socket?.close();
+    this.listeners.clear();
+  }
+}

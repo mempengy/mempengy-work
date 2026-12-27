@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { announceSend, onSend } from '../../src/renderer/src/chat-sends';
+import { announceSend, onSend } from '@mempengy/ui/chat-sends';
 
 test('every listener hears which chat was sent to, until it stops listening', () => {
   const first: string[] = [];

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sensitivePath, inGitDir } from '../../src/shared/sensitive-paths';
-import { toolsWithEffect } from '../../src/shared/policy';
-import { interruptFor } from '../../src/main/agent/permissions';
-import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend';
+import { sensitivePath, inGitDir } from '@mempengy/shared/sensitive-paths';
+import { toolsWithEffect } from '@mempengy/shared/policy';
+import { interruptFor } from '@mempengy/core/agent/permissions';
+import { GuardedFilesystemBackend } from '@mempengy/core/agent/guarded-backend';
 
 test('files that run as commands or hold secrets are sensitive; ordinary source is not', () => {
   for (const secretPath of [

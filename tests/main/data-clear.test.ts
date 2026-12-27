@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyPendingClear, applyPendingReset, dataSizes, scheduleClear, scheduleReset } from '../../src/main/stored-data';
-import { appPaths } from '../../src/main/paths';
+import { applyPendingClear, applyPendingReset, dataSizes, scheduleClear, scheduleReset } from '@mempengy/core/stored-data';
+import { appPaths } from '@mempengy/core/paths';
 
 test('a scheduled clear empties chats and workspaces, and keeps settings, memory and the workspaces folder', () => {
   const root = mkdtempSync(join(tmpdir(), 'clear-'));

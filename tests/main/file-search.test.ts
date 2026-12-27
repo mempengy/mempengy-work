@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { FileSearch } from '../../src/main/file-search';
-import { ProjectStore } from '../../src/main/projects';
-import { SearchService } from '../../src/main/search';
+import { FileSearch } from '@mempengy/core/file-search';
+import { ProjectStore } from '@mempengy/core/projects';
+import { SearchService } from '@mempengy/core/search';
 import { openStores } from '../support/stores';
 
 async function setup() {

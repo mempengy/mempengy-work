@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { grantedParts } from '../../src/main/contrib-host/privileged';
-import { joinExtensions, joinFirstParty } from '../../src/main/first-party';
+import { grantedParts } from '@mempengy/core/contrib-host/privileged';
+import { joinExtensions, joinFirstParty } from '@mempengy/core/first-party';
 
 test('a chat is signed by the persona unless a feature says whose it is', () => {
   assert.equal(joinFirstParty([{ id: 'plain' }]).actorOf('chat'), 'persona');

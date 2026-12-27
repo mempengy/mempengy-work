@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { wrapTestDb } from '../support/db-fixture';
 import { test } from 'node:test';
 import { createTestDb } from '../support/db-fixture';
-import { BlockRefusal, DocBlockStore, renderBlocks } from '../../src/main/doc-blocks';
+import { BlockRefusal, DocBlockStore, renderBlocks } from '@mempengy/core/doc-blocks';
 import { migrateDatabase } from '../support/db-fixture';
-import { splitBlocks } from '../../src/shared/block-merge';
-import { positionBetween } from '../../src/shared/position-keys';
+import { splitBlocks } from '@mempengy/shared/block-merge';
+import { positionBetween } from '@mempengy/shared/position-keys';
 
 async function setup() {
   const db = createTestDb();

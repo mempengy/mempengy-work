@@ -4,9 +4,9 @@ import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { CommentStore } from '../../src/main/comments';
-import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { CommentStore } from '@mempengy/core/comments';
+import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 
 const DOC = '# Plan\n\nAlpha\n\nBeta\n\nGamma\n';
 

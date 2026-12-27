@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toolsForMode } from '../../src/main/agent/modes';
-import { codingPrompt, renderCodeGuidance, systemPrompt } from '../../src/main/agent/prompts';
-import { TOOL_GROUPS } from '../../src/main/agent/tool-groups';
+import { toolsForMode } from '@mempengy/core/agent/modes';
+import { codingPrompt, renderCodeGuidance, systemPrompt } from '@mempengy/core/agent/prompts';
+import { TOOL_GROUPS } from '@mempengy/core/agent/tool-groups';
 
 const names = [
   'bash',

@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStores } from '../support/stores';
-import { ProjectStore } from '../../src/main/projects';
+import { ProjectStore } from '@mempengy/core/projects';
 
 async function stores() {
   const dir = mkdtempSync(join(tmpdir(), 'code-folder-'));

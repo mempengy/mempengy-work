@@ -1,7 +1,7 @@
 // Run: npm test
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFollower } from '../../src/renderer/src/components/ui/follower';
+import { createFollower } from '@mempengy/ui/components/ui/follower';
 
 const VIEW_HEIGHT = 500;
 

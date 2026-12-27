@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newRuntime, transition, type HuddleEffect, type HuddleEvent, type HuddleState, type MemberState } from '../../../contrib/huddle/server/state';
+import { newRuntime, transition, type HuddleEffect, type HuddleEvent, type HuddleState, type MemberState } from '@mempengy/features/huddle/server/state';
 
 /** Members written as `name:status`, or `name:call` for one that is on call. */
 function huddle(status: HuddleState['status'], members: string, runtime: Partial<HuddleState> = {}): HuddleState {

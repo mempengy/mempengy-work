@@ -1,12 +1,12 @@
-import { toFeatureEvent } from '../../contrib/huddle/common/events';
-import { ChatHatStore, HatStore } from '../../contrib/huddle/server/hat-store';
-import type { HuddleStore } from '../../contrib/huddle/server/store';
-import { huddleThreadHooks } from '../../contrib/huddle/server/thread-hooks';
+import { toFeatureEvent } from '@mempengy/shared/features/huddle/common/events';
+import { ChatHatStore, HatStore } from '@mempengy/features/huddle/server/hat-store';
+import type { HuddleStore } from '@mempengy/features/huddle/server/store';
+import { huddleThreadHooks } from '@mempengy/features/huddle/server/thread-hooks';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
-import { SessionStore } from '../../src/main/sessions';
-import { ThreadService, type ThreadDeps } from '../../src/main/thread-service';
+import { SessionStore } from '@mempengy/core/sessions';
+import { ThreadService, type ThreadDeps } from '@mempengy/core/thread-service';
 import { huddleDbOf, newHuddleStore } from '../support/huddle-db';
 
 async function setup() {

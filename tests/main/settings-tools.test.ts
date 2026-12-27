@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { interruptFor } from '../../src/main/agent/permissions';
-import { McpManager } from '../../src/main/agent/mcp';
-import { settingsTools } from '../../src/main/agent/tools/settings-tools';
-import { TOOL_GROUPS } from '../../src/main/agent/tool-groups';
-import { PluginManager } from '../../src/main/plugins';
-import { SkillStore } from '../../src/main/skills';
-import { maskSecrets } from '../../src/shared/mask-secrets';
+import { interruptFor } from '@mempengy/core/agent/permissions';
+import { McpManager } from '@mempengy/core/agent/mcp';
+import { settingsTools } from '@mempengy/core/agent/tools/settings-tools';
+import { TOOL_GROUPS } from '@mempengy/core/agent/tool-groups';
+import { PluginManager } from '@mempengy/core/plugins';
+import { SkillStore } from '@mempengy/core/skills';
+import { maskSecrets } from '@mempengy/shared/mask-secrets';
 
 const scratch = (name: string) => mkdtempSync(join(tmpdir(), `pengy-${name}-`));
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createTestDb } from '../../support/db-fixture';
 import { migrateDatabase } from '../../support/db-fixture';
 import { openStores } from '../../support/stores';
-import { BUDGET_STEP_TOKENS, DEFAULT_BUDGET_TOKENS, PRESET_HATS } from '../../../contrib/huddle/common/hats';
+import { BUDGET_STEP_TOKENS, DEFAULT_BUDGET_TOKENS, PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 import { newHuddleStore } from '../../support/huddle-db';
 
 const [CRITIC, CFO, LEGAL] = PRESET_HATS;

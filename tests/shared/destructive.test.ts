@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { destructiveCommand } from '../../src/shared/destructive';
-import { allowKey, commandAllowed } from '../../src/shared/command-allow';
+import { destructiveCommand } from '@mempengy/shared/destructive';
+import { allowKey, commandAllowed } from '@mempengy/shared/command-allow';
 
 const yes = (command: string) => assert.ok(destructiveCommand(command), `should ask: ${command}`);
 const no = (command: string) => assert.equal(destructiveCommand(command), null, `should not ask: ${command}`);

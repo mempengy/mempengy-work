@@ -1,9 +1,9 @@
-import { toFeatureEvent } from '../../../contrib/huddle/common/events';
+import { toFeatureEvent } from '@mempengy/shared/features/huddle/common/events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentActor } from '../../../src/shared/actor';
-import type { ThreadItem } from '../../../src/shared/ipc';
-import { recentChatForExpert, recentChatForFacilitator } from '../../../contrib/huddle/server/context';
+import { agentActor } from '@mempengy/shared/actor';
+import type { ThreadItem } from '@mempengy/shared/ipc';
+import { recentChatForExpert, recentChatForFacilitator } from '@mempengy/features/huddle/server/context';
 
 const names = { user: 'Alex', persona: 'Pengy' };
 

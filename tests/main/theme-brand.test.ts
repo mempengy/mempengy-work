@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { theme } from '../../src/themes/active';
+import { theme } from '@mempengy/themes/active';
 
 // The packaging config cannot import the theme, so it repeats the name and the icon.
 test("electron-builder.yml carries the theme's name and icon", () => {

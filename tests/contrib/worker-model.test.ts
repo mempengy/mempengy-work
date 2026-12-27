@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workerModelHooks } from '../../contrib/worker/server/build-model';
-import { ORCHESTRATOR_OFF, type Orchestrator } from '../../src/shared/ipc/settings';
+import { workerModelHooks } from '@mempengy/features/worker/server/build-model';
+import { ORCHESTRATOR_OFF, type Orchestrator } from '@mempengy/shared/ipc/settings';
 
 const workers = { get: (threadId: string) => (threadId === 'worker' ? ({} as never) : undefined) };
 const on: Orchestrator = { isOn: true, design: 'p:design', build: 'p:build', explore: '' };

@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
-import { MAX_WAKES, RunCoordinator, type RunDeps } from '../../src/main/runs';
-import { SessionStore } from '../../src/main/sessions';
-import { JobManager } from '../../src/main/jobs';
-import { jobTools } from '../../src/main/agent/tools/job-tools';
-import type { AgentEvent, RunOptions, Steer } from '../../src/shared/events';
+import { MAX_WAKES, RunCoordinator, type RunDeps } from '@mempengy/core/runs';
+import { SessionStore } from '@mempengy/core/sessions';
+import { JobManager } from '@mempengy/core/jobs';
+import { jobTools } from '@mempengy/core/agent/tools/job-tools';
+import type { AgentEvent, RunOptions, Steer } from '@mempengy/shared/events';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 

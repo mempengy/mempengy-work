@@ -3,9 +3,9 @@ import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { ClaimStore } from '../../src/main/claims';
-import type { Actor } from '../../src/shared/actor';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { ClaimStore } from '@mempengy/core/claims';
+import type { Actor } from '@mempengy/shared/actor';
 
 const TTL = 600_000;
 

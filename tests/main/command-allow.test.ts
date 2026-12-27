@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allowKey, commandAllowed } from '../../src/shared/command-allow';
-import { interruptFor } from '../../src/main/agent/permissions';
+import { allowKey, commandAllowed } from '@mempengy/shared/command-allow';
+import { interruptFor } from '@mempengy/core/agent/permissions';
 
 test('the remembered prefix is the program and its subcommand', () => {
   assert.equal(allowKey('bash', { command: 'npm test -- --watch=false' }), 'npm test');

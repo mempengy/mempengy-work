@@ -3,7 +3,7 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
-import { remarkArtifactLinks } from '../src/shared/inline-artifact-links';
+import { remarkArtifactLinks } from '@mempengy/shared/inline-artifact-links';
 
 /** The parts of an mdast or hast node these checks read. */
 interface TreeNode {

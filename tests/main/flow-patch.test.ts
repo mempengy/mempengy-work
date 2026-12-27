@@ -3,11 +3,11 @@ import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { CommentStore } from '../../src/main/comments';
-import { ArtifactSession } from '../../src/main/agent/tools/artifact-session';
-import { artifactFlowTools } from '../../contrib/flow/server/tools';
-import { parseFlow, serializeFlow } from '../../contrib/flow/common/flow';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { CommentStore } from '@mempengy/core/comments';
+import { ArtifactSession } from '@mempengy/core/agent/tools/artifact-session';
+import { artifactFlowTools } from '@mempengy/features/flow/server/tools';
+import { parseFlow, serializeFlow } from '@mempengy/shared/features/flow/common/flow';
 
 async function setup() {
   const db = createTestDb();

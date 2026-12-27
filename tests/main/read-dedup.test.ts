@@ -4,10 +4,10 @@ import { mkdtempSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
-import { dedupeReads, hasRecentUnchangedRead } from '../../src/main/agent/read-dedup';
-import { projectDeduplicatedReads } from '../../src/main/agent/read-projection';
-import { currentFileVersion, forgetStamps, noteFile } from '../../src/main/agent/file-stamps';
-import { shapeShellOutput } from '../../src/main/sandbox/local';
+import { dedupeReads, hasRecentUnchangedRead } from '@mempengy/core/agent/read-dedup';
+import { projectDeduplicatedReads } from '@mempengy/core/agent/read-projection';
+import { currentFileVersion, forgetStamps, noteFile } from '@mempengy/core/agent/file-stamps';
+import { shapeShellOutput } from '@mempengy/core/sandbox/local';
 
 test('hasRecentUnchangedRead matches identical recent reads and invalidates on edits or bash', () => {
   const base = [

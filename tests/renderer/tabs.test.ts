@@ -13,7 +13,7 @@ import {
   emptyLayout,
   type Layout,
   type Tab
-} from '../../src/renderer/src/tabs';
+} from '@mempengy/ui/tabs';
 
 test('a tab with an id is one per kind and id; one without is one per kind', () => {
   const tabs: Tab[] = [

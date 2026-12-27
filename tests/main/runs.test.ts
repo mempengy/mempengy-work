@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
-import { RunCoordinator, type RunDeps } from '../../src/main/runs';
-import { SessionStore } from '../../src/main/sessions';
-import type { AgentEvent, Decision } from '../../src/shared/events';
+import { RunCoordinator, type RunDeps } from '@mempengy/core/runs';
+import { SessionStore } from '@mempengy/core/sessions';
+import type { AgentEvent, Decision } from '@mempengy/shared/events';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 

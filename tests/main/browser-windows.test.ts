@@ -27,7 +27,7 @@ registerHooks({
     specifier === 'electron' ? { url: `data:text/javascript,${encodeURIComponent(ELECTRON)}`, format: 'module', shortCircuit: true } : next(specifier, context)
 });
 
-const { BrowserManager } = await import('../../contrib/browser/server/manager');
+const { BrowserManager } = await import('@mempengy/features/browser/server/manager');
 
 const BOUNDS = { x: 0, y: 0, width: 400, height: 300 };
 

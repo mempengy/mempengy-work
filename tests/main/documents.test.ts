@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
-import { extractText } from '../../src/main/agent/documents/documents';
-import { partialString } from '../../src/shared/partial';
+import { extractText } from '@mempengy/core/agent/documents/documents';
+import { partialString } from '@mempengy/shared/partial';
 
 const slideXml = (...paras: string[]) => `<p:sld>${paras.map((paragraph) => `<a:p><a:r><a:t>${paragraph}</a:t></a:r></a:p>`).join('')}</p:sld>`;
 

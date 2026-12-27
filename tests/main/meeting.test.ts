@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { meetingMain } from '../../contrib/meeting/main';
-import { copy } from '../../contrib/meeting/copy';
-import { meetingTimes } from '../../contrib/meeting/times';
-import type { FeatureContext } from '../../src/main/contrib-host/types';
+import { meetingMain } from '@mempengy/features/meeting/main';
+import { copy } from '@mempengy/shared/features/meeting/copy';
+import { meetingTimes } from '@mempengy/features/meeting/times';
+import type { FeatureContext } from '@mempengy/core/contrib-host/types';
 
 const at = (zone: string) => ({ name: zone, zone });
 

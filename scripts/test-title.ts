@@ -1,4 +1,4 @@
-import { cleanTitle, provisionalTitle } from '../src/shared/title';
+import { cleanTitle, provisionalTitle } from '@mempengy/shared/title';
 import { openStores } from '../tests/support/stores';
 
 let bad = 0;

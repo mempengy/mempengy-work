@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { Schema } from 'prosemirror-model';
 import { EditorState } from 'prosemirror-state';
-import type { Claim } from '../../src/renderer/src/chat-slots';
-import { createClaimLockPlugin, findBlockedClaim, findLockedBlockIds, withoutClaimLock } from '../../src/renderer/src/components/doc-editor/claim-lock';
+import type { Claim } from '@mempengy/ui/chat-slots';
+import { createClaimLockPlugin, findBlockedClaim, findLockedBlockIds, withoutClaimLock } from '@mempengy/ui/components/doc-editor/claim-lock';
 
 const testSchema = new Schema({
   nodes: {

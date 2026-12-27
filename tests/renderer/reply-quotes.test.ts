@@ -1,9 +1,9 @@
 import './page-stub';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findReplyQuotes } from '../../contrib/huddle/window/reply-quotes';
-import type { Block } from '../../src/shared/transcript';
-import { toFeatureBlock } from '../../contrib/huddle/common/blocks';
+import { findReplyQuotes } from '@mempengy/features/huddle/window/reply-quotes';
+import type { Block } from '@mempengy/shared/transcript';
+import { toFeatureBlock } from '@mempengy/shared/features/huddle/common/blocks';
 
 const user = (id: number, text: string): Block => ({ id, kind: 'user', text });
 const reply = (id: number): Block => ({ id, kind: 'text', text: 'Sure.', streaming: false });

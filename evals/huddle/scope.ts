@@ -5,7 +5,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentEvent, AskQuestion } from '../../src/shared/events';
+import type { AgentEvent, AskQuestion } from '@mempengy/shared/events';
 import { sumUsage } from '../code/meter';
 import { createWorld, type HuddleRunOptions } from './run';
 import type { ScopeTask } from './scope-tasks';

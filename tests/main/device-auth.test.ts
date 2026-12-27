@@ -20,9 +20,9 @@ import {
   resolveOpenCodeVerificationUrl,
   startDeviceAuth,
   type DeviceCodeFlowConfig
-} from '../../src/main/agent/providers';
-import type { ProviderAuthState } from '../../src/shared/ipc';
-import { Settings, type Cipher } from '../../src/main/settings';
+} from '@mempengy/core/agent/providers';
+import type { ProviderAuthState } from '@mempengy/shared/ipc';
+import { Settings, type Cipher } from '@mempengy/core/settings';
 
 const plainCipher: Cipher = {
   available: () => true,

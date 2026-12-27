@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HumanMessage, ToolMessage } from 'langchain';
-import { compactionNote } from '../../src/main/agent/internal-messages';
-import { planGuard, planTools, ASKED_ALREADY, PLAN_REFUSAL, CHANGES_THINGS } from '../../src/main/agent/plan-mode';
-import { toolsForMode } from '../../src/main/agent/modes';
+import { compactionNote } from '@mempengy/core/agent/internal-messages';
+import { planGuard, planTools, ASKED_ALREADY, PLAN_REFUSAL, CHANGES_THINGS } from '@mempengy/core/agent/plan-mode';
+import { toolsForMode } from '@mempengy/core/agent/modes';
 
 /** The one hook these tests call, loosely typed so a fake request can be passed. */
 type Guard = { wrapToolCall: (request: unknown, next: () => Promise<ToolMessage>) => Promise<ToolMessage> };

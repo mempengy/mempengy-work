@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CompositeBackend } from 'deepagents';
-import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend';
-import { inFolders } from '../../src/main/agent/tools/doc-tools';
-import { rootFor } from '../../src/main/agent/roots';
+import { GuardedFilesystemBackend } from '@mempengy/core/agent/guarded-backend';
+import { inFolders } from '@mempengy/core/agent/tools/doc-tools';
+import { rootFor } from '@mempengy/core/agent/roots';
 import { openStores } from '../support/stores';
-import { ProjectStore } from '../../src/main/projects';
-import { buildSeatbeltProfile } from '../../src/main/sandbox/seatbelt';
-import { SnapshotStore, turnsByFolder } from '../../src/main/snapshots';
+import { ProjectStore } from '@mempengy/core/projects';
+import { buildSeatbeltProfile } from '@mempengy/core/sandbox/seatbelt';
+import { SnapshotStore, turnsByFolder } from '@mempengy/core/snapshots';
 
 const setup = () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'folders-')));
