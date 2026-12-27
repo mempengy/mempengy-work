@@ -414,7 +414,7 @@ export function PlaceSwitch() {
   const isActiveExpired = !!activeHost && placeStatus.value[activeHost.id] === 'sign-in-required';
 
   return (
-    <div class="mb-2 border-b px-2 pb-2">
+    <div class="mb-2 px-2">
       <PlacePicker header selected={placeFilter.value} onPick={(id) => void switchPlace(id)} />
       {isActiveExpired && activeHost && (
         <div class="enter mt-1.5 flex items-center gap-2 rounded-md border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-xs">
