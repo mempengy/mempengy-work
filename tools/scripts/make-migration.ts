@@ -454,7 +454,7 @@ async function main() {
     }
   }
 
-  const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
+  const repoRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
   if (empty) {
     const [target, ...rest] = positional;

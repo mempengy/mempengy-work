@@ -1,4 +1,5 @@
 import type { ImportShift } from './shift';
+import type { StorageUsage } from '@mempengy/shared/storage-limits';
 import type { AppDb } from '../domains';
 import type { DataProgress, DataUsage, ImportPreview } from '@mempengy/shared/ipc';
 import { exportFileName, threadToMarkdown } from '@mempengy/shared/export';
@@ -28,6 +29,8 @@ export interface DataTransferOptions {
     exportData: () => Record<string, unknown> | Promise<Record<string, unknown>>;
     importData: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void | Promise<void>;
   };
+  /** What the current user has stored and may store, when the server limits it. */
+  storageUsage?: () => Promise<StorageUsage | undefined>;
   /** Told where the export or import stands, a few times a second. */
   onProgress: (progress: DataProgress) => void;
 }
@@ -48,7 +51,9 @@ export class DataTransfer {
       blobs: this.options.blobs
     });
 
-    return { ...sizes, chats: (await this.options.threads.list()).length };
+    const storage = await this.options.storageUsage?.();
+
+    return { ...sizes, chats: (await this.options.threads.list()).length, ...(storage ? { storage } : {}) };
   }
 
   status(): DataProgress | null {

@@ -8,7 +8,20 @@ export interface RpcRequest {
 }
 
 /** Response payload returned from `POST /api/rpc`. */
-export type RpcResponse = { ok: true; result: unknown } | { ok: false; error: string };
+/** `code` is set when the failure is one the window can act on, such as a save refused for size (`StorageLimitCode`). */
+export type RpcResponse = { ok: true; result: unknown } | { ok: false; error: string; code?: string };
+
+/** What a failed call throws in the window. `code` is the response's, when it has one. */
+export class RpcError extends Error {
+  override readonly name = 'RpcError';
+
+  constructor(
+    message: string,
+    readonly code?: string
+  ) {
+    super(message);
+  }
+}
 
 /** Push event frame sent over `WebSocket /api/events`. */
 export interface EventFrame<Channel extends EventChannel = EventChannel> {

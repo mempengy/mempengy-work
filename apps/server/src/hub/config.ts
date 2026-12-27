@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
+import type { StorageLimits } from '@mempengy/core/blob-quota';
 import { parseAttributeSpecs, type AttributeSpec } from './attributes';
 
 export interface AuthenticatorConfig {
@@ -24,6 +25,8 @@ export interface HubConfig {
   authenticators: AuthenticatorConfig[];
   /** Groups whose members are administrators. Everyone else is a member. */
   adminGroups: string[];
+  /** What each user may store. */
+  storage: StorageLimits;
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
@@ -40,6 +43,32 @@ function text(value: unknown, label: string): string {
   }
 
   return value;
+}
+
+const SIZE_UNITS: Record<string, number> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4 };
+
+/** A size as a number of bytes, or as text such as `500 MB` or `2gb` (1 KB is 1024 bytes). Left out, there is no limit. */
+export function parseSize(value: unknown, label: string): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return Math.floor(value);
+  }
+
+  const match = typeof value === 'string' ? /^\s*(\d+(?:\.\d+)?)\s*(b|kb|mb|gb|tb)?\s*$/i.exec(value) : null;
+  if (!match || Number(match[1]) <= 0) {
+    throw new Error(`Invalid ${label}: write a size such as 500MB or 20GB`);
+  }
+
+  return Math.floor(Number(match[1]) * SIZE_UNITS[(match[2] ?? 'b').toLowerCase()]);
+}
+
+function parseStorage(value: unknown): StorageLimits {
+  const storage = value === undefined ? {} : record(value, 'storage');
+
+  return { quotaBytes: parseSize(storage.quota, 'storage.quota'), maxUploadBytes: parseSize(storage.maxUpload, 'storage.maxUpload') };
 }
 
 function seconds(value: unknown, label: string, fallback: number | undefined): number | undefined {
@@ -133,7 +162,8 @@ export function parseHubConfig(source: string, configDir: string): HubConfig {
     modulesDir: document.modulesDir === undefined ? undefined : resolve(configDir, text(document.modulesDir, 'modulesDir')),
     allow: modules.allow as string[] | undefined,
     authenticators,
-    adminGroups: adminGroups as string[]
+    adminGroups: adminGroups as string[],
+    storage: parseStorage(document.storage)
   };
 }
 

@@ -4,6 +4,7 @@ import {
   BINARY_RETURN_CHANNELS,
   decodeRpcValue,
   encodeRpcValue,
+  RpcError,
   type BlobArgRef,
   type EventFrame,
   type RpcRequest,
@@ -160,9 +161,9 @@ export function createWebTransport(
       throw new Error('Unauthorized');
     }
 
-    const data = (await response.json()) as { ok: boolean; blobKey?: string; error?: string };
+    const data = (await response.json()) as { ok: boolean; blobKey?: string; error?: string; code?: string };
     if (!response.ok || !data.ok || !data.blobKey) {
-      throw new Error(data.error ?? `Blob upload failed (${response.status})`);
+      throw new RpcError(data.error ?? `Blob upload failed (${response.status})`, data.code);
     }
 
     return { __pengyBlobKey: data.blobKey };
@@ -199,8 +200,8 @@ export function createWebTransport(
       }
 
       if (!response.ok) {
-        const errorBody = (await response.json().catch(() => ({ error: `HTTP ${response.status}` }))) as { error?: string };
-        throw new Error(errorBody.error ?? `HTTP ${response.status}`);
+        const errorBody = (await response.json().catch(() => ({ error: `HTTP ${response.status}` }))) as { error?: string; code?: string };
+        throw new RpcError(errorBody.error ?? `HTTP ${response.status}`, errorBody.code);
       }
 
       return new Uint8Array(await response.arrayBuffer());
@@ -220,7 +221,7 @@ export function createWebTransport(
 
     const data = (await response.json()) as RpcResponse;
     if (!data.ok) {
-      throw new Error(data.error);
+      throw new RpcError(data.error, data.code);
     }
 
     return decodeRpcValue(data.result);

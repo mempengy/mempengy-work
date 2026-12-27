@@ -2,6 +2,7 @@ import type { BlobProvider } from '../contracts/blob';
 import type { RdbmsProvider } from '../contracts/rdbms';
 import { LocalBlobProvider } from './blob/local';
 import { MemoryBlobProvider } from './blob/memory';
+import { S3BlobProvider } from './blob/s3';
 import { MysqlProvider } from './rdbms/mysql';
 import { PostgresProvider } from './rdbms/postgres';
 import { SqliteProvider } from './rdbms/sqlite';
@@ -22,5 +23,5 @@ export function createBuiltinRdbmsProviders(): RdbmsProvider[] {
  * To onboard a new blob provider, add its folder under `providers/blob/<name>/` and register it here.
  */
 export function createBuiltinBlobProviders(): BlobProvider[] {
-  return [new LocalBlobProvider(), new MemoryBlobProvider()];
+  return [new LocalBlobProvider(), new MemoryBlobProvider(), new S3BlobProvider()];
 }

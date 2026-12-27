@@ -73,6 +73,7 @@ async function buildIpcDeps(parts: HandlerParts) {
     db: appDb,
     estimateDatabaseBytes: models.estimateDatabaseBytes,
     blobs: stores.rootBlobs,
+    storageUsage: stores.storageUsage,
     threads,
     transcripts,
     artifacts,

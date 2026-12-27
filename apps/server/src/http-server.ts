@@ -1,4 +1,5 @@
 import { requestClient } from '@mempengy/core/platform/node-platform';
+import { assertWithinLimits, StorageLimitError, type StorageLimits } from '@mempengy/core/blob-quota';
 import { runAsUser } from './identity';
 import type { DesktopKeys } from './byok';
 import type { HostCapability } from '@mempengy/shared/places';
@@ -39,6 +40,8 @@ export interface HttpServerOptions {
   events: EventHub;
   /** Binary storage backend backing `/api/blobs/*`. */
   blobs: BlobStore;
+  /** What each user may store. An upload over the largest size is refused before its body is read. */
+  storageLimits?: StorageLimits;
   /** Optional headless frame handler backing `GET /frames/*`. */
   handleFrameRequest?: (pathname: string, search?: string) => Promise<Response>;
   /** Optional workspace file resolver backing `GET /api/files/download`. */
@@ -102,6 +105,16 @@ class PayloadTooLargeError extends Error {
   constructor() {
     super('Request body too large');
   }
+}
+
+/** The status and body for an error thrown while answering: a refused save says why, anything else is the server's fault. */
+function failureOf(error: unknown): { status: number; body: { ok: false; error: string; code?: string } } {
+  const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof StorageLimitError) {
+    return { status: error.code === 'quota_exceeded' ? 507 : 413, body: { ok: false, error: message, code: error.code } };
+  }
+
+  return { status: error instanceof PayloadTooLargeError ? 413 : 500, body: { ok: false, error: message } };
 }
 
 function readBody(request: IncomingMessage, maxBytes: number): Promise<Buffer> {
@@ -551,7 +564,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           }
 
           const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
-          const { resolved, cleanupKeys: keys } = await resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs);
+          const { resolved, cleanupKeys: keys } = await runAsUser(user, () => resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs));
           cleanupKeys.push(...keys);
           const result = await runAsUser(user, () => requestClient.run(senderId, () => handler(senderId, ...resolved)));
           if (result === null || result === undefined) {
@@ -573,15 +586,14 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           });
           response.end(result);
         } catch (error) {
-          const status = error instanceof PayloadTooLargeError ? 413 : 500;
-          const message = error instanceof Error ? error.message : String(error);
+          const { status, body: failure } = failureOf(error);
           if (status >= 500) {
             console.error('[rpc] POST /api/rpc failed:', error);
           }
 
-          sendJson(response, status, { ok: false, error: message } satisfies RpcResponse);
+          sendJson(response, status, failure satisfies RpcResponse);
         } finally {
-          await Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined)));
+          await runAsUser(user, () => Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined))));
         }
 
         return;
@@ -601,20 +613,19 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           }
 
           const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
-          const { resolved, cleanupKeys: keys } = await resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs);
+          const { resolved, cleanupKeys: keys } = await runAsUser(user, () => resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs));
           cleanupKeys.push(...keys);
           const result = await runAsUser(user, () => requestClient.run(senderId, () => handler(senderId, ...resolved)));
           sendJson(response, 200, { ok: true, result: encodeRpcValue(result) } satisfies RpcResponse);
         } catch (error) {
-          const status = error instanceof PayloadTooLargeError ? 413 : 500;
-          const message = error instanceof Error ? error.message : String(error);
+          const { status, body: failure } = failureOf(error);
           if (status >= 500) {
             console.error('[rpc] POST /api/rpc failed:', error);
           }
 
-          sendJson(response, status, { ok: false, error: message } satisfies RpcResponse);
+          sendJson(response, status, failure satisfies RpcResponse);
         } finally {
-          await Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined)));
+          await runAsUser(user, () => Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined))));
         }
 
         return;
@@ -623,15 +634,32 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       // Blob upload: PUT /api/blobs
       if (request.method === 'PUT' && pathname === '/api/blobs') {
         try {
-          const data = new Uint8Array(await readBody(request, MAX_BLOB_BYTES));
+          const maxUpload = options.storageLimits?.maxUploadBytes;
+          const declared = Number(request.headers['content-length']);
+          if (maxUpload !== undefined && declared > 0) {
+            // Said before the body is read, so that a file that is too large costs the server nothing.
+            assertWithinLimits(declared, 0, { maxUploadBytes: maxUpload });
+          }
+
+          let body: Buffer;
+          try {
+            body = await readBody(request, Math.min(MAX_BLOB_BYTES, maxUpload ?? MAX_BLOB_BYTES));
+          } catch (error) {
+            if (error instanceof PayloadTooLargeError && maxUpload !== undefined) {
+              assertWithinLimits(maxUpload + 1, 0, { maxUploadBytes: maxUpload });
+            }
+
+            throw error;
+          }
+
+          const data = new Uint8Array(body);
           const contentType = String(request.headers['content-type'] ?? 'application/octet-stream');
           const filename = typeof request.headers['x-pengy-filename'] === 'string' ? request.headers['x-pengy-filename'] : undefined;
-          const blobKey = await options.blobs.put(data, { ownerId: 'local', contentType, filename });
+          const blobKey = await runAsUser(user, () => options.blobs.put(data, { ownerId: user.id, contentType, filename }));
           sendJson(response, 201, { ok: true, blobKey });
         } catch (error) {
-          const status = error instanceof PayloadTooLargeError ? 413 : 500;
-          const message = error instanceof Error ? error.message : String(error);
-          sendJson(response, status, { ok: false, error: message });
+          const { status, body: failure } = failureOf(error);
+          sendJson(response, status, failure);
         }
 
         return;
@@ -640,7 +668,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       // Blob download (streamed): GET /api/blobs/:key
       if (request.method === 'GET' && pathname.startsWith('/api/blobs/')) {
         const key = pathname.slice('/api/blobs/'.length);
-        const stream = await options.blobs.stream(key);
+        const stream = await runAsUser(user, () => options.blobs.stream(key));
         if (!stream) {
           response.writeHead(404);
           response.end('Blob not found');
@@ -648,7 +676,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           return;
         }
 
-        const meta = await options.blobs.meta(key);
+        const meta = await runAsUser(user, () => options.blobs.meta(key));
         response.writeHead(200, {
           'content-type': meta?.contentType ?? 'application/octet-stream',
           ...(meta ? { 'content-length': meta.size } : {})

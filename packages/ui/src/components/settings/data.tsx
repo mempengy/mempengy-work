@@ -3,6 +3,7 @@ import { CircleCheck } from 'lucide-preact';
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import type { DataProgress, DataUsage, ImportPreview } from '@mempengy/shared/ipc';
+import type { StorageUsage } from '@mempengy/shared/storage-limits';
 import { api } from '@/api';
 import { renderSurface } from '@/surface';
 import { Button } from '../ui/button';
@@ -23,6 +24,37 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
         <span class="text-xl font-medium">{value}</span>
         {note && <span class="text-xs text-muted-foreground">{note}</span>}
       </div>
+    </div>
+  );
+}
+
+/** What the user has stored on a server that limits it, with how much of the quota that is. */
+function StorageStat({ storage }: { storage: StorageUsage }) {
+  const { usedBytes, quotaBytes, maxUploadBytes } = storage;
+  const fraction = quotaBytes ? Math.min(1, usedBytes / quotaBytes) : 0;
+
+  return (
+    <div class="mt-2.5 rounded-lg bg-muted/60 px-3.5 py-2.5">
+      <div class="text-xs text-muted-foreground">{copy.settings.data.storage}</div>
+      <div class="mt-0.5 flex items-baseline gap-1.5">
+        <span class="text-xl font-medium">{bytes(usedBytes)}</span>
+        {quotaBytes !== undefined && <span class="text-xs text-muted-foreground">{copy.settings.data.storageOf(bytes(quotaBytes))}</span>}
+      </div>
+      {quotaBytes !== undefined && (
+        <div
+          class="mt-2 h-1.5 overflow-hidden rounded-full bg-border"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={quotaBytes}
+          aria-valuenow={usedBytes}
+        >
+          <div
+            class={cn('h-full rounded-full transition-[width] duration-300', fraction >= 0.9 ? 'bg-destructive' : 'bg-primary')}
+            style={{ width: `${fraction * 100}%` }}
+          />
+        </div>
+      )}
+      {maxUploadBytes !== undefined && <div class="mt-1.5 text-xs text-muted-foreground">{copy.settings.data.maxUpload(bytes(maxUploadBytes))}</div>}
     </div>
   );
 }
@@ -272,6 +304,7 @@ export function Data() {
           />
           <Stat label={copy.settings.data.workspaceFiles} value={usage ? bytes(usage.workspaces) : '…'} />
         </div>
+        {usage?.storage && <StorageStat storage={usage.storage} />}
         {!isWeb && <p class="mt-2 text-xs text-muted-foreground">{copy.settings.data.local}</p>}
       </section>
       {!isWeb && (

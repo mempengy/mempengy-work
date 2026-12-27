@@ -28,6 +28,11 @@ function hubFactory(config: HubConfig | undefined): HttpServerOptions['createHub
   return config ? (auth) => createHubAuth({ config, auth, sessionKey: process.env['PENGY_SESSION_KEY'] }) : undefined;
 }
 
+/** What each user may store, when there is a Hub to say. */
+function limitsOf(config: HubConfig | undefined) {
+  return config?.storage;
+}
+
 function printAccess(url: string, token: string, hubConfig: HubConfig | undefined) {
   if (hubConfig) {
     console.log(`[mempengy-server] Hub sign-in at ${hubConfig.publicUrl ?? url}/auth/login`);
@@ -49,6 +54,7 @@ async function main() {
   mkdirSync(dataDir, { recursive: true });
   const blobs = await storageRegistry.openBlobStore(process.env.PENGY_BLOB_URL, { defaultDir: dataDir });
   const hubConfig = await loadOptionalHubConfig();
+  const storageLimits = limitsOf(hubConfig);
   const state = createInMemoryState<KeySession>();
   const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });
 
@@ -59,6 +65,7 @@ async function main() {
     platform,
     events,
     blobs,
+    storageLimits,
     publicUrl,
     providersFile,
     allowByok: process.env.PENGY_ALLOW_BYOK === 'true',
@@ -72,6 +79,7 @@ async function main() {
       handlers: core.handlers,
       events,
       blobs: core.blobs,
+      storageLimits,
       handleFrameRequest: core.handleFrameRequest,
       locateWorkspaceFile: core.locateWorkspaceFile,
       handleOAuthCallback: core.handleOAuthCallback,
