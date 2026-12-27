@@ -17,12 +17,12 @@ async function documentText(files: Workspace['files'], cfg: ToolConfig, path: st
   const scope = filesScopeOf(cfg);
   const backendPath = backendPathOf(rootFor(scope.workspace, scope.folders, path), path);
   const backend = files(scope);
-  const info = await backend.stat(backendPath);
-  if (!info || info.isDirectory) {
+  const fileStats = await backend.stat(backendPath);
+  if (!fileStats || fileStats.isDirectory) {
     throw new Error(`No file at ${path}.`);
   }
 
-  if (info.size > MAX_FILE) {
+  if (fileStats.size > MAX_FILE) {
     throw new Error('That file is larger than 30 MB.');
   }
 
