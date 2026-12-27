@@ -1,19 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  activateTab,
-  addWritten,
-  closeTab,
-  isUnread,
-  keyOf,
-  layoutOf,
-  moved,
-  openTab,
-  reopened,
-  emptyLayout,
-  type Layout,
-  type Tab
-} from '@mempengy/ui/tabs';
+import { activateTab, addWritten, closeTab, isUnread, keyOf, layoutOf, moved, openTab, reopened, emptyLayout, type Layout, type Tab } from '@mempengy/ui/tabs';
 
 test('a tab with an id is one per kind and id; one without is one per kind', () => {
   const tabs: Tab[] = [

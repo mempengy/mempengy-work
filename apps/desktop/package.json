@@ -10,5 +10,9 @@
     "@mempengy/shared": "*",
     "@mempengy/themes": "*",
     "electron": "^45.8.2"
+  },
+  "scripts": {
+    "build": "npm run build --prefix ../..",
+    "dev": "npm run dev --prefix ../.."
   }
 }

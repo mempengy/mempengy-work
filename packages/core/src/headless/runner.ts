@@ -8,7 +8,6 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mainFeatures } from '@mempengy/features/main';
 import { AgentService } from '../agent/service';
 import { contextLimit } from '../agent/context';
 import { modelInfo, profileFor, type ModelProfile } from '../agent/profiles';
@@ -20,6 +19,7 @@ import { instructionTools } from '../agent/tools/instruction-tools';
 import { searchTools } from '../agent/tools/search-tools';
 import { shellTools } from '../agent/tools/shell-tools';
 import { createFeatureHost } from '../contrib-host/host';
+import type { MainFeature } from '../contrib-host/types';
 import { SandboxManager, scrubbedEnv } from '../sandbox';
 import { SearchService } from '../search';
 import type { AgentEvent, PermissionMode, SandboxConfig, ThreadMode } from '@mempengy/shared/events';
@@ -36,6 +36,8 @@ export const HEADLESS_PROMPT_NOTE =
 export type HeadlessEnded = 'done' | 'error' | 'timeout' | 'stopped' | 'budget' | 'asked' | 'interrupted';
 
 export interface HeadlessRunOptions {
+  /** Every main feature of this app; the headless run keeps the ones that need no window. */
+  mainFeatures: readonly MainFeature[];
   workspace: string;
   prompt: string;
   model: string;
@@ -271,7 +273,9 @@ export async function runHeadless(options: HeadlessRunOptions): Promise<Headless
   const rootOf = () => options.workspace;
   const search = new SearchService();
 
-  const headlessFeatures = mainFeatures.filter((feature) => !feature.manifest.requiresWindow && !feature.manifest.capabilities?.includes('core-stores'));
+  const headlessFeatures = options.mainFeatures.filter(
+    (feature) => !feature.manifest.requiresWindow && !feature.manifest.capabilities?.includes('core-stores')
+  );
   const features = await createFeatureHost(headlessFeatures, {
     settingsDir: join(tempRoot, 'contrib-settings'),
     dataDir: join(tempRoot, 'contrib-data'),

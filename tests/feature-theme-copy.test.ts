@@ -3,25 +3,14 @@
 // the feature's words, kept in the wrong place. The list may only shrink: run `UPDATE_FEATURE_BASELINE=1 npm test` after moving some.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { coreSourceFiles, featureSourceFiles, fromRoot, isFacadeFile, themesSource } from './support/repo-paths';
 
-const root = join(import.meta.dirname, '..');
 const baselineFile = join(import.meta.dirname, 'feature-theme-copy-baseline.json');
 
 /** Words any part of the app may share, such as Stop or Undo: a feature may use them from the theme. */
 const SHARED_SECTIONS = new Set(['common']);
-
-function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const entryPath = join(dir, entry);
-    if (statSync(entryPath).isDirectory()) {
-      return sources(entryPath);
-    }
-
-    return /\.tsx?$/.test(entry) && !entry.endsWith('.d.ts') ? [entryPath] : [];
-  });
-}
 
 const PATH = /\bcopy((?:\.[a-zA-Z_]+)+)/g;
 // A file that renames the theme's words (`copy as sharedCopy`) keeps `copy` for its own.
@@ -36,14 +25,14 @@ const isCoreRead = (path: string) =>
   [...coreReads].some((read) => read === path || read.startsWith(`${path}.`) || (path.startsWith(`${read}.`) && read.includes('.')));
 
 const coreReads = new Set(
-  sources(join(root, 'src'))
-    .filter((file) => !relative(root, file).startsWith('src/themes/') && !relative(root, file).startsWith('src/feature-api/'))
-    .flatMap((file) => [...pathsIn(readFileSync(file, 'utf8'))])
+  coreSourceFiles()
+    .filter((file) => !file.startsWith(`${themesSource}/`) && !isFacadeFile(file))
+    .flatMap((file) => [...pathsIn(readFileSync(fromRoot(file), 'utf8'))])
 );
 
 const featureOnly = new Set(
-  sources(join(root, 'contrib'))
-    .map((file) => readFileSync(file, 'utf8'))
+  featureSourceFiles()
+    .map((file) => readFileSync(fromRoot(file), 'utf8'))
     .filter((text) => themeImport.test(text))
     .flatMap((text) => [...pathsIn(text)])
     .filter((path) => !SHARED_SECTIONS.has(path.split('.')[0]) && !isCoreRead(path))

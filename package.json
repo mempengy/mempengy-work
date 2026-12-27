@@ -11,15 +11,15 @@
   "scripts": {
     "postinstall": "node scripts/ensure-electron.mjs",
     "predev": "node scripts/ensure-electron.mjs && sh scripts/brand-electron.sh",
-    "dev": "electron-vite dev",
-    "dev:server": "tsx src/main/server/index.ts",
-    "start:server": "node out/main/server.js",
-    "build": "electron-vite build",
-    "cli": "tsx src/cli/index.ts",
+    "dev": "electron-vite dev --config apps/desktop/electron.vite.config.ts",
+    "dev:server": "tsx apps/server/src/index.ts",
+    "start:server": "node apps/server/dist/index.js --static-dir apps/web/dist",
+    "build": "electron-vite build --config apps/desktop/electron.vite.config.ts",
+    "cli": "tsx apps/cli/src/index.ts",
     "make:migration": "tsx scripts/make-migration.ts",
     "release": "sh scripts/release.sh",
     "prepreview": "node scripts/ensure-electron.mjs",
-    "preview": "electron-vite preview",
+    "preview": "electron-vite preview --config apps/desktop/electron.vite.config.ts",
     "typecheck": "tsc --noEmit -p .",
     "check:database": "node --import tsx --test tests/database-boundary.test.ts",
     "bench": "tsx --expose-gc bench/run.ts",
@@ -28,8 +28,9 @@
     "test": "tsx --test \"tests/**/*.test.ts\"",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
-    "format": "prettier --write \"{src,contrib,tests,evals,scripts,bench}/**/*.{ts,tsx,js,mjs,cjs}\" \"*.ts\"",
-    "format:check": "prettier --check \"{src,contrib,tests,evals,scripts,bench}/**/*.{ts,tsx,js,mjs,cjs}\" \"*.ts\""
+    "format": "prettier --write \"{apps,packages,tools,tests,evals,scripts,bench}/**/*.{ts,tsx,js,mjs,cjs}\"",
+    "format:check": "prettier --check \"{apps,packages,tools,tests,evals,scripts,bench}/**/*.{ts,tsx,js,mjs,cjs}\"",
+    "build:server": "npm run build -w @mempengy/web -w @mempengy/server"
   },
   "dependencies": {
     "@ast-grep/cli": "^0.51.4",
@@ -123,6 +124,7 @@
   },
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "modules/*"
   ]
 }

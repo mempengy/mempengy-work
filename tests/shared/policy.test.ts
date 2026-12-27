@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { coreSource, fromRoot } from '../support/repo-paths';
 import { summarize } from '@mempengy/shared/policy-summary';
 import { TOOLS, decide, describeMatrix, editedPath, effectOf, type Context } from '@mempengy/shared/policy';
 
@@ -110,7 +110,7 @@ test('every tool the app registers has an entry in the table', () => {
   ];
   const missing: string[] = [];
   for (const file of files) {
-    const src = readFileSync(join(process.cwd(), 'src/main', `${file}.ts`), 'utf8');
+    const src = readFileSync(fromRoot(`${coreSource}/${file}.ts`), 'utf8');
     for (const match of src.matchAll(/\bname: '([a-z][a-z0-9]*(?:_[a-z0-9]+)*)',\s*\n?\s*description/g)) {
       if (!TOOLS[match[1]]) {
         missing.push(`${file}: ${match[1]}`);

@@ -1,13 +1,13 @@
-// A ratchet on the core naming features (ARCHITECTURE.md: "the core never names a feature"). `src/` may not name a feature's tools, types or
+// A ratchet on the core naming features (ARCHITECTURE.md: "the core never names a feature"). the core (every package and app but the features) may not name a feature's tools, types or
 // components more often than the baseline allows, and a new file may name none. Moving a feature out lowers the count: run
 // `UPDATE_FEATURE_BASELINE=1 npm test` to record it, so it cannot creep back. `tests/architecture.test.ts` holds the strict rules for the
 // features that are fully out (the huddle, the browser and computer tools, kinds of artifact); this covers the rest, and the residue.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { coreSourceFiles, fromRoot } from './support/repo-paths';
 
-const root = join(import.meta.dirname, '..');
 const baselineFile = join(import.meta.dirname, 'feature-names-baseline.json');
 
 /**
@@ -33,35 +33,23 @@ export const FEATURES: Record<string, RegExp> = {
 
 /**
  * Why each file in the baseline may still name a feature. A new entry needs a reason: the core is the platform, the product itself, or
- * moving the thing out costs more than it gains. Anything else belongs in `contrib/`.
+ * moving the thing out costs more than it gains. Anything else belongs in `packages/features/`.
  */
 const REASONS: Record<string, string> = {
-  'src/main/plugins/contents.ts':
+  'packages/core/src/plugins/contents.ts':
     'Says which parts of a plugin the app cannot run, with the words "language servers" (the pattern for lsp matches the plain phrase).',
-  'src/renderer/src/dev/fake-demos.ts':
+  'packages/ui/src/dev/fake-demos.ts':
     'Scripted chat for the dev preview with no model. It plays the web and memory tool calls as they look; a demo has no code of the feature to call.',
-  'src/themes/pengy-default/copy/en/system.ts': 'The plugin message "language servers" (see above); it is a plain phrase, not the lsp feature.',
-  'src/main/agent/documents/documents.ts':
+  'packages/themes/src/pengy-default/copy/en/system.ts': 'The plugin message "language servers" (see above); it is a plain phrase, not the lsp feature.',
+  'packages/core/src/agent/documents/documents.ts':
     "Reads .xlsx and .pptx files for read_document and attachments: the agent reading the user's own files, with or without the Office feature.",
-  'src/main/agent/tools/doc-tools.ts': 'read_document names the file types it can read (.xlsx, .pptx); see documents.ts.',
-  'src/renderer/src/components/FilePreview.tsx': 'Previews .pptx files in the Files tab: the workspace file browser, not the Office artifact.',
-  'src/renderer/src/components/file-format.ts': 'Says which workspace files open in a preview, by extension; see FilePreview.tsx.',
-  'src/renderer/src/dev/fake-files.ts': 'Dev preview with no main process: it hands out sample Excel and PowerPoint files so their editors can be tried.',
-  'src/main/artifact-rows.ts': 'Maps .xlsx and .pptx file extensions to standard MIME types in MIME_OF_FORMAT.',
-  'src/shared/attachments.ts': 'The MIME types of the files a user may attach, .xlsx and .pptx among them.'
+  'packages/core/src/agent/tools/doc-tools.ts': 'read_document names the file types it can read (.xlsx, .pptx); see documents.ts.',
+  'packages/ui/src/components/FilePreview.tsx': 'Previews .pptx files in the Files tab: the workspace file browser, not the Office artifact.',
+  'packages/ui/src/components/file-format.ts': 'Says which workspace files open in a preview, by extension; see FilePreview.tsx.',
+  'packages/ui/src/dev/fake-files.ts': 'Dev preview with no main process: it hands out sample Excel and PowerPoint files so their editors can be tried.',
+  'packages/core/src/artifact-rows.ts': 'Maps .xlsx and .pptx file extensions to standard MIME types in MIME_OF_FORMAT.',
+  'packages/shared/src/attachments.ts': 'The MIME types of the files a user may attach, .xlsx and .pptx among them.'
 };
-
-function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const entryPath = join(dir, entry);
-
-    if (statSync(entryPath).isDirectory()) {
-      return sources(entryPath);
-    }
-
-    return /\.tsx?$/.test(entry) && !entry.endsWith('.d.ts') ? [entryPath] : [];
-  });
-}
 
 /** What a file names, counted on the code with comments blanked out: a comment may explain where a thing went. */
 export function featureNames(text: string): Record<string, number> {
@@ -78,10 +66,10 @@ export function featureNames(text: string): Record<string, number> {
 }
 
 const counts: Record<string, Record<string, number>> = {};
-for (const file of sources(join(root, 'src'))) {
-  const found = featureNames(readFileSync(file, 'utf8'));
+for (const file of coreSourceFiles()) {
+  const found = featureNames(readFileSync(fromRoot(file), 'utf8'));
   if (Object.keys(found).length) {
-    counts[relative(root, file)] = found;
+    counts[file] = found;
   }
 }
 
@@ -110,7 +98,7 @@ test('no file of the core names a feature more often than before', () => {
   assert.deepEqual(
     worse,
     [],
-    'The core must not name a feature. Give the feature a hook or a slot (see ARCHITECTURE.md, "What the core gives a feature") and let it fill it from `contrib/`.'
+    'The core must not name a feature. Give the feature a hook or a slot (see ARCHITECTURE.md, "What the core gives a feature") and let it fill it from `packages/features/`.'
   );
 });
 

@@ -1,9 +1,9 @@
-@import '../../themes/active.css';
+@import '../../themes/src/active.css';
 @import 'dockview-react/dist/styles/dockview.css';
 @import 'tailwindcss';
 
 @source "../../../node_modules/@blocknote/shadcn";
-@source "../../../contrib";
+@source "../../features/src";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

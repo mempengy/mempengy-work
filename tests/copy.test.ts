@@ -1,25 +1,18 @@
 // A ratchet on text written into components: strings a person reads belong in the theme's copy catalog
-// (src/themes/<theme>/copy). A file may not gain any. Run `UPDATE_COPY_BASELINE=1 npm test` after moving some.
+// (packages/themes/src/<theme>/copy). A file may not gain any. Run `UPDATE_COPY_BASELINE=1 npm test` after moving some.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { parse } from '@babel/parser';
+import { fromRoot, productSourceFiles, themesSource } from './support/repo-paths';
 
-const root = join(import.meta.dirname, '..');
 const baselineFile = join(import.meta.dirname, 'copy-baseline.json');
 const ATTRIBUTES = new Set(['title', 'placeholder', 'aria-label', 'label', 'description']);
 
-function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const entryPath = join(dir, entry);
-    if (statSync(entryPath).isDirectory()) {
-      return entry === 'dev' || entry === 'themes' ? [] : sources(entryPath);
-    }
-
-    return entry.endsWith('.tsx') ? [entryPath] : [];
-  });
-}
+/** The component files whose text counts: not the dev fixtures, and not the themes, which hold the catalog itself. */
+const sources = (): string[] =>
+  productSourceFiles().filter((file) => file.endsWith('.tsx') && !file.startsWith(`${themesSource}/`) && !file.split('/').includes('dev'));
 
 type Node = { type: string; [key: string]: unknown };
 const isNode = (value: unknown): value is Node => typeof value === 'object' && value !== null && typeof (value as Node).type === 'string';
@@ -70,10 +63,10 @@ function literalCount(file: string): number {
 }
 
 const counts: Record<string, number> = {};
-for (const file of [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))]) {
-  const count = literalCount(file);
+for (const file of sources()) {
+  const count = literalCount(fromRoot(file));
   if (count) {
-    counts[relative(root, file)] = count;
+    counts[file] = count;
   }
 }
 

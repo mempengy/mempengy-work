@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { initChatModel } from 'langchain/chat_models/universal';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
@@ -8,6 +7,18 @@ import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '@mempeng
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '@mempengy/core/agent/providers/types';
 import { getUser } from './identity';
 import { ModelAuthorizationCache, validateModelHeaders, type ModelAuthorizer } from './model-authorizer';
+import { createModuleContext, createRedactingLogger, type ModuleLogger } from '@mempengy/hub-sdk/context';
+import { ModuleLoadError } from '@mempengy/hub-sdk/errors';
+import { bundledModules } from './modules/bundled';
+import { loadModule } from './modules/loader';
+
+const defaultLogger = createRedactingLogger((level, message, fields) => {
+  console[level === 'debug' ? 'log' : level](`[modules] ${message}`, ...(fields ? [fields] : []));
+});
+
+export interface ManagedModelsOptions {
+  logger?: ModuleLogger;
+}
 
 interface ManagedModel {
   id: string;
@@ -133,7 +144,31 @@ function cacheLifetime(value: unknown): number {
   return seconds;
 }
 
-async function loadAuthorizers(file: string, document: Record<string, unknown>, authorizers: Map<string, ModelAuthorizationCache>, maxCacheTtlSeconds: number) {
+function moduleSettings(document: Record<string, unknown>, configDir: string): { modulesDir?: string; allow?: string[] } {
+  const settings = document.modules === undefined ? {} : object(document.modules, 'modules');
+  if (Object.keys(settings).some((key) => key !== 'allow')) {
+    throw new Error('Invalid modules');
+  }
+
+  const allow = settings.allow;
+  if (allow !== undefined && (!Array.isArray(allow) || allow.some((entry) => typeof entry !== 'string' || !entry.trim()))) {
+    throw new Error('Invalid modules.allow');
+  }
+
+  const modulesDir = document.modulesDir === undefined ? undefined : resolve(configDir, string(document.modulesDir, 'modulesDir'));
+
+  return { ...(modulesDir === undefined ? {} : { modulesDir }), ...(allow === undefined ? {} : { allow: allow as string[] }) };
+}
+
+async function loadAuthorizers(
+  file: string,
+  document: Record<string, unknown>,
+  authorizers: Map<string, ModelAuthorizationCache>,
+  maxCacheTtlSeconds: number,
+  logger: ModuleLogger
+) {
+  const configDir = dirname(resolve(file));
+  const { modulesDir, allow } = moduleSettings(document, configDir);
   const definitions = document.modelAuthorizers === undefined ? {} : object(document.modelAuthorizers, 'model authorizers');
   for (const [id, value] of Object.entries(definitions)) {
     identifier(id, 'authorizer ID');
@@ -145,18 +180,17 @@ async function loadAuthorizers(file: string, document: Record<string, unknown>, 
       }
     }
 
-    const modulePath = resolve(dirname(resolve(file)), string(definition.module, 'authorizer module'));
+    const moduleSpec = string(definition.module, 'authorizer module');
     let authorizer: ModelAuthorizer;
     try {
-      const imported = (await import(/* @vite-ignore */ pathToFileURL(modulePath).href)) as {
-        default?: (options: unknown) => ModelAuthorizer | Promise<ModelAuthorizer>;
-      };
-      if (typeof imported.default !== 'function') {
-        throw new Error('Invalid factory');
+      const loaded = await loadModule(moduleSpec, { kind: 'model-authorizer', configDir, modulesDir, bundled: bundledModules, allow, logger });
+      authorizer = await loaded.instantiate<ModelAuthorizer>(definition.options ?? {}, createModuleContext({ configDir, logger }));
+    } catch (error) {
+      // Only the loader's own messages are safe to log; a module's factory errors can contain credentials.
+      if (error instanceof ModuleLoadError) {
+        logger.error('model authorizer could not be loaded', { authorizer: id, reason: error.message });
       }
 
-      authorizer = await imported.default(definition.options ?? {});
-    } catch {
       throw new Error(`Could not load model authorizer ${id}`);
     }
 
@@ -180,7 +214,7 @@ async function loadAuthorizers(file: string, document: Record<string, unknown>, 
 }
 
 /** Loads administrator-controlled providers and their trusted authorizer modules at startup. */
-export async function loadManagedModels(file: string): Promise<ManagedModelProvider[]> {
+export async function loadManagedModels(file: string, managedOptions: ManagedModelsOptions = {}): Promise<ManagedModelProvider[]> {
   const source = await readFile(file, 'utf8');
   let parsed: unknown;
   try {
@@ -197,7 +231,7 @@ export async function loadManagedModels(file: string): Promise<ManagedModelProvi
   const maxCacheTtlSeconds = cacheLifetime(document.maxCacheTtlSeconds);
 
   const authorizers = new Map<string, ModelAuthorizationCache>();
-  await loadAuthorizers(file, document, authorizers, maxCacheTtlSeconds);
+  await loadAuthorizers(file, document, authorizers, maxCacheTtlSeconds, managedOptions.logger ?? defaultLogger);
 
   const seen = new Set<string>();
 

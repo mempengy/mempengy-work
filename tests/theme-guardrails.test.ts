@@ -1,13 +1,11 @@
-// What a theme controls stays in src/themes: colours, the app's names, and the theme folder's own name. Literal text in
+// What a theme controls stays in packages/themes: colours, the app's names, and the theme folder's own name. Literal text in
 // components has its own test (copy.test.ts). Something that is not the app's look, such as a colour that goes into the
 // user's document, or an identifier saved data depends on, is listed below with the reason.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parse } from '@babel/parser';
-
-const root = join(import.meta.dirname, '..');
+import { filesUnder, fromRoot, indexHtmlPath, sourceRoots, themesSource } from './support/repo-paths';
 
 const COLOR = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])|\b(?:rgba?|hsla?|oklch|oklab)\([^)]*\)/g;
 const PALETTE =
@@ -16,18 +14,18 @@ const BRAND = /Mempengy|Pengy(?![A-Za-z])/g;
 
 /** The colours a file may hold. */
 const COLORS_ALLOWED: Record<string, { why: string; values: string[] }> = {
-  'contrib/office/common/engine/office.ts': { why: 'the contact sheet of slides drawn for the model', values: ['#8a8f98', '#ffffff'] },
-  'contrib/browser/renderer.ts': { why: 'the stand-in page drawn when there is no main process (a plain browser tab)', values: ['#fff', '#222'] },
-  'src/main/window.ts': { why: 'a transparent window', values: ['#00000000'] },
-  'contrib/office/window/PptxPane.tsx': {
+  'packages/shared/src/features/office/common/engine/office.ts': { why: 'the contact sheet of slides drawn for the model', values: ['#8a8f98', '#ffffff'] },
+  'packages/features/src/browser/renderer.ts': { why: 'the stand-in page drawn when there is no main process (a plain browser tab)', values: ['#fff', '#222'] },
+  'packages/core/src/window.ts': { why: 'a transparent window', values: ['#00000000'] },
+  'packages/features/src/office/window/PptxPane.tsx': {
     why: "selectors that match the slide library's own inline styles",
     values: ['rgb(226, 232, 240)', 'rgb(238, 241, 245)']
   },
-  'contrib/office/window/PptxToolbar.tsx': {
+  'packages/features/src/office/window/PptxToolbar.tsx': {
     why: "swatches for the user's slides, and the pattern that stands for no colour",
     values: ['#111111', '#6B6B6B', '#C0392B', '#E67E22', '#D4A017', '#2E8B57', '#2F6FED', '#8E44AD', '#f1efea', '#fff', '#e5e7eb']
   },
-  'contrib/office/window/XlsxToolbar.tsx': {
+  'packages/features/src/office/window/XlsxToolbar.tsx': {
     why: "swatches for the user's spreadsheet",
     values: [
       '#111111',
@@ -54,30 +52,28 @@ const COLORS_ALLOWED: Record<string, { why: string; values: string[] }> = {
 /** Identifiers that carry the brand. Saved data is matched against them, so no theme renames them. */
 const IDENTIFIERS: { files: RegExp; pattern: RegExp }[] = [
   // The prefix of the app's own notes to the model, saved in checkpoints. `\[` is how a regular expression spells it.
-  { files: /^(src\/main|contrib\/[a-z]+\/server)\//, pattern: /\\?\[Mempengy\\?\]/g },
+  { files: /^(packages\/core\/src|apps\/(?:desktop|server)\/src|packages\/features\/src\/[a-z]+\/server)\//, pattern: /\\?\[Mempengy\\?\]/g },
   // The colour scheme name written into decks and read back.
-  { files: /^contrib\/office\/common\/engine\/pptx-theme\.ts$/, pattern: /name="Pengy |^\$1Pengy /g },
+  { files: /^packages\/shared\/src\/features\/office\/common\/engine\/pptx-theme\.ts$/, pattern: /name="Pengy |^\$1Pengy /g },
   // The old persona name that saved settings are moved away from.
-  { files: /^src\/main\/settings\/stored\.ts$/, pattern: /^Mempengy$/g }
+  { files: /^packages\/core\/src\/settings\/stored\.ts$/, pattern: /^Mempengy$/g }
 ];
 
-function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const entryPath = join(dir, entry);
-    if (statSync(entryPath).isDirectory()) {
-      return entry === 'themes' || entry === 'dev' ? [] : sources(entryPath);
-    }
-
-    return /\.(tsx?|css|html)$/.test(entry) && !entry.endsWith('.d.ts') ? [entryPath] : [];
-  });
-}
+/** The files whose text can reach the screen: every package and app, and the page that starts the window; not the themes and not the dev fixtures. */
+const sources = (): string[] => [
+  ...sourceRoots()
+    .filter((path) => path !== themesSource)
+    .flatMap((path) => filesUnder(path, /\.(tsx?|css|html)$/, ['themes', 'dev']))
+    .filter((file) => !file.endsWith('.d.ts')),
+  indexHtmlPath()
+];
 
 type Node = { type: string; [key: string]: unknown };
 const isNode = (value: unknown): value is Node => typeof value === 'object' && value !== null && typeof (value as Node).type === 'string';
 
 /** The pieces of a file that can reach the screen: its strings and JSX text, or for CSS and HTML all but the comments. */
 function texts(file: string): string[] {
-  const source = readFileSync(file, 'utf8');
+  const source = readFileSync(fromRoot(file), 'utf8');
   if (/\.(css|html)$/.test(file)) {
     return [source.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '')];
   }
@@ -110,7 +106,7 @@ function texts(file: string): string[] {
   return found;
 }
 
-const files = [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))].map((path) => ({ name: relative(root, path), texts: texts(path) }));
+const files = sources().map((path) => ({ name: path, texts: texts(path) }));
 const hits = (list: string[], pattern: RegExp) => list.flatMap((text) => text.match(pattern) ?? []);
 
 test('colours come from the theme', () => {
@@ -147,11 +143,11 @@ test("the app's names come from the theme", () => {
 });
 
 test('the theme is reached through the active files', () => {
-  const themes = readdirSync(join(root, 'src/themes'), { withFileTypes: true })
+  const themes = readdirSync(fromRoot(themesSource), { withFileTypes: true })
     .filter((directory) => directory.isDirectory())
     .map((directory) => directory.name);
-  const found = [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))].flatMap((path) =>
-    themes.filter((name) => readFileSync(path, 'utf8').includes(`themes/${name}/`)).map((name) => `${relative(root, path)}: ${name}`)
+  const found = sources().flatMap((path) =>
+    themes.filter((name) => readFileSync(fromRoot(path), 'utf8').includes(`themes/${name}/`)).map((name) => `${path}: ${name}`)
   );
   assert.deepEqual(found, [], 'Import from themes/active, active-visuals, active-icon or active-html.');
 });

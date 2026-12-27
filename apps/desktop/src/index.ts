@@ -12,7 +12,7 @@ import { Worker } from 'node:worker_threads';
 import { listenForOpenFolder } from '@mempengy/core/open-folder';
 import { APP_ID, appPaths } from '@mempengy/core/paths';
 import { applyPendingReset } from '@mempengy/core/stored-data';
-import { createWindow, mainWindow } from '@mempengy/core/window';
+import { createWindow, mainWindow, setWindowCreatedHook } from '@mempengy/core/window';
 import { theme } from '@mempengy/themes/active';
 import { icon } from '@mempengy/themes/active-icon';
 import { RemoteHosts } from '@mempengy/core/remote/hosts';
@@ -22,6 +22,7 @@ import { RemoteManager } from '@mempengy/core/remote/manager';
 import { broadcast } from '@mempengy/core/push';
 
 // PENGY_USER_DATA points a test run at a scratch folder, so it never touches real chats.
+setWindowCreatedHook(dev.attachToWindow);
 const override = process.env['PENGY_USER_DATA'] || dev.isolatedRoot();
 const root = override || join(app.getPath('appData'), APP_ID);
 const paths = appPaths(root, override || process.platform !== 'darwin' ? join(root, 'cache') : join(homedir(), 'Library', 'Caches', APP_ID));
@@ -239,7 +240,7 @@ app.whenReady().then(async () => {
     app.dock?.setIcon(icon);
   }
 
-  if (await dev.runStandalone(paths)) {
+  if (await dev.runStandalone(paths, async () => (await import('@mempengy/features/main')).mainFeatures)) {
     return;
   }
 

@@ -1,16 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HuddleInfo, HuddleMemberInfo } from '@mempengy/shared/features/huddle/common/types';
-import {
-  cn,
-  colorOf,
-  ipcErrorMessage,
-  MemberAvatar,
-  notice,
-  PERSONA_COLOR,
-  personaName,
-  profileForName,
-  ProfilePopover
-} from '@mempengy/feature-api/renderer';
+import { cn, colorOf, ipcErrorMessage, MemberAvatar, notice, PERSONA_COLOR, personaName, profileForName, ProfilePopover } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { useEdgeFade } from '@mempengy/ui/components/ui/use-edge-fade';
 import { ModeratorAvatar } from './huddle-messages';
