@@ -1,3 +1,4 @@
+import { SnapshotStore } from '@mempengy/core/snapshots';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -40,7 +41,12 @@ function makeWorkspace() {
   const sandbox = new SandboxManager();
   const jobs = new JobManager(() => {}, sandbox);
   const folder = mkdtempSync(join(tmpdir(), 'workspace-'));
-  const workspace = createLocalWorkspace({ sandbox, jobs, search: new SearchService() });
+  const workspace = createLocalWorkspace({
+    sandbox,
+    jobs,
+    search: new SearchService(),
+    snapshots: new SnapshotStore(mkdtempSync(join(tmpdir(), 'snapshots-')))
+  });
 
   return { workspace, jobs, folder, close: () => jobs.killAll() };
 }
@@ -49,14 +55,25 @@ test('every operation in the table exists on the local workspace, and every meth
   const { workspace, folder, close } = makeWorkspace();
   try {
     const files = workspace.files({ workspace: folder });
-    const families: Record<string, object> = { context: workspace.context, exec: workspace.exec, jobs: workspace.jobs, search: workspace.search, files };
+    const families: Record<string, object> = {
+      context: workspace.context,
+      exec: workspace.exec,
+      files,
+      git: workspace.git,
+      jobs: workspace.jobs,
+      search: workspace.search,
+      snapshots: workspace.snapshots,
+      tracker: workspace.tracker,
+      tree: workspace.tree
+    };
 
     for (const name of operationNames()) {
       const { family, method } = splitOperation(name);
       assert.equal(typeof (families[family] as Record<string, unknown>)[method], 'function', `${name} is in the table but not on the workspace`);
     }
 
-    for (const family of ['context', 'exec', 'jobs', 'search'] as const) {
+    // `snapshots` is a class, so its methods are not own properties; the loop above has already checked each one it lists.
+    for (const family of ['context', 'exec', 'git', 'jobs', 'search', 'tracker', 'tree'] as const) {
       for (const method of Object.keys(families[family])) {
         assert.ok(operationNames().includes(`${family}.${method}` as OperationName), `${family}.${method} has no entry in the table`);
       }
@@ -233,6 +250,68 @@ test('realPath follows links, and gives back the path when it cannot', async () 
 
     assert.equal(await workspace.context.realPath(link), realpathSync(folder));
     assert.equal(await workspace.context.realPath('/no/such/place'), '/no/such/place');
+  } finally {
+    close();
+  }
+});
+
+test('context finds the project checks, the JDK, the diagnostics plan and a folder-relative path', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    writeFileSync(join(folder, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
+    mkdirSync(join(folder, 'src'));
+    writeFileSync(join(folder, 'src', 'run.py'), 'print(1)\n');
+    writeFileSync(join(folder, 'data.json'), '{ nope');
+
+    const found = await workspace.context.checks(folder);
+    assert.equal(found.source, 'detected');
+    assert.ok(found.checks.some((check) => check.name === 'test'));
+    assert.equal(await workspace.context.javaHome(folder), null);
+
+    const python = await workspace.context.diagnose(folder, '/src/run.py');
+    assert.equal(python.relativePath, join('src', 'run.py'));
+    assert.equal(python.plan?.name, 'python');
+    assert.equal(python.syntaxProblem, null);
+    // A plan is plain data, so it can cross a connection.
+    assert.deepEqual(JSON.parse(JSON.stringify(python.plan)), python.plan);
+
+    const json = await workspace.context.diagnose(folder, 'data.json');
+    assert.equal(json.plan, null);
+    assert.match(json.syntaxProblem ?? '', /json: syntax error in data\.json/);
+
+    assert.equal(await workspace.context.relativePath(folder, '/src/run.py'), join('src', 'run.py'));
+    await assert.rejects(workspace.context.relativePath(folder, '../outside'), /outside the workspace/);
+    await assert.rejects(workspace.context.diagnose(folder, '../outside'), /outside the workspace/);
+  } finally {
+    close();
+  }
+});
+
+test('the tracker, the tree and git answer from the folder', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    writeFileSync(join(folder, 'a.txt'), 'one');
+    await workspace.tracker.snapshot('chat-1', folder, '/a.txt');
+    writeFileSync(join(folder, 'a.txt'), 'two');
+    // A second snapshot does not replace the first: it is the content before the agent's first change.
+    await workspace.tracker.snapshot('chat-1', folder, '/a.txt');
+
+    const changes = await workspace.tracker.changes('chat-1', folder);
+    assert.deepEqual(
+      changes.map((change) => [change.path, change.status, change.before]),
+      [['a.txt', 'M', 'one']]
+    );
+    await workspace.tracker.forget('chat-1');
+    assert.deepEqual(await workspace.tracker.changes('chat-1', folder), []);
+
+    const tree = await workspace.tree.list(folder);
+    assert.deepEqual(
+      tree.map((node) => node.path),
+      ['a.txt']
+    );
+    assert.equal(await workspace.git.state(folder), null);
+    assert.deepEqual(await workspace.git.changes(folder), []);
+    assert.equal(await workspace.snapshots.available(folder), true);
   } finally {
     close();
   }

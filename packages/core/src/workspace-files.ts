@@ -4,8 +4,7 @@ import type { FileNode, IpcInvoke } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
 import { rootFor } from './agent/roots';
 import { inWorkspace } from './agent/folder-paths';
-import { listTree } from './change-tracker';
-import { gitChanges } from './git-state';
+import type { WorkspaceGit, WorkspaceTree } from './workspace';
 import type { ProjectStore } from './projects';
 import { isTree, type SnapshotStore } from './snapshots';
 
@@ -19,6 +18,8 @@ export class WorkspaceFiles {
     private options: {
       projects: Pick<ProjectStore, 'rootOf' | 'foldersOf'>;
       snapshots: Pick<SnapshotStore, 'readAt'>;
+      tree: WorkspaceTree;
+      git: Pick<WorkspaceGit, 'changes'>;
       /** The folder open when no chat is given. */ openFolder: () => string | null;
     }
   ) {}
@@ -108,21 +109,23 @@ export class WorkspaceFiles {
 
     const { folders, missing } = await this.added(threadId);
     if (!folders.length && !missing.length) {
-      return listTree(root);
+      return this.options.tree.list(root);
     }
 
+    const { tree } = this.options;
+    const [mainTree, addedTrees] = await Promise.all([tree.list(root), Promise.all(folders.map((dir) => tree.list(dir)))]);
     const group = (dir: string, folder: 'main' | 'added' | 'missing', files: FileNode[]): FileNode[] => [
       { path: dir, name: basename(dir), dir: true, depth: 0, folder },
       ...files.map((file) => ({ ...file, depth: file.depth + 1 }))
     ];
 
     return [
-      ...group(root, 'main', listTree(root)),
-      ...folders.flatMap((dir) =>
+      ...group(root, 'main', mainTree),
+      ...folders.flatMap((dir, i) =>
         group(
           dir,
           'added',
-          listTree(dir).map((file) => ({ ...file, path: join(dir, file.path) }))
+          addedTrees[i].map((file) => ({ ...file, path: join(dir, file.path) }))
         )
       ),
       ...missing.flatMap((dir) => group(dir, 'missing', []))
@@ -136,12 +139,12 @@ export class WorkspaceFiles {
     }
 
     const added = (await this.added(threadId)).folders.map(async (dir) => {
-      const changes = await gitChanges(dir);
+      const changes = await this.options.git.changes(dir);
 
       return changes.map((change) => ({ ...change, path: join(dir, change.path) }));
     });
 
-    const perFolder = await Promise.all([gitChanges(root), ...added]);
+    const perFolder = await Promise.all([this.options.git.changes(root), ...added]);
 
     return perFolder.flat();
   }

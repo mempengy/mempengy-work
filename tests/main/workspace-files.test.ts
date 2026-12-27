@@ -1,3 +1,5 @@
+import { listTree } from '@mempengy/core/change-tracker';
+import { gitChanges } from '@mempengy/core/git-state';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -27,7 +29,19 @@ function setup() {
     foldersOf: async () => ({ folders: [added], missing: [], readOnly: false })
   };
 
-  return { top, main, added, roots, files: new WorkspaceFiles({ projects, snapshots: { readAt: async () => null }, openFolder: () => null }) };
+  return {
+    top,
+    main,
+    added,
+    roots,
+    files: new WorkspaceFiles({
+      projects,
+      snapshots: { readAt: async () => null },
+      tree: { list: async (root) => listTree(root) },
+      git: { changes: async (root) => gitChanges(root) },
+      openFolder: () => null
+    })
+  };
 }
 
 test('files are read from the main folder and from an added one, and from nowhere else', async () => {

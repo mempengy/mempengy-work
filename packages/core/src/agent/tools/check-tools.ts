@@ -1,6 +1,6 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { checkDetectionSource, detectChecks } from '../../checks/detect';
+import { localContext } from '../../workspace';
 import { formatChecks, runChecks, type CheckReport, type CheckRunnerDeps } from '../../checks/run';
 import { CHANGED_FILES_COMMAND, narrowTestCheck, parseChangedFiles, type Check } from '../../checks/related';
 import { scrubbedEnv } from '../../sandbox';
@@ -44,7 +44,7 @@ async function narrowedToChanges(
   }
 
   const threadId = config?.configurable?.thread_id ? String(config.configurable.thread_id) : undefined;
-  const listed = await deps.sandboxManager.execute(
+  const listed = await deps.exec.execute(
     { command: CHANGED_FILES_COMMAND, cwd, env: scrubbedEnv(), timeoutSec: 20, signal: config.signal },
     cwd,
     deps.getSandboxSettings(threadId),
@@ -96,6 +96,8 @@ const unmatchedNames = (only: string[] | undefined, all: Check[]) =>
 
 /** `run_checks`: runs the project's own type check, lint and tests in the sandbox and reports what failed. */
 export function checkTools(deps: CheckToolDeps) {
+  const context = deps.context ?? localContext;
+
   return [
     tool(
       async (input: { only?: string[]; folder?: string; changed?: boolean }, cfg: ToolConfig): Promise<[string, { checkReport: CheckReport }]> => {
@@ -105,7 +107,7 @@ export function checkTools(deps: CheckToolDeps) {
         }
 
         const { cwd } = target;
-        const all = detectChecks(cwd);
+        const { source, checks: all } = await context.checks(cwd);
         if (!all.length) {
           const text =
             'No checks found. The project has no test, lint or typecheck script that I recognize. Run the right command with bash, or list them in .pengy/checks.json as {"checks":[{"name":"test","command":"..."}]}.';
@@ -132,8 +134,8 @@ export function checkTools(deps: CheckToolDeps) {
           skipsTests: !wanted,
           threadId: cfg?.configurable?.thread_id ? String(cfg.configurable.thread_id) : undefined,
           signal: cfg.signal,
-          source: checkDetectionSource(cwd),
-          ids: idsOf(checkDetectionSource(cwd), selected),
+          source,
+          ids: idsOf(source, selected),
           scope: changedNote || wanted ? 'subset' : 'all',
           unmatched
         });

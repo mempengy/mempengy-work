@@ -8,7 +8,7 @@ import type { ArtifactStore } from '../artifacts';
 import type { AttachmentStore } from '../attachments';
 import type { CommentStore } from '../comments';
 import type { ThreadStore } from '../db';
-import type { ChangeTracker } from '../change-tracker';
+import type { WorkspaceGit, WorkspaceTracker } from '../workspace';
 import type { JobManager } from '../jobs';
 import type { PluginManager } from '../plugins';
 import type { ProjectStore } from '../projects';
@@ -58,7 +58,8 @@ export interface Deps {
   isNameTaken: (name: string) => boolean;
   /** What the features found for a search, to join the hits in the transcripts. */
   searchFeatures: (query: string, limit: number) => ContentHit[];
-  tracker: ChangeTracker;
+  tracker: WorkspaceTracker;
+  git: WorkspaceGit;
   capture: { choose: (source: CaptureSource) => void };
   /** The folder a chat works in, or the open folder when no chat is given. Null when it cannot be found. */
   rootIfAny: (threadId?: string) => Promise<string | null> | string | null;

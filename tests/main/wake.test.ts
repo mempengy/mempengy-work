@@ -61,7 +61,7 @@ async function setup({ hold = false, isWorker = false } = {}) {
       rootOf: async () => '/tmp/work',
       instructionsOf: async () => ''
     },
-    tracker: { snapshot: () => {} },
+    tracker: { snapshot: async () => {} },
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) },
     wakeDelayMs: 0
   };

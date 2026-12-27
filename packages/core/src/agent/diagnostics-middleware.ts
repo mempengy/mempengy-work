@@ -1,9 +1,8 @@
-import type { WorkspaceExec } from '../workspace';
+import { localContext, type WorkspaceContext, type WorkspaceExec } from '../workspace';
 import { createMiddleware, ToolMessage } from 'langchain';
-import { describeDiagnostics, diagnosticsPlan, jsonSyntaxCheck } from '../diagnostics';
+import { describeDiagnostics } from '../diagnostics';
 import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../sandbox';
 import { editedPath } from '@mempengy/shared/policy';
-import { inWorkspace, relativeTo } from './workspace-path';
 import { foldersOf, rootFor } from './roots';
 
 const TIMEOUT_SEC = 25;
@@ -14,6 +13,8 @@ export interface DiagnosticsDeps {
   /** Where the commands run. */
   exec: Pick<WorkspaceExec, 'execute'>;
   getSandboxSettings: (threadId?: string) => SandboxSettings;
+  /** What to run after an edit. Read from this machine's folders when not given. */
+  context?: Pick<WorkspaceContext, 'diagnose' | 'checks' | 'javaHome'>;
   /** Whether this chat may run project commands without asking, so a check never runs behind the user's back. */
   allowed: (threadId: string | undefined) => boolean;
 }
@@ -82,11 +83,9 @@ export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
       return null;
     }
 
-    const abs = inWorkspace(workspace, at.path);
-    const rel = relativeTo(workspace, abs);
-    const plan = diagnosticsPlan(workspace, rel);
+    const { relativePath: rel, plan, syntaxProblem } = await (deps.context ?? localContext).diagnose(workspace, at.path);
     if (!plan) {
-      return jsonSyntaxCheck(abs, rel);
+      return syntaxProblem;
     }
 
     const result = await runCheck(plan.command, workspace, settings, cfg.readOnlyFolders ? [] : [...(cfg.folders ?? [])]);

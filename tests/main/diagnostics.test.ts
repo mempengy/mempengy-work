@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ToolMessage } from 'langchain';
-import { describeDiagnostics, diagnosticsPlan, pickPython, pickTsc } from '@mempengy/core/diagnostics';
+import { describeDiagnostics, pickPython, pickTsc } from '@mempengy/core/diagnostics';
+import { diagnosticsPlan } from '@mempengy/core/diagnostics/plan';
 import { diagnosticsMiddleware } from '@mempengy/core/agent/diagnostics-middleware';
 
 /** The one hook these tests call, loosely typed so a fake request can be passed. */
