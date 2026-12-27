@@ -7,7 +7,8 @@ import { scrubbedEnv, type SandboxSettings } from '../sandbox';
 import { blockedHintMessage } from '../agent/tools/shell-tools';
 
 const CHECK_TIMEOUT_SEC = 300;
-const MAX_CHARS = 30_000;
+/** About 2.5k tokens: each failed run stays in the history the model rereads until it is cleared. */
+const MAX_CHARS = 10_000;
 const STATIC_CHECK = /^(typecheck|lint|vet|check|compile|build)$/i;
 const COMPILE_CHECK = /^(typecheck|compile|build)$/i;
 const TEST_CHECK = /^tests?$/i;
@@ -192,8 +193,25 @@ export async function runChecks(
 }
 
 /** The report of a run of checks, cut to a length a model can take. */
-export function formatChecks({ head, details }: { head: string; details: string[] }): string {
+export function formatChecks({ head, details }: { head: string; details: string[] }, maxChars = MAX_CHARS): string {
   const report = [head, ...details].join('\n\n');
+  if (report.length <= maxChars) {
+    return report;
+  }
 
-  return report.length > MAX_CHARS ? `${report.slice(0, MAX_CHARS)}\n[Output truncated]` : report;
+  // Every failed check gets a share, so one long failure cannot hide the others; a share is cut at a line break.
+  const share = Math.max(400, Math.floor((maxChars - head.length) / Math.max(1, details.length)));
+  const shown = details.map((detail) => {
+    if (detail.length <= share) {
+      return detail;
+    }
+
+    const cut = detail.lastIndexOf('\n', share);
+    const kept = detail.slice(0, cut > share / 2 ? cut : share);
+    const hidden = detail.slice(kept.length).split('\n').filter(Boolean).length;
+
+    return `${kept}\n[${hidden} more line${hidden === 1 ? '' : 's'}: run run_checks with only that check, or the command with bash, to see them]`;
+  });
+
+  return [head, ...shown].join('\n\n');
 }

@@ -90,7 +90,7 @@ const KINDS: Kind[] = [
   { test: (tool) => isShellTool(tool.name), label: copy.chat.groups.ran, includesFailed: true },
   { test: (tool) => isFileEdit(tool.name), label: copy.chat.groups.changed, count: countPaths },
   { test: isOneOf('read_file', 'read_document'), label: copy.chat.groups.read, count: countPaths },
-  { test: isOneOf('grep', 'glob', 'search', 'find_files', 'ast_search'), label: copy.chat.groups.searched },
+  { test: isOneOf('grep', 'glob', 'search', 'find_files', 'ast_search', 'code_outline'), label: copy.chat.groups.searched },
   { test: isOneOf('ls'), label: copy.chat.groups.listed, count: countPaths }
 ];
 

@@ -26,6 +26,7 @@ import { scopedInstructionsMiddleware } from './scoped-instructions';
 import type { DiagnosticsDeps } from './diagnostics-middleware';
 import type { SnapshotStore } from '../snapshots';
 import { verificationMiddleware } from './verification-middleware';
+import { showEditedLines } from './edit-windows';
 import { steering, withSubagentSteering } from './steering';
 import { dedupeReads } from './read-dedup';
 import { projectDeduplicatedReads } from './read-projection';
@@ -304,7 +305,9 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const toolNames = new Set(tools.map((tool) => tool.name));
   const guards = [
     ...(blueprint.extension?.middleware?.(toolNames) ?? []),
-    ...(mode === 'code' ? [scopedInstructionsMiddleware(blueprint.isPlanning, blueprint.context), verificationMiddleware(blueprint.snapshots)] : [])
+    ...(mode === 'code'
+      ? [scopedInstructionsMiddleware(blueprint.isPlanning, blueprint.context), verificationMiddleware(blueprint.snapshots), showEditedLines(blueprint.files)]
+      : [])
   ];
   const nudges = blueprint.extension?.nudges?.(toolNames) ?? [];
   const build: Build = { blueprint, mode, tuning, model, guards, nudges };

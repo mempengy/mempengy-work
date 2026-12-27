@@ -6,7 +6,7 @@ import { textOf, toolMessagesOf } from './messages';
 import { verificationFor, verificationNote, type VerificationState } from './verification';
 
 /** Tools that look at things without changing them. A feature's own lookups count by their effect and limits below. */
-const LOOKUPS = new Set(['read_file', 'ls', 'search', 'ast_search', 'find_files', 'grep', 'glob']);
+const LOOKUPS = new Set(['read_file', 'ls', 'search', 'ast_search', 'code_outline', 'find_files', 'grep', 'glob']);
 
 /** How many lookups in a row before the model is told it probably knows enough. The trace that prompted this took 43 calls to change one constant. */
 export const LOOKUP_BUDGET = 20;
