@@ -96,3 +96,82 @@ test('feature contracts scope nested member IDs, keyed names and events while pr
   assert.deepEqual(scopeRemoteEvent('cloud', 'contrib:event', unrelated), unrelated);
   assert.equal(huddle.members[0].threadId, 'member');
 });
+
+test('every core channel declares where it goes, and ID arguments follow their entry kind', async () => {
+  const { coreRouting } = await import('../../src/shared/ipc/routing');
+  const { routingOf } = await import('../../src/shared/place-rpc');
+  const cloudId = encodePlaceId({ placeId: 'cloud', id: 'thing' });
+  for (const [channel, routing] of Object.entries(coreRouting)) {
+    assert.equal(routingOf(channel), routing);
+    if (routing.destination === 'localOnly') {
+      assert.equal(routing.ids, undefined, `${channel} never leaves this computer, so it has no identifiers to route by`);
+      continue;
+    }
+
+    for (const index of routing.ids ?? []) {
+      const args: unknown[] = [];
+      args[index] = cloudId;
+      assert.equal(placeForCall(channel, args), 'cloud', `${channel} argument ${index}`);
+      assert.equal(remoteArguments('cloud', channel, args)[index], 'thing', `${channel} argument ${index}`);
+    }
+  }
+});
+
+test('a channel that is not declared to reach a host is refused for one', async () => {
+  const { RemoteManager } = await import('../../src/main/remote/manager');
+  const manager = new RemoteManager(
+    { list: () => [] } as never,
+    () => {},
+    () => {}
+  );
+  for (const channel of ['places:list', 'settings:setKey', 'providers:addCustom', 'windows:close', 'made:up']) {
+    await assert.rejects(manager.invokeScoped('cloud', channel, []), /unavailable for a remote cloud/, channel);
+  }
+});
+
+test('results a channel declares come back with every ID scoped', async () => {
+  const { coreRouting } = await import('../../src/shared/ipc/routing');
+  const thread = { id: 'raw-thread', workspaceId: 'raw-workspace', projectId: 'raw-project', parentId: 'raw-parent' };
+  const tree = {
+    workspaces: [{ id: 'raw-workspace' }],
+    projects: [{ id: 'raw-project', workspaceId: 'raw-workspace' }],
+    createdId: 'raw-workspace'
+  };
+  const attachment = { id: 'raw-attachment', name: 'a', kind: 'text', mime: 'text/plain', size: 1 };
+  const hit = { threadId: 'raw-thread' };
+  const fileHit = { threadId: 'raw-thread', projectId: 'raw-project' };
+  const samples: Record<string, unknown> = {
+    'workspaces:list': tree,
+    'workspaces:rename': tree,
+    'workspaces:delete': tree,
+    'workspaces:create': tree,
+    'projects:create': tree,
+    'projects:update': tree,
+    'projects:delete': tree,
+    'threads:list': [thread],
+    'threads:titles': [thread],
+    'threads:page': { rows: [thread], more: false },
+    'threads:create': thread,
+    'threads:fork': thread,
+    'threads:createSideChat': thread,
+    'sideChats:list': [{ thread }],
+    'chat:attach': [{ threadId: 'raw-thread', status: 'idle' }],
+    'jobs:list': [{ id: 'raw-job', threadId: 'raw-thread' }],
+    'threads:search': [hit],
+    'artifacts:search': [hit],
+    'files:search': [fileHit],
+    'attachments:add': attachment,
+    'threads:load': [{ kind: 'user', text: 'raw-attachment', attachments: [attachment] }],
+    'threads:rewind': { text: 'raw-attachment', attachments: [attachment] },
+    'chat:snapshot': { seq: 1, state: { seq: 1, status: 'idle', blocks: [{ id: 1, kind: 'user', text: 'raw-attachment', attachments: [attachment] }] } }
+  };
+  const declared = Object.entries(coreRouting)
+    .filter(([, routing]) => routing.result)
+    .map(([channel]) => channel);
+  assert.deepEqual(declared.sort(), Object.keys(samples).sort(), 'a channel that scopes its result needs a sample here');
+  for (const channel of declared) {
+    const scoped = JSON.stringify(remoteResult('cloud', channel, samples[channel]));
+    // Text a person wrote may repeat an ID; the identifiers themselves may not appear bare.
+    assert.doesNotMatch(scoped.replaceAll('"text":"raw-attachment"', ''), /"raw-[a-z]+"/, channel);
+  }
+});

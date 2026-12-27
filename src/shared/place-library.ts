@@ -3,8 +3,10 @@ import { decodePlaceId, encodePlaceId } from './place-id';
 
 /** Give every project, workspace and chat a distinct identity in the combined desktop library. */
 export function scopeWorkspaceTree(placeId: string, tree: WorkspaceTree): WorkspaceTree {
-  const scope = (id: string) => encodePlaceId({ placeId, id });
+  return scopeTreeWith((id) => encodePlaceId({ placeId, id }), tree);
+}
 
+export function scopeTreeWith(scope: (id: string) => string, tree: WorkspaceTree): WorkspaceTree {
   return {
     workspaces: tree.workspaces.map((workspace) => ({ ...workspace, id: scope(workspace.id) })),
     projects: tree.projects.map((project) => ({ ...project, id: scope(project.id), workspaceId: scope(project.workspaceId) }))
@@ -12,11 +14,15 @@ export function scopeWorkspaceTree(placeId: string, tree: WorkspaceTree): Worksp
 }
 
 export function scopeThread(placeId: string, thread: ThreadRow): ThreadRow {
-  const scope = (id: string | null | undefined) => (id ? encodePlaceId({ placeId, id }) : id);
+  return scopeThreadWith((id) => encodePlaceId({ placeId, id }), thread);
+}
+
+export function scopeThreadWith(scopeId: (id: string) => string, thread: ThreadRow): ThreadRow {
+  const scope = (id: string | null | undefined) => (id ? scopeId(id) : id);
 
   return {
     ...thread,
-    id: encodePlaceId({ placeId, id: thread.id }),
+    id: scopeId(thread.id),
     workspaceId: scope(thread.workspaceId) ?? null,
     projectId: scope(thread.projectId) ?? null,
     ...(thread.parentId === undefined ? {} : { parentId: scope(thread.parentId) })

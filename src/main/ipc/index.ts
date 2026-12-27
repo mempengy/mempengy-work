@@ -1,5 +1,6 @@
 import type { BrowserWindow as ElectronBrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron';
 import type { Channel } from '../../shared/ipc';
+import { coreRouting } from '../../shared/ipc/routing';
 import { getEventHub, push } from '../push';
 import type { Sink } from '../sessions';
 import { captureHandlers } from './capture';
@@ -98,47 +99,6 @@ export function registerIpc(base: IpcDeps) {
   }
 }
 
-/** The calls that change what the sidebar lists. The window that made one lists again itself; the others are told. */
-const LIBRARY_CHANGES = new Set<Channel>([
-  'threads:create',
-  'threads:rename',
-  'threads:delete',
-  'threads:move',
-  'threads:moveWorkspace',
-  'threads:setPlan',
-  'threads:setMode',
-  'threads:setPermission',
-  'threads:setSandbox',
-  'threads:fork',
-  'threads:createSideChat',
-  'threads:rewind',
-  'workspaces:create',
-  'workspaces:rename',
-  'workspaces:delete',
-  'projects:create',
-  'projects:update',
-  'projects:delete'
-]);
-
-/**
- * The calls that change the settings every window shows. Opening a project is left out: each window has its own open, and sets it
- * again when it is focused.
- */
-const SETTINGS_CHANGES = new Set<Channel>([
-  'settings:setKey',
-  'settings:clearKey',
-  'settings:connectOllama',
-  'settings:update',
-  'settings:finishOnboarding',
-  'settings:setContextLimit',
-  'settings:setVariant',
-  'settings:selectModelVariant',
-  'profile:set',
-  'instructions:setGlobal',
-  'providers:addCustom',
-  'providers:removeCustom'
-]);
-
 /** The user's own saves of a document. Another window showing it reloads it, or says it changed when it has unsaved edits. */
 const DOC_SAVES = new Set<Channel>(['artifacts:save', 'artifacts:saveBlocks', 'artifacts:saveBytes']);
 
@@ -156,11 +116,12 @@ function tellDocSaved<Result>(BrowserWindow: typeof ElectronBrowserWindow, sende
 
 /** What the other windows are told after a call, if anything. */
 function changeOf(ch: Channel) {
-  if (LIBRARY_CHANGES.has(ch)) {
+  const { changes } = coreRouting[ch];
+  if (changes === 'library') {
     return 'library:changed';
   }
 
-  return SETTINGS_CHANGES.has(ch) ? 'settings:changed' : null;
+  return changes === 'settings' ? 'settings:changed' : null;
 }
 
 function tellOtherWindows<Result>(
