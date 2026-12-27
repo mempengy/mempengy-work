@@ -78,7 +78,7 @@ test('the repo map names languages, folders, notable files and tests, and stays 
     'src/renderer/c.tsx',
     'src/shared/d.ts',
     'tests/main/a.test.ts',
-    'scripts/x.py',
+    'tools/scripts/x.py',
     'docs/plan.md'
   ];
   const map = describeLayout(files);

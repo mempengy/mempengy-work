@@ -26,9 +26,9 @@ Keep a change to one purpose. A refactor and a behaviour change go in separate c
 
 ## Adding a feature
 
-Put it in `contrib/`. [Write your first feature](docs/write-your-first-feature.md) walks through one, and [`contrib/README.md`](contrib/README.md) is the reference. If the feature needs an extension point that does not exist yet, add the extension point to `src/` first, as its own change.
+Put it in `packages/features/`. [Write your first feature](docs/write-your-first-feature.md) walks through one, and [`packages/features/src/README.md`](packages/features/src/README.md) is the reference. If the feature needs an extension point that does not exist yet, add the extension point to `src/` first, as its own change.
 
-Do not add a feature's name to the core. `tests/architecture.test.ts` fails when `src/` imports from `contrib/` outside the three registry files, when a feature imports another feature, or when the core names the huddle, the browser or computer tools, or a kind of artifact that a feature adds.
+Do not add a feature's name to the core. `tests/architecture.test.ts` fails when `src/` imports from `packages/features/` outside the three registry files, when a feature imports another feature, or when the core names the huddle, the browser or computer tools, or a kind of artifact that a feature adds.
 
 ## Naming
 
@@ -46,8 +46,8 @@ The full rules are in [CLAUDE.md](CLAUDE.md). The short version:
 - Tests are `node:test` files in `tests/`, named `<subject>.test.ts`, in `main/`, `renderer/` or `shared/` by where the code lives.
 - Name each test as a sentence about behaviour: `a failed run holds the waiting messages instead of sending them`.
 - Use the fakes in `tests/support/` instead of mocks, and no Electron in unit tests. A feature can be run without Electron with `createFeatureHost` (see `tests/main/contrib.test.ts`).
-- Put pure logic in `src/shared/` or a pure module so it can be tested without setup.
-- `scripts/test-*.ts` are older checks that run as programs. Do not add to them; write a `node:test` file instead.
+- Put pure logic in `packages/shared/src/` or a pure module so it can be tested without setup.
+- `tools/scripts/test-*.ts` are older checks that run as programs. Do not add to them; write a `node:test` file instead.
 
 ## File size
 
@@ -55,8 +55,8 @@ Oxlint warns above 400 lines per file and 80 per function. Treat the warning as 
 
 ## Performance
 
-The app must stay smooth. If you change the stream path, the transcript, the stores or the IPC layer, run `npm run bench` before and after and put both numbers in the pull request. `bench/README.md` says what each number means and what to do about a regression.
+The app must stay smooth. If you change the stream path, the transcript, the stores or the IPC layer, run `npm run bench` before and after and put both numbers in the pull request. `tools/bench/README.md` says what each number means and what to do about a regression.
 
 ## Pull requests
 
-Describe what changed and why in the first lines. Mention anything that changes a public extension point (`src/shared/contrib.ts`, the contract types, the facade in `src/feature-api/`, the chat slots). Keep code that only moves between files in its own pull request, apart from behaviour changes. For a change to the window that you could see (a drag, a menu over the browser, the first launch), say how you checked it, or that you did not.
+Describe what changed and why in the first lines. Mention anything that changes a public extension point (`packages/shared/src/contrib.ts`, the contract types, the facade in `packages/feature-api/src/`, the chat slots). Keep code that only moves between files in its own pull request, apart from behaviour changes. For a change to the window that you could see (a drag, a menu over the browser, the first launch), say how you checked it, or that you did not.

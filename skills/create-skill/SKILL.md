@@ -32,7 +32,7 @@ description: Use when the user asks for a weekly status report.
 - `name`: lowercase letters, digits and single dashes, at most 64 characters. It must be the same as the folder name.
 - `description`: one line, at most 1,024 characters. Say when to use the skill, in the words a user would use. This is the only part read before the skill is chosen.
 - Body: the steps, rules and examples that are not obvious. Leave out general advice. Keep it under 250 lines, and put long reference material in other files of the folder, named in `SKILL.md`.
-- Scripts are optional. Add one only when steps must run exactly the same way each time. Run it with its interpreter (`sh scripts/check.sh`), and do not assume that Python or Node is installed.
+- Scripts are optional. Add one only when steps must run exactly the same way each time. Run it with its interpreter (`sh tools/scripts/check.sh`), and do not assume that Python or Node is installed.
 
 Never put passwords, keys or tokens in a skill.
 

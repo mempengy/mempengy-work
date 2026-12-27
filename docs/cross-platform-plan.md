@@ -6,7 +6,7 @@ Written 2026-12-23 from reading the code at `f6e5083`, and revised the same day 
 
 The app should package for both systems: `electron-builder.yml` already has `win` and `linux` targets, and the lockfile holds x64 and arm64 native packages for both **(verify by building)**. A package built today would not be usable:
 
-1. **Windows: no command can run.** Every command is started with `/bin/sh` (`src/main/sandbox/local.ts`).
+1. **Windows: no command can run.** Every command is started with `/bin/sh` (`packages/core/src/sandbox/local.ts`).
 2. **Windows and Linux: commands fail by default.** The sandbox is on by default, the only engine is macOS Seatbelt, and the manager refuses to run without one. This covers `bash`, background jobs, checks and language servers.
 3. **Windows and Linux: the window is laid out for macOS.** It reserves space for traffic lights, shows Electron's default menu bar, and several shortcuts only answer to Cmd.
 
@@ -117,7 +117,7 @@ As on macOS, the lists cannot be complete. Computer use stays behind "Ask first"
 
 ### Reword to "computer"
 
-| File (under `src/themes/pengy-default/copy/en/`) | Strings |
+| File (under `packages/themes/src/pengy-default/copy/en/`) | Strings |
 |---|---|
 | `onboarding.ts` | "right here on your Mac" |
 | `chat.ts` | "use other apps on this Mac", "Full access to your Mac", "Run this on your Mac?", "another app on your Mac" |

@@ -4,9 +4,9 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { HELD_OUT_TASKS } from '../../evals/code/held-out';
-import { TASKS } from '../../evals/code/tasks';
-import { materializeTask } from '../../evals/code/run';
+import { HELD_OUT_TASKS } from '../../tools/evals/code/held-out';
+import { TASKS } from '../../tools/evals/code/tasks';
+import { materializeTask } from '../../tools/evals/code/run';
 
 const task = HELD_OUT_TASKS.find((entry) => entry.id === 'd4a-package-signature')!;
 const pythonTask = HELD_OUT_TASKS.find((entry) => entry.id === 'd4b-python-duration')!;
