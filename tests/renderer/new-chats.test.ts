@@ -10,6 +10,7 @@ Object.assign(globalThis, {
   innerWidth: 1600,
   requestIdleCallback: () => 1,
   addEventListener: () => {},
+  removeEventListener: () => {},
   localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
   window: { pengy: bridge }
 });
@@ -435,4 +436,27 @@ test('reloading with an unavailable cloud keeps the chat open in its pane', asyn
   activeId.value = cloudChat;
   await resumePanes();
   assert.equal(activeId.value, cloudChat);
+});
+
+test('a cloud settings change does not reload the settings of this computer', async (context) => {
+  const { connectOtherWindows } = await import('../../src/renderer/src/state/chats');
+  type Listener = (payload: unknown, origin: { placeId: string | null }) => void;
+  const listeners = new Map<string, Listener>();
+  const calls: string[] = [];
+  Object.assign(bridge, { on: (channel: string, listener: Listener) => (listeners.set(channel, listener), () => listeners.delete(channel)) });
+  context.mock.method(bridge, 'invoke', async (channel: string) => {
+    calls.push(channel);
+
+    return undefined;
+  });
+  const stop = connectOtherWindows();
+  currentPlace.value = null;
+  listeners.get('settings:changed')?.(null, { placeId: 'cloud' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, []);
+  listeners.get('settings:changed')?.(null, { placeId: null });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, ['settings:get']);
+  stop();
+  delete (bridge as { on?: unknown }).on;
 });

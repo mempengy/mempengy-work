@@ -225,14 +225,9 @@ app.whenReady().then(async () => {
   remoteHosts = new RemoteHosts(join(paths.config, 'remote-hosts.json'), secrets);
   remoteManager = new RemoteManager(
     remoteHosts,
-    (placeId, channel, payload) => {
-      if (channel === 'app:openExternal' && typeof payload === 'string' && payload.startsWith('https://')) {
-        void shell.openExternal(payload);
-      } else {
-        broadcast('places:event', { placeId, channel, payload });
-      }
-    },
-    (placeId, status) => broadcast('places:status', { placeId, status })
+    (placeId, channel, payload) => broadcast('places:event', { placeId, channel, payload }),
+    (placeId, status) => broadcast('places:status', { placeId, status }),
+    (url) => void shell.openExternal(url)
   );
   shutdown.add('remote', () => remoteManager?.close());
   const startupLink = process.argv.find((argument) => argument.startsWith('mempengy://'));

@@ -42,3 +42,8 @@ export interface IpcEvents {
 }
 
 export type EventChannel = keyof IpcEvents;
+
+/** Which host an event came from: `null` is this computer. */
+export interface EventOrigin {
+  placeId: string | null;
+}

@@ -1,4 +1,5 @@
 import { effect, signal, type Signal } from '@preact/signals';
+import type { EventOrigin } from '../../../shared/ipc';
 import { placeForCall } from '../../../shared/place-rpc';
 import { currentPlace } from '../api';
 import { settingsPlace } from '../state/settings-scope';
@@ -88,23 +89,15 @@ export function contribClient<Api, Events>(contract: Contract<Api, Events>, plac
 export function onContribEvent<Api, Events, Name extends keyof Events & string>(
   contract: Contract<Api, Events>,
   name: Name,
-  cb: (payload: Events[Name]) => void
+  cb: (payload: Events[Name], origin: EventOrigin) => void,
+  placeId?: string | null
 ): () => void {
-  const listen = (e: ContribEvent) => {
-    if (e.feature === contract.id && e.name === name) {
-      cb(e.payload as Events[Name]);
-    }
-  };
-
-  const off = window.pengy?.on(CONTRIB_EVENT, listen);
-  const offRemote = window.pengy?.on('places:event', (frame) => {
-    if (frame.channel === CONTRIB_EVENT) {
-      listen(frame.payload as ContribEvent);
+  // With a host named, a panel showing it ignores what other hosts send; without one it hears them all, and the origin says which.
+  const off = window.pengy?.on(CONTRIB_EVENT, (e: ContribEvent, origin) => {
+    if (e.feature === contract.id && e.name === name && (placeId === undefined || origin.placeId === placeId)) {
+      cb(e.payload as Events[Name], origin);
     }
   });
 
-  return () => {
-    off?.();
-    offRemote?.();
-  };
+  return () => off?.();
 }

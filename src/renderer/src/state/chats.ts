@@ -319,7 +319,12 @@ export function connectOtherWindows() {
     }
   });
   const offLibrary = window.pengy?.on('library:changed', () => void followOtherWindow());
-  const offSettings = window.pengy?.on('settings:changed', () => void followOtherWindowSettings());
+  // Only the host this window is on has settings it shows.
+  const offSettings = window.pengy?.on('settings:changed', (_, origin) => {
+    if (origin.placeId === currentPlace.peek()) {
+      void followOtherWindowSettings();
+    }
+  });
   const onFocus = () => void reopenOwnProject();
   addEventListener('focus', onFocus);
 

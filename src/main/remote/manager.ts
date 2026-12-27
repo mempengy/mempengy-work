@@ -15,7 +15,8 @@ export class RemoteManager {
   constructor(
     private readonly hosts: RemoteHosts,
     private readonly onEvent: (placeId: string, channel: EventChannel, payload: unknown) => void,
-    private readonly onStatus: (placeId: string, status: 'connected' | 'disconnected' | 'sign-in-required') => void
+    private readonly onStatus: (placeId: string, status: 'connected' | 'disconnected' | 'sign-in-required') => void,
+    private readonly onOpenExternal: (url: string) => void = () => undefined
   ) {}
 
   list(): Place[] {
@@ -49,7 +50,18 @@ export class RemoteManager {
         host.url,
         () => this.hosts.credential(id),
         (status) => this.onStatus(id, status),
-        (event, payload) => this.onEvent(id, event, scopeRemoteEvent(id, event, payload))
+        (event, payload) => {
+          // A page for the user to open is a command, not something to tell the windows.
+          if (event === 'app:openExternal') {
+            if (typeof payload === 'string' && payload.startsWith('https://')) {
+              this.onOpenExternal(payload);
+            }
+
+            return;
+          }
+
+          this.onEvent(id, event, scopeRemoteEvent(id, event, payload));
+        }
       );
       this.connections.set(id, connection);
       void connection.connect().catch(() => undefined);
@@ -86,7 +98,8 @@ export class RemoteManager {
     return connection.invoke(channel, ...args);
   }
 
-  async invokeScoped(id: string, channel: string, args: unknown[]): Promise<unknown> {
+  /** `onChanged` hears what the call changed, so the caller can tell the other windows; the window that called already knows. */
+  async invokeScoped(id: string, channel: string, args: unknown[], onChanged?: (change: 'library' | 'settings') => void): Promise<unknown> {
     const routing = routingOf(channel);
     // Only a channel that says it can reach a host may be sent to one.
     if (!routing || routing.destination === 'localOnly') {
@@ -99,8 +112,8 @@ export class RemoteManager {
     }
 
     const result = await this.invoke(id, channel, argumentsForHost);
-    if (routing.changes === 'library') {
-      this.onEvent(id, 'library:changed', null);
+    if (routing.changes) {
+      onChanged?.(routing.changes);
     }
 
     return remoteResult(id, channel, result);
