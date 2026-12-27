@@ -1,0 +1,139 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { JobManager } from '@mempengy/core/jobs';
+import { SandboxManager } from '@mempengy/core/sandbox';
+import { SearchService } from '@mempengy/core/search';
+import { createLocalWorkspace, isRetryable, kindOfOperation, operationNames, splitOperation, type OperationName } from '@mempengy/core/workspace';
+
+const UNSANDBOXED = { enabled: false, network: true } as const;
+
+function makeWorkspace() {
+  const sandbox = new SandboxManager();
+  const jobs = new JobManager(() => {}, sandbox);
+  const folder = mkdtempSync(join(tmpdir(), 'workspace-'));
+  const workspace = createLocalWorkspace({ sandbox, jobs, search: new SearchService() });
+
+  return { workspace, jobs, folder, close: () => jobs.killAll() };
+}
+
+test('every operation in the table exists on the local workspace, and every method of a family has an entry', () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    const files = workspace.files({ workspace: folder });
+    const families: Record<string, object> = { exec: workspace.exec, jobs: workspace.jobs, search: workspace.search, files };
+
+    for (const name of operationNames()) {
+      const { family, method } = splitOperation(name);
+      assert.equal(typeof (families[family] as Record<string, unknown>)[method], 'function', `${name} is in the table but not on the workspace`);
+    }
+
+    for (const family of ['exec', 'jobs', 'search'] as const) {
+      for (const method of Object.keys(families[family])) {
+        assert.ok(operationNames().includes(`${family}.${method}` as OperationName), `${family}.${method} has no entry in the table`);
+      }
+    }
+  } finally {
+    close();
+  }
+});
+
+test('only reads may be sent again, and commands and writes are not reads', () => {
+  assert.equal(isRetryable(kindOfOperation('files.read')), true);
+  assert.equal(isRetryable(kindOfOperation('search.text')), true);
+  assert.equal(isRetryable(kindOfOperation('jobs.output')), true);
+  assert.equal(isRetryable(kindOfOperation('files.write')), false);
+  assert.equal(isRetryable(kindOfOperation('files.edit')), false);
+  assert.equal(isRetryable(kindOfOperation('exec.execute')), false);
+  assert.equal(isRetryable(kindOfOperation('jobs.start')), false);
+  assert.equal(isRetryable(kindOfOperation('jobs.kill')), false);
+});
+
+test('exec runs a command in the workspace folder', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    writeFileSync(join(folder, 'marker.txt'), 'here');
+    const result = await workspace.exec.execute({ command: 'ls', cwd: folder, env: {}, timeoutSec: 20 }, folder, UNSANDBOXED);
+
+    assert.equal(result.exitCode, 0);
+    assert.match(result.output, /marker\.txt/);
+  } finally {
+    close();
+  }
+});
+
+test('files writes and reads inside the folder, and mounts an added folder at its own path', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  const added = mkdtempSync(join(tmpdir(), 'workspace-added-'));
+  try {
+    writeFileSync(join(added, 'notes.txt'), 'added folder\n');
+    const files = workspace.files({ workspace: folder, folders: [added] });
+
+    const written = await files.write('/a.txt', 'one\ntwo\n');
+    assert.equal(written.error, undefined);
+    assert.equal(readFileSync(join(folder, 'a.txt'), 'utf8'), 'one\ntwo\n');
+
+    const read = await files.read('/a.txt');
+    assert.match(JSON.stringify(read), /two/);
+
+    const fromAdded = await files.read(`${added}/notes.txt`);
+    assert.match(JSON.stringify(fromAdded), /added folder/);
+  } finally {
+    close();
+  }
+});
+
+test('files refuses a path outside the folder', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    mkdirSync(join(folder, 'inside'));
+    const files = workspace.files({ workspace: folder });
+    const outside = await files.read('/../../etc/hostname');
+
+    assert.doesNotMatch(JSON.stringify(outside), new RegExp(readFileSync('/etc/hostname', 'utf8').trim()));
+  } finally {
+    close();
+  }
+});
+
+test('search finds text and files in the folder', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    mkdirSync(join(folder, 'src'));
+    writeFileSync(join(folder, 'src', 'a.ts'), 'export const needleValue = 1;\n');
+    const text = await workspace.search.text(folder, { pattern: 'needleValue' });
+    const found = await workspace.search.files(folder, { glob: '*.ts' });
+
+    assert.match(text.text, /src\/a\.ts/);
+    assert.deepEqual(found.files, ['src/a.ts']);
+  } finally {
+    close();
+  }
+});
+
+test('jobs start a command, report its output and stop it', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    const job = workspace.jobs.start('chat-1', folder, 'echo started; sleep 30', { sandbox: UNSANDBOXED });
+    assert.equal(job.status, 'running');
+
+    for (let attempt = 0; attempt < 50 && !workspace.jobs.output(job.id).text.includes('started'); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    assert.match(workspace.jobs.output(job.id).text, /started/);
+    assert.equal(workspace.jobs.list('chat-1').length, 1);
+    assert.deepEqual(await workspace.jobs.listeningPorts('chat-1'), []);
+
+    workspace.jobs.kill(job.id);
+    for (let attempt = 0; attempt < 50 && workspace.jobs.get(job.id)?.status === 'running'; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    assert.notEqual(workspace.jobs.get(job.id)?.status, 'running');
+  } finally {
+    close();
+  }
+});
