@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import JSZip from 'jszip';
@@ -36,7 +36,7 @@ test('read_document says so when there is no such file, or the path leaves the f
   const config = { configurable: { workspace: main } };
 
   assert.match(await readDocument.invoke({ path: 'missing.pptx' }, config), /^Error: No file at missing\.pptx/);
-  assert.match(await readDocument.invoke({ path: '../escape.pptx' }, config), /^Error: /);
+  assert.match(await readDocument.invoke({ path: '../escape.pptx' }, config), /^Error: That path is outside the folder you are working in\./);
   assert.match(await readDocument.invoke({ path: 'notes.txt' }, config), /Supported files/);
 });
 
@@ -74,4 +74,29 @@ test('a file the chat has not read yet is fresh', async () => {
   writeFileSync(join(main, 'f.txt'), 'x');
 
   assert.equal(await filesFor({ workspace: main }).checkFresh('/f.txt'), null);
+});
+
+test('read_document turns away a file that is too big without reading it, and a link out of the folder', async () => {
+  const main = folder();
+  const outside = folder();
+  writeFileSync(join(main, 'big.pdf'), Buffer.alloc(30_000_001));
+  mkdirSync(join(outside, 'x'));
+  writeFileSync(join(outside, 'x', 'secret.pptx'), await slideDeck('Secret'));
+  symlinkSync(outside, join(main, 'link'));
+  const config = { configurable: { workspace: main } };
+
+  assert.match(await readDocument.invoke({ path: 'big.pdf' }, config), /larger than 30 MB/);
+  assert.match(await readDocument.invoke({ path: 'link/x/secret.pptx' }, config), /^Error: That path is outside the folder you are working in\./);
+});
+
+test('stat tells the size of a file, a folder, and nothing', async () => {
+  const main = folder();
+  writeFileSync(join(main, 'f.txt'), 'abc');
+  mkdirSync(join(main, 'dir'));
+  const files = filesFor({ workspace: main });
+
+  assert.deepEqual(await files.stat('/f.txt'), { size: 3, isDirectory: false });
+  assert.equal((await files.stat('/dir'))?.isDirectory, true);
+  assert.equal(await files.stat('/missing.txt'), null);
+  await assert.rejects(files.stat('/../x'), /traversal/);
 });

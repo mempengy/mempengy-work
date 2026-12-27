@@ -35,10 +35,10 @@ export const safe =
     };
 
 /** A refusal or failure from the file backend, put the way the file tools word it. */
-export function filesFailure(error: unknown, shown: string): string {
+export function filesFailure(error: unknown, shown: string, outside = `'${shown}' is outside the workspace.`): string {
   const message = error instanceof Error ? error.message : String(error);
   if (/traversal|outside root/i.test(message)) {
-    return `Error: '${shown}' is outside the workspace.`;
+    return `Error: ${outside}`;
   }
 
   if (/ENOENT|^File '.*' not found/.test(message)) {

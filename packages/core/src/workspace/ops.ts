@@ -30,6 +30,7 @@ export const OPERATION_KINDS: Record<OperationName, OperationKind> = {
   'files.glob': 'read',
   'files.downloadFiles': 'read',
   'files.checkFresh': 'read',
+  'files.stat': 'read',
   'files.write': 'write',
   'files.edit': 'write',
   'files.delete': 'write',

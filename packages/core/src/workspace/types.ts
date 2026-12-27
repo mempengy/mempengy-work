@@ -51,6 +51,8 @@ export type WorkspaceFiles = Pick<
    * of what the chat has read lives next to the files, so the check has to run there.
    */
   checkFresh(path: string): Promise<string | null>;
+  /** The size of a file, so a tool can turn away one that is too big before reading it. Null when nothing is there; throws for a path outside the folder. */
+  stat(path: string): Promise<{ size: number; isDirectory: boolean } | null>;
 };
 
 /** What a file backend is for: the working folder and the project folders added to it, which are mounted at their own absolute paths. */
