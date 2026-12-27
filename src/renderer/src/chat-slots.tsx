@@ -135,7 +135,7 @@ export interface SettingsSlot {
   label: string;
   blurb: (personaName: string) => string;
   icon: LucideIcon;
-  isShown: () => boolean;
+  isShown: (placeId: string | null) => boolean;
   Component: ComponentType;
 }
 
@@ -144,8 +144,8 @@ export interface ExperimentalSlot {
   icon: LucideIcon;
   title: string;
   body: (personaName: string) => string;
-  isEnabled: () => boolean;
-  setEnabled: (isOn: boolean) => void;
+  isEnabled: (placeId: string | null) => boolean;
+  setEnabled: (isOn: boolean, placeId: string | null) => void;
 }
 
 /** Calls of the feature's tools that the transcript folds into one line, named `label`: "Hatched 3 experts". */

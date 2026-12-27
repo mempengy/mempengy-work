@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { PluginsState } from '../../../../shared/ipc';
-import { api } from '@/api';
+import { useSettingsScope } from '../../state/settings-scope';
 import { errText } from './shared';
 
 /** The plugin state from the main process, and the one request that may be changing it. */
 export function usePlugins() {
+  const { api } = useSettingsScope();
   const [state, setState] = useState<PluginsState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
@@ -31,7 +32,7 @@ export function usePlugins() {
     void call('load', api.plugins.state());
 
     return off;
-  }, []);
+  }, [api]);
 
   return { state, setState, busy, err, call };
 }

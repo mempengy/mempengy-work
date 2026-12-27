@@ -1,28 +1,13 @@
-/** What the user chose about huddles, as the main process last said. They live in the huddle's own file, not in the app's settings. */
-import { signal } from '@preact/signals';
+import { contribClient, currentPlace, featureSettings, guarded } from '../../../src/feature-api/renderer';
 import { DEFAULT_HUDDLE_SETTINGS, type HuddleSettings } from '../common/settings';
-import { currentPlace, guarded } from '../../../src/feature-api/renderer';
-import { huddleClient } from './client';
+import { huddleContract } from '../common/ipc';
 
-/** Null until the first answer; read as the defaults, so huddles are off. */
-export const huddleSettings = signal<HuddleSettings | null>(null);
+const client = (placeId: string | null) => contribClient(huddleContract, placeId);
 
-export const huddleSettingsNow = (): HuddleSettings => huddleSettings.value ?? DEFAULT_HUDDLE_SETTINGS;
+export const huddleSettings = featureSettings(DEFAULT_HUDDLE_SETTINGS, (placeId) => client(placeId).settings());
+export const huddleSettingsNow = huddleSettings.read;
+export const isHuddleEnabled = (placeId = currentPlace.value) => huddleSettings.read(placeId).isEnabled;
 
-export const isHuddleEnabled = (): boolean => huddleSettingsNow().isEnabled;
-
-export async function loadHuddleSettings(isCurrent: () => boolean) {
-  huddleSettings.value = null;
-  const next = await guarded(huddleClient.settings());
-  if (isCurrent()) {
-    huddleSettings.value = next ?? null;
-  }
-}
-
-export async function updateHuddleSettings(patch: Partial<HuddleSettings>) {
-  const place = currentPlace.peek();
-  const next = await guarded(huddleClient.updateSettings(patch));
-  if (next && currentPlace.peek() === place) {
-    huddleSettings.value = next;
-  }
+export async function updateHuddleSettings(patch: Partial<HuddleSettings>, placeId: string | null) {
+  await guarded(huddleSettings.update(placeId, client(placeId).updateSettings(patch)));
 }

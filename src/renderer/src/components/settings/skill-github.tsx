@@ -1,7 +1,7 @@
 import { Sparkles } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import type { GithubSkillPreview, SkillInfo } from '../../../../shared/ipc';
-import { api } from '@/api';
+import { useSettingsScope } from '../../state/settings-scope';
 import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
 import { Modal } from '../ui/dialog';
@@ -11,6 +11,7 @@ import { copy } from '../../../../themes/active';
 
 /** Importing a skill from GitHub: name the repository, review what was found, then add it. */
 function useGithubImport(onClose: () => void, onInstalled: (skills: SkillInfo[]) => void) {
+  const { api } = useSettingsScope();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [repo, setRepo] = useState('');

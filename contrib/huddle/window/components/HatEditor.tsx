@@ -1,7 +1,7 @@
 import { ArrowLeft, Copy, Lock } from 'lucide-preact';
 import { SHORT_LIMIT, type Hat } from '../../common/hats';
 import { Avatar, copy, type HatInput, modelLabel, normalizeLook } from '../../../../src/feature-api/shared';
-import { cn, colorOf, HAT_COLORS, MemberAvatar, ModelSelect, settings } from '../../../../src/feature-api/renderer';
+import { cn, colorOf, HAT_COLORS, MemberAvatar, ModelSelect, useSettingsScope } from '../../../../src/feature-api/renderer';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { Input } from '../../../../src/renderer/src/components/ui/input';
 import { Textarea } from '../../../../src/renderer/src/components/ui/textarea';
@@ -10,10 +10,15 @@ import { huddleCopy } from '../../copy';
 
 export const NEW_LOOK = { headwear: 'none', outfit: 'none' };
 
-export const modelName = (model?: string | null) => (model ? modelLabel(settings.value?.models ?? [], model) : huddleCopy.hats.chatModel);
+export function useModelName() {
+  const { settings } = useSettingsScope();
+
+  return (model?: string | null) => (model ? modelLabel(settings.value?.models ?? [], model) : huddleCopy.hats.chatModel);
+}
 
 /** A preset expert, read only. */
 export function HatView({ hat, onBack, onDuplicate }: { hat: Hat; onBack: () => void; onDuplicate: (hat: Hat) => void }) {
+  const modelName = useModelName();
   const look = normalizeLook(hat.avatar ?? NEW_LOOK);
 
   return (

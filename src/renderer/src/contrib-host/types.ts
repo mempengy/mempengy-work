@@ -52,8 +52,8 @@ export interface FeatureToggle {
   icon: LucideIcon;
   title: string;
   body: (personaName: string) => string;
-  enabled: () => boolean;
-  setEnabled: (on: boolean) => void | Promise<void>;
+  enabled: (placeId: string | null) => boolean;
+  setEnabled: (on: boolean, placeId: string | null) => void | Promise<void>;
 }
 
 /** [done, while running] wording for a tool's row in the chat; `{x}` is what `subject` returns. */

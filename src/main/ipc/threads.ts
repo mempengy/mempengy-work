@@ -77,9 +77,9 @@ const projectHandlers = ({ settings, projects }: Deps) =>
   ({
     'workspaces:list': () => projects.tree(),
     'workspaces:create': async (_e, name) => {
-      await projects.createWorkspace(name);
+      const created = await projects.createWorkspace(name);
 
-      return projects.tree();
+      return { ...(await projects.tree()), createdId: created.id };
     },
     'workspaces:rename': async (_e, id, name) => {
       await projects.renameWorkspace(id, name);
@@ -93,9 +93,9 @@ const projectHandlers = ({ settings, projects }: Deps) =>
     },
     'projects:missingFolders': (_e, id) => projects.missingFolders(id),
     'projects:create': async (_e, ...[workspaceId, name, instructions, folderPath, mode, extraFolders]) => {
-      await projects.createProject(workspaceId, name, { instructions, folderPath, mode: mode === 'code' ? 'code' : 'work', extraFolders });
+      const created = await projects.createProject(workspaceId, name, { instructions, folderPath, mode: mode === 'code' ? 'code' : 'work', extraFolders });
 
-      return projects.tree();
+      return { ...(await projects.tree()), createdId: created.id };
     },
     'projects:update': async (_e, id, patch) => {
       await projects.updateProject(id, patch);

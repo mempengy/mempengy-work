@@ -1,19 +1,10 @@
-import { currentPlace } from '../../api';
 import { places } from '../../state/library';
 import { KeyRound, Plug, Plus, ShieldCheck } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { ProviderMeta } from '../../../../shared/ipc';
-import {
-  addCustomProvider,
-  clearKey,
-  connectOllama,
-  providerAuthStates,
-  providerUsage,
-  refreshProviderUsage,
-  removeCustomProvider,
-  settings,
-  usageLoading
-} from '@/state';
+import type { settings } from '@/state';
+import { useSettingsScope } from '../../state/settings-scope';
+import { useProviders } from '../../state/providers';
 import { Alert } from '../ui/alert';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -68,6 +59,7 @@ function providerActionLabel(state: { isOpen: boolean; isConnected: boolean; nee
 
 /** A card opens while its sign-in is under way and closes once it succeeds. */
 function useOpenDuringSignIn(providerId: string) {
+  const { providerAuthStates } = useProviders();
   const [open, setOpen] = useState(false);
   const authState = providerAuthStates.value[providerId];
 
@@ -98,6 +90,7 @@ function ProviderStatus({ isConnected, status, modelCount }: { isConnected: bool
 
 /** The sign-in form and the usage limits under a card. */
 function ProviderDetails({ provider, isOpen, hasUsage, onClose }: { provider: ProviderMeta; isOpen: boolean; hasUsage: boolean; onClose: () => void }) {
+  const { usageLoading, providerUsage, refreshProviderUsage } = useProviders();
   const loading = !!usageLoading.value[provider.id] || !!usageLoading.value['__all__'];
 
   return (
@@ -117,6 +110,8 @@ function ProviderDetails({ provider, isOpen, hasUsage, onClose }: { provider: Pr
 }
 
 export function ProviderCard({ provider }: { provider: ProviderMeta }) {
+  const { settings } = useSettingsScope();
+  const { clearKey } = useProviders();
   const current = settings.value!;
   const status = current.authStatus[provider.id];
   const has = !!status?.connected || !!current.keys[provider.id];
@@ -147,18 +142,20 @@ export function ProviderCard({ provider }: { provider: ProviderMeta }) {
 }
 
 /** What the address field is called and starts with. */
-function urlField(provider: ProviderMeta) {
+function urlField(provider: ProviderMeta, ollamaUrl: string) {
   const auth = provider.auth.find((method) => method.kind === 'url');
   const fallback = copy.settings.providers.address(provider.label);
   if (auth?.kind !== 'url') {
     return { label: fallback, start: '' };
   }
 
-  return { label: auth.label ?? fallback, start: provider.id === 'ollama' ? settings.value!.ollamaUrl : auth.defaultUrl };
+  return { label: auth.label ?? fallback, start: provider.id === 'ollama' ? ollamaUrl : auth.defaultUrl };
 }
 
 function UrlForm({ provider, hasModels, onClose }: { provider: ProviderMeta; hasModels: boolean; onClose: () => void }) {
-  const field = urlField(provider);
+  const { settings } = useSettingsScope();
+  const { connectOllama } = useProviders();
+  const field = urlField(provider, settings.value!.ollamaUrl);
   const [url, setUrl] = useState(field.start);
   const [busy, setBusy] = useState(false);
   const connect = async () => {
@@ -189,6 +186,7 @@ function UrlForm({ provider, hasModels, onClose }: { provider: ProviderMeta; has
 }
 
 export function UrlProviderCard({ provider }: { provider: ProviderMeta }) {
+  const { settings } = useSettingsScope();
   const count = settings.value!.models.filter((model) => model.provider === provider.id).length;
   const [open, setOpen] = useState(false);
   const closedLabel = count ? copy.settings.providers.manage : copy.common.connect;
@@ -216,6 +214,8 @@ export function UrlProviderCard({ provider }: { provider: ProviderMeta }) {
 }
 
 export function CustomCard({ id }: { id: string }) {
+  const { settings } = useSettingsScope();
+  const { removeCustomProvider } = useProviders();
   const current = settings.value!;
   const custom = current.customProviders.find((candidate) => candidate.id === id)!;
   const count = current.models.filter((model) => model.provider === id).length;
@@ -241,6 +241,7 @@ export function CustomCard({ id }: { id: string }) {
 }
 
 export function AddCustomProvider() {
+  const { addCustomProvider } = useProviders();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
@@ -310,10 +311,12 @@ function SectionHeading({ children }: { children: string }) {
 }
 
 export function Providers() {
+  const { settings, placeId } = useSettingsScope();
+  const { refreshProviderUsage } = useProviders();
   const current = settings.value!;
   useEffect(() => {
     void refreshProviderUsage();
-  }, []);
+  }, [refreshProviderUsage]);
 
   const isConnected = (provider: ProviderMeta) => {
     if (isUrlOnly(provider)) {
@@ -323,7 +326,7 @@ export function Providers() {
     return !!current.authStatus[provider.id]?.connected || !!current.keys[provider.id];
   };
 
-  const host = places.value.find((place) => place.id === currentPlace.value);
+  const host = places.value.find((place) => place.id === placeId);
   const managed = current.providers.filter((provider) => provider.source);
   const regular = current.providers.filter((provider) => !provider.source && (!host || isConnected(provider)));
   const connected = regular.filter(isConnected);

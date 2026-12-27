@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { CatalogPlugin, InstalledPlugin } from '../../../../shared/ipc';
-import { api } from '@/api';
+import { useSettingsScope } from '../../state/settings-scope';
 import { Alert } from '../ui/alert';
 import { PluginDetail } from './plugin-detail';
 import { Catalog, InstalledList, useCatalogFilter } from './plugin-lists';
@@ -15,6 +15,7 @@ interface PluginsProps {
 }
 
 export function Plugins({ tab, description, onTabChange }: PluginsProps) {
+  const { api } = useSettingsScope();
   const plugins = usePlugins();
   const { state, busy, err, call } = plugins;
   const [detail, setDetail] = useState<(CatalogPlugin | InstalledPlugin) | null>(null);

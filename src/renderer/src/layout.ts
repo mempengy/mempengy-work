@@ -1,5 +1,6 @@
 import { computed, effect, signal, untracked } from '@preact/signals';
 import { windowStore } from '@/lib/store';
+import { renderSurface } from './surface';
 import { focusedPaneId, keepPerPane, newChatStarted, openPanes, paneFor, topLeftPaneId } from './state/pane-workspace';
 
 const load = (key: string, fallback: number) => {
@@ -11,11 +12,21 @@ const load = (key: string, fallback: number) => {
 export const SIDEBAR = { min: 200, max: 420, def: 256 };
 export const PANE = { min: 320, max: 1400, def: 640 };
 export const CHAT_MIN = 400;
+const WEB_SIDEBAR_MIN = 232;
 const HAS_TRAFFIC_LIGHTS = typeof window !== 'undefined' && window.pengy?.platform === 'darwin';
 /** Left inset clearing the macOS traffic lights in the hiddenInset titlebar (12px on Web / non-macOS). */
 export const TRAFFIC_LIGHT_W = HAS_TRAFFIC_LIGHTS ? 84 : 12;
-/** Chat header left padding when the sidebar is collapsed, clearing traffic lights + anchored window nav cluster. */
-export const HEADER_COLLAPSED_PL = HAS_TRAFFIC_LIGHTS ? 184 : 112;
+/** Minimum sidebar width: web reserves extra room for the top-left brand alongside the nav controls. */
+export const sidebarMinW = () => (renderSurface() === 'web' ? WEB_SIDEBAR_MIN : SIDEBAR.min);
+
+/** Chat header left padding when the sidebar is collapsed, clearing traffic lights (or web brand mark) + anchored window nav cluster. */
+export function headerCollapsedPl(): number {
+  if (HAS_TRAFFIC_LIGHTS) {
+    return 184;
+  }
+
+  return renderSurface() === 'web' ? 152 : 112;
+}
 /** Header right padding when it reaches the window's right edge, clearing the anchored right-pane toggle button. */
 export const HEADER_RIGHT_CLEARANCE = 44;
 /** Below this viewport width the sidebar and right pane float over the chat as drawers instead of squeezing it. */
@@ -54,10 +65,10 @@ export const sidebarOpen = signal(true);
 /** Widest the sidebar may be: never starves the chat, and leaves room for the pane's minimum when it is open. */
 export const sidebarMaxW = () =>
   overlayMode()
-    ? Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, vw.value - DRAWER_GAP))
-    : Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, vw.value - CHAT_MIN - (sidePaneOpen.value ? PANE.min : 0)));
+    ? Math.max(sidebarMinW(), Math.min(SIDEBAR.max, vw.value - DRAWER_GAP))
+    : Math.max(sidebarMinW(), Math.min(SIDEBAR.max, vw.value - CHAT_MIN - (sidePaneOpen.value ? PANE.min : 0)));
 /** Effective sidebar width while drawn: the user's width, clamped to what the viewport allows. */
-export const effSidebarW = () => Math.min(sidebarW.value, sidebarMaxW());
+export const effSidebarW = () => Math.max(sidebarMinW(), Math.min(sidebarW.value, sidebarMaxW()));
 /** Widest the right pane may be: leaves room for the sidebar (if open) and the chat minimum. */
 export const paneMaxW = () =>
   overlayMode()

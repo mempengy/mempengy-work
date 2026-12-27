@@ -211,18 +211,22 @@ export class ProjectStore {
     return row ? toProject(row) : undefined;
   }
 
-  async createWorkspace(name: string): Promise<void> {
+  async createWorkspace(name: string): Promise<WorkspaceInfo> {
     await this.ready();
-    await this.insertWorkspace(name);
+
+    return this.insertWorkspace(name);
   }
 
   async renameWorkspace(id: string, name: string): Promise<void> {
     await this.ready();
-    await this.db
+    const result = await this.db
       .updateTable('workspaces')
       .set({ name: clean(name, copy.system.projects.workspace) })
       .where('id', '=', id)
-      .execute();
+      .executeTakeFirst();
+    if (!result.numUpdatedRows) {
+      throw new Error(copy.system.projects.noWorkspace);
+    }
   }
 
   private async assertDeletable(id: string): Promise<void> {

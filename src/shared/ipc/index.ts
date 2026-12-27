@@ -25,6 +25,7 @@ export type {
 } from '../provider';
 export * from './common';
 export * from './settings';
+export type { InstructionsTarget } from './settings-channels';
 export * from './chats';
 export * from './projects';
 export * from './artifacts';

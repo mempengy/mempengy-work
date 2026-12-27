@@ -13,22 +13,7 @@ export {
   settingsTab,
   updateSettings
 } from './settings';
-export {
-  addCustomProvider,
-  cancelDeviceAuth,
-  clearKey,
-  connectOllama,
-  connectProviderAuthState,
-  connectProviderUsage,
-  openProviderAuthUrl,
-  providerAuthStates,
-  providerUsage,
-  refreshProviderUsage,
-  removeCustomProvider,
-  saveKey,
-  startDeviceAuth,
-  usageLoading
-} from './providers';
+export { connectProviderAuthState, connectProviderUsage, providerAuthStates, providerUsage, refreshProviderUsage, usageLoading } from './providers';
 export {
   activeId,
   activeProjectId,
@@ -78,7 +63,8 @@ export {
   pluginSection,
   searchOpen,
   selectThread,
-  setAppMode
+  setAppMode,
+  switchWorkspace
 } from './navigation';
 export {
   createProject,

@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { SkillInfo } from '../../../../shared/ipc';
-import { baseName, personaName, settings } from '@/state';
-import { api } from '@/api';
+import { baseName } from '@/state';
+import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
@@ -15,6 +15,7 @@ type Where = 'user' | 'project';
 
 /** What is being written for a new skill. */
 function useSkillDraft(onClose: () => void, onCreated: (skills: SkillInfo[]) => void) {
+  const { api } = useSettingsScope();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [name, setName] = useState('');
@@ -51,6 +52,7 @@ function useSkillDraft(onClose: () => void, onCreated: (skills: SkillInfo[]) => 
 
 /** Everywhere, or only in the open folder. */
 function ScopePicker({ where, onWhere }: { where: Where; onWhere: (where: Where) => void }) {
+  const { settings } = useSettingsScope();
   const { workspace } = settings.value!;
   const choices = [
     ['user', copy.settings.skills.create.everywhere],
@@ -79,6 +81,7 @@ function ScopePicker({ where, onWhere }: { where: Where; onWhere: (where: Where)
 }
 
 export function NewSkillDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (skills: SkillInfo[]) => void }) {
+  const { settings, personaName } = useSettingsScope();
   const draft = useSkillDraft(onClose, onCreated);
 
   return (

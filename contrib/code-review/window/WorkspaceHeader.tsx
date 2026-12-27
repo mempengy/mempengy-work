@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronRight, Columns2, GitMerge, GitPullRequest, PanelLeft, Rows2, Search, SlidersHorizontal } from 'lucide-preact';
-import { cn, HEADER_COLLAPSED_PL, personaName, sidebarOpen } from '../../../src/feature-api/renderer';
+import { cn, headerCollapsedPl, personaName, sidebarOpen } from '../../../src/feature-api/renderer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -79,7 +79,7 @@ export function WorkspaceHeader({
   return (
     <header
       class="drag flex h-12 shrink-0 items-center gap-2 border-b bg-background pr-3"
-      style={{ paddingLeft: sidebarOpen.value ? 12 : HEADER_COLLAPSED_PL }}
+      style={{ paddingLeft: sidebarOpen.value ? 12 : headerCollapsedPl() }}
     >
       <Tip label={copy.diff.allReviews}>
         <Button variant="ghost" size="icon" aria-label={copy.diff.allReviews} onClick={close}>

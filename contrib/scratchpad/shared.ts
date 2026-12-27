@@ -4,17 +4,6 @@
  */
 import { defineContract, type FeatureManifest } from '../../src/feature-api/contract';
 
-export const scratchpad: FeatureManifest = {
-  id: 'scratchpad',
-  tools: {
-    scratchpad_read: { effect: 'internal', limits: { repeat: 'guard', rereadable: true } },
-    scratchpad_write: { effect: 'internal', limits: { repeat: 'guard', changes: true } }
-  },
-  toolGroups: {
-    scratchpad: { summary: 'a short note about this chat that you and the user both edit', tools: ['scratchpad_read', 'scratchpad_write'] }
-  }
-};
-
 export interface ScratchpadApi {
   isEnabled: () => boolean;
   setEnabled: (on: boolean) => void;
@@ -27,6 +16,19 @@ export interface ScratchpadEvents {
   changed: { threadId: string; text: string };
 }
 
-export const scratchpadContract = defineContract<ScratchpadApi, ScratchpadEvents>(scratchpad.id, {
-  scoped: { read: [0], write: [0] }
+export const scratchpadContract = defineContract<ScratchpadApi, ScratchpadEvents>('scratchpad', {
+  scoped: { read: [0], write: [0] },
+  events: { changed: (note, scope) => ({ ...note, threadId: scope(note.threadId) }) }
 });
+
+export const scratchpad: FeatureManifest = {
+  id: 'scratchpad',
+  ipc: scratchpadContract,
+  tools: {
+    scratchpad_read: { effect: 'internal', limits: { repeat: 'guard', rereadable: true } },
+    scratchpad_write: { effect: 'internal', limits: { repeat: 'guard', changes: true } }
+  },
+  toolGroups: {
+    scratchpad: { summary: 'a short note about this chat that you and the user both edit', tools: ['scratchpad_read', 'scratchpad_write'] }
+  }
+};

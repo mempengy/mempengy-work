@@ -81,7 +81,12 @@ export interface ComputerEvents {
   session: ComputerSessionState | null;
 }
 
-export const computerContract = defineContract<ComputerApi, ComputerEvents>('computer');
+const scopeSession = (session: ComputerSessionState | null, scope: (id: string) => string) => session && { ...session, threadId: scope(session.threadId) };
+
+export const computerContract = defineContract<ComputerApi, ComputerEvents>('computer', {
+  results: { session: scopeSession },
+  events: { session: scopeSession }
+});
 
 export type ComputerPermission = 'accessibility' | 'screen';
 

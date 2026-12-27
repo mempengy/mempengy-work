@@ -1,4 +1,3 @@
-import { managingPlace, isManagingPlugins, currentPlace, hostCapabilities, invokeAtPlace } from '../api';
 import { PlacePicker } from './sidebar/PlacePicker';
 import { capabilitiesForPlace, places } from '../state/library';
 import { CloudsSettings } from './settings/clouds';
@@ -23,12 +22,10 @@ import {
 } from 'lucide-preact';
 import { lazy, Suspense } from 'preact/compat';
 import { Fragment } from 'preact';
-import { batch } from '@preact/signals';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { notice, personaName, pluginSection, settings, settingsOpen, settingsTab } from '@/state';
-import { guarded } from '../state/notice';
-import { setHostSettings } from '../state/settings';
+import { useEffect } from 'preact/hooks';
 import { overlays } from '@/layout';
+import { notice, personaName, pluginSection, settingsOpen, settingsTab } from '@/state';
+import { SettingsContext, useSettingsSession } from '../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { DialogFrame } from './ui/dialog';
@@ -49,7 +46,7 @@ const Data = lazy(() => import('./settings/data').then((module) => ({ default: m
 const Advanced = lazy(() => import('./settings/advanced').then((module) => ({ default: module.Advanced })));
 const Usage = lazy(() => import('./settings/usage').then((module) => ({ default: module.Usage })));
 
-const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
+const tabs = (name: string, featurePage: SettingsSlot | undefined, placeId: string | null) =>
   [
     {
       id: 'providers',
@@ -74,7 +71,7 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
       icon: ScrollText,
       blurb: copy.settings.tabs.instructions.blurb(name)
     },
-    ...settingsSections()
+    ...settingsSections(placeId, capabilitiesForPlace(placeId))
       .filter((section) => section.group === 'personalize')
       .map((section) => ({
         id: section.id,
@@ -83,7 +80,7 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
         icon: section.icon,
         blurb: section.blurb(name)
       })),
-    ...settingsSections()
+    ...settingsSections(placeId, capabilitiesForPlace(placeId))
       .filter((section) => section.group === 'system')
       .map((section) => ({ id: section.id, group: copy.settings.tabs.groups.system, label: section.label, icon: section.icon, blurb: section.blurb(name) })),
     ...(window.pengy?.surface === 'electron'
@@ -131,7 +128,7 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
           } as const
         ]
       : []),
-    ...settingsSections()
+    ...settingsSections(placeId, capabilitiesForPlace(placeId))
       .filter((section) => !section.group)
       .map((section) => ({
         id: section.id,
@@ -172,7 +169,7 @@ function SettingsNav({ entries, scope, onScope }: { entries: readonly ReturnType
 
 const PANEL_CLASS = 'outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]';
 
-function SettingsPanels({ featurePage }: { featurePage: SettingsSlot | undefined }) {
+function SettingsPanels({ featurePage, placeId }: { featurePage: SettingsSlot | undefined; placeId: string | null }) {
   return (
     <>
       <RadixTabs.Content value="providers" class={PANEL_CLASS}>
@@ -198,7 +195,7 @@ function SettingsPanels({ featurePage }: { featurePage: SettingsSlot | undefined
           <featurePage.Component />
         </RadixTabs.Content>
       )}
-      {settingsSections().map((section) => (
+      {settingsSections(placeId, capabilitiesForPlace(placeId)).map((section) => (
         <RadixTabs.Content key={section.id} value={section.id} class={PANEL_CLASS}>
           <section.Component />
         </RadixTabs.Content>
@@ -216,114 +213,75 @@ function SettingsPanels({ featurePage }: { featurePage: SettingsSlot | undefined
   );
 }
 
-function useSettingsScope(open: boolean) {
-  const scope = currentPlace.value ?? '';
-  const [isLoading, setLoading] = useState(false);
-  const request = useRef({ revision: 0 }).current;
-
-  const applyScope = async (nextScope: string) => {
-    const revision = ++request.revision;
-    const placeId = nextScope || null;
-    const previousPlace = currentPlace.peek();
-    notice.value = null;
-    setLoading(true);
-    const result = await guarded(invokeAtPlace(placeId, 'settings:get'));
-    if (revision !== request.revision || !settingsOpen.peek()) {
-      return;
-    }
-
-    setLoading(false);
-    if (result && currentPlace.peek() === previousPlace) {
-      batch(() => {
-        currentPlace.value = placeId;
-        hostCapabilities.value = capabilitiesForPlace(placeId);
-        setHostSettings(result);
-      });
-    }
-  };
-
+export function SettingsDialog() {
+  const open = settingsOpen.value;
+  const { session, isLoading, applyScope } = useSettingsSession(open);
   useEffect(() => {
     if (!open) {
       return;
     }
 
-    const previousPlace = currentPlace.peek();
-    const previousSettings = settings.peek();
-    overlays.value++; // hides the native view, which would paint over the dialog
-    notice.value = null;
-    setLoading(false);
+    overlays.value++;
 
-    return () => {
-      request.revision++;
-      overlays.value--;
-      if (currentPlace.peek() !== previousPlace) {
-        batch(() => {
-          currentPlace.value = previousPlace;
-          hostCapabilities.value = capabilitiesForPlace(previousPlace);
-          settings.value = previousSettings;
-        });
-      }
-    };
-  }, [open, request]);
-
-  return { scope, isLoading, applyScope };
-}
-
-export function SettingsDialog() {
-  const open = settingsOpen.value;
-  const { scope, isLoading, applyScope } = useSettingsScope(open);
-  if (!settings.value) {
+    return () => void overlays.value--;
+  }, [open]);
+  if (!session?.settings.value) {
     return null;
   }
 
-  const featurePage = chatSlots.settings?.isShown() ? chatSlots.settings : undefined;
-  const TABS = tabs(personaName(), featurePage).filter((entry) =>
+  const scope = session.placeId ?? '';
+  const featurePage = chatSlots.settings?.isShown(session.placeId) ? chatSlots.settings : undefined;
+  const TABS = tabs(session.personaName(), featurePage, session.placeId).filter((entry) =>
     supportsHostEnvironment((entry as { environments?: readonly HostEnvironment[] }).environments, Boolean(scope))
   );
   const tab = TABS.find((tab) => tab.id === settingsTab.value) ?? TABS[0];
 
   return (
-    <RadixDialog.Root open={open} onOpenChange={(isOpen) => (settingsOpen.value = isOpen)}>
-      <DialogFrame aria-describedby={undefined} class="h-[640px] max-h-[90vh] w-[880px] max-w-[94vw] flex-row">
-        <RadixTabs.Root
-          orientation="vertical"
-          value={tab.id}
-          onValueChange={(value) => {
-            settingsTab.value = value as typeof tab.id;
+    <SettingsContext.Provider value={session}>
+      <RadixDialog.Root open={open} onOpenChange={(isOpen) => (settingsOpen.value = isOpen)}>
+        <DialogFrame aria-describedby={undefined} class="h-[640px] max-h-[90vh] w-[880px] max-w-[94vw] flex-row">
+          <RadixTabs.Root
+            orientation="vertical"
+            value={tab.id}
+            onValueChange={(value) => {
+              settingsTab.value = value as typeof tab.id;
 
-            return (notice.value = null);
-          }}
-          class="flex min-h-0 w-full"
-        >
-          <SettingsNav entries={TABS} scope={scope} onScope={applyScope} />
-          <div class="flex min-w-0 flex-1 flex-col">
-            <header class="flex items-start gap-3 border-b px-6 py-4">
-              <div class="flex-1">
-                <h2 class="text-[15px] font-semibold">{tab.label}</h2>
-                <p class="mt-0.5 text-[13px] text-muted-foreground">{tab.blurb}</p>
-              </div>
-              <RadixDialog.Close asChild>
-                <Button variant="ghost" size="icon" aria-label={copy.settings.dialog.close}>
-                  <X size={15} />
-                </Button>
-              </RadixDialog.Close>
-            </header>
-            <div class="scroll-y min-h-0 flex-1 select-text px-6 py-5">
-              {notice.value && (
-                <div role="alert" class="mb-3 flex items-start gap-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
-                  <AlertCircle size={14} class="mt-px shrink-0" />
-                  <span class="flex-1 break-words">{notice.value}</span>
-                  <button class="shrink-0 opacity-70 hover:opacity-100" aria-label={copy.settings.dialog.dismiss} onClick={() => (notice.value = null)}>
-                    <X size={13} />
-                  </button>
+              return (notice.value = null);
+            }}
+            class="flex min-h-0 w-full"
+          >
+            <SettingsNav entries={TABS} scope={scope} onScope={applyScope} />
+            <div class="flex min-w-0 flex-1 flex-col">
+              <header class="flex items-start gap-3 border-b px-6 py-4">
+                <div class="flex-1">
+                  <h2 class="text-[15px] font-semibold">{tab.label}</h2>
+                  <p class="mt-0.5 text-[13px] text-muted-foreground">{tab.blurb}</p>
                 </div>
-              )}
-              <Suspense fallback={copy.common.loading}>{isLoading ? copy.common.loading : <SettingsPanels key={scope} featurePage={featurePage} />}</Suspense>
+                <RadixDialog.Close asChild>
+                  <Button variant="ghost" size="icon" aria-label={copy.settings.dialog.close}>
+                    <X size={15} />
+                  </Button>
+                </RadixDialog.Close>
+              </header>
+              <div class="scroll-y min-h-0 flex-1 select-text px-6 py-5">
+                {notice.value && (
+                  <div role="alert" class="mb-3 flex items-start gap-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
+                    <AlertCircle size={14} class="mt-px shrink-0" />
+                    <span class="flex-1 break-words">{notice.value}</span>
+                    <button class="shrink-0 opacity-70 hover:opacity-100" aria-label={copy.settings.dialog.dismiss} onClick={() => (notice.value = null)}>
+                      <X size={13} />
+                    </button>
+                  </div>
+                )}
+                <Suspense fallback={copy.common.loading}>
+                  {isLoading ? copy.common.loading : <SettingsPanels key={scope} featurePage={featurePage} placeId={session.placeId} />}
+                </Suspense>
+              </div>
             </div>
-          </div>
-        </RadixTabs.Root>
-      </DialogFrame>
-    </RadixDialog.Root>
+          </RadixTabs.Root>
+        </DialogFrame>
+      </RadixDialog.Root>
+    </SettingsContext.Provider>
   );
 }
 
@@ -331,19 +289,24 @@ type PluginSection = 'discover' | 'installed' | 'connectors' | 'skills';
 
 export function PluginsWorkspace() {
   const section = pluginSection.value;
-  useEffect(() => {
-    managingPlace.value = currentPlace.peek() ?? '';
-    isManagingPlugins.value = true;
-
-    return () => void (isManagingPlugins.value = false);
-  }, []);
+  const { session, applyScope, isLoading } = useSettingsSession(true, false);
   const sections = [
     { id: 'discover', label: copy.settings.plugins.discover.label, icon: Store, description: copy.settings.plugins.discover.blurb },
     { id: 'installed', label: copy.settings.plugins.installed.label, icon: Puzzle, description: copy.settings.plugins.installed.blurb },
-    { id: 'connectors', label: copy.settings.plugins.connectors.label, icon: Plug, description: copy.settings.plugins.connectors.blurb(personaName()) },
-    { id: 'skills', label: copy.settings.plugins.skills.label, icon: Sparkles, description: copy.settings.plugins.skills.blurb(personaName()) }
+    {
+      id: 'connectors',
+      label: copy.settings.plugins.connectors.label,
+      icon: Plug,
+      description: copy.settings.plugins.connectors.blurb(session?.personaName() ?? personaName())
+    },
+    {
+      id: 'skills',
+      label: copy.settings.plugins.skills.label,
+      icon: Sparkles,
+      description: copy.settings.plugins.skills.blurb(session?.personaName() ?? personaName())
+    }
   ] as const;
-  if (!settings.value) {
+  if (!session?.settings.value || isLoading) {
     return (
       <main class="flex min-w-0 flex-1 flex-col bg-background">
         <div class="drag h-12 shrink-0" />
@@ -367,29 +330,31 @@ export function PluginsWorkspace() {
                 <p class="mt-0.5 text-[13px] text-muted-foreground">{copy.settings.plugins.subtitle}</p>
               </div>
             </div>
-            <PlacePicker managing selected={managingPlace.value} onPick={(id) => (managingPlace.value = id)} class="shrink-0" />
+            <PlacePicker managing selected={session.placeId} onPick={(id) => void applyScope(id ?? '')} class="shrink-0" />
           </div>
-          <Tabs key={managingPlace.value} value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} class="flex flex-col">
-            <TabsList aria-label={copy.settings.plugins.sections} class="w-fit shrink-0">
+          <SettingsContext.Provider value={session}>
+            <Tabs key={session.placeId} value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} class="flex flex-col">
+              <TabsList aria-label={copy.settings.plugins.sections} class="w-fit shrink-0">
+                {sections.map((section) => (
+                  <TabsTrigger key={section.id} value={section.id}>
+                    <section.icon size={14} /> {section.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
               {sections.map((section) => (
-                <TabsTrigger key={section.id} value={section.id}>
-                  <section.icon size={14} /> {section.label}
-                </TabsTrigger>
+                <TabsContent key={section.id} value={section.id} class="mt-0 pb-8 pt-3.5">
+                  {section.id === 'discover' || section.id === 'installed' ? (
+                    <Plugins tab={section.id} description={section.description} onTabChange={(tab) => (pluginSection.value = tab)} />
+                  ) : (
+                    <>
+                      <p class="mb-4 text-[13px] text-muted-foreground">{section.description}</p>
+                      {section.id === 'connectors' ? <Connectors /> : <Skills />}
+                    </>
+                  )}
+                </TabsContent>
               ))}
-            </TabsList>
-            {sections.map((section) => (
-              <TabsContent key={section.id} value={section.id} class="mt-0 pb-8 pt-3.5">
-                {section.id === 'discover' || section.id === 'installed' ? (
-                  <Plugins tab={section.id} description={section.description} onTabChange={(tab) => (pluginSection.value = tab)} />
-                ) : (
-                  <>
-                    <p class="mb-4 text-[13px] text-muted-foreground">{section.description}</p>
-                    {section.id === 'connectors' ? <Connectors /> : <Skills />}
-                  </>
-                )}
-              </TabsContent>
-            ))}
-          </Tabs>
+            </Tabs>
+          </SettingsContext.Provider>
         </div>
       </div>
     </main>

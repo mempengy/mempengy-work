@@ -8,7 +8,7 @@ import { guarded } from './notice';
 export const settings = signal<PublicSettings | null>(null);
 
 /** What the assistant is called: the persona name from Settings. Use it wherever the UI speaks of the agent; "Mempengy" is the app. */
-export const personaName = () => settings.value?.profile.personaName || DEFAULT_PERSONA;
+export const personaName = (current = settings.value) => current?.profile.personaName || DEFAULT_PERSONA;
 export const settingsOpen = signal(false);
 export const settingsTab = signal<
   | 'providers'
@@ -62,5 +62,5 @@ export const pickWorkspace = async () => void (settings.value = (await guarded(a
 
 export const setWorkspace = async (path: string) => void (settings.value = (await guarded(api.workspace.set(path))) ?? settings.value);
 
-export const providerLabel = (id: string) =>
-  settings.value?.customProviders.find((provider) => provider.id === id)?.name ?? settings.value?.providers.find((provider) => provider.id === id)?.label ?? id;
+export const providerLabel = (id: string, current = settings.value) =>
+  current?.customProviders.find((provider) => provider.id === id)?.name ?? current?.providers.find((provider) => provider.id === id)?.label ?? id;

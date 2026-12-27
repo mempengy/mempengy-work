@@ -6,7 +6,7 @@ import { usePaneView } from './pane-view';
 import {
   clamp,
   dragging,
-  HEADER_COLLAPSED_PL,
+  headerCollapsedPl,
   PANE,
   isPaneFullWidth,
   isPaneShown,
@@ -192,7 +192,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   // The window buttons sit over the top-left pane while the sidebar is closed (or floats). A pane that reaches under them, full
   // width or floating over a narrow chat, starts its tabs after them.
   const isUnderWindowButtons = (!sidebarOpen.value || overlayMode()) && (pane ? pane.isTopLeft : true);
-  const startGap = isUnderWindowButtons ? Math.max(12, HEADER_COLLAPSED_PL - (availableWidth - width)) : 12;
+  const startGap = isUnderWindowButtons ? Math.max(12, headerCollapsedPl() - (availableWidth - width)) : 12;
   // Two split panes on one chat check its documents once, in the pane that shows what the agent opens.
   useDocSync(!paneId || paneFor(id) === paneId ? id : null);
   const lay = layoutOf(id, paneId);

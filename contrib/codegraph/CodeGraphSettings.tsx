@@ -4,10 +4,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { copy } from './copy';
 import { DEFAULT_DIR_NAME, isValidDirName } from './shared';
-import { dirName, restartRequired, setDirName } from './state';
+import { useSettingsScope } from '../../src/feature-api/renderer';
+import { codegraphSettings, setDirName } from './state';
 
 export function CodeGraphSettings() {
-  const current = dirName.value;
+  const { placeId } = useSettingsScope();
+  const { dirName: current, restartRequired } = codegraphSettings.read(placeId);
   const [draft, setDraft] = useState(current);
   const [error, setError] = useState('');
 
@@ -26,7 +28,7 @@ export function CodeGraphSettings() {
 
     setError('');
     try {
-      await setDirName(trimmed);
+      await setDirName(trimmed, placeId);
     } catch {
       setError(copy.dirInvalid);
     }
@@ -64,7 +66,7 @@ export function CodeGraphSettings() {
         {error && <div class="text-xs text-destructive">{error}</div>}
         {!error && draft.trim() && !valid && <div class="text-xs text-destructive">{copy.dirInvalid}</div>}
       </div>
-      {restartRequired.value && (
+      {restartRequired && (
         <div class="flex items-start gap-2.5 rounded-lg bg-muted/60 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
           <RotateCw size={14} class="mt-0.5 shrink-0 text-primary" />
           <span>{copy.restartNotice}</span>

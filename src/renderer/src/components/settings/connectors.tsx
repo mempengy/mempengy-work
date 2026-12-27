@@ -3,12 +3,11 @@ import { useState } from 'preact/hooks';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
-import { api } from '@/api';
+import { useSettingsScope } from '../../state/settings-scope';
 import { Input } from '../ui/input';
 import { Field } from './shared';
 import { ConnectorCard } from './connector-card';
 import { useConnectorList } from './connector-list';
-import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 
 /** Example names, the same in every language. */
@@ -302,6 +301,8 @@ function AddConnectorForm({ form, isBusy, onCancel, onAdd }: AddConnectorFormPro
 }
 
 function NoConnectors({ onAdd }: { onAdd: () => void }) {
+  const { personaName } = useSettingsScope();
+
   return (
     <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
       <Plug size={22} class="text-muted-foreground" />
@@ -318,7 +319,8 @@ function NoConnectors({ onAdd }: { onAdd: () => void }) {
 }
 
 export function Connectors() {
-  const { list, busy, err, setErr, signing, run, signIn } = useConnectorList();
+  const { api, placeId } = useSettingsScope();
+  const { list, busy, err, setErr, signing, run, signIn } = useConnectorList(placeId);
   const [adding, setAdding] = useState(false);
   const form = useConnectorForm();
   const [openTools, setOpenTools] = useState<string | null>(null);

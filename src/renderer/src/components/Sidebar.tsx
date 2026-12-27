@@ -2,11 +2,12 @@ import { PlaceSwitch } from './sidebar/PlacePicker';
 import { useMemo, useState } from 'preact/hooks';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../shared/ipc';
 import { activeWorkspaceId, threads, workspaceTree } from '@/state';
-import { loadNextPage, placeFilter, placeOf } from '../state/library';
+import { loadNextPage, placeFilter, placeOf, threadWorkspace } from '../state/library';
 import { cn } from '@/lib/utils';
-import { clamp, dragging, effSidebarW, overlayMode, SIDEBAR, sidebarMaxW, sidebarW, windowResizing } from '@/layout';
+import { clamp, dragging, effSidebarW, overlayMode, SIDEBAR, sidebarMaxW, sidebarMinW, sidebarW, windowResizing } from '@/layout';
 import { ResizeHandle } from './ui/resize';
-import { ProjectDialog, WorkspaceDialog } from './ProjectDialog';
+import { ProjectDialog } from './ProjectDialog';
+import { WorkspaceDialog } from './WorkspaceDialog';
 import { ExportDialog } from './ExportDialog';
 import { SidebarNav } from './sidebar/SidebarNav';
 import { WorkspaceMenu } from './sidebar/WorkspaceMenu';
@@ -26,8 +27,6 @@ function useWorkspaceChats() {
     const wsProjects = activeWs ? tree.projects.filter((project) => project.workspaceId === activeWs.id) : [];
     const allProjectIds = new Set(tree.projects.map((project) => project.id));
     const wsIds = new Set(placeWorkspaces.map((workspace) => workspace.id));
-    /** Chats with no (or a dangling) workspace fall back to the first workspace of the active place. */
-    const effWsId = (thread: ThreadRow) => (thread.workspaceId && wsIds.has(thread.workspaceId) ? thread.workspaceId : (placeWorkspaces[0]?.id ?? null));
     const byProject = new Map<string, ThreadRow[]>();
     const standalone: ThreadRow[] = [];
     for (const thread of allThreads) {
@@ -39,7 +38,7 @@ function useWorkspaceChats() {
         const group = byProject.get(thread.projectId) ?? [];
         group.push(thread);
         byProject.set(thread.projectId, group);
-      } else if (!activeWs || effWsId(thread) === activeWs.id) {
+      } else if (!activeWs || threadWorkspace(thread) === activeWs.id) {
         standalone.push(thread);
       }
     }
@@ -75,7 +74,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
       {open && (
         <ResizeHandle
           edge="right"
-          onDrag={(clientX) => (sidebarW.value = clamp(clientX, SIDEBAR.min, sidebarMaxW()))}
+          onDrag={(clientX) => (sidebarW.value = clamp(clientX, sidebarMinW(), sidebarMaxW()))}
           onReset={() => (sidebarW.value = SIDEBAR.def)}
         />
       )}

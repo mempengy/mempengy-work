@@ -1,13 +1,11 @@
-import { useEffect, useState } from 'preact/hooks';
-import { cn, contribClient, Dot, notice, personaName } from '../../../src/feature-api/renderer';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { cn, contribClient, useSettingsScope, Dot, notice } from '../../../src/feature-api/renderer';
 import { copy as sharedCopy, errorMessage } from '../../../src/feature-api/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SEARCH_PROVIDERS, type SearchProviderId, type SearchProviderInfo, type SearchSettingsView } from '../common/providers';
 import { copy } from '../copy';
 import { webContract } from '../shared';
-
-const webClient = contribClient(webContract);
 
 interface SearchKeyFieldsProps {
   provider: SearchProviderInfo;
@@ -72,13 +70,15 @@ function SearchUrlFields({ hint, draft, onDraft, onSave }: { hint: string; draft
 
 /** The Web search page in Settings: which service web_search asks, and its key or address. */
 export function WebSearchSettings() {
+  const { placeId, personaName } = useSettingsScope();
+  const webClient = useMemo(() => contribClient(webContract, placeId), [placeId]);
   const [current, setCurrent] = useState<SearchSettingsView | null>(null);
   const [keyDraft, setKeyDraft] = useState('');
   const [urlDraft, setUrlDraft] = useState('');
   const [isBusy, setBusy] = useState(false);
   useEffect(() => {
     void webClient.settings().then(setCurrent);
-  }, []);
+  }, [webClient]);
   useEffect(() => setUrlDraft(current?.searxngUrl ?? ''), [current?.searxngUrl]);
   if (!current) {
     return <div class="py-6 text-center text-xs text-muted-foreground">{sharedCopy.common.loading}</div>;

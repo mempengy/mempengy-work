@@ -43,6 +43,8 @@ export default {
     create: 'Create workspace',
     createIn: (place: string) => `Create in ${place}`,
     location: 'Location',
+    hostUnavailable: 'This cloud is unavailable. Choose an available location.',
+    creationFailed: 'The host did not return the new workspace.',
     example: 'e.g. Work, Personal, Client Acme',
     detail: 'Workspaces organize your projects without requiring a folder on disk.'
   },

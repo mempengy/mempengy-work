@@ -1,10 +1,12 @@
 /** Background workers: separate agents that each do one task in their own git worktree while the main agent carries on. */
+import { workerContract } from './common/ipc';
 import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 
 const changing: ContribTool = { effect: 'repo-change', chats: ['code'], limits: { repeat: 'guard', changes: true } };
 
 export const worker: FeatureManifest = {
   id: 'worker',
+  ipc: workerContract,
   // It starts and stops the workers' runs, hears when they end, sets their model and folder.
   capabilities: ['full-hooks', 'runs', 'core-stores'],
   // A worker's chat is the worker's own: out of the user's list, on the sandbox choice of the chat that started it, and alone with its task.

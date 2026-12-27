@@ -26,6 +26,12 @@ export interface BrowserEvents {
   frame: BrowserFrameEvent;
 }
 
+const scopeTab = <Tab extends BrowserTabInfo>(tab: Tab, scope: (id: string) => string): Tab => ({
+  ...tab,
+  id: scope(tab.id),
+  threadId: scope(tab.threadId)
+});
+
 export const browserContract = defineContract<BrowserApi, BrowserEvents>('browser', {
   scoped: {
     open: [0, 1],
@@ -37,7 +43,9 @@ export const browserContract = defineContract<BrowserApi, BrowserEvents>('browse
     control: [0],
     nav: [0],
     input: [0]
-  }
+  },
+  results: { open: scopeTab, working: (tabs, scope) => tabs.map((tab) => scopeTab(tab, scope)) },
+  events: { event: scopeTab, frame: (frame, scope) => ({ ...frame, tabId: scope(frame.tabId) }) }
 });
 
 /** What every browser tool but the one that reads the text returns may hold a view of the page. */
@@ -46,6 +54,7 @@ const showingPages = (tools: Record<string, ContribTool>): Record<string, Contri
 
 export const browser: FeatureManifest = {
   id: 'browser',
+  ipc: browserContract,
   environments: ['desktop', 'headless'],
   hostCapabilities: ['nativeBrowser', 'livestreamBrowser'],
   // It keeps one native view for each tab, in the windows, follows the chats' jobs and folders, and reads what the sandbox denies.

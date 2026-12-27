@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { applySettings } from '../../state/settings';
-import { settings, updateSettings, personaName } from '@/state';
+import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
-import { api, currentPlace } from '@/api';
 import { renderSurface } from '@/surface';
 import { Input } from '../ui/input';
 import { Switch } from '../ui/switch';
@@ -15,6 +13,7 @@ export const PRESETS = [32_000, 128_000, 200_000, 1_000_000];
 export const tokens = (count: number) => (count >= 1_000_000 ? `${+(count / 1_000_000).toFixed(1)}M` : `${Math.round(count / 1000)}k`);
 
 function SandboxSection() {
+  const { settings, updateSettings } = useSettingsScope();
   const current = settings.value!;
   const setSandbox = (patch: Partial<typeof current.sandbox>) => void updateSettings({ sandbox: { ...current.sandbox, ...patch } });
 
@@ -66,6 +65,7 @@ function SandboxSection() {
 }
 
 function ContextSection() {
+  const { api, settings, applySettings, personaName } = useSettingsScope();
   const current = settings.value!;
   const model = current.activeModel;
   const modelEntry = findModel(current.models, model);
@@ -127,14 +127,14 @@ function ContextSection() {
   );
 }
 
-const isLocalScope = () => renderSurface() !== 'web' && !currentPlace.value;
-
 export function Advanced() {
+  const { placeId } = useSettingsScope();
+
   return (
     <div class="space-y-6">
       <SandboxSection />
       <ContextSection />
-      {isLocalScope() && <CommandLineSection />}
+      {renderSurface() !== 'web' && !placeId && <CommandLineSection />}
     </div>
   );
 }

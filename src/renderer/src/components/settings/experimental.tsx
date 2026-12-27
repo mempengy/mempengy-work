@@ -2,11 +2,13 @@ import { FlaskConical } from 'lucide-preact';
 import { experimentalFeatures } from '@/contrib-host/registry';
 import { chatSlots } from '../../chat-slots';
 import { Switch } from '../ui/switch';
-import { personaName } from '../../state';
+import { useSettingsScope } from '../../state/settings-scope';
+import { capabilitiesForPlace } from '../../state/library';
 import { copy } from '../../../../themes/active';
 
 /** Switches for features that are still taking shape. Each one that is on gets its own page under Experimental. */
 export function Features() {
+  const { placeId, personaName } = useSettingsScope();
   const items = [
     ...(chatSlots.experimental
       ? [
@@ -15,18 +17,18 @@ export function Features() {
             icon: chatSlots.experimental.icon,
             title: chatSlots.experimental.title,
             body: chatSlots.experimental.body,
-            enabled: chatSlots.experimental.isEnabled(),
-            setEnabled: chatSlots.experimental.setEnabled
+            enabled: chatSlots.experimental.isEnabled(placeId),
+            setEnabled: (isOn: boolean) => chatSlots.experimental?.setEnabled(isOn, placeId)
           }
         ]
       : []),
-    ...experimentalFeatures().map((feature) => ({
+    ...experimentalFeatures(capabilitiesForPlace(placeId)).map((feature) => ({
       id: `contrib:${feature.id}`,
       icon: feature.icon,
       title: feature.title,
       body: feature.body,
-      enabled: feature.enabled(),
-      setEnabled: (isOn: boolean) => void feature.setEnabled(isOn)
+      enabled: feature.enabled(placeId),
+      setEnabled: (isOn: boolean) => void feature.setEnabled(isOn, placeId)
     }))
   ];
 

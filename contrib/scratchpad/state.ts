@@ -1,21 +1,14 @@
-import { signal } from '@preact/signals';
-import { contribClient, currentPlace, guarded } from '../../src/feature-api/renderer';
+import { contribClient, featureSettings } from '../../src/feature-api/renderer';
 import { scratchpadContract } from './shared';
 
 export const api = contribClient(scratchpadContract);
+const client = (placeId: string | null) => contribClient(scratchpadContract, placeId);
 
-export const enabled = signal(false);
-export const loadEnabled = async (isCurrent: () => boolean) => {
-  enabled.value = false;
-  const next = await guarded(api.isEnabled());
-  if (isCurrent()) {
-    enabled.value = !!next;
-  }
-};
-export const setEnabled = async (on: boolean) => {
-  const place = currentPlace.peek();
-  await api.setEnabled(on);
-  if (currentPlace.peek() === place) {
-    enabled.value = on;
-  }
-};
+export const enabled = featureSettings(false, (placeId) => client(placeId).isEnabled());
+export const setEnabled = (on: boolean, placeId: string | null) =>
+  enabled.update(
+    placeId,
+    client(placeId)
+      .setEnabled(on)
+      .then(() => on)
+  );

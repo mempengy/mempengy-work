@@ -9,7 +9,7 @@ import type { Attachment } from '../../src/shared/attachments';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DesktopKeys } from '../../src/main/server/byok';
@@ -356,9 +356,26 @@ test('desktop routing creates a cloud project, reopens its chat and reads its at
   try {
     const [library] = await manager.libraries();
     assert.ok('tree' in library);
-    const workspace = library.tree.workspaces[0].id;
-    const tree = (await manager.invokeScoped(host.id, 'projects:create', [workspace, 'Remote project', '', null, 'work'])) as WorkspaceTree;
-    const project = tree.projects.find((item) => item.name === 'Remote project')!;
+    const createdWorkspace = (await manager.invokeScoped(host.id, 'workspaces:create', ['Remote workspace'])) as WorkspaceTree & { createdId: string };
+    const workspace = createdWorkspace.createdId;
+    assert.equal(createdWorkspace.workspaces.find((item) => item.id === workspace)?.name, 'Remote workspace');
+    const tree = (await manager.invokeScoped(host.id, 'projects:create', [workspace, 'Remote project', '', null, 'work'])) as WorkspaceTree & {
+      createdId: string;
+    };
+    const project = tree.projects.find((item) => item.id === tree.createdId)!;
+    assert.equal(project.name, 'Remote project');
+    const second = (await manager.invokeScoped(host.id, 'projects:create', [workspace, 'Other project', '', null, 'work'])) as WorkspaceTree & {
+      createdId: string;
+    };
+    const other = second.projects.find((item) => item.id === second.createdId)!;
+    const target = { kind: 'project', projectId: project.id };
+    await manager.invokeScoped(host.id, 'projects:activate', [project.id]);
+    await manager.invokeScoped(host.id, 'instructions:project', [target]);
+    await manager.invokeScoped(host.id, 'projects:activate', [other.id]);
+    await manager.invokeScoped(host.id, 'instructions:saveProject', ['Pinned instructions', target]);
+    assert.equal(await readFile(join(project.folderPath!, 'AGENTS.md'), 'utf8'), 'Pinned instructions\n');
+    await assert.rejects(readFile(join(other.folderPath!, 'AGENTS.md'), 'utf8'), { code: 'ENOENT' });
+    await assert.rejects(manager.invokeScoped(host.id, 'instructions:saveProject', ['Missing target']));
     const args = ['Remote chat', project.id, workspace, 'work'];
     assert.equal(placeForCall('threads:create', args), host.id);
     const thread = (await manager.invokeScoped(host.id, 'threads:create', args)) as ThreadRow;

@@ -1,9 +1,8 @@
 import { ChevronLeft, ChevronRight, KeyRound, Loader2 } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { api, currentPlace } from '../api';
+import { api } from '../api';
+import { useSettingsScope } from '../state/settings-scope';
 import { places } from '../state/library';
-import { guarded } from '../state/notice';
-import { settings } from '@/state';
 import { copy } from '../../../themes/active';
 import { Button } from './ui/button';
 
@@ -124,7 +123,7 @@ function ConfirmShareView({
 
 /** Generic inline desktop key-sharing footer for the ModelSelect popover in cloud chats. */
 export function DesktopKeyShare({ onClose: _onClose }: { onClose: () => void }) {
-  const placeId = currentPlace.value;
+  const { placeId, settings, applySettings } = useSettingsScope();
   const host = places.value.find((item) => item.id === placeId);
   const [view, setView] = useState<ShareView>('idle');
   const [direction, setDirection] = useState<Direction>('next');
@@ -186,9 +185,8 @@ export function DesktopKeyShare({ onClose: _onClose }: { onClose: () => void }) 
 
     setIsSharing(true);
     try {
-      const updated = await guarded(api.places.shareKey(placeId, selectedProvider.id));
-      if (updated && currentPlace.peek() === placeId) {
-        settings.value = { ...updated, onboarded: true };
+      const updated = await applySettings(api.places.shareKey(placeId, selectedProvider.id));
+      if (updated) {
         navigate('idle');
         setSelectedProvider(null);
       }

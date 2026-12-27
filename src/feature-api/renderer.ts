@@ -18,7 +18,7 @@ export type {
 } from '../renderer/src/contrib-host/types';
 
 // Talking to the main half.
-export { contribClient, onContribEvent, onPlaceChange } from '../renderer/src/contrib-host/client';
+export { contribClient, onContribEvent, featureSettings } from '../renderer/src/contrib-host/client';
 
 // Tabs.
 export type { BodyProps, RunInfo, TabInfo } from '../renderer/src/components/rightpane/tab-def';
@@ -31,6 +31,7 @@ export { cn } from '../renderer/src/lib/utils';
 // What the browser uses.
 export { submitMessage } from '../renderer/src/agent';
 export { scopeIdForOwner } from '../shared/place-id';
+export { useSettingsScope } from '../renderer/src/state/settings-scope';
 export { api, currentPlace } from '../renderer/src/api';
 export { fillChatSlots } from '../renderer/src/chat-slots';
 export type { WorkedView } from '../renderer/src/chat-slots';
@@ -39,7 +40,7 @@ export { useLiveStream } from '../renderer/src/components/chat/use-live-stream';
 export { renderSurface, supportsNativeCapture } from '../renderer/src/surface';
 export type { RenderSurface } from '../renderer/src/surface';
 export { stream } from '../renderer/src/dev/fake-stream';
-export { dragging, HEADER_COLLAPSED_PL, isPaneShown, menusOverNativeView, overlays, resizeIntent, setPane, sidebarOpen } from '../renderer/src/layout';
+export { dragging, headerCollapsedPl, isPaneShown, menusOverNativeView, overlays, resizeIntent, setPane, sidebarOpen } from '../renderer/src/layout';
 export { ipcErrorMessage } from '../renderer/src/lib/errors';
 export { useIsPaneFocused, usePaneContext, usePaneId, usePaneThread, usePaneThreadId } from '../renderer/src/pane-context';
 export { appPage, notice, settings } from '../renderer/src/state';

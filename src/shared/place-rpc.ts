@@ -1,4 +1,5 @@
 import { scopedChannels } from '../../contrib/shared';
+import type { InstructionsTarget } from './ipc/settings-channels';
 import { decodePlaceId } from './place-id';
 
 /** Positions containing host-scoped IDs. Values outside these positions are user content. */
@@ -6,8 +7,6 @@ const ID_ARGUMENTS: Record<string, readonly number[]> = {
   'mcp:pending': [0],
   'skills:list': [0],
   'usage:chat': [0],
-  'instructions:project': [0],
-  'instructions:saveProject': [1],
   'instructions:draft': [0],
   'projects:create': [0],
   'projects:update': [0],
@@ -47,11 +46,33 @@ export function placeIdPositions(channel: string): readonly number[] {
   );
 }
 
+export function instructionTarget(channel: string, args: readonly unknown[]) {
+  if (channel !== 'instructions:project' && channel !== 'instructions:saveProject') {
+    return undefined;
+  }
+
+  const target = args[channel === 'instructions:project' ? 0 : 1] as InstructionsTarget | undefined;
+  if (target?.kind === 'thread' && typeof target.threadId === 'string' && target.threadId) {
+    return target;
+  }
+
+  if (target?.kind === 'project' && typeof target.projectId === 'string' && target.projectId) {
+    return target;
+  }
+
+  throw new Error('Missing instructions target');
+}
+
 /** Select a destination without inspecting text or silently mixing local and remote IDs. */
-export function placeForCall(channel: string, args: readonly unknown[], fallback: string | null = null): string | null {
+export function placeForCall(channel: string, args: readonly unknown[], fallback?: string | null): string | null | undefined {
   const ids = placeIdPositions(channel)
     .map((index) => args[index])
     .filter((value): value is string => typeof value === 'string' && value.length > 0);
+  const target = instructionTarget(channel, args);
+  if (target) {
+    ids.push(target.kind === 'thread' ? target.threadId : target.projectId);
+  }
+
   if (channel === 'projects:update' && args[1] && typeof args[1] === 'object') {
     const workspaceId = (args[1] as { workspaceId?: unknown }).workspaceId;
     if (typeof workspaceId === 'string' && workspaceId) {

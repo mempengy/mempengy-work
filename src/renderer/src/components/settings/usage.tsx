@@ -1,8 +1,7 @@
 import { ChevronRight } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { TokenTotals, UsageReport } from '../../../../shared/ipc';
-import { api } from '@/api';
-import { providerLabel, settings } from '@/state';
+import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
 import { errText } from './shared';
@@ -34,6 +33,7 @@ function ceiling(highest: number) {
 }
 
 function useUsageReport(range: number) {
+  const { api } = useSettingsScope();
   const [report, setReport] = useState<UsageReport | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -50,7 +50,7 @@ function useUsageReport(range: number) {
       live = false;
       window.removeEventListener('focus', load);
     };
-  }, [range]);
+  }, [range, api]);
 
   return { report, error };
 }
@@ -67,6 +67,7 @@ function sumDays(days: UsageReport['days']) {
 }
 
 function UsageDetails({ report, sum }: { report: UsageReport; sum: TokenTotals }) {
+  const { settings, providerLabel } = useSettingsScope();
   if (sum.calls === 0) {
     return <div class="rounded-lg border border-dashed px-4 py-10 text-center text-xs text-muted-foreground">{copy.settings.usage.empty}</div>;
   }

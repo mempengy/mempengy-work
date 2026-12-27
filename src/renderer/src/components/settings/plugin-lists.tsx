@@ -1,8 +1,7 @@
 import { Puzzle, Search, Store } from 'lucide-preact';
 import { useMemo, useState } from 'preact/hooks';
 import type { CatalogPlugin, InstalledPlugin, PluginsState } from '../../../../shared/ipc';
-import { personaName } from '@/state';
-import { api } from '@/api';
+import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -127,6 +126,7 @@ interface InstalledRowProps {
 }
 
 function InstalledRow({ plugin, plugins, onOpen }: InstalledRowProps) {
+  const { api } = useSettingsScope();
   const hasUpdate = plugins.state!.catalog.find((entry) => entry.key === plugin.key)?.updateAvailable;
   const title = formatPluginTitle(plugin.name, plugin.displayName);
   const isBusy = plugins.busy !== null;
@@ -171,6 +171,7 @@ interface InstalledListProps {
 }
 
 export function InstalledList({ plugins, onOpen, onBrowse }: InstalledListProps) {
+  const { personaName } = useSettingsScope();
   const { installed } = plugins.state!;
   if (installed.length === 0) {
     return (

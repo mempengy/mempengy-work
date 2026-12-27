@@ -1,7 +1,7 @@
 import { AlertCircle, ChevronDown, ExternalLink } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { CatalogPlugin, InstalledPlugin, PluginPreview, PluginsState } from '../../../../shared/ipc';
-import { api } from '@/api';
+import { useSettingsScope } from '../../state/settings-scope';
 import { Alert } from '../ui/alert';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -14,6 +14,7 @@ import { copy } from '../../../../themes/active';
 
 /** Downloads the plugin to look inside it; leaving the page throws the download away. */
 function usePreview(key: string, onDone: (state: PluginsState) => void) {
+  const { api } = useSettingsScope();
   const [preview, setPreview] = useState<PluginPreview | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,7 +29,7 @@ function usePreview(key: string, onDone: (state: PluginsState) => void) {
       dead = true;
       void api.plugins.discard(key);
     };
-  }, [key]);
+  }, [key, api]);
 
   const install = async () => {
     if (!preview) {

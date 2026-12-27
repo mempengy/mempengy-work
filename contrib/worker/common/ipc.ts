@@ -6,4 +6,7 @@ export interface WorkerApi {
   list: (threadId: string) => WorkerInfo[];
 }
 
-export const workerContract = defineContract<WorkerApi>('worker', { scoped: { list: [0] } });
+export const workerContract = defineContract<WorkerApi>('worker', {
+  scoped: { list: [0] },
+  results: { list: (workers, scope) => workers.map((worker) => ({ ...worker, threadId: scope(worker.threadId) })) }
+});

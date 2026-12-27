@@ -179,14 +179,19 @@ function react(id: string, ev: AgentEvent) {
 // ---- Messages typed while the agent is busy. The main process keeps them, hands them to the run between steps, and sends what is left when it ends. ----
 export const queueOf = (id: string | null): Queue => stateOf(id).queue ?? emptyQueue();
 
-export function sendNow(id: string | null, qid: string) {
+export async function sendNow(id: string | null, qid: string) {
   if (!id) {
     return;
   }
 
-  announceSend(id);
+  const outcome = await api.queue.sendNow(id, qid);
+  if (outcome === 'missingModel') {
+    notice.value = copy.chat.composer.needModelTitle;
+  } else if (outcome === 'sent') {
+    announceSend(id);
+  }
 
-  return api.queue.sendNow(id, qid);
+  return outcome;
 }
 
 export const unqueue = (id: string | null, qid: string) => id && api.queue.remove(id, qid);

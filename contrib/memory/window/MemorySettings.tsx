@@ -1,14 +1,12 @@
 import { Brain } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
-import { ago, ConfirmRemove, contribClient, errText, personaName } from '../../../src/feature-api/renderer';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { ago, ConfirmRemove, contribClient, useSettingsScope, errText } from '../../../src/feature-api/renderer';
 import { copy as sharedCopy } from '../../../src/feature-api/shared';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import type { MemoryNote } from '../common/note';
 import { copy } from '../copy';
 import { memoryContract } from '../shared';
-
-const notesClient = contribClient(memoryContract);
 
 /** Forget every note, after a second press within three seconds. */
 function ForgetAll({ onConfirm }: { onConfirm: () => void }) {
@@ -45,6 +43,8 @@ function ForgetAll({ onConfirm }: { onConfirm: () => void }) {
 
 /** The Memory page in Settings: what the app remembers about the user, each note with a way to forget it. */
 export function MemorySettings() {
+  const { placeId, personaName } = useSettingsScope();
+  const notesClient = useMemo(() => contribClient(memoryContract, placeId), [placeId]);
   const [notes, setNotes] = useState<MemoryNote[] | null>(null);
   const [error, setError] = useState('');
   const run = async (request: Promise<MemoryNote[]>) => {
@@ -56,7 +56,7 @@ export function MemorySettings() {
     }
   };
 
-  useEffect(() => void run(notesClient.list()), []);
+  useEffect(() => void run(notesClient.list()), [notesClient]);
   if (!notes) {
     return <div class="py-6 text-center text-xs text-muted-foreground">{error || sharedCopy.common.loading}</div>;
   }

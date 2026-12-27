@@ -375,6 +375,23 @@ async function busy() {
   return { ...harness, second, third, stopped, sent };
 }
 
+test('a rejected send now leaves the live turn and its queue intact when the model is cleared', async () => {
+  const harness = await busy();
+  const ended: string[] = [];
+  harness.deps.onTurnEnd = (id) => void ended.push(id);
+  harness.settings.activeModel = '';
+  const before = harness.sessions.snapshot(harness.id).state;
+  assert.equal(harness.runs.sendNow(harness.id, harness.third.id), 'missingModel');
+  await tick();
+  assert.deepEqual(harness.sessions.snapshot(harness.id).state, before);
+  assert.equal(before.status, 'running');
+  assert.deepEqual(ended, []);
+  assert.deepEqual(harness.calls, ['send:first']);
+  harness.settings.activeModel = 'p:m';
+  assert.equal(harness.runs.sendNow(harness.id, harness.third.id), 'sent');
+  assert.ok(harness.calls.includes('stop'));
+});
+
 test('send now stops the run, sends that message, and the rest still follow', async () => {
   const harness = await busy();
   harness.runs.sendNow(harness.id, harness.third.id);

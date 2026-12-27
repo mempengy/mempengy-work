@@ -1,6 +1,6 @@
 /** The huddle's one way into the window: it fills the chat's slots. Its tabs are listed with the other tabs of the right pane. */
 import { Users } from 'lucide-preact';
-import { activeId, onPlaceChange, fillChatSlots, focusedNewChat } from '../../../src/feature-api/renderer';
+import { activeId, fillChatSlots, focusedNewChat } from '../../../src/feature-api/renderer';
 import { loadFocus, loadHuddle } from './api';
 import { BudgetCard, isBudgetCardShown } from './components/BudgetCard';
 import { FocusChip } from './components/FocusChip';
@@ -19,7 +19,7 @@ import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
 import { findReplyQuotes } from './reply-quotes';
 import { createRowMarker, huddleRowHeight } from './rows';
 import { HUDDLE_TOOL_SLOTS } from './tool-words';
-import { isHuddleEnabled, loadHuddleSettings, updateHuddleSettings } from './settings';
+import { isHuddleEnabled, huddleSettings, updateHuddleSettings } from './settings';
 import { hatList, huddleOf, loadHats, memberNames, replyingOf } from './state';
 import { useMentionList } from './use-mention-list';
 import { huddleClient } from './client';
@@ -40,7 +40,7 @@ function activityOf(threadId: string, name: string) {
 const HuddleCard = ({ threadId }: { threadId: string | null }) => (isBudgetCardShown(threadId) ? <BudgetCard /> : <QuestionCard />);
 
 export function registerHuddle() {
-  onPlaceChange(loadHuddleSettings);
+  huddleSettings.start();
   fillChatSlots({
     isLive: (threadId) => isHuddleLive(threadId),
     onMoment,
@@ -97,7 +97,7 @@ export function registerHuddle() {
       title: huddleCopy.featureTitle,
       body: (name) => huddleCopy.featureDetail(name),
       isEnabled: isHuddleEnabled,
-      setEnabled: (isEnabled) => void updateHuddleSettings({ isEnabled })
+      setEnabled: (isEnabled, placeId) => void updateHuddleSettings({ isEnabled }, placeId)
     }
   });
 }

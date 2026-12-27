@@ -63,3 +63,36 @@ test('remote library results scope workspace identities without altering names',
   assert.equal(result.workspaces[0].id, encodePlaceId({ placeId: 'cloud', id: 'w' }));
   assert.equal(result.workspaces[0].name, 'w');
 });
+
+test('an absent destination differs from an explicit local owner, including nested instruction targets', () => {
+  const target = { kind: 'project', projectId: 'local' };
+  assert.equal(placeForCall('settings:get', []), undefined);
+  assert.equal(placeForCall('usage:chat', ['local']), null);
+  assert.equal(placeForCall('instructions:saveProject', ['text', target], 'cloud'), null);
+  assert.throws(() => remoteArguments('cloud', 'instructions:saveProject', ['text', target]));
+  const projectId = encodePlaceId({ placeId: 'cloud', id: 'project' });
+  assert.deepEqual(remoteArguments('cloud', 'instructions:saveProject', [projectId, { kind: 'project', projectId }]), [
+    projectId,
+    { kind: 'project', projectId: 'project' }
+  ]);
+  assert.throws(() => placeForCall('instructions:project', []));
+});
+
+test('feature contracts scope nested member IDs, keyed names and events while preserving unrelated fields', () => {
+  const member = encodePlaceId({ placeId: 'cloud', id: 'member' });
+  const huddle = { id: 'room', members: [{ threadId: 'member', name: 'member' }], questions: [], claims: [] };
+  for (const method of ['get', 'start', 'add', 'remove']) {
+    const result = remoteResult('cloud', `contrib:huddle:${method}`, huddle) as typeof huddle;
+    assert.equal(result.members[0].threadId, member);
+    assert.equal(result.members[0].name, 'member');
+    assert.equal(result.id, 'room');
+  }
+
+  assert.deepEqual(remoteResult('cloud', 'contrib:huddle:names', { member: 'Reviewer' }), { [member]: 'Reviewer' });
+  assert.deepEqual(remoteArguments('cloud', 'contrib:huddle:stopFollowUp', [member, member]), ['member', 'member']);
+  const event = { feature: 'scratchpad', name: 'changed', payload: { threadId: 'member', text: 'member' } };
+  assert.deepEqual(scopeRemoteEvent('cloud', 'contrib:event', event), { ...event, payload: { threadId: member, text: 'member' } });
+  const unrelated = { feature: 'code-review', name: 'localCommentAdded', payload: { threadId: 'comment', url: 'example', id: 'id' } };
+  assert.deepEqual(scopeRemoteEvent('cloud', 'contrib:event', unrelated), unrelated);
+  assert.equal(huddle.members[0].threadId, 'member');
+});

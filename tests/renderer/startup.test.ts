@@ -2,12 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ThreadRow } from '../../src/shared/ipc';
 
-function deferred<Value>() {
-  let resolve!: (value: Value) => void;
-  const promise = new Promise<Value>((done) => (resolve = done));
-
-  return { promise, resolve };
-}
+import { deferred } from '../support/deferred';
 
 const row = (id: string) => ({ id, mode: 'work', workspaceId: 'home', projectId: null }) as ThreadRow;
 const recent = row('recent');

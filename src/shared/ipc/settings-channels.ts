@@ -2,6 +2,8 @@ import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type { Connected } from './common';
 import type { InstructionScope, Profile, ProjectInstructions, ProviderId, PublicSettings, SettingsPatch, UsageReport } from './settings';
 
+export type InstructionsTarget = { kind: 'thread'; threadId: string } | { kind: 'project'; projectId: string };
+
 /** Settings, model providers, instructions, usage and computer use. */
 export interface SettingsIpc {
   'settings:get': () => PublicSettings;
@@ -15,9 +17,9 @@ export interface SettingsIpc {
   'settings:finishOnboarding': () => PublicSettings;
   'settings:restartOnboarding': () => PublicSettings;
   'instructions:setGlobal': (text: string) => PublicSettings;
-  /** The instructions file of a chat's folder, or of the open folder when no chat is given. */
-  'instructions:project': (threadId?: string) => ProjectInstructions | null;
-  'instructions:saveProject': (content: string, threadId?: string) => ProjectInstructions | null;
+  /** Resolve the folder on the owning host, independently of other windows' selections. */
+  'instructions:project': (target: InstructionsTarget) => ProjectInstructions | null;
+  'instructions:saveProject': (content: string, target: InstructionsTarget) => ProjectInstructions | null;
   /** A suggestion written by the model from the chat's folder; nothing is saved. */
   'instructions:draft': (threadId: string, scope: InstructionScope) => string;
   'settings:setContextLimit': (model: string, tokens: number) => PublicSettings;

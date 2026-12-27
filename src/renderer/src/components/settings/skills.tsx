@@ -1,11 +1,11 @@
 import { FolderInput, FolderOpen, GitFork, Plus, Sparkles } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { SkillInfo } from '../../../../shared/ipc';
-import { baseName, settings, personaName } from '@/state';
+import { baseName } from '@/state';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
-import { api } from '@/api';
+import { useSettingsScope } from '../../state/settings-scope';
 import { renderSurface } from '@/surface';
 import { Switch } from '../ui/switch';
 import { ConfirmRemove, errText } from './shared';
@@ -14,6 +14,7 @@ import { NewSkillDialog } from './skill-new';
 import { copy } from '../../../../themes/active';
 
 export function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: boolean; onToggle: (on: boolean) => void; onRemove?: () => void }) {
+  const { api } = useSettingsScope();
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState<string | null>(null);
   const toggleOpen = () => {
@@ -63,6 +64,7 @@ export function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: 
 
 /** The installed skills, and the changes made to them from the list. */
 function useSkillList(workspace: string | null | undefined) {
+  const { api } = useSettingsScope();
   const [list, setList] = useState<SkillInfo[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -81,7 +83,7 @@ function useSkillList(workspace: string | null | undefined) {
     }
   };
 
-  useEffect(() => void run(api.skills.list()), [workspace]);
+  useEffect(() => void run(api.skills.list()), [api, workspace]);
 
   return { list, setList, busy, err, setErr, run };
 }
@@ -89,7 +91,8 @@ function useSkillList(workspace: string | null | undefined) {
 type SkillList = ReturnType<typeof useSkillList>;
 
 function Toolbar({ skills, onNew, onGithub }: { skills: SkillList; onNew: () => void; onGithub: () => void }) {
-  const isWeb = renderSurface() === 'web';
+  const { api, placeId } = useSettingsScope();
+  const isWeb = renderSurface() === 'web' || !!placeId;
 
   return (
     <div class="flex flex-wrap items-center gap-2">
@@ -118,6 +121,7 @@ function Toolbar({ skills, onNew, onGithub }: { skills: SkillList; onNew: () => 
 }
 
 function SkillGroup({ title, hint, source, skills }: { title: string; hint: string | null; source: SkillInfo['source']; skills: SkillList }) {
+  const { api } = useSettingsScope();
   const items = (skills.list ?? []).filter((skill) => skill.source === source);
   if (items.length === 0) {
     return null;
@@ -144,6 +148,8 @@ function SkillGroup({ title, hint, source, skills }: { title: string; hint: stri
 }
 
 function NoSkills() {
+  const { personaName } = useSettingsScope();
+
   return (
     <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
       <Sparkles size={22} class="text-muted-foreground" />
@@ -156,6 +162,7 @@ function NoSkills() {
 }
 
 export function Skills() {
+  const { settings, personaName } = useSettingsScope();
   const { workspace } = settings.value!;
   const skills = useSkillList(workspace);
   const { list, busy, err } = skills;

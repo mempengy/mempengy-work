@@ -1,4 +1,4 @@
-import { defineContract } from '../../../src/feature-api/contract';
+import { defineContract, agentActor, agentIdOf } from '../../../src/feature-api/contract';
 import type { Actor, HatInput } from '../../../src/feature-api/shared';
 import type { Hat } from './hats';
 import type { HuddleSettings } from './settings';
@@ -47,6 +47,25 @@ export interface HuddleApi {
 }
 
 /** The huddle's channels. The window calls them through `contribClient(huddleContract)`. */
+const scopeHuddle = (huddle: HuddleInfo | null, scope: (id: string) => string) => {
+  if (!huddle) {
+    return null;
+  }
+
+  const scopeActor = (actor: Actor) => {
+    const id = agentIdOf(actor);
+
+    return id ? agentActor(scope(id)) : actor;
+  };
+
+  return {
+    ...huddle,
+    members: huddle.members.map((member) => ({ ...member, threadId: scope(member.threadId) })),
+    questions: huddle.questions.map((question) => ({ ...question, askedBy: scopeActor(question.askedBy) })),
+    claims: huddle.claims.map((claim) => ({ ...claim, actor: scopeActor(claim.actor) }))
+  };
+};
+
 export const huddleContract = defineContract<HuddleApi>('huddle', {
   scoped: {
     listHats: [0],
@@ -68,5 +87,12 @@ export const huddleContract = defineContract<HuddleApi>('huddle', {
     release: [0],
     removeLimit: [0],
     forceStop: [0]
+  },
+  results: {
+    get: scopeHuddle,
+    start: (huddle, scope) => scopeHuddle(huddle, scope)!,
+    add: (huddle, scope) => scopeHuddle(huddle, scope)!,
+    remove: scopeHuddle,
+    names: (names, scope) => Object.fromEntries(Object.entries(names).map(([id, name]) => [scope(id), name]))
   }
 });

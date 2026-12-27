@@ -135,7 +135,7 @@ export const chatAnswers: Answers = {
     const workspace = { id: crypto.randomUUID(), name: String(args[0] || 'Workspace').trim() || 'Workspace', createdAt: Date.now() };
     fakeTree = { ...fakeTree, workspaces: [...fakeTree.workspaces, workspace] };
 
-    return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] };
+    return { createdId: workspace.id, workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] };
   },
   'workspaces:rename': async (...args) => {
     fakeTree = {
@@ -178,7 +178,7 @@ export const chatAnswers: Answers = {
     };
     fakeTree = { ...fakeTree, projects: [...fakeTree.projects, project] };
 
-    return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] };
+    return { createdId: project.id, workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] };
   },
   'projects:missingFolders': async () => [],
   'projects:update': async (...args) => {
@@ -338,7 +338,7 @@ export const chatAnswers: Answers = {
 
     fakeSend(threadId, text);
 
-    return 'sent';
+    return 'sent' as const;
   },
   'agent:send': async (...args) => {
     fakeSend(args[0], args[1]);
@@ -366,6 +366,8 @@ export const chatAnswers: Answers = {
   },
   'queue:sendNow': async (...args) => {
     fakeQueue('sendNow', args[0], args[1]);
+
+    return 'sent' as const;
   },
   'queue:release': async (...args) => {
     fakeRelease(args[0], args[1]);

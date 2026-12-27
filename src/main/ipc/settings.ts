@@ -1,6 +1,6 @@
 import type { Deps, Handlers } from './types';
 import { requireDesktop } from './electron-ui';
-import type { InstructionScope, Profile } from '../../shared/ipc';
+import type { InstructionScope, Profile, InstructionsTarget } from '../../shared/ipc';
 import { readProject, saveProject, draftPrompt, MAX_INSTRUCTIONS } from '../instructions';
 import { copy } from '../../themes/active';
 
@@ -29,8 +29,22 @@ function saveProfile({ settings, isNameTaken }: Pick<Deps, 'settings' | 'isNameT
 }
 
 /** The `settings` channels. */
-export const settingsHandlers = ({ settings, connections, providers, providerAuth, usage, agent, rootIfAny, isNameTaken }: Deps) =>
-  ({
+export const settingsHandlers = ({ settings, connections, providers, providerAuth, usage, agent, rootIfAny, isNameTaken, projects }: Deps) => {
+  const folderFor = async (target: InstructionsTarget) => {
+    if (target?.kind === 'thread' && target.threadId) {
+      return rootIfAny(target.threadId);
+    }
+
+    if (target?.kind === 'project' && target.projectId) {
+      const project = await projects.getProject(target.projectId);
+
+      return project?.folderPath ?? null;
+    }
+
+    throw new Error(copy.system.openFolderFirst);
+  };
+
+  return {
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days),
     'usage:chat': (_e, threadId) => usage.byModel(threadId),
@@ -51,9 +65,9 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
     'settings:finishOnboarding': () => settings.finishOnboarding(),
     'settings:restartOnboarding': () => settings.restartOnboarding(),
     'instructions:setGlobal': (_e, text) => settings.setInstructions(text),
-    'instructions:project': async (_e, threadId) => readProject(threadId ? await rootIfAny(threadId) : settings.workspace),
-    'instructions:saveProject': async (_e, content, threadId) => {
-      const folder = threadId ? await rootIfAny(threadId) : settings.workspace;
+    'instructions:project': async (_e, target) => readProject(await folderFor(target)),
+    'instructions:saveProject': async (_e, content, target) => {
+      const folder = await folderFor(target);
       saveProject(folder, content);
 
       return readProject(folder);
@@ -76,4 +90,5 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
     'providers:startDeviceAuth': (_e, providerId) => providerAuth.startDeviceAuth(providerId),
     'providers:cancelDeviceAuth': (_e, providerId) => providerAuth.cancel(providerId),
     'providers:openAuthUrl': (_e, providerId) => providerAuth.openAuthUrl(providerId)
-  }) satisfies Partial<Handlers>;
+  } satisfies Partial<Handlers>;
+};

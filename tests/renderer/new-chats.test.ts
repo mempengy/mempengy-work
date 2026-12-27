@@ -1,28 +1,42 @@
 // Split panes side by side: each keeps its own new-chat picks and its own back and forward.
 import { beforeEach, test } from 'node:test';
+import { deferred } from '../support/deferred';
 import assert from 'node:assert/strict';
 import { encodePlaceId } from '../../src/shared/place-id';
-import type { ThreadRow, WorkspaceTree } from '../../src/shared/ipc';
+import type { PublicSettings, ThreadRow, WorkspaceTree } from '../../src/shared/ipc';
 
-const bridge = { invoke: async (_channel: string, ..._args: unknown[]): Promise<unknown> => undefined };
+const bridge = { surface: 'electron' as const, invoke: async (_channel: string, ..._args: unknown[]): Promise<unknown> => undefined };
 Object.assign(globalThis, {
   innerWidth: 1600,
+  requestIdleCallback: () => 1,
   addEventListener: () => {},
   localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
   window: { pengy: bridge }
 });
 
 const { focusedPaneId } = await import('../../src/renderer/src/state/pane-workspace');
-const { activeId, allThreads, appMode, showTree, placeFilter } = await import('../../src/renderer/src/state/library');
+const { activeId, allThreads, appMode, showTree, placeFilter, activeWorkspaceId, places, fullTree, mergeTree, refreshPlaces, beginPaging } =
+  await import('../../src/renderer/src/state/library');
 const { changeNewChat, dropMissingProjects, newChatIn, resetNewChat, startNewChat } = await import('../../src/renderer/src/state/drafts');
-const { enterPane, selectThread, switchPlace } = await import('../../src/renderer/src/state/navigation');
-const { historyState } = await import('../../src/renderer/src/history');
+const { enterPane, selectThread, switchPlace, switchWorkspace, goBack, goForward } = await import('../../src/renderer/src/state/navigation');
+const { historyState, resetNav } = await import('../../src/renderer/src/history');
 
+const { api, currentPlace } = await import('../../src/renderer/src/api');
+const { createSettingsScope } = await import('../../src/renderer/src/state/settings-scope');
+const { settings } = await import('../../src/renderer/src/state/settings');
+const { createWorkspace, createProject, renameWorkspace } = await import('../../src/renderer/src/state/projects');
+
+const workspace = (id: string) => ({ id, name: id, createdAt: 1 });
 const thread = (id: string, mode: string) => ({ id, mode, projectId: null, workspaceId: 'home' }) as unknown as ThreadRow;
 
 beforeEach(() => {
   appMode.value = 'work';
   placeFilter.value = '';
+  currentPlace.value = null;
+  settings.value = null;
+  places.value = [];
+  activeWorkspaceId.value = 'home';
+  activeId.value = null;
   allThreads.value = [thread('plan', 'work'), thread('brief', 'work'), thread('fix', 'code')];
   showTree({ workspaces: [{ id: 'home' }], projects: [{ id: 'site', mode: 'work', workspaceId: 'home' }] } as unknown as WorkspaceTree);
   resetNewChat('left');
@@ -65,7 +79,6 @@ test('each pane has its own back and forward', async () => {
 });
 
 test('switching places leaves the previous chat and keeps a projectless draft on its host', async () => {
-  const { currentPlace } = await import('../../src/renderer/src/api');
   focusedPaneId.value = 'left';
   await selectThread('plan');
   await switchPlace('cloud');
@@ -88,7 +101,7 @@ test('a projectless cloud draft uploads and creates on the same host before its 
   const id = encodePlaceId({ placeId: 'cloud', id: 'chat' });
   const attachmentId = encodePlaceId({ placeId: 'cloud', id: 'file' });
   context.mock.method(bridge, 'invoke', async (channel: string, ...args: unknown[]) => {
-    if (channel === 'threads:list') {
+    if (channel === 'threads:list' || channel === 'places:list') {
       return [];
     }
 
@@ -127,4 +140,188 @@ test('a chat open in two panes shows its browser page in the focused one, else t
   focusedPaneId.value = 'three';
   assert.equal(paneFor('plan'), 'one');
   openPanes.value = [];
+});
+
+test('projectless drafts keep their workspace through pane focus, history and submission', async (context) => {
+  const { materializeDraftThread } = await import('../../src/renderer/src/state/chats');
+  showTree({ workspaces: [workspace('home'), workspace('other')], projects: [] });
+  focusedPaneId.value = 'left';
+  await enterPane(null);
+  resetNav({ kind: 'draft', mode: 'work', projectId: null, placeId: null, workspaceId: 'home' });
+  await switchWorkspace('other');
+  assert.equal(historyState.value.entries.length, 2);
+  await goBack();
+  assert.equal(activeWorkspaceId.value, 'home');
+  await goForward();
+  assert.equal(activeWorkspaceId.value, 'other');
+  focusedPaneId.value = 'right';
+  await enterPane(null);
+  assert.equal(activeWorkspaceId.value, 'home');
+  focusedPaneId.value = 'left';
+  await enterPane(null);
+  assert.equal(activeWorkspaceId.value, 'other');
+  const created = { ...thread('created', 'work'), workspaceId: 'other' };
+  const requests: unknown[][] = [];
+  context.mock.method(bridge, 'invoke', async (channel: string, ...args: unknown[]) => {
+    if (channel === 'threads:create') {
+      requests.push(args);
+
+      return created;
+    }
+
+    if (channel === 'threads:list') {
+      return [created];
+    }
+  });
+  await materializeDraftThread();
+  assert.deepEqual(requests, [[undefined, null, 'other', 'work', false]]);
+});
+
+test('explicit local calls and a settings session keep their destination across navigation', async (context) => {
+  const requests: unknown[][] = [];
+  const cloudSettings = { activeModel: 'cloud-model', workspace: '/cloud' } as PublicSettings;
+  const localSettings = { activeModel: 'local-model', workspace: '/local' } as PublicSettings;
+  context.mock.method(bridge, 'invoke', async (channel: string, ...args: unknown[]) => {
+    requests.push([channel, ...args]);
+
+    return channel === 'places:invoke' ? cloudSettings : localSettings;
+  });
+  currentPlace.value = 'cloud';
+  settings.value = cloudSettings;
+  await api.usage.chat('local-thread');
+  await api.instructions.project({ kind: 'thread', threadId: 'local-thread' });
+  const session = createSettingsScope(null, localSettings, 'local-project');
+  await session.updateSettings({ activeModel: 'local-model' });
+  assert.equal(currentPlace.value, 'cloud');
+  assert.equal(settings.value, cloudSettings);
+  const pending = session.updateSettings({ activeModel: 'local-model' });
+  currentPlace.value = 'other';
+  const other = { ...cloudSettings, workspace: '/other' };
+  settings.value = other;
+  await pending;
+  assert.equal(settings.value, other);
+  assert.equal(currentPlace.value, 'other');
+  assert.deepEqual(
+    requests.map(([channel]) => channel),
+    ['usage:chat', 'instructions:project', 'settings:update', 'settings:update']
+  );
+});
+
+test('creation uses the returned identity even with unseen records in the same response', async (context) => {
+  const tree = {
+    workspaces: [{ id: 'home' }, { id: 'concurrent' }, { id: 'mine' }],
+    projects: [
+      { id: 'unrelated', workspaceId: 'mine', folderPath: null, mode: 'work' },
+      { id: 'created', workspaceId: 'mine', folderPath: null, mode: 'work' }
+    ]
+  };
+  context.mock.method(bridge, 'invoke', async (channel: string) => {
+    if (channel === 'workspaces:create') {
+      return { ...tree, createdId: 'mine' };
+    }
+
+    if (channel === 'projects:create') {
+      return { ...tree, createdId: 'created' };
+    }
+  });
+  focusedPaneId.value = 'left';
+  assert.equal(await createWorkspace('Mine', null), true);
+  assert.equal(activeWorkspaceId.value, 'mine');
+  assert.equal(newChatIn('left').workspaceId, 'mine');
+  const project = await createProject('mine', 'Project');
+  assert.equal(project?.id, 'created');
+});
+
+test('a missing host or refused workspace mutation never reports successful submission', async (context) => {
+  const requests: string[] = [];
+  context.mock.method(bridge, 'invoke', async (channel: string) => {
+    requests.push(channel);
+    throw new Error('Refused');
+  });
+  assert.equal(await createWorkspace('Gone', 'missing-cloud'), false);
+  assert.deepEqual(requests, []);
+  assert.equal(await createWorkspace('Local', null), false);
+  assert.equal(await renameWorkspace('home', 'Renamed'), false);
+  assert.deepEqual(requests, ['workspaces:create', 'workspaces:rename']);
+  assert.equal(activeWorkspaceId.value, 'home');
+});
+
+test('failed refreshes preserve mutations and an empty remote tree clears only that host', async (context) => {
+  const remote = encodePlaceId({ placeId: 'cloud', id: 'remote' });
+  const oldTree = { workspaces: [workspace(remote)], projects: [] };
+  const updated = { workspaces: [{ ...workspace(remote), name: 'Updated' }], projects: [] };
+  let result: unknown = { placeId: 'cloud', tree: oldTree, threads: [] };
+  context.mock.method(bridge, 'invoke', async (channel: string) => (channel === 'places:list' ? [{ id: 'cloud' }] : [result]));
+  await refreshPlaces();
+  showTree(mergeTree('cloud', updated));
+  result = { placeId: 'cloud', error: 'Offline' };
+  await refreshPlaces();
+  assert.equal(fullTree.value.workspaces.find((workspace) => workspace.id === remote)?.name, 'Updated');
+  result = { placeId: 'cloud', tree: { workspaces: [], projects: [] }, threads: [] };
+  await refreshPlaces();
+  assert.deepEqual(
+    fullTree.value.workspaces.map((workspace) => workspace.id),
+    ['home']
+  );
+  assert.equal(fullTree.value.projects.length, 1);
+});
+
+test('a refresh already in flight cannot overwrite a newer host tree', async (context) => {
+  const remote = encodePlaceId({ placeId: 'cloud', id: 'remote' });
+  const response = deferred<unknown>();
+  const requested = deferred<void>();
+  context.mock.method(bridge, 'invoke', async (channel: string) => {
+    if (channel === 'places:list') {
+      return [{ id: 'cloud' }];
+    }
+
+    requested.resolve();
+
+    return response.promise;
+  });
+  const pending = refreshPlaces();
+  await requested.promise;
+  showTree(mergeTree('cloud', { workspaces: [workspace(remote)], projects: [] }));
+  response.resolve([{ placeId: 'cloud', tree: { workspaces: [], projects: [] }, threads: [] }]);
+  await pending;
+  assert.equal(
+    fullTree.value.workspaces.some((item) => item.id === remote),
+    true
+  );
+});
+
+test('a settings response cannot restore the folder of a project that lost focus', async (context) => {
+  const response = deferred<PublicSettings>();
+  context.mock.method(bridge, 'invoke', async () => response.promise);
+  const original = { activeModel: 'old', workspace: '/first' } as PublicSettings;
+  settings.value = original;
+  const session = createSettingsScope(null, original, 'first');
+  const pending = session.updateSettings({ activeModel: 'new' });
+  settings.value = { ...original, workspace: '/second' };
+  response.resolve({ ...original, activeModel: 'new' });
+  await pending;
+  assert.equal(settings.value?.workspace, '/second');
+  assert.equal(settings.value?.activeModel, 'new');
+  assert.equal(session.projectId, 'first');
+  assert.equal(session.settings.value?.workspace, '/first');
+});
+
+test('workspace selection completes local paging and counts dangling chats in the first workspace', async (context) => {
+  const later = { ...thread('later', 'work'), workspaceId: 'other' };
+  const dangling = { ...thread('dangling', 'work'), workspaceId: 'deleted' };
+  const otherMode = { ...thread('code', 'code'), workspaceId: 'code-only' };
+  context.mock.method(bridge, 'invoke', async (channel: string) => (channel === 'threads:list' ? [later, dangling, otherMode] : undefined));
+  allThreads.value = [thread('plan', 'work')];
+  showTree({ workspaces: [workspace('home'), workspace('other'), workspace('code-only')], projects: [] });
+  focusedPaneId.value = 'left';
+  await selectThread('plan');
+  beginPaging();
+  await switchWorkspace('other');
+  assert.equal(activeId.value, 'plan');
+  await selectThread('later');
+  await switchWorkspace('home');
+  assert.equal(activeId.value, 'later');
+  assert.equal(activeWorkspaceId.value, 'home');
+  await switchWorkspace('code-only');
+  assert.equal(activeId.value, 'later');
 });

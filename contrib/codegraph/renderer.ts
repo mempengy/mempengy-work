@@ -1,9 +1,9 @@
 import { Network } from 'lucide-preact';
-import { onPlaceChange, type RendererFeature } from '../../src/feature-api/renderer';
+import { type RendererFeature } from '../../src/feature-api/renderer';
 import { CodeGraphSettings } from './CodeGraphSettings';
 import { copy } from './copy';
 import { codegraph, DEFAULT_DIR_NAME } from './shared';
-import { enabled, loadSettings, setEnabled } from './state';
+import { codegraphSettings, setEnabled } from './state';
 
 let previewEnabled = false;
 let previewDirName = DEFAULT_DIR_NAME;
@@ -14,12 +14,12 @@ export const codegraphRenderer: RendererFeature = {
     icon: Network,
     title: copy.title,
     body: () => copy.enableDetail,
-    enabled: () => enabled.value,
+    enabled: (placeId) => codegraphSettings.read(placeId).enabled,
     setEnabled
   },
   settings: { label: copy.title, blurb: copy.blurb, icon: Network, Component: CodeGraphSettings },
   toolWords: { codegraph_explore: [...copy.explore, (arg) => arg('query')] },
-  start: () => void onPlaceChange(loadSettings),
+  start: () => void codegraphSettings.start(),
   preview: {
     getSettings: () => ({ enabled: previewEnabled, dirName: previewDirName, restartRequired: previewDirName !== DEFAULT_DIR_NAME }),
     setEnabled: (on: boolean) => void (previewEnabled = on),

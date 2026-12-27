@@ -24,7 +24,7 @@ export interface ProjectIpc {
   /** Files of any folder of the mode, by name; those of the open chat come first. */
   'files:search': (query: string, mode: ThreadMode, currentThreadId: string | null) => FileHit[];
   'workspaces:list': () => WorkspaceTree;
-  'workspaces:create': (name: string) => WorkspaceTree;
+  'workspaces:create': (name: string) => WorkspaceTree & { createdId: string };
   'workspaces:rename': (id: string, name: string) => WorkspaceTree;
   'workspaces:delete': (id: string) => WorkspaceTree;
   /** The project's folders that cannot be found on disk right now. */
@@ -37,7 +37,7 @@ export interface ProjectIpc {
     folderPath?: string | null,
     mode?: ThreadMode,
     extraFolders?: string[]
-  ) => WorkspaceTree;
+  ) => WorkspaceTree & { createdId: string };
   'projects:update': (id: string, patch: ProjectPatch) => WorkspaceTree;
   'projects:delete': (id: string) => WorkspaceTree;
   /** Ask for a folder to link to a project. Null if the user cancels. */

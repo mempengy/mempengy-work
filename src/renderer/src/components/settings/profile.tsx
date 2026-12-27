@@ -1,9 +1,8 @@
 import { Check } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { DEFAULT_PERSONA, PROFILE_LIMITS } from '../../../../shared/ipc';
-import { restartOnboarding, settings } from '@/state';
-import { saveSettings } from '../../state/settings';
-import { api } from '@/api';
+import { restartOnboarding, type settings } from '@/state';
+import { useSettingsScope } from '../../state/settings-scope';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
 import { Input } from '../ui/input';
@@ -66,6 +65,8 @@ function PersonaSection({ draft, setDraft, set, onKeyDown }: ProfileFields) {
 }
 
 function AboutSection({ draft, set, onKeyDown, isDirty, isBusy }: ProfileFields & { isDirty: boolean; isBusy: boolean }) {
+  const { placeId } = useSettingsScope();
+
   return (
     <section class="grid gap-4">
       <h4 class="text-[13px] font-medium">{copy.settings.profile.about}</h4>
@@ -80,18 +81,22 @@ function AboutSection({ draft, set, onKeyDown, isDirty, isBusy }: ProfileFields 
           onKeyDown={onKeyDown}
         />
       </label>
-      {/* Closing Settings would drop unsaved edits, so they are saved or discarded first. */}
-      <Button
-        size="sm"
-        variant="outline"
-        class="justify-self-start"
-        disabled={isDirty || isBusy}
-        title={isDirty ? copy.settings.profile.saveFirst : undefined}
-        onClick={() => void restartOnboarding()}
-      >
-        {copy.settings.profile.setupAgain}
-      </Button>
-      <p class="-mt-2.5 text-xs text-muted-foreground">{copy.settings.profile.setupDetail}</p>
+      {!placeId && (
+        <>
+          {/* Closing Settings would drop unsaved edits, so they are saved or discarded first. */}
+          <Button
+            size="sm"
+            variant="outline"
+            class="justify-self-start"
+            disabled={isDirty || isBusy}
+            title={isDirty ? copy.settings.profile.saveFirst : undefined}
+            onClick={() => void restartOnboarding()}
+          >
+            {copy.settings.profile.setupAgain}
+          </Button>
+          <p class="-mt-2.5 text-xs text-muted-foreground">{copy.settings.profile.setupDetail}</p>
+        </>
+      )}
     </section>
   );
 }
@@ -130,6 +135,7 @@ function ProfileSaveRow({ isFlashing, isDirty, isBusy, onSave, onDiscard }: Prof
 }
 
 export function ProfileTab() {
+  const { api, settings, saveSettings } = useSettingsScope();
   const current = settings.value!;
   const [saved, setSaved] = useState(current.profile);
   const [draft, setDraft] = useState(current.profile);

@@ -1,12 +1,11 @@
 import { Check } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type ProjectInstructions } from '../../../../shared/ipc';
-import { baseName, settings } from '@/state';
+import { baseName, projectById } from '@/state';
+import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
-import { saveSettings } from '../../state/settings';
-import { api } from '@/api';
 import { Textarea } from '../ui/textarea';
 import { errText } from './shared';
 import { copy } from '../../../../themes/active';
@@ -126,21 +125,58 @@ function useSyncedDraft(stored: string) {
   return { saved, setSaved, draft, setDraft };
 }
 
-export function Instructions() {
-  const current = settings.value!;
-  const { saved, setSaved, draft, setDraft } = useSyncedDraft(current.instructions);
+function useProjectInstructions() {
+  const { api, projectId } = useSettingsScope();
+  const folder = projectById(projectId)?.folderPath ?? null;
   const [proj, setProj] = useState<ProjectInstructions | null | undefined>(undefined);
   const [pdraft, setPdraft] = useState('');
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => {
+    if (!projectId) {
+      setProj(null);
+
+      return;
+    }
+
+    let isCurrent = true;
+    void api.instructions.project({ kind: 'project', projectId }).then(
+      (project) => {
+        if (isCurrent) {
+          setProj(project);
+          setPdraft(project?.content ?? '');
+        }
+      },
+      (error) => {
+        if (isCurrent) {
+          setLoadError(errText(error));
+        }
+      }
+    );
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [api, projectId]);
+  const saveProject = async () => {
+    if (!projectId || !proj) {
+      return;
+    }
+
+    const result = await api.instructions.saveProject(pdraft, { kind: 'project', projectId });
+    setProj(result);
+    setPdraft(result?.content ?? pdraft);
+  };
+
+  return { folder, proj, pdraft, setPdraft, saveProject, loadError };
+}
+
+export function Instructions() {
+  const { api, settings, saveSettings } = useSettingsScope();
+  const { folder, proj, pdraft, setPdraft, saveProject, loadError } = useProjectInstructions();
+  const { saved, setSaved, draft, setDraft } = useSyncedDraft(settings.value!.instructions);
   const [busy, setBusy] = useState<'g' | 'p' | null>(null);
   const [err, setErr] = useState('');
   const [flash, setFlash] = useState<'g' | 'p' | null>(null);
-  useEffect(() => {
-    void api.instructions.project().then((project) => {
-      setProj(project);
-
-      return setPdraft(project?.content ?? '');
-    });
-  }, [current.workspace]);
   const runSave = async (scope: 'g' | 'p', save: () => Promise<void>) => {
     setBusy(scope);
     setErr('');
@@ -164,19 +200,12 @@ export function Instructions() {
 
       setSaved(draft);
     });
-  const saveProject = () =>
-    runSave('p', async () => {
-      const result = await api.instructions.saveProject(pdraft);
-      setProj(result);
-      setPdraft(result?.content ?? pdraft);
-    });
-
   const gDirty = draft !== saved;
   const pDirty = pdraft !== (proj?.content ?? '');
 
   return (
     <div class="grid gap-7">
-      {err && <Alert>{err}</Alert>}
+      {(err || loadError) && <Alert>{err || loadError}</Alert>}
       <GlobalSection draft={draft} onDraft={setDraft} onSave={saveGlobal}>
         <SaveBar
           isDirty={gDirty && draft.length <= 20_000}
@@ -187,14 +216,14 @@ export function Instructions() {
           onDiscard={() => setDraft(saved)}
         />
       </GlobalSection>
-      <ProjectSection folder={current.workspace} proj={proj} draft={pdraft} onDraft={setPdraft} onSave={saveProject}>
+      <ProjectSection folder={folder} proj={proj} draft={pdraft} onDraft={setPdraft} onSave={() => void runSave('p', saveProject)}>
         {proj && (
           <SaveBar
             isDirty={pDirty && pdraft.length <= 20_000}
             isSaved={flash === 'p'}
             isSaving={busy === 'p'}
             isBusy={busy !== null}
-            onSave={saveProject}
+            onSave={() => void runSave('p', saveProject)}
             onDiscard={() => setPdraft(proj.content)}
           />
         )}

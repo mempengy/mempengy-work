@@ -1,6 +1,8 @@
-import { effect } from '@preact/signals';
+import { effect, signal, type Signal } from '@preact/signals';
 import { placeForCall } from '../../../shared/place-rpc';
 import { currentPlace } from '../api';
+import { settingsPlace } from '../state/settings-scope';
+import { guarded } from '../state/notice';
 import { CONTRIB_EVENT, channelOf, type ContribEvent, type Contract } from '../../../shared/contrib';
 
 type Client<Api> = {
@@ -18,13 +20,13 @@ async function preview(feature: string, method: string, args: unknown[]) {
   return (previewOf(feature)?.[method] as ((...params: unknown[]) => unknown) | undefined)?.(...args);
 }
 
-function invokeFeature<Api, Events>(contract: Contract<Api, Events>, method: string, args: unknown[]) {
+function invokeFeature<Api, Events>(contract: Contract<Api, Events>, method: string, args: unknown[], destination: string | null) {
   if (!window.pengy) {
     return preview(contract.id, method, args);
   }
 
   const channel = channelOf(contract.id, method);
-  const place = placeForCall(channel, args, currentPlace.peek());
+  const place = placeForCall(channel, args, destination);
   if (!place) {
     return window.pengy.invokeContrib(channel, ...args);
   }
@@ -32,28 +34,52 @@ function invokeFeature<Api, Events>(contract: Contract<Api, Events>, method: str
   return window.pengy.invoke('places:invoke', place, channel, args);
 }
 
-/** Reload feature state on each host change, invalidating earlier requests even across A → B → A. */
-export function onPlaceChange(load: (isCurrent: () => boolean) => Promise<void>) {
-  return effect(() => {
-    const place = currentPlace.value;
-    let isActive = true;
-    void load(() => isActive && currentPlace.peek() === place);
+/** Keep each host's feature settings independent, including when the dialog is managing a second host. */
+export function featureSettings<Value>(defaults: Value, load: (placeId: string | null) => Promise<Value>) {
+  const states = new Map<string | null, { value: Signal<Value>; revision: number }>();
 
-    return () => {
-      isActive = false;
-    };
-  });
+  function stateFor(placeId: string | null) {
+    let state = states.get(placeId);
+    if (!state) {
+      state = { value: signal(defaults), revision: 0 };
+      states.set(placeId, state);
+    }
+
+    return state;
+  }
+
+  async function update(placeId: string | null, pending: Promise<Value>) {
+    const state = stateFor(placeId);
+    const revision = ++state.revision;
+    const result = await pending;
+    if (revision === state.revision) {
+      state.value.value = result;
+    }
+  }
+
+  function start() {
+    return effect(() => {
+      const places = new Set([currentPlace.value, settingsPlace.value]);
+      for (const placeId of places) {
+        if (placeId !== undefined) {
+          void guarded(update(placeId, load(placeId)));
+        }
+      }
+    });
+  }
+
+  return { start, update, read: (placeId = currentPlace.value) => stateFor(placeId).value.value };
 }
 
 /** The window's side of a contract: `contribClient(contract).method(...)`. */
-export function contribClient<Api, Events>(contract: Contract<Api, Events>): Client<Api> {
+export function contribClient<Api, Events>(contract: Contract<Api, Events>, placeId?: string | null): Client<Api> {
   return new Proxy(
     {},
     {
       get:
         (_t, method: string) =>
         (...args: unknown[]) =>
-          invokeFeature(contract, method, args)
+          invokeFeature(contract, method, args, placeId === undefined ? currentPlace.peek() : placeId)
     }
   ) as Client<Api>;
 }

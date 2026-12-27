@@ -1,7 +1,7 @@
 import { RotateCw, Store } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { ago } from '@/state';
-import { api } from '@/api';
+import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
@@ -48,6 +48,7 @@ interface MarketplaceDialogProps {
 }
 
 export function MarketplaceDialog({ open, onOpenChange, plugins, onAdd }: MarketplaceDialogProps) {
+  const { api } = useSettingsScope();
   const { busy, err, call } = plugins;
   // Kept here, not in the form, so closing the dialog does not lose what was typed.
   const [input, setInput] = useState('');

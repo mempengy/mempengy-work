@@ -1,4 +1,5 @@
 /** The huddle's tools, as the members and the facilitator call them. Starting, adding or removing an expert always asks. */
+import { huddleContract } from './common/ipc';
 import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 
 const internal = (limits: ContribTool['limits'] = { repeat: 'guard' }): ContribTool => ({ effect: 'internal', chats: ['work'], limits });
@@ -6,6 +7,7 @@ const spending: ContribTool = { effect: 'spend', chats: ['work'], limits: { repe
 
 export const huddle: FeatureManifest = {
   id: 'huddle',
+  ipc: huddleContract,
   // It signs documents as its members, holds claims on their parts, extends the agent and starts runs, and still reads the app's stores.
   capabilities: ['participants', 'claims', 'agent-extension', 'full-hooks', 'runs', 'core-stores'],
   tools: {

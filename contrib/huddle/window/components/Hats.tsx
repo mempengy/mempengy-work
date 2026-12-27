@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Plus, Search, UserPlus } from 'lucide-preact';
 import { PRESET_HATS, type Hat } from '../../common/hats';
 import { copy, type HatInput } from '../../../../src/feature-api/shared';
-import { colorOf, ipcErrorMessage, MemberAvatar, notice } from '../../../../src/feature-api/renderer';
+import { colorOf, ipcErrorMessage, MemberAvatar, notice, contribClient, useSettingsScope } from '../../../../src/feature-api/renderer';
 import { Button } from '../../../../src/renderer/src/components/ui/button';
 import { Input } from '../../../../src/renderer/src/components/ui/input';
-import { HatEditor, HatView, NEW_LOOK, modelName } from './HatEditor';
-import { huddleClient } from '../client';
+import { HatEditor, HatView, NEW_LOOK, useModelName } from './HatEditor';
+import { huddleContract } from '../../common/ipc';
 import { huddleCopy } from '../../copy';
 
 const blank = (): HatInput => ({ name: '', color: 2, short: '', prompt: '', avatar: { headwear: 'none', outfit: 'none' }, model: null });
@@ -24,6 +24,8 @@ const toInput = (hat: Hat): HatInput => ({
 
 /** The experts, and saving and deleting one. `onDone` closes the editor. */
 function useHats(onDone: () => void) {
+  const { placeId } = useSettingsScope();
+  const huddleClient = useMemo(() => contribClient(huddleContract, placeId), [placeId]);
   const [list, setList] = useState<Hat[]>([]);
   const [busy, setBusy] = useState(false);
   // A reply that is not a list shows the presets alone, so the page always renders.
@@ -32,7 +34,7 @@ function useHats(onDone: () => void) {
       (listed) => setList(Array.isArray(listed) ? listed : PRESET_HATS),
       (e) => (notice.value = ipcErrorMessage(e))
     );
-  useEffect(load, []);
+  useEffect(load, [huddleClient]);
 
   const save = async (hat: HatInput) => {
     setBusy(true);
@@ -63,6 +65,7 @@ function useHats(onDone: () => void) {
 
 /** The experts: a gallery of cards (presets are read only, the user's own can be edited), and a page for the one picked. */
 export function Hats({ header }: { header?: preact.ComponentChildren }) {
+  const modelName = useModelName();
   const [editing, setEditing] = useState<HatInput | null>(null);
   const [viewing, setViewing] = useState<Hat | null>(null);
   const [query, setQuery] = useState('');

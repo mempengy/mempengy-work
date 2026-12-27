@@ -2,7 +2,7 @@ import { Check, Copy, ExternalLink, Globe, KeyRound, Loader2 } from 'lucide-prea
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProviderAuthMethod, ProviderAuthState, ProviderMeta } from '../../../../shared/ipc';
-import { cancelDeviceAuth, openProviderAuthUrl, providerAuthStates, saveKey, startDeviceAuth } from '@/state';
+import { useProviders } from '../../state/providers';
 import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -11,7 +11,7 @@ import { escapeOnly } from './shared';
 import { copy } from '../../../../themes/active';
 import { renderSurface } from '../../surface';
 
-function openAuthPage(providerId: string, uri?: string) {
+function openAuthPage(openProviderAuthUrl: (id: string) => Promise<void>, providerId: string, uri?: string) {
   if (renderSurface() === 'web' && uri && /^https?:\/\//.test(uri)) {
     window.open(uri, '_blank', 'noopener,noreferrer');
 
@@ -45,6 +45,7 @@ const methodTabIcon = (kind: Kind) => {
 
 /** The one-time code to type at the provider, with a way to copy it and open the page. */
 function DeviceCode({ providerId, code, uri }: { providerId: string; code: string; uri: string | undefined }) {
+  const { openProviderAuthUrl } = useProviders();
   const [copied, setCopied] = useState(false);
 
   const copyCode = async () => {
@@ -69,7 +70,7 @@ function DeviceCode({ providerId, code, uri }: { providerId: string; code: strin
             {copied ? <Check size={12} class="text-success" /> : <Copy size={12} />}
             {copied ? copy.common.copied : copy.common.copy}
           </Button>
-          <Button type="button" size="sm" class="h-8 px-2.5 text-xs" onClick={() => openAuthPage(providerId, uri)}>
+          <Button type="button" size="sm" class="h-8 px-2.5 text-xs" onClick={() => openAuthPage(openProviderAuthUrl, providerId, uri)}>
             <ExternalLink size={12} />
             {copy.settings.providers.openBrowser}
           </Button>
@@ -88,6 +89,8 @@ function DeviceCode({ providerId, code, uri }: { providerId: string; code: strin
 
 /** A sign-in under way in the browser. */
 function PendingSignIn({ providerId, state }: { providerId: string; state: Extract<ProviderAuthState, { status: 'pending' }> }) {
+  const { cancelDeviceAuth, openProviderAuthUrl } = useProviders();
+
   return (
     <div class="enter-soft grid gap-3 rounded-lg border bg-muted/30 p-3">
       <div class="flex items-center justify-between gap-2">
@@ -110,7 +113,13 @@ function PendingSignIn({ providerId, state }: { providerId: string; state: Extra
       ) : (
         <div class="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
           <span class="text-xs text-muted-foreground">{copy.settings.providers.completeTab}</span>
-          <Button type="button" size="sm" variant="outline" class="h-8 shrink-0 px-2.5 text-xs" onClick={() => openAuthPage(providerId, state.verificationUri)}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            class="h-8 shrink-0 px-2.5 text-xs"
+            onClick={() => openAuthPage(openProviderAuthUrl, providerId, state.verificationUri)}
+          >
             <ExternalLink size={12} />
             {copy.settings.providers.openBrowser}
           </Button>
@@ -234,6 +243,7 @@ function useChosenMethod(provider: ProviderMeta, isPending: boolean) {
 
 /** The key being typed and the sign-in being started. */
 function useSignIn(providerId: string, onConnected: (() => void) | undefined) {
+  const { saveKey, startDeviceAuth } = useProviders();
   const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => setSecret(''), [providerId]);
@@ -277,6 +287,7 @@ interface ProviderAuthPickerProps {
  * Renders a shadcn Tabs segmented control when a provider supports more than one method.
  */
 export function ProviderAuthPicker({ provider, onConnected, onCancel, autoFocusKey = false }: ProviderAuthPickerProps) {
+  const { providerAuthStates } = useProviders();
   const authState = providerAuthStates.value[provider.id];
   const pending = authState?.status === 'pending';
   const [selectedKind, setSelectedKind] = useChosenMethod(provider, pending);

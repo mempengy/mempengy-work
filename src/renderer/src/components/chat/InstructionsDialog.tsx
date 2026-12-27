@@ -26,7 +26,7 @@ function useInstructionDrafts(threadId: string, project: ProjectInfo | undefined
   const [isLoading, setLoading] = useState(true);
   const [error, setError] = useState('');
   useEffect(() => {
-    api.instructions.project(threadId).then(
+    api.instructions.project({ kind: 'thread', threadId }).then(
       (next) => {
         setFile(next);
         setDrafts((current) => ({ ...current, shared: next?.content ?? '' }));
@@ -123,7 +123,7 @@ export function InstructionsDialog({ threadId, project, onClose }: InstructionsD
   const save = () =>
     run('saving', async () => {
       if (isShared) {
-        const next = await api.instructions.saveProject(draft, threadId);
+        const next = await api.instructions.saveProject(draft, { kind: 'thread', threadId });
         setFile(next);
         setDraft('shared', next?.content ?? draft);
       } else if (project && (await updateProject(project.id, { instructions: draft }))) {

@@ -3,7 +3,7 @@ import { type McpServerInfo } from '../../../../shared/ipc';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
-import { api } from '@/api';
+import { useSettingsScope } from '../../state/settings-scope';
 import { Card, ConfirmRemove } from './shared';
 import { copy } from '../../../../themes/active';
 
@@ -30,13 +30,14 @@ interface SignInActionProps {
   isSigningIn: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
+  onCancel: () => void;
 }
 
 /** The one sign-in related button a connector offers, if any. */
-function signInAction({ server, isWaiting, isBusy, isSigningIn, onSignIn, onSignOut }: SignInActionProps) {
+function signInAction({ server, isWaiting, isBusy, isSigningIn, onSignIn, onSignOut, onCancel }: SignInActionProps) {
   if (isWaiting) {
     return (
-      <Button size="sm" variant="outline" onClick={() => void api.mcp.cancelsignin(server.name)}>
+      <Button size="sm" variant="outline" onClick={onCancel}>
         {copy.common.cancel}
       </Button>
     );
@@ -94,6 +95,7 @@ interface ConnectorCardProps {
 }
 
 export function ConnectorCard({ server, authLabel, signing, isBusy, isToolsOpen, onToggleTools, onSignIn, onSignOut, onRemove }: ConnectorCardProps) {
+  const { api } = useSettingsScope();
   const isWaiting = signing === server.name;
 
   return (
@@ -104,7 +106,15 @@ export function ConnectorCard({ server, authLabel, signing, isBusy, isToolsOpen,
       status={connectionStatus(server, isWaiting, authLabel)}
       actions={
         <>
-          {signInAction({ server, isWaiting, isBusy, isSigningIn: signing !== null, onSignIn, onSignOut })}
+          {signInAction({
+            server,
+            isWaiting,
+            isBusy,
+            isSigningIn: signing !== null,
+            onSignIn,
+            onSignOut,
+            onCancel: () => void api.mcp.cancelsignin(server.name)
+          })}
           {server.plugin ? (
             <Badge title={copy.settings.connectors.manageInPlugins}>{copy.settings.connectors.fromPlugin(server.plugin)}</Badge>
           ) : (

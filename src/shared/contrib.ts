@@ -88,6 +88,8 @@ export type RuntimeEnv = 'desktop' | 'headless';
 export interface FeatureManifest {
   /** Lower case, the folder's name. Tool names, tool groups, channels and tab kinds are all prefixed with it. */
   id: string;
+  /** Host ownership information travels with the feature that defines it. */
+  ipc?: ContractRouting;
   /** True when the feature depends on Electron windows or OS desktop integration and is skipped in headless CLI runs. */
   requiresWindow?: true;
   /** Execution environments where this feature can run. Defaults to ['desktop', 'headless']. */
@@ -121,23 +123,31 @@ export function mergeUnique<Entry>(what: string, ...tables: Record<string, Entry
   return out;
 }
 
-export interface ContractOptions<Api> {
-  /** Methods whose argument(s) hold a host-scoped thread/entity ID. Calls route strictly by that ID's place instead of `currentPlace`. */
+type ScopeId = (id: string) => string;
+type ScopeValue<Value> = (value: Value, scope: ScopeId) => Value;
+
+export interface ContractOptions<Api, Events> {
+  /** Positions of host-owned IDs in a method's arguments. */
   scoped?: Partial<Record<keyof Api & string, readonly number[]>>;
+  results?: { [Method in keyof Api]?: Api[Method] extends (...args: never[]) => infer Result ? ScopeValue<Awaited<Result>> : never };
+  events?: { [Name in keyof Events]?: ScopeValue<Events[Name]> };
 }
 
-/** The typed shape of a feature's channels: `Api` is what the window calls, `Events` what the main process pushes. */
-export interface Contract<Api, Events = Record<never, never>> {
+/** The runtime dispatch table erases payload types only after the feature checks its own transforms. */
+export interface ContractRouting {
   id: string;
   scoped?: Readonly<Partial<Record<string, readonly number[]>>>;
+  results?: Readonly<Partial<Record<string, ScopeValue<unknown>>>>;
+  events?: Readonly<Partial<Record<string, ScopeValue<unknown>>>>;
+}
+
+export interface Contract<Api, Events = Record<never, never>> extends ContractRouting {
   /** Never set: it only carries the types. */
   types?: [Api, Events];
 }
 
-export const defineContract = <Api, Events = Record<never, never>>(id: string, options?: ContractOptions<Api>): Contract<Api, Events> => ({
-  id,
-  ...(options?.scoped ? { scoped: options.scoped } : {})
-});
+export const defineContract = <Api, Events = Record<never, never>>(id: string, options?: ContractOptions<Api, Events>): Contract<Api, Events> =>
+  ({ id, ...options }) as Contract<Api, Events>;
 
 export type ContribChannel = `contrib:${string}`;
 export const channelOf = (feature: string, method: string): ContribChannel => `contrib:${feature}:${method}`;

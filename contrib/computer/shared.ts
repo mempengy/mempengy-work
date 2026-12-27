@@ -1,4 +1,5 @@
 /** Computer use: seeing and controlling other apps on the Mac, with the user's say-so. */
+import { computerContract } from './common/rules';
 import type { ContribTool, FeatureManifest } from '../../src/feature-api/contract';
 import { COMPUTER_GUIDE } from './common/guide';
 
@@ -14,6 +15,7 @@ const seeing = (tools: Record<string, ContribTool>): Record<string, ContribTool>
 
 export const computer: FeatureManifest = {
   id: 'computer',
+  ipc: computerContract,
   requiresWindow: true,
   environments: ['desktop'],
   hostCapabilities: ['computer'],

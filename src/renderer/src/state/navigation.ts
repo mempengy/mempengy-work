@@ -4,13 +4,14 @@ import type { ThreadMode } from '../../../shared/events';
 import type { OpenRequest } from '../../../shared/ipc';
 import { featurePageById } from '../contrib-host/registry';
 import { recordNav, startNav, stepNav, type NavEntry } from '../history';
-import { changeNewChat, composerFocusTick, draftPlace, focusedNewChat, resetNewChat, setDraftProject } from './drafts';
+import { changeNewChat, composerFocusTick, draftTarget, focusedNewChat, resetNewChat, setDraftProject } from './drafts';
 import { settingsOpen } from './settings';
 import {
   activeId,
   activeProjectId,
   activeThread,
   activeWorkspaceId,
+  allThreads,
   appMode,
   fullTree,
   projectById,
@@ -20,6 +21,9 @@ import {
   placeOf,
   placeFilter,
   workspaceForPlace,
+  workspaceTarget,
+  type WorkspaceTarget,
+  threadWorkspace,
   setActiveWorkspace,
   setAppModeSilently,
   setOpenProject,
@@ -34,10 +38,6 @@ export const appPage = signal<AppPage>('chat');
 export const pluginSection = signal<'discover' | 'installed' | 'connectors' | 'skills'>('discover');
 export const searchOpen = signal(false);
 
-/** The workspace a chat belongs to: its project's, else its own. */
-const workspaceOf = (projectId: string | null, ownWorkspaceId: string | null) =>
-  projectId ? (projectById(projectId)?.workspaceId ?? ownWorkspaceId) : ownWorkspaceId;
-
 /** The place the focused split pane is at. */
 function currentEntry(): NavEntry {
   const threadId = activeId.value;
@@ -47,7 +47,7 @@ function currentEntry(): NavEntry {
 
   const draft = focusedNewChat();
 
-  return { kind: 'draft', mode: draft.mode, projectId: draft.projectId, placeId: draftPlace(draft) };
+  return { kind: 'draft', mode: draft.mode, projectId: draft.projectId, ...draftTarget(draft) };
 }
 
 /** Takes the sidebar, the workspace and the open project to where the focused split pane is. */
@@ -60,16 +60,15 @@ async function followFocusedPane() {
   }
 
   const pid = thread ? thread.projectId : draft.projectId;
-  const wid = workspaceOf(pid, thread?.workspaceId ?? null);
-  const place = thread ? placeOf(thread.id) : draftPlace(draft);
-  setActivePlace(place ?? '');
-  const workspaceId = wid ?? workspaceForPlace(place);
+  const target = thread ? workspaceTarget(placeOf(thread.id), threadWorkspace(thread)) : draftTarget(draft);
+  const { workspaceId, placeId } = target;
+  setActivePlace(placeId ?? '');
   if (workspaceId !== activeWorkspaceId.value) {
     setActiveWorkspace(workspaceId);
   }
 
   if (pid !== activeProjectId.value || !pid) {
-    await setOpenProject(pid);
+    await setOpenProject(pid, target);
   }
 }
 
@@ -150,7 +149,8 @@ async function applyNavEntry(entry: NavEntry) {
     setActivePlace(entry.placeId ?? '');
   }
 
-  await newThread(entry.projectId, false);
+  const placeId = entry.placeId === undefined ? placeFilter.peek() || null : entry.placeId;
+  await newThread(entry.projectId, false, workspaceTarget(placeId, entry.workspaceId ?? undefined));
 }
 
 export async function goBack() {
@@ -185,6 +185,46 @@ export async function setAppMode(mode: ThreadMode) {
   }
 }
 
+let workspaceRequest = 0;
+
+export async function switchWorkspace(workspaceId: string) {
+  const request = ++workspaceRequest;
+  const placeId = placeOf(workspaceId);
+  const paneId = focusedPaneId.peek();
+  const mode = appMode.peek();
+  const previous = activeWorkspaceId.peek();
+  const threadId = activeId.peek();
+  const pending = completeLibrary();
+  if (pending) {
+    await pending;
+  }
+
+  if (
+    request !== workspaceRequest ||
+    paneId !== focusedPaneId.peek() ||
+    previous !== activeWorkspaceId.peek() ||
+    mode !== appMode.peek() ||
+    threadId !== activeId.peek()
+  ) {
+    return;
+  }
+
+  if (!fullTree.peek().workspaces.some((workspace) => workspace.id === workspaceId)) {
+    return;
+  }
+
+  const target = workspaceTarget(placeId, workspaceId);
+  setActivePlace(placeId ?? '');
+  setActiveWorkspace(workspaceId);
+  if (!allThreads.peek().some((thread) => threadWorkspace(thread) === workspaceId)) {
+    await newThread(null, true, target);
+  } else if (!threadId) {
+    const activation = setDraftProject(null, target);
+    recordNav(currentEntry());
+    await activation;
+  }
+}
+
 export async function switchPlace(placeId: string) {
   if (placeId === placeFilter.peek()) {
     return;
@@ -195,7 +235,7 @@ export async function switchPlace(placeId: string) {
   await newThread(null);
 }
 
-export async function newThread(projectId?: string | null, record = true) {
+export async function newThread(projectId?: string | null, record = true, target?: WorkspaceTarget) {
   const openThread = activeId.value ? activeThread() : undefined;
   appPage.value = 'chat';
   setActiveThread(null);
@@ -215,7 +255,7 @@ export async function newThread(projectId?: string | null, record = true) {
   // Focus immediately rather than waiting on the projects:activate IPC round-trip.
   composerFocusTick.value++;
   // Keep a newly chosen folder on the draft when already drafting a new chat.
-  const activation = projectId !== undefined || openThread || !focusedNewChat().folderPath ? setDraftProject(pid) : undefined;
+  const activation = projectId !== undefined || openThread || !focusedNewChat().folderPath ? setDraftProject(pid, target) : undefined;
   if (record) {
     recordNav(currentEntry());
   }

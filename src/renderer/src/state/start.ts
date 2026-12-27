@@ -12,6 +12,8 @@ import {
   projectById,
   placeFilter,
   placeOf,
+  workspaceTarget,
+  setActiveWorkspace,
   setActivePlace,
   refreshPlaces,
   setActiveThread,
@@ -42,15 +44,17 @@ async function resumePanes() {
 
 function restoreDraft() {
   setActiveThread(null);
-  const { projectId, folderPath } = lastPicked();
+  const { projectId, folderPath, workspaceId, placeId: savedPlace } = lastPicked();
   const project = projectById(projectId);
   const selected = !folderPath && project?.mode === appMode.value ? project.id : null;
-  const placeId = selected || folderPath ? placeOf(selected) : placeFilter.peek() || null;
+  const placeId = selected || folderPath ? placeOf(selected) : (savedPlace ?? placeFilter.peek()) || null;
+  const target = workspaceTarget(placeId, project?.workspaceId ?? (workspaceId && placeOf(workspaceId) === placeId ? workspaceId : undefined));
   setActivePlace(placeId ?? '');
-  changeNewChat({ folderPath, projectId: selected, placeId });
-  resetNav({ kind: 'draft', mode: appMode.value, projectId: selected, placeId });
+  setActiveWorkspace(target.workspaceId);
+  changeNewChat({ folderPath, projectId: selected, ...target });
+  resetNav({ kind: 'draft', mode: appMode.value, projectId: selected, ...target });
 
-  return setOpenProject(focusedNewChat().projectId);
+  return setOpenProject(focusedNewChat().projectId, target);
 }
 
 async function startDraft(onDraftReady: () => void) {
@@ -156,7 +160,7 @@ export async function initState(onDraftReady: () => void) {
 
   if (!threads.value.length) {
     await newThread(null, false);
-    resetNav({ kind: 'draft', mode: appMode.value, projectId: null, placeId: placeFilter.peek() || null });
+    resetNav({ kind: 'draft', mode: appMode.value, projectId: null, ...workspaceTarget(placeFilter.peek() || null) });
   } else {
     const first = threads.value[0];
     await selectThread(first.id, false);
@@ -168,7 +172,7 @@ async function openInitialThread(id: string | null) {
   const thread = threadById(id);
   if (!thread) {
     await newThread(null, false);
-    resetNav({ kind: 'draft', mode: appMode.value, projectId: null, placeId: placeFilter.peek() || null });
+    resetNav({ kind: 'draft', mode: appMode.value, projectId: null, ...workspaceTarget(placeFilter.peek() || null) });
 
     return;
   }

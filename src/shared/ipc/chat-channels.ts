@@ -65,7 +65,7 @@ export interface ChatIpc {
   'agent:stop': (threadId: string) => void;
   'queue:remove': (threadId: string, id: string) => void;
   /** Stops the run under way, if any, and sends this waiting message. */
-  'queue:sendNow': (threadId: string, id: string) => void;
+  'queue:sendNow': (threadId: string, id: string) => 'sent' | 'missingModel' | 'missingMessage';
   'queue:clear': (threadId: string) => void;
   /** A message a sub-agent never got becomes one for the chat: it is sent now if the agent is free, and waits if not. */
   'queue:release': (threadId: string, id: string) => void;

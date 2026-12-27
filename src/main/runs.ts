@@ -238,18 +238,24 @@ export class RunCoordinator extends RunSteering {
   }
 
   /** Stop what is running and send this waiting message now. The others stay as they were. */
-  sendNow(threadId: string, id: string) {
+  sendNow(threadId: string, id: string): 'sent' | 'missingModel' | 'missingMessage' {
     const st = this.deps.sessions.snapshot(threadId).state;
-    if (st.status !== 'running' && st.status !== 'approval') {
-      return void this.sendTaken(threadId, id);
+    if (!st.queue?.items.some((item) => item.id === id)) {
+      return 'missingMessage';
     }
 
-    if (!st.queue?.items.some((i) => i.id === id) || !this.hasModel(threadId)) {
-      return;
+    if (!this.deps.settings.activeModel) {
+      return 'missingModel';
+    }
+
+    if (st.status !== 'running' && st.status !== 'approval') {
+      return this.sendTaken(threadId, id) ? 'sent' : 'missingMessage';
     }
 
     this.sendingNow.set(threadId, id);
     this.halt(threadId);
+
+    return 'sent';
   }
 
   private halt(threadId: string) {

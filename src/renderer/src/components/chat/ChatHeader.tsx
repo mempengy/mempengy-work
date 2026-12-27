@@ -1,6 +1,6 @@
 import { PanelRight, X } from 'lucide-preact';
 import { forkThread } from '@/agent';
-import { HEADER_COLLAPSED_PL } from '@/layout';
+import { headerCollapsedPl } from '@/layout';
 import { usePaneContext } from '@/pane-context';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
@@ -84,7 +84,7 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView
         canDragWindow && 'drag',
         isNewChatView ? 'border-transparent' : 'border-border'
       )}
-      style={{ paddingLeft: needsTrafficLightPad ? HEADER_COLLAPSED_PL : 12 }}
+      style={{ paddingLeft: needsTrafficLightPad ? headerCollapsedPl() : 12 }}
     >
       <ChatTitle id={id} thread={thread} title={title} />
       {codeThreadId && <GitBadge key={codeThreadId} threadId={codeThreadId} />}

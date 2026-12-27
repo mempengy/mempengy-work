@@ -1,11 +1,12 @@
-import { currentPlace, hostCapabilities } from '../api';
+import { useSettingsScope, type SettingsScope } from '../state/settings-scope';
+import { capabilitiesForPlace } from '../state/library';
 import { DesktopKeyShare } from './DesktopKeyShare';
 import { Check, ChevronDown, ChevronRight } from 'lucide-preact';
 import type { HelperRole } from '../../../shared/ipc';
 import { useMemo, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { filterModels, OrchestratorRows, pickRoleModel, RoleHeader, SameAsDesignItem, useOrchestratorView, type OrchestratorView } from './orchestrator-picker';
-import { providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state';
+import { providerLabel, type settings, settingsOpen, settingsTab } from '@/state';
 import { Button } from './ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from './ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
@@ -45,6 +46,7 @@ function ModelOption({ model, title, current, activeVariants, isPlain, isExpande
   const key = formatModelRef(model);
   const selected = key === current;
   const activeVariant = activeVariants?.[key] ?? '';
+  const { providerLabel, selectModelVariant } = useSettingsScope();
   const search = `${providerLabel(model.provider)} ${model.name ?? ''} ${model.id}`;
   if (isPlain || !model.variants?.length) {
     return (
@@ -102,7 +104,12 @@ function ConnectItem({ onClose }: { onClose: () => void }) {
 }
 
 /** A plain function, not a component: the popover's trigger takes the button itself. */
-function triggerButton(variant: 'toolbar' | 'field', active: Model | undefined, label: (model: Model | undefined) => string) {
+function triggerButton(
+  providerLabel: SettingsScope['providerLabel'],
+  variant: 'toolbar' | 'field',
+  active: Model | undefined,
+  label: (model: Model | undefined) => string
+) {
   if (variant === 'toolbar') {
     return (
       <Button type="button" variant="ghost" size="sm" class="min-w-0 max-w-52 shrink @max-md:max-w-28">
@@ -143,10 +150,11 @@ interface PickerOptions {
   helper?: HelperRole;
   onChange?: (value: string | null) => void;
   close: () => void;
+  updateSettings: SettingsScope['updateSettings'];
 }
 
 /** Saves a plain pick, or hands it to the caller of a controlled list. */
-function createPickers({ helper, onChange, close }: PickerOptions) {
+function createPickers({ helper, onChange, close, updateSettings }: PickerOptions) {
   const pickPlain = (key: string) => {
     if (onChange) {
       onChange(key);
@@ -184,7 +192,7 @@ interface ModelListProps extends Pick<ModelOptionProps, 'current' | 'isPlain' | 
 
 function groupLabel(appSettings: AppSettings, provider: string) {
   const source = appSettings.providers.find((item) => item.id === provider)?.source;
-  const label = providerLabel(provider);
+  const label = providerLabel(provider, appSettings);
   if (source === 'server') {
     return `${label} · ${copy.model.managed}`;
   }
@@ -250,7 +258,8 @@ function PickerPanel({ settings: appSettings, view, canOrchestrate, current, isP
   // With Orchestrator on no single model is the chosen one.
   const singleModel = canOrchestrate && view.orchestrator.isOn ? '' : current;
 
-  const isCloudByok = !!currentPlace.value && !!hostCapabilities.value?.includes('byok');
+  const { placeId } = useSettingsScope();
+  const isCloudByok = !!placeId && !!capabilitiesForPlace(placeId)?.includes('byok');
   let footer: ComponentChildren = undefined;
   if (role) {
     footer = role === 'design' ? <></> : <SameAsDesignItem view={view} role={role} />;
@@ -305,6 +314,7 @@ export function ModelSelect({
   canOrchestrate?: boolean;
   popover?: { open: boolean; onOpenChange: (open: boolean) => void };
 }) {
+  const { settings, providerLabel, updateSettings } = useSettingsScope();
   const currentSettings = settings.value;
   const [isOpen, setIsOpen] = useState(false);
   const { open, onOpenChange: setOpen } = popover ?? { open: isOpen, onOpenChange: setIsOpen };
@@ -324,7 +334,7 @@ export function ModelSelect({
   const label = (model: typeof active) =>
     isOrchestrating ? copy.model.orchestrator.name : modelTriggerLabel(currentSettings, model, { current, plain, emptyLabel });
 
-  const { pickPlain, clearModel } = createPickers({ helper, onChange, close: () => setOpen(false) });
+  const { pickPlain, clearModel } = createPickers({ helper, onChange, updateSettings, close: () => setOpen(false) });
 
   return (
     <Popover
@@ -336,7 +346,7 @@ export function ModelSelect({
         }
       }}
     >
-      <PopoverTrigger asChild>{triggerButton(variant, active, label)}</PopoverTrigger>
+      <PopoverTrigger asChild>{triggerButton(providerLabel, variant, active, label)}</PopoverTrigger>
       <PopoverContent align={variant === 'field' ? 'end' : 'start'} class={variant === 'field' ? 'min-w-72 w-(--radix-popover-trigger-width)' : 'w-80'}>
         <PickerPanel
           settings={currentSettings}

@@ -1,4 +1,4 @@
-import { hostCapabilities } from '../api';
+import { currentPlace, hostCapabilities } from '../api';
 // The window's one way into `contrib/`. Everything is looked up when asked, so a feature may import core modules that import this.
 // The features are handed in when the window starts (`startFeatures`), so that this file does not import them and they may import the core.
 import type { ContribTab } from '@/tabs';
@@ -21,8 +21,7 @@ export function supportsHostEnvironment(environments: readonly HostEnvironment[]
   return environments.includes(isCloudScope ? 'headless' : 'desktop');
 }
 
-function availableFeatures() {
-  const capabilities = hostCapabilities.value;
+function availableFeatures(capabilities = hostCapabilities.value) {
   if (!capabilities) {
     return rendererFeatures;
   }
@@ -53,12 +52,12 @@ export const tabForAddress = (url: string, threadId: string): ContribTab | undef
 
 export const menuTabs = (): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.());
 
-export const experimentalFeatures = (): (FeatureToggle & { id: string })[] =>
-  availableFeatures().flatMap((feature) => (feature.experimental ? [{ ...feature.experimental, id: feature.manifest.id }] : []));
+export const experimentalFeatures = (capabilities: string[] | null): (FeatureToggle & { id: string })[] =>
+  availableFeatures(capabilities).flatMap((feature) => (feature.experimental ? [{ ...feature.experimental, id: feature.manifest.id }] : []));
 
-export const settingsSections = (): (FeatureSettings & { id: `contrib:${string}` })[] =>
-  availableFeatures().flatMap((feature) =>
-    feature.settings && (!feature.experimental || feature.experimental.enabled())
+export const settingsSections = (placeId = currentPlace.value, capabilities = hostCapabilities.value): (FeatureSettings & { id: `contrib:${string}` })[] =>
+  availableFeatures(capabilities).flatMap((feature) =>
+    feature.settings && (!feature.experimental || feature.experimental.enabled(placeId))
       ? [{ ...feature.settings, id: `contrib:${feature.manifest.id}` as const }]
       : []
   );

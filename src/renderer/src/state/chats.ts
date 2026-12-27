@@ -6,7 +6,7 @@ import { pruneNavThread, replaceNav } from '../history';
 import { copy } from '../../../themes/active';
 import {
   changeNewChat,
-  draftPlace,
+  draftTarget,
   focusedNewChat,
   pruneComposerDrafts,
   resetNewChat,
@@ -22,7 +22,9 @@ import {
   createdThreadIds,
   fullTree,
   projectById,
-  workspaceForPlace,
+  workspaceTarget,
+  threadWorkspace,
+  placeOf,
   placeStatus,
   refreshPlaces,
   refreshThreads,
@@ -35,7 +37,7 @@ import {
 import { newThread, selectThread } from './navigation';
 import { closePanesOf, focusedPaneId, openPanes, setPaneThread, topLeftPaneId } from './pane-workspace';
 import { guarded, notice } from './notice';
-import { settings, settingsOpen } from './settings';
+import { settings } from './settings';
 import { createProject, pickProjectFolder, refreshWorkspaces } from './projects';
 
 /** Turns plan mode on or off for a chat. The list refreshes so the toggle shows it. */
@@ -118,8 +120,7 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   const newChat = focusedNewChat();
   const { mode, folderPath: pendingFolder } = newChat;
   const pid = pendingFolder ? null : newChat.projectId;
-  const place = draftPlace(newChat);
-  const wid = projectById(pid)?.workspaceId ?? workspaceForPlace(place);
+  const { placeId: place, workspaceId: wid } = draftTarget(newChat);
   // Create the chat first. A newly selected folder becomes a project only after this succeeds.
   const created = await invokeAtPlace(place, 'threads:create', undefined, pid, wid, mode, !!pendingFolder);
   let projectId = pid;
@@ -150,7 +151,7 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
 
   resetNewChat(paneId);
   if (isStillFocused) {
-    await setOpenProject(projectId);
+    await setOpenProject(projectId, workspaceTarget(place, created.workspaceId ?? wid));
   }
 
   return { ...created, projectId };
@@ -183,15 +184,16 @@ export async function renameThread(id: string, title: string) {
 export async function moveThreadWorkspace(id: string, workspaceId: string | null) {
   await guarded(api.threads.moveWorkspace(id, workspaceId));
   await refreshThreads();
-  if (activeId.value === id) {
-    await setOpenProject(null);
+  const thread = threadById(id);
+  if (thread && activeId.value === id) {
+    await setOpenProject(null, workspaceTarget(placeOf(id), threadWorkspace(thread)));
   }
 }
 
 /** Code needs a folder: pick one, make a project from it in the current workspace, and make it the project for the chat being drafted. */
 export async function addCodeProjectFromFolder() {
   const folder = await pickProjectFolder();
-  const wid = activeWorkspaceId.value ?? workspaceTree.value.workspaces[0]?.id;
+  const wid = activeId.value ? activeWorkspaceId.value : draftTarget(focusedNewChat()).workspaceId;
   if (!folder || !wid) {
     return;
   }
@@ -272,10 +274,6 @@ async function followOtherWindowSettings() {
 
 /** A focused window opens its own project again in the main process, which the last window focused may have changed. */
 async function reopenOwnProject() {
-  if (settingsOpen.peek()) {
-    return;
-  }
-
   const place = currentPlace.peek();
   const latest = await api.settings.get().catch(() => null);
   if (currentPlace.peek() !== place) {

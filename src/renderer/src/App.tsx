@@ -1,13 +1,13 @@
-import { ArrowLeft, ArrowRight, PanelLeft } from 'lucide-preact';
 import type { ComponentType } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { featurePageById } from './contrib-host/registry';
 import type { FeaturePage } from './contrib-host/types';
 import { Sidebar } from './components/Sidebar';
+import { TitleBarControls } from './components/TitleBarControls';
 import { PaneWorkspace } from './components/PaneWorkspace';
 import { api } from './api';
-import { focusPane, overlayMode, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen, TRAFFIC_LIGHT_W } from './layout';
+import { focusPane, overlayMode, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from './layout';
 import {
   activeId,
   appPage,
@@ -27,10 +27,7 @@ import {
   settingsOpen
 } from './state';
 import { closeFocusedPane, currentWindowId, focusAdjacentPane, getBootOptions } from './state/pane-workspace';
-import { canGoBack, canGoForward } from './history';
 import { connectAgent, ensureLoaded } from './agent';
-import { Button } from './components/ui/button';
-import { Tip } from './components/ui/tooltip';
 import { ipcErrorMessage } from './lib/errors';
 import { cn } from './lib/utils';
 import { whenQuiet } from './lib/idle';
@@ -328,45 +325,6 @@ function FeaturePageHost({ page, dark }: { page: FeaturePage; dark: boolean }) {
   }
 
   return <Loaded dark={dark} />;
-}
-
-/** The sidebar toggle with back and forward, over the window's title bar. */
-function TitleBarControls() {
-  return (
-    <div class="no-drag fixed top-2.5 z-40 flex h-7 items-center gap-1" style={{ left: TRAFFIC_LIGHT_W }}>
-      <Tip label={copy.app.sidebarTitle}>
-        <Button variant="ghost" size="icon" aria-label={copy.app.sidebar} onClick={() => setSidebarOpen(!sidebarOpen.value)}>
-          <PanelLeft size={15} />
-        </Button>
-      </Tip>
-      <div class="flex items-center gap-0.5">
-        <Tip label={copy.app.backTitle}>
-          <Button
-            variant="ghost"
-            size="icon"
-            class="disabled:opacity-35"
-            disabled={!canGoBack.value}
-            aria-label={copy.common.back}
-            onClick={() => void goBack()}
-          >
-            <ArrowLeft size={15} />
-          </Button>
-        </Tip>
-        <Tip label={copy.app.forwardTitle}>
-          <Button
-            variant="ghost"
-            size="icon"
-            class="disabled:opacity-35"
-            disabled={!canGoForward.value}
-            aria-label={copy.app.forward}
-            onClick={() => void goForward()}
-          >
-            <ArrowRight size={15} />
-          </Button>
-        </Tip>
-      </div>
-    </div>
-  );
 }
 
 function NoticeToast() {

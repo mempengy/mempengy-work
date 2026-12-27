@@ -1,11 +1,13 @@
 import type { ArtifactHit, ContentHit, EventChannel, FileHit, IpcEvents, ThreadItem, ThreadRow, WorkspaceTree } from '../../shared/ipc';
+import { scopedEvents, scopedResults } from '../../../contrib/shared';
+import { channelOf } from '../../shared/contrib';
 import { decodePlaceId, encodePlaceId } from '../../shared/place-id';
 import { scopeThread, scopeWorkspaceTree } from '../../shared/place-library';
 import type { ChatSnapshot, LiveChat } from '../../shared/session';
 import type { Attachment } from '../../shared/attachments';
 import type { Queue } from '../../shared/queue';
 import type { TState } from '../../shared/transcript';
-import { placeIdPositions } from '../../shared/place-rpc';
+import { instructionTarget, placeIdPositions } from '../../shared/place-rpc';
 
 function unwrap(placeId: string, value: unknown): unknown {
   if (typeof value !== 'string') {
@@ -49,6 +51,12 @@ function scopeState(placeId: string, state: TState): TState {
 export function remoteArguments(placeId: string, channel: string, args: unknown[]): unknown[] {
   const positions = placeIdPositions(channel);
   const result = args.map((value, index) => (positions.includes(index) ? unwrap(placeId, value) : value));
+  const target = instructionTarget(channel, args);
+  if (target) {
+    result[channel === 'instructions:project' ? 0 : 1] =
+      target.kind === 'thread' ? { ...target, threadId: unwrap(placeId, target.threadId) } : { ...target, projectId: unwrap(placeId, target.projectId) };
+  }
+
   if (channel === 'projects:update' && result[1] && typeof result[1] === 'object') {
     const patch = result[1] as Record<string, unknown>;
     result[1] = { ...patch, ...('workspaceId' in patch ? { workspaceId: unwrap(placeId, patch.workspaceId) } : {}) };
@@ -70,18 +78,35 @@ export function remoteArguments(placeId: string, channel: string, args: unknown[
 
 const isAbsent = (value: unknown) => value === null || value === undefined;
 
+const workspaceChannels = new Set([
+  'workspaces:list',
+  'workspaces:create',
+  'workspaces:rename',
+  'workspaces:delete',
+  'projects:create',
+  'projects:update',
+  'projects:delete'
+]);
+
+function scopeLibraryResult(placeId: string, channel: string, tree: WorkspaceTree) {
+  const scoped = scopeWorkspaceTree(placeId, tree);
+  if (channel === 'workspaces:create' || channel === 'projects:create') {
+    const created = tree as WorkspaceTree & { createdId: string };
+
+    return { ...scoped, createdId: encodePlaceId({ placeId, id: created.createdId }) };
+  }
+
+  return scoped;
+}
+
 /** Scope only known library objects, leaving messages, paths and provider IDs untouched. */
 export function remoteResult(placeId: string, channel: string, value: unknown): unknown {
   if (isAbsent(value)) {
     return value;
   }
 
-  if (
-    ['workspaces:list', 'workspaces:create', 'workspaces:rename', 'workspaces:delete', 'projects:create', 'projects:update', 'projects:delete'].includes(
-      channel
-    )
-  ) {
-    return scopeWorkspaceTree(placeId, value as WorkspaceTree);
+  if (workspaceChannels.has(channel)) {
+    return scopeLibraryResult(placeId, channel, value as WorkspaceTree);
   }
 
   if (['threads:list', 'threads:titles'].includes(channel)) {
@@ -102,8 +127,9 @@ export function remoteResult(placeId: string, channel: string, value: unknown): 
     return (value as { thread: ThreadRow }[]).map((entry) => ({ ...entry, thread: scopeThread(placeId, entry.thread) }));
   }
 
-  if (channel.startsWith('contrib:')) {
-    return scopeFeature(placeId, value);
+  const transform = scopedResults.get(channel);
+  if (transform) {
+    return transform(value, (id) => encodePlaceId({ placeId, id }));
   }
 
   if (channel === 'chat:attach') {
@@ -163,36 +189,14 @@ function scopeSearch(placeId: string, channel: string, value: unknown) {
   return value;
 }
 
-function scopeFeature(placeId: string, value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map((entry) => scopeFeature(placeId, entry));
-  }
-
-  if (!value || typeof value !== 'object') {
-    return value;
-  }
-
-  const record = value as Record<string, unknown>;
-  const scoped = { ...record };
-  for (const key of ['threadId', 'memberThreadId', 'parentThreadId', 'tabId', 'projectId', 'workspaceId']) {
-    if (typeof record[key] === 'string' && record[key]) {
-      scoped[key] = encodePlaceId({ placeId, id: record[key] });
-    }
-  }
-
-  if (typeof record.threadId === 'string' && typeof record.id === 'string' && 'url' in record) {
-    scoped.id = encodePlaceId({ placeId, id: record.id });
-  }
-
-  return scoped;
-}
-
 /** Scope the IDs in core events while leaving their message contents untouched. */
 export function scopeRemoteEvent(placeId: string, channel: EventChannel, payload: unknown): unknown {
   if (channel === 'contrib:event') {
     const event = payload as IpcEvents['contrib:event'];
 
-    return { ...event, payload: scopeFeature(placeId, event.payload) };
+    const transform = scopedEvents.get(channelOf(event.feature, event.name));
+
+    return transform ? { ...event, payload: transform(event.payload, (id) => encodePlaceId({ placeId, id })) } : event;
   }
 
   if (channel === 'chat:delta') {

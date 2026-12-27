@@ -1,4 +1,4 @@
-import { ExternalLink, LogOut, Moon, Settings, Sun } from 'lucide-preact';
+import { Cloud, ExternalLink, LogOut, Moon, Settings, Sun } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { notice, settingsOpen } from '@/state';
 import { openInDesktop, signOutWebSession, webSession } from '../../transport/web-session';
@@ -22,8 +22,8 @@ export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggle
               type="button"
               class="flex w-full items-center gap-2 rounded-lg p-1.5 text-left transition-colors hover:bg-accent data-[state=open]:bg-accent"
             >
-              <div class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-foreground">
-                <Mark size={20} blink={false} />
+              <div class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                <Cloud size={15} />
               </div>
               <div class="min-w-0 flex-1">
                 <div class="truncate text-xs font-medium">{session.host.name}</div>
