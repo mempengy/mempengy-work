@@ -31,7 +31,7 @@ const thread = (id: string, mode: string) => ({ id, mode, projectId: null, works
 
 beforeEach(() => {
   appMode.value = 'work';
-  placeFilter.value = '';
+  placeFilter.value = null;
   currentPlace.value = null;
   settings.value = null;
   places.value = [];
@@ -413,5 +413,26 @@ test('removing the cloud the user is on lands on this computer', async (context)
   await refreshPlaces();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(currentPlace.value, null);
-  assert.equal(placeFilter.value, '');
+  assert.equal(placeFilter.value, null);
+});
+
+test('launching with a cloud workspace active keeps it while the cloud has not loaded', async () => {
+  const { syncWorkspaceSelection } = await import('../../src/renderer/src/state/projects');
+  const cloudWorkspace = encodePlaceId({ placeId: 'cloud', id: 'space' });
+  places.value = [{ id: 'cloud' }] as never;
+  placeFilter.value = 'cloud';
+  activeWorkspaceId.value = cloudWorkspace;
+  syncWorkspaceSelection({ workspaces: [workspace('home')], projects: [] } as unknown as WorkspaceTree);
+  assert.equal(activeWorkspaceId.value, cloudWorkspace);
+});
+
+test('reloading with an unavailable cloud keeps the chat open in its pane', async (context) => {
+  const { resumePanes } = await import('../../src/renderer/src/state/start');
+  const cloudChat = encodePlaceId({ placeId: 'cloud', id: 'chat' });
+  context.mock.method(bridge, 'invoke', async () => undefined);
+  places.value = [{ id: 'cloud' }] as never;
+  focusedPaneId.value = 'left';
+  activeId.value = cloudChat;
+  await resumePanes();
+  assert.equal(activeId.value, cloudChat);
 });

@@ -272,7 +272,7 @@ export function PlaceSwitch() {
 
   return (
     <div class="mx-3 mt-3 space-y-1.5">
-      <PlacePicker selected={placeFilter.value} onPick={(id) => void switchPlace(id ?? '')} />
+      <PlacePicker selected={placeFilter.value} onPick={(id) => void switchPlace(id)} />
       {expiredHosts.map((host) => (
         <div key={host.id} class="enter flex items-center gap-2 rounded-md border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-xs">
           <CircleAlert size={13} class="shrink-0 text-warning" />

@@ -64,7 +64,7 @@ async function followFocusedPane() {
   const target = thread ? workspaceTarget(placeOf(thread.id), threadWorkspace(thread)) : draftTarget(draft);
   const { workspaceId, placeId } = target;
   const isUnchanged =
-    pid === activeProjectId.value && workspaceId === activeWorkspaceId.value && placeId === (placeFilter.peek() || null) && placeId === currentPlace.peek();
+    pid === activeProjectId.value && workspaceId === activeWorkspaceId.value && placeId === placeFilter.peek() && placeId === currentPlace.peek();
   // Moving to where the user already is would only clear and reload the settings.
   if (!isUnchanged) {
     await moveTo({ placeId, workspaceId, projectId: pid });
@@ -144,7 +144,7 @@ async function applyNavEntry(entry: NavEntry) {
     return;
   }
 
-  const placeId = entry.placeId === undefined ? placeFilter.peek() || null : entry.placeId;
+  const placeId = entry.placeId === undefined ? placeFilter.peek() : entry.placeId;
   await newThread(entry.projectId, false, workspaceTarget(placeId, entry.workspaceId ?? undefined));
 }
 
@@ -172,7 +172,7 @@ export async function setAppMode(mode: ThreadMode) {
   setAppModeSilently(mode);
   appPage.value = 'chat';
   resetNewChat();
-  const latest = threads.value.find((thread) => (placeOf(thread.id) ?? '') === placeFilter.peek());
+  const latest = threads.value.find((thread) => placeOf(thread.id) === placeFilter.peek());
   if (!latest) {
     await newThread(null);
   } else {
@@ -237,12 +237,12 @@ export async function switchWorkspace(workspaceId: string) {
   }
 }
 
-export async function switchPlace(placeId: string) {
+export async function switchPlace(placeId: string | null) {
   if (placeId === placeFilter.peek()) {
     return;
   }
 
-  await newThread(null, true, workspaceTarget(placeId || null));
+  await newThread(null, true, workspaceTarget(placeId));
 }
 
 export async function newThread(projectId?: string | null, record = true, target?: WorkspaceTarget) {

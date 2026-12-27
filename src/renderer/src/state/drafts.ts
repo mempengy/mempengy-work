@@ -15,6 +15,7 @@ import {
   workspaceTarget,
   type WorkspaceTarget
 } from './library';
+import { readStoredPlace, writeStoredPlace } from './place-storage';
 import { focusedPaneId, keepPerPane, openPanes } from './pane-workspace';
 
 export const draftText = signal<string>(store.get('pengy.draftText') ?? '');
@@ -36,7 +37,7 @@ const newChats = signal<Record<string, NewChat>>(windowStore.json(NEW_CHATS_KEY,
 
 const createNewChat = (): NewChat => ({
   mode: appMode.value,
-  ...workspaceTarget(placeFilter.peek() || null),
+  ...workspaceTarget(placeFilter.peek()),
   projectId: null,
   folderPath: null,
   isPlanned: false,
@@ -50,7 +51,7 @@ export function draftTarget(draft: NewChat): WorkspaceTarget {
   }
 
   // Older saved drafts have no workspace, and a host can still be loading its library.
-  const savedPlace = draft.placeId === undefined ? placeFilter.peek() || null : draft.placeId;
+  const savedPlace = draft.placeId === undefined ? placeFilter.peek() : draft.placeId;
   const placeId = draft.folderPath ? null : savedPlace;
 
   return workspaceTarget(placeId, draft.workspaceId ?? undefined);
@@ -79,7 +80,7 @@ export function changeNewChat(changes: Partial<NewChat>, paneId = focusedPaneId.
   store.set('pengy.draftProjectId', next.projectId);
   store.set('pengy.draftFolderPath', next.folderPath);
   store.set('pengy.draftWorkspaceId', next.workspaceId);
-  store.set('pengy.draftPlaceId', next.placeId ?? '');
+  writeStoredPlace('pengy.draftPlaceId', next.placeId ?? null);
 }
 
 /** Forgets what was picked in a pane. */
@@ -97,7 +98,7 @@ export const lastPicked = () => ({
   projectId: store.get('pengy.draftProjectId'),
   folderPath: store.get('pengy.draftFolderPath'),
   workspaceId: store.get('pengy.draftWorkspaceId'),
-  placeId: store.get('pengy.draftPlaceId')
+  placeId: readStoredPlace('pengy.draftPlaceId')
 });
 
 /** Takes a deleted project out of the new chats that were to start in it. */
@@ -168,7 +169,7 @@ export function setDraftText(text: string, paneId = focusedPaneId.peek() ?? '') 
   setComposerDraft(paneId, null, text);
 }
 
-export async function setDraftProject(projectId: string | null, target = workspaceTarget(placeFilter.peek() || null)) {
+export async function setDraftProject(projectId: string | null, target = workspaceTarget(placeFilter.peek())) {
   changeNewChat({ projectId, folderPath: null, ...target });
   if (activeId.value === null) {
     await setOpenProject(projectId, draftTarget(focusedNewChat()));

@@ -64,7 +64,7 @@ function useWorkspaceForm(open: boolean, workspace: WorkspaceInfo | null, onOpen
     if (open) {
       setError(null);
       setName(workspace?.name ?? '');
-      setTargetPlace(placeFilter.peek());
+      setTargetPlace(placeFilter.peek() ?? '');
     }
   }, [open, workspace]);
 
