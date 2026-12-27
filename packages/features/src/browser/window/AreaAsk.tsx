@@ -3,10 +3,8 @@ import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_PERSONA, copy } from '@mempengy/shared/feature-api/shared';
 import { copy as browserCopy } from '@mempengy/shared/features/browser/copy';
-import { submitMessage, ipcErrorMessage, cn, useIsPaneFocused, notice, settings } from '@mempengy/feature-api/renderer';
+import { submitMessage, ipcErrorMessage, cn, useIsPaneFocused, notice, settings, placeOf, invokeAtPlace } from '@mempengy/feature-api/renderer';
 import { areaMessage, boxBetween, cropOf, isSelection, popupAt, type Box, type Point, type Size } from '@mempengy/shared/features/browser/common/area';
-import { placeOf } from '@mempengy/shared/place-id';
-import { invokeAtPlace } from '@mempengy/ui/api';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { useAnimatedPresence } from '@mempengy/ui/components/ui/motion';
 
