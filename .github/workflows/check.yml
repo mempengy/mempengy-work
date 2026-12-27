@@ -25,6 +25,39 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check:database
 
+  # Row-level security needs a real PostgreSQL, and a role that cannot skip it: the application's role, not the server's superuser.
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: admin
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - name: Create the application role and databases
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE pengy_app LOGIN PASSWORD 'app' NOSUPERUSER NOBYPASSRLS"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_test OWNER pengy_app"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_super OWNER pengy_app"
+      - run: node --import tsx --test tests/main/row-security.test.ts tests/main/remote-database.test.ts
+        env:
+          PENGY_TEST_POSTGRES: postgres://pengy_app:app@127.0.0.1:5432/rls_test
+          PENGY_TEST_POSTGRES_SUPER: postgres://postgres:admin@127.0.0.1:5432/rls_super
+
   # Typecheck, tests and the headless server build on Linux: cheap, and it proves the server needs neither Electron nor a display.
   linux:
     runs-on: ubuntu-latest

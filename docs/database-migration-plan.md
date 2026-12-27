@@ -25,9 +25,15 @@ PostgreSQL uses one schema per contrib feature (`contrib_<id>`). MySQL uses one 
 
 The host awaits setup, migration, import, export, and shutdown. Feature code uses `await context.database<Schema>(migrations)` for relational tables and `context.blobs` for binary objects. Inside `db.transaction(async (tx) => { ... })`, use the supplied transaction for every query. The huddle keeps a hydrated view for synchronous run hooks and serializes database writes. The host waits for pending writes after feature IPC and before closing the database.
 
+## Row-level security
+
+On PostgreSQL every table that belongs to a user has row-level security, as a second line behind the query rule in `ownership.ts`. At start-up, after migrations, the server turns it on and forces it (so the table owner is held to it too) for each table in the ownership map, including each feature's own schema. Each connection is told who is asking when it leaves the pool (`app.owner_id`, and `app.unscoped` for work that deliberately sees every user), and the policies read only those settings. A transaction keeps the connection it began on. Migrations run unscoped.
+
+Connect as a role that is not a superuser and does not have `BYPASSRLS`; either skips every policy. The server logs a warning at start when its role does, and `appDb.rowSecurity.bypasses` carries the same fact for a later `doctor` check. The agent's checkpoint tables have no owner of their own and are left out, as they are of the query rule.
+
 ## Verification
 
-Use disposable test databases. Supply `PENGY_TEST_POSTGRES` and `PENGY_TEST_MYSQL` as connection URLs and run `node --import tsx --test tests/main/remote-database.test.ts`. Each backend runs independently; the transfer test requires both.
+Use disposable test databases. Supply `PENGY_TEST_POSTGRES` and `PENGY_TEST_MYSQL` as connection URLs (for row security the PostgreSQL role must not be a superuser; `PENGY_TEST_POSTGRES_SUPER` is a superuser's URL on another database, for the test that a bypassing role is reported) and run `node --import tsx --test tests/main/remote-database.test.ts`. Each backend runs independently; the transfer test requires both.
 
 The integration suite covers domain and feature migrations, generated IDs, checkpoint upserts, search, rollback, server restart, and two-way transfer.
 

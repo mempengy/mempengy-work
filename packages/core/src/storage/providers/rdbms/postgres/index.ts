@@ -1,8 +1,11 @@
 import { Kysely, PostgresDialect, sql } from 'kysely';
+import type { Pool, PoolClient } from 'pg';
 import { createFeatureDb, type LibraryBackend, type RdbmsProvider } from '../../../contracts/rdbms';
 import type { NamedMigrations } from '../../../contracts/migration';
 import { runNamedMigrations } from '../../../migrator';
+import { runUnscoped, scopeSettings } from '../../../../ownership';
 import { postgresCompiler, postgresPrimitives } from './capabilities';
+import { enforcePostgresRowSecurity } from './row-security';
 
 function featureSchemaName(featureId: string): string {
   if (!/^[a-z][a-z0-9-]*$/.test(featureId)) {
@@ -10,6 +13,28 @@ function featureSchemaName(featureId: string): string {
   }
 
   return `contrib_${featureId.replaceAll('-', '_')}`;
+}
+
+/**
+ * Tells each connection who is asking as it leaves the pool, so the database's row security can narrow its queries to that user.
+ * The scope is read where the query was made, which is why this works for transactions too: they take one connection and keep it.
+ */
+function withRequestScope(pool: Pool): Pool {
+  const connect = pool.connect.bind(pool) as () => Promise<PoolClient>;
+  pool.connect = (async () => {
+    const client = await connect();
+    const { ownerId, isUnscoped } = scopeSettings();
+    try {
+      await client.query('SELECT set_config($1, $2, false), set_config($3, $4, false)', ['app.owner_id', ownerId, 'app.unscoped', isUnscoped ? 'on' : 'off']);
+    } catch (error) {
+      client.release(error as Error);
+      throw error;
+    }
+
+    return client;
+  }) as Pool['connect'];
+
+  return pool;
 }
 
 export class PostgresProvider implements RdbmsProvider {
@@ -26,19 +51,22 @@ export class PostgresProvider implements RdbmsProvider {
     const makeDialect = (schema?: string) =>
       new PostgresDialect({
         pool: async () =>
-          new Pool({
-            connectionString: url,
-            ...(schema ? { options: `-c search_path=${schema}` } : {}),
-            types: {
-              getTypeParser: (oid, format) => (oid === types.builtins.INT8 && format !== 'binary' ? Number : types.getTypeParser(oid, format))
-            }
-          })
+          withRequestScope(
+            new Pool({
+              connectionString: url,
+              ...(schema ? { options: `-c search_path=${schema}` } : {}),
+              types: {
+                getTypeParser: (oid, format) => (oid === types.builtins.INT8 && format !== 'binary' ? Number : types.getTypeParser(oid, format))
+              }
+            })
+          )
       });
 
     return {
       dialect: makeDialect(),
       primitives: postgresPrimitives,
       compiler: postgresCompiler,
+      enforceRowSecurity: enforcePostgresRowSecurity,
       estimateDatabaseBytes: async () => {
         const db = new Kysely<unknown>({ dialect: makeDialect() });
         try {
@@ -60,9 +88,10 @@ export class PostgresProvider implements RdbmsProvider {
 
         const db = new Kysely<Schema>({ dialect: makeDialect(schemaName) });
         try {
-          await runNamedMigrations(db as unknown as Kysely<unknown>, migrations, postgresCompiler, { migrationTableSchema: schemaName });
+          // Migrations set up every user's tables, so they run with no owner filter.
+          await runUnscoped(() => runNamedMigrations(db as unknown as Kysely<unknown>, migrations, postgresCompiler, { migrationTableSchema: schemaName }));
 
-          return createFeatureDb(db);
+          return createFeatureDb(db, (rules) => enforcePostgresRowSecurity(db as unknown as Kysely<unknown>, rules));
         } catch (error) {
           await db.destroy();
           throw error;

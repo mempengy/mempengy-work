@@ -1,3 +1,4 @@
+import { runUnscoped } from '../ownership';
 import { Kysely } from 'kysely';
 import type { BlobOpenOptions, BlobProvider, BlobStore } from './contracts/blob';
 import type { NamedMigrations } from './contracts/migration';
@@ -167,11 +168,14 @@ export async function openDatabaseHandle<Schema>(backend: DatabaseBackend, domai
     compiler: backend.compiler
   });
   try {
-    for (const domain of domains) {
-      await runNamedMigrations(db as unknown as Kysely<unknown>, domain.migrations, backend.compiler, {
-        migrationTableName: `migrations_${domain.id}`
-      });
-    }
+    // Migrations set up every user's tables, so they run with no owner filter.
+    await runUnscoped(async () => {
+      for (const domain of domains) {
+        await runNamedMigrations(db as unknown as Kysely<unknown>, domain.migrations, backend.compiler, {
+          migrationTableName: `migrations_${domain.id}`
+        });
+      }
+    });
 
     await backend.afterMigrations?.();
 

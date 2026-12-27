@@ -1,5 +1,7 @@
 import { openDatabaseHandle, type DatabaseBackend, type DatabaseHandle, type DomainMigrationSpec, type SchemaDef } from '../storage';
-import { deriveOwnership, OwnerScopePlugin } from '../ownership';
+import type { Kysely } from 'kysely';
+import { deriveOwnership, OwnerScopePlugin, runUnscoped } from '../ownership';
+import type { RowSecurityReport } from '../storage/contracts/rdbms';
 import { migrations as artifactsMigrations } from './artifacts/migrations';
 import { schema as artifactsSchema } from './artifacts/schema';
 import type { ArtifactsTables } from './artifacts/tables';
@@ -36,7 +38,10 @@ export type { ProjectsTable, WorkspacesTable } from './workspaces/tables';
 /** Union of all core domain tables. Each domain owns its own schema and migrations. */
 export type AppDatabase = WorkspacesTables & ThreadsTables & ArtifactsTables & CommentsTables & CheckpointsTables & UsageTables;
 
-export type AppDb = DatabaseHandle<AppDatabase>;
+export type AppDb = DatabaseHandle<AppDatabase> & {
+  /** What the database did to keep users apart, on engines that can. A `bypasses` of true means the connection skips it. */
+  readonly rowSecurity?: RowSecurityReport;
+};
 
 /** Declarative schemas for all core domains in FK dependency order. */
 export const DOMAIN_SCHEMAS: readonly { readonly id: string; readonly schema: SchemaDef }[] = [
@@ -75,6 +80,12 @@ export const DOMAIN_MIGRATIONS: readonly DomainMigrationSpec[] = [
 export async function openAppDatabase(backend: DatabaseBackend): Promise<AppDb> {
   // Migrations run on the plain handle: they set up every user's tables and must not be narrowed to one user.
   const handle = await openDatabaseHandle<AppDatabase>(backend, DOMAIN_MIGRATIONS);
+  // The database keeps each user to their own rows as well, behind the query rule below.
+  const rowSecurity = await runUnscoped(() => backend.enforceRowSecurity?.(handle as unknown as Kysely<unknown>, APP_OWNERSHIP.map));
 
-  return Object.assign(handle.withPlugin(new OwnerScopePlugin(APP_OWNERSHIP.map)), { primitives: handle.primitives, compiler: handle.compiler });
+  return Object.assign(handle.withPlugin(new OwnerScopePlugin(APP_OWNERSHIP.map)), {
+    primitives: handle.primitives,
+    compiler: handle.compiler,
+    ...(rowSecurity ? { rowSecurity } : {})
+  });
 }

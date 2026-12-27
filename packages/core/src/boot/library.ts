@@ -24,6 +24,12 @@ export async function openLibrary(paths: AppPaths, shutdown: Shutdown, backend?:
       featureDir
     }));
   const appDb = await openAppDatabase(selected);
+  if (appDb.rowSecurity?.bypasses) {
+    console.warn(
+      `[database] The role "${appDb.rowSecurity.role}" skips row-level security, so users are kept apart only by the app's own query rule. Connect as a role that is not a superuser and does not have BYPASSRLS.`
+    );
+  }
+
   shutdown.add('database', () => appDb.destroy());
   const threads = new ThreadStore(appDb);
   const projects = new ProjectStore(appDb, paths.workspaces, [paths.root, paths.cache]);

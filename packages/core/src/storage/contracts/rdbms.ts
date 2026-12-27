@@ -39,6 +39,8 @@ export interface SchemaCompiler {
 /** Isolated database handle owned by a contrib feature. */
 export interface FeatureDb<Schema = unknown> {
   readonly kysely: Kysely<Schema>;
+  /** The feature's own share of {@link DatabaseBackend.enforceRowSecurity}, on its schema. */
+  enforceRowSecurity?(rules: RowSecurityRules): Promise<RowSecurityReport>;
   all<Row>(query: Compilable<Row>): Promise<Row[]>;
   first<Row>(query: Compilable<Row>): Promise<Row | undefined>;
   run(query: Compilable<unknown>): Promise<{ changes: number; insertId: number }>;
@@ -48,12 +50,30 @@ export interface FeatureDb<Schema = unknown> {
 
 export type OpenFeatureDatabase = <Schema>(featureId: string, migrations: NamedMigrations) => Promise<FeatureDb<Schema>>;
 
+/** How a table is tied to a user: it has an owner column, or it points at a row that does. The same shape as `OwnershipMap`. */
+export type RowSecurityRules = Record<string, { kind: 'owner'; column: string } | { kind: 'child'; column: string; parent: string; parentColumn: string }>;
+
+/** What a database engine did to keep one user's rows from another, and whether the connection can get around it. */
+export interface RowSecurityReport {
+  /** How many tables the engine now narrows to the asking user's rows. */
+  tables: number;
+  /** The database role this process connects as. */
+  role: string;
+  /** True when that role skips row security (a superuser, or one with BYPASSRLS), so the rules protect nothing. */
+  bypasses: boolean;
+}
+
 export interface DatabaseBackend {
   readonly dialect: Dialect;
   readonly primitives: QueryPrimitives;
   readonly compiler: SchemaCompiler;
   estimateDatabaseBytes?: () => number | Promise<number>;
   afterMigrations?: () => void | Promise<void>;
+  /**
+   * Has the database itself keep each user to their own rows, as a second line behind the query rule. Engines without the feature leave
+   * this out. Runs on the current schema of `db`, after the tables and their owner columns exist.
+   */
+  enforceRowSecurity?: (db: Kysely<unknown>, rules: RowSecurityRules) => Promise<RowSecurityReport>;
 }
 
 export type LibraryBackend = DatabaseBackend & {
@@ -82,9 +102,10 @@ export interface RdbmsProvider {
   clear?(url: string, options?: RdbmsOpenOptions): Promise<void>;
 }
 
-export function createFeatureDb<Schema>(kysely: Kysely<Schema>): FeatureDb<Schema> {
+export function createFeatureDb<Schema>(kysely: Kysely<Schema>, enforceRowSecurity?: FeatureDb<Schema>['enforceRowSecurity']): FeatureDb<Schema> {
   return {
     kysely,
+    ...(enforceRowSecurity ? { enforceRowSecurity } : {}),
     all: async (query) => {
       const result = await kysely.executeQuery(query);
 

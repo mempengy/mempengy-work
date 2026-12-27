@@ -168,7 +168,7 @@ Each is its own package under `@mempengy/`, bundled with the Hub, using the cont
 
 - Add `owner_id` to every core table (threads, projects, workspaces, usage, checkpoints, transcripts) alongside artifacts and comments, and scope every query by the request user. Background jobs and run state take an explicit owner.
 - Make settings, provider keys, connector tokens and the BYOK store per user. Connector OAuth tokens are encrypted per user.
-- On Postgres, set the user per transaction and enable **row-level security** on owned tables as defence in depth. Tests: a second user cannot read or write the first user's rows, both with RLS on and with it forced off (to catch a missing app-level filter).
+- On Postgres, set the user per transaction and enable **row-level security** on owned tables as defence in depth. Tests: a second user cannot read or write the first user's rows, both with RLS on and with it forced off (to catch a missing app-level filter). **Built:** see [Row-level security](database-migration-plan.md#row-level-security). The user is set on each connection as it leaves the pool, which covers transactions; the role must not skip row security.
 - First sign-in provisions the user. Admin and member roles come from configured group mappings.
 
 ## 3.2 Storage and quotas
