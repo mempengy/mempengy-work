@@ -3,7 +3,11 @@
 @import 'tailwindcss';
 
 @source "../../../node_modules/@blocknote/shadcn";
+@source "./";
 @source "../../features/src";
+@source "../../shared/src";
+@source "../../feature-api/src";
+@source "../../themes/src";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
