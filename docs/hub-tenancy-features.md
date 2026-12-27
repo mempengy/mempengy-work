@@ -107,7 +107,7 @@ The host checks each listed argument against the caller (the same test as `sessi
 
 ## 3. Order of work
 
-1. Fix the two defects now, whatever else is decided: per-call secrets, and per-user `cacheDir`.
+1. ~~Fix the two defects now: per-call secrets, and per-user `cacheDir`.~~ **Done.** `ctx.secrets` looks the caller up on every call (and the in-memory fallback is per user), `ctx.cacheDir()` returns the caller's own folder (`<cache>/<id>/users/<hash>`, `local` keeping `<cache>/<id>`), and code-review builds one clone cache per folder instead of one at start-up. Covered by `tests/main/tenancy-features.test.ts`.
 2. `ownerId` in the thread cache, `runForChat`, and its use in the hooks and listeners (2.2).
 3. Migration wrapper, plugin on feature databases, and the two-owner test (2.1, 2.5.1–2).
 4. Contract `chats` declaration, host check, `ctx.chat`, and the scanning test (2.3).

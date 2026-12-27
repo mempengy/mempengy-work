@@ -31,6 +31,11 @@ export function scopeBlobsToOwner(store: BlobStore): BlobStore {
   };
 }
 
+/** The folder under `dir` that is one user's own. The local user keeps `dir` itself, so nothing moves for the single-user server. */
+export function ownerDirectory(dir: string, ownerId: string = currentOwnerId()): string {
+  return ownerId === LOCAL_OWNER_ID ? dir : join(dir, 'users', createHash('sha256').update(ownerId).digest('hex').slice(0, 32));
+}
+
 /**
  * A store that belongs to whoever is asking, such as settings or connectors. Each user gets a store of their own under
  * `<dir>/users/<hash>`; the local user keeps `<dir>` itself, so nothing moves for the single-user server. `store` answers every call like
@@ -47,8 +52,7 @@ export function scopeStoreToOwner<Store extends { changed: { on(listener: () => 
   const forOwner = (ownerId: string): Store => {
     let instance = instances.get(ownerId);
     if (!instance) {
-      const ownDir = ownerId === LOCAL_OWNER_ID ? dir : join(dir, 'users', createHash('sha256').update(ownerId).digest('hex').slice(0, 32));
-      instance = open(ownDir);
+      instance = open(ownerDirectory(dir, ownerId));
       instance.changed.on(() => changed.emit());
       instances.set(ownerId, instance);
     }

@@ -34,7 +34,19 @@ export const codeReviewMain: MainFeature = {
     const github = new GitHubProvider(auth);
     const gitlab = new GitLabProvider(auth);
     const runner = new ReviewRunner(context, store);
-    const repoCache = new RepoCacheManager(context.cacheDir());
+    // The cache folder is the caller's own, so each user's clones are kept and served apart.
+    const repoCaches = new Map<string, RepoCacheManager>();
+    const repoCache = (): RepoCacheManager => {
+      const dir = context.cacheDir();
+      let cache = repoCaches.get(dir);
+      if (!cache) {
+        cache = new RepoCacheManager(dir);
+        repoCaches.set(dir, cache);
+      }
+
+      return cache;
+    };
+
     const activeContexts = new Map<string, ActiveReviewContext>();
 
     const verifyLocalRepoForRemote = async (
@@ -148,7 +160,7 @@ export const codeReviewMain: MainFeature = {
           syncPromise = (async () => {
             try {
               const authHeader = await input.resolveAuthHeader();
-              const result = await repoCache.ensureSnapshot({
+              const result = await repoCache().ensureSnapshot({
                 repoKey: input.repoKey,
                 cloneUrl: input.cloneUrl,
                 headSha: input.headSha,
@@ -171,11 +183,13 @@ export const codeReviewMain: MainFeature = {
       if (!input.localRepoPath) {
         void ensureBareRepo();
       } else {
-        void repoCache.hasSnapshotCommit(input.repoKey, input.headSha).then((existing) => {
-          if (existing) {
-            readyBareRepo = existing;
-          }
-        });
+        void repoCache()
+          .hasSnapshotCommit(input.repoKey, input.headSha)
+          .then((existing) => {
+            if (existing) {
+              readyBareRepo = existing;
+            }
+          });
       }
 
       return createHybridCodeLookup({
@@ -183,7 +197,7 @@ export const codeReviewMain: MainFeature = {
         headSha: input.headSha,
         ensureBareRepo,
         getReadyBareRepo: () => readyBareRepo,
-        withRepoReader: (bareRepoPath, fn) => repoCache.withReader(bareRepoPath, fn),
+        withRepoReader: (bareRepoPath, fn) => repoCache().withReader(bareRepoPath, fn),
         fetchRemoteFile: input.fetchRemoteFile,
         blameRemoteFile: input.blameRemoteFile
       });
@@ -717,7 +731,9 @@ export const codeReviewMain: MainFeature = {
       onQuit: () => {
         auth.dispose();
         runner.dispose();
-        repoCache.dispose();
+        for (const cache of repoCaches.values()) {
+          cache.dispose();
+        }
       }
     };
   }
