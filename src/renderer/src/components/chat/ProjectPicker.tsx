@@ -1,6 +1,7 @@
-import { placeFilter, placeOf } from '../../state/library';
+import { placeOf } from '../../state/library';
 import { Check, ChevronDown, Folder, FolderPlus } from 'lucide-preact';
-import { activeWorkspaceId, addCodeProjectFromFolder, baseName, fullTree, moveThread, setDraftProject } from '@/state';
+import { addCodeProjectFromFolder, baseName, fullTree, moveThread, setDraftProject } from '@/state';
+import { draftPlace } from '../../state/drafts';
 import { cn } from '@/lib/utils';
 import { renderSurface } from '@/surface';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
@@ -42,10 +43,9 @@ export function ProjectPicker({ id }: { id: string | null }) {
   const mode = usePaneMode();
   const newChat = usePaneNewChat();
   const pendingFolder = id === null ? newChat.folderPath : null;
-  const { workspaces, projects } = fullTree.value;
-  const wsId = activeWorkspaceId.value ?? workspaces[0]?.id;
-  const activePlace = id ? (placeOf(id) ?? '') : placeFilter.value;
-  const wsProjects = projects.filter((candidate) => candidate.mode === mode && (placeOf(candidate.id) ?? '') === activePlace);
+  const { projects } = fullTree.value;
+  const activePlace = id ? placeOf(id) : draftPlace(newChat);
+  const wsProjects = projects.filter((candidate) => candidate.mode === mode && placeOf(candidate.id) === activePlace);
   const pickProject = (pid: string | null) => (id === null ? void setDraftProject(pid) : void moveThread(id, pid));
 
   return (
@@ -73,7 +73,7 @@ export function ProjectPicker({ id }: { id: string | null }) {
         ))}
         {mode === 'code' ? (
           renderSurface() !== 'web' &&
-          !placeOf(id ?? project?.id) && (
+          !activePlace && (
             <>
               <MenuSeparator />
               <MenuItem onSelect={() => void addCodeProjectFromFolder()}>

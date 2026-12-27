@@ -1,6 +1,6 @@
 import { managingPlace, isManagingPlugins, currentPlace, hostCapabilities, invokeAtPlace } from '../api';
 import { PlacePicker } from './sidebar/PlacePicker';
-import { places, placeFilter } from '../state/library';
+import { capabilitiesForPlace, places } from '../state/library';
 import { CloudsSettings } from './settings/clouds';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import * as RadixTabs from '@radix-ui/react-tabs';
@@ -23,8 +23,11 @@ import {
 } from 'lucide-preact';
 import { lazy, Suspense } from 'preact/compat';
 import { Fragment } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { batch } from '@preact/signals';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { notice, personaName, pluginSection, settings, settingsOpen, settingsTab } from '@/state';
+import { guarded } from '../state/notice';
+import { setHostSettings } from '../state/settings';
 import { overlays } from '@/layout';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
@@ -213,23 +216,30 @@ function SettingsPanels({ featurePage }: { featurePage: SettingsSlot | undefined
   );
 }
 
-export function SettingsDialog() {
-  const current = settings.value;
-  const open = settingsOpen.value;
-  const [scope, setScope] = useState('');
+function useSettingsScope(open: boolean) {
+  const scope = currentPlace.value ?? '';
+  const [isLoading, setLoading] = useState(false);
+  const request = useRef({ revision: 0 }).current;
 
-  const applyScope = (nextScope: string) => {
-    setScope(nextScope);
+  const applyScope = async (nextScope: string) => {
+    const revision = ++request.revision;
     const placeId = nextScope || null;
-    currentPlace.value = placeId;
-    hostCapabilities.value = placeId ? (places.peek().find((host) => host.id === placeId)?.capabilities ?? []) : null;
-    void invokeAtPlace(placeId, 'settings:get')
-      .then((result) => {
-        if (currentPlace.peek() === placeId) {
-          settings.value = placeId ? { ...result, onboarded: true } : result;
-        }
-      })
-      .catch(() => undefined);
+    const previousPlace = currentPlace.peek();
+    notice.value = null;
+    setLoading(true);
+    const result = await guarded(invokeAtPlace(placeId, 'settings:get'));
+    if (revision !== request.revision || !settingsOpen.peek()) {
+      return;
+    }
+
+    setLoading(false);
+    if (result && currentPlace.peek() === previousPlace) {
+      batch(() => {
+        currentPlace.value = placeId;
+        hostCapabilities.value = capabilitiesForPlace(placeId);
+        setHostSettings(result);
+      });
+    }
   };
 
   useEffect(() => {
@@ -238,47 +248,37 @@ export function SettingsDialog() {
     }
 
     const previousPlace = currentPlace.peek();
-    const previousCapabilities = hostCapabilities.peek();
-    const initialScope = previousPlace ?? placeFilter.peek() ?? '';
+    const previousSettings = settings.peek();
     overlays.value++; // hides the native view, which would paint over the dialog
     notice.value = null;
-    setScope(initialScope);
-    const initialPlace = initialScope || null;
-    if (initialPlace !== previousPlace) {
-      currentPlace.value = initialPlace;
-      hostCapabilities.value = initialPlace ? (places.peek().find((host) => host.id === initialPlace)?.capabilities ?? []) : null;
-      void invokeAtPlace(initialPlace, 'settings:get')
-        .then((result) => {
-          if (currentPlace.peek() === initialPlace) {
-            settings.value = initialPlace ? { ...result, onboarded: true } : result;
-          }
-        })
-        .catch(() => undefined);
-    }
+    setLoading(false);
 
     return () => {
+      request.revision++;
       overlays.value--;
       if (currentPlace.peek() !== previousPlace) {
-        currentPlace.value = previousPlace;
-        hostCapabilities.value = previousCapabilities;
-        void invokeAtPlace(previousPlace, 'settings:get')
-          .then((result) => {
-            if (currentPlace.peek() === previousPlace) {
-              settings.value = previousPlace ? { ...result, onboarded: true } : result;
-            }
-          })
-          .catch(() => undefined);
+        batch(() => {
+          currentPlace.value = previousPlace;
+          hostCapabilities.value = capabilitiesForPlace(previousPlace);
+          settings.value = previousSettings;
+        });
       }
     };
-  }, [open]);
-  if (!current) {
+  }, [open, request]);
+
+  return { scope, isLoading, applyScope };
+}
+
+export function SettingsDialog() {
+  const open = settingsOpen.value;
+  const { scope, isLoading, applyScope } = useSettingsScope(open);
+  if (!settings.value) {
     return null;
   }
 
   const featurePage = chatSlots.settings?.isShown() ? chatSlots.settings : undefined;
-  const isCloudScope = Boolean(scope);
   const TABS = tabs(personaName(), featurePage).filter((entry) =>
-    supportsHostEnvironment((entry as { environments?: readonly HostEnvironment[] }).environments, isCloudScope)
+    supportsHostEnvironment((entry as { environments?: readonly HostEnvironment[] }).environments, Boolean(scope))
   );
   const tab = TABS.find((tab) => tab.id === settingsTab.value) ?? TABS[0];
 
@@ -318,9 +318,7 @@ export function SettingsDialog() {
                   </button>
                 </div>
               )}
-              <Suspense fallback={copy.common.loading}>
-                <SettingsPanels key={scope} featurePage={featurePage} />
-              </Suspense>
+              <Suspense fallback={copy.common.loading}>{isLoading ? copy.common.loading : <SettingsPanels key={scope} featurePage={featurePage} />}</Suspense>
             </div>
           </div>
         </RadixTabs.Root>

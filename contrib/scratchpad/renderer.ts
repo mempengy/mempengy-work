@@ -1,6 +1,5 @@
-import { effect } from '@preact/signals';
 import { NotebookPen } from 'lucide-preact';
-import { currentPlace, type RendererFeature } from '../../src/feature-api/renderer';
+import { onPlaceChange, type RendererFeature } from '../../src/feature-api/renderer';
 import { copy } from './copy';
 import { ScratchpadActions } from './ScratchpadActions';
 import { scratchpad } from './shared';
@@ -30,12 +29,7 @@ export const scratchpadRenderer: RendererFeature = {
     setEnabled
   },
   toolWords: { scratchpad_read: [...copy.read], scratchpad_write: [...copy.wrote] },
-  start: () => {
-    effect(() => {
-      void currentPlace.value;
-      void loadEnabled();
-    });
-  },
+  start: () => void onPlaceChange(loadEnabled),
   preview: {
     isEnabled: () => previewEnabled,
     setEnabled: (on: boolean) => void (previewEnabled = on),

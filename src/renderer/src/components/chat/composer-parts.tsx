@@ -10,8 +10,6 @@ import {
   setPlanMode,
   setThreadPermission,
   settings,
-  settingsOpen,
-  settingsTab,
   updateSettings,
   usageLoading
 } from '@/state';
@@ -241,8 +239,8 @@ export function ProviderUsageMeter() {
 }
 
 // ---------- chrome ----------
-export function ModelPicker() {
-  return <ModelSelect variant="toolbar" canOrchestrate={usePaneMode() === 'code'} />;
+export function ModelPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return <ModelSelect variant="toolbar" canOrchestrate={usePaneMode() === 'code'} popover={{ open, onOpenChange }} />;
 }
 
 /** Plan mode switch for code chats: the agent looks around and proposes a plan, and nothing changes until you approve it. */
@@ -325,37 +323,6 @@ export function PermissionPicker() {
         )}
       </MenuContent>
     </Menu>
-  );
-}
-
-export function Setup({ class: cls }: { class?: string } = {}) {
-  const current = settings.value;
-  if (!current || current.models.length > 0) {
-    return null;
-  }
-
-  return (
-    <div
-      class={cn(
-        'enter mx-auto mb-2.5 flex max-w-3xl flex-wrap items-center gap-2.5 rounded-xl border border-primary/20 bg-primary/[0.04] px-3.5 py-2 text-[13px]',
-        cls
-      )}
-    >
-      <Info size={14} class="shrink-0 text-primary" />
-      <span class="flex-1 text-muted-foreground">{copy.chat.model.needed(personaName())}</span>
-      <Button
-        size="sm"
-        variant="outline"
-        class="rounded-lg shadow-card"
-        onClick={() => {
-          settingsTab.value = 'providers';
-
-          return (settingsOpen.value = true);
-        }}
-      >
-        {copy.chat.model.connect}
-      </Button>
-    </div>
   );
 }
 

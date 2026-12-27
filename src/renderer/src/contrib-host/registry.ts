@@ -46,10 +46,10 @@ const tabs = (): FeatureTab[] => availableFeatures().flatMap((feature) => featur
 export const featureTab = (kind: ContribTab['kind']): FeatureTab | undefined => tabs().find((tab) => tab.kind === kind);
 
 /** The tab that shows an address, from the feature that can. */
-export const tabForAddress = (url: string): ContribTab | undefined =>
+export const tabForAddress = (url: string, threadId: string): ContribTab | undefined =>
   tabs()
     .find((tab) => tab.forAddress)
-    ?.forAddress?.(url);
+    ?.forAddress?.(url, threadId);
 
 export const menuTabs = (): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.());
 

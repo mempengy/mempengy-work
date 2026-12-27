@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import {
   notice,
   setPane,
+  scopeIdForOwner,
   activateTab,
   closeTabEverywhere,
   layoutOf,
@@ -162,4 +163,4 @@ export async function freezeBrowserView(tabId: string) {
 }
 
 /** A new tab's id: one per tab, so a chat can have several pages. */
-export const newBrowserTabId = () => `b_${Math.random().toString(16).slice(2, 8)}`;
+export const newBrowserTabId = (threadId: string) => scopeIdForOwner(threadId, `b_${Math.random().toString(16).slice(2, 8)}`);

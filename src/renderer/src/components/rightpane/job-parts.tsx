@@ -9,7 +9,7 @@ import { copy } from '../../../../themes/active';
 
 /** Opens the page a job listens on, in the tab of whichever feature shows pages. */
 function openPortTab(threadId: string, port: number | undefined) {
-  const tab = port ? tabForAddress(`http://localhost:${port}`) : undefined;
+  const tab = port ? tabForAddress(`http://localhost:${port}`, threadId) : undefined;
   if (tab) {
     openTab(threadId, tab);
   }

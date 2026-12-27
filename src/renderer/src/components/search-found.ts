@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ArtifactHit, FileHit } from '../../../shared/ipc';
 import { invokeAtPlace } from '../api';
 import { activeThread, appMode, projectById, refreshThreads, selectThread, threads } from '../state';
-import { completeLibrary, threadById, places, placeOf } from '../state/library';
+import { completeLibrary, threadById, placeFilter, placeOf } from '../state/library';
 import { setPane } from '../layout';
 import { openTab, type Tab } from '../tabs';
 
@@ -14,34 +14,33 @@ import { openTab, type Tab } from '../tabs';
 export function useFound<Hit>(query: string, ask: (query: string) => Promise<Hit[]>) {
   const [hits, setHits] = useState<Hit[]>([]);
   const seq = useRef(0);
+  const place = placeFilter.value;
   useEffect(() => {
     const trimmedQuery = query.trim();
+    setHits([]);
     const mine = ++seq.current;
     if (!trimmedQuery) {
-      return void setHits([]);
+      return;
     }
 
     const timer = setTimeout(() => {
+      if (placeFilter.peek() !== place) {
+        return;
+      }
+
       ask(trimmedQuery).then(
-        (found) => mine === seq.current && setHits(found),
+        (found) => mine === seq.current && placeFilter.peek() === place && setHits(found),
         () => mine === seq.current && setHits([])
       );
     }, 120);
 
     return () => clearTimeout(timer);
-  }, [query, ask]);
+  }, [query, ask, place]);
 
   return [hits, setHits] as const;
 }
 
-async function searchPlaces<Hit>(search: (id: string | null) => Promise<Hit[]>) {
-  const targets = [null, ...places.peek().map((place) => place.id)];
-  const results = await Promise.allSettled(targets.map(search));
-
-  return results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
-}
-
-export const findTitles = (query: string) => searchPlaces((id) => invokeAtPlace(id, 'threads:titles', query, appMode.value));
+export const findTitles = (query: string) => invokeAtPlace(placeFilter.peek() || null, 'threads:titles', query, appMode.value);
 
 // A full-text hit can precede its sidebar page. Resolve owners before filtering by mode.
 async function withOwners<Hit extends { threadId: string }>(pending: Promise<Hit[]>) {
@@ -53,10 +52,14 @@ async function withOwners<Hit extends { threadId: string }>(pending: Promise<Hit
   return hits;
 }
 
-export const findMessages = (query: string) => withOwners(searchPlaces((id) => invokeAtPlace(id, 'threads:search', query)));
-export const findArtifacts = (query: string) => withOwners(searchPlaces((id) => invokeAtPlace(id, 'artifacts:search', query, appMode.value)));
-export const findFiles = (query: string) =>
-  searchPlaces((id) => invokeAtPlace(id, 'files:search', query, appMode.value, placeOf(activeThread()?.id) === id ? (activeThread()?.id ?? null) : null));
+export const findMessages = (query: string) => withOwners(invokeAtPlace(placeFilter.peek() || null, 'threads:search', query));
+export const findArtifacts = (query: string) => withOwners(invokeAtPlace(placeFilter.peek() || null, 'artifacts:search', query, appMode.value));
+export const findFiles = (query: string) => {
+  const place = placeFilter.peek() || null;
+  const threadId = activeThread()?.id ?? null;
+
+  return invokeAtPlace(place, 'files:search', query, appMode.value, placeOf(threadId) === place ? threadId : null);
+};
 
 async function show(threadId: string, tab: Tab) {
   await selectThread(threadId);

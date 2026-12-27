@@ -1,4 +1,5 @@
-import { decodePlaceId } from '../../../shared/place-id';
+import { effect } from '@preact/signals';
+import { placeForCall } from '../../../shared/place-rpc';
 import { currentPlace } from '../api';
 import { CONTRIB_EVENT, channelOf, type ContribEvent, type Contract } from '../../../shared/contrib';
 
@@ -17,32 +18,31 @@ async function preview(feature: string, method: string, args: unknown[]) {
   return (previewOf(feature)?.[method] as ((...params: unknown[]) => unknown) | undefined)?.(...args);
 }
 
-function placeForContribCall<Api, Events>(contract: Contract<Api, Events>, method: string, args: unknown[]): string | null {
-  const positions = contract.scoped?.[method];
-  if (positions) {
-    for (const index of positions) {
-      const value = args[index];
-      if (typeof value === 'string' && value.length > 0) {
-        return decodePlaceId(value)?.placeId ?? null;
-      }
-    }
-  }
-
-  return currentPlace.peek();
-}
-
 function invokeFeature<Api, Events>(contract: Contract<Api, Events>, method: string, args: unknown[]) {
   if (!window.pengy) {
     return preview(contract.id, method, args);
   }
 
   const channel = channelOf(contract.id, method);
-  const place = placeForContribCall(contract, method, args);
+  const place = placeForCall(channel, args, currentPlace.peek());
   if (!place) {
     return window.pengy.invokeContrib(channel, ...args);
   }
 
   return window.pengy.invoke('places:invoke', place, channel, args);
+}
+
+/** Reload feature state on each host change, invalidating earlier requests even across A → B → A. */
+export function onPlaceChange(load: (isCurrent: () => boolean) => Promise<void>) {
+  return effect(() => {
+    const place = currentPlace.value;
+    let isActive = true;
+    void load(() => isActive && currentPlace.peek() === place);
+
+    return () => {
+      isActive = false;
+    };
+  });
 }
 
 /** The window's side of a contract: `contribClient(contract).method(...)`. */

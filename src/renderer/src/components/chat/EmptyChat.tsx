@@ -4,7 +4,6 @@ import { settings } from '@/state';
 import { usePaneMode } from '@/pane-context';
 import { cn } from '@/lib/utils';
 import type { ThreadMode } from '../../../../shared/events';
-import { Setup } from './composer-parts';
 import { Mark } from '../../../../themes/active-visuals';
 import { copy, theme } from '../../../../themes/active';
 import type { ComponentChildren, RefObject } from 'preact';
@@ -82,8 +81,6 @@ export function EmptyChat({
         <div class="enter mt-2 w-full" style={{ '--d': '105ms' }}>
           {children}
         </div>
-
-        <Setup class="mt-3 mb-0 w-full max-w-2xl" />
 
         <div class="mt-4 grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
           {SUGGESTIONS[mode].map((suggestion, idx) => (

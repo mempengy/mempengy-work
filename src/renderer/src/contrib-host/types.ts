@@ -21,9 +21,9 @@ export interface FeatureTab extends TabInfo<ContribTab> {
   /** Called when a pane closes the tab and no other pane shows it. */
   onClose?: (tab: ContribTab) => void;
   /** The tab the menu and the empty pane open, when it needs more than its kind (an id of its own). */
-  create?: () => ContribTab;
+  create?: (threadId: string) => ContribTab;
   /** The tab that shows an address, when this kind of tab can (a page for a dev server). */
-  forAddress?: (url: string) => ContribTab;
+  forAddress?: (url: string, threadId: string) => ContribTab;
   /** The tab's dot keeps pulsing while the tab is the one showing. */
   pulsesWhenActive?: boolean;
   /**

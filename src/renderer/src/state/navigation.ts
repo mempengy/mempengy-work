@@ -4,7 +4,7 @@ import type { ThreadMode } from '../../../shared/events';
 import type { OpenRequest } from '../../../shared/ipc';
 import { featurePageById } from '../contrib-host/registry';
 import { recordNav, startNav, stepNav, type NavEntry } from '../history';
-import { changeNewChat, composerFocusTick, focusedNewChat, resetNewChat, setDraftProject } from './drafts';
+import { changeNewChat, composerFocusTick, draftPlace, focusedNewChat, resetNewChat, setDraftProject } from './drafts';
 import { settingsOpen } from './settings';
 import {
   activeId,
@@ -18,6 +18,8 @@ import {
   setActiveThread,
   setActivePlace,
   placeOf,
+  placeFilter,
+  workspaceForPlace,
   setActiveWorkspace,
   setAppModeSilently,
   setOpenProject,
@@ -43,28 +45,27 @@ function currentEntry(): NavEntry {
     return { kind: 'thread', threadId, mode: activeThread()?.mode ?? appMode.value };
   }
 
-  const { mode, projectId } = focusedNewChat();
+  const draft = focusedNewChat();
 
-  return { kind: 'draft', mode, projectId };
+  return { kind: 'draft', mode: draft.mode, projectId: draft.projectId, placeId: draftPlace(draft) };
 }
 
 /** Takes the sidebar, the workspace and the open project to where the focused split pane is. */
 async function followFocusedPane() {
   const thread = activeThread();
-  const newChat = activeId.value ? null : focusedNewChat();
-  const mode = thread?.mode ?? newChat?.mode ?? appMode.value;
+  const draft = focusedNewChat();
+  const mode = thread?.mode ?? draft.mode;
   if (mode !== appMode.value) {
     setAppModeSilently(mode);
   }
 
-  const pid = (newChat ? newChat.projectId : thread?.projectId) ?? null;
+  const pid = thread ? thread.projectId : draft.projectId;
   const wid = workspaceOf(pid, thread?.workspaceId ?? null);
-  if (wid) {
-    const targetPlace = placeOf(wid) ?? '';
-    setActivePlace(targetPlace);
-    if (wid !== activeWorkspaceId.value) {
-      setActiveWorkspace(wid);
-    }
+  const place = thread ? placeOf(thread.id) : draftPlace(draft);
+  setActivePlace(place ?? '');
+  const workspaceId = wid ?? workspaceForPlace(place);
+  if (workspaceId !== activeWorkspaceId.value) {
+    setActiveWorkspace(workspaceId);
   }
 
   if (pid !== activeProjectId.value || !pid) {
@@ -145,6 +146,10 @@ async function applyNavEntry(entry: NavEntry) {
     return;
   }
 
+  if (entry.placeId !== undefined) {
+    setActivePlace(entry.placeId ?? '');
+  }
+
   await newThread(entry.projectId, false);
 }
 
@@ -172,11 +177,22 @@ export async function setAppMode(mode: ThreadMode) {
   setAppModeSilently(mode);
   appPage.value = 'chat';
   resetNewChat();
-  if (!threads.value.length) {
+  const latest = threads.value.find((thread) => (placeOf(thread.id) ?? '') === placeFilter.peek());
+  if (!latest) {
     await newThread(null);
   } else {
-    await selectThread(threads.value[0].id);
+    await selectThread(latest.id);
   }
+}
+
+export async function switchPlace(placeId: string) {
+  if (placeId === placeFilter.peek()) {
+    return;
+  }
+
+  setActivePlace(placeId);
+  setActiveWorkspace(workspaceForPlace(placeId || null));
+  await newThread(null);
 }
 
 export async function newThread(projectId?: string | null, record = true) {
@@ -189,21 +205,15 @@ export async function newThread(projectId?: string | null, record = true) {
   const inheritedPid = openThread ? openPid : focusedNewChat().projectId;
   const pid = projectId !== undefined ? projectId : inheritedPid;
   changeNewChat({ mode: appMode.value });
-  if (record) {
-    recordNav({ kind: 'draft', mode: appMode.value, projectId: pid });
-  }
-
   // Focus immediately rather than waiting on the projects:activate IPC round-trip.
   composerFocusTick.value++;
   // Keep a newly chosen folder on the draft when already drafting a new chat.
-  if (projectId !== undefined || openThread || !focusedNewChat().folderPath) {
-    await setDraftProject(pid);
+  const activation = projectId !== undefined || openThread || !focusedNewChat().folderPath ? setDraftProject(pid) : undefined;
+  if (record) {
+    recordNav(currentEntry());
   }
 
-  const project = projectById(pid);
-  if (project && project.workspaceId !== activeWorkspaceId.value) {
-    setActiveWorkspace(project.workspaceId);
-  }
+  await activation;
 }
 
 /** A folder opened from outside the window (the command line, the Dock, Finder): a new code chat on it. */
@@ -213,9 +223,14 @@ export async function openCodeFolder({ folder, projectIds }: OpenRequest) {
   searchOpen.value = false;
   const matches = fullTree.value.projects.filter((project) => projectIds.includes(project.id));
   const existing = matches.find((project) => project.workspaceId === activeWorkspaceId.value) ?? matches[0];
+  if (!existing) {
+    setActivePlace('');
+    setActiveWorkspace(workspaceForPlace(null));
+  }
+
   await newThread(existing?.id ?? null);
   if (!existing) {
     // The project is made with the first message, as for a folder picked on the new-chat page.
-    changeNewChat({ folderPath: folder });
+    changeNewChat({ folderPath: folder, placeId: null });
   }
 }

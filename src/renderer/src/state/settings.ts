@@ -37,13 +37,20 @@ export async function restartOnboarding() {
   settings.value = result;
 }
 
-async function applySettings(pending: Promise<PublicSettings>) {
-  const place = currentPlace.peek();
-  const result = await guarded(pending);
-  if (result && place === currentPlace.peek()) {
-    settings.value = place ? { ...result, onboarded: true } : result;
-  }
+export function setHostSettings(result: PublicSettings) {
+  settings.value = currentPlace.peek() ? { ...result, onboarded: true } : result;
+
+  return settings.value;
 }
+
+export async function saveSettings(pending: Promise<PublicSettings>) {
+  const place = currentPlace.peek();
+  const result = await pending;
+
+  return currentPlace.peek() === place ? setHostSettings(result) : undefined;
+}
+
+export const applySettings = (pending: Promise<PublicSettings>) => guarded(saveSettings(pending));
 
 export const updateSettings = (patch: Parameters<IpcInvoke['settings:update']>[0]) => applySettings(api.settings.update(patch));
 

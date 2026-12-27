@@ -5,7 +5,7 @@ import { invokeAtPlace } from './api';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../themes/active';
 import { keepPerPane, keyedForPane, keyedOfPane, openPanes } from './state/pane-workspace';
-import { focusedNewChat, newChatIn } from './state/drafts';
+import { draftPlace, focusedNewChat, newChatIn } from './state/drafts';
 import { decodePlaceId } from '../../shared/place-id';
 
 export type { Attachment };
@@ -25,8 +25,7 @@ export async function addFiles(key: string, files: File[]) {
   const separator = key.indexOf(' ');
   const paneId = key.slice(0, separator);
   const threadId = key.slice(separator + 1);
-  const projectId = paneId ? newChatIn(paneId).projectId : focusedNewChat().projectId;
-  const placeId = decodePlaceId(threadId === '__new__' ? (projectId ?? '') : threadId)?.placeId ?? null;
+  const placeId = threadId === '__new__' ? draftPlace(paneId ? newChatIn(paneId) : focusedNewChat()) : (decodePlaceId(threadId)?.placeId ?? null);
   for (const file of files) {
     if (pendingOf(key).length >= MAX_PER_MESSAGE) {
       notice.value = copy.app.tooManyFiles(MAX_PER_MESSAGE);

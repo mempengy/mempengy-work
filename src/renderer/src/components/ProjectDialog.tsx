@@ -1,7 +1,7 @@
 import { Cloud, Monitor } from 'lucide-preact';
 import type { Place } from '../../../shared/places';
 import { cn } from '@/lib/utils';
-import { places, placeOf, placeFilter } from '../state/library';
+import { places, placeOf } from '../state/library';
 import { useEffect, useState } from 'preact/hooks';
 import type { ProjectInfo, WorkspaceInfo } from '../../../shared/ipc';
 import { appMode, baseName, createProject, createWorkspace, renameWorkspace, updateProject, workspaceTree } from '@/state';
@@ -103,11 +103,10 @@ interface NameFieldsProps {
   onName: (name: string) => void;
   workspaceId: string;
   onWorkspace: (workspaceId: string) => void;
-  canMove: boolean;
 }
 
-/** The name, and for an existing project the workspace it sits in. */
-function NameFields({ name, onName, workspaceId, onWorkspace, canMove }: NameFieldsProps) {
+/** The name, and the workspace it sits in. */
+function NameFields({ name, onName, workspaceId, onWorkspace }: NameFieldsProps) {
   const workspaces = workspaceTree.value.workspaces.filter((workspace) => placeOf(workspace.id) === placeOf(workspaceId));
 
   return (
@@ -117,7 +116,7 @@ function NameFields({ name, onName, workspaceId, onWorkspace, canMove }: NameFie
         <Input autoFocus placeholder={copy.dialogs.project.nameExample} value={name} onInput={(e) => onName((e.target as HTMLInputElement).value)} />
       </div>
 
-      {canMove && workspaces.length > 1 && (
+      {workspaces.length > 1 && (
         <div>
           <Label class="mb-1.5">{copy.dialogs.project.workspace}</Label>
           <Select value={workspaceId} onChange={(e) => onWorkspace((e.target as HTMLSelectElement).value)}>
@@ -269,16 +268,13 @@ export function ProjectDialog({
   const isCloudWeb = renderSurface() === 'web' || !!target;
   const workspaces = workspaceTree.value.workspaces;
   const selectPlace = (id: string) => {
+    if (id === (target ?? '')) {
+      return;
+    }
+
     setWsId(workspaces.find((workspace) => (placeOf(workspace.id) ?? '') === id)?.id ?? '');
     setFolders([]);
   };
-
-  useEffect(() => {
-    if (open && !project && places.peek().length) {
-      const selected = placeFilter.peek();
-      setWsId(workspaceTree.peek().workspaces.find((workspace) => (placeOf(workspace.id) ?? '') === selected)?.id ?? workspaceId);
-    }
-  }, [open, project, workspaceId, setWsId]);
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -307,7 +303,7 @@ export function ProjectDialog({
     >
       <form onSubmit={submit} class="space-y-4">
         {!project && hosts.length > 0 && <ProjectTarget hosts={hosts} target={target} onPick={selectPlace} />}
-        <NameFields name={name} onName={setName} workspaceId={wsId} onWorkspace={setWsId} canMove={!!project} />
+        <NameFields name={name} onName={setName} workspaceId={wsId} onWorkspace={setWsId} />
 
         {isCloudWeb ? (
           code ? (

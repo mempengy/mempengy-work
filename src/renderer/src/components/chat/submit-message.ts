@@ -1,7 +1,9 @@
 import { movePending, pendingOf, releasePending } from '@/attachments';
 import { clearQuotes, quotesOf, setQuotes, withQuotes } from '@/quotes';
 import { submitMessage } from '@/agent';
-import { materializeDraftThread, notice } from '@/state';
+import { materializeDraftThread, notice, focusedNewChat } from '@/state';
+import { draftPlace } from '../../state/drafts';
+import { placeOf } from '../../state/library';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../../../themes/active';
 import { chatSlots } from '../../chat-slots';
@@ -15,6 +17,13 @@ export async function submitDraft(openId: string | null, key: string, draft: str
   const quoted = quotesOf(key);
   const text = withQuotes(draft.trim(), quoted);
   const attachments = pendingOf(key).map((attached) => attached.att);
+  const place = openId ? placeOf(openId) : draftPlace(focusedNewChat());
+  if (attachments.some((attachment) => placeOf(attachment.id) !== place)) {
+    notice.value = copy.chat.errors.attachmentPlace;
+
+    return false;
+  }
+
   try {
     const created = openId ? null : await materializeDraftThread();
     const id = openId ?? created?.id;

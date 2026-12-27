@@ -1,14 +1,14 @@
 import { decodePlaceId } from '../../../shared/place-id';
 import type { Place, PlaceLibrary } from '../../../shared/places';
 /** The chats and projects there are, and which of them is open. Most of the other files here build on this one; it needs only the settings. */
-import { signal } from '@preact/signals';
+import { batch, signal } from '@preact/signals';
 import type { PermissionMode, ThreadMode } from '../../../shared/events';
 import type { ThreadRow, WorkspaceTree } from '../../../shared/ipc';
 import { api, currentPlace, hostCapabilities, invokeAtPlace } from '../api';
 import { whenQuiet } from '../lib/idle';
 import { store } from '@/lib/store';
 import { guarded } from './notice';
-import { settings } from './settings';
+import { settings, setHostSettings } from './settings';
 import { setFocusedPaneThread } from './pane-workspace';
 import { syncWebUrl } from '../transport/web-url';
 
@@ -17,14 +17,27 @@ export const placeFilter = signal<string>(store.get('pengy.activePlace') ?? '');
 export const placeStatus = signal<Record<string, string>>({});
 
 export function setActivePlace(placeId: string) {
-  placeFilter.value = placeId;
-  store.set('pengy.activePlace', placeId);
+  if (placeFilter.peek() !== placeId) {
+    placeFilter.value = placeId;
+    store.set('pengy.activePlace', placeId);
+  }
 }
+
 const libraries = new Map<string, Extract<PlaceLibrary, { tree: WorkspaceTree }>>();
 let revision = 0;
 
 export function placeOf(id?: string | null) {
   return decodePlaceId(id ?? '')?.placeId ?? null;
+}
+
+export function capabilitiesForPlace(place: string | null) {
+  return place ? (places.peek().find((host) => host.id === place)?.capabilities ?? []) : null;
+}
+
+export function workspaceForPlace(place: string | null) {
+  const workspaces = fullTree.peek().workspaces.filter((workspace) => placeOf(workspace.id) === place);
+
+  return workspaces.find((workspace) => workspace.id === activeWorkspaceId.peek())?.id ?? workspaces[0]?.id ?? null;
 }
 
 export function mergeTree(tree: WorkspaceTree) {
@@ -247,11 +260,24 @@ export const shortPath = (path: string) => {
 /** Makes a project the open one (null: none): new chats start in it, and Settings and the skills list show its folder. A run always works in its own chat's folder. */
 export async function setOpenProject(projectId: string | null) {
   activeProjectId.value = projectId;
-  const place = placeOf(projectId ?? activeId.peek() ?? activeWorkspaceId.peek());
-  currentPlace.value = place;
-  hostCapabilities.value = place ? (places.peek().find((host) => host.id === place)?.capabilities ?? []) : null;
+  const owner = projectId ?? activeId.peek();
+  const place = owner ? placeOf(owner) : placeFilter.peek() || null;
+  setActivePlace(place ?? '');
+  const workspaceId = projectById(projectId)?.workspaceId ?? workspaceForPlace(place);
+  if (workspaceId !== activeWorkspaceId.peek()) {
+    setActiveWorkspace(workspaceId);
+  }
+
+  batch(() => {
+    if (currentPlace.peek() !== place) {
+      settings.value = null;
+    }
+
+    currentPlace.value = place;
+    hostCapabilities.value = capabilitiesForPlace(place);
+  });
   const result = await guarded(invokeAtPlace(place, 'projects:activate', projectId));
   if (result && currentPlace.peek() === place && activeProjectId.peek() === projectId) {
-    settings.value = place ? { ...result, onboarded: true } : result;
+    setHostSettings(result);
   }
 }

@@ -105,7 +105,7 @@ export function OpenMenu({ id, activeTab }: { id: string; activeTab?: Tab }) {
           const Icon = tabMeta({ kind }, id).icon;
 
           return (
-            <MenuItem key={kind} onSelect={() => openTab(id, create?.() ?? { kind })}>
+            <MenuItem key={kind} onSelect={() => openTab(id, create?.(id) ?? { kind })}>
               <Icon size={13} />
               <span class="flex-1">{labelOf({ kind }, id)}</span>
             </MenuItem>

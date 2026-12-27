@@ -18,7 +18,7 @@ export type {
 } from '../renderer/src/contrib-host/types';
 
 // Talking to the main half.
-export { contribClient, onContribEvent } from '../renderer/src/contrib-host/client';
+export { contribClient, onContribEvent, onPlaceChange } from '../renderer/src/contrib-host/client';
 
 // Tabs.
 export type { BodyProps, RunInfo, TabInfo } from '../renderer/src/components/rightpane/tab-def';
@@ -30,6 +30,7 @@ export { cn } from '../renderer/src/lib/utils';
 
 // What the browser uses.
 export { submitMessage } from '../renderer/src/agent';
+export { scopeIdForOwner } from '../shared/place-id';
 export { api, currentPlace } from '../renderer/src/api';
 export { fillChatSlots } from '../renderer/src/chat-slots';
 export type { WorkedView } from '../renderer/src/chat-slots';

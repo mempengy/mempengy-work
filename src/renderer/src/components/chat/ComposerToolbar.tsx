@@ -40,11 +40,12 @@ interface ComposerToolbarProps {
   isBusy: boolean;
   needsFolder: boolean;
   needsModel: boolean;
+  modelPicker: { open: boolean; onOpenChange: (open: boolean) => void };
   onSubmit: () => void;
 }
 
 /** The row under the message box: attach, the choices for the run, and send or stop. */
-export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, onSubmit }: ComposerToolbarProps) {
+export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelPicker, onSubmit }: ComposerToolbarProps) {
   const picker = useRef<HTMLInputElement>(null);
   const composerKey = useComposerKey();
   const threadId = usePaneThreadId();
@@ -76,14 +77,21 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, onSubm
           {copy.common.starting}
         </span>
       )}
-      <ModelPicker />
+      <ModelPicker {...modelPicker} />
       <PermissionPicker />
       {FeatureToggle && <FeatureToggle />}
       <PlanToggle />
       <div class="ml-auto flex shrink-0 items-center gap-1.5">
         <ProviderUsageMeter />
         {isBusy && hasContent && (
-          <Button size="icon" class="size-8 rounded-full" onClick={onSubmit} aria-label={copy.chat.composer.queue} title={copy.chat.composer.queueTitle}>
+          <Button
+            size="icon"
+            class="size-8 rounded-full"
+            disabled={needsModel}
+            onClick={onSubmit}
+            aria-label={copy.chat.composer.queue}
+            title={copy.chat.composer.queueTitle}
+          >
             <ListPlus size={15} />
           </Button>
         )}

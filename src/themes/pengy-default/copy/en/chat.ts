@@ -141,6 +141,7 @@ export default {
   },
   errors: {
     queueFull: 'The queue is full (10 messages).',
+    attachmentPlace: 'Remove and reattach files from another place before sending.',
     needFolder: 'Choose a project folder first. A code chat works in a folder on your computer.'
   },
   tools: {

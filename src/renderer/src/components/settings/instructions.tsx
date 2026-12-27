@@ -5,6 +5,7 @@ import { baseName, settings } from '@/state';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
+import { saveSettings } from '../../state/settings';
 import { api } from '@/api';
 import { Textarea } from '../ui/textarea';
 import { errText } from './shared';
@@ -156,7 +157,11 @@ export function Instructions() {
 
   const saveGlobal = () =>
     runSave('g', async () => {
-      settings.value = await api.instructions.setGlobal(draft);
+      const result = await saveSettings(api.instructions.setGlobal(draft));
+      if (!result) {
+        return;
+      }
+
       setSaved(draft);
     });
   const saveProject = () =>

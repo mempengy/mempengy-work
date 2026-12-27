@@ -33,3 +33,10 @@ export function decodePlaceId(value: string): PlaceId | null {
     return null;
   }
 }
+
+/** Give a new entity the same host as its owner. */
+export function scopeIdForOwner(ownerId: string, id: string) {
+  const owner = decodePlaceId(ownerId);
+
+  return owner ? encodePlaceId({ placeId: owner.placeId, id }) : id;
+}

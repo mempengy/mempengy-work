@@ -1,7 +1,6 @@
 /** The huddle's one way into the window: it fills the chat's slots. Its tabs are listed with the other tabs of the right pane. */
-import { effect } from '@preact/signals';
 import { Users } from 'lucide-preact';
-import { activeId, currentPlace, fillChatSlots, focusedNewChat } from '../../../src/feature-api/renderer';
+import { activeId, onPlaceChange, fillChatSlots, focusedNewChat } from '../../../src/feature-api/renderer';
 import { loadFocus, loadHuddle } from './api';
 import { BudgetCard, isBudgetCardShown } from './components/BudgetCard';
 import { FocusChip } from './components/FocusChip';
@@ -41,10 +40,7 @@ function activityOf(threadId: string, name: string) {
 const HuddleCard = ({ threadId }: { threadId: string | null }) => (isBudgetCardShown(threadId) ? <BudgetCard /> : <QuestionCard />);
 
 export function registerHuddle() {
-  effect(() => {
-    void currentPlace.value;
-    void loadHuddleSettings();
-  });
+  onPlaceChange(loadHuddleSettings);
   fillChatSlots({
     isLive: (threadId) => isHuddleLive(threadId),
     onMoment,

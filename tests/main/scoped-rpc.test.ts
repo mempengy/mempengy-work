@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { encodePlaceId } from '../../src/shared/place-id';
+import { encodePlaceId, scopeIdForOwner } from '../../src/shared/place-id';
 import { remoteArguments, remoteResult, scopeRemoteEvent } from '../../src/main/remote/scoped-rpc';
 import { placeForCall } from '../../src/shared/place-rpc';
 
@@ -20,6 +20,19 @@ test('remote calls unwrap only IDs belonging to the destination place', () => {
     'project',
     { name: other, workspaceId: 'workspace' }
   ]);
+});
+
+test('feature calls follow their entity instead of the focused host and preserve ID-shaped text', () => {
+  const thread = encodePlaceId({ placeId: 'cloud', id: 'thread' });
+  const tab = scopeIdForOwner(thread, 'tab');
+  assert.deepEqual(remoteArguments('cloud', 'contrib:browser:open', [thread, tab]), ['thread', 'tab']);
+  const text = encodePlaceId({ placeId: 'other', id: 'text' });
+  assert.equal(placeForCall('contrib:browser:close', [tab], 'other'), 'cloud');
+  assert.equal(placeForCall('contrib:browser:close', ['local-tab'], 'cloud'), null);
+  assert.equal(placeForCall('contrib:codegraph:setDirName', [text], 'cloud'), 'cloud');
+  assert.deepEqual(remoteArguments('cloud', 'contrib:scratchpad:write', [tab, text]), ['tab', text]);
+  assert.throws(() => placeForCall('contrib:huddle:stopFollowUp', [tab, text]));
+  assert.throws(() => remoteArguments('cloud', 'contrib:browser:navigate', ['local-tab', 'url']));
 });
 
 test('scopes chat event IDs without changing the message', () => {

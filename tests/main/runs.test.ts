@@ -94,6 +94,27 @@ test('with no model connected the chat gets a plain error and the agent is never
   assert.match((st.blocks[0] as { message: string }).message, /No model yet/);
 });
 
+test('losing the model before dispatch keeps the queued message until it can be retried', async () => {
+  const { runs, sessions, id, settings, calls } = await setup((_index, emit) => {
+    settings.activeModel = '';
+    emit({ type: 'run_end', threadId: id, reason: 'done' });
+  });
+  sessions.enqueue(id, 'second', []);
+  runs.start(id, 'first', []);
+  await tick();
+  const queue = sessions.snapshot(id).state.queue!;
+  assert.equal(queue.paused, true);
+  assert.equal(queue.items[0].text, 'second');
+  runs.sendNow(id, queue.items[0].id);
+  await tick();
+  assert.deepEqual(sessions.snapshot(id).state.queue?.items, queue.items);
+  settings.activeModel = 'p:m';
+  sessions.resumeQueue(id);
+  runs.resumeQueue(id);
+  await tick();
+  assert.deepEqual(calls, ['send:first', 'send:second']);
+});
+
 test('when a run ends, the next waiting message is sent, one at a time', async () => {
   const { runs, sessions, id, calls } = await setup();
   sessions.enqueue(id, 'second', []);

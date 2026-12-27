@@ -1,7 +1,8 @@
 import { Check, ChevronDown, CircleAlert, Cloud, Loader2, Monitor, Plus } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
-import { places, placeFilter, placeStatus, workspaceTree, placeOf, setActivePlace, setActiveWorkspace, setOpenProject } from '../../state/library';
+import { places, placeFilter, placeStatus } from '../../state/library';
+import { switchPlace } from '../../state/navigation';
 import { guarded } from '../../state/notice';
 import { copy } from '../../../../themes/active';
 import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from '../ui/command';
@@ -66,7 +67,7 @@ export function PlacePicker({
             <CommandList class="max-h-64">
               <CommandEmpty>{words.noPlaces}</CommandEmpty>
               {options.map(({ id, name }) => {
-                const isExpired = !!id && id !== 'all' && placeStatus.value[id] === 'sign-in-required';
+                const isExpired = !!id && placeStatus.value[id] === 'sign-in-required';
 
                 return (
                   <CommandItem
@@ -271,19 +272,7 @@ export function PlaceSwitch() {
 
   return (
     <div class="mx-3 mt-3 space-y-1.5">
-      <PlacePicker
-        selected={placeFilter.value}
-        onPick={(id) => {
-          const nextPlace = id ?? '';
-          setActivePlace(nextPlace);
-          const workspace = workspaceTree.value.workspaces.find((item) => (placeOf(item.id) ?? '') === nextPlace);
-          if (workspace) {
-            setActiveWorkspace(workspace.id);
-          }
-
-          void setOpenProject(null);
-        }}
-      />
+      <PlacePicker selected={placeFilter.value} onPick={(id) => void switchPlace(id ?? '')} />
       {expiredHosts.map((host) => (
         <div key={host.id} class="enter flex items-center gap-2 rounded-md border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-xs">
           <CircleAlert size={13} class="shrink-0 text-warning" />

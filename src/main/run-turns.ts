@@ -36,6 +36,8 @@ export interface RunDeps extends TurnRecorderDeps {
 export const WAKE_PREFACE =
   '(Automatic notice from the app, not a message from the user. Background work you started has ended: carry on with what it was for.)';
 
+export const NO_MODEL = 'No model yet. Connect a provider in Settings.';
+
 /** How a turn ended for good, or undefined for an event that does not end it. */
 export const turnOutcome = (ev: AgentEvent): TurnOutcome | undefined => {
   if (ev.type === 'error') {

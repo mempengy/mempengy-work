@@ -1,10 +1,20 @@
 /** Changing chats, and turning the draft into one. */
 import type { PermissionMode } from '../../../shared/events';
 import type { ThreadRow } from '../../../shared/ipc';
-import { api } from '../api';
+import { api, currentPlace, invokeAtPlace } from '../api';
 import { pruneNavThread, replaceNav } from '../history';
 import { copy } from '../../../themes/active';
-import { changeNewChat, focusedNewChat, pruneComposerDrafts, resetNewChat, setComposerDraft, setDraftProject, setDraftText, type NewChat } from './drafts';
+import {
+  changeNewChat,
+  draftPlace,
+  focusedNewChat,
+  pruneComposerDrafts,
+  resetNewChat,
+  setComposerDraft,
+  setDraftProject,
+  setDraftText,
+  type NewChat
+} from './drafts';
 import {
   activeId,
   activeProjectId,
@@ -12,9 +22,8 @@ import {
   createdThreadIds,
   fullTree,
   projectById,
-  placeFilter,
+  workspaceForPlace,
   placeStatus,
-  placeOf,
   refreshPlaces,
   refreshThreads,
   setActiveThread,
@@ -26,7 +35,7 @@ import {
 import { newThread, selectThread } from './navigation';
 import { closePanesOf, focusedPaneId, openPanes, setPaneThread, topLeftPaneId } from './pane-workspace';
 import { guarded, notice } from './notice';
-import { settings } from './settings';
+import { settings, settingsOpen } from './settings';
 import { createProject, pickProjectFolder, refreshWorkspaces } from './projects';
 
 /** Turns plan mode on or off for a chat. The list refreshes so the toggle shows it. */
@@ -109,17 +118,10 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   const newChat = focusedNewChat();
   const { mode, folderPath: pendingFolder } = newChat;
   const pid = pendingFolder ? null : newChat.projectId;
-  const activePlace = placeFilter.peek();
-  const activePlaceWorkspace = fullTree.value.workspaces.find((workspace) => (placeOf(workspace.id) ?? '') === activePlace)?.id ?? null;
-  const fallbackWorkspace =
-    activeWorkspaceId.value && (placeOf(activeWorkspaceId.value) ?? '') === activePlace ? activeWorkspaceId.value : activePlaceWorkspace;
-  const wid = pendingFolder
-    ? (fullTree.value.workspaces.find((workspace) => !placeOf(workspace.id))?.id ?? null)
-    : pid
-      ? (projectById(pid)?.workspaceId ?? fallbackWorkspace)
-      : fallbackWorkspace;
+  const place = draftPlace(newChat);
+  const wid = projectById(pid)?.workspaceId ?? workspaceForPlace(place);
   // Create the chat first. A newly selected folder becomes a project only after this succeeds.
-  const created = await api.threads.create(undefined, pid, wid, mode, !!pendingFolder);
+  const created = await invokeAtPlace(place, 'threads:create', undefined, pid, wid, mode, !!pendingFolder);
   let projectId = pid;
   if (pendingFolder) {
     projectId = await attachToFolder(created, pendingFolder, wid);
@@ -256,8 +258,9 @@ async function followOtherWindow() {
  * this window keeps showing its own until it is focused.
  */
 async function followOtherWindowSettings() {
+  const place = currentPlace.peek();
   const latest = await api.settings.get().catch(() => null);
-  if (latest) {
+  if (latest && currentPlace.peek() === place) {
     settings.value = {
       ...latest,
       onboarded: settings.peek()?.onboarded ?? latest.onboarded,
@@ -269,7 +272,16 @@ async function followOtherWindowSettings() {
 
 /** A focused window opens its own project again in the main process, which the last window focused may have changed. */
 async function reopenOwnProject() {
+  if (settingsOpen.peek()) {
+    return;
+  }
+
+  const place = currentPlace.peek();
   const latest = await api.settings.get().catch(() => null);
+  if (currentPlace.peek() !== place) {
+    return;
+  }
+
   const ownProjectId = activeProjectId.peek();
   const ownFolder = projectById(ownProjectId)?.folderPath ?? null;
   if (latest && latest.workspace !== ownFolder) {
@@ -284,7 +296,7 @@ export function connectOtherWindows() {
   const offStatus = window.pengy?.on('places:status', ({ placeId, status }) => {
     placeStatus.value = { ...placeStatus.peek(), [placeId]: status };
     if (status === 'connected') {
-      if (placeOf(activeId.peek() ?? activeProjectId.peek()) === placeId) {
+      if (currentPlace.peek() === placeId) {
         void setOpenProject(activeProjectId.peek());
       }
 

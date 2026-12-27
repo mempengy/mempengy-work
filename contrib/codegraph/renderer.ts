@@ -1,6 +1,5 @@
-import { effect } from '@preact/signals';
 import { Network } from 'lucide-preact';
-import { currentPlace, type RendererFeature } from '../../src/feature-api/renderer';
+import { onPlaceChange, type RendererFeature } from '../../src/feature-api/renderer';
 import { CodeGraphSettings } from './CodeGraphSettings';
 import { copy } from './copy';
 import { codegraph, DEFAULT_DIR_NAME } from './shared';
@@ -20,12 +19,7 @@ export const codegraphRenderer: RendererFeature = {
   },
   settings: { label: copy.title, blurb: copy.blurb, icon: Network, Component: CodeGraphSettings },
   toolWords: { codegraph_explore: [...copy.explore, (arg) => arg('query')] },
-  start: () => {
-    effect(() => {
-      void currentPlace.value;
-      void loadSettings();
-    });
-  },
+  start: () => void onPlaceChange(loadSettings),
   preview: {
     getSettings: () => ({ enabled: previewEnabled, dirName: previewDirName, restartRequired: previewDirName !== DEFAULT_DIR_NAME }),
     setEnabled: (on: boolean) => void (previewEnabled = on),

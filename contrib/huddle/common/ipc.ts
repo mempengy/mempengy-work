@@ -59,7 +59,7 @@ export const huddleContract = defineContract<HuddleApi>('huddle', {
     focus: [0],
     clearFocus: [0],
     replying: [0],
-    stopFollowUp: [0],
+    stopFollowUp: [0, 1],
     answer: [0],
     end: [0],
     stop: [0],

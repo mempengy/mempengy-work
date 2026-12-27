@@ -7,7 +7,7 @@ import { changeNewChat, focusedNewChat, notice, personaName, setPlanMode, settin
 import type { ThreadMode } from '../../../../shared/events';
 import type { SkillInfo, ThreadRow } from '../../../../shared/ipc';
 import { cn } from '@/lib/utils';
-import { api, currentPlace } from '@/api';
+import { api, currentPlace, hostCapabilities } from '@/api';
 import { chatSlots, type MentionEntry } from '@/chat-slots';
 import { copy } from '../../../../themes/active';
 import type { TState } from '../../../../shared/transcript';
@@ -176,15 +176,15 @@ function createSubmit({
       return void (notice.value = copy.chat.errors.needFolder);
     }
 
+    const cmd = commands().find((command) => command.name === draft.trim());
+    if (cmd && isCommandOffered(cmd, modes)) {
+      return isCommandUsable(cmd, modes, isBusy) ? runCommand(cmd) : undefined;
+    }
+
     if (needsModel) {
       onNeedModel();
 
       return;
-    }
-
-    const cmd = commands().find((command) => command.name === draft.trim());
-    if (cmd && isCommandOffered(cmd, modes)) {
-      return isCommandUsable(cmd, modes, isBusy) ? runCommand(cmd) : undefined;
     }
 
     isSubmitting.current = true;
@@ -322,11 +322,42 @@ function createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentio
   return { pickMention, onKeyDown };
 }
 
+function useModelSetup() {
+  const [open, setOpen] = useState(false);
+  const currentSettings = settings.value;
+  const needsModel = !currentSettings?.activeModel;
+  const canPickModel = Boolean(currentSettings?.models.length || (currentPlace.value && hostCapabilities.value?.includes('byok')));
+  const openModelSetup = () => {
+    if (!currentSettings) {
+      return;
+    }
+
+    if (canPickModel) {
+      setOpen(true);
+
+      return;
+    }
+
+    settingsTab.value = 'providers';
+    settingsOpen.value = true;
+  };
+
+  const modelPrompt = currentSettings && needsModel && (
+    <div class="enter flex items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
+      <span>{canPickModel ? copy.chat.composer.chooseModelPrompt : copy.chat.composer.connectProviderPrompt}</span>
+      <button type="button" class="shrink-0 font-medium text-primary hover:underline" onClick={openModelSetup}>
+        {canPickModel ? copy.chat.composer.chooseModelAction : copy.chat.composer.connectProviderAction}
+      </button>
+    </div>
+  );
+
+  return { needsModel, openModelSetup, modelPrompt, modelPicker: { open, onOpenChange: setOpen } };
+}
+
 /** The message box, with what is attached to the message and the choices for how it runs. */
 export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, input, onCompact }: ComposerProps) {
   const [pick, setPick] = useState(0);
   const isSubmitting = useRef(false);
-  const boxRef = useRef<HTMLDivElement>(null);
   const { isOver, dropHandlers } = useComposerDrop();
   const running = st.status === 'running';
   const blocked = st.status === 'approval';
@@ -346,20 +377,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
   const mentionOpen = !menuOpen && mentionList.length > 0;
   const pickedFolder = usePaneNewChat().folderPath;
   const needsFolder = isMissingFolder(mode, usePaneProject()?.folderPath ?? (id === null ? pickedFolder : null));
-  const currentSettings = settings.value;
-  const needsModel = Boolean(currentSettings && !currentSettings.activeModel);
-  const canPickModel = Boolean(currentPlace.value || (currentSettings?.models.length ?? 0) > 0);
-  const openModelSetup = () => {
-    if (canPickModel) {
-      const trigger = boxRef.current?.querySelector<HTMLButtonElement>('[data-model-trigger]');
-      trigger?.click();
-
-      return;
-    }
-
-    settingsTab.value = 'providers';
-    settingsOpen.value = true;
-  };
+  const { needsModel, openModelSetup, modelPrompt, modelPicker } = useModelSetup();
   const composerKey = useComposerKey();
   const pane = usePaneContext();
   const isInUse = () => !pane || focusedPaneId.value === pane.paneId;
@@ -384,7 +402,6 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
 
   return (
     <div
-      ref={boxRef}
       data-attach-zone
       class={cn(
         '@container relative mx-auto w-full rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-foreground/20 focus-within:shadow-composer-focus dark:focus-within:border-highlight/20',
@@ -398,14 +415,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
           {copy.chat.composer.dropFiles}
         </div>
       )}
-      {needsModel && (
-        <div class="enter flex items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
-          <span>{canPickModel ? copy.chat.composer.chooseModelPrompt : copy.chat.composer.connectProviderPrompt}</span>
-          <button type="button" class="shrink-0 font-medium text-primary hover:underline" onClick={openModelSetup}>
-            {canPickModel ? copy.chat.composer.chooseModelAction : copy.chat.composer.connectProviderAction}
-          </button>
-        </div>
-      )}
+      {modelPrompt}
       {queue.items.length > 0 && <QueuedMessages queue={queue} busy={isBusy} />}
       <ComposerAttachments threadId={thread?.id} />
       {mentionOpen && <MentionMenu items={mentionList} pick={pick} onHover={setPick} onPick={pickMention} />}
@@ -418,7 +428,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
         setPick={setPick}
         onKeyDown={onKeyDown}
       />
-      <ComposerToolbar draft={draft} isBusy={isBusy} needsFolder={needsFolder} needsModel={needsModel} onSubmit={submit} />
+      <ComposerToolbar draft={draft} isBusy={isBusy} needsFolder={needsFolder} needsModel={needsModel} modelPicker={modelPicker} onSubmit={submit} />
     </div>
   );
 }

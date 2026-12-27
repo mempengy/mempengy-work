@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { contribClient } from '../../src/feature-api/renderer';
+import { contribClient, currentPlace, guarded } from '../../src/feature-api/renderer';
 import { codegraphContract, DEFAULT_DIR_NAME } from './shared';
 
 const api = contribClient(codegraphContract);
@@ -8,9 +8,12 @@ export const enabled = signal(false);
 export const dirName = signal(DEFAULT_DIR_NAME);
 export const restartRequired = signal(false);
 
-export const loadSettings = async () => {
-  const next = await api.getSettings();
-  if (!next) {
+export const loadSettings = async (isCurrent: () => boolean) => {
+  enabled.value = false;
+  dirName.value = DEFAULT_DIR_NAME;
+  restartRequired.value = false;
+  const next = await guarded(api.getSettings());
+  if (!isCurrent() || !next) {
     return;
   }
 
@@ -20,13 +23,17 @@ export const loadSettings = async () => {
 };
 
 export const setEnabled = async (on: boolean) => {
+  const place = currentPlace.peek();
   await api.setEnabled(on);
-  enabled.value = on;
+  if (currentPlace.peek() === place) {
+    enabled.value = on;
+  }
 };
 
 export const setDirName = async (nextDirName: string) => {
+  const place = currentPlace.peek();
   const next = await api.setDirName(nextDirName);
-  if (!next) {
+  if (!next || currentPlace.peek() !== place) {
     return;
   }
 

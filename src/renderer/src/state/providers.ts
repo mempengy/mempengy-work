@@ -1,9 +1,9 @@
 /** Connecting to model providers, and what is left of their usage limits. */
 import { signal } from '@preact/signals';
 import type { Connected, ProviderAuthState, ProviderId, ProviderUsage } from '../../../shared/ipc';
-import { api } from '../api';
+import { api, currentPlace } from '../api';
 import { guarded, notice } from './notice';
-import { settings } from './settings';
+import { applySettings, setHostSettings } from './settings';
 
 export const providerUsage = signal<Record<string, ProviderUsage>>({});
 export const usageLoading = signal<Record<string, boolean>>({});
@@ -21,9 +21,7 @@ export function connectProviderAuthState() {
   return window.pengy?.on('providers:authState', (st) => {
     providerAuthStates.value = { ...providerAuthStates.value, [st.providerId]: st };
     if (st.status === 'authorized') {
-      void api.settings.get().then((next) => {
-        settings.value = next;
-      });
+      void applySettings(api.settings.get());
       void refreshProviderUsage(st.providerId, true);
     }
   });
@@ -65,49 +63,45 @@ export async function refreshProviderUsage(providerId?: string, force = false) {
 }
 
 /** Shows what was saved, and what about it did not work. */
-function connected(connection: Connected) {
-  settings.value = connection.settings;
+async function connected(pending: Promise<Connected>) {
+  const place = currentPlace.peek();
+  const connection = await guarded(pending);
+  if (!connection || place !== currentPlace.peek()) {
+    return false;
+  }
+
+  setHostSettings(connection.settings);
   if (connection.warning) {
     notice.value = connection.warning;
   }
+
+  return true;
 }
 
 export const saveKey = async (providerId: ProviderId, key: string) => {
-  const result = await guarded(api.settings.setKey(providerId, key));
+  const result = await connected(api.settings.setKey(providerId, key));
   if (result) {
-    connected(result);
     void refreshProviderUsage(providerId, true);
   }
 
-  return !!result;
+  return result;
 };
 
 export async function connectOllama(url: string) {
-  const result = await guarded(api.settings.connectOllama(url));
-  if (result) {
-    settings.value = result;
-  }
+  const result = await applySettings(api.settings.connectOllama(url));
 
   return !!result;
 }
 
 export const clearKey = async (providerId: ProviderId) => {
-  const result = await guarded(api.settings.clearKey(providerId));
+  const result = await connected(api.settings.clearKey(providerId));
   if (result) {
-    connected(result);
     const next = { ...providerUsage.value };
     delete next[providerId];
     providerUsage.value = next;
   }
 };
 
-export const addCustomProvider = async (name: string, baseUrl: string, key: string) => {
-  const result = await guarded(api.providers.addCustom(name, baseUrl, key));
-  if (result) {
-    connected(result);
-  }
+export const addCustomProvider = (name: string, baseUrl: string, key: string) => connected(api.providers.addCustom(name, baseUrl, key));
 
-  return !!result;
-};
-
-export const removeCustomProvider = async (id: string) => void (settings.value = (await guarded(api.providers.removeCustom(id))) ?? settings.value);
+export const removeCustomProvider = async (id: string) => void (await applySettings(api.providers.removeCustom(id)));

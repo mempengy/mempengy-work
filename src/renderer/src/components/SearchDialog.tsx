@@ -22,7 +22,8 @@ import {
   threads,
   workspaceTree
 } from '../state';
-import { completeLibrary } from '../state/library';
+import { completeLibrary, placeFilter, placeOf, places } from '../state/library';
+import { placeLabel } from './sidebar/PlacePicker';
 import { overlays, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from '../layout';
 import { cn } from '@/lib/utils';
 import { UNMOUNT_ON_CLOSE } from './ui/motion';
@@ -98,9 +99,11 @@ function actionRows(query: string): Row[] {
     }));
 }
 
+const isInPlace = (item: { id: string }) => (placeOf(item.id) ?? '') === placeFilter.value;
+
 /** Chats whose title matches, then those where the words were said. */
 function chatRows(query: string, hits: ContentHit[], titles: ThreadRow[]): Row[] {
-  const allThreads = threads.value;
+  const allThreads = threads.value.filter(isInPlace);
   const threadsById = new Map(allThreads.map((thread) => [thread.id, thread]));
   const candidates = new Map(titles.map((row) => [row.id, row]));
   for (const row of allThreads.slice(0, RECENT)) {
@@ -122,6 +125,7 @@ function chatRows(query: string, hits: ContentHit[], titles: ThreadRow[]): Row[]
 /** A project opens its latest chat, or starts one. */
 function projectRows(query: string): Row[] {
   return workspaceTree.value.projects
+    .filter(isInPlace)
     .filter((project) => matchesWords(project.name, query))
     .slice(0, 4)
     .map<Row>((project) => {
@@ -186,7 +190,10 @@ interface Found {
 
 function buildRows(query: string, found: Found): Row[] {
   if (!query) {
-    const recent = threads.value.slice(0, RECENT).map((thread) => ({ ...chatRow(thread), group: copy.dialogs.search.groups.recent }));
+    const recent = threads.value
+      .filter(isInPlace)
+      .slice(0, RECENT)
+      .map((thread) => ({ ...chatRow(thread), group: copy.dialogs.search.groups.recent }));
 
     return [...recent, ...actionRows(query)];
   }
@@ -263,6 +270,7 @@ function SearchField({ query, onQuery, onKeyDown, activeRow }: SearchFieldProps)
         onInput={(e) => onQuery(e.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
+      {places.value.length > 0 && <span class="max-w-32 truncate text-xs text-muted-foreground">{placeLabel(placeFilter.value || null)}</span>}
       <kbd class="rounded-sm border px-1 font-mono text-[11px] text-muted-foreground">{copy.dialogs.search.esc}</kbd>
     </div>
   );
@@ -271,6 +279,7 @@ function SearchField({ query, onQuery, onKeyDown, activeRow }: SearchFieldProps)
 /** ⌘K: jump to a chat (by title or by what was said), an artifact, a file, a project, or a command. */
 export function SearchDialog() {
   const open = searchOpen.value;
+  const place = placeFilter.value;
   const [query, setQuery] = useState('');
   const [titles, setTitles] = useFound(query, findTitles);
   const [messages, setMessages] = useFound(query, findMessages);
@@ -298,10 +307,10 @@ export function SearchDialog() {
   const rows = useMemo<Row[]>(
     () => buildRows(query.trim(), { titles, messages, artifacts, files }),
     // oxlint-disable-next-line react/exhaustive-deps -- the signals are read inside, so their values are the triggers
-    [query, titles, messages, artifacts, files, threads.value, workspaceTree.value]
+    [query, titles, messages, artifacts, files, threads.value, workspaceTree.value, place]
   );
 
-  useEffect(() => setCursor(0), [query]);
+  useEffect(() => setCursor(0), [query, place]);
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [cursor, rows]);

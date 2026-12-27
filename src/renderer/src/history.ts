@@ -5,7 +5,7 @@ import { focusedPaneId, keepPerPane, openPanes } from './state/pane-workspace';
 
 export type NavEntry =
   | { kind: 'thread'; threadId: string; mode: ThreadMode }
-  | { kind: 'draft'; mode: ThreadMode; projectId: string | null }
+  | { kind: 'draft'; mode: ThreadMode; projectId: string | null; placeId?: string | null }
   | { kind: 'plugins' }
   | { kind: 'feature-page'; id: `contrib:${string}` };
 
@@ -38,7 +38,7 @@ export function sameEntry(left: NavEntry, right: NavEntry): boolean {
   }
 
   if (left.kind === 'draft' && right.kind === 'draft') {
-    return left.mode === right.mode && left.projectId === right.projectId;
+    return left.mode === right.mode && left.projectId === right.projectId && left.placeId === right.placeId;
   }
 
   return false;

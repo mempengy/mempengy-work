@@ -47,9 +47,7 @@ function scopeState(placeId: string, state: TState): TState {
 
 /** Unwrap only documented identifier arguments; ordinary text is never rewritten. */
 export function remoteArguments(placeId: string, channel: string, args: unknown[]): unknown[] {
-  const positions = channel.startsWith('contrib:')
-    ? [0, 1].filter((index) => typeof args[index] === 'string' && decodePlaceId(args[index]))
-    : placeIdPositions(channel);
+  const positions = placeIdPositions(channel);
   const result = args.map((value, index) => (positions.includes(index) ? unwrap(placeId, value) : value));
   if (channel === 'projects:update' && result[1] && typeof result[1] === 'object') {
     const patch = result[1] as Record<string, unknown>;

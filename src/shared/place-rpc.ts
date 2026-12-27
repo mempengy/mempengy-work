@@ -1,3 +1,4 @@
+import { scopedChannels } from '../../contrib/shared';
 import { decodePlaceId } from './place-id';
 
 /** Positions containing host-scoped IDs. Values outside these positions are user content. */
@@ -36,6 +37,7 @@ const THREAD_FIRST_EXCEPTIONS = new Set(['chat:attach', 'artifacts:blank', 'arti
 
 export function placeIdPositions(channel: string): readonly number[] {
   return (
+    scopedChannels.get(channel) ??
     ID_ARGUMENTS[channel] ??
     ((channel.startsWith('threads:') && !['threads:list', 'threads:page', 'threads:titles', 'threads:search'].includes(channel)) ||
     (THREAD_FIRST_PREFIXES.some((prefix) => channel.startsWith(prefix)) && !THREAD_FIRST_EXCEPTIONS.has(channel)) ||
@@ -46,7 +48,7 @@ export function placeIdPositions(channel: string): readonly number[] {
 }
 
 /** Select a destination without inspecting text or silently mixing local and remote IDs. */
-export function placeForCall(channel: string, args: readonly unknown[]): string | null {
+export function placeForCall(channel: string, args: readonly unknown[], fallback: string | null = null): string | null {
   const ids = placeIdPositions(channel)
     .map((index) => args[index])
     .filter((value): value is string => typeof value === 'string' && value.length > 0);
@@ -62,5 +64,5 @@ export function placeForCall(channel: string, args: readonly unknown[]): string 
     throw new Error('Cannot mix places in one operation');
   }
 
-  return places.values().next().value ?? null;
+  return places.size ? (places.values().next().value ?? null) : fallback;
 }

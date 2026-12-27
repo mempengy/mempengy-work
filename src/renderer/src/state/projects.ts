@@ -1,7 +1,7 @@
 /** Changing workspaces and projects. */
 import type { ThreadMode } from '../../../shared/events';
 import type { ProjectPatch, WorkspaceTree } from '../../../shared/ipc';
-import { api } from '../api';
+import { api, invokeAtPlace } from '../api';
 import { activeProject, dropMissingProjects } from './drafts';
 import {
   activeId,
@@ -10,6 +10,9 @@ import {
   appMode,
   fullTree,
   mergeTree,
+  placeFilter,
+  placeOf,
+  workspaceForPlace,
   refreshThreads,
   setActiveWorkspace,
   setOpenProject,
@@ -21,10 +24,9 @@ import { guarded } from './notice';
 
 export function syncWorkspaceSelection(full: WorkspaceTree) {
   showTree(full);
-  const tree = workspaceTree.value;
-  const valid = tree.workspaces.some((workspace) => workspace.id === activeWorkspaceId.value);
-  if (!valid) {
-    setActiveWorkspace(tree.workspaces[0]?.id ?? null);
+  const selected = workspaceForPlace(placeFilter.peek() || null);
+  if (selected !== activeWorkspaceId.peek()) {
+    setActiveWorkspace(selected);
   }
 
   dropMissingProjects();
@@ -36,14 +38,15 @@ export async function refreshWorkspaces() {
 
 export async function createWorkspace(name: string) {
   const prev = new Set(workspaceTree.value.workspaces.map((workspace) => workspace.id));
-  const tree = await guarded(api.workspaces.create(name));
+  const place = placeFilter.peek() || null;
+  const tree = await guarded(invokeAtPlace(place, 'workspaces:create', name));
   if (!tree) {
     return;
   }
 
   syncWorkspaceSelection(mergeTree(tree));
   const created = tree.workspaces.find((workspace) => !prev.has(workspace.id)) ?? tree.workspaces[tree.workspaces.length - 1];
-  if (created) {
+  if (created && placeOf(created.id) === (placeFilter.peek() || null)) {
     setActiveWorkspace(created.id);
   }
 }

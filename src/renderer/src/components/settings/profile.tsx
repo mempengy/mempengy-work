@@ -2,6 +2,7 @@ import { Check } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { DEFAULT_PERSONA, PROFILE_LIMITS } from '../../../../shared/ipc';
 import { restartOnboarding, settings } from '@/state';
+import { saveSettings } from '../../state/settings';
 import { api } from '@/api';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
@@ -149,9 +150,13 @@ export function ProfileTab() {
     setBusy(true);
     setErr('');
     try {
-      settings.value = await api.profile.set(draft);
-      setSaved(settings.value.profile);
-      setDraft(settings.value.profile);
+      const result = await saveSettings(api.profile.set(draft));
+      if (!result) {
+        return;
+      }
+
+      setSaved(result.profile);
+      setDraft(result.profile);
       setFlash(true);
       setTimeout(() => setFlash(false), 1600);
     } catch (e) {

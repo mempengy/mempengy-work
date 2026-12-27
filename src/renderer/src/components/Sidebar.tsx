@@ -20,7 +20,7 @@ function useWorkspaceChats() {
   const activeWsId = activeWorkspaceId.value;
   const activePlace = placeFilter.value;
   const allThreads = threads.value;
-  const { activeWs, wsProjects, wsIds, threadsByProject, standaloneTasks } = useMemo(() => {
+  const { placeWorkspaces, activeWs, wsProjects, wsIds, threadsByProject, standaloneTasks } = useMemo(() => {
     const placeWorkspaces = workspaces.filter((workspace) => (placeOf(workspace.id) ?? '') === activePlace);
     const activeWs = placeWorkspaces.find((workspace) => workspace.id === activeWsId) ?? placeWorkspaces[0] ?? null;
     const wsProjects = activeWs ? tree.projects.filter((project) => project.workspaceId === activeWs.id) : [];
@@ -44,11 +44,11 @@ function useWorkspaceChats() {
       }
     }
 
-    return { activeWs, wsProjects, wsIds, threadsByProject: byProject, standaloneTasks: standalone };
+    return { placeWorkspaces, activeWs, wsProjects, wsIds, threadsByProject: byProject, standaloneTasks: standalone };
     // oxlint-disable-next-line react/exhaustive-deps -- `workspaces` comes from `tree`, which is listed
   }, [tree, activeWsId, allThreads, activePlace]);
 
-  return { workspaces, allThreads, activeWs, wsProjects, wsIds, threadsByProject, standaloneTasks };
+  return { workspaces: placeWorkspaces, allThreads, activeWs, wsProjects, wsIds, threadsByProject, standaloneTasks };
 }
 
 function sidebarClass(open: boolean) {
@@ -85,7 +85,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
           <SidebarNav />
           <PlaceSwitch />
           <WorkspaceMenu
-            workspaces={workspaces.filter((workspace) => placeOf(workspace.id) === placeOf(activeWs?.id))}
+            workspaces={workspaces}
             activeWs={activeWs}
             onCreate={() => setWsDialog({ open: true, ws: null })}
             onRename={(workspace) => setWsDialog({ open: true, ws: workspace })}

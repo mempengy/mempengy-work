@@ -51,11 +51,11 @@ export function EmptyState({ id }: { id: string }) {
           <MessageSquare size={14} class="shrink-0" />
           <span class="flex-1">{copy.pane.tabs.sideChats}</span>
         </button>
-        {featureTabs.map(({ kind, create }: { kind: ContribTab['kind']; create?: () => ContribTab }) => {
+        {featureTabs.map(({ kind, create }: { kind: ContribTab['kind']; create?: (threadId: string) => ContribTab }) => {
           const Icon = tabMeta({ kind }, id).icon;
 
           return (
-            <button key={kind} class={row} onClick={() => openTab(id, create?.() ?? { kind })}>
+            <button key={kind} class={row} onClick={() => openTab(id, create?.(id) ?? { kind })}>
               <Icon size={14} class="shrink-0" />
               <span class="flex-1">{labelOf({ kind }, id)}</span>
             </button>

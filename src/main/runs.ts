@@ -3,11 +3,12 @@ import type { Attachment } from '../shared/attachments';
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions, ThreadMode } from '../shared/events';
 import { chatModelOf } from '../shared/ipc/settings';
 import { type RunOverrides, capped } from './run-hooks';
+import { forChat, type Queue } from '../shared/queue';
 import { splitQuotes } from '../shared/quotes';
 import { findTask, pendingApproval, pendingAsk } from '../shared/transcript';
 import { errorMessage } from '../shared/errors';
 import { editedPath } from '../shared/policy';
-import { turnOutcome } from './run-turns';
+import { NO_MODEL, turnOutcome } from './run-turns';
 import { RunSteering } from './run-steering';
 import { threadSandbox } from './thread-sandbox';
 import { Wakes } from './run-wakes';
@@ -47,8 +48,8 @@ export class RunCoordinator extends RunSteering {
 
   /** A message from the user starts a run. False when it cannot: the message is not in the chat then, which shows why. */
   start(threadId: string, text: string, atts: Attachment[] = []): boolean {
-    const { settings, threads, sessions, agent, attachments } = this.deps;
-    if (!settings.activeModel) {
+    const { threads, sessions, agent, attachments } = this.deps;
+    if (!this.hasModel(threadId)) {
       return false;
     }
 
@@ -243,7 +244,7 @@ export class RunCoordinator extends RunSteering {
       return void this.sendTaken(threadId, id);
     }
 
-    if (!st.queue?.items.some((i) => i.id === id)) {
+    if (!st.queue?.items.some((i) => i.id === id) || !this.hasModel(threadId)) {
       return;
     }
 
@@ -287,7 +288,7 @@ export class RunCoordinator extends RunSteering {
 
   /** Summarize the chat's earlier messages now. */
   compact(threadId: string) {
-    if (!this.deps.settings.activeModel) {
+    if (!this.hasModel(threadId)) {
       return;
     }
 
@@ -397,7 +398,21 @@ export class RunCoordinator extends RunSteering {
     };
   }
 
+  private hasModel(threadId: string): boolean {
+    if (!this.deps.settings.activeModel) {
+      this.fail(threadId, NO_MODEL);
+
+      return false;
+    }
+
+    return true;
+  }
+
   private sendTaken(threadId: string, id: string): boolean {
+    if (!this.hasModel(threadId)) {
+      return false;
+    }
+
     const item = this.deps.sessions.take(threadId, id);
     if (item) {
       this.start(threadId, item.text, item.attachments);
@@ -408,6 +423,10 @@ export class RunCoordinator extends RunSteering {
 
   private fail(threadId: string, message: string) {
     this.emitter(threadId)({ type: 'error', message });
+  }
+
+  private canDrain(threadId: string, queue: Queue | undefined, isReady: boolean) {
+    return !isReady || !queue || !forChat(queue).length || this.hasModel(threadId);
   }
 
   /** The run ended: send the message asked for now, or else the next one waiting unless a stop or error paused the queue. */
@@ -423,6 +442,11 @@ export class RunCoordinator extends RunSteering {
       if (now && this.sendTaken(threadId, now)) {
         return;
       }
+    }
+
+    // Check before taking the message. The error path pauses the intact queue on the next drain.
+    if (!this.canDrain(threadId, st.queue, resumed || (st.status === 'idle' && !st.queue?.paused))) {
+      return;
     }
 
     const next = this.deps.sessions.takeNext(threadId, resumed);

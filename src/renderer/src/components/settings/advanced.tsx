@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { applySettings } from '../../state/settings';
 import { settings, updateSettings, personaName } from '@/state';
 import { cn } from '@/lib/utils';
 import { api, currentPlace } from '@/api';
@@ -72,7 +73,7 @@ function ContextSection() {
   const cur = current.contextLimits[model] ?? 0;
   const [draft, setDraft] = useState('');
   useEffect(() => setDraft(cur ? String(cur) : ''), [model, cur]);
-  const set = (limit: number) => void api.settings.setContextLimit(model, limit).then((next) => (settings.value = next));
+  const set = (limit: number) => void applySettings(api.settings.setContextLimit(model, limit));
 
   return (
     <section>

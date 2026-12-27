@@ -10,6 +10,9 @@ import {
   appMode,
   beginPaging,
   projectById,
+  placeFilter,
+  placeOf,
+  setActivePlace,
   refreshPlaces,
   setActiveThread,
   setAppModeSilently,
@@ -21,7 +24,7 @@ import { enterPane, newThread, openCodeFolder, selectThread } from './navigation
 import { guarded } from './notice';
 import { syncWorkspaceSelection } from './projects';
 import { batch } from '@preact/signals';
-import { settings } from './settings';
+import { settings, applySettings } from './settings';
 import { arePanesRestored, closePanesOf, getBootOptions, openPanes } from './pane-workspace';
 import { renderSurface } from '../surface';
 import { listenWebUrl, parseWebPath } from '../transport/web-url';
@@ -41,8 +44,11 @@ function restoreDraft() {
   setActiveThread(null);
   const { projectId, folderPath } = lastPicked();
   const project = projectById(projectId);
-  changeNewChat({ folderPath, projectId: !folderPath && project?.mode === appMode.value ? project.id : null });
-  resetNav({ kind: 'draft', mode: appMode.value, projectId: focusedNewChat().projectId });
+  const selected = !folderPath && project?.mode === appMode.value ? project.id : null;
+  const placeId = selected || folderPath ? placeOf(selected) : placeFilter.peek() || null;
+  setActivePlace(placeId ?? '');
+  changeNewChat({ folderPath, projectId: selected, placeId });
+  resetNav({ kind: 'draft', mode: appMode.value, projectId: selected, placeId });
 
   return setOpenProject(focusedNewChat().projectId);
 }
@@ -67,14 +73,14 @@ async function startDraft(onDraftReady: () => void) {
   const activated = restoreDraft();
   void guarded(refreshPlaces()).then(() => {
     if (savedProject && decodePlaceId(savedProject) && projectById(savedProject) && !activeId.peek() && !focusedNewChat().projectId) {
-      changeNewChat({ projectId: savedProject });
+      changeNewChat({ projectId: savedProject, placeId: placeOf(savedProject) });
       void setOpenProject(savedProject);
     }
   });
   onDraftReady();
   await activated;
   if (!settings.peek()) {
-    settings.value = await api.settings.get();
+    await applySettings(api.settings.get());
   }
 
   return true;
@@ -150,7 +156,7 @@ export async function initState(onDraftReady: () => void) {
 
   if (!threads.value.length) {
     await newThread(null, false);
-    resetNav({ kind: 'draft', mode: appMode.value, projectId: null });
+    resetNav({ kind: 'draft', mode: appMode.value, projectId: null, placeId: placeFilter.peek() || null });
   } else {
     const first = threads.value[0];
     await selectThread(first.id, false);
@@ -162,7 +168,7 @@ async function openInitialThread(id: string | null) {
   const thread = threadById(id);
   if (!thread) {
     await newThread(null, false);
-    resetNav({ kind: 'draft', mode: appMode.value, projectId: null });
+    resetNav({ kind: 'draft', mode: appMode.value, projectId: null, placeId: placeFilter.peek() || null });
 
     return;
   }

@@ -105,7 +105,7 @@ function ConnectItem({ onClose }: { onClose: () => void }) {
 function triggerButton(variant: 'toolbar' | 'field', active: Model | undefined, label: (model: Model | undefined) => string) {
   if (variant === 'toolbar') {
     return (
-      <Button type="button" data-model-trigger variant="ghost" size="sm" class="min-w-0 max-w-52 shrink @max-md:max-w-28">
+      <Button type="button" variant="ghost" size="sm" class="min-w-0 max-w-52 shrink @max-md:max-w-28">
         <span class="truncate">{label(active)}</span> <ChevronDown size={12} />
       </Button>
     );
@@ -293,7 +293,8 @@ export function ModelSelect({
   value,
   onChange,
   emptyLabel = copy.model.sameAsChat,
-  canOrchestrate = false
+  canOrchestrate = false,
+  popover
 }: {
   variant: 'toolbar' | 'field';
   helper?: HelperRole;
@@ -302,9 +303,11 @@ export function ModelSelect({
   emptyLabel?: string;
   /** Offers Orchestrator: only the composer of a Code chat does. */
   canOrchestrate?: boolean;
+  popover?: { open: boolean; onOpenChange: (open: boolean) => void };
 }) {
   const currentSettings = settings.value;
-  const [open, setOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const { open, onOpenChange: setOpen } = popover ?? { open: isOpen, onOpenChange: setIsOpen };
   const models = useMemo(() => currentSettings?.models ?? [], [currentSettings?.models]);
   const view = useOrchestratorView(currentSettings);
   if (!currentSettings) {

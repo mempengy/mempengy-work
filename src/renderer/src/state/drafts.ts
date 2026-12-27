@@ -2,7 +2,7 @@
 import { effect, signal } from '@preact/signals';
 import type { ThreadMode } from '../../../shared/events';
 import { store, windowStore } from '@/lib/store';
-import { activeId, activeThread, appMode, projectById, setOpenProject } from './library';
+import { activeId, activeThread, appMode, placeFilter, placeOf, projectById, setOpenProject } from './library';
 import { focusedPaneId, keepPerPane, openPanes } from './pane-workspace';
 
 export const draftText = signal<string>(store.get('pengy.draftText') ?? '');
@@ -10,6 +10,8 @@ export const draftText = signal<string>(store.get('pengy.draftText') ?? '');
 export interface NewChat {
   mode: ThreadMode;
   projectId: string | null;
+  /** A projectless draft stays on its host when focus moves to another pane. */
+  placeId?: string | null;
   /** A folder chosen for a code chat that does not have a project yet. */
   folderPath: string | null;
   /** Plan mode and the modes of features (by feature id) are applied when the first message creates the chat. */
@@ -22,7 +24,22 @@ const NEW_CHATS_KEY = 'pengy.newChats';
 /** The new chat of each split pane, so that two side by side stay apart. */
 const newChats = signal<Record<string, NewChat>>(windowStore.json(NEW_CHATS_KEY, {}));
 
-const createNewChat = (): NewChat => ({ mode: appMode.value, projectId: null, folderPath: null, isPlanned: false, modes: [] });
+const createNewChat = (): NewChat => ({
+  mode: appMode.value,
+  placeId: placeFilter.peek() || null,
+  projectId: null,
+  folderPath: null,
+  isPlanned: false,
+  modes: []
+});
+
+export function draftPlace(draft: NewChat) {
+  if (draft.folderPath || draft.projectId) {
+    return placeOf(draft.projectId);
+  }
+
+  return draft.placeId === undefined ? placeFilter.value || null : draft.placeId;
+}
 
 export const newChatIn = (paneId: string | null): NewChat => newChats.value[paneId ?? ''] ?? createNewChat();
 
@@ -120,7 +137,7 @@ export function setDraftText(text: string, paneId = focusedPaneId.peek() ?? '') 
 }
 
 export async function setDraftProject(projectId: string | null) {
-  changeNewChat({ projectId, folderPath: null });
+  changeNewChat({ projectId, folderPath: null, placeId: projectId ? placeOf(projectId) : placeFilter.peek() || null });
   if (activeId.value === null) {
     await setOpenProject(projectId);
   }

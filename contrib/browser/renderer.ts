@@ -39,8 +39,8 @@ export const browserRenderer: RendererFeature = {
       busy: (tab) => !!browserInfo.value[tab.id ?? '']?.busy,
       load: () => import('./window/BrowserBody'),
       inMenu: () => true,
-      create: () => ({ kind: BROWSER_TAB, id: newBrowserTabId() }),
-      forAddress: (url) => ({ kind: BROWSER_TAB, id: newBrowserTabId(), url }),
+      create: (threadId) => ({ kind: BROWSER_TAB, id: newBrowserTabId(threadId) }),
+      forAddress: (url, threadId) => ({ kind: BROWSER_TAB, id: newBrowserTabId(threadId), url }),
       pulsesWhenActive: true,
       onClose: (tab: ContribTab) => {
         if (tab.id) {
