@@ -1,23 +1,12 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, realpathSync, readFileSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { ToolMessage } from '@langchain/core/messages';
 import { createMiddleware } from 'langchain';
-import { MAX_INSTRUCTIONS, PROJECT_FILE, PROJECT_FILE_ALIASES } from '../instructions';
 import { editedPath } from '@mempengy/shared/policy';
 import { textOf, toolMessagesOf } from './messages';
 import { rootFor } from './roots';
+import { localContext, type ScopedInstruction, type ScopedTargetKind, type WorkspaceContext } from '../workspace';
 
-export type ScopedTargetKind = 'file' | 'directory';
-
-export interface ScopedInstruction {
-  root: string;
-  directory: string;
-  path: string;
-  version: string;
-  text: string;
-  truncated: boolean;
-}
+export type { ScopedInstruction, ScopedTargetKind };
 
 interface ScopedMarkerEntry {
   root: string;
@@ -68,7 +57,7 @@ function targetPath(name: string, args: Record<string, unknown> | undefined): { 
   return { path: value, kind: name === 'ls' ? 'directory' : 'file' };
 }
 
-function rulesFor(runtime: unknown, path: string, kind: ScopedTargetKind): ScopedInstruction[] {
+async function rulesFor(context: WorkspaceContext, runtime: unknown, path: string, kind: ScopedTargetKind): Promise<ScopedInstruction[]> {
   const configurable =
     (runtime as { configurable?: unknown; config?: { configurable?: unknown } } | undefined)?.configurable ??
     (runtime as { config?: { configurable?: unknown } } | undefined)?.config?.configurable;
@@ -77,7 +66,7 @@ function rulesFor(runtime: unknown, path: string, kind: ScopedTargetKind): Scope
     return [];
   }
   const folders = Array.isArray(options.folders) ? options.folders.filter((folder): folder is string => typeof folder === 'string') : [];
-  return resolveScopedInstructions(options.workspace, folders, path, kind);
+  return context.scopedInstructions(options.workspace, folders, path, kind);
 }
 
 function appendGuidance<Result>(result: Result, entries: ScopedMarkerEntry[], visible: ScopedMarkerEntry[]): Result {
@@ -121,7 +110,7 @@ function instructionResult(name: string, callId: string, entries: ScopedMarkerEn
 }
 
 /** Delivers nested project guidance on reads and makes an unprepared direct write ask for a fresh model decision. */
-export function scopedInstructionsMiddleware(isPlanning?: (threadId: string) => boolean) {
+export function scopedInstructionsMiddleware(isPlanning?: (threadId: string) => boolean, context: WorkspaceContext = localContext) {
   return createMiddleware({
     name: 'scopedInstructions',
     wrapToolCall: async (request, handler) => {
@@ -147,7 +136,7 @@ export function scopedInstructionsMiddleware(isPlanning?: (threadId: string) => 
         }
       }
 
-      const rules = rulesFor(request.runtime, path, readTarget?.kind ?? 'file');
+      const rules = await rulesFor(context, request.runtime, path, readTarget?.kind ?? 'file');
       if (!rules.length) {
         return handler(request);
       }
@@ -179,130 +168,4 @@ export function scopedInstructionsMiddleware(isPlanning?: (threadId: string) => 
       return handler(request);
     }
   });
-}
-
-const inside = (path: string, base: string): boolean => {
-  const rest = relative(base, path);
-
-  return rest === '' || (!rest.startsWith('..') && !isAbsolute(rest));
-};
-
-/** Resolve only instructions that apply below the already-loaded root instructions. */
-export function resolveScopedInstructions(mainRoot: string, addedRoots: string[], givenPath: string, targetKind: ScopedTargetKind): ScopedInstruction[] {
-  const selection = rootFor(mainRoot, addedRoots, givenPath);
-  let permittedRoot: string;
-  let rootPath: string;
-  try {
-    permittedRoot = realpathSync(selection.root);
-    const given = selection.added ? selection.path : givenPath.replace(/^[/\\]+/, '');
-    rootPath = resolve(permittedRoot, given || '.');
-    if (!inside(rootPath, permittedRoot)) {
-      return [];
-    }
-  } catch {
-    return [];
-  }
-
-  // Virtual app routes are not project paths. `.git` is never a source of local guidance.
-  const relativeTarget = relative(permittedRoot, rootPath);
-  const targetParts = relativeTarget.split(sep);
-  if (targetParts.some((part) => part === '.git') || ['conversation_history', 'large_tool_results', 'skills'].includes(targetParts[0])) {
-    return [];
-  }
-
-  let start = targetKind === 'file' ? dirname(rootPath) : rootPath;
-  if (!inside(start, permittedRoot)) {
-    return [];
-  }
-
-  // A new file or directory has no local rule yet; start at its nearest existing directory.
-  while (!existsSync(start)) {
-    const parent = dirname(start);
-    if (parent === start || !inside(parent, permittedRoot)) {
-      return [];
-    }
-    start = parent;
-  }
-  try {
-    const stat = lstatSync(start);
-    if (!stat.isDirectory()) {
-      return [];
-    }
-    start = realpathSync(start);
-    if (!inside(start, permittedRoot)) {
-      return [];
-    }
-  } catch {
-    return [];
-  }
-
-  const directories: string[] = [];
-  for (let directory = start; inside(directory, permittedRoot) && directory !== permittedRoot; directory = dirname(directory)) {
-    try {
-      const realDirectory = realpathSync(directory);
-      if (!inside(realDirectory, permittedRoot)) {
-        break;
-      }
-      if (realDirectory !== directory) {
-        directory = realDirectory;
-      }
-      directories.push(directory);
-    } catch {
-      break;
-    }
-  }
-  directories.reverse();
-
-  const found: { instruction: Omit<ScopedInstruction, 'text' | 'truncated'>; sourceText: string }[] = [];
-  for (const directory of directories) {
-    let instructionPath: string | undefined;
-    for (const name of [PROJECT_FILE, ...PROJECT_FILE_ALIASES]) {
-      const candidate = resolve(directory, name);
-      try {
-        const stat = lstatSync(candidate);
-        if (!stat.isFile() && !stat.isSymbolicLink()) {
-          continue;
-        }
-        if (!inside(realpathSync(candidate), permittedRoot)) {
-          continue;
-        }
-        instructionPath = candidate;
-        break;
-      } catch {
-        // Missing or unreadable candidate; continue to the documented alias.
-      }
-    }
-    if (!instructionPath) {
-      continue;
-    }
-    try {
-      const content = readFileSync(instructionPath, 'utf8');
-      const relDirectory = relative(permittedRoot, directory) || '.';
-      found.push({
-        instruction: {
-          root: selection.root,
-          directory: relDirectory,
-          path: instructionPath,
-          version: createHash('sha256').update(content).digest('hex')
-        },
-        sourceText: content
-      });
-    } catch {
-      // A file may disappear or become unreadable between its safety check and read.
-    }
-  }
-
-  // Spend the shared budget from the target outward so the closest rules survive overflow.
-  let remaining = MAX_INSTRUCTIONS;
-  const textByPath = new Map<string, { text: string; truncated: boolean }>();
-  for (const item of [...found].reverse()) {
-    const text = item.sourceText.slice(0, remaining);
-    remaining -= text.length;
-    textByPath.set(item.instruction.path, { text, truncated: text.length < item.sourceText.length });
-  }
-
-  return found.map(({ instruction }) => ({
-    ...instruction,
-    ...(textByPath.get(instruction.path) ?? { text: '', truncated: true })
-  }));
 }

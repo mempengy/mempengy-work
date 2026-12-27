@@ -63,7 +63,30 @@ export interface FilesScope {
   isReadOnlyFolders?: boolean;
 }
 
+export type ScopedTargetKind = 'file' | 'directory';
+
+/** An instruction file found below a folder's root, with the text to show. */
+export interface ScopedInstruction {
+  root: string;
+  directory: string;
+  path: string;
+  version: string;
+  text: string;
+  truncated: boolean;
+}
+
+/** What the loop needs to know about the folder's contents when it builds a prompt or meets a path: all of it read where the files are. */
+export interface WorkspaceContext {
+  /** A short map of the folder for the system prompt; empty when there is nothing to say. */
+  repoMap(root: string): Promise<string>;
+  /** The text of the folder's own instructions file (AGENTS.md, or CLAUDE.md when there is none), capped; empty when there is none. */
+  projectNotes(root: string): Promise<string>;
+  /** The nested instruction files that apply to a path below the root, closest last. */
+  scopedInstructions(workspace: string, folders: string[], path: string, kind: ScopedTargetKind): Promise<ScopedInstruction[]>;
+}
+
 export interface Workspace {
+  readonly context: WorkspaceContext;
   readonly exec: WorkspaceExec;
   readonly jobs: WorkspaceJobs;
   readonly search: WorkspaceSearch;

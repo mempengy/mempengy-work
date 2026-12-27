@@ -222,6 +222,7 @@ export async function createAgent(parts: AgentParts) {
     isPlanning: (id) => !!threads.cached(id)?.plan,
     snapshots: stores.snapshots,
     files: workspace.files,
+    context: workspace.context,
     diagnostics: { exec: workspace.exec, getSandboxSettings: threadSandbox(settings, threads) }
   });
 

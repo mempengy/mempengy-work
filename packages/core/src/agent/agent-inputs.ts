@@ -8,16 +8,18 @@ import { type AgentParts, HELPER_ROLES, roleKey, type ServiceDeps } from './agen
 import { type AgentBlueprint, modelIdsFor } from './agent-factory';
 import { agentKey, profileFingerprint } from './agent-key';
 import type { ThreadCheckpointer } from './checkpointer';
-import { promptContext } from './prompt-context';
+import { projectNotesOf, promptContext } from './prompt-context';
+import { localContext } from '../workspace';
 
 /** The kinds of model an agent is given beside the chat's own. */
 const MODEL_ROLES = [...HELPER_ROLES, 'build'] as const;
 
 /** The user's own additions to the prompt and the skills. Both are part of what the agent is built from: when they change, so does the key. */
 export async function personalInputs(deps: ServiceDeps, options: RunOptions, map: string): Promise<Pick<AgentParts, 'instructions' | 'skillSources'>> {
+  const projectNotes = await projectNotesOf(deps.context ?? localContext, options);
   const aboutUser = deps.personal?.aboutUser?.() ?? '';
   const profile = deps.personal?.profile ? profileBlock(deps.personal.profile()) : '';
-  const instructions = promptContext(options, { profile, standing: deps.personal?.instructions() ?? '', map, aboutUser });
+  const instructions = promptContext(options, { profile, standing: deps.personal?.instructions() ?? '', map, aboutUser, projectNotes });
 
   return { instructions, skillSources: (await deps.personal?.skillSources(options.workspace)) ?? [] };
 }
@@ -118,6 +120,7 @@ export function blueprintFor(
   return {
     workspace: options.workspace,
     files: deps.files,
+    context: deps.context,
     folders: options.folders,
     readOnlyFolders: options.readOnlyFolders,
     role: options.role,
