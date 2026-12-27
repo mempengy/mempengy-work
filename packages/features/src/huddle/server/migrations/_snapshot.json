@@ -43,9 +43,7 @@
       "indexes": [
         {
           "name": "huddles_thread",
-          "columns": [
-            "thread_id"
-          ]
+          "columns": ["thread_id"]
         }
       ]
     },
@@ -104,9 +102,7 @@
       "indexes": [
         {
           "name": "huddle_members_huddle",
-          "columns": [
-            "huddle_id"
-          ]
+          "columns": ["huddle_id"]
         }
       ]
     },
@@ -166,9 +162,7 @@
       "indexes": [
         {
           "name": "huddle_messages_huddle",
-          "columns": [
-            "huddle_id"
-          ]
+          "columns": ["huddle_id"]
         }
       ]
     },
@@ -239,10 +233,7 @@
       "indexes": [
         {
           "name": "huddle_questions_huddle",
-          "columns": [
-            "huddle_id",
-            "status"
-          ]
+          "columns": ["huddle_id", "status"]
         }
       ]
     },
@@ -275,10 +266,7 @@
       "indexes": [
         {
           "name": "huddle_inbox_recipient",
-          "columns": [
-            "recipient",
-            "delivered"
-          ]
+          "columns": ["recipient", "delivered"]
         }
       ]
     },
@@ -370,9 +358,7 @@
       "indexes": [
         {
           "name": "chat_hats_thread",
-          "columns": [
-            "thread_id"
-          ]
+          "columns": ["thread_id"]
         }
       ]
     },

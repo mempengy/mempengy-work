@@ -52,9 +52,7 @@
       "indexes": [
         {
           "name": "workers_parent",
-          "columns": [
-            "parent_thread_id"
-          ]
+          "columns": ["parent_thread_id"]
         }
       ]
     }

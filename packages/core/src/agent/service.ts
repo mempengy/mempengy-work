@@ -1,4 +1,5 @@
 import type { StructuredTool, StructuredToolInterface } from '@langchain/core/tools';
+import { currentOwnerId } from '../ownership';
 import { Command } from '@langchain/langgraph';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { initChatModel } from 'langchain/chat_models/universal';
@@ -214,7 +215,8 @@ export class AgentService {
       helpers,
       hasBuilder
     };
-    const key = keyFor(this.deps, options, parts);
+    // A built agent holds its owner's credentials and connectors, so no two users ever share one.
+    const key = `${currentOwnerId()}\u0000${keyFor(this.deps, options, parts)}`;
     let built = this.agents.get(key);
     if (!built) {
       const model = await this.deps.resolveModel(options.model, options.isOrchestrated ? '' : undefined);

@@ -1,4 +1,6 @@
 import { join } from 'node:path';
+import { Changed } from '../changes';
+import { scopeStoreToOwner } from '../owned-stores';
 import { McpManager } from '../agent/mcp';
 import type { OAuthCallbackHub } from '../agent/mcp-auth';
 import { tryElectron } from '../ipc/electron-ui';
@@ -70,15 +72,21 @@ export function createExtensions(
     store.changed.on(() => void skillSources(null).catch((error) => console.warn('[skills]', error)));
   }
 
-  const mcp = new McpManager(join(paths.config, 'mcp.json'), {
-    cipher,
-    open: platform.openExternal,
-    callbackUrl: platform.oauthCallbackUrl,
-    callbackHub: platform.oauthCallbackHub,
-    extra: () => plugins.connectors()
-  });
-  shutdown.add('connectors', () => mcp.close());
-  plugins.changed.on(() => void mcp.reload()); // a plugin brings connectors
+  // Each user's connectors, with their own sign-in tokens, live in their own directory.
+  const { store: mcp, all: allMcp } = scopeStoreToOwner(
+    paths.config,
+    (dir) =>
+      new McpManager(join(dir, 'mcp.json'), {
+        cipher,
+        open: platform.openExternal,
+        callbackUrl: platform.oauthCallbackUrl,
+        callbackHub: platform.oauthCallbackHub,
+        extra: () => plugins.connectors()
+      }),
+    () => new Changed()
+  );
+  shutdown.add('connectors', () => Promise.all(allMcp().map((manager) => manager.close())));
+  plugins.changed.on(() => void Promise.all(allMcp().map((manager) => manager.reload()))); // a plugin brings connectors
 
   return { plugins, skills, skillSources, mcp };
 }

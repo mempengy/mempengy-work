@@ -4,7 +4,8 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DummyDriver, Kysely, SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler } from 'kysely';
-import { DOMAIN_MIGRATIONS, DOMAIN_SCHEMAS, type AppDatabase, type AppDb } from '@mempengy/core/domains';
+import { APP_OWNERSHIP, DOMAIN_MIGRATIONS, DOMAIN_SCHEMAS, type AppDatabase, type AppDb } from '@mempengy/core/domains';
+import { OwnerScopePlugin } from '@mempengy/core/ownership';
 import {
   createFeatureDb,
   type ColumnDef,
@@ -173,7 +174,8 @@ export function migrateDatabase(raw: TestDb): void {
 
 /** Wraps a raw test `DatabaseSync` into an `AppDb` handle. */
 export function wrapTestDb(raw: TestDb): AppDb {
-  return Object.assign(new Kysely<AppDatabase>({ dialect: new NodeSqliteDialect(raw) }), {
+  // The same owner narrowing as the real database, so every test runs the way the Hub does.
+  return Object.assign(new Kysely<AppDatabase>({ dialect: new NodeSqliteDialect(raw), plugins: [new OwnerScopePlugin(APP_OWNERSHIP.map)] }), {
     primitives: sqlitePrimitives,
     compiler: sqliteCompiler
   });

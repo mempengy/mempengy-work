@@ -1,4 +1,5 @@
 import type { Attachment } from '@mempengy/shared/attachments';
+import { currentOwnerId, isUnscopedNow } from './ownership';
 import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, release, resume, take, type Queue, type Queued } from '@mempengy/shared/queue';
 import type { AgentEvent } from '@mempengy/shared/events';
 import { foldItem, type ChatDelta, type ChatSnapshot, type LiveChat, type SessionItem } from '@mempengy/shared/session';
@@ -34,6 +35,8 @@ const isMoment = (event: AgentEvent): boolean => event.type === 'feature' && !!e
 /** One chat's live state, owned by the main process. Windows only ever see copies of it. */
 class ChatSession {
   lastUsed = Date.now();
+  /** Whose chat this is, taken from the request that opened it. Nobody else can read, drive or watch it. */
+  readonly ownerId = currentOwnerId();
   constructor(
     public state: TState,
     public seq: number
@@ -55,6 +58,7 @@ const MAX_IDLE = 30;
 export class SessionStore {
   private sessions = new Map<string, ChatSession>();
   private sinks = new Set<Sink>();
+  private sinkOwners = new Map<Sink, string>();
   /**
    * The highest `seq` given out in any chat. A chat rebuilt after being dropped from memory starts from here, so its numbers are
    * always above what a window has already seen and a window can tell something happened in between.
@@ -65,7 +69,7 @@ export class SessionStore {
   private writeChains = new Map<string, Promise<void>>();
 
   constructor(
-    private threads: Pick<ThreadStore, 'meta' | 'setQueue' | 'setUsage' | 'cachedResourceThreadId'>,
+    private threads: Pick<ThreadStore, 'get' | 'meta' | 'setQueue' | 'setUsage' | 'cachedResourceThreadId'>,
     private transcripts: Pick<TranscriptStore, 'orphanedRuns' | 'appendEvent' | 'appendUser' | 'load' | 'forget'>,
     private maxIdle = MAX_IDLE
   ) {}
@@ -127,7 +131,16 @@ export class SessionStore {
   async ensure(threadId: string): Promise<ChatSnapshot> {
     await this.flush(threadId);
     let session = this.sessions.get(threadId);
+    if (session && !this.canSee(session)) {
+      throw new Error('Chat not found');
+    }
+
     if (!session) {
+      // The chat must be this user's: the database narrows this lookup to their rows.
+      if (!(await this.threads.get(threadId))) {
+        throw new Error('Chat not found');
+      }
+
       const [{ queue, usage }, items] = await Promise.all([this.threads.meta(threadId), this.transcripts.load(threadId)]);
       // Re-check in case a live event created the session while awaiting.
       session = this.sessions.get(threadId);
@@ -143,17 +156,27 @@ export class SessionStore {
     return { state: session.state, seq: session.seq };
   }
 
+  /** Throws unless the chat is the current user's. For handlers that act on a chat by its id without otherwise reading it. */
+  async assertOwned(threadId: string): Promise<void> {
+    const session = this.sessions.get(threadId);
+    if (session ? !this.canSee(session) : !(await this.threads.get(threadId))) {
+      throw new Error('Chat not found');
+    }
+  }
+
   /** A window starts listening. Returns the chats that are working now, so it can load them. Attaching twice is harmless. */
   attach(sink: Sink): LiveChat[] {
     this.sinks.add(sink);
+    this.sinkOwners.set(sink, currentOwnerId());
 
     return [...this.sessions]
-      .filter(([, session]) => session.state.status === 'running' || session.state.status === 'approval')
+      .filter(([, session]) => this.canSee(session) && (session.state.status === 'running' || session.state.status === 'approval'))
       .map(([threadId, session]) => ({ threadId, status: session.state.status }));
   }
 
   detach(sink: Sink) {
     this.sinks.delete(sink);
+    this.sinkOwners.delete(sink);
   }
 
   snapshot(threadId: string): ChatSnapshot {
@@ -297,8 +320,16 @@ export class SessionStore {
     this.sessions.delete(threadId);
   }
 
+  private canSee(session: ChatSession): boolean {
+    return isUnscopedNow() || session.ownerId === currentOwnerId();
+  }
+
   private session(threadId: string): ChatSession {
     let session = this.sessions.get(threadId);
+    if (session && !this.canSee(session)) {
+      throw new Error('Chat not found');
+    }
+
     if (!session) {
       session = new ChatSession(fromItems([]), this.highest);
       this.sessions.set(threadId, session);
@@ -327,11 +358,14 @@ export class SessionStore {
   }
 
   private broadcast(delta: ChatDelta) {
+    // A delta goes to the windows of the chat's owner only.
+    const owner = this.sessions.get(delta.threadId)?.ownerId ?? currentOwnerId();
     for (const sink of [...this.sinks]) {
-      if (sink.alive()) {
-        sink.send(delta);
-      } else {
+      if (!sink.alive()) {
         this.sinks.delete(sink);
+        this.sinkOwners.delete(sink);
+      } else if (this.sinkOwners.get(sink) === owner) {
+        sink.send(delta);
       }
     }
   }

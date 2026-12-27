@@ -681,3 +681,7 @@ Differences and progress found while building 3.0 and the state interfaces:
 ### As built: authentication (step 3)
 
 Hub sign-in is in `apps/server/src/hub/` (config, `HubAuth`, routes, pages, throttle, secret box) with the token and OIDC authenticators in `modules/`. See [hub-authentication.md](hub-authentication.md). OAuth2 and SAML authenticators are bundled too (`modules/authenticator-oauth2`, `modules/authenticator-saml`; SAML replay memory is per process). Desktop signs in through the browser and the existing pairing exchange; `returnTo` carries the request through the Hub's sign-in pages.
+
+### As built: tenancy
+
+Requests run as a user and the data layer narrows to that user's rows. See [hub-tenancy.md](hub-tenancy.md), including what is not done (Postgres row-level security, feature databases, plugins and skills, workspace folders).

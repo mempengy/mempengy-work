@@ -1,4 +1,5 @@
 import { extractText, kindOf } from './agent/documents/documents';
+import { currentOwnerId } from './ownership';
 import { storageRegistry, type BlobStore } from './storage';
 import { classify, MAX_PER_MESSAGE, type Attachment } from '@mempengy/shared/attachments';
 import { errorMessage } from '@mempengy/shared/errors';
@@ -10,10 +11,7 @@ const ID = /^[0-9a-f-]{36}$/;
 export class AttachmentStore {
   private readonly blobs: BlobStore;
 
-  constructor(
-    storeOrDir: BlobStore | string,
-    private readonly ownerId = 'local'
-  ) {
+  constructor(storeOrDir: BlobStore | string) {
     this.blobs = typeof storeOrDir === 'string' ? storageRegistry.createLazyBlobStore(`file:${storeOrDir}`) : storeOrDir;
   }
 
@@ -24,7 +22,7 @@ export class AttachmentStore {
       throw new Error(verdict.reason);
     }
 
-    const id = await this.blobs.put(bytes, { ownerId: this.ownerId, contentType: verdict.mime, filename: name1 });
+    const id = await this.blobs.put(bytes, { ownerId: currentOwnerId(), contentType: verdict.mime, filename: name1 });
 
     return { id, name: name1, kind: verdict.kind, mime: verdict.mime, size: bytes.byteLength };
   }

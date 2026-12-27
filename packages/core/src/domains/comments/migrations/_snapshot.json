@@ -77,10 +77,7 @@
       "indexes": [
         {
           "name": "comments_thread",
-          "columns": [
-            "thread_id",
-            "id"
-          ]
+          "columns": ["thread_id", "id"]
         }
       ]
     }

@@ -1,4 +1,5 @@
 import { parseModelRef } from '@mempengy/shared/model-ref';
+import { runUnscoped } from '../ownership';
 import { ChangeTracker } from '../change-tracker';
 import { composeHooks } from '../run-hooks';
 import { CommentAsks } from '../comment-asks';
@@ -27,7 +28,8 @@ export function createSessions({
   features: Agent['features'];
 }) {
   const sessions = new SessionStore(models.threads, models.transcripts);
-  sessions.recover(); // runs cut short by the last quit end as stopped before any window looks
+  // Every user's interrupted runs end here, so the start-up sweep sees all of them rather than only the local user's.
+  void runUnscoped(() => sessions.recover()); // runs cut short by the last quit end as stopped before any window looks
   // Every change to a document or file tells the window, so an open editor shows what an agent (or a huddle member) wrote.
   stores.artifacts.onChange = (threadId, artifactId, version, actor) => {
     sessions.emit(threadId, { type: 'artifact_changed', artifactId, version, actor });

@@ -1,4 +1,5 @@
 import type { Cipher } from '../settings';
+import { currentAudience } from '../ownership';
 import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
 
 export type HostSurface = 'electron' | 'web';
@@ -23,6 +24,8 @@ export interface HostPlatform {
 
 export interface EventClient {
   id: string;
+  /** The user this client signed in as. A client with none (Desktop, the single-user server) hears everything sent in a user's name. */
+  ownerId?: string;
   send(channel: EventChannel, payload: unknown): boolean;
 }
 
@@ -64,6 +67,10 @@ export class EventHub {
   broadcast<Channel extends EventChannel>(channel: Channel, payload: IpcEvents[Channel]): number {
     let delivered = 0;
     for (const [id, client] of this.clients) {
+      if (!this.isAudience(client)) {
+        continue;
+      }
+
       if (client.send(channel, payload)) {
         delivered++;
       } else {
@@ -77,7 +84,7 @@ export class EventHub {
   broadcastExcept<Channel extends EventChannel>(excludedId: string, channel: Channel, payload: IpcEvents[Channel]): number {
     let delivered = 0;
     for (const [id, client] of this.clients) {
-      if (id === excludedId) {
+      if (id === excludedId || !this.isAudience(this.clients.get(id)!)) {
         continue;
       }
 
@@ -89,6 +96,13 @@ export class EventHub {
     }
 
     return delivered;
+  }
+
+  /** Something sent while acting for one user reaches that user's clients only. */
+  private isAudience(client: EventClient): boolean {
+    const audience = currentAudience();
+
+    return !audience || !client.ownerId || client.ownerId === audience.ownerId;
   }
 
   has(clientId: string): boolean {
