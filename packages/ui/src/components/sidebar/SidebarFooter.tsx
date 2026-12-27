@@ -8,7 +8,6 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../ui/m
 import { Tip } from '../ui/tooltip';
 import { Mark, Peek } from '@mempengy/themes/active-visuals';
 import { copy, theme } from '@mempengy/themes/active';
-import { ConnectedClouds } from './ConnectedClouds';
 
 /** Plays the penguin peek easter egg over the sidebar footer line. */
 export const isBrandPeeking = signal(false);
@@ -76,7 +75,6 @@ export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggle
 
   return (
     <div class="relative border-t p-3">
-      <ConnectedClouds />
       <div class="flex items-center gap-2">
         {isBrandPeeking.value && <Peek onDone={() => (isBrandPeeking.value = false)} />}
         <div class="group/mark flex min-w-0 flex-1 select-none items-center gap-2" onDblClick={() => (isBrandPeeking.value = true)}>
