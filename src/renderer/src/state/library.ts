@@ -68,6 +68,7 @@ export async function refreshPlaces() {
   const remote = [...libraries.values()];
   const local = (item: { id: string }) => !placeOf(item.id);
   allThreads.value = [...allThreads.peek().filter(local), ...remote.flatMap((item) => item.threads)];
+  applyMode();
   showTree({
     workspaces: [...fullTree.peek().workspaces.filter(local), ...remote.flatMap((item) => item.tree.workspaces)],
     projects: [...fullTree.peek().projects.filter(local), ...remote.flatMap((item) => item.tree.projects)]

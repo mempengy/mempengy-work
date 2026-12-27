@@ -275,7 +275,7 @@ async function reopenOwnProject() {
 }
 
 export function connectOtherWindows() {
-  const offPlaces = window.pengy?.on('places:changed', () => void guarded(followOtherWindow()));
+  const offPlaces = window.pengy?.on('places:changed', () => void guarded(refreshPlaces().then(() => followOtherWindow())));
   const offStatus = window.pengy?.on('places:status', ({ placeId, status }) => {
     placeStatus.value = { ...placeStatus.peek(), [placeId]: status };
     if (status === 'connected') {

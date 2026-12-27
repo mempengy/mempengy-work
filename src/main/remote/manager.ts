@@ -24,11 +24,37 @@ export class RemoteManager {
   saveConnection(url: string, discovery: HostDiscovery, credential: string) {
     const existing = this.list().find((place) => place.url === url);
     if (existing) {
-      this.reconnect(existing.id);
       this.hosts.setCredential(existing.id, credential, discovery);
+      this.reconnect(existing.id);
+      this.ensureConnection(existing.id);
     } else {
       this.hosts.add(url, discovery, credential);
+      const added = this.list().find((place) => place.url === url);
+      if (added) {
+        this.ensureConnection(added.id);
+      }
     }
+  }
+
+  private ensureConnection(id: string): RemoteTransport {
+    const host = this.hosts.list().find((candidate) => candidate.id === id);
+    if (!host) {
+      throw new Error('Unknown cloud');
+    }
+
+    let connection = this.connections.get(id);
+    if (!connection) {
+      connection = new RemoteTransport(
+        host.url,
+        () => this.hosts.credential(id),
+        (status) => this.onStatus(id, status),
+        (event, payload) => this.onEvent(id, event, scopeRemoteEvent(id, event, payload))
+      );
+      this.connections.set(id, connection);
+      void connection.connect().catch(() => undefined);
+    }
+
+    return connection;
   }
 
   async libraries(): Promise<PlaceLibrary[]> {
@@ -54,22 +80,7 @@ export class RemoteManager {
   }
 
   async invoke(id: string, channel: string, args: unknown[]): Promise<unknown> {
-    const host = this.hosts.list().find((candidate) => candidate.id === id);
-    if (!host) {
-      throw new Error('Unknown cloud');
-    }
-
-    let connection = this.connections.get(id);
-    if (!connection) {
-      connection = new RemoteTransport(
-        host.url,
-        () => this.hosts.credential(id),
-        (status) => this.onStatus(id, status),
-        (event, payload) => this.onEvent(id, event, scopeRemoteEvent(id, event, payload))
-      );
-      this.connections.set(id, connection);
-      void connection.connect().catch(() => undefined);
-    }
+    const connection = this.ensureConnection(id);
 
     return connection.invoke(channel, ...args);
   }
