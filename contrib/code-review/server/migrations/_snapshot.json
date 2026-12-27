@@ -1,0 +1,263 @@
+{
+  "tables": {
+    "review_sessions": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "source": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "title": {
+          "type": "text",
+          "notNull": true
+        },
+        "repo_path": {
+          "type": "text"
+        },
+        "host_id": {
+          "type": "string",
+          "length": 191
+        },
+        "repo_slug": {
+          "type": "text"
+        },
+        "external_id": {
+          "type": "string",
+          "length": 191
+        },
+        "base_ref": {
+          "type": "text",
+          "notNull": true
+        },
+        "head_ref": {
+          "type": "text",
+          "notNull": true
+        },
+        "viewed_files": {
+          "type": "json",
+          "notNull": true,
+          "default": "[]"
+        },
+        "updated_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "idx_review_sessions_updated",
+          "columns": [
+            "updated_at"
+          ]
+        }
+      ]
+    },
+    "local_threads": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "session_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "file_path": {
+          "type": "string",
+          "length": 512,
+          "notNull": true
+        },
+        "side": {
+          "type": "string",
+          "length": 32,
+          "notNull": true
+        },
+        "line_start": {
+          "type": "integer",
+          "notNull": true
+        },
+        "line_end": {
+          "type": "integer",
+          "notNull": true
+        },
+        "resolved_at": {
+          "type": "bigint"
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "idx_local_threads_session",
+          "columns": [
+            "session_id",
+            "file_path"
+          ]
+        }
+      ]
+    },
+    "local_comments": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "author_kind": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "body": {
+          "type": "text",
+          "notNull": true
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "updated_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "idx_local_comments_thread",
+          "columns": [
+            "thread_id",
+            "created_at"
+          ]
+        }
+      ]
+    },
+    "private_notes": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "session_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "remote_thread_id": {
+          "type": "string",
+          "length": 191
+        },
+        "parent_note_id": {
+          "type": "string",
+          "length": 191
+        },
+        "file_path": {
+          "type": "string",
+          "length": 512,
+          "notNull": true
+        },
+        "side": {
+          "type": "string",
+          "length": 32,
+          "notNull": true
+        },
+        "line": {
+          "type": "integer",
+          "notNull": true
+        },
+        "role": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "severity": {
+          "type": "string",
+          "length": 64
+        },
+        "short_title": {
+          "type": "text"
+        },
+        "body": {
+          "type": "text",
+          "notNull": true
+        },
+        "suggested_reply": {
+          "type": "text"
+        },
+        "dismissed_at": {
+          "type": "bigint"
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "idx_private_notes_session",
+          "columns": [
+            "session_id",
+            "file_path"
+          ]
+        }
+      ]
+    },
+    "review_runs": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "session_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "status": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "summary": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "error": {
+          "type": "text"
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "finished_at": {
+          "type": "bigint"
+        }
+      },
+      "indexes": [
+        {
+          "name": "idx_review_runs_session",
+          "columns": [
+            "session_id",
+            "created_at"
+          ]
+        }
+      ]
+    }
+  }
+}

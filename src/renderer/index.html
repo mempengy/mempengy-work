@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: com.mempengy.work.frame:; media-src 'self' blob:; frame-src 'self' blob: com.mempengy.work.frame:; worker-src 'self' blob:; connect-src 'self' ws://127.0.0.1:5173"
+    />
+    <!-- theme:favicon -->
+    <!-- theme:title -->
+    <!-- splash:style -->
+  </head>
+  <body>
+    <div id="app" inert></div>
+    <!-- splash -->
+    <script>
+      // A reload is quick and keeps its place, so only a launch shows the splash. `initState` sets this mark.
+      if (sessionStorage.getItem('pengy.booted') === '1') {
+        document.getElementById('splash').remove();
+        document.getElementById('app').inert = false;
+      } else {
+        const pauseSplash = () => {
+          const splash = document.getElementById('splash');
+          if (splash) splash.classList.toggle('paused', document.hidden);
+          else document.removeEventListener('visibilitychange', pauseSplash);
+        };
+        document.addEventListener('visibilitychange', pauseSplash);
+        pauseSplash();
+      }
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

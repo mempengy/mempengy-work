@@ -1,0 +1,12 @@
+{
+  "stream: emit per token, median (µs)": 0.96,
+  "stream: emit per token, p99 (µs)": 2.29,
+  "stream: slowest single emit (µs)": 28.29,
+  "stream: 2000 tokens end to end (ms)": 2.17,
+  "stream: deltas sent to a window": 2003,
+  "window: fold 2000 tokens (ms)": 0.24,
+  "open: 500-turn chat from disk (ms)": 8.88,
+  "search: 2000 chats, transcripts only (ms)": 0.86,
+  "search: 2000 chats, joined with a feature's hits (ms)": 0.86,
+  "memory: heap after 30 chats opened and dropped (MB)": 44.14
+}

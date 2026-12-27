@@ -1,0 +1,45 @@
+import { NetworkApprovals } from '../agent/network-approvals';
+import { tryElectron } from '../ipc/electron-ui';
+import { JobManager } from '../jobs';
+import { broadcast } from '../push';
+import { SearchService } from '../search';
+import type { Shutdown } from '../shutdown';
+import { copy } from '../../themes/active';
+import type { Models } from './models';
+
+function jobTitle(status: string): string {
+  if (status === 'exited') {
+    return copy.system.notifications.jobFinished;
+  }
+
+  return status === 'killed' ? copy.system.notifications.jobStopped : copy.system.notifications.jobFailed;
+}
+
+function defaultNotifyWhenAway(title: () => string, body: string) {
+  const electron = tryElectron();
+  if (!electron) {
+    return;
+  }
+
+  const win = electron.BrowserWindow.getFocusedWindow() ?? electron.BrowserWindow.getAllWindows()[0];
+  if (win && !win.isFocused() && electron.Notification.isSupported()) {
+    new electron.Notification({ title: title(), body }).show();
+  }
+}
+
+/** The background services the agent's tools work through. */
+export function createServices({ sandbox }: Models, shutdown: Shutdown, notify: (title: () => string, body: string) => void = defaultNotifyWhenAway) {
+  const jobs = new JobManager((e) => {
+    broadcast('jobs:event', e);
+    // A job that ends while the user is elsewhere is worth a nudge.
+    if (e.type === 'changed') {
+      notify(() => jobTitle(e.job.status), e.job.name);
+    }
+  }, sandbox);
+  shutdown.add('jobs', () => jobs.killAll());
+  const search = new SearchService();
+
+  return { jobs, search, networkApprovals: new NetworkApprovals() };
+}
+
+export type Services = ReturnType<typeof createServices>;

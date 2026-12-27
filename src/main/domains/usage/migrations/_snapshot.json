@@ -1,0 +1,70 @@
+{
+  "tables": {
+    "token_usage": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "at": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "thread_id": {
+          "type": "string",
+          "length": 191
+        },
+        "provider": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "model": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "input": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "output": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "cache_read": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "cache_write": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "reported": {
+          "type": "boolean",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "token_usage_at",
+          "columns": [
+            "at"
+          ]
+        },
+        {
+          "name": "token_usage_thread",
+          "columns": [
+            "thread_id"
+          ]
+        }
+      ]
+    }
+  }
+}

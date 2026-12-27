@@ -1,0 +1,122 @@
+[
+ {
+  "id": "d01",
+  "prompt": "Quarterly business review for a B2B software company: revenue, churn, roadmap"
+ },
+ {
+  "id": "d02",
+  "prompt": "Seed pitch deck for a marketplace that rents farm equipment"
+ },
+ {
+  "id": "d03",
+  "prompt": "Project kickoff for migrating a monolith to services"
+ },
+ {
+  "id": "d04",
+  "prompt": "Company all-hands: results, priorities, recognition"
+ },
+ {
+  "id": "d05",
+  "prompt": "Explain how OAuth 2.0 works to new engineers"
+ },
+ {
+  "id": "d06",
+  "prompt": "Marketing plan for launching a mobile banking feature"
+ },
+ {
+  "id": "d07",
+  "prompt": "Post-incident review of a 3-hour checkout outage"
+ },
+ {
+  "id": "d08",
+  "prompt": "Onboarding deck for new hires on security habits"
+ },
+ {
+  "id": "d09",
+  "prompt": "Sales proposal for a warehouse automation system"
+ },
+ {
+  "id": "d10",
+  "prompt": "Annual report summary for a small nonprofit"
+ },
+ {
+  "id": "d11",
+  "prompt": "Compare three cloud data warehouses and recommend one"
+ },
+ {
+  "id": "d12",
+  "prompt": "Product roadmap for the next four quarters"
+ },
+ {
+  "id": "d13",
+  "prompt": "Conference talk: lessons from scaling a team from 5 to 50"
+ },
+ {
+  "id": "d14",
+  "prompt": "Lecture on photosynthesis for high school students"
+ },
+ {
+  "id": "d15",
+  "prompt": "Board update on a delayed product launch"
+ },
+ {
+  "id": "d16",
+  "prompt": "Hiring plan and budget for a design team"
+ },
+ {
+  "id": "d17",
+  "prompt": "Customer research findings from 40 interviews"
+ },
+ {
+  "id": "d18",
+  "prompt": "Introduce a new expense policy to staff"
+ },
+ {
+  "id": "d19",
+  "prompt": "Market sizing for electric cargo bikes in cities"
+ },
+ {
+  "id": "d20",
+  "prompt": "SWOT of a regional coffee chain"
+ },
+ {
+  "id": "d21",
+  "prompt": "Travel plan for a five-day team offsite"
+ },
+ {
+  "id": "d22",
+  "prompt": "Data privacy training with real scenarios"
+ },
+ {
+  "id": "d23",
+  "prompt": "Retrospective on a year of open-source maintenance"
+ },
+ {
+  "id": "d24",
+  "prompt": "Business case for replacing spreadsheets with a CRM"
+ },
+ {
+  "id": "d25",
+  "prompt": "Workshop: writing better design documents"
+ },
+ {
+  "id": "d26",
+  "prompt": "Status update for a construction project"
+ },
+ {
+  "id": "d27",
+  "prompt": "Investor update with monthly metrics"
+ },
+ {
+  "id": "d28",
+  "prompt": "Explain our CI/CD pipeline as a diagram-led walkthrough"
+ },
+ {
+  "id": "d29",
+  "prompt": "A 3-slide summary of a research paper on sleep and memory"
+ },
+ {
+  "id": "d30",
+  "prompt": "Persuade a city council to add protected bike lanes"
+ }
+]

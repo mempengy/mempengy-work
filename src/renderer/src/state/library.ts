@@ -1,0 +1,335 @@
+import { decodePlaceId } from '../../../shared/place-id';
+import type { Place } from '../../../shared/places';
+/** The chats and projects there are, and which of them is open. Most of the other files here build on this one; it needs only the settings. */
+import { batch, computed, signal } from '@preact/signals';
+import type { PermissionMode, ThreadMode } from '../../../shared/events';
+import type { ThreadRow, WorkspaceTree } from '../../../shared/ipc';
+import { api, currentPlace, hostCapabilities, invokeAtPlace } from '../api';
+import { whenQuiet } from '../lib/idle';
+import { store } from '@/lib/store';
+import { guarded } from './notice';
+import { settings, setHostSettings } from './settings';
+import { setFocusedPaneThread } from './pane-workspace';
+import { syncWebUrl } from '../transport/web-url';
+
+export const places = signal<Place[]>([]);
+export const placeFilter = signal<string>(store.get('pengy.activePlace') ?? '');
+export const placeStatus = signal<Record<string, string>>({});
+
+export function setActivePlace(placeId: string) {
+  if (placeFilter.peek() !== placeId) {
+    placeFilter.value = placeId;
+    store.set('pengy.activePlace', placeId);
+  }
+}
+
+const treeRevisions = new Map<string | null, number>();
+let revision = 0;
+
+export function placeOf(id?: string | null) {
+  return decodePlaceId(id ?? '')?.placeId ?? null;
+}
+
+export function capabilitiesForPlace(place: string | null) {
+  return place ? (places.peek().find((host) => host.id === place)?.capabilities ?? []) : null;
+}
+
+export function workspaceForPlace(place: string | null) {
+  const workspaces = fullTree.peek().workspaces.filter((workspace) => placeOf(workspace.id) === place);
+
+  return workspaces.find((workspace) => workspace.id === activeWorkspaceId.peek())?.id ?? workspaces[0]?.id ?? null;
+}
+
+export interface WorkspaceTarget {
+  placeId: string | null;
+  workspaceId: string | null;
+}
+
+export function workspaceTarget(placeId: string | null, workspaceId: string | null = workspaceForPlace(placeId)): WorkspaceTarget {
+  return { placeId, workspaceId };
+}
+
+const workspaceIndex = computed(() => {
+  const tree = fullTree.value;
+  const byProject = new Map(tree.projects.map((project) => [project.id, project.workspaceId]));
+  const byId = new Set<string>();
+  const firstByPlace = new Map<string | null, string>();
+  for (const workspace of tree.workspaces) {
+    byId.add(workspace.id);
+    const place = placeOf(workspace.id);
+    if (!firstByPlace.has(place)) {
+      firstByPlace.set(place, workspace.id);
+    }
+  }
+
+  return { byProject, byId, firstByPlace };
+});
+
+/** The same ownership rule drives the sidebar, navigation and workspace emptiness checks. */
+export function threadWorkspace(thread: ThreadRow) {
+  const { byProject, byId, firstByPlace } = workspaceIndex.value;
+  const place = placeOf(thread.id);
+  const workspaceId = byProject.get(thread.projectId ?? '') ?? thread.workspaceId;
+  if (workspaceId && byId.has(workspaceId) && placeOf(workspaceId) === place) {
+    return workspaceId;
+  }
+
+  return firstByPlace.get(place) ?? null;
+}
+
+/** Replace only the named host's slice, including when it has no workspaces. */
+export function mergeTree(placeId: string | null, tree: WorkspaceTree) {
+  const other = (item: { id: string }) => placeOf(item.id) !== placeId;
+  if (tree.workspaces.some(other) || tree.projects.some((project) => other(project) || placeOf(project.workspaceId) !== placeId)) {
+    throw new Error('Workspace tree belongs to another host');
+  }
+
+  treeRevisions.set(placeId, (treeRevisions.get(placeId) ?? 0) + 1);
+
+  return {
+    workspaces: [...fullTree.peek().workspaces.filter(other), ...tree.workspaces],
+    projects: [...fullTree.peek().projects.filter(other), ...tree.projects]
+  };
+}
+
+export async function refreshPlaces() {
+  if (window.pengy?.surface !== 'electron') {
+    return;
+  }
+
+  const request = ++revision;
+  const hosts = await api.places.list();
+  if (request !== revision) {
+    return;
+  }
+
+  places.value = hosts;
+  if (placeFilter.peek() && !hosts.some((host) => host.id === placeFilter.peek())) {
+    setActivePlace('');
+  }
+
+  const requestedTrees = new Map(treeRevisions);
+  const results = hosts.length ? await api.places.libraries() : [];
+  if (request !== revision) {
+    return;
+  }
+
+  const connected = new Set(hosts.map((host) => host.id));
+  const keep = (item: { id: string }) => {
+    const place = placeOf(item.id);
+
+    return !place || connected.has(place);
+  };
+
+  batch(() => {
+    allThreads.value = allThreads.peek().filter(keep);
+    const tree = fullTree.peek();
+    showTree({ workspaces: tree.workspaces.filter(keep), projects: tree.projects.filter(keep) });
+    for (const result of results) {
+      if (!('tree' in result) || !connected.has(result.placeId)) {
+        continue;
+      }
+
+      const { placeId } = result;
+      allThreads.value = [...allThreads.peek().filter((item) => placeOf(item.id) !== placeId), ...result.threads];
+      if (treeRevisions.get(placeId) === requestedTrees.get(placeId)) {
+        showTree(mergeTree(placeId, result.tree));
+      }
+    }
+
+    applyMode();
+  });
+}
+
+export const threads = signal<ThreadRow[]>([]);
+export const activeId = signal<string | null>(null);
+export const workspaceTree = signal<WorkspaceTree>({ workspaces: [], projects: [] });
+export const activeWorkspaceId = signal<string | null>(store.get('pengy.activeWorkspaceId'));
+export const activeProjectId = signal<string | null>(null);
+/** The chats made from the new-chat page. They have no messages to wait for, so that page stays up until their first one. */
+export const createdThreadIds = signal<ReadonlySet<string>>(new Set());
+
+/** The app-wide mode. Work and code each have their own chats and projects; workspaces are shared. */
+export const appMode = signal<ThreadMode>(store.get('pengy.appMode') === 'code' ? 'code' : 'work');
+
+/**
+ * Everything the app has, in every mode; `threads` and `workspaceTree` show only the current mode's. A split pane can show a chat
+ * of the other mode, so what is drawn in a pane looks its chat up here.
+ */
+export const allThreads = signal<ThreadRow[]>([]);
+export const fullTree = signal<WorkspaceTree>({ workspaces: [], projects: [] });
+export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}));
+
+/** Remember which chat is open across reloads; an empty value means a new-chat draft. */
+/** Whether this window is the one in use. The next start of the app opens where that one was, not where a window behind it went. */
+const isWindowInUse = () => globalThis.document?.hasFocus?.() !== false;
+
+export function setActiveThread(id: string | null) {
+  activeId.value = id;
+  if (isWindowInUse()) {
+    store.set('pengy.activeThreadId', id ?? ''); // empty = the app closed on a new-chat draft
+  }
+
+  setFocusedPaneThread(id);
+  syncWebUrl(threadById(id)?.projectId, id);
+}
+
+export function setActiveWorkspace(id: string | null) {
+  activeWorkspaceId.value = id;
+  store.set('pengy.activeWorkspaceId', id);
+}
+
+export function toggleProjectCollapsed(id: string) {
+  const next = { ...collapsedProjects.value, [id]: !collapsedProjects.value[id] };
+  collapsedProjects.value = next;
+  store.set('pengy.collapsedProjects', JSON.stringify(next));
+}
+
+export const projectById = (id: string | null | undefined) => (id ? fullTree.value.projects.find((project) => project.id === id) : undefined);
+
+export const threadById = (id: string | null | undefined) => (id ? allThreads.value.find((thread) => thread.id === id) : undefined);
+
+export const activeThread = () => threadById(activeId.value);
+
+/** The mode in force for the open chat; on the new-chat page, the default a new chat starts with. */
+export const effectivePermission = (): PermissionMode => activeThread()?.permission ?? settings.value?.permissionMode ?? 'ask';
+
+/** Shows the current mode's chats and projects. */
+function applyMode() {
+  threads.value = allThreads.value.filter((thread) => thread.mode === appMode.value);
+  workspaceTree.value = { workspaces: fullTree.value.workspaces, projects: fullTree.value.projects.filter((project) => project.mode === appMode.value) };
+}
+
+export function showTree(full: WorkspaceTree) {
+  fullTree.value = full;
+  applyMode();
+}
+
+// A replacement (rename, creation, deletion or another window) invalidates in-flight pages.
+let paging = false;
+let loading = false;
+let cancelPage: (() => void) | undefined;
+
+function schedulePage() {
+  cancelPage?.();
+  cancelPage = whenQuiet((budget) => {
+    cancelPage = undefined;
+    const max = navigator.hardwareConcurrency <= 4 ? 150 : 350;
+    void loadNextPage(Math.max(50, Math.min(max, Math.floor(budget * 12))));
+  });
+}
+
+export function beginPaging() {
+  paging = true;
+  schedulePage();
+}
+
+export async function loadNextPage(size = 250) {
+  if (!paging || loading) {
+    return;
+  }
+
+  // Scrolling can request a page ahead of the idle callback.
+  cancelPage?.();
+  cancelPage = undefined;
+  const current = allThreads.peek();
+  loading = true;
+  try {
+    const page = await guarded(api.threads.page(current.filter((row) => !placeOf(row.id)).length, size));
+    if (!page || allThreads.peek() !== current) {
+      return;
+    }
+
+    const known = new Set(current.map((row) => row.id));
+    if (page.rows.some((row) => known.has(row.id))) {
+      // The sort order changed between requests.
+      await guarded(refreshThreads());
+
+      return;
+    }
+
+    allThreads.value = current.concat(page.rows);
+    threads.value = threads.peek().concat(page.rows.filter((thread) => thread.mode === appMode.peek()));
+    paging = page.more;
+    if (paging) {
+      schedulePage();
+    }
+  } finally {
+    loading = false;
+  }
+}
+
+// Actions that require a complete list can overtake the idle pages.
+let completing: Promise<void> | undefined;
+
+export function completeLibrary() {
+  if (!paging) {
+    return;
+  }
+
+  completing ??= refreshThreads().finally(() => {
+    completing = undefined;
+  });
+
+  return completing;
+}
+
+export async function refreshThreads() {
+  const rows = await api.threads.list();
+  allThreads.value = [...rows, ...allThreads.peek().filter((row) => placeOf(row.id))];
+  if (places.peek().length) {
+    await refreshPlaces();
+  }
+
+  paging = false;
+  cancelPage?.();
+  cancelPage = undefined;
+  applyMode();
+}
+
+export function setAppModeSilently(mode: ThreadMode) {
+  appMode.value = mode;
+  if (isWindowInUse()) {
+    store.set('pengy.appMode', mode);
+  }
+
+  applyMode();
+}
+
+export const baseName = (path: string | null) => (path ? (path.split(/[\\/]/).filter(Boolean).pop() ?? path) : null);
+
+/** A file's path as people read it: an added folder's files start with that folder's name, not its full location. */
+export const shortPath = (path: string) => {
+  const folder = fullTree.value.projects.flatMap((project) => project.extraFolders).find((candidate) => path === candidate || path.startsWith(`${candidate}/`));
+
+  return folder ? baseName(folder) + path.slice(folder.length) : path;
+};
+
+let activationRevision = 0;
+
+/** Makes a project the open one (null: none): new chats start in it, and Settings and the skills list show its folder. A run always works in its own chat's folder. */
+export async function setOpenProject(projectId: string | null, target?: WorkspaceTarget) {
+  activeProjectId.value = projectId;
+  const owner = projectId ?? activeId.peek();
+  const ownerPlace = owner ? placeOf(owner) : placeFilter.peek() || null;
+  const place = target ? target.placeId : ownerPlace;
+  setActivePlace(place ?? '');
+  const workspaceId = projectById(projectId)?.workspaceId ?? target?.workspaceId ?? workspaceForPlace(place);
+  if (workspaceId !== activeWorkspaceId.peek()) {
+    setActiveWorkspace(workspaceId);
+  }
+
+  batch(() => {
+    if (currentPlace.peek() !== place) {
+      settings.value = null;
+    }
+
+    currentPlace.value = place;
+    hostCapabilities.value = capabilitiesForPlace(place);
+  });
+  const request = ++activationRevision;
+  const result = await guarded(invokeAtPlace(place, 'projects:activate', projectId));
+  if (result && request === activationRevision && currentPlace.peek() === place && activeProjectId.peek() === projectId) {
+    setHostSettings(result);
+  }
+}

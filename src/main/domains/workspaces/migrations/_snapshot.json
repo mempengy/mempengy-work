@@ -1,0 +1,84 @@
+{
+  "tables": {
+    "workspaces": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "name": {
+          "type": "text",
+          "notNull": true
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      }
+    },
+    "projects": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "workspace_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "references": {
+            "table": "workspaces",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "name": {
+          "type": "text",
+          "notNull": true
+        },
+        "instructions": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "folder_path": {
+          "type": "text"
+        },
+        "extra_folders": {
+          "type": "json",
+          "notNull": true,
+          "default": "[]"
+        },
+        "mode": {
+          "type": "string",
+          "length": 64,
+          "notNull": true,
+          "default": "work"
+        },
+        "allowed_commands": {
+          "type": "json",
+          "notNull": true,
+          "default": "[]"
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      }
+    }
+  }
+}

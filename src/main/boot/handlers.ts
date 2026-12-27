@@ -1,0 +1,149 @@
+import type { WebFrameMain } from 'electron';
+import { serveCapture } from '../capture';
+import { createHandlers, registerIpc } from '../ipc';
+import { tryElectron } from '../ipc/electron-ui';
+import type { AppPaths } from '../paths';
+import { ProviderConnections } from '../provider-connections';
+import { broadcast } from '../push';
+import type { SessionStore } from '../sessions';
+import { ThreadService } from '../thread-service';
+import { DataTransfer } from '../transfer/service';
+import { WorkspaceFiles } from '../workspace-files';
+import { FileSearch } from '../file-search';
+import type { Agent } from './agent';
+import type { Extensions } from './extensions';
+import type { Models } from './models';
+import type { Runs } from './runs';
+import type { Services } from './services';
+import type { Stores } from './stores';
+import type { RemoteManager } from '../remote/manager';
+
+export interface HandlerParts {
+  remote?: RemoteManager;
+  paths: AppPaths;
+  models: Models;
+  stores: Stores;
+  extensions: Extensions;
+  services: Services;
+  agent: Agent;
+  sessions: SessionStore;
+  runs: Runs;
+  appVersion?: string;
+  captureMainFrame?: () => WebFrameMain | undefined;
+}
+
+function createThreadService({ models, stores, services, agent: { agent, features }, sessions, runs }: HandlerParts) {
+  const { threads, transcripts } = models;
+
+  return new ThreadService({
+    threads,
+    transcripts,
+    sessions,
+    agent,
+    jobs: services.jobs,
+    networkApprovals: services.networkApprovals,
+    tracker: runs.tracker,
+    projects: stores.projects,
+    snapshots: runs.snapshots,
+    artifacts: stores.artifacts,
+    comments: stores.comments,
+    hooks: [...features.privileged.threadHooks, { onDeleted: features.threadDeleted, onFork: ({ from, to }) => features.threadForked(from, to) }]
+  });
+}
+
+async function buildIpcDeps(parts: HandlerParts) {
+  const { paths, models, stores, extensions, services, sessions } = parts;
+  const { settings, providers, providerAuth, appDb, threads, transcripts } = models;
+  const { artifacts, comments, projects, attachments } = stores;
+  const { agent, features } = parts.agent;
+  const { runs, submission, commentAsks, tracker, snapshots } = parts.runs;
+  const privilegedIpc = features.privileged.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
+  const threadService = createThreadService(parts);
+  // Chats that features ran for a conversation that was deleted before they were deleted with it.
+  for (const id of await threads.orphanedAgentChats()) {
+    await threadService.delete(id).catch(() => undefined);
+  }
+
+  const electron = tryElectron();
+  const appVersion = parts.appVersion ?? (electron ? electron.app.getVersion() : '0.1.0');
+  const connections = new ProviderConnections(settings, providers, providerAuth);
+  const files = new WorkspaceFiles({ projects, snapshots, openFolder: () => settings.workspace });
+  const fileSearch = new FileSearch({ projects, threads, search: services.search });
+  const transfer = new DataTransfer({
+    db: appDb,
+    estimateDatabaseBytes: models.estimateDatabaseBytes,
+    blobs: stores.rootBlobs,
+    threads,
+    transcripts,
+    artifacts,
+    paths,
+    appVersion,
+    features: { exportData: features.exportData, importData: features.importData },
+    onProgress: (progress) => broadcast('data:progress', progress)
+  });
+
+  const ipcDeps = {
+    remote: parts.remote,
+    settings,
+    connections,
+    files,
+    fileSearch,
+    transfer,
+    providers,
+    providerAuth,
+    usage: models.usageStore,
+    threads,
+    transcripts,
+    artifacts,
+    capture: electron
+      ? serveCapture(
+          parts.captureMainFrame ?? (() => (electron.BrowserWindow.getFocusedWindow() ?? electron.BrowserWindow.getAllWindows()[0])?.webContents.mainFrame),
+          {
+            windowId: features.privileged.workingWindowId,
+            tabFrame: (tabId) => features.privileged.workingTabFrame(tabId) as WebFrameMain | undefined
+          }
+        )
+      : { choose: () => undefined },
+    comments,
+    attachments,
+    agent,
+    mcp: extensions.mcp,
+    skills: extensions.skills,
+    plugins: extensions.plugins,
+    jobs: services.jobs,
+    projects,
+    sessions,
+    runs,
+    submission,
+    commentAsks,
+    threadService,
+    isNameTaken: features.privileged.isNameTaken,
+    searchFeatures: features.search,
+    tracker
+  };
+
+  return { ipcDeps, privilegedIpc, features };
+}
+
+/** Registers the window's handlers in Electron. */
+export async function registerHandlers(parts: HandlerParts) {
+  const { ipcDeps, privilegedIpc, features } = await buildIpcDeps(parts);
+  const electron = tryElectron();
+  if (!electron) {
+    throw new Error('registerHandlers requires Electron. Use createHeadlessHandlers in Node.js.');
+  }
+
+  registerIpc(ipcDeps);
+  features.registerIpc((channel, listener) => electron.ipcMain.handle(channel, listener), privilegedIpc);
+}
+
+/** Returns all core + headless contrib handlers as a flat map keyed by channel name (for `mempengy-server`). */
+export async function createHeadlessHandlers(parts: HandlerParts): Promise<Record<string, (senderId: string, ...args: unknown[]) => unknown>> {
+  const { ipcDeps, privilegedIpc, features } = await buildIpcDeps(parts);
+  const map: Record<string, (senderId: string, ...args: unknown[]) => unknown> = createHandlers(ipcDeps);
+  features.registerIpc((channel, listener) => {
+    map[channel] = (senderId, ...args) => listener({ sender: senderId }, ...args);
+  }, privilegedIpc);
+
+  return map;
+}

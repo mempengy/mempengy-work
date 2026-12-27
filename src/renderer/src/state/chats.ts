@@ -1,0 +1,316 @@
+/** Changing chats, and turning the draft into one. */
+import type { PermissionMode } from '../../../shared/events';
+import type { ThreadRow } from '../../../shared/ipc';
+import { api, currentPlace, invokeAtPlace } from '../api';
+import { pruneNavThread, replaceNav } from '../history';
+import { copy } from '../../../themes/active';
+import {
+  changeNewChat,
+  draftTarget,
+  focusedNewChat,
+  pruneComposerDrafts,
+  resetNewChat,
+  setComposerDraft,
+  setDraftProject,
+  setDraftText,
+  type NewChat
+} from './drafts';
+import {
+  activeId,
+  activeProjectId,
+  activeWorkspaceId,
+  createdThreadIds,
+  fullTree,
+  projectById,
+  workspaceTarget,
+  threadWorkspace,
+  placeOf,
+  placeStatus,
+  refreshPlaces,
+  refreshThreads,
+  setActiveThread,
+  setOpenProject,
+  threadById,
+  threads,
+  workspaceTree
+} from './library';
+import { newThread, selectThread } from './navigation';
+import { closePanesOf, focusedPaneId, openPanes, setPaneThread, topLeftPaneId } from './pane-workspace';
+import { guarded, notice } from './notice';
+import { settings } from './settings';
+import { createProject, pickProjectFolder, refreshWorkspaces } from './projects';
+
+/** Turns plan mode on or off for a chat. The list refreshes so the toggle shows it. */
+export async function setPlanMode(id: string, on: boolean) {
+  await guarded(api.threads.setPlan(id, on));
+  await refreshThreads();
+}
+
+/** Turns one of a feature's modes on or off for a chat (the huddle's has the agent start a huddle for the request). */
+export async function setChatMode(id: string, feature: string, isOn: boolean) {
+  await guarded(api.threads.setMode(id, feature, isOn));
+  await refreshThreads();
+}
+
+/** Sets what the agent may do without asking in one chat. Applies from the next message. */
+export async function setThreadPermission(id: string, permission: PermissionMode) {
+  await guarded(api.threads.setPermission(id, permission));
+  await refreshThreads();
+}
+
+/** Switches the command sandbox on or off for one chat. */
+export async function setThreadSandbox(id: string, isEnabled: boolean) {
+  await guarded(api.threads.setSandbox(id, isEnabled));
+  await refreshThreads();
+}
+
+/** The code project for a newly picked folder: the one that has it, else a new one. */
+async function projectForFolder(folder: string, wid: string | null | undefined) {
+  const existing = fullTree.value.projects.find((project) => project.mode === 'code' && project.folderPath === folder && project.workspaceId === wid);
+  if (existing || !wid) {
+    return existing;
+  }
+
+  return createProject(wid, folder.split(/[\\/]/).filter(Boolean).pop() ?? copy.dialogs.search.project, '', folder, 'code');
+}
+
+/** Puts the new chat in the project of the picked folder. Deletes the chat and returns null when that cannot be done. */
+async function attachToFolder(created: ThreadRow, folder: string, wid: string | null | undefined): Promise<string | null> {
+  const discard = async () => {
+    await guarded(api.threads.delete(created.id));
+    await refreshThreads();
+
+    return null;
+  };
+
+  const project = await projectForFolder(folder, wid);
+  if (!project || project.mode !== 'code' || project.folderPath !== folder) {
+    if (project) {
+      notice.value = copy.dialogs.project.notCode;
+    }
+
+    return discard();
+  }
+
+  if (created.projectId !== project.id) {
+    await moveThread(created.id, project.id);
+    await refreshThreads();
+    if (threadById(created.id)?.projectId !== project.id) {
+      return discard();
+    }
+  }
+
+  return project.id;
+}
+
+/** Turns on the modes picked before the chat existed. */
+async function applyDraftModes(id: string, { isPlanned, modes }: NewChat) {
+  if (isPlanned) {
+    await guarded(api.threads.setPlan(id, true));
+  }
+
+  for (const feature of modes) {
+    await guarded(api.threads.setMode(id, feature, true));
+  }
+}
+
+/** Makes the focused split pane's new chat a real one. The user may go to another pane meanwhile, so it opens in the pane it was written in. */
+export async function materializeDraftThread(): Promise<ThreadRow | null> {
+  const paneId = focusedPaneId.value;
+  const newChat = focusedNewChat();
+  const { mode, folderPath: pendingFolder } = newChat;
+  const pid = pendingFolder ? null : newChat.projectId;
+  const { placeId: place, workspaceId: wid } = draftTarget(newChat);
+  // Create the chat first. A newly selected folder becomes a project only after this succeeds.
+  const created = await invokeAtPlace(place, 'threads:create', undefined, pid, wid, mode, !!pendingFolder);
+  let projectId = pid;
+  if (pendingFolder) {
+    projectId = await attachToFolder(created, pendingFolder, wid);
+    if (!projectId) {
+      return null;
+    }
+  }
+
+  await applyDraftModes(created.id, newChat);
+  await refreshThreads();
+  createdThreadIds.value = new Set([...createdThreadIds.peek(), created.id]);
+  replaceNav({ kind: 'thread', threadId: created.id, mode }, paneId);
+  // What was typed went with the message.
+  if (paneId === topLeftPaneId.peek()) {
+    setDraftText('', paneId ?? '');
+  } else {
+    setComposerDraft(paneId ?? '', null, '');
+  }
+
+  const isStillFocused = focusedPaneId.value === paneId;
+  if (isStillFocused) {
+    setActiveThread(created.id);
+  } else {
+    setPaneThread(paneId, created.id);
+  }
+
+  resetNewChat(paneId);
+  if (isStillFocused) {
+    await setOpenProject(projectId, workspaceTarget(place, created.workspaceId ?? wid));
+  }
+
+  return { ...created, projectId };
+}
+
+export async function moveThread(id: string, projectId: string | null) {
+  await guarded(api.threads.move(id, projectId));
+  await refreshThreads();
+  if (activeId.value === id) {
+    await setOpenProject(projectId);
+  }
+}
+
+export async function renameThread(id: string, title: string) {
+  const name = title.trim();
+  if (!name) {
+    return;
+  }
+
+  const cur = threadById(id);
+  if (cur && cur.title === name) {
+    return;
+  }
+
+  await guarded(api.threads.rename(id, name));
+  await refreshThreads();
+}
+
+/** Moving a chat to another workspace takes it out of its project. */
+export async function moveThreadWorkspace(id: string, workspaceId: string | null) {
+  await guarded(api.threads.moveWorkspace(id, workspaceId));
+  await refreshThreads();
+  const thread = threadById(id);
+  if (thread && activeId.value === id) {
+    await setOpenProject(null, workspaceTarget(placeOf(id), threadWorkspace(thread)));
+  }
+}
+
+/** Code needs a folder: pick one, make a project from it in the current workspace, and make it the project for the chat being drafted. */
+export async function addCodeProjectFromFolder() {
+  const folder = await pickProjectFolder();
+  const wid = activeId.value ? activeWorkspaceId.value : draftTarget(focusedNewChat()).workspaceId;
+  if (!folder || !wid) {
+    return;
+  }
+
+  const existing = workspaceTree.value.projects.find((project) => project.mode === 'code' && project.folderPath === folder && project.workspaceId === wid);
+  if (existing) {
+    if (activeId.value === null) {
+      await setDraftProject(existing.id);
+    } else {
+      await moveThread(activeId.value, existing.id);
+    }
+
+    return;
+  }
+
+  if (activeId.value !== null) {
+    const project = await createProject(wid, folder.split(/[\\/]/).filter(Boolean).pop() ?? copy.dialogs.search.project, '', folder, 'code');
+    if (project) {
+      await moveThread(activeId.value, project.id);
+    }
+
+    return;
+  }
+
+  await setDraftProject(null);
+  changeNewChat({ folderPath: folder });
+}
+
+export async function removeThread(id: string) {
+  await api.threads.delete(id);
+  await refreshThreads();
+  pruneNavThread(id);
+  pruneComposerDrafts((_, threadId) => threadId !== id);
+  closePanesOf(id);
+  if (activeId.value === id) {
+    if (!threads.value.length) {
+      await newThread(null);
+    } else {
+      await selectThread(threads.value[0].id);
+    }
+  }
+}
+
+/** Lists the chats and projects again after another window changed them, and lets go of the chats it deleted. */
+async function followOtherWindow() {
+  await refreshWorkspaces();
+  await refreshThreads();
+  for (const { threadId } of openPanes.value) {
+    if (threadId && !threadById(threadId)) {
+      pruneNavThread(threadId);
+      closePanesOf(threadId);
+    }
+  }
+
+  const focused = activeId.value;
+  if (focused && !threadById(focused)) {
+    await (threads.value.length ? selectThread(threads.value[0].id) : newThread(null));
+  }
+}
+
+/** Keeps this window's lists in step with the other windows. Returns how to stop. */
+/**
+ * Reads the settings again after another window changed them. The open project is the main process's one for every window, so
+ * this window keeps showing its own until it is focused.
+ */
+async function followOtherWindowSettings() {
+  const place = currentPlace.peek();
+  const latest = await api.settings.get().catch(() => null);
+  if (latest && currentPlace.peek() === place) {
+    settings.value = {
+      ...latest,
+      onboarded: settings.peek()?.onboarded ?? latest.onboarded,
+      workspace: settings.peek()?.workspace ?? latest.workspace,
+      recents: settings.peek()?.recents ?? latest.recents
+    };
+  }
+}
+
+/** A focused window opens its own project again in the main process, which the last window focused may have changed. */
+async function reopenOwnProject() {
+  const place = currentPlace.peek();
+  const latest = await api.settings.get().catch(() => null);
+  if (currentPlace.peek() !== place) {
+    return;
+  }
+
+  const ownProjectId = activeProjectId.peek();
+  const ownFolder = projectById(ownProjectId)?.folderPath ?? null;
+  if (latest && latest.workspace !== ownFolder) {
+    await setOpenProject(ownProjectId);
+  } else if (latest) {
+    settings.value = { ...latest, onboarded: settings.peek()?.onboarded ?? latest.onboarded };
+  }
+}
+
+export function connectOtherWindows() {
+  const offPlaces = window.pengy?.on('places:changed', () => void guarded(refreshPlaces().then(() => followOtherWindow())));
+  const offStatus = window.pengy?.on('places:status', ({ placeId, status }) => {
+    placeStatus.value = { ...placeStatus.peek(), [placeId]: status };
+    if (status === 'connected') {
+      if (currentPlace.peek() === placeId) {
+        void setOpenProject(activeProjectId.peek());
+      }
+
+      void guarded(refreshPlaces());
+    }
+  });
+  const offLibrary = window.pengy?.on('library:changed', () => void followOtherWindow());
+  const offSettings = window.pengy?.on('settings:changed', () => void followOtherWindowSettings());
+  const onFocus = () => void reopenOwnProject();
+  addEventListener('focus', onFocus);
+
+  return () => {
+    offPlaces?.();
+    offStatus?.();
+    offLibrary?.();
+    offSettings?.();
+    removeEventListener('focus', onFocus);
+  };
+}

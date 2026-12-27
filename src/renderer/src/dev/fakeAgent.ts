@@ -1,0 +1,229 @@
+import type { AgentEvent, AskAnswer, Decision } from '../../../shared/events';
+import type { ThreadItem } from '../../../shared/ipc';
+import type { SessionItem } from '../../../shared/session';
+import { fromItems } from '../../../shared/transcript';
+import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, forChat, nextToSend, release, resume, take, type Queue } from '../../../shared/queue';
+import type { Attachment } from '../../../shared/attachments';
+import { onDelta, stateOf } from '../agent';
+import { featureDemoAnswer, featureDemoEvent } from '../contrib-host/registry';
+import { demoSteps, stream } from './fake-demos';
+
+// Stand-in for the main-process agent so the UI runs in a plain browser tab. Emits the same AgentEvents.
+export const fakeItems: Record<string, ThreadItem[]> = {};
+const timers: Record<string, ReturnType<typeof setTimeout>[]> = {};
+
+const seqs: Record<string, number> = {};
+
+/** What the main process would give: a chat's state and where it is in its sequence. */
+export const fakeSnapshot = (threadId: string) => ({ state: { ...fromItems(fakeItems[threadId] ?? []), queue: queues[threadId] }, seq: seqs[threadId] ?? 0 });
+const queues: Record<string, Queue> = {};
+
+function deliver(threadId: string, item: Exclude<SessionItem, { kind: 'reset' }>) {
+  const at = Date.now();
+  // As in the main process, the roster and a message or call in the making are shown once and not kept.
+  const transient = item.kind === 'event' && (item.event.type === 'tool_draft' || (item.event.type === 'feature' && !!item.event.isMoment));
+  if (transient) {
+    return onDelta({ threadId, seq: seqs[threadId] ?? 0, at, transient: true, item });
+  }
+
+  if (item.kind !== 'queue') {
+    (fakeItems[threadId] ??= []).push(
+      item.kind === 'user' ? { kind: 'user', text: item.text, attachments: item.attachments, at } : { kind: 'event', event: item.event, at }
+    );
+  }
+
+  onDelta({ threadId, seq: (seqs[threadId] = (seqs[threadId] ?? 0) + 1), at, item });
+}
+
+const sendingNow: Record<string, string> = {};
+
+function emit(threadId: string, event: AgentEvent) {
+  featureDemoEvent(threadId, event);
+  deliver(threadId, { kind: 'event', event });
+  // As in the real app, waiting messages join a run once a tool call has finished.
+  if (event.type === 'tool_end' && !event.ns?.length && !queueOf(threadId).paused) {
+    for (const message of forChat(queueOf(threadId))) {
+      setQueue(threadId, dequeue(queueOf(threadId), message.id));
+      deliver(threadId, { kind: 'user', text: message.text, attachments: message.attachments });
+    }
+  }
+
+  if (event.type === 'run_end' || event.type === 'error') {
+    drain(threadId);
+  }
+}
+
+// The queue the main process would keep.
+const queueOf = (id: string) => queues[id] ?? emptyQueue();
+
+function setQueue(id: string, queue: Queue) {
+  queues[id] = queue;
+  deliver(id, { kind: 'queue', queue });
+}
+
+function sendTaken(id: string, qid: string) {
+  const taken = take(queueOf(id), qid);
+  if (!taken) {
+    return false;
+  }
+
+  setQueue(id, taken.rest);
+  fakeSend(id, taken.item.text);
+
+  return true;
+}
+
+function drain(id: string, resumed = false) {
+  const now = sendingNow[id];
+  delete sendingNow[id];
+  if (now && sendTaken(id, now)) {
+    return;
+  }
+
+  const status = fakeSnapshot(id).state.status;
+  const queue = resumed ? queueOf(id) : afterRun(queueOf(id), status);
+  const next = nextToSend(queue, resumed && (status === 'stopped' || status === 'error') ? 'idle' : status);
+  if (next || queue !== queueOf(id)) {
+    setQueue(id, next ? next.rest : queue);
+  }
+
+  if (next) {
+    fakeSend(id, next.item.text);
+  }
+}
+
+export function fakeQueue(op: 'add' | 'remove' | 'clear' | 'resume' | 'sendNow', id: string, argument?: string, atts: Attachment[] = []): boolean {
+  if (op === 'add') {
+    const queue = enqueue(queueOf(id), { id: crypto.randomUUID(), text: argument ?? '', attachments: atts });
+    if (queue) {
+      setQueue(id, queue);
+    }
+
+    return !!queue;
+  }
+
+  if (op === 'remove') {
+    setQueue(id, dequeue(queueOf(id), argument ?? ''));
+  }
+
+  if (op === 'sendNow') {
+    // The window's live state: a snapshot rebuilt from the items reads an unfinished run as stopped.
+    const { status } = stateOf(id);
+    if (status === 'running' || status === 'approval') {
+      sendingNow[id] = argument ?? '';
+      fakeStop(id);
+    } else {
+      sendTaken(id, argument ?? '');
+    }
+  }
+
+  if (op === 'clear') {
+    setQueue(id, clearQueue());
+  }
+
+  if (op === 'resume') {
+    setQueue(id, resume(queueOf(id)));
+    drain(id, true);
+  }
+
+  return true;
+}
+
+/** How long a fake sub-agent takes to reach its next step. */
+const SUBAGENT_STEP_MS = 4000;
+
+export function fakeSteerSubagent(threadId: string, task: string, text: string): boolean {
+  const queue = enqueue(queueOf(threadId), { id: crypto.randomUUID(), text, attachments: [], to: task });
+  if (!queue) {
+    return false;
+  }
+
+  setQueue(threadId, queue);
+  const message = queue.items.at(-1)!;
+  setTimeout(() => {
+    const isWorking = stateOf(threadId).blocks.some((block) => block.kind === 'tool' && block.callId === task && block.state === 'running');
+    if (isWorking && queueOf(threadId).items.some((item) => item.id === message.id)) {
+      setQueue(threadId, dequeue(queueOf(threadId), message.id));
+      emit(threadId, { type: 'sub_message', task, text });
+    }
+  }, SUBAGENT_STEP_MS);
+
+  return true;
+}
+
+export function fakeRelease(threadId: string, id: string) {
+  setQueue(threadId, release(queueOf(threadId), id));
+  const { status } = stateOf(threadId);
+  if (status !== 'running' && status !== 'approval') {
+    sendTaken(threadId, id);
+  }
+}
+
+function script(threadId: string, steps: [number, AgentEvent][]) {
+  let elapsed = 0;
+  timers[threadId] = steps.map(([dt, ev]) => setTimeout(() => emit(threadId, ev), (elapsed += dt)));
+}
+
+export function fakeSend(threadId: string, text: string) {
+  deliver(threadId, { kind: 'user', text });
+  script(threadId, demoSteps(threadId, text));
+}
+
+export function fakeResume(threadId: string, decisions: Decision[]) {
+  emit(threadId, { type: 'decision', decisions });
+  const rejected = decisions.every((decision) => decision.type === 'reject');
+  emit(threadId, { type: 'run_start', threadId });
+  const featureSteps = featureDemoAnswer(threadId, decisions);
+  if (featureSteps) {
+    return script(threadId, featureSteps);
+  }
+
+  const cmd = (decisions[0] as { args?: { command?: string } } | undefined)?.args?.command ?? 'python scripts/scrape.py --out research/vendors.csv';
+  script(
+    threadId,
+    rejected
+      ? [...stream("Understood, I won't run it. I'll summarize with what I have. "), [200, { type: 'run_end', threadId, reason: 'done' }]]
+      : [
+          [
+            1200,
+            {
+              type: 'tool_end',
+              ns: [],
+              id: 'x1',
+              name: 'execute',
+              output: `$ ${cmd}\nWrote research/vendors.csv (12 rows)\n\n[Command succeeded with exit code 0]`
+            }
+          ],
+          [
+            100,
+            {
+              type: 'todos',
+              todos: [
+                { content: 'Gather pricing pages', status: 'completed' },
+                { content: 'Summarize findings', status: 'completed' },
+                { content: 'Scrape the remaining vendor', status: 'completed' }
+              ]
+            }
+          ],
+          ...stream(
+            '## Summary\n\nThree vendors, **Initech** is the cheapest at `$15` per seat.\n\n| Vendor | Price |\n| --- | --- |\n| Acme | $18 |\n| Globex | $24 |\n| Initech | $15 |\n\n- Ran `scripts/scrape.py`\n- Wrote *research/vendors.csv*\n\n```sh\nhead -3 research/vendors.csv\n```\n\nSee [the docs](https://example.com) and <b>raw html stays text</b>. '
+          ),
+          [200, { type: 'run_end', threadId, reason: 'done' }]
+        ]
+  );
+}
+
+export function fakeAnswer(threadId: string, callId: string, answers: AskAnswer[] | null) {
+  emit(threadId, { type: 'answered', callId, answers });
+  emit(threadId, { type: 'run_start', threadId });
+  script(threadId, [
+    [300, { type: 'tool_end', ns: [], id: callId, name: 'ask_user', output: 'answered' }],
+    ...stream(answers ? 'Thanks, writing it that way now. ' : "No problem, I'll use my best judgment. "),
+    [200, { type: 'run_end', threadId, reason: 'done' }]
+  ]);
+}
+
+export function fakeStop(threadId: string) {
+  timers[threadId]?.forEach(clearTimeout);
+  emit(threadId, { type: 'run_end', threadId, reason: 'stopped' });
+}

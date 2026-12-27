@@ -1,0 +1,199 @@
+/* Colours, type, corners, shadows and motion curves of pengy-default, light and dark. index.css maps them onto Tailwind. */
+@import '@fontsource-variable/fraunces/standard.css';
+@import '@fontsource-variable/google-sans-flex';
+
+:root {
+  /* Surfaces (Warm, airy, low-contrast against white) */
+  --background: oklch(0.985 0.004 78);
+  --card: oklch(1 0 0);
+  --popover: oklch(1 0 0);
+  --sidebar: oklch(0.968 0.005 78);
+  --muted: oklch(0.96 0.005 78);
+  --secondary: oklch(0.95 0.006 78);
+
+  /* Text (Warm charcoal) */
+  --foreground: oklch(0.22 0.01 75);
+  --card-foreground: oklch(0.22 0.01 75);
+  --popover-foreground: oklch(0.22 0.01 75);
+  --secondary-foreground: oklch(0.24 0.01 75);
+  --muted-foreground: oklch(0.5 0.012 75);
+
+  /* Borders & Inputs */
+  --border: oklch(0.92 0.006 78);
+  --input: oklch(0.91 0.006 78);
+
+  /* Brand & Accent (Mempengy warm orange) */
+  --primary: oklch(0.6 0.165 44);
+  --primary-foreground: oklch(0.99 0.002 78);
+  --ring: oklch(0.22 0.01 75 / 0.16);
+
+  --accent: oklch(0.945 0.005 78);
+  --accent-foreground: oklch(0.2 0.01 75);
+
+  /* Semantics */
+  --success: oklch(0.58 0.14 152);
+  --warning: oklch(0.73 0.105 75);
+
+  /* Chart series, in this order: chosen to stay apart for colour-blind readers. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  /* How much of a member's color fills the disc behind its penguin. */
+  --avatar-tint: 22%;
+  --danger: oklch(0.58 0.19 25);
+  --destructive: oklch(0.58 0.19 25);
+
+  /* Layout & Motion */
+  --radius: 0.75rem;
+  --shadow-card: 0 1px 2px oklch(0.2 0.01 75 / 0.04);
+  --shadow-composer: 0 2px 10px -2px oklch(0.2 0.01 75 / 0.06), 0 1px 2px oklch(0.2 0.01 75 / 0.04);
+  --shadow-composer-focus: 0 6px 20px -6px oklch(0.2 0.01 75 / 0.11), 0 2px 4px -1px oklch(0.2 0.01 75 / 0.05);
+  --shadow-popover: 0 12px 32px -8px oklch(0.2 0.01 75 / 0.14), 0 4px 10px -2px oklch(0.2 0.01 75 / 0.06);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Type */
+  --theme-font-brand: 'Fraunces Variable', 'Fraunces', Georgia, serif;
+  --theme-font-serif: 'Fraunces Variable', 'Fraunces', Georgia, serif;
+  --theme-font-sans: 'Google Sans Flex Variable', 'Google Sans', system-ui, -apple-system, sans-serif;
+  --theme-font-mono: 'SF Mono', ui-monospace, Menlo, monospace;
+
+  /* Highlighted code */
+  --syntax-comment: #6a737d;
+  --syntax-keyword: #d73a49;
+  --syntax-string: #032f62;
+  --syntax-number: #005cc5;
+  --syntax-title: #6f42c1;
+  --syntax-type: #22863a;
+  --syntax-attribute: #e36209;
+
+  /* Fixed inks: scrims, hairlines of light on dark, text on a coloured fill, and the sheet that embedded web pages sit on. */
+  --scrim: #000;
+  --highlight: #fff;
+  --on-color: #fff;
+  --paper: #fff;
+
+  /* States */
+  --presence: oklch(69.6% 0.17 162.48);
+  --notice: oklch(76.9% 0.188 70.08);
+  --notice-surface: oklch(98.7% 0.022 95.277);
+  --notice-foreground: oklch(27.9% 0.077 45.635);
+  --notice-icon: oklch(66.6% 0.179 58.318);
+
+  /* Terminal output, dark in both modes */
+  --terminal: oklch(0.2 0.006 60);
+  --terminal-foreground: oklch(92% 0.004 286.32);
+  --terminal-strong: oklch(96.7% 0.001 286.375);
+  --terminal-muted: oklch(70.5% 0.015 286.067);
+  --terminal-prompt: oklch(76.5% 0.177 163.223);
+
+  /* Tags that tell items apart, such as plugin marks */
+  --tag-1: oklch(76.9% 0.188 70.08);
+  --tag-1-foreground: oklch(47.3% 0.137 46.201);
+  --tag-2: oklch(68.5% 0.169 237.323);
+  --tag-2-foreground: oklch(44.3% 0.11 240.79);
+  --tag-3: oklch(69.6% 0.17 162.48);
+  --tag-3-foreground: oklch(43.2% 0.095 166.913);
+  --tag-4: oklch(60.6% 0.25 292.717);
+  --tag-4-foreground: oklch(43.2% 0.232 292.759);
+  --tag-5: oklch(64.5% 0.246 16.439);
+  --tag-5-foreground: oklch(45.5% 0.188 13.697);
+  --tag-6: oklch(71.5% 0.143 215.221);
+  --tag-6-foreground: oklch(45% 0.085 224.283);
+  --tag-7: oklch(70.5% 0.213 47.604);
+  --tag-7-foreground: oklch(47% 0.157 37.304);
+  --tag-8: oklch(55.4% 0.046 257.417);
+  --tag-8-foreground: oklch(37.2% 0.044 257.287);
+
+  /* Shadows of floating toolbars and previewed pages */
+  --float-border: rgba(0, 0, 0, 0.1);
+  --float-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+  --shadow-page: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.06);
+
+  /* Around the slide in the PowerPoint editor */
+  --slide-canvas: oklch(0.945 0.006 78);
+  --slide-list: oklch(0.97 0.005 78);
+
+  /* Code Review diff highlights */
+  --diff-add-line: oklch(0.58 0.14 152 / 0.09);
+  --diff-add-gutter: oklch(0.58 0.14 152 / 0.16);
+  --diff-add-word: oklch(0.58 0.14 152 / 0.28);
+  --diff-del-line: oklch(0.58 0.19 25 / 0.09);
+  --diff-del-gutter: oklch(0.58 0.19 25 / 0.16);
+  --diff-del-word: oklch(0.58 0.19 25 / 0.28);
+  --diff-empty-hatch: oklch(0.22 0.01 75 / 0.04);
+}
+
+.dark {
+  --background: oklch(0.175 0.006 60);
+  --foreground: oklch(0.95 0.004 70);
+  --card: oklch(0.205 0.007 60);
+  --muted: oklch(0.24 0.008 60);
+  --muted-foreground: oklch(0.72 0.01 65);
+  --border: oklch(1 0 0 / 0.09);
+  --sidebar: oklch(0.15 0.005 60);
+  --primary: oklch(0.74 0.155 52);
+  --primary-foreground: oklch(0.16 0.01 50);
+  --accent: oklch(0.265 0.012 60);
+  --success: oklch(0.72 0.15 150);
+  --warning: oklch(0.8 0.14 80);
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --avatar-tint: 50%;
+  --danger: oklch(0.7 0.17 25);
+  --ring: oklch(1 0 0 / 0.18);
+  --popover: oklch(0.225 0.007 60);
+  --popover-foreground: oklch(0.95 0.004 70);
+  --secondary: oklch(0.265 0.008 60);
+  --secondary-foreground: oklch(0.95 0.004 70);
+  --accent-foreground: oklch(0.95 0.004 70);
+  --card-foreground: oklch(0.95 0.004 70);
+  --input: oklch(1 0 0 / 0.1);
+  --destructive: oklch(0.7 0.17 25);
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.25), inset 0 1px 0 oklch(1 0 0 / 0.04);
+  --shadow-composer: 0 4px 16px -4px oklch(0 0 0 / 0.35), inset 0 1px 0 oklch(1 0 0 / 0.05);
+  --shadow-composer-focus: 0 8px 24px -6px oklch(0 0 0 / 0.48), inset 0 1px 0 oklch(1 0 0 / 0.07);
+  --shadow-popover: 0 16px 36px -8px oklch(0 0 0 / 0.5), 0 4px 12px -2px oklch(0 0 0 / 0.3), inset 0 1px 0 oklch(1 0 0 / 0.06);
+
+  --syntax-comment: #8b949e;
+  --syntax-keyword: #ff7b72;
+  --syntax-string: #a5d6ff;
+  --syntax-number: #79c0ff;
+  --syntax-title: #d2a8ff;
+  --syntax-type: #7ee787;
+  --syntax-attribute: #ffa657;
+
+  --notice-surface: oklch(27.9% 0.077 45.635);
+  --notice-foreground: oklch(98.7% 0.022 95.277);
+  --notice-icon: oklch(82.8% 0.189 84.429);
+
+  --tag-1: oklch(82.8% 0.189 84.429);
+  --tag-1-foreground: oklch(92.4% 0.12 95.746);
+  --tag-2: oklch(74.6% 0.16 232.661);
+  --tag-2-foreground: oklch(90.1% 0.058 230.902);
+  --tag-3: oklch(76.5% 0.177 163.223);
+  --tag-3-foreground: oklch(90.5% 0.093 164.15);
+  --tag-4: oklch(70.2% 0.183 293.541);
+  --tag-4-foreground: oklch(89.4% 0.057 293.283);
+  --tag-5: oklch(71.2% 0.194 13.428);
+  --tag-5-foreground: oklch(89.2% 0.058 10.001);
+  --tag-6: oklch(78.9% 0.154 211.53);
+  --tag-6-foreground: oklch(91.7% 0.08 205.041);
+  --tag-7: oklch(75% 0.183 55.934);
+  --tag-7-foreground: oklch(90.1% 0.076 70.697);
+  --tag-8: oklch(70.4% 0.04 256.788);
+  --tag-8-foreground: oklch(92.9% 0.013 255.508);
+
+  --slide-canvas: oklch(0.145 0.008 255);
+  --slide-list: oklch(0.2 0.009 255);
+
+  /* Code Review diff highlights (tuned for contrast on warm charcoal) */
+  --diff-add-line: oklch(0.62 0.15 152 / 0.14);
+  --diff-add-gutter: oklch(0.62 0.15 152 / 0.22);
+  --diff-add-word: oklch(0.68 0.16 152 / 0.36);
+  --diff-del-line: oklch(0.62 0.19 25 / 0.15);
+  --diff-del-gutter: oklch(0.62 0.19 25 / 0.24);
+  --diff-del-word: oklch(0.68 0.2 25 / 0.38);
+  --diff-empty-hatch: oklch(1 0 0 / 0.035);
+}

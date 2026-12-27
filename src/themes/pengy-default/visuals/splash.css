@@ -1,0 +1,73 @@
+/* The loading screen. It paints before any stylesheet of the app has loaded, so it repeats the logo's colours from tokens.css: --background, --foreground, --primary and --muted-foreground. */
+#splash {
+  --beak: oklch(0.6 0.165 44);
+  --snow: oklch(0.5 0.012 75);
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: oklch(0.985 0.004 78);
+  color: oklch(0.22 0.01 75);
+  transition: opacity 0.12s ease-in-out;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+@media (prefers-color-scheme: dark) {
+  #splash {
+    --beak: oklch(0.74 0.155 52);
+    --snow: oklch(0.72 0.01 65);
+    background: oklch(0.175 0.006 60);
+    color: oklch(0.95 0.004 70);
+  }
+}
+#splash.done {
+  opacity: 0;
+  pointer-events: none;
+}
+#splash p {
+  position: absolute;
+  top: calc(50% + 72px);
+  margin: 0;
+  font:
+    13px system-ui,
+    sans-serif;
+  color: var(--snow);
+  opacity: 0;
+  animation: splash-late 0.3s ease-out 8s forwards;
+}
+#splash svg {
+  overflow: visible;
+  transform-origin: 50% 82%;
+  animation: splash-waddle 1.25s ease-in-out infinite;
+}
+#splash.done svg,
+#splash.paused svg {
+  animation-play-state: paused;
+}
+@keyframes splash-waddle {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateY(-2px) rotate(-4deg);
+  }
+  75% {
+    transform: translateY(-2px) rotate(4deg);
+  }
+}
+@keyframes splash-late {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #splash {
+    transition: none;
+  }
+  #splash svg {
+    animation: none;
+  }
+}

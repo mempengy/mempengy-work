@@ -1,0 +1,25 @@
+services:
+  mempengy:
+    build: .
+    image: mempengy-work-server:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:47800:47800"
+    environment:
+      # Access code required to sign in via the web UI or connect from Desktop.
+      PENGY_SERVER_TOKEN: ${PENGY_SERVER_TOKEN:?Set PENGY_SERVER_TOKEN in .env}
+      # Passphrase used to encrypt stored provider API keys and OAuth tokens on disk.
+      PENGY_SECRET_KEY: ${PENGY_SECRET_KEY:?Set PENGY_SECRET_KEY in .env}
+      # Friendly name shown in the sidebar footer and sign-in screen.
+      PENGY_SERVER_NAME: ${PENGY_SERVER_NAME:-Mempengy Server}
+      # Optional: public HTTPS URL required for OAuth MCP connectors (e.g. https://pengy.example.com).
+      PENGY_PUBLIC_URL: ${PENGY_PUBLIC_URL:-}
+      PENGY_ALLOW_BYOK: ${PENGY_ALLOW_BYOK:-false}
+      PENGY_ALLOW_BYOK_HTTP: ${PENGY_ALLOW_BYOK_HTTP:-false}
+      # Optional: PostgreSQL or MySQL URL. Omit to use zero-dependency SQLite in /data.
+      PENGY_DATABASE_URL: ${PENGY_DATABASE_URL:-}
+    volumes:
+      - mempengy_data:/data
+
+volumes:
+  mempengy_data:

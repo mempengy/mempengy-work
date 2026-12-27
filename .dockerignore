@@ -1,0 +1,9 @@
+.git
+node_modules
+out
+release
+bench
+evals
+tests
+*.log
+.DS_Store

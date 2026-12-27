@@ -1,0 +1,417 @@
+{
+  "tables": {
+    "huddles": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true,
+          "notNull": true
+        },
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "status": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "goal": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "budget_tokens": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "started_at": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "ended_at": {
+          "type": "bigint"
+        },
+        "summary": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        }
+      },
+      "indexes": [
+        {
+          "name": "huddles_thread",
+          "columns": [
+            "thread_id"
+          ]
+        }
+      ]
+    },
+    "huddle_members": {
+      "columns": {
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true,
+          "notNull": true
+        },
+        "huddle_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "references": {
+            "table": "huddles",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "hat_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "name": {
+          "type": "text",
+          "notNull": true
+        },
+        "status": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "note": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "on_call": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        },
+        "assumptions": {
+          "type": "json",
+          "notNull": true,
+          "default": "[]"
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "huddle_members_huddle",
+          "columns": [
+            "huddle_id"
+          ]
+        }
+      ]
+    },
+    "huddle_messages": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "huddle_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "references": {
+            "table": "huddles",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "from": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "to": {
+          "type": "string",
+          "length": 191
+        },
+        "root_id": {
+          "type": "integer"
+        },
+        "artifact_id": {
+          "type": "integer"
+        },
+        "comment_id": {
+          "type": "integer"
+        },
+        "quote": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "body": {
+          "type": "text",
+          "notNull": true
+        },
+        "depth": {
+          "type": "integer",
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "huddle_messages_huddle",
+          "columns": [
+            "huddle_id"
+          ]
+        }
+      ]
+    },
+    "huddle_questions": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "huddle_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "references": {
+            "table": "huddles",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "asked_by": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "message_id": {
+          "type": "integer",
+          "notNull": true
+        },
+        "header": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "question": {
+          "type": "text",
+          "notNull": true
+        },
+        "options": {
+          "type": "json",
+          "notNull": true
+        },
+        "recommendation": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "why": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "status": {
+          "type": "string",
+          "length": 64,
+          "notNull": true,
+          "default": "open"
+        },
+        "answer": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "huddle_questions_huddle",
+          "columns": [
+            "huddle_id",
+            "status"
+          ]
+        }
+      ]
+    },
+    "huddle_inbox": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "recipient": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "message_id": {
+          "type": "integer",
+          "notNull": true,
+          "references": {
+            "table": "huddle_messages",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "delivered": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": [
+        {
+          "name": "huddle_inbox_recipient",
+          "columns": [
+            "recipient",
+            "delivered"
+          ]
+        }
+      ]
+    },
+    "hats": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "type": "text",
+          "notNull": true
+        },
+        "initials": {
+          "type": "string",
+          "length": 32,
+          "notNull": true
+        },
+        "color": {
+          "type": "integer",
+          "notNull": true
+        },
+        "short": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "prompt": {
+          "type": "text",
+          "notNull": true
+        },
+        "avatar": {
+          "type": "text"
+        },
+        "model": {
+          "type": "text"
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      }
+    },
+    "chat_hats": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true,
+          "notNull": true
+        },
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "name": {
+          "type": "text",
+          "notNull": true
+        },
+        "initials": {
+          "type": "string",
+          "length": 32,
+          "notNull": true
+        },
+        "color": {
+          "type": "integer",
+          "notNull": true
+        },
+        "short": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "prompt": {
+          "type": "text",
+          "notNull": true
+        },
+        "avatar": {
+          "type": "text"
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "chat_hats_thread",
+          "columns": [
+            "thread_id"
+          ]
+        }
+      ]
+    },
+    "huddle_teams": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "type": "text",
+          "notNull": true
+        },
+        "hat_ids": {
+          "type": "json",
+          "notNull": true
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      }
+    },
+    "huddle_focus": {
+      "columns": {
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true,
+          "notNull": true
+        },
+        "hat_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        }
+      }
+    }
+  }
+}

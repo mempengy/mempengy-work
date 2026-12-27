@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+/** Headless CLI entrypoint for Mempengy Work (both user use and benchmarking). */
+import { createRequire } from 'node:module';
+import { profileById, PROFILES } from '../main/agent/profiles';
+import { createHeadlessModels } from '../main/headless/models';
+import { exitCodeForOutcome, runHeadless } from '../main/headless/runner';
+import { CLI_HELP, CliUsageError, parseCliArgs, resolvePrompt, resolveWorkspace } from './args';
+import { createOutputWriter } from './output';
+
+const nodeRequire = createRequire(import.meta.url);
+
+function readVersion(): string {
+  try {
+    const pkg = nodeRequire('../../package.json') as { version?: string };
+
+    return pkg.version ?? '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+async function main(): Promise<void> {
+  const parsed = parseCliArgs(process.argv.slice(2));
+  if (parsed.kind === 'help') {
+    process.stdout.write(CLI_HELP);
+
+    return;
+  }
+
+  if (parsed.kind === 'version') {
+    process.stdout.write(`${readVersion()}\n`);
+
+    return;
+  }
+
+  if (!parsed.model) {
+    throw new CliUsageError('Missing model. Pass --model <provider:model> or set MEMPENGY_MODEL.');
+  }
+
+  const workspace = resolveWorkspace(parsed.workspace);
+  const prompt = resolvePrompt(parsed);
+
+  let profile = undefined;
+  if (parsed.profile !== 'auto') {
+    profile = profileById(parsed.profile);
+    if (!profile) {
+      throw new CliUsageError(`Unknown profile "${parsed.profile}". Known: auto, ${[...PROFILES.map((item) => item.id), 'base'].join(', ')}`);
+    }
+  }
+
+  const modelIds = [parsed.model, ...Object.values(parsed.helperModels).filter((id): id is string => !!id)];
+  let models;
+  try {
+    models = await createHeadlessModels(modelIds);
+  } catch (e) {
+    throw new CliUsageError((e as Error).message);
+  }
+
+  const abortController = new AbortController();
+  let receivedSignal: 'SIGINT' | 'SIGTERM' | undefined;
+  const onSignal = (signal: 'SIGINT' | 'SIGTERM') => {
+    if (!receivedSignal) {
+      receivedSignal = signal;
+      abortController.abort();
+    }
+  };
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
+
+  const output = createOutputWriter({
+    outDir: parsed.outDir,
+    format: parsed.format,
+    isQuiet: parsed.isQuiet,
+    isVerbose: parsed.isVerbose
+  });
+
+  try {
+    const result = await runHeadless({
+      workspace,
+      prompt,
+      model: parsed.model,
+      resolveModel: models.resolveModel,
+      facts: models,
+      helperModels: Object.keys(parsed.helperModels).length ? parsed.helperModels : undefined,
+      profile,
+      mode: parsed.mode,
+      permission: parsed.permission,
+      sandbox: { enabled: parsed.sandbox === 'on', network: parsed.network },
+      runBudget: parsed.runBudget,
+      timeoutMs: parsed.timeoutSec !== undefined ? Math.round(parsed.timeoutSec * 1000) : undefined,
+      signal: abortController.signal,
+      onEvent: (event) => output.onEvent(event)
+    });
+
+    const finalExitCode = receivedSignal ? exitCodeForOutcome(result.ended, receivedSignal) : result.exitCode;
+    const finalResult = finalExitCode === result.exitCode ? result : { ...result, exitCode: finalExitCode };
+    output.finish(finalResult);
+    process.exitCode = finalExitCode;
+  } finally {
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
+  }
+}
+
+main().catch((e) => {
+  const message = e instanceof Error ? e.message : String(e);
+  process.stderr.write(`mempengy: ${message}\n`);
+  process.exitCode = e instanceof CliUsageError ? 2 : 1;
+});

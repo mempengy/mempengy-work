@@ -1,0 +1,23 @@
+{
+  "tables": {
+    "chat_access": {
+      "columns": {
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "is_allowed": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        },
+        "apps": {
+          "type": "json",
+          "notNull": true,
+          "default": "[]"
+        }
+      }
+    }
+  }
+}
