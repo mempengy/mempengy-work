@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { buildPkceAuthorizeUrl, exchangePkceCode, generatePkcePair, listenForPkceCallback } from '../agent/providers/auth/pkce';
 import type { HostDiscovery } from '../../shared/transport';
+import { HOST_CAPABILITIES, type HostCapability } from '../../shared/places';
+import { manifests } from '../../../contrib/shared';
 import { remoteOrigin } from './hosts';
 
 export interface PairingRequest {
@@ -56,7 +58,10 @@ export async function discoverRemoteHost(server: string): Promise<HostDiscovery>
     throw new Error('Invalid cloud discovery response');
   }
 
-  return host as HostDiscovery;
+  // A newer cloud may advertise what this version does not know; that is left out rather than kept as a string nothing checks.
+  const known = new Set<string>([...HOST_CAPABILITIES, ...manifests.flatMap((manifest) => manifest.hostCapabilities ?? [])]);
+
+  return { ...host, capabilities: host.capabilities.filter((capability): capability is HostCapability => known.has(capability)) } as HostDiscovery;
 }
 
 export async function exchangePairingCode(request: PairingRequest): Promise<string> {

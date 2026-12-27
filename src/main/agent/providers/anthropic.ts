@@ -65,6 +65,7 @@ export class AnthropicProvider implements ModelProvider {
     label: 'Anthropic',
     mark: 'An',
     auth: [{ kind: 'apiKey', hint: 'sk-ant-…' }],
+    isShareable: true,
     supportsToolResultImages: true,
     supportsUsageLimits: true
   };

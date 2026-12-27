@@ -103,3 +103,27 @@ it('keeps credentials in the main process while forwarding host-scoped events', 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('ensureSession connects before it attaches to chats, so a sign-in on the cloud has a session', async () => {
+  const attached: string[] = [];
+  const server = await startHttpServer({
+    token: 'token',
+    events: new EventHub(),
+    blobs: storageRegistry.createLazyBlobStore('memory:'),
+    handlers: {
+      'chat:attach': () => {
+        attached.push('attached');
+
+        return [{ threadId: 'chat', status: 'idle' }];
+      }
+    }
+  });
+  const transport = new RemoteTransport(server.url, () => 'token');
+  try {
+    assert.deepEqual(await transport.ensureSession(), [{ threadId: 'chat', status: 'idle' }]);
+    assert.deepEqual(attached, ['attached']);
+  } finally {
+    transport.close();
+    await server.close();
+  }
+});

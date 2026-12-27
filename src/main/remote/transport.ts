@@ -123,6 +123,13 @@ export class RemoteTransport {
     return () => listeners.delete(listener as (value: unknown) => void);
   }
 
+  /** Connects, and attaches to the chats' events, which a cloud needs before it will take a sign-in. */
+  async ensureSession(): Promise<unknown> {
+    await this.connect();
+
+    return this.invoke('chat:attach');
+  }
+
   async invoke(channel: string, ...args: unknown[]): Promise<unknown> {
     if (channel === 'chat:attach') {
       await this.connect();

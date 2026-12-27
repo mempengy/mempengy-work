@@ -1,4 +1,5 @@
 import type { PublicSettings } from './settings';
+import type { HostCapability } from '../places';
 
 /**
  * What became of a message: it went to the agent, waits for it, or a feature took it instead (`taken`). `queueFull` and `notSent` (no model, or the
@@ -30,6 +31,6 @@ export interface Connected {
 export interface AppEnvironment {
   surface: 'electron' | 'web';
   platform: string;
-  capabilities: string[];
+  capabilities: HostCapability[];
   appVersion: string;
 }

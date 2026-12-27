@@ -4,6 +4,7 @@ import { currentPlace, hostCapabilities } from '../api';
 import type { ContribTab } from '@/tabs';
 import { renderSurface } from '@/surface';
 import type { AgentEvent, Decision, ThreadMode } from '../../../shared/events';
+import type { HostCapability } from '../../../shared/places';
 import { setPreviews } from './client';
 import { setFeatureArtifactTypes } from './artifact-types';
 import type { ApprovalWords, ClaimPartWords, FeaturePage, FeatureSettings, FeatureTab, FeatureToggle, RendererFeature, ToolView, ToolWords } from './types';
@@ -52,7 +53,7 @@ export const tabForAddress = (url: string, threadId: string): ContribTab | undef
 
 export const menuTabs = (): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.());
 
-export const experimentalFeatures = (capabilities: string[] | null): (FeatureToggle & { id: string })[] =>
+export const experimentalFeatures = (capabilities: HostCapability[] | null): (FeatureToggle & { id: string })[] =>
   availableFeatures(capabilities).flatMap((feature) => (feature.experimental ? [{ ...feature.experimental, id: feature.manifest.id }] : []));
 
 export const settingsSections = (placeId = currentPlace.value, capabilities = hostCapabilities.value): (FeatureSettings & { id: `contrib:${string}` })[] =>

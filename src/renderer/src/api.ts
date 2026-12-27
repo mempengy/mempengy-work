@@ -1,7 +1,8 @@
 import { signal } from '@preact/signals';
+import type { HostCapability } from '../../shared/places';
 
 export const currentPlace = signal<string | null>(null);
-export const hostCapabilities = signal<string[] | null>(null);
+export const hostCapabilities = signal<HostCapability[] | null>(null);
 import type { Channel, IpcInvoke } from '../../shared/ipc';
 import { placeForCall, routingOf } from '../../shared/place-rpc';
 

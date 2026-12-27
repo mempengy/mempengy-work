@@ -19,12 +19,10 @@ export const shellHandlers = ({ projects, remote, settings }: Deps) => {
 
   return {
     'places:localProviders': () => {
-      const shareable = ['openai', 'anthropic', 'google', 'openrouter', 'opencode-go', 'opencode'];
-
       return settings
         .public()
         .providers.filter((provider) => {
-          if (!shareable.includes(provider.id)) {
+          if (!provider.isShareable) {
             return false;
           }
 

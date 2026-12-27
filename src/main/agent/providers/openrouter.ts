@@ -93,6 +93,7 @@ export class OpenRouterProvider implements ModelProvider {
       { kind: 'pkce', label: copy.system.providers.signInOpenrouter },
       { kind: 'apiKey', hint: 'sk-or-…' }
     ],
+    isShareable: true,
     supportsToolResultImages: false,
     supportsUsageLimits: true
   };

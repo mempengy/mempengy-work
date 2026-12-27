@@ -1,4 +1,5 @@
 import type { EventChannel, IpcEvents } from './ipc';
+import type { HostCapability } from './places';
 
 /** Request payload sent to `POST /api/rpc`. */
 export interface RpcRequest {
@@ -28,7 +29,7 @@ export interface WebBootstrap {
   platform: string;
   authenticated: boolean;
   host: WebHostInfo;
-  capabilities: string[];
+  capabilities: HostCapability[];
   appVersion: string;
 }
 
@@ -151,5 +152,5 @@ export interface HostDiscovery {
   mode: 'server' | 'hub';
   auth: 'token' | 'oauth';
   version: string;
-  capabilities: string[];
+  capabilities: HostCapability[];
 }

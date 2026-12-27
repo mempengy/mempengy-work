@@ -5,6 +5,7 @@
 import type { ThreadMode } from './events';
 import type { Limits } from './limits';
 import type { Effect } from './policy';
+import type { HostCapability } from './places';
 
 export interface ToolGroup {
   /** What the group is for, as the agent reads it. */
@@ -95,7 +96,7 @@ export interface FeatureManifest {
   /** Execution environments where this feature can run. Defaults to ['desktop', 'headless']. */
   environments?: readonly RuntimeEnv[];
   /** Capability flags advertised to clients (e.g. 'nativeBrowser', 'livestreamBrowser', 'computer'). */
-  hostCapabilities?: readonly string[];
+  hostCapabilities?: readonly HostCapability[];
   /** What its tools and groups are named after, when that is not its id (`show` for `visuals`: `show_frame`). */
   toolPrefix?: string;
   /** What it may do beyond the rest. See `CAPABILITIES`. */

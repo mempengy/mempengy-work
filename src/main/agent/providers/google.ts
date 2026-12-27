@@ -18,6 +18,7 @@ export class GoogleProvider implements ModelProvider {
     label: 'Google Gemini',
     mark: 'Gm',
     auth: [{ kind: 'apiKey', hint: 'AIza…' }],
+    isShareable: true,
     supportsToolResultImages: true,
     supportsUsageLimits: false
   };

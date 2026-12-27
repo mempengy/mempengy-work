@@ -16,7 +16,7 @@ import { putState, stateOf, STREAMED_EVENTS } from './state/chat-states';
 export { loadedStateOf, stateOf, states, statusOf } from './state/chat-states';
 import { categoryOf } from '../../shared/policy';
 import { emptyQueue, type Queue } from '../../shared/queue';
-import { api } from './api';
+import { api, invokeAtPlace } from './api';
 import { announceSend } from './chat-sends';
 import { clearToolDrafts, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -217,10 +217,9 @@ export function connectAgent() {
       }
     }
 
-    void api.places
-      .invoke(placeId, 'chat:attach', [])
+    void invokeAtPlace(placeId, 'chat:attach')
       .then((result) => {
-        for (const chat of result as { threadId: string }[]) {
+        for (const chat of result) {
           void sync(chat.threadId);
         }
       })

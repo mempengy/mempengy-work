@@ -14,6 +14,7 @@ export class OllamaProvider implements ModelProvider {
     label: 'Ollama (local)',
     mark: 'Ol',
     auth: [{ kind: 'url', defaultUrl: DEFAULT_OLLAMA_URL, label: copy.system.providers.ollamaAddress }],
+    isShareable: false,
     supportsToolResultImages: false,
     supportsUsageLimits: false
   };

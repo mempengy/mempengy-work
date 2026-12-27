@@ -1,6 +1,7 @@
 import { requestClient } from '../platform/node-platform';
 import { requestIdentity, serverUser } from './identity';
 import type { DesktopKeys } from './byok';
+import type { HostCapability } from '../../shared/places';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, normalize, resolve, sep } from 'node:path';
@@ -224,8 +225,8 @@ async function resolveBlobArgs(args: unknown[], blobs: BlobStore): Promise<{ res
   return { resolved, cleanupKeys };
 }
 
-function discoveryCapabilities(options: HttpServerOptions, allowByokHttp: boolean): string[] {
-  const capabilities = new Set(options.host?.capabilities ?? ['livestreamBrowser']);
+function discoveryCapabilities(options: HttpServerOptions, allowByokHttp: boolean): HostCapability[] {
+  const capabilities = new Set<HostCapability>(options.host?.capabilities ?? ['livestreamBrowser']);
   capabilities.delete('byokHttp');
   if (options.desktopKeys) {
     capabilities.add('byok');

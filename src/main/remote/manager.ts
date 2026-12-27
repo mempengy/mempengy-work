@@ -114,7 +114,7 @@ export class RemoteManager {
 
     const argumentsForHost = remoteArguments(id, channel, args);
     if (channel === 'mcp:signin' || channel === 'providers:startDeviceAuth') {
-      await this.invoke(id, 'chat:attach', []);
+      await this.ensureConnection(id).ensureSession();
     }
 
     const result = await this.invoke(id, channel, argumentsForHost);
@@ -131,8 +131,9 @@ export class RemoteManager {
       throw new Error('This cloud does not support personal API keys.');
     }
 
-    await this.invoke(id, 'chat:attach', []);
-    await this.connections.get(id)!.shareKey(key, providerId, authKind);
+    const connection = this.ensureConnection(id);
+    await connection.ensureSession();
+    await connection.shareKey(key, providerId, authKind);
   }
 
   async remove(id: string): Promise<void> {
