@@ -32,10 +32,20 @@ export function detectPort(text: string): number | undefined {
 
 const MAX_RUNNING = 8; // per chat: a dev server, a watcher, a build and a few test runs
 
+/** How the server reaches the jobs a compute runtime runs: they live on that machine, and this is what is done to them there. */
+export interface RemoteJobSource {
+  kill(id: string): void;
+  killThread(threadId: string): void;
+  output(id: string, from: number): Promise<{ text: string; next: number; skipped: number }>;
+  markTold(ids: string[]): void;
+}
+
 interface Job {
   // oxlint-disable-next-line id-denylist -- a property of the job record, not renamed in a pure refactor
   info: JobInfo;
-  handle: SandboxHandle;
+  /** Null for a job that runs on a compute runtime: this record is the server's copy of it. */
+  handle: SandboxHandle | null;
+  source?: RemoteJobSource;
   buf: Buffer;
   dropped: number; // bytes that fell off the front of the buffer
   reported: boolean; // the agent has been told it ended
@@ -202,7 +212,7 @@ export class JobManager {
   async listeningPorts(threadId: string): Promise<Set<number>> {
     const groups = new Set<number>();
     for (const job of this.jobs.values()) {
-      if (job.info.threadId === threadId && job.info.status === 'running' && job.handle.pid) {
+      if (job.info.threadId === threadId && job.info.status === 'running' && job.handle?.pid) {
         groups.add(job.handle.pid);
       }
     }
@@ -243,21 +253,36 @@ export class JobManager {
       return;
     }
 
+    if (j.source) {
+      j.source.kill(id);
+
+      return;
+    }
+
     j.killRequested = true;
     this.signal(j, 'SIGTERM');
     setTimeout(() => j.info.status === 'running' && this.signal(j, 'SIGKILL'), 3000).unref();
   }
 
   private signal(j: Job, sig: NodeJS.Signals) {
-    j.handle.kill(sig);
+    j.handle?.kill(sig);
   }
 
   killThread(threadId: string) {
+    const remote = new Set<RemoteJobSource>();
     for (const j of this.jobs.values()) {
-      if (j.info.threadId === threadId) {
+      if (j.info.threadId !== threadId) {
+        continue;
+      }
+
+      if (j.source) {
+        remote.add(j.source);
+      } else {
         this.kill(j.info.id);
       }
     }
+
+    remote.forEach((source) => source.killThread(threadId));
   }
 
   /** Jobs of this chat that ended and the agent has not been told of. */
@@ -271,6 +296,60 @@ export class JobManager {
       const j = this.jobs.get(id);
       if (j) {
         j.reported = true;
+        j.source?.markTold([id]);
+      }
+    }
+  }
+
+  /** Output of a job, wherever it runs. */
+  async read(id: string, from = 0): Promise<{ text: string; next: number; skipped: number }> {
+    const source = this.jobs.get(id)?.source;
+
+    return source ? source.output(id, from) : this.output(id, from);
+  }
+
+  /** Every job with whether the agent has been told it ended: what a compute runtime sends when it connects, so the server's copy can catch up. */
+  snapshot(): { job: JobInfo; reported: boolean }[] {
+    return [...this.jobs.values()].map((j) => ({ job: { ...j.info }, reported: j.reported }));
+  }
+
+  isReported(id: string): boolean {
+    return this.jobs.get(id)?.reported ?? false;
+  }
+
+  /**
+   * Takes in what a compute runtime says of one of its jobs. The server keeps a copy so the panel, the notices and the agent's
+   * "this finished" notes work as they do for a job it runs itself. A job that ended counts as ended by itself unless it was killed or
+   * the agent was already told.
+   */
+  adopt(latest: JobInfo, source: RemoteJobSource, wasTold = false): void {
+    const known = this.jobs.get(latest.id);
+    const before = known?.info.status;
+    let job: Job;
+    if (known) {
+      // oxlint-disable-next-line id-denylist -- the job record's property name
+      known.info = { ...latest, isCleared: known.info.isCleared || latest.isCleared };
+      known.source = source;
+      known.reported ||= wasTold;
+      job = known;
+    } else {
+      // oxlint-disable-next-line id-denylist -- the job record's property name
+      job = { info: { ...latest }, handle: null, source, buf: Buffer.alloc(0), dropped: 0, reported: wasTold, canNotListen: false };
+      this.jobs.set(latest.id, job);
+    }
+
+    this.emit({ type: known ? 'changed' : 'started', job: { ...job.info } });
+    const isNewlyEnded = latest.status !== 'running' && (before === undefined || before === 'running');
+    if (isNewlyEnded && latest.status !== 'killed' && !job.reported) {
+      this.endListeners.forEach((listener) => listener({ ...job.info }));
+    }
+  }
+
+  /** A compute runtime reconnected and listed the jobs it has. Those of its jobs we thought were running and it no longer has ended without a word. */
+  settle(source: RemoteJobSource, presentIds: Set<string>): void {
+    for (const j of this.jobs.values()) {
+      if (j.source === source && j.info.status === 'running' && !presentIds.has(j.info.id)) {
+        this.adopt({ ...j.info, status: 'failed', exitCode: null, endedAt: Date.now() }, source);
       }
     }
   }

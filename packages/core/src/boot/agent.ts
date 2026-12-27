@@ -20,7 +20,8 @@ import type { Services } from './services';
 import type { Stores } from './stores';
 import { scrubbedEnv } from '../sandbox';
 import { createLocalWorkspace, routeWorkspace, type Workspace } from '../workspace';
-import { currentOwnerId } from '../ownership';
+import { currentOwnerId, LOCAL_OWNER_ID } from '../ownership';
+import { currentChatId } from '../agent/file-stamps';
 import { threadSandbox } from '../thread-sandbox';
 
 export interface AgentPlatform {
@@ -178,7 +179,13 @@ export async function createAgent(parts: AgentParts) {
   const { appDb, threads, settings, providers, sandbox } = models;
   const local = createLocalWorkspace({ sandbox, jobs: services.jobs, search: services.search, snapshots: stores.snapshots });
   // A user whose compute runtime has dialed in is served by it; everyone else by this machine.
-  const workspace = routeWorkspace(local, () => services.runtimes.runtimeFor(currentOwnerId())?.workspace);
+  await services.runtimes.load();
+  const workspace = routeWorkspace(local, () => {
+    const chat = threads.cached(currentChatId());
+    const ownerId = currentOwnerId() === LOCAL_OWNER_ID && chat ? chat.ownerId : currentOwnerId();
+
+    return services.runtimes.runtimeFor(ownerId, chat?.workspaceId ?? '')?.workspace;
+  });
   await stores.projects.ready();
   await threads.hydrateCache();
   const checkpointer = await DatabaseSaver.open(appDb);

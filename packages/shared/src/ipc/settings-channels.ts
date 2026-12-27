@@ -1,6 +1,16 @@
 import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type { Connected } from './common';
-import type { InstructionScope, Profile, ProjectInstructions, ProviderId, PublicSettings, SettingsPatch, UsageReport } from './settings';
+import type {
+  ComputeJoin,
+  ComputeRuntimeInfo,
+  InstructionScope,
+  Profile,
+  ProjectInstructions,
+  ProviderId,
+  PublicSettings,
+  SettingsPatch,
+  UsageReport
+} from './settings';
 
 export type InstructionsTarget = { kind: 'thread'; threadId: string } | { kind: 'project'; projectId: string };
 
@@ -34,6 +44,12 @@ export interface SettingsIpc {
   'usage:daily': (days: number) => UsageReport;
   /** One chat's tokens by model, its helpers' included. */
   'usage:chat': (threadId: string) => UsageReport['models'];
+  /** The compute runtimes the signed-in user has joined to this server. */
+  'compute:list': () => ComputeRuntimeInfo[];
+  /** Joins a new runtime: returns its credential once. `workspaceId` limits it to one workspace. */
+  'compute:join': (label: string, workspaceId?: string) => ComputeJoin;
+  /** Removes a runtime of the user: its credential stops working and its connection is closed. */
+  'compute:remove': (runtimeId: string) => boolean;
   /** Fetches usage / rate-limit windows for one or all connected providers that support it. */
   'providers:usage': (providerId?: string, force?: boolean) => Record<string, ProviderUsage>;
   /** Starts an OAuth device-code sign-in flow for a provider. Progress arrives via `providers:authState`. */

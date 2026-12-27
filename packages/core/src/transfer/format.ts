@@ -58,7 +58,11 @@ export const NOT_EXPORTED: readonly string[] = [
   'artifact_claim_waits',
   'artifact_claims',
   // What each stored blob is worth to its owner: a record of the store, rebuilt as an import saves its blobs.
-  'blob_usage'
+  'blob_usage',
+  // The computers joined to this server and their keys: they belong to the server, not to a user's data, and a key must never be copied out.
+  'compute_runtimes',
+  'migrations_compute',
+  'migrations_compute_lock'
 ];
 export type TableName = (typeof TABLES)[number];
 

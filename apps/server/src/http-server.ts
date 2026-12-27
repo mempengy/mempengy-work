@@ -745,7 +745,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     if (url.pathname === '/api/compute' && options.compute) {
       // A runtime is not a browser or a signed-in user: it has its own credential, which opens this channel and nothing else.
       const header = request.headers.authorization;
-      const runtime = options.compute.authenticate(header?.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : undefined);
+      const runtime = await options.compute.authenticate(header?.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : undefined);
       if (!runtime) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
         socket.destroy();

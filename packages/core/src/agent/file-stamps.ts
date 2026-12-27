@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFileSync, statSync } from 'node:fs';
 import { getConfig } from '@langchain/langgraph';
 
@@ -20,8 +21,21 @@ interface Stamp {
 const stamps = new Map<string, Stamp>();
 const MAX_HASHED = 2 * 1024 * 1024;
 
+const chatScope = new AsyncLocalStorage<string>();
+
+/**
+ * Runs `work` as if inside the chat's run. A compute runtime has no run of its own: control sends the chat's id with each request and
+ * the request runs here, so the record of what the chat has read is kept per chat on the machine that holds the files.
+ */
+export const runInChat = <Result>(chatId: string, work: () => Result): Result => chatScope.run(chatId, work);
+
 /** The chat this code is running for, from the run's config. Empty outside a run (a test, a script). */
-function currentThread(): string {
+export function currentChatId(): string {
+  const named = chatScope.getStore();
+  if (named !== undefined) {
+    return named;
+  }
+
   try {
     const id = getConfig()?.configurable?.thread_id;
 
@@ -31,7 +45,7 @@ function currentThread(): string {
   }
 }
 
-const keyOf = (abs: string, thread: string) => `${thread || currentThread()}\0${abs}`;
+const keyOf = (abs: string, thread: string) => `${thread || currentChatId()}\0${abs}`;
 
 const stampOf = (abs: string): Stamp | null => {
   try {

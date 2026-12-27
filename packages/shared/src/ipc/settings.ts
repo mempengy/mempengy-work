@@ -69,6 +69,23 @@ export interface TokenTotals {
   unreported: number;
 }
 
+/** A compute runtime joined to this server: a machine that serves a user's folders and commands over its own connection. */
+export interface ComputeRuntimeInfo {
+  runtimeId: string;
+  label: string;
+  /** The workspace it serves, or empty for all of the user's workspaces. */
+  workspaceId: string;
+  isConnected: boolean;
+  createdAt: number;
+  lastSeenAt: number | null;
+}
+
+/** What the person is given once, when a runtime is joined. The credential is not kept and cannot be shown again. */
+export interface ComputeJoin {
+  runtimeId: string;
+  credential: string;
+}
+
 /** Token usage over the last days, by the computer's local date. */
 export interface UsageReport {
   /** Oldest first, one for every day in the range, including days with nothing. `day` is YYYY-MM-DD. */

@@ -77,6 +77,8 @@ export interface CachedThreadMeta {
   permission: PermissionMode | null;
   sandbox: boolean | null;
   parentId: string | null;
+  /** The workspace the chat is in, when it is in one. */
+  workspaceId: string | null;
   model: string;
   modes: Set<string>;
 }
@@ -99,6 +101,7 @@ export class ThreadStore {
       permission: row.permission,
       sandbox: row.sandbox === null ? null : Boolean(row.sandbox),
       parentId: row.parent_thread_id,
+      workspaceId: row.workspace_id,
       model: row.model,
       modes: modes ? new Set(modes) : (existing?.modes ?? new Set())
     });
@@ -303,6 +306,7 @@ export class ThreadStore {
       permission,
       sandbox,
       parentId,
+      workspaceId,
       model,
       modes: new Set()
     });
@@ -470,6 +474,10 @@ export class ThreadStore {
         .set({ project_id: projectId, ...(proj ? { workspace_id: proj.workspace_id } : {}) })
         .where('id', '=', id)
         .execute();
+      const moved = this.metaCache.get(id);
+      if (moved && proj) {
+        moved.workspaceId = proj.workspace_id;
+      }
     } else {
       await this.db.updateTable('threads').set({ project_id: null }).where('id', '=', id).execute();
     }
@@ -477,6 +485,10 @@ export class ThreadStore {
 
   async moveWorkspace(id: string, workspaceId: string | null): Promise<void> {
     await this.db.updateTable('threads').set({ workspace_id: workspaceId, project_id: null }).where('id', '=', id).execute();
+    const cached = this.metaCache.get(id);
+    if (cached) {
+      cached.workspaceId = workspaceId;
+    }
   }
 
   async setPlan(id: string, on: boolean): Promise<void> {

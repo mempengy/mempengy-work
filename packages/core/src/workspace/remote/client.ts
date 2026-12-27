@@ -1,6 +1,7 @@
 // The control side of the executor channel: a `Workspace` whose every operation is sent to a compute runtime that dialed in.
 // It is generated from the op table, so a new operation needs no code here. Tools cannot tell it from the local workspace.
 import { randomUUID } from 'node:crypto';
+import { currentChatId } from '../../agent/file-stamps';
 import { decodeRpcValue, encodeRpcValue } from '@mempengy/shared/transport';
 import { isRetryable, kindOfOperation, operationNames, splitOperation, type OperationName } from '../ops';
 import type { FilesScope, Workspace } from '../types';
@@ -57,6 +58,7 @@ export class RemoteRuntime {
   private link: Link | null = null;
   private isReady = false;
   private readonly pending = new Map<string, Pending>();
+  private readonly eventListeners = new Set<(channel: string, payload: unknown) => void>();
   private waiters: { resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }[] = [];
   private graceTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly graceMs: number;
@@ -66,6 +68,11 @@ export class RemoteRuntime {
     this.graceMs = options.graceMs ?? 30_000;
     this.connectTimeoutMs = options.connectTimeoutMs ?? 10_000;
     this.workspace = buildWorkspace((operation, args, extra) => this.call(operation, args, extra));
+  }
+
+  /** Hears what compute reports on its own: a job started, printed or ended. */
+  onEvent(listener: (channel: string, payload: unknown) => void): void {
+    this.eventListeners.add(listener);
   }
 
   get isConnected(): boolean {
@@ -140,6 +147,11 @@ export class RemoteRuntime {
 
         return;
       }
+
+      case 'event':
+        this.eventListeners.forEach((listener) => listener(frame.channel, decodeRpcValue(frame.payload)));
+
+        return;
 
       case 'ping':
         this.send({ type: 'pong' });
@@ -235,7 +247,9 @@ export class RemoteRuntime {
   private async call(operation: OperationName, args: unknown[], { scope, signal }: { scope?: FilesScope; signal?: AbortSignal } = {}): Promise<unknown> {
     await this.waitUntilReady();
     const id = randomUUID();
-    const frame: RequestFrame = { type: 'request', id, op: operation, ...(scope ? { scope } : {}), args: encodeRpcValue(args) };
+    // The chat the call is made for. What a chat has read is recorded on compute, per chat, so the request must say which.
+    const chatId = currentChatId();
+    const frame: RequestFrame = { type: 'request', id, op: operation, ...(scope ? { scope } : {}), ...(chatId ? { chatId } : {}), args: encodeRpcValue(args) };
 
     return new Promise<unknown>((resolve, reject) => {
       this.pending.set(id, { frame, isRetryable: isRetryable(kindOfOperation(operation)), resolve, reject });

@@ -1,48 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { WebSocketServer } from 'ws';
 import { createLocalWorkspace, routeWorkspace } from '@mempengy/core/workspace';
-import { computeUrlOf, dialControl, linkOfSocket, RuntimeRegistry, ComputeRuntime } from '@mempengy/core/workspace/remote';
+import { computeUrlOf, dialControl, RuntimeRegistry, ComputeRuntime } from '@mempengy/core/workspace/remote';
 import { JobManager } from '@mempengy/core/jobs';
 import { SandboxManager } from '@mempengy/core/sandbox';
 import { SearchService } from '@mempengy/core/search';
 import { SnapshotStore } from '@mempengy/core/snapshots';
+import { startHub } from '../support/compute-hub';
+import { storageRegistry } from '@mempengy/core/storage';
+import { EventHub } from '@mempengy/core/platform';
+import { startHttpServer } from '@mempengy/server/http-server';
 import { parseComputeArgs } from '../../apps/cli/src/compute';
-
-function startHub(registry: RuntimeRegistry) {
-  const server = createServer();
-  const wss = new WebSocketServer({ noServer: true });
-  server.on('upgrade', (request, socket, head) => {
-    const header = request.headers.authorization;
-    const runtime = registry.authenticate(header?.startsWith('Bearer ') ? header.slice(7) : undefined);
-    if (request.url !== '/api/compute' || !runtime) {
-      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-      socket.destroy();
-
-      return;
-    }
-
-    wss.handleUpgrade(request, socket, head, (ws) => registry.accept(runtime, linkOfSocket(ws)));
-  });
-
-  return new Promise<{ url: string; close: () => void }>((resolve) =>
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as { port: number };
-      resolve({
-        url: `http://127.0.0.1:${port}`,
-        close: () => {
-          wss.clients.forEach((client) => client.terminate());
-          server.close();
-        }
-      });
-    })
-  );
-}
 
 function makeComputeWorkspace() {
   const sandbox = new SandboxManager();
@@ -55,7 +27,7 @@ function makeComputeWorkspace() {
 test('a compute runtime dials in with its credential and serves its owner, and only its owner', async () => {
   const registry = new RuntimeRegistry({ connectTimeoutMs: 300 });
   const hub = await startHub(registry);
-  const { runtimeId, credential } = registry.issue('alice', 'laptop');
+  const { runtimeId, credential } = await registry.issue('alice', 'laptop');
   const compute = makeComputeWorkspace();
   const folder = mkdtempSync(join(tmpdir(), 'compute-folder-'));
   writeFileSync(join(folder, 'hello.txt'), 'from the laptop');
@@ -100,13 +72,15 @@ test('a compute runtime dials in with its credential and serves its owner, and o
 test('a wrong or revoked credential is turned away at the door', async () => {
   const registry = new RuntimeRegistry();
   const hub = await startHub(registry);
-  const { runtimeId, credential } = registry.issue('alice', 'laptop');
+  const { runtimeId, credential } = await registry.issue('alice', 'laptop');
   try {
-    assert.equal(registry.authenticate(`${credential}x`), null);
-    assert.equal(registry.authenticate(`pgc_${runtimeId}.`), null);
-    assert.equal(registry.authenticate(undefined), null);
-    registry.revoke(runtimeId);
-    assert.equal(registry.authenticate(credential), null);
+    assert.equal(await registry.authenticate(`${credential}x`), null);
+    assert.equal(await registry.authenticate(`pgc_${runtimeId}.`), null);
+    assert.equal(await registry.authenticate(undefined), null);
+    assert.equal(await registry.revoke(runtimeId, 'mallory'), false, 'another owner cannot revoke it');
+    assert.ok(await registry.authenticate(credential));
+    assert.equal(await registry.revoke(runtimeId, 'alice'), true);
+    assert.equal(await registry.authenticate(credential), null);
   } finally {
     hub.close();
   }
@@ -119,4 +93,41 @@ test('compute arguments name the server and take the credential from the environ
   const parsed = parseComputeArgs(['--hub', 'https://x.example'], { PENGY_COMPUTE_CREDENTIAL: 'c' });
   assert.equal(parsed.credential, 'c');
   assert.equal(computeUrlOf('https://x.example'), 'wss://x.example/api/compute');
+});
+
+test('the server accepts a runtime on /api/compute with its own credential, and the master token does not open that door', async () => {
+  const registry = new RuntimeRegistry();
+  const server = await startHttpServer({
+    token: 'master',
+    blobs: storageRegistry.createLazyBlobStore('memory:'),
+    events: new EventHub(),
+    handlers: {},
+    compute: registry
+  });
+  const { runtimeId, credential } = await registry.issue('alice', 'laptop');
+  const compute = makeComputeWorkspace();
+  const runtime = new ComputeRuntime(compute.workspace, { runtimeId });
+  let refusedWith = '';
+  const turnedAway = dialControl(new ComputeRuntime(compute.workspace, { runtimeId }), {
+    url: computeUrlOf(server.url),
+    credential: 'master',
+    onStatus: (status) => void (refusedWith += `${status};`)
+  });
+  const dial = dialControl(runtime, { url: computeUrlOf(server.url), credential });
+  try {
+    for (let i = 0; i < 60 && !registry.list('alice')[0].isConnected; i++) {
+      await sleep(50);
+    }
+
+    assert.equal(registry.list('alice')[0].isConnected, true);
+    assert.ok(!refusedWith.split(';').includes('connected'), 'the master token never got in');
+    assert.equal(registry.runtimeFor('alice')?.isConnected, true);
+  } finally {
+    turnedAway.stop();
+    dial.stop();
+    runtime.stop();
+    compute.jobs.killAll();
+    registry.revokeAll();
+    await server.close();
+  }
 });

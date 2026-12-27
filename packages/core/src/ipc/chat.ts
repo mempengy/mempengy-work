@@ -8,7 +8,7 @@ export const chatHandlers = ({ jobs, sessions, runs, submission, sinkFor }: Deps
 
       return jobs.list(threadId);
     },
-    'jobs:output': (_e, id, from) => jobs.output(id, from),
+    'jobs:output': (_e, id, from) => jobs.read(id, from),
     'jobs:kill': (_e, id) => jobs.kill(id),
     'jobs:clear': (_e, threadId) => jobs.clearFinished(threadId),
     'chat:attach': (e) => {

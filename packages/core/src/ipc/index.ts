@@ -9,6 +9,7 @@ import { dataHandlers } from './data';
 import { tryElectron } from './electron-ui';
 import { extensionsHandlers } from './extensions';
 import { filesHandlers } from './files';
+import { computeHandlers } from './compute';
 import { settingsHandlers } from './settings';
 import { shellHandlers } from './shell';
 import { threadsHandlers } from './threads';
@@ -27,6 +28,7 @@ export function createHandlers(base: IpcDeps): Record<string, (senderId: string,
   const handlers = {
     ...chatHandlers(deps),
     ...settingsHandlers(deps),
+    ...computeHandlers(deps),
     ...shellHandlers(deps),
     ...dataHandlers(deps),
     ...extensionsHandlers(deps),
@@ -80,6 +82,7 @@ export function registerIpc(base: IpcDeps) {
   const handlers = {
     ...chatHandlers(deps),
     ...settingsHandlers(deps),
+    ...computeHandlers(deps),
     ...shellHandlers(deps),
     ...dataHandlers(deps),
     ...extensionsHandlers(deps),

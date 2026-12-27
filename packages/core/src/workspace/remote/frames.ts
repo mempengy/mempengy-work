@@ -73,8 +73,15 @@ export interface UnknownFrame {
   id: string;
 }
 
+/** Something that happened on compute without being asked: a background job started, printed or ended. Not a reply to a request. */
+export interface EventFrame {
+  type: 'event';
+  channel: string;
+  payload: unknown;
+}
+
 export type ControlFrame = WelcomeFrame | RefusedFrame | RequestFrame | ResumeFrame | CancelFrame | PingFrame;
-export type ComputeFrame = HelloFrame | ResponseFrame | UnknownFrame | PingFrame;
+export type ComputeFrame = HelloFrame | ResponseFrame | UnknownFrame | PingFrame | EventFrame;
 
 export const parseFrame = <Frame>(text: string): Frame | null => {
   try {

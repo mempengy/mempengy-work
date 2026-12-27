@@ -26,6 +26,7 @@ import type { UsageStore } from '../usage';
 import type { TranscriptStore } from '../transcript-store';
 import type { ThreadService } from '../thread-service';
 import type { CaptureSource } from '@mempengy/shared/capture';
+import type { RuntimeRegistry } from '../workspace/remote';
 import type { RemoteManager } from '../remote/manager';
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
@@ -41,6 +42,7 @@ export interface Deps {
   threads: ThreadStore;
   transcripts: TranscriptStore;
   usage: UsageStore;
+  runtimes: RuntimeRegistry;
   artifacts: ArtifactStore;
   comments: CommentStore;
   attachments: AttachmentStore;

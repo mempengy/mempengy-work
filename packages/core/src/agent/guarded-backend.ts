@@ -1,6 +1,7 @@
 import { FilesystemBackend } from 'deepagents';
-import { realpath, stat } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
+import { chmod, copyFile, lstat, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { inGitDir } from '@mempengy/shared/sensitive-paths';
 import { readFileSync, statSync } from 'node:fs';
 import { currentFileVersion, noteFile, staleMessage } from './file-stamps';
@@ -11,6 +12,27 @@ export const UNPAGED_READ_LIMIT = 250;
 const MAX_COUNT_BYTES = 2 * 1024 * 1024;
 
 const GIT_REFUSAL = (path: string) => `'${path}' is inside .git, which the file tools never write. Use the git tools to read history.`;
+
+const COPY_PREFIX = '.pengy-';
+const LEFTOVER_AGE_MS = 60_000;
+
+/** A process killed between making a copy and swapping it in leaves the copy behind. Copies of this file that nothing has touched for a minute are removed. */
+async function sweepLeftovers(target: string): Promise<void> {
+  try {
+    const suffix = `-${basename(target)}`;
+    const names = await readdir(dirname(target));
+    const copies = names.filter((name) => name.startsWith(COPY_PREFIX) && name.endsWith(suffix));
+    for (const name of copies) {
+      const path = join(dirname(target), name);
+      const { mtimeMs } = await stat(path);
+      if (Date.now() - mtimeMs > LEFTOVER_AGE_MS) {
+        await rm(path, { force: true });
+      }
+    }
+  } catch {
+    // The folder cannot be listed or the copy is already gone: nothing to sweep.
+  }
+}
 
 function countLines(abs: string): number | null {
   try {
@@ -172,7 +194,7 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
       return { error: stale };
     }
 
-    const out = await super.edit(filePath, oldString, newString, replaceAll);
+    const out = await this.replacing(filePath, true, (path) => super.edit(path, oldString, newString, replaceAll));
     noteFile(this.real(filePath));
     if (out.error && !/^Error: File /.test(out.error)) {
       const hint = this.editHint(filePath, oldString, out.error);
@@ -182,6 +204,46 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
     }
 
     return out;
+  }
+
+  /**
+   * Runs a change on a copy beside the file and swaps the copy in only when it worked, so a crash or a killed process in the middle
+   * of a write leaves the file whole, as it was or as it will be, never cut short. The library changes a file in place.
+   */
+  private async replacing<Result extends { error?: string }>(filePath: string, isEdit: boolean, change: (path: string) => Promise<Result>): Promise<Result> {
+    const target = this.real(filePath);
+    await sweepLeftovers(target);
+    const copyName = `${COPY_PREFIX}${randomUUID()}-${basename(target)}`;
+    const copyPath = join(dirname(target), copyName);
+    const shown = join(dirname(filePath), copyName);
+    let mode = 0o644;
+    try {
+      const existing = await lstat(target);
+      if (existing.isSymbolicLink()) {
+        return await change(filePath);
+      }
+
+      mode = existing.mode & 0o777;
+      if (isEdit) {
+        await copyFile(target, copyPath);
+      }
+    } catch {
+      // No such file yet: the library says so, or creates it, on the copy as it would on the file.
+    }
+
+    try {
+      const out = await change(shown);
+      if (out.error) {
+        return { ...out, error: out.error.split(shown).join(filePath) };
+      }
+
+      await chmod(copyPath, mode);
+      await rename(copyPath, target);
+
+      return out;
+    } finally {
+      await rm(copyPath, { force: true });
+    }
   }
 
   /** What to add to a failed edit's error so the next try can succeed, when the file shows something. */
@@ -212,7 +274,7 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
       return { error: stale };
     }
 
-    const out = await super.write(filePath, content);
+    const out = await this.replacing(filePath, false, (path) => super.write(path, content));
     noteFile(this.real(filePath));
 
     return out;

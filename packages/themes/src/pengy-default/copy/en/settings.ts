@@ -120,6 +120,19 @@ export default {
     sections: 'Settings sections'
   },
   advanced: {
+    computers: {
+      title: 'Your computers',
+      detail:
+        'Run your folders and commands on a computer of your own instead of on this server. The computer connects out to the server; nothing connects in to it.',
+      connected: 'Connected',
+      offline: 'Not connected',
+      remove: 'Remove',
+      add: 'Add a computer',
+      namePlaceholder: 'A name for the computer, such as Work laptop',
+      runThis: 'Run this on the computer, in a terminal:',
+      shownOnce: 'The key in this command is shown once. If you lose it, remove the computer and add it again.',
+      done: 'Done'
+    },
     cli: {
       title: 'Command line',
       detail: (name: string) => `Type mempengy in a terminal to open a folder in ${name}, in Code mode.`,

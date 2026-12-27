@@ -93,6 +93,7 @@ async function buildIpcDeps(parts: HandlerParts) {
     providers,
     providerAuth,
     usage: models.usageStore,
+    runtimes: parts.services.runtimes,
     threads,
     transcripts,
     artifacts,

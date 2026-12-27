@@ -1,6 +1,7 @@
 // The compute side of the executor channel: runs what control asks for against a local workspace and answers. It lives where the
 // folders are. It keeps what it has run for a grace window after the connection drops, so a reconnect can ask how a request ended
 // without running it twice.
+import { runInChat } from '../../agent/file-stamps';
 import { decodeRpcValue, encodeRpcValue } from '@mempengy/shared/transport';
 import { operationNames, splitOperation, type OperationName } from '../ops';
 import type { Workspace } from '../types';
@@ -11,6 +12,8 @@ export interface ComputeRuntimeOptions {
   runtimeId: string;
   /** How long to keep the outcome of a request, and let a request go on running, after the connection drops. */
   graceMs?: number;
+  /** What to tell control about when a connection opens, so it catches up on what happened while it was away. */
+  snapshot?: () => { channel: string; payload: unknown }[];
 }
 
 export class ComputeRuntime {
@@ -46,6 +49,14 @@ export class ComputeRuntime {
       runtimeId: this.options.runtimeId,
       families: [...new Set([...this.known].map((name) => name.split('.')[0]))]
     });
+    for (const { channel, payload } of this.options.snapshot?.() ?? []) {
+      this.push(channel, payload);
+    }
+  }
+
+  /** Tells control something that happened here. Lost if no connection is open: the snapshot at the next connection makes up for it. */
+  push(channel: string, payload: unknown): void {
+    this.send({ type: 'event', channel, payload: encodeRpcValue(payload) });
   }
 
   /** Ends everything still running, as when compute shuts down. */
@@ -159,7 +170,7 @@ export class ComputeRuntime {
       }
 
       const call = (target as Record<string, (...input: unknown[]) => unknown>)[method];
-      const result = await call.apply(target, args);
+      const result = await (frame.chatId ? runInChat(frame.chatId, () => call.apply(target, args)) : call.apply(target, args));
 
       return { type: 'response', id: frame.id, ok: true, result: encodeRpcValue(result) };
     } catch (error) {

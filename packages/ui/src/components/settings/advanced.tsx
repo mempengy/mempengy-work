@@ -5,6 +5,7 @@ import { renderSurface } from '@/surface';
 import { Input } from '../ui/input';
 import { Switch } from '../ui/switch';
 import { CommandLineSection } from './command-line';
+import { ComputersSection } from './computers';
 import { copy } from '@mempengy/themes/active';
 import { findModel, modelLabel } from '@mempengy/shared/model-ref';
 
@@ -135,6 +136,7 @@ export function Advanced() {
       <SandboxSection />
       <ContextSection />
       {renderSurface() !== 'web' && !placeId && <CommandLineSection />}
+      {renderSurface() === 'web' && !placeId && <ComputersSection />}
     </div>
   );
 }

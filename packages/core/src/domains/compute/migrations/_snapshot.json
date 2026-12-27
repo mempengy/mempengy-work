@@ -1,0 +1,48 @@
+{
+  "tables": {
+    "compute_runtimes": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "workspace_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "label": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "secret_hash": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "last_seen_at": {
+          "type": "bigint"
+        }
+      },
+      "indexes": [
+        {
+          "name": "compute_runtimes_owner",
+          "columns": ["owner_id"]
+        }
+      ]
+    }
+  }
+}
