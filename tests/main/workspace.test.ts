@@ -6,7 +6,33 @@ import { join } from 'node:path';
 import { JobManager } from '@mempengy/core/jobs';
 import { SandboxManager } from '@mempengy/core/sandbox';
 import { SearchService } from '@mempengy/core/search';
-import { createLocalWorkspace, isRetryable, kindOfOperation, operationNames, splitOperation, type OperationName } from '@mempengy/core/workspace';
+import {
+  createLocalWorkspace,
+  isRetryable,
+  kindOfOperation,
+  operationNames,
+  splitOperation,
+  type OperationName,
+  type Workspace
+} from '@mempengy/core/workspace';
+
+async function isRunning(workspace: Workspace, jobId: string) {
+  const job = await workspace.jobs.get(jobId);
+
+  return job?.status === 'running';
+}
+
+async function hasPrinted(workspace: Workspace, jobId: string, text: string) {
+  const output = await printed(workspace, jobId);
+
+  return output.includes(text);
+}
+
+async function printed(workspace: Workspace, jobId: string) {
+  const output = await workspace.jobs.output(jobId);
+
+  return output.text;
+}
 
 const UNSANDBOXED = { enabled: false, network: true } as const;
 
@@ -119,20 +145,21 @@ test('jobs start a command, report its output and stop it', async () => {
     const job = await workspace.jobs.start('chat-1', folder, 'echo started; sleep 30', { sandbox: UNSANDBOXED });
     assert.equal(job.status, 'running');
 
-    for (let attempt = 0; attempt < 50 && !(await workspace.jobs.output(job.id)).text.includes('started'); attempt++) {
+    for (let attempt = 0; attempt < 50 && !(await hasPrinted(workspace, job.id, 'started')); attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
-    assert.match((await workspace.jobs.output(job.id)).text, /started/);
-    assert.equal((await workspace.jobs.list('chat-1')).length, 1);
+    assert.match(await printed(workspace, job.id), /started/);
+    const listed = await workspace.jobs.list('chat-1');
+    assert.equal(listed.length, 1);
     assert.deepEqual(await workspace.jobs.listeningPorts('chat-1'), []);
 
     await workspace.jobs.kill(job.id);
-    for (let attempt = 0; attempt < 50 && (await workspace.jobs.get(job.id))?.status === 'running'; attempt++) {
+    for (let attempt = 0; attempt < 50 && (await isRunning(workspace, job.id)); attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
-    assert.notEqual((await workspace.jobs.get(job.id))?.status, 'running');
+    assert.equal(await isRunning(workspace, job.id), false);
   } finally {
     close();
   }
@@ -143,12 +170,12 @@ test('a job read from the workspace is a copy: it does not change until it is re
   try {
     const job = await workspace.jobs.start('chat-2', folder, 'sleep 30', { sandbox: UNSANDBOXED });
     await workspace.jobs.kill(job.id);
-    for (let attempt = 0; attempt < 50 && (await workspace.jobs.get(job.id))?.status === 'running'; attempt++) {
+    for (let attempt = 0; attempt < 50 && (await isRunning(workspace, job.id)); attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
     assert.equal(job.status, 'running');
-    assert.notEqual((await workspace.jobs.get(job.id))?.status, 'running');
+    assert.equal(await isRunning(workspace, job.id), false);
   } finally {
     close();
   }

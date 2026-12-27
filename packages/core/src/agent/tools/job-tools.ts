@@ -24,6 +24,20 @@ export async function waitUntil(done: () => boolean | Promise<boolean>, seconds:
   }
 }
 
+/** Whether the job is still running now. A job that cannot be found is not. */
+async function isRunning(jobs: WorkspaceJobs, jobId: string): Promise<boolean> {
+  const job = await jobs.get(jobId);
+
+  return job?.status === 'running';
+}
+
+/** Whether the job has printed anything since `from`. */
+async function hasOutputSince(jobs: WorkspaceJobs, jobId: string, from: number): Promise<boolean> {
+  const output = await jobs.output(jobId, from);
+
+  return output.text.length > 0;
+}
+
 /** A job the agent has seen end is not news to it any more. */
 function markSeen(jobs: WorkspaceJobs, seen: { id: string; status: string }[]) {
   return jobs.markTold(seen.filter((job) => job.status !== 'running').map((job) => job.id));
@@ -121,7 +135,7 @@ function jobStatusTool(jobs: WorkspaceJobs) {
           throw new Error('No such job in this chat.');
         }
 
-        await waitUntil(async () => (await jobs.get(job_id))?.status !== 'running', wait_seconds, config?.signal);
+        await waitUntil(async () => !(await isRunning(jobs, job_id)), wait_seconds, config?.signal);
         const j = (await jobs.get(job_id)) ?? found;
         await markSeen(jobs, [j]);
 
@@ -154,11 +168,7 @@ function jobOutputTool(jobs: WorkspaceJobs) {
       }
 
       // Nothing new yet: wait for output or for the job to end.
-      await waitUntil(
-        async () => (await jobs.get(job_id))?.status !== 'running' || (await jobs.output(job_id, from ?? 0)).text.length > 0,
-        wait_seconds,
-        config?.signal
-      );
+      await waitUntil(async () => !(await isRunning(jobs, job_id)) || (await hasOutputSince(jobs, job_id, from ?? 0)), wait_seconds, config?.signal);
       const output = await jobs.output(job_id, from ?? 0);
       const j = (await jobs.get(job_id)) ?? found;
       await markSeen(jobs, [j]);

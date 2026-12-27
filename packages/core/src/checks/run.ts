@@ -4,7 +4,7 @@ import type { Check } from './detect';
 import { javaHomeFor } from './java';
 import { parseFailures, tailLines } from './parse';
 import { JVM_COMMAND } from '../sandbox/java-tmp';
-import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../sandbox';
+import { scrubbedEnv, type SandboxSettings } from '../sandbox';
 import { blockedHintMessage } from '../agent/tools/shell-tools';
 
 const CHECK_TIMEOUT_SEC = 300;
