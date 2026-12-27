@@ -1,4 +1,12 @@
-import { type CustomProvider, type HelperModels, type ModelEntry, type Orchestrator, type Profile, DEFAULT_PERSONA, ORCHESTRATOR_OFF } from '@mempengy/shared/ipc';
+import {
+  type CustomProvider,
+  type HelperModels,
+  type ModelEntry,
+  type Orchestrator,
+  type Profile,
+  DEFAULT_PERSONA,
+  ORCHESTRATOR_OFF
+} from '@mempengy/shared/ipc';
 import { readJson } from '../json-file';
 import { DEFAULT_PERMISSION_MODE, type PermissionMode, type SandboxConfig } from '@mempengy/shared/events';
 import { DEFAULT_PARALLEL_AGENTS } from '@mempengy/shared/parallel-agents';

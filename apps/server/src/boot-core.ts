@@ -56,8 +56,10 @@ export interface BootCoreOptions {
 
 function loadOAuthThemeCss(appPath?: string): string {
   const candidates = [
-    fileURLToPath(new URL(`../../themes/${theme.id}/tokens.css`, import.meta.url)),
-    join(appPath ?? process.cwd(), 'src', 'themes', theme.id, 'tokens.css')
+    // From source (apps/server/src) and from the built entry (apps/server/dist): both are one folder below apps/server.
+    fileURLToPath(new URL(`../../../packages/themes/src/${theme.id}/tokens.css`, import.meta.url)),
+    // From a chunk of the built server, or when the app is somewhere else: the Docker image keeps packages/themes/src under its working directory.
+    join(appPath ?? process.cwd(), 'packages', 'themes', 'src', theme.id, 'tokens.css')
   ];
   const cssPath = candidates.find((candidate) => existsSync(candidate));
   if (!cssPath) {
@@ -110,7 +112,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   const managedProviders = options.providersFile ? await loadManagedModels(options.providersFile) : [];
   const desktopKeys = options.allowByok ? new DesktopKeys() : undefined;
   const library = await openLibrary(paths, shutdown, options.database, options.databaseUrl, options.blobUrl);
-  const models = createModels(paths, shutdown, library, {
+  const models = createModels(paths, shutdown, library, mainFeatures, {
     cipher: platform.cipher,
     openExternal: (url) => void platform.openExternal(url),
     providers: desktopKeys ? [...managedProviders, ...desktopKeys.providers] : managedProviders
@@ -153,6 +155,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   let sessions: SessionStore | undefined;
 
   const agent = await createAgent({
+    mainFeatures,
     paths,
     models,
     stores,

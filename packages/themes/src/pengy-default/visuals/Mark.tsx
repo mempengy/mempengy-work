@@ -1,4 +1,5 @@
-import { cn } from '@mempengy/ui/lib/utils';
+/** Joins the class names that are set; a theme cannot reach the UI package's `cn`. */
+const cn = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ');
 
 /** The logo's line work, shared with the onboarding illustrations. */
 export const PENGY_PATHS = {

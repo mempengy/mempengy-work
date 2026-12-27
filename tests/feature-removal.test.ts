@@ -1,17 +1,19 @@
-// The proof that the core does not depend on a feature: take the feature's folder and its lines in the three registries away from a copy
+// The proof that the core does not depend on a feature: take the feature's folders (its package folder and its half in the shared package) and its lines in the three registries away from a copy
 // of the code, and the rest still type-checks. A feature that other code needs fails here, with what the compiler says.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { featureIds, featureRegistries, featuresSource, repoRoot, sharedFeaturesSource } from './support/repo-paths';
 
-const root = join(import.meta.dirname, '..');
-const SIDES = ['main', 'renderer', 'shared'];
-const features = readdirSync(join(root, 'contrib'), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name);
+const root = repoRoot;
+const features = featureIds();
+/** The folders that hold workspace code (a package or app each, with its source in `src`): what the copy takes along and type-checks. */
+const CODE_FOLDERS = ['packages', 'apps', 'modules'].filter((folder) => existsSync(join(root, folder)));
+/** The registry of each side: the lines that name a feature are taken out of all three. */
+const REGISTRIES = Object.values(featureRegistries);
 
 /** A registry's text without a feature: its import lines, and the names they brought in, where the list uses them. */
 export function withoutFeature(registry: string, feature: string): string {
@@ -37,19 +39,21 @@ for (const feature of features) {
     const copyDirectory = mkdtempSync(join(tmpdir(), `without-${feature}-`));
     try {
       const keep = (source: string) => !/(^|\/)(node_modules|\.git)(\/|$)/.test(source);
-      for (const folder of ['src', 'contrib']) {
+      for (const folder of CODE_FOLDERS) {
         cpSync(join(root, folder), join(copyDirectory, folder), { recursive: true, filter: keep });
       }
 
-      rmSync(join(copyDirectory, 'contrib', feature), { recursive: true });
-      for (const side of SIDES) {
-        const file = join(copyDirectory, 'contrib', `${side}.ts`);
+      // A feature is two folders: its own package folder, and its manifest, common code and copy in the shared package.
+      rmSync(join(copyDirectory, featuresSource, feature), { recursive: true });
+      rmSync(join(copyDirectory, sharedFeaturesSource, feature), { recursive: true, force: true });
+      for (const registry of REGISTRIES) {
+        const file = join(copyDirectory, registry);
         writeFileSync(file, withoutFeature(readFileSync(file, 'utf8'), feature));
       }
 
       symlinkSync(join(root, 'node_modules'), join(copyDirectory, 'node_modules'));
       const config = JSON.parse(readFileSync(join(root, 'tsconfig.json'), 'utf8'));
-      writeFileSync(join(copyDirectory, 'tsconfig.json'), JSON.stringify({ ...config, include: ['src', 'contrib'] }));
+      writeFileSync(join(copyDirectory, 'tsconfig.json'), JSON.stringify({ ...config, include: CODE_FOLDERS.map((folder) => `${folder}/*/src`) }));
       try {
         execFileSync(join(root, 'node_modules', '.bin', 'tsc'), ['--noEmit', '-p', copyDirectory], { encoding: 'utf8', stdio: 'pipe' });
       } catch (e) {

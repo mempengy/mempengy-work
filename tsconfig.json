@@ -12,6 +12,10 @@
       "@/*": ["./packages/ui/src/*"],
       "react": ["./node_modules/preact/compat"],
       "react-dom": ["./node_modules/preact/compat"],
+      "@mempengy/hub-sdk": ["./packages/hub-sdk/src/index.ts"],
+      "@mempengy/hub-sdk/*": ["./packages/hub-sdk/src/*"],
+      "@mempengy/model-authorizer-groups": ["./modules/model-authorizer-groups/src/index.ts"],
+      "@mempengy/model-authorizer-groups/package.json": ["./modules/model-authorizer-groups/package.json"],
       "@mempengy/shared/*": ["./packages/shared/src/*"],
       "@mempengy/themes/*": ["./packages/themes/src/*"],
       "@mempengy/core/*": ["./packages/core/src/*"],
@@ -24,5 +28,5 @@
       "@mempengy/web/*": ["./apps/web/src/*"]
     }
   },
-  "include": ["apps", "packages", "tests", "evals", "electron.vite.config.ts"]
+  "include": ["apps", "packages", "tools", "tests", "evals"]
 }

@@ -9,5 +9,9 @@
     "@mempengy/shared": "*",
     "@mempengy/ui": "*",
     "preact": "^11.3.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
   }
 }

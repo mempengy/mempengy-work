@@ -3,3 +3,4 @@ out/
 release/
 evals/results/*.jsonl
 .theming-baseline/
+dist/

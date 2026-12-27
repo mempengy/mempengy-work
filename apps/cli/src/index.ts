@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { profileById, PROFILES } from '@mempengy/core/agent/profiles';
 import { createHeadlessModels } from '@mempengy/core/headless/models';
+import { mainFeatures } from '@mempengy/features/main';
 import { exitCodeForOutcome, runHeadless } from '@mempengy/core/headless/runner';
 import { CLI_HELP, CliUsageError, parseCliArgs, resolvePrompt, resolveWorkspace } from './args';
 import { createOutputWriter } from './output';
@@ -76,6 +77,7 @@ async function main(): Promise<void> {
 
   try {
     const result = await runHeadless({
+      mainFeatures,
       workspace,
       prompt,
       model: parsed.model,

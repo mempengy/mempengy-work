@@ -42,7 +42,7 @@ fi
 
 echo "==> Packaging with electron-builder..."
 # shellcheck disable=SC2086
-npx electron-builder --config electron-builder.yml $SIGN_ARGS $EXTRA_ARGS
+npx electron-builder --config apps/desktop/electron-builder.yml $SIGN_ARGS $EXTRA_ARGS
 
 echo "==> Release artifacts in release/:"
 ls -lh release/

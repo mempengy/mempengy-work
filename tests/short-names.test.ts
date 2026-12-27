@@ -2,10 +2,10 @@
 // Renaming some lowers the number: run `UPDATE_NAMES_BASELINE=1 npm test` to record it, so it cannot creep back.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fromRoot, productSourceFiles } from './support/repo-paths';
 
-const root = join(import.meta.dirname, '..');
 const baselineFile = join(import.meta.dirname, 'short-names-baseline.json');
 
 /** Abbreviations with a plain spelling. `e` (an event or a caught error), `i`, `j` and `_` are conventions and stay allowed. */
@@ -13,18 +13,6 @@ const SHORT_NAMES = ['cfg', 'ctx', 'ev', 'err', 'opts', 'msg', 'res', 'req', 'cb
 const NAME = SHORT_NAMES.join('|');
 /** Where a name is declared: a variable, a parameter (after `(` or `,`, followed by a type, a default, `,` or `)`), or an arrow function's single parameter. */
 const DECLARATION = new RegExp(`\\b(?:const|let|var)\\s+(?:${NAME})\\b|[(,]\\s*(?:${NAME})\\s*[?:,=)]|\\b(?:${NAME})\\s*=>`, 'g');
-
-function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const entryPath = join(dir, entry);
-
-    if (statSync(entryPath).isDirectory()) {
-      return sources(entryPath);
-    }
-
-    return /\.tsx?$/.test(entry) && !entry.endsWith('.d.ts') ? [entryPath] : [];
-  });
-}
 
 /** The abbreviated names declared in a file, counted on the source with comments and string literals blanked out. */
 export function shortNameCount(text: string): number {
@@ -38,10 +26,10 @@ export function shortNameCount(text: string): number {
 }
 
 const counts: Record<string, number> = {};
-for (const file of [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))]) {
-  const count = shortNameCount(readFileSync(file, 'utf8'));
+for (const file of productSourceFiles()) {
+  const count = shortNameCount(readFileSync(fromRoot(file), 'utf8'));
   if (count) {
-    counts[relative(root, file)] = count;
+    counts[file] = count;
   }
 }
 

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { mainFeatures } from '@mempengy/features/main';
+import type { MainFeature } from '../contrib-host/types';
 import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders, type ModelProvider } from '../agent/providers';
 import { createRejectedRequestFetch } from '../agent/providers/rejected-requests';
 import { tryElectron } from '../ipc/electron-ui';
@@ -43,6 +43,7 @@ export function createModels(
   paths: AppPaths,
   shutdown: Shutdown,
   { estimateDatabaseBytes, openFeature, appDb, threads }: Library,
+  mainFeatures: readonly MainFeature[],
   platform: ModelsPlatform = defaultModelsPlatform()
 ) {
   const { cipher, openExternal } = platform;

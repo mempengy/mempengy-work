@@ -13,7 +13,7 @@ import { openAppDatabase } from '@mempengy/core/domains';
 import { storageRegistry } from '@mempengy/core/storage';
 import { ArtifactStore } from '@mempengy/core/artifacts';
 import { CommentStore } from '@mempengy/core/comments';
-import { mainFeatures } from '@mempengy/features/main';
+import type { MainFeature } from '@mempengy/core/contrib-host/types';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import type { AppPaths } from '@mempengy/core/paths';
 import type { PermissionMode } from '@mempengy/shared/events';
@@ -45,7 +45,7 @@ function connect(paths: AppPaths) {
 }
 
 /** A throwaway chat and workspace, with an agent that has the document and ask tools, and the tools features bring for it. */
-async function createWorkbench(providers: ProviderRegistry, model: string) {
+async function createWorkbench(providers: ProviderRegistry, model: string, mainFeatures: readonly MainFeature[]) {
   const ws = mkdtempSync(join(tmpdir(), 'pengy-e2e-'));
   const appDb = await openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
   const th = await new ThreadStore(appDb).create(ws, model, { title: 'e2e' });
@@ -101,13 +101,13 @@ async function report({ ws, store, cs, benches, spill, runOptions }: Awaited<Ret
   }
 }
 
-export async function runE2e(paths: AppPaths) {
+export async function runE2e(paths: AppPaths, mainFeatures: readonly MainFeature[]) {
   const { providers, model } = connect(paths);
   if (!model) {
     return app.exit(2);
   }
 
-  const bench = await createWorkbench(providers, model);
+  const bench = await createWorkbench(providers, model, mainFeatures);
   const { svc, runOptions, benches } = bench;
   const { events, streamed, emit } = createRecorder();
   const prompt =

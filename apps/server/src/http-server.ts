@@ -9,7 +9,15 @@ import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
-import { decodeRpcValue, encodeRpcValue, isBlobArgRef, type HostDiscovery, type RpcRequest, type RpcResponse, type WebBootstrap } from '@mempengy/shared/transport';
+import {
+  decodeRpcValue,
+  encodeRpcValue,
+  isBlobArgRef,
+  type HostDiscovery,
+  type RpcRequest,
+  type RpcResponse,
+  type WebBootstrap
+} from '@mempengy/shared/transport';
 import type { BlobStore } from '@mempengy/core/storage';
 import type { EventHub } from '@mempengy/core/platform/types';
 import { theme } from '@mempengy/themes/active';

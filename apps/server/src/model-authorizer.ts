@@ -1,53 +1,9 @@
-/** The verified identity available to an administrator-installed model authorizer. */
-export interface ModelAuthorizerUser {
-  issuer: string;
-  id: string;
-  sessionGeneration: string;
-  name?: string;
-  email?: string;
-  claims: Readonly<Record<string, unknown>>;
-  credentials?: { accessToken?: string; refreshToken?: string };
-}
+import { validateModelHeaders } from '@mempengy/hub-sdk/model-authorizer';
+import type { ModelAuthorization, ModelAuthorizationInput, ModelAuthorizer } from '@mempengy/hub-sdk/model-authorizer';
 
-export interface ModelAuthorizationInput {
-  user: ModelAuthorizerUser;
-  provider: { id: string; name: string };
-  model: { id: string; upstreamModel: string; name: string };
-  signal: AbortSignal;
-}
-
-export type ModelAuthorization = { allowed: true; headers: Record<string, string>; cacheTtlSeconds: number } | { allowed: false; cacheTtlSeconds: number };
-
-export interface ModelAuthorizer {
-  authorize(input: ModelAuthorizationInput): Promise<ModelAuthorization>;
-}
-
-const FORBIDDEN_HEADERS = new Set([
-  'connection',
-  'content-length',
-  'host',
-  'keep-alive',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'te',
-  'trailer',
-  'transfer-encoding',
-  'upgrade'
-]);
-
-/** Validate and normalize headers before they are applied to an upstream request. */
-export function validateModelHeaders(values: Record<string, string>): Record<string, string> {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(values)) {
-    if (typeof value !== 'string' || FORBIDDEN_HEADERS.has(name.toLowerCase())) {
-      throw new Error('Invalid provider header');
-    }
-
-    headers.set(name, value);
-  }
-
-  return Object.fromEntries(headers.entries());
-}
+// The contract lives in the SDK; these re-exports keep Stage 2 imports working.
+export { validateModelHeaders } from '@mempengy/hub-sdk/model-authorizer';
+export type { ModelAuthorization, ModelAuthorizationInput, ModelAuthorizer, ModelAuthorizerUser } from '@mempengy/hub-sdk/model-authorizer';
 
 interface CacheEntry {
   result: ModelAuthorization;

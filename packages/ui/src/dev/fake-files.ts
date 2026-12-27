@@ -91,7 +91,7 @@ export const fileAnswers: Answers = {
       return fromFeature;
     }
 
-    const { writeDocx } = await import('@mempengy/core/agent/documents/documents');
+    const { writeDocx } = await import('@mempengy/shared/docx-writer');
     const bytes = (await writeDocx(
       '# Quarterly summary\n\nRevenue grew **18%** on strong renewals.\n\n## Highlights\n\n- Renewals up 22%\n- Churn at 2.1%\n\n| Region | Revenue |\n| --- | --- |\n| EMEA | $4.2M |\n| APAC | $3.1M |',
       'uint8array'

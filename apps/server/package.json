@@ -8,10 +8,17 @@
     "@langchain/core": "^1.5.6",
     "@mempengy/core": "*",
     "@mempengy/features": "*",
+    "@mempengy/hub-sdk": "*",
+    "@mempengy/model-authorizer-groups": "*",
     "@mempengy/shared": "*",
     "@mempengy/themes": "*",
     "langchain": "^1.6.13",
     "ws": "^8.23.4",
     "yaml": "^2.9.1"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js --static-dir ../web/dist"
   }
 }

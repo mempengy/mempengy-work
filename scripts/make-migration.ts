@@ -45,13 +45,13 @@ export function targetPaths(repoRoot: string, target: string): MigrationTargetIn
       throw new Error(`Invalid domain name "${domainId}".`);
     }
 
-    const domainDir = join(repoRoot, 'src/main/domains', domainId);
+    const domainDir = join(repoRoot, 'packages/core/src/domains', domainId);
     if (!existsSync(domainDir)) {
-      throw new Error(`Domain folder not found: src/main/domains/${domainId}`);
+      throw new Error(`Domain folder not found: packages/core/src/domains/${domainId}`);
     }
 
     const migrationsDir = join(domainDir, 'migrations');
-    const storagePath = relative(migrationsDir, join(repoRoot, 'src/main/storage')).replaceAll('\\', '/');
+    const storagePath = relative(migrationsDir, join(repoRoot, 'packages/core/src/storage')).replaceAll('\\', '/');
 
     return {
       id: target,
@@ -65,13 +65,14 @@ export function targetPaths(repoRoot: string, target: string): MigrationTargetIn
     throw new Error(`Invalid feature name "${target}". Use "domain:<name>" or a contrib feature id (lowercase letters, digits, hyphens).`);
   }
 
-  const featureDir = join(repoRoot, 'contrib', target);
+  const featureDir = join(repoRoot, 'packages/features/src', target);
   if (!existsSync(featureDir)) {
-    throw new Error(`Feature folder not found: contrib/${target}`);
+    throw new Error(`Feature folder not found: packages/features/src/${target}`);
   }
 
   const migrationsDir = join(featureDir, 'server/migrations');
-  const featureApiPath = relative(migrationsDir, join(repoRoot, 'src/feature-api/main')).replaceAll('\\', '/');
+  // A feature reaches the engine through the facade package, by its package name rather than a relative path.
+  const featureApiPath = '@mempengy/feature-api/main';
 
   return {
     id: target,
@@ -81,11 +82,11 @@ export function targetPaths(repoRoot: string, target: string): MigrationTargetIn
   };
 }
 
-/** Discovers all schema targets uniformly across `src/main/domains/*` and `contrib/*`. */
+/** Discovers all schema targets uniformly across `packages/core/src/domains/*` and `packages/features/src/*`. */
 export function discoverSchemaTargets(repoRoot: string): string[] {
   const targets: string[] = [];
 
-  const domainsDir = join(repoRoot, 'src/main/domains');
+  const domainsDir = join(repoRoot, 'packages/core/src/domains');
   if (existsSync(domainsDir)) {
     for (const entry of readdirSync(domainsDir, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name))) {
       if (entry.isDirectory() && existsSync(join(domainsDir, entry.name, 'schema.ts'))) {
@@ -94,7 +95,7 @@ export function discoverSchemaTargets(repoRoot: string): string[] {
     }
   }
 
-  const contribDir = join(repoRoot, 'contrib');
+  const contribDir = join(repoRoot, 'packages/features/src');
   if (existsSync(contribDir)) {
     for (const entry of readdirSync(contribDir, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name))) {
       if (entry.isDirectory() && existsSync(join(contribDir, entry.name, 'server/schema.ts'))) {
