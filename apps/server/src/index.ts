@@ -84,6 +84,7 @@ async function main() {
       locateWorkspaceFile: core.locateWorkspaceFile,
       handleOAuthCallback: core.handleOAuthCallback,
       desktopKeys: core.desktopKeys,
+      compute: core.compute,
       state,
       createHub: hubFactory(hubConfig),
       allowByokHttp: process.env.PENGY_ALLOW_BYOK_HTTP === 'true',

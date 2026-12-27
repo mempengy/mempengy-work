@@ -1,0 +1,294 @@
+// The control side of the executor channel: a `Workspace` whose every operation is sent to a compute runtime that dialed in.
+// It is generated from the op table, so a new operation needs no code here. Tools cannot tell it from the local workspace.
+import { randomUUID } from 'node:crypto';
+import { decodeRpcValue, encodeRpcValue } from '@mempengy/shared/transport';
+import { isRetryable, kindOfOperation, operationNames, splitOperation, type OperationName } from '../ops';
+import type { FilesScope, Workspace } from '../types';
+import { API_VERSION, parseFrame, type ComputeFrame, type ControlFrame, type RequestFrame, type ResponseFrame } from './frames';
+import type { Link } from './link';
+
+/** The connection dropped after a request that changes things was sent. It may or may not have happened. */
+export class InterruptedError extends Error {
+  override readonly name = 'InterruptedError';
+
+  constructor(operation: string) {
+    super(`The connection to the workspace was lost while ${operation} was running, so it is unknown whether it finished. Check before repeating it.`);
+  }
+}
+
+/** No compute runtime is connected for this workspace, and none connected in time. */
+export class ComputeUnavailableError extends Error {
+  override readonly name = 'ComputeUnavailableError';
+  readonly code = 'no_compute';
+
+  constructor() {
+    super('No compute is connected to this workspace yet.');
+  }
+}
+
+/** An error raised on compute, with the message and code it had there. */
+export class RemoteError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+    readonly remoteName?: string
+  ) {
+    super(message);
+  }
+}
+
+interface Pending {
+  frame: RequestFrame;
+  isRetryable: boolean;
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+}
+
+export interface RemoteRuntimeOptions {
+  /** How long a dropped connection may take to come back before requests in flight are given up. */
+  graceMs?: number;
+  /** How long a request waits for a runtime that is not connected yet. */
+  connectTimeoutMs?: number;
+}
+
+export class RemoteRuntime {
+  readonly workspace: Workspace;
+  runtimeId: string | null = null;
+  private link: Link | null = null;
+  private isReady = false;
+  private readonly pending = new Map<string, Pending>();
+  private waiters: { resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }[] = [];
+  private graceTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly graceMs: number;
+  private readonly connectTimeoutMs: number;
+
+  constructor(options: RemoteRuntimeOptions = {}) {
+    this.graceMs = options.graceMs ?? 30_000;
+    this.connectTimeoutMs = options.connectTimeoutMs ?? 10_000;
+    this.workspace = buildWorkspace((operation, args, extra) => this.call(operation, args, extra));
+  }
+
+  get isConnected(): boolean {
+    return this.isReady;
+  }
+
+  /** Takes a connection a compute runtime opened. A second one replaces the first, as after a reconnect. */
+  attach(link: Link): void {
+    this.link?.close();
+    this.link = link;
+    link.onMessage((text) => {
+      if (this.link === link) {
+        this.receive(link, text);
+      }
+    });
+    link.onClose(() => {
+      if (this.link === link) {
+        this.lost();
+      }
+    });
+  }
+
+  close(): void {
+    this.link?.close();
+    this.link = null;
+    this.isReady = false;
+    this.failEverything(new ComputeUnavailableError());
+  }
+
+  private send(frame: ControlFrame): void {
+    this.link?.send(JSON.stringify(frame));
+  }
+
+  private receive(link: Link, text: string): void {
+    const frame = parseFrame<ComputeFrame>(text);
+    if (!frame) {
+      return;
+    }
+
+    switch (frame.type) {
+      case 'hello': {
+        if (frame.apiVersion !== API_VERSION) {
+          this.send({
+            type: 'refused',
+            reason: `This compute runtime speaks version ${frame.apiVersion} of the workspace protocol and this server speaks ${API_VERSION}. Update whichever is older.`
+          });
+          link.close();
+
+          return;
+        }
+
+        this.runtimeId = frame.runtimeId;
+        this.send({ type: 'welcome', apiVersion: API_VERSION });
+        this.becameReady();
+
+        return;
+      }
+
+      case 'response':
+        this.settle(frame);
+
+        return;
+
+      case 'unknown': {
+        const entry = this.pending.get(frame.id);
+        if (entry?.isRetryable) {
+          this.send(entry.frame);
+        } else if (entry) {
+          this.pending.delete(frame.id);
+          entry.reject(new InterruptedError(entry.frame.op));
+        }
+
+        return;
+      }
+
+      case 'ping':
+        this.send({ type: 'pong' });
+
+        return;
+
+      default:
+    }
+  }
+
+  private becameReady(): void {
+    this.isReady = true;
+    if (this.graceTimer) {
+      clearTimeout(this.graceTimer);
+      this.graceTimer = null;
+    }
+
+    // What was in flight when the last connection dropped: ask compute how it ended, or send a read again.
+    for (const [id, entry] of this.pending) {
+      this.send(entry.isRetryable ? entry.frame : { type: 'resume', id });
+    }
+
+    for (const waiter of this.waiters) {
+      clearTimeout(waiter.timer);
+      waiter.resolve();
+    }
+
+    this.waiters = [];
+  }
+
+  private lost(): void {
+    this.link = null;
+    this.isReady = false;
+    if (this.pending.size > 0 && !this.graceTimer) {
+      this.graceTimer = setTimeout(() => {
+        this.graceTimer = null;
+        for (const [id, entry] of [...this.pending]) {
+          this.pending.delete(id);
+          entry.reject(new InterruptedError(entry.frame.op));
+        }
+      }, this.graceMs);
+      this.graceTimer.unref?.();
+    }
+  }
+
+  private failEverything(error: Error): void {
+    if (this.graceTimer) {
+      clearTimeout(this.graceTimer);
+      this.graceTimer = null;
+    }
+
+    for (const [id, entry] of [...this.pending]) {
+      this.pending.delete(id);
+      entry.reject(error);
+    }
+
+    for (const waiter of this.waiters) {
+      clearTimeout(waiter.timer);
+      waiter.reject(error);
+    }
+
+    this.waiters = [];
+  }
+
+  private settle(frame: ResponseFrame): void {
+    const entry = this.pending.get(frame.id);
+    if (!entry) {
+      return;
+    }
+
+    this.pending.delete(frame.id);
+    if (frame.ok) {
+      entry.resolve(decodeRpcValue(frame.result));
+    } else {
+      entry.reject(new RemoteError(frame.error?.message ?? 'The workspace failed.', frame.error?.code, frame.error?.name));
+    }
+  }
+
+  private waitUntilReady(): Promise<void> {
+    if (this.isReady) {
+      return Promise.resolve();
+    }
+
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.waiters = this.waiters.filter((waiter) => waiter.timer !== timer);
+        reject(new ComputeUnavailableError());
+      }, this.connectTimeoutMs);
+      this.waiters.push({ resolve, reject, timer });
+    });
+  }
+
+  private async call(operation: OperationName, args: unknown[], { scope, signal }: { scope?: FilesScope; signal?: AbortSignal } = {}): Promise<unknown> {
+    await this.waitUntilReady();
+    const id = randomUUID();
+    const frame: RequestFrame = { type: 'request', id, op: operation, ...(scope ? { scope } : {}), args: encodeRpcValue(args) };
+
+    return new Promise<unknown>((resolve, reject) => {
+      this.pending.set(id, { frame, isRetryable: isRetryable(kindOfOperation(operation)), resolve, reject });
+      this.send(frame);
+      // An abort cannot cross the connection as data: it becomes a cancel for the request that is running.
+      if (signal) {
+        const cancel = () => this.send({ type: 'cancel', id });
+        if (signal.aborted) {
+          cancel();
+        } else {
+          signal.addEventListener('abort', cancel, { once: true });
+        }
+      }
+    });
+  }
+}
+
+type Caller = (operation: OperationName, args: unknown[], extra?: { scope?: FilesScope; signal?: AbortSignal }) => Promise<unknown>;
+
+/** A workspace in which each operation of the table is a request. The file backend is built per scope, so its requests carry the scope. */
+function buildWorkspace(call: Caller): Workspace {
+  const families: Record<string, Record<string, unknown>> = {};
+  const filesFor = (scope: FilesScope): Record<string, unknown> => {
+    const backend: Record<string, unknown> = {};
+    for (const operation of operationNames()) {
+      const { family, method } = splitOperation(operation);
+      if (family === 'files') {
+        backend[method] = (...args: unknown[]) => call(operation, args, { scope });
+      }
+    }
+
+    return backend;
+  };
+
+  for (const operation of operationNames()) {
+    const { family, method } = splitOperation(operation);
+    if (family === 'files') {
+      continue;
+    }
+
+    families[family] ??= {};
+    families[family][method] = (...args: unknown[]) => {
+      // The signal of a command is the one thing in an argument that is not data.
+      if (operation === 'exec.execute') {
+        const [request, ...rest] = args as [{ signal?: AbortSignal }, ...unknown[]];
+        const { signal, ...serializable } = request;
+
+        return call(operation, [serializable, ...rest], { signal });
+      }
+
+      return call(operation, args);
+    };
+  }
+
+  return { ...families, files: filesFor } as unknown as Workspace;
+}

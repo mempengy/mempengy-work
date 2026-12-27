@@ -1,0 +1,87 @@
+// What control and compute say to each other over the executor channel. Frames are JSON text, so every link (a WebSocket, an in-process
+// pair in tests) carries the same thing and anything that cannot be written as plain data fails in the tests, not in a deployment.
+import type { FilesScope } from '../types';
+
+/** Bumped when a frame changes in a way an older side cannot read. Control refuses a runtime whose version it does not speak. */
+export const API_VERSION = 1;
+
+/** Compute to control, first thing after the connection opens. */
+export interface HelloFrame {
+  type: 'hello';
+  apiVersion: number;
+  runtimeId: string;
+  /** The families of operations this runtime offers, so an older image keeps working with a newer control. */
+  families: string[];
+}
+
+export interface WelcomeFrame {
+  type: 'welcome';
+  apiVersion: number;
+}
+
+export interface RefusedFrame {
+  type: 'refused';
+  /** Plain words for whoever runs the runtime. */
+  reason: string;
+}
+
+export interface RequestFrame {
+  type: 'request';
+  /** Unique per request; replies, cancels and resumes refer to it. */
+  id: string;
+  /** `family.method`, a name in the op table. */
+  op: string;
+  /** For `files.*`: the folders the file backend is built for. */
+  scope?: FilesScope;
+  /** The arguments, encoded with `encodeRpcValue`. */
+  args: unknown;
+  runId?: string;
+  chatId?: string;
+  /** The lease epoch of the loop that sent it. Carried now, checked once leases exist. */
+  epoch?: number;
+  /** Absolute time (ms) after which compute abandons the work. */
+  deadline?: number;
+}
+
+/** After a reconnect: "you may still be running this one; tell me how it ended". */
+export interface ResumeFrame {
+  type: 'resume';
+  id: string;
+}
+
+export interface CancelFrame {
+  type: 'cancel';
+  id: string;
+}
+
+export interface PingFrame {
+  type: 'ping' | 'pong';
+}
+
+export interface ResponseFrame {
+  type: 'response';
+  id: string;
+  ok: boolean;
+  /** For `ok`: the result, encoded with `encodeRpcValue`. */
+  result?: unknown;
+  error?: { message: string; name?: string; code?: string };
+}
+
+/** The answer to a resume for a request compute has no record of. */
+export interface UnknownFrame {
+  type: 'unknown';
+  id: string;
+}
+
+export type ControlFrame = WelcomeFrame | RefusedFrame | RequestFrame | ResumeFrame | CancelFrame | PingFrame;
+export type ComputeFrame = HelloFrame | ResponseFrame | UnknownFrame | PingFrame;
+
+export const parseFrame = <Frame>(text: string): Frame | null => {
+  try {
+    const parsed = JSON.parse(text) as { type?: unknown };
+
+    return typeof parsed?.type === 'string' ? (parsed as Frame) : null;
+  } catch {
+    return null;
+  }
+};

@@ -9,6 +9,7 @@ import { basename, extname, normalize, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { linkOfSocket, type ComputeEndpoint } from '@mempengy/core/workspace/remote';
 import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
 import {
   decodeRpcValue,
@@ -49,6 +50,8 @@ export interface HttpServerOptions {
   /** Optional HTTPS OAuth connector callback handler backing `GET /oauth/connectors/callback`. */
   handleOAuthCallback?: (url: URL) => { status: number; html: string };
   desktopKeys?: DesktopKeys;
+  /** Where compute runtimes dial in with their own credential, on `/api/compute`. Without it the path does not exist. */
+  compute?: ComputeEndpoint;
   /** Where sessions and pairing codes live. Defaults to in-memory stores, which suit a single replica. */
   state?: Pick<ServerState, 'sessions' | 'pairing'>;
   /** Makes the Hub's sign-in layer from the server's session handling. Without it the server is single-user and uses `token`. */
@@ -739,6 +742,22 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
   server.on('upgrade', async (request, socket, head) => {
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
+    if (url.pathname === '/api/compute' && options.compute) {
+      // A runtime is not a browser or a signed-in user: it has its own credential, which opens this channel and nothing else.
+      const header = request.headers.authorization;
+      const runtime = options.compute.authenticate(header?.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : undefined);
+      if (!runtime) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        socket.destroy();
+
+        return;
+      }
+
+      wss.handleUpgrade(request, socket, head, (ws: WebSocket) => options.compute!.accept(runtime, linkOfSocket(ws)));
+
+      return;
+    }
+
     if (url.pathname !== '/api/events') {
       socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
       socket.destroy();

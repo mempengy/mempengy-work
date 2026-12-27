@@ -1,3 +1,4 @@
+import { RuntimeRegistry } from '../workspace/remote';
 import { NetworkApprovals } from '../agent/network-approvals';
 import { tryElectron } from '../ipc/electron-ui';
 import { JobManager } from '../jobs';
@@ -39,7 +40,11 @@ export function createServices({ sandbox }: Models, shutdown: Shutdown, notify: 
   shutdown.add('jobs', () => jobs.killAll());
   const search = new SearchService();
 
-  return { jobs, search, networkApprovals: new NetworkApprovals() };
+  // The compute runtimes that dial in to serve a user's chats. A user with none is served by this machine.
+  const runtimes = new RuntimeRegistry();
+  shutdown.add('runtimes', () => runtimes.revokeAll());
+
+  return { jobs, search, runtimes, networkApprovals: new NetworkApprovals() };
 }
 
 export type Services = ReturnType<typeof createServices>;

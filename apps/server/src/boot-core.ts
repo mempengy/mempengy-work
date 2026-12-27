@@ -13,6 +13,7 @@ import { createHeadlessHandlers } from '@mempengy/core/boot/handlers';
 import { openLibrary, type LibraryBackend } from '@mempengy/core/boot/library';
 import { createModels } from '@mempengy/core/boot/models';
 import { createRuns, createSessions, type Runs } from '@mempengy/core/boot/runs';
+import type { ComputeEndpoint } from '@mempengy/core/workspace/remote';
 import { createServices } from '@mempengy/core/boot/services';
 import { createStores } from '@mempengy/core/boot/stores';
 import type { StorageLimits } from '@mempengy/core/blob-quota';
@@ -38,6 +39,8 @@ export interface CoreRuntime {
   handleOAuthCallback(url: URL): { status: number; html: string };
   clearModelAuthorizations(): void;
   desktopKeys?: DesktopKeys;
+  /** Where compute runtimes dial in. */
+  compute: ComputeEndpoint;
   shutdown(): Promise<void>;
 }
 
@@ -307,6 +310,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     locateWorkspaceFile: (path, threadId) => workspaceFiles.locate(path, threadId),
     handleOAuthCallback: (url) => oauthCallbackHub.handleCallback(url),
     desktopKeys,
+    compute: services.runtimes,
     clearModelAuthorizations: () => managedProviders.forEach((provider) => provider.clearCache()),
     shutdown: async () => {
       await shutdown.run();

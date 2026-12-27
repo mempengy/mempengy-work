@@ -363,3 +363,17 @@ Decisions 1 to 12 were settled on 2026-12-27. Decisions 13 to 17 were added the 
 - Postgres `LISTEN` and `NOTIFY` and advisory-lock behaviour in the intended deployments. No Postgres was available here.
 - The count of direct-filesystem sites is a grep of imports and common calls, not a call graph; the real number may differ.
 - All estimates.
+
+## Step 2 as built (first part)
+
+The executor channel and a `compute` entry point exist, in `packages/core/src/workspace/remote/`:
+
+- `frames.ts`, `link.ts`: the frames (`hello`/`welcome`/`refused`, `request`/`response`, `resume`/`unknown`, `cancel`, `ping`) and an in-process link used by tests. `API_VERSION` is checked on `hello`; a mismatch is refused with a plain-words reason.
+- `client.ts` (`RemoteRuntime`): control's side. Its `workspace` is generated from the operation table, so a new operation needs no code. Reads are sent again after a reconnect; writes, commands and jobs are asked about by id (`resume`) and, past the grace window or when compute has no memory of them, fail with `InterruptedError` rather than run twice. An `AbortSignal` on `exec.execute` becomes a `cancel` frame.
+- `server.ts` (`ComputeRuntime`): compute's side. It runs requests against a local workspace, keeps outcomes for the grace window, and answers the same id from memory.
+- `socket.ts`, `compute-main.ts`, `apps/cli/src/compute.ts`: compute dials out over a WebSocket (`/api/compute`, bearer runtime credential, ping, backoff, `HTTPS_PROXY`); `mempengy compute --hub <url>` with the credential in `PENGY_COMPUTE_CREDENTIAL`.
+- `registry.ts`, `routed.ts`: `RuntimeRegistry` issues credentials bound to one owner (hash kept, in memory), authenticates the door, and `routeWorkspace` serves each call from the owner's runtime. An owner who has a runtime is never moved onto the server's machine when it drops.
+
+Tests run the whole workspace suite and the file-tool suite against the local workspace and against a remote one, plus protocol cases (reconnect inside and past the grace window, compute restart, cancel, version refusal, binary content, unknown operations) and a real WebSocket test.
+
+Not done yet: credentials are not persisted or bound to a workspace through a join flow; the chat id for the stale-file record is not carried on requests (it still reads the run's context on the control side), so a kill-mid-edit test against compute is still owed; exec output is returned whole, not streamed; leases, fencing and `epoch` checks are step 3.
