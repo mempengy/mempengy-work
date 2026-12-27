@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JobManager } from '@mempengy/core/jobs';
@@ -199,6 +199,40 @@ test('context reports the folder map, the project notes and the nested instructi
       nested.map((rule) => [rule.directory, rule.text]),
       [[join('src', 'feature'), 'Feature rules.']]
     );
+  } finally {
+    close();
+  }
+});
+
+test('currentVersion is known only for a file the chat read, and goes away when the file changes', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    writeFileSync(join(folder, 'a.txt'), 'one');
+    const files = workspace.files({ workspace: folder });
+
+    assert.equal(await files.currentVersion('/a.txt', 'chat-1'), null);
+    await files.read('/a.txt');
+    // The record is per chat: the read above ran outside a run, so it belongs to the chat with no id.
+    assert.equal(await files.currentVersion('/a.txt', 'chat-1'), null);
+    const version = await files.currentVersion('/a.txt', '');
+    assert.match(version ?? '', /^hash:/);
+
+    writeFileSync(join(folder, 'a.txt'), 'two');
+    assert.equal(await files.currentVersion('/a.txt', ''), null);
+    assert.equal(await files.currentVersion('/../outside.txt', ''), null);
+  } finally {
+    close();
+  }
+});
+
+test('realPath follows links, and gives back the path when it cannot', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    const link = join(folder, 'link');
+    symlinkSync(folder, link);
+
+    assert.equal(await workspace.context.realPath(link), realpathSync(folder));
+    assert.equal(await workspace.context.realPath('/no/such/place'), '/no/such/place');
   } finally {
     close();
   }

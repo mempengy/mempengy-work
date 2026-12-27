@@ -4,6 +4,7 @@ import { CompositeBackend, type AnyBackendProtocol } from 'deepagents';
 interface Extras {
   checkFresh?: (path: string) => Promise<string | null>;
   stat?: (path: string) => Promise<{ size: number; isDirectory: boolean } | null>;
+  currentVersion?: (path: string, thread: string) => Promise<string | null>;
 }
 type Mounted = AnyBackendProtocol & Extras;
 
@@ -40,6 +41,12 @@ export class ProjectBackend extends CompositeBackend {
     const { holder, inner } = this.holderOf(path);
 
     return holder.stat ? holder.stat(inner) : null;
+  }
+
+  async currentVersion(path: string, thread: string): Promise<string | null> {
+    const { holder, inner } = this.holderOf(path);
+
+    return holder.currentVersion ? holder.currentVersion(inner, thread) : null;
   }
 
   async ls(path: string) {

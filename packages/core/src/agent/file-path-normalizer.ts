@@ -1,30 +1,23 @@
-import { realpathSync } from 'node:fs';
 import { createMiddleware } from 'langchain';
-import { resolve, sep } from 'node:path';
+import { sep } from 'node:path';
+import { localContext, type WorkspaceContext } from '../workspace';
 
 const FILE_TOOLS = new Set(['ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'delete']);
 const PATH_ARGUMENTS = ['file_path', 'path'] as const;
-
-const realOf = (path: string): string => {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
-  }
-};
 
 /**
  * Turns the path a model gave a file tool into the virtual form the backend wants (`/src/a.ts`, rooted at the workspace):
  * the workspace's real path is stripped, relative and `./` paths get a leading `/`, and `..` is resolved when it stays inside.
  * A path inside an added folder is returned as it is, because those folders are mounted at their real paths.
  * Returns the path unchanged when it cannot be mapped (it escapes the workspace), so the normal refusal still applies.
+ * `realWorkspace` is the workspace's real path, which only the machine that has the folder can say.
  */
-export function normalizeFilePath(workspace: string, folders: string[], given: string): string {
+export function normalizeFilePath(workspace: string, realWorkspace: string, folders: string[], given: string): string {
   if (!given) {
     return given;
   }
 
-  const roots = [workspace, realOf(workspace)];
+  const roots = [workspace, realWorkspace];
   const isAddedFolderPath = folders.some((folder) => given === folder || given.startsWith(folder + sep));
   if (isAddedFolderPath) {
     return given;
@@ -68,7 +61,9 @@ export function normalizeFilePath(workspace: string, folders: string[], given: s
  * paths rooted at the workspace and answers anything else with an error that does not say what to use. This maps the common forms
  * so the call just works.
  */
-export function normalizedFilePaths(workspace: string, folders: string[] = []) {
+export function normalizedFilePaths(workspace: string, folders: string[] = [], context: WorkspaceContext = localContext) {
+  let realWorkspace: Promise<string> | undefined;
+
   return createMiddleware({
     name: 'normalizedFilePaths',
     wrapToolCall: async (request, handler) => {
@@ -77,11 +72,13 @@ export function normalizedFilePaths(workspace: string, folders: string[] = []) {
         return handler(request);
       }
 
+      realWorkspace ??= context.realPath(workspace);
+      const real = await realWorkspace;
       const changed: Record<string, unknown> = {};
       for (const name of PATH_ARGUMENTS) {
         const value = args[name];
         if (typeof value === 'string') {
-          const normalized = normalizeFilePath(workspace, folders, value);
+          const normalized = normalizeFilePath(workspace, real, folders, value);
           if (normalized !== value) {
             changed[name] = normalized;
           }

@@ -26,7 +26,12 @@ const MACHINE_IMPORTS = [
 const NOT_YET_CONVERTED: Record<string, string[]> = {};
 
 /** Loop-side files outside the tools that used to read the folder themselves, and now ask the workspace. */
-const LOOP_FILES = ['packages/core/src/agent/scoped-instructions.ts', 'packages/core/src/agent/prompt-context.ts'];
+const LOOP_FILES = [
+  'packages/core/src/agent/scoped-instructions.ts',
+  'packages/core/src/agent/prompt-context.ts',
+  'packages/core/src/agent/read-dedup.ts',
+  'packages/core/src/agent/file-path-normalizer.ts'
+];
 
 const toolFiles = () => [
   ...readdirSync(join(root, toolsFolder))

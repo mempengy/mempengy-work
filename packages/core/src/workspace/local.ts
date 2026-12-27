@@ -1,4 +1,6 @@
 // The workspace of the machine the loop runs on: the sandbox, the job manager, the search service and the file backend, as they are today.
+import { realpath } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { GuardedFilesystemBackend } from '../agent/guarded-backend';
 import { ProjectBackend } from '../agent/project-backend';
 import type { JobManager } from '../jobs';
@@ -32,6 +34,13 @@ export function filesFor(scope: FilesScope): WorkspaceFiles {
 
 /** What the folders on this machine say about themselves. */
 export const localContext: WorkspaceContext = {
+  realPath: async (path) => {
+    try {
+      return await realpath(path);
+    } catch {
+      return resolve(path);
+    }
+  },
   repoMap: (root) => repoMap(root),
   projectNotes: async (root) => readProject(root)?.content ?? '',
   scopedInstructions: async (workspace, folders, path, kind) => resolveScopedInstructions(workspace, folders, path, kind)
