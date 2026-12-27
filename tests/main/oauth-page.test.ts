@@ -8,6 +8,8 @@ test('OAuth callback pages render in Node and use the injected theme CSS', () =>
   assert.match(success, /<h1>Connected &lt;account&gt;<\/h1>/);
   assert.match(success, /You can close this window &amp; return\./);
   assert.match(success, /class="badge ok"/);
+  assert.match(success, /class="brand-mark"/);
+  assert.match(success, /<span class="brand-name">Mempengy<\/span>/);
 
   const failure = renderOAuthPage('Could not connect "account"', "Try 'again'", false);
   assert.match(failure, /<title>Could not connect &quot;account&quot; · Mempengy Work<\/title>/);

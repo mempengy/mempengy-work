@@ -5,6 +5,7 @@ import { featurePageById } from './contrib-host/registry';
 import type { FeaturePage } from './contrib-host/types';
 import { Sidebar } from './components/Sidebar';
 import { TitleBarControls } from './components/TitleBarControls';
+import { Toast } from './components/ui/toast';
 import { PaneWorkspace } from './components/PaneWorkspace';
 import { api } from './api';
 import { focusPane, overlayMode, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from './layout';
@@ -286,7 +287,7 @@ export function App() {
           <Onboarding />
         </Suspense>
       )}
-      {notice.value && !settingsOpen.value && <NoticeToast />}
+      <Toast message={settingsOpen.value ? null : notice.value} onDismiss={() => (notice.value = null)} />
     </div>
   );
 }
@@ -325,15 +326,4 @@ function FeaturePageHost({ page, dark }: { page: FeaturePage; dark: boolean }) {
   }
 
   return <Loaded dark={dark} />;
-}
-
-function NoticeToast() {
-  return (
-    <div class="enter fixed bottom-5 left-1/2 z-[60] flex max-w-md -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/40 bg-popover px-4 py-2.5 text-[13px] shadow-lg">
-      <span class="flex-1 select-text">{notice.value}</span>
-      <button class="text-muted-foreground hover:text-foreground" onClick={() => (notice.value = null)}>
-        {copy.common.dismiss}
-      </button>
-    </div>
-  );
 }
