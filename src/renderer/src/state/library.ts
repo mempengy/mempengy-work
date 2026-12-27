@@ -10,16 +10,17 @@ import { store } from '@/lib/store';
 import { guarded } from './notice';
 import { settings, setHostSettings } from './settings';
 import { setFocusedPaneThread } from './pane-workspace';
+import { readStoredPlace, writeStoredPlace } from './place-storage';
 import { syncWebUrl } from '../transport/web-url';
 
 export const places = signal<Place[]>([]);
-export const placeFilter = signal<string>(store.get('pengy.activePlace') ?? '');
+export const placeFilter = signal<string | null>(readStoredPlace('pengy.activePlace'));
 export const placeStatus = signal<Record<string, string>>({});
 
-export function setActivePlace(placeId: string) {
+export function setActivePlace(placeId: string | null) {
   if (placeFilter.peek() !== placeId) {
     placeFilter.value = placeId;
-    store.set('pengy.activePlace', placeId);
+    writeStoredPlace('pengy.activePlace', placeId);
   }
 }
 
@@ -93,6 +94,12 @@ export function mergeTree(placeId: string | null, tree: WorkspaceTree) {
 }
 
 const knownPlaces = new Set<string>();
+const loadedPlaces = new Set<string>();
+
+/** A connected cloud whose library has not arrived yet: what belongs to it can't be told missing. */
+export function isPlaceLoading(placeId: string | null) {
+  return !!placeId && places.peek().some((host) => host.id === placeId) && !loadedPlaces.has(placeId);
+}
 const removedPlaceListeners = new Set<(placeIds: string[]) => void>();
 
 /** Lets state that remembers a host (drafts) repoint itself when that host is removed. */
@@ -115,7 +122,7 @@ export async function refreshPlaces() {
 
   places.value = hosts;
   const isRemoved = (placeId: string | null) => !!placeId && !hosts.some((host) => host.id === placeId);
-  if (isRemoved(placeFilter.peek() || null) || isRemoved(currentPlace.peek())) {
+  if (isRemoved(placeFilter.peek()) || isRemoved(currentPlace.peek())) {
     // The host the user was on is gone, so everything about where they are goes back to this computer together.
     void moveTo({ placeId: null, workspaceId: workspaceForPlace(null), projectId: null });
   }
@@ -123,6 +130,7 @@ export async function refreshPlaces() {
   const removedPlaces = [...knownPlaces].filter(isRemoved);
   for (const placeId of removedPlaces) {
     knownPlaces.delete(placeId);
+    loadedPlaces.delete(placeId);
   }
 
   for (const host of hosts) {
@@ -158,6 +166,7 @@ export async function refreshPlaces() {
       }
 
       const { placeId } = result;
+      loadedPlaces.add(placeId);
       allThreads.value = [...allThreads.peek().filter((item) => placeOf(item.id) !== placeId), ...result.threads];
       if (treeRevisions.get(placeId) === requestedTrees.get(placeId)) {
         showTree(mergeTree(placeId, result.tree));
@@ -346,7 +355,7 @@ export async function moveTo(location: Location) {
   const { placeId, workspaceId, projectId } = location;
   const hasPlaceChanged = currentPlace.peek() !== placeId;
   batch(() => {
-    setActivePlace(placeId ?? '');
+    setActivePlace(placeId);
     if (workspaceId !== activeWorkspaceId.peek()) {
       setActiveWorkspace(workspaceId);
     }
@@ -369,7 +378,7 @@ export async function moveTo(location: Location) {
 /** Makes a project the open one (null: none): new chats start in it, and Settings and the skills list show its folder. A run always works in its own chat's folder. */
 export async function setOpenProject(projectId: string | null, target?: WorkspaceTarget) {
   const owner = projectId ?? activeId.peek();
-  const ownerPlace = owner ? placeOf(owner) : placeFilter.peek() || null;
+  const ownerPlace = owner ? placeOf(owner) : placeFilter.peek();
   const placeId = target ? target.placeId : ownerPlace;
   const workspaceId = projectById(projectId)?.workspaceId ?? target?.workspaceId ?? workspaceForPlace(placeId);
   await moveTo({ placeId, workspaceId, projectId });

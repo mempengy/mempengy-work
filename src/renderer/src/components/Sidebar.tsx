@@ -22,7 +22,7 @@ function useWorkspaceChats() {
   const activePlace = placeFilter.value;
   const allThreads = threads.value;
   const { placeWorkspaces, activeWs, wsProjects, wsIds, threadsByProject, standaloneTasks } = useMemo(() => {
-    const placeWorkspaces = workspaces.filter((workspace) => (placeOf(workspace.id) ?? '') === activePlace);
+    const placeWorkspaces = workspaces.filter((workspace) => placeOf(workspace.id) === activePlace);
     const activeWs = placeWorkspaces.find((workspace) => workspace.id === activeWsId) ?? placeWorkspaces[0] ?? null;
     const wsProjects = activeWs ? tree.projects.filter((project) => project.workspaceId === activeWs.id) : [];
     const allProjectIds = new Set(tree.projects.map((project) => project.id));
@@ -30,7 +30,7 @@ function useWorkspaceChats() {
     const byProject = new Map<string, ThreadRow[]>();
     const standalone: ThreadRow[] = [];
     for (const thread of allThreads) {
-      if ((placeOf(thread.id) ?? '') !== activePlace) {
+      if (placeOf(thread.id) !== activePlace) {
         continue;
       }
 

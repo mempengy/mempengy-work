@@ -6,9 +6,13 @@ import { resetNav } from '../history';
 import { changeNewChat, focusedNewChat, lastPicked } from './drafts';
 import {
   activeId,
+  activeWorkspaceId,
   allThreads,
   appMode,
   beginPaging,
+  fullTree,
+  isPlaceLoading,
+  setActiveWorkspace,
   projectById,
   placeFilter,
   placeOf,
@@ -30,14 +34,17 @@ import { renderSurface } from '../surface';
 import { listenWebUrl, parseWebPath } from '../transport/web-url';
 
 /** After a reload the split panes are back where they were; a chat deleted meanwhile, in another window, is not. */
-async function resumePanes() {
+export async function resumePanes() {
+  // A cloud that is slow or offline has not said which chats it has, so its panes stay until it does.
+  const isMissing = (threadId: string) => !threadById(threadId) && !isPlaceLoading(placeOf(threadId));
   for (const { threadId } of openPanes.value) {
-    if (threadId && !threadById(threadId)) {
+    if (threadId && isMissing(threadId)) {
       closePanesOf(threadId);
     }
   }
 
-  await enterPane(threadById(activeId.value)?.id ?? null);
+  const openId = activeId.value;
+  await enterPane(openId && !isMissing(openId) ? openId : null);
 }
 
 function restoreDraft() {
@@ -45,7 +52,7 @@ function restoreDraft() {
   const { projectId, folderPath, workspaceId, placeId: savedPlace } = lastPicked();
   const project = projectById(projectId);
   const selected = !folderPath && project?.mode === appMode.value ? project.id : null;
-  const placeId = selected || folderPath ? placeOf(selected) : (savedPlace ?? placeFilter.peek()) || null;
+  const placeId = selected || folderPath ? placeOf(selected) : (savedPlace ?? placeFilter.peek());
   const target = workspaceTarget(placeId, project?.workspaceId ?? (workspaceId && placeOf(workspaceId) === placeId ? workspaceId : undefined));
   changeNewChat({ folderPath, projectId: selected, ...target });
   resetNav({ kind: 'draft', mode: appMode.value, projectId: selected, ...target });
@@ -54,6 +61,7 @@ function restoreDraft() {
 }
 
 async function startDraft(onDraftReady: () => void) {
+  const savedWorkspaceId = store.get('pengy.activeWorkspaceId');
   const initial = await window.pengy?.initialLibrary?.();
   if (!initial) {
     return false;
@@ -72,6 +80,16 @@ async function startDraft(onDraftReady: () => void) {
   const savedProject = lastPicked().projectId;
   const activated = restoreDraft();
   void guarded(refreshPlaces()).then(() => {
+    // The cloud's workspaces have loaded: go back to the one the window was on.
+    if (
+      savedWorkspaceId &&
+      activeWorkspaceId.peek() !== savedWorkspaceId &&
+      placeOf(savedWorkspaceId) === placeFilter.peek() &&
+      fullTree.peek().workspaces.some((workspace) => workspace.id === savedWorkspaceId)
+    ) {
+      setActiveWorkspace(savedWorkspaceId);
+    }
+
     if (savedProject && decodePlaceId(savedProject) && projectById(savedProject) && !activeId.peek() && !focusedNewChat().projectId) {
       changeNewChat({ projectId: savedProject, placeId: placeOf(savedProject) });
       void setOpenProject(savedProject);
@@ -156,7 +174,7 @@ export async function initState(onDraftReady: () => void) {
 
   if (!threads.value.length) {
     await newThread(null, false);
-    resetNav({ kind: 'draft', mode: appMode.value, projectId: null, ...workspaceTarget(placeFilter.peek() || null) });
+    resetNav({ kind: 'draft', mode: appMode.value, projectId: null, ...workspaceTarget(placeFilter.peek()) });
   } else {
     const first = threads.value[0];
     await selectThread(first.id, false);
@@ -168,7 +186,7 @@ async function openInitialThread(id: string | null) {
   const thread = threadById(id);
   if (!thread) {
     await newThread(null, false);
-    resetNav({ kind: 'draft', mode: appMode.value, projectId: null, ...workspaceTarget(placeFilter.peek() || null) });
+    resetNav({ kind: 'draft', mode: appMode.value, projectId: null, ...workspaceTarget(placeFilter.peek()) });
 
     return;
   }

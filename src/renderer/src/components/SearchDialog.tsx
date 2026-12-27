@@ -99,7 +99,7 @@ function actionRows(query: string): Row[] {
     }));
 }
 
-const isInPlace = (item: { id: string }) => (placeOf(item.id) ?? '') === placeFilter.value;
+const isInPlace = (item: { id: string }) => placeOf(item.id) === placeFilter.value;
 
 /** Chats whose title matches, then those where the words were said. */
 function chatRows(query: string, hits: ContentHit[], titles: ThreadRow[]): Row[] {
@@ -270,7 +270,7 @@ function SearchField({ query, onQuery, onKeyDown, activeRow }: SearchFieldProps)
         onInput={(e) => onQuery(e.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
-      {places.value.length > 0 && <span class="max-w-32 truncate text-xs text-muted-foreground">{placeLabel(placeFilter.value || null)}</span>}
+      {places.value.length > 0 && <span class="max-w-32 truncate text-xs text-muted-foreground">{placeLabel(placeFilter.value)}</span>}
       <kbd class="rounded-sm border px-1 font-mono text-[11px] text-muted-foreground">{copy.dialogs.search.esc}</kbd>
     </div>
   );

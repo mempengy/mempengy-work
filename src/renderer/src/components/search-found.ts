@@ -40,7 +40,7 @@ export function useFound<Hit>(query: string, ask: (query: string) => Promise<Hit
   return [hits, setHits] as const;
 }
 
-export const findTitles = (query: string) => invokeAtPlace(placeFilter.peek() || null, 'threads:titles', query, appMode.value);
+export const findTitles = (query: string) => invokeAtPlace(placeFilter.peek(), 'threads:titles', query, appMode.value);
 
 // A full-text hit can precede its sidebar page. Resolve owners before filtering by mode.
 async function withOwners<Hit extends { threadId: string }>(pending: Promise<Hit[]>) {
@@ -52,10 +52,10 @@ async function withOwners<Hit extends { threadId: string }>(pending: Promise<Hit
   return hits;
 }
 
-export const findMessages = (query: string) => withOwners(invokeAtPlace(placeFilter.peek() || null, 'threads:search', query));
-export const findArtifacts = (query: string) => withOwners(invokeAtPlace(placeFilter.peek() || null, 'artifacts:search', query, appMode.value));
+export const findMessages = (query: string) => withOwners(invokeAtPlace(placeFilter.peek(), 'threads:search', query));
+export const findArtifacts = (query: string) => withOwners(invokeAtPlace(placeFilter.peek(), 'artifacts:search', query, appMode.value));
 export const findFiles = (query: string) => {
-  const place = placeFilter.peek() || null;
+  const place = placeFilter.peek();
   const threadId = activeThread()?.id ?? null;
 
   return invokeAtPlace(place, 'files:search', query, appMode.value, placeOf(threadId) === place ? threadId : null);

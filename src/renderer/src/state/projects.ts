@@ -10,6 +10,7 @@ import {
   appMode,
   mergeTree,
   placeFilter,
+  isPlaceLoading,
   placeOf,
   workspaceForPlace,
   refreshThreads,
@@ -25,8 +26,12 @@ import { guarded, notice } from './notice';
 
 export function syncWorkspaceSelection(full: WorkspaceTree) {
   showTree(full);
-  const selected = workspaceForPlace(placeFilter.peek() || null);
-  if (selected !== activeWorkspaceId.peek()) {
+  const selected = workspaceForPlace(placeFilter.peek());
+  const savedWorkspaceId = activeWorkspaceId.peek();
+  // A cloud's workspaces arrive after the window opens, so its saved workspace is not forgotten while they are missing.
+  const isSavedWorkspaceLoading =
+    selected === null && !!savedWorkspaceId && isPlaceLoading(placeOf(savedWorkspaceId)) && placeOf(savedWorkspaceId) === placeFilter.peek();
+  if (selected !== savedWorkspaceId && !isSavedWorkspaceLoading) {
     setActiveWorkspace(selected);
   }
 
