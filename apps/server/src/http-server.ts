@@ -1,5 +1,5 @@
 import { requestClient } from '@mempengy/core/platform/node-platform';
-import { requestIdentity, serverUser } from './identity';
+import { requestIdentity } from './identity';
 import type { DesktopKeys } from './byok';
 import type { HostCapability } from '@mempengy/shared/places';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -24,6 +24,9 @@ import { theme } from '@mempengy/themes/active';
 import { formatSessionCookie, isSecureRequest, readCookie, ServerAuth, SESSION_COOKIE_NAME } from './auth';
 import { PairingCodes } from './pairing';
 import type { ServerState, SessionRecord } from './state';
+import type { HubAuth } from './hub/hub-auth';
+import { SessionGate } from './hub/session-gate';
+import { handleHubAuthRoute } from './hub/routes';
 
 export type RpcHandler = (senderId: string, ...args: unknown[]) => unknown | Promise<unknown>;
 
@@ -45,6 +48,8 @@ export interface HttpServerOptions {
   desktopKeys?: DesktopKeys;
   /** Where sessions and pairing codes live. Defaults to in-memory stores, which suit a single replica. */
   state?: Pick<ServerState, 'sessions' | 'pairing'>;
+  /** Makes the Hub's sign-in layer from the server's session handling. Without it the server is single-user and uses `token`. */
+  createHub?: (auth: ServerAuth) => HubAuth | Promise<HubAuth>;
   /** Allow a paired Desktop session to share keys over HTTP when BYOK is enabled. */
   allowByokHttp?: boolean;
   /** Clear in-memory user-scoped credentials and authorization decisions after sign-out. */
@@ -257,7 +262,8 @@ function createAuthServices(options: HttpServerOptions): { auth: ServerAuth; pai
       options.desktopKeys?.remove(generation);
       options.onLogout?.();
     },
-    options.state?.sessions
+    options.state?.sessions,
+    Boolean(options.createHub)
   );
 
   return { auth, pairing: new PairingCodes(Date.now, options.state?.pairing) };
@@ -282,6 +288,8 @@ async function resolveSocketSession(
 /** Creates and starts the transport-agnostic HTTP + WebSocket server for Mempengy Work. */
 export async function startHttpServer(options: HttpServerOptions, port = 0, host = '127.0.0.1'): Promise<RunningHttpServer> {
   const { auth, pairing } = createAuthServices(options);
+  const hub = options.createHub ? await options.createHub(auth) : undefined;
+  const gate = new SessionGate(auth, hub);
   const wss = new WebSocketServer({ noServer: true });
   const sessionSockets = new Map<string, Set<WebSocket>>();
   const disconnectSession = (sessionId: string | undefined) => {
@@ -299,8 +307,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
   const allowByokHttp = !!options.desktopKeys && options.allowByokHttp === true;
   const discovery: HostDiscovery = {
     name: options.host?.name ?? `${theme.brand.shortName} Server`,
-    mode: options.host?.mode ?? 'server',
-    auth: options.host?.auth ?? 'token',
+    ...gate.describe({ mode: options.host?.mode ?? 'server', auth: options.host?.auth ?? 'token' }),
     version: options.host?.version ?? '0.1.0',
     capabilities: discoveryCapabilities(options, allowByokHttp)
   };
@@ -314,6 +321,11 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     if (request.method === 'GET' && pathname === '/.well-known/mempengy') {
       sendJson(response, 200, discovery);
 
+      return;
+    }
+
+    // The Hub's own sign-in routes: provider list, login form, callbacks. A module registers none.
+    if (hub && (await handleHubAuthRoute({ hub, sendJson, readBody, isSameOrigin: isAllowedWsOrigin }, request, response, url))) {
       return;
     }
 
@@ -363,16 +375,16 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
       const session = readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
       disconnectSession(session);
-      await auth.deleteSession(session);
+      let redirectUrl = await gate.end(session);
       const authorization = request.headers.authorization;
       if (authorization?.startsWith('Bearer ')) {
         const token = authorization.slice('Bearer '.length).trim();
         disconnectSession(token);
-        await auth.deleteSession(token);
+        redirectUrl ??= await gate.end(token);
       }
 
       const expired = formatSessionCookie('', isSecureRequest(request), 0);
-      sendJson(response, 200, { ok: true }, { 'set-cookie': expired });
+      sendJson(response, 200, { ok: true, ...(redirectUrl ? { redirectUrl } : {}) }, { 'set-cookie': expired });
 
       return;
     }
@@ -387,16 +399,19 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       try {
         const raw = await readBody(request, MAX_AUTH_BYTES);
         const body = JSON.parse(raw.toString('utf8')) as { code?: unknown; verifier?: string };
-        if (
-          typeof body.code !== 'string' ||
-          !(await pairing.consume(body.code, typeof body.verifier === 'string' ? body.verifier : undefined, !isSecurePairingRequest(request)))
-        ) {
+        const redeemed =
+          typeof body.code === 'string'
+            ? await pairing.redeem(body.code, typeof body.verifier === 'string' ? body.verifier : undefined, !isSecurePairingRequest(request))
+            : undefined;
+        // A paired device gets the user of the session that made the code, not a fresh anonymous session.
+        const pairedToken = await gate.pairedSession(redeemed);
+        if (!pairedToken) {
           sendJson(response, 401, { ok: false, error: 'Pairing code is invalid or expired.' });
 
           return;
         }
 
-        sendJson(response, 200, { ok: true, token: await auth.createSession() }, { 'cache-control': 'no-store' });
+        sendJson(response, 200, { ok: true, token: pairedToken }, { 'cache-control': 'no-store' });
       } catch {
         sendJson(response, 400, { ok: false, error: 'Invalid pairing request.' });
       }
@@ -460,8 +475,17 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       }
 
       const bearer = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
-      const generation = (await auth.generation(bearer)) ?? (await auth.generation(readCookie(request.headers.cookie, SESSION_COOKIE_NAME)));
-      const user = serverUser(generation);
+      const requesterSession = (await auth.hasSession(bearer)) ? bearer : readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+      // In Hub mode this also refreshes the session with its module when it is due, and ends it if the module says so.
+      const session = await gate.current(requesterSession);
+      if (gate.refuses(session)) {
+        sendJson(response, 401, { ok: false, error: 'Unauthorized' } satisfies RpcResponse);
+
+        return;
+      }
+
+      const generation = session?.generation;
+      const user = gate.userOf(session);
       if (pathname === '/api/byok' && request.method === 'POST') {
         const client = request.headers['x-pengy-client-id'];
         const isAllowedTransport = allowByokHttp || isSecurePairingRequest(request);
@@ -505,7 +529,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         }
 
         try {
-          sendJson(response, 200, { ok: true, code: await pairing.create(challenge), expiresIn: 60 }, { 'cache-control': 'no-store' });
+          sendJson(response, 200, { ok: true, code: await pairing.create(challenge, requesterSession), expiresIn: 60 }, { 'cache-control': 'no-store' });
         } catch {
           sendJson(response, 429, { ok: false, error: 'Too many pending pairing requests.' });
         }

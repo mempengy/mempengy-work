@@ -74,8 +74,11 @@ export async function openInDesktop(): Promise<string> {
 
 /** Signs out of the current web server session and reloads to the sign-in screen. */
 export async function signOutWebSession(): Promise<void> {
+  let redirectUrl: string | undefined;
   try {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    const body = (await response.json().catch(() => ({}))) as { redirectUrl?: unknown };
+    redirectUrl = typeof body.redirectUrl === 'string' && /^https?:\/\//.test(body.redirectUrl) ? body.redirectUrl : undefined;
   } finally {
     activeClose?.();
     activeClose = null;
@@ -84,7 +87,12 @@ export async function signOutWebSession(): Promise<void> {
     }
 
     if (typeof window !== 'undefined') {
-      window.location.reload();
+      // A single-logout address, when the identity provider has one.
+      if (redirectUrl) {
+        window.location.assign(redirectUrl);
+      } else {
+        window.location.reload();
+      }
     }
   }
 }

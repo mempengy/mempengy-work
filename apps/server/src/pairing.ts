@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { InMemoryPairingStore, type PairingStore } from './state/pairing-store';
+import { InMemoryPairingStore, type PairingEntry, type PairingStore } from './state/pairing-store';
 
 const CODE_LIFETIME_MS = 60_000;
 const MAX_PENDING_CODES = 100;
@@ -11,10 +11,10 @@ export class PairingCodes {
     private readonly store: PairingStore = new InMemoryPairingStore()
   ) {}
 
-  async create(challenge?: string): Promise<string> {
+  async create(challenge?: string, sessionId?: string): Promise<string> {
     const now = this.now();
     const code = randomBytes(32).toString('base64url');
-    const isStored = await this.store.add(code, { expiresAt: now + CODE_LIFETIME_MS, challenge }, { now, limit: MAX_PENDING_CODES });
+    const isStored = await this.store.add(code, { expiresAt: now + CODE_LIFETIME_MS, challenge, sessionId }, { now, limit: MAX_PENDING_CODES });
     if (!isStored) {
       throw new Error('Too many pending pairing requests');
     }
@@ -22,13 +22,20 @@ export class PairingCodes {
     return code;
   }
 
-  async consume(code: string, verifier?: string, requireChallenge = false): Promise<boolean> {
+  /** Takes the code once. Returns what it was made for, or undefined when it is unknown, expired, or the verifier does not match. */
+  async redeem(code: string, verifier?: string, requireChallenge = false): Promise<PairingEntry | undefined> {
     const entry = await this.store.take(code);
 
     if (!entry || entry.expiresAt <= this.now() || (requireChallenge && !entry.challenge)) {
-      return false;
+      return undefined;
     }
 
-    return !entry.challenge || (!!verifier && createHash('sha256').update(verifier).digest('base64url') === entry.challenge);
+    const isVerified = !entry.challenge || (!!verifier && createHash('sha256').update(verifier).digest('base64url') === entry.challenge);
+
+    return isVerified ? entry : undefined;
+  }
+
+  async consume(code: string, verifier?: string, requireChallenge = false): Promise<boolean> {
+    return (await this.redeem(code, verifier, requireChallenge)) !== undefined;
   }
 }

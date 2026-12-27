@@ -20,7 +20,7 @@ export interface EventFrame<Channel extends EventChannel = EventChannel> {
 export interface WebHostInfo {
   name: string;
   mode: 'server' | 'hub';
-  auth: 'token' | 'oauth';
+  auth: 'token' | 'oauth' | 'hub';
 }
 
 /** Bootstrap payload served by `GET /api/bootstrap` for web clients. */
@@ -150,7 +150,10 @@ export interface HostDiscovery {
   oauth?: { authorizeUrl: string; tokenUrl: string; clientId: string; scope?: string };
   name: string;
   mode: 'server' | 'hub';
-  auth: 'token' | 'oauth';
+  /** `hub`: the server lists its sign-in methods in `authenticators`. */
+  auth: 'token' | 'oauth' | 'hub';
+  /** The sign-in methods of a Hub. A credentials method lists the fields to show; the form is posted to the Hub over HTTPS. */
+  authenticators?: { id: string; displayName: string; kind: 'redirect' | 'credentials'; fields?: { name: string; label: string; secret?: boolean }[] }[];
   version: string;
   capabilities: HostCapability[];
 }

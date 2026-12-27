@@ -10,6 +10,8 @@
     "@mempengy/features": "*",
     "@mempengy/hub-sdk": "*",
     "@mempengy/model-authorizer-groups": "*",
+    "@mempengy/authenticator-token": "*",
+    "@mempengy/authenticator-oidc": "*",
     "@mempengy/shared": "*",
     "@mempengy/themes": "*",
     "langchain": "^1.6.13",

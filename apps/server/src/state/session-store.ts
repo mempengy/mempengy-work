@@ -1,9 +1,29 @@
+/** Who a Hub session belongs to. Nothing here is secret. */
+export interface SessionUser {
+  /** `${authenticatorId}:${subject}`. A module cannot choose another authenticator's namespace. */
+  id: string;
+  authenticatorId: string;
+  subject: string;
+  name?: string;
+  email?: string;
+  groups: string[];
+  /** The named, validated values from the authenticator's `attributes` map. */
+  attributes: Record<string, string | number>;
+  role: 'admin' | 'member';
+}
+
 /** One signed-in browser or desktop session. */
 export interface SessionRecord {
   /** Epoch milliseconds. */
   expiresAt: number;
   /** Names the keys and choices this session owns (see `KeyStore`). */
   generation: string;
+  /** Set for a Hub sign-in. Absent for the single-user token. */
+  user?: SessionUser;
+  /** Encrypted by the Hub: the module's `sessionState`, `credentials` and `claims`. Never sent to a browser, to compute or to another module. */
+  sealed?: string;
+  /** When the module last vouched for this session, in epoch milliseconds. */
+  refreshedAt?: number;
 }
 
 /**
