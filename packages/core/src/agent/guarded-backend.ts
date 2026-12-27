@@ -90,9 +90,9 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
         throw new Error(`Path '${filePath}' resolves outside root directory`);
       }
 
-      const info = await stat(real);
+      const found = await stat(real);
 
-      return { size: info.size, isDirectory: info.isDirectory() };
+      return { size: found.size, isDirectory: found.isDirectory() };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ENOTDIR') {
         return null;

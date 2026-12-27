@@ -96,7 +96,9 @@ test('stat tells the size of a file, a folder, and nothing', async () => {
   const files = filesFor({ workspace: main });
 
   assert.deepEqual(await files.stat('/f.txt'), { size: 3, isDirectory: false });
-  assert.equal((await files.stat('/dir'))?.isDirectory, true);
+  const directory = await files.stat('/dir');
+
+  assert.equal(directory?.isDirectory, true);
   assert.equal(await files.stat('/missing.txt'), null);
   await assert.rejects(files.stat('/../x'), /traversal/);
 });
