@@ -101,7 +101,11 @@ export interface FeatureContext {
    * The feature's own scoped binary object store, backed by the app's configured BlobProvider.
    */
   blobs: BlobStore;
-  /** The chat with this id, or undefined when there is none. Check ids that come from the window with it. */
+  /** Whether the chat is the caller's. Use it for an id that comes from the window and is not a contract's chat argument (the host checks those). */
+  isOwnChat(threadId: string): boolean;
+  /** Throws `Chat not found` unless the chat is the caller's. */
+  assertChat(threadId: string): void;
+  /** The chat with this id, or undefined when there is none or it is someone else's. Check ids that come from the window with it. */
   chat(threadId: string): { id: string; mode: ThreadMode; title: string } | undefined;
   /** The chat that owns what this one works on: its own id, or for a side chat or helper the chat it shares documents with. */
   resourceIdOf(threadId: string): string;
@@ -139,12 +143,15 @@ export type FeatureHandlers<Api> = {
 export interface FeatureIpc {
   id: string;
   handlers: Record<string, (...args: unknown[]) => unknown>;
+  /** Where each method takes chat IDs, from the contract. The host checks them before the handler runs. */
+  chats?: Readonly<Partial<Record<string, readonly number[]>>>;
 }
 
 /** The handlers of a contract; a missing or mistyped one is a compile error. */
 export const implement = <Api, Events>(contract: Contract<Api, Events>, handlers: FeatureHandlers<Api>): FeatureIpc => ({
   id: contract.id,
-  handlers: handlers as unknown as FeatureIpc['handlers']
+  handlers: handlers as unknown as FeatureIpc['handlers'],
+  chats: contract.chats
 });
 
 /**

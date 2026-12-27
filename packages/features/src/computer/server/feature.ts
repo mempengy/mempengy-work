@@ -57,20 +57,25 @@ interface ComputerDeps {
 export async function createComputer({ context, database, worksAlone, personaName }: ComputerDeps): Promise<FeatureRuntime> {
   let started: FirstPartyStartDeps | undefined;
   const stopRun = (threadId: string) => started?.runs.stop(threadId);
-  const stored = context.settings.read<{ mode?: ComputerMode }>({});
-  let mode: ComputerMode = stored.mode && COMPUTER_MODES.includes(stored.mode) ? stored.mode : 'ask';
+  // Read at each use, not once: the setting is the caller's own, and this feature is set up once for every user.
+  const mode = (): ComputerMode => {
+    const stored = context.settings.read<{ mode?: ComputerMode }>({});
+
+    return stored.mode && COMPUTER_MODES.includes(stored.mode) ? stored.mode : 'ask';
+  };
+
   const setMode = (next: ComputerMode): ComputerMode => {
     if (COMPUTER_MODES.includes(next)) {
-      mode = next;
-      context.settings.write({ mode });
+      context.settings.write({ mode: next });
     }
 
-    return mode;
+    return mode();
   };
+
   const chats = new ChatAccessStore(database);
   await chats.whenReady();
   const access = new ComputerAccess({
-    mode: () => mode,
+    mode,
     allowAlways: () => void setMode('always'),
     isAllowedInChat: (id) => chats.isAllowed(id),
     allowInChat: (id) => chats.allow(id),
@@ -182,7 +187,7 @@ export async function createComputer({ context, database, worksAlone, personaNam
 
           return statusOf();
         },
-        mode: () => mode,
+        mode,
         setMode
       });
     },

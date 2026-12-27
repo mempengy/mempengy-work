@@ -19,6 +19,8 @@ import { registerPartRules } from '../agent/tools/claim-rules';
 import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, FeatureSkills, MainFeature } from './types';
 
 export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' | 'rootOf' | 'invalidateAgents' | 'spawnIsolated' | 'astGrep'> {
+  /** Whether the chat is the caller's. Left out, every chat is (the single-user app, and tests). */
+  canSeeChat?: (threadId: string) => boolean;
   /** Runs work as a chat's owner. Left out, work runs as whoever is asking (the single-user app, and tests). */
   runForChat?: FeatureContext['runForChat'];
   settingsDir: string;
@@ -44,6 +46,13 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   openExternal?: (url: string) => void;
   /** Returns the current persona display name. */
   personaName?: () => string;
+}
+
+/** Throws the error a chat that is not there gives, so that another user's chat cannot be told from one that never existed. */
+export function assertSeen(canSee: (threadId: string) => boolean, threadId: string): void {
+  if (!canSee(threadId)) {
+    throw new Error('Chat not found');
+  }
 }
 
 /** Keys that last until the app quits, for a host made without a secret store. Each user has their own. */
@@ -72,6 +81,13 @@ function secretsInMemory(): FeatureContext['secrets'] {
   };
 }
 
+/** The feature's settings file: each user has one of their own, found again at each call, since a feature is set up once for everyone. */
+function settingsOfCaller(directory: string, id: string): FeatureContext['settings'] {
+  const file = () => createSettingsFile(ownerDirectory(directory), id);
+
+  return { read: (defaults) => file().read(defaults), write: (value) => file().write(value) };
+}
+
 /** The feature's keys, looked up for whoever is asking at each call. A feature is set up once, so a store bound then would be one user's for all. */
 function secretsOfCaller(id: string, open: (feature: string) => FeatureContext['secrets']): FeatureContext['secrets'] {
   return {
@@ -90,13 +106,15 @@ function contextFor(
   hasCoreStores: boolean,
   sender: { current: unknown }
 ): FeatureContext {
+  const canSee = deps.canSeeChat ?? (() => true);
+
   return {
     senderWindow: () => deps.windowOfSender(sender.current),
     ...(hasCoreStores && deps.core ? { core: deps.core } : {}),
-    settings: createSettingsFile(deps.settingsDir, id),
+    settings: settingsOfCaller(deps.settingsDir, id),
     secrets: deps.secretsOf ? secretsOfCaller(id, deps.secretsOf) : secretsInMemory(),
     dataDir: () => {
-      const dir = join(deps.dataDir, id);
+      const dir = ownerDirectory(join(deps.dataDir, id));
       mkdirSync(dir, { recursive: true });
 
       return dir;
@@ -117,7 +135,9 @@ function contextFor(
       return db as Promise<FeatureDb<Schema>>;
     },
     blobs: rootBlobs.scope(`contrib:${id}`),
-    chat: deps.chat,
+    isOwnChat: canSee,
+    assertChat: (threadId) => assertSeen(canSee, threadId),
+    chat: (threadId) => (canSee(threadId) ? deps.chat(threadId) : undefined),
     resourceIdOf: deps.resourceIdOf,
     runForChat: deps.runForChat ?? ((_threadId, work) => work()),
     rootOf: deps.rootOf,
@@ -174,6 +194,7 @@ function guardedHooks(id: string, hooks: FeatureHooks, enter: FeatureContext['ru
 export async function createFeatureHost(features: readonly MainFeature[], deps: HostDeps) {
   const rootBlobs = deps.blobs ?? (await storageRegistry.openBlobStore('memory:'));
   const databases = new Map<string, Promise<FeatureDb<unknown>>>();
+  const canSee = deps.canSeeChat ?? (() => true);
   const enter: FeatureContext['runForChat'] = deps.runForChat ?? ((_threadId, work) => work());
   /** Who sent the call being answered, for `senderWindow`. Handlers start synchronously, so nothing else can change it before they read it. */
   const sender: { current: unknown } = { current: undefined };
@@ -259,6 +280,13 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
           const feature = running.find((entry) => entry.id === ipc!.id);
           handle(channelOf(ipc!.id, method), (e, ...args) => {
             sender.current = (e as { sender?: unknown } | undefined)?.sender;
+
+            for (const position of ipc?.chats?.[method] ?? []) {
+              const threadId = args[position];
+              if (typeof threadId === 'string') {
+                assertSeen(canSee, threadId);
+              }
+            }
 
             const result = handler(...args);
             if (!feature?.flush) {

@@ -6,14 +6,14 @@ Let a chat see and operate apps on the user's computer, for work that has no fil
 
 ## Decisions
 
-| Question | Choice | Why |
-|---|---|---|
-| Backend | [`@trycua/cua-driver`](https://github.com/trycua/cua/blob/main/libs/cua-driver/README.md), pinned (0.82.1 today) | MIT. Screenshots, input and accessibility tree in one. Every input names its target window. Works in the background. macOS, Windows, Linux |
-| How it runs | In the Electron main process: `CuaDriver.create({ claudeCodeCompatibility: false, embedded: true })` | No daemon or extra binary to ship and sign. Without `embedded: true`, macOS prefers a separately installed CuaDriver.app |
-| Tool shape | Our own function tools calling the SDK | Our approvals and pruning stay in control, and any provider works. Not its MCP server: MCP tools run unasked in `auto` |
-| Targets | One window at a time. No whole-desktop target, no `run_steps` or `run_script` | Keeps per-app approval meaningful |
-| Platform | macOS first, then Windows, then Linux X11. Wayland not supported | Cua's Wayland support is limited |
-| Default | Off, switched on in Settings | It reaches apps outside the sandbox |
+| Question    | Choice                                                                                                           | Why                                                                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Backend     | [`@trycua/cua-driver`](https://github.com/trycua/cua/blob/main/libs/cua-driver/README.md), pinned (0.82.1 today) | MIT. Screenshots, input and accessibility tree in one. Every input names its target window. Works in the background. macOS, Windows, Linux |
+| How it runs | In the Electron main process: `CuaDriver.create({ claudeCodeCompatibility: false, embedded: true })`             | No daemon or extra binary to ship and sign. Without `embedded: true`, macOS prefers a separately installed CuaDriver.app                   |
+| Tool shape  | Our own function tools calling the SDK                                                                           | Our approvals and pruning stay in control, and any provider works. Not its MCP server: MCP tools run unasked in `auto`                     |
+| Targets     | One window at a time. No whole-desktop target, no `run_steps` or `run_script`                                    | Keeps per-app approval meaningful                                                                                                          |
+| Platform    | macOS first, then Windows, then Linux X11. Wayland not supported                                                 | Cua's Wayland support is limited                                                                                                           |
+| Default     | Off, switched on in Settings                                                                                     | It reaches apps outside the sandbox                                                                                                        |
 
 Considered and dropped: `@nut-tree-fork/nut-js` (input only, one maintainer), a Swift helper (macOS only, ours to maintain), robotjs (input only).
 
@@ -30,12 +30,13 @@ Computer use is outside the Seatbelt sandbox. These rules are part of the first 
 
 1. **Two new effects** in `shared/policy.ts`: `screen-read` (list, look, zoom) and `computer-act` (everything else).
 
-   | Effect | ask | edits | auto | plan mode |
-   |---|---|---|---|---|
-   | `screen-read` | ask | per app | per app | pass |
-   | `computer-act` | ask | per app | per app | deny |
+   | Effect         | ask | edits   | auto    | plan mode |
+   | -------------- | --- | ------- | ------- | --------- |
+   | `screen-read`  | ask | per app | per app | pass      |
+   | `computer-act` | ask | per app | per app | deny      |
 
    "Per app" means the chat asks once for each app and remembers the answer for that chat only. `auto` does not skip it.
+
 2. **Check the target at execution time.** Resolve the call's `pid` and window to an app. If it is not allowed, or the window is gone or has changed owner, do nothing and return an error.
 3. **Never target Mempengy**, or the agent could click its own approval buttons.
 4. **Restricted apps.** Terminals, IDEs, System Settings and password managers: refused. Browsers: refused, use the browser tools. (Changed, 22 Dec 2026: these are now high-risk apps. Each asks for its own Allow, for a turn or a chat, never for all chats. Only the app itself stays refused.)
@@ -57,14 +58,14 @@ packages/core/src/computer/
 
 **Tools** (a `computer` group in `tool-groups.ts`, deferred in both chat types):
 
-| Tool | Does |
-|---|---|
-| `computer_list` | Running apps and their windows |
-| `computer_open_app` | Start an allowed app |
-| `computer_look` | Screenshot and element tree of one window |
-| `computer_zoom` | Part of a window at full resolution |
-| `computer_click`, `computer_drag`, `computer_scroll` | By element token where possible, else by coordinate |
-| `computer_type`, `computer_key`, `computer_set_value` | Text and shortcuts |
+| Tool                                                  | Does                                                |
+| ----------------------------------------------------- | --------------------------------------------------- |
+| `computer_list`                                       | Running apps and their windows                      |
+| `computer_open_app`                                   | Start an allowed app                                |
+| `computer_look`                                       | Screenshot and element tree of one window           |
+| `computer_zoom`                                       | Part of a window at full resolution                 |
+| `computer_click`, `computer_drag`, `computer_scroll`  | By element token where possible, else by coordinate |
+| `computer_type`, `computer_key`, `computer_set_value` | Text and shortcuts                                  |
 
 Each action returns short text of our own, built from the driver's `effect` field. **Never pass the driver's text through:** it tells the model to use `run_steps` and foreground delivery. `effect` can also be wrong (a click reported as "probably had no effect" did land), so the model looks again before repeating anything.
 
@@ -87,16 +88,16 @@ Each action returns short text of our own, built from the driver's `effect` fiel
 
 macOS 26.7.4, Electron 45.8.2, Retina display, driver 0.82.1 in-process, started with `open` as its own app. The scripts were throwaway and are not in the repo.
 
-| Question | Result |
-|---|---|
-| SDK loads in Electron | Yes |
-| Capture and input in-process | Yes. Permissions are granted to the Electron app itself. App and window listing needs none |
-| Agent cursor in-process | Not available (`facility_unavailable`). A click-through Electron window drawing our own cursor and label worked over Calculator |
-| Calculator (SwiftUI) | Background clicks by element gave 7 + 5 = 12 |
-| TextEdit | Background typing matched exactly, including Japanese and emoji |
-| Electron test window | Element and coordinate clicks landed. Typing by element is refused; `set_value` or typing at a coordinate works |
-| Focus | Frontmost app unchanged over 4 coordinate clicks. The target window did report itself focused afterwards |
-| Telemetry | No `~/.cua` or `~/.cua-driver` folder appeared |
+| Question                     | Result                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| SDK loads in Electron        | Yes                                                                                                                             |
+| Capture and input in-process | Yes. Permissions are granted to the Electron app itself. App and window listing needs none                                      |
+| Agent cursor in-process      | Not available (`facility_unavailable`). A click-through Electron window drawing our own cursor and label worked over Calculator |
+| Calculator (SwiftUI)         | Background clicks by element gave 7 + 5 = 12                                                                                    |
+| TextEdit                     | Background typing matched exactly, including Japanese and emoji                                                                 |
+| Electron test window         | Element and coordinate clicks landed. Typing by element is refused; `set_value` or typing at a coordinate works                 |
+| Focus                        | Frontmost app unchanged over 4 coordinate clicks. The target window did report itself focused afterwards                        |
+| Telemetry                    | No `~/.cua` or `~/.cua-driver` folder appeared                                                                                  |
 
 Not tested: permissions when `npm run dev` is started from a terminal (macOS may credit the terminal), a minimised window or one on another Space, a non-Retina display, stopping mid-action, minimum macOS version.
 
@@ -114,7 +115,6 @@ Differences from the design above:
 - The refused list is `shared/computer.ts`. It also covers script runners, other agents and unbranded Electron apps. It cannot be complete.
 
 Tested: unit and agent-loop tests, and the real tools against Calculator and TextEdit. Not tested: a run with a real model, the approval card and images in the app's UI, the stop shortcut.
-
 
 - `driver.ts`, `results.ts`, `tools.ts`; register in `main/index.ts`.
 - `policy.ts`, `permissions.ts`, `limits.ts` (a row per tool; `computer_look` is `free`), `tool-groups.ts`.
@@ -186,19 +186,19 @@ Tested with the real cursor code and driver against another process's window on 
 
 Timed on Calculator and TextEdit (real driver, no model, no overlay; medians of 5 runs, every result right):
 
-| Plan | Before | After | After, by part |
-|---|---|---|---|
+| Plan                 | Before  | After   | After, by part                            |
+| -------------------- | ------- | ------- | ----------------------------------------- |
 | Calculator, 7 clicks | 5312 ms | 4373 ms | settle 1865, act 1507, read 567, find 422 |
-| TextEdit, 5 steps | 2875 ms | 2219 ms | act 884, settle 826, find 270, read 237 |
+| TextEdit, 5 steps    | 2875 ms | 2219 ms | act 884, settle 826, find 270, read 237   |
 
 A background click takes the driver about 215 ms, and filling in or typing about 300 ms. In these runs, Calculator steps that changed only a number waited the full 350 ms. They no longer do, unless the number was already changing by itself or is a time of day: in Calculator they now wait about 150 ms.
 
 With a real model (DeepSeek V4.1 Flash, only the computer tools, no overlay; every finished run was right):
 
-| Task | Runs | Whole turn | Inside computer calls | Rest, mostly the model | Model steps |
-|---|---|---|---|---|---|
-| Calculator, 1234 × 56 + 789 | 3 | 20.2 to 21.9 s | 8.4 to 8.8 s | 11.6 to 13.1 s | 5 |
-| TextEdit, replace the text with three lines | 2 | 31.0 and 44.7 s | 4.2 and 7.7 s | 26.8 and 37.0 s | 11 and 16 |
+| Task                                        | Runs | Whole turn      | Inside computer calls | Rest, mostly the model | Model steps |
+| ------------------------------------------- | ---- | --------------- | --------------------- | ---------------------- | ----------- |
+| Calculator, 1234 × 56 + 789                 | 3    | 20.2 to 21.9 s  | 8.4 to 8.8 s          | 11.6 to 13.1 s         | 5           |
+| TextEdit, replace the text with three lines | 2    | 31.0 and 44.7 s | 4.2 and 7.7 s         | 26.8 and 37.0 s        | 11 and 16   |
 
 - A model step takes about 2.5 s, so steps saved matter most. Access, list and look take three before anything is done.
 - In TextEdit, steps were lost to refused line breaks (`isHarmless` not set), `computer_do` having no x and y, and repeated looks.
@@ -228,11 +228,11 @@ Run on real apps and with a real model later that day; see “The driver's own d
 
 Timed in Calculator, five runs each of a plan with seven clicks and a `read`. Every run gave the right result.
 
-| Setting | One click | Whole plan |
-|---|---|---|
-| As it was (three rounds) | 215 to 218 ms | 4.02 to 4.07 s |
-| `fast_path` on (two rounds) | 257 to 263 ms | 4.32 to 4.57 s |
-| `CUA_DRIVER_WINDOW_CHANGE_TIMEOUT_MS=0` (one round) | 118 ms | 3.31 s |
+| Setting                                             | One click     | Whole plan     |
+| --------------------------------------------------- | ------------- | -------------- |
+| As it was (three rounds)                            | 215 to 218 ms | 4.02 to 4.07 s |
+| `fast_path` on (two rounds)                         | 257 to 263 ms | 4.32 to 4.57 s |
+| `CUA_DRIVER_WINDOW_CHANGE_TIMEOUT_MS=0` (one round) | 118 ms        | 3.31 s         |
 
 - `fast_path` is slower here, so it stays off.
 - The driver watches for a new window after each action. We turn that off (`computer/driver.ts`), since the tools look for one themselves once the window has settled. In TextEdit, Cmd+P followed by typing stopped at the print dialog in four of four tries, and nothing was typed.

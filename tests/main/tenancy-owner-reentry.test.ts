@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { EventBus } from '@mempengy/core/event-bus';
-import { currentOwnerId, runAsOwner } from '@mempengy/core/ownership';
+import { currentOwnerId, runAsOwner, runUnscoped } from '@mempengy/core/ownership';
 
 test('work done about a chat with no request behind it runs as the chat’s owner', async () => {
   const { threads } = openStores();
@@ -43,4 +43,28 @@ test('a listener of the bus hears an event about a chat as that chat’s owner',
   bus.on('turnEnded', () => heardBy.push(currentOwnerId()));
   bus.emit('turnEnded', { threadId: chat.id, text: '', outcome: 'done' });
   assert.deepEqual(heardBy, ['hub:alice']);
+});
+
+test('a user may act on their own chats, and on no one else’s', async () => {
+  const { threads } = openStores();
+  const chat = await runAsOwner('hub:alice', () => threads.create(null, 'm'));
+  assert.equal(
+    runAsOwner('hub:alice', () => threads.isVisibleToCaller(chat.id)),
+    true
+  );
+  assert.equal(
+    runAsOwner('hub:bob', () => threads.isVisibleToCaller(chat.id)),
+    false
+  );
+  assert.equal(
+    runAsOwner('hub:bob', () => threads.isVisibleToCaller('unknown')),
+    false,
+    'a Hub user cannot name a chat that is not there'
+  );
+  assert.equal(threads.isVisibleToCaller('unknown'), true, 'the single-user app may, as before');
+  assert.equal(
+    runUnscoped(() => threads.isVisibleToCaller(chat.id)),
+    true,
+    'system work may'
+  );
 });

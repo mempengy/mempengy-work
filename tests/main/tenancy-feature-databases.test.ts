@@ -23,7 +23,8 @@ test('every table of every feature belongs to a user, and none is shared', async
     const { owned, shared } = await declaredTables(migrations);
     assert.deepEqual(shared, [], `${id} has a shared table: say why in review, then list it here`);
     const db = await openOwnedFeatureDatabase(open, id, migrations);
-    const columns = new Map((await db.kysely.introspection.getTables()).map((table) => [table.name, table.columns.map((column) => column.name)]));
+    const tablesNow = await db.kysely.introspection.getTables();
+    const columns = new Map(tablesNow.map((table) => [table.name, table.columns.map((column) => column.name)]));
     for (const table of owned) {
       count += 1;
       assert.ok(columns.get(table)?.includes('owner_id'), `${id}.${table} has no owner_id`);
@@ -45,9 +46,10 @@ test('what one user saves in a feature, another user does not see, change or del
   const db = await openOwnedFeatureDatabase<Record<string, Record<string, unknown>>>(open, 'computer', computer);
   const access = (ownerId: string) => runAsOwner(ownerId, () => db.kysely.selectFrom('chat_access').selectAll().execute());
   await runAsOwner('hub:alice', () => db.kysely.insertInto('chat_access').values({ thread_id: 'chat-1', is_allowed: 1, apps: '[]' }).execute());
-  assert.equal((await access('hub:alice')).length, 1);
-  assert.equal((await access('hub:bob')).length, 0);
-  assert.equal((await access('local')).length, 0);
+  const [aliceRows, bobRows, localRows] = await Promise.all([access('hub:alice'), access('hub:bob'), access('local')]);
+  assert.equal(aliceRows.length, 1);
+  assert.equal(bobRows.length, 0);
+  assert.equal(localRows.length, 0);
 
   await runAsOwner('hub:bob', () => db.kysely.updateTable('chat_access').set({ is_allowed: 0 }).where('thread_id', '=', 'chat-1').execute());
   await runAsOwner('hub:bob', () => db.kysely.deleteFrom('chat_access').where('thread_id', '=', 'chat-1').execute());
@@ -62,7 +64,8 @@ test('what one user saves in a feature, another user does not see, change or del
       .onConflict((conflict) => conflict.column('thread_id').doUpdateSet({ is_allowed: 0 }))
       .execute()
   );
-  assert.equal((await access('hub:alice'))[0].is_allowed, 1);
+  const [stillAlices] = await access('hub:alice');
+  assert.equal(stillAlices.is_allowed, 1);
   await db.close();
 });
 

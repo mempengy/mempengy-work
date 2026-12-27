@@ -120,6 +120,7 @@ async function createTools(parts: AgentParts, invalidateAgents: () => void) {
     },
     resourceIdOf: (id) => threads.cachedResourceThreadId(id),
     runForChat: (id, work) => threads.runForChat(id, work),
+    canSeeChat: (id) => threads.isVisibleToCaller(id),
     rootOf: stores.rootOfThread,
     // Language servers and the like run where shell commands do, with no network.
     spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),

@@ -16,20 +16,20 @@ Documents, decks, chat, providers, the built-in browser, search and git look pla
 
 ## Feature completeness
 
-| Feature | Linux today | Windows today | Plan for the first release |
-|---|---|---|---|
-| Chat, documents, Office files, browser, MCP over HTTP | Should work | Should work | Test |
-| File tools | Should work | Should work **(verify path separators)** | Test |
-| Search (ripgrep, ast-grep, CodeGraph) | Should work | Should work | Test |
-| Shell commands, jobs, checks, LSP | Fail until sandbox is turned off | Fail always | Fix (blocker) |
-| Command sandbox | Missing | Missing | Linux: bubblewrap. Windows: none, say so |
-| MCP and plugin servers over stdio | Should work | `npx`-style `.cmd` launchers **(verify)** | Test |
-| Saved API keys (`safeStorage`) | Depends on a keyring | Should work (DPAPI) | Handle "no keyring" |
-| Git changes, snapshots, workers | Should work | Symlink restore needs a fallback | Fix |
-| Computer use | Off (Mac-only gate) | Off (Mac-only gate) | Support Windows and Linux X11 |
-| `mempengy` command, open folder from the system | Missing | Missing | Folder argument on launch; installer adds the command |
-| "Open in" (editors, terminal) | Empty list | Empty list | Later |
-| Move data between computers | Workspace paths not remapped across systems | Same | Fix |
+| Feature                                               | Linux today                                 | Windows today                             | Plan for the first release                            |
+| ----------------------------------------------------- | ------------------------------------------- | ----------------------------------------- | ----------------------------------------------------- |
+| Chat, documents, Office files, browser, MCP over HTTP | Should work                                 | Should work                               | Test                                                  |
+| File tools                                            | Should work                                 | Should work **(verify path separators)**  | Test                                                  |
+| Search (ripgrep, ast-grep, CodeGraph)                 | Should work                                 | Should work                               | Test                                                  |
+| Shell commands, jobs, checks, LSP                     | Fail until sandbox is turned off            | Fail always                               | Fix (blocker)                                         |
+| Command sandbox                                       | Missing                                     | Missing                                   | Linux: bubblewrap. Windows: none, say so              |
+| MCP and plugin servers over stdio                     | Should work                                 | `npx`-style `.cmd` launchers **(verify)** | Test                                                  |
+| Saved API keys (`safeStorage`)                        | Depends on a keyring                        | Should work (DPAPI)                       | Handle "no keyring"                                   |
+| Git changes, snapshots, workers                       | Should work                                 | Symlink restore needs a fallback          | Fix                                                   |
+| Computer use                                          | Off (Mac-only gate)                         | Off (Mac-only gate)                       | Support Windows and Linux X11                         |
+| `mempengy` command, open folder from the system       | Missing                                     | Missing                                   | Folder argument on launch; installer adds the command |
+| "Open in" (editors, terminal)                         | Empty list                                  | Empty list                                | Later                                                 |
+| Move data between computers                           | Workspace paths not remapped across systems | Same                                      | Fix                                                   |
 
 ### Shell (Windows)
 
@@ -70,22 +70,22 @@ The driver ships for both systems, and `boot/computer.ts` is what keeps it off. 
 
 ### What breaks
 
-| Area | macOS assumption | On Windows and Linux | Change |
-|---|---|---|---|
-| Reading a window (`results.ts`) | Outline rows are matched on `AX…` roles | Roles are `Button` (Windows) and `push button` (Linux), so **the model sees no elements** | A parser per platform that maps to one shape |
-| Other role checks | `AXWindow`, `AXMenu`, `Sheet` | Cursor placement, menu hiding and dialog detection stop working | Same mapping |
-| App identity | Bundle id | Windows: `.exe` path or package family name. Linux: desktop file id. Either can be empty | Normalise into an `appId`; no id means off limits, as now |
-| High-risk and off-limits apps (`shared/computer.ts`) | Lists of bundle ids | **Nothing matches, so a terminal or password manager counts as an ordinary app** | A list per platform, with tests |
-| Opening an app (`observe.ts`) | `launch_app {bundle_id}` | Linux ignores `bundle_id`; Windows wants a path or AUMID | Build the arguments per platform |
-| System key chords (`guard.ts`) | Only checked with Cmd | Misses Alt+F4, Win+L, Win+R and others | Rules per platform; refuse any Windows or Super key chord |
-| Menu commands | `computer_menu` works in the background | Windows: brings the app to the front every time. Linux: background, or refused | Do not offer `computer_menu` on Windows |
-| Stop shortcut and labels | Control+Option+Command+Escape, ⌃⌥⌘⎋ | No Command key | A shortcut and label per platform |
-| Permissions | Accessibility and Screen Recording | No such grants, but `supported` is macOS-only | Report supported and granted; hide the permission UI |
-| Overlay and cursor | Screen points | Windows display scaling can put the driver's pixels off from Electron's points **(verify)** | Convert with `screen.screenToDipPoint` |
-| Live window card | Driver window id equals the capturer's | Expected on Windows and X11 **(verify)**; not on Wayland | Fall back to the last screenshot |
-| "Show app" (`open -b`) | macOS command | Fails | Use the driver to raise the window, or hide the button |
-| Prompts and tool text | "bundle id", `com.apple.calculator`, "menu bar", "System Settings", `osascript` | Wrong words and examples | Fill them in per platform |
-| Shell guard (`desktop-control.ts`) | `osascript`, `screencapture`, `open -a` | Misses PowerShell `SendKeys`, `xdotool`, `ydotool` | Add patterns; it stays guidance, not a boundary |
+| Area                                                 | macOS assumption                                                                | On Windows and Linux                                                                        | Change                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Reading a window (`results.ts`)                      | Outline rows are matched on `AX…` roles                                         | Roles are `Button` (Windows) and `push button` (Linux), so **the model sees no elements**   | A parser per platform that maps to one shape              |
+| Other role checks                                    | `AXWindow`, `AXMenu`, `Sheet`                                                   | Cursor placement, menu hiding and dialog detection stop working                             | Same mapping                                              |
+| App identity                                         | Bundle id                                                                       | Windows: `.exe` path or package family name. Linux: desktop file id. Either can be empty    | Normalise into an `appId`; no id means off limits, as now |
+| High-risk and off-limits apps (`shared/computer.ts`) | Lists of bundle ids                                                             | **Nothing matches, so a terminal or password manager counts as an ordinary app**            | A list per platform, with tests                           |
+| Opening an app (`observe.ts`)                        | `launch_app {bundle_id}`                                                        | Linux ignores `bundle_id`; Windows wants a path or AUMID                                    | Build the arguments per platform                          |
+| System key chords (`guard.ts`)                       | Only checked with Cmd                                                           | Misses Alt+F4, Win+L, Win+R and others                                                      | Rules per platform; refuse any Windows or Super key chord |
+| Menu commands                                        | `computer_menu` works in the background                                         | Windows: brings the app to the front every time. Linux: background, or refused              | Do not offer `computer_menu` on Windows                   |
+| Stop shortcut and labels                             | Control+Option+Command+Escape, ⌃⌥⌘⎋                                             | No Command key                                                                              | A shortcut and label per platform                         |
+| Permissions                                          | Accessibility and Screen Recording                                              | No such grants, but `supported` is macOS-only                                               | Report supported and granted; hide the permission UI      |
+| Overlay and cursor                                   | Screen points                                                                   | Windows display scaling can put the driver's pixels off from Electron's points **(verify)** | Convert with `screen.screenToDipPoint`                    |
+| Live window card                                     | Driver window id equals the capturer's                                          | Expected on Windows and X11 **(verify)**; not on Wayland                                    | Fall back to the last screenshot                          |
+| "Show app" (`open -b`)                               | macOS command                                                                   | Fails                                                                                       | Use the driver to raise the window, or hide the button    |
+| Prompts and tool text                                | "bundle id", `com.apple.calculator`, "menu bar", "System Settings", `osascript` | Wrong words and examples                                                                    | Fill them in per platform                                 |
+| Shell guard (`desktop-control.ts`)                   | `osascript`, `screencapture`, `open -a`                                         | Misses PowerShell `SendKeys`, `xdotool`, `ydotool`                                          | Add patterns; it stays guidance, not a boundary           |
 
 ### Safety lists
 
@@ -117,23 +117,23 @@ As on macOS, the lists cannot be complete. Computer use stays behind "Ask first"
 
 ### Reword to "computer"
 
-| File (under `packages/themes/src/pengy-default/copy/en/`) | Strings |
-|---|---|
-| `onboarding.ts` | "right here on your Mac" |
-| `chat.ts` | "use other apps on this Mac", "Full access to your Mac", "Run this on your Mac?", "another app on your Mac" |
-| `settings.ts` | "keeps on this Mac", "keys stay on this Mac" (2), "work in other apps on this Mac", "programs on your Mac", "private file on this Mac", "linked from your Mac" (2), "outside this Mac" |
+| File (under `packages/themes/src/pengy-default/copy/en/`) | Strings                                                                                                                                                                                |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onboarding.ts`                                           | "right here on your Mac"                                                                                                                                                               |
+| `chat.ts`                                                 | "use other apps on this Mac", "Full access to your Mac", "Run this on your Mac?", "another app on your Mac"                                                                            |
+| `settings.ts`                                             | "keeps on this Mac", "keys stay on this Mac" (2), "work in other apps on this Mac", "programs on your Mac", "private file on this Mac", "linked from your Mac" (2), "outside this Mac" |
 
 Outside the theme: `agent/prompts.ts:84` ("apps on this Mac"; only sent where computer use exists).
 
 ### Needs a per-platform value
 
-| String | macOS | Windows | Linux |
-|---|---|---|---|
-| Shortcut labels (`sidebar.ts`, `app.ts`, `editor.ts`, `common.ts`) | ⌘K, ⇧⌘Z | Ctrl+K, Ctrl+Shift+Z | same as Windows |
-| "Show in Finder" (`chat.ts`, `editor.ts`) | Show in Finder | Show in Explorer | Show in folder |
-| Keychain note (`settings.ts:465`) | your Mac's Keychain | Windows encryption | your system keyring |
-| Sign-in token note (`connectors.tsx:289`, hard-coded English: move into the theme) | macOS Keychain | Windows encryption | your system keyring |
-| Slash menu badges (`DocSlashMenu.tsx`) | ⌘⌥1 | as the editor writes them **(verify)** | same |
+| String                                                                             | macOS               | Windows                                | Linux               |
+| ---------------------------------------------------------------------------------- | ------------------- | -------------------------------------- | ------------------- |
+| Shortcut labels (`sidebar.ts`, `app.ts`, `editor.ts`, `common.ts`)                 | ⌘K, ⇧⌘Z             | Ctrl+K, Ctrl+Shift+Z                   | same as Windows     |
+| "Show in Finder" (`chat.ts`, `editor.ts`)                                          | Show in Finder      | Show in Explorer                       | Show in folder      |
+| Keychain note (`settings.ts:465`)                                                  | your Mac's Keychain | Windows encryption                     | your system keyring |
+| Sign-in token note (`connectors.tsx:289`, hard-coded English: move into the theme) | macOS Keychain      | Windows encryption                     | your system keyring |
+| Slash menu badges (`DocSlashMenu.tsx`)                                             | ⌘⌥1                 | as the editor writes them **(verify)** | same                |
 
 ### Hide instead of reword
 
@@ -161,17 +161,17 @@ To keep it from coming back, add a test that fails when `copy/` contains "Mac", 
 
 ## Plan
 
-| Step | Work | Size | Done when |
-|---|---|---|---|
-| 1 | Add Linux and Windows CI jobs for typecheck, test and build | S | Failures are listed; this replaces the **(verify)** guesses |
-| 2 | Platform helper, copy changes, shortcuts, window chrome | M | No Mac wording or dead space on either system |
-| 3 | Sandbox default and warnings where no engine exists | S | Linux Code mode runs commands on a fresh install |
-| 4 | Windows shell: Git Bash, environment, process stopping, prompt | L | Commands, jobs, checks and LSP work on Windows |
-| 5 | Fix the items found in step 1 and under "Smaller items" | M | Tests pass on all three systems |
-| 6 | Packaging, release workflow, README | M | A release attaches installers for all three |
-| 7 | Computer use spike on Windows and Linux | M | We know what each system returns and which parts work |
-| 8 | Computer use: platform module, safety lists, UI | L | Real-app tests pass on Windows and Ubuntu X11 |
-| 9 | Bubblewrap sandbox for Linux | L | Sandboxed commands behave as on macOS |
+| Step | Work                                                           | Size | Done when                                                   |
+| ---- | -------------------------------------------------------------- | ---- | ----------------------------------------------------------- |
+| 1    | Add Linux and Windows CI jobs for typecheck, test and build    | S    | Failures are listed; this replaces the **(verify)** guesses |
+| 2    | Platform helper, copy changes, shortcuts, window chrome        | M    | No Mac wording or dead space on either system               |
+| 3    | Sandbox default and warnings where no engine exists            | S    | Linux Code mode runs commands on a fresh install            |
+| 4    | Windows shell: Git Bash, environment, process stopping, prompt | L    | Commands, jobs, checks and LSP work on Windows              |
+| 5    | Fix the items found in step 1 and under "Smaller items"        | M    | Tests pass on all three systems                             |
+| 6    | Packaging, release workflow, README                            | M    | A release attaches installers for all three                 |
+| 7    | Computer use spike on Windows and Linux                        | M    | We know what each system returns and which parts work       |
+| 8    | Computer use: platform module, safety lists, UI                | L    | Real-app tests pass on Windows and Ubuntu X11               |
+| 9    | Bubblewrap sandbox for Linux                                   | L    | Sandboxed commands behave as on macOS                       |
 
 **Release order:** Linux can ship as a preview after steps 1-3 and 6, with the sandbox off and labelled as such. Windows follows step 4. Computer use (steps 7 and 8) can start once step 1 is done; step 7 is worth running early, because its results may change step 8. Keep the gate closed on a system until its safety lists and tests are in. Step 9 can come last.
 

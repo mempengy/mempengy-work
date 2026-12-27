@@ -36,7 +36,8 @@ export async function declaredTables(migrations: FeatureMigrations): Promise<{ o
  * are brought along by the same step, and running it again changes nothing.
  */
 async function addOwnerColumns(kysely: Kysely<unknown>, tables: readonly string[]): Promise<void> {
-  const existing = new Map((await kysely.introspection.getTables()).map((table) => [table.name, table.columns.map((column) => column.name)]));
+  const tablesNow = await kysely.introspection.getTables();
+  const existing = new Map(tablesNow.map((table) => [table.name, table.columns.map((column) => column.name)]));
   for (const table of tables) {
     const columns = existing.get(table);
     if (!columns) {

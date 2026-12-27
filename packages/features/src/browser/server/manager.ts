@@ -326,6 +326,11 @@ export class BrowserManager implements BrowserToolManager {
     return this.tabs.get(id)?.svc;
   }
 
+  /** The chat a tab belongs to. */
+  threadOfTab(id: string): string | undefined {
+    return this.tabs.get(id)?.threadId;
+  }
+
   destroy() {
     for (const id of [...this.tabs.keys()]) {
       this.close(id);

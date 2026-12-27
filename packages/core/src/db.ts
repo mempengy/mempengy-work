@@ -7,7 +7,7 @@ import { OWNED_KINDS, ownerChatOfAsync } from './chat-owner';
 import { kindsWith } from '@mempengy/shared/thread-kinds';
 import type { AppDb, ThreadKind, ThreadsTable, TitleSource } from './domains';
 import { copy } from '@mempengy/themes/active';
-import { currentOwnerId, runAsOwner, runUnscoped } from './ownership';
+import { currentOwnerId, isUnscopedNow, LOCAL_OWNER_ID, runAsOwner, runUnscoped } from './ownership';
 
 /** What a chat summary row carries for cross-chat inspection. */
 export interface ChatSummaryRow {
@@ -134,6 +134,20 @@ export class ThreadStore {
   /** Whose chat this is, when it is known. */
   ownerOf(id: string): string | undefined {
     return this.metaCache.get(id)?.ownerId;
+  }
+
+  /**
+   * Whether the caller may act on the chat: it is theirs, or nobody is asking as a user. A chat that is not known is the single-user
+   * app's to name (a feature may use an id before the chat is saved) and nobody else's.
+   */
+  isVisibleToCaller(id: string): boolean {
+    if (isUnscopedNow()) {
+      return true;
+    }
+
+    const ownerId = this.ownerOf(id);
+
+    return ownerId === undefined ? currentOwnerId() === LOCAL_OWNER_ID : ownerId === currentOwnerId();
   }
 
   /**

@@ -1,4 +1,4 @@
-import { implement, thumbnail as makeThumbnail, type MainFeature } from '@mempengy/feature-api/main';
+import { implement, thumbnail as makeThumbnail, type FeatureIpc, type MainFeature } from '@mempengy/feature-api/main';
 import { BROWSING_NOTE } from '@mempengy/shared/features/browser/common/guide';
 import type { HeadlessBrowserManager } from './server/headless-manager';
 import type { BrowserManager } from './server/manager';
@@ -29,6 +29,23 @@ export const browserMain: MainFeature = {
     };
   },
   async setup(context) {
+    /** A tab is named by an id the window chose, so it is only the caller's to touch when the chat it belongs to is. */
+    const onlyOwnTabs = (ipc: FeatureIpc): FeatureIpc => {
+      for (const method of ['close', 'bounds', 'screenshot', 'still', 'navigate', 'control', 'nav', 'input']) {
+        const handler = ipc.handlers[method];
+        ipc.handlers[method] = (...args) => {
+          const threadId = manager?.threadOfTab(String(args[0])) ?? headless?.threadOfTab(String(args[0]));
+          if (threadId) {
+            context.assertChat(threadId);
+          }
+
+          return handler(...args);
+        };
+      }
+
+      return ipc;
+    };
+
     let manager: BrowserManager | undefined;
     let headless: HeadlessBrowserManager | undefined;
     /** The manager loads with the first window (Desktop) or lazily spawns Chrome on first tab (Server). */
@@ -100,53 +117,55 @@ export const browserMain: MainFeature = {
         headless = undefined;
       },
       workingTabFrame: (tabId) => manager?.workingFrame(tabId),
-      ipc: implement(browserContract, {
-        open: async (threadId, tabId, url) =>
-          isDesktop ? (await managerOrThrow()).open(threadId, tabId, url) : (await ensureHeadless()).open(threadId, tabId, url),
-        close: (tabId) => {
-          manager?.close(tabId);
-          void headless?.close(tabId);
-        },
-        bounds: (tabId, rect) => {
-          if (isDesktop) {
-            manager?.setBounds(tabId, rect, context.senderWindow());
-          } else {
-            void headless?.setBounds(tabId, rect);
-          }
-        },
-        screenshot: async (tabId) => (isDesktop ? (manager?.service(tabId)?.screenshot() ?? '') : ((await headless?.service(tabId)?.screenshot()) ?? '')),
-        still: async (tabId, size) => (isDesktop ? (manager?.service(tabId)?.still(size) ?? '') : ((await headless?.service(tabId)?.still()) ?? '')),
-        navigate: async (tabId, url) => {
-          if (isDesktop) {
-            const service = manager?.service(tabId);
+      ipc: onlyOwnTabs(
+        implement(browserContract, {
+          open: async (threadId, tabId, url) =>
+            isDesktop ? (await managerOrThrow()).open(threadId, tabId, url) : (await ensureHeadless()).open(threadId, tabId, url),
+          close: (tabId) => {
+            manager?.close(tabId);
+            void headless?.close(tabId);
+          },
+          bounds: (tabId, rect) => {
+            if (isDesktop) {
+              manager?.setBounds(tabId, rect, context.senderWindow());
+            } else {
+              void headless?.setBounds(tabId, rect);
+            }
+          },
+          screenshot: async (tabId) => (isDesktop ? (manager?.service(tabId)?.screenshot() ?? '') : ((await headless?.service(tabId)?.screenshot()) ?? '')),
+          still: async (tabId, size) => (isDesktop ? (manager?.service(tabId)?.still(size) ?? '') : ((await headless?.service(tabId)?.still()) ?? '')),
+          navigate: async (tabId, url) => {
+            if (isDesktop) {
+              const service = manager?.service(tabId);
+              await service?.navigate(url);
+
+              return service?.wc.getURL();
+            }
+
+            const service = (await ensureHeadless()).service(tabId);
             await service?.navigate(url);
 
-            return service?.wc.getURL();
+            return service?.currentUrl;
+          },
+          working: () => (isDesktop ? (manager?.workingTabs() ?? []) : (headless?.workingTabs() ?? [])).filter((tab) => context.isOwnChat(tab.threadId)),
+          control: (tabId, on) => {
+            manager?.control(tabId, on);
+            headless?.control(tabId, on);
+          },
+          nav: (tabId, action) => {
+            if (isDesktop) {
+              manager?.service(tabId)?.nav(action);
+            } else {
+              void headless?.service(tabId)?.nav(action);
+            }
+          },
+          input: (tabId, event) => {
+            if (!isDesktop && headless?.isControlled(tabId)) {
+              void headless.service(tabId)?.dispatchInput(event);
+            }
           }
-
-          const service = (await ensureHeadless()).service(tabId);
-          await service?.navigate(url);
-
-          return service?.currentUrl;
-        },
-        working: () => (isDesktop ? (manager?.workingTabs() ?? []) : (headless?.workingTabs() ?? [])),
-        control: (tabId, on) => {
-          manager?.control(tabId, on);
-          headless?.control(tabId, on);
-        },
-        nav: (tabId, action) => {
-          if (isDesktop) {
-            manager?.service(tabId)?.nav(action);
-          } else {
-            void headless?.service(tabId)?.nav(action);
-          }
-        },
-        input: (tabId, event) => {
-          if (!isDesktop && headless?.isControlled(tabId)) {
-            void headless.service(tabId)?.dispatchInput(event);
-          }
-        }
-      })
+        })
+      )
     };
   }
 };
