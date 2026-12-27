@@ -1,4 +1,4 @@
-import { managingPlace, isManagingPlugins, currentPlace, invokeAtPlace } from '../api';
+import { managingPlace, isManagingPlugins, currentPlace, hostCapabilities, invokeAtPlace } from '../api';
 import { PlacePicker } from './sidebar/PlacePicker';
 import { places } from '../state/library';
 import { CloudsSettings } from './settings/clouds';
@@ -31,7 +31,7 @@ import { Button } from './ui/button';
 import { DialogFrame } from './ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { chatSlots, type SettingsSlot } from '../chat-slots';
-import { settingsSections } from '@/contrib-host/registry';
+import { settingsSections, supportsHostEnvironment, type HostEnvironment } from '@/contrib-host/registry';
 import { copy } from '../../../themes/active';
 
 const Providers = lazy(() => import('./settings/providers').then((module) => ({ default: module.Providers })));
@@ -90,11 +90,19 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
             group: copy.settings.tabs.groups.system,
             label: copy.sidebar.footer.cloudsSection,
             icon: Cloud,
-            blurb: copy.sidebar.footer.connectHint
+            blurb: copy.sidebar.footer.connectHint,
+            environments: ['desktop'] as const
           } as const
         ]
       : []),
-    { id: 'data', group: copy.settings.tabs.groups.system, label: copy.settings.tabs.data.label, icon: Database, blurb: copy.settings.tabs.data.blurb(name) },
+    {
+      id: 'data',
+      group: copy.settings.tabs.groups.system,
+      label: copy.settings.tabs.data.label,
+      icon: Database,
+      blurb: copy.settings.tabs.data.blurb(name),
+      environments: ['desktop'] as const
+    },
     {
       id: 'advanced',
       group: copy.settings.tabs.groups.system,
@@ -214,6 +222,7 @@ export function SettingsDialog() {
     setScope(nextScope);
     const placeId = nextScope || null;
     currentPlace.value = placeId;
+    hostCapabilities.value = placeId ? (places.peek().find((host) => host.id === placeId)?.capabilities ?? []) : null;
     void invokeAtPlace(placeId, 'settings:get')
       .then((result) => {
         if (currentPlace.peek() === placeId) {
@@ -229,11 +238,13 @@ export function SettingsDialog() {
     }
 
     const previousPlace = currentPlace.peek();
+    const previousCapabilities = hostCapabilities.peek();
     overlays.value++; // hides the native view, which would paint over the dialog
     notice.value = null;
     setScope('');
     if (previousPlace) {
       currentPlace.value = null;
+      hostCapabilities.value = null;
       void invokeAtPlace(null, 'settings:get')
         .then((result) => {
           if (currentPlace.peek() === null) {
@@ -247,6 +258,7 @@ export function SettingsDialog() {
       overlays.value--;
       if (currentPlace.peek() !== previousPlace) {
         currentPlace.value = previousPlace;
+        hostCapabilities.value = previousCapabilities;
         void invokeAtPlace(previousPlace, 'settings:get')
           .then((result) => {
             if (currentPlace.peek() === previousPlace) {
@@ -262,7 +274,10 @@ export function SettingsDialog() {
   }
 
   const featurePage = chatSlots.settings?.isShown() ? chatSlots.settings : undefined;
-  const TABS = tabs(personaName(), featurePage).filter((entry) => !scope || !['clouds', 'data', 'features', 'advanced'].includes(entry.id));
+  const isCloudScope = Boolean(scope);
+  const TABS = tabs(personaName(), featurePage).filter((entry) =>
+    supportsHostEnvironment((entry as { environments?: readonly HostEnvironment[] }).environments, isCloudScope)
+  );
   const tab = TABS.find((tab) => tab.id === settingsTab.value) ?? TABS[0];
 
   return (

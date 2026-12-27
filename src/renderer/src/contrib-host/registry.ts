@@ -10,6 +10,17 @@ import type { ApprovalWords, ClaimPartWords, FeaturePage, FeatureSettings, Featu
 
 let rendererFeatures: RendererFeature[] = [];
 
+export type HostEnvironment = 'desktop' | 'headless';
+
+/** Returns true when a tab or feature supports the active scope (`headless` for cloud hosts, `desktop` for local). */
+export function supportsHostEnvironment(environments: readonly HostEnvironment[] | undefined, isCloudScope: boolean): boolean {
+  if (!environments) {
+    return true;
+  }
+
+  return environments.includes(isCloudScope ? 'headless' : 'desktop');
+}
+
 function availableFeatures() {
   const capabilities = hostCapabilities.value;
   if (!capabilities) {
@@ -19,7 +30,7 @@ function availableFeatures() {
   return rendererFeatures.filter(
     ({ manifest }) =>
       !manifest.requiresWindow &&
-      (!manifest.environments || manifest.environments.includes('headless')) &&
+      supportsHostEnvironment(manifest.environments, true) &&
       (!manifest.hostCapabilities || manifest.hostCapabilities.some((capability) => capabilities.includes(capability)))
   );
 }

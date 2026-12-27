@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { settings, updateSettings, personaName } from '@/state';
 import { cn } from '@/lib/utils';
-import { api } from '@/api';
+import { api, currentPlace } from '@/api';
 import { renderSurface } from '@/surface';
 import { Input } from '../ui/input';
 import { Switch } from '../ui/switch';
@@ -126,12 +126,14 @@ function ContextSection() {
   );
 }
 
+const isLocalScope = () => renderSurface() !== 'web' && !currentPlace.value;
+
 export function Advanced() {
   return (
     <div class="space-y-6">
       <SandboxSection />
       <ContextSection />
-      {renderSurface() !== 'web' && <CommandLineSection />}
+      {isLocalScope() && <CommandLineSection />}
     </div>
   );
 }
