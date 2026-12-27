@@ -63,6 +63,13 @@ export const shellHandlers = ({ projects, remote, settings }: Deps) => {
     },
     'places:list': () => remote?.list() ?? [],
     'places:libraries': () => remote?.libraries() ?? [],
+    'places:library': (_e, id) => {
+      if (!remote) {
+        throw new Error('Cloud connections are only available in Desktop');
+      }
+
+      return remote.library(id);
+    },
     'places:invoke': (e, id, channel, args) => {
       if (!remote) {
         throw new Error('Cloud connections are only available in Desktop');

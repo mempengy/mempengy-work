@@ -27,12 +27,12 @@ import {
   placeOf,
   placeStatus,
   refreshPlaces,
+  refreshPlace,
   refreshThreads,
   setActiveThread,
   setOpenProject,
   nextChatAfter,
   threadById,
-  threads,
   workspaceTree,
   type WorkspaceTarget
 } from './library';
@@ -45,25 +45,25 @@ import { createProject, pickProjectFolder, refreshWorkspaces } from './projects'
 /** Turns plan mode on or off for a chat. The list refreshes so the toggle shows it. */
 export async function setPlanMode(id: string, on: boolean) {
   await guarded(api.threads.setPlan(id, on));
-  await refreshThreads();
+  await refreshThreads(placeOf(id));
 }
 
 /** Turns one of a feature's modes on or off for a chat (the huddle's has the agent start a huddle for the request). */
 export async function setChatMode(id: string, feature: string, isOn: boolean) {
   await guarded(api.threads.setMode(id, feature, isOn));
-  await refreshThreads();
+  await refreshThreads(placeOf(id));
 }
 
 /** Sets what the agent may do without asking in one chat. Applies from the next message. */
 export async function setThreadPermission(id: string, permission: PermissionMode) {
   await guarded(api.threads.setPermission(id, permission));
-  await refreshThreads();
+  await refreshThreads(placeOf(id));
 }
 
 /** Switches the command sandbox on or off for one chat. */
 export async function setThreadSandbox(id: string, isEnabled: boolean) {
   await guarded(api.threads.setSandbox(id, isEnabled));
-  await refreshThreads();
+  await refreshThreads(placeOf(id));
 }
 
 /** The code project for a newly picked folder: the one that has it, else a new one. */
@@ -80,7 +80,7 @@ async function projectForFolder(folder: string, wid: string | null | undefined) 
 async function attachToFolder(created: ThreadRow, folder: string, wid: string | null | undefined): Promise<string | null> {
   const discard = async () => {
     await guarded(api.threads.delete(created.id));
-    await refreshThreads();
+    await refreshThreads(placeOf(created.id));
 
     return null;
   };
@@ -96,7 +96,7 @@ async function attachToFolder(created: ThreadRow, folder: string, wid: string | 
 
   if (created.projectId !== project.id) {
     await moveThread(created.id, project.id);
-    await refreshThreads();
+    await refreshThreads(placeOf(created.id));
     if (threadById(created.id)?.projectId !== project.id) {
       return discard();
     }
@@ -134,7 +134,7 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   }
 
   await applyDraftModes(created.id, newChat);
-  await refreshThreads();
+  await refreshThreads(place);
   createdThreadIds.value = new Set([...createdThreadIds.peek(), created.id]);
   replaceNav({ kind: 'thread', threadId: created.id, mode }, paneId);
   // What was typed went with the message.
@@ -161,7 +161,7 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
 
 export async function moveThread(id: string, projectId: string | null) {
   await guarded(api.threads.move(id, projectId));
-  await refreshThreads();
+  await refreshThreads(placeOf(id));
   if (activeId.value === id) {
     await setOpenProject(projectId);
   }
@@ -179,13 +179,13 @@ export async function renameThread(id: string, title: string) {
   }
 
   await guarded(api.threads.rename(id, name));
-  await refreshThreads();
+  await refreshThreads(placeOf(id));
 }
 
 /** Moving a chat to another workspace takes it out of its project. */
 export async function moveThreadWorkspace(id: string, workspaceId: string | null) {
   await guarded(api.threads.moveWorkspace(id, workspaceId));
-  await refreshThreads();
+  await refreshThreads(placeOf(id));
   const thread = threadById(id);
   if (thread && activeId.value === id) {
     await setOpenProject(null, workspaceTarget(placeOf(id), threadWorkspace(thread)));
@@ -243,7 +243,7 @@ function locationOf(id: string): WorkspaceTarget {
 export async function removeThread(id: string) {
   const removedLocation = locationOf(id);
   await api.threads.delete(id);
-  await refreshThreads();
+  await refreshThreads(placeOf(id));
   pruneNavThread(id);
   pruneComposerDrafts((_, threadId) => threadId !== id);
   closePanesOf(id);
@@ -253,11 +253,17 @@ export async function removeThread(id: string) {
 }
 
 /** Lists the chats and projects again after another window changed them, and lets go of the chats it deleted. */
-async function followOtherWindow() {
+async function followOtherWindow(placeId: string | null = null) {
   const focusedBefore = activeId.peek();
   const focusedLocation = focusedBefore ? locationOf(focusedBefore) : undefined;
-  await refreshWorkspaces();
-  await refreshThreads();
+  // A cloud's reply carries its workspaces too, so only this computer's are read apart from its chats.
+  if (placeId) {
+    await refreshPlace(placeId);
+  } else {
+    await refreshWorkspaces();
+    await refreshThreads();
+  }
+
   for (const { threadId } of openPanes.value) {
     if (threadId && !threadById(threadId)) {
       pruneNavThread(threadId);
@@ -318,7 +324,7 @@ export function connectOtherWindows() {
       void guarded(refreshPlaces());
     }
   });
-  const offLibrary = window.pengy?.on('library:changed', () => void followOtherWindow());
+  const offLibrary = window.pengy?.on('library:changed', (_, origin) => void followOtherWindow(origin.placeId));
   // Only the host this window is on has settings it shows.
   const offSettings = window.pengy?.on('settings:changed', (_, origin) => {
     if (origin.placeId === currentPlace.peek()) {

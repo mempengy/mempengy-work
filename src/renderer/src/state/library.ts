@@ -1,5 +1,5 @@
 import { decodePlaceId } from '../../../shared/place-id';
-import type { Place } from '../../../shared/places';
+import type { Place, PlaceLibrary } from '../../../shared/places';
 /** The chats and projects there are, and which of them is open. Most of the other files here build on this one; it needs only the settings. */
 import { batch, computed, signal } from '@preact/signals';
 import type { PermissionMode, ThreadMode } from '../../../shared/events';
@@ -11,11 +11,12 @@ import { guarded } from './notice';
 import { settings, setHostSettings } from './settings';
 import { setFocusedPaneThread } from './pane-workspace';
 import { readStoredPlace, writeStoredPlace } from './place-storage';
+import { loadedPlaces, markStale, onPlacesRemoved, placeStatus, trackPlaces } from './place-status';
 import { syncWebUrl } from '../transport/web-url';
 
 export const places = signal<Place[]>([]);
 export const placeFilter = signal<string | null>(readStoredPlace('pengy.activePlace'));
-export const placeStatus = signal<Record<string, string>>({});
+export { onPlacesRemoved, placeStatus };
 
 export function setActivePlace(placeId: string | null) {
   if (placeFilter.peek() !== placeId) {
@@ -93,20 +94,40 @@ export function mergeTree(placeId: string | null, tree: WorkspaceTree) {
   };
 }
 
-const knownPlaces = new Set<string>();
-const loadedPlaces = new Set<string>();
-
 /** A connected cloud whose library has not arrived yet: what belongs to it can't be told missing. */
 export function isPlaceLoading(placeId: string | null) {
   return !!placeId && places.peek().some((host) => host.id === placeId) && !loadedPlaces.has(placeId);
 }
-const removedPlaceListeners = new Set<(placeIds: string[]) => void>();
 
-/** Lets state that remembers a host (drafts) repoint itself when that host is removed. */
-export function onPlacesRemoved(listener: (placeIds: string[]) => void) {
-  removedPlaceListeners.add(listener);
+/** Reads one host's library again: this computer's chats and workspaces, or a single cloud's. The other clouds are not asked. */
+export async function refreshPlace(placeId: string | null) {
+  if (!placeId) {
+    return refreshThreads(null);
+  }
 
-  return () => removedPlaceListeners.delete(listener);
+  const isConnected = () => places.peek().some((host) => host.id === placeId);
+  if (window.pengy?.surface !== 'electron' || !isConnected()) {
+    return;
+  }
+
+  const requestedTree = treeRevisions.get(placeId);
+  const result = await api.places.library(placeId).catch((): PlaceLibrary => ({ placeId, error: 'Cloud is unavailable' }));
+  if (!isConnected()) {
+    return;
+  }
+
+  batch(() => {
+    markStale([result]);
+    if ('tree' in result) {
+      loadedPlaces.add(placeId);
+      allThreads.value = [...allThreads.peek().filter((item) => placeOf(item.id) !== placeId), ...result.threads];
+      if (treeRevisions.get(placeId) === requestedTree) {
+        showTree(mergeTree(placeId, result.tree));
+      }
+    }
+
+    applyMode();
+  });
 }
 
 export async function refreshPlaces() {
@@ -127,22 +148,7 @@ export async function refreshPlaces() {
     void moveTo({ placeId: null, workspaceId: workspaceForPlace(null), projectId: null });
   }
 
-  const removedPlaces = [...knownPlaces].filter(isRemoved);
-  for (const placeId of removedPlaces) {
-    knownPlaces.delete(placeId);
-    loadedPlaces.delete(placeId);
-  }
-
-  for (const host of hosts) {
-    knownPlaces.add(host.id);
-  }
-
-  if (removedPlaces.length) {
-    for (const listener of removedPlaceListeners) {
-      listener(removedPlaces);
-    }
-  }
-
+  trackPlaces(new Set(hosts.map((host) => host.id)));
   const requestedTrees = new Map(treeRevisions);
   const results = hosts.length ? await api.places.libraries() : [];
   if (request !== revision) {
@@ -150,6 +156,7 @@ export async function refreshPlaces() {
   }
 
   const connected = new Set(hosts.map((host) => host.id));
+  markStale(results);
   const keep = (item: { id: string }) => {
     const place = placeOf(item.id);
 
@@ -310,13 +317,16 @@ export function completeLibrary() {
   return completing;
 }
 
-export async function refreshThreads() {
-  const rows = await api.threads.list();
-  allThreads.value = [...rows, ...allThreads.peek().filter((row) => placeOf(row.id))];
-  if (places.peek().length) {
-    await refreshPlaces();
+/** Lists one host's chats again (this computer's unless a cloud is named); the other hosts' rows stay as they are. */
+export async function refreshThreads(placeId: string | null = null) {
+  if (placeId) {
+    await refreshPlace(placeId);
+
+    return;
   }
 
+  const rows = await api.threads.list();
+  allThreads.value = [...rows, ...allThreads.peek().filter((row) => placeOf(row.id))];
   paging = false;
   cancelPage?.();
   cancelPage = undefined;
@@ -343,7 +353,7 @@ export const shortPath = (path: string) => {
 
 let activationRevision = 0;
 
-/** Where the user is: the host, the workspace in it and the open project, always changed together. */
+/** Where the user is, always changed together. */
 export interface Location {
   placeId: string | null;
   workspaceId: string | null;

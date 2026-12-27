@@ -102,7 +102,7 @@ export async function deleteWorkspace(id: string) {
   }
 
   syncWorkspaceSelection(mergeTree(placeOf(id), tree));
-  await refreshThreads();
+  await refreshThreads(placeOf(id));
   if (activeId.value) {
     await selectThread(activeId.value, false);
   }
@@ -148,7 +148,7 @@ export async function deleteProject(id: string) {
   }
 
   syncWorkspaceSelection(mergeTree(placeOf(id), tree));
-  await refreshThreads();
+  await refreshThreads(placeOf(id));
   if (activeProjectId.value === id) {
     await setOpenProject(null);
   }
