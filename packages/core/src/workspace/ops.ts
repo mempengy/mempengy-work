@@ -22,6 +22,7 @@ interface Families {
 export type OperationName = { [Family in keyof Families]: `${Family}.${Extract<keyof Families[Family], string>}` }[keyof Families];
 
 export const OPERATION_KINDS: Record<OperationName, OperationKind> = {
+  'context.realPath': 'read',
   'context.repoMap': 'read',
   'context.projectNotes': 'read',
   'context.scopedInstructions': 'read',
@@ -36,6 +37,7 @@ export const OPERATION_KINDS: Record<OperationName, OperationKind> = {
   'files.downloadFiles': 'read',
   'files.checkFresh': 'read',
   'files.stat': 'read',
+  'files.currentVersion': 'read',
   'files.write': 'write',
   'files.edit': 'write',
   'files.delete': 'write',

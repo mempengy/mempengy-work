@@ -3,7 +3,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { inGitDir } from '@mempengy/shared/sensitive-paths';
 import { readFileSync, statSync } from 'node:fs';
-import { noteFile, staleMessage } from './file-stamps';
+import { currentFileVersion, noteFile, staleMessage } from './file-stamps';
 import { duplicateHint, notFoundHint } from './tools/edit-hints';
 
 export const UNPAGED_READ_THRESHOLD = 300;
@@ -82,15 +82,8 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
 
   /** The size of a file, or null when there is nothing there. A path that leaves the folder, by `..` or by a link, throws, as the other operations do. */
   async stat(filePath: string): Promise<{ size: number; isDirectory: boolean } | null> {
-    const resolved = this.resolvePath(filePath);
     try {
-      const real = await realpath(resolved);
-      const rootReal = await realpath(this.root);
-      if (real !== rootReal && !real.startsWith(rootReal + sep)) {
-        throw new Error(`Path '${filePath}' resolves outside root directory`);
-      }
-
-      const found = await stat(real);
+      const found = await stat(await this.confinedReal(filePath));
 
       return { size: found.size, isDirectory: found.isDirectory() };
     } catch (error) {
@@ -100,6 +93,35 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
 
       throw error;
     }
+  }
+
+  /** The real path of a file that exists, after links are followed. Throws when the path or a link leaves the folder. */
+  private async confinedReal(filePath: string): Promise<string> {
+    const real = await realpath(this.resolvePath(filePath));
+    const rootReal = await realpath(this.root);
+    if (real !== rootReal && !real.startsWith(rootReal + sep)) {
+      throw new Error(`Path '${filePath}' resolves outside root directory`);
+    }
+
+    return real;
+  }
+
+  /**
+   * A version of the file as this chat last saw it, or null when it never read it, the file changed, or there is nothing certain to say.
+   * `thread` is the chat: the record is kept per chat, and a remote workspace has no run to read it from.
+   */
+  async currentVersion(filePath: string, thread: string): Promise<string | null> {
+    if (inGitDir(filePath)) {
+      return null;
+    }
+
+    try {
+      await this.confinedReal(filePath);
+    } catch {
+      return null;
+    }
+
+    return currentFileVersion(this.real(filePath), thread);
   }
 
   /** A listing of a folder that does not exist is an error, not an empty folder: the model then knows the path was wrong. */

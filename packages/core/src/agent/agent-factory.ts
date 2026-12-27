@@ -222,7 +222,7 @@ function toolVisibility({ blueprint, mode, tuning, guards }: Build) {
     // Says which arguments a tool dropped because it does not declare them.
     ignoredArguments(),
     // Real, relative and ../ paths are mapped to the workspace-rooted form the file backend takes.
-    normalizedFilePaths(blueprint.workspace, blueprint.folders ?? []),
+    normalizedFilePaths(blueprint.workspace, blueprint.folders ?? [], blueprint.context),
     // Code chats find things with search and find_files; the framework's grep (plain text only) and glob (no ignore rules) mislead.
     ...(mode === 'code'
       ? [
@@ -249,7 +249,7 @@ function runGuards({ blueprint, mode, tuning, nudges }: Build) {
     // A short tip when bash is used for something a dedicated tool does better (reading files, git reads, finding code). Outside the plan guard, so a refusal carries it too.
     toolNudges(mode, nudges),
     // Deduplicate identical read_file calls when the earlier read is still in recent history and unchanged on disk.
-    dedupeReads(tuning.keepRecent ?? KEEP_RECENT),
+    dedupeReads(tuning.keepRecent ?? KEEP_RECENT, blueprint.files),
     // Notes on the result of a call: ran unsandboxed, changed code not yet reviewed, too many lookups in a row.
     ...(mode === 'code' ? [runNotes()] : []),
     // The same call giving the same result again and again, with nothing changed: a note, then a refusal.

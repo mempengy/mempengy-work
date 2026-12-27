@@ -53,6 +53,11 @@ export type WorkspaceFiles = Pick<
   checkFresh(path: string): Promise<string | null>;
   /** The size of a file, so a tool can turn away one that is too big before reading it. Null when nothing is there; throws for a path outside the folder. */
   stat(path: string): Promise<{ size: number; isDirectory: boolean } | null>;
+  /**
+   * A version of the file as the chat last saw it, or null when it never read it, the file changed since, or the path is not one it may
+   * read. Equal versions mean the same text, so a repeated read can be skipped. `thread` names the chat the record belongs to.
+   */
+  currentVersion(path: string, thread: string): Promise<string | null>;
 };
 
 /** What a file backend is for: the working folder and the project folders added to it, which are mounted at their own absolute paths. */
@@ -77,6 +82,8 @@ export interface ScopedInstruction {
 
 /** What the loop needs to know about the folder's contents when it builds a prompt or meets a path: all of it read where the files are. */
 export interface WorkspaceContext {
+  /** The real path of a folder, after links are followed; the path itself when it cannot be resolved. A model may name a file by it. */
+  realPath(path: string): Promise<string>;
   /** A short map of the folder for the system prompt; empty when there is nothing to say. */
   repoMap(root: string): Promise<string>;
   /** The text of the folder's own instructions file (AGENTS.md, or CLAUDE.md when there is none), capped; empty when there is none. */

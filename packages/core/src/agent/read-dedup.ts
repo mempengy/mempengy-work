@@ -3,10 +3,9 @@ import { createMiddleware, ToolMessage } from 'langchain';
 import { limitsOf } from '@mempengy/shared/limits';
 import { effectOf } from '@mempengy/shared/policy';
 import { KEEP_RECENT, MIN_CHARS } from './clear-results';
-import { currentFileVersion } from './file-stamps';
 import { textOf, toolMessagesOf } from './messages';
-import { inWorkspace } from './workspace-path';
-import { foldersOf, rootFor } from './roots';
+import { backendPathOf, filesScopeOf, foldersOf, rootFor } from './roots';
+import { filesFor, type Workspace } from '../workspace';
 
 interface CallLike {
   id?: unknown;
@@ -226,13 +225,13 @@ interface ReadRequest {
 }
 
 /** The note that stands in for a `read_file` result the model still has, or undefined when the file must be read. */
-function repeatedFileRead(request: ReadRequest, keepRecent: number): ToolMessage | undefined {
+async function repeatedFileRead(files: Workspace['files'], request: ReadRequest, keepRecent: number): Promise<ToolMessage | undefined> {
   const args = (request.toolCall.args ?? {}) as Record<string, unknown>;
   const config = (request.runtime as { configurable?: { workspace?: string; folders?: string[]; thread_id?: unknown } } | undefined)?.configurable;
   const workspace = config?.workspace;
   const shown = pathArgument(args);
   const messages = (request.state as { messages?: unknown[] } | undefined)?.messages;
-  const source = workspace && shown && Array.isArray(messages) ? repeatedReadSource({ request, args, workspace, shown, keepRecent }) : undefined;
+  const source = workspace && shown && Array.isArray(messages) ? await repeatedReadSource(files, { request, args, workspace, shown, keepRecent }) : undefined;
   if (!source) {
     return undefined;
   }
@@ -250,26 +249,29 @@ function repeatedFileRead(request: ReadRequest, keepRecent: number): ToolMessage
   });
 }
 
-function repeatedReadSource({
-  request,
-  args,
-  workspace,
-  shown,
-  keepRecent
-}: {
-  request: ReadRequest;
-  args: Record<string, unknown>;
-  workspace: string;
-  shown: string;
-  keepRecent: number;
-}): MsgLike | undefined {
+async function repeatedReadSource(
+  files: Workspace['files'],
+  {
+    request,
+    args,
+    workspace,
+    shown,
+    keepRecent
+  }: {
+    request: ReadRequest;
+    args: Record<string, unknown>;
+    workspace: string;
+    shown: string;
+    keepRecent: number;
+  }
+): Promise<MsgLike | undefined> {
   const config = (request.runtime as { configurable?: { workspace?: string; folders?: string[]; thread_id?: unknown } } | undefined)?.configurable;
   const messages = (request.state as { messages?: unknown[] } | undefined)?.messages;
   if (!Array.isArray(messages)) {
     return undefined;
   }
 
-  const scope = freshnessScope({
+  const scope = await freshnessScope(files, {
     workspace,
     folders: foldersOf({ configurable: config }),
     shown,
@@ -286,22 +288,25 @@ function repeatedReadSource({
   return source && typeof source.tool_call_id === 'string' ? source : undefined;
 }
 
-function freshnessScope({
-  workspace,
-  folders,
-  shown,
-  thread,
-  keepRecent
-}: {
-  workspace: string;
-  folders: string[];
-  shown: string;
-  thread: string;
-  keepRecent: number;
-}): ReadScope | undefined {
+async function freshnessScope(
+  files: Workspace['files'],
+  {
+    workspace,
+    folders,
+    shown,
+    thread,
+    keepRecent
+  }: {
+    workspace: string;
+    folders: string[];
+    shown: string;
+    thread: string;
+    keepRecent: number;
+  }
+): Promise<ReadScope | undefined> {
   try {
     const at = rootFor(workspace, folders, shown);
-    const version = currentFileVersion(inWorkspace(at.root, at.path), thread);
+    const version = await files({ workspace, folders }).currentVersion(backendPathOf(at, shown), thread);
 
     return version ? { keepRecent, workspace, folders, version } : undefined;
   } catch {
@@ -310,7 +315,7 @@ function freshnessScope({
   }
 }
 
-function rememberReadVersion<Result>(result: Result, request: ReadRequest): Result {
+async function rememberReadVersion<Result>(files: Workspace['files'], result: Result, request: ReadRequest): Promise<Result> {
   const args = (request.toolCall.args ?? {}) as Record<string, unknown>;
   const config = (request.runtime as { configurable?: { workspace?: string; folders?: string[]; thread_id?: unknown } } | undefined)?.configurable;
   if (!config?.workspace) {
@@ -324,7 +329,10 @@ function rememberReadVersion<Result>(result: Result, request: ReadRequest): Resu
 
   try {
     const at = rootFor(config.workspace, config.folders ?? [], shown);
-    const version = currentFileVersion(inWorkspace(at.root, at.path), config.thread_id ? String(config.thread_id) : '');
+    const version = await files(filesScopeOf({ configurable: config })).currentVersion(
+      backendPathOf(at, shown),
+      config.thread_id ? String(config.thread_id) : ''
+    );
     if (!version) {
       return result;
     }
@@ -355,7 +363,7 @@ function rememberReadVersion<Result>(result: Result, request: ReadRequest): Resu
  * Skips redundant `read_file` calls when the exact same file range was already read in the recent uncapped window,
  * no mutating tool ran in between, and the file has not changed on disk. An artifact is read, and its text left out when it is the same.
  */
-export function dedupeReads(keepRecent = KEEP_RECENT) {
+export function dedupeReads(keepRecent = KEEP_RECENT, files: Workspace['files'] = filesFor) {
   return createMiddleware({
     name: 'dedupeReads',
     wrapToolCall: async (request, handler) => {
@@ -369,14 +377,14 @@ export function dedupeReads(keepRecent = KEEP_RECENT) {
         return handler(request);
       }
 
-      const repeated = repeatedFileRead(request, keepRecent);
+      const repeated = await repeatedFileRead(files, request, keepRecent);
       if (repeated) {
         return repeated;
       }
 
       const result = await handler(request);
 
-      return rememberReadVersion(result, request);
+      return rememberReadVersion(files, result, request);
     }
   });
 }
