@@ -18,6 +18,9 @@ export interface StartComputeOptions extends Omit<DialOptions, 'url'> {
   runtimeId?: string;
 }
 
+/** The file in a computer's data folder that holds the key it was given when it joined. */
+export const CREDENTIAL_FILE = 'credential';
+
 /** The channel's address on a control plane: the same host, `wss` for `https`. */
 export function computeUrlOf(hubUrl: string): string {
   const url = new URL('/api/compute', hubUrl);
@@ -29,7 +32,8 @@ export function computeUrlOf(hubUrl: string): string {
 /** The runtime of this machine: its local workspace, and the jobs it runs, reported to whoever is connected. */
 export function createComputeRuntime(options: Pick<StartComputeOptions, 'dataDir' | 'runtimeId'>): { runtime: ComputeRuntime; jobs: JobManager } {
   mkdirSync(options.dataDir, { recursive: true });
-  const sandbox = new SandboxManager();
+  // The computer's own key to the server is not for the commands it runs.
+  const sandbox = new SandboxManager({ denyReadPaths: [join(options.dataDir, CREDENTIAL_FILE)] });
   // What happens to a job is told to the server as it happens, so its panel, its notices and the agent's notes work as for its own jobs.
   const push: { current: ComputeRuntime | null } = { current: null };
   const jobs = new JobManager((event) => push.current?.push('jobs', { job: event.job, reported: jobs.isReported(event.job.id) }), sandbox);

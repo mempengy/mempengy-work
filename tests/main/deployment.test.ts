@@ -73,7 +73,8 @@ const healthy: Probes = {
   blobStore: async () => undefined,
   commandExists: () => true,
   fetchOk: async () => ({ ok: true, status: 200 }),
-  pathExists: () => true
+  pathExists: () => true,
+  sandbox: async () => ({ label: 'Linux bubblewrap' })
 };
 
 const inputFor = (overrides: Partial<DoctorInput> & { probes?: Partial<Probes> } = {}): DoctorInput => ({
@@ -83,6 +84,22 @@ const inputFor = (overrides: Partial<DoctorInput> & { probes?: Partial<Probes> }
   hubPublicUrl: 'https://pengy.example.com',
   ...overrides,
   probes: { ...healthy, ...overrides.probes }
+});
+
+test('doctor says whether commands can be confined, and what to install when they cannot', async () => {
+  const withEngine = await runChecks(inputFor({ deployment: resolveDeployment({ preset: 'solo' }), isMultiUser: false }));
+  const without = await runChecks(
+    inputFor({
+      deployment: resolveDeployment({ preset: 'solo' }),
+      isMultiUser: false,
+      probes: { sandbox: async () => ({ label: null, reason: 'bubblewrap (bwrap) is not installed.' }) }
+    })
+  );
+
+  assert.equal(withEngine.find((check) => check.id === 'sandbox')?.status, 'ok');
+  const warning = without.find((check) => check.id === 'sandbox');
+  assert.equal(warning?.status, 'warn');
+  assert.match(warning?.message ?? '', /not installed.*Install bubblewrap.*PENGY_ISOLATION=container/s);
 });
 
 test('doctor says each problem in one sentence with the next step, and passes a sound setup', async () => {

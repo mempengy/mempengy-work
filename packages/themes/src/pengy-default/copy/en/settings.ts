@@ -159,7 +159,7 @@ export default {
     sandbox: {
       title: 'Command sandbox',
       enable: 'Enable command sandbox',
-      noEngine: 'No sandbox engine is available. Commands will fail unless you turn this off or allow them unsandboxed.',
+      noEngine: 'No sandbox engine is available. Commands will fail unless you turn this off or allow them unsandboxed. On Linux, install bubblewrap (bwrap).',
       limited: `Writes are limited to the workspace and temp folder; credentials and ${theme.brand.shortName} secrets are hidden.`,
       detail: (available: boolean) =>
         `Keeps commands inside this chat's workspace. Your passwords and personal files stay out of reach.${available ? '' : ' Not available on this platform.'}`

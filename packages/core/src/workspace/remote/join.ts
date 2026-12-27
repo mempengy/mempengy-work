@@ -5,9 +5,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { join } from 'node:path';
 import type { Agent } from 'node:http';
-import { startCompute, type StartComputeOptions } from './compute-main';
-
-const CREDENTIAL_FILE = 'credential';
+import { CREDENTIAL_FILE, startCompute, type StartComputeOptions } from './compute-main';
 
 /** The join path on a server: `POST /api/compute/join` with the token, answered with the runtime id and credential. */
 export const joinUrlOf = (hubUrl: string): URL => new URL('/api/compute/join', hubUrl);

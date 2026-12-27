@@ -37,6 +37,7 @@ export interface Probes {
   commandExists(name: string): boolean;
   fetchOk(url: string): Promise<{ ok: boolean; status: number }>;
   pathExists(path: string): boolean;
+  sandbox(): Promise<{ label: string | null; reason?: string }>;
 }
 
 const realProbes: Probes = {
@@ -66,7 +67,12 @@ const realProbes: Probes = {
 
     return { ok: response.ok, status: response.status };
   },
-  pathExists: existsSync
+  pathExists: existsSync,
+  sandbox: async () => {
+    const { describeSandboxEngine } = await import('@mempengy/core/sandbox');
+
+    return describeSandboxEngine();
+  }
 };
 
 const ok = (id: string, message: string): Check => ({ id, status: 'ok', message });
@@ -125,13 +131,31 @@ async function controlChecks(input: DoctorInput, probes: Probes): Promise<Check[
     checks.push(
       probes.commandExists('git')
         ? ok('git', 'git is installed, for code projects.')
-        : warn('git', 'git is not installed here, so code projects cannot use it. Install git on this machine.')
+        : warn('git', 'git is not installed here, so code projects cannot use it. Install git on this machine.'),
+      await sandboxCheck(probes)
     );
   } else {
     checks.push(ok('compute', "Users' commands run on computers that join this server, not on this machine."));
   }
 
   return checks;
+}
+
+/** Commands that ask for the sandbox are refused when there is no engine, so a machine without one is a warning, with what to do. */
+async function sandboxCheck(probes: Probes): Promise<Check> {
+  const found = await attempt(() => probes.sandbox());
+  if ('error' in found) {
+    return warn('sandbox', `Could not tell whether commands can be confined: ${found.error}`);
+  }
+
+  if (found.value.label) {
+    return ok('sandbox', `Commands run confined by: ${found.value.label}.`);
+  }
+
+  return warn(
+    'sandbox',
+    `No sandbox engine works here, so commands that ask for the sandbox are refused until one does. ${found.value.reason ?? ''} Install bubblewrap (bwrap), or if the container itself is the boundary, set PENGY_ISOLATION=container.`.trim()
+  );
 }
 
 async function computeChecks(input: DoctorInput, probes: Probes): Promise<Check[]> {
@@ -161,6 +185,7 @@ async function computeChecks(input: DoctorInput, probes: Probes): Promise<Check[
       ? ok('data-dir', `${input.dataDir} can be written.`)
       : fail('data-dir', `${input.dataDir} cannot be written. Give this process a folder it owns.`)
   );
+  checks.push(await sandboxCheck(probes));
 
   return checks;
 }

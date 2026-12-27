@@ -1,5 +1,5 @@
 /** Identifiers for sandbox engines. Extensible to Linux (bwrap), Windows (AppContainer), containers, and cloud. */
-export type SandboxEngineId = 'auto' | 'seatbelt' | 'off' | (string & {});
+export type SandboxEngineId = 'auto' | 'seatbelt' | 'bubblewrap' | 'container' | 'off' | (string & {});
 
 export interface SandboxSettings {
   /** When true, commands run inside the OS sandbox. Fails closed if no engine is available. */
@@ -8,7 +8,7 @@ export interface SandboxSettings {
   network: boolean;
   /** With `network` off: let commands reach package registries (npm, PyPI, Maven, Gradle, Go, Cargo, RubyGems) through a filtering proxy. */
   registries?: boolean;
-  /** Which engine to use. Defaults to 'auto' (Seatbelt on macOS). */
+  /** Which engine to use. Defaults to 'auto' (Seatbelt on macOS, bubblewrap on Linux). */
   engine?: SandboxEngineId;
 }
 
@@ -28,6 +28,8 @@ export interface SandboxPolicy {
   listen?: boolean;
   /** With `network` off: the port of the local proxy that is the only thing commands may connect to. */
   registryPort?: number;
+  /** The same proxy on a unix socket, for an engine whose commands have no network of their own (the engine relays to it). */
+  registrySocket?: string;
   denyReadPaths: string[];
   extraWritePaths?: string[];
 }
@@ -75,6 +77,8 @@ export interface SandboxProvider {
   readonly platforms: readonly NodeJS.Platform[];
   readonly supportsNetworkControl: boolean;
   isAvailable(): boolean;
+  /** When it is not available, why, in a sentence the person who runs the machine can act on. */
+  unavailableReason?(): string | undefined;
   execute(req: ExecRequest, policy: SandboxPolicy): Promise<ExecResult>;
   spawn(req: ExecRequest, policy: SandboxPolicy): SandboxHandle;
   dispose?(): Promise<void> | void;

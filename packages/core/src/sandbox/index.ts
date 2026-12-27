@@ -1,5 +1,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { BubblewrapProvider } from './bubblewrap';
+import { ContainerIsolatedProvider } from './container';
 import { LocalUnsandboxedProvider } from './local';
 import { proxyEnv, RegistryProxy } from './registry-proxy';
 import { SeatbeltProvider } from './seatbelt';
@@ -8,6 +10,24 @@ import type { ExecRequest, ExecResult, SandboxEngineId, SandboxHandle, SandboxPo
 export * from './types';
 export { buildSeatbeltProfile, SeatbeltProvider } from './seatbelt';
 export { LocalUnsandboxedProvider, detectBlockedHint } from './local';
+export { RegistryProxy } from './registry-proxy';
+export { BubblewrapProvider, buildBubblewrapPlan, findGitEntries } from './bubblewrap';
+export { ContainerIsolatedProvider, ISOLATION_VARIABLE } from './container';
+
+/** What confines commands on this machine, without starting anything else: the engine's name, or why there is none. */
+export function describeSandboxEngine(): { label: string | null; reason?: string } {
+  const providers: SandboxProvider[] = [new SeatbeltProvider(), new BubblewrapProvider(), new ContainerIsolatedProvider()].filter((provider) =>
+    provider.platforms.includes(process.platform)
+  );
+  const found = providers.find((provider) => provider.isAvailable());
+  if (found) {
+    return { label: found.label };
+  }
+
+  const reasons = providers.map((provider) => provider.unavailableReason?.()).filter(Boolean);
+
+  return { label: null, reason: reasons.length ? reasons.join(' ') : `No sandbox engine exists for ${process.platform}.` };
+}
 
 /** Sensitive user directories hidden from sandboxed commands by default. */
 export function defaultDenyReadPaths(extra: string[] = []): string[] {
@@ -28,6 +48,7 @@ export function defaultDenyReadPaths(extra: string[] = []): string[] {
         join(home, '.gem', 'credentials'),
         join(home, '.config', 'doctl'),
         join(home, '.config', 'helm'),
+        join(home, '.local', 'share', 'keyrings'),
         join(home, '.netrc'),
         join(home, '.npmrc'),
         join(home, '.pypirc'),
@@ -57,7 +78,7 @@ export interface ToolSetup {
 
 /**
  * Registry and fail-closed router over SandboxProviders.
- * Future providers (Linux bwrap, Windows AppContainer, Docker, Apple container, cloud) register here.
+ * Providers: Seatbelt (macOS), bubblewrap (Linux), and container isolation declared by the administrator. Future ones (Windows AppContainer, Landlock, cloud) register here.
  */
 export class SandboxManager {
   private providers: SandboxProvider[];
@@ -76,7 +97,7 @@ export class SandboxManager {
     this.proxy = opts.registryProxy ?? new RegistryProxy();
     this.proxyReady = this.proxy.ready.then((port) => (this.proxyPort = port));
     this.denyReadPaths = defaultDenyReadPaths(opts.denyReadPaths);
-    this.providers = opts.providers ?? [new SeatbeltProvider()];
+    this.providers = opts.providers ?? [new SeatbeltProvider(), new BubblewrapProvider(), new ContainerIsolatedProvider()];
   }
 
   /** Whether a real isolation provider is available for the requested engine on this platform. */
@@ -87,6 +108,18 @@ export class SandboxManager {
   /** The paths no sandboxed command may read. */
   get deniedPaths(): readonly string[] {
     return this.denyReadPaths;
+  }
+
+  /** Why the requested engine is not available, for `doctor` and the settings page. */
+  unavailableReason(engine: SandboxEngineId = 'auto'): string | undefined {
+    if (this.findSandboxProvider(engine)) {
+      return undefined;
+    }
+
+    const candidates = this.providers.filter((provider) => (engine === 'auto' ? provider.platforms.includes(process.platform) : provider.id === engine));
+    const reasons = candidates.map((provider) => provider.unavailableReason?.()).filter(Boolean);
+
+    return reasons.length ? reasons.join(' ') : `No sandbox engine exists for ${process.platform}.`;
   }
 
   availableLabel(engine: SandboxEngineId = 'auto'): string | null {
@@ -107,17 +140,24 @@ export class SandboxManager {
     return this.providers.find((provider) => provider.platforms.includes(process.platform) && provider.isAvailable()) ?? null;
   }
 
-  /** Select the provider and effective policy. Fails closed when sandboxing is required but unavailable. */
-  resolve(workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): { provider: SandboxProvider; policy: SandboxPolicy } {
+  private policyFor(workspace: string, settings: SandboxSettings, call: SandboxCallOptions): SandboxPolicy {
     const network = !!(settings.network || call.network);
-    const policy: SandboxPolicy = {
+    const reachesRegistries = !network && settings.registries;
+
+    return {
       workspace,
       ...(call.folders?.length ? { folders: call.folders } : {}),
       network,
       ...(!network && call.listen ? { listen: true } : {}),
-      ...(!network && settings.registries && this.proxyPort ? { registryPort: this.proxyPort } : {}),
+      ...(reachesRegistries && this.proxyPort ? { registryPort: this.proxyPort } : {}),
+      ...(reachesRegistries && this.proxy?.socketPath ? { registrySocket: this.proxy.socketPath } : {}),
       denyReadPaths: this.denyReadPaths
     };
+  }
+
+  /** Select the provider and effective policy. Fails closed when sandboxing is required but unavailable. */
+  resolve(workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): { provider: SandboxProvider; policy: SandboxPolicy } {
+    const policy = this.policyFor(workspace, settings, call);
     if (!settings.enabled || call.unsandboxed) {
       return { provider: this.unsandboxed, policy };
     }

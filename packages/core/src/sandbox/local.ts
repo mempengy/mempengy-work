@@ -33,7 +33,16 @@ export function shapeShellOutput(raw: string, maxChars: number): { text: string;
   return { text, truncated: true };
 }
 
-const NETWORK_SIGNS = ['could not resolve host', 'getaddrinfo', 'enotfound', 'eai_again', 'network is unreachable', 'failed to connect', 'econnrefused'];
+const NETWORK_SIGNS = [
+  'temporary failure in name resolution',
+  'could not resolve host',
+  'getaddrinfo',
+  'enotfound',
+  'eai_again',
+  'network is unreachable',
+  'failed to connect',
+  'econnrefused'
+];
 
 const isNetworkDenial = (lower: string): boolean =>
   NETWORK_SIGNS.some((sign) => lower.includes(sign)) ||
@@ -41,6 +50,10 @@ const isNetworkDenial = (lower: string): boolean =>
   (lower.includes('connect') && lower.includes('operation not permitted'));
 
 const isListenDenial = (lower: string): boolean => /\b(listen|bind)\b/.test(lower) && /\beperm\b|operation not permitted/.test(lower);
+
+/** Where a path is hidden rather than refused (Linux), a read of it fails as "no such file" inside a path the sandbox hides. */
+const isHiddenPathMissing = (lower: string, policy: SandboxPolicy): boolean =>
+  lower.includes('no such file or directory') && policy.denyReadPaths.some((path) => path && lower.includes(path.toLowerCase()));
 
 /** Detect common sandbox-denial signatures so the agent gets an actionable hint. */
 export function detectBlockedHint(output: string, exitCode: number | null, policy: SandboxPolicy): BlockedHint | undefined {
@@ -58,11 +71,11 @@ export function detectBlockedHint(output: string, exitCode: number | null, polic
     return 'network';
   }
 
-  if (lower.includes('operation not permitted') || lower.includes('eperm') || lower.includes('read-only file system')) {
+  if (lower.includes('operation not permitted') || lower.includes('eperm') || lower.includes('read-only file system') || isHiddenPathMissing(lower, policy)) {
     return 'filesystem';
   }
 
-  return lower.includes('sandbox-exec:') ? 'sandbox' : undefined;
+  return lower.includes('sandbox-exec:') || lower.includes('bwrap:') ? 'sandbox' : undefined;
 }
 
 export function killProcessGroup(pid: number | undefined, fallback: (sig: NodeJS.Signals) => boolean, sig: NodeJS.Signals) {
@@ -85,18 +98,18 @@ export function killProcessGroup(pid: number | undefined, fallback: (sig: NodeJS
 export interface ShellRun {
   file: string;
   args: string[];
-  req: ExecRequest;
+  request: ExecRequest;
   sandboxed: boolean;
   policy: SandboxPolicy;
   onCleanup?: () => void;
 }
 
-export function spawnShellHandle({ file, args, req, sandboxed, policy, onCleanup }: ShellRun): SandboxHandle {
+export function spawnShellHandle({ file, args, request, sandboxed, policy, onCleanup }: ShellRun): SandboxHandle {
   const proc = spawn(file, args, {
-    cwd: req.cwd,
-    env: req.env,
+    cwd: request.cwd,
+    env: request.env,
     detached: true,
-    stdio: [req.interactive ? 'pipe' : 'ignore', 'pipe', 'pipe']
+    stdio: [request.interactive ? 'pipe' : 'ignore', 'pipe', 'pipe']
   });
   const stdoutCbs: ((chunk: Buffer) => void)[] = [];
   const outputCbs: ((chunk: Buffer) => void)[] = [];
@@ -172,9 +185,9 @@ function endOnLimit(proc: ChildProcess, { timeoutSec, signal, onTimeout }: { tim
   };
 }
 
-export function executeShellCommand({ file, args, req, sandboxed, policy, onCleanup }: ShellRun): Promise<ExecResult> {
-  const timeoutSec = req.timeoutSec ?? DEFAULT_TIMEOUT_SEC;
-  const maxBytes = req.maxOutputBytes ?? DEFAULT_MAX_OUTPUT;
+export function executeShellCommand({ file, args, request, sandboxed, policy, onCleanup }: ShellRun): Promise<ExecResult> {
+  const timeoutSec = request.timeoutSec ?? DEFAULT_TIMEOUT_SEC;
+  const maxBytes = request.maxOutputBytes ?? DEFAULT_MAX_OUTPUT;
 
   return new Promise((resolve) => {
     let stdout = '';
@@ -182,12 +195,12 @@ export function executeShellCommand({ file, args, req, sandboxed, policy, onClea
     let timedOut = false;
     let settled = false;
     const proc = spawn(file, args, {
-      cwd: req.cwd,
-      env: req.env,
+      cwd: request.cwd,
+      env: request.env,
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe']
     });
-    const unwatch = endOnLimit(proc, { timeoutSec, signal: req.signal, onTimeout: () => (timedOut = true) });
+    const unwatch = endOnLimit(proc, { timeoutSec, signal: request.signal, onTimeout: () => (timedOut = true) });
 
     const done = (result: ExecResult) => {
       if (settled) {
@@ -256,11 +269,11 @@ export class LocalUnsandboxedProvider implements SandboxProvider {
     return true;
   }
 
-  execute(req: ExecRequest, policy: SandboxPolicy): Promise<ExecResult> {
-    return executeShellCommand({ file: '/bin/sh', args: ['-c', req.command], req, sandboxed: false, policy });
+  execute(request: ExecRequest, policy: SandboxPolicy): Promise<ExecResult> {
+    return executeShellCommand({ file: '/bin/sh', args: ['-c', request.command], request, sandboxed: false, policy });
   }
 
-  spawn(req: ExecRequest, policy: SandboxPolicy): SandboxHandle {
-    return spawnShellHandle({ file: '/bin/sh', args: ['-c', req.command], req, sandboxed: false, policy });
+  spawn(request: ExecRequest, policy: SandboxPolicy): SandboxHandle {
+    return spawnShellHandle({ file: '/bin/sh', args: ['-c', request.command], request, sandboxed: false, policy });
   }
 }

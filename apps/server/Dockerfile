@@ -65,6 +65,7 @@ CMD ["node", "apps/server/dist/index.js", "--static-dir", "apps/web/dist"]
 # by PENGY_HUB_URL, with a join code in PENGY_JOIN_TOKEN the first time, and keeps its own key in /data. Build it with `--target compute`.
 FROM base AS compute
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    bubblewrap \
     build-essential \
     ca-certificates \
     chromium \
@@ -76,7 +77,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && useradd --create-home --shell /bin/bash pengy \
   && mkdir -p /data /workspace \
   && chown -R pengy:pengy /app /data /workspace
+# Bubblewrap needs user namespaces, which the default container profiles block. Where it cannot start, this container is the boundary
+# (the network is whatever the container's network allows), so commands run in it as they are rather than being refused.
 ENV PENGY_ROLES=compute \
+    PENGY_ISOLATION=container \
     PENGY_CHROME_PATH=/usr/bin/chromium
 USER pengy
 WORKDIR /workspace
@@ -88,6 +92,7 @@ FROM base AS runtime
 
 # Chromium powers the headless livestream browser and PDF artifact exports; git powers Code projects.
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    bubblewrap \
     ca-certificates \
     chromium \
     fonts-liberation \

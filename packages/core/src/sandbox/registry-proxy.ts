@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import { connect, type AddressInfo, type Socket } from 'node:net';
+import { connect, createServer as createSocketServer, type AddressInfo, type Server as SocketServer, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /** Hosts that serve packages for the common build tools. A host matches itself and its subdomains. */
 export const REGISTRY_HOSTS = [
@@ -41,6 +44,10 @@ export class RegistryProxy {
   private server: Server;
   private sockets = new Set<Socket>();
   readonly ready: Promise<number>;
+  private socketServer?: SocketServer;
+  private socketFolder?: string;
+  /** Where the same proxy listens as a unix socket, for sandboxes whose commands have no network, or undefined where that cannot be made. */
+  socketPath?: string;
   private hosts: string[];
   private ports: number[];
 
@@ -94,6 +101,25 @@ export class RegistryProxy {
     });
     this.ready = new Promise((resolve) => this.server.listen(0, '127.0.0.1', () => resolve((this.server.address() as AddressInfo).port)));
     this.server.unref();
+    this.listenOnSocket();
+  }
+
+  /** A folder only this user can enter, so no other user of the machine can use the proxy through it. */
+  private listenOnSocket() {
+    if (process.platform === 'win32') {
+      return;
+    }
+
+    try {
+      this.socketFolder = mkdtempSync(join(tmpdir(), 'pengy-proxy-'));
+      const path = join(this.socketFolder, 'proxy.sock');
+      this.socketServer = createSocketServer((socket) => this.server.emit('connection', socket));
+      this.socketServer.on('error', () => (this.socketPath = undefined));
+      this.socketServer.listen(path, () => (this.socketPath = path));
+      this.socketServer.unref();
+    } catch {
+      this.socketPath = undefined;
+    }
   }
 
   close() {
@@ -102,6 +128,10 @@ export class RegistryProxy {
     }
 
     this.server.close();
+    this.socketServer?.close();
+    if (this.socketFolder) {
+      rmSync(this.socketFolder, { recursive: true, force: true });
+    }
   }
 }
 

@@ -103,7 +103,7 @@ export class SeatbeltProvider implements SandboxProvider {
     return process.platform === 'darwin' && existsSync(SANDBOX_EXEC);
   }
 
-  execute(req: ExecRequest, policy: SandboxPolicy): Promise<ExecResult> {
+  execute(request: ExecRequest, policy: SandboxPolicy): Promise<ExecResult> {
     if (!this.isAvailable()) {
       return Promise.resolve({
         output: 'Error: macOS sandbox-exec is unavailable on this system.',
@@ -116,31 +116,31 @@ export class SeatbeltProvider implements SandboxProvider {
 
     const temporaryDir = makeSandboxTmp();
     const profile = buildSeatbeltProfile(policy, temporaryDir.dir);
-    const env = withJavaTmp(req.command, { ...req.env, TMPDIR: temporaryDir.dir }, temporaryDir.dir);
+    const env = withJavaTmp(request.command, { ...request.env, TMPDIR: temporaryDir.dir }, temporaryDir.dir);
 
     return executeShellCommand({
       file: SANDBOX_EXEC,
-      args: ['-p', profile, '/bin/sh', '-c', req.command],
-      req: { ...req, env },
+      args: ['-p', profile, '/bin/sh', '-c', request.command],
+      request: { ...request, env },
       sandboxed: true,
       policy,
       onCleanup: temporaryDir.cleanup
     });
   }
 
-  spawn(req: ExecRequest, policy: SandboxPolicy): SandboxHandle {
+  spawn(request: ExecRequest, policy: SandboxPolicy): SandboxHandle {
     if (!this.isAvailable()) {
       throw new Error('macOS sandbox-exec is unavailable on this system.');
     }
 
     const temporaryDir = makeSandboxTmp();
     const profile = buildSeatbeltProfile(policy, temporaryDir.dir);
-    const env = withJavaTmp(req.command, { ...req.env, TMPDIR: temporaryDir.dir }, temporaryDir.dir);
+    const env = withJavaTmp(request.command, { ...request.env, TMPDIR: temporaryDir.dir }, temporaryDir.dir);
 
     return spawnShellHandle({
       file: SANDBOX_EXEC,
-      args: ['-p', profile, '/bin/sh', '-c', req.command],
-      req: { ...req, env },
+      args: ['-p', profile, '/bin/sh', '-c', request.command],
+      request: { ...request, env },
       sandboxed: true,
       policy,
       onCleanup: temporaryDir.cleanup
