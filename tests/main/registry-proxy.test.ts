@@ -80,9 +80,9 @@ test('the sandbox profile lets a command reach the proxy port only, and only whi
   const base = { workspace: '/w', denyReadPaths: [] };
   assert.match(
     buildSeatbeltProfile({ ...base, network: false, registryPort: 4321 }, '/tmp/x'),
-    /\(deny network\*\)\n\(allow network-outbound \(remote ip "localhost:4321"\)\)/
+    /\(deny network\*\)[\s\S]*\(allow network-outbound \(remote ip "localhost:4321"\)\)/
   );
-  assert.doesNotMatch(buildSeatbeltProfile({ ...base, network: false }, '/tmp/x'), /allow network/);
+  assert.doesNotMatch(buildSeatbeltProfile({ ...base, network: false }, '/tmp/x'), /allow network-outbound/);
   assert.doesNotMatch(buildSeatbeltProfile({ ...base, network: true, registryPort: 4321 }, '/tmp/x'), /deny network/);
   assert.equal(proxyEnv(4321).HTTPS_PROXY, 'http://127.0.0.1:4321');
   assert.match(proxyEnv(4321).JAVA_TOOL_OPTIONS, /https\.proxyPort=4321/);

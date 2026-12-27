@@ -6,6 +6,9 @@ import type { JobEvent } from './chats';
 import type { DataProgress } from './data';
 
 export interface IpcEvents {
+  'places:changed': null;
+  'places:status': { placeId: string; status: 'connected' | 'disconnected' | 'sign-in-required' };
+  'places:event': { placeId: string; channel: EventChannel; payload: unknown };
   /** A folder is waiting: take it with `app:takeOpenRequest`. */
   'app:openRequested': null;
   /** Asks a web client to open an external HTTPS URL (such as an OAuth sign-in page) in a new browser tab. */

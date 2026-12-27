@@ -1,0 +1,51 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { RemoteHosts, remoteOrigin } from '../../src/main/remote/hosts';
+import { SecretStore } from '../../src/main/settings/secrets';
+import { parsePairingLink } from '../../src/main/remote/pair';
+
+describe('remote hosts', () => {
+  it('requires HTTPS except on loopback and rejects URLs with credentials or paths', () => {
+    assert.equal(remoteOrigin('https://example.com/'), 'https://example.com');
+    assert.equal(remoteOrigin('http://127.0.0.1:47800'), 'http://127.0.0.1:47800');
+    for (const url of ['http://example.com', 'https://user:pass@example.com', 'https://example.com/path', 'https://example.com/?token=secret']) {
+      assert.throws(() => remoteOrigin(url));
+    }
+  });
+
+  it('accepts only a secure and unambiguous pairing link', () => {
+    const code = 'a'.repeat(43);
+    assert.deepEqual(parsePairingLink(`mempengy://connect?server=https%3A%2F%2Fexample.com&code=${code}`), { server: 'https://example.com', code });
+    assert.throws(() => parsePairingLink(`mempengy://connect?server=http%3A%2F%2F127.0.0.1&code=${code}`));
+    assert.throws(() => parsePairingLink(`mempengy://connect?server=https%3A%2F%2Fexample.com&code=${code}&code=${code}`));
+    assert.throws(() => parsePairingLink(`mempengy://connect?server=https%3A%2F%2Fexample.com&code=${code}&extra=value`));
+  });
+
+  it('persists host metadata separately from encrypted credentials and removes both', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pengy-hosts-'));
+    try {
+      const cipher = {
+        available: () => true,
+        encrypt: (plain: string) => Buffer.from(plain).toString('base64'),
+        decrypt: (encrypted: string) => Buffer.from(encrypted, 'base64').toString()
+      };
+      const secrets = new SecretStore(join(dir, 'secrets.json'), cipher);
+      const hosts = new RemoteHosts(join(dir, 'hosts.json'), secrets);
+      const discovery = { name: 'Example', mode: 'server' as const, auth: 'token' as const, version: '1', capabilities: ['browser'] };
+      const host = hosts.add('https://example.com', discovery, 'private-token');
+      assert.equal(hosts.credential(host.id), 'private-token');
+      assert.doesNotMatch(readFileSync(join(dir, 'hosts.json'), 'utf8'), /private-token/);
+      assert.throws(() => hosts.add('https://example.com/', discovery, 'another'));
+      const reopened = new RemoteHosts(join(dir, 'hosts.json'), secrets);
+      assert.deepEqual(reopened.list(), [host]);
+      reopened.remove(host.id);
+      assert.equal(reopened.credential(host.id), undefined);
+      assert.equal(secrets.has(`remote:${host.id}`), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -20,6 +20,7 @@ import type { AppPaths } from './paths';
 import type { Shutdown } from './shutdown';
 import { appWindows, mainWindow } from './window';
 import { windowEvents } from './window-observers';
+import type { RemoteManager } from './remote/manager';
 
 const MODEL_REFRESH_MS = 60 * 60 * 1000;
 
@@ -76,7 +77,7 @@ function scheduleMaintenance({
 }
 
 /** Everything the app is made of, built after the window is already loading. Handlers are registered last; until then the preload holds requests back. */
-export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown): Promise<void> {
+export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown, remote?: RemoteManager): Promise<void> {
   initializeOAuthThemeTokens(oauthThemeTokensCss);
   const models = createModels(paths, shutdown, library);
   const stores = createStores(paths, models, library.projects);
@@ -99,13 +100,13 @@ export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown
     shutdown,
     platform: {
       notifyWhenAway,
-      observeWindows: (observers) =>
-        observers.forEach((observer) => windowEvents.observe(observer as Parameters<typeof windowEvents.observe>[0], appWindows()))
+      observeWindows: (observers) => observers.forEach((observer) => windowEvents.observe(observer as Parameters<typeof windowEvents.observe>[0], appWindows()))
     }
   });
   sessions = createSessions({ models, stores, extensions, agent: agent.agent, features: agent.features });
   runs = createRuns({ paths, models, stores, services, agent, sessions });
   await registerHandlers({
+    remote,
     paths,
     models,
     stores,

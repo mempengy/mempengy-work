@@ -8,7 +8,7 @@ import { requireDesktop, tryElectron } from './electron-ui';
 const CLI_LINK = '/usr/local/bin/mempengy';
 
 /** The channels between the app and the system around it: folders opened from outside, windows, and the `mempengy` command. */
-export const shellHandlers = ({ projects }: Deps) => {
+export const shellHandlers = ({ projects, remote }: Deps) => {
   const electron = tryElectron();
   const cli = new CliCommand({
     source: join(process.resourcesPath ?? '', 'bin', 'mempengy'),
@@ -18,6 +18,19 @@ export const shellHandlers = ({ projects }: Deps) => {
   });
 
   return {
+    'places:list': () => remote?.list() ?? [],
+    'places:libraries': () => remote?.libraries() ?? [],
+    'places:invoke': (_e, id, channel, args) => {
+      if (!remote) {
+        throw new Error('Cloud connections are only available in Desktop');
+      }
+
+      return remote.invoke(id, channel, args);
+    },
+    'places:remove': async (_e, id) => {
+      await remote?.remove(id);
+      broadcast('places:changed', null);
+    },
     'app:environment': () => ({
       surface: electron ? 'electron' : 'web',
       platform: electron ? process.platform : 'server',

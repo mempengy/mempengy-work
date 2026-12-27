@@ -117,7 +117,8 @@ export class ServerAuth {
 
     const header = request.headers.authorization;
     if (header?.startsWith('Bearer ')) {
-      return this.verifyToken(header.slice('Bearer '.length).trim());
+      const token = header.slice('Bearer '.length).trim();
+      return this.verifyToken(token) || this.hasSession(token);
     }
 
     const queryToken = url.searchParams.get('token') ?? undefined;

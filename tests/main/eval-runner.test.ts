@@ -259,7 +259,7 @@ test('changing the test instead of the code does not pass', async () => {
 test('a question task is judged on the answer, and a changed file fails it', async () => {
   const good = await runTask(task('answer-from-code'), {
     model: 'm',
-    resolveModel: () => new Scripted([[say('At most 5 calls: the loop runs from 0 to retries inclusive, and retries defaults to 4.')]])
+    resolveModel: () => new Scripted([[say('At most 5 calls. The loop runs from 0 to retries inclusive, and retries defaults to 4.')]])
   });
   assert.equal(good.pass, true, good.detail);
   const wrong = await runTask(task('answer-from-code'), { model: 'm', resolveModel: () => new Scripted([[say('3 calls. Because retries default to four.')]]) });
@@ -271,7 +271,6 @@ test('an answer is judged on its final response after tool use', async () => {
     model: 'm',
     resolveModel: () =>
       new Scripted([
-        [say('It is five calls because the initial attempt and four retries count.')],
         [call('1', 'read_file', { path: 'src/client.js' })],
         [say('3 calls. The loop stops after three tries.')]
       ])
@@ -361,7 +360,7 @@ test('every task can be passed: its reference solution laid over the start passe
   const { dirname, join } = await import('node:path');
   for (const evalTask of TASKS) {
     const dir = mkdtempSync(join(tmpdir(), 'pengy-ref-'));
-    for (const [file, body] of Object.entries({ ...evalTask.files, ...evalTask.solution })) {
+    for (const [file, body] of Object.entries({ ...evalTask.files, ...evalTask.userOwnedFiles, ...evalTask.solution })) {
       mkdirSync(dirname(join(dir, file)), { recursive: true });
       writeFileSync(join(dir, file), body);
     }
@@ -372,7 +371,7 @@ test('every task can be passed: its reference solution laid over the start passe
 
   for (const evalTask of HELD_OUT_TASKS) {
     const dir = mkdtempSync(join(tmpdir(), 'pengy-held-ref-'));
-    for (const [file, body] of Object.entries({ ...evalTask.files, ...evalTask.solution })) {
+    for (const [file, body] of Object.entries({ ...evalTask.files, ...evalTask.userOwnedFiles, ...evalTask.solution })) {
       mkdirSync(dirname(join(dir, file)), { recursive: true });
       writeFileSync(join(dir, file), body);
     }

@@ -23,6 +23,7 @@ import { Shutdown } from '../shutdown';
 import { WorkspaceFiles } from '../workspace-files';
 import { theme } from '../../themes/active';
 import { cloneRemoteRepo, isRemoteGitUrl, provisionCloudFolder } from './cloud-workspace';
+import { loadManagedModels } from './managed-models';
 
 export interface CoreRuntime {
   handlers: Record<string, (senderId: string, ...args: unknown[]) => unknown>;
@@ -31,6 +32,7 @@ export interface CoreRuntime {
   handleFrameRequest(pathname: string, search?: string): Promise<Response>;
   locateWorkspaceFile(path: string, threadId?: string): Promise<string | null>;
   handleOAuthCallback(url: URL): { status: number; html: string };
+  clearModelAuthorizations(): void;
   shutdown(): Promise<void>;
 }
 
@@ -40,6 +42,7 @@ export interface BootCoreOptions {
   blobs?: BlobStore;
   blobUrl?: string;
   publicUrl?: string;
+  providersFile?: string;
   dataDir: string;
   cacheDir?: string;
   appPath?: string;
@@ -79,11 +82,17 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   initializeOAuthThemeTokens(loadOAuthThemeCss(options.appPath));
 
   const shutdown = new Shutdown();
+  const managedProviders = options.providersFile ? await loadManagedModels(options.providersFile) : [];
   const library = await openLibrary(paths, shutdown, options.database, options.databaseUrl, options.blobUrl);
   const models = createModels(paths, shutdown, library, {
     cipher: platform.cipher,
-    openExternal: (url) => void platform.openExternal(url)
+    openExternal: (url) => void platform.openExternal(url),
+    providers: managedProviders
   });
+  for (const provider of managedProviders) {
+    models.settings.setProviderModels(provider.meta.id, await provider.listModels());
+    shutdown.add(`managed-provider:${provider.meta.id}`, () => provider.clearCache());
+  }
   const frames = createHeadlessFrameServer();
   const stores = createStores(paths, models, library.projects, { frames, blobs: options.blobs, blobUrl: options.blobUrl });
   const oauthCallbackHub = new OAuthCallbackHub();
@@ -146,6 +155,26 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     appVersion: platform.appVersion
   });
 
+<<<<<<< HEAD
+=======
+  const getSettings = handlers['settings:get'];
+  handlers['settings:get'] = async (senderId, ...args) => {
+    for (const provider of managedProviders) {
+      const available = await provider.listModels();
+      const current = models.settings
+        .public()
+        .models.filter((model) => model.provider === provider.meta.id)
+        .map(({ id, name, contextWindow, modalities }) => ({ id, name, contextWindow, modalities }));
+      const normalized = available.map(({ id, name, contextWindow, modalities }) => ({ id, name, contextWindow, modalities }));
+      if (JSON.stringify(current) !== JSON.stringify(normalized)) {
+        models.settings.setProviderModels(provider.meta.id, available);
+      }
+    }
+
+    return getSettings(senderId, ...args);
+  };
+
+>>>>>>> 26e34637 (Add remote connection and managed model foundations)
   const capabilities = [...new Set(['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])].filter(
     (capability) => capability !== 'nativeBrowser'
   );
@@ -198,6 +227,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     handleFrameRequest: frames.handleRequest,
     locateWorkspaceFile: (path, threadId) => workspaceFiles.locate(path, threadId),
     handleOAuthCallback: (url) => oauthCallbackHub.handleCallback(url),
+    clearModelAuthorizations: () => managedProviders.forEach((provider) => provider.clearCache()),
     shutdown: async () => {
       await shutdown.run();
       setEventHub(null);

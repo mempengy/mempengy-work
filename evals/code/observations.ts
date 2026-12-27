@@ -57,7 +57,10 @@ export class VerificationMeter {
       return;
     }
 
-    result.failedEdits = this.failedEdits;
+    if (this.failedEdits > 0) {
+      result.failedEdits = this.failedEdits;
+    }
+
     if (!this.hasVerificationEvidence) {
       return;
     }

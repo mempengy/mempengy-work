@@ -10,6 +10,7 @@ import type { BlobStore } from '../storage';
 import type { EventHub } from '../platform/types';
 import { theme } from '../../themes/active';
 import { formatSessionCookie, isSecureRequest, readCookie, ServerAuth, SESSION_COOKIE_NAME } from './auth';
+import { PairingCodes } from './pairing';
 
 export type RpcHandler = (senderId: string, ...args: unknown[]) => unknown | Promise<unknown>;
 
@@ -28,6 +29,8 @@ export interface HttpServerOptions {
   locateWorkspaceFile?: (path: string, threadId?: string) => Promise<string | null>;
   /** Optional HTTPS OAuth connector callback handler backing `GET /oauth/connectors/callback`. */
   handleOAuthCallback?: (url: URL) => { status: number; html: string };
+  /** Clear in-memory user-scoped credentials and authorization decisions after sign-out. */
+  onLogout?: () => void;
   /** Optional directory containing the built Vite renderer (`out/renderer`). */
   staticDir?: string;
   /** Advertised host metadata for `GET /.well-known/mempengy` and `/api/bootstrap`. */
@@ -131,6 +134,16 @@ function isAllowedWsOrigin(request: IncomingMessage): boolean {
   }
 }
 
+/** Trust forwarded HTTPS only from a reverse proxy on the same machine. */
+function isSecurePairingRequest(request: IncomingMessage): boolean {
+  if ((request.socket as { encrypted?: boolean }).encrypted) {
+    return true;
+  }
+
+  const peer = request.socket.remoteAddress ?? '';
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer) && isSecureRequest(request);
+}
+
 function serveStatic(staticDir: string, pathname: string, response: ServerResponse): void {
   const root = resolve(staticDir);
   const clean = normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, '');
@@ -200,6 +213,19 @@ async function resolveBlobArgs(args: unknown[], blobs: BlobStore): Promise<{ res
 /** Creates and starts the transport-agnostic HTTP + WebSocket server for Mempengy Work. */
 export async function startHttpServer(options: HttpServerOptions, port = 0, host = '127.0.0.1'): Promise<RunningHttpServer> {
   const auth = new ServerAuth(options.token);
+  const pairing = new PairingCodes();
+  const wss = new WebSocketServer({ noServer: true });
+  const sessionSockets = new Map<string, Set<WebSocket>>();
+  const disconnectSession = (sessionId: string | undefined) => {
+    if (!sessionId) {
+      return;
+    }
+
+    for (const socket of sessionSockets.get(sessionId) ?? []) {
+      socket.close(1008, 'Session ended');
+    }
+    sessionSockets.delete(sessionId);
+  };
   const discovery: HostDiscovery = {
     name: options.host?.name ?? `${theme.brand.shortName} Server`,
     mode: options.host?.mode ?? 'server',
@@ -258,9 +284,46 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // Session logout: POST /api/auth/logout -> invalidates and clears session cookie.
     if (request.method === 'POST' && pathname === '/api/auth/logout') {
-      auth.deleteSession(readCookie(request.headers.cookie, SESSION_COOKIE_NAME));
+      if (!auth.isAuthorized(request, url) || !isAllowedWsOrigin(request)) {
+        sendJson(response, 401, { ok: false, error: 'Unauthorized' });
+        return;
+      }
+
+      const session = readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+      auth.deleteSession(session);
+      disconnectSession(session);
+      const authorization = request.headers.authorization;
+      if (authorization?.startsWith('Bearer ')) {
+        const token = authorization.slice('Bearer '.length).trim();
+        auth.deleteSession(token);
+        disconnectSession(token);
+      }
+
+      options.onLogout?.();
       const expired = formatSessionCookie('', isSecureRequest(request), 0);
       sendJson(response, 200, { ok: true }, { 'set-cookie': expired });
+
+      return;
+    }
+
+    if (request.method === 'POST' && pathname === '/api/pairing/exchange') {
+      if (!isSecurePairingRequest(request)) {
+        sendJson(response, 403, { ok: false, error: 'Pairing requires HTTPS.' });
+        return;
+      }
+
+      try {
+        const raw = await readBody(request, MAX_AUTH_BYTES);
+        const body = JSON.parse(raw.toString('utf8')) as { code?: unknown };
+        if (typeof body.code !== 'string' || !pairing.consume(body.code)) {
+          sendJson(response, 401, { ok: false, error: 'Pairing code is invalid or expired.' });
+          return;
+        }
+
+        sendJson(response, 200, { ok: true, token: auth.createSession() }, { 'cache-control': 'no-store' });
+      } catch {
+        sendJson(response, 400, { ok: false, error: 'Invalid pairing request.' });
+      }
 
       return;
     }
@@ -316,6 +379,21 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     if (pathname.startsWith('/api/')) {
       if (!auth.isAuthorized(request, url)) {
         sendJson(response, 401, { ok: false, error: 'Unauthorized' } satisfies RpcResponse);
+
+        return;
+      }
+
+      if (request.method === 'POST' && pathname === '/api/pairing/code') {
+        if (!auth.requiresAuth || !isSecurePairingRequest(request) || !isAllowedWsOrigin(request)) {
+          sendJson(response, 403, { ok: false, error: 'Pairing requires HTTPS and a same-origin request.' });
+          return;
+        }
+
+        try {
+          sendJson(response, 200, { ok: true, code: pairing.create(), expiresIn: 60 }, { 'cache-control': 'no-store' });
+        } catch {
+          sendJson(response, 429, { ok: false, error: 'Too many pending pairing requests.' });
+        }
 
         return;
       }
@@ -484,8 +562,6 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     response.end('Not found');
   });
 
-  const wss = new WebSocketServer({ noServer: true });
-
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
     if (url.pathname !== '/api/events') {
@@ -510,10 +586,30 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     }
 
     wss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
+      const bearer = request.headers.authorization?.startsWith('Bearer ') ? request.headers.authorization.slice('Bearer '.length).trim() : undefined;
+      const cookie = readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+      const sessionId = auth.hasSession(cookie) ? cookie : bearer;
+      if (sessionId && auth.hasSession(sessionId)) {
+        const sockets = sessionSockets.get(sessionId) ?? new Set<WebSocket>();
+        sockets.add(ws);
+        sessionSockets.set(sessionId, sockets);
+        ws.once('close', () => {
+          sockets.delete(ws);
+          if (!sockets.size) {
+            sessionSockets.delete(sessionId);
+          }
+        });
+      }
+
       const clientId = url.searchParams.get('clientId') || randomUUID();
       const unregister = options.events.register({
         id: clientId,
         send: <Channel extends EventChannel>(channel: Channel, payload: IpcEvents[Channel]) => {
+          if (sessionId && sessionSockets.has(sessionId) && !auth.hasSession(sessionId)) {
+            disconnectSession(sessionId);
+            return false;
+          }
+
           if (ws.readyState !== ws.OPEN) {
             return false;
           }

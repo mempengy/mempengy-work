@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { mainFeatures } from '../../../contrib/main';
-import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders } from '../agent/providers';
+import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders, type ModelProvider } from '../agent/providers';
 import { createRejectedRequestFetch } from '../agent/providers/rejected-requests';
 import { tryElectron } from '../ipc/electron-ui';
 import type { Library } from './library';
@@ -17,6 +17,7 @@ import { UsageStore } from '../usage';
 export interface ModelsPlatform {
   cipher: Cipher;
   openExternal(url: string): void;
+  providers?: ModelProvider[];
 }
 
 function defaultModelsPlatform(): ModelsPlatform {
@@ -48,7 +49,7 @@ export function createModels(
   // Commands may read `shared` (their workspace, the skills copy) and nothing under `private` or feature caches.
   const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
   shutdown.add('sandbox', () => sandbox.dispose());
-  const builtinProviders = [...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? [])];
+  const builtinProviders = [...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? []), ...(platform.providers ?? [])];
   const settings = new Settings(
     paths.config,
     cipher,

@@ -26,9 +26,11 @@ import type { UsageStore } from '../usage';
 import type { TranscriptStore } from '../transcript-store';
 import type { ThreadService } from '../thread-service';
 import type { CaptureSource } from '../../shared/capture';
+import type { RemoteManager } from '../remote/manager';
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
 export interface Deps {
+  remote?: RemoteManager;
   settings: Settings;
   connections: ProviderConnections;
   files: WorkspaceFiles;

@@ -1,9 +1,14 @@
 import type { ScreenPoint } from '../pane-drag';
 import type { AppEnvironment, CliStatus, OpenRequest } from './common';
 import type { DataProgress, DataUsage, ImportPreview } from './data';
+import type { Place, PlaceLibrary } from '../places';
 
 /** The app itself: windows, the command line tool and the data it keeps. */
 export interface AppIpc {
+  'places:list': () => Place[];
+  'places:libraries': () => PlaceLibrary[];
+  'places:invoke': (id: string, channel: string, args: unknown[]) => unknown;
+  'places:remove': (id: string) => void;
   /** Execution surface (`electron` vs `web`), platform, and supported host capabilities. */
   'app:environment': () => AppEnvironment;
   /** The folder waiting to be opened, once; null when there is none. */

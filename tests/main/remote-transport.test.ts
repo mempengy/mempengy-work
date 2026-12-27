@@ -1,0 +1,93 @@
+import { it } from 'node:test';
+import assert from 'node:assert/strict';
+import { InMemoryBlobStore } from '../../src/main/persistence';
+import { EventHub } from '../../src/main/platform';
+import { RemoteTransport } from '../../src/main/remote/transport';
+import { startHttpServer } from '../../src/main/server/http-server';
+import { RemoteManager } from '../../src/main/remote/manager';
+import { RemoteHosts } from '../../src/main/remote/hosts';
+import { SecretStore } from '../../src/main/settings/secrets';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+it('routes requests, binary arguments and events independently for two remote servers', async () => {
+  const eventsOne = new EventHub();
+  const eventsTwo = new EventHub();
+  const createServer = (events: EventHub, token: string, name: string) =>
+    startHttpServer({
+      token,
+      events,
+      blobs: new InMemoryBlobStore(),
+      handlers: {
+        'test:echo': (_sender, value) => ({ name, value }),
+        'artifacts:getBytes': () => new Uint8Array([1, 2, 3]),
+        'test:bytes': (_sender, value) => Array.from(value as Uint8Array)
+      }
+    });
+  const first = await createServer(eventsOne, 'one', 'first');
+  const second = await createServer(eventsTwo, 'two', 'second');
+  const transportOne = new RemoteTransport(first.url, () => 'one');
+  const transportTwo = new RemoteTransport(second.url, () => 'two');
+  try {
+    await Promise.all([transportOne.connect(), transportTwo.connect()]);
+    const received: string[] = [];
+    transportOne.on('library:changed', () => received.push('first'));
+    transportTwo.on('library:changed', () => received.push('second'));
+    eventsOne.broadcast('library:changed', null);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(received, ['first']);
+    assert.deepEqual(await transportOne.invoke('test:echo', 'hello'), { name: 'first', value: 'hello' });
+    assert.deepEqual(await transportTwo.invoke('test:echo', 'hello'), { name: 'second', value: 'hello' });
+    assert.deepEqual(await transportOne.invoke('test:bytes', new Uint8Array([9, 8])), [9, 8]);
+    assert.deepEqual(await transportOne.invoke('artifacts:getBytes'), new Uint8Array([1, 2, 3]));
+  } finally {
+    transportOne.close();
+    transportTwo.close();
+    await Promise.all([first.close(), second.close()]);
+  }
+});
+
+it('keeps credentials in the main process while forwarding host-scoped events', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-remote-manager-'));
+  const events = new EventHub();
+  const server = await startHttpServer({
+    token: 'private-credential',
+    events,
+    blobs: new InMemoryBlobStore(),
+    handlers: {
+      'chat:attach': () => [],
+      'workspaces:list': () => ({ workspaces: [{ id: 'w', name: 'Work', createdAt: 1 }], projects: [] }),
+      'threads:list': () => []
+    }
+  });
+  const cipher = {
+    available: () => true,
+    encrypt: (value: string) => Buffer.from(value).toString('base64'),
+    decrypt: (value: string) => Buffer.from(value, 'base64').toString()
+  };
+  const hosts = new RemoteHosts(join(dir, 'hosts.json'), new SecretStore(join(dir, 'secrets.json'), cipher));
+  const place = hosts.add(server.url, { name: 'Cloud', auth: 'token', mode: 'server', version: '1', capabilities: [] }, 'private-credential');
+  const received: string[] = [];
+  const manager = new RemoteManager(
+    hosts,
+    (id, channel) => received.push(`${id}:${channel}`),
+    () => undefined
+  );
+  try {
+    assert.doesNotMatch(JSON.stringify(manager.list()), /private-credential/);
+    const libraries = await manager.libraries();
+    assert.equal(libraries[0].placeId, place.id);
+    assert.ok('tree' in libraries[0] && libraries[0].tree.workspaces[0].id.startsWith('pengy-place:'));
+    await manager.invoke(place.id, 'chat:attach', []);
+    events.broadcast('library:changed', null);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(received, [`${place.id}:library:changed`]);
+    await manager.remove(place.id);
+    assert.deepEqual(manager.list(), []);
+  } finally {
+    manager.close();
+    await server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

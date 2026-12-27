@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ToolMessage } from 'langchain';
 import { describeBash, toolNudges } from '../../src/main/agent/nudges';
-import { codingPrompt } from '../../src/main/agent/prompts';
+import { codingPrompt, renderCodeGuidance } from '../../src/main/agent/prompts';
 import { gitMain } from '../../contrib/git/main';
 
 /** The tips the git feature adds for a chat that has its tools. */
@@ -94,7 +94,8 @@ test('a chat without the git tools is given no git tip', async () => {
 
 test('the coding prompt asks for a review of changed behavior and a report limited to what was verified', () => {
   const prompt = codingPrompt({ enabled: true, network: false }, '');
-  assert.match(prompt, /reviewer only for a non-trivial change/);
-  assert.match(prompt, /Do not use it for a small, local change/);
-  assert.match(prompt, /say only what you verified/);
+  const guidance = renderCodeGuidance(['task'], ['reviewer']);
+  assert.match(guidance, /After a sizeable change passes all relevant checks/);
+  assert.match(guidance, /Never ask for review while relevant checks fail/);
+  assert.match(prompt, /report only what happened and what you verified/);
 });

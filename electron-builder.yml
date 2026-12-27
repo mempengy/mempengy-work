@@ -1,5 +1,9 @@
 appId: com.mempengy.work
 productName: Mempengy Work
+protocols:
+  - name: Mempengy Work
+    schemes:
+      - mempengy
 # No spaces (GitHub rewrites them in release files), and the architecture always in the name.
 artifactName: Mempengy-Work-${version}-${arch}.${ext}
 directories:

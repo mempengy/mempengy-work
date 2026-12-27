@@ -16,8 +16,10 @@ import type { Models } from './models';
 import type { Runs } from './runs';
 import type { Services } from './services';
 import type { Stores } from './stores';
+import type { RemoteManager } from '../remote/manager';
 
 export interface HandlerParts {
+  remote?: RemoteManager;
   paths: AppPaths;
   models: Models;
   stores: Stores;
@@ -81,6 +83,7 @@ async function buildIpcDeps(parts: HandlerParts) {
   });
 
   const ipcDeps = {
+    remote: parts.remote,
     settings,
     connections,
     files,

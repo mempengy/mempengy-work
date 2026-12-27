@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toolsForMode } from '../../src/main/agent/modes';
-import { codingPrompt, systemPrompt } from '../../src/main/agent/prompts';
+import { codingPrompt, renderCodeGuidance, systemPrompt } from '../../src/main/agent/prompts';
 import { TOOL_GROUPS } from '../../src/main/agent/tool-groups';
 
 const names = [
@@ -48,8 +48,8 @@ test('the coding prompt is about code and says when to use an artifact instead o
   const prompt = codingPrompt(sb, 'Project note.');
   assert.match(prompt, /coding agent/);
   assert.match(prompt, /Project note\./);
-  assert.match(prompt, /write_file/);
-  assert.match(prompt, /goes in an artifact, with the documents tools/);
+  assert.match(renderCodeGuidance(['run_checks']), /run_checks/);
+  assert.match(prompt, /deliverable outside the project belongs in an artifact/);
   // How to make and change one is in the documents group's guide, which a code chat reads when it loads the group.
   assert.doesNotMatch(prompt, /artifact_section/);
   assert.match(String(TOOL_GROUPS.documents.guide), /artifact_create/);

@@ -45,6 +45,42 @@ npm run start:server
 | `PENGY_PUBLIC_URL` | *(unset)* | Public `https://` origin; **required** for OAuth MCP connectors (`/oauth/connectors/callback`) |
 | `PENGY_DATABASE_URL` | *(unset — local SQLite)* | Optional `postgres://...` or `mysql://...` database URL |
 | `PENGY_CHROME_PATH` | auto-detected | Path to Chrome/Chromium for the live cloud browser and PDF export |
+| `PENGY_PROVIDERS_FILE` | *(unset)* | Path to a YAML file describing server-managed models and authorizers; `--providers` overrides it |
+
+## Server-managed models
+
+Set `PENGY_PROVIDERS_FILE` to a YAML file readable by the server. Paths to authorizer modules are relative to that file. The initial implementation supports OpenAI-compatible APIs and requires HTTPS, except for loopback development endpoints. Mount the file and hook modules into the container if using Docker.
+
+```yaml
+version: 1
+maxCacheTtlSeconds: 300
+modelAuthorizers:
+  company:
+    module: ./company-model-authorizer.mjs
+    options:
+      audience: https://models.example.org
+providers:
+  - id: company
+    name: Company models
+    protocol: openai-compatible
+    baseUrl: https://models.example.org/v1
+    headers:
+      X-Proxy-Key:
+        env: COMPANY_PROXY_KEY
+    authorizer: company
+    models:
+      - id: assistant
+        model: upstream-model-name
+        name: Assistant
+        contextWindow: 128000
+        capabilities:
+          input: [text, image]
+          tools: true
+```
+
+A trusted module exports a default factory receiving `options`. It returns an object with `async authorize({ user, provider, model, signal })`. Return `{ allowed: true, headers, cacheTtlSeconds }` or `{ allowed: false, cacheTtlSeconds }`. The hook implements any token exchange itself. The server caches decisions and headers only in memory, for at most `maxCacheTtlSeconds`; choose a shorter TTL when credentials expire sooner. Without an authorizer, authenticated users can use the configured models with the static headers. Restart the server after changing the file or module.
+
+The current single-user server supplies the identity `{ issuer: 'single-user-server', id: 'local' }` without OAuth claims or tokens. Per-user OAuth identity and credentials require a future authenticator. Authorizer modules run with the server's privileges; install only code the administrator trusts.
 
 ## Putting HTTPS in front (required for OAuth connectors)
 

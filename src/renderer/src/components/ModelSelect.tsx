@@ -189,7 +189,14 @@ function ModelList(props: ModelListProps) {
       {appSettings.models.length > 0 && <CommandEmpty>{copy.model.noMatch}</CommandEmpty>}
       {header}
       {grouped.map(({ provider, items }) => (
-        <CommandGroup key={provider} heading={providerLabel(provider)}>
+        <CommandGroup
+          key={provider}
+          heading={
+            appSettings.providers.find((item) => item.id === provider)?.source === 'server'
+              ? `${providerLabel(provider)} · Provided by server`
+              : providerLabel(provider)
+          }
+        >
           {items.map((model) => (
             <ModelOption
               key={formatModelRef(model)}

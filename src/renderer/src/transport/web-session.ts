@@ -29,6 +29,28 @@ export async function loginWithToken(token: string, baseUrl = ''): Promise<{ ok:
   return { ok: true };
 }
 
+/** Requests a single-use code and hands it to the installed Desktop app. */
+export async function openInDesktop(): Promise<void> {
+  if (window.location.protocol !== 'https:') {
+    throw new Error('Open this cloud over HTTPS to connect the desktop app.');
+  }
+
+  const response = await fetch('/api/pairing/code', { method: 'POST', credentials: 'same-origin' });
+  if (!response.ok) {
+    throw new Error('Could not connect the desktop app.');
+  }
+
+  const result = (await response.json()) as { code?: unknown };
+  if (typeof result.code !== 'string' || !result.code) {
+    throw new Error('Could not connect the desktop app.');
+  }
+
+  const link = new URL('mempengy://connect');
+  link.searchParams.set('server', window.location.origin);
+  link.searchParams.set('code', result.code);
+  window.location.href = link.toString();
+}
+
 /** Signs out of the current web server session and reloads to the sign-in screen. */
 export async function signOutWebSession(): Promise<void> {
   try {

@@ -93,7 +93,7 @@ test('the lead runs on Design and the builder edits on Build, both at their defa
   assert.equal(run.hasWritten(), true);
   assert.ok(run.models['p:build'].seen.length, 'the Build model did the edit');
   assert.deepEqual(run.variants, ['', '']);
-  assert.ok(run.models['p:design'].seen[0].includes('You lead this chat'), 'the lead is told how to delegate');
+  assert.ok(run.models['p:design'].seen[0].includes('task (builder)'), 'the lead is told how to delegate');
 });
 
 test('the builder reads, edits and runs commands, and can neither change git, delegate nor ask', async () => {

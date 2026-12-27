@@ -2,7 +2,7 @@ import type { Library } from './boot/library';
 import { Shutdown } from './shutdown';
 import * as dev from './dev';
 import { registerFrameScheme } from './frame-scheme';
-import { app, ipcMain, type BrowserWindow } from 'electron';
+import { app, dialog, ipcMain, safeStorage, type BrowserWindow } from 'electron';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { enableCompileCache, flushCompileCache } from 'node:module';
 import { homedir } from 'node:os';
@@ -15,11 +15,68 @@ import { applyPendingReset } from './stored-data';
 import { createWindow, mainWindow } from './window';
 import { theme } from '../themes/active';
 import { icon } from '../themes/active-icon';
+import { RemoteHosts } from './remote/hosts';
+import { discoverRemoteHost, exchangePairingCode, parsePairingLink } from './remote/pair';
+import { SecretStore } from './settings/secrets';
+import { RemoteManager } from './remote/manager';
+import { broadcast } from './push';
 
 // PENGY_USER_DATA points a test run at a scratch folder, so it never touches real chats.
 const override = process.env['PENGY_USER_DATA'] || dev.isolatedRoot();
 const root = override || join(app.getPath('appData'), APP_ID);
 const paths = appPaths(root, override || process.platform !== 'darwin' ? join(root, 'cache') : join(homedir(), 'Library', 'Caches', APP_ID));
+let remoteHosts: RemoteHosts | undefined;
+let remoteManager: RemoteManager | undefined;
+let pendingPairing = Promise.resolve();
+
+function handlePairingLink(link: string) {
+  pendingPairing = pendingPairing.then(async () => {
+    try {
+      const request = parsePairingLink(link);
+      await app.whenReady();
+      const answer = await dialog.showMessageBox({
+        type: 'question',
+        title: 'Connect cloud',
+        message: 'Connect to this cloud?',
+        detail: request.server,
+        buttons: ['Connect', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1
+      });
+      if (answer.response !== 0 || !remoteHosts) {
+        return;
+      }
+
+      if (!safeStorage.isEncryptionAvailable()) {
+        throw new Error('Secure credential storage is unavailable.');
+      }
+
+      const host = await discoverRemoteHost(request.server);
+      const credential = await exchangePairingCode(request);
+      const existing = remoteHosts.list().find((candidate) => candidate.url === request.server);
+      if (existing) {
+        remoteHosts.setCredential(existing.id, credential);
+        remoteManager?.reconnect(existing.id);
+      } else {
+        remoteHosts.add(request.server, host, credential);
+      }
+
+      broadcast('places:changed', null);
+    } catch {
+      await app.whenReady();
+      await dialog.showMessageBox({
+        type: 'error',
+        title: 'Could not connect cloud',
+        message: 'The connection link is invalid, expired, or unavailable. Try again from the cloud.'
+      });
+    }
+  });
+}
+
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  handlePairingLink(url);
+});
 app.setName(theme.brand.appName);
 mkdirSync(paths.browser, { recursive: true });
 app.setPath('userData', paths.browser);
@@ -138,7 +195,11 @@ const windowShown = (win: BrowserWindow | undefined) =>
 /** Milliseconds since the process started, for the startup line in the log. */
 const sinceStart = () => Math.round(Date.now() - (process.getCreationTime() ?? Date.now()));
 
-app.on('second-instance', () => {
+app.on('second-instance', (_event, argv) => {
+  const link = argv.find((argument) => argument.startsWith('mempengy://'));
+  if (link) {
+    handlePairingLink(link);
+  }
   const win = mainWindow();
   if (!win) {
     if (app.isReady()) {
@@ -159,6 +220,23 @@ app.on('second-instance', () => {
 app.whenReady().then(async () => {
   if (!isFirstInstance) {
     return;
+  }
+
+  const secrets = new SecretStore(join(paths.config, 'remote-secrets.json'), {
+    available: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (plainText) => safeStorage.encryptString(plainText).toString('base64'),
+    decrypt: (encryptedText) => safeStorage.decryptString(Buffer.from(encryptedText, 'base64'))
+  });
+  remoteHosts = new RemoteHosts(join(paths.config, 'remote-hosts.json'), secrets);
+  remoteManager = new RemoteManager(
+    remoteHosts,
+    (placeId, channel, payload) => broadcast('places:event', { placeId, channel, payload }),
+    (placeId, status) => broadcast('places:status', { placeId, status })
+  );
+  shutdown.add('remote', () => remoteManager?.close());
+  const startupLink = process.argv.find((argument) => argument.startsWith('mempengy://'));
+  if (startupLink) {
+    handlePairingLink(startupLink);
   }
 
   if (process.platform === 'darwin') {
@@ -186,7 +264,7 @@ app.whenReady().then(async () => {
     await compilation;
     const { boot } = await import('./bootstrap');
     const loaded = sinceStart();
-    await boot(paths, library, shutdown);
+    await boot(paths, library, shutdown, remoteManager);
     // Written now rather than at quit, which a crash or a forced quit would skip.
     flushCompileCache();
     writeFileSync(cacheStamp, buildStamp);
