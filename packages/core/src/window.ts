@@ -1,6 +1,5 @@
 import { BrowserWindow, screen, shell, type Rectangle } from 'electron';
 import { basename, join } from 'node:path';
-import * as dev from '@mempengy/desktop/dev';
 import { windowEvents } from './window-observers';
 import { isOverlay } from './overlay-windows';
 import { isDragIndicator } from './drag-indicator';
@@ -57,6 +56,13 @@ function buildWindowQuery(options?: CreateWindowOptions): Record<string, string>
 /** The `out/main` directory, even when Rollup places this module inside `out/main/chunks/`. */
 const mainDir = basename(import.meta.dirname) === 'chunks' ? join(import.meta.dirname, '..') : import.meta.dirname;
 
+let onWindowCreated: ((win: BrowserWindow) => void) | undefined;
+
+/** The app registers one callback for every window made here (developer-only attachments, for instance). */
+export function setWindowCreatedHook(hook: ((win: BrowserWindow) => void) | undefined): void {
+  onWindowCreated = hook;
+}
+
 export function createWindow(options?: CreateWindowOptions): BrowserWindow {
   const bounds = options?.bounds ?? screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
@@ -103,7 +109,7 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
     }
   });
 
-  dev.attachToWindow(win);
+  onWindowCreated?.(win);
   win.on('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);

@@ -4,10 +4,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parse } from '@babel/parser';
+import { isFacadeFile, storageSource } from './support/repo-paths';
 import { discoverSchemaTargets, rebuildIndexBarrel, targetPaths } from '../scripts/make-migration';
 
 const root = join(import.meta.dirname, '..');
 const engine = /sqlite/i;
+/** Product code: the packages and apps; not the scripts and tests that sit beside them. */
+const isProductFile = (file: string): boolean => file.startsWith('packages/') || file.startsWith('apps/');
+const providersFolder = `${storageSource}/providers/`;
 const marker = /^\s*\*?\s*SQLite-specific:\s*\S/i;
 
 type Node = {
@@ -50,8 +54,8 @@ function declaresName(node: Node, parent: Node, field: string): boolean {
 
 function violations(file: string, source: string): string[] {
   const problems: string[] = [];
-  const adapter = file.startsWith('src/main/storage/providers/rdbms/sqlite/') || /(^|\/)sqlite(?:[-.]|\/)/i.test(file);
-  const sharedApi = file.startsWith('src/feature-api/') && !adapter;
+  const adapter = file.startsWith(`${providersFolder}rdbms/sqlite/`) || /(^|\/)sqlite(?:[-.]|\/)/i.test(file);
+  const sharedApi = isFacadeFile(file) && !adapter;
   const { program } = parse(source, { sourceType: 'unambiguous', plugins: ['typescript', ...(/\.[jt]sx$/.test(file) ? ['jsx' as const] : [])] });
 
   function checkName(node: Node, parent: Node, field: string, allowed: boolean) {
@@ -61,7 +65,7 @@ function violations(file: string, source: string): string[] {
     }
 
     const location = `${file}:${node.loc.start.line}`;
-    if (file.startsWith('src/') && !adapter && field === 'source' && name === 'node:sqlite') {
+    if (isProductFile(file) && !adapter && field === 'source' && name === 'node:sqlite') {
       problems.push(`${location} import the driver only inside its adapter`);
     } else if (sharedApi && ['source', 'imported', 'local', 'exported'].includes(field)) {
       problems.push(`${location} ${name} belongs in a backend-specific feature API`);
@@ -100,9 +104,12 @@ function violations(file: string, source: string): string[] {
 }
 
 function repoCodeFiles(): string[] {
-  return execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
-    .split('\0')
-    .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && existsSync(join(root, file)));
+  return (
+    execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
+      .split('\0')
+      // Build output (`dist/`, `out/`) is not source, even where it is not ignored by git.
+      .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && !/(^|\/)(dist|out)\//.test(file) && existsSync(join(root, file)))
+  );
 }
 
 test('shared code declares SQLite identifiers only with an explicit marker', () => {
@@ -116,14 +123,14 @@ test('shared code declares SQLite identifiers only with an explicit marker', () 
 
 test('RDBMS drivers (node:sqlite, pg, mysql2) are only imported inside their own provider folder', () => {
   const driverRules: Array<{ driver: RegExp; allowedDir: string }> = [
-    { driver: /['"]node:sqlite['"]/, allowedDir: 'src/main/storage/providers/rdbms/sqlite/' },
-    { driver: /['"]pg['"]/, allowedDir: 'src/main/storage/providers/rdbms/postgres/' },
-    { driver: /['"]mysql2['"]/, allowedDir: 'src/main/storage/providers/rdbms/mysql/' }
+    { driver: /['"]node:sqlite['"]/, allowedDir: `${providersFolder}rdbms/sqlite/` },
+    { driver: /['"]pg['"]/, allowedDir: `${providersFolder}rdbms/postgres/` },
+    { driver: /['"]mysql2['"]/, allowedDir: `${providersFolder}rdbms/mysql/` }
   ];
 
   const problems: string[] = [];
   for (const file of repoCodeFiles()) {
-    if (!file.startsWith('src/') && !file.startsWith('contrib/')) {
+    if (!isProductFile(file)) {
       continue;
     }
 
@@ -138,16 +145,16 @@ test('RDBMS drivers (node:sqlite, pg, mysql2) are only imported inside their own
   assert.deepEqual(problems, []);
 });
 
-test('concrete storage providers are only imported inside src/main/storage/providers/ (and tests/support/db-fixture.ts)', () => {
+test('concrete storage providers are only imported inside the storage providers folder (and tests/support/db-fixture.ts)', () => {
   const problems: string[] = [];
   for (const file of repoCodeFiles()) {
-    if (file.startsWith('src/main/storage/providers/') || file === 'src/main/storage/registry.ts' || file === 'tests/support/db-fixture.ts') {
+    if (file.startsWith(providersFolder) || file === `${storageSource}/registry.ts` || file === 'tests/support/db-fixture.ts') {
       continue;
     }
 
     const source = readFileSync(join(root, file), 'utf8');
     if (/(?:from|import\()\s*['"][^'"]*storage\/providers\//.test(source) || /\bnew\s+(?:LocalBlobStore|MemoryBlobStore)\b/.test(source)) {
-      problems.push(`${file} references concrete storage provider outside src/main/storage/providers/`);
+      problems.push(`${file} references concrete storage provider outside ${providersFolder}`);
     }
   }
 
@@ -159,7 +166,7 @@ test('storage providers contain zero domain table or feature-specific column nam
     /\b(artifacts_fts|thread_titles|items_fts|artifacts|artifact_versions|doc_blocks|lg_checkpoints|token_usage|huddles|huddle_inbox|review_sessions|file_path|recipient)\b/;
   const problems: string[] = [];
   for (const file of repoCodeFiles()) {
-    if (!file.startsWith('src/main/storage/providers/')) {
+    if (!file.startsWith(providersFolder)) {
       continue;
     }
 
@@ -176,7 +183,7 @@ test('storage providers contain zero domain table or feature-specific column nam
 test('all domain and contrib migration files are 100% DB-agnostic', () => {
   const problems: string[] = [];
   for (const file of repoCodeFiles()) {
-    if (!/^(?:src\/main\/domains\/[^/]+|contrib\/[^/]+\/server)\/migrations\/\d{4}_.+\.ts$/.test(file)) {
+    if (!/^(?:packages\/core\/src\/domains\/[^/]+|packages\/features\/src\/[^/]+\/server)\/migrations\/\d{4}_.+\.ts$/.test(file)) {
       continue;
     }
 
@@ -191,7 +198,7 @@ test('all domain and contrib migration files are 100% DB-agnostic', () => {
 
 test('the migration generator emits backend-neutral declarations for all domains and features', () => {
   const targets = discoverSchemaTargets(root);
-  assert.ok(targets.length >= 10, `expected core domains + contrib features, got ${targets.length}`);
+  assert.ok(targets.length >= 10, `expected core domains + feature schemas, got ${targets.length}`);
   for (const target of targets) {
     const { migrationsDir, importPath } = targetPaths(root, target);
     const generated = rebuildIndexBarrel(migrationsDir, importPath);
@@ -211,7 +218,7 @@ test('the boundary checks bindings and methods without treating references as de
     const options = { saver: SqliteSaver };
     new SqliteSaver();
   `;
-  const problems = violations('src/store.ts', source);
+  const problems = violations('packages/core/src/store.ts', source);
   assert.deepEqual(
     problems.map((problem) => problem.split(' ')[1]),
     ['SQLITE_DB', 'openSqlite', 'readSqlite', 'sQlItEHandle', 'readSQLite']
@@ -224,8 +231,8 @@ test('a marker covers only its declaration and a dedicated adapter can name its 
     export function openSqlite() { const sqliteLeak = 1; }
     const sqliteOther = 2;
   `;
-  assert.equal(violations('src/store.ts', source).length, 2);
-  assert.deepEqual(violations('src/sqlite-adapter.ts', source), []);
-  assert.ok(violations('src/feature-api/main.ts', "export { openSqlite } from './store'").length > 0);
-  assert.equal(violations('src/store.ts', "import { DatabaseSync } from 'node:sqlite'").length, 1);
+  assert.equal(violations('packages/core/src/store.ts', source).length, 2);
+  assert.deepEqual(violations('packages/core/src/sqlite-adapter.ts', source), []);
+  assert.ok(violations('packages/feature-api/src/main.ts', "export { openSqlite } from './store'").length > 0);
+  assert.equal(violations('packages/core/src/store.ts', "import { DatabaseSync } from 'node:sqlite'").length, 1);
 });

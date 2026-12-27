@@ -15,6 +15,7 @@ import type { SessionStore } from '@mempengy/core/sessions';
 import { createRuns, createSessions, type Runs } from '@mempengy/core/boot/runs';
 import { createServices } from '@mempengy/core/boot/services';
 import { createStores } from '@mempengy/core/boot/stores';
+import { mainFeatures } from '@mempengy/features/main';
 import { notifyWhenAway } from './notify';
 import type { AppPaths } from '@mempengy/core/paths';
 import type { Shutdown } from '@mempengy/core/shutdown';
@@ -79,7 +80,7 @@ function scheduleMaintenance({
 /** Everything the app is made of, built after the window is already loading. Handlers are registered last; until then the preload holds requests back. */
 export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown, remote?: RemoteManager): Promise<void> {
   initializeOAuthThemeTokens(oauthThemeTokensCss);
-  const models = createModels(paths, shutdown, library);
+  const models = createModels(paths, shutdown, library, mainFeatures);
   const stores = createStores(paths, models, library.projects);
   const extensions = createExtensions(paths, models, shutdown);
   const services = createServices(models, shutdown, notifyWhenAway);
@@ -88,6 +89,7 @@ export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown
   // oxlint-disable-next-line prefer-const -- the chat tools query live session state after sessions is made
   let sessions: SessionStore | undefined;
   const agent = await createAgent({
+    mainFeatures,
     paths,
     models,
     stores,

@@ -18,8 +18,8 @@ export { findModel } from '../model-ref';
 export { sensitivePath } from '../sensitive-paths';
 export type { Block } from '../transcript';
 export { seesImages } from '../vision';
-export { roundedBounds, sameBounds } from '@mempengy/ui/lib/format';
-export type { Bounds } from '@mempengy/ui/lib/format';
+export { roundedBounds, sameBounds } from '../bounds';
+export type { Bounds } from '../bounds';
 
 // What the office uses.
 export type { Actor } from '../actor';

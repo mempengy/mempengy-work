@@ -2,23 +2,11 @@
 // Fixing some lowers the number: run `UPDATE_ANY_BASELINE=1 npm test` to record it, so it cannot creep back.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fromRoot, productSourceFiles } from './support/repo-paths';
 
-const root = join(import.meta.dirname, '..');
 const baselineFile = join(import.meta.dirname, 'no-any-baseline.json');
-
-function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const entryPath = join(dir, entry);
-
-    if (statSync(entryPath).isDirectory()) {
-      return sources(entryPath);
-    }
-
-    return /\.tsx?$/.test(entry) && !entry.endsWith('.d.ts') ? [entryPath] : [];
-  });
-}
 
 /** Explicit `any` in a type position, counted on the source with comments and string literals blanked out. */
 function anyCount(file: string): number {
@@ -32,10 +20,10 @@ function anyCount(file: string): number {
 }
 
 const counts: Record<string, number> = {};
-for (const file of [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))]) {
-  const count = anyCount(file);
+for (const file of productSourceFiles()) {
+  const count = anyCount(fromRoot(file));
   if (count) {
-    counts[relative(root, file)] = count;
+    counts[file] = count;
   }
 }
 

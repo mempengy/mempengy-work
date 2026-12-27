@@ -1,6 +1,8 @@
 services:
   mempengy:
-    build: .
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
     image: mempengy-work-server:latest
     restart: unless-stopped
     ports:

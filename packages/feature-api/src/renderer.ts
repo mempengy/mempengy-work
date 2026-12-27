@@ -114,16 +114,7 @@ export { isGroupable } from '@mempengy/ui/groups';
 export type { Item } from '@mempengy/ui/groups';
 export { usePaneMode, usePaneNewChat } from '@mempengy/ui/pane-context';
 export { splitQuotes } from '@mempengy/ui/quotes';
-export {
-  activeId,
-  changeNewChat,
-  focusedNewChat,
-  materializeDraftThread,
-  refreshThreads,
-  selectThread,
-  setChatMode,
-  updateSettings
-} from '@mempengy/ui/state';
+export { activeId, changeNewChat, focusedNewChat, materializeDraftThread, refreshThreads, selectThread, setChatMode, updateSettings } from '@mempengy/ui/state';
 export { guarded } from '@mempengy/ui/state/notice';
 export { modelStatus } from '@mempengy/ui/tool-drafts';
 

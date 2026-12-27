@@ -6,6 +6,7 @@ import { chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CliCommand, type CliCommandOptions } from '@mempengy/core/cli-command';
+import { fromRoot, packagePath } from '../support/repo-paths';
 
 const scratch = () => realpathSync(mkdtempSync(join(tmpdir(), 'pengy-cli-')));
 
@@ -79,7 +80,7 @@ function installedScript() {
   const app = join(root, 'Mempengy Work.app');
   const bin = join(app, 'Contents', 'Resources', 'bin');
   mkdirSync(bin, { recursive: true });
-  copyFileSync(join(import.meta.dirname, '../../build/bin/mempengy'), join(bin, 'mempengy'));
+  copyFileSync(fromRoot(`${packagePath('desktop')}/build/bin/mempengy`), join(bin, 'mempengy'));
   chmodSync(join(bin, 'mempengy'), 0o755);
   const tools = join(root, 'tools');
   mkdirSync(tools);

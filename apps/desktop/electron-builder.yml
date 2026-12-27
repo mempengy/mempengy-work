@@ -1,3 +1,5 @@
+# Run from the repository root: `electron-builder --config apps/desktop/electron-builder.yml` (scripts/release.sh does). The project
+# directory stays the root, whose package.json is the packaging manifest (main: out/main/index.js, and every runtime dependency).
 appId: com.mempengy.work
 productName: Mempengy Work
 protocols:
@@ -8,9 +10,11 @@ protocols:
 artifactName: Mempengy-Work-${version}-${arch}.${ext}
 directories:
   output: release
-  buildResources: build
+  buildResources: apps/desktop/build
 files:
-  - out/**
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
   - THIRD-PARTY-NOTICES.md
   - package.json
   # CodeGraph runs in the app's own Node; its platform package also carries a 117 MB Node binary and a CLI launcher this app never starts.
@@ -48,14 +52,14 @@ asarUnpack:
   - "**/*.node"
 mac:
   category: public.app-category.developer-tools
-  icon: src/themes/pengy-default/assets/icon.png
+  icon: packages/themes/src/pengy-default/assets/icon.png
   hardenedRuntime: true
   gatekeeperAssess: false
-  entitlements: build/entitlements.mac.plist
-  entitlementsInherit: build/entitlements.mac.plist
+  entitlements: apps/desktop/build/entitlements.mac.plist
+  entitlementsInherit: apps/desktop/build/entitlements.mac.plist
   # The `mempengy` shell command, which Settings links into the PATH.
   extraResources:
-    - from: build/bin
+    - from: apps/desktop/build/bin
       to: bin
   # Lets a folder be dropped on the Dock icon, or opened with the app from Finder. `Alternate` leaves Finder the default.
   extendInfo:
@@ -71,10 +75,10 @@ mac:
 dmg:
   title: "${productName} ${version}"
 win:
-  icon: src/themes/pengy-default/assets/icon.png
+  icon: packages/themes/src/pengy-default/assets/icon.png
   target:
     - nsis
 linux:
-  icon: src/themes/pengy-default/assets/icon.png
+  icon: packages/themes/src/pengy-default/assets/icon.png
   target:
     - AppImage

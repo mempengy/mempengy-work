@@ -13,5 +13,5 @@ export interface PengyApi {
   /** A `contrib/` feature's channel. Its types come from the feature's contract (see `contribClient`). */
   invokeContrib: (channel: ContribChannel, ...args: unknown[]) => Promise<unknown>;
   /** Listens for what main sends unasked. Returns an unsubscribe function. */
-  on: <Name extends EventChannel>(channel: Name, cb: (payload: IpcEvents[Name], origin: EventOrigin) => void) => () => void;
+  on: <Name extends EventChannel>(channel: Name, callback: (payload: IpcEvents[Name], origin: EventOrigin) => void) => () => void;
 }

@@ -26,7 +26,7 @@ docker compose up -d --build
 
 ```sh
 npm ci
-npm run build
+npm run build:server
 PENGY_SERVER_TOKEN=your-access-code \
 PENGY_SECRET_KEY=your-encryption-secret \
 npm run start:server

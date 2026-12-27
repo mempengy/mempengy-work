@@ -1,26 +1,46 @@
 // Where the features live, and which code may know about them. A feature (huddle, side chats, sub-agents) keeps its code in its own
-// folder; the core reaches it through one seam (RunHooks on the main side, the tab maps on the renderer side).
+// folders (`packages/features/src/<id>` and `packages/shared/src/features/<id>`); the core reaches it through one seam (RunHooks on the
+// main side, the tab maps on the renderer side). Which package may import which is checked in `package-boundaries.test.ts`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import {
+  coreSource,
+  coreSourceFiles,
+  desktopSource,
+  facadeFolders,
+  featureApiSource,
+  featureIds,
+  featureRegistries,
+  featuresSource,
+  isFacadeFile,
+  isFeatureFile,
+  packageNames,
+  packagePath,
+  productSourceFiles,
+  repoRoot,
+  serverSource,
+  sharedFeaturesSource,
+  sharedSource,
+  sourceFilesUnder,
+  sourceRoots,
+  uiSource,
+  webSource
+} from './support/repo-paths';
 
-const root = join(import.meta.dirname, '..');
-const files = (dir: string): string[] =>
-  readdirSync(join(root, dir)).flatMap((entry) => {
-    const entryPath = join(dir, entry);
-
-    if (statSync(join(root, entryPath)).isDirectory()) {
-      return files(entryPath);
-    }
-
-    return /\.tsx?$/.test(entry) ? [entryPath] : [];
-  });
+const root = repoRoot;
+const files = (dir: string): string[] => sourceFilesUnder(dir, { includeDeclarations: true });
 const importsOf = (file: string) => [...readFileSync(join(root, file), 'utf8').matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)].map((match) => match[1]);
+/** The code of the main process: the engine, the desktop shell and the server. */
+const mainProcessFiles = (): string[] => [...files(coreSource), ...files(desktopSource), ...files(serverSource)];
+/** The shared package without the halves of features and the facade's contract: plain code both sides use. */
+const sharedPlainFiles = (): string[] => files(sharedSource).filter((file) => !isFeatureFile(file) && !isFacadeFile(file));
+const isDevFile = (file: string): boolean => file.split('/').includes('dev');
 const offenders = (list: string[], bad: (spec: string) => boolean) => list.filter((file) => importsOf(file).some(bad)).map((file) => relative('.', file));
 
 test('the run coordinator and the agent do not import the huddle: it joins through RunHooks', () => {
-  const core = ['src/main/runs.ts', ...files('src/main/agent')];
+  const core = [`${coreSource}/runs.ts`, ...files(`${coreSource}/agent`)];
   assert.deepEqual(
     offenders(core, (source) => /(^|\/)huddle\//.test(source)),
     []
@@ -28,9 +48,11 @@ test('the run coordinator and the agent do not import the huddle: it joins throu
 });
 
 test('the run, agent and thread code does not name the huddle', () => {
-  const core = ['message-submission', 'run-hooks', 'run-turns', 'runs', 'thread-hooks', 'thread-service', 'turn-recorder'].map((name) => `src/main/${name}.ts`);
+  const core = ['message-submission', 'run-hooks', 'run-turns', 'runs', 'thread-hooks', 'thread-service', 'turn-recorder'].map(
+    (name) => `${coreSource}/${name}.ts`
+  );
   // A tool's description may tell the model about huddle members: that is wording, not wiring.
-  const agent = files('src/main/agent').filter((file) => !file.startsWith('src/main/agent/tools/'));
+  const agent = files(`${coreSource}/agent`).filter((file) => !file.startsWith(`${coreSource}/agent/tools/`));
   // Comments may give the huddle as an example.
   const code = (file: string) => readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
   assert.deepEqual(
@@ -41,7 +63,7 @@ test('the run, agent and thread code does not name the huddle', () => {
 
 // The Jobs tab lists sub-agents and workers, so it shows their sections.
 test('only the tab maps of the right pane import the features that add tabs', () => {
-  const pane = [...files('src/renderer/src/components/rightpane'), 'src/renderer/src/components/RightPane.tsx'].filter(
+  const pane = [...files(`${uiSource}/components/rightpane`), `${uiSource}/components/RightPane.tsx`].filter(
     (file) => !/(tab-labels\.ts|TabBody\.tsx|JobsTab\.tsx)$/.test(file)
   );
   assert.deepEqual(
@@ -51,9 +73,9 @@ test('only the tab maps of the right pane import the features that add tabs', ()
 });
 
 test('the window reaches the huddle only through its registration and the tab maps', () => {
-  const seams = ['src/renderer/src/main.tsx', 'src/renderer/src/components/rightpane/TabBody.tsx', 'src/renderer/src/components/rightpane/tab-labels.ts'];
+  const seams = [`${webSource}/main.tsx`, `${uiSource}/components/rightpane/TabBody.tsx`, `${uiSource}/components/rightpane/tab-labels.ts`];
   // The preview's stand-in for the main process answers for the huddle too.
-  const core = files('src/renderer/src').filter((file) => !/^src\/renderer\/src\/(huddle|dev)\//.test(file) && !seams.includes(file));
+  const core = [...files(uiSource), ...files(webSource)].filter((file) => !isDevFile(file) && !seams.includes(file));
   assert.deepEqual(
     offenders(core, (source) => /(^|\/)huddle\//.test(source)),
     []
@@ -61,7 +83,7 @@ test('the window reaches the huddle only through its registration and the tab ma
 });
 
 test('huddle code lives in huddle folders, not loose beside unrelated files', () => {
-  const loose = ['src/main', 'src/shared', 'src/renderer/src'].flatMap((entry) =>
+  const loose = [coreSource, sharedSource, uiSource].flatMap((entry) =>
     readdirSync(join(root, entry))
       .filter((entry) => /^(huddle|hat)[-.]/.test(entry))
       .map((directoryName) => join(entry, directoryName))
@@ -69,15 +91,30 @@ test('huddle code lives in huddle folders, not loose beside unrelated files', ()
   assert.deepEqual(loose, []);
 });
 
-// ---- contrib/ ----
+// ---- features ----
 
 /** The three files the core may import: each lists the features for one side. */
-const SEAMS = ['contrib/main', 'contrib/renderer', 'contrib/shared'];
-const features = readdirSync(join(root, 'contrib'), { withFileTypes: true })
-  .filter((directory) => directory.isDirectory())
-  .map((entry) => entry.name);
-/** Where a relative import lands, from the repository root; a package or `@/` alias stays as written. */
-const target = (file: string, spec: string) => (spec.startsWith('.') ? join(dirname(file), spec) : spec.replace(/^@\//, 'src/renderer/src/'));
+const SEAMS = [`${featuresSource}/main`, `${featuresSource}/renderer`, `${sharedFeaturesSource}/registry`];
+const features = featureIds();
+/** Every file of a feature: its own folder in the features package, and its manifest, common code and copy in the shared package. */
+const filesOfFeature = (feature: string): string[] => [...files(`${featuresSource}/${feature}`), ...files(`${sharedFeaturesSource}/${feature}`)];
+/** The `@mempengy/<name>/` aliases of the workspace, each with the source folder it stands for. */
+const ALIASES = packageNames().map((name) => ({ prefix: `@mempengy/${name}/`, folder: `${packagePath(name)}/src/` }));
+/** Where an import lands, from the repository root; a package that is not in the workspace stays as written. */
+const target = (file: string, spec: string) => {
+  if (spec.startsWith('.')) {
+    return join(dirname(file), spec);
+  }
+
+  if (spec.startsWith('@/')) {
+    return spec.replace(/^@\//, `${uiSource}/`);
+  }
+
+  const alias = ALIASES.find((entry) => spec.startsWith(entry.prefix));
+
+  return alias ? `${alias.folder}${spec.slice(alias.prefix.length)}` : spec;
+};
+
 const reaches = (list: string[], bad: (file: string, to: string) => boolean) =>
   list.flatMap((file) =>
     importsOf(file)
@@ -85,79 +122,85 @@ const reaches = (list: string[], bad: (file: string, to: string) => boolean) =>
       .filter((to) => bad(file, to))
       .map((to) => `${file}: ${to}`)
   );
-const featureOf = (path: string) => features.find((feature) => path === `contrib/${feature}` || path.startsWith(`contrib/${feature}/`));
+/** The feature a path belongs to, whether it sits in the features package or in the shared package. */
+const featureOf = (path: string) =>
+  features.find((feature) =>
+    [featuresSource, sharedFeaturesSource].some((folder) => path === `${folder}/${feature}` || path.startsWith(`${folder}/${feature}/`))
+  );
+const isFeaturePath = (path: string) => path.startsWith(`${featuresSource}/`) || path.startsWith(`${sharedFeaturesSource}/`);
 
-test('the core reaches contrib only through its three registry files', () => {
+test('the core reaches the features only through their three registry files', () => {
   assert.deepEqual(
     // The dev fixtures and checks use a feature's own code; they are not shipped.
-    reaches(
-      files('src'),
-      (file, to) => to.startsWith('contrib/') && !SEAMS.includes(to) && !file.startsWith('src/renderer/src/dev/') && !file.startsWith('src/main/dev/')
-    ),
+    reaches(coreSourceFiles(), (file, to) => isFeaturePath(to) && !SEAMS.includes(to) && !isDevFile(file)),
     []
   );
 });
 
-test('a contrib feature does not import another one, or the registries', () => {
-  const own = features.flatMap((feature) => files(`contrib/${feature}`));
+test('a feature does not import another one, or the registries', () => {
+  const own = features.flatMap(filesOfFeature);
   assert.deepEqual(
-    reaches(own, (importer, to) => to.startsWith('contrib/') && featureOf(to) !== featureOf(importer)),
+    reaches(own, (importer, to) => isFeaturePath(to) && featureOf(to) !== featureOf(importer)),
     []
   );
 });
 
-test('each side of a contrib feature stays on its side', () => {
+test('each side of a feature stays on its side', () => {
+  const engineAndShells = `(?:${[coreSource, desktopSource, serverSource, `${packagePath('cli')}/src`].map((folder) => folder.replaceAll('/', '\\/')).join('|')})`;
+  const windowAndPage = `(?:${[uiSource, webSource].map((folder) => folder.replaceAll('/', '\\/')).join('|')})`;
+  const own = (sides: string) => `${featuresSource.replaceAll('/', '\\/')}\\/[^/]+\\/(?:${sides})$`;
   const sides = {
-    'main.ts': /^(src\/renderer|contrib\/[^/]+\/(renderer|state)$)/,
-    'renderer.ts': /^(src\/main|contrib\/[^/]+\/(main|store|tools)$)/,
-    'shared.ts': /^(src\/(main|renderer)|contrib\/[^/]+\/(main|renderer)$)/
+    main: { entry: (feature: string) => `${featuresSource}/${feature}/main.ts`, bad: new RegExp(`^(?:${windowAndPage}|${own('renderer|state')})`) },
+    renderer: { entry: (feature: string) => `${featuresSource}/${feature}/renderer.ts`, bad: new RegExp(`^(?:${engineAndShells}|${own('main|store|tools')})`) },
+    shared: {
+      entry: (feature: string) => `${sharedFeaturesSource}/${feature}/shared.ts`,
+      bad: new RegExp(`^(?:${engineAndShells}|${windowAndPage}|${own('main|renderer')})`)
+    }
   };
-  for (const [name, bad] of Object.entries(sides)) {
-    const entry = features.map((feature) => join('contrib', feature, name)).filter((file) => files(dirname(file)).includes(file));
+  for (const [name, { entry, bad }] of Object.entries(sides)) {
+    const entries = features.map(entry).filter((file) => files(dirname(file)).includes(file));
+    assert.ok(entries.length > 0, `${name} entries were found`);
     assert.deepEqual(
-      reaches(entry, (_, to) => bad.test(to)),
+      reaches(entries, (_, to) => bad.test(to)),
       [],
       name
     );
   }
 
-  const views = features.flatMap((feature) => files(`contrib/${feature}`)).filter((file) => file.endsWith('.tsx'));
+  const views = features.flatMap(filesOfFeature).filter((file) => file.endsWith('.tsx'));
   assert.deepEqual(
-    reaches(views, (_, to) => to.startsWith('src/main')),
+    reaches(views, (_, to) => new RegExp(`^${engineAndShells}`).test(to)),
     []
   );
 });
 
 test('the registries hold nothing but features', () => {
   const registries = SEAMS.map((seam) => `${seam}.ts`);
+  const registryTypes = [`${sharedSource}/contrib`, `${coreSource}/contrib-host/types`, `${uiSource}/contrib-host/types`];
   assert.deepEqual(
-    reaches(
-      registries,
-      (_, to) => !featureOf(to) && !to.endsWith('contrib') && !/^src\/(shared\/contrib|main\/contrib-host\/types|renderer\/src\/contrib-host\/types)$/.test(to)
-    ),
+    reaches(registries, (_, to) => !featureOf(to) && !registryTypes.includes(to)),
     []
   );
 });
 
 /**
- * What a feature may import from `src/`: the facade (`src/feature-api/`, which only re-exports) and the design system's parts. A core
- * refactor has to keep the facade's names working and nothing else, so add to it deliberately, one name at a time. Packages are free.
+ * What a feature may import from the packages around it: the facade (`packages/feature-api`, which only re-exports, and the shared
+ * package's `feature-api` folder) and the design system's parts. A core refactor has to keep the facade's names working and nothing else,
+ * so add to it deliberately, one name at a time. Packages from npm are free.
  */
-const OPEN_TO_CONTRIB = ['src/feature-api/', 'src/renderer/src/components/ui/'];
+const OPEN_TO_FEATURES = [...facadeFolders, `${uiSource}/components/ui/`];
 
-test('a contrib feature imports only the facade and the design system from the core', () => {
-  const open = (to: string) => OPEN_TO_CONTRIB.some((openPath) => to.startsWith(openPath));
+test('a feature imports only the facade and the design system from the core', () => {
+  const open = (to: string) => OPEN_TO_FEATURES.some((openPath) => to.startsWith(openPath));
+  const isWorkspaceSource = (to: string) => sourceRoots().some((folder) => to.startsWith(`${folder}/`));
   assert.deepEqual(
-    reaches(
-      features.flatMap((feature) => files(`contrib/${feature}`)),
-      (_, to) => to.startsWith('src/') && !open(to)
-    ),
+    reaches(features.flatMap(filesOfFeature), (_, to) => isWorkspaceSource(to) && !isFeaturePath(to) && !open(to)),
     []
   );
 });
 
 test('the facade only re-exports, so the core stays free to move what is behind it', () => {
-  const logic = files('src/feature-api').filter((file) => {
+  const logic = files(featureApiSource).filter((file) => {
     const code = readFileSync(join(root, file), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/\/\/[^\n]*/g, '')
@@ -169,19 +212,21 @@ test('the facade only re-exports, so the core stays free to move what is behind 
 });
 
 test('every half of a feature is listed in its registry', () => {
+  const halves = [
+    { side: 'main', file: (feature: string) => `${featuresSource}/${feature}/main.ts`, registry: featureRegistries.main },
+    { side: 'renderer', file: (feature: string) => `${featuresSource}/${feature}/renderer.ts`, registry: featureRegistries.renderer },
+    { side: 'shared', file: (feature: string) => `${sharedFeaturesSource}/${feature}/shared.ts`, registry: featureRegistries.shared }
+  ];
   const missing = features.flatMap((feature) =>
-    ['main', 'renderer', 'shared']
-      .filter(
-        (side) =>
-          files(`contrib/${feature}`).includes(join('contrib', feature, `${side}.ts`)) && !importsOf(`contrib/${side}.ts`).includes(`./${feature}/${side}`)
-      )
-      .map((side) => `contrib/${feature}/${side}.ts is not listed in contrib/${side}.ts`)
+    halves
+      .filter(({ file, registry, side }) => filesOfFeature(feature).includes(file(feature)) && !importsOf(registry).includes(`./${feature}/${side}`))
+      .map(({ file, registry }) => `${file(feature)} is not listed in ${registry}`)
   );
   assert.deepEqual(missing, []);
 });
 
 test('a capitalized file exports the component it is named after', () => {
-  const misnamed = [...files('src/renderer'), ...files('contrib')].filter((file) => {
+  const misnamed = [...files(uiSource), ...files(webSource), ...features.flatMap(filesOfFeature)].filter((file) => {
     const name = file.match(/([A-Z]\w*)\.tsx$/)?.[1];
 
     return name && !new RegExp(`^export (default )?(function|const) ${name}\\b`, 'm').test(readFileSync(join(root, file), 'utf8'));
@@ -247,26 +292,26 @@ test('no files import each other in a circle', () => {
     ['b -> c -> b'],
     'a circle is found'
   );
-  const all = [...files('src'), ...files('contrib')];
+  const all = productSourceFiles();
   const known = new Set(all);
   const next = new Map(all.map((file) => [file, loadsFirst(file, known)]));
-  assert.ok(next.get('src/main/bootstrap.ts')?.includes('src/main/boot/agent.ts'), 'the imports were found');
+  assert.ok(next.get(`${desktopSource}/bootstrap.ts`)?.includes(`${coreSource}/boot/agent.ts`), 'the imports were found');
   assert.deepEqual(importCircles(next), []);
 });
 
 test('what main tells the windows goes through the typed push helper, and only the preload listens', () => {
-  const sends = files('src/main').filter(
-    (file) => file !== join('src/main', 'push.ts') && /\b(webContents|wc|contents)\??\.send\(/.test(readFileSync(join(root, file), 'utf8'))
+  const sends = mainProcessFiles().filter(
+    (file) => file !== `${coreSource}/push.ts` && /\b(webContents|wc|contents)\??\.send\(/.test(readFileSync(join(root, file), 'utf8'))
   );
   assert.deepEqual(sends, []);
-  const listens = [...files('src'), ...files('contrib')].filter(
-    (file) => file !== join('src/preload', 'index.ts') && /ipcRenderer/.test(readFileSync(join(root, file), 'utf8'))
+  const listens = productSourceFiles().filter(
+    (file) => file !== `${desktopSource}/preload/index.ts` && /ipcRenderer/.test(readFileSync(join(root, file), 'utf8'))
   );
   assert.deepEqual(listens, []);
 });
 
 test('the window handlers ask the stores: no SQL, no table definitions and no database of their own', () => {
-  const handlers = [...files('src/main/ipc'), ...files('src/main').filter((file) => file.endsWith('/ipc.ts'))];
+  const handlers = [...files(`${coreSource}/ipc`), ...mainProcessFiles().filter((file) => file.endsWith('/ipc.ts'))];
   assert.ok(handlers.length > 5, 'the handlers were found');
   assert.deepEqual(
     offenders(handlers, (source) => /(^|\/)(schema|migrations)$/.test(source) || /^(node:sqlite|drizzle-orm)/.test(source)),
@@ -280,17 +325,17 @@ test('the window handlers ask the stores: no SQL, no table definitions and no da
 
 test('what the right pane draws belongs to its own split pane, not to the focused chat', () => {
   const drawn = [
-    ...files('src/renderer/src/components/rightpane'),
-    ...files('src/renderer/src/components/artifact-editor'),
-    ...['ArtifactEditor', 'FilePreview'].map((name) => `src/renderer/src/components/${name}.tsx`),
-    'contrib/office/window/OfficeEditor.tsx',
-    'contrib/flow/window/FlowEditor.tsx',
-    'contrib/flow/window/FlowLinkCard.tsx',
-    'contrib/a2ui/window/A2UIEditor.tsx',
-    'contrib/a2ui/window/A2UILinkCard.tsx',
-    'contrib/html/window/HtmlPreview.tsx',
-    'contrib/html/window/HtmlLinkCard.tsx',
-    'src/renderer/src/components/ArtifactLinkCard.tsx'
+    ...files(`${uiSource}/components/rightpane`),
+    ...files(`${uiSource}/components/artifact-editor`),
+    ...['ArtifactEditor', 'FilePreview'].map((name) => `${uiSource}/components/${name}.tsx`),
+    `${featuresSource}/office/window/OfficeEditor.tsx`,
+    `${featuresSource}/flow/window/FlowEditor.tsx`,
+    `${featuresSource}/flow/window/FlowLinkCard.tsx`,
+    `${featuresSource}/a2ui/window/A2UIEditor.tsx`,
+    `${featuresSource}/a2ui/window/A2UILinkCard.tsx`,
+    `${featuresSource}/html/window/HtmlPreview.tsx`,
+    `${featuresSource}/html/window/HtmlLinkCard.tsx`,
+    `${uiSource}/components/ArtifactLinkCard.tsx`
   ];
   assert.deepEqual(
     drawn.filter((file) => /\b(activeId|activeThread|activeProject)\b/.test(readFileSync(join(root, file), 'utf8'))),
@@ -304,23 +349,17 @@ const KIND_NAMES = 'flow|a2ui|html';
 const KIND_TESTS = new RegExp(`\\b[kK]ind\\s*[!=]==\\s*'(?:${KIND_NAMES})'|case\\s+'(?:${KIND_NAMES})'\\s*:`);
 const ONLY_FOR_ONE_KIND = [
   // Tools and cards that exist for a single kind refuse the others.
-  'contrib/flow/server/tools.ts',
-  'contrib/html/server/tools.ts',
-  'contrib/flow/window/FlowLinkCard.tsx',
-  'contrib/a2ui/window/A2UILinkCard.tsx',
-  'contrib/a2ui/server/tools.ts',
-  'contrib/html/window/HtmlLinkCard.tsx'
+  `${featuresSource}/flow/server/tools.ts`,
+  `${featuresSource}/html/server/tools.ts`,
+  `${featuresSource}/flow/window/FlowLinkCard.tsx`,
+  `${featuresSource}/a2ui/window/A2UILinkCard.tsx`,
+  `${featuresSource}/a2ui/server/tools.ts`,
+  `${featuresSource}/html/window/HtmlLinkCard.tsx`
 ];
 
 test('code outside the kind tables does not branch on a kind of artifact by name', () => {
-  const branching = [
-    ...files('src/main'),
-    ...files('src/shared'),
-    ...files('src/renderer/src/components'),
-    ...files('src/renderer/src/state'),
-    'src/renderer/src/tabs.ts'
-  ]
-    .filter((file) => !ONLY_FOR_ONE_KIND.includes(file) && !file.startsWith('src/renderer/src/dev/'))
+  const branching = [...mainProcessFiles(), ...sharedPlainFiles(), ...files(`${uiSource}/components`), ...files(`${uiSource}/state`), `${uiSource}/tabs.ts`]
+    .filter((file) => !ONLY_FOR_ONE_KIND.includes(file) && !isDevFile(file))
     .filter((file) => KIND_TESTS.test(readFileSync(join(root, file), 'utf8')));
   assert.deepEqual(
     branching,
@@ -333,8 +372,8 @@ test('code outside the kind tables does not branch on a kind of artifact by name
 const FEATURE_KIND_NAMES = /'flow'|"flow"|\bflow_[a-z]|\bhtml_(?:create|update)|\ba2ui_[a-z]/;
 
 test('the core does not name a kind of artifact that a feature adds', () => {
-  const naming = [...files('src/main'), ...files('src/shared'), ...files('src/renderer/src')]
-    .filter((file) => !file.startsWith('src/renderer/src/dev/'))
+  const naming = [...mainProcessFiles(), ...sharedPlainFiles(), ...files(uiSource), ...files(webSource)]
+    .filter((file) => !isDevFile(file))
     .filter((file) => FEATURE_KIND_NAMES.test(readFileSync(join(root, file), 'utf8')));
   assert.deepEqual(naming, []);
 });
@@ -342,8 +381,8 @@ test('the core does not name a kind of artifact that a feature adds', () => {
 // The browser's tab, cards and tools are the feature's: the window asks the tab, chat and tool slots, and a layout saved before the
 // browser became a feature is migrated in the one file that reads layouts.
 test('the window does not name the browser or its tools, nor the computer tools', () => {
-  const naming = [...files('src/renderer/src'), ...files('src/shared')]
-    .filter((file) => !file.startsWith('src/renderer/src/dev/') && file !== 'src/renderer/src/tabs.ts')
+  const naming = [...files(uiSource), ...files(webSource), ...sharedPlainFiles()]
+    .filter((file) => !isDevFile(file) && file !== `${uiSource}/tabs.ts`)
     .filter((file) =>
       /'browser'|contrib:browser|\bbrowser_[a-z]|\bcomputer_[a-z]|\bBrowserTab\b|\bbrowserInfo\b|\bworkingTabs\b|\bcomputerSession\b|\bComputerStatus\b/.test(
         readFileSync(join(root, file), 'utf8')
@@ -353,14 +392,14 @@ test('the window does not name the browser or its tools, nor the computer tools'
 });
 
 test('the main process asks the manifests, not the names of the browser and computer tools', () => {
-  const naming = [...files('src/main'), ...files('src/shared')]
-    .filter((file) => !file.startsWith('src/main/dev/'))
+  const naming = [...mainProcessFiles(), ...sharedPlainFiles()]
+    .filter((file) => !isDevFile(file))
     .filter((file) => /(?:startsWith|test)\(['/^(]*(?:browser|computer)/.test(readFileSync(join(root, file), 'utf8')));
   assert.deepEqual(naming, []);
 });
 
 test('a channel is declared in the file of its area, not in the joined contract', () => {
-  const declaring = files('src/shared').filter((file) => /^\s+'[a-zA-Z]+:[a-zA-Z]+':\s*\(/m.test(readFileSync(join(root, file), 'utf8')));
+  const declaring = sharedPlainFiles().filter((file) => /^\s+'[a-zA-Z]+:[a-zA-Z]+':\s*\(/m.test(readFileSync(join(root, file), 'utf8')));
   assert.deepEqual(
     declaring.filter((file) => !/-channels\.ts$/.test(file)),
     []
@@ -370,10 +409,10 @@ test('a channel is declared in the file of its area, not in the joined contract'
 // A first-party feature hands the window's handlers over as `Partial<Handlers>`, so the compiler no longer proves that every channel has
 // one. This does: a channel that is declared and handled nowhere is a call from the window that never gets an answer.
 test('every channel the window can call has a handler in the main process', () => {
-  const declared = files('src/shared/ipc')
+  const declared = files(`${sharedSource}/ipc`)
     .filter((file) => /(-channels|ipc)\.ts$/.test(file))
     .flatMap((file) => [...readFileSync(join(root, file), 'utf8').matchAll(/^\s+'([a-zA-Z]+:[a-zA-Z]+)'\s*:/gm)].map((match) => match[1]));
-  const handled = files('src/main')
+  const handled = mainProcessFiles()
     .filter((file) => /(^|\/)(ipc\/[^/]+|ipc)\.ts$/.test(file))
     .map((file) => readFileSync(join(root, file), 'utf8'))
     .join('\n');
@@ -386,16 +425,16 @@ test('every channel the window can call has a handler in the main process', () =
 
 // The huddle joins through its contrib manifest and the capabilities it declares, never by name.
 test('nothing in the main process imports the huddle but the huddle', () => {
-  const outside = files('src/main');
+  const outside = mainProcessFiles();
   assert.deepEqual(
-    offenders(outside, (source) => /(^|\/)contrib\/huddle\//.test(source)),
+    offenders(outside, (source) => /(^|\/)features\/huddle\//.test(source)),
     []
   );
 });
 
-// The huddle keeps its tables in a database of its own (contrib/huddle/server/migrations/): the core's schema and its export do not name them.
+// The huddle keeps its tables in a database of its own (packages/features/src/huddle/server/migrations/): the core's schema and its export do not name them.
 test('the core does not name the huddle tables', () => {
-  const naming = files('src/main').filter((file) =>
+  const naming = mainProcessFiles().filter((file) =>
     /\b(huddles|huddleMembers|huddleMessages|huddleQuestions|huddleInbox|huddleTeams|chatHats|huddle_[a-z]+|chat_hats)\b/.test(
       readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
     )
@@ -403,11 +442,11 @@ test('the core does not name the huddle tables', () => {
   assert.deepEqual(naming, []);
 });
 
-// The huddle is a feature like any other: nothing under src/ names it, bar the two places that must. One says which feature may hold
+// The huddle is a feature like any other: nothing outside the features names it, bar the two places that must. One says which feature may hold
 // capabilities, and one reads layouts saved before the huddle's tabs became a feature's.
 test('the core does not name the huddle', () => {
-  const allowed = ['src/main/contrib-host/privileged.ts', 'src/renderer/src/tabs.ts'];
-  const naming = files('src').filter(
+  const allowed = [`${coreSource}/contrib-host/privileged.ts`, `${uiSource}/tabs.ts`];
+  const naming = coreSourceFiles().filter(
     (file) =>
       /\.(ts|tsx|css|html|json)$/.test(file) &&
       !allowed.includes(file) &&
@@ -417,14 +456,14 @@ test('the core does not name the huddle', () => {
 });
 
 test('headless persistence, server, boot, ipc, and node platform layers do not import electron at runtime', () => {
-  const allowed = ['src/main/ipc/electron-ui.ts'];
+  const allowed = [`${coreSource}/ipc/electron-ui.ts`];
   const headlessFiles = [
-    ...files('src/main/storage'),
-    ...files('src/main/domains'),
-    ...files('src/main/server'),
-    ...files('src/main/boot'),
-    ...files('src/main/ipc'),
-    ...files('src/main/platform').filter((file) => !file.endsWith('electron-platform.ts'))
+    ...files(`${coreSource}/storage`),
+    ...files(`${coreSource}/domains`),
+    ...files(serverSource),
+    ...files(`${coreSource}/boot`),
+    ...files(`${coreSource}/ipc`),
+    ...files(`${coreSource}/platform`).filter((file) => !file.endsWith('electron-platform.ts'))
   ].filter((file) => !allowed.includes(file));
   const runtimeImports = (file: string) =>
     [...readFileSync(join(root, file), 'utf8').matchAll(/^\s*import\s+(?!type\b)[^;]*?from\s+['"]([^'"]+)['"]/gm)].map((match) => match[1]);
@@ -434,8 +473,8 @@ test('headless persistence, server, boot, ipc, and node platform layers do not i
   );
 });
 
-test('no file in contrib/ imports node:sqlite or references DatabaseSync', () => {
-  const offending = files('contrib').filter((file) => /node:sqlite|\bDatabaseSync\b/.test(readFileSync(join(root, file), 'utf8')));
+test('no file of a feature imports node:sqlite or references DatabaseSync', () => {
+  const offending = features.flatMap(filesOfFeature).filter((file) => /node:sqlite|\bDatabaseSync\b/.test(readFileSync(join(root, file), 'utf8')));
   assert.deepEqual(offending, []);
 });
 

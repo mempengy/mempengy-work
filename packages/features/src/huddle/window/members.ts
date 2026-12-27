@@ -1,17 +1,6 @@
 import { copy, theme } from '@mempengy/shared/feature-api/shared';
 import type { HuddleMemberInfo } from '@mempengy/shared/features/huddle/common/types';
-import {
-  activeId,
-  colorOf,
-  initialsOf,
-  type Look,
-  openTab,
-  personaLook,
-  personaName,
-  type Profile,
-  setPane,
-  statusOf
-} from '@mempengy/feature-api/renderer';
+import { activeId, colorOf, initialsOf, type Look, openTab, personaLook, personaName, type Profile, setPane, statusOf } from '@mempengy/feature-api/renderer';
 import { hatList, hatsByThread, huddle, huddlesByThread, loadHats, memberNames, memberNamesByThread, memberNamesOf, huddleOf } from './state';
 import { EXPERT_TAB, FACILITATOR_TAB } from './tab-kinds';
 import { huddleCopy } from '@mempengy/shared/features/huddle/copy';

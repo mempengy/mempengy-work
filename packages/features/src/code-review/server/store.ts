@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { Kysely, Selectable } from 'kysely';
 import type { FeatureDb } from '@mempengy/feature-api/main';
-import type { CommentThread, DiffSide, FindingSeverity, PrivateNote, ReviewRun, ReviewSessionSummary, ReviewSource, ThreadComment } from '@mempengy/shared/features/code-review/common/types';
+import type {
+  CommentThread,
+  DiffSide,
+  FindingSeverity,
+  PrivateNote,
+  ReviewRun,
+  ReviewSessionSummary,
+  ReviewSource,
+  ThreadComment
+} from '@mempengy/shared/features/code-review/common/types';
 
 interface ReviewSessionsTable {
   id: string;

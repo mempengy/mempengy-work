@@ -1,33 +1,33 @@
 {
-  "src/main/agent/documents/documents.ts": {
+  "packages/core/src/agent/documents/documents.ts": {
     "office": 9
   },
-  "src/main/agent/tools/doc-tools.ts": {
+  "packages/core/src/agent/tools/doc-tools.ts": {
     "office": 4
   },
-  "src/main/artifact-rows.ts": {
+  "packages/core/src/artifact-rows.ts": {
     "office": 2
   },
-  "src/main/plugins/contents.ts": {
+  "packages/core/src/plugins/contents.ts": {
     "lsp": 1
   },
-  "src/renderer/src/components/FilePreview.tsx": {
+  "packages/shared/src/attachments.ts": {
+    "office": 2
+  },
+  "packages/themes/src/pengy-default/copy/en/system.ts": {
+    "lsp": 1
+  },
+  "packages/ui/src/components/FilePreview.tsx": {
     "office": 4
   },
-  "src/renderer/src/components/file-format.ts": {
+  "packages/ui/src/components/file-format.ts": {
     "office": 5
   },
-  "src/renderer/src/dev/fake-demos.ts": {
+  "packages/ui/src/dev/fake-demos.ts": {
     "memory": 1,
     "web": 2
   },
-  "src/renderer/src/dev/fake-files.ts": {
+  "packages/ui/src/dev/fake-files.ts": {
     "office": 10
-  },
-  "src/shared/attachments.ts": {
-    "office": 2
-  },
-  "src/themes/pengy-default/copy/en/system.ts": {
-    "lsp": 1
   }
 }

@@ -7,6 +7,7 @@ import { AIMessage } from '@langchain/core/messages';
 import { BaseChatModel, type BaseChatModelCallOptions } from '@langchain/core/language_models/chat_models';
 import type { ChatResult } from '@langchain/core/outputs';
 import type { AgentEvent } from '@mempengy/shared/events';
+import { mainFeatures } from '@mempengy/features/main';
 import { runHeadless } from '@mempengy/core/headless/runner';
 
 class ScriptedModel extends BaseChatModel {
@@ -44,6 +45,7 @@ test('runHeadless completes a task with default sandbox off and unlimited budget
     }));
 
     const result = await runHeadless({
+      mainFeatures,
       workspace,
       prompt: 'Say hello',
       model: 'openai:gpt-5',
@@ -93,6 +95,7 @@ test('runHeadless settles cleanly on timeout with exit code 124', async () => {
     );
 
     const result = await runHeadless({
+      mainFeatures,
       workspace,
       prompt: 'Hang forever',
       model: 'openai:gpt-5',

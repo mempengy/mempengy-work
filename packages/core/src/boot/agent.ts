@@ -1,6 +1,5 @@
 import type { BrowserWindow, WebContents } from 'electron';
 import { join } from 'node:path';
-import { mainFeatures } from '@mempengy/features/main';
 import { CONTRIB_EVENT, type ContribEvent } from '@mempengy/shared/contrib';
 import { theme } from '@mempengy/themes/active';
 import { DatabaseSaver } from '../agent/checkpointer';
@@ -32,6 +31,8 @@ export interface AgentPlatform {
 }
 
 export interface AgentParts {
+  /** Every main feature of this app. The entry point decides the list; the core does not know the registry. */
+  mainFeatures: readonly MainFeature[];
   paths: AppPaths;
   models: Models;
   stores: Stores;
@@ -52,7 +53,7 @@ async function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const electron = tryElectron();
   const ap = parts.platform;
 
-  const featureList = ap?.featureList ?? mainFeatures;
+  const featureList = ap?.featureList ?? parts.mainFeatures;
   const windowOfSender =
     ap?.windowOfSender ?? ((sender: unknown) => (electron ? (electron.BrowserWindow.fromWebContents(sender as WebContents) ?? undefined) : undefined));
   const send =
@@ -177,7 +178,7 @@ export async function createAgent(parts: AgentParts) {
   const checkpointer = await DatabaseSaver.open(appDb);
   const { skills, plugins, mcp } = extensions;
   const { features, appTools } = await createTools(parts, () => agent.invalidate());
-  const contributedProfiles = mainFeatures.flatMap((feature) => feature.profiles ?? []);
+  const contributedProfiles = parts.mainFeatures.flatMap((feature) => feature.profiles ?? []);
   const allowedCache = new Map<string, string[]>();
   const allowedCommands = (id: string | undefined) => {
     if (!id) {

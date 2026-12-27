@@ -5,7 +5,7 @@ import { TOOLS } from '@mempengy/shared/policy';
 
 test('every tool the policy knows has a row in the limits table, and no row names a tool that does not exist', () => {
   const missing = Object.keys(TOOLS).filter((toolName) => !LIMITS[toolName]);
-  assert.deepEqual(missing, [], 'Add these to LIMITS in src/shared/limits.ts, saying how the loop guard and result clearing treat them.');
+  assert.deepEqual(missing, [], 'Add these to LIMITS in packages/shared/src/limits.ts, saying how the loop guard and result clearing treat them.');
   assert.deepEqual(
     Object.keys(LIMITS).filter((toolName) => !TOOLS[toolName]),
     []
