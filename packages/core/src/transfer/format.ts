@@ -56,7 +56,9 @@ export const NOT_EXPORTED: readonly string[] = [
   'doc_blocks',
   'doc_block_versions',
   'artifact_claim_waits',
-  'artifact_claims'
+  'artifact_claims',
+  // What each stored blob is worth to its owner: a record of the store, rebuilt as an import saves its blobs.
+  'blob_usage'
 ];
 export type TableName = (typeof TABLES)[number];
 

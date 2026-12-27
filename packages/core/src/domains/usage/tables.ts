@@ -14,6 +14,15 @@ export interface TokenUsageTable {
   reported: number;
 }
 
+export interface BlobUsageTable {
+  blob_key: string;
+  owner_id: Generated<string>;
+  scope: string;
+  size: number;
+  created_at: number;
+}
+
 export interface UsageTables {
   token_usage: TokenUsageTable;
+  blob_usage: BlobUsageTable;
 }

@@ -6,6 +6,7 @@
   "type": "module",
   "dependencies": {
     "@ast-grep/cli": "^0.51.4",
+    "@aws-sdk/client-s3": "^3.1197.0",
     "@langchain/anthropic": "^1.6.10",
     "@langchain/core": "^1.5.6",
     "@langchain/google-genai": "^2.3.11",

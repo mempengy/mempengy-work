@@ -311,6 +311,9 @@ export default {
     workspaceFiles: 'Workspace files',
     chats: 'Chats and history',
     chatCount: (chats: string | number | null | undefined) => `${chats} chats`,
+    storage: 'Your storage on this server',
+    storageOf: (quota: string | number | null | undefined) => `of ${quota}`,
+    maxUpload: (size: string | number | null | undefined) => `Largest file: ${size}`,
     local: 'Stored on this computer. Nothing is sent anywhere.'
   },
   features: {

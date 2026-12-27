@@ -15,6 +15,7 @@ import { createModels } from '@mempengy/core/boot/models';
 import { createRuns, createSessions, type Runs } from '@mempengy/core/boot/runs';
 import { createServices } from '@mempengy/core/boot/services';
 import { createStores } from '@mempengy/core/boot/stores';
+import type { StorageLimits } from '@mempengy/core/blob-quota';
 import { createHeadlessFrameServer } from '@mempengy/core/frame-scheme';
 import { initializeOAuthThemeTokens } from '@mempengy/core/oauth-page';
 import { appPaths } from '@mempengy/core/paths';
@@ -45,6 +46,8 @@ export interface BootCoreOptions {
   databaseUrl?: string;
   blobs?: BlobStore;
   blobUrl?: string;
+  /** What each user may store. */
+  storageLimits?: StorageLimits;
   publicUrl?: string;
   providersFile?: string;
   allowByok?: boolean;
@@ -131,7 +134,12 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   }
 
   const frames = createHeadlessFrameServer();
-  const stores = createStores(paths, models, library.projects, { frames, blobs: options.blobs, blobUrl: options.blobUrl });
+  const stores = createStores(paths, models, library.projects, {
+    frames,
+    blobs: options.blobs,
+    blobUrl: options.blobUrl,
+    limits: () => options.storageLimits ?? {}
+  });
   const oauthCallbackHub = new OAuthCallbackHub();
   const oauthCallbackUrl = connectorCallbackUrl(options.publicUrl);
   const extensions = createExtensions(paths, models, shutdown, {

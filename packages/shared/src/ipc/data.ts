@@ -1,3 +1,5 @@
+import type { StorageUsage } from '../storage-limits';
+
 /** An export or import under way, finished or failed. Progress is pushed on `data:progress` a few times a second. */
 export interface DataProgress {
   op: 'export' | 'import';
@@ -27,4 +29,6 @@ export interface DataUsage {
   history: number;
   workspaces: number;
   chats: number;
+  /** What the user has stored on a server that limits it. Left out where nothing is limited. */
+  storage?: StorageUsage;
 }

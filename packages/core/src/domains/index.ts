@@ -30,7 +30,7 @@ export type {
 export type { LgCheckpointsTable, LgWritesTable } from './checkpoints/tables';
 export type { CommentsTable } from './comments/tables';
 export type { ChatModesTable, ItemsTable, SideChatsTable, ThreadKind, ThreadMetaTable, ThreadsTable, TitleSource } from './threads/tables';
-export type { TokenUsageTable } from './usage/tables';
+export type { BlobUsageTable, TokenUsageTable } from './usage/tables';
 export type { ProjectsTable, WorkspacesTable } from './workspaces/tables';
 
 /** Union of all core domain tables. Each domain owns its own schema and migrations. */

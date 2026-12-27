@@ -61,6 +61,41 @@
           "columns": ["thread_id"]
         }
       ]
+    },
+    "blob_usage": {
+      "columns": {
+        "blob_key": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "scope": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "size": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "blob_usage_owner",
+          "columns": ["owner_id", "scope"]
+        }
+      ]
     }
   }
 }

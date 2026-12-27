@@ -4,6 +4,8 @@ import { ArtifactStore } from '../artifacts';
 import { AttachmentStore } from '../attachments';
 import { CommentStore } from '../comments';
 import { EventBus } from '../event-bus';
+import { BlobLedger, storageUsageOf, trackBlobs, type StorageLimits } from '../blob-quota';
+import type { StorageUsage } from '@mempengy/shared/storage-limits';
 import { AnchorFollower } from '../anchor-follow';
 import type { AppPaths } from '../paths';
 import { storageRegistry, type BlobStore } from '../storage';
@@ -16,6 +18,8 @@ import { SnapshotStore } from '../snapshots';
 const NOOP_FRAMES: FrameServer = { serve: () => undefined };
 
 export interface StoreOptions {
+  /** What each user may store. Read at each save, so a change of policy applies at once. Left out, there are no limits. */
+  limits?: () => StorageLimits;
   frames?: FrameServer;
   blobs?: BlobStore;
   blobUrl?: string;
@@ -24,7 +28,11 @@ export interface StoreOptions {
 /** What is saved for the chats. */
 export function createStores(paths: AppPaths, models: Models, projects: ProjectStore, options: StoreOptions = {}) {
   const { appDb } = models;
-  const rootBlobs = scopeBlobsToOwner(options.blobs ?? storageRegistry.createLazyBlobStore(options.blobUrl, { defaultDir: paths.history }));
+  const limits: () => StorageLimits = options.limits ?? (() => ({}));
+  const ledger = new BlobLedger(appDb);
+  const rawBlobs = options.blobs ?? storageRegistry.createLazyBlobStore(options.blobUrl, { defaultDir: paths.history });
+  // The owner's view is outermost, so a blob that is not the caller's is never reached by the ledger or the limits.
+  const rootBlobs = scopeBlobsToOwner(trackBlobs(rawBlobs, ledger, limits));
   const blobs = rootBlobs.scope('blobs');
   const artifacts = new ArtifactStore(appDb, Date.now, blobs);
   const comments = new CommentStore(appDb);
@@ -48,7 +56,14 @@ export function createStores(paths: AppPaths, models: Models, projects: ProjectS
   // One for the app: two would write to the same private repository at once.
   const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
 
-  return { rootBlobs, blobs, artifacts, comments, projects, bus, attachments, frames, rootOfThread, snapshots };
+  /** What the current user has stored and may store, or nothing when the server sets no limit. */
+  const storageUsage = async (): Promise<StorageUsage | undefined> => {
+    const { quotaBytes, maxUploadBytes } = limits();
+
+    return quotaBytes === undefined && maxUploadBytes === undefined ? undefined : storageUsageOf(ledger, limits());
+  };
+
+  return { storageUsage, rootBlobs, blobs, artifacts, comments, projects, bus, attachments, frames, rootOfThread, snapshots };
 }
 
 export type Stores = ReturnType<typeof createStores>;
