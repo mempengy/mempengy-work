@@ -56,18 +56,35 @@ function fakeLib(over: Partial<GraphLib> & { indexed?: boolean; answer?: string 
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-test('the first question starts the index and says so; the next one is answered', async () => {
+test('the first question waits for an index that is built in time, and is answered', async () => {
+  const { lib, calls, handle } = fakeLib();
+  lib.init = async () => ({
+    ...handle,
+    indexAll: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+  });
+  const svc = new CodeGraphService(() => lib, 5_000);
+  assert.equal(await svc.explore('/p', 'q'), 'answer to q');
+  assert.ok(calls.includes('watch'));
+  svc.dispose();
+});
+
+test('a question stops waiting for a long index, says how far it got, and the next one is answered', async () => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
   const { lib, calls, handle } = fakeLib();
   lib.init = async () => ({
     ...handle,
-    indexAll: async () => {
+    indexAll: async (options) => {
+      options?.onProgress?.({ phase: 'parsing', current: 3, total: 40 });
       await gate;
     }
   });
-  const svc = new CodeGraphService(() => lib);
-  assert.match(await svc.explore('/p', 'q'), /still building the index/);
+  const svc = new CodeGraphService(() => lib, 20);
+  const started = Date.now();
+  assert.match(await svc.explore('/p', 'q'), /still building the index for this project \(parsing 3\/40\).*search/);
+  assert.ok(Date.now() - started >= 15, 'it waited before answering');
   release();
   await settle();
   assert.equal(await svc.explore('/p', 'q'), 'answer to q');
@@ -111,8 +128,8 @@ test('a library that will not load is reported with a way on, and not retried at
     loads++;
     throw new Error('no bundle');
   });
-  await svc.explore('/p', 'q');
-  await settle();
+  // The failure comes while the first question waits, so that question already says so.
+  assert.match(await svc.explore('/p', 'q'), /not available here: no bundle.*search/);
   assert.match(await svc.explore('/p', 'q'), /not available here: no bundle.*search/);
   await svc.explore('/p', 'q');
   assert.equal(loads, 1);

@@ -30,7 +30,7 @@ export function codegraphTools(graph: CodeGraphService) {
       {
         name: 'codegraph_explore',
         description:
-          'Answer a question about how the project\'s code works from a pre-built graph of its symbols and calls: "how does X work", "how does X reach Y", "who calls Z", "what breaks if I change Z". One call returns the relevant source, grouped by file, the call paths between the symbols (including callbacks and interface-to-implementation hops that search cannot follow) and the code that depends on them, with the tests that cover it. Name the files or symbols you care about in the query. Use it before reading many files by hand; use search for an exact text or regular expression. The answer can be long, so ask about one area at a time. The first call in a project builds the index and may say it is still working: use search meanwhile.',
+          'Answer a question about how the project\'s code works from a pre-built graph of its symbols and calls: "how does X work", "how does X reach Y", "who calls Z", "what breaks if I change Z". One call returns the relevant source, grouped by file, the call paths between the symbols (including callbacks and interface-to-implementation hops that search cannot follow) and the code that depends on them, with the tests that cover it. Name the files or symbols you care about in the query. Use it before reading many files by hand; use search for an exact text or regular expression. The answer can be long, so ask about one area at a time. The first call in a project builds the index and waits for it; in a large project it may still say it is working: use search meanwhile.',
         schema: z.object({
           query: z
             .string()

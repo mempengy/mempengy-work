@@ -5,6 +5,12 @@ import { sep } from 'node:path';
 const IDLE_MS = 10 * 60_000;
 const RETRY_AFTER_MS = 2 * 60_000;
 
+/**
+ * How long a question waits for an index that is still being built. Most projects index well within it, so the first question is
+ * answered instead of turned away; a large one that takes minutes gets the progress and a way on, rather than holding up the chat.
+ */
+export const INDEX_WAIT_MS = 45_000;
+
 /** The most characters of an answer passed on: one dense answer stays in the context window, so a broad question must not fill it. */
 export const MAX_ANSWER_CHARS = 16_000;
 
@@ -83,16 +89,23 @@ export class CodeGraphService {
   private entries = new Map<string, Entry>();
   private lib: GraphLib | null = null;
 
-  constructor(private load: () => GraphLib = loadGraphLib) {}
+  constructor(
+    private load: () => GraphLib = loadGraphLib,
+    private indexWaitMs = INDEX_WAIT_MS
+  ) {}
 
   status(root: string): GraphStatus | null {
     return this.entries.get(root)?.status ?? null;
   }
 
-  /** Answers a question about the project from its graph, starting the index when there is none yet. */
+  /** Answers a question about the project from its graph, starting the index when there is none yet and waiting a while for it. */
   async explore(root: string, query: string): Promise<string> {
     const e = this.entry(root);
     this.touch(root, e);
+    if (e.status.state === 'indexing') {
+      await this.waitForIndex(e);
+    }
+
     if (e.status.state === 'failed') {
       return `CodeGraph is not available here: ${e.status.error}. Use search, ast_search and symbols instead.`;
     }
@@ -100,7 +113,7 @@ export class CodeGraphService {
     if (e.status.state === 'indexing') {
       const status = e.status;
 
-      return `CodeGraph is still building the index for this project (${status.phase} ${status.current}/${status.total}). Use search, ast_search and symbols for now and try again in a minute.`;
+      return `CodeGraph is still building the index for this project (${status.phase} ${status.current}/${status.total}): a large project takes a few minutes. Use search, ast_search and symbols for now and try again shortly.`;
     }
 
     const result = await this.lib!.explore(e.cg!, query);
@@ -110,6 +123,19 @@ export class CodeGraphService {
         : result.text;
 
     return e.readOnly ? `${text}\n\n[Read-only index: another process is updating it, so very recent edits may be missing.]` : text;
+  }
+
+  /** Until the index is built or fails, or `indexWaitMs` has passed, whichever comes first. */
+  private async waitForIndex(e: Entry): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeUp = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, this.indexWaitMs);
+    });
+    try {
+      await Promise.race([e.ready, timeUp]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Deletes nothing: closes every watcher and database. */
