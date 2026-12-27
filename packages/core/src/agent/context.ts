@@ -67,7 +67,9 @@ Conversation:
 {conversation}`;
 
 /**
- * Compact at 75% of the window (a model's profile may say otherwise), keep the most recent ~10%, and trim old tool arguments from 60%.
+ * Compact at 75% of the window (a model's profile may say otherwise) and keep the most recent ~10%. Old tool arguments are not trimmed:
+ * the trim moved with every message, so the history sent changed on most calls once it began, which restarts the prompt cache and makes
+ * reasoning written since unusable. The summary takes care of a full window.
  * `now` is a compaction the user asked for: whatever the size, keeping only the newest message.
  */
 export function summarizationFor(limit: number, compactAt = 0.75, now = false) {
@@ -76,11 +78,8 @@ export function summarizationFor(limit: number, compactAt = 0.75, now = false) {
   return {
     trigger: [trigger],
     keep: { type: 'tokens' as const, value: now ? 1 : Math.floor(limit * 0.1) },
-    truncateArgsSettings: {
-      trigger: { type: 'tokens' as const, value: Math.floor(limit * 0.6) },
-      keep: { type: 'messages' as const, value: 20 },
-      maxLength: 2000
-    }
+    // Given, and without a trigger: left out, the framework would trim with its own defaults.
+    truncateArgsSettings: {}
   };
 }
 
@@ -242,7 +241,19 @@ export function continuationMessages(messages: unknown[], block: string): unknow
     return messages;
   }
 
-  return [messages[0], new HumanMessage(block), ...messages.slice(1)];
+  return [withContinuation(summary, block), ...messages.slice(1)];
+}
+
+/**
+ * The summary with the continuation after it, as one message. The request that makes the summary and every later one send it in this same
+ * form, so what the model saw stays the same from one request to the next.
+ */
+function withContinuation(summary: ContinuationMessage & { id?: string }, block: string): HumanMessage {
+  return new HumanMessage({
+    content: `${textOf(summary.content)}\n\n${block}`,
+    additional_kwargs: summary.additional_kwargs,
+    ...(summary.id ? { id: summary.id } : {})
+  });
 }
 
 /** Saves the just-generated continuation into the summarizer checkpoint for the next model request. */
@@ -261,11 +272,7 @@ export function persistContinuationSummary(result: unknown, block: string): unkn
     return result;
   }
 
-  const updated = new HumanMessage({
-    content: `${textOf(summaryMessage.content)}\n\n${block}`,
-    additional_kwargs: summaryMessage.additional_kwargs,
-    ...(summaryMessage.id ? { id: summaryMessage.id } : {})
-  });
+  const updated = withContinuation(summaryMessage, block);
 
   return new Command({ ...result, update: { ...result.update, _summarizationEvent: { ...event, summaryMessage: updated } } });
 }
