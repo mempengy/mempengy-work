@@ -13,8 +13,6 @@ import {
   placeFilter,
   placeOf,
   workspaceTarget,
-  setActiveWorkspace,
-  setActivePlace,
   refreshPlaces,
   setActiveThread,
   setAppModeSilently,
@@ -49,8 +47,6 @@ function restoreDraft() {
   const selected = !folderPath && project?.mode === appMode.value ? project.id : null;
   const placeId = selected || folderPath ? placeOf(selected) : (savedPlace ?? placeFilter.peek()) || null;
   const target = workspaceTarget(placeId, project?.workspaceId ?? (workspaceId && placeOf(workspaceId) === placeId ? workspaceId : undefined));
-  setActivePlace(placeId ?? '');
-  setActiveWorkspace(target.workspaceId);
   changeNewChat({ folderPath, projectId: selected, ...target });
   resetNav({ kind: 'draft', mode: appMode.value, projectId: selected, ...target });
 

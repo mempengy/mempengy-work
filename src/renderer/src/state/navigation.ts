@@ -5,6 +5,7 @@ import type { OpenRequest } from '../../../shared/ipc';
 import { featurePageById } from '../contrib-host/registry';
 import { recordNav, startNav, stepNav, type NavEntry } from '../history';
 import { changeNewChat, composerFocusTick, draftTarget, focusedNewChat, resetNewChat, setDraftProject } from './drafts';
+import { currentPlace } from '../api';
 import { settingsOpen } from './settings';
 import {
   activeId,
@@ -17,14 +18,14 @@ import {
   projectById,
   completeLibrary,
   setActiveThread,
-  setActivePlace,
+  moveTo,
+  nextChatAfter,
   placeOf,
   placeFilter,
   workspaceForPlace,
   workspaceTarget,
   type WorkspaceTarget,
   threadWorkspace,
-  setActiveWorkspace,
   setAppModeSilently,
   setOpenProject,
   threadById,
@@ -62,13 +63,11 @@ async function followFocusedPane() {
   const pid = thread ? thread.projectId : draft.projectId;
   const target = thread ? workspaceTarget(placeOf(thread.id), threadWorkspace(thread)) : draftTarget(draft);
   const { workspaceId, placeId } = target;
-  setActivePlace(placeId ?? '');
-  if (workspaceId !== activeWorkspaceId.value) {
-    setActiveWorkspace(workspaceId);
-  }
-
-  if (pid !== activeProjectId.value || !pid) {
-    await setOpenProject(pid, target);
+  const isUnchanged =
+    pid === activeProjectId.value && workspaceId === activeWorkspaceId.value && placeId === (placeFilter.peek() || null) && placeId === currentPlace.peek();
+  // Moving to where the user already is would only clear and reload the settings.
+  if (!isUnchanged) {
+    await moveTo({ placeId, workspaceId, projectId: pid });
   }
 }
 
@@ -145,10 +144,6 @@ async function applyNavEntry(entry: NavEntry) {
     return;
   }
 
-  if (entry.placeId !== undefined) {
-    setActivePlace(entry.placeId ?? '');
-  }
-
   const placeId = entry.placeId === undefined ? placeFilter.peek() || null : entry.placeId;
   await newThread(entry.projectId, false, workspaceTarget(placeId, entry.workspaceId ?? undefined));
 }
@@ -214,11 +209,28 @@ export async function switchWorkspace(workspaceId: string) {
   }
 
   const target = workspaceTarget(placeId, workspaceId);
-  setActivePlace(placeId ?? '');
-  setActiveWorkspace(workspaceId);
+  const openThread = threadById(threadId);
+  if (openThread) {
+    // A chat open in another workspace would leave the composer and settings on the old host, so the view goes to this workspace's chat.
+    if (threadWorkspace(openThread) === workspaceId) {
+      await moveTo({ placeId, workspaceId, projectId: openThread.projectId ?? null });
+
+      return;
+    }
+
+    const nextChat = nextChatAfter(target);
+    if (nextChat) {
+      await selectThread(nextChat.id);
+    } else {
+      await newThread(null, true, target);
+    }
+
+    return;
+  }
+
   if (!allThreads.peek().some((thread) => threadWorkspace(thread) === workspaceId)) {
     await newThread(null, true, target);
-  } else if (!threadId) {
+  } else {
     const activation = setDraftProject(null, target);
     recordNav(currentEntry());
     await activation;
@@ -230,9 +242,7 @@ export async function switchPlace(placeId: string) {
     return;
   }
 
-  setActivePlace(placeId);
-  setActiveWorkspace(workspaceForPlace(placeId || null));
-  await newThread(null);
+  await newThread(null, true, workspaceTarget(placeId || null));
 }
 
 export async function newThread(projectId?: string | null, record = true, target?: WorkspaceTarget) {
@@ -270,12 +280,7 @@ export async function openCodeFolder({ folder, projectIds }: OpenRequest) {
   searchOpen.value = false;
   const matches = fullTree.value.projects.filter((project) => projectIds.includes(project.id));
   const existing = matches.find((project) => project.workspaceId === activeWorkspaceId.value) ?? matches[0];
-  if (!existing) {
-    setActivePlace('');
-    setActiveWorkspace(workspaceForPlace(null));
-  }
-
-  await newThread(existing?.id ?? null);
+  await newThread(existing?.id ?? null, true, existing ? undefined : workspaceTarget(null));
   if (!existing) {
     // The project is made with the first message, as for a folder picked on the new-chat page.
     changeNewChat({ folderPath: folder, placeId: null });

@@ -30,9 +30,11 @@ import {
   refreshThreads,
   setActiveThread,
   setOpenProject,
+  nextChatAfter,
   threadById,
   threads,
-  workspaceTree
+  workspaceTree,
+  type WorkspaceTarget
 } from './library';
 import { newThread, selectThread } from './navigation';
 import { closePanesOf, focusedPaneId, openPanes, setPaneThread, topLeftPaneId } from './pane-workspace';
@@ -222,23 +224,38 @@ export async function addCodeProjectFromFolder() {
   changeNewChat({ folderPath: folder });
 }
 
+/** Where to go when a chat goes away: a sibling in its host and workspace, else a new chat there; never another host's chat. */
+async function leaveRemovedChat(removed: WorkspaceTarget) {
+  const nextChat = nextChatAfter(removed);
+  if (nextChat) {
+    await selectThread(nextChat.id);
+  } else {
+    await newThread(null, true, removed);
+  }
+}
+
+function locationOf(id: string): WorkspaceTarget {
+  const thread = threadById(id);
+
+  return thread ? workspaceTarget(placeOf(id), threadWorkspace(thread)) : workspaceTarget(placeOf(id));
+}
+
 export async function removeThread(id: string) {
+  const removedLocation = locationOf(id);
   await api.threads.delete(id);
   await refreshThreads();
   pruneNavThread(id);
   pruneComposerDrafts((_, threadId) => threadId !== id);
   closePanesOf(id);
   if (activeId.value === id) {
-    if (!threads.value.length) {
-      await newThread(null);
-    } else {
-      await selectThread(threads.value[0].id);
-    }
+    await leaveRemovedChat(removedLocation);
   }
 }
 
 /** Lists the chats and projects again after another window changed them, and lets go of the chats it deleted. */
 async function followOtherWindow() {
+  const focusedBefore = activeId.peek();
+  const focusedLocation = focusedBefore ? locationOf(focusedBefore) : undefined;
   await refreshWorkspaces();
   await refreshThreads();
   for (const { threadId } of openPanes.value) {
@@ -250,7 +267,7 @@ async function followOtherWindow() {
 
   const focused = activeId.value;
   if (focused && !threadById(focused)) {
-    await (threads.value.length ? selectThread(threads.value[0].id) : newThread(null));
+    await leaveRemovedChat(focusedLocation ?? workspaceTarget(placeOf(focused)));
   }
 }
 
