@@ -22,7 +22,7 @@ On a Hub every request runs **as a user**, and the data layer narrows what that 
 - **Postgres row-level security** is not added yet. The application-level rule above is the only line of defence, and it is tested with the plugin on. RLS needs the user set per transaction (`set_config`) and policies on the owned tables, and a test run against a real Postgres.
 - **`lg_checkpoints` and `lg_writes`** hold the agent's saved graph state keyed by chat ID alone and have no owner of their own. They are reached only by a run, which starts only after the chat was found to be the caller's. They are exempt from the per-query rule on purpose.
 - **Child inserts** are not checked against their parent. Inserting an `items` row with another user's thread ID is blocked only because every path that does it opens the chat first.
-- **Feature databases** (huddle, code review, worker, visuals, and others) have their own SQLite files and are not narrowed per user yet.
+- **Feature databases, settings, secrets and caches** are not narrowed per user yet. The audit and the design are in [hub-tenancy-features.md](hub-tenancy-features.md), which also lists two defects (feature secrets bind the local user's keys; code review's clone cache is shared).
 - **Plugins, user skills, snapshots and workspace folders on disk** are still shared. Workspace folders move to the Compute Plane in 3.3, where each run gets its own volume.
 - **Raw SQL** (`sql` templates) bypasses the plugin. None touches an owned table today; review any that is added.
 - **Several Hub replicas:** per-user stores and live chats are in process, like the sessions (see the replica table in the Hub plan).
