@@ -3,7 +3,7 @@ import { basename, dirname, join, relative, sep } from 'node:path';
 import type { FileNode, IpcInvoke } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
 import { rootFor } from './agent/roots';
-import { inWorkspace } from './agent/tools/doc-tools';
+import { inWorkspace } from './agent/folder-paths';
 import { listTree } from './change-tracker';
 import { gitChanges } from './git-state';
 import type { ProjectStore } from './projects';

@@ -1,0 +1,77 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import JSZip from 'jszip';
+import { documentTools } from '@mempengy/core/agent/tools/doc-tools';
+import { editTools } from '@mempengy/core/agent/tools/edit-tools';
+import { filesFor } from '@mempengy/core/workspace';
+
+type Invoker = { invoke: (input: unknown, config: unknown) => Promise<string> };
+
+const readDocument = documentTools()[0] as unknown as Invoker;
+const multiEdit = editTools()[0] as unknown as Invoker;
+const folder = () => mkdtempSync(join(tmpdir(), 'workspace-tools-'));
+
+async function slideDeck(text: string): Promise<Buffer> {
+  const zip = new JSZip();
+  zip.file('ppt/slides/slide1.xml', `<p:sld><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:sld>`);
+
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+test('read_document reads a document in the folder and in an added folder, through the workspace', async () => {
+  const main = folder();
+  const added = folder();
+  writeFileSync(join(main, 'deck.pptx'), await slideDeck('Main deck'));
+  writeFileSync(join(added, 'other.pptx'), await slideDeck('Added deck'));
+
+  assert.match(await readDocument.invoke({ path: '/deck.pptx' }, { configurable: { workspace: main } }), /Main deck/);
+  assert.match(await readDocument.invoke({ path: `${added}/other.pptx` }, { configurable: { workspace: main, folders: [added] } }), /Added deck/);
+});
+
+test('read_document says so when there is no such file, or the path leaves the folder', async () => {
+  const main = folder();
+  const config = { configurable: { workspace: main } };
+
+  assert.match(await readDocument.invoke({ path: 'missing.pptx' }, config), /^Error: No file at missing\.pptx/);
+  assert.match(await readDocument.invoke({ path: '../escape.pptx' }, config), /^Error: /);
+  assert.match(await readDocument.invoke({ path: 'notes.txt' }, config), /Supported files/);
+});
+
+test('multi_edit edits a file in an added folder by its absolute path, and refuses it when the folder is read-only', async () => {
+  const main = folder();
+  const added = folder();
+  writeFileSync(join(added, 'a.txt'), 'one two');
+  const edit = { path: `${added}/a.txt`, edits: [{ old_string: 'one', new_string: '1' }] };
+
+  const refused = await multiEdit.invoke(edit, { configurable: { workspace: main, folders: [added], readOnlyFolders: true } });
+  assert.match(refused, /read-only/);
+  assert.equal(readFileSync(join(added, 'a.txt'), 'utf8'), 'one two');
+
+  const done = await multiEdit.invoke(edit, { configurable: { workspace: main, folders: [added] } });
+  assert.match(done, /Applied 1 edit/);
+  assert.equal(readFileSync(join(added, 'a.txt'), 'utf8'), '1 two');
+});
+
+test('multi_edit refuses a file that changed since the chat read it, before it looks at the edits', async () => {
+  const main = folder();
+  writeFileSync(join(main, 'f.txt'), 'before');
+  const files = filesFor({ workspace: main });
+  await files.read('/f.txt');
+  writeFileSync(join(main, 'f.txt'), 'changed by someone else');
+
+  assert.match((await files.checkFresh('/f.txt')) ?? '', /changed since you last read it/);
+  const out = await multiEdit.invoke({ path: '/f.txt', edits: [{ old_string: 'before', new_string: 'after' }] }, { configurable: { workspace: main } });
+
+  assert.match(out, /changed since you last read it/);
+  assert.equal(readFileSync(join(main, 'f.txt'), 'utf8'), 'changed by someone else');
+});
+
+test('a file the chat has not read yet is fresh', async () => {
+  const main = folder();
+  writeFileSync(join(main, 'f.txt'), 'x');
+
+  assert.equal(await filesFor({ workspace: main }).checkFresh('/f.txt'), null);
+});

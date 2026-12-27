@@ -26,6 +26,18 @@ export function rootFor(workspace: string, folders: string[], given = ''): { roo
   return { root: workspace, path: given, added: false };
 }
 
+/** What the file backend is built for, from a tool call's config. */
+export function filesScopeOf(config: unknown): { workspace: string; folders: string[]; isReadOnlyFolders: boolean } {
+  const configurable = (config as FolderConfig | undefined)?.configurable;
+
+  return { workspace: configurable?.workspace ?? '', folders: foldersOf(config), isReadOnlyFolders: !!configurable?.readOnlyFolders };
+}
+
+/** The path to give the file backend: the main folder's paths start at its root, and an added folder is reached by its absolute path. */
+export function backendPathOf(placement: { path: string; added: boolean }, given: string): string {
+  return placement.added ? resolve(given) : `/${placement.path.replace(/^\/+/, '')}`;
+}
+
 /** Refuses a change in an added folder for a chat that may only read them. */
 export function assertWritable(cfg: unknown, added: boolean) {
   if (added && (cfg as FolderConfig | undefined)?.configurable?.readOnlyFolders) {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { CompositeBackend } from 'deepagents';
 import { GuardedFilesystemBackend } from '@mempengy/core/agent/guarded-backend';
-import { inFolders } from '@mempengy/core/agent/tools/doc-tools';
+import { inFolders } from '@mempengy/core/agent/folder-paths';
 import { rootFor } from '@mempengy/core/agent/roots';
 import { openStores } from '../support/stores';
 import { ProjectStore } from '@mempengy/core/projects';

@@ -33,3 +33,17 @@ export const safe =
         return `Error: ${errorMessage(e)}`;
       }
     };
+
+/** A refusal or failure from the file backend, put the way the file tools word it. */
+export function filesFailure(error: unknown, shown: string): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/traversal|outside root/i.test(message)) {
+    return `Error: '${shown}' is outside the workspace.`;
+  }
+
+  if (/ENOENT|^File '.*' not found/.test(message)) {
+    return `Error: No file at ${shown}.`;
+  }
+
+  return message.startsWith('Error') ? message : `Error: ${message}`;
+}

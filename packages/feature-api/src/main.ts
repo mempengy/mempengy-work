@@ -59,7 +59,7 @@ export { ClaimGuard } from '@mempengy/core/agent/tools/claim-guard';
 export type { ClaimAccess } from '@mempengy/core/agent/tools/claim-guard';
 export { PAGE_ONLY, placeless } from '@mempengy/core/agent/tools/claim-rules';
 export type { Part, PartRules } from '@mempengy/core/agent/tools/claim-rules';
-export { inFolders } from '@mempengy/core/agent/tools/doc-tools';
+export { inFolders } from '@mempengy/core/agent/folder-paths';
 export type { ArtifactStore } from '@mempengy/core/artifacts';
 export type { AnchoredComment, FileEngine, FollowedAnchor } from '@mempengy/core/file-engine';
 export { extractText } from '@mempengy/core/agent/documents/documents';
