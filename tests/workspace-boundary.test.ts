@@ -22,10 +22,7 @@ const MACHINE_IMPORTS = [
  * Tools that still read the machine directly. The list may only shrink: a tool converted to the workspace comes off it, and the test
  * fails while it stays on, so the debt cannot hide.
  */
-const NOT_YET_CONVERTED: Record<string, string[]> = {
-  'doc-tools.ts': ['the file system'],
-  'edit-tools.ts': ['the file system']
-};
+const NOT_YET_CONVERTED: Record<string, string[]> = {};
 
 const toolFiles = () => readdirSync(join(root, toolsFolder)).filter((file) => file.endsWith('.ts'));
 

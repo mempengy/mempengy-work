@@ -1,11 +1,9 @@
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { ToolMessage, tool } from 'langchain';
 import { z } from 'zod';
-import { noteFile, staleMessage } from '../file-stamps';
 import { duplicateHint, notFoundHint } from './edit-hints';
-import { inWorkspace } from '../workspace-path';
-import { assertWritable, foldersOf, rootFor } from '../roots';
-import type { ToolConfig } from './tool-helpers';
+import { assertWritable, backendPathOf, filesScopeOf, rootFor } from '../roots';
+import { filesFor, type Workspace } from '../../workspace';
+import { filesFailure, type ToolConfig } from './tool-helpers';
 
 const EditSchema = z.object({
   old_string: z.string().describe('Exact text to replace, including whitespace. Must match once unless replace_all is true.'),
@@ -52,8 +50,8 @@ export function applyEdits(text: string, edits: z.infer<typeof EditSchema>[]): A
   return { text: out, replaced };
 }
 
-/** Tools for changing code beyond the stock single-edit tool. */
-export function editTools() {
+/** Tools for changing code beyond the stock single-edit tool. The files are read and written through the workspace. */
+export function editTools(files: Workspace['files'] = filesFor) {
   return [
     tool(
       async (input: { path: string; edits: z.infer<typeof EditSchema>[] }, cfg: ToolConfig): Promise<string | ToolMessage> => {
@@ -65,28 +63,35 @@ export function editTools() {
         }
 
         try {
-          const at = rootFor(workspace, foldersOf(cfg), input.path);
+          const scope = filesScopeOf(cfg);
+          const at = rootFor(workspace, scope.folders, input.path);
           assertWritable(cfg, at.added);
-          const abs = inWorkspace(at.root, at.path);
-          if (!statSync(abs).isFile()) {
-            return failure(`Error: '${input.path}' is not a file.`);
-          }
-
-          const thread = String(cfg?.configurable?.thread_id ?? '');
-          const stale = staleMessage(abs, input.path, thread);
+          const backend = files(scope);
+          const path = backendPathOf(at, input.path);
+          const stale = await backend.checkFresh(path);
           if (stale) {
             return failure(stale);
           }
 
-          const { text, replaced } = applyEdits(readFileSync(abs, 'utf8'), input.edits);
-          writeFileSync(abs, text);
-          noteFile(abs, thread);
+          // Read without noting the file; the write checks again, in case the file changed in between.
+          const current = await backend.readRaw(path);
+          if (current.error || !current.data) {
+            return failure(`Error: '${input.path}' is not a file.`);
+          }
+
+          if (typeof current.data.content !== 'string') {
+            return failure(`Error: '${input.path}' is not a text file.`);
+          }
+
+          const { text, replaced } = applyEdits(current.data.content, input.edits);
+          const written = await backend.write(path, text);
+          if (written.error) {
+            return failure(filesFailure(written.error, input.path));
+          }
 
           return `Applied ${input.edits.length} edit${input.edits.length === 1 ? '' : 's'} to ${input.path} (${replaced} replacement${replaced === 1 ? '' : 's'}).`;
         } catch (e) {
-          const message = e instanceof Error ? e.message : String(e);
-
-          return failure(message.startsWith('Error') ? message : `Error: ${message}`);
+          return failure(filesFailure(e, input.path));
         }
       },
       {

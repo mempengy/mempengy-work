@@ -45,7 +45,13 @@ export interface WorkspaceSearch {
 export type WorkspaceFiles = Pick<
   FilesystemBackend,
   'ls' | 'read' | 'readRaw' | 'write' | 'delete' | 'edit' | 'grep' | 'glob' | 'uploadFiles' | 'downloadFiles'
->;
+> & {
+  /**
+   * Why an edit of the file would be refused because it changed since this chat last read it, or null when it is fine to edit. The record
+   * of what the chat has read lives next to the files, so the check has to run there.
+   */
+  checkFresh(path: string): Promise<string | null>;
+};
 
 /** What a file backend is for: the working folder and the project folders added to it, which are mounted at their own absolute paths. */
 export interface FilesScope {

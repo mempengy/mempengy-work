@@ -74,6 +74,11 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
     return super.delete(filePath);
   }
 
+  /** Why an edit of this file would be refused because it changed since this chat last read it, or null when it is fine to edit. */
+  async checkFresh(filePath: string): Promise<string | null> {
+    return staleMessage(this.real(filePath), filePath);
+  }
+
   /** A listing of a folder that does not exist is an error, not an empty folder: the model then knows the path was wrong. */
   async ls(path: string) {
     const abs = this.real(path);
