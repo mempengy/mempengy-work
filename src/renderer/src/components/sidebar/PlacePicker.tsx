@@ -74,7 +74,7 @@ export function PlacePicker({
                     key={id}
                     value={`${name} ${id}`}
                     onSelect={() => {
-                      onPick(id);
+                      onPick(id || null);
                       setOpen(false);
                     }}
                   >
