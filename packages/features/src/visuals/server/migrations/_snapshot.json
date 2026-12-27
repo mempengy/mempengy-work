@@ -24,9 +24,7 @@
       "indexes": [
         {
           "name": "visuals_shown_thread",
-          "columns": [
-            "thread_id"
-          ]
+          "columns": ["thread_id"]
         }
       ]
     }

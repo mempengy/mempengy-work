@@ -89,10 +89,7 @@
       "indexes": [
         {
           "name": "artifacts_thread",
-          "columns": [
-            "thread_id",
-            "updated_at"
-          ]
+          "columns": ["thread_id", "updated_at"]
         }
       ],
       "fullTextIndexes": [
@@ -105,10 +102,7 @@
               "as": "body",
               "whenIn": {
                 "column": "kind",
-                "values": [
-                  "doc",
-                  "file"
-                ]
+                "values": ["doc", "file"]
               }
             }
           ]
@@ -160,10 +154,7 @@
       "indexes": [
         {
           "name": "artifact_versions_doc",
-          "columns": [
-            "doc_id",
-            "id"
-          ]
+          "columns": ["doc_id", "id"]
         }
       ]
     },
@@ -206,10 +197,7 @@
       "indexes": [
         {
           "name": "doc_blocks_artifact",
-          "columns": [
-            "artifact_id",
-            "position"
-          ]
+          "columns": ["artifact_id", "position"]
         }
       ]
     },
@@ -250,10 +238,7 @@
       "indexes": [
         {
           "name": "doc_block_versions_version",
-          "columns": [
-            "version_id",
-            "position"
-          ]
+          "columns": ["version_id", "position"]
         }
       ]
     },
@@ -292,12 +277,7 @@
       "indexes": [
         {
           "name": "artifact_claim_waits_place",
-          "columns": [
-            "artifact_id",
-            "actor",
-            "part",
-            "block_id"
-          ],
+          "columns": ["artifact_id", "actor", "part", "block_id"],
           "unique": true
         }
       ]
@@ -341,11 +321,7 @@
       "indexes": [
         {
           "name": "artifact_claims_block",
-          "columns": [
-            "artifact_id",
-            "part",
-            "block_id"
-          ],
+          "columns": ["artifact_id", "part", "block_id"],
           "unique": true
         }
       ]

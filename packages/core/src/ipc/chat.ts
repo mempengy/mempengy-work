@@ -3,7 +3,11 @@ import type { Deps, Handlers } from './types';
 /** The `chat` channels. */
 export const chatHandlers = ({ jobs, sessions, runs, submission, sinkFor }: Deps) =>
   ({
-    'jobs:list': (_e, threadId) => jobs.list(threadId),
+    'jobs:list': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+
+      return jobs.list(threadId);
+    },
     'jobs:output': (_e, id, from) => jobs.output(id, from),
     'jobs:kill': (_e, id) => jobs.kill(id),
     'jobs:clear': (_e, threadId) => jobs.clearFinished(threadId),
@@ -18,11 +22,30 @@ export const chatHandlers = ({ jobs, sessions, runs, submission, sinkFor }: Deps
 
       return sessions.snapshot(id);
     },
-    'chat:submit': (_e, threadId, text, attachments) => submission.submit(threadId, text, attachments),
-    'agent:send': (_e, threadId, text, atts = []) => void runs.start(threadId, text, atts),
-    'agent:resume': (_e, threadId, decisions) => runs.resume(threadId, decisions),
-    'agent:answer': (_e, threadId, callId, answers) => runs.answer(threadId, callId, answers),
-    'agent:stop': (_e, threadId) => runs.stop(threadId),
+    'chat:submit': async (_e, threadId, text, attachments) => {
+      await sessions.assertOwned(threadId);
+
+      return submission.submit(threadId, text, attachments);
+    },
+    'agent:send': async (_e, threadId, text, atts = []) => {
+      await sessions.assertOwned(threadId);
+      void runs.start(threadId, text, atts);
+    },
+    'agent:resume': async (_e, threadId, decisions) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.resume(threadId, decisions);
+    },
+    'agent:answer': async (_e, threadId, callId, answers) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.answer(threadId, callId, answers);
+    },
+    'agent:stop': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.stop(threadId);
+    },
     'queue:remove': (_e, threadId, id) => sessions.unqueue(threadId, id),
     'queue:sendNow': (_e, threadId, id) => runs.sendNow(threadId, id),
     'queue:clear': (_e, threadId) => sessions.clearQueue(threadId),
@@ -32,5 +55,9 @@ export const chatHandlers = ({ jobs, sessions, runs, submission, sinkFor }: Deps
       sessions.resumeQueue(threadId);
       runs.resumeQueue(threadId);
     },
-    'agent:compact': (_e, threadId) => runs.compact(threadId)
+    'agent:compact': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.compact(threadId);
+    }
   }) satisfies Partial<Handlers>;

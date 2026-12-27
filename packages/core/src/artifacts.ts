@@ -1,4 +1,5 @@
 import { insertReturningId } from './storage';
+import { currentOwnerId } from './ownership';
 import type { Artifact, ArtifactKind, FileFormat } from '@mempengy/shared/ipc';
 import type { Actor } from '@mempengy/shared/actor';
 import { splitBlocks } from '@mempengy/shared/block-merge';
@@ -228,7 +229,7 @@ export class ArtifactStore extends ArtifactWriter {
     const born = this.born(opts);
     const blobKey = await this.blobs.put(bytes, {
       contentType: MIME_OF_FORMAT[format] ?? 'application/octet-stream',
-      ownerId: 'local',
+      ownerId: currentOwnerId(),
       filename: `${name}.${format}`
     });
     const id = await insertReturningId(
@@ -322,7 +323,7 @@ export class ArtifactStore extends ArtifactWriter {
     const next = { title: decodeReferences(title ?? '').trim() || cur.title, version: cur.version + 1, actor: opts.actor ?? 'persona' };
     const blobKey = await this.blobs.put(bytes, {
       contentType: (cur.format && MIME_OF_FORMAT[cur.format]) || 'application/octet-stream',
-      ownerId: 'local',
+      ownerId: currentOwnerId(),
       filename: `${next.title}.${cur.format ?? 'bin'}`
     });
     await this.db
@@ -352,7 +353,7 @@ export class ArtifactStore extends ArtifactWriter {
 
     const blobKey = await this.blobs.put(bytes, {
       contentType: (cur.format && MIME_OF_FORMAT[cur.format]) || 'application/octet-stream',
-      ownerId: 'local',
+      ownerId: currentOwnerId(),
       filename: `${cur.title}.${cur.format ?? 'bin'}`
     });
     const content = { blob_key: blobKey, ...(markdown === undefined ? {} : { markdown }) };

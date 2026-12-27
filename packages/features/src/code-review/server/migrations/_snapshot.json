@@ -51,9 +51,7 @@
       "indexes": [
         {
           "name": "idx_review_sessions_updated",
-          "columns": [
-            "updated_at"
-          ]
+          "columns": ["updated_at"]
         }
       ]
     },
@@ -98,10 +96,7 @@
       "indexes": [
         {
           "name": "idx_local_threads_session",
-          "columns": [
-            "session_id",
-            "file_path"
-          ]
+          "columns": ["session_id", "file_path"]
         }
       ]
     },
@@ -138,10 +133,7 @@
       "indexes": [
         {
           "name": "idx_local_comments_thread",
-          "columns": [
-            "thread_id",
-            "created_at"
-          ]
+          "columns": ["thread_id", "created_at"]
         }
       ]
     },
@@ -209,10 +201,7 @@
       "indexes": [
         {
           "name": "idx_private_notes_session",
-          "columns": [
-            "session_id",
-            "file_path"
-          ]
+          "columns": ["session_id", "file_path"]
         }
       ]
     },
@@ -252,10 +241,7 @@
       "indexes": [
         {
           "name": "idx_review_runs_session",
-          "columns": [
-            "session_id",
-            "created_at"
-          ]
+          "columns": ["session_id", "created_at"]
         }
       ]
     }

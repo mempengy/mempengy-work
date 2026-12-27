@@ -483,10 +483,14 @@ body {
 }
 @keyframes cr-flash-ring {
   0% {
-    box-shadow: 0 0 0 2px color-mix(in oklch, var(--primary) 55%, transparent), 0 0 0 6px color-mix(in oklch, var(--primary) 16%, transparent);
+    box-shadow:
+      0 0 0 2px color-mix(in oklch, var(--primary) 55%, transparent),
+      0 0 0 6px color-mix(in oklch, var(--primary) 16%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 0%, transparent), 0 0 0 0 color-mix(in oklch, var(--primary) 0%, transparent);
+    box-shadow:
+      0 0 0 0 color-mix(in oklch, var(--primary) 0%, transparent),
+      0 0 0 0 color-mix(in oklch, var(--primary) 0%, transparent);
   }
 }
 .cr-flash {

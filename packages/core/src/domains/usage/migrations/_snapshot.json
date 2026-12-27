@@ -54,15 +54,11 @@
       "indexes": [
         {
           "name": "token_usage_at",
-          "columns": [
-            "at"
-          ]
+          "columns": ["at"]
         },
         {
           "name": "token_usage_thread",
-          "columns": [
-            "thread_id"
-          ]
+          "columns": ["thread_id"]
         }
       ]
     }

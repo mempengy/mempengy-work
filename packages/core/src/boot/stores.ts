@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { scopeBlobsToOwner } from '../owned-stores';
 import { ArtifactStore } from '../artifacts';
 import { AttachmentStore } from '../attachments';
 import { CommentStore } from '../comments';
@@ -23,7 +24,7 @@ export interface StoreOptions {
 /** What is saved for the chats. */
 export function createStores(paths: AppPaths, models: Models, projects: ProjectStore, options: StoreOptions = {}) {
   const { appDb } = models;
-  const rootBlobs = options.blobs ?? storageRegistry.createLazyBlobStore(options.blobUrl, { defaultDir: paths.history });
+  const rootBlobs = scopeBlobsToOwner(options.blobs ?? storageRegistry.createLazyBlobStore(options.blobUrl, { defaultDir: paths.history }));
   const blobs = rootBlobs.scope('blobs');
   const artifacts = new ArtifactStore(appDb, Date.now, blobs);
   const comments = new CommentStore(appDb);

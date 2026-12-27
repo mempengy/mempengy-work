@@ -9,6 +9,8 @@ import { createNodeCipher } from '../platform/node-platform';
 import { broadcast } from '../push';
 import { SandboxManager } from '../sandbox';
 import { Settings, type Cipher } from '../settings';
+import { Changed } from '../changes';
+import { scopeStoreToOwner } from '../owned-stores';
 import type { Shutdown } from '../shutdown';
 import { toolSetup } from '../tool-setup';
 import { TranscriptStore } from '../transcript-store';
@@ -51,11 +53,17 @@ export function createModels(
   const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
   shutdown.add('sandbox', () => sandbox.dispose());
   const builtinProviders = [...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? []), ...(platform.providers ?? [])];
-  const settings = new Settings(
+  // One settings store per user on a Hub; the local user's is the plain config directory.
+  const { store: settings } = scopeStoreToOwner(
     paths.config,
-    cipher,
-    () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }),
-    () => builtinProviders.map((provider) => provider.meta)
+    (dir) =>
+      new Settings(
+        dir,
+        cipher,
+        () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }),
+        () => builtinProviders.map((provider) => provider.meta)
+      ),
+    () => new Changed()
   );
   // oxlint-disable-next-line prefer-const -- read by a callback that may run before the store exists, which a const would not allow
   let usage: UsageStore | undefined;

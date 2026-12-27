@@ -1,5 +1,5 @@
 import { requestClient } from '@mempengy/core/platform/node-platform';
-import { requestIdentity } from './identity';
+import { runAsUser } from './identity';
 import type { DesktopKeys } from './byok';
 import type { HostCapability } from '@mempengy/shared/places';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -505,7 +505,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           const providerId = typeof body.providerId === 'string' && body.providerId.trim() ? body.providerId.trim() : 'openai';
           const authKind = body.authKind === 'oauth' ? 'oauth' : 'apiKey';
           const keys = options.desktopKeys;
-          await requestIdentity.run(user, () => keys.connect(body.key as string, providerId, authKind));
+          await runAsUser(user, () => keys.connect(body.key as string, providerId, authKind));
           sendJson(response, 200, { ok: true }, { 'cache-control': 'no-store' });
         } catch {
           sendJson(response, 400, { error: 'Could not connect your personal model provider.' });
@@ -553,7 +553,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
           const { resolved, cleanupKeys: keys } = await resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs);
           cleanupKeys.push(...keys);
-          const result = await requestIdentity.run(user, () => requestClient.run(senderId, () => handler(senderId, ...resolved)));
+          const result = await runAsUser(user, () => requestClient.run(senderId, () => handler(senderId, ...resolved)));
           if (result === null || result === undefined) {
             response.writeHead(204);
             response.end();
@@ -603,7 +603,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
           const { resolved, cleanupKeys: keys } = await resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs);
           cleanupKeys.push(...keys);
-          const result = await requestIdentity.run(user, () => requestClient.run(senderId, () => handler(senderId, ...resolved)));
+          const result = await runAsUser(user, () => requestClient.run(senderId, () => handler(senderId, ...resolved)));
           sendJson(response, 200, { ok: true, result: encodeRpcValue(result) } satisfies RpcResponse);
         } catch (error) {
           const status = error instanceof PayloadTooLargeError ? 413 : 500;
@@ -754,6 +754,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       const clientId = url.searchParams.get('clientId') || randomUUID();
       const unregister = options.events.register({
         id: clientId,
+        ownerId: hub && session ? gate.userOf(session).id : undefined,
         send: <Channel extends EventChannel>(channel: Channel, payload: IpcEvents[Channel]) => {
           if (sessionId && session && sessionSockets.has(sessionId) && session.expiresAt <= Date.now()) {
             disconnectSession(sessionId);

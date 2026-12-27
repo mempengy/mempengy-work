@@ -74,24 +74,17 @@
       "indexes": [
         {
           "name": "threads_updated",
-          "columns": [
-            "updated_at"
-          ]
+          "columns": ["updated_at"]
         },
         {
           "name": "threads_owner",
-          "columns": [
-            "owner_id",
-            "updated_at"
-          ]
+          "columns": ["owner_id", "updated_at"]
         }
       ],
       "fullTextIndexes": [
         {
           "name": "thread_titles_fts",
-          "columns": [
-            "title"
-          ]
+          "columns": ["title"]
         }
       ]
     },
@@ -128,10 +121,7 @@
       "indexes": [
         {
           "name": "items_thread",
-          "columns": [
-            "thread_id",
-            "id"
-          ]
+          "columns": ["thread_id", "id"]
         }
       ],
       "fullTextIndexes": [
@@ -185,10 +175,7 @@
           "notNull": true
         }
       },
-      "primaryKey": [
-        "thread_id",
-        "feature"
-      ]
+      "primaryKey": ["thread_id", "feature"]
     },
     "side_chats": {
       "columns": {
