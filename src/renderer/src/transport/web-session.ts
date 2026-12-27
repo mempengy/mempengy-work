@@ -29,8 +29,8 @@ export async function loginWithToken(token: string, baseUrl = ''): Promise<{ ok:
   return { ok: true };
 }
 
-/** Requests a single-use code and hands it to the installed Desktop app. */
-export async function openInDesktop(): Promise<void> {
+/** Requests a single-use code, hands it to the installed Desktop app, and returns the redirect URL. */
+export async function openInDesktop(): Promise<string> {
   const parameters = new URLSearchParams(window.location.search);
   const callback = parameters.get('desktopCallback');
   const challenge = parameters.get('challenge');
@@ -62,11 +62,14 @@ export async function openInDesktop(): Promise<void> {
   }
 
   link.searchParams.set('code', result.code);
+  const targetUrl = link.toString();
   if (isDesktopRequest) {
     window.history.replaceState(null, '', window.location.pathname);
   }
 
-  window.location.href = link.toString();
+  window.location.href = targetUrl;
+
+  return targetUrl;
 }
 
 /** Signs out of the current web server session and reloads to the sign-in screen. */

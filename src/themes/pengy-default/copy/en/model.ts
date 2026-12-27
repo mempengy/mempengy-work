@@ -1,8 +1,12 @@
 export default {
   default: 'Default',
-  shareKey: 'Use my desktop OpenAI key for this session',
-  personal: 'My own API key',
-  managed: (host: string) => `Provided by ${host}`,
+  shareKey: 'Share key',
+  shareKeyTitle: 'Desktop OpenAI key',
+  shareKeyHint: 'Share temporarily for this cloud session only.',
+  shareKeyShared: 'Shared for session',
+  personal: 'Personal',
+  managed: 'Managed',
+  providedBy: (host: string) => `Provided by ${host}`,
   server: 'server',
   orchestrator: {
     name: 'Orchestrator',

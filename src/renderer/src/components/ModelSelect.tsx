@@ -1,6 +1,3 @@
-import { currentPlace } from '../api';
-import { places } from '../state/library';
-import { webSession } from '../transport/web-session';
 import { Check, ChevronDown, ChevronRight } from 'lucide-preact';
 import type { HelperRole } from '../../../shared/ipc';
 import { useMemo, useState } from 'preact/hooks';
@@ -185,10 +182,9 @@ interface ModelListProps extends Pick<ModelOptionProps, 'current' | 'isPlain' | 
 
 function groupLabel(appSettings: AppSettings, provider: string) {
   const source = appSettings.providers.find((item) => item.id === provider)?.source;
-  const host = places.value.find((item) => item.id === currentPlace.value)?.name ?? webSession.value?.host.name ?? copy.model.server;
   const label = providerLabel(provider);
   if (source === 'server') {
-    return `${label} · ${copy.model.managed(host)}`;
+    return `${label} · ${copy.model.managed}`;
   }
 
   return source === 'byok' ? `${label} · ${copy.model.personal}` : label;

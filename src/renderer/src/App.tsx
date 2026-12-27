@@ -36,6 +36,8 @@ import { cn } from './lib/utils';
 import { whenQuiet } from './lib/idle';
 import { finishSplash, splashUp } from './splash';
 import { copy } from '../../themes/active';
+import { DesktopAuthorize, hasDesktopPairingRequest } from './components/DesktopAuthorize';
+import { webSession } from './transport/web-session';
 
 const SearchDialog = lazy(() => import('./components/SearchDialog').then((module) => ({ default: module.SearchDialog })));
 const Onboarding = lazy(() => import('./components/Onboarding').then((module) => ({ default: module.Onboarding })));
@@ -222,6 +224,7 @@ function useAppConnections() {
 
 export function App() {
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  const [isPairingDismissed, setIsPairingDismissed] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -250,6 +253,11 @@ export function App() {
 
   // oxlint-disable-next-line react/exhaustive-deps -- the signal is a real trigger: the sidebar and shortcuts follow the focused chat
   useEffect(() => focusPane(activeId.value), [activeId.value]);
+
+  const showDesktopPairing = !!webSession.value && hasDesktopPairingRequest() && !isPairingDismissed;
+  if (showDesktopPairing) {
+    return <DesktopAuthorize onDismiss={() => setIsPairingDismissed(true)} />;
+  }
 
   return (
     <div class="flex h-full overflow-hidden">

@@ -1,6 +1,6 @@
 import { placeOf, places } from '../../state/library';
 import { placeLabel } from '../sidebar/PlacePicker';
-import { Check, ChevronDown, Folder, FolderPlus } from 'lucide-preact';
+import { Check, ChevronDown, Cloud, Folder, FolderPlus } from 'lucide-preact';
 import { activeWorkspaceId, addCodeProjectFromFolder, baseName, fullTree, moveThread, setDraftProject } from '@/state';
 import { cn } from '@/lib/utils';
 import { renderSurface } from '@/surface';
@@ -69,10 +69,13 @@ export function ProjectPicker({ id }: { id: string | null }) {
         {wsProjects.map((proj) => (
           <MenuItem key={proj.id} onSelect={() => pickProject(proj.id)}>
             <Folder size={13} class={cn(proj.folderPath ? 'text-primary' : 'text-muted-foreground')} />
-            <span class="flex-1 truncate">
-              {proj.name}
-              {places.value.length > 0 && <span class="block text-xs text-muted-foreground">{placeLabel(placeOf(proj.id))}</span>}
-            </span>
+            <span class="flex-1 truncate">{proj.name}</span>
+            {places.value.length > 0 && placeOf(proj.id) && (
+              <span class="inline-flex shrink-0 items-center gap-1 rounded border bg-sidebar px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                <Cloud size={10} class="text-primary" />
+                <span class="max-w-16 truncate">{placeLabel(placeOf(proj.id))}</span>
+              </span>
+            )}
             {project?.id === proj.id && <Check size={13} class="text-primary" />}
           </MenuItem>
         ))}

@@ -120,7 +120,6 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
 function SettingsNav({ entries }: { entries: readonly ReturnType<typeof tabs>[number][] }) {
   return (
     <nav class="flex w-52 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-3">
-      {window.pengy?.surface === 'electron' && <ConnectCloud />}
       <RadixDialog.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
       <RadixTabs.List aria-label={copy.settings.dialog.sections} class="flex flex-col gap-0.5">
         {entries.map((tab, i) => (
@@ -138,7 +137,15 @@ function SettingsNav({ entries }: { entries: readonly ReturnType<typeof tabs>[nu
           </Fragment>
         ))}
       </RadixTabs.List>
-      <div class="mt-auto px-2.5 pb-1 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
+      <div class="mt-auto space-y-2 pt-3">
+        {window.pengy?.surface === 'electron' && (
+          <div class="space-y-1.5 border-t pt-3">
+            <div class="px-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80">{copy.sidebar.footer.cloudsSection}</div>
+            <ConnectCloud />
+          </div>
+        )}
+        <div class="px-2.5 pb-1 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
+      </div>
     </nav>
   );
 }
@@ -284,16 +291,18 @@ export function PluginsWorkspace() {
       <div class="drag h-12 shrink-0" />
       <div class="scroll-y min-h-0 flex-1">
         <div class="mx-auto flex min-h-full w-full max-w-5xl flex-col px-8">
-          <div class="mb-4 flex shrink-0 items-center gap-3">
-            <div class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-              <Puzzle size={17} />
+          <div class="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-3">
+              <div class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                <Puzzle size={17} />
+              </div>
+              <div class="min-w-0">
+                <h1 class="text-lg font-semibold tracking-tight">{copy.settings.plugins.title}</h1>
+                <p class="mt-0.5 text-[13px] text-muted-foreground">{copy.settings.plugins.subtitle}</p>
+              </div>
             </div>
-            <div>
-              <h1 class="text-lg font-semibold tracking-tight">{copy.settings.plugins.title}</h1>
-              <p class="mt-0.5 text-[13px] text-muted-foreground">{copy.settings.plugins.subtitle}</p>
-            </div>
+            <PlacePicker managing selected={managingPlace.value} onPick={(id) => (managingPlace.value = id)} class="shrink-0" />
           </div>
-          <PlacePicker managing selected={managingPlace.value} onPick={(id) => (managingPlace.value = id)} />
           <Tabs key={managingPlace.value} value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} class="flex flex-col">
             <TabsList aria-label={copy.settings.plugins.sections} class="w-fit shrink-0">
               {sections.map((section) => (

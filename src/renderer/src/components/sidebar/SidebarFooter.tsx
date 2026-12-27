@@ -12,21 +12,11 @@ import { ConnectedClouds } from './ConnectedClouds';
 export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
   const [peeking, setPeeking] = useState(false);
   const session = webSession.value;
-  const isPairing = session && new URLSearchParams(window.location.search).has('desktopCallback');
 
   if (session) {
     return (
       <div class="relative border-t p-2.5">
         <Menu>
-          {isPairing && (
-            <Button
-              size="sm"
-              class="mb-2 w-full enter"
-              onClick={() => void openInDesktop().catch(() => (notice.value = copy.sidebar.footer.cloudDisconnectFailed))}
-            >
-              {copy.sidebar.footer.openInDesktop}
-            </Button>
-          )}
           <MenuTrigger asChild>
             <button
               type="button"
@@ -53,7 +43,9 @@ export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggle
             <MenuSeparator />
             <MenuItem
               onSelect={() =>
-                void openInDesktop().catch((error: unknown) => (notice.value = error instanceof Error ? error.message : 'Could not connect the desktop app.'))
+                void openInDesktop().catch(
+                  (error: unknown) => (notice.value = error instanceof Error ? error.message : copy.sidebar.footer.desktopConnectFailed)
+                )
               }
             >
               <ExternalLink size={14} />
@@ -68,7 +60,7 @@ export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggle
               {dark ? copy.sidebar.footer.light : copy.sidebar.footer.dark}
             </MenuItem>
             <MenuSeparator />
-            <MenuItem class="text-destructive focus:text-destructive" onSelect={() => void signOutWebSession()}>
+            <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void signOutWebSession()}>
               <LogOut size={14} />
               {copy.sidebar.footer.signOut}
             </MenuItem>

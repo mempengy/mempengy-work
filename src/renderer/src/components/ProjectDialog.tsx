@@ -1,4 +1,6 @@
+import { Cloud, Monitor } from 'lucide-preact';
 import type { Place } from '../../../shared/places';
+import { cn } from '@/lib/utils';
 import { places, placeOf, placeFilter } from '../state/library';
 import { useEffect, useState } from 'preact/hooks';
 import type { ProjectInfo, WorkspaceInfo } from '../../../shared/ipc';
@@ -183,27 +185,62 @@ function useProjectForm(open: boolean, project: ProjectInfo | null, workspaceId:
 function ProjectTarget({ hosts, target, onPick }: { hosts: Place[]; target: string | null; onPick: (id: string) => void }) {
   const words = copy.sidebar.footer;
   const capabilities = hosts.find((host) => host.id === target)?.capabilities ?? [];
+  const hasLiveBrowser = capabilities.includes('livestreamBrowser');
 
   return (
-    <div class="space-y-2">
-      <div class="grid grid-cols-2 gap-2">
-        <Button type="button" variant={target ? 'outline' : 'default'} onClick={() => onPick('')}>
-          {words.localTarget}
-        </Button>
-        <Button type="button" variant={target ? 'default' : 'outline'} onClick={() => onPick(hosts[0].id)}>
-          {words.cloudTarget}
-        </Button>
+    <div class="space-y-2.5">
+      <div class="space-y-1.5">
+        <Label>{words.runsOnLabel}</Label>
+        <div class="grid grid-cols-2 gap-1 rounded-lg border bg-muted p-1">
+          <button
+            type="button"
+            aria-pressed={!target}
+            onClick={() => onPick('')}
+            class={cn(
+              'flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-all',
+              !target ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <Monitor size={14} />
+            {words.localTarget}
+          </button>
+          <button
+            type="button"
+            aria-pressed={!!target}
+            onClick={() => onPick(hosts[0].id)}
+            class={cn(
+              'flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-all',
+              target ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <Cloud size={14} />
+            {words.cloudTarget}
+          </button>
+        </div>
       </div>
       {target && (
-        <div class="space-y-2">
-          <Select value={target} onChange={(event) => onPick(event.currentTarget.value)}>
-            {hosts.map((host) => (
-              <option key={host.id} value={host.id}>
-                {host.name}
-              </option>
-            ))}
-          </Select>
-          <p class="text-xs text-muted-foreground">{capabilities.includes('livestreamBrowser') ? words.cloudFeatures : words.cloudLimited}</p>
+        <div class="enter space-y-2.5 rounded-lg border bg-sidebar p-3">
+          <div class="space-y-1">
+            <Label class="text-xs font-normal text-muted-foreground">{words.cloudHostLabel}</Label>
+            <Select value={target} onChange={(event) => onPick(event.currentTarget.value)}>
+              {hosts.map((host) => (
+                <option key={host.id} value={host.id}>
+                  {host.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            {hasLiveBrowser && (
+              <span class="inline-flex items-center gap-1.5 rounded-full border bg-card px-2 py-0.5 text-[11px] font-medium text-success">
+                <span class="size-1.5 rounded-full bg-success" />
+                {words.cloudCapabilityLiveBrowser}
+              </span>
+            )}
+            <span class="inline-flex items-center gap-1.5 rounded-full border bg-card px-2 py-0.5 text-[11px] text-muted-foreground">
+              {words.cloudCapabilityNoScreen}
+            </span>
+          </div>
         </div>
       )}
     </div>
