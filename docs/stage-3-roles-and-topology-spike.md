@@ -1,0 +1,234 @@
+# Stage 3.3 revised design spike: roles, the workspace executor and deployment
+
+This revises the cut line of the [first 3.3 spike](./stage-3-compute-split-spike.md). It was written after a design discussion that proposed one artifact with several roles, a tool executor as the seam to the sandbox, and high availability built from shared state, run leases and replayable events. This note checks that against the code and turns it into a plan. It is a proposal, not a decision. It is a survey of the code at commit `1056ee5`: names and counts were read from the source, and what was not read is listed at the end.
+
+## Summary
+
+- **Three roles, one artifact.** `control` (auth, stores, the client API, keys), `loop` (the agent loop and run coordination) and `compute` (the workspace: shell, files, search, git, jobs, the headless browser). `all` runs the three in one process and is what the single-user server and Desktop do today. The topology is chosen by configuration, not by building different programs.
+- **The seam is a workspace executor, not `RunDeps.agent`.** The first spike cut at `AgentService` and pushed the whole loop into compute. That put the checkpointer, thread metadata, artifacts and the model keys on the far side, which is where most of its 12 to 16 weeks went. The workspace-touching code is four narrow families (exec, files, search, jobs), so cutting there keeps the loop beside the stores and sends only workspace work across.
+- **Security improves.** Compute holds no model keys, no BYOK keys, no connector tokens and no database access, and it never calls the Control Plane for data. In the first spike's design a run token reached the same process that runs the user's shell.
+- **The estimate does not drop much.** First release (the executor, the compute role, leases, deployment) is 10 to 14 engineer-weeks, against 12 to 16 before. What changed is the content: the LLM proxy, the MCP gateway and the Control Plane clients (about 8 to 11 weeks in the old plan) leave the first release, and the executor work, which the old plan did not have, plus the deployment work that used to sit unestimated in 3.4 and 3.5, come in. A separate `loop` role and shared state are later increments.
+- **Cost the executor adds:** about 17 files in the agent, tools, checks, search and diagnostics code use `node:fs` directly, and prompt building reads workspace files (the repo map at run start, scoped instructions as paths are touched). Each becomes an executor call. This is the main uncertainty.
+- **High availability is designed in, shipped later.** The lease and fencing fields go into the executor protocol now, because they are costly to add afterwards. Failover means an interrupted turn that resumes from its checkpoint, not a live handoff, since tool calls are not idempotent.
+
+## Roles
+
+| Role      | Owns                                                                                                                                                | Holds                                                 | Scales by                                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------- |
+| `control` | Authentication and sessions, the stores (database, blobs), the client HTTP and WebSocket API, policy and admin, provisioning, the LLM and MCP keys. | All user data and all credentials.                    | Replicas behind a load balancer.             |
+| `loop`    | `RunCoordinator`, `AgentService`, prompts, model calls, checkpoints, the document, comment, chat and memory tools, and the lease for each run.      | The model keys needed for its runs.                   | Replicas; one holds each run's lease.        |
+| `compute` | One user's workspace: shell, files, search, git, LSP, background jobs, snapshots, the headless browser, stdio MCP servers.                          | The workspace and a runtime credential. Nothing else. | One runtime per workspace; sleeps when idle. |
+
+Rules:
+
+- **Direction of trust.** `control` and `loop` are trusted. `compute` is not: it runs the user's commands and whatever the model decides to run.
+- **Direction of calls.** Compute dials out to the Control Plane and then answers requests, like a server over that connection. It issues no requests of its own except `hello`, heartbeat and result frames. It cannot ask for data, models or tokens.
+- **Co-location.** `loop` runs inside `control` in the first release (`role: all`, or `control` with the loop included). A separate `loop` process is a scaling option. Keeping it a role in the code and configuration avoids a rewrite later, and costs little now.
+- **Enforcement.** A test boots each role with only the dependencies it may use and fails on any import or call outside them. CI also runs the main suites against the split topology, not only `all`.
+
+## Topologies and presets
+
+A preset only fills in role and store defaults. Any value can be overridden.
+
+| Preset       | Roles and processes                                      | Compute                                    | State                           | Needs             |
+| ------------ | -------------------------------------------------------- | ------------------------------------------ | ------------------------------- | ----------------- |
+| `solo`       | One process, `role: all`                                 | In process                                 | SQLite, local files             | Nothing           |
+| `team`       | One Hub container, `role: all`                           | Child processes, as the sandbox does today | SQLite or Postgres, a volume    | A volume          |
+| `docker`     | Hub container plus Postgres                              | One container per workspace (provisioner)  | Postgres, volume or S3          | The Docker socket |
+| `kubernetes` | Several control+loop replicas, optionally separate loops | One pod per workspace (provisioner)        | Postgres (shared), S3 for blobs | Helm chart        |
+
+Further provisioners (SLURM, MicroVM) are admin or community modules, as the plan says. A preset counts as supported only when its example passes a smoke test in CI: sign in, run a chat that uses the shell, kill the compute, see the turn marked interrupted and resume it.
+
+Configuration sketch (key names are proposals):
+
+```yaml
+role: all # all | control | loop | compute
+preset: team # fills defaults; every key below overrides it
+state: { driver: postgres, url: env:PENGY_DATABASE_URL } # sessions, pairing, events, leases
+compute:
+  default: standard
+  profiles:
+    standard: { module: '@mempengy/provisioner-docker', options: { image: 'ghcr.io/…/compute' } }
+```
+
+A compute runtime started by hand joins a Hub: `pengy-server --role compute --join https://hub.example --token <single-use token>`. This is the same path a provisioner uses to start one, which keeps bring-your-own-machine and managed compute on one code path.
+
+## The seam: the workspace executor
+
+### Where the workspace is touched
+
+Four families, each already a narrow class or interface:
+
+| Family     | Code today                                                                                                                                                                                                | Surface                                                                                                                              |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **exec**   | `SandboxManager.execute` over `SandboxProvider` (`sandbox/index.ts`, `sandbox/types.ts`). `SandboxProvider` is already a registry of engines, and its comment lists cloud providers as intended.          | `execute(req, policy)`, `spawn(req, policy)` with `ExecRequest {command, cwd, env, timeoutSec, maxOutputBytes, signal, interactive}` |
+| **files**  | The `deepagents` backend built in `agent/agent-factory.ts`: a `GuardedFilesystemBackend` for the workspace, composed by `ProjectBackend` with fixed routes for spilled history, skills and added folders. | `lsInfo`, `read`, `readRaw`, `grepRaw`, `globInfo`, `write`, `edit`, optional `uploadFiles` and `downloadFiles`                      |
+| **search** | `SearchService` (`search/`): ripgrep, a node fallback, ast-grep.                                                                                                                                          | `backend()`, `astGrep()`                                                                                                             |
+| **jobs**   | `JobManager` (`jobs.ts`), on top of `SandboxManager`.                                                                                                                                                     | `start`, `output(id, from)`, `list`, `get`, `kill`, `killThread`, `listeningPorts`, `onEnd`                                          |
+
+Because the backend already routes by path prefix, only the workspace route (and added folders) goes remote. The `/conversation_history/` and `/large_tool_results/` spill routes and the skills routes stay on the loop side. That removes the first spike's open question about skills delivery for reading. Running a script that lives in a skill is a separate case (see decisions).
+
+### Where the tool logic stays
+
+The tools in `agent/tools/` wrap those families with logic that has nothing to do with where the workspace is: permission and network approval (`permissions.ts`, `NetworkApprovals`), output shaping (`shapeShellOutput`, `BASH_MAX_CHARS`), stale-edit rules (`file-stamps.ts`), hints for failed edits, and progress events. That logic stays with the loop. This also dissolves two items the first spike marked "Redesign": `NetworkApprovals` and `allowedCommands` are synchronous reads, and they stay in-process with the loop, and the eight synchronous `threads.cached*` reads never cross a process boundary.
+
+### Placement by tool
+
+From `coreTools` (`core-tools.ts`) and the tool files. "Executor" means the tool runs in the loop and its workspace work goes through the executor.
+
+| Tools                                                                                                                                                                                   | Placement       | Notes                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `bash`                                                                                                                                                                                  | Loop, exec      | Approval, sandbox choice and output shaping stay in the loop.                                                       |
+| `bash_start`, `bash_output`, `bash_status`, `bash_kill`                                                                                                                                 | Loop, jobs      | Jobs live in compute and die with it.                                                                               |
+| `run_checks`                                                                                                                                                                            | Loop, exec      | `checks/` detects and runs project checks; its file detection reads the workspace directly.                         |
+| `search`, `find_files`, `ast_search`                                                                                                                                                    | Loop, search    | Results capped on the compute side.                                                                                 |
+| `multi_edit` and the `deepagents` file tools (list, read, write, edit, glob, grep)                                                                                                      | Loop, files     | `GuardedFilesystemBackend` logic (stale-file guard, read-only folders) runs on the compute side, next to the files. |
+| `read_document`                                                                                                                                                                         | Loop, files     | Reads and parses office and PDF files with `node:fs` directly. Parse on compute, send text.                         |
+| `artifact_create`, `artifact_edit`, `artifact_read`, `artifact_list`, `artifact_rename`, `artifact_section`, `artifact_lint`, `artifact_claim`, `artifact_release`, `artifact_comment*` | Loop            | Stores only. No change.                                                                                             |
+| `chat_list`, `chat_read`, `chat_search`                                                                                                                                                 | Loop            | Thread and transcript stores.                                                                                       |
+| `ask_user`, `exit_plan`, `use_tools`, `propose_instructions`                                                                                                                            | Loop            | No workspace.                                                                                                       |
+| `connector_*`, `plugin_*`, `marketplace_*`, `skill_*`, `extensions_list`                                                                                                                | Loop (settings) | Must not run in compute. The agent never changes the permission matrix.                                             |
+| Remote MCP tools                                                                                                                                                                        | Loop            | OAuth tokens stay in control.                                                                                       |
+| stdio MCP tools                                                                                                                                                                         | Compute         | They run user-chosen commands.                                                                                      |
+| Feature `browser`                                                                                                                                                                       | Compute         | A real browser must reach the workspace's dev server. Server code imports `electron` in places; not read in detail. |
+| Features `worker`, `huddle`                                                                                                                                                             | Loop            | They start runs and hold claims; they use the executor for git worktrees.                                           |
+| Feature `computer`                                                                                                                                                                      | Not in a Hub    | Controls the desktop windows of the machine it runs on.                                                             |
+| Features `flow`, `html`, `visuals`, `office`, `a2ui`                                                                                                                                    | Loop            | `core-stores` only. Any that render or export with a browser or a converter need a per-feature look.                |
+
+### Direct filesystem uses to convert
+
+A grep of `node:fs` in `agent/`, `agent/tools/`, `agent/documents/`, `checks/`, `diagnostics/`, `search/`, `change-tracker.ts`, `git.ts` and `git-state.ts` finds 17 files with direct reads or stats. The ones the agent loop depends on:
+
+- `agent/scoped-instructions.ts` (nine hits): a code-mode middleware (`agent-factory.ts`) that finds `AGENTS.md` and similar files for the paths the agent touches, as it touches them. It cannot be fetched once at run start. Either it becomes an executor read per touched path, or the lookup runs on the compute side next to the file tools and returns the text. The second avoids a round trip per read.
+- `agent/tools/doc-tools.ts`, `agent/tools/edit-tools.ts`, `agent/file-path-normalizer.ts`, `agent/workspace-path.ts`, `agent/file-stamps.ts`, `agent/guarded-backend.ts`: path safety and file access. Moves to the compute side as the executor's files family.
+- `checks/detect.ts`, `checks/java.ts`, `diagnostics/index.ts`: project detection and language servers. Compute side.
+- `search/*`, `change-tracker.ts`, `git-state.ts`: compute side; results are small.
+- Prompt context: `agent/prompt-context.ts` calls `repoMap(dir)` (`repo-map.ts`), which reads the workspace when the prompt is built. One `workspace.context` executor call at run start can return the repo map. `git-state.ts` is read in places not traced here.
+
+Path confinement (`inWorkspace`, `workspace-path.ts`) must run on the compute side, where `realpath` can follow links that exist there. The loop must never trust a path check it did itself.
+
+## Executor protocol
+
+One connection per runtime, dialed out by compute, carrying request frames from the Control Plane side and reply frames from compute. The existing Stage 2 transport (`RemoteTransport`) already has HTTP RPC plus a reconnecting WebSocket, but streaming in both directions and binary chunks were not verified against it, so treat reuse as an open question.
+
+Every request carries:
+
+| Field                  | Meaning                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                   | Unique per request; replies and cancels refer to it.                                                                            |
+| `runId`, `chatId`      | For logging and per-run state (file stamps, job ownership).                                                                     |
+| `epoch`                | The lease epoch of the loop that sent it (see below). Compute rejects a lower epoch than the highest it has seen for that chat. |
+| `family`, `op`, `args` | For example `exec.run`, `fs.read`, `search.text`, `jobs.start`.                                                                 |
+| `deadline`             | Absolute time after which compute abandons the work.                                                                            |
+
+Behaviour:
+
+- **Streaming output.** `exec.run` and `jobs.output` return chunks `{id, stream: 'stdout' | 'stderr', offset, bytes}` and a final `{id, exitCode, truncated, blockedHint}`. `maxOutputBytes` is enforced in compute so a runaway command cannot flood the channel. `jobs.output(id, from)` already works by offset, which suits resumption.
+- **Large results.** Reads are paged (`offset`, `limit`, as `read` already is). Files over a size limit and binary content move in chunks, or by blob reference when a blob store is shared. The loop's own spill routes for oversized tool results stay local.
+- **Cancellation.** `cancel {id}` maps to `ExecRequest.signal`. Compute kills the process group and replies once. A lost connection cancels everything in flight that is not a job, after a short grace window.
+- **At most once for anything that writes.** If the connection drops after a request was sent, the loop reports "interrupted, outcome unknown" to the model and does not resend `exec.run`, `fs.write`, `fs.edit` or `jobs.start`. Reads and searches may be retried. Compute remembers the last `id`s it executed so a replay after a reconnect is answered from memory.
+- **Version.** `hello {apiVersion, runtimeId, capabilities}` on connect. The Control Plane refuses an incompatible `apiVersion` and says why in plain words. `capabilities` lists the executor families and options the runtime offers, so older compute images keep working with newer control, within one version of skew.
+- **Authorization.** The runtime credential identifies one runtime, bound at spawn or join to one user and one workspace. Control dispatches to a runtime only for chats owned by that user. The credential authorizes this channel and nothing else.
+
+## Leases, fencing and failure
+
+Nothing like a lease exists in the code today. `SessionStore.orphanedRuns` (and `TranscriptStore.orphanedRuns`) marks runs left open by a dead process as interrupted at startup, which is the single-process version of what is needed.
+
+**Design:**
+
+- **Run lease.** A row per chat: `(chatId, holderId, epoch, expiresAt)`. A loop takes it at run start with an atomic update that increments `epoch`, renews it on a heartbeat, and drops it at run end. Another loop may take an expired lease. That is the only way a run changes hands.
+- **Fencing.** Every write made on behalf of a run carries the run's `epoch`. The stores that accept loop writes (checkpoints, transcript and event appends, artifact versions, thread metadata) compare it with the current lease row in the same transaction and refuse a lower one. The executor does the same on the compute side. A loop that lost its lease, for example after a long pause, can then do no damage.
+- **Failover.** A new holder finds the chat's run open, marks the turn interrupted, and offers **Resume where Pengy left off** from the last checkpoint, as the plan describes. Tool calls are not idempotent (a shell command may have half run), so a live takeover that re-issues the pending call is not offered.
+- **Single process.** With SQLite and one process the lease is trivially held, and the fencing check costs one comparison. The protocol fields are present in every topology so nothing changes when a topology grows.
+
+**Failure matrix:**
+
+| What fails                             | What happens                                                                                                                                                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compute container dies mid-turn        | Executor channel closes; in-flight non-job requests fail with "interrupted, outcome unknown"; the turn is marked interrupted; resume from the checkpoint after the provisioner starts a new runtime. Jobs are lost. |
+| Loop process dies                      | Lease expires; another loop (or the same one after restart) marks the turn interrupted; compute sees no requests, and its heartbeat to control continues.                                                           |
+| Control replica dies                   | Windows reconnect to another replica and replay events from their last `seq`. Runs on that replica's loop follow the loop case.                                                                                     |
+| Network split between loop and compute | Same as compute dying from the loop's view; compute abandons requests past their `deadline` and stops accepting a lower epoch.                                                                                      |
+| Database unavailable                   | Writes fail; the run pauses at the next checkpoint write and the turn ends as interrupted. No in-memory-only continuation.                                                                                          |
+| Client socket drops                    | The client reconnects with its last `seq` and replays.                                                                                                                                                              |
+
+## Events and replay
+
+What exists: `SessionStore` (`sessions.ts`) gives every event a per-chat `seq`, saves it to the transcript except for the `NOT_SAVED` and `TRANSIENT` types, folds it into live state, and sends it to attached windows. A window that reloads asks for a snapshot and carries on from there.
+
+Gaps for more than one process:
+
+- `seq` and the `highest` counter live in one process's memory, and a chat's live state while it is running or waiting for approval "exists nowhere else".
+- Sinks (attached windows) are in-process. The `EventBus` interface exists with an in-memory implementation only.
+
+Design:
+
+- **`seq` comes from the store that persists the event**, not from a process counter, so every replica agrees on order. Replay is "read the transcript after seq N". Live delivery is the `EventBus`. A window attaches with `afterSeq` and gets the missing events, then the live stream. Transient events (drafts, model status) are not replayed, as today.
+- **Live state of a busy chat** needs a home beyond one process's memory. Two options: route every window's traffic for a chat to the replica that holds the run's lease (sticky routing, small change, still a single point per chat), or keep a compact run-state record in shared state that any replica can serve a snapshot from. Recommendation: sticky routing first, shared record when a customer needs it.
+- Executor output chunks are not chat events. They have their own per-request offsets (see protocol), and the loop turns them into the same tool events it emits today.
+
+## Shared state
+
+Required once more than one control or loop process exists. The four interfaces in `apps/server/src/state/` (`SessionStore`, `PairingStore`, `EventBus`, `KeyStore`) have in-memory implementations only. Add leases and the chat run-state record to that set.
+
+**Proposal: Postgres as the only shared dependency.**
+
+- Sessions, pairing codes and leases are tables. `PairingStore.take` must stay atomic, and leases use the atomic increment above.
+- The event bus uses `LISTEN` and `NOTIFY`. A notification payload is limited in size, so publish the chat id and `seq`, and have receivers read the rows.
+- Blobs: local volume for `team`, S3 (done in 3.2) for `docker` and `kubernetes`.
+- No Redis, queue or etcd. This is the main thing that keeps a self-hosted deployment small.
+- `KeyStore` stays in memory by design (a BYOK key must never reach a database). With several replicas, a run that needs a BYOK key runs on the replica that holds the client's socket.
+
+Nothing here was built or tested; Postgres `LISTEN` behaviour behind a pooler (such as PgBouncer in transaction mode) is a known problem and must be checked in the design.
+
+## Deployment
+
+- **Images.** The Dockerfile already skips the Electron binary (`ELECTRON_SKIP_BINARY_DOWNLOAD=1`) and installs Chromium and git in the single runtime image, so the server image does not carry Electron. What it does carry is everything for every role. Recommendation: `solo` and `team` keep one image. For `docker` and `kubernetes`, publish a separate compute image (workspace tooling, Chromium, git, language runtimes), because it is the image administrators extend with their own toolchains, and a control image without Chromium and build tools.
+- **One entry point.** `--role` or `PENGY_ROLE`, defaulting to `all`. Heavy parts load only for the roles that use them, as the AWS SDK now does for S3.
+- **Fail fast, say why.** A `doctor` command and the same checks at startup: database and blob store reachable, compute can see each location path, provisioner usable, public URL matches the sign-in callbacks. Each failure is one plain sentence with a next step. `/healthz` and `/readyz` per role for Compose and Kubernetes.
+- **Upgrades.** Migrations run under a database lock in one instance while others wait. A `migrate` command is available as a separate job. Roles tolerate one version of protocol skew, so a rolling upgrade works.
+- **Join tokens.** Single-use, scoped to a user or pool, short-lived. A runtime exchanges one for its runtime credential on first connect. Never a long-lived secret.
+- **Examples.** A `compose.yaml` per preset and the Helm chart, each covered by the CI smoke test described above.
+
+## What the plan says that changes
+
+- **3.3, run token.** The plan has a run token that authorizes the LLM proxy, the MCP gateway and the artifact API from compute. In this design compute calls none of them, and the credential it holds authorizes only the executor channel. Rename it the runtime credential. The LLM proxy and MCP gateway belong to the separate-loop increment, not to the first release.
+- **3.3, client implementations** (artifacts, transcripts, usage, checkpoints over the transport) are needed only when `loop` is a separate process.
+- **3.4.** `spawn` still carries an opaque credential in `env`; its meaning changes as above. The reliability bullets (heartbeat, lease, resume) are implemented here in 3.3 for the loop side and in 3.4 for the provisioner side.
+- **The first spike** keeps its survey table and risks, and is marked as superseded for the cut line.
+
+## Estimate and order
+
+Rough, for one engineer who knows the code. The first spike's estimate was a guess in the same way; these are no better.
+
+| Step                                                                                                                                       | Engineer-weeks | Main uncertainty                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | -------------- | -------------------------------------------------------- |
+| 1. Executor seam: interface, in-process implementation, tests across the four families, convert direct `node:fs` uses, prompt-context call | 3 to 4         | The 17 files; behaviour of path guards when moved        |
+| 2. Remote executor and `compute` role: channel, streaming exec, files, search, jobs, dial-out, runtime credential                          | 3 to 4         | Streaming and binary over the transport; browser feature |
+| 3. Leases, fencing, heartbeat, interrupted-turn resume                                                                                     | 2 to 3         | Fencing every write path                                 |
+| 4. Roles, presets, `--join`, `doctor`, health, image split, per-preset compose and CI smoke tests                                          | 2 to 3         | CI that runs Docker and kind                             |
+| **First release**                                                                                                                          | **10 to 14**   |                                                          |
+| Later: shared state (Postgres stores, event bus, replay `seq`, sticky routing)                                                             | 3 to 4         | `LISTEN` behind poolers                                  |
+| Later: separate `loop` role (LLM proxy, MCP gateway, Control Plane clients, versioned protocols)                                           | 6 to 9         | Checkpoint volume, streaming fidelity                    |
+
+Each step leaves the single-user server working. Step 1 is also useful on its own, because it makes the single-user server testable against a fake executor.
+
+## Decisions needed before step 1
+
+1. **Confirm the seam:** the workspace executor with four families, tool logic in the loop.
+2. **First-release topology:** `control` and `loop` together, compute separate, with a separate loop as a later increment.
+3. **Where path guards run:** on the compute side (recommended), so link-following uses the real filesystem.
+4. **Skill scripts:** skills are read through loop-side routes. A skill that ships a script to run needs those files inside compute: copy per run into scratch, or mount read-only.
+5. **Jobs and sleep:** may a chat with a running job sleep? Jobs die with the container.
+6. **Features with `runs`** (`worker`, `huddle`): keep them in the first compute release, which the loop-side placement allows, or limit to chats without them.
+7. **Images:** one image or a separate compute image for the container presets.
+8. **Executor transport:** reuse `RemoteTransport` if it can stream both ways, or add a dedicated channel.
+
+## Not read, not verified
+
+- The main files of the contributed features beyond their manifests, in particular `browser` (it imports `electron` in its server code), `office` and `html`.
+- `thread-hooks`, the subagent and `task` tool internals, git tools, and `contrib-host` beyond `core-stores` and `runs` capabilities.
+- Whether `RemoteTransport` can carry streamed and binary frames in both directions.
+- Postgres `LISTEN` and `NOTIFY` and advisory-lock behaviour in the intended deployments. No Postgres was available here.
+- The count of direct-filesystem sites is a grep of imports and common calls, not a call graph; the real number may differ.
+- All estimates.
