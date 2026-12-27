@@ -84,12 +84,12 @@ export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggle
           <span class="min-w-0 flex-1 truncate font-brand text-[15px] font-medium">{theme.brand.shortName}</span>
         </div>
         <Tip label={dark ? copy.sidebar.footer.light : copy.sidebar.footer.dark}>
-          <Button variant="ghost" size="icon" onClick={onToggleTheme}>
+          <Button variant="ghost" size="icon" aria-label={dark ? copy.sidebar.footer.light : copy.sidebar.footer.dark} onClick={onToggleTheme}>
             {dark ? <Sun size={14} /> : <Moon size={14} />}
           </Button>
         </Tip>
         <Tip label={copy.sidebar.footer.settings}>
-          <Button variant="ghost" size="icon" onClick={() => (settingsOpen.value = true)}>
+          <Button variant="ghost" size="icon" aria-label={copy.sidebar.footer.settings} onClick={() => (settingsOpen.value = true)}>
             <Settings size={14} />
           </Button>
         </Tip>

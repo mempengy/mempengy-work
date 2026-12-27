@@ -26,6 +26,8 @@
     "bench:record": "tsx --expose-gc tools/bench/run.ts record",
     "bench:check": "tsx --expose-gc tools/bench/run.ts check",
     "test": "tsx --test \"tests/**/*.test.ts\"",
+    "test:e2e": "npm run build && npm run build:server && playwright test -c tests/e2e/playwright.config.ts",
+    "test:e2e:headed": "npm run build && npm run build:server && playwright test -c tests/e2e/playwright.config.ts --headed --workers=1",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "format": "prettier --write \"{apps,packages,tools,tests,evals,scripts,bench}/**/*.{ts,tsx,js,mjs,cjs}\"",
@@ -104,6 +106,7 @@
   },
   "devDependencies": {
     "@babel/parser": "^7.29.21",
+    "@playwright/test": "1.63.0",
     "@preact/preset-vite": "^2.10.6",
     "@stylistic/eslint-plugin": "6.1.0",
     "@tailwindcss/vite": "^4.3.5",
