@@ -3,13 +3,12 @@ import { signal } from '@preact/signals';
 export const currentPlace = signal<string | null>(null);
 export const hostCapabilities = signal<string[] | null>(null);
 import type { Channel, IpcInvoke } from '../../shared/ipc';
-import { placeForCall } from '../../shared/place-rpc';
+import { placeForCall, routingOf } from '../../shared/place-rpc';
 
 /** One call to the main process. In a plain browser tab, with no Electron, a stand-in answers (see dev/fakeBackend). */
 export function invoke<Name extends Channel>(ch: Name, ...args: Parameters<IpcInvoke[Name]>): Promise<Awaited<ReturnType<IpcInvoke[Name]>>> {
-  const domain = ch.split(':')[0];
   let placeId = placeForCall(ch, args);
-  if (placeId === undefined && ['settings', 'providers', 'instructions', 'profile', 'usage', 'mcp', 'skills', 'plugins'].includes(domain)) {
+  if (placeId === undefined && routingOf(ch)?.destination === 'currentHost') {
     placeId = currentPlace.peek();
   }
 
@@ -22,6 +21,10 @@ export function invokeAtPlace<Name extends Channel>(
   channel: Name,
   ...args: Parameters<IpcInvoke[Name]>
 ): Promise<Awaited<ReturnType<IpcInvoke[Name]>>> {
+  if (placeId && routingOf(channel)?.destination === 'localOnly') {
+    return Promise.reject(new Error('This action is unavailable for a remote cloud.'));
+  }
+
   if (placeForCall(channel, args, placeId) !== placeId) {
     return Promise.reject(new Error('Cannot mix places in one operation'));
   }

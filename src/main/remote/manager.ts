@@ -5,6 +5,7 @@ import type { Place, PlaceLibrary } from '../../shared/places';
 import { scopeThread, scopeWorkspaceTree } from '../../shared/place-library';
 import type { RemoteHosts } from './hosts';
 import { RemoteTransport } from './transport';
+import { routingOf } from '../../shared/place-rpc';
 import { remoteArguments, remoteResult, scopeRemoteEvent } from './scoped-rpc';
 
 /** Owns remote connections in the main process, keeping credentials out of windows. */
@@ -86,7 +87,9 @@ export class RemoteManager {
   }
 
   async invokeScoped(id: string, channel: string, args: unknown[]): Promise<unknown> {
-    if (channel.startsWith('places:') || ['settings:setKey', 'providers:addCustom'].includes(channel)) {
+    const routing = routingOf(channel);
+    // Only a channel that says it can reach a host may be sent to one.
+    if (!routing || routing.destination === 'localOnly') {
       throw new Error('This action is unavailable for a remote cloud.');
     }
 
@@ -96,7 +99,7 @@ export class RemoteManager {
     }
 
     const result = await this.invoke(id, channel, argumentsForHost);
-    if (/^(projects|workspaces|threads):(create|rename|delete|update|move|moveWorkspace|fork|createSideChat)$/.test(channel)) {
+    if (routing.changes === 'library') {
       this.onEvent(id, 'library:changed', null);
     }
 

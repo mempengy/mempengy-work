@@ -1,85 +1,56 @@
-import { scopedChannels } from '../../contrib/shared';
-import type { InstructionsTarget } from './ipc/settings-channels';
+import { scopedChannels, scopedResults } from '../../contrib/shared';
 import { decodePlaceId } from './place-id';
+import { coreRouting, type ChannelRouting, type IdPath } from './ipc/routing';
 
-/** Positions containing host-scoped IDs. Values outside these positions are user content. */
-const ID_ARGUMENTS: Record<string, readonly number[]> = {
-  'mcp:pending': [0],
-  'skills:list': [0],
-  'usage:chat': [0],
-  'instructions:draft': [0],
-  'projects:create': [0],
-  'projects:update': [0],
-  'projects:delete': [0],
-  'projects:activate': [0],
-  'projects:missingFolders': [0],
-  'workspaces:rename': [0],
-  'workspaces:delete': [0],
-  'threads:create': [1, 2],
-  'threads:move': [0, 1],
-  'threads:moveWorkspace': [0, 1],
-  'files:read': [1],
-  'files:upload': [2],
-  'files:open': [1],
-  'files:reveal': [1],
-  'files:delete': [1],
-  'files:search': [2],
-  'jobs:output': [0],
-  'jobs:kill': [0],
-  'attachments:data': [0],
-  'attachments:remove': [0]
-};
+/** How a channel reaches a host: a core channel's entry in `coreRouting`, a feature channel's from its contract. */
+export function routingOf(channel: string): ChannelRouting | undefined {
+  if (Object.hasOwn(coreRouting, channel)) {
+    return coreRouting[channel as keyof typeof coreRouting];
+  }
 
-const THREAD_FIRST_PREFIXES = ['agent:', 'chat:', 'comments:', 'artifacts:', 'queue:', 'subagent:', 'folder:', 'sideChats:', 'git:'];
-const THREAD_FIRST_FILES = new Set(['files:tree', 'files:changes', 'files:turnChange', 'jobs:list', 'jobs:clear']);
-const THREAD_FIRST_EXCEPTIONS = new Set(['chat:attach', 'artifacts:blank', 'artifacts:search']);
+  if (channel.startsWith('contrib:')) {
+    return { destination: 'byId', ids: scopedChannels.get(channel), result: scopedResults.get(channel) };
+  }
 
-export function placeIdPositions(channel: string): readonly number[] {
-  return (
-    scopedChannels.get(channel) ??
-    ID_ARGUMENTS[channel] ??
-    ((channel.startsWith('threads:') && !['threads:list', 'threads:page', 'threads:titles', 'threads:search'].includes(channel)) ||
-    (THREAD_FIRST_PREFIXES.some((prefix) => channel.startsWith(prefix)) && !THREAD_FIRST_EXCEPTIONS.has(channel)) ||
-    THREAD_FIRST_FILES.has(channel)
-      ? [0]
-      : [])
-  );
+  return undefined;
 }
 
-export function instructionTarget(channel: string, args: readonly unknown[]) {
-  if (channel !== 'instructions:project' && channel !== 'instructions:saveProject') {
-    return undefined;
+function pathsOf(channel: string, args: readonly unknown[]): IdPath[] {
+  const routing = routingOf(channel);
+
+  return [...(routing?.ids ?? []).map((index): IdPath => [index]), ...(routing?.nestedIds?.(args) ?? [])];
+}
+
+function valueAt(value: unknown, path: IdPath): unknown {
+  return path.reduce<unknown>((inner, key) => (inner && typeof inner === 'object' ? (inner as Record<string | number, unknown>)[key] : undefined), value);
+}
+
+function replaceAt(value: unknown, path: IdPath, transform: (id: unknown) => unknown): unknown {
+  if (!path.length) {
+    return transform(value);
   }
 
-  const target = args[channel === 'instructions:project' ? 0 : 1] as InstructionsTarget | undefined;
-  if (target?.kind === 'thread' && typeof target.threadId === 'string' && target.threadId) {
-    return target;
+  const [key, ...rest] = path;
+  if (!value || typeof value !== 'object') {
+    return value;
   }
 
-  if (target?.kind === 'project' && typeof target.projectId === 'string' && target.projectId) {
-    return target;
-  }
+  const copy = (Array.isArray(value) ? [...value] : { ...value }) as Record<string | number, unknown>;
+  copy[key] = replaceAt(copy[key], rest, transform);
 
-  throw new Error('Missing instructions target');
+  return copy;
+}
+
+/** The arguments with every identifier the channel declares passed through `transform`; other values, such as text, are left alone. */
+export function mapIdArguments(channel: string, args: readonly unknown[], transform: (id: unknown) => unknown): unknown[] {
+  return pathsOf(channel, args).reduce<unknown[]>((current, path) => replaceAt(current, path, transform) as unknown[], [...args]);
 }
 
 /** Select a destination without inspecting text or silently mixing local and remote IDs. */
 export function placeForCall(channel: string, args: readonly unknown[], fallback?: string | null): string | null | undefined {
-  const ids = placeIdPositions(channel)
-    .map((index) => args[index])
+  const ids = pathsOf(channel, args)
+    .map((path) => valueAt(args, path))
     .filter((value): value is string => typeof value === 'string' && value.length > 0);
-  const target = instructionTarget(channel, args);
-  if (target) {
-    ids.push(target.kind === 'thread' ? target.threadId : target.projectId);
-  }
-
-  if (channel === 'projects:update' && args[1] && typeof args[1] === 'object') {
-    const workspaceId = (args[1] as { workspaceId?: unknown }).workspaceId;
-    if (typeof workspaceId === 'string' && workspaceId) {
-      ids.push(workspaceId);
-    }
-  }
-
   const places = new Set(ids.map((id) => decodePlaceId(id)?.placeId ?? null));
   if (places.size > 1) {
     throw new Error('Cannot mix places in one operation');
