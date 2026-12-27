@@ -21,6 +21,48 @@ function endsInCompactTurn(msgs: MsgLike[] | undefined): boolean {
   return isCompactionNote(last) || (typeOf(last) === 'ai' && isCompactionNote(msgs[msgs.length - 2]));
 }
 
+/** `checkpointId` and its ancestors in a thread's root namespace; empty when the checkpoint is unknown. */
+function rootAncestors(saver: MemorySaver, threadId: string, checkpointId: string): Set<string> {
+  const keep = new Set<string>();
+  const root = saver.storage[threadId]?.[''];
+  let current: string | undefined = checkpointId;
+  while (root && current && !keep.has(current) && root[current]) {
+    keep.add(current);
+    current = root[current][2] as string | undefined;
+  }
+
+  return keep;
+}
+
+/** Drops from memory every checkpoint and write of a thread that is not in `keep`, nested namespaces included. */
+function pruneInMemory(saver: MemorySaver, threadId: string, keep: Set<string>): void {
+  const namespaces = saver.storage[threadId];
+  for (const namespace of Object.keys(namespaces ?? {})) {
+    if (namespace !== '') {
+      delete namespaces[namespace];
+      continue;
+    }
+
+    for (const id of Object.keys(namespaces[namespace])) {
+      if (!keep.has(id)) {
+        delete namespaces[namespace][id];
+      }
+    }
+  }
+
+  const prefix = `${JSON.stringify([threadId]).slice(0, -1)},`;
+  for (const key of Object.keys(saver.writes)) {
+    if (!key.startsWith(prefix)) {
+      continue;
+    }
+
+    const [, namespace, checkpointId] = JSON.parse(key) as [string, string, string];
+    if (namespace !== '' || !keep.has(checkpointId)) {
+      delete saver.writes[key];
+    }
+  }
+}
+
 /** LangGraph checkpointer backed by the app database. Open existing stores before accepting runs. */
 export class DatabaseSaver extends MemorySaver {
   private readonly latestRoot = new Map<string, string>();
@@ -164,43 +206,6 @@ export class DatabaseSaver extends MemorySaver {
     return cur;
   }
 
-  private pruneStorage(threadId: string, keep: Set<string>): void {
-    const namespaces = this.storage[threadId];
-    if (!namespaces) {
-      return;
-    }
-
-    for (const ns of Object.keys(namespaces)) {
-      if (ns !== '') {
-        delete namespaces[ns];
-        continue;
-      }
-
-      for (const id of Object.keys(namespaces[ns])) {
-        if (!keep.has(id)) {
-          delete namespaces[ns][id];
-        }
-      }
-    }
-  }
-
-  /** Collect checkpointId and all of its ancestors in the root namespace. */
-  private ancestors(threadId: string, checkpointId: string): Set<string> {
-    const keep = new Set<string>();
-    const root = this.storage[threadId]?.[''];
-    if (!root || !root[checkpointId]) {
-      return keep;
-    }
-
-    let cur: string | undefined = checkpointId;
-    while (cur && !keep.has(cur) && root[cur]) {
-      keep.add(cur);
-      cur = root[cur][2] as string | undefined;
-    }
-
-    return keep;
-  }
-
   /** Rewind a thread's graph state to the exact checkpoint (or clear it when null). */
   async truncateTo(threadId: string, checkpointId: string | null) {
     if (!checkpointId) {
@@ -209,7 +214,7 @@ export class DatabaseSaver extends MemorySaver {
       return;
     }
 
-    const keep = this.ancestors(threadId, checkpointId);
+    const keep = rootAncestors(this, threadId, checkpointId);
     if (!keep.size) {
       throw new Error(`Checkpoint ${checkpointId} was not found for this conversation.`);
     }
@@ -230,20 +235,8 @@ export class DatabaseSaver extends MemorySaver {
       }
     });
 
-    this.pruneStorage(threadId, keep);
+    pruneInMemory(this, threadId, keep);
     this.latestRoot.set(threadId, checkpointId);
-
-    const prefix = `${JSON.stringify([threadId]).slice(0, -1)},`;
-    for (const key of Object.keys(this.writes)) {
-      if (!key.startsWith(prefix)) {
-        continue;
-      }
-
-      const [, ns, cid] = JSON.parse(key) as [string, string, string];
-      if (ns !== '' || !keep.has(cid)) {
-        delete this.writes[key];
-      }
-    }
   }
 
   /**
@@ -256,7 +249,7 @@ export class DatabaseSaver extends MemorySaver {
       return;
     }
 
-    const keep = upToCheckpointId !== undefined ? this.ancestors(fromThreadId, upToCheckpointId) : null;
+    const keep = upToCheckpointId !== undefined ? rootAncestors(this, fromThreadId, upToCheckpointId) : null;
     if (keep && !keep.size) {
       throw new Error(`Checkpoint ${upToCheckpointId} was not found for this conversation.`);
     }
@@ -324,6 +317,7 @@ export class InMemoryCheckpointer extends MemorySaver implements ThreadCheckpoin
     return this.latestRoot.get(threadId) ?? null;
   }
 
+  /** Back to exactly that checkpoint: what came after it is dropped, since LangGraph resumes from the newest checkpoint it holds. */
   async truncateTo(threadId: string, checkpointId: string | null) {
     if (!checkpointId) {
       await this.deleteThread(threadId);
@@ -331,6 +325,12 @@ export class InMemoryCheckpointer extends MemorySaver implements ThreadCheckpoin
       return;
     }
 
+    const keep = rootAncestors(this, threadId, checkpointId);
+    if (!keep.size) {
+      throw new Error(`Checkpoint ${checkpointId} was not found for this conversation.`);
+    }
+
+    pruneInMemory(this, threadId, keep);
     this.latestRoot.set(threadId, checkpointId);
   }
 
@@ -344,9 +344,18 @@ export class InMemoryCheckpointer extends MemorySaver implements ThreadCheckpoin
       return;
     }
 
+    const keep = upToCheckpointId === undefined ? null : rootAncestors(this, fromThreadId, upToCheckpointId);
+    if (keep && !keep.size) {
+      throw new Error(`Checkpoint ${upToCheckpointId} was not found for this conversation.`);
+    }
+
     this.storage[toThreadId] = Object.create(null);
     for (const [ns, checkpoints] of Object.entries(source)) {
-      this.storage[toThreadId][ns] = { ...checkpoints };
+      if (!keep) {
+        this.storage[toThreadId][ns] = { ...checkpoints };
+      } else if (ns === '') {
+        this.storage[toThreadId][ns] = Object.fromEntries(Object.entries(checkpoints).filter(([id]) => keep.has(id)));
+      }
     }
 
     const latest = upToCheckpointId ?? this.latestRoot.get(fromThreadId);
