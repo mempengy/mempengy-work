@@ -19,6 +19,7 @@ import type { Models } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
 import { scrubbedEnv } from '../sandbox';
+import { createLocalWorkspace } from '../workspace';
 import { threadSandbox } from '../thread-sandbox';
 
 export interface AgentPlatform {
@@ -174,8 +175,9 @@ async function createTools(parts: AgentParts, invalidateAgents: () => void) {
 }
 
 export async function createAgent(parts: AgentParts) {
-  const { paths, models, stores, extensions } = parts;
+  const { paths, models, stores, services, extensions } = parts;
   const { appDb, threads, settings, providers, sandbox } = models;
+  const workspace = createLocalWorkspace({ sandbox, jobs: services.jobs, search: services.search });
   await stores.projects.ready();
   await threads.hydrateCache();
   const checkpointer = await DatabaseSaver.open(appDb);
@@ -221,6 +223,7 @@ export async function createAgent(parts: AgentParts) {
     allowedCommands,
     isPlanning: (id) => !!threads.cached(id)?.plan,
     snapshots: stores.snapshots,
+    files: workspace.files,
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: threadSandbox(settings, threads) }
   });
 

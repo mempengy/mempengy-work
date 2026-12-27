@@ -1,6 +1,7 @@
 import { createDeepAgent, FilesystemBackend } from 'deepagents';
 import { GuardedFilesystemBackend } from './guarded-backend';
 import { ProjectBackend } from './project-backend';
+import { filesFor, type Workspace } from '../workspace';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { todoListMiddleware } from 'langchain';
 import type { StructuredTool } from '@langchain/core/tools';
@@ -50,6 +51,8 @@ export interface AgentBlueprint {
   /** What the model can do with pictures from tools. */
   images?: ImageSupport;
   workspace: string;
+  /** Where the file tools read and write the workspace and its added folders. The files of this machine when not given. */
+  files?: Workspace['files'];
   /** The part the agent plays: its prompt, its tools only, and no sub-agents. */
   role?: RunOptions['role'];
   /** The project's added folders, reached by their absolute paths. */
@@ -126,12 +129,9 @@ const skillBackend = (rootDir: string) => new GuardedFilesystemBackend({ rootDir
 /** Where the agent can read and write: the workspace, plus app-data folders it reaches through fixed routes, never by real path. */
 function backendFor(blueprint: AgentBlueprint) {
   // FilesystemBackend has no built-in execute tool: the sandbox-aware one in shell-tools.ts is used instead.
-  const workspace = new GuardedFilesystemBackend({ rootDir: blueprint.workspace, virtualMode: true }); // file tools confined to the workspace; edits refused when the file changed since it was read
+  // The workspace and its added folders come from the workspace, which confines them and refuses an edit when the file changed since it was read. The routes below stay with the loop.
+  const workspace = (blueprint.files ?? filesFor)({ workspace: blueprint.workspace, folders: blueprint.folders, isReadOnlyFolders: blueprint.readOnlyFolders });
   const routes: Record<string, FilesystemBackend> = {};
-  // Each added folder is mounted at its own absolute path, so the file tools and the shell name a file the same way.
-  for (const dir of blueprint.folders ?? []) {
-    routes[`${dir}/`] = new GuardedFilesystemBackend({ rootDir: dir, virtualMode: true, readOnly: blueprint.readOnlyFolders });
-  }
 
   if (blueprint.spillDir) {
     mkdirSync(blueprint.spillDir, { recursive: true });
