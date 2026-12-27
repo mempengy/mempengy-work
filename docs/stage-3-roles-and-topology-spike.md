@@ -414,3 +414,28 @@ What now exists, and where the design above was narrowed.
 - Lease renewal rides on the database the run already uses; a database outage longer than the lease time ends every run on that server.
 - A stopped run is not resumed automatically: the user presses the button.
 - `exec.execute` still returns whole output; a command killed by a takeover reports as aborted.
+
+## Step 4 as built
+
+**Roles and presets.** `apps/server/src/roles.ts`. `--roles` / `PENGY_ROLES` takes `all`, `control`, `compute` (`loop` alone is refused until a separate loop exists, and `control` brings the loop with it); `compute` runs nothing else. `--preset` / `PENGY_PRESET` (`solo`, `team`, `docker`, `kubernetes`) fills in defaults only: `docker` and `kubernetes` default to control+loop with **no local compute**. With no local compute `routeWorkspace` does not fall back to the server's machine: a user with no joined computer gets "No compute is connected to this workspace yet" instead of the server's shell. The entry loads the control role (`control.ts`) with a dynamic import, so a compute process loads none of the stores, sign-in or loop; `tests/role-boundary.test.ts` fails if a static import of the compute entry reaches them.
+
+**Trust rule.** A server with a Hub config and local compute refuses to start without `--acknowledge-shared-trust`, and says to use the `docker` preset otherwise.
+
+**Join tokens.** `compute:join` now issues a token (`pgj_…`, 15 minutes, single use, only a hash kept in `compute_join_tokens`) instead of the long-lived credential. `POST /api/compute/join` trades it for the runtime's credential (the delete of the token row decides which of two racing redeemers wins; wrong or used or late tokens all answer 401; ten failures a minute from one address answer 429). The computer saves the credential in its data folder (mode 600) and later starts need no token. The UI command now carries `PENGY_JOIN_TOKEN`. `--roles compute --join <url>` and `mempengy compute --hub <url>` share `startComputeRole`.
+
+**Proxy.** The old code gave every connection an `HttpsProxyAgent` when `HTTPS_PROXY` was set, so a server on the same machine or network was reached through the proxy; this surfaced in the process smoke test (a 403 from the proxy). `proxyAgentFor` now uses the proxy for `https` addresses only and skips hosts named in `NO_PROXY`. `https-proxy-agent` is now a declared dependency of the server and the CLI (it was only there by accident).
+
+**Doctor and health.** `doctor.ts`: database answers (opened without migrating; for Postgres, warns when the role skips row security), blob store takes a probe object, data folder writable, `--public-url` agrees with the Hub config, the trust rule, git present for local compute; for a compute process, the server's `/readyz`, a join code or saved key, and the data folder. Failures stop startup, warnings are printed. `/healthz` and `/readyz` on the server.
+
+**Images and examples.** `apps/server/Dockerfile` gained `control` (no browser or build tools) and `compute` (git, Chromium, compiler, Python) targets; the default target is unchanged. `deploy/team/compose.yaml`, `deploy/docker/compose.yaml` (hub, Postgres, an opt-in compute container), `deploy/kubernetes/mempengy` (hub Deployment, volume, Service, probes, optional hand-started compute StatefulSet), and `deploy/smoke.sh`.
+
+**CI.** The `linux` job's `npm test` now includes `tests/smoke/server-roles.test.ts`: real processes, a `docker`-preset server, a computer joining by token, the folder listing served by the computer, the computer SIGKILLed and noticed, and the same computer coming back with no token. A new `containers` job runs `helm lint`, `docker compose config` and `deploy/smoke.sh`.
+
+**Not verified here, on purpose.** There was no Docker daemon, Helm or Kubernetes in this environment, so the images were never built, `deploy/smoke.sh` was never run, the chart was never linted or installed, and the compose files were only parsed (`docker compose config`). The `containers` job is the first real run of all of that and may need fixes. Also not done:
+
+- The Docker and Kubernetes **provisioners** (the server starting a compute container for each user): the presets run only with computers joined by hand. That is 3.4.
+- A chat that uses the shell through a model in the smoke test: the test checks that the folder listing is served by the computer, not a model-driven run. The cut-off and resume path is covered by the step 3 tests.
+- Rolling-upgrade protocol skew (one version of tolerance) and a separate `migrate` command.
+- Cloud projects: `projects:create` still makes a "Work" folder on the control machine; with no local compute that folder is not on the user's computer. The folder should be made through the workspace.
+- `/healthz` for a compute process (it has no HTTP server); a supervisor watches its exit code.
+- Replicas: the chart keeps one, because shared state (the event bus, replay sequence, sticky routing) is a later step.

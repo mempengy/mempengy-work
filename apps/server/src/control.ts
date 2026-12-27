@@ -1,0 +1,118 @@
+import { randomBytes } from 'node:crypto';
+import type { KeySession } from './byok';
+import { BusEventHub, createInMemoryState } from './state';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { storageRegistry } from '@mempengy/core/storage';
+import { createNodePlatform } from '@mempengy/core/platform';
+import { bootCore } from './boot-core';
+import { startHttpServer, type HttpServerOptions } from './http-server';
+import type { HubConfig } from './hub/config';
+import { createHubAuth } from './hub/registry';
+import { theme } from '@mempengy/themes/active';
+import type { Deployment } from './roles';
+
+// The control role: the stores, the sign-in, the HTTP and WebSocket API, and the loop. Loaded only by a process that runs it.
+
+function hubFactory(config: HubConfig | undefined): HttpServerOptions['createHub'] {
+  return config ? (auth) => createHubAuth({ config, auth, sessionKey: process.env['PENGY_SESSION_KEY'] }) : undefined;
+}
+
+/** What each user may store, when there is a Hub to say. */
+function limitsOf(config: HubConfig | undefined) {
+  return config?.storage;
+}
+
+function printAccess(url: string, token: string, hubConfig: HubConfig | undefined) {
+  if (hubConfig) {
+    console.log(`[mempengy-server] Hub sign-in at ${hubConfig.publicUrl ?? url}/auth/login`);
+
+    return;
+  }
+
+  console.log(`[mempengy-server] Open in browser: ${url}/?token=${token}`);
+  console.log(`[mempengy-server] Dev token: ${token}`);
+}
+
+export interface ControlOptions {
+  deployment: Deployment;
+  hubConfig: HubConfig | undefined;
+  argValue: (flag: string) => string | undefined;
+}
+
+export async function runControl({ deployment, hubConfig, argValue }: ControlOptions): Promise<void> {
+  const port = Number(argValue('--port') ?? process.env['PORT'] ?? 47800);
+  const host = argValue('--host') ?? process.env['HOST'] ?? '127.0.0.1';
+  const dataDir = resolve(argValue('--data-dir') ?? process.env['PENGY_DATA_DIR'] ?? join(homedir(), '.mempengy-server'));
+  const token = argValue('--token') ?? process.env['PENGY_SERVER_TOKEN'] ?? randomBytes(24).toString('hex');
+  const staticDir = resolve(argValue('--static-dir') ?? join(process.cwd(), 'out/renderer'));
+
+  mkdirSync(dataDir, { recursive: true });
+  const blobs = await storageRegistry.openBlobStore(process.env.PENGY_BLOB_URL, { defaultDir: dataDir });
+  const storageLimits = limitsOf(hubConfig);
+  const state = createInMemoryState<KeySession>();
+  const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });
+
+  const publicUrl = argValue('--public-url') ?? process.env['PENGY_PUBLIC_URL'];
+  const providersFile = argValue('--providers') ?? process.env['PENGY_PROVIDERS_FILE'];
+  const core = await bootCore({
+    dataDir,
+    platform,
+    events,
+    blobs,
+    storageLimits,
+    publicUrl,
+    providersFile,
+    allowByok: process.env.PENGY_ALLOW_BYOK === 'true',
+    keyStore: state.keys,
+    databaseUrl: process.env.PENGY_DATABASE_URL,
+    hasLocalCompute: deployment.hasLocalCompute
+  });
+
+  const running = await startHttpServer(
+    {
+      token,
+      handlers: core.handlers,
+      events,
+      blobs: core.blobs,
+      storageLimits,
+      handleFrameRequest: core.handleFrameRequest,
+      locateWorkspaceFile: core.locateWorkspaceFile,
+      handleOAuthCallback: core.handleOAuthCallback,
+      desktopKeys: core.desktopKeys,
+      compute: core.compute,
+      isReady: core.isReady,
+      roles: [...deployment.roles],
+      state,
+      createHub: hubFactory(hubConfig),
+      allowByokHttp: process.env.PENGY_ALLOW_BYOK_HTTP === 'true',
+      onLogout: core.clearModelAuthorizations,
+      staticDir: existsSync(staticDir) ? staticDir : undefined,
+      host: {
+        name: process.env['PENGY_SERVER_NAME'] ?? `${theme.brand.shortName} Server`,
+        mode: 'server',
+        auth: hubConfig ? 'hub' : 'token',
+        version: platform.appVersion,
+        capabilities: core.capabilities
+      }
+    },
+    port,
+    host
+  );
+
+  console.log(`[mempengy-server] Listening at ${running.url}`);
+  printAccess(running.url, token, hubConfig);
+
+  console.log(`[mempengy-server] Data dir: ${dataDir}`);
+  console.log(`[mempengy-server] Loaded ${Object.keys(core.handlers).length} RPC handlers`);
+
+  const stop = async () => {
+    await running.close();
+    await core.shutdown();
+    process.exit(0);
+  };
+
+  process.once('SIGINT', () => void stop());
+  process.once('SIGTERM', () => void stop());
+}

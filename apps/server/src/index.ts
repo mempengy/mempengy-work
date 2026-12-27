@@ -1,16 +1,10 @@
-import { randomBytes } from 'node:crypto';
-import type { KeySession } from './byok';
-import { BusEventHub, createInMemoryState } from './state';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { storageRegistry } from '@mempengy/core/storage';
-import { createNodePlatform } from '@mempengy/core/platform';
-import { bootCore } from './boot-core';
-import { startHttpServer, type HttpServerOptions } from './http-server';
-import { loadHubConfig, type HubConfig } from './hub/config';
-import { createHubAuth } from './hub/registry';
-import { theme } from '@mempengy/themes/active';
+import type { HubConfig } from './hub/config';
+import { proxyAgentFor, startComputeRole } from '@mempengy/core/workspace/remote';
+import { reportOf, runChecks, type DoctorInput } from './doctor';
+import { DeploymentError, resolveDeployment, type Deployment } from './roles';
 
 function argValue(flag: string): string | undefined {
   const index = process.argv.indexOf(flag);
@@ -21,104 +15,121 @@ function argValue(flag: string): string | undefined {
 async function loadOptionalHubConfig() {
   const file = argValue('--hub-config') ?? process.env['PENGY_HUB_CONFIG'];
 
-  return file ? loadHubConfig(file) : undefined;
+  if (!file) {
+    return undefined;
+  }
+
+  const { loadHubConfig } = await import('./hub/config');
+
+  return loadHubConfig(file);
 }
 
-function hubFactory(config: HubConfig | undefined): HttpServerOptions['createHub'] {
-  return config ? (auth) => createHubAuth({ config, auth, sessionKey: process.env['PENGY_SESSION_KEY'] }) : undefined;
+function hasFlag(flag: string): boolean {
+  return process.argv.includes(flag);
 }
 
-/** What each user may store, when there is a Hub to say. */
-function limitsOf(config: HubConfig | undefined) {
-  return config?.storage;
+function deploymentOfProcess(): Deployment {
+  return resolveDeployment({
+    roles: argValue('--roles') ?? process.env['PENGY_ROLES'],
+    preset: argValue('--preset') ?? process.env['PENGY_PRESET'],
+    hasAcknowledgedSharedTrust: hasFlag('--acknowledge-shared-trust') || process.env['PENGY_ACKNOWLEDGE_SHARED_TRUST'] === 'true'
+  });
 }
 
-function printAccess(url: string, token: string, hubConfig: HubConfig | undefined) {
-  if (hubConfig) {
-    console.log(`[mempengy-server] Hub sign-in at ${hubConfig.publicUrl ?? url}/auth/login`);
+/** Where the compute role keeps its key and its snapshots. */
+const computeDataDir = () => resolve(argValue('--data-dir') ?? process.env['PENGY_DATA_DIR'] ?? join(homedir(), '.mempengy-compute'));
+
+/** `--join <url>`, or `--hub <url>` / PENGY_HUB_URL: the server a compute process serves. */
+const hubUrlOfProcess = () => argValue('--join') ?? argValue('--hub') ?? process.env['PENGY_HUB_URL'];
+
+async function runCompute() {
+  const hubUrl = hubUrlOfProcess();
+  if (!hubUrl) {
+    throw new DeploymentError('A compute process needs the server to join: --join <url>.');
+  }
+
+  const compute = await startComputeRole({
+    hubUrl,
+    dataDir: computeDataDir(),
+    credential: process.env['PENGY_COMPUTE_CREDENTIAL'],
+    joinToken: argValue('--token') ?? process.env['PENGY_JOIN_TOKEN'],
+    agent: await proxyAgentFor(hubUrl),
+    onStatus: (status) => console.log(`[mempengy-compute] ${status}`),
+    onRefused: (reason) => {
+      console.error(`[mempengy-compute] The server turned this computer away: ${reason}`);
+      process.exitCode = 1;
+    }
+  });
+  const stop = () => {
+    compute.stop();
+    process.exit();
+  };
+
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+}
+
+async function doctorInput(deployment: Deployment, hubConfig: HubConfig | undefined): Promise<DoctorInput> {
+  const isCompute = deployment.roles.has('compute');
+  const dataDir = isCompute ? computeDataDir() : resolve(argValue('--data-dir') ?? process.env['PENGY_DATA_DIR'] ?? join(homedir(), '.mempengy-server'));
+
+  return {
+    deployment,
+    dataDir,
+    databaseUrl: process.env.PENGY_DATABASE_URL,
+    blobUrl: process.env.PENGY_BLOB_URL,
+    isMultiUser: !!hubConfig,
+    publicUrl: argValue('--public-url') ?? process.env['PENGY_PUBLIC_URL'],
+    hubPublicUrl: hubConfig?.publicUrl,
+    hubUrl: hubUrlOfProcess(),
+    hasJoinMaterial: !!(
+      process.env['PENGY_COMPUTE_CREDENTIAL'] ||
+      argValue('--token') ||
+      process.env['PENGY_JOIN_TOKEN'] ||
+      existsSync(join(dataDir, 'credential'))
+    )
+  };
+}
+
+async function main() {
+  const deployment = deploymentOfProcess();
+  if (process.argv[2] === 'doctor') {
+    const checks = await runChecks(await doctorInput(deployment, await loadOptionalHubConfig()));
+    console.log(reportOf(checks));
+    process.exitCode = checks.some((check) => check.status === 'fail') ? 1 : 0;
 
     return;
   }
 
-  console.log(`[mempengy-server] Open in browser: ${url}/?token=${token}`);
-  console.log(`[mempengy-server] Dev token: ${token}`);
-}
+  if (deployment.roles.has('compute')) {
+    // A computer that cannot join says so in one line; it is not a crash.
+    return runCompute().catch((error: Error) => {
+      console.error(`[mempengy-compute] ${error.message}`);
+      process.exit(1);
+    });
+  }
 
-async function main() {
-  const port = Number(argValue('--port') ?? process.env['PORT'] ?? 47800);
-  const host = argValue('--host') ?? process.env['HOST'] ?? '127.0.0.1';
-  const dataDir = resolve(argValue('--data-dir') ?? process.env['PENGY_DATA_DIR'] ?? join(homedir(), '.mempengy-server'));
-  const token = argValue('--token') ?? process.env['PENGY_SERVER_TOKEN'] ?? randomBytes(24).toString('hex');
-  const staticDir = resolve(argValue('--static-dir') ?? join(process.cwd(), 'out/renderer'));
+  // The same checks as `doctor`, before anything starts: a server that cannot work says why and does not start.
+  const checks = await runChecks(await doctorInput(deployment, await loadOptionalHubConfig()));
+  for (const check of checks.filter((item) => item.status !== 'ok')) {
+    console.error(`[mempengy-server] ${check.status === 'fail' ? 'Cannot start' : 'Note'}: ${check.message}`);
+  }
 
-  mkdirSync(dataDir, { recursive: true });
-  const blobs = await storageRegistry.openBlobStore(process.env.PENGY_BLOB_URL, { defaultDir: dataDir });
-  const hubConfig = await loadOptionalHubConfig();
-  const storageLimits = limitsOf(hubConfig);
-  const state = createInMemoryState<KeySession>();
-  const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });
+  if (checks.some((check) => check.status === 'fail')) {
+    process.exit(1);
+  }
 
-  const publicUrl = argValue('--public-url') ?? process.env['PENGY_PUBLIC_URL'];
-  const providersFile = argValue('--providers') ?? process.env['PENGY_PROVIDERS_FILE'];
-  const core = await bootCore({
-    dataDir,
-    platform,
-    events,
-    blobs,
-    storageLimits,
-    publicUrl,
-    providersFile,
-    allowByok: process.env.PENGY_ALLOW_BYOK === 'true',
-    keyStore: state.keys,
-    databaseUrl: process.env.PENGY_DATABASE_URL
-  });
-
-  const running = await startHttpServer(
-    {
-      token,
-      handlers: core.handlers,
-      events,
-      blobs: core.blobs,
-      storageLimits,
-      handleFrameRequest: core.handleFrameRequest,
-      locateWorkspaceFile: core.locateWorkspaceFile,
-      handleOAuthCallback: core.handleOAuthCallback,
-      desktopKeys: core.desktopKeys,
-      compute: core.compute,
-      state,
-      createHub: hubFactory(hubConfig),
-      allowByokHttp: process.env.PENGY_ALLOW_BYOK_HTTP === 'true',
-      onLogout: core.clearModelAuthorizations,
-      staticDir: existsSync(staticDir) ? staticDir : undefined,
-      host: {
-        name: process.env['PENGY_SERVER_NAME'] ?? `${theme.brand.shortName} Server`,
-        mode: 'server',
-        auth: hubConfig ? 'hub' : 'token',
-        version: platform.appVersion,
-        capabilities: core.capabilities
-      }
-    },
-    port,
-    host
-  );
-
-  console.log(`[mempengy-server] Listening at ${running.url}`);
-  printAccess(running.url, token, hubConfig);
-
-  console.log(`[mempengy-server] Data dir: ${dataDir}`);
-  console.log(`[mempengy-server] Loaded ${Object.keys(core.handlers).length} RPC handlers`);
-
-  const stop = async () => {
-    await running.close();
-    await core.shutdown();
-    process.exit(0);
-  };
-
-  process.once('SIGINT', () => void stop());
-  process.once('SIGTERM', () => void stop());
+  // Everything the control role needs is loaded here and not before, so a compute process carries none of it.
+  const { runControl } = await import('./control');
+  await runControl({ deployment, hubConfig: await loadOptionalHubConfig(), argValue });
 }
 
 main().catch((error) => {
+  if (error instanceof DeploymentError) {
+    console.error(`[mempengy-server] ${error.message}`);
+    process.exit(2);
+  }
+
   console.error('[mempengy-server] Fatal error:', error);
   process.exit(1);
 });

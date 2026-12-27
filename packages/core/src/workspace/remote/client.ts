@@ -1,6 +1,6 @@
 // The control side of the executor channel: a `Workspace` whose every operation is sent to a compute runtime that dialed in.
 // It is generated from the op table, so a new operation needs no code here. Tools cannot tell it from the local workspace.
-import { currentLease } from '../../run-leases';
+import { currentLease } from '../../run-lease-context';
 import { randomUUID } from 'node:crypto';
 import { currentChatId } from '../../agent/file-stamps';
 import { decodeRpcValue, encodeRpcValue } from '@mempengy/shared/transport';

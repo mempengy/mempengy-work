@@ -8,7 +8,7 @@ import { exitCodeForOutcome, runHeadless } from '@mempengy/core/headless/runner'
 import { CLI_HELP, CliUsageError, parseCliArgs, resolvePrompt, resolveWorkspace } from './args';
 import { createOutputWriter } from './output';
 import { COMPUTE_HELP, parseComputeArgs } from './compute';
-import { startCompute } from '@mempengy/core/workspace/remote';
+import { proxyAgentFor, startComputeRole } from '@mempengy/core/workspace/remote';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -30,13 +30,12 @@ async function runCompute(argv: string[]): Promise<void> {
     return;
   }
 
-  const proxy = process.env.HTTPS_PROXY ?? process.env.https_proxy;
-  const { HttpsProxyAgent } = proxy ? await import('https-proxy-agent') : { HttpsProxyAgent: undefined };
-  const compute = startCompute({
+  const compute = await startComputeRole({
     hubUrl: parsed.hubUrl,
     credential: parsed.credential,
+    joinToken: parsed.joinToken,
     dataDir: parsed.dataDir,
-    agent: proxy && HttpsProxyAgent ? new HttpsProxyAgent(proxy) : undefined,
+    agent: await proxyAgentFor(parsed.hubUrl),
     onStatus: (status) => process.stderr.write(`[compute] ${status}\n`),
     onRefused: (reason) => {
       process.stderr.write(`[compute] The server turned this runtime away: ${reason}\n`);

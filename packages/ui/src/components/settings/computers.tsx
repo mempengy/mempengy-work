@@ -8,8 +8,8 @@ import { Input } from '../ui/input';
 import { Dot } from './shared';
 import { copy } from '@mempengy/themes/active';
 
-/** The command to run on the computer being joined. The credential is in the environment, not the command line, so it stays out of the process list. */
-export const joinCommand = (join: ComputeJoin, serverUrl: string) => `PENGY_COMPUTE_CREDENTIAL='${join.credential}' mempengy compute --hub ${serverUrl}`;
+/** The command to run on the computer being joined. The token is in the environment, not the command line, so it stays out of the process list. */
+export const joinCommand = (join: ComputeJoin, serverUrl: string) => `PENGY_JOIN_TOKEN='${join.joinToken}' mempengy compute --hub ${serverUrl}`;
 
 function ComputerRow({ runtime, isBusy, onRemove }: { runtime: ComputeRuntimeInfo; isBusy: boolean; onRemove: () => void }) {
   const text = copy.settings.advanced.computers;

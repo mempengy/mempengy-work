@@ -1,0 +1,50 @@
+{{- if .Values.compute.enabled }}
+# One computer that joins the server by its service name. It is not a provisioner: the person adds it by hand with a join code.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-compute
+spec:
+  serviceName: {{ .Release.Name }}-compute
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-compute
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-compute
+    spec:
+      containers:
+        - name: compute
+          image: "{{ .Values.compute.image.repository }}:{{ .Values.compute.image.tag }}"
+          env:
+            - name: PENGY_HUB_URL
+              value: "http://{{ .Release.Name }}-hub:{{ .Values.service.port }}"
+            {{- if .Values.compute.joinTokenSecret }}
+            - name: PENGY_JOIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.compute.joinTokenSecret }}
+                  key: PENGY_JOIN_TOKEN
+                  optional: true
+            {{- end }}
+          volumeMounts:
+            - { name: state, mountPath: /data }
+            - { name: workspace, mountPath: /workspace }
+  volumeClaimTemplates:
+    - metadata:
+        name: state
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi
+    - metadata:
+        name: workspace
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .Values.compute.storage }}
+{{- end }}

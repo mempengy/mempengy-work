@@ -1,0 +1,29 @@
+# The `team` preset: one container that runs the server and runs users' commands on itself. For one person, or a group in one
+# organization who trust each other with this machine. Several users need `PENGY_ACKNOWLEDGE_SHARED_TRUST=true` and a Hub config.
+# Start it: `docker compose -f deploy/team/compose.yaml up -d` from the repository root, with a .env that sets the two values below.
+services:
+  hub:
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+      target: runtime
+    image: mempengy-work-server:latest
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:47800:47800'
+    environment:
+      PENGY_PRESET: team
+      PENGY_SERVER_TOKEN: ${PENGY_SERVER_TOKEN:?Set PENGY_SERVER_TOKEN in .env}
+      PENGY_SECRET_KEY: ${PENGY_SECRET_KEY:?Set PENGY_SECRET_KEY in .env}
+      PENGY_PUBLIC_URL: ${PENGY_PUBLIC_URL:-}
+      PENGY_ACKNOWLEDGE_SHARED_TRUST: ${PENGY_ACKNOWLEDGE_SHARED_TRUST:-false}
+    volumes:
+      - hub_data:/data
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:47800/readyz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  hub_data:

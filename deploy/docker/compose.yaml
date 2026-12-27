@@ -1,0 +1,72 @@
+# The `docker` preset, as far as it goes today: a server that runs no commands itself, a database, and a compute container that joins
+# the server. The server does not start compute containers for users yet (that is the Docker provisioner, a later step): you start one
+# per computer with the join code Settings > Advanced > Your computers shows.
+#
+#   docker compose -f deploy/docker/compose.yaml up -d hub postgres
+#   PENGY_JOIN_TOKEN=pgj_... docker compose -f deploy/docker/compose.yaml --profile compute up -d compute
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pengy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: pengy
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pengy']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  hub:
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+      target: control
+    image: mempengy-work-control:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:47800:47800'
+    environment:
+      PENGY_PRESET: docker
+      PENGY_SERVER_TOKEN: ${PENGY_SERVER_TOKEN:?Set PENGY_SERVER_TOKEN in .env}
+      PENGY_SECRET_KEY: ${PENGY_SECRET_KEY:?Set PENGY_SECRET_KEY in .env}
+      PENGY_PUBLIC_URL: ${PENGY_PUBLIC_URL:-}
+      PENGY_DATABASE_URL: postgres://pengy:${POSTGRES_PASSWORD}@postgres:5432/pengy
+    volumes:
+      - hub_data:/data
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:47800/readyz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Reaches the hub by its service name: this address is internal and is not the public sign-in address.
+  compute:
+    profiles: [compute]
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+      target: compute
+    image: mempengy-work-compute:latest
+    restart: unless-stopped
+    depends_on:
+      hub:
+        condition: service_healthy
+    environment:
+      PENGY_HUB_URL: http://hub:47800
+      PENGY_JOIN_TOKEN: ${PENGY_JOIN_TOKEN:-}
+    volumes:
+      - compute_data:/data
+      - compute_workspace:/workspace
+
+volumes:
+  postgres_data:
+  hub_data:
+  compute_data:
+  compute_workspace:

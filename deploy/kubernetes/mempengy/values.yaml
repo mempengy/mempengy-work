@@ -1,0 +1,35 @@
+# The control image (`docker build --target control`). Replicas need the shared state work that comes later: keep this at 1.
+image:
+  repository: mempengy-work-control
+  tag: latest
+  pullPolicy: IfNotPresent
+
+replicas: 1
+
+# What the server needs, by the name of a Secret that holds it (the chart never holds a secret itself).
+secrets:
+  # Keys: PENGY_SERVER_TOKEN, PENGY_SECRET_KEY, PENGY_DATABASE_URL
+  existingSecret: mempengy
+
+publicUrl: ''
+
+# A Hub config (sign-in) as YAML. Left empty, the server is single-user and signs in with PENGY_SERVER_TOKEN.
+hubConfig: ''
+
+persistence:
+  size: 5Gi
+  storageClass: ''
+
+service:
+  port: 47800
+
+# Compute that joins this server from inside the cluster, started by hand until the provisioner exists: one Deployment per computer, given
+# a join code from Settings. Leave off to run computers anywhere that can reach the server.
+compute:
+  enabled: false
+  image:
+    repository: mempengy-work-compute
+    tag: latest
+  # A Secret with the key PENGY_JOIN_TOKEN, used the first time only.
+  joinTokenSecret: ''
+  storage: 10Gi

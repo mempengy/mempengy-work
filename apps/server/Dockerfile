@@ -27,22 +27,14 @@ COPY package.json package-lock.json ./
 COPY --from=builder /manifests ./
 RUN npm ci --ignore-scripts --omit=dev -w @mempengy/server
 
-FROM node:26-bookworm-slim AS runtime
+# What every image carries: the server bundle and its run-time dependencies.
+FROM node:26-bookworm-slim AS base
 WORKDIR /app
-
-# Chromium powers the headless livestream browser and PDF artifact exports; git powers Code projects.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
-    chromium \
-    fonts-liberation \
-    git \
-  && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=47800 \
-    PENGY_DATA_DIR=/data \
-    PENGY_CHROME_PATH=/usr/bin/chromium
+    PENGY_DATA_DIR=/data
 
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
@@ -53,6 +45,57 @@ COPY --from=builder /app/apps/web/dist ./apps/web/dist
 COPY --from=builder /app/packages/themes/src ./packages/themes/src
 COPY skills ./skills
 
+# The control role alone, for the `docker` and `kubernetes` presets: no browser and no build tools, because users' commands run on
+# computers that join it, not here. Build it with `--target control`.
+FROM base AS control
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && useradd --create-home --shell /bin/bash pengy \
+  && mkdir -p /data \
+  && chown -R pengy:pengy /app /data
+ENV PENGY_PRESET=docker
+USER pengy
+VOLUME ["/data"]
+EXPOSE 47800
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 47800) + '/readyz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+CMD ["node", "apps/server/dist/index.js", "--static-dir", "apps/web/dist"]
+
+# The compute role: the tools a workspace needs, which administrators extend with their own toolchains. It dials out to the server named
+# by PENGY_HUB_URL, with a join code in PENGY_JOIN_TOKEN the first time, and keeps its own key in /data. Build it with `--target compute`.
+FROM base AS compute
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    chromium \
+    curl \
+    fonts-liberation \
+    git \
+    python3 \
+  && rm -rf /var/lib/apt/lists/* \
+  && useradd --create-home --shell /bin/bash pengy \
+  && mkdir -p /data /workspace \
+  && chown -R pengy:pengy /app /data /workspace
+ENV PENGY_ROLES=compute \
+    PENGY_CHROME_PATH=/usr/bin/chromium
+USER pengy
+WORKDIR /workspace
+VOLUME ["/data", "/workspace"]
+CMD ["node", "/app/apps/server/dist/index.js"]
+
+# Everything in one image, for `solo` and `team`: the server and the tools its own computer needs. The default target.
+FROM base AS runtime
+
+# Chromium powers the headless livestream browser and PDF artifact exports; git powers Code projects.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    chromium \
+    fonts-liberation \
+    git \
+  && rm -rf /var/lib/apt/lists/*
+
+ENV PENGY_CHROME_PATH=/usr/bin/chromium
+
 RUN useradd --create-home --shell /bin/bash pengy \
   && mkdir -p /data \
   && chown -R pengy:pengy /app /data
@@ -62,6 +105,6 @@ VOLUME ["/data"]
 EXPOSE 47800
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 47800) + '/.well-known/mempengy').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 47800) + '/readyz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "apps/server/dist/index.js", "--static-dir", "apps/web/dist"]

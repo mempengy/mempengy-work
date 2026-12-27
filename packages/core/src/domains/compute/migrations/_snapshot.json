@@ -43,6 +43,47 @@
           "columns": ["owner_id"]
         }
       ]
+    },
+    "compute_join_tokens": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "workspace_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "label": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "secret_hash": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "expires_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "compute_join_tokens_owner",
+          "columns": ["owner_id"]
+        }
+      ]
     }
   }
 }

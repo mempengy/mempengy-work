@@ -50,6 +50,39 @@ export function createDatabaseRuntimeStore(db: AppDb): RuntimeStore {
 
       return rows.map(runtimeOf);
     },
+    putToken: async (token) => {
+      await runUnscoped(() =>
+        db
+          .insertInto('compute_join_tokens')
+          .values({
+            id: token.tokenId,
+            owner_id: token.ownerId,
+            workspace_id: token.workspaceId,
+            label: token.label,
+            secret_hash: token.secretHash,
+            expires_at: token.expiresAt
+          })
+          .execute()
+      );
+    },
+    takeToken: async (tokenId) =>
+      runUnscoped(async () => {
+        const row = await db.selectFrom('compute_join_tokens').selectAll().where('id', '=', tokenId).executeTakeFirst();
+        // The delete decides who has it: only one of two racing takers deletes a row.
+        const removed = row ? await db.deleteFrom('compute_join_tokens').where('id', '=', tokenId).executeTakeFirst() : undefined;
+        if (!row || Number(removed?.numDeletedRows ?? 0) === 0) {
+          return null;
+        }
+
+        return {
+          tokenId: row.id,
+          ownerId: row.owner_id,
+          workspaceId: row.workspace_id,
+          label: row.label,
+          secretHash: row.secret_hash,
+          expiresAt: Number(row.expires_at)
+        };
+      }),
     touch: async (runtimeId, at) => {
       await runUnscoped(() => db.updateTable('compute_runtimes').set({ last_seen_at: at }).where('id', '=', runtimeId).execute());
     }

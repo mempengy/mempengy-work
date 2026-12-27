@@ -19,7 +19,9 @@ export const computeHandlers = ({ runtimes }: Deps) =>
         throw new Error('Give the computer a name of up to 80 characters.');
       }
 
-      return runtimes.issue(currentOwnerId(), name, workspaceId ? String(workspaceId) : '');
+      const { token, expiresAt } = await runtimes.issueJoinToken(currentOwnerId(), name, workspaceId ? String(workspaceId) : '');
+
+      return { joinToken: token, expiresAt };
     },
     'compute:remove': (_e, runtimeId) => runtimes.revoke(String(runtimeId), currentOwnerId())
   }) satisfies Partial<Handlers>;

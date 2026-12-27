@@ -13,7 +13,8 @@ Options:
       --data-dir <dir>             Where this runtime keeps its own files (default: ~/.mempengy-compute)
   -h, --help                       Show this help
 
-The runtime credential comes from PENGY_COMPUTE_CREDENTIAL, so it does not show in the process list.
+The first time, give the join code the server showed in PENGY_JOIN_TOKEN (so it does not show in the process list). The computer trades it
+for its own key, keeps that in its data folder, and later starts need no code. A key given in PENGY_COMPUTE_CREDENTIAL is used as it is.
 Set HTTPS_PROXY if the network needs a proxy.
 `;
 
@@ -21,6 +22,7 @@ export interface ParsedComputeArgs {
   kind: 'run' | 'help';
   hubUrl: string;
   credential: string;
+  joinToken: string;
   dataDir: string;
 }
 
@@ -29,6 +31,7 @@ export function parseComputeArgs(argv: string[], env: NodeJS.ProcessEnv = proces
     kind: 'run' as 'run' | 'help',
     hubUrl: env.PENGY_HUB_URL ?? '',
     credential: env.PENGY_COMPUTE_CREDENTIAL ?? '',
+    joinToken: env.PENGY_JOIN_TOKEN ?? '',
     dataDir: join(homedir(), '.mempengy-compute')
   };
   for (let i = 0; i < argv.length; i++) {
@@ -64,10 +67,6 @@ export function parseComputeArgs(argv: string[], env: NodeJS.ProcessEnv = proces
     new URL(parsed.hubUrl);
   } catch {
     throw new CliUsageError(`"${parsed.hubUrl}" is not a web address.`);
-  }
-
-  if (!parsed.credential) {
-    throw new CliUsageError('Missing the runtime credential. Set PENGY_COMPUTE_CREDENTIAL to the one the server gave you.');
   }
 
   return parsed;

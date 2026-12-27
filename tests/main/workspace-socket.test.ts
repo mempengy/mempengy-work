@@ -88,7 +88,6 @@ test('a wrong or revoked credential is turned away at the door', async () => {
 
 test('compute arguments name the server and take the credential from the environment', () => {
   assert.throws(() => parseComputeArgs([], {}), /Missing the server address/);
-  assert.throws(() => parseComputeArgs(['--hub', 'https://x.example'], {}), /Missing the runtime credential/);
   assert.throws(() => parseComputeArgs(['--hub', 'nope'], { PENGY_COMPUTE_CREDENTIAL: 'c' }), /not a web address/);
   const parsed = parseComputeArgs(['--hub', 'https://x.example'], { PENGY_COMPUTE_CREDENTIAL: 'c' });
   assert.equal(parsed.credential, 'c');

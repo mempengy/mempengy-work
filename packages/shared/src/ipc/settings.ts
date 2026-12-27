@@ -80,10 +80,14 @@ export interface ComputeRuntimeInfo {
   lastSeenAt: number | null;
 }
 
-/** What the person is given once, when a runtime is joined. The credential is not kept and cannot be shown again. */
+/**
+ * What the person is given once, to add a computer: a token that works once and for a short while. The computer trades it for its own
+ * long-lived key when it first connects, so that key is never shown or typed.
+ */
 export interface ComputeJoin {
-  runtimeId: string;
-  credential: string;
+  joinToken: string;
+  /** When the token stops working, in ms since 1970. */
+  expiresAt: number;
 }
 
 /** Token usage over the last days, by the computer's local date. */

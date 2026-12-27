@@ -20,7 +20,7 @@ import type { StorageLimits } from '@mempengy/core/blob-quota';
 import { createHeadlessFrameServer } from '@mempengy/core/frame-scheme';
 import { initializeOAuthThemeTokens } from '@mempengy/core/oauth-page';
 import { appPaths } from '@mempengy/core/paths';
-import type { BlobStore } from '@mempengy/core/storage';
+import { isDatabaseReady, type BlobStore } from '@mempengy/core/storage';
 import type { EventHub, HostPlatform } from '@mempengy/core/platform/types';
 import { setEventHub } from '@mempengy/core/push';
 import type { SessionStore } from '@mempengy/core/sessions';
@@ -41,6 +41,8 @@ export interface CoreRuntime {
   desktopKeys?: DesktopKeys;
   /** Where compute runtimes dial in. */
   compute: ComputeEndpoint;
+  /** Whether the database answers: what `/readyz` reports. */
+  isReady(): Promise<boolean>;
   shutdown(): Promise<void>;
 }
 
@@ -61,6 +63,8 @@ export interface BootCoreOptions {
   appPath?: string;
   platform: HostPlatform;
   events: EventHub;
+  /** False when this process only coordinates (a deployment that sends commands to joined computers). Default true. */
+  hasLocalCompute?: boolean;
 }
 
 function loadOAuthThemeCss(appPath?: string): string {
@@ -180,6 +184,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     canWake: (id) => runs!.runs.canWake(id),
     sessionStatus: (id) => sessions?.statusOf(id) ?? null,
     shutdown,
+    hasLocalCompute: options.hasLocalCompute,
     platform: {
       featureList: headlessFeatures,
       windowOfSender: () => undefined,
@@ -311,6 +316,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     handleOAuthCallback: (url) => oauthCallbackHub.handleCallback(url),
     desktopKeys,
     compute: services.runtimes,
+    isReady: () => isDatabaseReady(models.appDb),
     clearModelAuthorizations: () => managedProviders.forEach((provider) => provider.clearCache()),
     shutdown: async () => {
       await shutdown.run();

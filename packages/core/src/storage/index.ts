@@ -27,5 +27,6 @@ export {
 } from './contracts/schema';
 export { buildSearchSnippet, insertReturningId, searchWords } from './helpers';
 export { compileNamedMigrations, inMemoryMigrationProvider, runNamedMigrations, type MigrationMap, type RunMigrationsOptions } from './migrator';
+export { isDatabaseReady, probeBlobStore, probeDatabase, type DatabaseProbe } from './probe';
 export { openDatabaseHandle, storageRegistry, StorageRegistry, type DomainMigrationSpec, type StorageRegistryOptions } from './registry';
 export { createSchemaCompiler, type ColumnTypeMapper } from './schema-compiler';

@@ -9,6 +9,7 @@ import { basename, extname, normalize, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { LoginThrottle } from './hub/throttle';
 import { keepAlive, linkOfSocket, type ComputeEndpoint } from '@mempengy/core/workspace/remote';
 import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
 import {
@@ -52,6 +53,10 @@ export interface HttpServerOptions {
   desktopKeys?: DesktopKeys;
   /** Where compute runtimes dial in with their own credential, on `/api/compute`. Without it the path does not exist. */
   compute?: ComputeEndpoint;
+  /** Whether this process can take work now (its database answers). Without it `/readyz` is as `/healthz`. */
+  isReady?: () => Promise<boolean>;
+  /** Which roles this process runs, told on `/healthz` and `/readyz`. */
+  roles?: readonly string[];
   /** Where sessions and pairing codes live. Defaults to in-memory stores, which suit a single replica. */
   state?: Pick<ServerState, 'sessions' | 'pairing'>;
   /** Makes the Hub's sign-in layer from the server's session handling. Without it the server is single-user and uses `token`. */
@@ -329,9 +334,18 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
   };
   const hostInfo = { name: discovery.name, mode: discovery.mode, auth: discovery.auth };
 
+  const joinFailures = new LoginThrottle({ maxFailures: 10, windowMs: 60_000 });
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
     const { pathname } = url;
+
+    // Liveness and readiness, for Compose and Kubernetes: no sign-in, and nothing about users.
+    if (request.method === 'GET' && (pathname === '/healthz' || pathname === '/readyz')) {
+      const isReady = pathname === '/healthz' || !options.isReady || (await options.isReady());
+      sendJson(response, isReady ? 200 : 503, { ok: isReady, roles: options.roles ?? ['control', 'loop'] }, { 'cache-control': 'no-store' });
+
+      return;
+    }
 
     // Public discovery endpoint (never requires auth).
     if (request.method === 'GET' && pathname === '/.well-known/mempengy') {
@@ -342,6 +356,33 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // The Hub's own sign-in routes: provider list, login form, callbacks. A module registers none.
     if (hub && (await handleHubAuthRoute({ hub, sendJson, readBody, isSameOrigin: isAllowedWsOrigin }, request, response, url))) {
+      return;
+    }
+
+    // A computer's first contact: a single-use join token for its own credential. Not a user session; the token is the proof.
+    if (request.method === 'POST' && pathname === '/api/compute/join' && options.compute) {
+      if (joinFailures.retryAfterSeconds(request.socket.remoteAddress ?? '') > 0) {
+        sendJson(response, 429, { ok: false, error: 'Too many wrong join codes. Wait a minute.' });
+
+        return;
+      }
+
+      try {
+        const raw = await readBody(request, MAX_AUTH_BYTES);
+        const body = JSON.parse(raw.toString('utf8')) as { token?: unknown };
+        const joined = typeof body.token === 'string' ? await options.compute.redeemJoinToken(body.token) : null;
+        if (!joined) {
+          joinFailures.recordFailure(request.socket.remoteAddress ?? '');
+          sendJson(response, 401, { ok: false, error: 'The join code is wrong, used, or out of time.' });
+
+          return;
+        }
+
+        sendJson(response, 200, joined, { 'cache-control': 'no-store' });
+      } catch {
+        sendJson(response, 400, { ok: false, error: 'Invalid join request.' });
+      }
+
       return;
     }
 

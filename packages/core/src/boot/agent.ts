@@ -47,6 +47,8 @@ export interface AgentParts {
   canWake: (threadId: string) => boolean;
   sessionStatus: (threadId: string) => Status | null;
   shutdown: Shutdown;
+  /** False on a server that only coordinates: its users' commands run on computers they have joined, never on this machine. Default true. */
+  hasLocalCompute?: boolean;
   platform?: AgentPlatform;
 }
 
@@ -180,12 +182,16 @@ export async function createAgent(parts: AgentParts) {
   const local = createLocalWorkspace({ sandbox, jobs: services.jobs, search: services.search, snapshots: stores.snapshots });
   // A user whose compute runtime has dialed in is served by it; everyone else by this machine.
   await services.runtimes.load();
-  const workspace = routeWorkspace(local, () => {
-    const chat = threads.cached(currentChatId());
-    const ownerId = currentOwnerId() === LOCAL_OWNER_ID && chat ? chat.ownerId : currentOwnerId();
+  const workspace = routeWorkspace(
+    local,
+    () => {
+      const chat = threads.cached(currentChatId());
+      const ownerId = currentOwnerId() === LOCAL_OWNER_ID && chat ? chat.ownerId : currentOwnerId();
 
-    return services.runtimes.runtimeFor(ownerId, chat?.workspaceId ?? '')?.workspace;
-  });
+      return services.runtimes.runtimeFor(ownerId, chat?.workspaceId ?? '')?.workspace;
+    },
+    { hasLocalCompute: parts.hasLocalCompute }
+  );
   await stores.projects.ready();
   await threads.hydrateCache();
   const checkpointer = await DatabaseSaver.open(appDb);

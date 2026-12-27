@@ -1,0 +1,6 @@
+apiVersion: v2
+name: mempengy
+description: The mempengy server (the control role, with the loop inside it) for the `kubernetes` preset. Computers join it; it starts none yet.
+type: application
+version: 0.1.0
+appVersion: '0.1.0'

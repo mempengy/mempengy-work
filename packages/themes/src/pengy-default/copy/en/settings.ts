@@ -130,7 +130,7 @@ export default {
       add: 'Add a computer',
       namePlaceholder: 'A name for the computer, such as Work laptop',
       runThis: 'Run this on the computer, in a terminal:',
-      shownOnce: 'The key in this command is shown once. If you lose it, remove the computer and add it again.',
+      shownOnce: 'The code in this command works once, for 15 minutes. If it runs out, add the computer again.',
       done: 'Done'
     },
     cli: {

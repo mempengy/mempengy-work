@@ -26,6 +26,16 @@ export interface RuntimeSummary extends RuntimeRecord {
   lastSeenAt: number | null;
 }
 
+/** A join token as kept: who it is for, when it stops working, and a hash of its secret. */
+export interface StoredJoinToken {
+  tokenId: string;
+  ownerId: string;
+  workspaceId: string;
+  label: string;
+  secretHash: string;
+  expiresAt: number;
+}
+
 /** Where runtime records are kept. */
 export interface RuntimeStore {
   insert(runtime: StoredRuntime): Promise<void>;
@@ -35,12 +45,23 @@ export interface RuntimeStore {
   /** Every runtime of every owner, for the routing copy. */
   all(): Promise<StoredRuntime[]>;
   touch(runtimeId: string, at: number): Promise<void>;
+  putToken(token: StoredJoinToken): Promise<void>;
+  /** Removes the token and returns it, once: of two takers at the same moment, one gets it and the other gets null. */
+  takeToken(tokenId: string): Promise<StoredJoinToken | null>;
 }
 
 export function createMemoryRuntimeStore(): RuntimeStore {
   const rows = new Map<string, StoredRuntime>();
+  const tokens = new Map<string, StoredJoinToken>();
 
   return {
+    putToken: async (token) => void tokens.set(token.tokenId, token),
+    takeToken: async (tokenId) => {
+      const token = tokens.get(tokenId) ?? null;
+      tokens.delete(tokenId);
+
+      return token;
+    },
     insert: async (runtime) => void rows.set(runtime.runtimeId, runtime),
     find: async (runtimeId) => rows.get(runtimeId) ?? null,
     remove: async (runtimeId, ownerId) => rows.get(runtimeId)?.ownerId === ownerId && rows.delete(runtimeId),
@@ -105,6 +126,36 @@ export class RuntimeRegistry {
     this.remember(record);
 
     return { runtimeId, credential: `pgc_${runtimeId}.${secret}` };
+  }
+
+  /**
+   * A single-use token a person gives a computer so it can join, instead of a long-lived credential. It stops working after `ttlMs`
+   * (a quarter of an hour by default) or at its first use.
+   */
+  async issueJoinToken(ownerId: string, label: string, workspaceId = '', ttlMs = 15 * 60_000): Promise<{ token: string; expiresAt: number }> {
+    const tokenId = randomUUID();
+    const secret = randomBytes(24).toString('base64url');
+    const expiresAt = Date.now() + ttlMs;
+    await this.store.putToken({ tokenId, ownerId, workspaceId, label, secretHash: hashOf(secret), expiresAt });
+
+    return { token: `pgj_${tokenId}.${secret}`, expiresAt };
+  }
+
+  /** Turns a join token into a runtime and its credential. Null for a token that is wrong, used, or out of time; the same for all three. */
+  async redeemJoinToken(token: string | undefined): Promise<{ runtimeId: string; credential: string } | null> {
+    const match = /^pgj_([0-9a-f-]{36})\.(.+)$/.exec(token ?? '');
+    const kept = match ? await this.store.takeToken(match[1]) : null;
+    if (!kept || !match) {
+      return null;
+    }
+
+    const given = Buffer.from(hashOf(match[2]));
+    const expected = Buffer.from(kept.secretHash);
+    if (given.length !== expected.length || !timingSafeEqual(given, expected) || kept.expiresAt <= Date.now()) {
+      return null;
+    }
+
+    return this.issue(kept.ownerId, kept.label, kept.workspaceId);
   }
 
   /** Removes a runtime of `ownerId`: its credential stops working and its connection is closed. False when the owner has no such runtime. */
@@ -184,6 +235,8 @@ export class RuntimeRegistry {
 
 /** What the HTTP server needs of the registry: who a credential belongs to, and where to hand the connection. */
 export interface ComputeEndpoint {
+  /** A computer's first contact: a join token for a runtime credential. */
+  redeemJoinToken(token: string | undefined): Promise<{ runtimeId: string; credential: string } | null>;
   authenticate(credential: string | undefined): Promise<RuntimeRecord | null>;
   accept(record: RuntimeRecord, link: Link): void;
 }

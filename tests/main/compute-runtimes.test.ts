@@ -75,12 +75,16 @@ describe('the computer channels', () => {
       (e: unknown, ...args: unknown[]) => unknown
     >;
 
-  it('join, list and remove act for the signed-in user only, and never show the credential again', async () => {
+  it('join, list and remove act for the signed-in user only, and the token is traded once for the computer', async () => {
     const registry = new RuntimeRegistry();
     const channel = handlers(registry);
-    const joined = (await runAsOwner('alice', () => channel['compute:join']({}, ' Work laptop ', 'ws-1'))) as { credential: string; runtimeId: string };
+    const invited = (await runAsOwner('alice', () => channel['compute:join']({}, ' Work laptop ', 'ws-1'))) as { joinToken: string };
 
+    assert.match(invited.joinToken, /^pgj_/);
+    assert.deepEqual(await runAsOwner('alice', () => channel['compute:list']({})), [], 'nothing is listed until a computer uses the token');
+    const joined = (await registry.redeemJoinToken(invited.joinToken))!;
     assert.match(joined.credential, /^pgc_/);
+    assert.equal(await registry.redeemJoinToken(invited.joinToken), null, 'a token works once');
     const listed = (await runAsOwner('alice', () => channel['compute:list']({}))) as { label: string; workspaceId: string; isConnected: boolean }[];
     assert.deepEqual(
       listed.map((runtime) => [runtime.label, runtime.workspaceId, runtime.isConnected]),
