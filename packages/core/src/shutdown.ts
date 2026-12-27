@@ -1,4 +1,7 @@
 /** What quitting has to shut down. Each part is added where it is made, so startup that got only halfway shuts down only what it made. */
+/** The longest one step may take. */
+const STEP_TIMEOUT_MS = 5000;
+
 export class Shutdown {
   private steps: { name: string; run: () => unknown }[] = [];
 
@@ -11,10 +14,27 @@ export class Shutdown {
     for (const { name, run } of this.steps.splice(0).reverse()) {
       const report = (e: unknown) => console.warn(`[shutdown] ${name}:`, e);
       try {
-        await run();
+        await this.withinTime(name, run);
       } catch (e) {
         report(e);
       }
+    }
+  }
+
+  /** A step that hangs must not keep the app from quitting: it is named in the log and the next step runs. */
+  private async withinTime(name: string, run: () => unknown) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        console.warn(`[shutdown] ${name} took longer than ${STEP_TIMEOUT_MS} ms; carrying on without it.`);
+        resolve();
+      }, STEP_TIMEOUT_MS);
+    });
+
+    try {
+      await Promise.race([Promise.resolve().then(run), timeout]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

@@ -191,6 +191,11 @@ const windowShown = (win: BrowserWindow | undefined) =>
 const sinceStart = () => Math.round(Date.now() - (process.getCreationTime() ?? Date.now()));
 
 app.on('second-instance', (_event, argv) => {
+  // The stores are closed once quitting has begun: a window opened now would fail on them.
+  if (quitting) {
+    return;
+  }
+
   const link = argv.find((argument) => argument.startsWith('mempengy://'));
   if (link) {
     handlePairingLink(link);
@@ -246,6 +251,10 @@ app.whenReady().then(async () => {
 
   createWindow();
   app.on('activate', () => {
+    if (quitting) {
+      return;
+    }
+
     if (!mainWindow()) {
       createWindow();
     }
