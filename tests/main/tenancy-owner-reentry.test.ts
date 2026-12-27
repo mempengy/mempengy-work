@@ -1,0 +1,46 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openStores } from '../support/stores';
+import { EventBus } from '@mempengy/core/event-bus';
+import { currentOwnerId, runAsOwner } from '@mempengy/core/ownership';
+
+test('work done about a chat with no request behind it runs as the chat’s owner', async () => {
+  const { threads } = openStores();
+  const chat = await runAsOwner('hub:alice', () => threads.create(null, 'm'));
+  assert.equal(currentOwnerId(), 'local', 'nobody is asking here');
+  assert.equal(threads.ownerOf(chat.id), 'hub:alice');
+  assert.equal(
+    threads.runForChat(chat.id, () => currentOwnerId()),
+    'hub:alice'
+  );
+  assert.equal(
+    runAsOwner('hub:bob', () => threads.runForChat(chat.id, () => currentOwnerId())),
+    'hub:alice',
+    'the chat decides, not the stack'
+  );
+  assert.equal(
+    runAsOwner('hub:bob', () => threads.runForChat('unknown', () => currentOwnerId())),
+    'hub:bob',
+    'a chat that is not known leaves the owner alone'
+  );
+});
+
+test('a restart still knows every user’s chats', async () => {
+  const { threads } = openStores();
+  const alice = await runAsOwner('hub:alice', () => threads.create(null, 'm'));
+  const bob = await runAsOwner('hub:bob', () => threads.create(null, 'm'));
+  await threads.hydrateCache();
+  assert.equal(threads.ownerOf(alice.id), 'hub:alice');
+  assert.equal(threads.ownerOf(bob.id), 'hub:bob');
+});
+
+test('a listener of the bus hears an event about a chat as that chat’s owner', async () => {
+  const { threads } = openStores();
+  const chat = await runAsOwner('hub:alice', () => threads.create(null, 'm'));
+  const bus = new EventBus();
+  bus.enterChat = (threadId, work) => threads.runForChat(threadId, work);
+  const heardBy: string[] = [];
+  bus.on('turnEnded', () => heardBy.push(currentOwnerId()));
+  bus.emit('turnEnded', { threadId: chat.id, text: '', outcome: 'done' });
+  assert.deepEqual(heardBy, ['hub:alice']);
+});

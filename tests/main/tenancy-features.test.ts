@@ -7,11 +7,13 @@ import { createFeatureHost, type HostDeps } from '@mempengy/core/contrib-host/ho
 import type { FeatureContext, MainFeature } from '@mempengy/core/contrib-host/types';
 import { Changed } from '@mempengy/core/changes';
 import { scopeStoreToOwner } from '@mempengy/core/owned-stores';
-import { runAsOwner } from '@mempengy/core/ownership';
+import { currentOwnerId, runAsOwner } from '@mempengy/core/ownership';
 import { Settings } from '@mempengy/core/settings';
 import { openFeatureDatabases } from '../support/db-fixture';
 
 const cipher = { available: () => true, encrypt: (plain: string) => plain, decrypt: (sealed: string) => sealed };
+
+const heardBy: string[] = [];
 
 /** A feature that keeps what it is given at set-up, as the real ones do. */
 async function startHost(withSecretStore: boolean) {
@@ -22,7 +24,7 @@ async function startHost(withSecretStore: boolean) {
     setup: (given: FeatureContext) => {
       context = given;
 
-      return { ipc: [] };
+      return { ipc: [], hooks: { onTurnEnd: () => void heardBy.push(currentOwnerId()), notes: () => [currentOwnerId()] } };
     }
   } as unknown as MainFeature;
   const { store: settings } = scopeStoreToOwner(
@@ -45,6 +47,7 @@ async function startHost(withSecretStore: boolean) {
     astGrep: async () => null,
     invalidateAgents: () => undefined,
     windowOfSender: () => undefined,
+    runForChat: (threadId, work) => (threadId === 'alices-chat' ? runAsOwner('hub:alice', work) : work()),
     send: () => 0
   };
   const host = await createFeatureHost([feature], deps);
@@ -94,5 +97,20 @@ test("a feature's cache folder is each user's own, and the local user keeps the 
     alice,
     'the same user gets the same folder each time'
   );
+  await host.dispose();
+});
+
+test('a feature’s hooks run as the owner of the chat they are about, whoever or nothing is asking', async () => {
+  const { host } = await startHost(false);
+  const [hooks] = host.hooks;
+  assert.deepEqual(hooks.notes!('alices-chat'), ['hub:alice']);
+  assert.deepEqual(
+    runAsOwner('hub:bob', () => hooks.notes!('alices-chat')),
+    ['hub:alice']
+  );
+  assert.deepEqual(hooks.notes!('another-chat'), ['local']);
+  heardBy.length = 0;
+  hooks.onTurnEnd!('alices-chat', 'done');
+  assert.deepEqual(heardBy, ['hub:alice']);
   await host.dispose();
 });

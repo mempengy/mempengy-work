@@ -105,6 +105,11 @@ export interface FeatureContext {
   chat(threadId: string): { id: string; mode: ThreadMode; title: string } | undefined;
   /** The chat that owns what this one works on: its own id, or for a side chat or helper the chat it shares documents with. */
   resourceIdOf(threadId: string): string;
+  /**
+   * Runs `work` as the chat's owner. Use it in a timer, a listener or anything else that acts on a chat when no request is behind it, so
+   * what it writes belongs to the chat's owner and not to nobody. The host already does this for hooks and `listen`.
+   */
+  runForChat<Result>(threadId: string, work: () => Result): Result;
   /** The folder the chat works in, or null when it cannot be found. */
   rootOf(threadId: string): Promise<string | null> | string | null;
   /** The app window that made the call being answered, for a handler that needs to know which window asked. Only meaningful at the start of a handler. */

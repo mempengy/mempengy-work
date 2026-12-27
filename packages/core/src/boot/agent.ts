@@ -119,6 +119,7 @@ async function createTools(parts: AgentParts, invalidateAgents: () => void) {
       return cached ? { id: cached.id, mode: cached.mode, title: cached.title } : undefined;
     },
     resourceIdOf: (id) => threads.cachedResourceThreadId(id),
+    runForChat: (id, work) => threads.runForChat(id, work),
     rootOf: stores.rootOfThread,
     // Language servers and the like run where shell commands do, with no network.
     spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),
@@ -142,6 +143,7 @@ async function createTools(parts: AgentParts, invalidateAgents: () => void) {
     personaName: () => settings.public().profile.personaName?.trim() || theme.brand.persona
   });
   stores.artifacts.people = features.privileged.people;
+  stores.bus.enterChat = (threadId, work) => threads.runForChat(threadId, work);
   features.privileged.listen(stores.bus);
   if (ap?.observeWindows) {
     ap.observeWindows(features.windowObservers);

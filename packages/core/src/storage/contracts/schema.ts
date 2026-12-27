@@ -43,6 +43,11 @@ export interface TableDef {
   primaryKey?: readonly string[];
   indexes?: readonly IndexDef[];
   fullTextIndexes?: readonly FullTextIndexDef[];
+  /**
+   * A feature table that holds nothing of any user's (a catalogue the whole deployment shares). Every other table of a feature belongs to
+   * whoever wrote the row, and each user sees only their own.
+   */
+  shared?: true;
 }
 
 export interface SchemaDef {

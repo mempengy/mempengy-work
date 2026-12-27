@@ -13,6 +13,8 @@ type Listener<Name extends keyof AppEvents> = (event: AppEvents[Name]) => void;
 /** The core says what happened; features listen. A listener that throws is skipped, so one feature cannot stop the others hearing it. */
 export class EventBus {
   private listeners = new Map<keyof AppEvents, Set<Listener<keyof AppEvents>>>();
+  /** Runs a listener as the owner of the chat the event is about. Set once the chats are known; until then listeners run as the emitter. */
+  enterChat: <Result>(threadId: string, work: () => Result) => Result = (_threadId, work) => work();
 
   /** Returns a function that stops listening. */
   on<Name extends keyof AppEvents>(name: Name, listener: Listener<Name>): () => void {
@@ -26,7 +28,7 @@ export class EventBus {
   emit<Name extends keyof AppEvents>(name: Name, event: AppEvents[Name]) {
     for (const listener of [...(this.listeners.get(name) ?? [])]) {
       try {
-        listener(event);
+        this.enterChat(event.threadId, () => listener(event));
       } catch (e) {
         console.error(`A listener of "${name}" failed:`, e);
       }
