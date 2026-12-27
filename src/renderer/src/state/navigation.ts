@@ -201,8 +201,15 @@ export async function newThread(projectId?: string | null, record = true) {
   setActiveThread(null);
   // A new chat starts with the right pane closed. Focusing a pane that already has one is not starting it, and keeps it as it was.
   newChatStarted.value = { paneId: focusedPaneId.peek() };
-  const openPid = openThread?.projectId && projectById(openThread.projectId) ? openThread.projectId : null;
-  const inheritedPid = openThread ? openPid : focusedNewChat().projectId;
+  const activeWsId = activeWorkspaceId.peek();
+  const inActiveWorkspace = (candidateId: string | null | undefined) => {
+    const project = candidateId ? projectById(candidateId) : undefined;
+
+    return project && (!activeWsId || project.workspaceId === activeWsId) ? project.id : null;
+  };
+
+  const openPid = inActiveWorkspace(openThread?.projectId);
+  const inheritedPid = openThread ? openPid : inActiveWorkspace(focusedNewChat().projectId);
   const pid = projectId !== undefined ? projectId : inheritedPid;
   changeNewChat({ mode: appMode.value });
   // Focus immediately rather than waiting on the projects:activate IPC round-trip.

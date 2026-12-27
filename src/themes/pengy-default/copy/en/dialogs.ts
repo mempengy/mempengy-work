@@ -41,6 +41,8 @@ export default {
     new: 'New workspace',
     rename: 'Rename workspace',
     create: 'Create workspace',
+    createIn: (place: string) => `Create in ${place}`,
+    location: 'Location',
     example: 'e.g. Work, Personal, Client Acme',
     detail: 'Workspaces organize your projects without requiring a folder on disk.'
   },

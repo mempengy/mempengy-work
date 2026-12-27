@@ -1,7 +1,7 @@
 import { Cloud, Monitor } from 'lucide-preact';
 import type { Place } from '../../../shared/places';
 import { cn } from '@/lib/utils';
-import { places, placeOf } from '../state/library';
+import { places, placeFilter, placeOf } from '../state/library';
 import { useEffect, useState } from 'preact/hooks';
 import type { ProjectInfo, WorkspaceInfo } from '../../../shared/ipc';
 import { appMode, baseName, createProject, createWorkspace, renameWorkspace, updateProject, workspaceTree } from '@/state';
@@ -26,11 +26,16 @@ export function WorkspaceDialog({
   workspace: WorkspaceInfo | null;
 }) {
   const [name, setName] = useState('');
+  const [targetPlace, setTargetPlace] = useState('');
   const [busy, setBusy] = useState(false);
+  const hosts = places.value;
+  const showLocation = !workspace && hosts.length > 0;
+  const targetLabel = hosts.find((host) => host.id === targetPlace)?.name ?? copy.sidebar.footer.computer;
 
   useEffect(() => {
     if (open) {
       setName(workspace?.name ?? '');
+      setTargetPlace(placeFilter.peek());
     }
   }, [open, workspace]);
 
@@ -45,7 +50,7 @@ export function WorkspaceDialog({
       if (workspace) {
         await renameWorkspace(workspace.id, name.trim());
       } else {
-        await createWorkspace(name.trim());
+        await createWorkspace(name.trim(), targetPlace || null);
       }
 
       onOpenChange(false);
@@ -54,25 +59,54 @@ export function WorkspaceDialog({
     }
   };
 
+  let submitLabel = copy.dialogs.workspace.create;
+  if (workspace) {
+    submitLabel = copy.common.save;
+  } else if (showLocation) {
+    submitLabel = copy.dialogs.workspace.createIn(targetLabel);
+  }
+
   return (
     <Modal
       open={open}
       onOpenChange={onOpenChange}
       title={workspace ? copy.dialogs.workspace.rename : copy.dialogs.workspace.new}
       description={copy.dialogs.workspace.detail}
-    >
-      <form onSubmit={submit} class="space-y-4">
-        <div>
-          <Label class="mb-1.5">{copy.common.name}</Label>
-          <Input autoFocus placeholder={copy.dialogs.workspace.example} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-        </div>
-        <div class="flex justify-end gap-2">
+      footer={
+        <div class="ml-auto flex items-center gap-2">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             {copy.common.cancel}
           </Button>
-          <Button type="submit" disabled={busy || !name.trim()}>
-            {workspace ? copy.common.save : copy.dialogs.workspace.create}
+          <Button type="submit" form="workspace-dialog-form" disabled={busy || !name.trim()}>
+            {submitLabel}
           </Button>
+        </div>
+      }
+    >
+      <form id="workspace-dialog-form" onSubmit={submit} class="space-y-4">
+        {showLocation && (
+          <div class="enter space-y-1.5">
+            <Label>{copy.dialogs.workspace.location}</Label>
+            <div class="flex items-center gap-2 rounded-md border bg-background px-2.5">
+              {targetPlace ? <Cloud size={14} class="shrink-0 text-primary" /> : <Monitor size={14} class="shrink-0 text-primary" />}
+              <Select
+                value={targetPlace}
+                class="h-8 flex-1 border-0 bg-transparent px-0 text-xs font-medium shadow-none focus-visible:ring-0"
+                onChange={(event) => setTargetPlace((event.target as HTMLSelectElement).value)}
+              >
+                <option value="">{copy.sidebar.footer.computer}</option>
+                {hosts.map((host) => (
+                  <option key={host.id} value={host.id}>
+                    {host.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        )}
+        <div>
+          <Label class="mb-1.5">{copy.common.name}</Label>
+          <Input autoFocus placeholder={copy.dialogs.workspace.example} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
         </div>
       </form>
     </Modal>

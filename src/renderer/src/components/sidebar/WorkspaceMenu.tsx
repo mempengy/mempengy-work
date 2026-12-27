@@ -1,6 +1,6 @@
 import { Check, ChevronDown, Layers, Pencil, Plus, Trash2 } from 'lucide-preact';
 import type { WorkspaceInfo } from '../../../../shared/ipc';
-import { deleteWorkspace, setActiveWorkspace } from '@/state';
+import { deleteWorkspace, newThread, setActiveWorkspace, threads } from '@/state';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { copy } from '../../../../themes/active';
 
@@ -26,7 +26,16 @@ export function WorkspaceMenu({ workspaces, activeWs, onCreate, onRename }: Work
       <MenuContent class="w-60">
         <MenuLabel>{copy.sidebar.workspaces.title}</MenuLabel>
         {workspaces.map((workspace) => (
-          <MenuItem key={workspace.id} onSelect={() => setActiveWorkspace(workspace.id)}>
+          <MenuItem
+            key={workspace.id}
+            onSelect={() => {
+              setActiveWorkspace(workspace.id);
+              const hasChats = threads.value.some((thread) => thread.workspaceId === workspace.id);
+              if (!hasChats) {
+                void newThread(null);
+              }
+            }}
+          >
             <Layers size={13} class="text-muted-foreground" />
             <span class="flex-1 truncate">{workspace.name}</span>
             {workspace.id === activeWs?.id && <Check size={13} class="text-primary" />}
