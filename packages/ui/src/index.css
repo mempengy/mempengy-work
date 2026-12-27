@@ -421,6 +421,52 @@ body {
 .enter-soft {
   animation: fade-in 0.2s var(--ease) both;
 }
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+}
+@keyframes toast-nudge {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.02);
+  }
+}
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.toast-enter {
+  animation: toast-in 0.24s var(--ease) both;
+}
+.toast-exit {
+  animation: toast-out 0.17s ease-in both;
+}
+.toast-nudge {
+  animation: toast-nudge 0.22s var(--ease);
+}
 /* A tab opened in a strip that is already showing grows into its place, so what sits after it glides along instead of jumping. */
 @keyframes grow-in {
   from {
