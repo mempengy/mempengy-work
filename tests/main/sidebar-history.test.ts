@@ -30,13 +30,23 @@ test('title search finds older chats by word prefixes and tracks renames, mode a
   migrateDatabase(db);
   const threads = new ThreadStore(wrapTestDb(db));
   const oldest = await threads.create(null, '', { title: 'Café recipes' });
-  await threads.create(null, '', { title: 'Cafe recipes', mode: 'code' });
-  await threads.create(null, '', { title: 'Unrelated' });
+  const codeChat = await threads.create(null, '', { title: 'Cafe recipes', mode: 'code' });
+  const newest = await threads.create(null, '', { title: 'Unrelated' });
+  // Chats made in the same millisecond tie on time, so the order this test relies on is set outright.
+  const setUpdatedAt = db.prepare('UPDATE threads SET updated_at=? WHERE id=?');
+  [oldest, codeChat, newest].forEach((thread, order) => setUpdatedAt.run(order + 1, thread.id));
   assert.equal((await threads.page(0, 1)).rows[0].title, 'Unrelated');
-  assert.deepEqual(await threads.searchTitles('rec caf', 'work'), [oldest]);
+  const matches = await threads.searchTitles('rec caf', 'work');
+  assert.deepEqual(
+    matches.map((thread) => thread.id),
+    [oldest.id]
+  );
   db.prepare('UPDATE threads SET title=? WHERE id=?').run('Revised plan', oldest.id);
   assert.deepEqual(await threads.searchTitles('rec caf', 'work'), []);
   assert.equal((await threads.searchTitles('rev pla', 'work'))[0].id, oldest.id);
+  // The title index is keyed by the chat's rowid, and deleting the chat takes its row out.
+  const { rowid } = db.prepare('SELECT rowid FROM threads WHERE id=?').get(oldest.id) as { rowid: number };
+  assert.notEqual(db.prepare('SELECT rowid FROM thread_titles_fts WHERE rowid=?').get(rowid), undefined);
   db.prepare('DELETE FROM threads WHERE id=?').run(oldest.id);
-  assert.equal(db.prepare('SELECT * FROM thread_titles WHERE thread_id=?').get(oldest.id), undefined);
+  assert.equal(db.prepare('SELECT rowid FROM thread_titles_fts WHERE rowid=?').get(rowid), undefined);
 });
