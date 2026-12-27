@@ -23,9 +23,9 @@ export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggle
           <MenuTrigger asChild>
             <button
               type="button"
-              class="flex w-full items-center gap-2 rounded-lg p-1.5 text-left transition-colors hover:bg-accent data-[state=open]:bg-accent"
+              class="flex w-full items-center gap-2 rounded-md p-1.5 text-left transition-colors hover:bg-accent data-[state=open]:bg-accent"
             >
-              <div class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <div class="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
                 <Cloud size={15} />
               </div>
               <div class="min-w-0 flex-1">
@@ -78,7 +78,7 @@ export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggle
       <div class="flex items-center gap-2">
         {isBrandPeeking.value && <Peek onDone={() => (isBrandPeeking.value = false)} />}
         <div class="group/mark flex min-w-0 flex-1 select-none items-center gap-2" onDblClick={() => (isBrandPeeking.value = true)}>
-          <div class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-foreground">
+          <div class="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-foreground">
             <Mark size={20} blink={false} />
           </div>
           <span class="min-w-0 flex-1 truncate font-brand text-[15px] font-medium">{theme.brand.shortName}</span>
