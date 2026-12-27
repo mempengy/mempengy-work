@@ -31,11 +31,20 @@ export async function loginWithToken(token: string, baseUrl = ''): Promise<{ ok:
 
 /** Requests a single-use code and hands it to the installed Desktop app. */
 export async function openInDesktop(): Promise<void> {
-  if (window.location.protocol !== 'https:') {
+  const parameters = new URLSearchParams(window.location.search);
+  const callback = parameters.get('desktopCallback');
+  const challenge = parameters.get('challenge');
+  const state = parameters.get('state');
+  const isDesktopRequest = !!callback && /^http:\/\/127\.0\.0\.1:\d+\/callback$/.test(callback) && !!challenge && !!state;
+
+  if (window.location.protocol !== 'https:' && !isDesktopRequest) {
     throw new Error('Open this cloud over HTTPS to connect the desktop app.');
   }
 
-  const response = await fetch('/api/pairing/code', { method: 'POST', credentials: 'same-origin' });
+  const response = await fetch(isDesktopRequest ? `/api/pairing/code?challenge=${encodeURIComponent(challenge)}` : '/api/pairing/code', {
+    method: 'POST',
+    credentials: 'same-origin'
+  });
   if (!response.ok) {
     throw new Error('Could not connect the desktop app.');
   }
@@ -45,9 +54,18 @@ export async function openInDesktop(): Promise<void> {
     throw new Error('Could not connect the desktop app.');
   }
 
-  const link = new URL('mempengy://connect');
-  link.searchParams.set('server', window.location.origin);
+  const link = new URL(isDesktopRequest ? callback : 'mempengy://connect');
+  if (isDesktopRequest) {
+    link.searchParams.set('state', state);
+  } else {
+    link.searchParams.set('server', window.location.origin);
+  }
+
   link.searchParams.set('code', result.code);
+  if (isDesktopRequest) {
+    window.history.replaceState(null, '', window.location.pathname);
+  }
+
   window.location.href = link.toString();
 }
 

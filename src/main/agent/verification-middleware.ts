@@ -304,7 +304,9 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
               [...root.checks.values()].every((row) => row.status === 'passed') &&
               root.checkRevision === root.revision &&
               root.revision;
-            if (!currentPass) continue;
+            if (!currentPass) {
+              continue;
+            }
             let revision: string | null = null;
             try {
               revision = (await snapshots?.track(root.root)) ?? null;
@@ -315,7 +317,9 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
               events.push(eventForRoot(request, requestId, events.length, { kind: 'reviewed', root: root.root, revision, passed: true }));
             }
           }
-          if (events.length) appendEvents(result, events, request.toolCall.id);
+          if (events.length) {
+            appendEvents(result, events, request.toolCall.id);
+          }
         }
         return result;
       }

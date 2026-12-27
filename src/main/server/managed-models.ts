@@ -6,7 +6,8 @@ import { initChatModel } from 'langchain/chat_models/universal';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../shared/ipc';
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '../agent/providers/types';
-import { ModelAuthorizationCache, validateModelHeaders, type ModelAuthorizer, type ModelAuthorizerUser } from './model-authorizer';
+import { getUser } from './identity';
+import { ModelAuthorizationCache, validateModelHeaders, type ModelAuthorizer } from './model-authorizer';
 
 interface ManagedModel {
   id: string;
@@ -24,8 +25,6 @@ interface ManagedProviderConfig {
   models: ManagedModel[];
   authorizer?: ModelAuthorizationCache;
 }
-
-const LOCAL_USER: ModelAuthorizerUser = { issuer: 'single-user-server', id: 'local', sessionGeneration: 'server', claims: {} };
 
 function object(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -134,28 +133,18 @@ function cacheLifetime(value: unknown): number {
   return seconds;
 }
 
-/** Loads administrator-controlled providers and their trusted authorizer modules at startup. */
-export async function loadManagedModels(file: string): Promise<ManagedModelProvider[]> {
-  const source = await readFile(file, 'utf8');
-  let parsed: unknown;
-  try {
-    parsed = parse(source, { uniqueKeys: true });
-  } catch {
-    throw new Error('Invalid provider configuration YAML');
-  }
-
-  const document = object(parsed, 'provider configuration');
-  if (document.version !== 1 || !Array.isArray(document.providers)) {
-    throw new Error('Invalid provider configuration version or providers');
-  }
-
-  const maxCacheTtlSeconds = cacheLifetime(document.maxCacheTtlSeconds);
-
-  const authorizers = new Map<string, ModelAuthorizationCache>();
+async function loadAuthorizers(file: string, document: Record<string, unknown>, authorizers: Map<string, ModelAuthorizationCache>, maxCacheTtlSeconds: number) {
   const definitions = document.modelAuthorizers === undefined ? {} : object(document.modelAuthorizers, 'model authorizers');
   for (const [id, value] of Object.entries(definitions)) {
     identifier(id, 'authorizer ID');
     const definition = object(value, 'model authorizer');
+    const permissions = object(definition.userCredentials ?? {}, 'userCredentials');
+    for (const [key, value] of Object.entries(permissions)) {
+      if (!['accessToken', 'refreshToken'].includes(key) || typeof value !== 'boolean') {
+        throw new Error('Invalid authorizer credential permission');
+      }
+    }
+
     const modulePath = resolve(dirname(resolve(file)), string(definition.module, 'authorizer module'));
     let authorizer: ModelAuthorizer;
     try {
@@ -175,8 +164,40 @@ export async function loadManagedModels(file: string): Promise<ManagedModelProvi
       throw new Error(`Invalid model authorizer ${id}`);
     }
 
-    authorizers.set(id, new ModelAuthorizationCache(authorizer, { maxTtlSeconds: maxCacheTtlSeconds, timeoutMs: 10000, maxEntries: 1000 }));
+    const restricted: ModelAuthorizer = {
+      authorize: (input) => {
+        const { credentials, ...user } = structuredClone(input.user);
+        const allowed = {
+          ...(permissions.accessToken && credentials?.accessToken ? { accessToken: credentials.accessToken } : {}),
+          ...(permissions.refreshToken && credentials?.refreshToken ? { refreshToken: credentials.refreshToken } : {})
+        };
+
+        return authorizer.authorize({ ...input, user: { ...user, ...(Object.keys(allowed).length ? { credentials: allowed } : {}) } });
+      }
+    };
+    authorizers.set(id, new ModelAuthorizationCache(restricted, { maxTtlSeconds: maxCacheTtlSeconds, timeoutMs: 10000, maxEntries: 1000 }));
   }
+}
+
+/** Loads administrator-controlled providers and their trusted authorizer modules at startup. */
+export async function loadManagedModels(file: string): Promise<ManagedModelProvider[]> {
+  const source = await readFile(file, 'utf8');
+  let parsed: unknown;
+  try {
+    parsed = parse(source, { uniqueKeys: true });
+  } catch {
+    throw new Error('Invalid provider configuration YAML');
+  }
+
+  const document = object(parsed, 'provider configuration');
+  if (document.version !== 1 || !Array.isArray(document.providers)) {
+    throw new Error('Invalid provider configuration version or providers');
+  }
+
+  const maxCacheTtlSeconds = cacheLifetime(document.maxCacheTtlSeconds);
+
+  const authorizers = new Map<string, ModelAuthorizationCache>();
+  await loadAuthorizers(file, document, authorizers, maxCacheTtlSeconds);
 
   const seen = new Set<string>();
 
@@ -219,7 +240,7 @@ export class ManagedModelProvider implements ModelProvider {
       label: config.name,
       source: 'server',
       mark: config.name.slice(0, 2).toUpperCase(),
-      auth: [{ kind: 'url', defaultUrl: config.baseUrl }],
+      auth: [{ kind: 'url', defaultUrl: '' }],
       supportsToolResultImages: false,
       supportsUsageLimits: false
     };
@@ -231,7 +252,7 @@ export class ManagedModelProvider implements ModelProvider {
     }
 
     return this.config.authorizer.authorize({
-      user: LOCAL_USER,
+      user: getUser(),
       provider: { id: this.config.id, name: this.config.name },
       model: { id: model.id, upstreamModel: model.model, name: model.name }
     });
@@ -268,6 +289,10 @@ export class ManagedModelProvider implements ModelProvider {
         throw new Error('Model access denied');
       }
 
+      if (model.capabilities?.tools === false && ((await request.clone().json()) as { tools?: unknown[] }).tools?.length) {
+        throw new Error('This model does not support tools');
+      }
+
       const merged = new Headers(request.headers);
       merged.delete('authorization');
       for (const [name, value] of Object.entries({ ...this.config.headers, ...decision.headers })) {
@@ -294,6 +319,7 @@ export class ManagedModelProvider implements ModelProvider {
     return (await initChatModel(model.model, {
       modelProvider: 'openai',
       apiKey: 'managed',
+      maxRetries: 0,
       callbacks: context.callbacks,
       configuration: { baseURL: this.config.baseUrl, fetch: requestFetch },
       ...(variant ? { reasoningEffort: variant } : {})

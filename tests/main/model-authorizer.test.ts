@@ -45,6 +45,26 @@ describe('model authorizer cache', () => {
     assert.equal(calls, 2);
   });
 
+  it('aborts a slow hook and never caches its result', async () => {
+    let attempts = 0;
+    let signal: AbortSignal | undefined;
+    const cache = new ModelAuthorizationCache(
+      {
+        authorize: (request) => {
+          signal = request.signal;
+          attempts++;
+
+          return new Promise(() => {});
+        }
+      },
+      { maxTtlSeconds: 30, timeoutMs: 10, maxEntries: 5 }
+    );
+    await assert.rejects(cache.authorize(input('a')), /Model authorization failed/);
+    assert.ok(signal?.aborted);
+    await assert.rejects(cache.authorize(input('a')), /Model authorization failed/);
+    assert.equal(attempts, 2);
+  });
+
   it('rejects transport-controlled and malformed headers', () => {
     assert.deepEqual(validateModelHeaders({ Authorization: 'Bearer test' }), { authorization: 'Bearer test' });
     assert.throws(() => validateModelHeaders({ Host: 'example.org' }));

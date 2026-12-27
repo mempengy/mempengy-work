@@ -139,12 +139,14 @@ export class Settings {
     return this.stored.ollamaUrl;
   }
 
+  sessionModel?: () => string | undefined;
+
   get activeModel() {
-    return this.stored.activeModel;
+    return this.sessionModel?.() ?? this.stored.activeModel;
   }
 
   get orchestrator() {
-    return this.stored.orchestrator;
+    return this.sessionModel?.() ? { ...this.stored.orchestrator, isOn: false } : this.stored.orchestrator;
   }
 
   get contextLimits() {

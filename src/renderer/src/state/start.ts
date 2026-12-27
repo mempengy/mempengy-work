@@ -1,9 +1,22 @@
 /** What the window opens on. */
 import { api } from '../api';
+import { decodePlaceId } from '../../../shared/place-id';
 import { store } from '@/lib/store';
 import { resetNav } from '../history';
 import { changeNewChat, focusedNewChat, lastPicked } from './drafts';
-import { activeId, allThreads, appMode, beginPaging, projectById, setActiveThread, setAppModeSilently, setOpenProject, threadById, threads } from './library';
+import {
+  activeId,
+  allThreads,
+  appMode,
+  beginPaging,
+  projectById,
+  refreshPlaces,
+  setActiveThread,
+  setAppModeSilently,
+  setOpenProject,
+  threadById,
+  threads
+} from './library';
 import { enterPane, newThread, openCodeFolder, selectThread } from './navigation';
 import { guarded } from './notice';
 import { syncWorkspaceSelection } from './projects';
@@ -50,7 +63,14 @@ async function startDraft(onDraftReady: () => void) {
   }
 
   // Activation queues behind app:ready in preload, before any submission the user can make.
+  const savedProject = lastPicked().projectId;
   const activated = restoreDraft();
+  void guarded(refreshPlaces()).then(() => {
+    if (savedProject && decodePlaceId(savedProject) && projectById(savedProject) && !activeId.peek() && !focusedNewChat().projectId) {
+      changeNewChat({ projectId: savedProject });
+      void setOpenProject(savedProject);
+    }
+  });
   onDraftReady();
   await activated;
   if (!settings.peek()) {
@@ -80,6 +100,7 @@ export async function initState(onDraftReady: () => void) {
     syncWorkspaceSelection(tree);
   });
 
+  await guarded(refreshPlaces());
   if (renderSurface() === 'web') {
     listenWebUrl(async (route) => {
       if (route.threadId && threadById(route.threadId)) {

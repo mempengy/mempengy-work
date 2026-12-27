@@ -1,6 +1,6 @@
 # Stage 2: Desktop, remote servers, and managed models
 
-Status: planning. Stage 1 has been tested by the project owner. This document describes the remaining Stage 2 work; a checked acceptance criterion means it has been verified, not merely implemented.
+Stage 2 covers Desktop connections to single-user servers. The project owner tested Stage 1. See [self-hosting](./self-hosting.md) for setup and [verification](#acceptance-and-verification) for the checks.
 
 ## Outcomes and order
 
@@ -10,7 +10,9 @@ Status: planning. Stage 1 has been tested by the project owner. This document de
 4. Implement the server-managed model catalog and model authorizers described below, then source-badged selection and optional in-memory BYOK. Route model calls through the server so credentials stay in the control plane.
 5. Complete place-scoped connector management, HTTPS OAuth, the control-plane HTTP MCP gateway, and mid-turn reauthentication and resume. Keep local stdio connectors local and cloud connectors on their host.
 
-The host registry in `src/main/remote/` is initial, unconnected foundation work. None of the outcomes above is complete until the corresponding end-to-end behavior is verified.
+Desktop stores connection metadata separately from encrypted credentials. The remote manager routes calls and events by place, and the server runs the models and HTTP MCP clients. For token servers the verified identity is the single server user. OAuth-capable hosts can advertise a desktop client in discovery. The authorizer receives OAuth attributes only when supplied by the host authenticator.
+
+The server hosts MCP OAuth callbacks at `/oauth/connectors/callback`. The requesting client opens the sign-in page. When an HTTP tool receives a 401 and refresh requires interaction, the run waits up to five minutes for that connector. A successful sign-in retries the interrupted request. Cancelling the run or sign-in releases the wait.
 
 ## Server-managed model configuration
 
@@ -99,7 +101,7 @@ Merge configured headers and authorizer headers case-insensitively, with authori
 
 Adapt the existing `ProviderRegistry`, provider catalog, and chat-model construction to resolve the authenticated host user at request time. Existing model instances are cached, so do not embed a particular user's headers in a shared model instance. Model discovery and source badges expose only authorized metadata; local BYOK and server-managed models remain distinguishable. Preserve existing local provider behavior.
 
-Optional Desktop BYOK is forwarded over TLS to a server-side in-memory session store only when enabled by host policy. It is scoped to the authenticated user and relevant session, never persisted or placed in compute. On disconnect, expiry, or server restart, clear it; an affected run must pause or fail with a recoverable sign-in/reconnect explanation. Define and test the exact run recovery behavior before claiming transparent resume. Managed-provider authorization does not silently gain access to BYOK credentials.
+Optional Desktop BYOK is forwarded over TLS to a server-side in-memory session store only when enabled by host policy. It is scoped to the authenticated user and relevant session, never persisted or placed in compute. On disconnect, expiry, or server restart, clear it; an affected run must pause or fail with a recoverable sign-in/reconnect explanation. After losing the key, reconnect it in Settings and resend the message. Managed-provider authorization does not silently gain access to BYOK credentials.
 
 ## Acceptance and verification
 

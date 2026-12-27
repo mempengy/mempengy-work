@@ -1,3 +1,4 @@
+import { placeOf } from '../../state/library';
 import { Folder } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
@@ -43,7 +44,7 @@ export function FolderMenu({ threadId, folder, isRunning, rowClass }: FolderMenu
   const details = useFolderDetails(threadId, folder);
   const project = usePaneProject();
   const words = copy.chat.folderMenu;
-  const isWeb = renderSurface() === 'web';
+  const isWeb = renderSurface() === 'web' || !!placeOf(threadId);
   // A worker's folder is its worktree, not the project's: changing the project from there would not move it.
   const canEditFolders = !isWeb && !!project && project.folderPath === folder;
   const url = details?.repositoryUrl;

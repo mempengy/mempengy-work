@@ -1,3 +1,6 @@
+import { currentPlace } from '../api';
+import { places } from '../state/library';
+import { webSession } from '../transport/web-session';
 import { Check, ChevronDown, ChevronRight } from 'lucide-preact';
 import type { HelperRole } from '../../../shared/ipc';
 import { useMemo, useState } from 'preact/hooks';
@@ -180,6 +183,17 @@ interface ModelListProps extends Pick<ModelOptionProps, 'current' | 'isPlain' | 
   footer?: ComponentChildren;
 }
 
+function groupLabel(appSettings: AppSettings, provider: string) {
+  const source = appSettings.providers.find((item) => item.id === provider)?.source;
+  const host = places.value.find((item) => item.id === currentPlace.value)?.name ?? webSession.value?.host.name ?? copy.model.server;
+  const label = providerLabel(provider);
+  if (source === 'server') {
+    return `${label} · ${copy.model.managed(host)}`;
+  }
+
+  return source === 'byok' ? `${label} · ${copy.model.personal}` : label;
+}
+
 function ModelList(props: ModelListProps) {
   const { settings: appSettings, grouped, current, isPlain, expandedModel, onToggle, onPickPlain, onUseChat, onClose, header, footer } = props;
 
@@ -189,14 +203,7 @@ function ModelList(props: ModelListProps) {
       {appSettings.models.length > 0 && <CommandEmpty>{copy.model.noMatch}</CommandEmpty>}
       {header}
       {grouped.map(({ provider, items }) => (
-        <CommandGroup
-          key={provider}
-          heading={
-            appSettings.providers.find((item) => item.id === provider)?.source === 'server'
-              ? `${providerLabel(provider)} · Provided by server`
-              : providerLabel(provider)
-          }
-        >
+        <CommandGroup key={provider} heading={groupLabel(appSettings, provider)}>
           {items.map((model) => (
             <ModelOption
               key={formatModelRef(model)}

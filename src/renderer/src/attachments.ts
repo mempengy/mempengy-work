@@ -1,10 +1,12 @@
 import { effect, signal } from '@preact/signals';
 import { classify, MAX_PER_MESSAGE, type Attachment } from '../../shared/attachments';
 import { notice } from './state';
-import { api } from './api';
+import { invokeAtPlace } from './api';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../themes/active';
 import { keepPerPane, keyedForPane, keyedOfPane, openPanes } from './state/pane-workspace';
+import { focusedNewChat, newChatIn } from './state/drafts';
+import { decodePlaceId } from '../../shared/place-id';
 
 export type { Attachment };
 
@@ -20,6 +22,11 @@ export const pendingOf = (key: string) => pendingByKey.value[key] ?? [];
 
 /** Read files the user picked, dropped or pasted, and hand them to the main process. Problems go to the notice bar. */
 export async function addFiles(key: string, files: File[]) {
+  const separator = key.indexOf(' ');
+  const paneId = key.slice(0, separator);
+  const threadId = key.slice(separator + 1);
+  const projectId = paneId ? newChatIn(paneId).projectId : focusedNewChat().projectId;
+  const placeId = decodePlaceId(threadId === '__new__' ? (projectId ?? '') : threadId)?.placeId ?? null;
   for (const file of files) {
     if (pendingOf(key).length >= MAX_PER_MESSAGE) {
       notice.value = copy.app.tooManyFiles(MAX_PER_MESSAGE);
@@ -34,7 +41,7 @@ export async function addFiles(key: string, files: File[]) {
         continue;
       }
 
-      const att = await api.attachments.add(file.name || 'pasted-image.png', file.type, bytes);
+      const att = await invokeAtPlace(placeId, 'attachments:add', file.name || 'pasted-image.png', file.type, bytes);
       const cur = pendingByKey.value[key] ?? [];
       pendingByKey.value = { ...pendingByKey.value, [key]: [...cur, { att, preview: att.kind === 'image' ? URL.createObjectURL(file) : undefined }] };
     } catch (e) {
@@ -51,7 +58,7 @@ export function removePending(key: string, id: string) {
   }
 
   pendingByKey.value = { ...pendingByKey.value, [key]: cur.filter((item) => item.att.id !== id) };
-  void api.attachments.remove(id);
+  void invokeAtPlace(decodePlaceId(id)?.placeId ?? null, 'attachments:remove', id);
 }
 
 /** Files picked before the chat existed go with it once it is made. */
@@ -113,7 +120,7 @@ const thumbs = new Map<string, Promise<string | null>>();
 export const thumbOf = (id: string) => {
   let thumbnail = thumbs.get(id);
   if (!thumbnail) {
-    thumbs.set(id, (thumbnail = api.attachments.data(id)));
+    thumbs.set(id, (thumbnail = invokeAtPlace(decodePlaceId(id)?.placeId ?? null, 'attachments:data', id)));
   }
 
   return thumbnail;

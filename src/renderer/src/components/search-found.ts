@@ -1,9 +1,9 @@
 /** What search asks the main process for, and how a result it found is opened. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ArtifactHit, FileHit } from '../../../shared/ipc';
-import { api } from '../api';
+import { invokeAtPlace } from '../api';
 import { activeThread, appMode, projectById, refreshThreads, selectThread, threads } from '../state';
-import { completeLibrary, threadById } from '../state/library';
+import { completeLibrary, threadById, places, placeFilter, placeOf } from '../state/library';
 import { setPane } from '../layout';
 import { openTab, type Tab } from '../tabs';
 
@@ -34,7 +34,15 @@ export function useFound<Hit>(query: string, ask: (query: string) => Promise<Hit
   return [hits, setHits] as const;
 }
 
-export const findTitles = (query: string) => api.threads.titles(query, appMode.value);
+async function searchPlaces<Hit>(search: (id: string | null) => Promise<Hit[]>) {
+  const filter = placeFilter.peek();
+  const targets = [null, ...places.peek().map((place) => place.id)].filter((id) => filter === null || filter === (id ?? ''));
+  const results = await Promise.allSettled(targets.map(search));
+
+  return results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+}
+
+export const findTitles = (query: string) => searchPlaces((id) => invokeAtPlace(id, 'threads:titles', query, appMode.value));
 
 // A full-text hit can precede its sidebar page. Resolve owners before filtering by mode.
 async function withOwners<Hit extends { threadId: string }>(pending: Promise<Hit[]>) {
@@ -46,9 +54,10 @@ async function withOwners<Hit extends { threadId: string }>(pending: Promise<Hit
   return hits;
 }
 
-export const findMessages = (query: string) => withOwners(api.threads.search(query));
-export const findArtifacts = (query: string) => withOwners(api.artifacts.search(query, appMode.value));
-export const findFiles = (query: string) => api.files.search(query, appMode.value, activeThread()?.id ?? null);
+export const findMessages = (query: string) => withOwners(searchPlaces((id) => invokeAtPlace(id, 'threads:search', query)));
+export const findArtifacts = (query: string) => withOwners(searchPlaces((id) => invokeAtPlace(id, 'artifacts:search', query, appMode.value)));
+export const findFiles = (query: string) =>
+  searchPlaces((id) => invokeAtPlace(id, 'files:search', query, appMode.value, placeOf(activeThread()?.id) === id ? (activeThread()?.id ?? null) : null));
 
 async function show(threadId: string, tab: Tab) {
   await selectThread(threadId);
@@ -77,7 +86,7 @@ export async function openFile(hit: FileHit) {
     return;
   }
 
-  const created = await api.threads.create(undefined, project.id, project.workspaceId, project.mode);
+  const created = await invokeAtPlace(placeOf(project.id), 'threads:create', undefined, project.id, project.workspaceId, project.mode);
   await refreshThreads();
 
   return show(created.id, tab);

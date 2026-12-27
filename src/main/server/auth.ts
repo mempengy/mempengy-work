@@ -57,9 +57,12 @@ export function formatSessionCookie(sessionId: string, secure: boolean, maxAge =
 
 /** Single-user server authenticator supporting bearer tokens and HttpOnly browser session cookies. */
 export class ServerAuth {
-  private readonly sessions = new Map<string, number>();
+  private readonly sessions = new Map<string, { expiresAt: number; generation: string }>();
 
-  constructor(private readonly expectedToken?: string) {}
+  constructor(
+    private readonly expectedToken?: string,
+    private readonly onExpire?: (generation: string) => void
+  ) {}
 
   get requiresAuth(): boolean {
     return Boolean(this.expectedToken);
@@ -75,7 +78,7 @@ export class ServerAuth {
 
   createSession(): string {
     const id = randomBytes(32).toString('hex');
-    this.sessions.set(id, Date.now() + SESSION_MAX_AGE_SECONDS * 1000);
+    this.sessions.set(id, { expiresAt: Date.now() + SESSION_MAX_AGE_SECONDS * 1000, generation: randomBytes(16).toString('hex') });
 
     return id;
   }
@@ -85,13 +88,13 @@ export class ServerAuth {
       return false;
     }
 
-    const expiresAt = this.sessions.get(sessionId);
+    const expiresAt = this.sessions.get(sessionId)?.expiresAt;
     if (expiresAt === undefined) {
       return false;
     }
 
     if (expiresAt <= Date.now()) {
-      this.sessions.delete(sessionId);
+      this.deleteSession(sessionId);
 
       return false;
     }
@@ -99,9 +102,17 @@ export class ServerAuth {
     return true;
   }
 
+  generation(id?: string) {
+    return id && this.hasSession(id) ? this.sessions.get(id)?.generation : undefined;
+  }
+
   deleteSession(sessionId: string | undefined): void {
     if (sessionId) {
+      const session = this.sessions.get(sessionId);
       this.sessions.delete(sessionId);
+      if (session) {
+        this.onExpire?.(session.generation);
+      }
     }
   }
 
@@ -118,6 +129,7 @@ export class ServerAuth {
     const header = request.headers.authorization;
     if (header?.startsWith('Bearer ')) {
       const token = header.slice('Bearer '.length).trim();
+
       return this.verifyToken(token) || this.hasSession(token);
     }
 

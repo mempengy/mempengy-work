@@ -1,5 +1,7 @@
 import { Check, CircleAlert } from 'lucide-preact';
-import { api } from '@/api';
+import { invokeAtPlace } from '@/api';
+import { usePaneThreadId } from '@/pane-context';
+import { placeOf } from '../../state/library';
 import type { McpServerInfo } from '../../../../shared/ipc';
 import { useConnectorList } from '../settings/connector-list';
 import { Alert } from '../ui/alert';
@@ -35,11 +37,12 @@ type Connectors = ReturnType<typeof useConnectorList>;
 
 /** Signing in and forgetting the sign-in, for connectors that use one. */
 function AuthActions({ server, connectors }: { server: McpServerInfo; connectors: Connectors }) {
+  const place = placeOf(usePaneThreadId());
   const { busy, signing, run, signIn } = connectors;
   const words = copy.chat.connectorDialog;
   if (signing === server.name) {
     return (
-      <Button size="sm" variant="outline" onClick={() => void api.mcp.cancelsignin(server.name)}>
+      <Button size="sm" variant="outline" onClick={() => void invokeAtPlace(place, 'mcp:cancelsignin', server.name)}>
         {copy.common.cancel}
       </Button>
     );
@@ -55,7 +58,7 @@ function AuthActions({ server, connectors }: { server: McpServerInfo; connectors
         {server.signedIn ? words.reauthenticate : words.authenticate}
       </Button>
       {server.signedIn && (
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(api.mcp.signout(server.name))}>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(invokeAtPlace(place, 'mcp:signout', server.name))}>
           {words.clear}
         </Button>
       )}
@@ -65,7 +68,7 @@ function AuthActions({ server, connectors }: { server: McpServerInfo; connectors
 
 /** One connector: whether it is connected, its sign-in, and where it came from. */
 export function ConnectorDialog({ name, onClose, onBack }: { name: string; onClose: () => void; onBack: () => void }) {
-  const connectors = useConnectorList();
+  const connectors = useConnectorList(placeOf(usePaneThreadId()));
   const server = connectors.list?.find((entry) => entry.name === name);
 
   return (

@@ -1,5 +1,7 @@
 import { Check, CircleAlert, ExternalLink } from 'lucide-preact';
-import { api } from '@/api';
+import { invokeAtPlace } from '@/api';
+import { usePaneThreadId } from '@/pane-context';
+import { placeOf } from '../../state/library';
 import { openPlugins, pluginSection } from '@/state';
 import type { McpServerInfo } from '../../../../shared/ipc';
 import type { Block } from '../../../../shared/transcript';
@@ -31,7 +33,8 @@ function describe(server: McpServerInfo, isWaiting: boolean): { title: string; d
 
 /** Where a connector the agent added stands now, with the button for what only the user can do. */
 function ConnectorState({ name }: { name: string }) {
-  const { list, err, signing, busy, signIn } = useConnectorList();
+  const place = placeOf(usePaneThreadId());
+  const { list, err, signing, busy, signIn } = useConnectorList(place);
   const server = list?.find((entry) => entry.name === name);
   // Not tried yet, or removed since: nothing to say.
   if (!server || (server.ok === undefined && !server.needsSignIn)) {
@@ -53,7 +56,7 @@ function ConnectorState({ name }: { name: string }) {
         {err && <p class="break-words text-xs text-danger">{err}</p>}
       </div>
       {isWaiting && (
-        <Button size="sm" variant="outline" onClick={() => void api.mcp.cancelsignin(name)}>
+        <Button size="sm" variant="outline" onClick={() => void invokeAtPlace(place, 'mcp:cancelsignin', name)}>
           {copy.common.cancel}
         </Button>
       )}

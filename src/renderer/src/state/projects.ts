@@ -9,6 +9,7 @@ import {
   activeWorkspaceId,
   appMode,
   fullTree,
+  mergeTree,
   refreshThreads,
   setActiveWorkspace,
   setOpenProject,
@@ -30,7 +31,7 @@ export function syncWorkspaceSelection(full: WorkspaceTree) {
 }
 
 export async function refreshWorkspaces() {
-  syncWorkspaceSelection(await api.workspaces.list());
+  syncWorkspaceSelection(mergeTree(await api.workspaces.list()));
 }
 
 export async function createWorkspace(name: string) {
@@ -40,7 +41,7 @@ export async function createWorkspace(name: string) {
     return;
   }
 
-  syncWorkspaceSelection(tree);
+  syncWorkspaceSelection(mergeTree(tree));
   const created = tree.workspaces.find((workspace) => !prev.has(workspace.id)) ?? tree.workspaces[tree.workspaces.length - 1];
   if (created) {
     setActiveWorkspace(created.id);
@@ -50,7 +51,7 @@ export async function createWorkspace(name: string) {
 export async function renameWorkspace(id: string, name: string) {
   const tree = await guarded(api.workspaces.rename(id, name));
   if (tree) {
-    syncWorkspaceSelection(tree);
+    syncWorkspaceSelection(mergeTree(tree));
   }
 }
 
@@ -60,7 +61,7 @@ export async function deleteWorkspace(id: string) {
     return;
   }
 
-  syncWorkspaceSelection(tree);
+  syncWorkspaceSelection(mergeTree(tree));
   await refreshThreads();
   if (activeId.value) {
     await selectThread(activeId.value, false);
@@ -82,7 +83,7 @@ export async function createProject(
     return undefined;
   }
 
-  syncWorkspaceSelection(tree);
+  syncWorkspaceSelection(mergeTree(tree));
 
   const created = tree.projects.filter((project) => !prev.has(project.id) && project.workspaceId === workspaceId && project.mode === mode);
 
@@ -95,7 +96,7 @@ export async function updateProject(id: string, patch: ProjectPatch) {
     return false;
   }
 
-  syncWorkspaceSelection(tree);
+  syncWorkspaceSelection(mergeTree(tree));
   if (activeProject()?.id === id) {
     await setOpenProject(id);
   }
@@ -109,7 +110,7 @@ export async function deleteProject(id: string) {
     return;
   }
 
-  syncWorkspaceSelection(tree);
+  syncWorkspaceSelection(mergeTree(tree));
   await refreshThreads();
   if (activeProjectId.value === id) {
     await setOpenProject(null);

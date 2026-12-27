@@ -146,6 +146,7 @@ export function decodeRpcValue(value: unknown): unknown {
 
 /** Well-known host discovery response (`GET /.well-known/mempengy`). */
 export interface HostDiscovery {
+  oauth?: { authorizeUrl: string; tokenUrl: string; clientId: string; scope?: string };
   name: string;
   mode: 'server' | 'hub';
   auth: 'token' | 'oauth';

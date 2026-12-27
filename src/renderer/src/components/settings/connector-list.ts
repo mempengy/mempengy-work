@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useState } from 'preact/hooks';
 import { type McpServerInfo } from '../../../../shared/ipc';
-import { api } from '@/api';
+import { api, invokeAtPlace } from '@/api';
 import { errText } from './shared';
 
 /** The configured connectors, and the calls that change them. */
-export function useConnectorList() {
+export function useConnectorList(place?: string | null) {
+  const listConnectors = useCallback(() => (place === undefined ? api.mcp.list() : invokeAtPlace(place, 'mcp:list')), [place]);
   const [list, setList] = useState<McpServerInfo[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [signing, setSigning] = useState<string | null>(null); // connector waiting for the browser
-  const run = async (request: Promise<McpServerInfo[]>) => {
+  const run = useCallback(async (request: Promise<McpServerInfo[]>) => {
     setBusy(true);
     setErr('');
     try {
@@ -23,21 +24,21 @@ export function useConnectorList() {
     } finally {
       setBusy(false);
     }
-  };
+  }, []);
 
-  useEffect(() => void run(api.mcp.list()), []);
+  useEffect(() => void run(listConnectors()), [listConnectors, run]);
   const signIn = async (serverName: string) => {
     setSigning(serverName);
     setErr('');
     try {
-      setList(await api.mcp.signin(serverName));
+      setList(await (place === undefined ? api.mcp.signin(serverName) : invokeAtPlace(place, 'mcp:signin', serverName)));
     } catch (e) {
       const message = errText(e);
       if (!/cancelled/i.test(message)) {
         setErr(message);
       }
 
-      setList(await api.mcp.list().catch(() => list));
+      setList(await listConnectors().catch(() => list));
     } finally {
       setSigning(null);
     }

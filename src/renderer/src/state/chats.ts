@@ -12,6 +12,9 @@ import {
   createdThreadIds,
   fullTree,
   projectById,
+  placeStatus,
+  placeOf,
+  refreshPlaces,
   refreshThreads,
   setActiveThread,
   setOpenProject,
@@ -105,7 +108,11 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   const newChat = focusedNewChat();
   const { mode, folderPath: pendingFolder } = newChat;
   const pid = pendingFolder ? null : newChat.projectId;
-  const wid = pid ? (projectById(pid)?.workspaceId ?? activeWorkspaceId.value) : activeWorkspaceId.value;
+  const wid = pendingFolder
+    ? (fullTree.value.workspaces.find((workspace) => !placeOf(workspace.id))?.id ?? null)
+    : pid
+      ? (projectById(pid)?.workspaceId ?? activeWorkspaceId.value)
+      : activeWorkspaceId.value;
   // Create the chat first. A newly selected folder becomes a project only after this succeeds.
   const created = await api.threads.create(undefined, pid, wid, mode, !!pendingFolder);
   let projectId = pid;
@@ -246,7 +253,12 @@ async function followOtherWindow() {
 async function followOtherWindowSettings() {
   const latest = await api.settings.get().catch(() => null);
   if (latest) {
-    settings.value = { ...latest, workspace: settings.peek()?.workspace ?? latest.workspace, recents: settings.peek()?.recents ?? latest.recents };
+    settings.value = {
+      ...latest,
+      onboarded: settings.peek()?.onboarded ?? latest.onboarded,
+      workspace: settings.peek()?.workspace ?? latest.workspace,
+      recents: settings.peek()?.recents ?? latest.recents
+    };
   }
 }
 
@@ -258,17 +270,30 @@ async function reopenOwnProject() {
   if (latest && latest.workspace !== ownFolder) {
     await setOpenProject(ownProjectId);
   } else if (latest) {
-    settings.value = latest;
+    settings.value = { ...latest, onboarded: settings.peek()?.onboarded ?? latest.onboarded };
   }
 }
 
 export function connectOtherWindows() {
+  const offPlaces = window.pengy?.on('places:changed', () => void guarded(followOtherWindow()));
+  const offStatus = window.pengy?.on('places:status', ({ placeId, status }) => {
+    placeStatus.value = { ...placeStatus.peek(), [placeId]: status };
+    if (status === 'connected') {
+      if (placeOf(activeId.peek() ?? activeProjectId.peek()) === placeId) {
+        void setOpenProject(activeProjectId.peek());
+      }
+
+      void guarded(refreshPlaces());
+    }
+  });
   const offLibrary = window.pengy?.on('library:changed', () => void followOtherWindow());
   const offSettings = window.pengy?.on('settings:changed', () => void followOtherWindowSettings());
   const onFocus = () => void reopenOwnProject();
   addEventListener('focus', onFocus);
 
   return () => {
+    offPlaces?.();
+    offStatus?.();
     offLibrary?.();
     offSettings?.();
     removeEventListener('focus', onFocus);

@@ -1,3 +1,5 @@
+import type { Place } from '../../../shared/places';
+import { places, placeOf, placeFilter } from '../state/library';
 import { useEffect, useState } from 'preact/hooks';
 import type { ProjectInfo, WorkspaceInfo } from '../../../shared/ipc';
 import { appMode, baseName, createProject, createWorkspace, renameWorkspace, updateProject, workspaceTree } from '@/state';
@@ -104,7 +106,7 @@ interface NameFieldsProps {
 
 /** The name, and for an existing project the workspace it sits in. */
 function NameFields({ name, onName, workspaceId, onWorkspace, canMove }: NameFieldsProps) {
-  const workspaces = workspaceTree.value.workspaces;
+  const workspaces = workspaceTree.value.workspaces.filter((workspace) => placeOf(workspace.id) === placeOf(workspaceId));
 
   return (
     <>
@@ -178,6 +180,36 @@ function useProjectForm(open: boolean, project: ProjectInfo | null, workspaceId:
   };
 }
 
+function ProjectTarget({ hosts, target, onPick }: { hosts: Place[]; target: string | null; onPick: (id: string) => void }) {
+  const words = copy.sidebar.footer;
+  const capabilities = hosts.find((host) => host.id === target)?.capabilities ?? [];
+
+  return (
+    <div class="space-y-2">
+      <div class="grid grid-cols-2 gap-2">
+        <Button type="button" variant={target ? 'outline' : 'default'} onClick={() => onPick('')}>
+          {words.localTarget}
+        </Button>
+        <Button type="button" variant={target ? 'default' : 'outline'} onClick={() => onPick(hosts[0].id)}>
+          {words.cloudTarget}
+        </Button>
+      </div>
+      {target && (
+        <div class="space-y-2">
+          <Select value={target} onChange={(event) => onPick(event.currentTarget.value)}>
+            {hosts.map((host) => (
+              <option key={host.id} value={host.id}>
+                {host.name}
+              </option>
+            ))}
+          </Select>
+          <p class="text-xs text-muted-foreground">{capabilities.includes('livestreamBrowser') ? words.cloudFeatures : words.cloudLimited}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ProjectDialog({
   open,
   onOpenChange,
@@ -195,11 +227,25 @@ export function ProjectDialog({
   const [busy, setBusy] = useState(false);
   // A code project always works in a folder, so the folder is required and cannot be unlinked.
   const code = (project?.mode ?? appMode.value) === 'code';
-  const isCloudWeb = renderSurface() === 'web';
+  const hosts = places.value.filter((host) => workspaceTree.value.workspaces.some((workspace) => placeOf(workspace.id) === host.id));
+  const target = placeOf(wsId);
+  const isCloudWeb = renderSurface() === 'web' || !!target;
+  const workspaces = workspaceTree.value.workspaces;
+  const selectPlace = (id: string) => {
+    setWsId(workspaces.find((workspace) => (placeOf(workspace.id) ?? '') === id)?.id ?? '');
+    setFolders([]);
+  };
+
+  useEffect(() => {
+    if (open && !project && places.peek().length) {
+      const selected = placeFilter.peek() ?? placeOf(workspaceId) ?? '';
+      setWsId(workspaceTree.peek().workspaces.find((workspace) => (placeOf(workspace.id) ?? '') === selected)?.id ?? workspaceId);
+    }
+  }, [open, project, workspaceId, setWsId]);
 
   const submit = async (e: Event) => {
     e.preventDefault();
-    if (!name.trim() || busy || (code && !folderPath)) {
+    if (!wsId || !name.trim() || busy || (code && !folderPath)) {
       return;
     }
 
@@ -223,6 +269,7 @@ export function ProjectDialog({
       description={code ? copy.dialogs.project.codeDetail : copy.dialogs.project.workDetail}
     >
       <form onSubmit={submit} class="space-y-4">
+        {!project && hosts.length > 0 && <ProjectTarget hosts={hosts} target={target} onPick={selectPlace} />}
         <NameFields name={name} onName={setName} workspaceId={wsId} onWorkspace={setWsId} canMove={!!project} />
 
         {isCloudWeb ? (
@@ -262,7 +309,7 @@ export function ProjectDialog({
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             {copy.common.cancel}
           </Button>
-          <Button type="submit" disabled={busy || !name.trim() || (code && !folderPath)}>
+          <Button type="submit" disabled={busy || !wsId || !name.trim() || (code && !folderPath)}>
             {project ? copy.common.saveChanges : copy.dialogs.project.create}
           </Button>
         </div>

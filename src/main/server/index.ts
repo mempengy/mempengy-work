@@ -27,7 +27,16 @@ async function main() {
 
   const publicUrl = argValue('--public-url') ?? process.env['PENGY_PUBLIC_URL'];
   const providersFile = argValue('--providers') ?? process.env['PENGY_PROVIDERS_FILE'];
-  const core = await bootCore({ dataDir, platform, events, blobs, publicUrl, providersFile, databaseUrl: process.env.PENGY_DATABASE_URL });
+  const core = await bootCore({
+    dataDir,
+    platform,
+    events,
+    blobs,
+    publicUrl,
+    providersFile,
+    allowByok: process.env.PENGY_ALLOW_BYOK === 'true',
+    databaseUrl: process.env.PENGY_DATABASE_URL
+  });
 
   const running = await startHttpServer(
     {
@@ -38,6 +47,7 @@ async function main() {
       handleFrameRequest: core.handleFrameRequest,
       locateWorkspaceFile: core.locateWorkspaceFile,
       handleOAuthCallback: core.handleOAuthCallback,
+      desktopKeys: core.desktopKeys,
       onLogout: core.clearModelAuthorizations,
       staticDir: existsSync(staticDir) ? staticDir : undefined,
       host: {

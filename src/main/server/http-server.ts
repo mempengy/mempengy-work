@@ -1,3 +1,6 @@
+import { requestClient } from '../platform/node-platform';
+import { requestIdentity, serverUser } from './identity';
+import type { DesktopKeys } from './byok';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, normalize, resolve, sep } from 'node:path';
@@ -30,6 +33,7 @@ export interface HttpServerOptions {
   /** Optional HTTPS OAuth connector callback handler backing `GET /oauth/connectors/callback`. */
   handleOAuthCallback?: (url: URL) => { status: number; html: string };
   /** Clear in-memory user-scoped credentials and authorization decisions after sign-out. */
+  desktopKeys?: DesktopKeys;
   onLogout?: () => void;
   /** Optional directory containing the built Vite renderer (`out/renderer`). */
   staticDir?: string;
@@ -135,12 +139,20 @@ function isAllowedWsOrigin(request: IncomingMessage): boolean {
 }
 
 /** Trust forwarded HTTPS only from a reverse proxy on the same machine. */
+function isLoopbackRequest(request: IncomingMessage) {
+  return (
+    ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress ?? '') &&
+    /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(request.headers.host ?? '')
+  );
+}
+
 function isSecurePairingRequest(request: IncomingMessage): boolean {
   if ((request.socket as { encrypted?: boolean }).encrypted) {
     return true;
   }
 
   const peer = request.socket.remoteAddress ?? '';
+
   return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer) && isSecureRequest(request);
 }
 
@@ -212,7 +224,10 @@ async function resolveBlobArgs(args: unknown[], blobs: BlobStore): Promise<{ res
 
 /** Creates and starts the transport-agnostic HTTP + WebSocket server for Mempengy Work. */
 export async function startHttpServer(options: HttpServerOptions, port = 0, host = '127.0.0.1'): Promise<RunningHttpServer> {
-  const auth = new ServerAuth(options.token);
+  const auth = new ServerAuth(options.token, (generation) => {
+    options.desktopKeys?.remove(generation);
+    options.onLogout?.();
+  });
   const pairing = new PairingCodes();
   const wss = new WebSocketServer({ noServer: true });
   const sessionSockets = new Map<string, Set<WebSocket>>();
@@ -224,8 +239,10 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     for (const socket of sessionSockets.get(sessionId) ?? []) {
       socket.close(1008, 'Session ended');
     }
+
     sessionSockets.delete(sessionId);
   };
+
   const discovery: HostDiscovery = {
     name: options.host?.name ?? `${theme.brand.shortName} Server`,
     mode: options.host?.mode ?? 'server',
@@ -286,20 +303,20 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     if (request.method === 'POST' && pathname === '/api/auth/logout') {
       if (!auth.isAuthorized(request, url) || !isAllowedWsOrigin(request)) {
         sendJson(response, 401, { ok: false, error: 'Unauthorized' });
+
         return;
       }
 
       const session = readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
-      auth.deleteSession(session);
       disconnectSession(session);
+      auth.deleteSession(session);
       const authorization = request.headers.authorization;
       if (authorization?.startsWith('Bearer ')) {
         const token = authorization.slice('Bearer '.length).trim();
-        auth.deleteSession(token);
         disconnectSession(token);
+        auth.deleteSession(token);
       }
 
-      options.onLogout?.();
       const expired = formatSessionCookie('', isSecureRequest(request), 0);
       sendJson(response, 200, { ok: true }, { 'set-cookie': expired });
 
@@ -307,16 +324,21 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     }
 
     if (request.method === 'POST' && pathname === '/api/pairing/exchange') {
-      if (!isSecurePairingRequest(request)) {
+      if (!isSecurePairingRequest(request) && !isLoopbackRequest(request)) {
         sendJson(response, 403, { ok: false, error: 'Pairing requires HTTPS.' });
+
         return;
       }
 
       try {
         const raw = await readBody(request, MAX_AUTH_BYTES);
-        const body = JSON.parse(raw.toString('utf8')) as { code?: unknown };
-        if (typeof body.code !== 'string' || !pairing.consume(body.code)) {
+        const body = JSON.parse(raw.toString('utf8')) as { code?: unknown; verifier?: string };
+        if (
+          typeof body.code !== 'string' ||
+          !pairing.consume(body.code, typeof body.verifier === 'string' ? body.verifier : undefined, !isSecurePairingRequest(request))
+        ) {
           sendJson(response, 401, { ok: false, error: 'Pairing code is invalid or expired.' });
+
           return;
         }
 
@@ -383,14 +405,50 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         return;
       }
 
-      if (request.method === 'POST' && pathname === '/api/pairing/code') {
-        if (!auth.requiresAuth || !isSecurePairingRequest(request) || !isAllowedWsOrigin(request)) {
-          sendJson(response, 403, { ok: false, error: 'Pairing requires HTTPS and a same-origin request.' });
+      const bearer = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+      const generation = auth.generation(bearer) ?? auth.generation(readCookie(request.headers.cookie, SESSION_COOKIE_NAME));
+      const user = serverUser(generation);
+      if (pathname === '/api/byok' && request.method === 'POST') {
+        const client = request.headers['x-pengy-client-id'];
+        if (!options.desktopKeys || !isSecurePairingRequest(request) || !generation || !bearer || !client || !sessionSockets.get(bearer)?.size) {
+          sendJson(response, 403, { error: 'A secure desktop session is required.' });
+
           return;
         }
 
         try {
-          sendJson(response, 200, { ok: true, code: pairing.create(), expiresIn: 60 }, { 'cache-control': 'no-store' });
+          const raw = await readBody(request, MAX_AUTH_BYTES);
+          const body = JSON.parse(raw.toString('utf8')) as { key?: unknown };
+          if (typeof body.key !== 'string' || !body.key.trim()) {
+            throw new Error('Invalid key');
+          }
+
+          const keys = options.desktopKeys;
+          await requestIdentity.run(user, () => keys.connect(body.key as string));
+          sendJson(response, 200, { ok: true }, { 'cache-control': 'no-store' });
+        } catch {
+          sendJson(response, 400, { error: 'Could not connect your personal model provider.' });
+        }
+
+        return;
+      }
+
+      if (request.method === 'POST' && pathname === '/api/pairing/code') {
+        const challenge = url.searchParams.get('challenge') ?? undefined;
+        if (challenge && !/^[a-zA-Z0-9_-]{43}$/.test(challenge)) {
+          sendJson(response, 400, { error: 'Invalid connection challenge.' });
+
+          return;
+        }
+
+        if (!auth.requiresAuth || (!isSecurePairingRequest(request) && !(challenge && isLoopbackRequest(request))) || !isAllowedWsOrigin(request)) {
+          sendJson(response, 403, { ok: false, error: 'Pairing requires HTTPS and a same-origin request.' });
+
+          return;
+        }
+
+        try {
+          sendJson(response, 200, { ok: true, code: pairing.create(challenge), expiresIn: 60 }, { 'cache-control': 'no-store' });
         } catch {
           sendJson(response, 429, { ok: false, error: 'Too many pending pairing requests.' });
         }
@@ -414,7 +472,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
           const { resolved, cleanupKeys: keys } = await resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs);
           cleanupKeys.push(...keys);
-          const result = await handler(senderId, ...resolved);
+          const result = await requestIdentity.run(user, () => requestClient.run(senderId, () => handler(senderId, ...resolved)));
           if (result === null || result === undefined) {
             response.writeHead(204);
             response.end();
@@ -460,7 +518,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
           const { resolved, cleanupKeys: keys } = await resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs);
           cleanupKeys.push(...keys);
-          const result = await handler(senderId, ...resolved);
+          const result = await requestIdentity.run(user, () => requestClient.run(senderId, () => handler(senderId, ...resolved)));
           sendJson(response, 200, { ok: true, result: encodeRpcValue(result) } satisfies RpcResponse);
         } catch (error) {
           const status = error instanceof PayloadTooLargeError ? 413 : 500;
@@ -590,6 +648,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       const cookie = readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
       const sessionId = auth.hasSession(cookie) ? cookie : bearer;
       if (sessionId && auth.hasSession(sessionId)) {
+        const generation = auth.generation(sessionId);
         const sockets = sessionSockets.get(sessionId) ?? new Set<WebSocket>();
         sockets.add(ws);
         sessionSockets.set(sessionId, sockets);
@@ -597,6 +656,9 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           sockets.delete(ws);
           if (!sockets.size) {
             sessionSockets.delete(sessionId);
+            if (generation) {
+              options.desktopKeys?.remove(generation);
+            }
           }
         });
       }
@@ -607,6 +669,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         send: <Channel extends EventChannel>(channel: Channel, payload: IpcEvents[Channel]) => {
           if (sessionId && sessionSockets.has(sessionId) && !auth.hasSession(sessionId)) {
             disconnectSession(sessionId);
+
             return false;
           }
 

@@ -1,3 +1,4 @@
+import { DesktopKeys } from './byok';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +34,7 @@ export interface CoreRuntime {
   locateWorkspaceFile(path: string, threadId?: string): Promise<string | null>;
   handleOAuthCallback(url: URL): { status: number; html: string };
   clearModelAuthorizations(): void;
+  desktopKeys?: DesktopKeys;
   shutdown(): Promise<void>;
 }
 
@@ -43,6 +45,7 @@ export interface BootCoreOptions {
   blobUrl?: string;
   publicUrl?: string;
   providersFile?: string;
+  allowByok?: boolean;
   dataDir: string;
   cacheDir?: string;
   appPath?: string;
@@ -83,16 +86,23 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
 
   const shutdown = new Shutdown();
   const managedProviders = options.providersFile ? await loadManagedModels(options.providersFile) : [];
+  const desktopKeys = options.allowByok ? new DesktopKeys() : undefined;
   const library = await openLibrary(paths, shutdown, options.database, options.databaseUrl, options.blobUrl);
   const models = createModels(paths, shutdown, library, {
     cipher: platform.cipher,
     openExternal: (url) => void platform.openExternal(url),
-    providers: managedProviders
+    providers: desktopKeys ? [...managedProviders, desktopKeys] : managedProviders
   });
+  if (desktopKeys) {
+    models.settings.sessionModel = () => desktopKeys.selected;
+    shutdown.add('desktop keys', () => desktopKeys.clearCache());
+  }
+
   for (const provider of managedProviders) {
     models.settings.setProviderModels(provider.meta.id, await provider.listModels());
     shutdown.add(`managed-provider:${provider.meta.id}`, () => provider.clearCache());
   }
+
   const frames = createHeadlessFrameServer();
   const stores = createStores(paths, models, library.projects, { frames, blobs: options.blobs, blobUrl: options.blobUrl });
   const oauthCallbackHub = new OAuthCallbackHub();
@@ -156,8 +166,29 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   });
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
+=======
+  if (desktopKeys) {
+    const update = handlers['settings:update'];
+    handlers['settings:update'] = (senderId, patch) => {
+      if (!desktopKeys.select(patch as Parameters<DesktopKeys['select']>[0])) {
+        update(senderId, patch);
+      }
+
+      return desktopKeys.publicSettings(models.settings.public());
+    };
+  }
+
+>>>>>>> 61c5a86d (Complete Stage 2 desktop cloud routing, managed models and connector reauthentication)
   const getSettings = handlers['settings:get'];
+  const activate = handlers['projects:activate'];
+  handlers['projects:activate'] = async (senderId, ...args) => {
+    const result = await activate(senderId, ...args);
+
+    return desktopKeys ? desktopKeys.publicSettings(models.settings.public()) : result;
+  };
+
   handlers['settings:get'] = async (senderId, ...args) => {
     for (const provider of managedProviders) {
       const available = await provider.listModels();
@@ -171,13 +202,35 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
       }
     }
 
-    return getSettings(senderId, ...args);
+    return desktopKeys ? desktopKeys.publicSettings(models.settings.public()) : getSettings(senderId, ...args);
   };
 
+<<<<<<< HEAD
 >>>>>>> 26e34637 (Add remote connection and managed model foundations)
   const capabilities = [...new Set(['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])].filter(
     (capability) => capability !== 'nativeBrowser'
   );
+=======
+  const managedIds = new Set(managedProviders.map((provider) => provider.meta.id));
+  if (desktopKeys) {
+    managedIds.add(desktopKeys.meta.id);
+  }
+
+  for (const channel of ['settings:setKey', 'settings:clearKey', 'providers:startDeviceAuth']) {
+    const handler = handlers[channel];
+    handlers[channel] = (senderId, provider, ...args) => {
+      if (managedIds.has(String(provider))) {
+        throw new Error('This provider is managed by the server.');
+      }
+
+      return handler(senderId, provider, ...args);
+    };
+  }
+
+  const capabilities = [
+    ...new Set(['livestreamBrowser', ...(desktopKeys ? ['byok'] : []), ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])
+  ].filter((capability) => capability !== 'nativeBrowser');
+>>>>>>> 61c5a86d (Complete Stage 2 desktop cloud routing, managed models and connector reauthentication)
 
   const workspaceFiles = new WorkspaceFiles({ projects: stores.projects, snapshots: runs.snapshots, openFolder: () => models.settings.workspace });
 
@@ -227,6 +280,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     handleFrameRequest: frames.handleRequest,
     locateWorkspaceFile: (path, threadId) => workspaceFiles.locate(path, threadId),
     handleOAuthCallback: (url) => oauthCallbackHub.handleCallback(url),
+    desktopKeys,
     clearModelAuthorizations: () => managedProviders.forEach((provider) => provider.clearCache()),
     shutdown: async () => {
       await shutdown.run();

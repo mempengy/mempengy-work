@@ -1,3 +1,4 @@
+import { placeOf } from '../../state/library';
 import { RefreshCw, Upload } from 'lucide-preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { baseName, notice } from '@/state';
@@ -90,7 +91,7 @@ export function FilesTab() {
   const [dropActive, setDropActive] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const isWeb = renderSurface() === 'web';
+  const isWeb = renderSurface() === 'web' || !!placeOf(id);
 
   const uploadFiles = async (fileList: FileList | null) => {
     if (!fileList?.length) {

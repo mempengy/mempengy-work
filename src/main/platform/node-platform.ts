@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import type { Cipher } from '../settings';
 import { EventHub, type HostPlatform } from './types';
@@ -40,6 +41,9 @@ export function createNodeCipher(secretKey = process.env['PENGY_SECRET_KEY']): C
   };
 }
 
+/** Browser actions from an RPC belong to the requesting client. */
+export const requestClient = new AsyncLocalStorage<string>();
+
 export interface NodePlatformOptions {
   appVersion?: string;
   isPackaged?: boolean;
@@ -59,7 +63,12 @@ export function createNodePlatform(options: NodePlatformOptions = {}): { platfor
     cipher,
     openExternal: async (url: string) => {
       if (/^https?:\/\//.test(url)) {
-        events.broadcast('app:openExternal', url);
+        const clientId = requestClient.getStore();
+        if (clientId) {
+          events.push(clientId, 'app:openExternal', url);
+        } else {
+          events.broadcast('app:openExternal', url);
+        }
       }
     },
     notify: () => undefined,

@@ -41,6 +41,18 @@ it('routes requests, binary arguments and events independently for two remote se
     assert.deepEqual(await transportTwo.invoke('test:echo', 'hello'), { name: 'second', value: 'hello' });
     assert.deepEqual(await transportOne.invoke('test:bytes', new Uint8Array([9, 8])), [9, 8]);
     assert.deepEqual(await transportOne.invoke('artifacts:getBytes'), new Uint8Array([1, 2, 3]));
+    const expired = new RemoteTransport(
+      first.url,
+      () => 'expired',
+      (status) => received.push(status)
+    );
+    try {
+      await assert.rejects(expired.connect());
+      assert.ok(received.includes('sign-in-required'));
+      assert.deepEqual(await transportTwo.invoke('test:echo', 'still connected'), { name: 'second', value: 'still connected' });
+    } finally {
+      expired.close();
+    }
   } finally {
     transportOne.close();
     transportTwo.close();

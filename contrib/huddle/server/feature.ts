@@ -2,7 +2,7 @@
  * The huddle as the rest of the main process sees it. It gives the core what a `contrib/` feature would (tools, run hooks,
  * handlers), and a few things only it needs: authorship of documents, and claims on them.
  */
-import { type Actor, agentActor, agentIdOf, DEFAULT_PERSONA } from '../../../src/feature-api/shared';
+import { type Actor, type ThreadItem, agentActor, agentIdOf, DEFAULT_PERSONA } from '../../../src/feature-api/shared';
 import { huddleCopy } from '../copy';
 import { PRESET_HATS } from '../common/hats';
 import {
@@ -181,7 +181,7 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
 
         return usageCache.get(key) ?? 0;
       };
-      const transcriptCache = new Map<string, import('../../../src/feature-api/shared').ThreadItem[]>();
+      const transcriptCache = new Map<string, ThreadItem[]>();
       const readTranscript = (id: string) => {
         void transcripts.load(id).then((items) => transcriptCache.set(id, items));
 

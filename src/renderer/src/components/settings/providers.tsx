@@ -1,3 +1,6 @@
+import { currentPlace, api as placesApi } from '../../api';
+import { places } from '../../state/library';
+import { guarded } from '../../state/notice';
 import { KeyRound, Plug, Plus, ShieldCheck } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { ProviderMeta } from '../../../../shared/ipc';
@@ -321,13 +324,34 @@ export function Providers() {
     return !!current.authStatus[provider.id]?.connected || !!current.keys[provider.id];
   };
 
-  const connected = current.providers.filter(isConnected);
-  const available = current.providers.filter((provider) => !isConnected(provider));
+  const host = places.value.find((place) => place.id === currentPlace.value);
+  const managed = current.providers.filter((provider) => provider.source);
+  const regular = current.providers.filter((provider) => !provider.source && (!host || isConnected(provider)));
+  const connected = regular.filter(isConnected);
+  const available = regular.filter((provider) => !isConnected(provider));
   const renderCard = (provider: ProviderMeta) =>
     isUrlOnly(provider) ? <UrlProviderCard key={provider.id} provider={provider} /> : <ProviderCard key={provider.id} provider={provider} />;
 
   return (
     <div class="grid min-w-0 gap-4">
+      {managed.map((provider) => (
+        <div key={provider.id} class="rounded-lg border p-3 text-sm">
+          {provider.label} · {copy.settings.providers.models(current.models.filter((model) => model.provider === provider.id).length)}
+        </div>
+      ))}
+      {host?.capabilities.includes('byok') && (
+        <Button
+          variant="outline"
+          onClick={async () => {
+            const result = await guarded(placesApi.places.shareKey(host.id));
+            if (result && currentPlace.peek() === host.id) {
+              settings.value = { ...result, onboarded: true };
+            }
+          }}
+        >
+          {copy.model.shareKey}
+        </Button>
+      )}
       {!current.encryptionAvailable && (
         <Alert>
           <span class="flex items-center gap-1.5">
@@ -348,13 +372,15 @@ export function Providers() {
           {available.map(renderCard)}
         </section>
       )}
-      <section class="grid min-w-0 grid-cols-1 gap-2">
-        <SectionHeading>{copy.settings.providers.custom}</SectionHeading>
-        {current.customProviders.map((custom) => (
-          <CustomCard key={custom.id} id={custom.id} />
-        ))}
-        <AddCustomProvider />
-      </section>
+      {!host && (
+        <section class="grid min-w-0 grid-cols-1 gap-2">
+          <SectionHeading>{copy.settings.providers.custom}</SectionHeading>
+          {current.customProviders.map((custom) => (
+            <CustomCard key={custom.id} id={custom.id} />
+          ))}
+          <AddCustomProvider />
+        </section>
+      )}
       {current.encryptionAvailable && (
         <p class="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
           <ShieldCheck size={12} class="shrink-0 text-success" />

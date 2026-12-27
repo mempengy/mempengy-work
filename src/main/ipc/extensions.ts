@@ -5,6 +5,7 @@ import { requireDesktop, tryElectron } from './electron-ui';
 /** The `extensions` channels. */
 export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
   ({
+    'mcp:pending': (_e, threadId) => mcp.waitingFor(threadId),
     'mcp:list': () => mcp.list(),
     'mcp:configured': () => mcp.configured(),
     'mcp:add': (_e, name, input) => mcp.save(name, input),

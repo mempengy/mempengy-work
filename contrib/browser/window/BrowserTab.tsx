@@ -13,7 +13,7 @@ import {
   dragging,
   menusOverNativeView,
   overlays,
-  renderSurface,
+  supportsNativeCapture,
   resizeIntent,
   type ContribTab,
   cn
@@ -242,7 +242,7 @@ function LivestreamSlot({ tabId, visible, title, isControlled }: { tabId: string
 
 /** In Electron, the page is a native WebContentsView laid over this slot; in Web mode, renders a CDP livestream. */
 function BrowserSlot(props: { tabId: string; visible: boolean; isOpened: boolean; title: string; isControlled: boolean }) {
-  if (renderSurface() === 'web') {
+  if (!supportsNativeCapture(props.tabId)) {
     return <LivestreamSlot tabId={props.tabId} visible={props.visible} title={props.title} isControlled={props.isControlled} />;
   }
 
@@ -514,7 +514,7 @@ export function BrowserTab({ tab, live }: { tab: ContribTab; live: boolean }) {
         <AskAreaButton isSelecting={!!shot} hasPage={!!url} onStart={() => void startSelect()} onCancel={endSelect} />
         <ControlButton tabId={tabId} pageInfo={pageInfo} />
       </div>
-      {renderSurface() === 'web' && <LivestreamBanner isControlled={Boolean(pageInfo?.controlled)} />}
+      {!supportsNativeCapture(thread) && <LivestreamBanner isControlled={Boolean(pageInfo?.controlled)} />}
       <div class="relative flex min-h-0 flex-1 flex-col">
         {window.pengy ? (
           <BrowserSlot

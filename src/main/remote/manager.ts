@@ -1,8 +1,11 @@
-import type { EventChannel,ThreadRow,WorkspaceTree } from '../../shared/ipc';
+import { setTimeout as delay } from 'node:timers/promises';
+import type { EventChannel, ThreadRow, WorkspaceTree } from '../../shared/ipc';
+import type { HostDiscovery } from '../../shared/transport';
 import type { Place, PlaceLibrary } from '../../shared/places';
 import { scopeThread, scopeWorkspaceTree } from '../../shared/place-library';
 import type { RemoteHosts } from './hosts';
 import { RemoteTransport } from './transport';
+import { remoteArguments, remoteResult, scopeRemoteEvent } from './scoped-rpc';
 
 /** Owns remote connections in the main process, keeping credentials out of windows. */
 export class RemoteManager {
@@ -18,13 +21,28 @@ export class RemoteManager {
     return this.hosts.list();
   }
 
+  saveConnection(url: string, discovery: HostDiscovery, credential: string) {
+    const existing = this.list().find((place) => place.url === url);
+    if (existing) {
+      this.reconnect(existing.id);
+      this.hosts.setCredential(existing.id, credential, discovery);
+    } else {
+      this.hosts.add(url, discovery, credential);
+    }
+  }
+
   async libraries(): Promise<PlaceLibrary[]> {
     return Promise.all(
       this.hosts.list().map(async (host): Promise<PlaceLibrary> => {
         try {
-          const [tree, threads] = await Promise.all([
-            this.invoke(host.id, 'workspaces:list', []) as Promise<WorkspaceTree>,
-            this.invoke(host.id, 'threads:list', []) as Promise<ThreadRow[]>
+          const [tree, threads] = await Promise.race([
+            Promise.all([
+              this.invoke(host.id, 'workspaces:list', []) as Promise<WorkspaceTree>,
+              this.invoke(host.id, 'threads:list', []) as Promise<ThreadRow[]>
+            ]),
+            delay(5000, undefined, { ref: false }).then(() => {
+              throw new Error('Cloud request timed out');
+            })
           ]);
 
           return { placeId: host.id, tree: scopeWorkspaceTree(host.id, tree), threads: threads.map((thread) => scopeThread(host.id, thread)) };
@@ -47,13 +65,41 @@ export class RemoteManager {
         host.url,
         () => this.hosts.credential(id),
         (status) => this.onStatus(id, status),
-        (event, payload) => this.onEvent(id, event, payload)
+        (event, payload) => this.onEvent(id, event, scopeRemoteEvent(id, event, payload))
       );
       this.connections.set(id, connection);
       void connection.connect().catch(() => undefined);
     }
 
     return connection.invoke(channel, ...args);
+  }
+
+  async invokeScoped(id: string, channel: string, args: unknown[]): Promise<unknown> {
+    if (channel.startsWith('places:') || ['settings:setKey', 'providers:addCustom'].includes(channel)) {
+      throw new Error('This action is unavailable for a remote cloud.');
+    }
+
+    const argumentsForHost = remoteArguments(id, channel, args);
+    if (channel === 'mcp:signin' || channel === 'providers:startDeviceAuth') {
+      await this.invoke(id, 'chat:attach', []);
+    }
+
+    const result = await this.invoke(id, channel, argumentsForHost);
+    if (/^(projects|workspaces|threads):(create|rename|delete|update|move|moveWorkspace|fork|createSideChat)$/.test(channel)) {
+      this.onEvent(id, 'library:changed', null);
+    }
+
+    return remoteResult(id, channel, result);
+  }
+
+  async shareKey(id: string, key: string) {
+    const host = this.list().find((place) => place.id === id);
+    if (!host?.capabilities.includes('byok')) {
+      throw new Error('This cloud does not support personal API keys.');
+    }
+
+    await this.invoke(id, 'chat:attach', []);
+    await this.connections.get(id)!.shareKey(key);
   }
 
   async remove(id: string): Promise<void> {

@@ -1,3 +1,4 @@
+import { placeOf } from '../state/library';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import type { ThreadRow } from '../../../shared/ipc';
@@ -57,7 +58,7 @@ export function ExportDialog() {
     setBusy(true);
     setError('');
     try {
-      if (renderSurface() === 'web') {
+      if (renderSurface() === 'web' || !!placeOf(target.id)) {
         const exported = await api.threads.exportMarkdown(target.id, { reasoning, toolCalls });
         saveDownload(new Blob([exported.content], { type: 'text/markdown' }), exported.filename);
         close();

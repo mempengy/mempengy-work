@@ -1,3 +1,4 @@
+import { placeOf } from '../state/library';
 import { Download, ExternalLink, FileText, FolderOpen } from 'lucide-preact';
 import type { RefObject } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -192,7 +193,7 @@ export function FilePreview({ path }: { path: string }) {
   const blobUrl = useBlobUrl(file, fileKind.mime);
   const busy = useOfficeDrawing({ host, file, path, isOffice, width, setErr });
 
-  const isWeb = renderSurface() === 'web';
+  const isWeb = renderSurface() === 'web' || !!placeOf(id);
   const run = (action: Promise<unknown>) => void action.catch((e) => setErr(errText(e)));
   const download = () => downloadWorkspaceFile(path, id);
   const openInApp = () => (isWeb ? download() : run(api.files.open(path, id)));

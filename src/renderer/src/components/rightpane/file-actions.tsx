@@ -1,3 +1,4 @@
+import { placeOf } from '../../state/library';
 import { Download, Eye, FolderOpen, Trash2 } from 'lucide-preact';
 import { useRef, useState } from 'preact/hooks';
 import { notice } from '@/state';
@@ -46,7 +47,7 @@ interface FileMenuProps {
 }
 
 export function FileMenu({ menu, threadId, onClose, onDelete }: FileMenuProps) {
-  const isWeb = renderSurface() === 'web';
+  const isWeb = renderSurface() === 'web' || !!placeOf(threadId);
 
   return (
     <Menu open={menu !== null} onOpenChange={(isOpen) => !isOpen && onClose()}>

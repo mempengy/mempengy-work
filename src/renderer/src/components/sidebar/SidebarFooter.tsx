@@ -12,11 +12,21 @@ import { ConnectedClouds } from './ConnectedClouds';
 export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
   const [peeking, setPeeking] = useState(false);
   const session = webSession.value;
+  const isPairing = session && new URLSearchParams(window.location.search).has('desktopCallback');
 
   if (session) {
     return (
       <div class="relative border-t p-2.5">
         <Menu>
+          {isPairing && (
+            <Button
+              size="sm"
+              class="mb-2 w-full enter"
+              onClick={() => void openInDesktop().catch(() => (notice.value = copy.sidebar.footer.cloudDisconnectFailed))}
+            >
+              {copy.sidebar.footer.openInDesktop}
+            </Button>
+          )}
           <MenuTrigger asChild>
             <button
               type="button"

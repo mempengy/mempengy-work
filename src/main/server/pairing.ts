@@ -1,14 +1,14 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 /** Short-lived, single-use codes are local to this server process. */
 export class PairingCodes {
-  private readonly codes = new Map<string, number>();
+  private readonly codes = new Map<string, { expiresAt: number; challenge?: string }>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  create(): string {
+  create(challenge?: string): string {
     const now = this.now();
-    for (const [code, expiresAt] of this.codes) {
+    for (const [code, { expiresAt }] of this.codes) {
       if (expiresAt <= now) {
         this.codes.delete(code);
       }
@@ -19,15 +19,19 @@ export class PairingCodes {
     }
 
     const code = randomBytes(32).toString('base64url');
-    this.codes.set(code, now + 60_000);
+    this.codes.set(code, { expiresAt: now + 60_000, challenge });
 
     return code;
   }
 
-  consume(code: string): boolean {
-    const expiresAt = this.codes.get(code);
+  consume(code: string, verifier?: string, requireChallenge = false): boolean {
+    const entry = this.codes.get(code);
     this.codes.delete(code);
 
-    return expiresAt !== undefined && expiresAt > this.now();
+    if (!entry || entry.expiresAt <= this.now() || (requireChallenge && !entry.challenge)) {
+      return false;
+    }
+
+    return !entry.challenge || (!!verifier && createHash('sha256').update(verifier).digest('base64url') === entry.challenge);
   }
 }

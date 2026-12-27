@@ -2,12 +2,16 @@
 // needs the thread reads it here when the request is sent, not when the model is built.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-const threadStorage = new AsyncLocalStorage<string>();
+const threadStorage = new AsyncLocalStorage<{ threadId: string; signal?: AbortSignal }>();
 
-export function runInThread<TResult>(threadId: string, task: () => TResult): TResult {
-  return threadStorage.run(threadId, task);
+export function runInThread<TResult>(threadId: string, task: () => TResult, signal?: AbortSignal): TResult {
+  return threadStorage.run({ threadId, signal }, task);
 }
 
 export function getCurrentThreadId(): string | undefined {
-  return threadStorage.getStore();
+  return threadStorage.getStore()?.threadId;
+}
+
+export function getRunSignal() {
+  return threadStorage.getStore()?.signal;
 }

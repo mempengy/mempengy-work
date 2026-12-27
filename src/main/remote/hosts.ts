@@ -71,12 +71,17 @@ export class RemoteHosts {
     return this.hosts.some((host) => host.id === id) ? this.secrets.key(`remote:${id}`) : undefined;
   }
 
-  setCredential(id: string, credential: string): void {
+  setCredential(id: string, credential: string, discovery?: HostDiscovery): void {
     if (!this.hosts.some((host) => host.id === id)) {
       throw new Error('Unknown cloud');
     }
 
     this.secrets.setKey(`remote:${id}`, credential);
+    if (discovery) {
+      const host = this.hosts.find((item) => item.id === id)!;
+      Object.assign(host, { name: discovery.name, mode: discovery.mode, auth: discovery.auth, capabilities: [...discovery.capabilities] });
+      writeJson(this.file, this.hosts, { mode: 0o600 });
+    }
   }
 
   remove(id: string): void {

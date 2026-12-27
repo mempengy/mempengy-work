@@ -1,3 +1,4 @@
+import { ConnectorSignIn } from './mcp-reauth';
 import { existsSync, readFileSync } from 'node:fs';
 import { Changed } from '../changes';
 import { dirname, join } from 'node:path';
@@ -76,6 +77,7 @@ export class McpManager {
   private callbackUrl?: string;
   private callbackHub?: OAuthCallbackHub;
   private extra: () => Record<string, McpServerConfig & { plugin: string }>;
+  private readonly signIns = new ConnectorSignIn();
   private flows = new Map<string, () => void>();
 
   /** `open` sends the user to a sign-in page (the system browser in the app). */
@@ -111,7 +113,22 @@ export class McpManager {
     if (auth?.type === 'oauth') {
       const provider = new PengyOAuthProvider(name, auth, { store: this.oauth, open: this.open, port: this.port, callbackUrl: this.callbackUrl });
 
-      return { conn: { ...rest, authProvider: provider.asAuthProvider() }, provider };
+      const authProvider = provider.asAuthProvider();
+      const refresh = authProvider.onUnauthorized!;
+      authProvider.onUnauthorized = async (context) => {
+        try {
+          await refresh(context);
+        } catch (error) {
+          if (!provider.needsSignIn) {
+            throw error;
+          }
+
+          await this.signIns.wait(name);
+          provider.needsSignIn = false;
+        }
+      };
+
+      return { conn: { ...rest, authProvider }, provider };
     }
 
     if (auth?.type === 'client_credentials') {
@@ -146,12 +163,16 @@ export class McpManager {
         mcpServers: { [name]: conn as Connection },
         prefixToolNameWithServerName: true,
         additionalToolNamePrefix: '',
-        throwOnLoadError: true
+        throwOnLoadError: true,
+        ...(provider ? { defaultToolTimeout: 330000 } : {})
       });
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const loadedTools = await Promise.race([
           client.getTools(),
-          new Promise<never>((_, rej) => setTimeout(() => rej(new Error(copy.system.connectors.timedOut)), 20_000))
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error(copy.system.connectors.timedOut)), 20_000);
+          })
         ]);
         all.push(...loadedTools);
         this.status.push({ server: name, ok: true, tools: loadedTools.map((tool) => tool.name) });
@@ -164,6 +185,8 @@ export class McpManager {
         }
 
         void client.close().catch(() => {});
+      } finally {
+        clearTimeout(timer);
       }
     }
 
@@ -298,6 +321,7 @@ export class McpManager {
     const servers = this.fileConfig();
     delete servers[name];
     this.write(servers);
+    this.signIns.finish(name, new Error('Connector disconnected'));
     this.oauth.clear(name);
     await this.reload();
 
@@ -307,14 +331,20 @@ export class McpManager {
   /** Stop waiting for a sign-in that was started. */
   cancelSignIn(name: string) {
     this.flows.get(name)?.();
+    this.signIns.finish(name, new Error('Connector sign-in cancelled'));
   }
 
   /** Forget a server's tokens; it asks for sign-in again. */
   async signOut(name: string): Promise<McpServerInfo[]> {
+    this.signIns.finish(name, new Error('Connector disconnected'));
     this.oauth.clear(name);
     await this.reload();
 
     return this.list();
+  }
+
+  waitingFor(threadId: string) {
+    return this.signIns.waitingFor(threadId);
   }
 
   /**
@@ -357,6 +387,7 @@ export class McpManager {
       listener.close();
     }
 
+    this.signIns.finish(name);
     await this.reload();
 
     return this.list();
@@ -376,6 +407,7 @@ export class McpManager {
   }
 
   async close() {
+    this.signIns.close();
     const clients = this.clients ?? [];
     this.clients = undefined;
     await Promise.all([this.closeRetired(), ...clients.map((client) => client.close().catch(() => {}))]);

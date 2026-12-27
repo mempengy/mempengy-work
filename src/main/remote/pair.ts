@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { buildPkceAuthorizeUrl, exchangePkceCode, generatePkcePair, listenForPkceCallback } from '../agent/providers/auth/pkce';
 import type { HostDiscovery } from '../../shared/transport';
 import { remoteOrigin } from './hosts';
 
@@ -80,4 +82,79 @@ export async function exchangePairingCode(request: PairingRequest): Promise<stri
   }
 
   return value.token;
+}
+
+/** OAuth hosts advertise their own public client and endpoints through discovery. */
+export async function signInWithOAuth(server: string, host: HostDiscovery, open: (url: string) => Promise<void>) {
+  const oauth = host.oauth;
+  if (!oauth || !server.startsWith('https://') || !oauth.clientId) {
+    throw new Error('This cloud has no desktop sign-in configuration.');
+  }
+
+  for (const endpoint of [oauth.authorizeUrl, oauth.tokenUrl]) {
+    const url = new URL(endpoint);
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash) {
+      throw new Error('Invalid cloud sign-in endpoint');
+    }
+  }
+
+  const config = { ...oauth, encoding: 'form' as const };
+  const pair = generatePkcePair();
+  const state = randomUUID();
+  const callback = await listenForPkceCallback({ expectedState: state });
+  try {
+    await open(buildPkceAuthorizeUrl(config, callback.callbackUrl, pair.challenge, state));
+    const code = await callback.result;
+    const token = await exchangePkceCode(config, code, pair.verifier, {
+      callbackUrl: callback.callbackUrl,
+      fetchFn: (input, init) => fetch(input, { ...init, redirect: 'error' }),
+      signal: AbortSignal.timeout(15000)
+    });
+    const response = await fetch(`${server}/api/auth/session`, {
+      headers: { authorization: `Bearer ${token.accessToken}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok || !((await response.json()) as { authenticated: boolean }).authenticated) {
+      throw new Error('Could not sign in to this cloud.');
+    }
+
+    return token.accessToken;
+  } finally {
+    callback.close();
+  }
+}
+
+/** The token server signs the user in in the system browser. Only a short-lived code crosses the loopback callback. */
+export async function signInWithBrowser(server: string, open: (url: string) => Promise<void>) {
+  const state = randomUUID();
+  const pair = generatePkcePair();
+  const callback = await listenForPkceCallback({ expectedState: state });
+  try {
+    const link = new URL(server);
+    link.searchParams.set('desktopCallback', callback.callbackUrl);
+    link.searchParams.set('state', state);
+    link.searchParams.set('challenge', pair.challenge);
+    await open(link.href);
+    const code = await callback.result;
+    const response = await fetch(`${server}/api/pairing/exchange`, {
+      method: 'POST',
+      redirect: 'error',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code, verifier: pair.verifier }),
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) {
+      throw new Error('The cloud connection expired. Try again.');
+    }
+
+    const result = (await response.json()) as { token?: string };
+    if (!result.token) {
+      throw new Error('Invalid cloud response');
+    }
+
+    return result.token;
+  } finally {
+    callback.close();
+  }
 }

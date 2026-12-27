@@ -1,3 +1,5 @@
+import { decodePlaceId } from '../../../shared/place-id';
+import { currentPlace } from '../api';
 import { CONTRIB_EVENT, channelOf, type ContribEvent, type Contract } from '../../../shared/contrib';
 
 type Client<Api> = {
@@ -15,6 +17,21 @@ async function preview(feature: string, method: string, args: unknown[]) {
   return (previewOf(feature)?.[method] as ((...params: unknown[]) => unknown) | undefined)?.(...args);
 }
 
+function invokeFeature(feature: string, method: string, args: unknown[]) {
+  if (!window.pengy) {
+    return preview(feature, method, args);
+  }
+
+  const channel = channelOf(feature, method);
+  const identity = typeof args[0] === 'string' ? decodePlaceId(args[0]) : null;
+  const place = identity?.placeId ?? (args.length === 0 ? currentPlace.peek() : null);
+  if (!place) {
+    return window.pengy.invokeContrib(channel, ...args);
+  }
+
+  return window.pengy.invoke('places:invoke', place, channel, args);
+}
+
 /** The window's side of a contract: `contribClient(contract).method(...)`. */
 export function contribClient<Api, Events>(contract: Contract<Api, Events>): Client<Api> {
   return new Proxy(
@@ -23,7 +40,7 @@ export function contribClient<Api, Events>(contract: Contract<Api, Events>): Cli
       get:
         (_t, method: string) =>
         (...args: unknown[]) =>
-          window.pengy ? window.pengy.invokeContrib(channelOf(contract.id, method), ...args) : preview(contract.id, method, args)
+          invokeFeature(contract.id, method, args)
     }
   ) as Client<Api>;
 }
@@ -41,6 +58,14 @@ export function onContribEvent<Api, Events, Name extends keyof Events & string>(
   };
 
   const off = window.pengy?.on(CONTRIB_EVENT, listen);
+  const offRemote = window.pengy?.on('places:event', (frame) => {
+    if (frame.channel === CONTRIB_EVENT) {
+      listen(frame.payload as ContribEvent);
+    }
+  });
 
-  return () => void off?.();
+  return () => {
+    off?.();
+    offRemote?.();
+  };
 }

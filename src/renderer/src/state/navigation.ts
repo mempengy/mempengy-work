@@ -61,7 +61,7 @@ async function followFocusedPane() {
     setActiveWorkspace(wid);
   }
 
-  if (pid !== activeProjectId.value) {
+  if (pid !== activeProjectId.value || !pid) {
     await setOpenProject(pid);
   }
 }

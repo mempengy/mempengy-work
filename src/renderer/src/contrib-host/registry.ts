@@ -1,3 +1,4 @@
+import { hostCapabilities } from '../api';
 // The window's one way into `contrib/`. Everything is looked up when asked, so a feature may import core modules that import this.
 // The features are handed in when the window starts (`startFeatures`), so that this file does not import them and they may import the core.
 import type { ContribTab } from '@/tabs';
@@ -9,13 +10,27 @@ import type { ApprovalWords, ClaimPartWords, FeaturePage, FeatureSettings, Featu
 
 let rendererFeatures: RendererFeature[] = [];
 
-const pages = (): FeaturePage[] => rendererFeatures.flatMap((feature) => feature.pages ?? []);
+function availableFeatures() {
+  const capabilities = hostCapabilities.value;
+  if (!capabilities) {
+    return rendererFeatures;
+  }
+
+  return rendererFeatures.filter(
+    ({ manifest }) =>
+      !manifest.requiresWindow &&
+      (!manifest.environments || manifest.environments.includes('headless')) &&
+      (!manifest.hostCapabilities || manifest.hostCapabilities.some((capability) => capabilities.includes(capability)))
+  );
+}
+
+const pages = (): FeaturePage[] => availableFeatures().flatMap((feature) => feature.pages ?? []);
 
 export const featurePages = (mode?: ThreadMode): FeaturePage[] => (mode ? pages().filter((page) => !page.modes || page.modes.includes(mode)) : pages());
 
 export const featurePageById = (id: string): FeaturePage | undefined => pages().find((page) => page.id === id);
 
-const tabs = (): FeatureTab[] => rendererFeatures.flatMap((feature) => feature.tabs ?? []);
+const tabs = (): FeatureTab[] => availableFeatures().flatMap((feature) => feature.tabs ?? []);
 
 export const featureTab = (kind: ContribTab['kind']): FeatureTab | undefined => tabs().find((tab) => tab.kind === kind);
 
@@ -28,10 +43,10 @@ export const tabForAddress = (url: string): ContribTab | undefined =>
 export const menuTabs = (): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.());
 
 export const experimentalFeatures = (): (FeatureToggle & { id: string })[] =>
-  rendererFeatures.flatMap((feature) => (feature.experimental ? [{ ...feature.experimental, id: feature.manifest.id }] : []));
+  availableFeatures().flatMap((feature) => (feature.experimental ? [{ ...feature.experimental, id: feature.manifest.id }] : []));
 
 export const settingsSections = (): (FeatureSettings & { id: `contrib:${string}` })[] =>
-  rendererFeatures.flatMap((feature) =>
+  availableFeatures().flatMap((feature) =>
     feature.settings && (!feature.experimental || feature.experimental.enabled())
       ? [{ ...feature.settings, id: `contrib:${feature.manifest.id}` as const }]
       : []

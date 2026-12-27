@@ -164,7 +164,7 @@ export function EnvironmentMenu({ threadId, isRunning }: { threadId: string; isR
   const [connector, setConnector] = useState<string | null>(null);
   // Read before the menu opens, so that its rows do not change under the pointer, and again when it does.
   const environment = useThreadEnvironment(threadId, `${isRunning} ${isOpen}`);
-  const connectors = useConnectors(isOpen);
+  const connectors = useConnectors(isOpen, threadId);
   const openConnector = (name: string) => {
     setOpen(false);
     setConnector(name);

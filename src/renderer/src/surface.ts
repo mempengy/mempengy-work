@@ -1,3 +1,5 @@
+import { decodePlaceId } from '../../shared/place-id';
+
 /** Execution surface hosting the current renderer window. */
 export type RenderSurface = 'electron' | 'web' | 'preview';
 
@@ -11,6 +13,6 @@ export function renderSurface(): RenderSurface {
 }
 
 /** True only inside Electron, where the main process intercepts `getDisplayMedia` for silent tab and window capture. */
-export function supportsNativeCapture(): boolean {
-  return renderSurface() === 'electron';
+export function supportsNativeCapture(id?: string | null): boolean {
+  return renderSurface() === 'electron' && !decodePlaceId(id ?? '');
 }

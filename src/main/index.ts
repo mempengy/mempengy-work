@@ -2,7 +2,7 @@ import type { Library } from './boot/library';
 import { Shutdown } from './shutdown';
 import * as dev from './dev';
 import { registerFrameScheme } from './frame-scheme';
-import { app, dialog, ipcMain, safeStorage, type BrowserWindow } from 'electron';
+import { app, dialog, ipcMain, safeStorage, shell, type BrowserWindow } from 'electron';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { enableCompileCache, flushCompileCache } from 'node:module';
 import { homedir } from 'node:os';
@@ -53,14 +53,7 @@ function handlePairingLink(link: string) {
 
       const host = await discoverRemoteHost(request.server);
       const credential = await exchangePairingCode(request);
-      const existing = remoteHosts.list().find((candidate) => candidate.url === request.server);
-      if (existing) {
-        remoteHosts.setCredential(existing.id, credential);
-        remoteManager?.reconnect(existing.id);
-      } else {
-        remoteHosts.add(request.server, host, credential);
-      }
-
+      remoteManager?.saveConnection(request.server, host, credential);
       broadcast('places:changed', null);
     } catch {
       await app.whenReady();
@@ -153,6 +146,7 @@ app.on('before-quit', (event) => {
   if (quitting) {
     return;
   }
+
   event.preventDefault();
   quitting = true;
   void shutdown.run().finally(() => app.quit());
@@ -200,6 +194,7 @@ app.on('second-instance', (_event, argv) => {
   if (link) {
     handlePairingLink(link);
   }
+
   const win = mainWindow();
   if (!win) {
     if (app.isReady()) {
@@ -230,7 +225,13 @@ app.whenReady().then(async () => {
   remoteHosts = new RemoteHosts(join(paths.config, 'remote-hosts.json'), secrets);
   remoteManager = new RemoteManager(
     remoteHosts,
-    (placeId, channel, payload) => broadcast('places:event', { placeId, channel, payload }),
+    (placeId, channel, payload) => {
+      if (channel === 'app:openExternal' && typeof payload === 'string' && payload.startsWith('https://')) {
+        void shell.openExternal(payload);
+      } else {
+        broadcast('places:event', { placeId, channel, payload });
+      }
+    },
     (placeId, status) => broadcast('places:status', { placeId, status })
   );
   shutdown.add('remote', () => remoteManager?.close());

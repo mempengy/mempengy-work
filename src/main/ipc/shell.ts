@@ -8,7 +8,7 @@ import { requireDesktop, tryElectron } from './electron-ui';
 const CLI_LINK = '/usr/local/bin/mempengy';
 
 /** The channels between the app and the system around it: folders opened from outside, windows, and the `mempengy` command. */
-export const shellHandlers = ({ projects, remote }: Deps) => {
+export const shellHandlers = ({ projects, remote, settings }: Deps) => {
   const electron = tryElectron();
   const cli = new CliCommand({
     source: join(process.resourcesPath ?? '', 'bin', 'mempengy'),
@@ -18,6 +18,43 @@ export const shellHandlers = ({ projects, remote }: Deps) => {
   });
 
   return {
+    'places:shareKey': async (event, id) => {
+      const host = remote?.list().find((place) => place.id === id);
+      const credential = settings.getCredential('openai');
+      if (!host || !remote || credential?.kind !== 'apiKey' || !host.url.startsWith('https://')) {
+        throw new Error('Connect an OpenAI API key on this computer first.');
+      }
+
+      const desktop = requireDesktop('Share API key');
+      const answer = await desktop.dialog.showMessageBox(desktop.BrowserWindow.fromWebContents(event.sender)!, {
+        message: 'Share your OpenAI key with this cloud?',
+        detail: host.url,
+        buttons: ['Share for this session', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1
+      });
+      if (answer.response === 0) {
+        await remote.shareKey(id, credential.apiKey);
+      }
+
+      return remote.invokeScoped(id, 'settings:get', []) as Promise<ReturnType<typeof settings.public>>;
+    },
+    'places:connect': async (_e, id, url) => {
+      const desktop = requireDesktop('Connect cloud');
+      const origin = id ? remote?.list().find((host) => host.id === id)?.url : url;
+      if (!origin) {
+        throw new Error('Choose a cloud to connect');
+      }
+
+      const { remoteOrigin } = await import('../remote/hosts');
+      const { discoverRemoteHost, signInWithOAuth, signInWithBrowser } = await import('../remote/pair');
+      const server = remoteOrigin(origin);
+      const discovery = await discoverRemoteHost(server);
+      const open = (address: string) => desktop.shell.openExternal(address);
+      const credential = discovery.auth === 'oauth' ? await signInWithOAuth(server, discovery, open) : await signInWithBrowser(server, open);
+      remote?.saveConnection(server, discovery, credential);
+      broadcast('places:changed', null);
+    },
     'places:list': () => remote?.list() ?? [],
     'places:libraries': () => remote?.libraries() ?? [],
     'places:invoke': (_e, id, channel, args) => {
@@ -25,7 +62,7 @@ export const shellHandlers = ({ projects, remote }: Deps) => {
         throw new Error('Cloud connections are only available in Desktop');
       }
 
-      return remote.invoke(id, channel, args);
+      return remote.invokeScoped(id, channel, args);
     },
     'places:remove': async (_e, id) => {
       await remote?.remove(id);

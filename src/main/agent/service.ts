@@ -242,13 +242,19 @@ export class AgentService {
    * sub-agent, which no transcript draws, and its checkpoints nested under the caller's. So it starts with no ambient context.
    */
   private run(options: RunOptions, input: unknown, emit: Emit, compactNow = false) {
+    const controller = new AbortController();
+
     return AsyncLocalStorageProviderSingleton.getInstance().run(undefined, () =>
-      runInThread(options.threadId, () => this.runDetached(options, input, emit, compactNow))
+      runInThread(options.threadId, () => this.runDetached(options, input, emit, { compactNow, controller }), controller.signal)
     );
   }
 
-  private async runDetached(options: RunOptions, input: unknown, emit: Emit, compactNow: boolean) {
-    const ac = new AbortController();
+  private async runDetached(
+    options: RunOptions,
+    input: unknown,
+    emit: Emit,
+    { compactNow, controller: ac }: { compactNow: boolean; controller: AbortController }
+  ) {
     this.aborts.set(options.threadId, ac);
     emit({ type: 'run_start', threadId: options.threadId });
     const release = this.deps.holdExternalTools?.();

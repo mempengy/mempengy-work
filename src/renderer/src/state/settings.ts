@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import type { IpcInvoke, PublicSettings } from '../../../shared/ipc';
 import { DEFAULT_PERSONA } from '../../../shared/ipc';
-import { api } from '../api';
+import { api, currentPlace } from '../api';
 import { guarded } from './notice';
 
 export const settings = signal<PublicSettings | null>(null);
@@ -25,14 +25,19 @@ export async function restartOnboarding() {
   settings.value = result;
 }
 
-export const updateSettings = async (patch: Parameters<IpcInvoke['settings:update']>[0]) =>
-  void (settings.value = (await guarded(api.settings.update(patch))) ?? settings.value);
+async function applySettings(pending: Promise<PublicSettings>) {
+  const place = currentPlace.peek();
+  const result = await guarded(pending);
+  if (result && place === currentPlace.peek()) {
+    settings.value = place ? { ...result, onboarded: true } : result;
+  }
+}
 
-export const setVariant = async (model: string, variant: string) =>
-  void (settings.value = (await guarded(api.settings.setVariant(model, variant))) ?? settings.value);
+export const updateSettings = (patch: Parameters<IpcInvoke['settings:update']>[0]) => applySettings(api.settings.update(patch));
 
-export const selectModelVariant = async (model: string, variant: string) =>
-  void (settings.value = (await guarded(api.settings.selectModelVariant(model, variant))) ?? settings.value);
+export const setVariant = async (model: string, variant: string) => applySettings(api.settings.setVariant(model, variant));
+
+export const selectModelVariant = async (model: string, variant: string) => applySettings(api.settings.selectModelVariant(model, variant));
 
 export const pickWorkspace = async () => void (settings.value = (await guarded(api.workspace.pick())) ?? settings.value);
 

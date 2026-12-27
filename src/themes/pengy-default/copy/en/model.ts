@@ -1,5 +1,9 @@
 export default {
   default: 'Default',
+  shareKey: 'Use my desktop OpenAI key for this session',
+  personal: 'My own API key',
+  managed: (host: string) => `Provided by ${host}`,
+  server: 'server',
   orchestrator: {
     name: 'Orchestrator',
     /** Beside the name: the kind of chat it applies to. */

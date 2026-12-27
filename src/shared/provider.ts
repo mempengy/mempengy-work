@@ -41,7 +41,7 @@ export interface ProviderMeta {
   id: string;
   label: string;
   /** A model configured by a server administrator. */
-  source?: 'server';
+  source?: 'server' | 'byok';
   /** Short 2-character badge shown on provider cards in Settings. */
   mark: string;
   /** Supported auth methods in display order; the first element is the default shown in the UI. */

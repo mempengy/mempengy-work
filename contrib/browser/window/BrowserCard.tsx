@@ -85,7 +85,7 @@ function LivestreamPreviewMedia({ threadId, tabId, title, fallback }: Omit<Previ
 }
 
 function BrowserPreviewMedia(props: PreviewMediaProps) {
-  if (supportsNativeCapture()) {
+  if (supportsNativeCapture(props.threadId)) {
     return <NativePreviewMedia {...props} />;
   }
 

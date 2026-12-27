@@ -6,6 +6,7 @@ import type { JobEvent } from './chats';
 import type { DataProgress } from './data';
 
 export interface IpcEvents {
+  'mcp:waiting': { threadId: string; name: string; waiting: boolean };
   'places:changed': null;
   'places:status': { placeId: string; status: 'connected' | 'disconnected' | 'sign-in-required' };
   'places:event': { placeId: string; channel: EventChannel; payload: unknown };

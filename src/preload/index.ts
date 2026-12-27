@@ -19,9 +19,22 @@ const api = {
   /** Listens for what main sends unasked. Returns an unsubscribe function. */
   on: <Name extends EventChannel>(channel: Name, cb: (payload: IpcEvents[Name]) => void): (() => void) => {
     const handler = (_: unknown, payload: IpcEvents[Name]) => cb(payload);
-    ipcRenderer.on(channel, handler);
+    const remoteHandler = (_: unknown, frame: IpcEvents['places:event']) => {
+      if (
+        frame.channel === channel &&
+        ['mcp:waiting', 'chat:delta', 'jobs:event', 'artifact:saved', 'library:changed', 'settings:changed', 'plugins:marketplacesAdded'].includes(channel)
+      ) {
+        cb(frame.payload as IpcEvents[Name]);
+      }
+    };
 
-    return () => void ipcRenderer.removeListener(channel, handler);
+    ipcRenderer.on(channel, handler);
+    ipcRenderer.on('places:event', remoteHandler);
+
+    return () => {
+      ipcRenderer.removeListener(channel, handler);
+      ipcRenderer.removeListener('places:event', remoteHandler);
+    };
   }
 };
 

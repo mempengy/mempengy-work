@@ -46,7 +46,7 @@ export class RemoteTransport {
     const endpoint = new URL('/api/events', this.baseUrl);
     endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
     endpoint.searchParams.set('clientId', this.clientId);
-    const socket = new WebSocket(endpoint, { headers: this.authHeaders() });
+    const socket = new WebSocket(endpoint, { headers: this.authHeaders(), handshakeTimeout: 10000 });
     this.socket = socket;
     this.ready = new Promise<void>((resolve, reject) => {
       let opened = false;
@@ -82,7 +82,7 @@ export class RemoteTransport {
           reject(new Error('Could not connect to cloud'));
         }
       });
-      socket.once('close', () => {
+      socket.once('close', (code) => {
         if (!opened) {
           reject(new Error('Could not connect to cloud'));
         }
@@ -93,6 +93,12 @@ export class RemoteTransport {
 
         this.socket = undefined;
         this.ready = undefined;
+        if (!this.closed && code === 1008) {
+          this.onStatus('sign-in-required');
+
+          return;
+        }
+
         if (!this.closed && !authRejected) {
           this.onStatus('disconnected');
           const delay = Math.min(15000, 1000 * 2 ** this.attempts++);
@@ -129,11 +135,13 @@ export class RemoteTransport {
 
         const response = await fetch(`${this.baseUrl}/api/blobs`, {
           method: 'PUT',
+          redirect: 'error',
           headers: { ...this.authHeaders(), 'content-type': 'application/octet-stream' },
           body: arg as unknown as BodyInit
         });
         if (response.status === 401) {
           this.onStatus('sign-in-required');
+          throw new Error('Sign in to this cloud to continue');
         }
 
         if (!response.ok) {
@@ -151,7 +159,9 @@ export class RemoteTransport {
     const binary = BINARY_RETURN_CHANNELS.has(channel);
     const response = await fetch(`${this.baseUrl}/api/rpc${binary ? '/binary' : ''}`, {
       method: 'POST',
+      redirect: 'error',
       headers: { ...this.authHeaders(), 'content-type': 'application/json' },
+      signal: AbortSignal.timeout(channel === 'mcp:signin' ? 310000 : 120000),
       body: JSON.stringify({ channel, args: prepared })
     });
     if (response.status === 401) {
@@ -179,9 +189,28 @@ export class RemoteTransport {
     return decodeRpcValue(result.result);
   }
 
+  async shareKey(key: string) {
+    if (!this.baseUrl.startsWith('https://')) {
+      throw new Error('Sharing a key requires HTTPS');
+    }
+
+    await this.connect();
+    const response = await fetch(`${this.baseUrl}/api/byok`, {
+      method: 'POST',
+      redirect: 'error',
+      headers: { ...this.authHeaders(), 'content-type': 'application/json' },
+      body: JSON.stringify({ key }),
+      signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) {
+      throw new Error('Could not connect your API key to this cloud.');
+    }
+  }
+
   async signOut(): Promise<void> {
     await fetch(`${this.baseUrl}/api/auth/logout`, {
       method: 'POST',
+      redirect: 'error',
       headers: this.authHeaders(),
       signal: AbortSignal.timeout(5000)
     });

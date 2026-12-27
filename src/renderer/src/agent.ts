@@ -1,3 +1,5 @@
+import { placeOf } from './state/library';
+import { openPanes } from './state/pane-workspace';
 import type { SideChatSource, SubmitResult } from '../../shared/ipc';
 import type { Attachment } from '../../shared/attachments';
 import { signal } from '@preact/signals';
@@ -203,12 +205,42 @@ export function resumeQueue(id: string | null) {
 export function connectAgent() {
   const offAgent = window.pengy?.on('chat:delta', onDelta);
   const offJobs = window.pengy?.on('jobs:event', onJobEvent);
+  const attachCloud = (placeId: string) => {
+    for (const pane of openPanes.peek()) {
+      if (pane.threadId && placeOf(pane.threadId) === placeId) {
+        void sync(pane.threadId).catch(() => undefined);
+      }
+    }
+
+    void api.places
+      .invoke(placeId, 'chat:attach', [])
+      .then((result) => {
+        for (const chat of result as { threadId: string }[]) {
+          void sync(chat.threadId);
+        }
+      })
+      .catch(() => undefined);
+  };
+
+  const offPlaces = window.pengy?.on('places:status', ({ placeId, status }) => {
+    if (status === 'connected') {
+      attachCloud(placeId);
+    }
+  });
+  if (window.pengy?.surface === 'electron') {
+    void api.places
+      .list()
+      .then((hosts) => hosts.forEach((host) => attachCloud(host.id)))
+      .catch(() => undefined);
+  }
+
   const reattach = () => {
     void api.chat.attach().then((live) => live.forEach((chat) => void sync(chat.threadId)));
     if (activeId.value) {
       void sync(activeId.value);
     }
   };
+
   // Listening first, then attaching: runs already under way (the page was reloaded) are loaded and carry on live.
   void api.chat.attach().then((live) => live.forEach((chat) => void ensureLoaded(chat.threadId)));
   const onReconnected = () => reattach();
@@ -222,6 +254,7 @@ export function connectAgent() {
     }
 
     offAgent?.();
+    offPlaces?.();
 
     return offJobs?.();
   };

@@ -1,14 +1,78 @@
+import { decodePlaceId } from '../../../shared/place-id';
+import type { Place, PlaceLibrary } from '../../../shared/places';
 /** The chats and projects there are, and which of them is open. Most of the other files here build on this one; it needs only the settings. */
 import { signal } from '@preact/signals';
 import type { PermissionMode, ThreadMode } from '../../../shared/events';
 import type { ThreadRow, WorkspaceTree } from '../../../shared/ipc';
-import { api } from '../api';
+import { api, currentPlace, hostCapabilities, invokeAtPlace } from '../api';
 import { whenQuiet } from '../lib/idle';
 import { store } from '@/lib/store';
 import { guarded } from './notice';
 import { settings } from './settings';
 import { setFocusedPaneThread } from './pane-workspace';
 import { syncWebUrl } from '../transport/web-url';
+
+export const places = signal<Place[]>([]);
+export const placeFilter = signal<string | null>(null);
+export const placeStatus = signal<Record<string, string>>({});
+const libraries = new Map<string, Extract<PlaceLibrary, { tree: WorkspaceTree }>>();
+let revision = 0;
+
+export function placeOf(id?: string | null) {
+  return decodePlaceId(id ?? '')?.placeId ?? null;
+}
+
+export function mergeTree(tree: WorkspaceTree) {
+  const place = placeOf(tree.workspaces[0]?.id);
+  const other = (item: { id: string }) => placeOf(item.id) !== place;
+
+  return {
+    workspaces: [...fullTree.peek().workspaces.filter(other), ...tree.workspaces],
+    projects: [...fullTree.peek().projects.filter(other), ...tree.projects]
+  };
+}
+
+export async function refreshPlaces() {
+  if (window.pengy?.surface !== 'electron') {
+    return;
+  }
+
+  const request = ++revision;
+  const hosts = await api.places.list();
+  if (request !== revision) {
+    return;
+  }
+
+  places.value = hosts;
+  if (placeFilter.peek() && !hosts.some((host) => host.id === placeFilter.peek())) {
+    placeFilter.value = null;
+  }
+
+  const results = hosts.length ? await api.places.libraries() : [];
+  if (request !== revision) {
+    return;
+  }
+
+  for (const id of libraries.keys()) {
+    if (!hosts.some((host) => host.id === id)) {
+      libraries.delete(id);
+    }
+  }
+
+  for (const result of results) {
+    if ('tree' in result) {
+      libraries.set(result.placeId, result);
+    }
+  }
+
+  const remote = [...libraries.values()];
+  const local = (item: { id: string }) => !placeOf(item.id);
+  allThreads.value = [...allThreads.peek().filter(local), ...remote.flatMap((item) => item.threads)];
+  showTree({
+    workspaces: [...fullTree.peek().workspaces.filter(local), ...remote.flatMap((item) => item.tree.workspaces)],
+    projects: [...fullTree.peek().projects.filter(local), ...remote.flatMap((item) => item.tree.projects)]
+  });
+}
 
 export const threads = signal<ThreadRow[]>([]);
 export const activeId = signal<string | null>(null);
@@ -104,7 +168,7 @@ export async function loadNextPage(size = 250) {
   const current = allThreads.peek();
   loading = true;
   try {
-    const page = await guarded(api.threads.page(current.length, size));
+    const page = await guarded(api.threads.page(current.filter((row) => !placeOf(row.id)).length, size));
     if (!page || allThreads.peek() !== current) {
       return;
     }
@@ -144,7 +208,12 @@ export function completeLibrary() {
 }
 
 export async function refreshThreads() {
-  allThreads.value = await api.threads.list();
+  const rows = await api.threads.list();
+  allThreads.value = [...rows, ...allThreads.peek().filter((row) => placeOf(row.id))];
+  if (places.peek().length) {
+    await refreshPlaces();
+  }
+
   paging = false;
   cancelPage?.();
   cancelPage = undefined;
@@ -172,8 +241,11 @@ export const shortPath = (path: string) => {
 /** Makes a project the open one (null: none): new chats start in it, and Settings and the skills list show its folder. A run always works in its own chat's folder. */
 export async function setOpenProject(projectId: string | null) {
   activeProjectId.value = projectId;
-  const result = await guarded(api.projects.activate(projectId));
-  if (result) {
-    settings.value = result;
+  const place = placeOf(projectId ?? activeId.peek() ?? activeWorkspaceId.peek());
+  currentPlace.value = place;
+  hostCapabilities.value = place ? (places.peek().find((host) => host.id === place)?.capabilities ?? []) : null;
+  const result = await guarded(invokeAtPlace(place, 'projects:activate', projectId));
+  if (result && currentPlace.peek() === place && activeProjectId.peek() === projectId) {
+    settings.value = place ? { ...result, onboarded: true } : result;
   }
 }

@@ -1,3 +1,5 @@
+import { placeOf, places } from '../../state/library';
+import { placeLabel } from '../sidebar/PlacePicker';
 import { Check, ChevronDown, Folder, FolderPlus } from 'lucide-preact';
 import { activeWorkspaceId, addCodeProjectFromFolder, baseName, fullTree, moveThread, setDraftProject } from '@/state';
 import { cn } from '@/lib/utils';
@@ -43,7 +45,9 @@ export function ProjectPicker({ id }: { id: string | null }) {
   const pendingFolder = id === null ? newChat.folderPath : null;
   const { workspaces, projects } = fullTree.value;
   const wsId = activeWorkspaceId.value ?? workspaces[0]?.id;
-  const wsProjects = projects.filter((candidate) => candidate.mode === mode && (!wsId || candidate.workspaceId === wsId));
+  const wsProjects = projects.filter(
+    (candidate) => candidate.mode === mode && (places.value.length ? !id || placeOf(id) === placeOf(candidate.id) : !wsId || candidate.workspaceId === wsId)
+  );
   const pickProject = (pid: string | null) => (id === null ? void setDraftProject(pid) : void moveThread(id, pid));
 
   return (
@@ -65,12 +69,16 @@ export function ProjectPicker({ id }: { id: string | null }) {
         {wsProjects.map((proj) => (
           <MenuItem key={proj.id} onSelect={() => pickProject(proj.id)}>
             <Folder size={13} class={cn(proj.folderPath ? 'text-primary' : 'text-muted-foreground')} />
-            <span class="flex-1 truncate">{proj.name}</span>
+            <span class="flex-1 truncate">
+              {proj.name}
+              {places.value.length > 0 && <span class="block text-xs text-muted-foreground">{placeLabel(placeOf(proj.id))}</span>}
+            </span>
             {project?.id === proj.id && <Check size={13} class="text-primary" />}
           </MenuItem>
         ))}
         {mode === 'code' ? (
-          renderSurface() !== 'web' && (
+          renderSurface() !== 'web' &&
+          !placeOf(id ?? project?.id) && (
             <>
               <MenuSeparator />
               <MenuItem onSelect={() => void addCodeProjectFromFolder()}>

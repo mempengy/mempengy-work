@@ -78,18 +78,27 @@ export function verificationNote(state: VerificationState): string {
       (root.checkRevision !== undefined && root.revision !== undefined && root.checkRevision !== root.revision) ||
       (rows.length === 0 && root.historicalChecks.length > 0);
     const formatRows = (label: string, selected: VerificationCheckRow[]) => {
-      if (!selected.length) return;
+      if (!selected.length) {
+        return;
+      }
       const first = selected[0];
       parts.push(`${label} ${first.name} at ${first.location ?? location}${selected.length > 1 ? ` +${selected.length - 1}` : ''} [${root.root}]`);
     };
-    if (failed.length) formatRows('Failed:', failed);
-    if (skipped.length) formatRows('Skipped:', skipped);
-    if (stale) parts.push(`Stale checks [${root.root}]; changed ${location}.`);
-    else if (missing)
+    if (failed.length) {
+      formatRows('Failed:', failed);
+    }
+    if (skipped.length) {
+      formatRows('Skipped:', skipped);
+    }
+    if (stale) {
+      parts.push(`Stale checks [${root.root}]; changed ${location}.`);
+    } else if (missing) {
       parts.push(
         `Checks missing${root.checkScope === 'subset' ? ' (subset scope)' : ''}${root.unmatched.length ? `: ${root.unmatched[0]}` : ''} [${root.root}]; changed ${location}.`
       );
-    else if (root.uncertain && !failed.length && !skipped.length) parts.push(`Verification uncertain [${root.root}]; inspect ${location}.`);
+    } else if (root.uncertain && !failed.length && !skipped.length) {
+      parts.push(`Verification uncertain [${root.root}]; inspect ${location}.`);
+    }
   }
   const note = parts.length ? `Verification needs attention: ${parts.join('; ')}.` : '';
   return note.length < 600 ? note : `${note.slice(0, 596)}…`;

@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import { api } from '@/api';
+import { invokeAtPlace } from '@/api';
+import { placeOf } from '../../state/library';
 import { cn } from '@/lib/utils';
 import type { McpServerInfo } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
@@ -12,18 +13,19 @@ export const needsSignIn = (server: McpServerInfo) => !!server.needsSignIn || (s
  * The configured connectors: named at once, so that their rows are there when the menu opens. Whether each one works is asked only
  * once it has, as that connects to them.
  */
-export function useConnectors(isOpen: boolean) {
+export function useConnectors(isOpen: boolean, threadId: string) {
+  const place = placeOf(threadId);
   const [list, setList] = useState<McpServerInfo[] | null>(null);
   useEffect(() => {
     let isStale = false;
     const keep = (next: McpServerInfo[]) => void (!isStale && setList(next));
-    void api.mcp.configured().then(keep, () => {});
+    void invokeAtPlace(place, 'mcp:configured').then(keep, () => {});
     if (isOpen) {
-      void api.mcp.list().then(keep, () => {});
+      void invokeAtPlace(place, 'mcp:list').then(keep, () => {});
     }
 
     return () => void (isStale = true);
-  }, [isOpen]);
+  }, [isOpen, place]);
 
   return list;
 }

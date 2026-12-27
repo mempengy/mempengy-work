@@ -1,3 +1,5 @@
+import { managingPlace, isManagingPlugins, currentPlace } from '../api';
+import { ConnectCloud, PlacePicker } from './sidebar/PlacePicker';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import * as RadixTabs from '@radix-ui/react-tabs';
 import {
@@ -115,9 +117,10 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
       }))
   ] as const;
 
-function SettingsNav({ entries }: { entries: ReturnType<typeof tabs> }) {
+function SettingsNav({ entries }: { entries: readonly ReturnType<typeof tabs>[number][] }) {
   return (
     <nav class="flex w-52 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-3">
+      {window.pengy?.surface === 'electron' && <ConnectCloud />}
       <RadixDialog.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
       <RadixTabs.List aria-label={copy.settings.dialog.sections} class="flex flex-col gap-0.5">
         {entries.map((tab, i) => (
@@ -201,7 +204,7 @@ export function SettingsDialog() {
   }
 
   const featurePage = chatSlots.settings?.isShown() ? chatSlots.settings : undefined;
-  const TABS = tabs(personaName(), featurePage);
+  const TABS = tabs(personaName(), featurePage).filter((entry) => !currentPlace.value || !['data', 'features', 'advanced'].includes(entry.id));
   const tab = TABS.find((tab) => tab.id === settingsTab.value) ?? TABS[0];
 
   return (
@@ -255,6 +258,12 @@ type PluginSection = 'discover' | 'installed' | 'connectors' | 'skills';
 
 export function PluginsWorkspace() {
   const section = pluginSection.value;
+  useEffect(() => {
+    managingPlace.value = currentPlace.peek() ?? '';
+    isManagingPlugins.value = true;
+
+    return () => void (isManagingPlugins.value = false);
+  }, []);
   const sections = [
     { id: 'discover', label: copy.settings.plugins.discover.label, icon: Store, description: copy.settings.plugins.discover.blurb },
     { id: 'installed', label: copy.settings.plugins.installed.label, icon: Puzzle, description: copy.settings.plugins.installed.blurb },
@@ -284,7 +293,8 @@ export function PluginsWorkspace() {
               <p class="mt-0.5 text-[13px] text-muted-foreground">{copy.settings.plugins.subtitle}</p>
             </div>
           </div>
-          <Tabs value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} class="flex flex-col">
+          <PlacePicker managing selected={managingPlace.value} onPick={(id) => (managingPlace.value = id)} />
+          <Tabs key={managingPlace.value} value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} class="flex flex-col">
             <TabsList aria-label={copy.settings.plugins.sections} class="w-fit shrink-0">
               {sections.map((section) => (
                 <TabsTrigger key={section.id} value={section.id}>

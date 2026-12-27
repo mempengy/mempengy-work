@@ -45,7 +45,14 @@ npm run start:server
 | `PENGY_PUBLIC_URL` | *(unset)* | Public `https://` origin; **required** for OAuth MCP connectors (`/oauth/connectors/callback`) |
 | `PENGY_DATABASE_URL` | *(unset — local SQLite)* | Optional `postgres://...` or `mysql://...` database URL |
 | `PENGY_CHROME_PATH` | auto-detected | Path to Chrome/Chromium for the live cloud browser and PDF export |
+| `PENGY_ALLOW_BYOK` | `false` | Enable session-only sharing of a Desktop OpenAI key over HTTPS |
 | `PENGY_PROVIDERS_FILE` | *(unset)* | Path to a YAML file describing server-managed models and authorizers; `--providers` overrides it |
+
+## Connecting Desktop
+
+In Desktop settings, choose Connect another cloud and enter the server origin. Sign in in the system browser and choose Open in Desktop app. The browser returns a one-time code bound to the initiating Desktop request. You can also start from the web sidebar on HTTPS and confirm the server in Desktop. After a server restart, sign in again from the affected cloud's sidebar banner.
+
+Set `PENGY_ALLOW_BYOK=true` to let Desktop users share a local OpenAI API key for the current session. This requires an HTTPS connection and an authenticated desktop session. In the cloud's provider settings, choose Use my desktop OpenAI key for this session, then select a personal model. The server keeps the key in memory and drops it on disconnect, sign-out or restart. Reconnect and resend the message if a run loses its key. This option is off by default.
 
 ## Server-managed models
 
@@ -84,7 +91,7 @@ The current single-user server supplies the identity `{ issuer: 'single-user-ser
 
 ## Putting HTTPS in front (required for OAuth connectors)
 
-OAuth MCP connectors require a public `https://` URL (`PENGY_PUBLIC_URL=https://pengy.example.com`).
+OAuth MCP connectors require a public `https://` URL (`PENGY_PUBLIC_URL=https://pengy.example.com`). Select the cloud in Plugins to configure its connectors. The server calls HTTP MCP tools and keeps OAuth tokens on the server. Set `PENGY_SECRET_KEY` to retain encrypted tokens across server restarts. If a connector needs sign-in during a tool call, use the card in the chat to resume that request. The wait expires after five minutes.
 
 ### Caddy example
 

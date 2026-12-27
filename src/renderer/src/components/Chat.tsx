@@ -1,3 +1,4 @@
+import { ConnectorSignIn } from './chat/ConnectorSignIn';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { stateOf } from '@/agent';
@@ -237,6 +238,7 @@ export function Chat({ sidebarOpen, paneOpen, obscured, isCovered }: { sidebarOp
         <>
           <Transcript id={id} st={st} scroller={scroller} calmSeq={calmSeq} onRewind={handleRewind} onFork={handleFork} header={strip} />
 
+          <ConnectorSignIn id={id} />
           <ChatFooter
             threadId={id}
             atBottom={atBottom}

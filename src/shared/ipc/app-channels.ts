@@ -1,10 +1,13 @@
 import type { ScreenPoint } from '../pane-drag';
 import type { AppEnvironment, CliStatus, OpenRequest } from './common';
 import type { DataProgress, DataUsage, ImportPreview } from './data';
+import type { PublicSettings } from './settings';
 import type { Place, PlaceLibrary } from '../places';
 
 /** The app itself: windows, the command line tool and the data it keeps. */
 export interface AppIpc {
+  'places:shareKey': (id: string) => PublicSettings;
+  'places:connect': (id?: string, url?: string) => void;
   'places:list': () => Place[];
   'places:libraries': () => PlaceLibrary[];
   'places:invoke': (id: string, channel: string, args: unknown[]) => unknown;

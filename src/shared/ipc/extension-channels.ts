@@ -3,6 +3,7 @@ import type { GithubSkillPreview, PluginPreview, PluginsState, SkillInfo } from 
 
 /** What extends the agent: MCP servers, plugins and skills. */
 export interface ExtensionIpc {
+  'mcp:pending': (threadId: string) => string[];
   'mcp:list': () => McpServerInfo[];
   'mcp:configured': () => McpServerInfo[];
   'mcp:add': (name: string, input: McpServerInput) => McpServerInfo[];
