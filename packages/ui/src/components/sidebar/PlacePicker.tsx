@@ -12,6 +12,7 @@ import { Modal } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Button } from '../ui/button';
+import { ConnectCloudErrorCallout, describeConnectError, type ConnectErrorInfo } from './connect-cloud-error';
 import { cn } from '@/lib/utils';
 
 export function placeLabel(id: string | null) {
@@ -273,7 +274,7 @@ type ConnectPhase = 'idle' | 'waiting' | 'error';
 export function ConnectCloudDialog({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
   const [url, setUrl] = useState('');
   const [phase, setPhase] = useState<ConnectPhase>('idle');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [connectError, setConnectError] = useState<ConnectErrorInfo | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const words = copy.sidebar.footer;
 
@@ -281,7 +282,7 @@ export function ConnectCloudDialog({ open, setOpen }: { open: boolean; setOpen: 
     if (!open) {
       setUrl('');
       setPhase('idle');
-      setErrorMessage(null);
+      setConnectError(null);
       setIsSubmitting(false);
     }
   }, [open]);
@@ -302,13 +303,13 @@ export function ConnectCloudDialog({ open, setOpen }: { open: boolean; setOpen: 
     }
 
     setIsSubmitting(true);
-    setErrorMessage(null);
+    setConnectError(null);
     setPhase('waiting');
     try {
       await api.places.connect(undefined, targetUrl);
       setOpen(false);
     } catch (error) {
-      setErrorMessage(error instanceof Error && error.message ? error.message : words.connectFailed);
+      setConnectError(describeConnectError(error, parsedHost));
       setPhase('error');
     } finally {
       setIsSubmitting(false);
@@ -381,21 +382,18 @@ export function ConnectCloudDialog({ open, setOpen }: { open: boolean; setOpen: 
             inputMode="url"
             required
             value={url}
-            class={cn(phase === 'error' && 'border-danger focus-visible:ring-danger')}
+            class={cn(phase === 'error' && 'border-danger/60 focus-visible:ring-danger')}
             placeholder={words.cloudAddress}
             onInput={(event) => {
               setUrl(event.currentTarget.value);
               if (phase === 'error') {
                 setPhase('idle');
-                setErrorMessage(null);
+                setConnectError(null);
               }
             }}
           />
-          {phase === 'error' && errorMessage ? (
-            <p class="flex items-start gap-1.5 text-xs text-danger">
-              <CircleAlert size={13} class="mt-0.5 shrink-0" />
-              <span>{errorMessage}</span>
-            </p>
+          {phase === 'error' && connectError ? (
+            <ConnectCloudErrorCallout error={connectError} />
           ) : (
             <p class="text-xs text-muted-foreground">{words.cloudAddressHint}</p>
           )}

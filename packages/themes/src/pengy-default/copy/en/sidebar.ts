@@ -1,3 +1,5 @@
+import { theme } from '../../theme';
+
 export default {
   nav: {
     newChatKeys: '⌘N',
@@ -99,6 +101,21 @@ export default {
     waitingForBrowserHint: (host: string) => `Opened ${host} in your default browser.`,
     reopenBrowser: 'Re-open browser',
     connectFailed: 'Could not reach that link. Check the address and try again.',
+    connectErrors: {
+      unreachableTitle: (host: string) => (host ? `Couldn’t reach ${host}` : 'Couldn’t reach that cloud'),
+      unreachableBody: 'Check for typos in the link and make sure you’re connected to the internet, then try again.',
+      notCloudTitle: (host: string) => (host ? `No ${theme.brand.shortName} cloud found at ${host}` : `No ${theme.brand.shortName} cloud found at this link`),
+      notCloudBody: `Double-check the link with your team or admin — this address doesn’t host a ${theme.brand.shortName} workspace.`,
+      invalidUrlTitle: 'That doesn’t look like a valid web link',
+      invalidUrlBody: 'Paste the address shared by your team or admin, like your-team.example.com.',
+      timeoutTitle: 'Sign-in didn’t finish',
+      timeoutBody: 'No worries — click Try again to reopen your browser and complete sign-in.',
+      certificateTitle: 'Couldn’t verify a secure connection',
+      certificateBody: 'This cloud’s security certificate isn’t trusted. Ask your admin to check its HTTPS setup.',
+      genericTitle: (host: string) => (host ? `Couldn’t connect to ${host}` : 'Couldn’t connect to this cloud'),
+      genericBody: 'Check the link and try again, or ask your team or admin if this keeps happening.',
+      technicalDetails: 'Technical details'
+    },
     reconnect: 'Sign in',
     searchPlaces: 'Search locations',
     noPlaces: 'No locations found',
