@@ -44,6 +44,7 @@ const CORE: Record<string, Limits> = {
   search: reads(),
   find_files: reads(),
   ast_search: reads(),
+  code_outline: reads(),
   bash_output: polls(),
   bash_status: polls(),
   // Other chats: their status and latest turns move on, so looking again is normal
