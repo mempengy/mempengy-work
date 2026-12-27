@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import type { KeySession } from './byok';
+import { BusEventHub, createInMemoryState } from './state';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -23,7 +25,8 @@ async function main() {
 
   mkdirSync(dataDir, { recursive: true });
   const blobs = await storageRegistry.openBlobStore(process.env.PENGY_BLOB_URL, { defaultDir: dataDir });
-  const { platform, events } = createNodePlatform({ appVersion: '0.1.0' });
+  const state = createInMemoryState<KeySession>();
+  const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });
 
   const publicUrl = argValue('--public-url') ?? process.env['PENGY_PUBLIC_URL'];
   const providersFile = argValue('--providers') ?? process.env['PENGY_PROVIDERS_FILE'];
@@ -35,6 +38,7 @@ async function main() {
     publicUrl,
     providersFile,
     allowByok: process.env.PENGY_ALLOW_BYOK === 'true',
+    keyStore: state.keys,
     databaseUrl: process.env.PENGY_DATABASE_URL
   });
 
@@ -48,6 +52,7 @@ async function main() {
       locateWorkspaceFile: core.locateWorkspaceFile,
       handleOAuthCallback: core.handleOAuthCallback,
       desktopKeys: core.desktopKeys,
+      state,
       allowByokHttp: process.env.PENGY_ALLOW_BYOK_HTTP === 'true',
       onLogout: core.clearModelAuthorizations,
       staticDir: existsSync(staticDir) ? staticDir : undefined,

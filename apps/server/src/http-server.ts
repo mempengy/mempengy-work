@@ -23,6 +23,7 @@ import type { EventHub } from '@mempengy/core/platform/types';
 import { theme } from '@mempengy/themes/active';
 import { formatSessionCookie, isSecureRequest, readCookie, ServerAuth, SESSION_COOKIE_NAME } from './auth';
 import { PairingCodes } from './pairing';
+import type { ServerState, SessionRecord } from './state';
 
 export type RpcHandler = (senderId: string, ...args: unknown[]) => unknown | Promise<unknown>;
 
@@ -42,6 +43,8 @@ export interface HttpServerOptions {
   /** Optional HTTPS OAuth connector callback handler backing `GET /oauth/connectors/callback`. */
   handleOAuthCallback?: (url: URL) => { status: number; html: string };
   desktopKeys?: DesktopKeys;
+  /** Where sessions and pairing codes live. Defaults to in-memory stores, which suit a single replica. */
+  state?: Pick<ServerState, 'sessions' | 'pairing'>;
   /** Allow a paired Desktop session to share keys over HTTP when BYOK is enabled. */
   allowByokHttp?: boolean;
   /** Clear in-memory user-scoped credentials and authorization decisions after sign-out. */
@@ -247,13 +250,38 @@ function discoveryCapabilities(options: HttpServerOptions, allowByokHttp: boolea
   return [...capabilities];
 }
 
+function createAuthServices(options: HttpServerOptions): { auth: ServerAuth; pairing: PairingCodes } {
+  const auth = new ServerAuth(
+    options.token,
+    (generation) => {
+      options.desktopKeys?.remove(generation);
+      options.onLogout?.();
+    },
+    options.state?.sessions
+  );
+
+  return { auth, pairing: new PairingCodes(Date.now, options.state?.pairing) };
+}
+
+/** Finds the session behind a WebSocket upgrade: the cookie's if it is live, otherwise the bearer token's. */
+async function resolveSocketSession(
+  auth: ServerAuth,
+  request: IncomingMessage
+): Promise<{ sessionId: string | undefined; session: SessionRecord | undefined }> {
+  const header = request.headers.authorization;
+  const bearer = header?.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : undefined;
+  const cookie = readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+  const cookieSession = await auth.getSession(cookie);
+  if (cookieSession) {
+    return { sessionId: cookie, session: cookieSession };
+  }
+
+  return { sessionId: bearer, session: await auth.getSession(bearer) };
+}
+
 /** Creates and starts the transport-agnostic HTTP + WebSocket server for Mempengy Work. */
 export async function startHttpServer(options: HttpServerOptions, port = 0, host = '127.0.0.1'): Promise<RunningHttpServer> {
-  const auth = new ServerAuth(options.token, (generation) => {
-    options.desktopKeys?.remove(generation);
-    options.onLogout?.();
-  });
-  const pairing = new PairingCodes();
+  const { auth, pairing } = createAuthServices(options);
   const wss = new WebSocketServer({ noServer: true });
   const sessionSockets = new Map<string, Set<WebSocket>>();
   const disconnectSession = (sessionId: string | undefined) => {
@@ -294,7 +322,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       const payload: WebBootstrap = {
         surface: 'web',
         platform: 'server',
-        authenticated: auth.isAuthorized(request, url),
+        authenticated: await auth.isAuthorized(request, url),
         host: hostInfo,
         capabilities: discovery.capabilities,
         appVersion: discovery.version
@@ -315,7 +343,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           return;
         }
 
-        const sessionId = auth.createSession();
+        const sessionId = await auth.createSession();
         const cookie = formatSessionCookie(sessionId, isSecureRequest(request));
         sendJson(response, 200, { ok: true, host: hostInfo }, { 'set-cookie': cookie });
       } catch {
@@ -327,7 +355,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // Session logout: POST /api/auth/logout -> invalidates and clears session cookie.
     if (request.method === 'POST' && pathname === '/api/auth/logout') {
-      if (!auth.isAuthorized(request, url) || !isAllowedWsOrigin(request)) {
+      if (!(await auth.isAuthorized(request, url)) || !isAllowedWsOrigin(request)) {
         sendJson(response, 401, { ok: false, error: 'Unauthorized' });
 
         return;
@@ -335,12 +363,12 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
       const session = readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
       disconnectSession(session);
-      auth.deleteSession(session);
+      await auth.deleteSession(session);
       const authorization = request.headers.authorization;
       if (authorization?.startsWith('Bearer ')) {
         const token = authorization.slice('Bearer '.length).trim();
         disconnectSession(token);
-        auth.deleteSession(token);
+        await auth.deleteSession(token);
       }
 
       const expired = formatSessionCookie('', isSecureRequest(request), 0);
@@ -361,14 +389,14 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         const body = JSON.parse(raw.toString('utf8')) as { code?: unknown; verifier?: string };
         if (
           typeof body.code !== 'string' ||
-          !pairing.consume(body.code, typeof body.verifier === 'string' ? body.verifier : undefined, !isSecurePairingRequest(request))
+          !(await pairing.consume(body.code, typeof body.verifier === 'string' ? body.verifier : undefined, !isSecurePairingRequest(request)))
         ) {
           sendJson(response, 401, { ok: false, error: 'Pairing code is invalid or expired.' });
 
           return;
         }
 
-        sendJson(response, 200, { ok: true, token: auth.createSession() }, { 'cache-control': 'no-store' });
+        sendJson(response, 200, { ok: true, token: await auth.createSession() }, { 'cache-control': 'no-store' });
       } catch {
         sendJson(response, 400, { ok: false, error: 'Invalid pairing request.' });
       }
@@ -378,7 +406,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // Session status check: GET /api/auth/session
     if (request.method === 'GET' && pathname === '/api/auth/session') {
-      sendJson(response, 200, { authenticated: auth.isAuthorized(request, url), host: hostInfo });
+      sendJson(response, 200, { authenticated: await auth.isAuthorized(request, url), host: hostInfo });
 
       return;
     }
@@ -398,7 +426,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // Sandboxed HTML/A2UI frame route: GET /frames/* (protected by the same session/token auth as /api/*)
     if (request.method === 'GET' && pathname.startsWith('/frames/') && options.handleFrameRequest) {
-      if (!auth.isAuthorized(request, url)) {
+      if (!(await auth.isAuthorized(request, url))) {
         response.writeHead(401);
         response.end('Unauthorized');
 
@@ -425,14 +453,14 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // Protected API routes.
     if (pathname.startsWith('/api/')) {
-      if (!auth.isAuthorized(request, url)) {
+      if (!(await auth.isAuthorized(request, url))) {
         sendJson(response, 401, { ok: false, error: 'Unauthorized' } satisfies RpcResponse);
 
         return;
       }
 
       const bearer = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
-      const generation = auth.generation(bearer) ?? auth.generation(readCookie(request.headers.cookie, SESSION_COOKIE_NAME));
+      const generation = (await auth.generation(bearer)) ?? (await auth.generation(readCookie(request.headers.cookie, SESSION_COOKIE_NAME)));
       const user = serverUser(generation);
       if (pathname === '/api/byok' && request.method === 'POST') {
         const client = request.headers['x-pengy-client-id'];
@@ -477,7 +505,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         }
 
         try {
-          sendJson(response, 200, { ok: true, code: pairing.create(challenge), expiresIn: 60 }, { 'cache-control': 'no-store' });
+          sendJson(response, 200, { ok: true, code: await pairing.create(challenge), expiresIn: 60 }, { 'cache-control': 'no-store' });
         } catch {
           sendJson(response, 429, { ok: false, error: 'Too many pending pairing requests.' });
         }
@@ -657,7 +685,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     response.end('Not found');
   });
 
-  server.on('upgrade', (request, socket, head) => {
+  server.on('upgrade', async (request, socket, head) => {
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
     if (url.pathname !== '/api/events') {
       socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
@@ -673,19 +701,18 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       return;
     }
 
-    if (!auth.isAuthorized(request, url)) {
+    if (!(await auth.isAuthorized(request, url))) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
 
       return;
     }
 
+    // Read once here so the socket's send callback, which must answer at once, only compares clocks.
+    const { sessionId, session } = await resolveSocketSession(auth, request);
     wss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
-      const bearer = request.headers.authorization?.startsWith('Bearer ') ? request.headers.authorization.slice('Bearer '.length).trim() : undefined;
-      const cookie = readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
-      const sessionId = auth.hasSession(cookie) ? cookie : bearer;
-      if (sessionId && auth.hasSession(sessionId)) {
-        const generation = auth.generation(sessionId);
+      if (sessionId && session) {
+        const generation = session.generation;
         const sockets = sessionSockets.get(sessionId) ?? new Set<WebSocket>();
         sockets.add(ws);
         sessionSockets.set(sessionId, sockets);
@@ -704,7 +731,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       const unregister = options.events.register({
         id: clientId,
         send: <Channel extends EventChannel>(channel: Channel, payload: IpcEvents[Channel]) => {
-          if (sessionId && sessionSockets.has(sessionId) && !auth.hasSession(sessionId)) {
+          if (sessionId && session && sessionSockets.has(sessionId) && session.expiresAt <= Date.now()) {
             disconnectSession(sessionId);
 
             return false;

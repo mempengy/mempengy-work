@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
+import { InMemorySessionStore, type SessionRecord, type SessionStore } from './state/session-store';
 
 export const SESSION_COOKIE_NAME = 'pengy_session';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
@@ -55,13 +56,12 @@ export function formatSessionCookie(sessionId: string, secure: boolean, maxAge =
   return parts.join('; ');
 }
 
-/** Single-user server authenticator supporting bearer tokens and HttpOnly browser session cookies. */
+/** Single-user server authenticator supporting bearer tokens and HttpOnly browser session cookies. Sessions live in a `SessionStore`. */
 export class ServerAuth {
-  private readonly sessions = new Map<string, { expiresAt: number; generation: string }>();
-
   constructor(
     private readonly expectedToken?: string,
-    private readonly onExpire?: (generation: string) => void
+    private readonly onExpire?: (generation: string) => void,
+    private readonly store: SessionStore = new InMemorySessionStore()
   ) {}
 
   get requiresAuth(): boolean {
@@ -76,53 +76,59 @@ export class ServerAuth {
     return typeof candidate === 'string' && candidate.length > 0 && safeEqual(candidate, this.expectedToken);
   }
 
-  createSession(): string {
+  async createSession(): Promise<string> {
     const id = randomBytes(32).toString('hex');
-    this.sessions.set(id, { expiresAt: Date.now() + SESSION_MAX_AGE_SECONDS * 1000, generation: randomBytes(16).toString('hex') });
+    await this.store.put(id, { expiresAt: Date.now() + SESSION_MAX_AGE_SECONDS * 1000, generation: randomBytes(16).toString('hex') });
 
     return id;
   }
 
-  hasSession(sessionId: string | undefined): boolean {
+  /** The live record for a session, or undefined. An expired record is deleted on the way. */
+  async getSession(sessionId: string | undefined): Promise<SessionRecord | undefined> {
     if (!sessionId) {
-      return false;
+      return undefined;
     }
 
-    const expiresAt = this.sessions.get(sessionId)?.expiresAt;
-    if (expiresAt === undefined) {
-      return false;
+    const record = await this.store.get(sessionId);
+    if (!record) {
+      return undefined;
     }
 
-    if (expiresAt <= Date.now()) {
-      this.deleteSession(sessionId);
+    if (record.expiresAt <= Date.now()) {
+      await this.deleteSession(sessionId);
 
-      return false;
+      return undefined;
     }
 
-    return true;
+    return record;
   }
 
-  generation(id?: string) {
-    return id && this.hasSession(id) ? this.sessions.get(id)?.generation : undefined;
+  async hasSession(sessionId: string | undefined): Promise<boolean> {
+    return (await this.getSession(sessionId)) !== undefined;
   }
 
-  deleteSession(sessionId: string | undefined): void {
+  async generation(id?: string): Promise<string | undefined> {
+    const session = await this.getSession(id);
+
+    return session?.generation;
+  }
+
+  async deleteSession(sessionId: string | undefined): Promise<void> {
     if (sessionId) {
-      const session = this.sessions.get(sessionId);
-      this.sessions.delete(sessionId);
+      const session = await this.store.delete(sessionId);
       if (session) {
         this.onExpire?.(session.generation);
       }
     }
   }
 
-  isAuthorized(request: IncomingMessage, url: URL): boolean {
+  async isAuthorized(request: IncomingMessage, url: URL): Promise<boolean> {
     if (!this.expectedToken) {
       return true;
     }
 
     const sessionId = readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
-    if (this.hasSession(sessionId)) {
+    if (await this.hasSession(sessionId)) {
       return true;
     }
 
@@ -130,7 +136,7 @@ export class ServerAuth {
     if (header?.startsWith('Bearer ')) {
       const token = header.slice('Bearer '.length).trim();
 
-      return this.verifyToken(token) || this.hasSession(token);
+      return this.verifyToken(token) || (await this.hasSession(token));
     }
 
     const queryToken = url.searchParams.get('token') ?? undefined;

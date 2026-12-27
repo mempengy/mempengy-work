@@ -665,3 +665,15 @@ export default function createAuthenticator(options, context) {
 - SAML needs a POST callback and a metadata document, so `complete` receives method and form data and `metadata()` is part of the contract.
 - A redirect module needs somewhere to keep per-login state between `begin` and `complete`. The Hub holds it, which also gives replay protection for free.
 - Refresh tokens live in `sessionState`, owned and encrypted by the Hub, so claim freshness no longer depends on a per-module store.
+
+## As built
+
+Differences and progress found while building 3.0 and the state interfaces:
+
+- **3.0 is complete.** The loader, `modules.allow`, shadow protection, lazy imports, version logging and the model-authorizer move were already in place. The SDK now also has `checkAuthenticatorConformance` and `checkProvisionerConformance` (in `@mempengy/hub-sdk/testing`). They return a list of problems and take fixtures from the module's author, so they run against any module, including an admin's.
+- **State interfaces** live in `apps/server/src/state/`, each with an in-memory implementation, and are created together by `createInMemoryState()`.
+  - `SessionStore` and `PairingStore` are async, so a shared implementation fits. `ServerAuth`, `PairingCodes` and the HTTP server became async to match. A WebSocket reads its session once at upgrade and then only compares clocks, so a session revoked on another replica does not close an open socket until it expires or the client reconnects. A shared implementation needs a revocation notice on the `EventBus` to close that gap.
+  - `PairingStore.take` must be atomic, and `add` enforces the pending-code limit.
+  - `KeyStore` is synchronous and meant to stay in memory, because a BYOK key must never be written to a database. With several replicas, runs that need a key are pinned to the replica that holds the client's socket.
+  - `EventBus` carries events between replicas. `BusEventHub` extends `EventHub`: it delivers locally as before and publishes each push, and it delivers what other replicas publish. Return values count local deliveries only. A `push` to a client on another replica returns false.
+- Not yet built: shared implementations of the four stores.
