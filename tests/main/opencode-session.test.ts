@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { OpenCodeProvider } from '../../src/main/agent/providers/opencode';
-import { AgentService } from '../../src/main/agent/service';
+import { OpenCodeProvider } from '@mempengy/core/agent/providers/opencode';
+import { AgentService } from '@mempengy/core/agent/service';
 
 function createGateway() {
   const sessionIds: string[] = [];

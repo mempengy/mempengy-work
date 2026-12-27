@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { EditorView } from 'prosemirror-view';
-import { buildTextSegments, findTextRanges, mapRangeToPm, replaceAllMatches, replaceMatch } from '../../src/renderer/src/components/doc-editor/find-replace';
+import { buildTextSegments, findTextRanges, mapRangeToPm, replaceAllMatches, replaceMatch } from '@mempengy/ui/components/doc-editor/find-replace';
 
 describe('findTextRanges', () => {
   it('returns empty for empty query or empty text', () => {

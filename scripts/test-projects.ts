@@ -3,7 +3,7 @@ import { mkdtempSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStores } from '../tests/support/stores';
-import { ProjectStore } from '../src/main/projects';
+import { ProjectStore } from '@mempengy/core/projects';
 
 const dir = mkdtempSync(join(tmpdir(), 'pengy-proj-'));
 const folder = join(dir, 'client-site');

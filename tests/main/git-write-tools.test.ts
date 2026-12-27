@@ -4,9 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gitWriteTools } from '../../contrib/git/tools';
-import { interruptFor } from '../../src/main/agent/permissions';
-import { toolsForMode } from '../../src/main/agent/modes';
+import { gitWriteTools } from '@mempengy/features/git/tools';
+import { interruptFor } from '@mempengy/core/agent/permissions';
+import { toolsForMode } from '@mempengy/core/agent/modes';
 
 type InvokableTool = { name: string; invoke: (input: unknown, config: unknown) => Promise<string> };
 const tools = Object.fromEntries((gitWriteTools() as unknown as InvokableTool[]).map((tool) => [tool.name, tool]));

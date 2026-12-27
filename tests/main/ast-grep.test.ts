@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AstGrepBackend, astGrepWorks, bundledAstGrep, formatAstMatches, parseAstMatches } from '../../src/main/search/ast-grep';
-import { SearchService } from '../../src/main/search';
-import { searchTools } from '../../src/main/agent/tools/search-tools';
+import { AstGrepBackend, astGrepWorks, bundledAstGrep, formatAstMatches, parseAstMatches } from '@mempengy/core/search/ast-grep';
+import { SearchService } from '@mempengy/core/search';
+import { searchTools } from '@mempengy/core/agent/tools/search-tools';
 
 function project() {
   const dir = mkdtempSync(join(tmpdir(), 'code-ast-grep-'));
@@ -123,7 +123,7 @@ test('ast_search tool runs end-to-end through SearchService', { skip: !hasSg }, 
 });
 
 test('ast-grep outline lists classes and methods for non-LSP languages and powers symbols(path) fallback', { skip: !hasSg }, async () => {
-  const { lspTools } = await import('../../contrib/lsp/tools');
+  const { lspTools } = await import('@mempengy/features/lsp/tools');
   const root = project();
   writeFileSync(join(root, 'src', 'App.java'), 'public class App {\n  public App() {}\n  public int add(int a, int b) {\n    return a + b;\n  }\n}\n');
   const backend = new AstGrepBackend(sgBin);

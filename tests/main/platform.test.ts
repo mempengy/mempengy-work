@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createNodeCipher, createNodePlatform, EventHub } from '../../src/main/platform';
+import { createNodeCipher, createNodePlatform, EventHub } from '@mempengy/core/platform';
 
 describe('NodeCipher', () => {
   it('reports unavailable when no secret key is configured', () => {

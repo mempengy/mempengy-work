@@ -10,7 +10,7 @@ import {
   serializePaneDrag,
   shouldCloseSourcePane,
   toSplitDirection
-} from '../../src/shared/pane-drag';
+} from '@mempengy/shared/pane-drag';
 
 test('serializePaneDrag and parsePaneDrag round-trip valid payloads', () => {
   const payload = {

@@ -2,8 +2,8 @@ import assert from 'node:assert';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ChangeTracker, inWorkspace, listTree } from '../src/main/change-tracker';
-import { diffLines } from '../src/renderer/src/lib/diff';
+import { ChangeTracker, inWorkspace, listTree } from '@mempengy/core/change-tracker';
+import { diffLines } from '@mempengy/ui/lib/diff';
 
 const ws = mkdtempSync(join(tmpdir(), 'pengy-files-'));
 mkdirSync(join(ws, 'src'));

@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { appendProjectNote, NOTE_HEADING, readProject, saveProject } from '../../src/main/instructions';
-import { describeLayout, repoMap } from '../../src/main/repo-map';
-import { toolsForMode } from '../../src/main/agent/modes';
-import { instructionTools } from '../../src/main/agent/tools/instruction-tools';
-import { interruptFor } from '../../src/main/agent/permissions';
-import { CHANGES_THINGS } from '../../src/main/agent/plan-mode';
+import { appendProjectNote, NOTE_HEADING, readProject, saveProject } from '@mempengy/core/instructions';
+import { describeLayout, repoMap } from '@mempengy/core/repo-map';
+import { toolsForMode } from '@mempengy/core/agent/modes';
+import { instructionTools } from '@mempengy/core/agent/tools/instruction-tools';
+import { interruptFor } from '@mempengy/core/agent/permissions';
+import { CHANGES_THINGS } from '@mempengy/core/agent/plan-mode';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'ctx-'));
 

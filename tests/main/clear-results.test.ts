@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
-import { CLEAR_MAX_TOKENS, clearedNote, clearOldResults, clearThreshold, KEEP_RECENT, MIN_CHARS, STEP } from '../../src/main/agent/clear-results';
+import { CLEAR_MAX_TOKENS, clearedNote, clearOldResults, clearThreshold, KEEP_RECENT, MIN_CHARS, STEP } from '@mempengy/core/agent/clear-results';
 
 const big = 'x'.repeat(MIN_CHARS + 100);
 const tool = (i: number, name = 'read_file', text = big) => new ToolMessage({ content: text, tool_call_id: `c${i}`, name });
@@ -82,7 +82,7 @@ test('clearing twice changes nothing more', () => {
 });
 
 test('in a real run, the model gets notes for old results once the history is big, and no summary is needed yet', async () => {
-  const { AgentService } = await import('../../src/main/agent/service');
+  const { AgentService } = await import('@mempengy/core/agent/service');
   const { BaseChatModel } = await import('@langchain/core/language_models/chat_models');
   const { AIMessageChunk } = await import('@langchain/core/messages');
   const { ChatGenerationChunk } = await import('@langchain/core/outputs');
@@ -137,7 +137,7 @@ test('in a real run, the model gets notes for old results once the history is bi
 });
 
 test('CODE_SUMMARY_PROMPT carries the {conversation} placeholder and preserves coding state headings', async () => {
-  const { CODE_SUMMARY_PROMPT } = await import('../../src/main/agent/context');
+  const { CODE_SUMMARY_PROMPT } = await import('@mempengy/core/agent/context');
   assert.ok(CODE_SUMMARY_PROMPT.includes('{conversation}'));
   for (const heading of ['Files modified', 'Key findings', 'Checks & verification', 'Next steps']) {
     assert.ok(CODE_SUMMARY_PROMPT.includes(heading), heading);
@@ -145,7 +145,7 @@ test('CODE_SUMMARY_PROMPT carries the {conversation} placeholder and preserves c
 });
 
 test('stripCompactNotes removes internal compaction check-in turns without touching real messages', async () => {
-  const { stripCompactNotes, streamSummaries, SUMMARY_TAG } = await import('../../src/main/agent/summaries');
+  const { stripCompactNotes, streamSummaries, SUMMARY_TAG } = await import('@mempengy/core/agent/summaries');
   const { HumanMessage } = await import('@langchain/core/messages');
   const prompt = [
     'Summarize:',
@@ -184,7 +184,7 @@ test('stripCompactNotes removes internal compaction check-in turns without touch
 });
 
 test('manual compact short-circuits the follow-up reply so no tools can run and only the summarizer calls the model', async () => {
-  const { AgentService } = await import('../../src/main/agent/service');
+  const { AgentService } = await import('@mempengy/core/agent/service');
   const { BaseChatModel } = await import('@langchain/core/language_models/chat_models');
   const { AIMessageChunk } = await import('@langchain/core/messages');
   const { ChatGenerationChunk } = await import('@langchain/core/outputs');

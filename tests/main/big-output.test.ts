@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AgentService } from '../../src/main/agent/service';
+import { AgentService } from '@mempengy/core/agent/service';
 import type { ChatResult } from '@langchain/core/outputs';
 
 /** Asks for the `big` tool once, then answers; keeps the messages each call was given. */

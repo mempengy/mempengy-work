@@ -4,11 +4,11 @@ import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { CommentStore } from '../../src/main/comments';
-import { ClaimStore, locksOf } from '../../src/main/claims';
-import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
-import type { Actor } from '../../src/shared/actor';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { CommentStore } from '@mempengy/core/comments';
+import { ClaimStore, locksOf } from '@mempengy/core/claims';
+import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
+import type { Actor } from '@mempengy/shared/actor';
 
 const DOC = '# Brief\n\n## Pricing\n\nTen.\n\n## Risks\n\nChurn.\n';
 

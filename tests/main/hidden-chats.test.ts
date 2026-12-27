@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
-import { SessionStore } from '../../src/main/sessions';
+import { SessionStore } from '@mempengy/core/sessions';
 import { newHuddleStore } from '../support/huddle-db';
 
 test('side chats and huddle members are left out of the chat list and of search', async () => {

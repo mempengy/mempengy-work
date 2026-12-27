@@ -1,8 +1,8 @@
 // The block the user is typing in is theirs for that moment: an agent's write to it is refused, everything else stays open.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { CURSOR_HOLD_MS } from '../../src/main/cursor-hold';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { CURSOR_HOLD_MS } from '@mempengy/core/cursor-hold';
 import { openStores } from '../support/stores';
 import { saveText } from './save-text';
 import { editText } from './edit-text';

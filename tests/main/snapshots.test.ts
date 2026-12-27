@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SnapshotStore } from '../../src/main/snapshots';
+import { SnapshotStore } from '@mempengy/core/snapshots';
 
 function setup() {
   const base = mkdtempSync(join(tmpdir(), 'snap-'));

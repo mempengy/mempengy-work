@@ -1,17 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { CommentStore } from '../../src/main/comments';
-import { HuddleAddressing } from '../../contrib/huddle/server/addressing';
-import { HuddleService } from '../../contrib/huddle/server/service';
-import { CommentAsks } from '../../src/main/comment-asks';
-import type { RunHooks } from '../../src/main/run-hooks';
-import { MessageSubmission } from '../../src/main/message-submission';
-import { SessionStore } from '../../src/main/sessions';
-import { PRESET_HATS } from '../../contrib/huddle/common/hats';
-import { MAX_QUEUED } from '../../src/shared/queue';
-import type { Attachment } from '../../src/shared/attachments';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { CommentStore } from '@mempengy/core/comments';
+import { HuddleAddressing } from '@mempengy/features/huddle/server/addressing';
+import { HuddleService } from '@mempengy/features/huddle/server/service';
+import { CommentAsks } from '@mempengy/core/comment-asks';
+import type { RunHooks } from '@mempengy/core/run-hooks';
+import { MessageSubmission } from '@mempengy/core/message-submission';
+import { SessionStore } from '@mempengy/core/sessions';
+import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
+import { MAX_QUEUED } from '@mempengy/shared/queue';
+import type { Attachment } from '@mempengy/shared/attachments';
 import { newHuddleStore } from '../support/huddle-db';
 
 const image: Attachment = { id: 'a1', name: 'a.png', kind: 'image', mime: 'image/png', size: 1 };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { WorkspaceFiles } from '../../src/main/workspace-files';
+import { WorkspaceFiles } from '@mempengy/core/workspace-files';
 
 function setup() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), 'pengy-files-')));

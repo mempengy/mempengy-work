@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diffOperations, type BlockOperation } from '../../src/renderer/src/components/doc-editor/block-operations';
-import type { DocBlock } from '../../src/renderer/src/components/doc-editor/markdown';
+import { diffOperations, type BlockOperation } from '@mempengy/ui/components/doc-editor/block-operations';
+import type { DocBlock } from '@mempengy/ui/components/doc-editor/markdown';
 
 const block = (id: string, text: string, children: DocBlock[] = []): DocBlock => ({
   id,

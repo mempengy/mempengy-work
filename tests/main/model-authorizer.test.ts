@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ModelAuthorizationCache, validateModelHeaders, type ModelAuthorizationInput } from '../../src/main/server/model-authorizer';
+import { ModelAuthorizationCache, validateModelHeaders, type ModelAuthorizationInput } from '@mempengy/server/model-authorizer';
 
 const input = (id: string): Omit<ModelAuthorizationInput, 'signal'> => ({
   user: { issuer: 'test', id, sessionGeneration: '1', claims: {} },

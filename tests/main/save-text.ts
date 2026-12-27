@@ -1,7 +1,7 @@
-import { splitBlocks } from '../../src/shared/block-merge';
-import { diffTextBlocks } from '../../src/shared/block-write';
-import { newBlockId } from '../../src/main/doc-blocks';
-import type { ArtifactStore } from '../../src/main/artifacts';
+import { splitBlocks } from '@mempengy/shared/block-merge';
+import { diffTextBlocks } from '@mempengy/shared/block-write';
+import { newBlockId } from '@mempengy/core/doc-blocks';
+import type { ArtifactStore } from '@mempengy/core/artifacts';
 
 /**
  * A user's edit of a document, as the editor would send it: the new text split into blocks, each paired with the stored block it

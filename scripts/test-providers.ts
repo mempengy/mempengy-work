@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CustomOpenAIProvider, ProviderError, ProviderRegistry, OPENCODE_URL, createBuiltinProviders, sessionHeader } from '../src/main/agent/providers';
-import { Settings } from '../src/main/settings';
+import { CustomOpenAIProvider, ProviderError, ProviderRegistry, OPENCODE_URL, createBuiltinProviders, sessionHeader } from '@mempengy/core/agent/providers';
+import { Settings } from '@mempengy/core/settings';
 import { checkCustomProviders, modelList, type Resolved } from './providers-custom-checks';
 
 let failures = 0;

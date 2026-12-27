@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HUDDLE_TASKS, startingDocument } from '../../../evals/huddle/tasks';
-import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
+import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 
 test('there are 12 tasks, three for each kind', () => {
   assert.equal(HUDDLE_TASKS.length, 12);

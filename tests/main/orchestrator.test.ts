@@ -6,12 +6,12 @@ import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AgentService, type AgentDeps } from '../../src/main/agent/service';
-import { gitTools } from '../../contrib/git/tools';
-import { createBuiltinProviders } from '../../src/main/agent/providers/registry';
-import { Settings, type Cipher } from '../../src/main/settings';
-import { chatModelOf, ORCHESTRATOR_OFF, type Orchestrator } from '../../src/shared/ipc/settings';
-import type { AgentEvent, RunOptions } from '../../src/shared/events';
+import { AgentService, type AgentDeps } from '@mempengy/core/agent/service';
+import { gitTools } from '@mempengy/features/git/tools';
+import { createBuiltinProviders } from '@mempengy/core/agent/providers/registry';
+import { Settings, type Cipher } from '@mempengy/core/settings';
+import { chatModelOf, ORCHESTRATOR_OFF, type Orchestrator } from '@mempengy/shared/ipc/settings';
+import type { AgentEvent, RunOptions } from '@mempengy/shared/events';
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0];
 

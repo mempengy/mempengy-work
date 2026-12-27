@@ -4,13 +4,13 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CodeGraphService, loadGraphLib, MAX_ANSWER_CHARS, type GraphHandle, type GraphLib } from '../../contrib/codegraph/service';
-import { codegraphMain } from '../../contrib/codegraph/main';
-import { codegraphTools } from '../../contrib/codegraph/tools';
-import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
-import { channelOf } from '../../src/shared/contrib';
-import { limitsOf } from '../../src/shared/limits';
-import { decide, effectOf, offeredIn, READ_ONLY_TOOLS } from '../../src/shared/policy';
+import { CodeGraphService, loadGraphLib, MAX_ANSWER_CHARS, type GraphHandle, type GraphLib } from '@mempengy/features/codegraph/service';
+import { codegraphMain } from '@mempengy/features/codegraph/main';
+import { codegraphTools } from '@mempengy/features/codegraph/tools';
+import { createFeatureHost, type HostDeps } from '@mempengy/core/contrib-host/host';
+import { channelOf } from '@mempengy/shared/contrib';
+import { limitsOf } from '@mempengy/shared/limits';
+import { decide, effectOf, offeredIn, READ_ONLY_TOOLS } from '@mempengy/shared/policy';
 
 function fakeLib(over: Partial<GraphLib> & { indexed?: boolean; answer?: string } = {}) {
   const calls: string[] = [];

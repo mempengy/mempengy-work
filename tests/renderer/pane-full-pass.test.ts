@@ -36,10 +36,10 @@ Object.assign(globalThis, {
   }
 });
 
-const { openPanes, readPaneState, writePaneState } = await import('../../src/renderer/src/state/pane-workspace');
-const { composerKeyFor, composerKeyOf } = await import('../../src/renderer/src/pane-context');
-const { addQuote, quotesOf } = await import('../../src/renderer/src/quotes');
-const { createCommentsStore } = await import('../../src/renderer/src/components/comments/store');
+const { openPanes, readPaneState, writePaneState } = await import('@mempengy/ui/state/pane-workspace');
+const { composerKeyFor, composerKeyOf } = await import('@mempengy/ui/pane-context');
+const { addQuote, quotesOf } = await import('@mempengy/ui/quotes');
+const { createCommentsStore } = await import('@mempengy/ui/components/comments/store');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -98,8 +98,8 @@ test('a comment added in one pane shows in another pane on the same document, an
 });
 
 test('a full-width right pane stays full width when the sidebar is closed and opened again', async () => {
-  const { isPaneFullWidth, setPaneFullWidth, setSidebarOpen } = await import('../../src/renderer/src/layout');
-  const { topLeftPaneId } = await import('../../src/renderer/src/state/pane-workspace');
+  const { isPaneFullWidth, setPaneFullWidth, setSidebarOpen } = await import('@mempengy/ui/layout');
+  const { topLeftPaneId } = await import('@mempengy/ui/state/pane-workspace');
   openPanes.value = [{ paneId: 'only', threadId: 'wide' }];
   topLeftPaneId.value = 'only';
   setPaneFullWidth('wide', true, 'only');

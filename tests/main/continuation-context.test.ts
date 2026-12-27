@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
-import { continuationContext } from '../../src/main/agent/context';
+import { continuationContext } from '@mempengy/core/agent/context';
 
 const event = (kind: 'changed' | 'checked', call: { toolCallId: string; ordinal: number; requestId?: string }, value: Record<string, unknown>) => ({
   version: 1,

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isAgreeingToRisk } from '../../contrib/computer/server/risky-dialog';
-import { actionText, elementTree } from '../../contrib/computer/server/results';
-import type { SingleStep } from '../../contrib/computer/server/plan-steps';
+import { isAgreeingToRisk } from '@mempengy/features/computer/server/risky-dialog';
+import { actionText, elementTree } from '@mempengy/features/computer/server/results';
+import type { SingleStep } from '@mempengy/features/computer/server/plan-steps';
 
 /** Whether clicking the button, or pressing the key, agrees to a risk in a window with these lines. */
 function agrees(lines: string[], { button, key }: { button?: string; key?: string }): boolean {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeCards } from '../../src/renderer/src/components/comments/place-cards';
+import { placeCards } from '@mempengy/ui/components/comments/place-cards';
 
 const cards = [
   { anchor: 100, height: 50 },

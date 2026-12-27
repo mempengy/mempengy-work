@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatWebPath, parseWebPath } from '../../src/renderer/src/transport/web-url';
+import { formatWebPath, parseWebPath } from '@mempengy/ui/transport/web-url';
 
 test('parseWebPath parses project+thread, standalone thread, and root paths', () => {
   assert.deepEqual(parseWebPath('/p/proj-1/t/thread-9'), { projectId: 'proj-1', threadId: 'thread-9' });

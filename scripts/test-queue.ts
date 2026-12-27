@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { MAX_QUEUED, afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, type Queued } from '../src/shared/queue';
+import { MAX_QUEUED, afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, type Queued } from '@mempengy/shared/queue';
 
 const queued = (id: string): Queued => ({ id, text: id, attachments: [] });
 let queue = emptyQueue();

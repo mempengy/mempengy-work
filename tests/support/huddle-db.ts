@@ -1,7 +1,7 @@
-import { HuddleRecords } from '../../contrib/huddle/server/records';
-import type { HuddleDatabase } from '../../contrib/huddle/server/db-types';
-import { schema as huddleSchema } from '../../contrib/huddle/server/schema';
-import { HuddleStore } from '../../contrib/huddle/server/store';
+import { HuddleRecords } from '@mempengy/features/huddle/server/records';
+import type { HuddleDatabase } from '@mempengy/features/huddle/server/db-types';
+import { schema as huddleSchema } from '@mempengy/features/huddle/server/schema';
+import { HuddleStore } from '@mempengy/features/huddle/server/store';
 import { openFeatureFixture, type TestDb, wrapFeatureDatabase } from './db-fixture';
 
 export function huddleFixture(): TestDb {

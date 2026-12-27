@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { renderDocumentHtml } from '../../src/main/export/document-html';
+import { renderDocumentHtml } from '@mempengy/core/export/document-html';
 
 test('a document becomes a page with its headings, lists and tables', async () => {
   const html = await renderDocumentHtml('# Brief\n\n- one\n- **two**\n\n| a | b |\n|---|---|\n| 1 | 2 |\n');

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { NodeBackend } from '../../src/main/search/node';
-import { bundledRipgrep, byFile, RipgrepBackend, ripgrepWorks, shape } from '../../src/main/search/ripgrep';
-import { SearchService } from '../../src/main/search';
+import { NodeBackend } from '@mempengy/core/search/node';
+import { bundledRipgrep, byFile, RipgrepBackend, ripgrepWorks, shape } from '@mempengy/core/search/ripgrep';
+import { SearchService } from '@mempengy/core/search';
 
 function project() {
   const dir = mkdtempSync(join(tmpdir(), 'code-search-'));

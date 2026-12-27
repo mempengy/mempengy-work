@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ThreadStore } from '../../src/main/db';
+import { ThreadStore } from '@mempengy/core/db';
 import { wrapTestDb } from '../support/db-fixture';
 
 test('sidebar pages preserve order across timestamp ties and exclude private threads', async (context) => {

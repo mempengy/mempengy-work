@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AppDb } from '../src/main/domains';
-import type { ThreadStore } from '../src/main/db';
-import type { TranscriptStore } from '../src/main/transcript-store';
+import type { AppDb } from '@mempengy/core/domains';
+import type { ThreadStore } from '@mempengy/core/db';
+import type { TranscriptStore } from '@mempengy/core/transcript-store';
 import { openStores } from '../tests/support/stores';
-import { ArtifactStore } from '../src/main/artifacts';
-import { CommentStore } from '../src/main/comments';
-import { DatabaseSaver } from '../src/main/agent/checkpointer';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 
 /** The stores over one database, and the thread the forks and rewinds start from. */
 interface Fixture {

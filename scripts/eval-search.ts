@@ -13,9 +13,9 @@
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { bundledRipgrep, RipgrepBackend, ripgrepWorks, shape } from '../src/main/search/ripgrep';
-import { NodeBackend } from '../src/main/search/node';
-import type { FilesQuery, SearchBackend, SearchResult, TextQuery } from '../src/main/search/types';
+import { bundledRipgrep, RipgrepBackend, ripgrepWorks, shape } from '@mempengy/core/search/ripgrep';
+import { NodeBackend } from '@mempengy/core/search/node';
+import type { FilesQuery, SearchBackend, SearchResult, TextQuery } from '@mempengy/core/search/types';
 
 const RUNS = 5;
 

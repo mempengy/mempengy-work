@@ -5,17 +5,17 @@ import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { BrowserAccess } from '../../contrib/browser/server/access';
-import { isLocalHost, loopbackPort, parseWebAddress } from '../../contrib/browser/server/address';
-import { BrowserFiles } from '../../contrib/browser/server/files';
-import { isNavigationAllowed, isRequestAllowed } from '../../contrib/browser/server/guard';
-import { JobManager } from '../../src/main/jobs';
-import { parseListeners, portsOwnedBy } from '../../src/main/listening-ports';
-import { buildSeatbeltProfile, detectBlockedHint, SandboxManager, SeatbeltProvider } from '../../src/main/sandbox';
-import { interruptFor } from '../../src/main/agent/permissions';
-import { NetworkApprovals, rememberForChat } from '../../src/main/agent/network-approvals';
-import { commandAllowed } from '../../src/shared/command-allow';
-import type { PermissionMode } from '../../src/shared/events';
+import type { BrowserAccess } from '@mempengy/features/browser/server/access';
+import { isLocalHost, loopbackPort, parseWebAddress } from '@mempengy/features/browser/server/address';
+import { BrowserFiles } from '@mempengy/features/browser/server/files';
+import { isNavigationAllowed, isRequestAllowed } from '@mempengy/features/browser/server/guard';
+import { JobManager } from '@mempengy/core/jobs';
+import { parseListeners, portsOwnedBy } from '@mempengy/core/listening-ports';
+import { buildSeatbeltProfile, detectBlockedHint, SandboxManager, SeatbeltProvider } from '@mempengy/core/sandbox';
+import { interruptFor } from '@mempengy/core/agent/permissions';
+import { NetworkApprovals, rememberForChat } from '@mempengy/core/agent/network-approvals';
+import { commandAllowed } from '@mempengy/shared/command-allow';
+import type { PermissionMode } from '@mempengy/shared/events';
 
 const access = (over: Partial<BrowserAccess> = {}): BrowserAccess => ({
   listeningPorts: async (threadId) => new Set(threadId === 'mine' ? [3000] : [4000]),

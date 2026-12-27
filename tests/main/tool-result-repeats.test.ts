@@ -10,10 +10,10 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { AgentService } from '../../src/main/agent/service';
-import { DatabaseSaver } from '../../src/main/agent/checkpointer';
+import { AgentService } from '@mempengy/core/agent/service';
+import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 import { openTestDb } from '../support/db-fixture';
-import type { AgentEvent, PermissionMode } from '../../src/shared/events';
+import type { AgentEvent, PermissionMode } from '@mempengy/shared/events';
 
 /** Calls a tool, then answers, and so on: one call each turn. */
 class CallThenAnswer extends BaseChatModel {

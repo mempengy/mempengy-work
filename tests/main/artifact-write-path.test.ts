@@ -5,8 +5,8 @@ import { editText } from './edit-text';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore, headingOf } from '../../src/main/artifacts';
-import { refuseAmbiguous, renameNote } from '../../src/main/agent/tools/artifact-session';
+import { ArtifactStore, headingOf } from '@mempengy/core/artifacts';
+import { refuseAmbiguous, renameNote } from '@mempengy/core/agent/tools/artifact-session';
 
 async function setup() {
   const db = createTestDb();

@@ -1,1 +1,1 @@
-export { createHeadlessModels as appModels, type HeadlessModels as AppModels } from '../../src/main/headless/models';
+export { createHeadlessModels as appModels, type HeadlessModels as AppModels } from '@mempengy/core/headless/models';

@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import JSZip from 'jszip';
-import { checkLayout } from '../contrib/office/common/engine/deck-check';
+import { checkLayout } from '@mempengy/shared/features/office/common/engine/deck-check';
 import prompts from '../evals/deck-prompts.json';
 
 async function main() {

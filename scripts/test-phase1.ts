@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Settings, type Cipher } from '../src/main/settings';
+import { Settings, type Cipher } from '@mempengy/core/settings';
 import { openStores } from '../tests/support/stores';
-import { ProviderRegistry, createBuiltinProviders } from '../src/main/agent/providers';
+import { ProviderRegistry, createBuiltinProviders } from '@mempengy/core/agent/providers';
 
 const rot: Cipher = {
   available: () => true,

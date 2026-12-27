@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { forgetStamps, noteFile, staleMessage } from '../../src/main/agent/file-stamps';
+import { forgetStamps, noteFile, staleMessage } from '@mempengy/core/agent/file-stamps';
 
 const file = (text = 'one') => {
   const dir = mkdtempSync(join(tmpdir(), 'stamp-'));

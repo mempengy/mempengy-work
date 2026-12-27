@@ -1,7 +1,7 @@
 // Run: npx tsx scripts/test-transcript.ts
 import assert from 'node:assert/strict';
-import { applyEvent, applyUser, emptyState, fromItems, pendingApproval, shouldShowInitialThinking, type Block, type TState } from '../src/shared/transcript';
-import type { AgentEvent } from '../src/shared/events';
+import { applyEvent, applyUser, emptyState, fromItems, pendingApproval, shouldShowInitialThinking, type Block, type TState } from '@mempengy/shared/transcript';
+import type { AgentEvent } from '@mempengy/shared/events';
 import { openStores } from '../tests/support/stores';
 
 type TextBlock = Extract<Block, { kind: 'text' }>;

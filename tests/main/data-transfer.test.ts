@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DataProgress } from '../../src/shared/ipc';
-import { ArtifactStore } from '../../src/main/artifacts';
+import type { DataProgress } from '@mempengy/shared/ipc';
+import { ArtifactStore } from '@mempengy/core/artifacts';
 import { openStores } from '../support/stores';
-import { appPaths } from '../../src/main/paths';
-import { DataTransfer } from '../../src/main/transfer/service';
+import { appPaths } from '@mempengy/core/paths';
+import { DataTransfer } from '@mempengy/core/transfer/service';
 
 function library() {
   const top = mkdtempSync(join(tmpdir(), 'pengy-transfer-'));

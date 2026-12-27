@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { CommentThread, DiffFile, DiffHunk, DiffLine, PrivateNote } from '../../contrib/code-review/common/types';
-import { buildSplitRows, countHiddenLines, hunkSection, prepareHunks, splitChangedWords } from '../../contrib/code-review/window/diffRows';
-import { growFill, openedLines, EXPAND_STEP } from '../../contrib/code-review/window/contextLines';
-import { highlightText, languageFor } from '../../contrib/code-review/window/highlightCache';
-import { indexAttachments, NO_ATTACHMENTS } from '../../contrib/code-review/window/lineAttachments';
-import type { PendingDraftBox } from '../../contrib/code-review/window/state';
-import { buildFileTree, flattenTreeFiles } from '../../contrib/code-review/window/fileTree';
-import { formatRelativeTime } from '../../contrib/code-review/window/relativeTime';
+import type { CommentThread, DiffFile, DiffHunk, DiffLine, PrivateNote } from '@mempengy/shared/features/code-review/common/types';
+import { buildSplitRows, countHiddenLines, hunkSection, prepareHunks, splitChangedWords } from '@mempengy/features/code-review/window/diffRows';
+import { growFill, openedLines, EXPAND_STEP } from '@mempengy/features/code-review/window/contextLines';
+import { highlightText, languageFor } from '@mempengy/features/code-review/window/highlightCache';
+import { indexAttachments, NO_ATTACHMENTS } from '@mempengy/features/code-review/window/lineAttachments';
+import type { PendingDraftBox } from '@mempengy/features/code-review/window/state';
+import { buildFileTree, flattenTreeFiles } from '@mempengy/features/code-review/window/fileTree';
+import { formatRelativeTime } from '@mempengy/features/code-review/window/relativeTime';
 
 function line(kind: DiffLine['kind'], content: string, oldLine: number | null, newLine: number | null): DiffLine {
   return { kind, content, oldLine, newLine };

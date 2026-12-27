@@ -1,6 +1,6 @@
-import type { AgentEvent } from '../src/shared/events';
-import { contextLimit, summarizationFor, MIN_LIMIT } from '../src/main/agent/context';
-import { applyEvent as apply, emptyState as init } from '../src/shared/transcript';
+import type { AgentEvent } from '@mempengy/shared/events';
+import { contextLimit, summarizationFor, MIN_LIMIT } from '@mempengy/core/agent/context';
+import { applyEvent as apply, emptyState as init } from '@mempengy/shared/transcript';
 
 let bad = 0;
 const ok = (isPassing: boolean, label: string) => (isPassing ? console.log('ok  ', label) : (bad++, console.log('FAIL', label)));

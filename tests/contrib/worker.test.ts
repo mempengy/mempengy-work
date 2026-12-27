@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openFeatureFixture, wrapFeatureDatabase } from '../support/db-fixture';
 import { openStores } from '../support/stores';
-import { WorkerStore, type WorkerDatabase } from '../../contrib/worker/server/store';
-import { schema as workerSchema } from '../../contrib/worker/server/schema';
-import { workerTools } from '../../contrib/worker/server/tools';
-import { interruptFor } from '../../src/main/agent/permissions';
-import { toolsForMode } from '../../src/main/agent/modes';
+import { WorkerStore, type WorkerDatabase } from '@mempengy/features/worker/server/store';
+import { schema as workerSchema } from '@mempengy/features/worker/server/schema';
+import { workerTools } from '@mempengy/features/worker/server/tools';
+import { interruptFor } from '@mempengy/core/agent/permissions';
+import { toolsForMode } from '@mempengy/core/agent/modes';
 
 async function setup() {
   const dataDir = mkdtempSync(join(tmpdir(), 'workers-data-'));
@@ -160,7 +160,7 @@ test('the tools refuse from inside a worker, cap running workers, and wait for a
 
 test('a worker chat works in its worktree, and goes back to its project folder once merged', async () => {
   const { root, store, spawn, data: dataDir, db, appDb } = await setup();
-  const { ProjectStore } = await import('../../src/main/projects');
+  const { ProjectStore } = await import('@mempengy/core/projects');
   const projects = new ProjectStore(appDb, dataDir);
   const ws = (await projects.tree()).workspaces[0].id;
   const project = await projects.createProject(ws, 'App', { instructions: '', folderPath: root, mode: 'code' });

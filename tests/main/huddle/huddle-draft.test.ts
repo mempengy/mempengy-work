@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { StreamNormalizer, ThreadStream } from '../../../src/main/agent/stream-normalizer';
-import type { AgentEvent } from '../../../src/shared/events';
+import { StreamNormalizer, ThreadStream } from '@mempengy/core/agent/stream-normalizer';
+import type { AgentEvent } from '@mempengy/shared/events';
 
 const chunk = (call: { name?: string; args?: string }) =>
   [[], 'messages', [{ _getType: () => 'ai', content: '', tool_call_chunks: [{ index: 0, ...call }] }, {}]] as never;

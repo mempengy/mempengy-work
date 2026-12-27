@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { withTheme } from '../../src/themes/active-html';
+import { withTheme } from '@mempengy/themes/active-html';
 
 const read = (relativePath: string) => readFileSync(new URL(`../../src/renderer/${relativePath}`, import.meta.url), 'utf8');
 

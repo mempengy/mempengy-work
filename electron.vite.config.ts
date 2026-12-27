@@ -3,7 +3,7 @@ import { defineConfig } from 'electron-vite';
 import preact from '@preact/preset-vite';
 import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
-import { withTheme } from './src/themes/active-html';
+import { withTheme } from '@mempengy/themes/active-html';
 
 /**
  * Packages built into the main process's own files. Reading the agent stack as hundreds of separate files was most of the start-up

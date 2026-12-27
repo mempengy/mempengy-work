@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { whenQuiet } from '../../src/renderer/src/lib/idle';
+import { whenQuiet } from '@mempengy/ui/lib/idle';
 
 test('renderer idle jobs yield to typing and short frames, respect deadlines and cancel cleanly', (context) => {
   const { timers } = context.mock;

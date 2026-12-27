@@ -12,13 +12,13 @@ import { materializeTask, runTask, runThreadWithTimeout, type RunResult } from '
 import { VerificationMeter } from '../../evals/code/observations';
 import { summarize } from '../../evals/code/report';
 import { appModels } from '../../evals/code/models';
-import { base as baseProfile } from '../../src/main/agent/profiles';
+import { base as baseProfile } from '@mempengy/core/agent/profiles';
 import { TASKS } from '../../evals/code/tasks';
 import { HELD_OUT_TASKS } from '../../evals/code/held-out';
 import { applyCandidate, pairedCases, selectCandidate, type EvalCandidate } from '../../evals/code/candidates';
 import { costOf, type Prices } from '../../evals/code/prices';
 import type { ChatResult } from '@langchain/core/outputs';
-import type { VerificationEvent, VerificationObservation } from '../../src/main/agent/verification';
+import type { VerificationEvent, VerificationObservation } from '@mempengy/core/agent/verification';
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0];
 

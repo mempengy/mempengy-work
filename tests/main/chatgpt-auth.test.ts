@@ -14,9 +14,9 @@ import {
   revokeChatGptCredential,
   rewriteResponsesBody,
   type IdTokenVerifier
-} from '../../src/main/agent/providers';
-import type { ProviderAuthState, ProviderUsage } from '../../src/shared/ipc';
-import { Settings, type Cipher } from '../../src/main/settings';
+} from '@mempengy/core/agent/providers';
+import type { ProviderAuthState, ProviderUsage } from '@mempengy/shared/ipc';
+import { Settings, type Cipher } from '@mempengy/core/settings';
 
 const plainCipher: Cipher = {
   available: () => true,

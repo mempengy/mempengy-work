@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { emptyCheckpoint } from '@langchain/langgraph-checkpoint';
-import { InMemoryCheckpointer } from '../../src/main/agent/checkpointer';
+import { InMemoryCheckpointer } from '@mempengy/core/agent/checkpointer';
 
 /** Saves three root checkpoints in a row, each the parent of the next, and returns their ids. */
 async function threeCheckpoints(saver: InMemoryCheckpointer, threadId: string) {

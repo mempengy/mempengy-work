@@ -14,9 +14,9 @@ const createStorage = () => {
 
 Object.assign(globalThis, { innerWidth: 1600, addEventListener: () => {}, localStorage: createStorage(), sessionStorage: createStorage() });
 
-const { focusedPaneId, openPanes, paneFor } = await import('../../src/renderer/src/state/pane-workspace');
-const { adoptPaneState, isPaneShown, setPane } = await import('../../src/renderer/src/layout');
-const { adoptTabs, closeTabEverywhere, isTabOpenElsewhere, keyOf, layoutOf, openTab } = await import('../../src/renderer/src/tabs');
+const { focusedPaneId, openPanes, paneFor } = await import('@mempengy/ui/state/pane-workspace');
+const { adoptPaneState, isPaneShown, setPane } = await import('@mempengy/ui/layout');
+const { adoptTabs, closeTabEverywhere, isTabOpenElsewhere, keyOf, layoutOf, openTab } = await import('@mempengy/ui/tabs');
 
 /** Puts chats in split panes, as the workspace does when it shows them. */
 function show(panes: Record<string, string>) {

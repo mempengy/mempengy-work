@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { Settings } from '../../src/main/settings';
+import { Settings } from '@mempengy/core/settings';
 
 const cipher = { available: () => false, encrypt: (value: string) => value, decrypt: (value: string) => value };
 const folder = (stored?: object) => {

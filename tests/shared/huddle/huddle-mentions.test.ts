@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMention, mentionItems, mentionQuery, mentionedHats, mentionedMembers } from '../../../contrib/huddle/common/mentions';
-import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
+import { applyMention, mentionItems, mentionQuery, mentionedHats, mentionedMembers } from '@mempengy/shared/features/huddle/common/mentions';
+import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 
 test('the @ word at the end of the draft is the query, and only there', () => {
   assert.equal(mentionQuery('hello @Cr'), 'Cr');
@@ -41,7 +41,7 @@ test('choosing an item replaces the typed word, and a message names the experts 
 });
 
 test('a saved team is one menu item, and choosing it writes each expert name', async () => {
-  const { mentionItems, applyItem } = await import('../../../contrib/huddle/common/mentions');
+  const { mentionItems, applyItem } = await import('@mempengy/shared/features/huddle/common/mentions');
   const hats = [
     { id: 'critic', name: 'Critic', initials: 'Cr', color: 2, short: 'Finds holes', prompt: '' },
     { id: 'legal', name: 'Legal', initials: 'L', color: 4, short: 'Reads terms', prompt: '' }
@@ -53,7 +53,7 @@ test('a saved team is one menu item, and choosing it writes each expert name', a
 });
 
 test('an expert whose name has spaces is found in full, and a prefix of a name is not', async () => {
-  const { mentionedHats } = await import('../../../contrib/huddle/common/mentions');
+  const { mentionedHats } = await import('@mempengy/shared/features/huddle/common/mentions');
   const hats = [
     { id: 'custom-1', name: 'Brand Voice', initials: 'BV', color: 4, short: '', prompt: '' },
     { id: 'legal', name: 'Legal', initials: 'L', color: 4, short: '', prompt: '' }

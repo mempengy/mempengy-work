@@ -1,5 +1,5 @@
-import { interruptFor } from '../src/main/agent/permissions';
-import { toolsWithEffect } from '../src/shared/policy';
+import { interruptFor } from '@mempengy/core/agent/permissions';
+import { toolsWithEffect } from '@mempengy/shared/policy';
 
 let bad = 0;
 const ok = (isPassing: boolean, label: string) => (isPassing ? console.log('ok  ', label) : (bad++, console.log('FAIL', label)));

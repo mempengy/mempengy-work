@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { featureCopy, mergeWords } from '../src/themes/feature-copy';
+import { featureCopy, mergeWords } from '@mempengy/themes/feature-copy';
 
 test('a theme rewords a feature field by field, and what it leaves out keeps the feature’s words', () => {
   const own = { tool: { done: 'Looked', doing: 'Looking' }, title: (name: string) => `${name} is busy`, stop: 'Stop' };

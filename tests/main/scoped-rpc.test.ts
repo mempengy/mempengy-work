@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { encodePlaceId, scopeIdForOwner } from '../../src/shared/place-id';
-import { remoteArguments, remoteResult, scopeRemoteEvent } from '../../src/main/remote/scoped-rpc';
-import { placeForCall } from '../../src/shared/place-rpc';
+import { encodePlaceId, scopeIdForOwner } from '@mempengy/shared/place-id';
+import { remoteArguments, remoteResult, scopeRemoteEvent } from '@mempengy/core/remote/scoped-rpc';
+import { placeForCall } from '@mempengy/shared/place-rpc';
 
 test('remote calls unwrap only IDs belonging to the destination place', () => {
   const project = encodePlaceId({ placeId: 'cloud', id: 'project' });
@@ -98,8 +98,8 @@ test('feature contracts scope nested member IDs, keyed names and events while pr
 });
 
 test('every core channel declares where it goes, and ID arguments follow their entry kind', async () => {
-  const { coreRouting } = await import('../../src/shared/ipc/routing');
-  const { routingOf } = await import('../../src/shared/place-rpc');
+  const { coreRouting } = await import('@mempengy/shared/ipc/routing');
+  const { routingOf } = await import('@mempengy/shared/place-rpc');
   const cloudId = encodePlaceId({ placeId: 'cloud', id: 'thing' });
   for (const [channel, routing] of Object.entries(coreRouting)) {
     assert.equal(routingOf(channel), routing);
@@ -118,7 +118,7 @@ test('every core channel declares where it goes, and ID arguments follow their e
 });
 
 test('a channel that is not declared to reach a host is refused for one', async () => {
-  const { RemoteManager } = await import('../../src/main/remote/manager');
+  const { RemoteManager } = await import('@mempengy/core/remote/manager');
   const manager = new RemoteManager(
     { list: () => [] } as never,
     () => {},
@@ -130,7 +130,7 @@ test('a channel that is not declared to reach a host is refused for one', async 
 });
 
 test('results a channel declares come back with every ID scoped', async () => {
-  const { coreRouting } = await import('../../src/shared/ipc/routing');
+  const { coreRouting } = await import('@mempengy/shared/ipc/routing');
   const thread = { id: 'raw-thread', workspaceId: 'raw-workspace', projectId: 'raw-project', parentId: 'raw-parent' };
   const tree = {
     workspaces: [{ id: 'raw-workspace' }],
@@ -177,7 +177,7 @@ test('results a channel declares come back with every ID scoped', async () => {
 });
 
 test('a cloud call reports what it changed to its caller instead of telling every window', async (context) => {
-  const { RemoteManager } = await import('../../src/main/remote/manager');
+  const { RemoteManager } = await import('@mempengy/core/remote/manager');
   const events: string[] = [];
   const manager = new RemoteManager(
     { list: () => [] } as never,
@@ -194,7 +194,7 @@ test('a cloud call reports what it changed to its caller instead of telling ever
 });
 
 test('every event says whether a window hears it from a cloud, and scoping leaves other events alone', async () => {
-  const { eventRouting } = await import('../../src/shared/ipc/event-routing');
+  const { eventRouting } = await import('@mempengy/shared/ipc/event-routing');
   assert.deepEqual(
     Object.entries(eventRouting)
       .filter(([, routing]) => routing.relayFromCloud)
@@ -208,8 +208,8 @@ test('every event says whether a window hears it from a cloud, and scoping leave
 });
 
 test('only providers that say so can have their key shared with a cloud', async () => {
-  const { AnthropicProvider } = await import('../../src/main/agent/providers/anthropic');
-  const { OllamaProvider } = await import('../../src/main/agent/providers/ollama');
+  const { AnthropicProvider } = await import('@mempengy/core/agent/providers/anthropic');
+  const { OllamaProvider } = await import('@mempengy/core/agent/providers/ollama');
   assert.equal(new AnthropicProvider().meta.isShareable, true);
   assert.equal(new OllamaProvider().meta.isShareable, false);
 });

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitsSideColumns } from '../../src/renderer/src/components/comments/dock';
-import { createCommentsStore } from '../../src/renderer/src/components/comments/store';
-import { activateTab, openTab } from '../../src/renderer/src/tabs';
+import { fitsSideColumns } from '@mempengy/ui/components/comments/dock';
+import { createCommentsStore } from '@mempengy/ui/components/comments/store';
+import { activateTab, openTab } from '@mempengy/ui/tabs';
 
 const store = createCommentsStore();
 const { comments, commentsDocked, commentsHidden, commentsOpen, commentsShown, hideComments, showComments, toggleComments } = store;

@@ -20,10 +20,10 @@ Object.assign(globalThis, {
   window: { pengy: { invoke: async () => undefined } }
 });
 
-const { focusedPaneId, newChatStarted, openPanes, readPaneState, writePaneState } = await import('../../src/renderer/src/state/pane-workspace');
-const { adoptPaneState, isPaneShown, rightPaneWidthOf, setPane, setRightPaneWidth } = await import('../../src/renderer/src/layout');
-const { adoptTabs, activateTab, keyOf, layoutOf, openTab, unreadTabs, isUnread } = await import('../../src/renderer/src/tabs');
-const { changeNewChat, composerDraftOf, newChatIn, setComposerDraft } = await import('../../src/renderer/src/state/drafts');
+const { focusedPaneId, newChatStarted, openPanes, readPaneState, writePaneState } = await import('@mempengy/ui/state/pane-workspace');
+const { adoptPaneState, isPaneShown, rightPaneWidthOf, setPane, setRightPaneWidth } = await import('@mempengy/ui/layout');
+const { adoptTabs, activateTab, keyOf, layoutOf, openTab, unreadTabs, isUnread } = await import('@mempengy/ui/tabs');
+const { changeNewChat, composerDraftOf, newChatIn, setComposerDraft } = await import('@mempengy/ui/state/drafts');
 
 /** Puts chats in split panes, as the workspace does when it shows them. */
 function show(panes: Record<string, string | null>) {

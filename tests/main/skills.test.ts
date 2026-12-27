@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessageChunk } from '@langchain/core/messages';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
-import { AgentService } from '../../src/main/agent/service';
-import { SkillStore } from '../../src/main/skills';
+import { AgentService } from '@mempengy/core/agent/service';
+import { SkillStore } from '@mempengy/core/skills';
 
 const makeTempDir = () => mkdtempSync(join(tmpdir(), 'pengy-skills-'));
 const skill = (dir: string, name: string) => {

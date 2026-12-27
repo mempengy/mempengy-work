@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ToolMessage } from '@langchain/core/messages';
-import { isErrorLine, isWarningLine, toLines } from '../../src/shared/job-log';
-import { groupJobs, hasUnseenFailure } from '../../src/renderer/src/components/rightpane/job-groups';
-import { PASSED_SHOWN_MS, summarizeJobs } from '../../src/renderer/src/components/chat/job-summary';
-import type { JobInfo } from '../../src/shared/ipc';
-import { jobTools } from '../../src/main/agent/tools/job-tools';
+import { isErrorLine, isWarningLine, toLines } from '@mempengy/shared/job-log';
+import { groupJobs, hasUnseenFailure } from '@mempengy/ui/components/rightpane/job-groups';
+import { PASSED_SHOWN_MS, summarizeJobs } from '@mempengy/ui/components/chat/job-summary';
+import type { JobInfo } from '@mempengy/shared/ipc';
+import { jobTools } from '@mempengy/core/agent/tools/job-tools';
 
 const job = (id: string, status: JobInfo['status'], startedAt: number, endedAt: number | null): JobInfo => ({
   id,

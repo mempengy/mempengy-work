@@ -1,10 +1,10 @@
 // Which rows of a transcript need drawing again after a change.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSameRow, prepareRows } from '../../src/renderer/src/components/chat/block-rows';
-import type { AgentEvent } from '../../src/shared/events';
-import { foldItem, type SessionItem } from '../../src/shared/session';
-import { emptyState, type TState } from '../../src/shared/transcript';
+import { isSameRow, prepareRows } from '@mempengy/ui/components/chat/block-rows';
+import type { AgentEvent } from '@mempengy/shared/events';
+import { foldItem, type SessionItem } from '@mempengy/shared/session';
+import { emptyState, type TState } from '@mempengy/shared/transcript';
 
 const said = (text: string): SessionItem => ({ kind: 'user', text });
 const happened = (event: AgentEvent): SessionItem => ({ kind: 'event', event });

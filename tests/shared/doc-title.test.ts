@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { joinTitle, NO_TITLE, retitle, splitTitle, toPlainTitle } from '../../src/shared/doc-title';
+import { joinTitle, NO_TITLE, retitle, splitTitle, toPlainTitle } from '@mempengy/shared/doc-title';
 
 test('the first heading of a document is its title, and the rest its body', () => {
   const { title, body } = splitTitle('# Plan\n\nAlpha\n\n# Later\n');

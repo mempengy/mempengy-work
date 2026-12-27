@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseModelModalities } from '../../src/main/agent/providers/helpers';
+import { parseModelModalities } from '@mempengy/core/agent/providers/helpers';
 
 test('file types count as their kind of input', () => {
   const modalities = parseModelModalities({

@@ -3,10 +3,10 @@ import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { CommentStore } from '../../src/main/comments';
-import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
-import { lintDoc, type LinkTarget } from '../../src/main/agent/documents/doc-lint';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { CommentStore } from '@mempengy/core/comments';
+import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
+import { lintDoc, type LinkTarget } from '@mempengy/core/agent/documents/doc-lint';
 
 type Invokable = { invoke: (input: object, config: object) => Promise<unknown> };
 

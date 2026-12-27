@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
-import { HuddleService } from '../../../contrib/huddle/server/service';
+import { HuddleService } from '@mempengy/features/huddle/server/service';
 import { newHuddleStore } from '../../support/huddle-db';
 
 /** A huddle whose runs end the moment they are stopped, as one still being prepared does. `parallel` members may run at once. */

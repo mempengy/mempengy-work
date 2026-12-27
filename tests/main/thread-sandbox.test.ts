@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { draftPrompt } from '../../src/main/instructions';
-import { threadSandbox } from '../../src/main/thread-sandbox';
+import { draftPrompt } from '@mempengy/core/instructions';
+import { threadSandbox } from '@mempengy/core/thread-sandbox';
 import { openStores } from '../support/stores';
 
 const shared = { enabled: true, network: false, registries: true };

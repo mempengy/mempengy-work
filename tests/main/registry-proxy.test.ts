@@ -4,9 +4,9 @@ import { createServer, connect, type AddressInfo } from 'node:net';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostAllowed, proxyEnv, REGISTRY_HOSTS, RegistryProxy } from '../../src/main/sandbox/registry-proxy';
-import { buildSeatbeltProfile } from '../../src/main/sandbox/seatbelt';
-import { SandboxManager, scrubbedEnv } from '../../src/main/sandbox';
+import { hostAllowed, proxyEnv, REGISTRY_HOSTS, RegistryProxy } from '@mempengy/core/sandbox/registry-proxy';
+import { buildSeatbeltProfile } from '@mempengy/core/sandbox/seatbelt';
+import { SandboxManager, scrubbedEnv } from '@mempengy/core/sandbox';
 
 /** A server that answers "hello" to whatever connects, standing in for a registry. */
 function echo() {

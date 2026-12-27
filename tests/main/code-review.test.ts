@@ -5,17 +5,17 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openFeatureDatabases, openFeatureFixture } from '../support/db-fixture';
-import { codeReviewMain } from '../../contrib/code-review/main';
+import { codeReviewMain } from '@mempengy/features/code-review/main';
 import {
   estimateDiffTokens,
   formatNumberedDiff,
   parseSingleFilePatch,
   parseUnifiedDiff,
   resolveDiffAnchor
-} from '../../contrib/code-review/common/diff-parser';
-import { hasPersonaMention, stripPersonaMention } from '../../contrib/code-review/common/mention-guard';
-import { parseGitRemoteUrl, parseReviewUrl } from '../../contrib/code-review/common/remote-url';
-import { ReviewAuthManager } from '../../contrib/code-review/server/auth';
+} from '@mempengy/shared/features/code-review/common/diff-parser';
+import { hasPersonaMention, stripPersonaMention } from '@mempengy/shared/features/code-review/common/mention-guard';
+import { parseGitRemoteUrl, parseReviewUrl } from '@mempengy/shared/features/code-review/common/remote-url';
+import { ReviewAuthManager } from '@mempengy/features/code-review/server/auth';
 import {
   assertSafeRef,
   listGitRefs,
@@ -23,11 +23,11 @@ import {
   readLocalFileLines,
   splitFileLines,
   WORKING_TREE_REF
-} from '../../contrib/code-review/server/git-provider';
-import { schema as codeReviewSchema } from '../../contrib/code-review/server/schema';
-import { CodeReviewStore, type CodeReviewDatabase } from '../../contrib/code-review/server/store';
-import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
-import { channelOf, type ContribEvent } from '../../src/shared/contrib';
+} from '@mempengy/features/code-review/server/git-provider';
+import { schema as codeReviewSchema } from '@mempengy/features/code-review/server/schema';
+import { CodeReviewStore, type CodeReviewDatabase } from '@mempengy/features/code-review/server/store';
+import { createFeatureHost, type HostDeps } from '@mempengy/core/contrib-host/host';
+import { channelOf, type ContribEvent } from '@mempengy/shared/contrib';
 
 test('parseUnifiedDiff parses modified, added, renamed, and binary files with exact line numbers', () => {
   const sample = [

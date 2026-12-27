@@ -5,10 +5,10 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CompositeBackend, FilesystemBackend } from 'deepagents';
-import { withPipefail } from '../../src/main/sandbox/pipefail';
-import { exitNote, shellTools } from '../../src/main/agent/tools/shell-tools';
+import { withPipefail } from '@mempengy/core/sandbox/pipefail';
+import { exitNote, shellTools } from '@mempengy/core/agent/tools/shell-tools';
 import { ToolMessage } from '@langchain/core/messages';
-import { ProjectBackend } from '../../src/main/agent/project-backend';
+import { ProjectBackend } from '@mempengy/core/agent/project-backend';
 
 const sh = (command: string) => spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8' });
 

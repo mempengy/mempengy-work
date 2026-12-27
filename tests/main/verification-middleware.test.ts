@@ -6,14 +6,14 @@ import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AgentService } from '../../src/main/agent/service';
-import { DatabaseSaver } from '../../src/main/agent/checkpointer';
+import { AgentService } from '@mempengy/core/agent/service';
+import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 import { openTestDb } from '../support/db-fixture';
-import { editTools } from '../../src/main/agent/tools/edit-tools';
-import { verificationForCurrentFiles, verificationMiddleware, verificationRequestId } from '../../src/main/agent/verification-middleware';
-import type { VerificationEvent } from '../../src/main/agent/verification';
-import { verificationFor } from '../../src/main/agent/verification';
-import { planGuard } from '../../src/main/agent/plan-mode';
+import { editTools } from '@mempengy/core/agent/tools/edit-tools';
+import { verificationForCurrentFiles, verificationMiddleware, verificationRequestId } from '@mempengy/core/agent/verification-middleware';
+import type { VerificationEvent } from '@mempengy/core/agent/verification';
+import { verificationFor } from '@mempengy/core/agent/verification';
+import { planGuard } from '@mempengy/core/agent/plan-mode';
 
 type Middleware = {
   wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<unknown>) => Promise<unknown>;

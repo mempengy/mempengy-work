@@ -8,10 +8,10 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStores } from '../tests/support/stores';
-import { AgentService } from '../src/main/agent/service';
-import { applyEvent, emptyState, fromItems, findTask, type TState } from '../src/shared/transcript';
-import { groupBlocks } from '../src/renderer/src/groups';
-import type { AgentEvent } from '../src/shared/events';
+import { AgentService } from '@mempengy/core/agent/service';
+import { applyEvent, emptyState, fromItems, findTask, type TState } from '@mempengy/shared/transcript';
+import { groupBlocks } from '@mempengy/ui/groups';
+import type { AgentEvent } from '@mempengy/shared/events';
 
 let bad = 0;
 const ok = (isPassing: boolean, label: string) => {

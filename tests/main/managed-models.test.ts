@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadManagedModels } from '../../src/main/server/managed-models';
-import { createNodePlatform } from '../../src/main/platform';
-import { bootCore } from '../../src/main/server/boot-core';
+import { loadManagedModels } from '@mempengy/server/managed-models';
+import { createNodePlatform } from '@mempengy/core/platform';
+import { bootCore } from '@mempengy/server/boot-core';
 
 describe('server managed models', () => {
   it('loads a YAML catalog, filters denied models and applies hook headers to model calls', async () => {

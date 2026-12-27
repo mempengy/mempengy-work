@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { ColumnDef, FullTextIndexDef, IndexDef, SchemaDef, TableDef } from '../src/main/storage/contracts/schema';
+import type { ColumnDef, FullTextIndexDef, IndexDef, SchemaDef, TableDef } from '@mempengy/core/storage/contracts/schema';
 
 const MIGRATION_FILE = /^(\d{4})_([a-z0-9_]+)\.ts$/;
 const SNAPSHOT_FILE = '_snapshot.json';

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { McpManager } from '../../src/main/agent/mcp';
+import { McpManager } from '@mempengy/core/agent/mcp';
 
 test('a reload closes the connections it found, and leaves those opened meanwhile', async () => {
   const mcp = new McpManager(join(mkdtempSync(join(tmpdir(), 'pengy-mcp-')), 'mcp.json'));

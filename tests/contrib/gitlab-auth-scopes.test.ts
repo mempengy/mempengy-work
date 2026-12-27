@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ReviewAuthManager, type CodeReviewSettings } from '../../contrib/code-review/server/auth';
-import { GitLabProvider } from '../../contrib/code-review/server/gitlab-provider';
+import { ReviewAuthManager, type CodeReviewSettings } from '@mempengy/features/code-review/server/auth';
+import { GitLabProvider } from '@mempengy/features/code-review/server/gitlab-provider';
 
 function createFixture(fetchFn: typeof fetch) {
   let settings: CodeReviewSettings | undefined;
