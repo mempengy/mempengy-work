@@ -74,6 +74,7 @@ const DETAILS: Record<string, (str: ReadArgument, args: Record<string, unknown>)
   ast_search: searchDetail,
   grep: searchDetail,
   find_files: findDetail,
+  code_outline: findDetail,
   glob: findDetail
 };
 

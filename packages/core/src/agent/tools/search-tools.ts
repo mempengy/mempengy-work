@@ -4,6 +4,7 @@ import type { SearchService } from '../../search';
 import { inWorkspace, relativeTo } from '../workspace-path';
 import { foldersOf, rootFor } from '../roots';
 import type { ToolConfig } from './tool-helpers';
+import { formatOutline, OUTLINE_PATTERN } from './outline';
 
 const errorText = (e: unknown) => `Error: ${e instanceof Error ? e.message : String(e)}`;
 
@@ -140,7 +141,39 @@ function astSearchTool(search: SearchService) {
   );
 }
 
+const OUTLINE_LIMIT = 400;
+
+function codeOutlineTool(search: SearchService) {
+  return tool(
+    async (input: { path?: string; glob?: string; limit?: number }, config: ToolConfig): Promise<string> => {
+      try {
+        const { workspace, path, note } = scope(config, input.path);
+        const backend = await search.backend();
+        const found = await backend.text(workspace, { pattern: OUTLINE_PATTERN, path, glob: input.glob, limit: input.limit ?? OUTLINE_LIMIT });
+        const outline = formatOutline(found.text);
+        if (!outline.declarations) {
+          return `No declarations found${path ? ` in ${path}` : ''}.`;
+        }
+
+        return `${note}${outline.text}\n\n[${outline.declarations} declaration${outline.declarations === 1 ? '' : 's'}${found.truncated ? ', output truncated: narrow the path or glob' : ''}]`;
+      } catch (e) {
+        return errorText(e);
+      }
+    },
+    {
+      name: 'code_outline',
+      description:
+        'Outline code without reading it: the classes, functions, methods and types declared in a file or folder, each with its line number, grouped by file. Skips .git, node_modules and anything in .gitignore. Use it to see how a folder or a big file is laid out and pick what to read, then read_file just that range. Found by pattern, not parsed, so an unusual declaration can be missing.',
+      schema: z.object({
+        path: z.string().optional().describe('Folder or file to outline, relative to the workspace. Omit for the whole project (capped).'),
+        glob: z.string().optional().describe('Only files matching this glob, e.g. "*.ts" or "src/**/*.py".'),
+        limit: z.number().int().min(1).max(1000).optional().describe(`Most declarations to return (default ${OUTLINE_LIMIT}).`)
+      })
+    }
+  );
+}
+
 /** Search the workspace for code: text by regular expression, and files by name. Read-only; paths are confined to the workspace. */
 export function searchTools(search: SearchService) {
-  return [textSearchTool(search), findFilesTool(search), astSearchTool(search)];
+  return [textSearchTool(search), findFilesTool(search), astSearchTool(search), codeOutlineTool(search)];
 }

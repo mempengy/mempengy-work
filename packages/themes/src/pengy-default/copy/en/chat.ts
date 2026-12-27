@@ -316,6 +316,10 @@ export default {
       done: 'Searched the code',
       doing: 'Searching the code'
     },
+    code_outline: {
+      done: 'Outlined the code',
+      doing: 'Outlining the code'
+    },
     bash_start: {
       done: 'Started a background command',
       doing: 'Starting a background command'

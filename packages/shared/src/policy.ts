@@ -105,6 +105,7 @@ const CORE: Record<string, Entry> = {
   search: entry('read', CODE, true),
   find_files: entry('read', CODE, true),
   ast_search: entry('read', CODE, true),
+  code_outline: entry('read', CODE, true),
   chat_list: entry('read', BOTH),
   chat_search: entry('read', BOTH),
   chat_read: entry('read', BOTH),
