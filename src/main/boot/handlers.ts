@@ -70,6 +70,7 @@ async function buildIpcDeps(parts: HandlerParts) {
   const transfer = new DataTransfer({
     db: appDb,
     estimateDatabaseBytes: models.estimateDatabaseBytes,
+    blobs: stores.rootBlobs,
     threads,
     transcripts,
     artifacts,

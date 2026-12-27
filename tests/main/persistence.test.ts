@@ -94,8 +94,11 @@ describe('Pluggable storage registry & domain-owned migrations', () => {
         const key = await artifacts.put(new TextEncoder().encode('hello'), { ownerId: 'local', contentType: 'text/plain', filename: 'a.txt' });
         assert.equal(new TextDecoder().decode((await artifacts.get(key))!), 'hello');
         assert.equal(await attachments.get(key), null);
-        await artifacts.delete(key);
+        assert.ok((await artifacts.size()) >= 5);
+        assert.equal(await attachments.size(), 0);
+        await artifacts.clear();
         assert.equal(await artifacts.get(key), null);
+        assert.equal(await artifacts.size(), 0);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -131,7 +134,27 @@ describe('Pluggable storage registry & domain-owned migrations', () => {
     assert.equal(blobCalledWith, 's3://my-bucket/prefix');
     const key = await blobs.scope('test').put(new Uint8Array([1, 2, 3]), { ownerId: 'u', contentType: 'application/octet-stream' });
     assert.deepEqual(await blobs.scope('test').get(key), new Uint8Array([1, 2, 3]));
+    assert.equal(await blobs.size(), 3);
+    await customRegistry.clearBlobStore('s3://my-bucket/prefix');
     const db = await openAppDatabase(backend);
     await db.destroy();
+  });
+
+  it('clears a file-backed SQLite database via storageRegistry.clearDatabase', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pengy-clear-db-'));
+    const file = join(dir, 'app.db');
+    try {
+      const db = await openAppDatabase(await storageRegistry.openDatabase(`sqlite:${file}`));
+      await db.insertInto('workspaces').values({ id: 'ws-clear', name: 'To clear', created_at: 1 }).execute();
+      await db.destroy();
+
+      await storageRegistry.clearDatabase(`sqlite:${file}`);
+      const reopened = await openAppDatabase(await storageRegistry.openDatabase(`sqlite:${file}`));
+      const rows = await reopened.selectFrom('workspaces').selectAll().execute();
+      assert.deepEqual(rows, []);
+      await reopened.destroy();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

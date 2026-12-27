@@ -86,6 +86,22 @@ export class StorageRegistry {
     return provider.open(resolved, options);
   }
 
+  async clearDatabase(url?: string, options?: RdbmsOpenOptions): Promise<void> {
+    const resolved = url?.trim() || `${DEFAULT_RDBMS_SCHEME}${options?.defaultPath ?? ':memory:'}`;
+    const scheme = schemeOf(resolved);
+    const provider = this.rdbmsByScheme.get(scheme);
+    if (!provider) {
+      throw new Error(`Unsupported database URL protocol: ${scheme}`);
+    }
+
+    await provider.clear?.(resolved, options);
+  }
+
+  async clearBlobStore(url?: string, options?: BlobOpenOptions): Promise<void> {
+    const store = await this.openBlobStore(url, options);
+    await store.clear();
+  }
+
   /** Returns a synchronous `BlobStore` proxy that lazily opens the underlying provider on first call. */
   createLazyBlobStore(url?: string, options?: BlobOpenOptions): BlobStore {
     let pending: Promise<BlobStore> | undefined;
@@ -116,6 +132,16 @@ export class StorageRegistry {
         const store = await resolveStore();
 
         return store.delete(key);
+      },
+      size: async () => {
+        const store = await resolveStore();
+
+        return store.size();
+      },
+      clear: async () => {
+        const store = await resolveStore();
+
+        return store.clear();
       },
       scope: (namespace) =>
         wrap(async () => {

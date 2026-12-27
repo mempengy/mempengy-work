@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { LibraryBackend, RdbmsOpenOptions, RdbmsProvider } from '../../../contracts/rdbms';
@@ -47,6 +47,19 @@ export class SqliteProvider implements RdbmsProvider {
     } catch (error) {
       raw.close();
       throw error;
+    }
+  }
+
+  async clear(url: string, options?: RdbmsOpenOptions): Promise<void> {
+    const path = resolveSqlitePath(url, options);
+    if (path !== ':memory:') {
+      for (const suffix of ['', '-wal', '-shm']) {
+        rmSync(`${path}${suffix}`, { force: true });
+      }
+    }
+
+    if (options?.featureDir) {
+      rmSync(options.featureDir, { recursive: true, force: true });
     }
   }
 }

@@ -6,7 +6,8 @@ import { copy } from '../../themes/active';
 import type { ArtifactStore } from '../artifacts';
 import type { ThreadStore } from '../db';
 import type { AppPaths } from '../paths';
-import { dataSizes, scheduleClear, scheduleReset } from '../stored-data';
+import { scheduleClear, scheduleReset, storageSizes } from '../stored-data';
+import type { BlobStore } from '../storage';
 import type { TranscriptStore } from '../transcript-store';
 import { ExportCancelled, exportAll, type Progress } from './export';
 import { applyImport, ImportCancelled, ImportError, previewImport } from './import';
@@ -15,7 +16,8 @@ const SEND_EVERY_MS = 250;
 
 export interface DataTransferOptions {
   db: AppDb;
-  estimateDatabaseBytes?: () => number;
+  estimateDatabaseBytes?: () => number | Promise<number>;
+  blobs?: BlobStore;
   threads: ThreadStore;
   transcripts: TranscriptStore;
   artifacts: ArtifactStore;
@@ -41,7 +43,12 @@ export class DataTransfer {
   constructor(private options: DataTransferOptions) {}
 
   async usage(): Promise<DataUsage> {
-    return { ...dataSizes(this.options.paths), chats: (await this.options.threads.list()).length };
+    const sizes = await storageSizes(this.options.paths, {
+      estimateDatabaseBytes: this.options.estimateDatabaseBytes,
+      blobs: this.options.blobs
+    });
+
+    return { ...sizes, chats: (await this.options.threads.list()).length };
   }
 
   status(): DataProgress | null {

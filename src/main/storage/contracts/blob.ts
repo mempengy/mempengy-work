@@ -17,6 +17,10 @@ export interface BlobStore {
   stream(blobKey: string): Promise<ReadableStream<Uint8Array> | null>;
   meta(blobKey: string): Promise<BlobRecord | null>;
   delete(blobKey: string): Promise<void>;
+  /** Total size in bytes of all objects stored in this store or scope. */
+  size(): Promise<number>;
+  /** Deletes all objects stored in this store or scope. */
+  clear(): Promise<void>;
   /** Returns a namespaced view of this store (e.g. `'blobs'`, `'attachments'`, `'contrib:visuals'`). */
   scope(namespace: string): BlobStore;
 }

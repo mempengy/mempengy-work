@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AppPaths } from './paths';
+import type { BlobStore } from './storage';
 
 const MARKER = 'clear-data.pending';
 const RESET_MARKER = 'reset-app.pending';
@@ -25,6 +26,25 @@ export function dataSizes(paths: AppPaths): { history: number; workspaces: numbe
   return { history: sizeOf(paths.history), workspaces: sizeOf(paths.workspaces) };
 }
 
+export interface StorageSizeHooks {
+  estimateDatabaseBytes?: () => number | Promise<number>;
+  blobs?: BlobStore;
+}
+
+/** Provider-aware storage usage: uses RDBMS + BlobStore size hooks when available, falling back to local disk sizing. */
+export async function storageSizes(paths: AppPaths, hooks: StorageSizeHooks = {}): Promise<{ history: number; workspaces: number }> {
+  const localHistory = sizeOf(paths.history);
+  const workspaces = sizeOf(paths.workspaces);
+  const dbBytes = hooks.estimateDatabaseBytes ? await hooks.estimateDatabaseBytes() : 0;
+  const blobBytes = hooks.blobs ? await hooks.blobs.size() : 0;
+  const providerBytes = dbBytes + blobBytes;
+
+  return {
+    history: Math.max(localHistory, providerBytes),
+    workspaces
+  };
+}
+
 /** The database is open now, so the wipe waits for the next launch: this leaves a note, and `applyPendingClear` does the deleting before anything opens a file. */
 export function scheduleClear(paths: AppPaths) {
   writeFileSync(join(paths.private, MARKER), String(Date.now()));
@@ -46,6 +66,25 @@ export function applyPendingClear(paths: AppPaths): boolean {
   }
 
   rmSync(marker, { force: true });
+
+  return true;
+}
+
+export interface ClearStorageHooks {
+  clearDatabase?: () => Promise<void>;
+  clearBlobs?: () => Promise<void>;
+}
+
+/** Provider-aware startup clear: delegates wiping to RDBMS and Blob providers before clearing local history and workspaces. */
+export async function applyPendingClearAsync(paths: AppPaths, hooks: ClearStorageHooks = {}): Promise<boolean> {
+  const marker = join(paths.private, MARKER);
+  if (!existsSync(marker)) {
+    return false;
+  }
+
+  await hooks.clearDatabase?.();
+  await hooks.clearBlobs?.();
+  applyPendingClear(paths);
 
   return true;
 }

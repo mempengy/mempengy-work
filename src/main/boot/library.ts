@@ -6,18 +6,22 @@ import type { AppPaths } from '../paths';
 import { ProjectStore } from '../projects';
 import { readStored } from '../settings/stored';
 import type { Shutdown } from '../shutdown';
-import { applyPendingClear } from '../stored-data';
+import { applyPendingClearAsync } from '../stored-data';
 
 export type { LibraryBackend };
 
 /** Only the local data needed to restore a draft. The agent adopts the same stores and connection. */
-export async function openLibrary(paths: AppPaths, shutdown: Shutdown, backend?: LibraryBackend, databaseUrl?: string) {
-  applyPendingClear(paths);
+export async function openLibrary(paths: AppPaths, shutdown: Shutdown, backend?: LibraryBackend, databaseUrl?: string, blobUrl?: string) {
+  const featureDir = join(paths.history, 'feature-databases');
+  await applyPendingClearAsync(paths, {
+    clearDatabase: () => storageRegistry.clearDatabase(databaseUrl, { defaultPath: paths.db, featureDir }),
+    clearBlobs: () => storageRegistry.clearBlobStore(blobUrl, { defaultDir: paths.history })
+  });
   const selected =
     backend ??
     (await storageRegistry.openDatabase(databaseUrl, {
       defaultPath: paths.db,
-      featureDir: join(paths.history, 'feature-databases')
+      featureDir
     }));
   const appDb = await openAppDatabase(selected);
   shutdown.add('database', () => appDb.destroy());

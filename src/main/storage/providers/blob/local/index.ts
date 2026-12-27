@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -94,6 +94,28 @@ export class LocalBlobStore implements BlobStore {
 
     rmSync(this.dataPath(blobKey), { force: true });
     rmSync(this.metaPath(blobKey), { force: true });
+  }
+
+  async size(): Promise<number> {
+    const measure = (target: string): number => {
+      try {
+        const stats = statSync(target);
+        if (!stats.isDirectory()) {
+          return stats.size;
+        }
+
+        return readdirSync(target).reduce((total, name) => total + measure(join(target, name)), 0);
+      } catch {
+        return 0;
+      }
+    };
+
+    return measure(this.dir);
+  }
+
+  async clear(): Promise<void> {
+    rmSync(this.dir, { recursive: true, force: true });
+    mkdirSync(this.dir, { recursive: true });
   }
 }
 

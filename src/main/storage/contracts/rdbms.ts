@@ -52,7 +52,7 @@ export interface DatabaseBackend {
   readonly dialect: Dialect;
   readonly primitives: QueryPrimitives;
   readonly compiler: SchemaCompiler;
-  estimateDatabaseBytes?: () => number;
+  estimateDatabaseBytes?: () => number | Promise<number>;
   afterMigrations?: () => void | Promise<void>;
 }
 
@@ -78,6 +78,8 @@ export interface RdbmsProvider {
   readonly id: string;
   readonly schemes: readonly string[];
   open(url: string, options?: RdbmsOpenOptions): Promise<LibraryBackend>;
+  /** Wipes all persisted database state for this URL prior to opening (used by "Clear data"). */
+  clear?(url: string, options?: RdbmsOpenOptions): Promise<void>;
 }
 
 export function createFeatureDb<Schema>(kysely: Kysely<Schema>): FeatureDb<Schema> {

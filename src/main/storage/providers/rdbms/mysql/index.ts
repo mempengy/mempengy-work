@@ -34,6 +34,19 @@ export class MysqlProvider implements RdbmsProvider {
       dialect: makeDialect(database),
       primitives: mysqlPrimitives,
       compiler: mysqlCompiler,
+      estimateDatabaseBytes: async () => {
+        const db = new Kysely<unknown>({ dialect: makeDialect(database) });
+        try {
+          const result = await sql<{ size: number | string | null }>`
+            SELECT COALESCE(SUM(data_length + index_length), 0) AS size
+            FROM information_schema.tables
+            WHERE table_schema = ${database} OR table_schema LIKE ${`${database}_contrib_%`}`.execute(db);
+
+          return Number(result.rows[0]?.size ?? 0);
+        } finally {
+          await db.destroy();
+        }
+      },
       async openFeature<Schema>(featureId: string, migrations: NamedMigrations) {
         const name = featureDatabaseName(database, featureId);
         const admin = new Kysely<unknown>({ dialect: makeDialect(database) });
@@ -54,5 +67,38 @@ export class MysqlProvider implements RdbmsProvider {
         }
       }
     };
+  }
+
+  async clear(url: string): Promise<void> {
+    const parsed = new URL(url);
+    const database = parsed.pathname ? decodeURIComponent(parsed.pathname.slice(1)) : '';
+    if (!database) {
+      throw new Error('A MySQL database name is required.');
+    }
+
+    const { createPool } = await import('mysql2');
+    const admin = new Kysely<unknown>({
+      dialect: new AppMysqlDialect({ pool: async () => createPool({ uri: url, database, flags: ['-FOUND_ROWS'], charset: 'utf8mb4' }) })
+    });
+    try {
+      const featureDbs = await sql<{ schema_name: string }>`
+        SELECT schema_name FROM information_schema.schemata
+        WHERE schema_name LIKE ${`${database}_contrib_%`}`.execute(admin);
+      for (const row of featureDbs.rows) {
+        await sql`DROP DATABASE IF EXISTS ${sql.id(row.schema_name)}`.execute(admin);
+      }
+
+      await sql`SET FOREIGN_KEY_CHECKS = 0`.execute(admin);
+      const tables = await sql<{ table_name: string }>`
+        SELECT table_name FROM information_schema.tables
+        WHERE table_schema = ${database}`.execute(admin);
+      for (const row of tables.rows) {
+        await sql`DROP TABLE IF EXISTS ${sql.id(row.table_name)}`.execute(admin);
+      }
+
+      await sql`SET FOREIGN_KEY_CHECKS = 1`.execute(admin);
+    } finally {
+      await admin.destroy();
+    }
   }
 }

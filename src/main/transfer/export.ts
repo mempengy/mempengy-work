@@ -21,7 +21,7 @@ export interface Progress {
 
 export interface ExportOptions {
   db: AppDb;
-  estimateDatabaseBytes?: () => number;
+  estimateDatabaseBytes?: () => number | Promise<number>;
   /** The folder that holds `attachments/` and `contrib/`. */
   dir: string;
   workspaceRoot: string;
@@ -278,7 +278,7 @@ export async function exportAll(options: ExportOptions): Promise<{ path: string;
   };
   const schemaVersion = await schemaVersionOf(appDb);
   const chatsTotal = await countTable('threads');
-  const dbBytes = options.estimateDatabaseBytes?.() ?? 0;
+  const dbBytes = (await options.estimateDatabaseBytes?.()) ?? 0;
   const contrib = listFiles(join(options.dir, 'contrib'), 'contrib');
   const fileBytes = [...attachments, ...contrib, ...workspace].reduce((total, file) => total + file.size, 0);
   const totalBytes = dbBytes + fileBytes;

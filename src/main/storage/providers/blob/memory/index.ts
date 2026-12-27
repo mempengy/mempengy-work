@@ -75,6 +75,33 @@ export class MemoryBlobStore implements BlobStore {
   async delete(blobKey: string): Promise<void> {
     this.entries.delete(this.internalKey(blobKey));
   }
+
+  async size(): Promise<number> {
+    const prefix = this.prefix ? `${this.prefix}/` : '';
+    let total = 0;
+    for (const [key, entry] of this.entries) {
+      if (!prefix || key.startsWith(prefix)) {
+        total += entry.record.size;
+      }
+    }
+
+    return total;
+  }
+
+  async clear(): Promise<void> {
+    if (!this.prefix) {
+      this.entries.clear();
+
+      return;
+    }
+
+    const prefix = `${this.prefix}/`;
+    for (const key of [...this.entries.keys()]) {
+      if (key.startsWith(prefix)) {
+        this.entries.delete(key);
+      }
+    }
+  }
 }
 
 export class MemoryBlobProvider implements BlobProvider {

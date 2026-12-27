@@ -79,7 +79,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   initializeOAuthThemeTokens(loadOAuthThemeCss(options.appPath));
 
   const shutdown = new Shutdown();
-  const library = await openLibrary(paths, shutdown, options.database, options.databaseUrl);
+  const library = await openLibrary(paths, shutdown, options.database, options.databaseUrl, options.blobUrl);
   const models = createModels(paths, shutdown, library, {
     cipher: platform.cipher,
     openExternal: (url) => void platform.openExternal(url)
