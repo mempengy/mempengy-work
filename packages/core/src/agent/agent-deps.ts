@@ -10,6 +10,7 @@ import type { RunOptions } from '@mempengy/shared/events';
 import type { HelperModels, Orchestrator, Profile } from '@mempengy/shared/ipc';
 import { type AgentBlueprint } from './agent-factory';
 import type { AgentExtension } from './extension';
+import type { Workspace } from '../workspace';
 import { type ThreadCheckpointer } from './checkpointer';
 import { type ModelProfile } from './profiles';
 
@@ -44,6 +45,8 @@ export interface AgentDeps {
     pluginsDir?: string;
     builtinSkillsDir?: string;
   };
+  /** Where the file tools read and write. The files of this machine when not given. */
+  files?: Workspace['files'];
   /** Sandbox access for checking edited files in code chats. */
   diagnostics?: AgentBlueprint['diagnostics'];
   /** Whether a chat is in plan mode. */
@@ -113,6 +116,7 @@ export const roleKey = ({ role }: RunOptions) => (role ? JSON.stringify([role.id
 export type PassedThroughDeps = Pick<
   AgentDeps,
   | 'spillDir'
+  | 'files'
   | 'holdExternalTools'
   | 'personal'
   | 'allowedCommands'

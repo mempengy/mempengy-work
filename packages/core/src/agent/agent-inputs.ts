@@ -117,6 +117,7 @@ export function blueprintFor(
 
   return {
     workspace: options.workspace,
+    files: deps.files,
     folders: options.folders,
     readOnlyFolders: options.readOnlyFolders,
     role: options.role,
