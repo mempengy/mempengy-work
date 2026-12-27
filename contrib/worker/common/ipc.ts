@@ -6,4 +6,4 @@ export interface WorkerApi {
   list: (threadId: string) => WorkerInfo[];
 }
 
-export const workerContract = defineContract<WorkerApi>('worker');
+export const workerContract = defineContract<WorkerApi>('worker', { scoped: { list: [0] } });

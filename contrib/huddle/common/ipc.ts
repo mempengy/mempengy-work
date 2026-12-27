@@ -47,4 +47,26 @@ export interface HuddleApi {
 }
 
 /** The huddle's channels. The window calls them through `contribClient(huddleContract)`. */
-export const huddleContract = defineContract<HuddleApi>('huddle');
+export const huddleContract = defineContract<HuddleApi>('huddle', {
+  scoped: {
+    listHats: [0],
+    promoteHat: [0],
+    get: [0],
+    names: [0],
+    start: [0],
+    add: [0],
+    remove: [0],
+    focus: [0],
+    clearFocus: [0],
+    replying: [0],
+    stopFollowUp: [0],
+    answer: [0],
+    end: [0],
+    stop: [0],
+    resume: [0],
+    keepGoing: [0],
+    release: [0],
+    removeLimit: [0],
+    forceStop: [0]
+  }
+});

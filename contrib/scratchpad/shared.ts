@@ -27,4 +27,6 @@ export interface ScratchpadEvents {
   changed: { threadId: string; text: string };
 }
 
-export const scratchpadContract = defineContract<ScratchpadApi, ScratchpadEvents>(scratchpad.id);
+export const scratchpadContract = defineContract<ScratchpadApi, ScratchpadEvents>(scratchpad.id, {
+  scoped: { read: [0], write: [0] }
+});

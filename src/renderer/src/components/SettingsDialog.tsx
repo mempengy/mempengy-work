@@ -1,6 +1,6 @@
 import { managingPlace, isManagingPlugins, currentPlace, hostCapabilities, invokeAtPlace } from '../api';
 import { PlacePicker } from './sidebar/PlacePicker';
-import { places } from '../state/library';
+import { places, placeFilter } from '../state/library';
 import { CloudsSettings } from './settings/clouds';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import * as RadixTabs from '@radix-ui/react-tabs';
@@ -239,16 +239,18 @@ export function SettingsDialog() {
 
     const previousPlace = currentPlace.peek();
     const previousCapabilities = hostCapabilities.peek();
+    const initialScope = previousPlace ?? placeFilter.peek() ?? '';
     overlays.value++; // hides the native view, which would paint over the dialog
     notice.value = null;
-    setScope('');
-    if (previousPlace) {
-      currentPlace.value = null;
-      hostCapabilities.value = null;
-      void invokeAtPlace(null, 'settings:get')
+    setScope(initialScope);
+    const initialPlace = initialScope || null;
+    if (initialPlace !== previousPlace) {
+      currentPlace.value = initialPlace;
+      hostCapabilities.value = initialPlace ? (places.peek().find((host) => host.id === initialPlace)?.capabilities ?? []) : null;
+      void invokeAtPlace(initialPlace, 'settings:get')
         .then((result) => {
-          if (currentPlace.peek() === null) {
-            settings.value = result;
+          if (currentPlace.peek() === initialPlace) {
+            settings.value = initialPlace ? { ...result, onboarded: true } : result;
           }
         })
         .catch(() => undefined);
@@ -317,7 +319,7 @@ export function SettingsDialog() {
                 </div>
               )}
               <Suspense fallback={copy.common.loading}>
-                <SettingsPanels featurePage={featurePage} />
+                <SettingsPanels key={scope} featurePage={featurePage} />
               </Suspense>
             </div>
           </div>

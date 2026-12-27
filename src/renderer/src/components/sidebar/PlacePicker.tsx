@@ -1,7 +1,7 @@
 import { Check, ChevronDown, CircleAlert, Cloud, Loader2, Monitor, Plus } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
-import { places, placeFilter, placeStatus, workspaceTree, placeOf, setActiveWorkspace } from '../../state/library';
+import { places, placeFilter, placeStatus, workspaceTree, placeOf, setActivePlace, setActiveWorkspace, setOpenProject } from '../../state/library';
 import { guarded } from '../../state/notice';
 import { copy } from '../../../../themes/active';
 import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from '../ui/command';
@@ -36,14 +36,10 @@ export function PlacePicker({
   }
 
   const options = [{ id: '', name: words.computer }, ...hosts];
-  if (!managing) {
-    options.unshift({ id: 'all', name: words.allPlaces });
-  }
-
-  const current = selected ?? 'all';
+  const current = selected ?? '';
   const hasExpired = hosts.some((host) => placeStatus.value[host.id] === 'sign-in-required');
-  const activeLabel = managing ? words.managing(placeLabel(selected)) : (options.find((item) => item.id === current)?.name ?? words.allPlaces);
-  const isLocalSelected = managing && !selected;
+  const activeLabel = managing ? words.managing(placeLabel(selected)) : (options.find((item) => item.id === current)?.name ?? words.computer);
+  const isLocalSelected = !current;
 
   return (
     <>
@@ -77,7 +73,7 @@ export function PlacePicker({
                     key={id}
                     value={`${name} ${id}`}
                     onSelect={() => {
-                      onPick(id === 'all' ? null : id);
+                      onPick(id);
                       setOpen(false);
                     }}
                   >
@@ -278,11 +274,14 @@ export function PlaceSwitch() {
       <PlacePicker
         selected={placeFilter.value}
         onPick={(id) => {
-          placeFilter.value = id;
-          const workspace = workspaceTree.value.workspaces.find((item) => (placeOf(item.id) ?? '') === id);
+          const nextPlace = id ?? '';
+          setActivePlace(nextPlace);
+          const workspace = workspaceTree.value.workspaces.find((item) => (placeOf(item.id) ?? '') === nextPlace);
           if (workspace) {
             setActiveWorkspace(workspace.id);
           }
+
+          void setOpenProject(null);
         }}
       />
       {expiredHosts.map((host) => (

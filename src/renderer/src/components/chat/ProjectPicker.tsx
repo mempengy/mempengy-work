@@ -1,6 +1,5 @@
-import { placeOf, places } from '../../state/library';
-import { placeLabel } from '../sidebar/PlacePicker';
-import { Check, ChevronDown, Cloud, Folder, FolderPlus } from 'lucide-preact';
+import { placeFilter, placeOf } from '../../state/library';
+import { Check, ChevronDown, Folder, FolderPlus } from 'lucide-preact';
 import { activeWorkspaceId, addCodeProjectFromFolder, baseName, fullTree, moveThread, setDraftProject } from '@/state';
 import { cn } from '@/lib/utils';
 import { renderSurface } from '@/surface';
@@ -45,9 +44,8 @@ export function ProjectPicker({ id }: { id: string | null }) {
   const pendingFolder = id === null ? newChat.folderPath : null;
   const { workspaces, projects } = fullTree.value;
   const wsId = activeWorkspaceId.value ?? workspaces[0]?.id;
-  const wsProjects = projects.filter(
-    (candidate) => candidate.mode === mode && (places.value.length ? !id || placeOf(id) === placeOf(candidate.id) : !wsId || candidate.workspaceId === wsId)
-  );
+  const activePlace = id ? (placeOf(id) ?? '') : placeFilter.value;
+  const wsProjects = projects.filter((candidate) => candidate.mode === mode && (placeOf(candidate.id) ?? '') === activePlace);
   const pickProject = (pid: string | null) => (id === null ? void setDraftProject(pid) : void moveThread(id, pid));
 
   return (
@@ -70,12 +68,6 @@ export function ProjectPicker({ id }: { id: string | null }) {
           <MenuItem key={proj.id} onSelect={() => pickProject(proj.id)}>
             <Folder size={13} class={cn(proj.folderPath ? 'text-primary' : 'text-muted-foreground')} />
             <span class="flex-1 truncate">{proj.name}</span>
-            {places.value.length > 0 && placeOf(proj.id) && (
-              <span class="inline-flex shrink-0 items-center gap-1 rounded border bg-sidebar px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                <Cloud size={10} class="text-primary" />
-                <span class="max-w-16 truncate">{placeLabel(placeOf(proj.id))}</span>
-              </span>
-            )}
             {project?.id === proj.id && <Check size={13} class="text-primary" />}
           </MenuItem>
         ))}

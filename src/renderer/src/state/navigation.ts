@@ -16,6 +16,8 @@ import {
   projectById,
   completeLibrary,
   setActiveThread,
+  setActivePlace,
+  placeOf,
   setActiveWorkspace,
   setAppModeSilently,
   setOpenProject,
@@ -57,8 +59,12 @@ async function followFocusedPane() {
 
   const pid = (newChat ? newChat.projectId : thread?.projectId) ?? null;
   const wid = workspaceOf(pid, thread?.workspaceId ?? null);
-  if (wid && wid !== activeWorkspaceId.value) {
-    setActiveWorkspace(wid);
+  if (wid) {
+    const targetPlace = placeOf(wid) ?? '';
+    setActivePlace(targetPlace);
+    if (wid !== activeWorkspaceId.value) {
+      setActiveWorkspace(wid);
+    }
   }
 
   if (pid !== activeProjectId.value || !pid) {

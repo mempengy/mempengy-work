@@ -275,7 +275,7 @@ export function ProjectDialog({
 
   useEffect(() => {
     if (open && !project && places.peek().length) {
-      const selected = placeFilter.peek() ?? placeOf(workspaceId) ?? '';
+      const selected = placeFilter.peek();
       setWsId(workspaceTree.peek().workspaces.find((workspace) => (placeOf(workspace.id) ?? '') === selected)?.id ?? workspaceId);
     }
   }, [open, project, workspaceId, setWsId]);

@@ -13,8 +13,13 @@ import { setFocusedPaneThread } from './pane-workspace';
 import { syncWebUrl } from '../transport/web-url';
 
 export const places = signal<Place[]>([]);
-export const placeFilter = signal<string | null>(null);
+export const placeFilter = signal<string>(store.get('pengy.activePlace') ?? '');
 export const placeStatus = signal<Record<string, string>>({});
+
+export function setActivePlace(placeId: string) {
+  placeFilter.value = placeId;
+  store.set('pengy.activePlace', placeId);
+}
 const libraries = new Map<string, Extract<PlaceLibrary, { tree: WorkspaceTree }>>();
 let revision = 0;
 
@@ -45,7 +50,7 @@ export async function refreshPlaces() {
 
   places.value = hosts;
   if (placeFilter.peek() && !hosts.some((host) => host.id === placeFilter.peek())) {
-    placeFilter.value = null;
+    setActivePlace('');
   }
 
   const results = hosts.length ? await api.places.libraries() : [];

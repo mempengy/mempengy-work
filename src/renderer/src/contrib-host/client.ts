@@ -17,14 +17,27 @@ async function preview(feature: string, method: string, args: unknown[]) {
   return (previewOf(feature)?.[method] as ((...params: unknown[]) => unknown) | undefined)?.(...args);
 }
 
-function invokeFeature(feature: string, method: string, args: unknown[]) {
-  if (!window.pengy) {
-    return preview(feature, method, args);
+function placeForContribCall<Api, Events>(contract: Contract<Api, Events>, method: string, args: unknown[]): string | null {
+  const positions = contract.scoped?.[method];
+  if (positions) {
+    for (const index of positions) {
+      const value = args[index];
+      if (typeof value === 'string' && value.length > 0) {
+        return decodePlaceId(value)?.placeId ?? null;
+      }
+    }
   }
 
-  const channel = channelOf(feature, method);
-  const identity = typeof args[0] === 'string' ? decodePlaceId(args[0]) : null;
-  const place = identity?.placeId ?? (args.length === 0 ? currentPlace.peek() : null);
+  return currentPlace.peek();
+}
+
+function invokeFeature<Api, Events>(contract: Contract<Api, Events>, method: string, args: unknown[]) {
+  if (!window.pengy) {
+    return preview(contract.id, method, args);
+  }
+
+  const channel = channelOf(contract.id, method);
+  const place = placeForContribCall(contract, method, args);
   if (!place) {
     return window.pengy.invokeContrib(channel, ...args);
   }
@@ -40,7 +53,7 @@ export function contribClient<Api, Events>(contract: Contract<Api, Events>): Cli
       get:
         (_t, method: string) =>
         (...args: unknown[]) =>
-          invokeFeature(contract.id, method, args)
+          invokeFeature(contract, method, args)
     }
   ) as Client<Api>;
 }

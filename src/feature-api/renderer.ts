@@ -30,7 +30,7 @@ export { cn } from '../renderer/src/lib/utils';
 
 // What the browser uses.
 export { submitMessage } from '../renderer/src/agent';
-export { api } from '../renderer/src/api';
+export { api, currentPlace } from '../renderer/src/api';
 export { fillChatSlots } from '../renderer/src/chat-slots';
 export type { WorkedView } from '../renderer/src/chat-slots';
 export { PreviewCard } from '../renderer/src/components/chat/PreviewCard';

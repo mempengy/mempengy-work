@@ -43,6 +43,7 @@ export {
   fullTree,
   projectById,
   refreshThreads,
+  setActivePlace,
   setActiveThread,
   setActiveWorkspace,
   shortPath,

@@ -105,7 +105,7 @@ function ConnectItem({ onClose }: { onClose: () => void }) {
 function triggerButton(variant: 'toolbar' | 'field', active: Model | undefined, label: (model: Model | undefined) => string) {
   if (variant === 'toolbar') {
     return (
-      <Button type="button" variant="ghost" size="sm" class="min-w-0 max-w-52 shrink @max-md:max-w-28">
+      <Button type="button" data-model-trigger variant="ghost" size="sm" class="min-w-0 max-w-52 shrink @max-md:max-w-28">
         <span class="truncate">{label(active)}</span> <ChevronDown size={12} />
       </Button>
     );

@@ -7,7 +7,7 @@ import { splitQuotes } from '../shared/quotes';
 import { findTask, pendingApproval, pendingAsk } from '../shared/transcript';
 import { errorMessage } from '../shared/errors';
 import { editedPath } from '../shared/policy';
-import { NO_MODEL, turnOutcome } from './run-turns';
+import { turnOutcome } from './run-turns';
 import { RunSteering } from './run-steering';
 import { threadSandbox } from './thread-sandbox';
 import { Wakes } from './run-wakes';
@@ -49,8 +49,6 @@ export class RunCoordinator extends RunSteering {
   start(threadId: string, text: string, atts: Attachment[] = []): boolean {
     const { settings, threads, sessions, agent, attachments } = this.deps;
     if (!settings.activeModel) {
-      this.fail(threadId, NO_MODEL);
-
       return false;
     }
 
@@ -290,7 +288,7 @@ export class RunCoordinator extends RunSteering {
   /** Summarize the chat's earlier messages now. */
   compact(threadId: string) {
     if (!this.deps.settings.activeModel) {
-      return this.fail(threadId, NO_MODEL);
+      return;
     }
 
     void this.optionsFor(threadId).then((opts) => {

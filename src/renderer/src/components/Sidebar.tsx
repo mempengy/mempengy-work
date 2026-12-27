@@ -2,7 +2,7 @@ import { PlaceSwitch } from './sidebar/PlacePicker';
 import { useMemo, useState } from 'preact/hooks';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../shared/ipc';
 import { activeWorkspaceId, threads, workspaceTree } from '@/state';
-import { loadNextPage, places, placeFilter, placeOf } from '../state/library';
+import { loadNextPage, placeFilter, placeOf } from '../state/library';
 import { cn } from '@/lib/utils';
 import { clamp, dragging, effSidebarW, overlayMode, SIDEBAR, sidebarMaxW, sidebarW, windowResizing } from '@/layout';
 import { ResizeHandle } from './ui/resize';
@@ -18,32 +18,35 @@ function useWorkspaceChats() {
   const tree = workspaceTree.value;
   const workspaces = tree.workspaces;
   const activeWsId = activeWorkspaceId.value;
-  const filter = placeFilter.value;
-  const hasClouds = places.value.length > 0;
+  const activePlace = placeFilter.value;
   const allThreads = threads.value;
   const { activeWs, wsProjects, wsIds, threadsByProject, standaloneTasks } = useMemo(() => {
-    const matches = (id: string | null) => filter === null || (placeOf(id) ?? '') === filter;
-    const activeWs = workspaces.find((workspace) => workspace.id === activeWsId) ?? workspaces[0] ?? null;
-    const wsProjects = tree.projects.filter((project) => (hasClouds ? matches(project.id) : project.workspaceId === activeWs?.id));
+    const placeWorkspaces = workspaces.filter((workspace) => (placeOf(workspace.id) ?? '') === activePlace);
+    const activeWs = placeWorkspaces.find((workspace) => workspace.id === activeWsId) ?? placeWorkspaces[0] ?? null;
+    const wsProjects = activeWs ? tree.projects.filter((project) => project.workspaceId === activeWs.id) : [];
     const allProjectIds = new Set(tree.projects.map((project) => project.id));
-    const wsIds = new Set(workspaces.map((workspace) => workspace.id));
-    /** Chats with no (or a dangling) workspace fall back to the first one. */
-    const effWsId = (thread: ThreadRow) => (thread.workspaceId && wsIds.has(thread.workspaceId) ? thread.workspaceId : (workspaces[0]?.id ?? null));
+    const wsIds = new Set(placeWorkspaces.map((workspace) => workspace.id));
+    /** Chats with no (or a dangling) workspace fall back to the first workspace of the active place. */
+    const effWsId = (thread: ThreadRow) => (thread.workspaceId && wsIds.has(thread.workspaceId) ? thread.workspaceId : (placeWorkspaces[0]?.id ?? null));
     const byProject = new Map<string, ThreadRow[]>();
     const standalone: ThreadRow[] = [];
-    for (const thread of allThreads.filter((row) => matches(row.id))) {
+    for (const thread of allThreads) {
+      if ((placeOf(thread.id) ?? '') !== activePlace) {
+        continue;
+      }
+
       if (thread.projectId && allProjectIds.has(thread.projectId)) {
         const group = byProject.get(thread.projectId) ?? [];
         group.push(thread);
         byProject.set(thread.projectId, group);
-      } else if (hasClouds || !activeWs || effWsId(thread) === activeWs.id) {
+      } else if (!activeWs || effWsId(thread) === activeWs.id) {
         standalone.push(thread);
       }
     }
 
     return { activeWs, wsProjects, wsIds, threadsByProject: byProject, standaloneTasks: standalone };
     // oxlint-disable-next-line react/exhaustive-deps -- `workspaces` comes from `tree`, which is listed
-  }, [tree, activeWsId, allThreads, filter, hasClouds]);
+  }, [tree, activeWsId, allThreads, activePlace]);
 
   return { workspaces, allThreads, activeWs, wsProjects, wsIds, threadsByProject, standaloneTasks };
 }

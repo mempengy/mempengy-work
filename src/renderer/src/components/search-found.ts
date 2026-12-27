@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ArtifactHit, FileHit } from '../../../shared/ipc';
 import { invokeAtPlace } from '../api';
 import { activeThread, appMode, projectById, refreshThreads, selectThread, threads } from '../state';
-import { completeLibrary, threadById, places, placeFilter, placeOf } from '../state/library';
+import { completeLibrary, threadById, places, placeOf } from '../state/library';
 import { setPane } from '../layout';
 import { openTab, type Tab } from '../tabs';
 
@@ -35,8 +35,7 @@ export function useFound<Hit>(query: string, ask: (query: string) => Promise<Hit
 }
 
 async function searchPlaces<Hit>(search: (id: string | null) => Promise<Hit[]>) {
-  const filter = placeFilter.peek();
-  const targets = [null, ...places.peek().map((place) => place.id)].filter((id) => filter === null || filter === (id ?? ''));
+  const targets = [null, ...places.peek().map((place) => place.id)];
   const results = await Promise.allSettled(targets.map(search));
 
   return results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));

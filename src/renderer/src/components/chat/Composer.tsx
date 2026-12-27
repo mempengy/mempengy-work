@@ -3,11 +3,11 @@ import { addFiles, pendingOf } from '@/attachments';
 import { queueOf } from '@/agent';
 import { runningJobs } from '@/jobs';
 import { forChat } from '../../../../shared/queue';
-import { changeNewChat, focusedNewChat, notice, personaName, setPlanMode } from '@/state';
+import { changeNewChat, focusedNewChat, notice, personaName, setPlanMode, settings, settingsOpen, settingsTab } from '@/state';
 import type { ThreadMode } from '../../../../shared/events';
 import type { SkillInfo, ThreadRow } from '../../../../shared/ipc';
 import { cn } from '@/lib/utils';
-import { api } from '@/api';
+import { api, currentPlace } from '@/api';
 import { chatSlots, type MentionEntry } from '@/chat-slots';
 import { copy } from '../../../../themes/active';
 import type { TState } from '../../../../shared/transcript';
@@ -147,10 +147,26 @@ interface SubmitOptions {
   isBusy: boolean;
   modes: ModeAvailability;
   needsFolder: boolean;
+  needsModel: boolean;
+  onNeedModel: () => void;
   runCommand: (command: Command) => void;
 }
 
-function createSubmit({ id, composerKey, draft, settleDraft, input, isInUse, isSubmitting, isBusy, modes, needsFolder, runCommand }: SubmitOptions) {
+function createSubmit({
+  id,
+  composerKey,
+  draft,
+  settleDraft,
+  input,
+  isInUse,
+  isSubmitting,
+  isBusy,
+  modes,
+  needsFolder,
+  needsModel,
+  onNeedModel,
+  runCommand
+}: SubmitOptions) {
   return () => {
     if (isSubmitting.current || (!draft.trim() && !pendingOf(composerKey).length)) {
       return;
@@ -158,6 +174,12 @@ function createSubmit({ id, composerKey, draft, settleDraft, input, isInUse, isS
 
     if (needsFolder) {
       return void (notice.value = copy.chat.errors.needFolder);
+    }
+
+    if (needsModel) {
+      onNeedModel();
+
+      return;
     }
 
     const cmd = commands().find((command) => command.name === draft.trim());
@@ -304,6 +326,7 @@ function createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentio
 export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, input, onCompact }: ComposerProps) {
   const [pick, setPick] = useState(0);
   const isSubmitting = useRef(false);
+  const boxRef = useRef<HTMLDivElement>(null);
   const { isOver, dropHandlers } = useComposerDrop();
   const running = st.status === 'running';
   const blocked = st.status === 'approval';
@@ -323,16 +346,45 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
   const mentionOpen = !menuOpen && mentionList.length > 0;
   const pickedFolder = usePaneNewChat().folderPath;
   const needsFolder = isMissingFolder(mode, usePaneProject()?.folderPath ?? (id === null ? pickedFolder : null));
+  const currentSettings = settings.value;
+  const needsModel = Boolean(currentSettings && !currentSettings.activeModel);
+  const canPickModel = Boolean(currentPlace.value || (currentSettings?.models.length ?? 0) > 0);
+  const openModelSetup = () => {
+    if (canPickModel) {
+      const trigger = boxRef.current?.querySelector<HTMLButtonElement>('[data-model-trigger]');
+      trigger?.click();
+
+      return;
+    }
+
+    settingsTab.value = 'providers';
+    settingsOpen.value = true;
+  };
   const composerKey = useComposerKey();
   const pane = usePaneContext();
   const isInUse = () => !pane || focusedPaneId.value === pane.paneId;
-  const submit = createSubmit({ id, composerKey, draft, settleDraft, input, isInUse, isSubmitting, isBusy, modes, needsFolder, runCommand });
+  const submit = createSubmit({
+    id,
+    composerKey,
+    draft,
+    settleDraft,
+    input,
+    isInUse,
+    isSubmitting,
+    isBusy,
+    modes,
+    needsFolder,
+    needsModel,
+    onNeedModel: openModelSetup,
+    runCommand
+  });
   const { pickMention, onKeyDown } = createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentionOpen, matches, runCommand, submit });
 
   useWindowFileDrop();
 
   return (
     <div
+      ref={boxRef}
       data-attach-zone
       class={cn(
         '@container relative mx-auto w-full rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-foreground/20 focus-within:shadow-composer-focus dark:focus-within:border-highlight/20',
@@ -344,6 +396,14 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
       {isOver && (
         <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl bg-card/90 text-[13px] font-medium text-primary">
           {copy.chat.composer.dropFiles}
+        </div>
+      )}
+      {needsModel && (
+        <div class="enter flex items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
+          <span>{canPickModel ? copy.chat.composer.chooseModelPrompt : copy.chat.composer.connectProviderPrompt}</span>
+          <button type="button" class="shrink-0 font-medium text-primary hover:underline" onClick={openModelSetup}>
+            {canPickModel ? copy.chat.composer.chooseModelAction : copy.chat.composer.connectProviderAction}
+          </button>
         </div>
       )}
       {queue.items.length > 0 && <QueuedMessages queue={queue} busy={isBusy} />}
@@ -358,7 +418,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
         setPick={setPick}
         onKeyDown={onKeyDown}
       />
-      <ComposerToolbar draft={draft} isBusy={isBusy} needsFolder={needsFolder} onSubmit={submit} />
+      <ComposerToolbar draft={draft} isBusy={isBusy} needsFolder={needsFolder} needsModel={needsModel} onSubmit={submit} />
     </div>
   );
 }

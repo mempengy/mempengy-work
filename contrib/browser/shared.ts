@@ -26,7 +26,7 @@ export interface BrowserEvents {
   frame: BrowserFrameEvent;
 }
 
-export const browserContract = defineContract<BrowserApi, BrowserEvents>('browser');
+export const browserContract = defineContract<BrowserApi, BrowserEvents>('browser', { scoped: { open: [0] } });
 
 /** What every browser tool but the one that reads the text returns may hold a view of the page. */
 const showingPages = (tools: Record<string, ContribTool>): Record<string, ContribTool> =>

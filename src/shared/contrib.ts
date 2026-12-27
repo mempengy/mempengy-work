@@ -121,14 +121,23 @@ export function mergeUnique<Entry>(what: string, ...tables: Record<string, Entry
   return out;
 }
 
+export interface ContractOptions<Api> {
+  /** Methods whose argument(s) hold a host-scoped thread/entity ID. Calls route strictly by that ID's place instead of `currentPlace`. */
+  scoped?: Partial<Record<keyof Api & string, readonly number[]>>;
+}
+
 /** The typed shape of a feature's channels: `Api` is what the window calls, `Events` what the main process pushes. */
 export interface Contract<Api, Events = Record<never, never>> {
   id: string;
+  scoped?: Readonly<Partial<Record<string, readonly number[]>>>;
   /** Never set: it only carries the types. */
   types?: [Api, Events];
 }
 
-export const defineContract = <Api, Events = Record<never, never>>(id: string): Contract<Api, Events> => ({ id });
+export const defineContract = <Api, Events = Record<never, never>>(id: string, options?: ContractOptions<Api>): Contract<Api, Events> => ({
+  id,
+  ...(options?.scoped ? { scoped: options.scoped } : {})
+});
 
 export type ContribChannel = `contrib:${string}`;
 export const channelOf = (feature: string, method: string): ContribChannel => `contrib:${feature}:${method}`;

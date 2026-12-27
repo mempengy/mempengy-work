@@ -11,9 +11,13 @@ import { ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter } from '.
 import { copy } from '../../../../themes/active';
 import { useComposerKey, usePaneThreadId } from '@/pane-context';
 
-function sendTitle(needsFolder: boolean, hasContent: boolean): string | undefined {
+function sendTitle(needsFolder: boolean, needsModel: boolean, hasContent: boolean): string | undefined {
   if (needsFolder) {
     return copy.chat.composer.needFolderTitle;
+  }
+
+  if (needsModel) {
+    return copy.chat.composer.needModelTitle;
   }
 
   return hasContent ? undefined : copy.chat.composer.emptyTitle;
@@ -35,11 +39,12 @@ interface ComposerToolbarProps {
   /** The agent is working, or waits on the user. */
   isBusy: boolean;
   needsFolder: boolean;
+  needsModel: boolean;
   onSubmit: () => void;
 }
 
 /** The row under the message box: attach, the choices for the run, and send or stop. */
-export function ComposerToolbar({ draft, isBusy, needsFolder, onSubmit }: ComposerToolbarProps) {
+export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, onSubmit }: ComposerToolbarProps) {
   const picker = useRef<HTMLInputElement>(null);
   const composerKey = useComposerKey();
   const threadId = usePaneThreadId();
@@ -91,12 +96,12 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, onSubmit }: Compos
             size="icon"
             class={cn(
               'size-8 rounded-full transition-[background-color,color,transform] duration-200 ease-[var(--ease)]',
-              hasContent && !needsFolder ? 'scale-100' : 'scale-95'
+              hasContent && !needsFolder && !needsModel ? 'scale-100' : 'scale-95'
             )}
-            disabled={!hasContent || needsFolder}
+            disabled={!hasContent || needsFolder || needsModel}
             onClick={onSubmit}
             aria-label={copy.chat.composer.send}
-            title={sendTitle(needsFolder, hasContent)}
+            title={sendTitle(needsFolder, needsModel, hasContent)}
           >
             <ArrowUp size={15} />
           </Button>

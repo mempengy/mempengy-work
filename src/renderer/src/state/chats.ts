@@ -12,6 +12,7 @@ import {
   createdThreadIds,
   fullTree,
   projectById,
+  placeFilter,
   placeStatus,
   placeOf,
   refreshPlaces,
@@ -108,11 +109,15 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   const newChat = focusedNewChat();
   const { mode, folderPath: pendingFolder } = newChat;
   const pid = pendingFolder ? null : newChat.projectId;
+  const activePlace = placeFilter.peek();
+  const activePlaceWorkspace = fullTree.value.workspaces.find((workspace) => (placeOf(workspace.id) ?? '') === activePlace)?.id ?? null;
+  const fallbackWorkspace =
+    activeWorkspaceId.value && (placeOf(activeWorkspaceId.value) ?? '') === activePlace ? activeWorkspaceId.value : activePlaceWorkspace;
   const wid = pendingFolder
     ? (fullTree.value.workspaces.find((workspace) => !placeOf(workspace.id))?.id ?? null)
     : pid
-      ? (projectById(pid)?.workspaceId ?? activeWorkspaceId.value)
-      : activeWorkspaceId.value;
+      ? (projectById(pid)?.workspaceId ?? fallbackWorkspace)
+      : fallbackWorkspace;
   // Create the chat first. A newly selected folder becomes a project only after this succeeds.
   const created = await api.threads.create(undefined, pid, wid, mode, !!pendingFolder);
   let projectId = pid;

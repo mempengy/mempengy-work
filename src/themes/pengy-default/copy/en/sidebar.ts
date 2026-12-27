@@ -71,7 +71,6 @@ export default {
     cloudLimited: 'Screen control is local only.',
     cloudFeatures: 'Live browser available. Screen control is local only.',
     managing: (name: string) => name,
-    allPlaces: 'All places',
     resumeConnector: (name: string) => `Sign in to ${name} to continue`,
     connectorAuthTitle: 'Authentication required',
     connectorAuthHint: (name: string) => `Sign in to ${name} to resume this step.`,
