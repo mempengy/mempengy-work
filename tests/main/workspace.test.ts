@@ -61,6 +61,7 @@ test('every operation in the table exists on the local workspace, and every meth
       files,
       git: workspace.git,
       jobs: workspace.jobs,
+      panel: workspace.panel,
       search: workspace.search,
       snapshots: workspace.snapshots,
       tracker: workspace.tracker,
@@ -73,7 +74,7 @@ test('every operation in the table exists on the local workspace, and every meth
     }
 
     // `snapshots` is a class, so its methods are not own properties; the loop above has already checked each one it lists.
-    for (const family of ['context', 'exec', 'git', 'jobs', 'search', 'tracker', 'tree'] as const) {
+    for (const family of ['context', 'exec', 'git', 'jobs', 'panel', 'search', 'tracker', 'tree'] as const) {
       for (const method of Object.keys(families[family])) {
         assert.ok(operationNames().includes(`${family}.${method}` as OperationName), `${family}.${method} has no entry in the table`);
       }
@@ -312,6 +313,39 @@ test('the tracker, the tree and git answer from the folder', async () => {
     assert.equal(await workspace.git.state(folder), null);
     assert.deepEqual(await workspace.git.changes(folder), []);
     assert.equal(await workspace.snapshots.available(folder), true);
+  } finally {
+    close();
+  }
+});
+
+test('the panel finds paths safely, reads, adds and removes files, and keeps the working folders', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    const added = mkdtempSync(join(tmpdir(), 'panel-added-'));
+    const real = realpathSync(folder);
+    const { panel } = workspace;
+
+    assert.equal(await panel.locate(folder, [], '/notes/a.txt'), join(real, 'notes', 'a.txt'));
+    assert.equal(await panel.locate(folder, [added], join(added, 'b.txt')), join(realpathSync(added), 'b.txt'));
+    await assert.rejects(panel.locate(folder, [], '../outside.txt'), /outside the folder/);
+
+    const saved = await panel.upload(folder, '/notes/a.txt', new Uint8Array([104, 105]));
+    assert.deepEqual(saved, { path: 'notes/a.txt', size: 2 });
+    assert.equal(await panel.upload(folder, '/.git/config', new Uint8Array([1])), null);
+    assert.equal(await panel.upload(folder, '.', new Uint8Array([1])), null);
+
+    const file = join(real, 'notes', 'a.txt');
+    const found = await panel.stat(file);
+    assert.equal(found?.isFile, true);
+    assert.equal(found?.size, 2);
+    const folderStat = await panel.stat(join(real, 'notes'));
+    assert.equal(folderStat?.isDirectory, true);
+    assert.equal(await panel.stat(join(real, 'missing')), null);
+    assert.equal(Buffer.from(await panel.readBytes(file)).toString(), 'hi');
+
+    assert.equal(await panel.remove(real, [folder, added]), false);
+    assert.equal(await panel.remove(file, [folder, added]), true);
+    assert.equal(await panel.stat(file), null);
   } finally {
     close();
   }

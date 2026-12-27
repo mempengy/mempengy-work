@@ -100,6 +100,19 @@ export interface WorkspaceGit {
   changes(root: string): Promise<FileChange[]>;
 }
 
+/** What the Files tab does with a folder's files: find a path safely, look at it, read it, add to it and remove it. */
+export interface WorkspacePanel {
+  /** A path from the window, made safe in the folder it names (the main one or an added one). Throws when it leads outside. */
+  locate(root: string, folders: string[], path: string): Promise<string>;
+  /** What is at a path, or null when nothing is. */
+  stat(path: string): Promise<{ isFile: boolean; isDirectory: boolean; size: number; mtimeMs: number } | null>;
+  readBytes(path: string): Promise<Uint8Array>;
+  /** Writes a file inside the folder, in one step. Null when the path is the folder itself or inside .git. */
+  upload(root: string, path: string, bytes: Uint8Array): Promise<{ path: string; size: number } | null>;
+  /** Removes a file or folder. False, and nothing is removed, when the path is one of the working folders. */
+  remove(path: string, workingFolders: string[]): Promise<boolean>;
+}
+
 /** The folder's files as a flat tree for the Files tab. */
 export interface WorkspaceTree {
   list(root: string): Promise<FileNode[]>;
@@ -141,6 +154,7 @@ export interface WorkspaceContext {
 export interface Workspace {
   readonly context: WorkspaceContext;
   readonly git: WorkspaceGit;
+  readonly panel: WorkspacePanel;
   readonly snapshots: WorkspaceSnapshots;
   readonly tracker: WorkspaceTracker;
   readonly tree: WorkspaceTree;

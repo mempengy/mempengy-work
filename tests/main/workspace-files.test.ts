@@ -1,3 +1,4 @@
+import { localPanel } from '@mempengy/core/workspace';
 import { listTree } from '@mempengy/core/change-tracker';
 import { gitChanges } from '@mempengy/core/git-state';
 import { test } from 'node:test';
@@ -37,8 +38,7 @@ function setup() {
     files: new WorkspaceFiles({
       projects,
       snapshots: { readAt: async () => null },
-      tree: { list: async (root) => listTree(root) },
-      git: { changes: async (root) => gitChanges(root) },
+      workspace: { tree: { list: async (root) => listTree(root) }, panel: localPanel, git: { changes: async (root) => gitChanges(root) } },
       openFolder: () => null
     })
   };

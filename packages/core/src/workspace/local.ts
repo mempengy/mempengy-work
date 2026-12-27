@@ -1,6 +1,9 @@
 // The workspace of the machine the loop runs on: the sandbox, the job manager, the search service and the file backend, as they are today.
 import { realpath } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, relative, resolve, sep } from 'node:path';
+import { inWorkspace as inFolder } from '../agent/folder-paths';
+import { rootFor } from '../agent/roots';
 import { GuardedFilesystemBackend } from '../agent/guarded-backend';
 import { ProjectBackend } from '../agent/project-backend';
 import type { JobManager } from '../jobs';
@@ -16,7 +19,7 @@ import type { SnapshotStore } from '../snapshots';
 import { readProject } from '../instructions';
 import { repoMap } from '../repo-map';
 import { resolveScopedInstructions } from './scoped-lookup';
-import type { FilesScope, Workspace, WorkspaceContext, WorkspaceFiles, WorkspaceSearch } from './types';
+import type { FilesScope, Workspace, WorkspaceContext, WorkspacePanel, WorkspaceFiles, WorkspaceSearch } from './types';
 
 export interface LocalWorkspaceParts {
   sandbox: SandboxManager;
@@ -41,6 +44,50 @@ export function filesFor(scope: FilesScope): WorkspaceFiles {
 
   return new ProjectBackend(workspace, routes);
 }
+
+/** The Files tab's work on a folder on this machine. */
+export const localPanel: WorkspacePanel = {
+  locate: async (root, folders, path) => {
+    const at = rootFor(root, folders, path);
+
+    return inFolder(at.root, at.path);
+  },
+  stat: async (path) => {
+    try {
+      const found = statSync(path);
+
+      return { isFile: found.isFile(), isDirectory: found.isDirectory(), size: found.size, mtimeMs: found.mtimeMs };
+    } catch {
+      return null;
+    }
+  },
+  readBytes: async (path) => new Uint8Array(readFileSync(path)),
+  upload: async (root, path, bytes) => {
+    const realRoot = inFolder(root, '.');
+    const absolute = inFolder(root, path);
+    const shown = relative(realRoot, absolute);
+    if (!shown || shown === '.' || shown.split(sep).includes('.git')) {
+      return null;
+    }
+
+    mkdirSync(dirname(absolute), { recursive: true });
+    const temporary = `${absolute}.upload.${Date.now()}.tmp`;
+    writeFileSync(temporary, bytes);
+    renameSync(temporary, absolute);
+
+    return { path: shown.split(sep).join('/'), size: bytes.byteLength };
+  },
+  remove: async (path, workingFolders) => {
+    // Links in the folder are followed when the path is made safe, so the folder is compared the same way.
+    if (workingFolders.some((dir) => path === dir || path === inFolder(dir, '.'))) {
+      return false;
+    }
+
+    rmSync(path, { recursive: true, force: true });
+
+    return true;
+  }
+};
 
 /** What the folders on this machine say about themselves. */
 export const localContext: WorkspaceContext = {
@@ -90,6 +137,7 @@ export function localSearch(search: SearchService): WorkspaceSearch {
 export function createLocalWorkspace({ sandbox, jobs, search, snapshots, tracker = new ChangeTracker() }: LocalWorkspaceParts): Workspace {
   return {
     context: localContext,
+    panel: localPanel,
     git: { state: (root) => gitState(root), changes: (root) => gitChanges(root) },
     snapshots,
     tracker: {
