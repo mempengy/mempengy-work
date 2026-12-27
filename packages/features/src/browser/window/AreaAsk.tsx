@@ -3,8 +3,10 @@ import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_PERSONA, copy } from '@mempengy/shared/feature-api/shared';
 import { copy as browserCopy } from '@mempengy/shared/features/browser/copy';
-import { submitMessage, api, ipcErrorMessage, cn, useIsPaneFocused, notice, settings } from '@mempengy/feature-api/renderer';
+import { submitMessage, ipcErrorMessage, cn, useIsPaneFocused, notice, settings } from '@mempengy/feature-api/renderer';
 import { areaMessage, boxBetween, cropOf, isSelection, popupAt, type Box, type Point, type Size } from '@mempengy/shared/features/browser/common/area';
+import { placeOf } from '@mempengy/shared/place-id';
+import { invokeAtPlace } from '@mempengy/ui/api';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { useAnimatedPresence } from '@mempengy/ui/components/ui/motion';
 
@@ -34,14 +36,16 @@ async function cropPng(image: HTMLImageElement, box: Box, slot: Size): Promise<U
 
 /** Send the crop and the question to the chat, or line them up if the agent is busy. */
 async function ask(threadId: string, bytes: Uint8Array, text: string) {
-  const att = await api.attachments.add('browser-area.png', 'image/png', bytes);
+  // The picture goes to the place that holds the chat; a local attachment on a cloud chat cannot be mixed in one send.
+  const placeId = placeOf(threadId);
+  const att = await invokeAtPlace(placeId, 'attachments:add', 'browser-area.png', 'image/png', bytes);
   try {
     const outcome = await submitMessage(threadId, text, [att]);
     if (outcome === 'queueFull') {
       throw new Error(copy.chat.errors.queueFull);
     }
   } catch (e) {
-    void api.attachments.remove(att.id);
+    void invokeAtPlace(placeId, 'attachments:remove', att.id);
     throw e;
   }
 }
