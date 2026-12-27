@@ -189,7 +189,7 @@ export class RemoteTransport {
     return decodeRpcValue(result.result);
   }
 
-  async shareKey(key: string) {
+  async shareKey(key: string, providerId = 'openai') {
     if (!this.baseUrl.startsWith('https://')) {
       throw new Error('Sharing a key requires HTTPS');
     }
@@ -199,7 +199,7 @@ export class RemoteTransport {
       method: 'POST',
       redirect: 'error',
       headers: { ...this.authHeaders(), 'content-type': 'application/json' },
-      body: JSON.stringify({ key }),
+      body: JSON.stringify({ key, providerId }),
       signal: AbortSignal.timeout(30000)
     });
     if (!response.ok) {

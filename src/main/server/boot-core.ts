@@ -91,7 +91,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   const models = createModels(paths, shutdown, library, {
     cipher: platform.cipher,
     openExternal: (url) => void platform.openExternal(url),
-    providers: desktopKeys ? [...managedProviders, desktopKeys] : managedProviders
+    providers: desktopKeys ? [...managedProviders, ...desktopKeys.providers] : managedProviders
   });
   if (desktopKeys) {
     models.settings.sessionModel = () => desktopKeys.selected;

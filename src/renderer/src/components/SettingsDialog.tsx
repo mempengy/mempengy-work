@@ -1,10 +1,13 @@
-import { managingPlace, isManagingPlugins, currentPlace } from '../api';
-import { ConnectCloud, PlacePicker } from './sidebar/PlacePicker';
+import { managingPlace, isManagingPlugins, currentPlace, invokeAtPlace } from '../api';
+import { PlacePicker } from './sidebar/PlacePicker';
+import { places } from '../state/library';
+import { CloudsSettings } from './settings/clouds';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import * as RadixTabs from '@radix-ui/react-tabs';
 import {
   AlertCircle,
   ChartColumn,
+  Cloud,
   Cpu,
   Database,
   KeyRound,
@@ -20,7 +23,7 @@ import {
 } from 'lucide-preact';
 import { lazy, Suspense } from 'preact/compat';
 import { Fragment } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { notice, personaName, pluginSection, settings, settingsOpen, settingsTab } from '@/state';
 import { overlays } from '@/layout';
 import { cn } from '@/lib/utils';
@@ -80,6 +83,17 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
     ...settingsSections()
       .filter((section) => section.group === 'system')
       .map((section) => ({ id: section.id, group: copy.settings.tabs.groups.system, label: section.label, icon: section.icon, blurb: section.blurb(name) })),
+    ...(window.pengy?.surface === 'electron'
+      ? [
+          {
+            id: 'clouds',
+            group: copy.settings.tabs.groups.system,
+            label: copy.sidebar.footer.cloudsSection,
+            icon: Cloud,
+            blurb: copy.sidebar.footer.connectHint
+          } as const
+        ]
+      : []),
     { id: 'data', group: copy.settings.tabs.groups.system, label: copy.settings.tabs.data.label, icon: Database, blurb: copy.settings.tabs.data.blurb(name) },
     {
       id: 'advanced',
@@ -117,35 +131,30 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
       }))
   ] as const;
 
-function SettingsNav({ entries }: { entries: readonly ReturnType<typeof tabs>[number][] }) {
+function SettingsNav({ entries, scope, onScope }: { entries: readonly ReturnType<typeof tabs>[number][]; scope: string; onScope: (id: string) => void }) {
   return (
-    <nav class="flex w-52 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-3">
-      <RadixDialog.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
-      <RadixTabs.List aria-label={copy.settings.dialog.sections} class="flex flex-col gap-0.5">
-        {entries.map((tab, i) => (
-          <Fragment key={tab.id}>
-            {(i === 0 || entries[i - 1].group !== tab.group) && (
-              <div class={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{tab.group}</div>
-            )}
-            <RadixTabs.Trigger
-              value={tab.id}
-              class="relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-card dark:data-[state=active]:bg-accent dark:data-[state=active]:shadow-none [&>svg]:opacity-75 data-[state=active]:[&>svg]:text-primary data-[state=active]:[&>svg]:opacity-100"
-            >
-              <tab.icon size={15} />
-              {tab.label}
-            </RadixTabs.Trigger>
-          </Fragment>
-        ))}
-      </RadixTabs.List>
-      <div class="mt-auto space-y-2 pt-3">
-        {window.pengy?.surface === 'electron' && (
-          <div class="space-y-1.5 border-t pt-3">
-            <div class="px-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80">{copy.sidebar.footer.cloudsSection}</div>
-            <ConnectCloud />
-          </div>
-        )}
-        <div class="px-2.5 pb-1 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
+    <nav class="flex min-h-0 w-52 shrink-0 flex-col border-r bg-sidebar p-3">
+      <RadixDialog.Title class="shrink-0 px-2.5 pb-2 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
+      {places.value.length > 0 && <PlacePicker managing selected={scope} onPick={(id) => onScope(id ?? '')} class="mb-2 w-full shrink-0" />}
+      <div class="scroll-y min-h-0 flex-1 pr-0.5">
+        <RadixTabs.List aria-label={copy.settings.dialog.sections} class="flex flex-col gap-0.5">
+          {entries.map((tab, i) => (
+            <Fragment key={tab.id}>
+              {(i === 0 || entries[i - 1].group !== tab.group) && (
+                <div class={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{tab.group}</div>
+              )}
+              <RadixTabs.Trigger
+                value={tab.id}
+                class="relative flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-card dark:data-[state=active]:bg-accent dark:data-[state=active]:shadow-none [&>svg]:opacity-75 data-[state=active]:[&>svg]:text-primary data-[state=active]:[&>svg]:opacity-100"
+              >
+                <tab.icon size={15} />
+                {tab.label}
+              </RadixTabs.Trigger>
+            </Fragment>
+          ))}
+        </RadixTabs.List>
       </div>
+      <div class="shrink-0 border-t px-2.5 pb-0.5 pt-2.5 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
     </nav>
   );
 }
@@ -166,6 +175,9 @@ function SettingsPanels({ featurePage }: { featurePage: SettingsSlot | undefined
       </RadixTabs.Content>
       <RadixTabs.Content value="profile" class={PANEL_CLASS}>
         <ProfileTab />
+      </RadixTabs.Content>
+      <RadixTabs.Content value="clouds" class={PANEL_CLASS}>
+        <CloudsSettings />
       </RadixTabs.Content>
       <RadixTabs.Content value="features" class={PANEL_CLASS}>
         <Features />
@@ -196,22 +208,61 @@ function SettingsPanels({ featurePage }: { featurePage: SettingsSlot | undefined
 export function SettingsDialog() {
   const current = settings.value;
   const open = settingsOpen.value;
+  const [scope, setScope] = useState('');
+
+  const applyScope = (nextScope: string) => {
+    setScope(nextScope);
+    const placeId = nextScope || null;
+    currentPlace.value = placeId;
+    void invokeAtPlace(placeId, 'settings:get')
+      .then((result) => {
+        if (currentPlace.peek() === placeId) {
+          settings.value = placeId ? { ...result, onboarded: true } : result;
+        }
+      })
+      .catch(() => undefined);
+  };
+
   useEffect(() => {
     if (!open) {
       return;
     }
 
+    const previousPlace = currentPlace.peek();
     overlays.value++; // hides the native view, which would paint over the dialog
     notice.value = null;
+    setScope('');
+    if (previousPlace) {
+      currentPlace.value = null;
+      void invokeAtPlace(null, 'settings:get')
+        .then((result) => {
+          if (currentPlace.peek() === null) {
+            settings.value = result;
+          }
+        })
+        .catch(() => undefined);
+    }
 
-    return () => void overlays.value--;
+    return () => {
+      overlays.value--;
+      if (currentPlace.peek() !== previousPlace) {
+        currentPlace.value = previousPlace;
+        void invokeAtPlace(previousPlace, 'settings:get')
+          .then((result) => {
+            if (currentPlace.peek() === previousPlace) {
+              settings.value = previousPlace ? { ...result, onboarded: true } : result;
+            }
+          })
+          .catch(() => undefined);
+      }
+    };
   }, [open]);
   if (!current) {
     return null;
   }
 
   const featurePage = chatSlots.settings?.isShown() ? chatSlots.settings : undefined;
-  const TABS = tabs(personaName(), featurePage).filter((entry) => !currentPlace.value || !['data', 'features', 'advanced'].includes(entry.id));
+  const TABS = tabs(personaName(), featurePage).filter((entry) => !scope || !['clouds', 'data', 'features', 'advanced'].includes(entry.id));
   const tab = TABS.find((tab) => tab.id === settingsTab.value) ?? TABS[0];
 
   return (
@@ -227,7 +278,7 @@ export function SettingsDialog() {
           }}
           class="flex min-h-0 w-full"
         >
-          <SettingsNav entries={TABS} />
+          <SettingsNav entries={TABS} scope={scope} onScope={applyScope} />
           <div class="flex min-w-0 flex-1 flex-col">
             <header class="flex items-start gap-3 border-b px-6 py-4">
               <div class="flex-1">

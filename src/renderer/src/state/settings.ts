@@ -11,7 +11,19 @@ export const settings = signal<PublicSettings | null>(null);
 export const personaName = () => settings.value?.profile.personaName || DEFAULT_PERSONA;
 export const settingsOpen = signal(false);
 export const settingsTab = signal<
-  'providers' | 'models' | 'usage' | 'plugins' | 'connectors' | 'skills' | 'profile' | 'instructions' | 'features' | 'data' | 'advanced' | `contrib:${string}`
+  | 'providers'
+  | 'models'
+  | 'usage'
+  | 'plugins'
+  | 'connectors'
+  | 'skills'
+  | 'profile'
+  | 'instructions'
+  | 'clouds'
+  | 'features'
+  | 'data'
+  | 'advanced'
+  | `contrib:${string}`
 >('providers');
 
 /** Brings the welcome dialog back over wherever the user is. */

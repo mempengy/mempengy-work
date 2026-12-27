@@ -418,13 +418,14 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
         try {
           const raw = await readBody(request, MAX_AUTH_BYTES);
-          const body = JSON.parse(raw.toString('utf8')) as { key?: unknown };
+          const body = JSON.parse(raw.toString('utf8')) as { key?: unknown; providerId?: unknown };
           if (typeof body.key !== 'string' || !body.key.trim()) {
             throw new Error('Invalid key');
           }
 
+          const providerId = typeof body.providerId === 'string' && body.providerId.trim() ? body.providerId.trim() : 'openai';
           const keys = options.desktopKeys;
-          await requestIdentity.run(user, () => keys.connect(body.key as string));
+          await requestIdentity.run(user, () => keys.connect(body.key as string, providerId));
           sendJson(response, 200, { ok: true }, { 'cache-control': 'no-store' });
         } catch {
           sendJson(response, 400, { error: 'Could not connect your personal model provider.' });

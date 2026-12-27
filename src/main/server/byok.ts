@@ -1,39 +1,159 @@
+import { AnthropicProvider } from '../agent/providers/anthropic';
+import { GoogleProvider } from '../agent/providers/google';
 import { OpenAIProvider } from '../agent/providers/openai';
-import type { ProviderRequestContext } from '../agent/providers/types';
+import { OpenCodeProvider } from '../agent/providers/opencode';
+import { OpenRouterProvider } from '../agent/providers/openrouter';
+import type { ModelProvider, ProviderRequestContext } from '../agent/providers/types';
 import type { ModelEntry, PublicSettings, SettingsPatch } from '../../shared/ipc';
 import { getUser } from './identity';
 
-const providerId = 'desktop-openai';
-const expired = 'Reconnect your desktop API key in Settings and send your message again.';
+const EXPIRED_MESSAGE = 'Reconnect your desktop API key in the model picker and send your message again.';
 
-interface KeySession {
-  key: string;
-  models: ModelEntry[];
-  selected?: string;
+const DESKTOP_PROVIDER_ORIGINS: Record<string, string> = {
+  openai: 'https://api.openai.com',
+  anthropic: 'https://api.anthropic.com',
+  google: 'https://generativelanguage.googleapis.com',
+  openrouter: 'https://openrouter.ai',
+  'opencode-go': 'https://opencode.ai',
+  opencode: 'https://opencode.ai'
+};
+
+export const SHAREABLE_PROVIDER_IDS = Object.keys(DESKTOP_PROVIDER_ORIGINS);
+
+export function desktopProviderId(sourceProviderId: string): string {
+  return `desktop-${sourceProviderId}`;
 }
 
-/** A session owns its key and temporary model choice. Cached chat models resolve the key anew on each request. */
-export class DesktopKeys extends OpenAIProvider {
-  override readonly meta = { ...new OpenAIProvider().meta, id: providerId, source: 'byok' as const, supportsUsageLimits: false };
-  private readonly sessions = new Map<string, KeySession>();
-  constructor(private readonly send: typeof fetch = fetch) {
-    super();
+function createUnderlyingProviders(): ModelProvider[] {
+  return [
+    new OpenAIProvider(),
+    new AnthropicProvider(),
+    new GoogleProvider(),
+    new OpenRouterProvider(),
+    new OpenCodeProvider('opencode-go'),
+    new OpenCodeProvider('opencode')
+  ];
+}
+
+interface KeySession {
+  sourceProviderId: string;
+  key: string;
+  models: ModelEntry[];
+}
+
+class DesktopProviderAdapter implements ModelProvider {
+  readonly meta;
+  private readonly providerId: string;
+  private readonly sourceProviderId: string;
+
+  constructor(
+    private readonly base: ModelProvider,
+    private readonly resolveSession: (sourceProviderId: string) => KeySession | undefined,
+    private readonly makeFetch: (sourceProviderId: string) => typeof fetch
+  ) {
+    this.sourceProviderId = base.meta.id;
+    this.providerId = desktopProviderId(this.sourceProviderId);
+    this.meta = {
+      ...base.meta,
+      id: this.providerId,
+      source: 'byok' as const,
+      supportsUsageLimits: false
+    };
   }
 
-  async connect(key: string) {
-    const session = getUser().sessionGeneration;
-    const entry: KeySession = { key, models: [] };
-    this.sessions.set(session, entry);
+  async listModels(context?: ProviderRequestContext): Promise<ModelEntry[]> {
+    if (!context?.apiKey) {
+      return [];
+    }
+
+    const models = await this.base.listModels(context);
+
+    return models.map((model) => ({ ...model, provider: this.providerId }));
+  }
+
+  async createChatModel(modelId: string, variant: string, context: ProviderRequestContext) {
+    const session = this.resolveSession(this.sourceProviderId);
+    if (!session?.models.some((model) => model.id === modelId)) {
+      throw new Error(EXPIRED_MESSAGE);
+    }
+
+    return this.base.createChatModel(modelId, variant, {
+      apiKey: session.key,
+      fetch: this.makeFetch(this.sourceProviderId),
+      callbacks: context.callbacks
+    });
+  }
+
+  supportsModality(...args: Parameters<ModelProvider['supportsModality']>) {
+    return this.base.supportsModality(...args);
+  }
+
+  getContextWindow(...args: Parameters<ModelProvider['getContextWindow']>) {
+    return this.base.getContextWindow(...args);
+  }
+
+  getUsageLimits() {
+    return Promise.resolve(null);
+  }
+
+  clearCache() {
+    this.base.clearCache?.();
+  }
+}
+
+/** A session owns its shared keys and temporary model choice. Cached chat models resolve the key anew on each request. */
+export class DesktopKeys {
+  private readonly sessions = new Map<string, Map<string, KeySession>>();
+  private readonly selectedBySession = new Map<string, string>();
+  private readonly adapters: Map<string, DesktopProviderAdapter>;
+
+  constructor(private readonly send: typeof fetch = fetch) {
+    this.adapters = new Map();
+    for (const provider of createUnderlyingProviders()) {
+      const adapter = new DesktopProviderAdapter(
+        provider,
+        (sourceId) => this.sessions.get(getUser().sessionGeneration)?.get(sourceId),
+        (sourceId) => this.makeRequest(sourceId)
+      );
+      this.adapters.set(provider.meta.id, adapter);
+    }
+  }
+
+  /** All BYOK wrapper providers to register with the server's ProviderRegistry. */
+  get providers(): ModelProvider[] {
+    return [...this.adapters.values()];
+  }
+
+  /** Backwards-compatible default adapter for OpenAI callers/tests. */
+  get meta() {
+    return this.adapters.get('openai')!.meta;
+  }
+
+  async connect(key: string, sourceProviderId = 'openai') {
+    const adapter = this.adapters.get(sourceProviderId);
+    if (!adapter) {
+      throw new Error('This provider cannot be shared yet.');
+    }
+
+    const generation = getUser().sessionGeneration;
+    let sessionMap = this.sessions.get(generation);
+    if (!sessionMap) {
+      sessionMap = new Map();
+      this.sessions.set(generation, sessionMap);
+    }
+
+    const entry: KeySession = { sourceProviderId, key, models: [] };
+    sessionMap.set(sourceProviderId, entry);
     try {
-      const models = await super.listModels({ apiKey: key, fetch: this.request });
-      if (this.sessions.get(session) !== entry) {
-        throw new Error(expired);
+      const models = await adapter.listModels({ apiKey: key, fetch: this.makeRequest(sourceProviderId) });
+      if (this.sessions.get(generation)?.get(sourceProviderId) !== entry) {
+        throw new Error(EXPIRED_MESSAGE);
       }
 
-      entry.models = models.map((model) => ({ ...model, provider: providerId }));
+      entry.models = models;
     } catch {
-      if (this.sessions.get(session) === entry) {
-        this.sessions.delete(session);
+      if (this.sessions.get(generation)?.get(sourceProviderId) === entry) {
+        sessionMap.delete(sourceProviderId);
       }
 
       throw new Error('Could not connect your API key. Check your desktop settings.');
@@ -42,83 +162,113 @@ export class DesktopKeys extends OpenAIProvider {
 
   remove(session: string) {
     this.sessions.delete(session);
+    this.selectedBySession.delete(session);
   }
 
-  override clearCache() {
+  clearCache() {
     this.sessions.clear();
-    super.clearCache();
+    this.selectedBySession.clear();
+    for (const adapter of this.adapters.values()) {
+      adapter.clearCache();
+    }
   }
 
   get selected() {
-    return this.sessions.get(getUser().sessionGeneration)?.selected;
+    return this.selectedBySession.get(getUser().sessionGeneration);
   }
 
   select(patch: SettingsPatch) {
-    const session = this.sessions.get(getUser().sessionGeneration);
     if (!patch.activeModel) {
       return false;
     }
 
-    if (!session) {
-      if (patch.activeModel.startsWith(`${providerId}:`)) {
-        throw new Error(expired);
-      }
+    const generation = getUser().sessionGeneration;
+    const isDesktopRef = patch.activeModel.startsWith('desktop-');
+    if (!isDesktopRef) {
+      this.selectedBySession.delete(generation);
 
       return false;
     }
 
-    if (!patch.activeModel.startsWith(`${providerId}:`)) {
-      session.selected = undefined;
-
-      return false;
+    const sessionMap = this.sessions.get(generation);
+    if (!sessionMap) {
+      throw new Error(EXPIRED_MESSAGE);
     }
 
-    if (!session.models.some((model) => `${providerId}:${model.id}` === patch.activeModel)) {
-      throw new Error(expired);
+    const hasModel = [...sessionMap.values()].some((entry) => {
+      const prefix = desktopProviderId(entry.sourceProviderId);
+
+      return entry.models.some((model) => `${prefix}:${model.id}` === patch.activeModel);
+    });
+    if (!hasModel) {
+      throw new Error(EXPIRED_MESSAGE);
     }
 
-    session.selected = patch.activeModel;
+    this.selectedBySession.set(generation, patch.activeModel);
 
     return true;
   }
 
   publicSettings(settings: PublicSettings): PublicSettings {
-    const session = this.sessions.get(getUser().sessionGeneration);
+    const generation = getUser().sessionGeneration;
+    const sessionMap = this.sessions.get(generation);
+    const activeDesktopIds = new Set<string>();
+    const extraModels: ModelEntry[] = [];
+    if (sessionMap) {
+      for (const entry of sessionMap.values()) {
+        if (entry.models.length > 0) {
+          activeDesktopIds.add(desktopProviderId(entry.sourceProviderId));
+          extraModels.push(...entry.models);
+        }
+      }
+    }
+
+    const selected = this.selectedBySession.get(generation);
 
     return {
       ...settings,
-      providers: settings.providers.filter((provider) => provider.id !== providerId || !!session?.models.length),
-      models: [...settings.models, ...(session?.models ?? [])],
-      activeModel: session?.selected ?? settings.activeModel,
-      orchestrator: session?.selected ? { ...settings.orchestrator, isOn: false } : settings.orchestrator
+      providers: settings.providers.filter((provider) => !provider.id.startsWith('desktop-') || activeDesktopIds.has(provider.id)),
+      models: [...settings.models, ...extraModels],
+      activeModel: selected ?? settings.activeModel,
+      orchestrator: selected ? { ...settings.orchestrator, isOn: false } : settings.orchestrator
     };
   }
 
-  private readonly request: typeof fetch = async (input, init) => {
-    const request = new Request(input, init);
-    if (new URL(request.url).origin !== 'https://api.openai.com') {
-      throw new Error('Invalid provider destination');
+  createChatModel(modelId: string, variant: string, context: ProviderRequestContext, sourceProviderId = 'openai') {
+    const adapter = this.adapters.get(sourceProviderId);
+    if (!adapter) {
+      throw new Error(EXPIRED_MESSAGE);
     }
 
-    const session = this.sessions.get(getUser().sessionGeneration);
-    if (!session) {
-      throw new Error(expired);
-    }
+    return adapter.createChatModel(modelId, variant, context);
+  }
 
-    request.headers.set('authorization', `Bearer ${session.key}`);
-    const response = await this.send(request, { redirect: 'error' });
-    if (!response.ok) {
-      return Response.json({ error: { message: 'Personal model request failed' } }, { status: response.status });
-    }
+  private makeRequest(sourceProviderId: string): typeof fetch {
+    const expectedOrigin = DESKTOP_PROVIDER_ORIGINS[sourceProviderId];
 
-    return response;
-  };
+    return async (input, init) => {
+      const request = new Request(input, init);
+      if (new URL(request.url).origin !== expectedOrigin) {
+        throw new Error('Invalid provider destination');
+      }
 
-  override async createChatModel(modelId: string, variant: string, context: ProviderRequestContext) {
-    if (!this.sessions.get(getUser().sessionGeneration)?.models.some((model) => model.id === modelId)) {
-      throw new Error(expired);
-    }
+      const session = this.sessions.get(getUser().sessionGeneration)?.get(sourceProviderId);
+      if (!session) {
+        throw new Error(EXPIRED_MESSAGE);
+      }
 
-    return super.createChatModel(modelId, variant, { apiKey: 'session', fetch: this.request, callbacks: context.callbacks });
+      if (sourceProviderId === 'anthropic') {
+        request.headers.set('x-api-key', session.key);
+      } else {
+        request.headers.set('authorization', `Bearer ${session.key}`);
+      }
+
+      const response = await this.send(request, { redirect: 'error' });
+      if (!response.ok) {
+        return Response.json({ error: { message: 'Personal model request failed' } }, { status: response.status });
+      }
+
+      return response;
+    };
   }
 }

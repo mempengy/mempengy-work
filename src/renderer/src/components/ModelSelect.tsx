@@ -1,3 +1,5 @@
+import { currentPlace, hostCapabilities } from '../api';
+import { DesktopKeyShare } from './DesktopKeyShare';
 import { Check, ChevronDown, ChevronRight } from 'lucide-preact';
 import type { HelperRole } from '../../../shared/ipc';
 import { useMemo, useState } from 'preact/hooks';
@@ -248,6 +250,14 @@ function PickerPanel({ settings: appSettings, view, canOrchestrate, current, isP
   // With Orchestrator on no single model is the chosen one.
   const singleModel = canOrchestrate && view.orchestrator.isOn ? '' : current;
 
+  const isCloudByok = !!currentPlace.value && !!hostCapabilities.value?.includes('byok');
+  let footer: ComponentChildren = undefined;
+  if (role) {
+    footer = role === 'design' ? <></> : <SameAsDesignItem view={view} role={role} />;
+  } else if (isCloudByok) {
+    footer = <DesktopKeyShare onClose={onClose} />;
+  }
+
   return (
     <div ref={view.container}>
       {/* A list of its own for each role, so it starts with an empty search. The search box keeps its own text: handing it one
@@ -266,7 +276,7 @@ function PickerPanel({ settings: appSettings, view, canOrchestrate, current, isP
           onUseChat={isPlain && current ? onUseChat : undefined}
           onClose={onClose}
           header={canOrchestrate && !role && <OrchestratorRows view={view} settings={appSettings} />}
-          footer={role && (role === 'design' ? <></> : <SameAsDesignItem view={view} role={role} />)}
+          footer={footer}
         />
       </Command>
     </div>

@@ -18,24 +18,22 @@ export const shellHandlers = ({ projects, remote, settings }: Deps) => {
   });
 
   return {
-    'places:shareKey': async (event, id) => {
+    'places:localProviders': () => {
+      const shareable = ['openai', 'anthropic', 'google', 'openrouter', 'opencode-go', 'opencode'];
+
+      return settings
+        .public()
+        .providers.filter((provider) => shareable.includes(provider.id) && settings.getCredential(provider.id)?.kind === 'apiKey')
+        .map((provider) => ({ id: provider.id, label: provider.label }));
+    },
+    'places:shareKey': async (_event, id, providerId = 'openai') => {
       const host = remote?.list().find((place) => place.id === id);
-      const credential = settings.getCredential('openai');
+      const credential = settings.getCredential(providerId);
       if (!host || !remote || credential?.kind !== 'apiKey' || !host.url.startsWith('https://')) {
-        throw new Error('Connect an OpenAI API key on this computer first.');
+        throw new Error('Connect an API key for this provider on your computer first.');
       }
 
-      const desktop = requireDesktop('Share API key');
-      const answer = await desktop.dialog.showMessageBox(desktop.BrowserWindow.fromWebContents(event.sender)!, {
-        message: 'Share your OpenAI key with this cloud?',
-        detail: host.url,
-        buttons: ['Share for this session', 'Cancel'],
-        defaultId: 1,
-        cancelId: 1
-      });
-      if (answer.response === 0) {
-        await remote.shareKey(id, credential.apiKey);
-      }
+      await remote.shareKey(id, credential.apiKey, providerId);
 
       return remote.invokeScoped(id, 'settings:get', []) as Promise<ReturnType<typeof settings.public>>;
     },

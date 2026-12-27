@@ -1,6 +1,5 @@
-import { currentPlace, api as placesApi } from '../../api';
+import { currentPlace } from '../../api';
 import { places } from '../../state/library';
-import { guarded } from '../../state/notice';
 import { KeyRound, Plug, Plus, ShieldCheck } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { ProviderMeta } from '../../../../shared/ipc';
@@ -324,8 +323,6 @@ export function Providers() {
     return !!current.authStatus[provider.id]?.connected || !!current.keys[provider.id];
   };
 
-  const [isKeyShared, setIsKeyShared] = useState(false);
-  const [isSharingKey, setIsSharingKey] = useState(false);
   const host = places.value.find((place) => place.id === currentPlace.value);
   const managed = current.providers.filter((provider) => provider.source);
   const regular = current.providers.filter((provider) => !provider.source && (!host || isConnected(provider)));
@@ -356,36 +353,7 @@ export function Providers() {
         </section>
       )}
       {host?.capabilities.includes('byok') && (
-        <section class="grid min-w-0 grid-cols-1 gap-2">
-          <SectionHeading>{copy.model.personal}</SectionHeading>
-          <Card
-            avatar={<KeyRound size={14} />}
-            title={copy.model.shareKeyTitle}
-            on={isKeyShared}
-            status={<span>{isKeyShared ? copy.model.shareKeyShared : copy.model.shareKeyHint}</span>}
-            actions={
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={isSharingKey}
-                onClick={async () => {
-                  setIsSharingKey(true);
-                  try {
-                    const result = await guarded(placesApi.places.shareKey(host.id));
-                    if (result && currentPlace.peek() === host.id) {
-                      settings.value = { ...result, onboarded: true };
-                      setIsKeyShared(true);
-                    }
-                  } finally {
-                    setIsSharingKey(false);
-                  }
-                }}
-              >
-                {isKeyShared ? copy.model.shareKeyShared : copy.model.shareKey}
-              </Button>
-            }
-          />
-        </section>
+        <div class="rounded-lg border bg-sidebar px-3.5 py-2.5 text-xs text-muted-foreground">{copy.model.useDesktopKeyHint}</div>
       )}
       {!current.encryptionAvailable && (
         <Alert>

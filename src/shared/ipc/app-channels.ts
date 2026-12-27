@@ -6,7 +6,8 @@ import type { Place, PlaceLibrary } from '../places';
 
 /** The app itself: windows, the command line tool and the data it keeps. */
 export interface AppIpc {
-  'places:shareKey': (id: string) => PublicSettings;
+  'places:localProviders': () => { id: string; label: string }[];
+  'places:shareKey': (id: string, providerId?: string) => PublicSettings;
   'places:connect': (id?: string, url?: string) => void;
   'places:list': () => Place[];
   'places:libraries': () => PlaceLibrary[];
