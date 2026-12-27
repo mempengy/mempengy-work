@@ -3,6 +3,8 @@ import type { AppEnvironment, CliStatus, OpenRequest } from './common';
 import type { DataProgress, DataUsage, ImportPreview } from './data';
 import type { PublicSettings } from './settings';
 import type { Place, PlaceLibrary } from '../places';
+import type { ContribChannel } from '../contrib';
+import type { Channel } from './index';
 
 /** The app itself: windows, the command line tool and the data it keeps. */
 export interface AppIpc {
@@ -13,7 +15,8 @@ export interface AppIpc {
   'places:libraries': () => PlaceLibrary[];
   /** One cloud's library, so a change there does not read every other cloud's. */
   'places:library': (id: string) => PlaceLibrary;
-  'places:invoke': (id: string, channel: string, args: unknown[]) => unknown;
+  /** Forwards a core or feature call to a cloud. Callers go through `invokeAtPlace` or `invokeFeature`, which type the arguments and result. */
+  'places:invoke': (id: string, channel: Channel | ContribChannel, args: unknown[]) => unknown;
   'places:remove': (id: string) => void;
   /** Execution surface (`electron` vs `web`), platform, and supported host capabilities. */
   'app:environment': () => AppEnvironment;

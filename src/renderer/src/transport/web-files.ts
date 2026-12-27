@@ -1,10 +1,10 @@
 import { api } from '../api';
-import { decodePlaceId } from '../../../shared/place-id';
+import { placeOf } from '../../../shared/place-id';
 import { guarded } from '../state/notice';
 
 /** Triggers a browser download of a workspace file via `GET /api/files/download`. */
 export function downloadWorkspaceFile(path: string, threadId?: string | null): void {
-  if (threadId && decodePlaceId(threadId)) {
+  if (threadId && placeOf(threadId) !== null) {
     void guarded(api.files.read(path, threadId)).then((file) => {
       if (file) {
         const link = document.createElement('a');

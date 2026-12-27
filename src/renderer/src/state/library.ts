@@ -1,4 +1,4 @@
-import { decodePlaceId } from '../../../shared/place-id';
+import { placeOf } from '../../../shared/place-id';
 import type { Place, PlaceLibrary } from '../../../shared/places';
 /** The chats and projects there are, and which of them is open. Most of the other files here build on this one; it needs only the settings. */
 import { batch, computed, signal } from '@preact/signals';
@@ -8,15 +8,15 @@ import { api, currentPlace, hostCapabilities, invokeAtPlace } from '../api';
 import { whenQuiet } from '../lib/idle';
 import { store } from '@/lib/store';
 import { guarded } from './notice';
-import { settings, setHostSettings } from './settings';
+import { lastSettingsOf, settings, setHostSettings } from './settings';
 import { setFocusedPaneThread } from './pane-workspace';
 import { readStoredPlace, writeStoredPlace } from './place-storage';
-import { loadedPlaces, markStale, onPlacesRemoved, placeStatus, trackPlaces } from './place-status';
+import { isPlaceStale, loadedPlaces, markLoaded, markStale, onPlaceLoaded, onPlacesRemoved, placeStatus, trackPlaces } from './place-status';
 import { syncWebUrl } from '../transport/web-url';
 
 export const places = signal<Place[]>([]);
 export const placeFilter = signal<string | null>(readStoredPlace('pengy.activePlace'));
-export { onPlacesRemoved, placeStatus };
+export { isPlaceStale, onPlaceLoaded, onPlacesRemoved, placeOf, placeStatus };
 
 export function setActivePlace(placeId: string | null) {
   if (placeFilter.peek() !== placeId) {
@@ -27,10 +27,6 @@ export function setActivePlace(placeId: string | null) {
 
 const treeRevisions = new Map<string | null, number>();
 let revision = 0;
-
-export function placeOf(id?: string | null) {
-  return decodePlaceId(id ?? '')?.placeId ?? null;
-}
 
 export function capabilitiesForPlace(place: string | null) {
   return place ? (places.peek().find((host) => host.id === place)?.capabilities ?? []) : null;
@@ -119,7 +115,7 @@ export async function refreshPlace(placeId: string | null) {
   batch(() => {
     markStale([result]);
     if ('tree' in result) {
-      loadedPlaces.add(placeId);
+      markLoaded(placeId);
       allThreads.value = [...allThreads.peek().filter((item) => placeOf(item.id) !== placeId), ...result.threads];
       if (treeRevisions.get(placeId) === requestedTree) {
         showTree(mergeTree(placeId, result.tree));
@@ -173,7 +169,7 @@ export async function refreshPlaces() {
       }
 
       const { placeId } = result;
-      loadedPlaces.add(placeId);
+      markLoaded(placeId);
       allThreads.value = [...allThreads.peek().filter((item) => placeOf(item.id) !== placeId), ...result.threads];
       if (treeRevisions.get(placeId) === requestedTrees.get(placeId)) {
         showTree(mergeTree(placeId, result.tree));
@@ -372,7 +368,8 @@ export async function moveTo(location: Location) {
 
     activeProjectId.value = projectId;
     if (hasPlaceChanged) {
-      settings.value = null;
+      // The host's last settings stand in until its own arrive, so switching between hosts does not blank the settings.
+      settings.value = lastSettingsOf(placeId);
     }
 
     currentPlace.value = placeId;

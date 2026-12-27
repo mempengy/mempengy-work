@@ -1,11 +1,33 @@
 /** The app's settings, as the main process last sent them. */
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import type { IpcInvoke, PublicSettings } from '../../../shared/ipc';
 import { DEFAULT_PERSONA } from '../../../shared/ipc';
 import { api, currentPlace } from '../api';
 import { guarded } from './notice';
+import { onPlacesRemoved } from './place-status';
 
 export const settings = signal<PublicSettings | null>(null);
+
+/** The last settings each host sent, so going back to a host shows its settings at once instead of none while they reload. */
+const settingsByPlace = new Map<string | null, PublicSettings>();
+
+// The settings shown are always the current host's, so whatever is shown is that host's latest.
+effect(() => {
+  const current = settings.value;
+  if (current) {
+    settingsByPlace.set(currentPlace.peek(), current);
+  }
+});
+
+/** What a host's settings were when it was last shown, or null if it has not been shown yet. */
+export const lastSettingsOf = (placeId: string | null) => settingsByPlace.get(placeId) ?? null;
+
+// A removed cloud's settings are not kept.
+onPlacesRemoved((placeIds) => {
+  for (const placeId of placeIds) {
+    settingsByPlace.delete(placeId);
+  }
+});
 
 /** What the assistant is called: the persona name from Settings. Use it wherever the UI speaks of the agent; "Mempengy" is the app. */
 export const personaName = (current = settings.value) => current?.profile.personaName || DEFAULT_PERSONA;

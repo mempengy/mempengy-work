@@ -34,6 +34,11 @@ export function decodePlaceId(value: string): PlaceId | null {
   }
 }
 
+/** The cloud an identifier belongs to, or null for this computer. The one way the rest of the app reads an identifier's host. */
+export function placeOf(id: string | null | undefined): string | null {
+  return decodePlaceId(id ?? '')?.placeId ?? null;
+}
+
 /** Give a new entity the same host as its owner. */
 export function scopeIdForOwner(ownerId: string, id: string) {
   const owner = decodePlaceId(ownerId);

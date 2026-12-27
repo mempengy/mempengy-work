@@ -5,6 +5,7 @@ import { OpenCodeProvider } from '../agent/providers/opencode';
 import { OpenRouterProvider } from '../agent/providers/openrouter';
 import type { ModelProvider, ProviderRequestContext } from '../agent/providers/types';
 import type { ModelEntry, PublicSettings, SettingsPatch } from '../../shared/ipc';
+import { parseModelRef } from '../../shared/model-ref';
 import { getUser } from './identity';
 
 const EXPIRED_MESSAGE = 'Reconnect your desktop API key in the model picker and send your message again.';
@@ -69,7 +70,7 @@ class DesktopProviderAdapter implements ModelProvider {
 
     const models = await this.base.listModels(context);
 
-    return models.map((model) => ({ ...model, provider: this.providerId, source: 'desktop' as const }));
+    return models.map((model) => ({ ...model, provider: this.providerId, source: 'byok' as const }));
   }
 
   async createChatModel(modelId: string, variant: string, context: ProviderRequestContext) {
@@ -108,7 +109,6 @@ export class DesktopKeys {
   private readonly selectedBySession = new Map<string, string>();
   private readonly variantsBySession = new Map<string, Record<string, string>>();
   private readonly adapters: Map<string, DesktopProviderAdapter>;
-  private readonly desktopProviderIds = new Set<string>();
 
   constructor(private readonly send: typeof fetch = fetch) {
     this.adapters = new Map();
@@ -119,7 +119,6 @@ export class DesktopKeys {
         (sourceId) => this.makeRequest(sourceId)
       );
       this.adapters.set(provider.meta.id, adapter);
-      this.desktopProviderIds.add(adapter.meta.id);
     }
   }
 
@@ -200,9 +199,11 @@ export class DesktopKeys {
     return undefined;
   }
 
-  /** A model reference is `provider:model`; it is a shared key's when that provider is one of the adapters this made. */
+  /** A model runs on a shared key when the provider its reference names is one of these adapters, whose `source` says so. */
   private isDesktopModel(modelRef: string) {
-    return this.desktopProviderIds.has(modelRef.slice(0, Math.max(0, modelRef.indexOf(':'))));
+    const { provider } = parseModelRef(modelRef);
+
+    return [...this.adapters.values()].some((adapter) => adapter.meta.id === provider && adapter.meta.source === 'byok');
   }
 
   setVariant(modelRef: string, variant: string): boolean {

@@ -24,7 +24,7 @@ import {
   nextChatAfter,
   placeOf,
   placeFilter,
-  placeStatus,
+  isPlaceStale,
   workspaceTarget,
   type WorkspaceTarget,
   threadWorkspace,
@@ -92,7 +92,7 @@ export async function selectThread(id: string, record = true) {
   }
 
   appPage.value = 'chat';
-  if (placeStatus.peek()[placeOf(id) ?? ''] === 'stale') {
+  if (isPlaceStale(placeOf(id))) {
     notice.value = copy.dialogs.workspace.hostUnavailable;
   }
 
