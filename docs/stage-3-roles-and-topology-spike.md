@@ -4,7 +4,7 @@ This revises the cut line of the [first 3.3 spike](./stage-3-compute-split-spike
 
 ## Summary
 
-- **Three roles, one artifact.** `control` (auth, stores, the client API, keys), `loop` (the agent loop and run coordination) and `compute` (the workspace: shell, files, search, git, jobs, the headless browser). `all` runs the three in one process and is what the single-user server and Desktop do today. The topology is chosen by configuration, not by building different programs.
+- **Three roles, one artifact.** `control` (auth, stores, the client API, keys), `loop` (the agent loop and run coordination) and `compute` (the workspace: shell, files, search, git, jobs, the headless browser). `all` means control and loop plus compute in the same process (a built-in `local` compute profile), and is what the single-user server and Desktop do today. Roles are a set, and where compute runs is a property of the compute profile, so a Hub with a provisioner configured can still run `all`. The topology is chosen by configuration, not by building different programs.
 - **The seam is a workspace executor, not `RunDeps.agent`.** The first spike cut at `AgentService` and pushed the whole loop into compute. That put the checkpointer, thread metadata, artifacts and the model keys on the far side, which is where most of its 12 to 16 weeks went. The workspace-touching code is four narrow families (exec, files, search, jobs), so cutting there keeps the loop beside the stores and sends only workspace work across.
 - **Security improves.** Compute holds no model keys, no BYOK keys, no connector tokens and no database access, and it never calls the Control Plane for data. In the first spike's design a run token reached the same process that runs the user's shell.
 - **The estimate does not drop much.** First release (the executor, the compute role, leases, deployment) is 10 to 14 engineer-weeks, against 12 to 16 before. What changed is the content: the LLM proxy, the MCP gateway and the Control Plane clients (about 8 to 11 weeks in the old plan) leave the first release, and the executor work, which the old plan did not have, plus the deployment work that used to sit unestimated in 3.4 and 3.5, come in. A separate `loop` role and shared state are later increments.
@@ -23,7 +23,8 @@ Rules:
 
 - **Direction of trust.** `control` and `loop` are trusted. `compute` is not: it runs the user's commands and whatever the model decides to run.
 - **Direction of calls.** Compute dials out to the Control Plane and then answers requests, like a server over that connection. It issues no requests of its own except `hello`, heartbeat and result frames. It cannot ask for data, models or tokens.
-- **Co-location.** `loop` runs inside `control` in the first release (`role: all`, or `control` with the loop included). A separate `loop` process is a scaling option. Keeping it a role in the code and configuration avoids a rewrite later, and costs little now.
+- **Co-location.** `loop` runs inside `control` in the first release (`roles: [control, loop]`). A separate `loop` process is a scaling option. Keeping it a role in the code and configuration avoids a rewrite later, and costs little now.
+- **Roles and placement are separate.** `roles` is the set of services one process runs. Where compute runs is a property of its profile: a built-in `local` profile runs it in this process or as child processes, and a provisioner module runs it elsewhere. `all` is shorthand for `[control, loop]` plus the `local` profile. A Hub can offer a `local` profile beside a Kubernetes one.
 - **Enforcement.** A test boots each role with only the dependencies it may use and fails on any import or call outside them. CI also runs the main suites against the split topology, not only `all`.
 
 ## Topologies and presets
@@ -32,8 +33,8 @@ A preset only fills in role and store defaults. Any value can be overridden.
 
 | Preset       | Roles and processes                                      | Compute                                    | State                           | Needs             |
 | ------------ | -------------------------------------------------------- | ------------------------------------------ | ------------------------------- | ----------------- |
-| `solo`       | One process, `role: all`                                 | In process                                 | SQLite, local files             | Nothing           |
-| `team`       | One Hub container, `role: all`                           | Child processes, as the sandbox does today | SQLite or Postgres, a volume    | A volume          |
+| `solo`       | One process, `roles: all`                                | In process                                 | SQLite, local files             | Nothing           |
+| `team`       | One Hub container, `roles: all`                          | Child processes, as the sandbox does today | SQLite or Postgres, a volume    | A volume          |
 | `docker`     | Hub container plus Postgres                              | One container per workspace (provisioner)  | Postgres, volume or S3          | The Docker socket |
 | `kubernetes` | Several control+loop replicas, optionally separate loops | One pod per workspace (provisioner)        | Postgres (shared), S3 for blobs | Helm chart        |
 
@@ -42,16 +43,26 @@ Further provisioners (SLURM, MicroVM) are admin or community modules, as the pla
 Configuration sketch (key names are proposals):
 
 ```yaml
-role: all # all | control | loop | compute
+roles: [control, loop] # or all, which adds the local compute profile; a compute-only process is [compute]
 preset: team # fills defaults; every key below overrides it
 state: { driver: postgres, url: env:PENGY_DATABASE_URL } # sessions, pairing, events, leases
 compute:
-  default: standard
+  hubUrl: http://hub:47800 # how compute reaches the Hub; often internal, not the public sign-in URL
+  defaultProfile: standard
   profiles:
-    standard: { module: '@mempengy/provisioner-docker', options: { image: 'ghcr.io/…/compute' } }
+    local: { module: builtin:local } # compute in this process or as child processes
+    standard: { module: '@mempengy/provisioner-docker', options: { image: 'ghcr.io/…/compute', network: pengy } }
 ```
 
-A compute runtime started by hand joins a Hub: `pengy-server --role compute --join https://hub.example --token <single-use token>`. This is the same path a provisioner uses to start one, which keeps bring-your-own-machine and managed compute on one code path.
+A compute runtime started by hand joins a Hub: `pengy-server --roles compute --join https://hub.example --token <single-use token>`. This is the same path a provisioner uses to start one, which keeps bring-your-own-machine and managed compute on one code path.
+
+### What a deployment looks like
+
+- **`docker`.** A Compose file with `hub` (`roles: [control, loop]`), `postgres` and optionally MinIO. The Hub mounts the Docker socket. When a user opens a workspace, the Docker provisioner starts a container from the compute image on the same network, with `HUB_URL` and a single-use join token in its environment. The container dials the Hub, exchanges the token for its runtime credential and starts answering requests.
+- **`kubernetes`.** The same flow. The Hub's service account creates a pod and a volume claim for each workspace, and a network policy lets the pod reach only the Hub service. [Appendix A](./stage-3-hub-plan.md#appendix-a-kubernetes-with-nfs-home-directories-and-oauth2) works through the RBAC and policy files.
+- **Where compute finds the Hub.** `compute.hubUrl` is the address compute uses. It is often internal (`http://hub:47800`, a cluster service name, a head-node address) and differs from the public sign-in URL.
+- **Docker socket.** Mounting it gives the Hub root-equivalent control of the host. The docs and the example recommend a socket proxy that allows only create, start, stop, list and remove, or rootless Docker. Kubernetes avoids this with a namespaced role.
+- **Bring your own machine.** No provisioner: an admin issues a join token and starts the runtime by hand. It uses the same channel.
 
 ## The seam: the workspace executor
 
@@ -95,6 +106,17 @@ From `coreTools` (`core-tools.ts`) and the tool files. "Executor" means the tool
 | Feature `computer`                                                                                                                                                                      | Not in a Hub    | Controls the desktop windows of the machine it runs on.                                                             |
 | Features `flow`, `html`, `visuals`, `office`, `a2ui`                                                                                                                                    | Loop            | `core-stores` only. Any that render or export with a browser or a converter need a per-feature look.                |
 
+### Keeping dispatch out of tools
+
+Tools must not know whether the workspace is local or remote, and adding a tool must not mean writing dispatch. Tools already receive their dependencies as arguments (`shellTools({ sandboxManager, … })`, `jobTools(jobs, …)` and `searchTools(search)` in `core-tools.ts`), so swapping an implementation is wiring, not a rewrite.
+
+1. **A `Workspace` interface** with the four families (`exec`, `files`, `search`, `jobs`). Tools depend only on it.
+2. **One op table** declares every operation: its name, argument and result schemas, and a `kind` (`read`, `write`, `stream` or `job`). The `kind` decides the retry rule (reads may be retried, writes never) and the fencing check, so a tool author never handles at-most-once or epochs.
+3. **Generic dispatch, written once.** `RemoteWorkspace` on the loop side is a proxy generated from the table. The compute-side dispatcher is a loop over the same table that calls a `LocalWorkspace`. `LocalWorkspace` is also what `all` calls directly, so each primitive has one implementation.
+4. **Effect.** A tool built from primitives needs no change on either side. A new primitive is one table entry and one implementation, and the types fail the build if either half is missing.
+5. **Tools that must live in compute** (stdio MCP, the browser, language servers) use one generic `workspace.invoke(name, args)`. The feature ships a compute-side handler beside its tool definition, and the dispatcher is written once. The feature host needs a per-role entry point for this, which it does not have today.
+6. **Enforcement.** A boundary test in the style of `tests/database-boundary.test.ts` forbids `node:fs` and `SandboxManager` imports under `agent/tools/`. The 17 direct-filesystem files are the debt to clear, and the test keeps new tools from adding to it.
+
 ### Direct filesystem uses to convert
 
 A grep of `node:fs` in `agent/`, `agent/tools/`, `agent/documents/`, `checks/`, `diagnostics/`, `search/`, `change-tracker.ts`, `git.ts` and `git-state.ts` finds 17 files with direct reads or stats. The ones the agent loop depends on:
@@ -125,10 +147,14 @@ Behaviour:
 
 - **Streaming output.** `exec.run` and `jobs.output` return chunks `{id, stream: 'stdout' | 'stderr', offset, bytes}` and a final `{id, exitCode, truncated, blockedHint}`. `maxOutputBytes` is enforced in compute so a runaway command cannot flood the channel. `jobs.output(id, from)` already works by offset, which suits resumption.
 - **Large results.** Reads are paged (`offset`, `limit`, as `read` already is). Files over a size limit and binary content move in chunks, or by blob reference when a blob store is shared. The loop's own spill routes for oversized tool results stay local.
-- **Cancellation.** `cancel {id}` maps to `ExecRequest.signal`. Compute kills the process group and replies once. A lost connection cancels everything in flight that is not a job, after a short grace window.
+- **Cancellation.** `cancel {id}` maps to `ExecRequest.signal`. Compute kills the process group and replies once. A lost connection does not cancel anything at once: execs and jobs keep running for a grace window, and a reconnect inside it resumes them (see Connectivity).
 - **At most once for anything that writes.** If the connection drops after a request was sent, the loop reports "interrupted, outcome unknown" to the model and does not resend `exec.run`, `fs.write`, `fs.edit` or `jobs.start`. Reads and searches may be retried. Compute remembers the last `id`s it executed so a replay after a reconnect is answered from memory.
 - **Version.** `hello {apiVersion, runtimeId, capabilities}` on connect. The Control Plane refuses an incompatible `apiVersion` and says why in plain words. `capabilities` lists the executor families and options the runtime offers, so older compute images keep working with newer control, within one version of skew.
 - **Authorization.** The runtime credential identifies one runtime, bound at spawn or join to one user and one workspace. Control dispatches to a runtime only for chats owned by that user. The credential authorizes this channel and nothing else.
+- **Exec is a job.** `exec.run` is implemented as a foreground job: compute starts it and buffers its output, and the loop reads it by offset, as `jobs.output(id, from)` already works. One mechanism then serves both, and a dropped connection does not lose output.
+- **Connectivity.** Compute needs outbound access only: one WebSocket over 443, with requests going down it and replies coming back up. No inbound port is needed, so a runtime can sit behind NAT. It pings every 20 to 30 seconds so NAT and proxy idle timers do not drop the connection, reconnects with backoff, and honours `HTTPS_PROXY`. `hubUrl` must be reachable from compute.
+- **Reconnect window.** For a grace window after a drop (30 seconds as a starting proposal), compute keeps running execs and jobs and keeps their output. A reconnect resumes streams from the last offset. Past the window, execs are killed and the loop reports "interrupted, outcome unknown".
+- **Not covered: inbound paths.** A user's browser cannot reach a port in compute, and the browser feature's live view needs a path from compute to the client. Both would be tunneled over this connection (a fifth family, `net`: port-proxy streams and screencast frames). This is not designed, and the code was not read for how either works today.
 
 ## Leases, fencing and failure
 
@@ -178,13 +204,14 @@ Required once more than one control or loop process exists. The four interfaces 
 - Blobs: local volume for `team`, S3 (done in 3.2) for `docker` and `kubernetes`.
 - No Redis, queue or etcd. This is the main thing that keeps a self-hosted deployment small.
 - `KeyStore` stays in memory by design (a BYOK key must never reach a database). With several replicas, a run that needs a BYOK key runs on the replica that holds the client's socket.
+- **Runtime affinity.** Compute connects through the load balancer and lands on any replica, and the loop that holds a run's lease may be on another. Relaying every output chunk between replicas wastes bandwidth. Instead, shared state records which replica holds each runtime's socket, and a run start that arrives elsewhere is forwarded once to that replica, which takes the lease. **Conflict:** a BYOK run must run where the key is. If that is not where the runtime's socket is, the executor frames must be relayed between replicas. So the relay path is needed anyway, and affinity makes it the exception. Not an issue in the first release, which has one replica.
 
 Nothing here was built or tested; Postgres `LISTEN` behaviour behind a pooler (such as PgBouncer in transaction mode) is a known problem and must be checked in the design.
 
 ## Deployment
 
 - **Images.** The Dockerfile already skips the Electron binary (`ELECTRON_SKIP_BINARY_DOWNLOAD=1`) and installs Chromium and git in the single runtime image, so the server image does not carry Electron. What it does carry is everything for every role. Recommendation: `solo` and `team` keep one image. For `docker` and `kubernetes`, publish a separate compute image (workspace tooling, Chromium, git, language runtimes), because it is the image administrators extend with their own toolchains, and a control image without Chromium and build tools.
-- **One entry point.** `--role` or `PENGY_ROLE`, defaulting to `all`. Heavy parts load only for the roles that use them, as the AWS SDK now does for S3.
+- **One entry point.** `--roles` or `PENGY_ROLES`, defaulting to `all`. Heavy parts load only for the roles that use them, as the AWS SDK now does for S3.
 - **Fail fast, say why.** A `doctor` command and the same checks at startup: database and blob store reachable, compute can see each location path, provisioner usable, public URL matches the sign-in callbacks. Each failure is one plain sentence with a next step. `/healthz` and `/readyz` per role for Compose and Kubernetes.
 - **Upgrades.** Migrations run under a database lock in one instance while others wait. A `migrate` command is available as a separate job. Roles tolerate one version of protocol skew, so a rolling upgrade works.
 - **Join tokens.** Single-use, scoped to a user or pool, short-lived. A runtime exchanges one for its runtime credential on first connect. Never a long-lived secret.
@@ -201,15 +228,15 @@ Nothing here was built or tested; Postgres `LISTEN` behaviour behind a pooler (s
 
 Rough, for one engineer who knows the code. The first spike's estimate was a guess in the same way; these are no better.
 
-| Step                                                                                                                                       | Engineer-weeks | Main uncertainty                                         |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | -------------- | -------------------------------------------------------- |
-| 1. Executor seam: interface, in-process implementation, tests across the four families, convert direct `node:fs` uses, prompt-context call | 3 to 4         | The 17 files; behaviour of path guards when moved        |
-| 2. Remote executor and `compute` role: channel, streaming exec, files, search, jobs, dial-out, runtime credential                          | 3 to 4         | Streaming and binary over the transport; browser feature |
-| 3. Leases, fencing, heartbeat, interrupted-turn resume                                                                                     | 2 to 3         | Fencing every write path                                 |
-| 4. Roles, presets, `--join`, `doctor`, health, image split, per-preset compose and CI smoke tests                                          | 2 to 3         | CI that runs Docker and kind                             |
-| **First release**                                                                                                                          | **10 to 14**   |                                                          |
-| Later: shared state (Postgres stores, event bus, replay `seq`, sticky routing)                                                             | 3 to 4         | `LISTEN` behind poolers                                  |
-| Later: separate `loop` role (LLM proxy, MCP gateway, Control Plane clients, versioned protocols)                                           | 6 to 9         | Checkpoint volume, streaming fidelity                    |
+| Step                                                                                                                                                                | Engineer-weeks | Main uncertainty                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------- |
+| 1. Executor seam: `Workspace` interface and op table, in-process implementation, tests across the four families, convert direct `node:fs` uses, prompt-context call | 3 to 4         | The 17 files; behaviour of path guards when moved                                      |
+| 2. Remote executor and `compute` role: channel, streaming exec, files, search, jobs, dial-out, runtime credential                                                   | 3 to 4         | Streaming and binary over the transport; browser feature; the `net` tunnel if in scope |
+| 3. Leases, fencing, heartbeat, interrupted-turn resume                                                                                                              | 2 to 3         | Fencing every write path                                                               |
+| 4. Roles, presets, `--join`, `doctor`, health, image split, per-preset compose and CI smoke tests                                                                   | 2 to 3         | CI that runs Docker and kind                                                           |
+| **First release**                                                                                                                                                   | **10 to 14**   |                                                                                        |
+| Later: shared state (Postgres stores, event bus, replay `seq`, sticky routing)                                                                                      | 3 to 4         | `LISTEN` behind poolers                                                                |
+| Later: separate `loop` role (LLM proxy, MCP gateway, Control Plane clients, versioned protocols)                                                                    | 6 to 9         | Checkpoint volume, streaming fidelity                                                  |
 
 Each step leaves the single-user server working. Step 1 is also useful on its own, because it makes the single-user server testable against a fake executor.
 
@@ -223,12 +250,17 @@ Each step leaves the single-user server working. Step 1 is also useful on its ow
 6. **Features with `runs`** (`worker`, `huddle`): keep them in the first compute release, which the loop-side placement allows, or limit to chats without them.
 7. **Images:** one image or a separate compute image for the container presets.
 8. **Executor transport:** reuse `RemoteTransport` if it can stream both ways, or add a dedicated channel.
+9. **Runtime affinity** across replicas: forward run starts to the replica that holds the runtime's socket, with relay as the fallback that BYOK runs need.
+10. **Inbound paths:** add a `net` family (port proxy, screencast frames), or declare dev-server previews and the browser's live view out of scope for the first compute release.
+11. **Feature entry points:** a per-role entry in the feature host, so a feature can ship compute-side handlers.
+12. **Docker provisioner posture:** require a socket proxy or rootless Docker in the docs and the example, or ship the plain socket mount with a warning.
 
 ## Not read, not verified
 
 - The main files of the contributed features beyond their manifests, in particular `browser` (it imports `electron` in its server code), `office` and `html`.
 - `thread-hooks`, the subagent and `task` tool internals, git tools, and `contrib-host` beyond `core-stores` and `runs` capabilities.
 - Whether `RemoteTransport` can carry streamed and binary frames in both directions.
+- How `JobManager.listeningPorts` is used, and how the browser feature streams its live view. Both need a path into compute.
 - Postgres `LISTEN` and `NOTIFY` and advisory-lock behaviour in the intended deployments. No Postgres was available here.
 - The count of direct-filesystem sites is a grep of imports and common calls, not a call graph; the real number may differ.
 - All estimates.
