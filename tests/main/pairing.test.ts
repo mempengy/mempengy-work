@@ -6,15 +6,15 @@ import { startHttpServer } from '@mempengy/server/http-server';
 import { PairingCodes } from '@mempengy/server/pairing';
 import WebSocket from 'ws';
 
-it('expires codes and accepts each code only once', () => {
+it('expires codes and accepts each code only once', async () => {
   let now = 0;
   const codes = new PairingCodes(() => now);
-  const one = codes.create();
-  assert.equal(codes.consume(one), true);
-  assert.equal(codes.consume(one), false);
-  const two = codes.create();
+  const one = await codes.create();
+  assert.equal(await codes.consume(one), true);
+  assert.equal(await codes.consume(one), false);
+  const two = await codes.create();
   now += 60_000;
-  assert.equal(codes.consume(two), false);
+  assert.equal(await codes.consume(two), false);
 });
 
 it('requires secure authenticated code issuance and exchanges for a revocable session', async () => {

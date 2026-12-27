@@ -1,4 +1,5 @@
-import { DesktopKeys } from './byok';
+import { DesktopKeys, type KeySession } from './byok';
+import type { KeyStore } from './state/key-store';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +48,8 @@ export interface BootCoreOptions {
   publicUrl?: string;
   providersFile?: string;
   allowByok?: boolean;
+  /** Where shared BYOK keys live. Defaults to memory in this process. */
+  keyStore?: KeyStore<KeySession>;
   dataDir: string;
   cacheDir?: string;
   appPath?: string;
@@ -110,7 +113,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
 
   const shutdown = new Shutdown();
   const managedProviders = options.providersFile ? await loadManagedModels(options.providersFile) : [];
-  const desktopKeys = options.allowByok ? new DesktopKeys() : undefined;
+  const desktopKeys = options.allowByok ? new DesktopKeys(undefined, options.keyStore) : undefined;
   const library = await openLibrary(paths, shutdown, options.database, options.databaseUrl, options.blobUrl);
   const models = createModels(paths, shutdown, library, mainFeatures, {
     cipher: platform.cipher,

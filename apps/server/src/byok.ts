@@ -7,6 +7,7 @@ import type { ModelProvider, ProviderRequestContext } from '@mempengy/core/agent
 import type { ModelEntry, PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import { parseModelRef } from '@mempengy/shared/model-ref';
 import { getUser } from './identity';
+import { InMemoryKeyStore, type KeyStore } from './state/key-store';
 
 const EXPIRED_MESSAGE = 'Reconnect your desktop API key in the model picker and send your message again.';
 
@@ -36,7 +37,7 @@ function createUnderlyingProviders(): ModelProvider[] {
   ];
 }
 
-interface KeySession {
+export interface KeySession {
   sourceProviderId: string;
   key: string;
   authKind: 'apiKey' | 'oauth';
@@ -105,17 +106,17 @@ class DesktopProviderAdapter implements ModelProvider {
 
 /** A session owns its shared keys and temporary model choice. Cached chat models resolve the key anew on each request. */
 export class DesktopKeys {
-  private readonly sessions = new Map<string, Map<string, KeySession>>();
-  private readonly selectedBySession = new Map<string, string>();
-  private readonly variantsBySession = new Map<string, Record<string, string>>();
   private readonly adapters: Map<string, DesktopProviderAdapter>;
 
-  constructor(private readonly send: typeof fetch = fetch) {
+  constructor(
+    private readonly send: typeof fetch = fetch,
+    private readonly store: KeyStore<KeySession> = new InMemoryKeyStore<KeySession>()
+  ) {
     this.adapters = new Map();
     for (const provider of createUnderlyingProviders()) {
       const adapter = new DesktopProviderAdapter(
         provider,
-        (sourceId) => this.sessions.get(getUser().sessionGeneration)?.get(sourceId),
+        (sourceId) => this.store.getEntry(getUser().sessionGeneration, sourceId),
         (sourceId) => this.makeRequest(sourceId)
       );
       this.adapters.set(provider.meta.id, adapter);
@@ -139,24 +140,18 @@ export class DesktopKeys {
     }
 
     const generation = getUser().sessionGeneration;
-    let sessionMap = this.sessions.get(generation);
-    if (!sessionMap) {
-      sessionMap = new Map();
-      this.sessions.set(generation, sessionMap);
-    }
-
     const entry: KeySession = { sourceProviderId, key, authKind, models: [] };
-    sessionMap.set(sourceProviderId, entry);
+    this.store.setEntry(generation, sourceProviderId, entry);
     try {
       const models = await adapter.listModels({ apiKey: key, fetch: this.makeRequest(sourceProviderId) });
-      if (this.sessions.get(generation)?.get(sourceProviderId) !== entry) {
+      if (this.store.getEntry(generation, sourceProviderId) !== entry) {
         throw new Error(EXPIRED_MESSAGE);
       }
 
       entry.models = models;
     } catch {
-      if (this.sessions.get(generation)?.get(sourceProviderId) === entry) {
-        sessionMap.delete(sourceProviderId);
+      if (this.store.getEntry(generation, sourceProviderId) === entry) {
+        this.store.deleteEntry(generation, sourceProviderId);
       }
 
       throw new Error('Could not connect your API key. Check your desktop settings.');
@@ -164,31 +159,22 @@ export class DesktopKeys {
   }
 
   remove(session: string) {
-    this.sessions.delete(session);
-    this.selectedBySession.delete(session);
-    this.variantsBySession.delete(session);
+    this.store.removeSession(session);
   }
 
   clearCache() {
-    this.sessions.clear();
-    this.selectedBySession.clear();
-    this.variantsBySession.clear();
+    this.store.clear();
     for (const adapter of this.adapters.values()) {
       adapter.clearCache();
     }
   }
 
   get selected() {
-    return this.selectedBySession.get(getUser().sessionGeneration);
+    return this.store.getSelected(getUser().sessionGeneration);
   }
 
   private findSessionModel(generation: string, modelRef: string): ModelEntry | undefined {
-    const sessionMap = this.sessions.get(generation);
-    if (!sessionMap) {
-      return undefined;
-    }
-
-    for (const entry of sessionMap.values()) {
+    for (const entry of this.store.entriesFor(generation)) {
       const prefix = desktopProviderId(entry.sourceProviderId);
       const found = entry.models.find((model) => `${prefix}:${model.id}` === modelRef);
       if (found) {
@@ -221,14 +207,14 @@ export class DesktopKeys {
       throw new Error(`Model "${modelRef}" does not support variant "${variant}".`);
     }
 
-    const next = { ...(this.variantsBySession.get(generation) ?? {}) };
+    const next = { ...(this.store.getVariants(generation) ?? {}) };
     if (variant) {
       next[modelRef] = variant;
     } else {
       delete next[modelRef];
     }
 
-    this.variantsBySession.set(generation, next);
+    this.store.setVariants(generation, next);
 
     return true;
   }
@@ -236,13 +222,13 @@ export class DesktopKeys {
   selectVariant(modelRef: string, variant: string): boolean {
     if (!this.isDesktopModel(modelRef)) {
       const generation = getUser().sessionGeneration;
-      this.selectedBySession.delete(generation);
+      this.store.deleteSelected(generation);
 
       return false;
     }
 
     this.setVariant(modelRef, variant);
-    this.selectedBySession.set(getUser().sessionGeneration, modelRef);
+    this.store.setSelected(getUser().sessionGeneration, modelRef);
 
     return true;
   }
@@ -254,7 +240,7 @@ export class DesktopKeys {
 
     const generation = getUser().sessionGeneration;
     if (!this.isDesktopModel(patch.activeModel)) {
-      this.selectedBySession.delete(generation);
+      this.store.deleteSelected(generation);
 
       return false;
     }
@@ -263,27 +249,24 @@ export class DesktopKeys {
       throw new Error(EXPIRED_MESSAGE);
     }
 
-    this.selectedBySession.set(generation, patch.activeModel);
+    this.store.setSelected(generation, patch.activeModel);
 
     return true;
   }
 
   publicSettings(settings: PublicSettings): PublicSettings {
     const generation = getUser().sessionGeneration;
-    const sessionMap = this.sessions.get(generation);
     const activeDesktopIds = new Set<string>();
     const extraModels: ModelEntry[] = [];
-    if (sessionMap) {
-      for (const entry of sessionMap.values()) {
-        if (entry.models.length > 0) {
-          activeDesktopIds.add(desktopProviderId(entry.sourceProviderId));
-          extraModels.push(...entry.models);
-        }
+    for (const entry of this.store.entriesFor(generation)) {
+      if (entry.models.length > 0) {
+        activeDesktopIds.add(desktopProviderId(entry.sourceProviderId));
+        extraModels.push(...entry.models);
       }
     }
 
-    const selected = this.selectedBySession.get(generation);
-    const sessionVariants = this.variantsBySession.get(generation);
+    const selected = this.store.getSelected(generation);
+    const sessionVariants = this.store.getVariants(generation);
 
     return {
       ...settings,
@@ -313,7 +296,7 @@ export class DesktopKeys {
         throw new Error('Invalid provider destination');
       }
 
-      const session = this.sessions.get(getUser().sessionGeneration)?.get(sourceProviderId);
+      const session = this.store.getEntry(getUser().sessionGeneration, sourceProviderId);
       if (!session) {
         throw new Error(EXPIRED_MESSAGE);
       }
