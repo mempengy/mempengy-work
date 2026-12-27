@@ -17,7 +17,7 @@
 ## UI & Motion
 
 - Every interactive surface (popovers, menus, dialogs, panels, status transitions) must have meaningful animations consistent with the design system.
-- Reuse the shared primitives in `src/renderer/src/components/ui/` (`Menu`/`MenuContent` with `popover-motion`, `Modal`, `Tip`, etc.) instead of hand-rolled un-animated floating `div`s.
+- Reuse the shared primitives in `packages/ui/src/components/ui/` (`Menu`/`MenuContent` with `popover-motion`, `Modal`, `Tip`, etc.) instead of hand-rolled un-animated floating `div`s.
 
 ## Checks
 

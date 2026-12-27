@@ -1,21 +1,21 @@
 # Storage & Database Migration Architecture
 
-Keep SQLite and local filesystem blobs as the default local providers. Select RDBMS and Blob providers once at startup via `StorageRegistry` (`src/main/storage/registry.ts`) and pass the same typed, asynchronous database handle (`AppDb`) and scoped `BlobStore` to core domains, features, checkpoints, and transfer. Onboarding a new RDBMS or Blob provider only requires adding a folder under `src/main/storage/providers/{rdbms,blob}/<name>/` and registering it in `src/main/storage/providers/index.ts`.
+Keep SQLite and local filesystem blobs as the default local providers. Select RDBMS and Blob providers once at startup via `StorageRegistry` (`packages/core/src/storage/registry.ts`) and pass the same typed, asynchronous database handle (`AppDb`) and scoped `BlobStore` to core domains, features, checkpoints, and transfer. Onboarding a new RDBMS or Blob provider only requires adding a folder under `packages/core/src/storage/providers/{rdbms,blob}/<name>/` and registering it in `packages/core/src/storage/providers/index.ts`.
 
 ## Current implementation
 
-- **Pluggable storage providers (`src/main/storage/`):**
+- **Pluggable storage providers (`packages/core/src/storage/`):**
   - `contracts/`: pure interfaces for `RdbmsProvider`, `BlobProvider`, `BlobStore` (with `.scope(namespace)`), `QueryPrimitives`, `SchemaCompiler`, `MigrationBuilder`, and `SchemaDef` (`col.string`, `col.text`, `col.integer`, `col.bigint`, `col.boolean`, `col.json`, `col.binary`, `col.autoId`, and declarative `fullTextIndexes`).
   - `providers/rdbms/{sqlite,postgres,mysql}/`: self-contained adapters (with `pg` and `mysql2` lazy-loaded on open). Providers contain zero domain table or column names.
   - `providers/blob/{local,memory}/`: scoped filesystem and in-memory blob stores.
 - **Feature-owned, DB-agnostic migrations:**
-  - Core tables are split across 6 domains under `src/main/domains/{workspaces,threads,artifacts,comments,checkpoints,usage}/`, each owning its `schema.ts`, `tables.ts`, and `migrations/` with its own Kysely migration table (`migrations_<domain>`).
-  - Contrib features (`code-review`, `computer`, `huddle`, `visuals`, `worker`) each own `contrib/<id>/server/schema.ts` and `contrib/<id>/server/migrations/`.
-  - `npm run make:migration` discovers all `src/main/domains/*/schema.ts` and `contrib/*/server/schema.ts` targets uniformly and emits dialect-free `MigrationBuilder` files and `migrations: NamedMigrations` barrels.
+  - Core tables are split across 6 domains under `packages/core/src/domains/{workspaces,threads,artifacts,comments,checkpoints,usage}/`, each owning its `schema.ts`, `tables.ts`, and `migrations/` with its own Kysely migration table (`migrations_<domain>`).
+  - Contrib features (`code-review`, `computer`, `huddle`, `visuals`, `worker`) each own `packages/features/src/<id>/server/schema.ts` and `packages/features/src/<id>/server/migrations/`.
+  - `npm run make:migration` discovers all `packages/core/src/domains/*/schema.ts` and `packages/features/src/*/server/schema.ts` targets uniformly and emits dialect-free `MigrationBuilder` files and `migrations: NamedMigrations` barrels.
 - **Boundary enforcement (`npm run check:database`):**
   - Enforces that `node:sqlite`, `pg`, and `mysql2` are imported only inside their respective provider folders.
-  - Rejects concrete storage provider imports outside `src/main/storage/providers/` (and `tests/support/db-fixture.ts`).
-  - Rejects domain table/column names inside `src/main/storage/providers/` and raw SQL / dialect references inside migration files.
+  - Rejects concrete storage provider imports outside `packages/core/src/storage/providers/` (and `tests/support/db-fixture.ts`).
+  - Rejects domain table/column names inside `packages/core/src/storage/providers/` and raw SQL / dialect references inside migration files.
 
 ## Running with remote storage
 

@@ -48,7 +48,7 @@ Computer use is outside the Seatbelt sandbox. These rules are part of the first 
 ## Design
 
 ```
-src/main/computer/
+packages/core/src/computer/
   driver.ts     the only file that imports @trycua/cua-driver
   guard.ts      permissions, target check, lock, stop
   results.ts    result text for the model, image handling

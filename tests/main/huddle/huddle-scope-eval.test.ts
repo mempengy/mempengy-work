@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
-import { MAX_ROUNDS, runScope, scopeSummary, type ScopeRun } from '../../../evals/huddle/scope';
-import { SCOPE_TASKS } from '../../../evals/huddle/scope-tasks';
+import { MAX_ROUNDS, runScope, scopeSummary, type ScopeRun } from '../../../tools/evals/huddle/scope';
+import { SCOPE_TASKS } from '../../../tools/evals/huddle/scope-tasks';
 
 interface ToolStep {
   name: string;

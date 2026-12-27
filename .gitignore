@@ -1,6 +1,6 @@
 node_modules/
 out/
 release/
-evals/results/*.jsonl
+tools/evals/results/*.jsonl
 .theming-baseline/
 dist/

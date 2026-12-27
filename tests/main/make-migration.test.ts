@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { diffSchemas, inferMigrationName, makeMigrationForTarget, slugifyMigrationName } from '../../scripts/make-migration';
+import { diffSchemas, inferMigrationName, makeMigrationForTarget, slugifyMigrationName } from '../../tools/scripts/make-migration';
 import { col, defineSchema } from '@mempengy/core/storage';
 
 test('slugifyMigrationName converts names to safe snake_case', () => {

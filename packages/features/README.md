@@ -1,6 +1,6 @@
 # Adding features in contrib/
 
-A contrib feature is a folder in `contrib/` that adds something to the app without changing `src/`: a tool for the agent, a tab, a
+A contrib feature is a folder in `packages/features/` that adds something to the app without changing `src/`: a tool for the agent, a tab, a
 settings page, a model provider. Use it for what the app can do without. Code the app depends on belongs in `src/`.
 
 Features are compiled into the app. There is no runtime loading, so most mistakes are a type error or a failing test.
@@ -51,8 +51,8 @@ This builds `dice`: the agent can roll dice, and a tab lists the chat's rolls.
 The `id` is the folder's name. Every tool is named `<id>_…`.
 
 ```ts
-// contrib/dice/shared.ts
-import { defineContract, type FeatureManifest } from '../../src/feature-api/shared';
+// packages/features/src/dice/shared.ts
+import { defineContract, type FeatureManifest } from '../../packages/feature-api/src/shared';
 
 export const dice: FeatureManifest = {
   id: 'dice',
@@ -75,10 +75,10 @@ export const diceContract = defineContract<DiceApi, DiceEvents>(dice.id);
 ### 2. Write the main half
 
 ```ts
-// contrib/dice/main.ts
+// packages/features/src/dice/main.ts
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { implement, safe, threadOf, type MainFeature } from '../../src/feature-api/main';
+import { implement, safe, threadOf, type MainFeature } from '../../packages/feature-api/src/main';
 import { dice, diceContract } from './shared';
 
 export const diceMain: MainFeature = {
@@ -117,7 +117,7 @@ The rolls are lost when the app quits. See [storing data](#storing-data) to keep
 Text people read goes in the feature's own `copy.ts`.
 
 ```ts
-// contrib/dice/copy.ts
+// packages/features/src/dice/copy.ts
 export const copy = {
   title: 'Dice',
   empty: 'No rolls in this chat yet.',
@@ -126,9 +126,9 @@ export const copy = {
 ```
 
 ```tsx
-// contrib/dice/DiceTab.tsx
+// packages/features/src/dice/DiceTab.tsx
 import { useEffect, useState } from 'preact/hooks';
-import { contribClient, onContribEvent, type BodyProps, type ContribTab } from '../../src/feature-api/renderer';
+import { contribClient, onContribEvent, type BodyProps, type ContribTab } from '../../packages/feature-api/src/renderer';
 import { copy } from './copy';
 import { diceContract } from './shared';
 
@@ -154,9 +154,9 @@ export default function DiceTab({ threadId }: BodyProps<ContribTab>) {
 ```
 
 ```ts
-// contrib/dice/renderer.ts
+// packages/features/src/dice/renderer.ts
 import { Dices } from 'lucide-preact';
-import type { RendererFeature } from '../../src/feature-api/renderer';
+import type { RendererFeature } from '../../packages/feature-api/src/renderer';
 import { copy } from './copy';
 import { dice } from './shared';
 
@@ -183,9 +183,9 @@ Add the feature to the list in each registry it has a half for:
 
 | File                  | Add                                                                                        |
 | --------------------- | ------------------------------------------------------------------------------------------ |
-| `contrib/shared.ts`   | `import { dice } from './dice/shared'`, and `dice` in `manifests`                          |
-| `contrib/main.ts`     | `import { diceMain } from './dice/main'`, and `diceMain` in `mainFeatures`                 |
-| `contrib/renderer.ts` | `import { diceRenderer } from './dice/renderer'`, and `diceRenderer` in `rendererFeatures` |
+| `packages/features/src/shared.ts`   | `import { dice } from './dice/shared'`, and `dice` in `manifests`                          |
+| `packages/features/src/main.ts`     | `import { diceMain } from './dice/main'`, and `diceMain` in `mainFeatures`                 |
+| `packages/features/src/renderer.ts` | `import { diceRenderer } from './dice/renderer'`, and `diceRenderer` in `rendererFeatures` |
 
 ### 5. Check it
 
@@ -221,7 +221,7 @@ with temporary folders, and the test calls its tools, handlers and hooks directl
 
 ## Manifest
 
-Defined in `src/shared/contrib.ts`.
+Defined in `packages/shared/src/contrib.ts`.
 
 ### Tool entries
 
@@ -238,7 +238,7 @@ Each tool the feature provides needs an entry in `tools`:
 | `limits.rereadable` | `true` if the result can be fetched again, so an old one may be dropped to save room.                                      |
 
 Pick the effect that matches the most the tool can do. These are the ones a feature is likely to need; the full table is `MATRIX` in
-`src/shared/policy.ts`.
+`packages/shared/src/policy.ts`.
 
 | Effect            | For                               | Ask first | Auto-approve edits             | Auto-approve everything | Plan mode               |
 | ----------------- | --------------------------------- | --------- | ------------------------------ | ----------------------- | ----------------------- |
@@ -269,7 +269,7 @@ with `<id>_`, and its tools must be in `tools`.
 
 ## Main process
 
-Defined in `src/main/contrib-host/types.ts`. `setup` runs once, before the window can call anything. Everything is optional.
+Defined in `packages/core/src/contrib-host/types.ts`. `setup` runs once, before the window can call anything. Everything is optional.
 
 ```ts
 export const myFeature: MainFeature = {
@@ -342,8 +342,8 @@ For a service with an OpenAI-compatible API, the built-in class is enough:
 providers: () => [new CustomOpenAIProvider({ id: 'acme', name: 'Acme', baseUrl: 'https://api.acme.example/v1' })];
 ```
 
-For anything else, implement `ModelProvider` (`src/main/agent/providers/types.ts`): `meta`, `listModels`, `createChatModel`,
-`supportsModality`, `getContextWindow` and `getUsageLimits`. Import both from `src/main/agent/providers`. When you write one:
+For anything else, implement `ModelProvider` (`packages/core/src/agent/providers/types.ts`): `meta`, `listModels`, `createChatModel`,
+`supportsModality`, `getContextWindow` and `getUsageLimits`. Import both from `packages/core/src/agent/providers`. When you write one:
 
 - Use an `id` no other provider has, without a colon: models are named `provider:model`.
 - Never store keys. They arrive in `ctx.apiKey` on each request.
@@ -352,7 +352,7 @@ For anything else, implement `ModelProvider` (`src/main/agent/providers/types.ts
 ### Profiles
 
 A `ModelProfile` changes how the agent works with some models: a prompt suffix, tools to leave out, when to compact, and other
-`ProfileSettings` in `src/main/agent/profiles/types.ts`.
+`ProfileSettings` in `packages/core/src/agent/profiles/types.ts`.
 
 ```ts
 profiles: [
@@ -370,7 +370,7 @@ features', then the built-in ones. A broad `appliesTo` therefore replaces the bu
 
 ## IPC
 
-Declare the types once in `shared.ts`. Nothing changes in `src/shared/ipc/` or the preload.
+Declare the types once in `shared.ts`. Nothing changes in `packages/shared/src/ipc/` or the preload.
 
 ```ts
 // shared.ts
@@ -391,7 +391,7 @@ so check what the window sends. Never build a file path from an id before `conte
 
 ## Window
 
-Defined in `src/renderer/src/contrib-host/types.ts`. The window uses Preact and signals. Everything is optional.
+Defined in `packages/ui/src/contrib-host/types.ts`. The window uses Preact and signals. Everything is optional.
 
 ### Tabs
 
@@ -444,7 +444,7 @@ toolViews: { dice_roll: { load: () => import('./DiceResult') } }
 
 ```tsx
 // DiceResult.tsx
-import type { ToolViewProps } from '../../src/feature-api/renderer';
+import type { ToolViewProps } from '../../packages/feature-api/src/renderer';
 
 export default function DiceResult({ output }: ToolViewProps) {
   const value = output.match(/\d+/)?.[0];
@@ -488,7 +488,7 @@ the tests, and would not follow dark mode.
 | Small files that belong to chats              | files in `context.dataDir()`                                                       | yes                    | yes (as files)                      |
 | Data that needs queries, indexes or many rows | the feature's own database via Kysely (`server/schema.ts` + `server/migrations/`)  | yes                    | yes (as JSON, through `exportData`) |
 
-Use `readJson` and `writeJson` from `src/main/json-file`: `writeJson` replaces a file in one step, so a crash leaves the old one intact.
+Use `readJson` and `writeJson` from `packages/core/src/json-file`: `writeJson` replaces a file in one step, so a crash leaves the old one intact.
 `scratchpad/store.ts` is a small store to copy. For data that belongs to chats:
 
 - Name files after `resourceIdOf(threadId)`, and handle `onThreadDeleted` and `onThreadForked`.
@@ -497,12 +497,12 @@ Use `readJson` and `writeJson` from `src/main/json-file`: `writeJson` replaces a
 
 ### A database of its own
 
-Features that need relational tables define a declarative schema in `contrib/<id>/server/schema.ts` and keep generated Kysely migrations in an optional `contrib/<id>/server/migrations/` folder (Django-style). Never import `node:sqlite` or write raw `CREATE TABLE` SQL in `contrib/` — the host selects the database and applies the migrations for its dialect.
+Features that need relational tables define a declarative schema in `packages/features/src/<id>/server/schema.ts` and keep generated Kysely migrations in an optional `packages/features/src/<id>/server/migrations/` folder (Django-style). Never import `node:sqlite` or write raw `CREATE TABLE` SQL in `packages/features/` — the host selects the database and applies the migrations for its dialect.
 
 1. **Define your tables in `server/schema.ts`:**
 
 ```ts
-import { col, defineSchema } from '../../../src/feature-api/main';
+import { col, defineSchema } from '../../../packages/feature-api/src/main';
 
 export const schema = defineSchema({
   note: {
@@ -520,7 +520,7 @@ export const schema = defineSchema({
 2. **Generate migrations from the schema diff:**
 
 ```sh
-# Scans every src/main/domains/*/schema.ts and contrib/*/server/schema.ts and writes DB-agnostic migrations
+# Scans every packages/core/src/domains/*/schema.ts and packages/features/src/*/server/schema.ts and writes DB-agnostic migrations
 npm run make:migration
 
 # Target one feature or core domain (optional custom name)
@@ -574,12 +574,12 @@ Tests enforce these, most of them in `tests/architecture.test.ts`:
 
 - `src/` imports only the three registries, and a feature does not import another feature.
 - The main half imports nothing from the window half, or the other way round. `shared.ts` imports from neither.
-- A feature imports from `src/` only through the facade, `src/feature-api/` (`main.ts`, `renderer.ts`, `shared.ts`), and the parts in
+- A feature imports from `src/` only through the facade, `packages/feature-api/src/` (`main.ts`, `renderer.ts`, `shared.ts`), and the parts in
   `@/components/ui/`. The facade only re-exports, so the core stays free to move what is behind it. To use something else, add its name to the
   facade in the same change, one name at a time: the core then has to keep it working. npm packages are free to use.
 - A file named after a component is capitalized and exports it: `DiceTab.tsx` exports `DiceTab`.
-- No file in `contrib/` may import `node:sqlite` or reference `DatabaseSync` — use `context.database<Schema>()` (Kysely) and `server/schema.ts` + `npm run make:migration`.
-- No new `any`, literal colours, or text written directly in JSX. Take the app's name from `theme.brand` in `src/themes/active`.
+- No file in `packages/features/` may import `node:sqlite` or reference `DatabaseSync` — use `context.database<Schema>()` (Kysely) and `server/schema.ts` + `npm run make:migration`.
+- No new `any`, literal colours, or text written directly in JSX. Take the app's name from `theme.brand` in `packages/themes/src/active`.
 
 ## Troubleshooting
 
@@ -600,18 +600,18 @@ These are in `FeatureRuntime`, `RendererFeature` and the chat slots. Each has a 
 
 | What                                                                                                                                                                                                                               | Where                                                                      | Example                                   |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------- |
-| A kind of artifact: `artifactKinds` in the manifest and in `FeatureArtifactKinds` (`src/shared/artifact-kinds.ts`), `partRules` for claims (and `claimParts` in the window for how a claimed part reads, like "slide 3"), and `artifactTypes` in the window (icon, noun, lazy editor, link card, header buttons) | `src/main/contrib-host/types.ts`, `src/renderer/src/contrib-host/types.ts` | `flow/`, `html/`, `office/`               |
+| A kind of artifact: `artifactKinds` in the manifest and in `FeatureArtifactKinds` (`packages/shared/src/artifact-kinds.ts`), `partRules` for claims (and `claimParts` in the window for how a claimed part reads, like "slide 3"), and `artifactTypes` in the window (icon, noun, lazy editor, link card, header buttons) | `packages/core/src/contrib-host/types.ts`, `packages/ui/src/contrib-host/types.ts` | `flow/`, `html/`, `office/`               |
 | A tab that is a native view, which freezes into a picture under menus                                                                                                                                                              | `FeatureTab.nativeView`                                                    | `browser/window/`                         |
-| Chat slots: a strip under the header, a live card under the rows, approval cards and warnings, tool icons and groups, the places a turn worked in                                                                                  | `fillChatSlots` in `src/renderer/src/chat-slots.tsx`                       | `browser/window/register.ts`, `computer/` |
+| Chat slots: a strip under the header, a live card under the rows, approval cards and warnings, tool icons and groups, the places a turn worked in                                                                                  | `fillChatSlots` in `packages/ui/src/chat-slots.tsx`                       | `browser/window/register.ts`, `computer/` |
 | The app's windows                                                                                                                                                                                                                  | `FeatureRuntime.windows`                                                   | `browser/`                                |
 | Search what the feature keeps                                                                                                                                                                                                      | `FeatureRuntime.search`                                                    | `huddle/`, `worker/`                      |
 | A settings page among the system pages                                                                                                                                                                                             | `RendererFeature.settings` with `group: 'system'`                          | `computer/`                               |
 | A tool whose result holds a view                                                                                                                                                                                                   | `ContribTool.shows: 'window' \| 'page'`, `needsVision`                     | `computer/`, `browser/`                   |
-| Reading and writing files of a format the feature owns                                                                                                                                                                             | `FeatureRuntime.fileEngines` (`src/main/file-engine.ts`)                   | `office/`                                 |
+| Reading and writing files of a format the feature owns                                                                                                                                                                             | `FeatureRuntime.fileEngines` (`packages/core/src/file-engine.ts`)                   | `office/`                                 |
 
 ### Capabilities
 
-What the core would otherwise keep to itself, a feature asks for in its manifest's `capabilities` (`CAPABILITIES` in `src/shared/contrib.ts`). A part that needs one is ignored without it.
+What the core would otherwise keep to itself, a feature asks for in its manifest's `capabilities` (`CAPABILITIES` in `packages/shared/src/contrib.ts`). A part that needs one is ignored without it.
 
 | Capability        | Lets the feature                                                              |
 | ----------------- | ----------------------------------------------------------------------------- |
