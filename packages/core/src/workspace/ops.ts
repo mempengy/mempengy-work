@@ -3,6 +3,7 @@
 // the build when an operation is added to a family without an entry here, or an entry is left behind after one is removed.
 import type {
   WorkspaceGit,
+  WorkspacePanel,
   WorkspaceSnapshots,
   WorkspaceTracker,
   WorkspaceTree,
@@ -24,6 +25,7 @@ export type OperationKind = 'read' | 'write' | 'job' | 'stream';
 interface Families {
   context: WorkspaceContext;
   git: WorkspaceGit;
+  panel: WorkspacePanel;
   snapshots: WorkspaceSnapshots;
   tracker: WorkspaceTracker;
   tree: WorkspaceTree;
@@ -47,6 +49,11 @@ export const OPERATION_KINDS: Record<OperationName, OperationKind> = {
   'tracker.snapshot': 'read',
   'tracker.changes': 'read',
   'tracker.forget': 'read',
+  'panel.locate': 'read',
+  'panel.stat': 'read',
+  'panel.readBytes': 'read',
+  'panel.upload': 'write',
+  'panel.remove': 'write',
   'git.state': 'read',
   'git.changes': 'read',
   'tree.list': 'read',

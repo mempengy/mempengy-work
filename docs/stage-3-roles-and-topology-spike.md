@@ -129,11 +129,11 @@ A grep of `node:fs` in `agent/`, `agent/tools/`, `agent/documents/`, `checks/`, 
 - `search/*`, `change-tracker.ts`, `git-state.ts`: compute side; results are small.
 - Prompt context: `agent/prompt-context.ts` calls `repoMap(dir)` (`repo-map.ts`), which reads the workspace when the prompt is built. One `workspace.context` executor call at run start can return the repo map. `git-state.ts` is read in places not traced here.
 
-**Step 1 as built.** The `Workspace` interface (`packages/core/src/workspace/`) has nine families: `exec`, `files`, `search`, `jobs`, `context` (repo map, project notes, nested instructions, checks, JDK, diagnostics plan, real path, folder-relative path), `snapshots`, `tracker`, `git` and `tree`. `ops.ts` holds the op table, typed so a missing or stale entry fails the build. `createLocalWorkspace` is the in-process implementation. `tests/workspace-boundary.test.ts` forbids file-system, process and folder-reader imports in the tools and in the loop files that used to read the folder.
+**Step 1 as built.** The `Workspace` interface (`packages/core/src/workspace/`) has ten families: `exec`, `files`, `search`, `jobs`, `panel` (what the Files tab does with a folder), `context` (repo map, project notes, nested instructions, checks, JDK, diagnostics plan, real path, folder-relative path), `snapshots`, `tracker`, `git` and `tree`. `ops.ts` holds the op table, typed so a missing or stale entry fails the build. `createLocalWorkspace` is the in-process implementation. `tests/workspace-boundary.test.ts` forbids file-system, process and folder-reader imports in the tools and in the loop files that used to read the folder.
 
 Left for later steps, on purpose:
 
-- `workspace-files.ts` (the Files tab's read, write, rename and delete), `file-search.ts` and `folder-actions.ts`: UI panel operations. They become a `panel` family when step 2 defines the protocol.
+- `folder-actions.ts` and `open-folder.ts`: they act on the user's own computer (installed apps, the folder picker), not on the workspace, so they stay with the window and never move to compute.
 - `jobs.ts`, `listening-ports.ts`, `sandbox/` and `git.ts`: the implementations behind the families, which run on the compute side as they are.
 - `agent/guarded-backend.ts`, `agent/file-stamps.ts` and `agent/folder-paths.ts`: the compute-side half of `files`. The stale-file record is keyed per chat and reads the chat from the run's context; a remote request must carry the chat id and the compute side must set it.
 - `features/lsp`, the browser and `worker/server/store.ts`: features that run in compute through `workspace.invoke` once the feature host has a per-role entry point (step 4).

@@ -1,10 +1,8 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { basename, join } from 'node:path';
 import type { FileNode, IpcInvoke } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
 import { rootFor } from './agent/roots';
-import { inWorkspace } from './agent/folder-paths';
-import type { WorkspaceGit, WorkspaceTree } from './workspace';
+import type { Workspace, WorkspaceGit } from './workspace';
 import type { ProjectStore } from './projects';
 import { isTree, type SnapshotStore } from './snapshots';
 
@@ -18,8 +16,7 @@ export class WorkspaceFiles {
     private options: {
       projects: Pick<ProjectStore, 'rootOf' | 'foldersOf'>;
       snapshots: Pick<SnapshotStore, 'readAt'>;
-      tree: WorkspaceTree;
-      git: Pick<WorkspaceGit, 'changes'>;
+      workspace: Pick<Workspace, 'tree' | 'panel'> & { git: Pick<WorkspaceGit, 'changes'> };
       /** The folder open when no chat is given. */ openFolder: () => string | null;
     }
   ) {}
@@ -44,23 +41,21 @@ export class WorkspaceFiles {
       return null;
     }
 
-    const at = rootFor(root, (await this.added(threadId)).folders, path);
-
-    return inWorkspace(at.root, at.path);
+    return this.options.workspace.panel.locate(root, (await this.added(threadId)).folders, path);
   }
 
   async read(path: string, threadId?: string): Promise<Awaited<Result<'files:read'>>> {
     const abs = await this.need(path, threadId);
-    const st = statSync(abs);
-    if (!st.isFile()) {
+    const found = await this.options.workspace.panel.stat(abs);
+    if (!found?.isFile) {
       throw new Error(copy.system.files.notFile);
     }
 
-    if (st.size > MAX_READ) {
+    if (found.size > MAX_READ) {
       throw new Error(copy.system.files.tooLarge);
     }
 
-    return { name: basename(abs), size: st.size, mtime: st.mtimeMs, bytes: new Uint8Array(readFileSync(abs)) };
+    return { name: basename(abs), size: found.size, mtime: found.mtimeMs, bytes: await this.options.workspace.panel.readBytes(abs) };
   }
 
   async upload(path: string, bytes: Uint8Array, threadId?: string): Promise<{ path: string; size: number }> {
@@ -73,31 +68,21 @@ export class WorkspaceFiles {
       throw new Error(copy.system.openFolderFirst);
     }
 
-    const realRoot = inWorkspace(root, '.');
-    const abs = inWorkspace(root, path);
-    const rel = relative(realRoot, abs);
-    if (!rel || rel === '.' || rel.split(sep).includes('.git')) {
+    const saved = await this.options.workspace.panel.upload(root, path, bytes);
+    if (!saved) {
       throw new Error(copy.system.files.notFile);
     }
 
-    mkdirSync(dirname(abs), { recursive: true });
-    const temp = `${abs}.upload.${Date.now()}.tmp`;
-    writeFileSync(temp, bytes);
-    renameSync(temp, abs);
-
-    return { path: rel.split(sep).join('/'), size: bytes.byteLength };
+    return saved;
   }
 
   async delete(path: string, threadId?: string): Promise<void> {
     const abs = await this.need(path, threadId);
     const root = await this.root(threadId);
     const added = await this.added(threadId);
-    // `locate` follows links in the root, so the root is compared the same way.
-    if ([root!, ...added.folders].some((dir) => abs === dir || abs === inWorkspace(dir, '.'))) {
+    if (!(await this.options.workspace.panel.remove(abs, [root!, ...added.folders]))) {
       throw new Error(copy.system.files.rootFolder);
     }
-
-    rmSync(abs, { recursive: true, force: true });
   }
 
   /** Paths in the main folder are relative; an added folder's are absolute, as the agent writes them. */
@@ -109,10 +94,10 @@ export class WorkspaceFiles {
 
     const { folders, missing } = await this.added(threadId);
     if (!folders.length && !missing.length) {
-      return this.options.tree.list(root);
+      return this.options.workspace.tree.list(root);
     }
 
-    const { tree } = this.options;
+    const { tree } = this.options.workspace;
     const [mainTree, addedTrees] = await Promise.all([tree.list(root), Promise.all(folders.map((dir) => tree.list(dir)))]);
     const group = (dir: string, folder: 'main' | 'added' | 'missing', files: FileNode[]): FileNode[] => [
       { path: dir, name: basename(dir), dir: true, depth: 0, folder },
@@ -139,12 +124,12 @@ export class WorkspaceFiles {
     }
 
     const added = (await this.added(threadId)).folders.map(async (dir) => {
-      const changes = await this.options.git.changes(dir);
+      const changes = await this.options.workspace.git.changes(dir);
 
       return changes.map((change) => ({ ...change, path: join(dir, change.path) }));
     });
 
-    const perFolder = await Promise.all([this.options.git.changes(root), ...added]);
+    const perFolder = await Promise.all([this.options.workspace.git.changes(root), ...added]);
 
     return perFolder.flat();
   }

@@ -1,3 +1,4 @@
+import { localPanel, localSearch } from '@mempengy/core/workspace';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
@@ -20,7 +21,7 @@ async function setup() {
   const workspaceId = (await projects.tree()).workspaces[0].id;
   const chat = async (projectId: string | null, mode: 'work' | 'code' = 'work') =>
     (await threads.create(null, 'm', { title: 'x', projectId, parentId: null, workspaceId, mode })).id;
-  const search = new FileSearch({ projects, threads, search: new SearchService() });
+  const search = new FileSearch({ projects, threads, search: localSearch(new SearchService()), panel: localPanel });
 
   return { dir, write, projects, workspaceId, chat, search };
 }

@@ -1,10 +1,9 @@
-import { statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { ThreadMode } from '@mempengy/shared/events';
 import type { FileHit } from '@mempengy/shared/ipc';
 import type { ThreadStore } from './db';
 import type { ProjectStore } from './projects';
-import type { SearchService } from './search';
+import type { WorkspacePanel, WorkspaceSearch } from './workspace';
 
 /** How long a folder's list of files is used again, so that typing does not walk the folder for each letter. */
 const KEEP_MS = 30_000;
@@ -36,22 +35,6 @@ function rankOf(name: string, term: string): number {
   return spaced.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(term)) ? 1 : 2;
 }
 
-function modifiedAt(path: string): number {
-  try {
-    return statSync(path).mtimeMs;
-  } catch {
-    return 0;
-  }
-}
-
-function isFolder(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
 /** Finds files by name across the folders of a mode: every project's, and those of chats outside any project. */
 export class FileSearch {
   private listed = new Map<string, { at: number; files: Promise<string[]> }>();
@@ -60,7 +43,8 @@ export class FileSearch {
     private options: {
       projects: Pick<ProjectStore, 'tree' | 'mainFolderOf' | 'scratchFolderOf'>;
       threads: Pick<ThreadStore, 'list'>;
-      search: Pick<SearchService, 'backend'>;
+      search: Pick<WorkspaceSearch, 'files'>;
+      panel: Pick<WorkspacePanel, 'stat'>;
     }
   ) {}
 
@@ -88,10 +72,10 @@ export class FileSearch {
       }
     }
 
-    return [...byPath.values()]
-      .sort((left, right) => Number(right.isHere) - Number(left.isHere) || left.rank - right.rank)
-      .slice(0, MAX_DATED)
-      .map((found) => ({ found, at: modifiedAt(found.absolutePath) }))
+    const ranked = [...byPath.values()].sort((left, right) => Number(right.isHere) - Number(left.isHere) || left.rank - right.rank).slice(0, MAX_DATED);
+    const dated = await Promise.all(ranked.map(async (found) => ({ found, at: await this.modifiedAt(found.absolutePath) })));
+
+    return dated
       .sort((left, right) => Number(right.found.isHere) - Number(left.found.isHere) || left.found.rank - right.found.rank || right.at - left.at)
       .slice(0, limit)
       .map(({ found: { path, name, directory, projectId, threadId } }) => ({ path, name, directory, projectId, threadId }));
@@ -122,6 +106,12 @@ export class FileSearch {
     });
   }
 
+  private async modifiedAt(path: string): Promise<number> {
+    const found = await this.options.panel.stat(path);
+
+    return found?.mtimeMs ?? 0;
+  }
+
   private async folders(mode: ThreadMode): Promise<Folder[]> {
     const { projects, threads } = this.options;
     const ofProjects = (await projects.tree()).projects
@@ -138,7 +128,10 @@ export class FileSearch {
             .map((thread): Folder => ({ dir: projects.scratchFolderOf(thread.id), prefix: '', label: '', projectId: null, threadId: thread.id }))
         : [];
 
-    return [...ofProjects, ...ofChats].filter((folder) => isFolder(folder.dir));
+    const candidates = [...ofProjects, ...ofChats];
+    const stats = await Promise.all(candidates.map((folder) => this.options.panel.stat(folder.dir)));
+
+    return candidates.filter((_, i) => stats[i]?.isDirectory);
   }
 
   private filesIn(dir: string): Promise<string[]> {
@@ -147,14 +140,11 @@ export class FileSearch {
       return kept.files;
     }
 
-    const files = this.options.search
-      .backend()
-      .then((backend) => backend.files(dir, { limit: MAX_LISTED, maxLimit: MAX_LISTED }))
-      .then(
-        (result) => result.files,
-        // A folder that cannot be read must not stop the search of the others.
-        () => []
-      );
+    const files = this.options.search.files(dir, { limit: MAX_LISTED, maxLimit: MAX_LISTED }).then(
+      (result) => result.files,
+      // A folder that cannot be read must not stop the search of the others.
+      () => []
+    );
     this.listed.set(dir, { at: Date.now(), files });
 
     return files;

@@ -256,8 +256,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   const workspaceFiles = new WorkspaceFiles({
     projects: stores.projects,
     snapshots: runs.snapshots,
-    tree: agent.workspace.tree,
-    git: agent.workspace.git,
+    workspace: agent.workspace,
     openFolder: () => models.settings.workspace
   });
 
