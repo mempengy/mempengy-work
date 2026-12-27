@@ -614,6 +614,11 @@ export class HeadlessBrowserManager implements BrowserToolManager {
     return this.tabs.get(tabId);
   }
 
+  /** The chat a tab belongs to. */
+  threadOfTab(tabId: string): string | undefined {
+    return this.tabs.get(tabId)?.stateObj.threadId;
+  }
+
   list(threadId: string): BrowserTabInfo[] {
     return [...this.tabs.values()].filter((service) => service.stateObj.threadId === threadId).map((service) => this.describeTab(service.stateObj.id));
   }

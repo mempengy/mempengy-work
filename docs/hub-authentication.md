@@ -34,13 +34,13 @@ roles:
 
 ## Bundled authenticators
 
-| Module                            | Kind        | Use                                                              |
-| --------------------------------- | ----------- | ---------------------------------------------------------------- |
-| `@mempengy/authenticator-token`   | credentials | One shared access token (at least 16 characters), for small teams and bootstrapping. |
-| `@mempengy/authenticator-oidc`    | redirect    | OpenID Connect, code flow with PKCE, asymmetric ID-token algorithms only. |
+| Module                          | Kind        | Use                                                                                  |
+| ------------------------------- | ----------- | ------------------------------------------------------------------------------------ |
+| `@mempengy/authenticator-token` | credentials | One shared access token (at least 16 characters), for small teams and bootstrapping. |
+| `@mempengy/authenticator-oidc`  | redirect    | OpenID Connect, code flow with PKCE, asymmetric ID-token algorithms only.            |
 
-| `@mempengy/authenticator-oauth2`  | redirect    | Plain OAuth 2.0 providers with no ID token (GitHub-style). Code flow with PKCE; identity is read from `userInfoUrl`. |
-| `@mempengy/authenticator-saml`    | redirect    | SAML 2.0 (HTTP-Redirect out, HTTP-POST back), built on `@node-saml/node-saml`. |
+| `@mempengy/authenticator-oauth2` | redirect | Plain OAuth 2.0 providers with no ID token (GitHub-style). Code flow with PKCE; identity is read from `userInfoUrl`. |
+| `@mempengy/authenticator-saml` | redirect | SAML 2.0 (HTTP-Redirect out, HTTP-POST back), built on `@node-saml/node-saml`. |
 
 ### OAuth 2.0
 

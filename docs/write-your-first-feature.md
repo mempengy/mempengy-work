@@ -121,13 +121,13 @@ export interface DiceDatabase {
 
 export function createRollStore(db: FeatureDb<DiceDatabase>) {
   const rolls = db.kysely.selectFrom('roll').orderBy('id');
-  const add = async (chat: string, value: number) => void await db.run(db.kysely.insertInto('roll').values({ chat, value }));
+  const add = async (chat: string, value: number) => void (await db.run(db.kysely.insertInto('roll').values({ chat, value })));
   const list = async (chat: string) => (await db.all(rolls.select('value').where('chat', '=', chat))).map((row) => row.value);
 
   return {
     add,
     list,
-    remove: async (chat: string) => void await db.run(db.kysely.deleteFrom('roll').where('chat', '=', chat)),
+    remove: async (chat: string) => void (await db.run(db.kysely.deleteFrom('roll').where('chat', '=', chat))),
     copy: async (from: string, to: string) => {
       for (const value of await list(from)) await add(to, value);
     },
@@ -330,8 +330,8 @@ export const diceRenderer: RendererFeature = {
 
 Add the feature to each of the three lists.
 
-| File                  | Add                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------ |
+| File                                | Add                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------ |
 | `packages/features/src/shared.ts`   | `import { dice } from './dice/shared';` and `dice` in `manifests`                          |
 | `packages/features/src/main.ts`     | `import { diceMain } from './dice/main';` and `diceMain` in `mainFeatures`                 |
 | `packages/features/src/renderer.ts` | `import { diceRenderer } from './dice/renderer';` and `diceRenderer` in `rendererFeatures` |
@@ -441,30 +441,30 @@ Then `npm run dev`, ask the agent to roll a twenty-sided die, and open Dice from
 
 Each of these is a real feature to read. Start with the one that is closest to what you want.
 
-| You want to…                                                                       | Read                                                      | The extension point                                                   |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------- |
-| Show a tool's result as a card                                                     | `packages/features/src/meeting/`                                        | `toolViews`, `view: true`                                             |
+| You want to…                                                                       | Read                                                                                  | The extension point                                                   |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Show a tool's result as a card                                                     | `packages/features/src/meeting/`                                                      | `toolViews`, `view: true`                                             |
 | Add a switch or a page to Settings                                                 | `packages/features/src/scratchpad/`, `packages/features/src/computer/window/`         | `experimental`, `settings` (`group: 'system'` for a system page)      |
-| Add a kind of artifact with its own editor                                         | `packages/features/src/flow/`                                           | `artifactKinds`, `FeatureArtifactKinds`, `artifactTypes`, `partRules` |
-| Add something beside the chat that paints natively                                 | `packages/features/src/browser/`                                        | `FeatureTab` with `nativeView`, `fillChatSlots`                       |
-| Put something in the chat itself: a strip, a live card, approval words, tool icons | `packages/features/src/browser/window/register.ts`, `packages/features/src/computer/` | `fillChatSlots` (`packages/ui/src/chat-slots.tsx`)                   |
+| Add a kind of artifact with its own editor                                         | `packages/features/src/flow/`                                                         | `artifactKinds`, `FeatureArtifactKinds`, `artifactTypes`, `partRules` |
+| Add something beside the chat that paints natively                                 | `packages/features/src/browser/`                                                      | `FeatureTab` with `nativeView`, `fillChatSlots`                       |
+| Put something in the chat itself: a strip, a live card, approval words, tool icons | `packages/features/src/browser/window/register.ts`, `packages/features/src/computer/` | `fillChatSlots` (`packages/ui/src/chat-slots.tsx`)                    |
 | React to runs, change the prompt, make a chat stricter                             | `packages/features/src/worker/`, `packages/features/src/huddle/`                      | `hooks` and `capabilities`                                            |
-| Be told about app windows                                                          | `packages/features/src/browser/`                                        | `FeatureRuntime.windows`                                              |
-| Make the chat's agents, claims and comments                                        | `packages/features/src/huddle/`                                         | the `participants`, `claims`, `runs` capabilities                     |
-| Connect a model service                                                            | `packages/features/src/README.md#providers`                             | `providers`                                                           |
-| Search what the feature keeps                                                      | `packages/features/src/huddle/`                                         | `search`                                                              |
+| Be told about app windows                                                          | `packages/features/src/browser/`                                                      | `FeatureRuntime.windows`                                              |
+| Make the chat's agents, claims and comments                                        | `packages/features/src/huddle/`                                                       | the `participants`, `claims`, `runs` capabilities                     |
+| Connect a model service                                                            | `packages/features/src/README.md#providers`                                           | `providers`                                                           |
+| Search what the feature keeps                                                      | `packages/features/src/huddle/`                                                       | `search`                                                              |
 
 ## When something is not working
 
-| What you see                         | Likely cause                                                                                                                                                         |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "… is not listed in contrib/…ts"     | A half is missing from its registry.                                                                                                                                 |
-| `Tool "x" is defined twice.`         | The name is taken. Start it with your feature's id.                                                                                                                  |
-| The agent never uses the tool        | It is in a group that is not loaded, `chats` leaves out this kind of chat, or `invalidateAgents()` was not called after a switch.                                    |
-| The user is asked before every call  | The tool has no manifest entry, or its effect asks in this permission mode.                                                                                          |
-| The card does not appear             | `view: true` or the `toolViews` entry is missing (a test checks that they match), the call failed, or the view threw: look in the window's console.                  |
-| The tab is not in the … menu         | `inMenu` is missing or returns false.                                                                                                                                |
-| The feature does nothing             | Look for `[contrib] <id>: … failed` in the terminal running `npm run dev`.                                                                                           |
+| What you see                         | Likely cause                                                                                                                                                                       |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "… is not listed in contrib/…ts"     | A half is missing from its registry.                                                                                                                                               |
+| `Tool "x" is defined twice.`         | The name is taken. Start it with your feature's id.                                                                                                                                |
+| The agent never uses the tool        | It is in a group that is not loaded, `chats` leaves out this kind of chat, or `invalidateAgents()` was not called after a switch.                                                  |
+| The user is asked before every call  | The tool has no manifest entry, or its effect asks in this permission mode.                                                                                                        |
+| The card does not appear             | `view: true` or the `toolViews` entry is missing (a test checks that they match), the call failed, or the view threw: look in the window's console.                                |
+| The tab is not in the … menu         | `inMenu` is missing or returns false.                                                                                                                                              |
+| The feature does nothing             | Look for `[contrib] <id>: … failed` in the terminal running `npm run dev`.                                                                                                         |
 | An architecture test names an import | The name is not in the facade. Add it to `packages/feature-api/src/` in the same change, one name at a time, and say so in the pull request: the core then has to keep it working. |
 
 If the feature needs an extension point that does not exist, add the point to `src/` first, as its own change, and say so in the pull request.

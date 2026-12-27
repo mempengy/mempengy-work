@@ -44,6 +44,7 @@ export const browserContract = defineContract<BrowserApi, BrowserEvents>('browse
     nav: [0],
     input: [0]
   },
+  chats: { open: [0] },
   results: { open: scopeTab, working: (tabs, scope) => tabs.map((tab) => scopeTab(tab, scope)) },
   events: { event: scopeTab, frame: (frame, scope) => ({ ...frame, tabId: scope(frame.tabId) }) }
 });

@@ -130,6 +130,11 @@ type ScopeValue<Value> = (value: Value, scope: ScopeId) => Value;
 export interface ContractOptions<Api, Events> {
   /** Positions of host-owned IDs in a method's arguments. */
   scoped?: Partial<Record<keyof Api & string, readonly number[]>>;
+  /**
+   * Positions of chat IDs in a method's arguments. On a Hub the host refuses a call that names a chat the caller does not own, before the
+   * handler runs. A method that takes a chat ID and is not listed here is a failing test (`tenancy-contracts`), so none is left unchecked.
+   */
+  chats?: Partial<Record<keyof Api & string, readonly number[]>>;
   results?: { [Method in keyof Api]?: Api[Method] extends (...args: never[]) => infer Result ? ScopeValue<Awaited<Result>> : never };
   events?: { [Name in keyof Events]?: ScopeValue<Events[Name]> };
 }
@@ -138,6 +143,7 @@ export interface ContractOptions<Api, Events> {
 export interface ContractRouting {
   id: string;
   scoped?: Readonly<Partial<Record<string, readonly number[]>>>;
+  chats?: Readonly<Partial<Record<string, readonly number[]>>>;
   results?: Readonly<Partial<Record<string, ScopeValue<unknown>>>>;
   events?: Readonly<Partial<Record<string, ScopeValue<unknown>>>>;
 }
