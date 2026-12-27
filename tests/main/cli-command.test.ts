@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CliCommand, type CliCommandOptions } from '../../src/main/cli-command';
+import { CliCommand, type CliCommandOptions } from '@mempengy/core/cli-command';
 
 const scratch = () => realpathSync(mkdtempSync(join(tmpdir(), 'pengy-cli-')));
 

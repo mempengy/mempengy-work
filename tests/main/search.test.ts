@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { TranscriptStore } from '../../src/main/transcript-store';
+import type { TranscriptStore } from '@mempengy/core/transcript-store';
 import { openStores } from '../support/stores';
-import { HIT_START, matchesWords, splitSnippet } from '../../src/shared/search';
+import { HIT_START, matchesWords, splitSnippet } from '@mempengy/shared/search';
 
 const say = (transcripts: TranscriptStore, id: string, text: string) => transcripts.appendEvent(id, { type: 'token', ns: [], text });
 

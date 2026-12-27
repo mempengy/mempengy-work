@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { decodeRpcValue, encodeRpcValue } from '../../src/shared/transport';
+import { decodeRpcValue, encodeRpcValue } from '@mempengy/shared/transport';
 
 function roundTrip(value: unknown): unknown {
   return decodeRpcValue(JSON.parse(JSON.stringify(encodeRpcValue(value))));

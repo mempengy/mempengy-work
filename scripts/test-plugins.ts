@@ -6,10 +6,10 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { McpManager } from '../src/main/agent/mcp';
-import { AgentService } from '../src/main/agent/service';
-import { PluginManager, resolveSource, type Net } from '../src/main/plugins';
-import { SkillStore } from '../src/main/skills';
+import { McpManager } from '@mempengy/core/agent/mcp';
+import { AgentService } from '@mempengy/core/agent/service';
+import { PluginManager, resolveSource, type Net } from '@mempengy/core/plugins';
+import { SkillStore } from '@mempengy/core/skills';
 
 let bad = 0;
 const ok = (isPassing: boolean, label: string) => {

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Changed } from '../../src/main/changes';
-import { Settings, type Cipher } from '../../src/main/settings';
-import { createBuiltinProviders } from '../../src/main/agent/providers/registry';
+import { Changed } from '@mempengy/core/changes';
+import { Settings, type Cipher } from '@mempengy/core/settings';
+import { createBuiltinProviders } from '@mempengy/core/agent/providers/registry';
 
 const cipher: Cipher = {
   available: () => true,

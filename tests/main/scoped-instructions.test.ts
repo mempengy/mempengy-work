@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MAX_INSTRUCTIONS } from '../../src/main/instructions';
-import { resolveScopedInstructions } from '../../src/main/agent/scoped-instructions';
+import { MAX_INSTRUCTIONS } from '@mempengy/core/instructions';
+import { resolveScopedInstructions } from '@mempengy/core/agent/scoped-instructions';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'scoped-instructions-'));
 

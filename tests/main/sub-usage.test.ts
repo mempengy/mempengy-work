@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AIMessage } from '@langchain/core/messages';
-import { StreamNormalizer, ThreadStream } from '../../src/main/agent/stream-normalizer';
-import type { AgentEvent } from '../../src/shared/events';
+import { StreamNormalizer, ThreadStream } from '@mempengy/core/agent/stream-normalizer';
+import type { AgentEvent } from '@mempengy/shared/events';
 
 const answered = (input: number) => ({
   model_request: { messages: [new AIMessage({ content: 'ok', usage_metadata: { input_tokens: input, output_tokens: 1, total_tokens: input + 1 } })] }

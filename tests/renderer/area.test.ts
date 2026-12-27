@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { areaMessage, boxBetween, cropOf, isSelection, popupAt } from '../../contrib/browser/common/area';
+import { areaMessage, boxBetween, cropOf, isSelection, popupAt } from '@mempengy/shared/features/browser/common/area';
 
 const slot = { width: 800, height: 600 };
 

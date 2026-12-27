@@ -1,8 +1,8 @@
-import { reasoningOf } from '../src/main/agent/messages';
-import { streamSummaries, summaryText, SUMMARY_TAG } from '../src/main/agent/summaries';
-import { applyEvent, emptyState, fromItems, type Block } from '../src/shared/transcript';
-import type { AgentEvent } from '../src/shared/events';
-import type { ThreadItem } from '../src/shared/ipc';
+import { reasoningOf } from '@mempengy/core/agent/messages';
+import { streamSummaries, summaryText, SUMMARY_TAG } from '@mempengy/core/agent/summaries';
+import { applyEvent, emptyState, fromItems, type Block } from '@mempengy/shared/transcript';
+import type { AgentEvent } from '@mempengy/shared/events';
+import type { ThreadItem } from '@mempengy/shared/ipc';
 
 type ThoughtBlock = Extract<Block, { kind: 'thought' }>;
 type CompactedBlock = Extract<Block, { kind: 'compacted' }>;

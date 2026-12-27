@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCENES, sceneDealer } from '../../src/themes/pengy-default/visuals/peek-scenes';
-import { randomCostume } from '../../src/themes/pengy-default/visuals/peek-costume';
-import { HEADWEAR } from '../../src/themes/pengy-default/visuals/avatar-parts';
+import { SCENES, sceneDealer } from '@mempengy/themes/pengy-default/visuals/peek-scenes';
+import { randomCostume } from '@mempengy/themes/pengy-default/visuals/peek-costume';
+import { HEADWEAR } from '@mempengy/themes/pengy-default/visuals/avatar-parts';
 
 /** Numbers that look random and are the same on every run. */
 function seeded(seed = 7) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHIP } from '../../src/shared/doc-chips';
+import { CHIP } from '@mempengy/shared/doc-chips';
 import {
   applyMarkdown,
   blocksIn as readBlocks,
@@ -8,7 +8,7 @@ import {
   LINK_BLOCK,
   markEmptyHeadings,
   type DocBlock
-} from '../../src/renderer/src/components/doc-editor/markdown';
+} from '@mempengy/ui/components/doc-editor/markdown';
 
 /** Every block converted here has inline text, and children where they are read. */
 type TextBlock = Omit<DocBlock, 'content' | 'children'> & { content: { type: string; text: string }[]; children: TextBlock[] };

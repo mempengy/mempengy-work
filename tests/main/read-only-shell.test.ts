@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readOnlyCommand } from '../../src/main/agent/read-only-shell';
+import { readOnlyCommand } from '@mempengy/core/agent/read-only-shell';
 
 const ok = (text: string) => assert.equal(readOnlyCommand(text).ok, true, text);
 const no = (command: string, why?: RegExp) => {

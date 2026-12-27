@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RemoteHosts, remoteOrigin } from '../../src/main/remote/hosts';
-import { SecretStore } from '../../src/main/settings/secrets';
-import { parsePairingLink } from '../../src/main/remote/pair';
+import { RemoteHosts, remoteOrigin } from '@mempengy/core/remote/hosts';
+import { SecretStore } from '@mempengy/core/settings/secrets';
+import { parsePairingLink } from '@mempengy/core/remote/pair';
 
 describe('remote hosts', () => {
   it('requires HTTPS except on loopback and rejects URLs with credentials or paths', () => {

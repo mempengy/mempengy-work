@@ -1,10 +1,10 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activityPeekItem, groupBlocks, groupMs, summarize, toolMs, type GroupItem } from '../../src/renderer/src/groups';
-import type { Block } from '../../src/shared/transcript';
-import { fillChatSlots } from '../../src/renderer/src/chat-slots';
-import { HUDDLE_TOOL_SLOTS } from '../../contrib/huddle/window/tool-words';
+import { activityPeekItem, groupBlocks, groupMs, summarize, toolMs, type GroupItem } from '@mempengy/ui/groups';
+import type { Block } from '@mempengy/shared/transcript';
+import { fillChatSlots } from '@mempengy/ui/chat-slots';
+import { HUDDLE_TOOL_SLOTS } from '@mempengy/features/huddle/window/tool-words';
 
 fillChatSlots(HUDDLE_TOOL_SLOTS); // the huddle fills these when the window starts
 

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toolsWithEffect } from '../../src/shared/policy';
-import { interruptFor } from '../../src/main/agent/permissions';
-import { NetworkApprovals } from '../../src/main/agent/network-approvals';
+import { toolsWithEffect } from '@mempengy/shared/policy';
+import { interruptFor } from '@mempengy/core/agent/permissions';
+import { NetworkApprovals } from '@mempengy/core/agent/network-approvals';
 
 const on = { enabled: true, network: false };
 

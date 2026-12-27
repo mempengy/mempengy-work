@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gitTools } from '../../contrib/git/tools';
-import { toolsForMode } from '../../src/main/agent/modes';
+import { gitTools } from '@mempengy/features/git/tools';
+import { toolsForMode } from '@mempengy/core/agent/modes';
 
 type InvokableTool = { name: string; invoke: (input: unknown, config: unknown) => Promise<string> };
 const tools = Object.fromEntries((gitTools() as unknown as InvokableTool[]).map((tool) => [tool.name, tool]));

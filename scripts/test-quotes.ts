@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { addQuote, clearQuotes, quotesOf, splitQuotes, withQuotes } from '../src/renderer/src/quotes';
+import { addQuote, clearQuotes, quotesOf, splitQuotes, withQuotes } from '@mempengy/ui/quotes';
 
 const chat = 'chat';
 clearQuotes(chat);

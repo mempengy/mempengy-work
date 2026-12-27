@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { a2uiShowTool } from '../../contrib/a2ui/server/tools';
-import { a2ui } from '../../contrib/a2ui/shared';
+import { a2uiShowTool } from '@mempengy/features/a2ui/server/tools';
+import { a2ui } from '@mempengy/shared/features/a2ui/shared';
 
 const surface = { title: 'KPIs', root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'Hi' } }] };
 

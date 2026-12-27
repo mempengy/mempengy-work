@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askMessage, isAskFor } from '../../src/shared/comment-asks';
-import { linkMentions, mentionedNames, splitMentions, unanswered } from '../../src/shared/comment-rules';
+import { askMessage, isAskFor } from '@mempengy/shared/comment-asks';
+import { linkMentions, mentionedNames, splitMentions, unanswered } from '@mempengy/shared/comment-rules';
 
 const names = ['Pengy', 'Budget analyst'];
 

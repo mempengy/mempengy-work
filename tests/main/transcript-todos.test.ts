@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AgentEvent } from '../../src/shared/events';
-import { applyEvent, emptyState, type TState } from '../../src/shared/transcript';
+import type { AgentEvent } from '@mempengy/shared/events';
+import { applyEvent, emptyState, type TState } from '@mempengy/shared/transcript';
 
 const todos = (status: 'in_progress' | 'completed'): AgentEvent => ({ type: 'todos', todos: [{ content: 'Read the code', status }] });
 const token = (text: string): AgentEvent => ({ type: 'token', ns: [], text });

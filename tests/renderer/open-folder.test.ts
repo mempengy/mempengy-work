@@ -1,15 +1,15 @@
 // A folder opened from outside the window lands on a new code chat.
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { WorkspaceTree } from '../../src/shared/ipc';
+import type { WorkspaceTree } from '@mempengy/shared/ipc';
 
 (globalThis as { window?: unknown }).window = {
   pengy: { invoke: async () => undefined }
 };
 
-const { openCodeFolder } = await import('../../src/renderer/src/state/navigation');
-const { activeId, activeWorkspaceId, appMode, setActiveWorkspace, showTree } = await import('../../src/renderer/src/state/library');
-const { focusedNewChat } = await import('../../src/renderer/src/state/drafts');
+const { openCodeFolder } = await import('@mempengy/ui/state/navigation');
+const { activeId, activeWorkspaceId, appMode, setActiveWorkspace, showTree } = await import('@mempengy/ui/state/library');
+const { focusedNewChat } = await import('@mempengy/ui/state/drafts');
 
 const project = (id: string, workspaceId: string) => ({ id, workspaceId, mode: 'code', folderPath: '/code/app', extraFolders: [] });
 const tree = {

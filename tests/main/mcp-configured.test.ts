@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { McpManager } from '../../src/main/agent/mcp';
+import { McpManager } from '@mempengy/core/agent/mcp';
 
 test('the configured connectors are listed without connecting to them', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'pengy-mcp-')), 'mcp.json');

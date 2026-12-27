@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diffBlocks, splitBlocks } from '../../src/shared/block-merge';
+import { diffBlocks, splitBlocks } from '@mempengy/shared/block-merge';
 
 test('blocks are paragraphs, headings, fences and top-level list items', () => {
   const md = '# Title\ntext\n\n- a\n  - nested\n- b\n\n```js\nx\n\ny\n```\n\n| a |\n| --- |\n| 1 |\n';

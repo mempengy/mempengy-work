@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readJson, writeAtomic, writeJson } from '../../src/main/json-file';
+import { readJson, writeAtomic, writeJson } from '@mempengy/core/json-file';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'jf-'));
 

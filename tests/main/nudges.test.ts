@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ToolMessage } from 'langchain';
-import { describeBash, toolNudges } from '../../src/main/agent/nudges';
-import { codingPrompt, renderCodeGuidance } from '../../src/main/agent/prompts';
-import { gitMain } from '../../contrib/git/main';
+import { describeBash, toolNudges } from '@mempengy/core/agent/nudges';
+import { codingPrompt, renderCodeGuidance } from '@mempengy/core/agent/prompts';
+import { gitMain } from '@mempengy/features/git/main';
 
 /** The tips the git feature adds for a chat that has its tools. */
 const gitNudges = (await gitMain.setup?.({} as never))?.agentExtension?.nudges?.(new Set(['git_status'])) ?? [];

@@ -7,7 +7,7 @@ Object.assign(globalThis, {
   addEventListener: () => {},
   localStorage: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) }
 });
-const { focusPane, isPaneShown, paneOpen, setPane, setPaneFullWidth, isPaneFullWidth } = await import('../../src/renderer/src/layout');
+const { focusPane, isPaneShown, paneOpen, setPane, setPaneFullWidth, isPaneFullWidth } = await import('@mempengy/ui/layout');
 
 test('a pane opened from outside it shows, whether or not its chat is focused', () => {
   focusPane('left');

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIMITS, RUN_LIMITS, limitsOf } from '../../src/shared/limits';
-import { TOOLS } from '../../src/shared/policy';
+import { LIMITS, RUN_LIMITS, limitsOf } from '@mempengy/shared/limits';
+import { TOOLS } from '@mempengy/shared/policy';
 
 test('every tool the policy knows has a row in the limits table, and no row names a tool that does not exist', () => {
   const missing = Object.keys(TOOLS).filter((toolName) => !LIMITS[toolName]);

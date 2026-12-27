@@ -4,7 +4,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { McpManager } from '../src/main/agent/mcp';
+import { McpManager } from '@mempengy/core/agent/mcp';
 
 let bad = 0;
 const ok = (isPassing: boolean, label: string) => {

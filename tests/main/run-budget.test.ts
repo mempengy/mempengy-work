@@ -8,9 +8,9 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { AgentService } from '../../src/main/agent/service';
-import { CONTINUE, STOP, tokensThisRun } from '../../src/main/agent/run-budget';
-import type { AgentEvent } from '../../src/shared/events';
+import { AgentService } from '@mempengy/core/agent/service';
+import { CONTINUE, STOP, tokensThisRun } from '@mempengy/core/agent/run-budget';
+import type { AgentEvent } from '@mempengy/shared/events';
 
 const ai = (tokens: number) => new AIMessage({ content: '', usage_metadata: { input_tokens: tokens - 10, output_tokens: 10, total_tokens: tokens } });
 

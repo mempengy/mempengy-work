@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentKey, profileFingerprint, type AgentInputs } from '../../src/main/agent/agent-key';
+import { agentKey, profileFingerprint, type AgentInputs } from '@mempengy/core/agent/agent-key';
 
 const base: AgentInputs = {
   workspace: '/w',

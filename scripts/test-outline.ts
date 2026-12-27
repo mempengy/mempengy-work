@@ -1,10 +1,10 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert/strict';
 import { openStores } from '../tests/support/stores';
-import { ArtifactStore } from '../src/main/artifacts';
-import { artifactTools } from '../src/main/agent/tools/artifact-tools';
-import { CommentStore } from '../src/main/comments';
-import { buildOutline, fillSection, pendingCount, PENDING } from '../src/shared/outline';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
+import { CommentStore } from '@mempengy/core/comments';
+import { buildOutline, fillSection, pendingCount, PENDING } from '@mempengy/shared/outline';
 
 const md = buildOutline('Q4 brief', [{ heading: 'Summary', intent: 'one paragraph' }, { heading: 'Pricing', intent: 'tiers' }, { heading: 'Risks' }]);
 assert.match(md, /^# Q4 brief/);

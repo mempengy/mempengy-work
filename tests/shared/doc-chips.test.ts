@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHIP, chip, chipsToMarkers, mapContent, markersToChips, type Inline } from '../../src/shared/doc-chips';
-import { artifactMarker, escapeMarkerPipes } from '../../src/shared/inline-artifact-links';
+import { CHIP, chip, chipsToMarkers, mapContent, markersToChips, type Inline } from '@mempengy/shared/doc-chips';
+import { artifactMarker, escapeMarkerPipes } from '@mempengy/shared/inline-artifact-links';
 
 const text = (value: string, styles: Record<string, unknown> = {}): Inline => ({ type: 'text', text: value, styles });
 

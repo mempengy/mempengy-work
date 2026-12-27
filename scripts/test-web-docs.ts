@@ -1,20 +1,20 @@
 // Run: npx tsx scripts/test-web-docs.ts — web tools, document reading/writing, memory, and the researcher sub-agent.
 import type { StructuredToolInterface } from '@langchain/core/tools';
-import type { AgentEvent } from '../src/shared/events';
+import type { AgentEvent } from '@mempengy/shared/events';
 import JSZip from 'jszip';
 import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AgentService } from '../src/main/agent/service';
-import { interruptFor } from '../src/main/agent/permissions';
-import { buildDeck } from '../contrib/office/common/engine/pptx';
-import { documentTools, inWorkspace } from '../src/main/agent/tools/doc-tools';
-import { createOffice } from '../contrib/office/common/engine/office';
-import { extractText, writeDocx } from '../src/main/agent/documents/documents';
-import { writeXlsx } from '../contrib/office/common/engine/xlsx-writer';
-import { MemoryStore } from '../contrib/memory/server/store';
-import { memoryTools } from '../contrib/memory/server/tools';
-import { checkUrl, formatWebError, htmlToText, parseSearch, privateAddress, runSearch, webTools, type WebNet } from '../contrib/web/server/tools';
+import { AgentService } from '@mempengy/core/agent/service';
+import { interruptFor } from '@mempengy/core/agent/permissions';
+import { buildDeck } from '@mempengy/shared/features/office/common/engine/pptx';
+import { documentTools, inWorkspace } from '@mempengy/core/agent/tools/doc-tools';
+import { createOffice } from '@mempengy/shared/features/office/common/engine/office';
+import { extractText, writeDocx } from '@mempengy/core/agent/documents/documents';
+import { writeXlsx } from '@mempengy/shared/features/office/common/engine/xlsx-writer';
+import { MemoryStore } from '@mempengy/features/memory/server/store';
+import { memoryTools } from '@mempengy/features/memory/server/tools';
+import { checkUrl, formatWebError, htmlToText, parseSearch, privateAddress, runSearch, webTools, type WebNet } from '@mempengy/features/web/server/tools';
 import { deck, researchSpy, searchProviderNet, tinyPdf } from './web-docs-fixtures';
 
 let bad = 0;

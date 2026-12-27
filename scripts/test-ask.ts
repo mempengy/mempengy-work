@@ -1,6 +1,6 @@
-import { formatAnswers } from '../src/main/agent/tools/ask-tools';
-import { applyEvent, emptyState, fromItems, type Block } from '../src/shared/transcript';
-import type { ThreadItem } from '../src/shared/ipc';
+import { formatAnswers } from '@mempengy/core/agent/tools/ask-tools';
+import { applyEvent, emptyState, fromItems, type Block } from '@mempengy/shared/transcript';
+import type { ThreadItem } from '@mempengy/shared/ipc';
 
 type AskBlock = Extract<Block, { kind: 'ask' }>;
 

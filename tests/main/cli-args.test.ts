@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CliUsageError, parseCliArgs, resolvePrompt, resolveWorkspace } from '../../src/cli/args';
+import { CliUsageError, parseCliArgs, resolvePrompt, resolveWorkspace } from '@mempengy/cli/args';
 
 test('parses top-level flags and explicit run alias identically', () => {
   const topLevel = parseCliArgs(['--workspace', '/tmp', '--model', 'anthropic:claude-sonnet-4-6', '--prompt-file', 'instruction.md', '--out', '/logs/agent']);

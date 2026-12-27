@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { diffSchemas, inferMigrationName, makeMigrationForTarget, slugifyMigrationName } from '../../scripts/make-migration';
-import { col, defineSchema } from '../../src/main/storage';
+import { col, defineSchema } from '@mempengy/core/storage';
 
 test('slugifyMigrationName converts names to safe snake_case', () => {
   assert.equal(slugifyMigrationName('Add Priority Column!'), 'add_priority_column');

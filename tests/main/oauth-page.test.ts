@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initializeOAuthThemeTokens, renderOAuthPage } from '../../src/main/oauth-page';
+import { initializeOAuthThemeTokens, renderOAuthPage } from '@mempengy/core/oauth-page';
 
 test('OAuth callback pages render in Node and use the injected theme CSS', () => {
   const success = renderOAuthPage('Connected <account>', 'You can close this window & return.', true);

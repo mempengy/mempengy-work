@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ShownStore, type VisualsDatabase } from '../../contrib/visuals/server/store';
-import { schema as visualsSchema } from '../../contrib/visuals/server/schema';
-import { storageRegistry } from '../../src/main/storage';
+import { ShownStore, type VisualsDatabase } from '@mempengy/features/visuals/server/store';
+import { schema as visualsSchema } from '@mempengy/features/visuals/server/schema';
+import { storageRegistry } from '@mempengy/core/storage';
 import { openFeatureFixture } from '../support/db-fixture';
-import { frameCsp } from '../../src/main/frame-policy';
-import { showTools } from '../../contrib/visuals/server/tools';
-import { applyEvent, emptyState } from '../../src/shared/transcript';
-import { shownUrl, type Shown } from '../../contrib/visuals/common/shown';
-import { decide, type Context } from '../../src/shared/policy';
+import { frameCsp } from '@mempengy/core/frame-policy';
+import { showTools } from '@mempengy/features/visuals/server/tools';
+import { applyEvent, emptyState } from '@mempengy/shared/transcript';
+import { shownUrl, type Shown } from '@mempengy/shared/features/visuals/common/shown';
+import { decide, type Context } from '@mempengy/shared/policy';
 import { openStores } from '../support/stores';
 
 function setup() {

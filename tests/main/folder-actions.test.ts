@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { webUrlOf } from '../../src/main/folder-actions';
+import { webUrlOf } from '@mempengy/core/folder-actions';
 
 test('a remote becomes the web page of its repository, without credentials', () => {
   const page = 'https://github.com/owner/repo';

@@ -1,0 +1,217 @@
+import type { ImportShift } from '../transfer/shift';
+/** What a `contrib/<feature>/main.ts` is given, and what it gives back. Features import their types from here. */
+import type { AppDb } from '../domains';
+import type { BlobStore } from '../storage';
+import type { FeatureDb, FeatureMigrations } from './feature-database';
+import type { StructuredToolInterface } from '@langchain/core/tools';
+import type { Contract, FeatureManifest } from '@mempengy/shared/contrib';
+import type { ContentHit } from '@mempengy/shared/ipc/chats';
+import type { ThreadMode } from '@mempengy/shared/events';
+import type { ModelProfile } from '../agent/profiles';
+import type { ModelProvider } from '../agent/providers';
+import type { RunHooks, RunOverrides } from '../run-hooks';
+import type { SandboxHandle } from '../sandbox';
+import type { SearchService } from '../search';
+import type { Actor } from '@mempengy/shared/actor';
+import type { ArtifactStore } from '../artifacts';
+import type { CommentStore } from '../comments';
+import type { BrowserWindow } from 'electron';
+import type { WindowObserver } from '../window-observers';
+import type { FileEngine } from '../file-engine';
+import type { PartRules } from '../agent/tools/claim-rules';
+import type { ClaimAccess } from '../agent/tools/claim-guard';
+import type { ThreadStore } from '../db';
+import type { Settings } from '../settings';
+import type { FrameServer } from '../frame-scheme';
+import type { TranscriptStore } from '../transcript-store';
+import type { BaseLanguageModel } from '@langchain/core/language_models/base';
+import type { SkillInfo } from '@mempengy/shared/ipc';
+import type { PrivilegedParts } from './privileged';
+import type { FeatureSecrets } from '../settings/secrets';
+
+export type { SandboxHandle };
+
+export interface FeatureSkills {
+  list(workspace?: string | null): SkillInfo[];
+  read(id: string, workspace?: string | null): string;
+}
+
+/** The app's own stores. Only a feature with the `core-stores` capability is given them. */
+/** What the pages a chat opens may reach on this machine. */
+export interface LocalAccess {
+  /** The ports only this chat's running jobs listen on. */
+  listeningPorts(threadId: string): Promise<ReadonlySet<number>>;
+  /** The chat's commands have no network, so neither do the pages made from what they produce. */
+  isOffline(threadId: string): boolean;
+  /** The folders whose files the chat may open, its main one first. Empty when it has none. */
+  rootsOf(threadId: string): Promise<string[]> | string[];
+  /** Never served, whichever folder they are in. */
+  deniedPaths: readonly string[];
+}
+
+export interface CoreAccess {
+  db: AppDb;
+  threads: ThreadStore;
+  transcripts: TranscriptStore;
+  settings: Settings;
+  /** The chats' documents: text, blocks and Office files, with their versions. */
+  artifacts: ArtifactStore;
+  /** The comments on the chats' documents. */
+  comments: CommentStore;
+  /** The app's sandboxed page scheme, `com.mempengy.work.frame://`: its pages reach no network. The feature that keeps such pages answers its requests. */
+  frames: FrameServer;
+  /** Who a chat's writes to documents are signed by. */
+  actorOf: (threadId: string) => Actor;
+  /** The claims on documents' parts, when a feature gives them. Read when used. */
+  claims: () => ClaimAccess | undefined;
+  /** The app's folder for what is made for projects, outside the chats' history. */
+  workspacesDir: string;
+  /** Shows a system notification when the user is in another app. */
+  notifyWhenAway: (title: () => string, body: string) => void;
+  /** What a chat's pages may reach on this machine: its jobs' ports and its folders' files. */
+  localAccess: LocalAccess;
+}
+
+export interface FeatureContext {
+  /** The app's own stores, for a feature with the `core-stores` capability; undefined for any other. */
+  core?: CoreAccess;
+  /** The feature's own settings file, so it needs no field in the app's `Settings`. */
+  settings: {
+    read<Value extends object>(defaults: Value): Value;
+    write(value: object): void;
+  };
+  /** The feature's own keys, stored encrypted beside the app's and never sent to a window. "Clear data" leaves them. */
+  secrets: FeatureSecrets;
+  /**
+   * A folder for what belongs to chats; "Clear data" empties it with the history, and export and import carry its files.
+   * A file may therefore come from someone else's export: validate what you read. Created when first asked for.
+   */
+  dataDir(): string;
+  /**
+   * A user-private OS cache folder for disposable feature data (e.g. bare git caches). Excluded from chat exports and
+   * OS backups, hidden from sandboxed chat shell commands, and wiped on "Clear data". Created with 0700 on POSIX.
+   */
+  cacheDir(): string;
+  /**
+   * The feature's own database. The host applies migrations in order and returns the same handle on every call.
+   * The feature owns cleanup of deleted chats and orphaned rows.
+   */
+  database<Schema = unknown>(migrations: FeatureMigrations): Promise<FeatureDb<Schema>>;
+  /**
+   * The feature's own scoped binary object store, backed by the app's configured BlobProvider.
+   */
+  blobs: BlobStore;
+  /** The chat with this id, or undefined when there is none. Check ids that come from the window with it. */
+  chat(threadId: string): { id: string; mode: ThreadMode; title: string } | undefined;
+  /** The chat that owns what this one works on: its own id, or for a side chat or helper the chat it shares documents with. */
+  resourceIdOf(threadId: string): string;
+  /** The folder the chat works in, or null when it cannot be found. */
+  rootOf(threadId: string): Promise<string | null> | string | null;
+  /** The app window that made the call being answered, for a handler that needs to know which window asked. Only meaningful at the start of a handler. */
+  senderWindow(): BrowserWindow | undefined;
+  /** Sends one of the contract's events to every window, and gives how many windows it reached. */
+  push<Api, Events, Name extends keyof Events & string>(contract: Contract<Api, Events>, name: Name, payload: Events[Name]): number;
+  /** Starts a program with stdin and stdout open, in the sandbox the chats' shell commands use but with no network, and the folder as its working directory. */
+  spawnIsolated(cwd: string, command: string): SandboxHandle;
+  /** The app's structural code search (ast-grep), or null when it does not work on this machine. */
+  astGrep: SearchService['astGrep'];
+  /** Call after a change to which tools the feature offers, so the next run builds its agent again. */
+  invalidateAgents(): void;
+  /** Read-only access to installed skills (`Plugins -> Skills`). */
+  skills: FeatureSkills;
+  /** Creates a chat model using the user's configured provider & usage tracking. Omit `modelRef` for the active default model. */
+  createChatModel(modelRef?: string | null): Promise<BaseLanguageModel>;
+  /** Opens a verified `https://` URL in the system browser (e.g. for OAuth 2.0 sign-in). */
+  openExternal(url: string): void;
+  /** The active persona name (may be renamed by the user or theme). */
+  personaName(): string;
+}
+
+export type FeatureHandlers<Api> = {
+  [Method in keyof Api]: Api[Method] extends (...args: infer Args) => infer Result ? (...args: Args) => Result | Promise<Result> : never;
+};
+
+export interface FeatureIpc {
+  id: string;
+  handlers: Record<string, (...args: unknown[]) => unknown>;
+}
+
+/** The handlers of a contract; a missing or mistyped one is a compile error. */
+export const implement = <Api, Events>(contract: Contract<Api, Events>, handlers: FeatureHandlers<Api>): FeatureIpc => ({
+  id: contract.id,
+  handlers: handlers as unknown as FeatureIpc['handlers']
+});
+
+/**
+ * A feature's hooks may change the model, add to the prompt and make a chat stricter. They cannot loosen its permission,
+ * give it a role, or turn off its folder snapshots: those belong to the core.
+ */
+export type FeatureHooks = Omit<
+  RunHooks,
+  'options' | 'takeMessage' | 'beforeMessage' | 'onComment' | 'isInternalLine' | 'describeWork' | 'finishedWork' | 'isBackground' | 'onAnswers'
+> & {
+  options?: (threadId: string) => Pick<RunOverrides, 'model' | 'promptExtra' | 'permissionCap'> | undefined;
+};
+
+export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' | 'describeChat'> {
+  /** Read every time an agent is built. Each tool needs an entry in the manifest's `tools`. */
+  tools?: () => StructuredToolInterface[];
+  /** What the parts of the feature's kinds of artifact are called, by kind, for claims. A kind with none has only its page. */
+  partRules?: Record<string, PartRules>;
+  /** Told when an app window is made, navigates, is about to close, and when the last one has closed. A window that exists when the feature starts counts as made. */
+  windows?: WindowObserver;
+  /** What to do with the files of the formats the feature owns, by format: see `FileEngine`. */
+  fileEngines?: Record<string, FileEngine>;
+  hooks?: FeatureHooks;
+  ipc?: FeatureIpc;
+  onThreadDeleted?: (threadId: string) => void | Promise<void>;
+  /** A chat was forked: copy what you keep for it. Side chats share the original's documents and are not forks. */
+  onThreadForked?: (fromThreadId: string, toThreadId: string) => void | Promise<void>;
+  /** What the feature says about a chat it made, in a few words ("member:CFO [idle]"): shown where chats are listed and read. Undefined for any other chat. */
+  describeChat?: (threadId: string) => string | undefined;
+  /**
+   * Chats of the feature's own that match what the user typed in the search box, best first. The app joins them with the hits in the
+   * chats' transcripts, so a feature finds what it keeps in its own database and the core joins none of its tables. Keep it quick: it
+   * runs on every key press. Return at most `limit`, each with a `snippet` where HIT_START and HIT_END (`src/shared/search.ts`) mark the match.
+   */
+  search?: (query: string, limit: number) => ContentHit[];
+  /** What of the feature's own data goes into an export: JSON-serializable. Leave out for a feature that keeps nothing worth moving. */
+  exportData?: () => unknown;
+  /**
+   * What `exportData` gave, from an export being imported. `importedChatIds` are the chats the import brought in: chats already here
+   * are left as they are, so ignore what belongs to any other. `shift` says where the app's own documents and comments went, for what
+   * points to them. Whoever wrote the file may not be this app: validate what you read.
+   */
+  importData?: (exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void | Promise<void>;
+  /** Called once at start with the ids of every chat that exists: delete what belongs to any other (a crash can leave rows behind). */
+  sweepOrphans?: (liveChatIds: ReadonlySet<string>) => void | Promise<void>;
+  /** Wait for writes scheduled by synchronous hooks before completing an IPC request or closing. */
+  flush?: () => Promise<void>;
+  /** The app is quitting. Called before the database closes. */
+  onQuit?: () => void | Promise<void>;
+  /** Hooks that decide more than the restricted ones above (a role, who takes a message). Needs the `full-hooks` capability. The parts above that need a capability (see `CAPABILITIES`) are ignored without it. */
+  fullHooks?: RunHooks;
+}
+
+/** What a feature gives the e2e check for its tools: they join the check's agent, and the check asks for a report when the run is over. */
+export interface DevBench {
+  tools: () => StructuredToolInterface[];
+  /** Lines saying what the run left behind (the browser's open tabs), for the chat with this id. */
+  report: (threadId: string) => string[];
+  destroy: () => void;
+}
+
+export interface MainFeature {
+  manifest: FeatureManifest;
+  /** Asked before anything else is made, because settings need to know every provider. */
+  providers?: () => ModelProvider[];
+  profiles?: readonly ModelProfile[];
+  setup?: (context: FeatureContext) => FeatureRuntime | Promise<FeatureRuntime>;
+  /**
+   * Stand-alone checks for developers, by the name given in `PENGY_SPIKE`: each runs instead of the app and ends it. Load what a check
+   * needs inside it, so a normal launch never reads it.
+   */
+  devChecks?: Record<string, () => Promise<void>>;
+  /** The feature's tools for the e2e check (`PENGY_SPIKE=e2e`), which has no app around it: made with the window the check opens. */
+  devBench?: (window: BrowserWindow) => Promise<DevBench>;
+}

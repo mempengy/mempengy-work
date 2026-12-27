@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodePlaceId } from '../../src/shared/place-id';
-import { scopeThread, scopeWorkspaceTree, unwrapPlaceIds } from '../../src/shared/place-library';
-import type { ThreadRow, WorkspaceTree } from '../../src/shared/ipc';
+import { decodePlaceId } from '@mempengy/shared/place-id';
+import { scopeThread, scopeWorkspaceTree, unwrapPlaceIds } from '@mempengy/shared/place-library';
+import type { ThreadRow, WorkspaceTree } from '@mempengy/shared/ipc';
 
 test('scopes project and chat identities without changing user content', () => {
   const tree: WorkspaceTree = {

@@ -1,0 +1,119 @@
+import { currentPlace, hostCapabilities } from '../api';
+// The window's one way into `contrib/`. Everything is looked up when asked, so a feature may import core modules that import this.
+// The features are handed in when the window starts (`startFeatures`), so that this file does not import them and they may import the core.
+import type { ContribTab } from '@/tabs';
+import { renderSurface } from '@/surface';
+import type { AgentEvent, Decision, ThreadMode } from '@mempengy/shared/events';
+import type { HostCapability } from '@mempengy/shared/places';
+import { setPreviews } from './client';
+import { setFeatureArtifactTypes } from './artifact-types';
+import type { ApprovalWords, ClaimPartWords, FeaturePage, FeatureSettings, FeatureTab, FeatureToggle, RendererFeature, ToolView, ToolWords } from './types';
+
+let rendererFeatures: RendererFeature[] = [];
+
+export type HostEnvironment = 'desktop' | 'headless';
+
+/** Returns true when a tab or feature supports the active scope (`headless` for cloud hosts, `desktop` for local). */
+export function supportsHostEnvironment(environments: readonly HostEnvironment[] | undefined, isCloudScope: boolean): boolean {
+  if (!environments) {
+    return true;
+  }
+
+  return environments.includes(isCloudScope ? 'headless' : 'desktop');
+}
+
+function availableFeatures(capabilities = hostCapabilities.value) {
+  if (!capabilities) {
+    return rendererFeatures;
+  }
+
+  return rendererFeatures.filter(
+    ({ manifest }) =>
+      !manifest.requiresWindow &&
+      supportsHostEnvironment(manifest.environments, true) &&
+      (!manifest.hostCapabilities || manifest.hostCapabilities.some((capability) => capabilities.includes(capability)))
+  );
+}
+
+const pages = (): FeaturePage[] => availableFeatures().flatMap((feature) => feature.pages ?? []);
+
+export const featurePages = (mode?: ThreadMode): FeaturePage[] => (mode ? pages().filter((page) => !page.modes || page.modes.includes(mode)) : pages());
+
+export const featurePageById = (id: string): FeaturePage | undefined => pages().find((page) => page.id === id);
+
+const tabs = (): FeatureTab[] => availableFeatures().flatMap((feature) => feature.tabs ?? []);
+
+export const featureTab = (kind: ContribTab['kind']): FeatureTab | undefined => tabs().find((tab) => tab.kind === kind);
+
+/** The tab that shows an address, from the feature that can. */
+export const tabForAddress = (url: string, threadId: string): ContribTab | undefined =>
+  tabs()
+    .find((tab) => tab.forAddress)
+    ?.forAddress?.(url, threadId);
+
+export const menuTabs = (): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.());
+
+export const experimentalFeatures = (capabilities: HostCapability[] | null): (FeatureToggle & { id: string })[] =>
+  availableFeatures(capabilities).flatMap((feature) => (feature.experimental ? [{ ...feature.experimental, id: feature.manifest.id }] : []));
+
+export const settingsSections = (placeId = currentPlace.value, capabilities = hostCapabilities.value): (FeatureSettings & { id: `contrib:${string}` })[] =>
+  availableFeatures(capabilities).flatMap((feature) =>
+    feature.settings && (!feature.experimental || feature.experimental.enabled(placeId))
+      ? [{ ...feature.settings, id: `contrib:${feature.manifest.id}` as const }]
+      : []
+  );
+
+/** The words for a claimed part with this prefix, from the feature whose documents have such parts. */
+export const featureClaimPart = (prefix: string): ClaimPartWords | undefined =>
+  rendererFeatures.find((feature) => feature.claimParts?.[prefix])?.claimParts?.[prefix];
+
+export const featureToolWords = (tool: string): ToolWords | undefined => rendererFeatures.find((feature) => feature.toolWords?.[tool])?.toolWords?.[tool];
+
+export const featureApprovalWords = (tool: string): ApprovalWords | undefined =>
+  rendererFeatures.find((feature) => feature.approvalWords?.[tool])?.approvalWords?.[tool];
+
+export const featureToolView = (tool: string): ToolView | undefined => rendererFeatures.find((feature) => feature.toolViews?.[tool])?.toolViews?.[tool];
+
+/** The file a feature shows in the dev preview, where no app answers. */
+export async function featureFakeFile(path: string) {
+  for (const feature of rendererFeatures) {
+    const file = await feature.fakeFile?.(path);
+    if (file) {
+      return file;
+    }
+  }
+
+  return undefined;
+}
+
+export const featureDemos = () => rendererFeatures.flatMap((feature) => feature.demos ?? []);
+
+export const featureDemoEvent = (threadId: string, event: AgentEvent) => rendererFeatures.forEach((feature) => feature.onDemoEvent?.(threadId, event));
+
+export const featureDemoAnswer = (threadId: string, decisions: Decision[]) =>
+  rendererFeatures.map((feature) => feature.answerDemo?.(threadId, decisions)).find((steps) => steps !== undefined);
+
+/** Tell the window which features there are. `startFeatures` does this, and then starts them. */
+export function provideFeatures(features: RendererFeature[]) {
+  rendererFeatures = features;
+}
+
+function isSupportedOnSurface(feature: RendererFeature): boolean {
+  if (renderSurface() !== 'web') {
+    return true;
+  }
+
+  const environments = feature.manifest.environments;
+  if (environments && !environments.includes('headless')) {
+    return false;
+  }
+
+  return !feature.manifest.requiresWindow;
+}
+
+export function startFeatures(features: RendererFeature[]) {
+  provideFeatures(features.filter(isSupportedOnSurface));
+  rendererFeatures.forEach((feature) => setFeatureArtifactTypes(feature.artifactTypes ?? {}));
+  setPreviews((id) => rendererFeatures.find((feature) => feature.manifest.id === id)?.preview);
+  rendererFeatures.forEach((feature) => feature.start?.());
+}

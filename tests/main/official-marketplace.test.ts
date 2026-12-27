@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PluginManager } from '../../src/main/plugins';
-import type { Net } from '../../src/main/plugins';
+import { PluginManager } from '@mempengy/core/plugins';
+import type { Net } from '@mempengy/core/plugins';
 
 /** A repository archive as GitHub serves it, holding only the marketplace file. */
 function marketplaceArchive(name: string): string {

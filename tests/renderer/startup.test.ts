@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ThreadRow } from '../../src/shared/ipc';
+import type { ThreadRow } from '@mempengy/shared/ipc';
 
 import { deferred } from '../support/deferred';
 
@@ -29,10 +29,10 @@ const bridge = {
   }
 };
 Object.assign(globalThis, { window: { pengy: bridge }, requestIdleCallback: () => 1 });
-const { initState } = await import('../../src/renderer/src/state/start');
-const { allThreads, activeWorkspaceId, loadNextPage, refreshThreads } = await import('../../src/renderer/src/state/library');
-const { draftText, setDraftText } = await import('../../src/renderer/src/state/drafts');
-const { settings } = await import('../../src/renderer/src/state/settings');
+const { initState } = await import('@mempengy/ui/state/start');
+const { allThreads, activeWorkspaceId, loadNextPage, refreshThreads } = await import('@mempengy/ui/state/library');
+const { draftText, setDraftText } = await import('@mempengy/ui/state/drafts');
+const { settings } = await import('@mempengy/ui/state/settings');
 
 test('a draft accepts input before activation and stale history cannot replace a refreshed list', async () => {
   const uncovered = deferred<void>();

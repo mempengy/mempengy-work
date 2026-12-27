@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CURSOR_DRAG_MS, CURSOR_MOVE_MS, CURSOR_PAINTER } from '../../src/main/agent-cursor';
+import { CURSOR_DRAG_MS, CURSOR_MOVE_MS, CURSOR_PAINTER } from '@mempengy/core/agent-cursor';
 
 test('the cursor script parses and draws', () => {
   const calls: string[] = [];

@@ -1,15 +1,15 @@
-import type { FeatureDb } from '../../src/main/contrib-host/feature-database';
+import type { FeatureDb } from '@mempengy/core/contrib-host/feature-database';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createTestDb, migrateDatabase, openFeatureDatabases, wrapTestDb } from '../support/db-fixture';
-import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
-import type { MainFeature } from '../../src/main/contrib-host/types';
-import { col, type NamedMigrations } from '../../src/main/storage';
-import { exportAll } from '../../src/main/transfer/export';
-import { applyImport } from '../../src/main/transfer/import';
+import { createFeatureHost, type HostDeps } from '@mempengy/core/contrib-host/host';
+import type { MainFeature } from '@mempengy/core/contrib-host/types';
+import { col, type NamedMigrations } from '@mempengy/core/storage';
+import { exportAll } from '@mempengy/core/transfer/export';
+import { applyImport } from '@mempengy/core/transfer/import';
 
 const STEP_1: NamedMigrations = {
   '0001_create_note': {

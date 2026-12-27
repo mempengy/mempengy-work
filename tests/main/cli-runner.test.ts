@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import { AIMessage } from '@langchain/core/messages';
 import { BaseChatModel, type BaseChatModelCallOptions } from '@langchain/core/language_models/chat_models';
 import type { ChatResult } from '@langchain/core/outputs';
-import type { AgentEvent } from '../../src/shared/events';
-import { runHeadless } from '../../src/main/headless/runner';
+import type { AgentEvent } from '@mempengy/shared/events';
+import { runHeadless } from '@mempengy/core/headless/runner';
 
 class ScriptedModel extends BaseChatModel {
   constructor(private readonly reply: (signal?: AbortSignal) => Promise<ChatResult>) {

@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { HumanMessage } from '@langchain/core/messages';
 import { migrateDatabase } from '../support/db-fixture';
 import { wrapTestDb } from '../support/db-fixture';
-import { UsageStore } from '../../src/main/usage';
-import { ProviderRegistry, createBuiltinProviders } from '../../src/main/agent/providers';
-import { Settings, type Cipher } from '../../src/main/settings';
+import { UsageStore } from '@mempengy/core/usage';
+import { ProviderRegistry, createBuiltinProviders } from '@mempengy/core/agent/providers';
+import { Settings, type Cipher } from '@mempengy/core/settings';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 
 const store = () => {

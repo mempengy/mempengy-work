@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { splitTranscript } from '../../src/renderer/src/components/chat/split-transcript';
-import type { Block } from '../../src/shared/transcript';
+import { splitTranscript } from '@mempengy/ui/components/chat/split-transcript';
+import type { Block } from '@mempengy/shared/transcript';
 
 const user: Block = { id: 1, kind: 'user', text: 'Go' };
 const call: Block = { id: 2, kind: 'tool', callId: 'c1', name: 'read_file', args: {}, state: 'done', sub: false };

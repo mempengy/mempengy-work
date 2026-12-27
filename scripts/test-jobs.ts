@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { JobManager } from '../src/main/jobs';
-import { DEFAULT_SANDBOX_SETTINGS } from '../src/main/sandbox/types';
-import { SandboxManager } from '../src/main/sandbox';
+import { JobManager } from '@mempengy/core/jobs';
+import { DEFAULT_SANDBOX_SETTINGS } from '@mempengy/core/sandbox/types';
+import { SandboxManager } from '@mempengy/core/sandbox';
 
 const events: string[] = [];
 // Jobs are tested for what they do, not for the sandbox. Where the machine has a sandbox engine (macOS) they run in it; where it has none

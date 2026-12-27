@@ -8,12 +8,12 @@ import { MemorySaver } from '@langchain/langgraph';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildAgent } from '../../src/main/agent/agent-factory';
-import { base, modelInfo, profileFor, PROFILES, type ModelProfile } from '../../src/main/agent/profiles';
+import { buildAgent } from '@mempengy/core/agent/agent-factory';
+import { base, modelInfo, profileFor, PROFILES, type ModelProfile } from '@mempengy/core/agent/profiles';
 import type { ChatResult } from '@langchain/core/outputs';
 import type { BaseMessage } from '@langchain/core/messages';
-import type { AgentBlueprint } from '../../src/main/agent/agent-factory';
-import { renderCodeGuidance } from '../../src/main/agent/prompts';
+import type { AgentBlueprint } from '@mempengy/core/agent/agent-factory';
+import { renderCodeGuidance } from '@mempengy/core/agent/prompts';
 import { z } from 'zod';
 
 const EXPECTED: [string, string, number?][] = [

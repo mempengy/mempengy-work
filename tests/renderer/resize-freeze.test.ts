@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createResizeFreeze, type Still } from '../../contrib/browser/window/resize-freeze';
-import type { Bounds } from '../../src/renderer/src/lib/format';
+import { createResizeFreeze, type Still } from '@mempengy/features/browser/window/resize-freeze';
+import type { Bounds } from '@mempengy/ui/lib/format';
 
 /** Drives the controller with a fake view; captures and waits resolve only when `flush` is called. */
 function setup(captureFails = false) {

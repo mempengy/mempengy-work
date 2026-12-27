@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodePlaceId, encodePlaceId } from '../../src/shared/place-id';
+import { decodePlaceId, encodePlaceId } from '@mempengy/shared/place-id';
 
 test('remote IDs carry their place and cannot collide across hosts', () => {
   const first = encodePlaceId({ placeId: 'one', id: 'same:id/with spaces' });

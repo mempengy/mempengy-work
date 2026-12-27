@@ -7,11 +7,11 @@ import { ToolMessage } from 'langchain';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AgentService } from '../../src/main/agent/service';
-import { searchTools } from '../../src/main/agent/tools/search-tools';
-import { SearchService } from '../../src/main/search';
-import { ignoredArguments, knownArguments } from '../../src/main/agent/arg-check';
-import { withoutTools } from '../../src/main/agent/tool-filters';
+import { AgentService } from '@mempengy/core/agent/service';
+import { searchTools } from '@mempengy/core/agent/tools/search-tools';
+import { SearchService } from '@mempengy/core/search';
+import { ignoredArguments, knownArguments } from '@mempengy/core/agent/arg-check';
+import { withoutTools } from '@mempengy/core/agent/tool-filters';
 import type { ChatResult } from '@langchain/core/outputs';
 
 /** The one hook these tests call, loosely typed so a fake request can be passed. */

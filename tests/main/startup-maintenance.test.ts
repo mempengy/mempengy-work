@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scheduleStartupTasks } from '../../src/main/startup-maintenance';
+import { scheduleStartupTasks } from '@mempengy/core/startup-maintenance';
 
 test('maintenance waits for quiet, samples again between tasks and never overlaps jobs', async (context) => {
   const { timers } = context.mock;

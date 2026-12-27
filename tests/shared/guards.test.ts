@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { errorMessage } from '../../src/shared/errors';
-import { isRecord, str } from '../../src/shared/guards';
-import { resolveSource } from '../../src/main/plugins';
+import { errorMessage } from '@mempengy/shared/errors';
+import { isRecord, str } from '@mempengy/shared/guards';
+import { resolveSource } from '@mempengy/core/plugins';
 
 test('errorMessage reads Errors, message-like objects and anything else', () => {
   assert.equal(errorMessage(new Error('boom')), 'boom');

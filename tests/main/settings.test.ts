@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { Settings } from '../../src/main/settings';
-import type { ProviderMeta } from '../../src/shared/ipc';
+import { Settings } from '@mempengy/core/settings';
+import type { ProviderMeta } from '@mempengy/shared/ipc';
 
 const cipher = {
   available: () => true,

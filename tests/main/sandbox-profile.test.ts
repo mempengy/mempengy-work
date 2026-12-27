@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildSeatbeltProfile, defaultDenyReadPaths, SeatbeltProvider } from '../../src/main/sandbox';
-import { appPaths } from '../../src/main/paths';
+import { buildSeatbeltProfile, defaultDenyReadPaths, SeatbeltProvider } from '@mempengy/core/sandbox';
+import { appPaths } from '@mempengy/core/paths';
 
 const policy = (workspace: string) => ({ workspace, network: false, denyReadPaths: [] as string[] });
 

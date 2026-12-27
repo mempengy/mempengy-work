@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { a2uiLinkMarker, getAtPath, parseA2UI, parseA2UILink, resolveBinding, serializeA2UI, setAtPath } from '../contrib/a2ui/common/surface';
-import { buildMockupSrcDoc, htmlLinkMarker, MOCKUP_CSP, parseHtmlLink, validateHtml } from '../contrib/html/common/html';
-import { ArtifactStore } from '../src/main/artifacts';
+import { a2uiLinkMarker, getAtPath, parseA2UI, parseA2UILink, resolveBinding, serializeA2UI, setAtPath } from '@mempengy/shared/features/a2ui/common/surface';
+import { buildMockupSrcDoc, htmlLinkMarker, MOCKUP_CSP, parseHtmlLink, validateHtml } from '@mempengy/shared/features/html/common/html';
+import { ArtifactStore } from '@mempengy/core/artifacts';
 import { migrateDatabase, wrapTestDb } from '../tests/support/db-fixture';
 
 let pass = 0;

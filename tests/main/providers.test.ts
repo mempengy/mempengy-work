@@ -15,9 +15,9 @@ import {
   createBuiltinProviders,
   parseContextWindow,
   type ModelProvider
-} from '../../src/main/agent/providers';
-import { Settings, type Cipher } from '../../src/main/settings';
-import type { ProviderUsage } from '../../src/shared/ipc';
+} from '@mempengy/core/agent/providers';
+import { Settings, type Cipher } from '@mempengy/core/settings';
+import type { ProviderUsage } from '@mempengy/shared/ipc';
 
 /** The part of the LangChain model these tests look into. */
 type AnthropicModel = { _getModelInstance: () => Promise<{ maxTokens: number }> };

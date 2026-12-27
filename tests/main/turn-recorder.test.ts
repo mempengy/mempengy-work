@@ -1,9 +1,9 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
-import { SessionStore } from '../../src/main/sessions';
-import { TurnRecorder } from '../../src/main/turn-recorder';
-import type { AgentEvent } from '../../src/shared/events';
+import { SessionStore } from '@mempengy/core/sessions';
+import { TurnRecorder } from '@mempengy/core/turn-recorder';
+import type { AgentEvent } from '@mempengy/shared/events';
 
 const done: AgentEvent = { type: 'run_end', threadId: 't', reason: 'done' };
 

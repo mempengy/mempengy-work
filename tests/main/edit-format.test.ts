@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits } from '../../src/main/agent/tools/edit-tools';
+import { applyEdits } from '@mempengy/core/agent/tools/edit-tools';
 
 type ExactEdit = { old_string: string; new_string: string };
 

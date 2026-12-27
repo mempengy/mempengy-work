@@ -5,10 +5,10 @@ import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AgentService } from '../src/main/agent/service';
-import { SkillStore } from '../src/main/skills';
-import { instructionBlock, readProject, saveProject } from '../src/main/instructions';
-import type { AgentEvent } from '../src/shared/events';
+import { AgentService } from '@mempengy/core/agent/service';
+import { SkillStore } from '@mempengy/core/skills';
+import { instructionBlock, readProject, saveProject } from '@mempengy/core/instructions';
+import type { AgentEvent } from '@mempengy/shared/events';
 
 let bad = 0;
 const ok = (isPassing: boolean, label: string) => {

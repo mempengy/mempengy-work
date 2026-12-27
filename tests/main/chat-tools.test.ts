@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
 import { wrapTestDb } from '../support/db-fixture';
-import { ThreadStore } from '../../src/main/db';
-import { TranscriptStore } from '../../src/main/transcript-store';
-import { SessionStore } from '../../src/main/sessions';
-import { chatTools } from '../../src/main/agent/tools/chat-tools';
+import { ThreadStore } from '@mempengy/core/db';
+import { TranscriptStore } from '@mempengy/core/transcript-store';
+import { SessionStore } from '@mempengy/core/sessions';
+import { chatTools } from '@mempengy/core/agent/tools/chat-tools';
 
 async function setup() {
   const db = createTestDb();

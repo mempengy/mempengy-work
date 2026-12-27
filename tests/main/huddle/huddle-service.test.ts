@@ -1,12 +1,12 @@
-import { toFeatureEvent } from '../../../contrib/huddle/common/events';
+import { toFeatureEvent } from '@mempengy/shared/features/huddle/common/events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
-import type { HuddleStore } from '../../../contrib/huddle/server/store';
-import { HuddleService } from '../../../contrib/huddle/server/service';
-import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
-import { agentActor } from '../../../src/shared/actor';
-import type { ThreadItem } from '../../../src/shared/ipc';
+import type { HuddleStore } from '@mempengy/features/huddle/server/store';
+import { HuddleService } from '@mempengy/features/huddle/server/service';
+import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
+import { agentActor } from '@mempengy/shared/actor';
+import type { ThreadItem } from '@mempengy/shared/ipc';
 import { newHuddleStore } from '../../support/huddle-db';
 
 /** Records what the service starts and stops. A thread is busy only when a test says so. */
@@ -676,7 +676,7 @@ test('a question is not a consult when there is no such expert, or a huddle is r
 });
 
 test('an expert answering a follow-up after its huddle closed can read and answer, and has no tool that changes a document', async () => {
-  const { CONSULT_TOOLS } = await import('../../../contrib/huddle/common/hats');
+  const { CONSULT_TOOLS } = await import('@mempengy/shared/features/huddle/common/hats');
   for (const toolName of ['artifact_read', 'artifact_comments', 'artifact_comment_reply', 'huddle_post', 'web_search', 'huddle_suggest']) {
     assert.ok((CONSULT_TOOLS as readonly string[]).includes(toolName), toolName);
   }

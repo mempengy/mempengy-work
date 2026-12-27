@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gitChanges, gitState, parseHeader, parseStatus } from '../../src/main/git-state';
+import { gitChanges, gitState, parseHeader, parseStatus } from '@mempengy/core/git-state';
 
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'git-state-'));

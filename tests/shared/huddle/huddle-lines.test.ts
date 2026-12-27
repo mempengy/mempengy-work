@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toFeatureBlock } from '../../../contrib/huddle/common/blocks';
-import { addressedText, isHuddleLine } from '../../../contrib/huddle/common/lines';
+import { toFeatureBlock } from '@mempengy/shared/features/huddle/common/blocks';
+import { addressedText, isHuddleLine } from '@mempengy/shared/features/huddle/common/lines';
 
 test("a line the huddle sends to the facilitator is told apart from the user's message", () => {
   assert.ok(isHuddleLine('[Huddle] Wrapping up. Finish.'));
@@ -9,7 +9,7 @@ test("a line the huddle sends to the facilitator is told apart from the user's m
 });
 
 test("the moderator trace holds its whole mind around a huddle, without the band's own lines", async () => {
-  const { moderatorBlocks } = await import('../../../contrib/huddle/common/lines');
+  const { moderatorBlocks } = await import('@mempengy/shared/features/huddle/common/lines');
   const block = (kind: string, extra = {}) =>
     (kind.startsWith('huddle_') ? toFeatureBlock({ id: 1, kind, ...extra } as never) : { id: 1, kind, ...extra }) as never;
   const kinds = (xs: unknown[]) => xs.map((entry) => (entry as { kind: string }).kind);

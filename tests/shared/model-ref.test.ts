@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findModel, formatModelRef, modelLabel, parseModelRef } from '../../src/shared/model-ref';
+import { findModel, formatModelRef, modelLabel, parseModelRef } from '@mempengy/shared/model-ref';
 
 test('a model reference splits at the first colon only, and goes back together', () => {
   for (const [ref, provider, id] of [

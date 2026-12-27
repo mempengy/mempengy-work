@@ -2,8 +2,8 @@
 import { beforeEach, test } from 'node:test';
 import { deferred } from '../support/deferred';
 import assert from 'node:assert/strict';
-import { encodePlaceId } from '../../src/shared/place-id';
-import type { PublicSettings, ThreadRow, WorkspaceTree } from '../../src/shared/ipc';
+import { encodePlaceId } from '@mempengy/shared/place-id';
+import type { PublicSettings, ThreadRow, WorkspaceTree } from '@mempengy/shared/ipc';
 
 const bridge = { surface: 'electron' as const, invoke: async (_channel: string, ..._args: unknown[]): Promise<unknown> => undefined };
 Object.assign(globalThis, {
@@ -15,17 +15,17 @@ Object.assign(globalThis, {
   window: { pengy: bridge }
 });
 
-const { focusedPaneId } = await import('../../src/renderer/src/state/pane-workspace');
+const { focusedPaneId } = await import('@mempengy/ui/state/pane-workspace');
 const { activeId, allThreads, appMode, showTree, placeFilter, activeWorkspaceId, places, fullTree, mergeTree, refreshPlaces, beginPaging } =
-  await import('../../src/renderer/src/state/library');
-const { changeNewChat, dropMissingProjects, newChatIn, resetNewChat, startNewChat } = await import('../../src/renderer/src/state/drafts');
-const { enterPane, selectThread, switchPlace, switchWorkspace, goBack, goForward } = await import('../../src/renderer/src/state/navigation');
-const { historyState, resetNav } = await import('../../src/renderer/src/history');
+  await import('@mempengy/ui/state/library');
+const { changeNewChat, dropMissingProjects, newChatIn, resetNewChat, startNewChat } = await import('@mempengy/ui/state/drafts');
+const { enterPane, selectThread, switchPlace, switchWorkspace, goBack, goForward } = await import('@mempengy/ui/state/navigation');
+const { historyState, resetNav } = await import('@mempengy/ui/history');
 
-const { api, currentPlace } = await import('../../src/renderer/src/api');
-const { createSettingsScope } = await import('../../src/renderer/src/state/settings-scope');
-const { settings } = await import('../../src/renderer/src/state/settings');
-const { createWorkspace, createProject, renameWorkspace } = await import('../../src/renderer/src/state/projects');
+const { api, currentPlace } = await import('@mempengy/ui/api');
+const { createSettingsScope } = await import('@mempengy/ui/state/settings-scope');
+const { settings } = await import('@mempengy/ui/state/settings');
+const { createWorkspace, createProject, renameWorkspace } = await import('@mempengy/ui/state/projects');
 
 const workspace = (id: string) => ({ id, name: id, createdAt: 1 });
 const thread = (id: string, mode: string) => ({ id, mode, projectId: null, workspaceId: 'home' }) as unknown as ThreadRow;
@@ -95,9 +95,9 @@ test('switching places leaves the previous chat and keeps a projectless draft on
 });
 
 test('a projectless cloud draft uploads and creates on the same host before its workspace arrives', async (context) => {
-  const { addFiles, pendingOf } = await import('../../src/renderer/src/attachments');
-  const { materializeDraftThread } = await import('../../src/renderer/src/state/chats');
-  const { findTitles } = await import('../../src/renderer/src/components/search-found');
+  const { addFiles, pendingOf } = await import('@mempengy/ui/attachments');
+  const { materializeDraftThread } = await import('@mempengy/ui/state/chats');
+  const { findTitles } = await import('@mempengy/ui/components/search-found');
   const calls: string[] = [];
   const id = encodePlaceId({ placeId: 'cloud', id: 'chat' });
   const attachmentId = encodePlaceId({ placeId: 'cloud', id: 'file' });
@@ -130,7 +130,7 @@ test('a projectless cloud draft uploads and creates on the same host before its 
 });
 
 test('a chat open in two panes shows its browser page in the focused one, else the first', async () => {
-  const { paneFor, openPanes } = await import('../../src/renderer/src/state/pane-workspace');
+  const { paneFor, openPanes } = await import('@mempengy/ui/state/pane-workspace');
   openPanes.value = [
     { paneId: 'one', threadId: 'plan' },
     { paneId: 'two', threadId: 'plan' },
@@ -144,7 +144,7 @@ test('a chat open in two panes shows its browser page in the focused one, else t
 });
 
 test('projectless drafts keep their workspace through pane focus, history and submission', async (context) => {
-  const { materializeDraftThread } = await import('../../src/renderer/src/state/chats');
+  const { materializeDraftThread } = await import('@mempengy/ui/state/chats');
   showTree({ workspaces: [workspace('home'), workspace('other')], projects: [] });
   focusedPaneId.value = 'left';
   await enterPane(null);
@@ -376,7 +376,7 @@ function connectCloud(context: { mock: { method: (...args: never[]) => unknown }
 }
 
 test('deleting the last chat of a cloud stays on that cloud with a draft', async (context) => {
-  const { removeThread } = await import('../../src/renderer/src/state/chats');
+  const { removeThread } = await import('@mempengy/ui/state/chats');
   const { cloudWorkspace, cloudChats } = connectCloud(context, ['only']);
   focusedPaneId.value = 'left';
   await selectThread(cloudChats[0].id);
@@ -389,7 +389,7 @@ test('deleting the last chat of a cloud stays on that cloud with a draft', async
 });
 
 test('deleting a cloud chat with siblings opens a sibling, not a local chat', async (context) => {
-  const { removeThread } = await import('../../src/renderer/src/state/chats');
+  const { removeThread } = await import('@mempengy/ui/state/chats');
   const { cloudChats } = connectCloud(context, ['first', 'second']);
   const [first, second] = [cloudChats[0].id, cloudChats[1].id];
   focusedPaneId.value = 'left';
@@ -422,7 +422,7 @@ test('removing the cloud the user is on lands on this computer', async (context)
 });
 
 test('launching with a cloud workspace active keeps it while the cloud has not loaded', async () => {
-  const { syncWorkspaceSelection } = await import('../../src/renderer/src/state/projects');
+  const { syncWorkspaceSelection } = await import('@mempengy/ui/state/projects');
   const cloudWorkspace = encodePlaceId({ placeId: 'cloud', id: 'space' });
   places.value = [{ id: 'cloud' }] as never;
   placeFilter.value = 'cloud';
@@ -432,7 +432,7 @@ test('launching with a cloud workspace active keeps it while the cloud has not l
 });
 
 test('launching with a cloud workspace active goes back to it once the cloud has loaded', async (context) => {
-  const { initState } = await import('../../src/renderer/src/state/start');
+  const { initState } = await import('@mempengy/ui/state/start');
   const cloudWorkspace = encodePlaceId({ placeId: 'cloud-startup', id: 'space' });
   const saved = new Map<string, string>([
     ['pengy.activeWorkspaceId', cloudWorkspace],
@@ -468,8 +468,8 @@ test('launching with a cloud workspace active goes back to it once the cloud has
 });
 
 test('when the open workspace goes away, its open project closes with it', async (context) => {
-  const { syncWorkspaceSelection } = await import('../../src/renderer/src/state/projects');
-  const { activeProjectId } = await import('../../src/renderer/src/state/library');
+  const { syncWorkspaceSelection } = await import('@mempengy/ui/state/projects');
+  const { activeProjectId } = await import('@mempengy/ui/state/library');
   context.mock.method(bridge, 'invoke', async () => undefined);
   activeProjectId.value = 'site';
   syncWorkspaceSelection({ workspaces: [workspace('other')], projects: [] } as unknown as WorkspaceTree);
@@ -477,7 +477,7 @@ test('when the open workspace goes away, its open project closes with it', async
 });
 
 test('going back to a host shows its last settings at once, not none while they reload', async (context) => {
-  const { moveTo } = await import('../../src/renderer/src/state/library');
+  const { moveTo } = await import('@mempengy/ui/state/library');
   const pendingActivation = deferred<unknown>();
   const cloudSettings = { onboarded: true, models: [] } as unknown as PublicSettings;
   const localSettings = { onboarded: true, models: [{ id: 'local' }] } as unknown as PublicSettings;
@@ -495,9 +495,9 @@ test('going back to a host shows its last settings at once, not none while they 
 });
 
 test('a pane kept open while its cloud was away closes once the cloud says the chat is gone', async (context) => {
-  const { connectOtherWindows } = await import('../../src/renderer/src/state/chats');
-  const { refreshPlace } = await import('../../src/renderer/src/state/library');
-  const { openPanes, setPaneThread } = await import('../../src/renderer/src/state/pane-workspace');
+  const { connectOtherWindows } = await import('@mempengy/ui/state/chats');
+  const { refreshPlace } = await import('@mempengy/ui/state/library');
+  const { openPanes, setPaneThread } = await import('@mempengy/ui/state/pane-workspace');
   const cloudChat = encodePlaceId({ placeId: 'cloud-away', id: 'gone' });
   Object.assign(bridge, { on: () => () => {} });
   context.mock.method(bridge, 'invoke', async (channel: string) =>
@@ -523,7 +523,7 @@ test('a pane kept open while its cloud was away closes once the cloud says the c
 });
 
 test('reloading with an unavailable cloud keeps the chat open in its pane', async (context) => {
-  const { resumePanes } = await import('../../src/renderer/src/state/start');
+  const { resumePanes } = await import('@mempengy/ui/state/start');
   const cloudChat = encodePlaceId({ placeId: 'cloud', id: 'chat' });
   context.mock.method(bridge, 'invoke', async () => undefined);
   places.value = [{ id: 'cloud' }] as never;
@@ -534,7 +534,7 @@ test('reloading with an unavailable cloud keeps the chat open in its pane', asyn
 });
 
 test('a cloud settings change does not reload the settings of this computer', async (context) => {
-  const { connectOtherWindows } = await import('../../src/renderer/src/state/chats');
+  const { connectOtherWindows } = await import('@mempengy/ui/state/chats');
   type Listener = (payload: unknown, origin: { placeId: string | null }) => void;
   const listeners = new Map<string, Listener>();
   const calls: string[] = [];
@@ -563,7 +563,7 @@ test('a cloud settings change does not reload the settings of this computer', as
 });
 
 test('a local rename reads no cloud library', async (context) => {
-  const { renameThread } = await import('../../src/renderer/src/state/chats');
+  const { renameThread } = await import('@mempengy/ui/state/chats');
   const calls: string[] = [];
   context.mock.method(bridge, 'invoke', async (channel: string) => {
     calls.push(channel);
@@ -576,7 +576,7 @@ test('a local rename reads no cloud library', async (context) => {
 });
 
 test('an unavailable cloud keeps its chats but marks them stale, until it answers again', async (context) => {
-  const { placeStatus, refreshPlace } = await import('../../src/renderer/src/state/library');
+  const { placeStatus, refreshPlace } = await import('@mempengy/ui/state/library');
   const remote = encodePlaceId({ placeId: 'cloud', id: 'remote' });
   let reply: unknown = { placeId: 'cloud', error: 'Cloud is unavailable' };
   context.mock.method(bridge, 'invoke', async () => reply);

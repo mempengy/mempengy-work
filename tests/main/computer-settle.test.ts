@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { ComputerDriver, DriverResult, WindowInfo } from '../../contrib/computer/server/driver';
-import { ControlLock } from '../../contrib/computer/server/guard';
-import { computerTools } from '../../contrib/computer/server/tools';
-import { Views } from '../../contrib/computer/server/views';
-import { readSettled } from '../../contrib/computer/server/window-state';
+import type { ComputerDriver, DriverResult, WindowInfo } from '@mempengy/features/computer/server/driver';
+import { ControlLock } from '@mempengy/features/computer/server/guard';
+import { computerTools } from '@mempengy/features/computer/server/tools';
+import { Views } from '@mempengy/features/computer/server/views';
+import { readSettled } from '@mempengy/features/computer/server/window-state';
 
 const APP = 'com.example.notes';
 const WINDOW: WindowInfo = { windowId: 1, pid: 10, appName: 'Notes', title: 'Form', layer: 0, onScreen: true, z: 1, x: 0, y: 0, width: 400, height: 300 };

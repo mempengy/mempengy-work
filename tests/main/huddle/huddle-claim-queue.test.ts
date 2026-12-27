@@ -1,13 +1,13 @@
 // A refused member stands in line for the part, and is woken when it is free. Nobody polls.
-import { toFeatureEvent } from '../../../contrib/huddle/common/events';
+import { toFeatureEvent } from '@mempengy/shared/features/huddle/common/events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentActor } from '../../../src/shared/actor';
-import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
-import type { ThreadItem } from '../../../src/shared/ipc';
-import { huddleRunHooks } from '../../../contrib/huddle/server/run-hooks';
-import { HuddleService } from '../../../contrib/huddle/server/service';
-import { ClaimStore } from '../../../src/main/claims';
+import { agentActor } from '@mempengy/shared/actor';
+import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
+import type { ThreadItem } from '@mempengy/shared/ipc';
+import { huddleRunHooks } from '@mempengy/features/huddle/server/run-hooks';
+import { HuddleService } from '@mempengy/features/huddle/server/service';
+import { ClaimStore } from '@mempengy/core/claims';
 import { openStores } from '../../support/stores';
 import { newHuddleStore } from '../../support/huddle-db';
 

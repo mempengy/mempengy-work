@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DummyDriver, Kysely, SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler } from 'kysely';
-import { DOMAIN_MIGRATIONS, DOMAIN_SCHEMAS, type AppDatabase, type AppDb } from '../../src/main/domains';
+import { DOMAIN_MIGRATIONS, DOMAIN_SCHEMAS, type AppDatabase, type AppDb } from '@mempengy/core/domains';
 import {
   createFeatureDb,
   type ColumnDef,
@@ -13,10 +13,10 @@ import {
   type FullTextIndexDef,
   type OpenFeatureDatabase,
   type SchemaDef
-} from '../../src/main/storage';
-import { sqliteCompiler, sqlitePrimitives } from '../../src/main/storage/providers/rdbms/sqlite/capabilities';
-import { NodeSqliteDialect } from '../../src/main/storage/providers/rdbms/sqlite/dialect';
-import { createSqliteFeatureOpener } from '../../src/main/storage/providers/rdbms/sqlite/features';
+} from '@mempengy/core/storage';
+import { sqliteCompiler, sqlitePrimitives } from '@mempengy/core/storage/providers/rdbms/sqlite/capabilities';
+import { NodeSqliteDialect } from '@mempengy/core/storage/providers/rdbms/sqlite/dialect';
+import { createSqliteFeatureOpener } from '@mempengy/core/storage/providers/rdbms/sqlite/features';
 
 export type TestDb = DatabaseSync;
 

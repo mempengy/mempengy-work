@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HuddleAddressing, type HuddleAddressingDeps } from '../../../contrib/huddle/server/addressing';
-import { PRESET_HATS } from '../../../contrib/huddle/common/hats';
+import { HuddleAddressing, type HuddleAddressingDeps } from '@mempengy/features/huddle/server/addressing';
+import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 
 /** A chat with no Huddle session running, where the user may be talking to one expert. */
 function setup({ focusedHatId }: { focusedHatId?: string } = {}) {

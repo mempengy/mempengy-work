@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { JobManager } from '../src/main/jobs';
-import { SandboxManager, scrubbedEnv } from '../src/main/sandbox';
+import { JobManager } from '@mempengy/core/jobs';
+import { SandboxManager, scrubbedEnv } from '@mempengy/core/sandbox';
 
 const root = mkdtempSync(join(tmpdir(), 'pengy-sb-test-'));
 const workspace = join(root, 'workspace');

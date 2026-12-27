@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { exportFileName, threadToMarkdown } from '../../src/shared/export';
-import type { ThreadItem } from '../../src/shared/ipc';
+import { exportFileName, threadToMarkdown } from '@mempengy/shared/export';
+import type { ThreadItem } from '@mempengy/shared/ipc';
 
 test('formats a conversation, skipping sub-agent output', () => {
   const items: ThreadItem[] = [

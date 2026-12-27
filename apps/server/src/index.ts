@@ -1,0 +1,85 @@
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { storageRegistry } from '@mempengy/core/storage';
+import { createNodePlatform } from '@mempengy/core/platform';
+import { bootCore } from './boot-core';
+import { startHttpServer } from './http-server';
+import { theme } from '@mempengy/themes/active';
+
+function argValue(flag: string): string | undefined {
+  const index = process.argv.indexOf(flag);
+
+  return index >= 0 ? process.argv[index + 1] : undefined;
+}
+
+async function main() {
+  const port = Number(argValue('--port') ?? process.env['PORT'] ?? 47800);
+  const host = argValue('--host') ?? process.env['HOST'] ?? '127.0.0.1';
+  const dataDir = resolve(argValue('--data-dir') ?? process.env['PENGY_DATA_DIR'] ?? join(homedir(), '.mempengy-server'));
+  const token = argValue('--token') ?? process.env['PENGY_SERVER_TOKEN'] ?? randomBytes(24).toString('hex');
+  const staticDir = resolve(argValue('--static-dir') ?? join(process.cwd(), 'out/renderer'));
+
+  mkdirSync(dataDir, { recursive: true });
+  const blobs = await storageRegistry.openBlobStore(process.env.PENGY_BLOB_URL, { defaultDir: dataDir });
+  const { platform, events } = createNodePlatform({ appVersion: '0.1.0' });
+
+  const publicUrl = argValue('--public-url') ?? process.env['PENGY_PUBLIC_URL'];
+  const providersFile = argValue('--providers') ?? process.env['PENGY_PROVIDERS_FILE'];
+  const core = await bootCore({
+    dataDir,
+    platform,
+    events,
+    blobs,
+    publicUrl,
+    providersFile,
+    allowByok: process.env.PENGY_ALLOW_BYOK === 'true',
+    databaseUrl: process.env.PENGY_DATABASE_URL
+  });
+
+  const running = await startHttpServer(
+    {
+      token,
+      handlers: core.handlers,
+      events,
+      blobs: core.blobs,
+      handleFrameRequest: core.handleFrameRequest,
+      locateWorkspaceFile: core.locateWorkspaceFile,
+      handleOAuthCallback: core.handleOAuthCallback,
+      desktopKeys: core.desktopKeys,
+      allowByokHttp: process.env.PENGY_ALLOW_BYOK_HTTP === 'true',
+      onLogout: core.clearModelAuthorizations,
+      staticDir: existsSync(staticDir) ? staticDir : undefined,
+      host: {
+        name: process.env['PENGY_SERVER_NAME'] ?? `${theme.brand.shortName} Server`,
+        mode: 'server',
+        auth: 'token',
+        version: platform.appVersion,
+        capabilities: core.capabilities
+      }
+    },
+    port,
+    host
+  );
+
+  console.log(`[mempengy-server] Listening at ${running.url}`);
+  console.log(`[mempengy-server] Open in browser: ${running.url}/?token=${token}`);
+  console.log(`[mempengy-server] Data dir: ${dataDir}`);
+  console.log(`[mempengy-server] Dev token: ${token}`);
+  console.log(`[mempengy-server] Loaded ${Object.keys(core.handlers).length} RPC handlers`);
+
+  const stop = async () => {
+    await running.close();
+    await core.shutdown();
+    process.exit(0);
+  };
+
+  process.once('SIGINT', () => void stop());
+  process.once('SIGTERM', () => void stop());
+}
+
+main().catch((error) => {
+  console.error('[mempengy-server] Fatal error:', error);
+  process.exit(1);
+});

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createHybridCodeLookup } from '../../contrib/code-review/server/code-lookup';
+import { createHybridCodeLookup } from '@mempengy/features/code-review/server/code-lookup';
 import {
   detectGitRemotes,
   findFilesInRepo,
@@ -14,11 +14,11 @@ import {
   resolveLocalCommitSha,
   searchLocalRepo,
   WORKING_TREE_REF
-} from '../../contrib/code-review/server/git-provider';
-import { GitHubProvider } from '../../contrib/code-review/server/github-provider';
-import { GitLabProvider } from '../../contrib/code-review/server/gitlab-provider';
-import { RepoCacheManager } from '../../contrib/code-review/server/repo-cache';
-import type { ReviewAuthManager } from '../../contrib/code-review/server/auth';
+} from '@mempengy/features/code-review/server/git-provider';
+import { GitHubProvider } from '@mempengy/features/code-review/server/github-provider';
+import { GitLabProvider } from '@mempengy/features/code-review/server/gitlab-provider';
+import { RepoCacheManager } from '@mempengy/features/code-review/server/repo-cache';
+import type { ReviewAuthManager } from '@mempengy/features/code-review/server/auth';
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, {

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
-import { SessionStore, type Sink } from '../../src/main/sessions';
-import { foldItem, type ChatDelta } from '../../src/shared/session';
-import { emptyState, type TState } from '../../src/shared/transcript';
-import type { AgentEvent } from '../../src/shared/events';
+import { SessionStore, type Sink } from '@mempengy/core/sessions';
+import { foldItem, type ChatDelta } from '@mempengy/shared/session';
+import { emptyState, type TState } from '@mempengy/shared/transcript';
+import type { AgentEvent } from '@mempengy/shared/events';
 
 const wire = <Value>(value: Value): Value => JSON.parse(JSON.stringify(value)); // what survives IPC
 

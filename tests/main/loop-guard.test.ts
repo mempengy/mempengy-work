@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ToolMessage } from '@langchain/core/messages';
-import { loopGuard } from '../../src/main/agent/loop-guard';
-import { RUN_LIMITS } from '../../src/shared/limits';
+import { loopGuard } from '@mempengy/core/agent/loop-guard';
+import { RUN_LIMITS } from '@mempengy/shared/limits';
 
 const WARN_AT = RUN_LIMITS.code.warnAt;
 const REFUSE_AT = RUN_LIMITS.code.refuseAt as number;

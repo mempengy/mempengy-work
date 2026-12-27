@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { AIMessage, createAgent, HumanMessage, ToolMessage } from 'langchain';
 import type { BaseMessage } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { fitToolImages, toolImages } from '../../src/main/agent/tool-images';
-import { seesImages } from '../../src/shared/vision';
+import { fitToolImages, toolImages } from '@mempengy/core/agent/tool-images';
+import { seesImages } from '@mempengy/shared/vision';
 
 const picture = { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } };
 const history = () => [

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Settings, type Cipher } from '../../src/main/settings';
-import { createBuiltinProviders } from '../../src/main/agent/providers/registry';
+import { Settings, type Cipher } from '@mempengy/core/settings';
+import { createBuiltinProviders } from '@mempengy/core/agent/providers/registry';
 
 const cipher: Cipher = {
   available: () => true,

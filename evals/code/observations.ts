@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks';
-import type { AgentEvent } from '../../src/shared/events';
-import { categoryOf } from '../../src/shared/policy';
-import type { VerificationEvent, VerificationObservation } from '../../src/main/agent/verification';
+import type { AgentEvent } from '@mempengy/shared/events';
+import { categoryOf } from '@mempengy/shared/policy';
+import type { VerificationEvent, VerificationObservation } from '@mempengy/core/agent/verification';
 
 export interface RunObservationFields {
   firstOutputMs?: number;

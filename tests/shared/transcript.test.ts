@@ -1,9 +1,9 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEvent, applyUser, emptyState, fromItems, shouldShowInitialThinking, thinkingStartedAt, type TState } from '../../src/shared/transcript';
-import type { AgentEvent } from '../../src/shared/events';
-import type { ThreadItem } from '../../src/shared/ipc';
+import { applyEvent, applyUser, emptyState, fromItems, shouldShowInitialThinking, thinkingStartedAt, type TState } from '@mempengy/shared/transcript';
+import type { AgentEvent } from '@mempengy/shared/events';
+import type { ThreadItem } from '@mempengy/shared/ipc';
 
 const fold = (evs: AgentEvent[], state: TState = emptyState(), at = 0) => evs.reduce((acc, e) => applyEvent(acc, e, at), state);
 const thought = (text: string): AgentEvent => ({ type: 'thought', ns: [], text });

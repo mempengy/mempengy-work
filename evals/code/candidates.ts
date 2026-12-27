@@ -1,4 +1,4 @@
-import type { ModelProfile, ProfileSettings } from '../../src/main/agent/profiles';
+import type { ModelProfile, ProfileSettings } from '@mempengy/core/agent/profiles';
 
 /** A named, evaluation-only change to one profile setting. Experimental candidates are registered here, never in app profiles. */
 export interface EvalCandidate {

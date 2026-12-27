@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canTakeEdit, dropIncoming, receiveFile, showIncoming, type FileSlots } from '../../contrib/office/window/file-slots';
+import { canTakeEdit, dropIncoming, receiveFile, showIncoming, type FileSlots } from '@mempengy/features/office/window/file-slots';
 
 const copy = (version: number, epoch = version) => ({ version, epoch });
 const open = (version: number): FileSlots<ReturnType<typeof copy>> => ({ shown: copy(version), incoming: null });

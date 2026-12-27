@@ -1,11 +1,11 @@
 // What the huddle hands the core: a member's role, the notes and tools of every agent, and what it drops with a deleted chat.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { huddleAgentExtension } from '../../../contrib/huddle/server/agent-extension';
-import { HUDDLE_MODE_NOTE, HUDDLE_NOTE } from '../../../contrib/huddle/server/prompts';
-import { huddleRunHooks } from '../../../contrib/huddle/server/run-hooks';
-import { HuddleService } from '../../../contrib/huddle/server/service';
-import { CONSULT_TOOLS, MEMBER_TOOLS, PRESET_HATS } from '../../../contrib/huddle/common/hats';
+import { huddleAgentExtension } from '@mempengy/features/huddle/server/agent-extension';
+import { HUDDLE_MODE_NOTE, HUDDLE_NOTE } from '@mempengy/features/huddle/server/prompts';
+import { huddleRunHooks } from '@mempengy/features/huddle/server/run-hooks';
+import { HuddleService } from '@mempengy/features/huddle/server/service';
+import { CONSULT_TOOLS, MEMBER_TOOLS, PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 import { openStores } from '../../support/stores';
 import { newHuddleStore } from '../../support/huddle-db';
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { splitFreshWords } from '../src/renderer/src/lib/fresh-words';
+import { splitFreshWords } from '@mempengy/ui/lib/fresh-words';
 
 const rebuild = ({ settled, words, trailing }: ReturnType<typeof splitFreshWords>) => settled + words.map((word) => word.text).join('') + trailing;
 

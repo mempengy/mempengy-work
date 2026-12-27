@@ -5,9 +5,9 @@ import { editText } from './edit-text';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '../../src/main/artifacts';
-import { CommentStore } from '../../src/main/comments';
-import type { LostComment } from '../../src/main/comment-follow';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { CommentStore } from '@mempengy/core/comments';
+import type { LostComment } from '@mempengy/core/comment-follow';
 
 const TEXT = '# Plan\n\nWe estimate 1,340 engineering hours.\n\nThe rollout takes two quarters.\n';
 

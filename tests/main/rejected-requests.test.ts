@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createRejectedRequestFetch, KEEP_REJECTED } from '../../src/main/agent/providers/rejected-requests';
+import { createRejectedRequestFetch, KEEP_REJECTED } from '@mempengy/core/agent/providers/rejected-requests';
 
 const answer = (status: number) => (async () => new Response('bad body', { status })) as typeof fetch;
 const send = (fetchImpl: typeof fetch, body: string) =>

@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type TestDb } from '../../support/db-fixture';
 import { wrapFeatureDatabase } from '../../support/db-fixture';
-import type { HuddleDatabase } from '../../../contrib/huddle/server/db-types';
-import { dropChatData, exportHuddleData, importHuddleData, sweepHuddleData } from '../../../contrib/huddle/server/data';
+import type { HuddleDatabase } from '@mempengy/features/huddle/server/db-types';
+import { dropChatData, exportHuddleData, importHuddleData, sweepHuddleData } from '@mempengy/features/huddle/server/data';
 import { huddleFixture as open } from '../../support/huddle-db';
 
 const all = (db: TestDb, sql: string) =>
