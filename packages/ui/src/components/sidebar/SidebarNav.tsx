@@ -9,11 +9,11 @@ import { copy } from '@mempengy/themes/active';
 
 function ModeSwitch() {
   return (
-    <div role="tablist" aria-label={copy.sidebar.nav.mode} class="relative grid grid-cols-2 rounded-lg bg-muted p-1">
+    <div role="tablist" aria-label={copy.sidebar.nav.mode} class="relative grid grid-cols-2 rounded-md bg-muted p-1">
       <div
         aria-hidden
         class={cn(
-          'pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-md bg-background shadow-card transition-transform duration-200 ease-[var(--ease)]',
+          'pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-sm bg-background shadow-card transition-transform duration-200 ease-[var(--ease)]',
           appMode.value === 'code' && 'translate-x-full'
         )}
       />
@@ -29,7 +29,7 @@ function ModeSwitch() {
             aria-selected={on}
             title={mode.hint}
             class={cn(
-              'relative z-10 flex h-7 items-center justify-center gap-1.5 rounded-md text-[13px] transition-colors',
+              'relative z-10 flex h-7 items-center justify-center gap-1.5 rounded-sm text-[13px] transition-colors',
               on ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'
             )}
             onClick={() => void setAppMode(mode.id)}

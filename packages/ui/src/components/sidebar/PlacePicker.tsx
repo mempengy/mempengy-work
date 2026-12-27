@@ -63,12 +63,12 @@ function PlaceTrigger({
         type="button"
         {...triggerProps}
         class={cn(
-          'flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/70 data-[state=open]:bg-accent',
+          'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/70 data-[state=open]:bg-accent',
           cls,
           className
         )}
       >
-        <div class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+        <div class="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
           {isLocalSelected ? <Monitor size={15} /> : <Cloud size={15} />}
         </div>
         <div class="min-w-0 flex-1">
