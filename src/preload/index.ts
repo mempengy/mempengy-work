@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { ContribChannel } from '../shared/contrib';
-import type { Channel, EventChannel, IpcEvents, IpcInvoke, WorkspaceTree } from '../shared/ipc';
+import type { Channel, EventChannel, EventOrigin, IpcEvents, IpcInvoke, WorkspaceTree } from '../shared/ipc';
+import { eventRouting } from '../shared/ipc/event-routing';
 
 type Result<Name extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[Name]>>>;
 
@@ -17,14 +18,11 @@ const api = {
   invokeContrib: (channel: ContribChannel, ...args: unknown[]): Promise<unknown> =>
     ready.then(() => (channel.startsWith('contrib:') ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error(`Not a contrib channel: ${channel}`)))),
   /** Listens for what main sends unasked. Returns an unsubscribe function. */
-  on: <Name extends EventChannel>(channel: Name, cb: (payload: IpcEvents[Name]) => void): (() => void) => {
-    const handler = (_: unknown, payload: IpcEvents[Name]) => cb(payload);
+  on: <Name extends EventChannel>(channel: Name, cb: (payload: IpcEvents[Name], origin: EventOrigin) => void): (() => void) => {
+    const handler = (_: unknown, payload: IpcEvents[Name]) => cb(payload, { placeId: null });
     const remoteHandler = (_: unknown, frame: IpcEvents['places:event']) => {
-      if (
-        frame.channel === channel &&
-        ['mcp:waiting', 'chat:delta', 'jobs:event', 'artifact:saved', 'library:changed', 'settings:changed', 'plugins:marketplacesAdded'].includes(channel)
-      ) {
-        cb(frame.payload as IpcEvents[Name]);
+      if (frame.channel === channel && eventRouting[channel].relayFromCloud) {
+        cb(frame.payload as IpcEvents[Name], { placeId: frame.placeId });
       }
     };
 

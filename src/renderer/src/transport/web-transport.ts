@@ -1,5 +1,5 @@
 import type { ContribChannel } from '../../../shared/contrib';
-import type { Channel, EventChannel, IpcEvents, IpcInvoke, WorkspaceTree } from '../../../shared/ipc';
+import type { Channel, EventChannel, EventOrigin, IpcEvents, IpcInvoke, WorkspaceTree } from '../../../shared/ipc';
 import {
   BINARY_RETURN_CHANNELS,
   decodeRpcValue,
@@ -36,7 +36,7 @@ export function createWebTransport(
   const baseDelayMs = options.reconnectDelayMs ?? 1000;
   const maxDelayMs = options.maxReconnectDelayMs ?? 15_000;
   const clientId = crypto.randomUUID();
-  const listeners = new Map<EventChannel, Set<(payload: unknown) => void>>();
+  const listeners = new Map<EventChannel, Set<(payload: unknown, origin: EventOrigin) => void>>();
 
   let closed = false;
   let hasConnected = false;
@@ -113,7 +113,7 @@ export function createWebTransport(
 
         const payload = decodeRpcValue(frame.payload);
         for (const listener of set) {
-          listener(payload);
+          listener(payload, { placeId: null });
         }
       } catch {
         // Ignore malformed event frames.
@@ -241,17 +241,17 @@ export function createWebTransport(
     invoke: <Name extends Channel>(channel: Name, ...args: Parameters<IpcInvoke[Name]>) => rpc(channel, args) as Promise<Awaited<ReturnType<IpcInvoke[Name]>>>,
     invokeContrib: (channel: ContribChannel, ...args: unknown[]) =>
       channel.startsWith('contrib:') ? rpc(channel, args) : Promise.reject(new Error(`Not a contrib channel: ${channel}`)),
-    on: <Name extends EventChannel>(channel: Name, listener: (payload: IpcEvents[Name]) => void): (() => void) => {
+    on: <Name extends EventChannel>(channel: Name, listener: (payload: IpcEvents[Name], origin: EventOrigin) => void): (() => void) => {
       let set = listeners.get(channel);
       if (!set) {
         set = new Set();
         listeners.set(channel, set);
       }
 
-      set.add(listener as (payload: unknown) => void);
+      set.add(listener as (payload: unknown, origin: EventOrigin) => void);
 
       return () => {
-        set?.delete(listener as (payload: unknown) => void);
+        set?.delete(listener as (payload: unknown, origin: EventOrigin) => void);
       };
     },
     close: () => {

@@ -63,12 +63,19 @@ export const shellHandlers = ({ projects, remote, settings }: Deps) => {
     },
     'places:list': () => remote?.list() ?? [],
     'places:libraries': () => remote?.libraries() ?? [],
-    'places:invoke': (_e, id, channel, args) => {
+    'places:invoke': (e, id, channel, args) => {
       if (!remote) {
         throw new Error('Cloud connections are only available in Desktop');
       }
 
-      return remote.invokeScoped(id, channel, args);
+      // The window that made the call lists again itself; the others are told which cloud changed.
+      return remote.invokeScoped(id, channel, args, (change) => {
+        for (const win of electron?.BrowserWindow.getAllWindows() ?? []) {
+          if (win.webContents !== e.sender) {
+            push(win.webContents, 'places:event', { placeId: id, channel: `${change}:changed`, payload: null });
+          }
+        }
+      });
     },
     'places:remove': async (_e, id) => {
       await remote?.remove(id);

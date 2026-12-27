@@ -175,3 +175,34 @@ test('results a channel declares come back with every ID scoped', async () => {
     assert.doesNotMatch(scoped.replaceAll('"text":"raw-attachment"', ''), /"raw-[a-z]+"/, channel);
   }
 });
+
+test('a cloud call reports what it changed to its caller instead of telling every window', async (context) => {
+  const { RemoteManager } = await import('../../src/main/remote/manager');
+  const events: string[] = [];
+  const manager = new RemoteManager(
+    { list: () => [] } as never,
+    (_placeId, channel) => events.push(channel),
+    () => {}
+  );
+  context.mock.method(manager, 'invoke', async () => undefined);
+  const changes: string[] = [];
+  await manager.invokeScoped('cloud', 'threads:delete', [encodePlaceId({ placeId: 'cloud', id: 'chat' })], (change) => changes.push(change));
+  await manager.invokeScoped('cloud', 'settings:update', [{}], (change) => changes.push(change));
+  await manager.invokeScoped('cloud', 'threads:list', [], (change) => changes.push(change));
+  assert.deepEqual(changes, ['library', 'settings']);
+  assert.deepEqual(events, []);
+});
+
+test('every event says whether a window hears it from a cloud, and scoping leaves other events alone', async () => {
+  const { eventRouting } = await import('../../src/shared/ipc/event-routing');
+  assert.deepEqual(
+    Object.entries(eventRouting)
+      .filter(([, routing]) => routing.relayFromCloud)
+      .map(([channel]) => channel)
+      .sort(),
+    ['artifact:saved', 'chat:delta', 'contrib:event', 'jobs:event', 'library:changed', 'mcp:waiting', 'plugins:marketplacesAdded', 'settings:changed']
+  );
+  assert.equal(scopeRemoteEvent('cloud', 'library:changed', null), null);
+  const waiting = scopeRemoteEvent('cloud', 'mcp:waiting', { threadId: 'thread', name: 'n', waiting: true }) as { threadId: string };
+  assert.equal(waiting.threadId, encodePlaceId({ placeId: 'cloud', id: 'thread' }));
+});
