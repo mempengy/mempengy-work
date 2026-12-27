@@ -30,9 +30,9 @@ export { cn } from '@mempengy/ui/lib/utils';
 
 // What the browser uses.
 export { submitMessage } from '@mempengy/ui/agent';
-export { scopeIdForOwner } from '@mempengy/shared/place-id';
+export { placeOf, scopeIdForOwner } from '@mempengy/shared/place-id';
 export { useSettingsScope } from '@mempengy/ui/state/settings-scope';
-export { api, currentPlace } from '@mempengy/ui/api';
+export { api, currentPlace, invokeAtPlace } from '@mempengy/ui/api';
 export { fillChatSlots } from '@mempengy/ui/chat-slots';
 export type { WorkedView } from '@mempengy/ui/chat-slots';
 export { PreviewCard } from '@mempengy/ui/components/chat/PreviewCard';
