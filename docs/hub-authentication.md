@@ -88,3 +88,7 @@ Failures are `denied`, `invalid`, `unavailable`, `expired`, plus the Hub's own `
 ## Writing a module
 
 Use `checkAuthenticatorConformance` from `@mempengy/hub-sdk/testing` against your module with fixtures for valid, wrong, tampered, expired and wrong-audience cases.
+
+## Desktop
+
+Desktop connects to a Hub with the same browser sign-in as the web app: it opens the Hub in the system browser with a loopback callback and a PKCE challenge, the Hub sends the user through `/auth/login` (the page to return to is carried in `returnTo`, which must be a path on the Hub), and the web app then hands a one-time pairing code back to the loopback address. The code is bound to the signed-in user, so Desktop acts as that user. Desktop never sees the user's password or the identity provider's tokens.

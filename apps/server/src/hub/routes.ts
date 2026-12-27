@@ -4,6 +4,7 @@ import { formatSessionCookie, isSecureRequest, readCookie } from '../auth';
 import type { HubAuth } from './hub-auth';
 import { SignInFailure } from './hub-auth';
 import { renderCredentialsForm, renderError, renderProviderList } from './pages';
+import { sanitizeReturnTo } from './return-to';
 
 export const LOGIN_COOKIE_NAME = 'pengy_login';
 export const CSRF_COOKIE_NAME = 'pengy_csrf';
@@ -136,7 +137,7 @@ async function start({ context, request, response, id, url }: Exchange): Promise
 
   if (provider.kind === 'credentials') {
     const token = randomBytes(24).toString('base64url');
-    sendHtml(response, 200, renderCredentialsForm(provider, token), {
+    sendHtml(response, 200, renderCredentialsForm(provider, token, undefined, sanitizeReturnTo(url.searchParams.get('returnTo'))), {
       'set-cookie': cookie(CSRF_COOKIE_NAME, token, request, { sameSite: 'Strict', maxAge: 600 })
     });
 
@@ -169,12 +170,14 @@ async function login({ context, request, response, id }: Exchange): Promise<void
     }
 
     delete fields._csrf;
+    const returnTo = sanitizeReturnTo(fields.returnTo);
+    delete fields.returnTo;
     const { sessionId } = await context.hub.verify(id, fields, clientKeyOf(request));
     const sessionCookie = formatSessionCookie(sessionId, isSecureRequest(request));
     if (wantsJson) {
       context.sendJson(response, 200, { ok: true, token: sessionId }, { 'set-cookie': sessionCookie });
     } else {
-      redirect(response, '/', [sessionCookie, cookie(CSRF_COOKIE_NAME, '', request, { sameSite: 'Strict', maxAge: 0 })]);
+      redirect(response, returnTo, [sessionCookie, cookie(CSRF_COOKIE_NAME, '', request, { sameSite: 'Strict', maxAge: 0 })]);
     }
   } catch (error) {
     failure(
@@ -245,9 +248,11 @@ export async function handleHubAuthRoute(context: HubRouteContext, request: Inco
   if (method === 'GET' && pathname === '/auth/login') {
     const providers = context.hub.providers();
     if (providers.length === 1) {
-      redirect(response, `/auth/${encodeURIComponent(providers[0].id)}/start`);
+      const returnTo = sanitizeReturnTo(url.searchParams.get('returnTo'));
+      const suffix = returnTo === '/' ? '' : `?returnTo=${encodeURIComponent(returnTo)}`;
+      redirect(response, `/auth/${encodeURIComponent(providers[0].id)}/start${suffix}`);
     } else {
-      sendHtml(response, 200, renderProviderList(providers));
+      sendHtml(response, 200, renderProviderList(providers, undefined, sanitizeReturnTo(url.searchParams.get('returnTo'))));
     }
 
     return true;

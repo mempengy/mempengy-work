@@ -75,7 +75,9 @@ async function bootstrap() {
 
         if (!boot.authenticated && boot.host.auth === 'hub') {
           // A Hub signs in on its own pages, never in the app's.
-          window.location.assign('/auth/login');
+          // The Hub's pages come back here afterwards, so a Desktop sign-in request in the address is not lost.
+          const returnTo = `${window.location.pathname}${window.location.search}`;
+          window.location.assign(returnTo === '/' ? '/auth/login' : `/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
 
           return;
         }

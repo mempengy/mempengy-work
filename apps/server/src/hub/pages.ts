@@ -14,16 +14,17 @@ function layout(title: string, body: string): string {
 }
 
 /** The page that lists the sign-in methods. Every value is escaped; a module never supplies HTML. */
-export function renderProviderList(providers: ProviderSummary[], error?: string): string {
+export function renderProviderList(providers: ProviderSummary[], error?: string, returnTo = '/'): string {
+  const suffix = returnTo === '/' ? '' : `?returnTo=${encodeURIComponent(returnTo)}`;
   const links = providers
-    .map((provider) => `<a class="button" href="/auth/${encodeURIComponent(provider.id)}/start">${escapeHtml(provider.displayName)}</a>`)
+    .map((provider) => `<a class="button" href="/auth/${encodeURIComponent(provider.id)}/start${escapeHtml(suffix)}">${escapeHtml(provider.displayName)}</a>`)
     .join('');
 
   return layout('Sign in', `<h1>Sign in</h1>${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}${links}`);
 }
 
 /** The form for a credentials sign-in, built from the module's `fields`, on the Hub's own origin. */
-export function renderCredentialsForm(provider: ProviderSummary, csrfToken: string, error?: string): string {
+export function renderCredentialsForm(provider: ProviderSummary, csrfToken: string, error?: string, returnTo = '/'): string {
   const fields = (provider.fields ?? [])
     .map(
       (field) =>
@@ -33,7 +34,7 @@ export function renderCredentialsForm(provider: ProviderSummary, csrfToken: stri
 
   return layout(
     `Sign in with ${provider.displayName}`,
-    `<h1>${escapeHtml(provider.displayName)}</h1>${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}<form method="post" action="/auth/${encodeURIComponent(provider.id)}/login"><input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">${fields}<button type="submit">Sign in</button></form>`
+    `<h1>${escapeHtml(provider.displayName)}</h1>${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}<form method="post" action="/auth/${encodeURIComponent(provider.id)}/login"><input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}"><input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${fields}<button type="submit">Sign in</button></form>`
   );
 }
 
