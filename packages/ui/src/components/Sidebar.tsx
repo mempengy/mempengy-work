@@ -81,8 +81,8 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
       <div class="h-full overflow-hidden">
         <aside class="flex h-full min-w-0 flex-col" style={{ width: effSidebarW() }}>
           <div class={cn('h-12 shrink-0', open && 'drag')} />
-          <SidebarNav />
           <PlaceSwitch />
+          <SidebarNav />
           <WorkspaceMenu
             workspaces={workspaces}
             activeWs={activeWs}

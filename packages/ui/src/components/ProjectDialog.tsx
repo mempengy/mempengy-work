@@ -1,6 +1,5 @@
-import { Cloud, Monitor } from 'lucide-preact';
+import { Check, ChevronDown, Cloud, Monitor } from 'lucide-preact';
 import type { Place } from '@mempengy/shared/places';
-import { cn } from '@/lib/utils';
 import { places, placeOf } from '../state/library';
 import { useEffect, useState } from 'preact/hooks';
 import type { ProjectInfo } from '@mempengy/shared/ipc';
@@ -9,6 +8,7 @@ import { Modal } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from './ui/menu';
 import { Select } from './ui/select';
 import { Textarea } from './ui/textarea';
 import { api } from '@/api';
@@ -120,65 +120,36 @@ function useProjectForm(open: boolean, project: ProjectInfo | null, workspaceId:
 
 function ProjectTarget({ hosts, target, onPick }: { hosts: Place[]; target: string | null; onPick: (id: string) => void }) {
   const words = copy.sidebar.footer;
-  const capabilities = hosts.find((host) => host.id === target)?.capabilities ?? [];
-  const hasLiveBrowser = capabilities.includes('livestreamBrowser');
+  const selectedHost = target ? hosts.find((host) => host.id === target) : null;
+  const currentId = target ?? '';
+  const currentLabel = selectedHost?.name ?? words.computer;
 
   return (
-    <div class="space-y-2.5">
-      <div class="space-y-1.5">
-        <Label>{words.runsOnLabel}</Label>
-        <div class="grid grid-cols-2 gap-1 rounded-lg border bg-muted p-1">
-          <button
-            type="button"
-            aria-pressed={!target}
-            onClick={() => onPick('')}
-            class={cn(
-              'flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-all',
-              !target ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Monitor size={14} />
-            {words.localTarget}
-          </button>
-          <button
-            type="button"
-            aria-pressed={!!target}
-            onClick={() => onPick(hosts[0].id)}
-            class={cn(
-              'flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-all',
-              target ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Cloud size={14} />
-            {words.cloudTarget}
-          </button>
-        </div>
-      </div>
-      {target && (
-        <div class="enter space-y-2.5 rounded-lg border bg-sidebar p-3">
-          <div class="space-y-1">
-            <Label class="text-xs font-normal text-muted-foreground">{words.cloudHostLabel}</Label>
-            <Select value={target} onChange={(event) => onPick(event.currentTarget.value)}>
-              {hosts.map((host) => (
-                <option key={host.id} value={host.id}>
-                  {host.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            {hasLiveBrowser && (
-              <span class="inline-flex items-center gap-1.5 rounded-full border bg-card px-2 py-0.5 text-[11px] font-medium text-success">
-                <span class="size-1.5 rounded-full bg-success" />
-                {words.cloudCapabilityLiveBrowser}
-              </span>
-            )}
-            <span class="inline-flex items-center gap-1.5 rounded-full border bg-card px-2 py-0.5 text-[11px] text-muted-foreground">
-              {words.cloudCapabilityNoScreen}
-            </span>
-          </div>
-        </div>
-      )}
+    <div class="space-y-1.5">
+      <Label>{words.runsOnLabel}</Label>
+      <Menu>
+        <MenuTrigger asChild>
+          <Button variant="outline" size="sm" class="h-9 w-full justify-start gap-2 rounded-md border bg-background px-3 text-xs font-medium shadow-none">
+            {selectedHost ? <Cloud size={14} class="shrink-0 text-primary" /> : <Monitor size={14} class="shrink-0 text-primary" />}
+            <span class="min-w-0 flex-1 truncate text-left">{currentLabel}</span>
+            <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
+          </Button>
+        </MenuTrigger>
+        <MenuContent align="start" class="w-[var(--radix-dropdown-menu-trigger-width)]">
+          <MenuItem onSelect={() => onPick('')}>
+            <Monitor size={13} class="shrink-0 text-muted-foreground" />
+            <span class="flex-1 truncate">{words.computer}</span>
+            {currentId === '' && <Check size={14} class="shrink-0 text-primary" />}
+          </MenuItem>
+          {hosts.map((host) => (
+            <MenuItem key={host.id} onSelect={() => onPick(host.id)}>
+              <Cloud size={13} class="shrink-0 text-muted-foreground" />
+              <span class="flex-1 truncate">{host.name}</span>
+              {currentId === host.id && <Check size={14} class="shrink-0 text-primary" />}
+            </MenuItem>
+          ))}
+        </MenuContent>
+      </Menu>
     </div>
   );
 }
@@ -239,8 +210,8 @@ export function ProjectDialog({
       description={code ? copy.dialogs.project.codeDetail : copy.dialogs.project.workDetail}
     >
       <form onSubmit={submit} class="space-y-4">
-        {!project && hosts.length > 0 && <ProjectTarget hosts={hosts} target={target} onPick={selectPlace} />}
         <NameFields name={name} onName={setName} workspaceId={wsId} onWorkspace={setWsId} />
+        {!project && hosts.length > 0 && <ProjectTarget hosts={hosts} target={target} onPick={selectPlace} />}
 
         {isCloudWeb ? (
           code ? (
@@ -257,7 +228,16 @@ export function ProjectDialog({
               <p class="text-xs text-muted-foreground">{copy.dialogs.project.cloudCodeHint}</p>
             </div>
           ) : (
-            <p class="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{copy.dialogs.project.cloudWorkNote}</p>
+            <p class="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              {(() => {
+                const selectedHost = target ? hosts.find((host) => host.id === target) : null;
+                if (!selectedHost) {
+                  return copy.dialogs.project.cloudWorkNote;
+                }
+
+                return copy.sidebar.footer.cloudProjectNote(selectedHost.name, selectedHost.capabilities.includes('livestreamBrowser'));
+              })()}
+            </p>
           )
         ) : (
           <FolderField isCode={code} folders={folders} missing={missing} error={folderError} onFolders={setFolders} onPick={(at) => void pick(at)} />

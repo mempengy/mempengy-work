@@ -28,7 +28,7 @@ export function Card({
   children
 }: {
   avatar: ComponentChildren;
-  title: string;
+  title: ComponentChildren;
   status: ComponentChildren;
   on: boolean;
   actions?: ComponentChildren;

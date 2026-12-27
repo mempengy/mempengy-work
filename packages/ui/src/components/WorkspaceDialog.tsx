@@ -1,4 +1,4 @@
-import { Cloud, Monitor } from 'lucide-preact';
+import { Check, ChevronDown, Cloud, Monitor } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { WorkspaceInfo } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
@@ -9,34 +9,39 @@ import { Modal } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
-import { Select } from './ui/select';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from './ui/menu';
 
 function WorkspaceLocation({ targetPlace, onPick, isAvailable }: { targetPlace: string; onPick: (id: string) => void; isAvailable: boolean }) {
   const hosts = places.value;
+  const selectedHost = targetPlace ? hosts.find((host) => host.id === targetPlace) : null;
+  const currentLabel = !isAvailable ? copy.dialogs.workspace.hostUnavailable : (selectedHost?.name ?? copy.sidebar.footer.computer);
 
   return (
     <div class="enter space-y-1.5">
       <Label>{copy.dialogs.workspace.location}</Label>
-      <div class="flex items-center gap-2 rounded-md border bg-background px-2.5">
-        {targetPlace ? <Cloud size={14} class="shrink-0 text-primary" /> : <Monitor size={14} class="shrink-0 text-primary" />}
-        <Select
-          value={targetPlace}
-          class="h-8 flex-1 border-0 bg-transparent px-0 text-xs font-medium shadow-none focus-visible:ring-0"
-          onChange={(event) => onPick((event.target as HTMLSelectElement).value)}
-        >
-          {!isAvailable && (
-            <option disabled value={targetPlace}>
-              {copy.dialogs.workspace.hostUnavailable}
-            </option>
-          )}
-          <option value="">{copy.sidebar.footer.computer}</option>
+      <Menu>
+        <MenuTrigger asChild>
+          <Button variant="outline" size="sm" class="h-9 w-full justify-start gap-2 rounded-md border bg-background px-3 text-xs font-medium shadow-none">
+            {targetPlace ? <Cloud size={14} class="shrink-0 text-primary" /> : <Monitor size={14} class="shrink-0 text-primary" />}
+            <span class="min-w-0 flex-1 truncate text-left">{currentLabel}</span>
+            <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
+          </Button>
+        </MenuTrigger>
+        <MenuContent align="start" class="w-[var(--radix-dropdown-menu-trigger-width)]">
+          <MenuItem onSelect={() => onPick('')}>
+            <Monitor size={13} class="shrink-0 text-muted-foreground" />
+            <span class="flex-1 truncate">{copy.sidebar.footer.computer}</span>
+            {targetPlace === '' && <Check size={14} class="shrink-0 text-primary" />}
+          </MenuItem>
           {hosts.map((host) => (
-            <option key={host.id} value={host.id}>
-              {host.name}
-            </option>
+            <MenuItem key={host.id} onSelect={() => onPick(host.id)}>
+              <Cloud size={13} class="shrink-0 text-muted-foreground" />
+              <span class="flex-1 truncate">{host.name}</span>
+              {targetPlace === host.id && <Check size={14} class="shrink-0 text-primary" />}
+            </MenuItem>
           ))}
-        </Select>
-      </div>
+        </MenuContent>
+      </Menu>
     </div>
   );
 }

@@ -27,11 +27,11 @@ export default {
     mainNote: (name: string | number | null | undefined) => `Commands run in the main folder. ${name} can read and edit all of them.`,
     allowedNote: 'Added from the approval card with “Always allow”. They still run in the sandbox.',
     instructionsExample: 'Optional context, conventions, or rules that apply to every chat in this project…',
-    workDetail: 'Projects group related chats, share instructions, and can optionally use folders on disk.',
+    workDetail: 'Group related chats, shared instructions, and files in one place.',
     overlap: (picked: string | number | null | undefined, clash: string | number | null | undefined) =>
       `${picked} overlaps ${clash}. A project's folders cannot contain one another.`,
     codeDetail: 'A code project works in a folder on your computer. Chats in it read, edit and run commands there.',
-    cloudWorkNote: 'Files are stored in your cloud folder automatically. You can drag and drop files into the project anytime.',
+    cloudWorkNote: 'Files are saved in your cloud folder automatically. You can drag and drop files into the project anytime.',
     cloudCodeFolder: 'Repository URL or server folder',
     cloudCodePlaceholder: 'https://github.com/org/repo.git or /path/on/server',
     cloudCodeHint: 'Paste a Git repository URL to clone it, or enter an existing folder path on the server.',
@@ -46,7 +46,7 @@ export default {
     hostUnavailable: 'This cloud is unavailable. Choose an available location.',
     creationFailed: 'The host did not return the new workspace.',
     example: 'e.g. Work, Personal, Client Acme',
-    detail: 'Workspaces organize your projects without requiring a folder on disk.'
+    detail: 'Workspaces organize your projects without requiring a folder on your computer.'
   },
   search: {
     esc: 'esc',

@@ -83,18 +83,6 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined, placeId: stri
     ...settingsSections(placeId, capabilitiesForPlace(placeId))
       .filter((section) => section.group === 'system')
       .map((section) => ({ id: section.id, group: copy.settings.tabs.groups.system, label: section.label, icon: section.icon, blurb: section.blurb(name) })),
-    ...(window.pengy?.surface === 'electron'
-      ? [
-          {
-            id: 'clouds',
-            group: copy.settings.tabs.groups.system,
-            label: copy.sidebar.footer.cloudsSection,
-            icon: Cloud,
-            blurb: copy.sidebar.footer.connectHint,
-            environments: ['desktop'] as const
-          } as const
-        ]
-      : []),
     {
       id: 'data',
       group: copy.settings.tabs.groups.system,
@@ -110,6 +98,18 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined, placeId: stri
       icon: SlidersHorizontal,
       blurb: copy.settings.tabs.advanced.blurb(name)
     },
+    ...(window.pengy?.surface === 'electron'
+      ? [
+          {
+            id: 'clouds',
+            group: copy.sidebar.footer.appWideGroup,
+            label: copy.sidebar.footer.cloudsSection,
+            icon: Cloud,
+            blurb: copy.sidebar.footer.cloudsBlurb,
+            environments: ['desktop'] as const
+          } as const
+        ]
+      : []),
     {
       id: 'features',
       group: copy.settings.tabs.groups.experimental,
@@ -143,7 +143,12 @@ function SettingsNav({ entries, scope, onScope }: { entries: readonly ReturnType
   return (
     <nav class="flex min-h-0 w-52 shrink-0 flex-col border-r bg-sidebar p-3">
       <RadixDialog.Title class="shrink-0 px-2.5 pb-2 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
-      {places.value.length > 0 && <PlacePicker managing selected={scope} onPick={(id) => onScope(id ?? '')} class="mb-2 w-full shrink-0" />}
+      {places.value.length > 0 && (
+        <div class="mb-2 shrink-0 space-y-1">
+          <div class="px-2.5 text-[11px] text-muted-foreground">{copy.sidebar.footer.editingSettingsFor}</div>
+          <PlacePicker managing selected={scope} onPick={(id) => onScope(id ?? '')} class="w-full" />
+        </div>
+      )}
       <div class="scroll-y min-h-0 flex-1 pr-0.5">
         <RadixTabs.List aria-label={copy.settings.dialog.sections} class="flex flex-col gap-0.5">
           {entries.map((tab, i) => (

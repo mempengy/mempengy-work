@@ -23,7 +23,8 @@ import {
   workspaceTree
 } from '../state';
 import { completeLibrary, placeFilter, placeOf, places } from '../state/library';
-import { placeLabel } from './sidebar/PlacePicker';
+import { switchPlace } from '../state/navigation';
+import { PlacePicker } from './sidebar/PlacePicker';
 import { overlays, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from '../layout';
 import { cn } from '@/lib/utils';
 import { UNMOUNT_ON_CLOSE } from './ui/motion';
@@ -270,7 +271,7 @@ function SearchField({ query, onQuery, onKeyDown, activeRow }: SearchFieldProps)
         onInput={(e) => onQuery(e.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
-      {places.value.length > 0 && <span class="max-w-32 truncate text-xs text-muted-foreground">{placeLabel(placeFilter.value)}</span>}
+      {places.value.length > 0 && <PlacePicker managing selected={placeFilter.value} onPick={(id) => void switchPlace(id)} class="h-7 shrink-0 px-2" />}
       <kbd class="rounded-sm border px-1 font-mono text-[11px] text-muted-foreground">{copy.dialogs.search.esc}</kbd>
     </div>
   );
