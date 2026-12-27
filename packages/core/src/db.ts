@@ -7,6 +7,7 @@ import { OWNED_KINDS, ownerChatOfAsync } from './chat-owner';
 import { kindsWith } from '@mempengy/shared/thread-kinds';
 import type { AppDb, ThreadKind, ThreadsTable, TitleSource } from './domains';
 import { copy } from '@mempengy/themes/active';
+import { currentOwnerId, runAsOwner, runUnscoped } from './ownership';
 
 /** What a chat summary row carries for cross-chat inspection. */
 export interface ChatSummaryRow {
@@ -67,6 +68,8 @@ function toSummaryRow(
 
 export interface CachedThreadMeta {
   id: string;
+  /** Whose chat it is. */
+  ownerId: string;
   title: string;
   kind: ThreadKind | null;
   mode: ThreadMode;
@@ -88,6 +91,7 @@ export class ThreadStore {
     const existing = this.metaCache.get(row.id);
     this.metaCache.set(row.id, {
       id: row.id,
+      ownerId: row.owner_id,
       title: row.title,
       kind: row.kind,
       mode: row.mode,
@@ -102,10 +106,10 @@ export class ThreadStore {
 
   /** Populate the in-memory metadata cache for synchronous hook readers (called once at startup). */
   async hydrateCache(): Promise<void> {
-    const [rows, modeRows] = await Promise.all([
-      this.db.selectFrom('threads').selectAll().execute(),
-      this.db.selectFrom('chat_modes').select(['thread_id', 'feature']).execute()
-    ]);
+    // Everyone's chats: the cache is read by owner-less hooks, which look a chat up by its id.
+    const [rows, modeRows] = await runUnscoped(() =>
+      Promise.all([this.db.selectFrom('threads').selectAll().execute(), this.db.selectFrom('chat_modes').select(['thread_id', 'feature']).execute()])
+    );
     const modesByThread = new Map<string, string[]>();
     for (const row of modeRows) {
       const list = modesByThread.get(row.thread_id);
@@ -125,6 +129,21 @@ export class ThreadStore {
   /** Synchronous read of cached thread metadata for hot non-async hooks (`coreTools`, `run-hooks`, `snapshotHooked`). */
   cached(id: string): CachedThreadMeta | null {
     return this.metaCache.get(id) ?? null;
+  }
+
+  /** Whose chat this is, when it is known. */
+  ownerOf(id: string): string | undefined {
+    return this.metaCache.get(id)?.ownerId;
+  }
+
+  /**
+   * Runs `work` as the chat's owner. For what is done about a chat with no request behind it (a timer, a listener, a hook), where the
+   * owner of the stack is nobody's. A chat that is not known leaves the owner as it is.
+   */
+  runForChat<Result>(id: string, work: () => Result): Result {
+    const ownerId = this.ownerOf(id);
+
+    return ownerId === undefined ? work() : runAsOwner(ownerId, work);
   }
 
   /** Synchronous list of cached thread IDs for startup orphan sweeps. */
@@ -262,6 +281,7 @@ export class ThreadStore {
 
     this.metaCache.set(id, {
       id,
+      ownerId: currentOwnerId(),
       title: shownTitle,
       kind: 'chat',
       mode,

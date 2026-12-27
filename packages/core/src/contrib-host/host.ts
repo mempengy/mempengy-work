@@ -1,4 +1,5 @@
 import type { ImportShift } from '../transfer/shift';
+import { openOwnedFeatureDatabase } from './feature-ownership';
 import { ownerDirectory } from '../owned-stores';
 import { currentOwnerId } from '../ownership';
 import { join } from 'node:path';
@@ -18,6 +19,8 @@ import { registerPartRules } from '../agent/tools/claim-rules';
 import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, FeatureSkills, MainFeature } from './types';
 
 export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' | 'rootOf' | 'invalidateAgents' | 'spawnIsolated' | 'astGrep'> {
+  /** Runs work as a chat's owner. Left out, work runs as whoever is asking (the single-user app, and tests). */
+  runForChat?: FeatureContext['runForChat'];
   settingsDir: string;
   /** The feature's encrypted keys, by feature id. Left out (in tests), keys are kept in memory only. */
   secretsOf?: (feature: string) => FeatureContext['secrets'];
@@ -107,7 +110,7 @@ function contextFor(
     database: <Schema = unknown>(migrations: FeatureMigrations): Promise<FeatureDb<Schema>> => {
       let db = opened.get(id);
       if (!db) {
-        db = deps.openDatabase(id, migrations);
+        db = openOwnedFeatureDatabase(deps.openDatabase, id, migrations);
         opened.set(id, db);
       }
 
@@ -116,6 +119,7 @@ function contextFor(
     blobs: rootBlobs.scope(`contrib:${id}`),
     chat: deps.chat,
     resourceIdOf: deps.resourceIdOf,
+    runForChat: deps.runForChat ?? ((_threadId, work) => work()),
     rootOf: deps.rootOf,
     push: (contract, name, payload) => deps.send({ feature: contract.id, name, payload }),
     spawnIsolated: deps.spawnIsolated,
@@ -156,13 +160,13 @@ async function guardedAsync<Result>(id: string, what: string, run: () => Result 
 const allowed = (overrides: RunOverrides | undefined): RunOverrides | undefined =>
   overrides && { model: overrides.model, promptExtra: overrides.promptExtra, permissionCap: overrides.permissionCap };
 
-function guardedHooks(id: string, hooks: FeatureHooks): RunHooks {
+function guardedHooks(id: string, hooks: FeatureHooks, enter: FeatureContext['runForChat']): RunHooks {
   return {
-    options: (threadId) => guarded(id, 'options', () => allowed(hooks.options?.(threadId)), undefined),
-    notes: (threadId) => guarded(id, 'notes', () => hooks.notes?.(threadId) ?? [], []),
-    inbox: (threadId) => guarded(id, 'inbox', () => hooks.inbox?.(threadId) ?? [], []),
-    onEvent: (threadId, ev) => guarded(id, 'onEvent', () => hooks.onEvent?.(threadId, ev), undefined),
-    onTurnEnd: (threadId, outcome) => guarded(id, 'onTurnEnd', () => hooks.onTurnEnd?.(threadId, outcome), undefined)
+    options: (threadId) => guarded(id, 'options', () => enter(threadId, () => allowed(hooks.options?.(threadId))), undefined),
+    notes: (threadId) => guarded(id, 'notes', () => enter(threadId, () => hooks.notes?.(threadId) ?? []), []),
+    inbox: (threadId) => guarded(id, 'inbox', () => enter(threadId, () => hooks.inbox?.(threadId) ?? []), []),
+    onEvent: (threadId, ev) => guarded(id, 'onEvent', () => enter(threadId, () => hooks.onEvent?.(threadId, ev)), undefined),
+    onTurnEnd: (threadId, outcome) => guarded(id, 'onTurnEnd', () => enter(threadId, () => hooks.onTurnEnd?.(threadId, outcome)), undefined)
   };
 }
 
@@ -170,6 +174,7 @@ function guardedHooks(id: string, hooks: FeatureHooks): RunHooks {
 export async function createFeatureHost(features: readonly MainFeature[], deps: HostDeps) {
   const rootBlobs = deps.blobs ?? (await storageRegistry.openBlobStore('memory:'));
   const databases = new Map<string, Promise<FeatureDb<unknown>>>();
+  const enter: FeatureContext['runForChat'] = deps.runForChat ?? ((_threadId, work) => work());
   /** Who sent the call being answered, for `senderWindow`. Handlers start synchronously, so nothing else can change it before they read it. */
   const sender: { current: unknown } = { current: undefined };
   const running: (FeatureRuntime & { id: string })[] = [];
@@ -246,7 +251,7 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
     /** What the features want to know about the app's windows. */
     windowObservers: running.flatMap((feature) => (feature.windows ? [feature.windows] : [])),
     tools: () => running.flatMap((feature) => guarded(feature.id, 'tools', () => feature.tools?.() ?? [], [])),
-    hooks: running.flatMap((feature) => (feature.hooks ? [guardedHooks(feature.id, feature.hooks)] : [])),
+    hooks: running.flatMap((feature) => (feature.hooks ? [guardedHooks(feature.id, feature.hooks, enter)] : [])),
     /** `more` are the channels of what was made after setup (a feature that starts runs gives its handlers then). */
     registerIpc(handle: (channel: ContribChannel, listener: (event: unknown, ...args: unknown[]) => unknown) => void, more: FeatureIpc[] = []) {
       for (const ipc of [...running.map((feature) => feature.ipc), ...more]) {
@@ -267,8 +272,8 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
         }
       }
     },
-    threadDeleted: (threadId: string) => each('onThreadDeleted', (feature) => feature.onThreadDeleted?.(threadId)),
-    threadForked: (from: string, to: string) => each('onThreadForked', (feature) => feature.onThreadForked?.(from, to)),
+    threadDeleted: (threadId: string) => each('onThreadDeleted', (feature) => enter(threadId, () => feature.onThreadDeleted?.(threadId))),
+    threadForked: (from: string, to: string) => each('onThreadForked', (feature) => enter(to, () => feature.onThreadForked?.(from, to))),
     /** Each feature's part of an export, by feature id. A feature with nothing to give, or one that throws, is left out. */
     async exportData(): Promise<Record<string, unknown>> {
       const parts: Record<string, unknown> = {};
