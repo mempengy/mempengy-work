@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Transaction } from 'kysely';
-import type { AppDatabase } from './persistence/schema';
+import type { AppDatabase } from './domains';
 import type { BlockWrite } from '../shared/block-write';
 import { positionBetween } from '../shared/position-keys';
 

@@ -5,8 +5,7 @@ import type { SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
 import { sql, type Selectable } from 'kysely';
 import { OWNED_KINDS, ownerChatOfAsync } from './chat-owner';
 import { kindsWith } from '../shared/thread-kinds';
-import type { AppDb } from './persistence';
-import type { ThreadKind, ThreadsTable, TitleSource } from './persistence/schema';
+import type { AppDb, ThreadKind, ThreadsTable, TitleSource } from './domains';
 import { copy } from '../themes/active';
 
 /** What a chat summary row carries for cross-chat inspection. */
@@ -28,8 +27,7 @@ const sandboxHeirs = (): readonly ThreadKind[] => kindsWith('inheritsSandbox');
 const internalKinds = (): ThreadKind[] => ['side', 'agent', ...kindsWith('isInternal')];
 
 /** Legacy chats with a null kind are visible. */
-const excludeKinds = (column: string, kinds: ThreadKind[]) =>
-  sql<boolean>`(${sql.ref(column)} IS NULL OR ${sql.ref(column)} NOT IN (${sql.join(kinds)}))`;
+const excludeKinds = (column: string, kinds: ThreadKind[]) => sql<boolean>`(${sql.ref(column)} IS NULL OR ${sql.ref(column)} NOT IN (${sql.join(kinds)}))`;
 
 export const listedSql = (columnRef = 'kind') => excludeKinds(columnRef, HIDDEN_KINDS);
 export const userChatsOnlySql = (columnRef = 'kind') => excludeKinds(columnRef, internalKinds());
@@ -52,7 +50,9 @@ function toThreadRow(row: Selectable<ThreadsTable>, modesJoined: string | null |
   };
 }
 
-function toSummaryRow(row: Pick<Selectable<ThreadsTable>, 'id' | 'title' | 'kind' | 'mode' | 'project_id' | 'workspace_id' | 'parent_thread_id' | 'updated_at'>): ChatSummaryRow {
+function toSummaryRow(
+  row: Pick<Selectable<ThreadsTable>, 'id' | 'title' | 'kind' | 'mode' | 'project_id' | 'workspace_id' | 'parent_thread_id' | 'updated_at'>
+): ChatSummaryRow {
   return {
     id: row.id,
     title: row.title,
@@ -313,7 +313,8 @@ export class ThreadStore {
       .selectAll()
       .where(listedSql('kind'))
       .orderBy('updated_at', 'desc')
-      .orderBy(this.db.queries.threadOrder, 'desc')
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
       .execute();
 
     return this.hydrate(rows);
@@ -327,7 +328,8 @@ export class ThreadStore {
       .selectAll()
       .where(listedSql('kind'))
       .orderBy('updated_at', 'desc')
-      .orderBy(this.db.queries.threadOrder, 'desc')
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
       .limit(limit + 1)
       .offset(Math.max(0, Math.trunc(offset)))
       .execute();
@@ -337,7 +339,9 @@ export class ThreadStore {
 
   /** Titles match a prefix of every word, even for chats outside the loaded sidebar pages. */
   async searchTitles(query: string, mode: ThreadMode): Promise<ThreadRow[]> {
-    const match = this.db.queries.titleMatch(query);
+    const match = this.db.primitives.fullTextMatch({ indexName: 'thread_titles_fts', tableAlias: 'threads', columns: [sql<string>`threads.title`] }, query, {
+      prefixAll: true
+    });
     if (!match) {
       return [];
     }
@@ -349,7 +353,8 @@ export class ThreadStore {
       .where('mode', '=', mode)
       .where(match)
       .orderBy('updated_at', 'desc')
-      .orderBy(this.db.queries.threadOrder, 'desc')
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
       .limit(8)
       .execute();
 
@@ -381,9 +386,7 @@ export class ThreadStore {
     includeInternal?: boolean;
     limit?: number;
   } = {}): Promise<ChatSummaryRow[]> {
-    let query = this.db
-      .selectFrom('threads')
-      .select(['id', 'title', 'kind', 'mode', 'project_id', 'workspace_id', 'parent_thread_id', 'updated_at']);
+    let query = this.db.selectFrom('threads').select(['id', 'title', 'kind', 'mode', 'project_id', 'workspace_id', 'parent_thread_id', 'updated_at']);
 
     if (parentThreadId !== undefined && parentThreadId !== null) {
       query = query.where('parent_thread_id', '=', parentThreadId);
@@ -399,7 +402,7 @@ export class ThreadStore {
       }
     }
 
-    const rows = await query.orderBy('updated_at', 'desc').orderBy(this.db.queries.threadOrder, 'desc').limit(limit).execute();
+    const rows = await query.orderBy('updated_at', 'desc').orderBy('created_at', 'desc').orderBy('id', 'desc').limit(limit).execute();
 
     return rows.map(toSummaryRow);
   }
@@ -443,7 +446,11 @@ export class ThreadStore {
   }
 
   async setPlan(id: string, on: boolean): Promise<void> {
-    await this.db.updateTable('threads').set({ plan: on ? 1 : 0 }).where('id', '=', id).execute();
+    await this.db
+      .updateTable('threads')
+      .set({ plan: on ? 1 : 0 })
+      .where('id', '=', id)
+      .execute();
     const cached = this.metaCache.get(id);
     if (cached) {
       cached.plan = on;
@@ -453,7 +460,11 @@ export class ThreadStore {
   /** A feature switches one of its modes on or off for a chat. */
   async setMode(id: string, feature: string, on: boolean): Promise<void> {
     if (on) {
-      await this.db.insertInto('chat_modes').values({ thread_id: id, feature }).onConflict((oc) => oc.doNothing()).execute();
+      await this.db
+        .insertInto('chat_modes')
+        .values({ thread_id: id, feature })
+        .onConflict((oc) => oc.doNothing())
+        .execute();
       this.metaCache.get(id)?.modes.add(feature);
     } else {
       await this.db.deleteFrom('chat_modes').where('thread_id', '=', id).where('feature', '=', feature).execute();
@@ -476,7 +487,11 @@ export class ThreadStore {
   }
 
   async setSandbox(id: string, isEnabled: boolean): Promise<void> {
-    await this.db.updateTable('threads').set({ sandbox: isEnabled ? 1 : 0 }).where('id', '=', id).execute();
+    await this.db
+      .updateTable('threads')
+      .set({ sandbox: isEnabled ? 1 : 0 })
+      .where('id', '=', id)
+      .execute();
     const cached = this.metaCache.get(id);
     if (cached) {
       cached.sandbox = isEnabled;
@@ -597,7 +612,10 @@ export class ThreadStore {
   }
 
   /** A new thread set up like `sourceId`, with nothing said in it yet: `TranscriptStore.copy` brings the messages. */
-  async clone(sourceId: string, { title, titleSource, parentId = sourceId }: { title?: string; titleSource?: TitleSource; parentId?: string } = {}): Promise<ThreadRow> {
+  async clone(
+    sourceId: string,
+    { title, titleSource, parentId = sourceId }: { title?: string; titleSource?: TitleSource; parentId?: string } = {}
+  ): Promise<ThreadRow> {
     const source = await this.get(sourceId);
     if (!source) {
       throw new Error(copy.system.chats.conversationNotFound);
@@ -643,7 +661,8 @@ export class ThreadStore {
       .select(['side_chats.source_type', 'side_chats.source_label', 'side_chats.quote'])
       .where('threads.parent_thread_id', '=', parentId)
       .orderBy('threads.updated_at', 'desc')
-      .orderBy(this.db.queries.threadOrder, 'desc')
+      .orderBy('threads.created_at', 'desc')
+      .orderBy('threads.id', 'desc')
       .execute();
 
     const modes = await this.modesFor(rows.map((row) => row.id));

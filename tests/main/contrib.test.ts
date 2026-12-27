@@ -1,4 +1,4 @@
-import { localFeatureDatabases } from '../../src/main/persistence/sqlite-features';
+import { openFeatureDatabases } from '../support/db-fixture';
 import '../renderer/page-stub';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +24,7 @@ function fakeDeps() {
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
-    openDatabase: localFeatureDatabases(join(dir, 'databases')),
+    openDatabase: openFeatureDatabases(join(dir, 'databases')),
     chat: (id) => (id === 'c1' || id === 'side' ? { id, mode: 'work', title: id } : undefined),
     resourceIdOf: (id) => (id === 'side' ? 'c1' : id),
     rootOf: () => null,

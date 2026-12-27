@@ -2,8 +2,7 @@ import type { Selectable } from 'kysely';
 import { followQuotes } from '../shared/follow-quote';
 import { joinBlocks } from '../shared/block-merge';
 import { anchorAt, placeQuote, type QuoteAnchor, type Span } from '../shared/quote-anchor';
-import type { AppDb } from './persistence';
-import type { CommentsTable } from './persistence/schema';
+import type { AppDb, CommentsTable } from './domains';
 
 /** A comment whose words an edit took away. */
 export interface LostComment {
@@ -73,11 +72,7 @@ function locate(row: Row, blocks: CommentBlock[]): { quote: string; span: Span }
  * are in, so it is followed inside them however they move, and an edit elsewhere does not touch it. Returns the open comments that
  * have just lost their words; those are left as they were, so that the words coming back finds them.
  */
-export async function followComments(
-  db: AppDb,
-  { threadId, docId }: { threadId: string; docId: number },
-  blocks: CommentBlock[]
-): Promise<LostComment[]> {
+export async function followComments(db: AppDb, { threadId, docId }: { threadId: string; docId: number }, blocks: CommentBlock[]): Promise<LostComment[]> {
   const rows = await db
     .selectFrom('comments')
     .selectAll()

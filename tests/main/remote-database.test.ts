@@ -6,18 +6,18 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { emptyCheckpoint } from '@langchain/langgraph-checkpoint';
 import { DatabaseSaver } from '../../src/main/agent/checkpointer';
-import { migrationModules as computer } from '../../contrib/computer/server/migrations';
-import { migrationModules as worker } from '../../contrib/worker/server/migrations';
-import { migrationModules as review } from '../../contrib/code-review/server/migrations';
-import { migrationModules as huddle } from '../../contrib/huddle/server/migrations';
+import { migrations as computer } from '../../contrib/computer/server/migrations';
+import { migrations as worker } from '../../contrib/worker/server/migrations';
+import { migrations as review } from '../../contrib/code-review/server/migrations';
+import { migrations as huddle } from '../../contrib/huddle/server/migrations';
 import { HuddleRecords } from '../../contrib/huddle/server/records';
 import { HuddleStore } from '../../contrib/huddle/server/store';
 import type { HuddleDatabase } from '../../contrib/huddle/server/db-types';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { ThreadStore } from '../../src/main/db';
-import { openAppDatabase } from '../../src/main/persistence';
-import { backendFromUrl } from '../../src/main/persistence/remote';
+import { openAppDatabase } from '../../src/main/domains';
+import { storageRegistry } from '../../src/main/storage';
 import { TranscriptStore } from '../../src/main/transcript-store';
 import { exportAll } from '../../src/main/transfer/export';
 import { applyImport } from '../../src/main/transfer/import';
@@ -27,13 +27,13 @@ import { bootCore } from '../../src/main/server/boot-core';
 const postgres = process.env.PENGY_TEST_POSTGRES;
 const mysql = process.env.PENGY_TEST_MYSQL;
 const backends = {
-  postgres: postgres ? () => backendFromUrl(postgres)! : undefined,
-  mysql: mysql ? () => backendFromUrl(mysql)! : undefined
+  postgres: postgres ? () => storageRegistry.openDatabase(postgres) : undefined,
+  mysql: mysql ? () => storageRegistry.openDatabase(mysql) : undefined
 };
 
 for (const [name, make] of Object.entries(backends)) {
   test(`${name} core and feature database contracts`, { skip: !make }, async () => {
-    const backend = make!();
+    const backend = await make!();
     const db = await openAppDatabase(backend);
     const threads = new ThreadStore(db);
     const transcripts = new TranscriptStore(db, threads);
@@ -106,7 +106,7 @@ for (const [name, make] of Object.entries(backends)) {
     const dataDir = mkdtempSync(join(tmpdir(), 'pengy-remote-'));
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
-        const core = await bootCore({ dataDir, database: make!(), ...createNodePlatform({ appVersion: 'test' }) });
+        const core = await bootCore({ dataDir, database: await make!(), ...createNodePlatform({ appVersion: 'test' }) });
         try {
           assert.ok(await core.handlers['app:library']('test'));
         } finally {
@@ -121,8 +121,8 @@ for (const [name, make] of Object.entries(backends)) {
 
 test('transfer between PostgreSQL and MySQL in both directions', { skip: !postgres || !mysql }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-transfer-'));
-  const first = await openAppDatabase(backends.postgres!());
-  const second = await openAppDatabase(backends.mysql!());
+  const first = await openAppDatabase(await backends.postgres!());
+  const second = await openAppDatabase(await backends.mysql!());
   try {
     for (const [source, target] of [
       [first, second],

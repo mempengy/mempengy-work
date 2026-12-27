@@ -4,8 +4,8 @@ import type { AgentEvent, ThreadMode } from '../shared/events';
 import type { Attachment } from '../shared/attachments';
 import type { ContentHit, ThreadItem } from '../shared/ipc';
 import { listedSql, userChatsOnlySql, type ThreadStore } from './db';
-import type { AppDb } from './persistence';
-import type { ThreadKind } from './persistence/schema';
+import type { AppDb, ThreadKind } from './domains';
+import { buildSearchSnippet } from './storage';
 import type { TurnRecord } from './snapshots';
 
 /** What is kept of a message the user sent. */
@@ -98,7 +98,11 @@ export class TranscriptStore {
       ...Object.fromEntries(Object.entries(trees).filter(([, value]) => value !== undefined)),
       ...(Object.keys(folders).length ? { folders } : {})
     };
-    await this.db.updateTable('items').set({ json: JSON.stringify(saved) }).where('id', '=', itemId).execute();
+    await this.db
+      .updateTable('items')
+      .set({ json: JSON.stringify(saved) })
+      .where('id', '=', itemId)
+      .execute();
   }
 
   /** What the folder looked like around one turn, or null when that message is gone. */
@@ -155,12 +159,7 @@ export class TranscriptStore {
    */
   async trailingCompactionCut(threadId: string): Promise<{ beforeItemId: number; upToCheckpointId?: string | null } | null> {
     await this.flush(threadId);
-    const rows = await this.db
-      .selectFrom('items')
-      .select(['id', 'kind', 'json'])
-      .where('thread_id', '=', threadId)
-      .orderBy('id', 'desc')
-      .execute();
+    const rows = await this.db.selectFrom('items').select(['id', 'kind', 'json']).where('thread_id', '=', threadId).orderBy('id', 'desc').execute();
     let cut: { beforeItemId: number; upToCheckpointId?: string | null } | null = null;
     let inCompactRun = false;
     for (const row of rows) {
@@ -240,7 +239,7 @@ export class TranscriptStore {
       .selectFrom('items')
       .select('id')
       .where('thread_id', '=', threadId)
-      .where(this.db.queries.containsText(text))
+      .where(this.db.primitives.substringContains(sql`json`, text))
       .limit(1)
       .executeTakeFirst();
 
@@ -296,13 +295,49 @@ export class TranscriptStore {
    * ends with `run_end` too (reason "interrupted"), so those are not listed.
    */
   async orphanedRuns(): Promise<string[]> {
-    return this.db.queries.orphanedRuns(this.db);
+    const eventType = this.db.primitives.jsonExtract(sql`i.json`, 'type');
+    const result = await sql<{ thread_id: string }>`
+      SELECT t.id AS thread_id FROM threads t
+      WHERE (
+        SELECT ${eventType} FROM items i
+        WHERE i.thread_id = t.id AND i.kind = 'event'
+          AND ${eventType} IN ('run_start', 'run_end')
+        ORDER BY i.id DESC LIMIT 1
+      ) = 'run_start'`.execute(this.db);
+
+    return result.rows.map((row) => row.thread_id);
+  }
+
+  private async searchItems(query: string, filters: ReturnType<typeof sql>[], limit: number): Promise<ScopedContentHit[]> {
+    const messageText = this.db.primitives.jsonExtract(sql`i.json`, 'text');
+    const eventType = this.db.primitives.jsonExtract(sql`i.json`, 'type');
+    const namespace = this.db.primitives.jsonExtract(sql`i.json`, 'ns');
+    const match = this.db.primitives.fullTextMatch({ indexName: 'items_fts', tableAlias: 'i', columns: [sql<string>`coalesce(${messageText}, '')`] }, query);
+    if (!match) {
+      return [];
+    }
+
+    const where = sql.join([match, ...filters], sql` AND `);
+    const result = await sql<ScopedContentHit>`
+      SELECT t.id AS ${sql.id('threadId')}, t.title, t.kind, t.mode, t.updated_at AS ${sql.id('updatedAt')}, coalesce(${messageText}, '') AS snippet
+      FROM items i JOIN threads t ON t.id = i.thread_id
+      WHERE (i.kind = 'user' OR (i.kind = 'event' AND ${eventType} = 'token' AND ${namespace} = '[]'))
+        AND ${where}
+      ORDER BY i.id DESC LIMIT ${limit * 5}`.execute(this.db);
+
+    const seen = new Set<string>();
+
+    return result.rows
+      .filter((row) => !seen.has(row.threadId) && !!seen.add(row.threadId))
+      .slice(0, limit)
+      .map((row) => ({ ...row, snippet: buildSearchSnippet(row.snippet, query) }));
   }
 
   /** Chats whose messages match `query`, best first, one hit per chat. Words match by prefix, so results follow the typing. */
   async search(query: string, limit = 20): Promise<ContentHit[]> {
     await this.flushAll();
-    const rows = await this.db.queries.searchContent(this.db, query, [listedSql('t.kind')], limit);
+    const rows = await this.searchItems(query, [listedSql('t.kind')], limit);
+
     return rows.map(({ threadId, snippet }) => ({ threadId, snippet }));
   }
 
@@ -343,7 +378,7 @@ export class TranscriptStore {
       }
     }
 
-    return this.db.queries.searchContent(this.db, query, conditions, limit);
+    return this.searchItems(query, conditions, limit);
   }
 
   /** Whether any saved transcript still refers to this shown item. */
@@ -393,6 +428,6 @@ export class TranscriptStore {
   }
 
   private async insert(threadId: string, kind: string, payload: unknown, at = Date.now()): Promise<number> {
-    return this.db.queries.insertItem(this.db, { thread_id: threadId, kind, json: JSON.stringify(payload), at });
+    return this.db.primitives.insertReturningId(this.db, this.db.insertInto('items').values({ thread_id: threadId, kind, json: JSON.stringify(payload), at }));
   }
 }

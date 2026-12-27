@@ -1,11 +1,11 @@
 // Locks on document sections stay with their section as the text changes, and the store itself refuses another agent's change.
 import { saveText } from './save-text';
-import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { wrapTestDb } from '../support/db-fixture';
 import { replaceByTool } from './edit-text';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../../src/main/migrations';
+import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { ClaimStore, locksOf } from '../../src/main/claims';
@@ -23,23 +23,24 @@ async function setup() {
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapSqliteDatabase(db));
-  const claims = new ClaimStore(wrapSqliteDatabase(db), (actor) => (actor === critic ? 'Critic' : 'Legal'));
+  const store = new ArtifactStore(wrapTestDb(db));
+  const claims = new ClaimStore(wrapTestDb(db), (actor) => (actor === critic ? 'Critic' : 'Legal'));
   store.locks = locksOf(claims, () => undefined);
   const access = { store: claims, areRequired: () => true, changed: () => undefined };
   const actorOf = (id: string): Actor => (id.startsWith('m') ? `agent:${id}` : 'persona');
   const tools = Object.fromEntries(
-    artifactTools(store, new CommentStore(wrapSqliteDatabase(db)), { resourceThreadId: () => 't1', actorOf, claims: access }).map((each) => [each.name, each])
+    artifactTools(store, new CommentStore(wrapTestDb(db)), { resourceThreadId: () => 't1', actorOf, claims: access }).map((each) => [each.name, each])
   );
   const call = async (name: string, args: Record<string, unknown>, thread: string) =>
     String(
       await (tools[name] as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread } })
     );
-  const { id } = (await store.create('t1', 'Brief', DOC));
+  const { id } = await store.create('t1', 'Brief', DOC);
   const claim = (part: string, thread = 'm1') => call('artifact_claim', { artifact_id: id, part }, thread);
-  const edit = async (oldText: string, newText: string, thread = 'm2') => replaceByTool(call, store, { threadId: 't1', docId: id, thread }, { oldText, newText });
+  const edit = async (oldText: string, newText: string, thread = 'm2') =>
+    replaceByTool(call, store, { threadId: 't1', docId: id, thread }, { oldText, newText });
   const text = async () => (await store.get('t1', id))!.markdown;
-  const userSaves = async (change: (markdown: string) => string) => (await saveText(store, 't1', id, change(await text())));
+  const userSaves = async (change: (markdown: string) => string) => await saveText(store, 't1', id, change(await text()));
   const partsOf = async () => (await claims.list(id)).map((held) => `${held.actor} ${held.part}`);
 
   return { store, claims, id, call, claim, edit, text, userSaves, partsOf };
@@ -49,9 +50,9 @@ test('renaming a heading keeps its lock, whether the holder or the user renames 
   const { claim, edit, userSaves, partsOf } = await setup();
   await claim('heading:Pricing');
   await edit('## Pricing', '## Costs', 'm1');
-  assert.deepEqual((await partsOf()), ['agent:m1 heading:Costs']);
+  assert.deepEqual(await partsOf(), ['agent:m1 heading:Costs']);
   await userSaves((markdown) => markdown.replace('## Costs', '## Fees'));
-  assert.deepEqual((await partsOf()), ['agent:m1 heading:Fees']);
+  assert.deepEqual(await partsOf(), ['agent:m1 heading:Fees']);
   assert.match(await edit('Ten.', 'Twelve.'), HELD);
 });
 
@@ -89,7 +90,7 @@ test('the lock of a section the user removes goes with it, and does not pass to 
   const { claim, userSaves, partsOf } = await setup();
   await claim('heading:Pricing');
   await userSaves((markdown) => markdown.replace('## Pricing\n\nTen.\n\n', ''));
-  assert.deepEqual((await partsOf()), []);
+  assert.deepEqual(await partsOf(), []);
 });
 
 test('the store refuses another agent, and never the user', async () => {
@@ -97,20 +98,20 @@ test('the store refuses another agent, and never the user', async () => {
   await claim('heading:Pricing');
   const changed = (await text()).replace('Ten.', 'Twelve.');
   await assert.rejects(() => store.write('t1', id, { markdown: changed, actor: legal }), HELD);
-  await assert.rejects(async () => (await store.write('t1', id, { markdown: (await text()).replace('## Pricing\n\nTen.\n\n', ''), actor: legal })), HELD);
-  (await store.write('t1', id, { markdown: changed, actor: critic }));
+  await assert.rejects(async () => await store.write('t1', id, { markdown: (await text()).replace('## Pricing\n\nTen.\n\n', ''), actor: legal }), HELD);
+  await store.write('t1', id, { markdown: changed, actor: critic });
   await userSaves((markdown) => markdown.replace('Twelve.', 'Nine.'));
   assert.match(await text(), /Nine\./);
-  const [version] = (await store.versions('t1', id));
-  (await store.restore('t1', id, version.id, { actor: 'user' }));
+  const [version] = await store.versions('t1', id);
+  await store.restore('t1', id, version.id, { actor: 'user' });
 });
 
 test('a canvas under a page lock is not renamed by another agent', async () => {
   const { store, claims } = await setup();
-  const canvas = (await store.create('t1', 'Mockup', HTML, { kind: 'html' }));
-  (await claims.claim(canvas.id, 'page', critic, 60_000));
+  const canvas = await store.create('t1', 'Mockup', HTML, { kind: 'html' });
+  await claims.claim(canvas.id, 'page', critic, 60_000);
   await assert.rejects(() => store.rename('t1', canvas.id, 'Other', { actor: legal }), HELD);
-  (await store.rename('t1', canvas.id, 'Mine', { actor: 'user' }));
+  await store.rename('t1', canvas.id, 'Mine', { actor: 'user' });
 });
 
 test('a paragraph is locked on its own, and the rest of its section stays free', async () => {
@@ -152,11 +153,11 @@ test('a member that cannot take a section takes the paragraph it wrote in it', a
   userSaves((markdown) => markdown.replace('Ten.', 'Ten.\n\nMonthly.'));
   await claim('block:Ten.');
   assert.match(await edit('Monthly.', 'Yearly.'), /Changed/);
-  assert.deepEqual((await partsOf()), ['agent:m1 block:Ten.', 'agent:m2 block:Yearly.']);
+  assert.deepEqual(await partsOf(), ['agent:m1 block:Ten.', 'agent:m2 block:Yearly.']);
 });
 
 test('text before the first section is locked by paragraph', async () => {
   const { edit, partsOf } = await setup();
   await edit('Intro.', 'Summary.', 'm1');
-  assert.deepEqual((await partsOf()), ['agent:m1 block:Summary.']);
+  assert.deepEqual(await partsOf(), ['agent:m1 block:Summary.']);
 });

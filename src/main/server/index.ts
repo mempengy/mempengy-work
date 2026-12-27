@@ -2,8 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { backendFromUrl } from '../persistence/remote';
-import { LocalBlobStore } from '../persistence';
+import { storageRegistry } from '../storage';
 import { createNodePlatform } from '../platform';
 import { bootCore } from './boot-core';
 import { startHttpServer } from './http-server';
@@ -23,11 +22,11 @@ async function main() {
   const staticDir = resolve(argValue('--static-dir') ?? join(process.cwd(), 'out/renderer'));
 
   mkdirSync(dataDir, { recursive: true });
-  const blobs = new LocalBlobStore(join(dataDir, 'blobs'));
+  const blobs = await storageRegistry.openBlobStore(process.env.PENGY_BLOB_URL, { defaultDir: dataDir });
   const { platform, events } = createNodePlatform({ appVersion: '0.1.0' });
 
   const publicUrl = argValue('--public-url') ?? process.env['PENGY_PUBLIC_URL'];
-  const core = await bootCore({ dataDir, platform, events, blobs, publicUrl, database: backendFromUrl(process.env.PENGY_DATABASE_URL) });
+  const core = await bootCore({ dataDir, platform, events, blobs, publicUrl, databaseUrl: process.env.PENGY_DATABASE_URL });
 
   const running = await startHttpServer(
     {

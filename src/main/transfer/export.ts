@@ -3,7 +3,7 @@ import { createReadStream, createWriteStream, lstatSync, readdirSync, renameSync
 import { join, relative, sep } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import yazl from 'yazl';
-import type { AppDb } from '../persistence';
+import type { AppDb } from '../domains';
 import { schemaVersionOf } from './schema-version';
 import { encodeRow, featurePath, FORMAT, FORMAT_VERSION, MANIFEST, tablePath, TABLES, type Manifest, type ManifestFile, type TableName } from './format';
 import { copy } from '../../themes/active';

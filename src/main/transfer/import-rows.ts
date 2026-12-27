@@ -1,6 +1,6 @@
 import type { ImportShift } from './shift';
 import { sql, type Kysely } from 'kysely';
-import type { AppDatabase } from '../persistence';
+import type { AppDatabase } from '../domains';
 import { join, basename, sep } from 'node:path';
 import { copy } from '../../themes/active';
 import { ImportError } from './import-error';
@@ -181,7 +181,9 @@ export async function insertRows(options: ImportOptions, manifest: Manifest, tem
       for (const table of inFile) {
         await insertTable(pending, table, temporaryDir);
       }
-      await options.db.queries.afterImport?.(tx);
+      for (const table of ['artifacts', 'comments'] as const) {
+        await options.db.primitives.syncSequence?.(tx, table, 'id');
+      }
       return pending;
     });
   } catch (e) {

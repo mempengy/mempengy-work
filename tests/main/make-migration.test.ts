@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { diffSchemas, inferMigrationName, makeMigrationForTarget, slugifyMigrationName } from '../../scripts/make-migration';
-import { col, defineSchema } from '../../src/main/persistence/schema-dsl';
+import { col, defineSchema } from '../../src/main/storage';
 
 test('slugifyMigrationName converts names to safe snake_case', () => {
   assert.equal(slugifyMigrationName('Add Priority Column!'), 'add_priority_column');
@@ -79,8 +79,8 @@ test('makeMigrationForTarget diffs schema.ts against _snapshot.json and generate
     assert.ok(existsSync(first.indexPath!));
 
     const firstSource = readFileSync(first.filePath!, 'utf8');
-    assert.match(firstSource, /createTable\("demo_items"\)/);
-    assert.match(firstSource, /autoIdColumn\(dialect\)/);
+    assert.match(firstSource, /migration\.createTable\("demo_items"/);
+    assert.match(firstSource, /"type": "autoId"/);
 
     // Running again with no schema changes is a no-op.
     const noop = await makeMigrationForTarget(root, 'demo');
@@ -114,7 +114,7 @@ test('makeMigrationForTarget diffs schema.ts against _snapshot.json and generate
     assert.equal(second.name, '0002_add_tags_to_demo_items');
     assert.ok(existsSync(second.filePath!));
     const secondSource = readFileSync(second.filePath!, 'utf8');
-    assert.match(secondSource, /alterTable\("demo_items"\)\.addColumn\("tags"/);
+    assert.match(secondSource, /migration\.addColumn\("demo_items", "tags"/);
 
     const barrel = readFileSync(second.indexPath!, 'utf8');
     assert.match(barrel, /0001_initial/);

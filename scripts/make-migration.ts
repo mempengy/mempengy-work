@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { ColumnDef, IndexDef, SchemaDef, TableDef } from '../src/main/persistence/schema-dsl';
+import type { ColumnDef, FullTextIndexDef, IndexDef, SchemaDef, TableDef } from '../src/main/storage/contracts/schema';
 
 const MIGRATION_FILE = /^(\d{4})_([a-z0-9_]+)\.ts$/;
 const SNAPSHOT_FILE = '_snapshot.json';
@@ -12,7 +12,16 @@ export type SchemaOperation =
   | { kind: 'addColumn'; table: string; column: string; def: ColumnDef }
   | { kind: 'dropColumn'; table: string; column: string; previous: ColumnDef }
   | { kind: 'createIndex'; table: string; index: IndexDef }
-  | { kind: 'dropIndex'; table: string; index: IndexDef };
+  | { kind: 'dropIndex'; table: string; index: IndexDef }
+  | { kind: 'createFullTextIndex'; table: string; index: FullTextIndexDef }
+  | { kind: 'dropFullTextIndex'; table: string; index: FullTextIndexDef };
+
+export interface MigrationTargetInfo {
+  id: string;
+  schemaPath: string;
+  migrationsDir: string;
+  importPath: string;
+}
 
 /** Converts a free-form migration name into a safe snake_case slug. */
 export function slugifyMigrationName(raw: string): string {
@@ -28,18 +37,32 @@ export function slugifyMigrationName(raw: string): string {
   return slug;
 }
 
-/** Resolves the schema file and migrations directory for `'core'` or a `contrib/<feature>` folder. */
-export function targetPaths(repoRoot: string, target: string): { schemaPath: string; migrationsDir: string; isCore: boolean } {
-  if (target === 'core') {
+/** Resolves the schema file, migrations directory, and contract import path for a domain (`domain:<id>`) or contrib feature (`<id>`). */
+export function targetPaths(repoRoot: string, target: string): MigrationTargetInfo {
+  if (target.startsWith('domain:')) {
+    const domainId = target.slice('domain:'.length);
+    if (!/^[a-z0-9-]+$/.test(domainId)) {
+      throw new Error(`Invalid domain name "${domainId}".`);
+    }
+
+    const domainDir = join(repoRoot, 'src/main/domains', domainId);
+    if (!existsSync(domainDir)) {
+      throw new Error(`Domain folder not found: src/main/domains/${domainId}`);
+    }
+
+    const migrationsDir = join(domainDir, 'migrations');
+    const storagePath = relative(migrationsDir, join(repoRoot, 'src/main/storage')).replaceAll('\\', '/');
+
     return {
-      schemaPath: join(repoRoot, 'src/main/persistence/schema-def.ts'),
-      migrationsDir: join(repoRoot, 'src/main/persistence/migrations'),
-      isCore: true
+      id: target,
+      schemaPath: join(domainDir, 'schema.ts'),
+      migrationsDir,
+      importPath: storagePath
     };
   }
 
   if (!/^[a-z0-9-]+$/.test(target)) {
-    throw new Error(`Invalid feature name "${target}". Use "core" or a contrib feature id (lowercase letters, digits, hyphens).`);
+    throw new Error(`Invalid feature name "${target}". Use "domain:<name>" or a contrib feature id (lowercase letters, digits, hyphens).`);
   }
 
   const featureDir = join(repoRoot, 'contrib', target);
@@ -47,18 +70,28 @@ export function targetPaths(repoRoot: string, target: string): { schemaPath: str
     throw new Error(`Feature folder not found: contrib/${target}`);
   }
 
+  const migrationsDir = join(featureDir, 'server/migrations');
+  const featureApiPath = relative(migrationsDir, join(repoRoot, 'src/feature-api/main')).replaceAll('\\', '/');
+
   return {
+    id: target,
     schemaPath: join(featureDir, 'server/schema.ts'),
-    migrationsDir: join(featureDir, 'server/migrations'),
-    isCore: false
+    migrationsDir,
+    importPath: featureApiPath
   };
 }
 
-/** Discovers all targets that define a declarative schema (`core` + any `contrib/<feature>/server/schema.ts`). */
+/** Discovers all schema targets uniformly across `src/main/domains/*` and `contrib/*`. */
 export function discoverSchemaTargets(repoRoot: string): string[] {
   const targets: string[] = [];
-  if (existsSync(join(repoRoot, 'src/main/persistence/schema-def.ts'))) {
-    targets.push('core');
+
+  const domainsDir = join(repoRoot, 'src/main/domains');
+  if (existsSync(domainsDir)) {
+    for (const entry of readdirSync(domainsDir, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name))) {
+      if (entry.isDirectory() && existsSync(join(domainsDir, entry.name, 'schema.ts'))) {
+        targets.push(`domain:${entry.name}`);
+      }
+    }
   }
 
   const contribDir = join(repoRoot, 'contrib');
@@ -73,23 +106,27 @@ export function discoverSchemaTargets(repoRoot: string): string[] {
   return targets;
 }
 
-/** Computes the ordered list of schema operations needed to move from `previous` to `next`. */
+/** Computes the ordered list of DB-agnostic schema operations needed to move from `previous` to `next`. */
 export function diffSchemas(previous: SchemaDef, next: SchemaDef): SchemaOperation[] {
   const ops: SchemaOperation[] = [];
   const prevTables = previous.tables;
   const nextTables = next.tables;
 
-  // 1. New tables (with their indexes)
+  // 1. New tables (with their indexes and full-text indexes)
   for (const [table, def] of Object.entries(nextTables)) {
     if (!(table in prevTables)) {
       ops.push({ kind: 'createTable', table, def });
       for (const index of def.indexes ?? []) {
         ops.push({ kind: 'createIndex', table, index });
       }
+
+      for (const ftIndex of def.fullTextIndexes ?? []) {
+        ops.push({ kind: 'createFullTextIndex', table, index: ftIndex });
+      }
     }
   }
 
-  // 2. Modified tables (added/dropped columns and indexes)
+  // 2. Modified tables (added/dropped columns, indexes, and full-text indexes)
   for (const [table, nextDef] of Object.entries(nextTables)) {
     const prevDef = prevTables[table];
     if (!prevDef) {
@@ -124,11 +161,32 @@ export function diffSchemas(previous: SchemaDef, next: SchemaDef): SchemaOperati
         ops.push({ kind: 'createIndex', table, index: nextIndex });
       }
     }
+
+    const prevFullText = new Map((prevDef.fullTextIndexes ?? []).map((index) => [index.name, index]));
+    const nextFullText = new Map((nextDef.fullTextIndexes ?? []).map((index) => [index.name, index]));
+
+    for (const [name, prevIndex] of prevFullText) {
+      const nextIndex = nextFullText.get(name);
+      if (!nextIndex || JSON.stringify(nextIndex) !== JSON.stringify(prevIndex)) {
+        ops.push({ kind: 'dropFullTextIndex', table, index: prevIndex });
+      }
+    }
+
+    for (const [name, nextIndex] of nextFullText) {
+      const prevIndex = prevFullText.get(name);
+      if (!prevIndex || JSON.stringify(nextIndex) !== JSON.stringify(prevIndex)) {
+        ops.push({ kind: 'createFullTextIndex', table, index: nextIndex });
+      }
+    }
   }
 
   // 3. Dropped tables
   for (const [table, prevDef] of Object.entries(prevTables)) {
     if (!(table in nextTables)) {
+      for (const ftIndex of prevDef.fullTextIndexes ?? []) {
+        ops.push({ kind: 'dropFullTextIndex', table, index: ftIndex });
+      }
+
       ops.push({ kind: 'dropTable', table, previous: prevDef });
     }
   }
@@ -142,7 +200,9 @@ export function inferMigrationName(previous: SchemaDef, ops: readonly SchemaOper
     return 'initial';
   }
 
-  const nonIndexOps = ops.filter((op) => op.kind !== 'createIndex' && op.kind !== 'dropIndex');
+  const nonIndexOps = ops.filter(
+    (op) => op.kind !== 'createIndex' && op.kind !== 'dropIndex' && op.kind !== 'createFullTextIndex' && op.kind !== 'dropFullTextIndex'
+  );
   if (nonIndexOps.length === 1) {
     const only = nonIndexOps[0];
     if (only.kind === 'createTable') {
@@ -164,11 +224,11 @@ export function inferMigrationName(previous: SchemaDef, ops: readonly SchemaOper
 
   if (ops.length === 1) {
     const only = ops[0];
-    if (only.kind === 'createIndex') {
+    if (only.kind === 'createIndex' || only.kind === 'createFullTextIndex') {
       return slugifyMigrationName(`add_index_${only.index.name}`);
     }
 
-    if (only.kind === 'dropIndex') {
+    if (only.kind === 'dropIndex' || only.kind === 'dropFullTextIndex') {
       return slugifyMigrationName(`drop_index_${only.index.name}`);
     }
   }
@@ -192,205 +252,88 @@ function nextSequenceNumber(dir: string): string {
   return String(max + 1).padStart(4, '0');
 }
 
-function renderColumnCall(column: string, def: ColumnDef): string {
-  if (def.type === 'autoId') {
-    return `.addColumn(${JSON.stringify(column)}, idColumn.type, (col) => idColumn.build(col))`;
-  }
-
-  const typeExpr = def.type === 'binary' ? 'binaryType' : JSON.stringify(def.type);
-  const chain: string[] = [];
-  if (def.primaryKey) {
-    chain.push('primaryKey()');
-  }
-
-  if (def.notNull) {
-    chain.push('notNull()');
-  }
-
-  if (def.default !== undefined) {
-    chain.push(`defaultTo(${JSON.stringify(def.default)})`);
-  }
-
-  if (def.references) {
-    chain.push(`references(${JSON.stringify(`${def.references.table}.${def.references.column}`)})`);
-    if (def.references.onDelete) {
-      chain.push(`onDelete(${JSON.stringify(def.references.onDelete)})`);
-    }
-  }
-
-  if (chain.length === 0) {
-    return `.addColumn(${JSON.stringify(column)}, ${typeExpr})`;
-  }
-
-  return `.addColumn(${JSON.stringify(column)}, ${typeExpr}, (col) => col.${chain.join('.')})`;
+function stripIndexes(def: TableDef): TableDef {
+  return {
+    columns: def.columns,
+    ...(def.primaryKey?.length ? { primaryKey: def.primaryKey } : {})
+  };
 }
 
-function renderOperation(op: SchemaOperation): string {
-  switch (op.kind) {
-    case 'createTable': {
-      const lines = [`    db.schema`, `      .createTable(${JSON.stringify(op.table)})`, `      .ifNotExists()`];
-      for (const [column, def] of Object.entries(op.def.columns)) {
-        lines.push(`      ${renderColumnCall(column, def)}`);
-      }
-
-      if (op.def.primaryKey?.length) {
-        lines.push(`      .addPrimaryKeyConstraint(${JSON.stringify(`${op.table}_pk`)}, ${JSON.stringify(op.def.primaryKey)})`);
-      }
-
-      return lines.join('\n');
-    }
-
-    case 'dropTable':
-      return `    db.schema.dropTable(${JSON.stringify(op.table)}).ifExists()`;
-
-    case 'addColumn':
-      return `    db.schema.alterTable(${JSON.stringify(op.table)})${renderColumnCall(op.column, op.def)}`;
-
-    case 'dropColumn':
-      return `    db.schema.alterTable(${JSON.stringify(op.table)}).dropColumn(${JSON.stringify(op.column)})`;
-
-    case 'createIndex': {
-      const uniquePart = op.index.unique ? '.unique()' : '';
-      const colsPart =
-        op.index.columns.length === 1
-          ? `.column(${JSON.stringify(op.index.columns[0])})`
-          : `.columns(${JSON.stringify(op.index.columns)})`;
-
-      return `    db.schema.createIndex(${JSON.stringify(op.index.name)}).ifNotExists()${uniquePart}.on(${JSON.stringify(op.table)})${colsPart}`;
-    }
-
-    case 'dropIndex':
-      return `    db.schema.dropIndex(${JSON.stringify(op.index.name)}).ifExists()`;
-  }
-}
-
-function renderDownOperation(op: SchemaOperation): string | null {
+function renderUpStep(op: SchemaOperation): string {
   switch (op.kind) {
     case 'createTable':
-      return `    db.schema.dropTable(${JSON.stringify(op.table)}).ifExists()`;
+      return `  await migration.createTable(${JSON.stringify(op.table)}, ${JSON.stringify(stripIndexes(op.def), null, 2).replace(/\n/g, '\n  ')});`;
+    case 'dropTable':
+      return `  await migration.dropTable(${JSON.stringify(op.table)});`;
     case 'addColumn':
-      return `    db.schema.alterTable(${JSON.stringify(op.table)}).dropColumn(${JSON.stringify(op.column)})`;
+      return `  await migration.addColumn(${JSON.stringify(op.table)}, ${JSON.stringify(op.column)}, ${JSON.stringify(op.def)});`;
+    case 'dropColumn':
+      return `  await migration.dropColumn(${JSON.stringify(op.table)}, ${JSON.stringify(op.column)});`;
     case 'createIndex':
-      return `    db.schema.dropIndex(${JSON.stringify(op.index.name)}).ifExists()`;
+      return `  await migration.createIndex(${JSON.stringify(op.table)}, ${JSON.stringify(op.index)});`;
+    case 'dropIndex':
+      return `  await migration.dropIndex(${JSON.stringify(op.table)}, ${JSON.stringify(op.index.name)});`;
+    case 'createFullTextIndex':
+      return `  await migration.createFullTextIndex(${JSON.stringify(op.table)}, ${JSON.stringify(op.index)});`;
+    case 'dropFullTextIndex':
+      return `  await migration.dropFullTextIndex(${JSON.stringify(op.table)}, ${JSON.stringify(op.index.name)});`;
+  }
+}
+
+function renderDownStep(op: SchemaOperation): string | null {
+  switch (op.kind) {
+    case 'createTable':
+      return `  await migration.dropTable(${JSON.stringify(op.table)});`;
+    case 'addColumn':
+      return `  await migration.dropColumn(${JSON.stringify(op.table)}, ${JSON.stringify(op.column)});`;
+    case 'createIndex':
+      return `  await migration.dropIndex(${JSON.stringify(op.table)}, ${JSON.stringify(op.index.name)});`;
+    case 'createFullTextIndex':
+      return `  await migration.dropFullTextIndex(${JSON.stringify(op.table)}, ${JSON.stringify(op.index.name)});`;
     default:
       return null;
   }
 }
 
-function renderMigrationFile(isCore: boolean, name: string, ops: readonly SchemaOperation[]): string {
-  const usesAutoId = ops.some(
-    (op) =>
-      (op.kind === 'createTable' && Object.values(op.def.columns).some((column) => column.type === 'autoId')) ||
-      (op.kind === 'addColumn' && op.def.type === 'autoId')
-  );
-  const usesBinary = ops.some(
-    (op) =>
-      (op.kind === 'createTable' && Object.values(op.def.columns).some((column) => column.type === 'binary')) ||
-      (op.kind === 'addColumn' && op.def.type === 'binary')
-  );
-
-  const helperImports: string[] = [];
-  if (usesAutoId) {
-    helperImports.push('autoIdColumn');
-  }
-
-  if (usesBinary) {
-    helperImports.push('binaryColumnType');
-  }
-
-  const imports: string[] = [`import type { Compilable, Kysely } from 'kysely';`];
-  if (isCore) {
-    imports.push(`import type { SqlDialect } from '../database';`);
-    if (helperImports.length > 0) {
-      imports.push(`import { ${helperImports.join(', ')} } from '../migrator';`);
-    }
-  } else {
-    const specifiers = [...helperImports, 'type SqlDialect'];
-    imports.push(`import { ${specifiers.join(', ')} } from '../../../../src/feature-api/main';`);
-  }
-
-  const dialectParam = usesAutoId || usesBinary ? 'dialect: SqlDialect' : '_dialect: SqlDialect';
-  const setupLines: string[] = [];
-  if (usesAutoId) {
-    setupLines.push('  const idColumn = autoIdColumn(dialect);');
-  }
-
-  if (usesBinary) {
-    setupLines.push('  const binaryType = binaryColumnType(dialect);');
-  }
-
-  const upBodies = ops.map(renderOperation).join(',\n\n');
-  const downBodies = [...ops]
+function renderMigrationFile(importPath: string, name: string, ops: readonly SchemaOperation[]): string {
+  const upSteps = ops.map(renderUpStep).join('\n');
+  const downSteps = [...ops]
     .reverse()
-    .map(renderDownOperation)
+    .map(renderDownStep)
     .filter((line): line is string => line !== null);
 
   const downBlock =
-    downBodies.length > 0
+    downSteps.length > 0
       ? `
-export function down(_dialect: SqlDialect) {
-  return async (db: Kysely<unknown>): Promise<void> => {
-    const steps: Compilable<unknown>[] = [
-${downBodies.join(',\n')}
-    ];
-    for (const step of steps) {
-      await (step as unknown as { execute(): Promise<unknown> }).execute();
-    }
-  };
+export async function down(migration: MigrationBuilder): Promise<void> {
+${downSteps.join('\n')}
 }
 `
       : '';
 
   return `// Auto-generated by scripts/make-migration.ts — migration ${name}
-${imports.join('\n')}
+import type { MigrationBuilder } from '${importPath}';
 
-export function builders(db: Kysely<unknown>, ${dialectParam}): Compilable<unknown>[] {
-${setupLines.length ? `${setupLines.join('\n')}\n\n` : ''}  return [
-${upBodies}
-  ];
-}
-
-export function up(dialect: SqlDialect) {
-  return async (db: Kysely<unknown>): Promise<void> => {
-    for (const step of builders(db, dialect)) {
-      await (step as unknown as { execute(): Promise<unknown> }).execute();
-    }
-  };
+export async function up(migration: MigrationBuilder): Promise<void> {
+${upSteps}
 }
 ${downBlock}`;
 }
 
-function renderEmptyMigrationFile(isCore: boolean, name: string): string {
-  const dialectImport = isCore
-    ? `import type { SqlDialect } from '../database';`
-    : `import type { SqlDialect } from '../../../../src/feature-api/main';`;
-
-  return `import type { Compilable, Kysely } from 'kysely';
-${dialectImport}
+function renderEmptyMigrationFile(importPath: string, name: string): string {
+  return `import type { MigrationBuilder } from '${importPath}';
 
 /** Custom migration: ${name} */
-export function builders(_db: Kysely<unknown>, _dialect: SqlDialect): Compilable<unknown>[] {
-  return [];
-}
-
-export function up(dialect: SqlDialect) {
-  return async (db: Kysely<unknown>): Promise<void> => {
-    for (const step of builders(db, dialect)) {
-      await (step as unknown as { execute(): Promise<unknown> }).execute();
-    }
-  };
+export async function up(_migration: MigrationBuilder): Promise<void> {
+  // Add DB-agnostic migration steps here.
 }
 `;
 }
 
-export function rebuildIndexBarrel(dir: string, isCore: boolean): string {
+export function rebuildIndexBarrel(dir: string, importPath: string): string {
   const files = readdirSync(dir)
     .filter((file) => MIGRATION_FILE.test(file))
     .sort();
-
-  const headerImports = isCore
-    ? `import type { SqlDialect } from '../database';\nimport type { MigrationMap } from '../migrator';\nimport type { MigrationModule } from '../schema-dsl';`
-    : `import type { MigrationModule, SqlDialect } from '../../../../src/feature-api/main';`;
 
   const moduleImports = files.map((file) => {
     const stem = file.replace(/\.ts$/, '');
@@ -401,25 +344,16 @@ export function rebuildIndexBarrel(dir: string, isCore: boolean): string {
   const entries = files.map((file) => {
     const stem = file.replace(/\.ts$/, '');
 
-    return `  '${stem}': { up: m_${stem}.up(dialect) }`;
+    return `  '${stem}': m_${stem}`;
   });
 
-  const moduleList = files.map((file) => `  m_${file.replace(/\.ts$/, '')}`).join(',\n');
-  const returnType = isCore ? ': MigrationMap' : '';
-
   return `// Auto-generated by scripts/make-migration.ts — do not edit manually.
-${headerImports}
+import type { NamedMigrations } from '${importPath}';
 ${moduleImports.join('\n')}
 
-export const migrationModules: readonly MigrationModule[] = [
-${moduleList}
-];
-
-export function buildMigrations(dialect: SqlDialect)${returnType} {
-  return {
+export const migrations: NamedMigrations = {
 ${entries.join(',\n')}
-  };
-}
+};
 `;
 }
 
@@ -447,13 +381,9 @@ function readSnapshot(dir: string): SchemaDef {
   return JSON.parse(readFileSync(snapshotPath, 'utf8')) as SchemaDef;
 }
 
-/** Runs Django-style schema diff & migration generation for a single target (`core` or `contrib/<feature>`). */
-export async function makeMigrationForTarget(
-  repoRoot: string,
-  target: string,
-  options: MakeMigrationOptions = {}
-): Promise<MakeMigrationOutcome> {
-  const { schemaPath, migrationsDir, isCore } = targetPaths(repoRoot, target);
+/** Runs Django-style schema diff & DB-agnostic migration generation for a single target (`domain:<id>` or `<contrib-id>`). */
+export async function makeMigrationForTarget(repoRoot: string, target: string, options: MakeMigrationOptions = {}): Promise<MakeMigrationOutcome> {
+  const { schemaPath, migrationsDir, importPath } = targetPaths(repoRoot, target);
 
   if (options.empty) {
     if (!options.name) {
@@ -465,8 +395,8 @@ export async function makeMigrationForTarget(
     const name = `${seq}_${slugifyMigrationName(options.name)}`;
     const filePath = join(migrationsDir, `${name}.ts`);
     const indexPath = join(migrationsDir, 'index.ts');
-    writeFileSync(filePath, renderEmptyMigrationFile(isCore, name), 'utf8');
-    writeFileSync(indexPath, rebuildIndexBarrel(migrationsDir, isCore), 'utf8');
+    writeFileSync(filePath, renderEmptyMigrationFile(importPath, name), 'utf8');
+    writeFileSync(indexPath, rebuildIndexBarrel(migrationsDir, importPath), 'utf8');
 
     return { target, changed: true, name, filePath, indexPath, operations: [] };
   }
@@ -495,9 +425,9 @@ export async function makeMigrationForTarget(
 
   if (!options.checkOnly) {
     mkdirSync(migrationsDir, { recursive: true });
-    writeFileSync(filePath, renderMigrationFile(isCore, name, operations), 'utf8');
+    writeFileSync(filePath, renderMigrationFile(importPath, name, operations), 'utf8');
     writeFileSync(join(migrationsDir, SNAPSHOT_FILE), `${JSON.stringify(nextSchema, null, 2)}\n`, 'utf8');
-    writeFileSync(indexPath, rebuildIndexBarrel(migrationsDir, isCore), 'utf8');
+    writeFileSync(indexPath, rebuildIndexBarrel(migrationsDir, importPath), 'utf8');
   }
 
   return { target, changed: true, name, filePath, indexPath, operations };
@@ -528,7 +458,7 @@ async function main() {
   if (empty) {
     const [target, ...rest] = positional;
     if (!target || (!customName && rest.length === 0)) {
-      console.error('Usage: npm run make:migration -- --empty <core|feature-id> <name>');
+      console.error('Usage: npm run make:migration -- --empty <domain:id|feature-id> <name>');
       process.exit(1);
     }
 

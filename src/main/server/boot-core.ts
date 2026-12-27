@@ -15,7 +15,7 @@ import { createStores } from '../boot/stores';
 import { createHeadlessFrameServer } from '../frame-scheme';
 import { initializeOAuthThemeTokens } from '../oauth-page';
 import { appPaths } from '../paths';
-import type { BlobStore } from '../persistence';
+import type { BlobStore } from '../storage';
 import type { EventHub, HostPlatform } from '../platform/types';
 import { setEventHub } from '../push';
 import type { SessionStore } from '../sessions';
@@ -36,7 +36,9 @@ export interface CoreRuntime {
 
 export interface BootCoreOptions {
   database?: LibraryBackend;
+  databaseUrl?: string;
   blobs?: BlobStore;
+  blobUrl?: string;
   publicUrl?: string;
   dataDir: string;
   cacheDir?: string;
@@ -77,13 +79,13 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   initializeOAuthThemeTokens(loadOAuthThemeCss(options.appPath));
 
   const shutdown = new Shutdown();
-  const library = await openLibrary(paths, shutdown, options.database);
+  const library = await openLibrary(paths, shutdown, options.database, options.databaseUrl);
   const models = createModels(paths, shutdown, library, {
     cipher: platform.cipher,
     openExternal: (url) => void platform.openExternal(url)
   });
   const frames = createHeadlessFrameServer();
-  const stores = createStores(paths, models, library.projects, { frames, blobs: options.blobs });
+  const stores = createStores(paths, models, library.projects, { frames, blobs: options.blobs, blobUrl: options.blobUrl });
   const oauthCallbackHub = new OAuthCallbackHub();
   const oauthCallbackUrl = connectorCallbackUrl(options.publicUrl);
   const extensions = createExtensions(paths, models, shutdown, {
@@ -144,9 +146,9 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     appVersion: platform.appVersion
   });
 
-  const capabilities = [
-    ...new Set(['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])
-  ].filter((capability) => capability !== 'nativeBrowser');
+  const capabilities = [...new Set(['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])].filter(
+    (capability) => capability !== 'nativeBrowser'
+  );
 
   const workspaceFiles = new WorkspaceFiles({ projects: stores.projects, snapshots: runs.snapshots, openFolder: () => models.settings.workspace });
 

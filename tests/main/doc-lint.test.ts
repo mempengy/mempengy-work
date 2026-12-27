@@ -1,8 +1,8 @@
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../../src/main/migrations';
+import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
@@ -102,7 +102,7 @@ test('writes report broken syntax, and artifact_lint checks what is there', asyn
   const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const tools = artifactTools(new ArtifactStore(wrapSqliteDatabase(db)), new CommentStore(wrapSqliteDatabase(db)));
+  const tools = artifactTools(new ArtifactStore(wrapTestDb(db)), new CommentStore(wrapTestDb(db)));
   const call = async (name: string, args: object) =>
     String(await (tools.find((tool) => tool.name === name) as unknown as Invokable).invoke(args, { configurable: { thread_id: 't1' } }));
   const broken = fence('mermaid', 'flowchart LR\n  A[Start --> B');

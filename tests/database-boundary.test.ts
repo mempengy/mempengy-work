@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parse } from '@babel/parser';
-import { rebuildIndexBarrel } from '../scripts/make-migration';
+import { discoverSchemaTargets, rebuildIndexBarrel, targetPaths } from '../scripts/make-migration';
 
 const root = join(import.meta.dirname, '..');
 const engine = /sqlite/i;
@@ -50,7 +50,7 @@ function declaresName(node: Node, parent: Node, field: string): boolean {
 
 function violations(file: string, source: string): string[] {
   const problems: string[] = [];
-  const adapter = /(^|\/)sqlite(?:[-.]|\/)/i.test(file);
+  const adapter = file.startsWith('src/main/storage/providers/rdbms/sqlite/') || /(^|\/)sqlite(?:[-.]|\/)/i.test(file);
   const sharedApi = file.startsWith('src/feature-api/') && !adapter;
   const { program } = parse(source, { sourceType: 'unambiguous', plugins: ['typescript', ...(/\.[jt]sx$/.test(file) ? ['jsx' as const] : [])] });
 
@@ -87,6 +87,7 @@ function violations(file: string, source: string): string[] {
           if (binding && !node.shorthand) {
             checkName(child, node, 'id', carry || marked(child));
           }
+
           visit(child, node, key, carry);
         }
       }
@@ -98,23 +99,104 @@ function violations(file: string, source: string): string[] {
   return problems;
 }
 
-test('shared code declares SQLite identifiers only with an explicit marker', () => {
-  const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' }).split('\0');
-  const problems = files
-    .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && existsSync(join(root, file)))
-    .flatMap((file) => {
-      const source = readFileSync(join(root, file), 'utf8');
+function repoCodeFiles(): string[] {
+  return execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
+    .split('\0')
+    .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && existsSync(join(root, file)));
+}
 
-      return engine.test(source) || source.includes('\\u') ? violations(file, source) : [];
-    });
+test('shared code declares SQLite identifiers only with an explicit marker', () => {
+  const problems = repoCodeFiles().flatMap((file) => {
+    const source = readFileSync(join(root, file), 'utf8');
+
+    return engine.test(source) || source.includes('\\u') ? violations(file, source) : [];
+  });
   assert.deepEqual(problems, []);
 });
 
-test('the migration generator emits backend-neutral declarations for core and features', () => {
-  for (const dir of ['src/main/persistence/migrations', 'contrib/worker/server/migrations']) {
-    const generated = rebuildIndexBarrel(join(root, dir), dir.startsWith('src/'));
+test('RDBMS drivers (node:sqlite, pg, mysql2) are only imported inside their own provider folder', () => {
+  const driverRules: Array<{ driver: RegExp; allowedDir: string }> = [
+    { driver: /['"]node:sqlite['"]/, allowedDir: 'src/main/storage/providers/rdbms/sqlite/' },
+    { driver: /['"]pg['"]/, allowedDir: 'src/main/storage/providers/rdbms/postgres/' },
+    { driver: /['"]mysql2['"]/, allowedDir: 'src/main/storage/providers/rdbms/mysql/' }
+  ];
+
+  const problems: string[] = [];
+  for (const file of repoCodeFiles()) {
+    if (!file.startsWith('src/') && !file.startsWith('contrib/')) {
+      continue;
+    }
+
+    const source = readFileSync(join(root, file), 'utf8');
+    for (const { driver, allowedDir } of driverRules) {
+      if (!file.startsWith(allowedDir) && driver.test(source)) {
+        problems.push(`${file} imports driver matching ${driver} outside ${allowedDir}`);
+      }
+    }
+  }
+
+  assert.deepEqual(problems, []);
+});
+
+test('concrete storage providers are only imported inside src/main/storage/providers/ (and tests/support/db-fixture.ts)', () => {
+  const problems: string[] = [];
+  for (const file of repoCodeFiles()) {
+    if (file.startsWith('src/main/storage/providers/') || file === 'src/main/storage/registry.ts' || file === 'tests/support/db-fixture.ts') {
+      continue;
+    }
+
+    const source = readFileSync(join(root, file), 'utf8');
+    if (/(?:from|import\()\s*['"][^'"]*storage\/providers\//.test(source) || /\bnew\s+(?:LocalBlobStore|MemoryBlobStore)\b/.test(source)) {
+      problems.push(`${file} references concrete storage provider outside src/main/storage/providers/`);
+    }
+  }
+
+  assert.deepEqual(problems, []);
+});
+
+test('storage providers contain zero domain table or feature-specific column names', () => {
+  const domainNames =
+    /\b(artifacts_fts|thread_titles|items_fts|artifacts|artifact_versions|doc_blocks|lg_checkpoints|token_usage|huddles|huddle_inbox|review_sessions|file_path|recipient)\b/;
+  const problems: string[] = [];
+  for (const file of repoCodeFiles()) {
+    if (!file.startsWith('src/main/storage/providers/')) {
+      continue;
+    }
+
+    const stripped = readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+    const match = domainNames.exec(stripped);
+    if (match) {
+      problems.push(`${file} references domain identifier "${match[1]}"`);
+    }
+  }
+
+  assert.deepEqual(problems, []);
+});
+
+test('all domain and contrib migration files are 100% DB-agnostic', () => {
+  const problems: string[] = [];
+  for (const file of repoCodeFiles()) {
+    if (!/^(?:src\/main\/domains\/[^/]+|contrib\/[^/]+\/server)\/migrations\/\d{4}_.+\.ts$/.test(file)) {
+      continue;
+    }
+
+    const source = readFileSync(join(root, file), 'utf8');
+    if (/\bsql\.raw\b|\bSqlDialect\b|storage\/providers\//.test(source)) {
+      problems.push(`${file} contains dialect-specific migration code`);
+    }
+  }
+
+  assert.deepEqual(problems, []);
+});
+
+test('the migration generator emits backend-neutral declarations for all domains and features', () => {
+  const targets = discoverSchemaTargets(root);
+  assert.ok(targets.length >= 10, `expected core domains + contrib features, got ${targets.length}`);
+  for (const target of targets) {
+    const { migrationsDir, importPath } = targetPaths(root, target);
+    const generated = rebuildIndexBarrel(migrationsDir, importPath);
     assert.doesNotMatch(generated, engine);
-    assert.deepEqual(violations(`${dir}/index.ts`, generated), []);
+    assert.deepEqual(violations(`${target}/migrations/index.ts`, generated), []);
   }
 });
 

@@ -1,4 +1,4 @@
-import type { AppDb } from './persistence';
+import type { AppDb } from './domains';
 import { changesPart, isLockChanged, labelOf, partOfBlock } from './agent/tools/claim-rules';
 import { DocBlockStore } from './doc-blocks';
 import { ClaimLine, DEFAULT_CLAIM_ADVICE, type ClaimAdvice, type Wait } from './claim-line';
@@ -163,7 +163,12 @@ export class ClaimStore {
     const { part, blockId } = typeof wanted === 'string' ? { part: wanted, blockId: NO_BLOCK } : wanted;
     const now = this.now();
     const stale = (
-      await this.db.selectFrom('artifact_claims').select(['id', 'actor', 'expires_at']).where('artifact_id', '=', artifactId).where('expires_at', '<=', now).execute()
+      await this.db
+        .selectFrom('artifact_claims')
+        .select(['id', 'actor', 'expires_at'])
+        .where('artifact_id', '=', artifactId)
+        .where('expires_at', '<=', now)
+        .execute()
     ).filter((claim) => !this.isLive({ actor: claim.actor, expiresAt: claim.expires_at }));
     for (const claim of stale) {
       await this.db.deleteFrom('artifact_claims').where('id', '=', claim.id).execute();
@@ -186,10 +191,7 @@ export class ClaimStore {
     if (held) {
       await this.db.updateTable('artifact_claims').set({ expires_at: expiresAt }).where('id', '=', held.id).execute();
     } else {
-      await this.db
-        .insertInto('artifact_claims')
-        .values({ artifact_id: artifactId, part, block_id: blockId, actor, expires_at: expiresAt })
-        .execute();
+      await this.db.insertInto('artifact_claims').values({ artifact_id: artifactId, part, block_id: blockId, actor, expires_at: expiresAt }).execute();
     }
 
     await this.line.leave(artifactId, actor, part);
@@ -200,11 +202,7 @@ export class ClaimStore {
 
   /** Gives the part up: one block of that name when `blockId` is given. Other claims are left as they are. */
   async release(artifactId: number, part: string, actor: Actor, blockId?: string): Promise<void> {
-    let query = this.db
-      .deleteFrom('artifact_claims')
-      .where('artifact_id', '=', artifactId)
-      .where('part', '=', part)
-      .where('actor', '=', actor);
+    let query = this.db.deleteFrom('artifact_claims').where('artifact_id', '=', artifactId).where('part', '=', part).where('actor', '=', actor);
     if (blockId !== undefined) {
       query = query.where('block_id', '=', blockId);
     }

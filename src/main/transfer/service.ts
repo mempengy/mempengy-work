@@ -1,5 +1,5 @@
 import type { ImportShift } from './shift';
-import type { AppDb } from '../persistence';
+import type { AppDb } from '../domains';
 import type { DataProgress, DataUsage, ImportPreview } from '../../shared/ipc';
 import { exportFileName, threadToMarkdown } from '../../shared/export';
 import { copy } from '../../themes/active';

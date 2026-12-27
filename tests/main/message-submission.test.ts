@@ -176,9 +176,9 @@ test('a message that names more experts than a huddle starts with brings them al
 
 /** Writes a comment with this text, as the user does. */
 async function comment({ chat, commentAsks, artifacts }: Awaited<Awaited<ReturnType<typeof setup>>>, body: string) {
-  const document = (await artifacts.create(chat, 'Brief', '# Pricing\n\nHigh.\n'));
+  const document = await artifacts.create(chat, 'Brief', '# Pricing\n\nHigh.\n');
 
-  return (await commentAsks.add(chat, document.id, { quote: 'High.' }, body));
+  return await commentAsks.add(chat, document.id, { quote: 'High.' }, body);
 }
 
 test('a comment that mentions nobody asks nobody', async () => {

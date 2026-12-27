@@ -419,7 +419,8 @@ test('the core does not name the huddle', () => {
 test('headless persistence, server, boot, ipc, and node platform layers do not import electron at runtime', () => {
   const allowed = ['src/main/ipc/electron-ui.ts'];
   const headlessFiles = [
-    ...files('src/main/persistence'),
+    ...files('src/main/storage'),
+    ...files('src/main/domains'),
     ...files('src/main/server'),
     ...files('src/main/boot'),
     ...files('src/main/ipc'),

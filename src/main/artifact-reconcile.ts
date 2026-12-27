@@ -1,4 +1,4 @@
-import type { AppDb } from './persistence';
+import type { AppDb } from './domains';
 import type { Artifact } from '../shared/ipc';
 
 /**

@@ -7,8 +7,7 @@ import type { ProjectInfo, ProjectPatch, WorkspaceInfo, WorkspaceTree } from '..
 import { copy } from '../themes/active';
 import { ownerChatOfAsync } from './chat-owner';
 import { MAX_INSTRUCTIONS } from './instructions';
-import type { AppDb } from './persistence';
-import type { AppDatabase, ProjectsTable, WorkspacesTable } from './persistence/schema';
+import type { AppDatabase, AppDb, ProjectsTable, WorkspacesTable } from './domains';
 
 type DbLike = AppDb | Transaction<AppDatabase>;
 
@@ -257,13 +256,7 @@ export class ProjectStore {
       await this.deleteProject(project.id);
     }
 
-    const fallback = await this.db
-      .selectFrom('workspaces')
-      .select('id')
-      .where('id', '!=', id)
-      .orderBy('created_at', 'asc')
-      .limit(1)
-      .executeTakeFirst();
+    const fallback = await this.db.selectFrom('workspaces').select('id').where('id', '!=', id).orderBy('created_at', 'asc').limit(1).executeTakeFirst();
     if (fallback) {
       await this.db.updateTable('threads').set({ workspace_id: fallback.id }).where('workspace_id', '=', id).execute();
     }
@@ -297,7 +290,11 @@ export class ProjectStore {
       return project;
     }
 
-    await this.db.updateTable('projects').set({ extra_folders: JSON.stringify(extra) }).where('id', '=', project.id).execute();
+    await this.db
+      .updateTable('projects')
+      .set({ extra_folders: JSON.stringify(extra) })
+      .where('id', '=', project.id)
+      .execute();
 
     return { ...project, extraFolders: extra };
   }

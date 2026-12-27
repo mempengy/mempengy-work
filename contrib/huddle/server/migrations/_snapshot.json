@@ -3,16 +3,19 @@
     "huddles": {
       "columns": {
         "id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true,
           "notNull": true
         },
         "thread_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true
         },
         "status": {
-          "type": "text",
+          "type": "string",
+          "length": 64,
           "notNull": true
         },
         "goal": {
@@ -49,12 +52,14 @@
     "huddle_members": {
       "columns": {
         "thread_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true,
           "notNull": true
         },
         "huddle_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true,
           "references": {
             "table": "huddles",
@@ -63,7 +68,8 @@
           }
         },
         "hat_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true
         },
         "name": {
@@ -71,7 +77,8 @@
           "notNull": true
         },
         "status": {
-          "type": "text",
+          "type": "string",
+          "length": 64,
           "notNull": true
         },
         "note": {
@@ -80,12 +87,12 @@
           "default": ""
         },
         "on_call": {
-          "type": "integer",
+          "type": "boolean",
           "notNull": true,
           "default": 0
         },
         "assumptions": {
-          "type": "text",
+          "type": "json",
           "notNull": true,
           "default": "[]"
         },
@@ -110,7 +117,8 @@
           "primaryKey": true
         },
         "huddle_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true,
           "references": {
             "table": "huddles",
@@ -119,11 +127,13 @@
           }
         },
         "from": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true
         },
         "to": {
-          "type": "text"
+          "type": "string",
+          "length": 191
         },
         "root_id": {
           "type": "integer"
@@ -169,7 +179,8 @@
           "primaryKey": true
         },
         "huddle_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true,
           "references": {
             "table": "huddles",
@@ -178,7 +189,8 @@
           }
         },
         "asked_by": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true
         },
         "message_id": {
@@ -195,7 +207,7 @@
           "notNull": true
         },
         "options": {
-          "type": "text",
+          "type": "json",
           "notNull": true
         },
         "recommendation": {
@@ -209,7 +221,8 @@
           "default": ""
         },
         "status": {
-          "type": "text",
+          "type": "string",
+          "length": 64,
           "notNull": true,
           "default": "open"
         },
@@ -240,7 +253,8 @@
           "primaryKey": true
         },
         "recipient": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true
         },
         "message_id": {
@@ -253,7 +267,7 @@
           }
         },
         "delivered": {
-          "type": "integer",
+          "type": "boolean",
           "notNull": true,
           "default": 0
         }
@@ -271,7 +285,8 @@
     "hats": {
       "columns": {
         "id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true,
           "notNull": true
         },
@@ -280,7 +295,8 @@
           "notNull": true
         },
         "initials": {
-          "type": "text",
+          "type": "string",
+          "length": 32,
           "notNull": true
         },
         "color": {
@@ -311,12 +327,14 @@
     "chat_hats": {
       "columns": {
         "id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true,
           "notNull": true
         },
         "thread_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true
         },
         "name": {
@@ -324,7 +342,8 @@
           "notNull": true
         },
         "initials": {
-          "type": "text",
+          "type": "string",
+          "length": 32,
           "notNull": true
         },
         "color": {
@@ -360,7 +379,8 @@
     "huddle_teams": {
       "columns": {
         "id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true,
           "notNull": true
         },
@@ -369,7 +389,7 @@
           "notNull": true
         },
         "hat_ids": {
-          "type": "text",
+          "type": "json",
           "notNull": true
         },
         "created_at": {
@@ -381,12 +401,14 @@
     "huddle_focus": {
       "columns": {
         "thread_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true,
           "notNull": true
         },
         "hat_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true
         }
       }

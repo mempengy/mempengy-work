@@ -1,4 +1,4 @@
-import { localFeatureDatabases } from '../persistence/sqlite-features';
+import { storageRegistry } from '../storage';
 /**
  * Runs a single non-interactive agent task against a workspace folder using the same AgentService, tools, profiles,
  * and non-window contrib features as the desktop app.
@@ -276,7 +276,7 @@ export async function runHeadless(options: HeadlessRunOptions): Promise<Headless
     settingsDir: join(tempRoot, 'contrib-settings'),
     dataDir: join(tempRoot, 'contrib-data'),
     cacheDir: join(tempRoot, 'contrib-cache'),
-    openDatabase: localFeatureDatabases(join(tempRoot, 'contrib-db')),
+    openDatabase: (await storageRegistry.openDatabase(undefined, { featureDir: join(tempRoot, 'contrib-db') })).openFeature,
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf,

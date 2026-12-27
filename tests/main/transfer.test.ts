@@ -1,13 +1,12 @@
-import { openAppDatabase } from '../../src/main/persistence';
-import { createSqliteBackend, wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { openAppDatabase } from '../../src/main/domains';
+import { storageRegistry } from '../../src/main/storage';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, createWriteStream } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTestDb, type TestDb } from '../support/db-fixture';
+import { createTestDb, migrateDatabase, wrapTestDb, type TestDb } from '../support/db-fixture';
 import { test } from 'node:test';
 import yazl from 'yazl';
-import { migrateDatabase } from '../../src/main/migrations';
 import { COLUMN_RULES, NOT_EXPORTED, TABLES } from '../../src/main/transfer/format';
 import { exportAll } from '../../src/main/transfer/export';
 import { applyImport, ImportError, previewImport, shiftArtifactRefs } from '../../src/main/transfer/import';
@@ -58,7 +57,7 @@ function folders() {
 async function exportOf(db: TestDb, paths: ReturnType<typeof folders>) {
   const out = join(paths.root, 'out.zip');
   await exportAll({
-    db: wrapSqliteDatabase(db),
+    db: wrapTestDb(db),
     dir: paths.dir,
     workspaceRoot: paths.workspaceRoot,
     appVersion: 'test',
@@ -83,7 +82,7 @@ test('an export imports into an empty app as the same library', async () => {
   const targetPaths = folders();
   const result = await applyImport({
     path: zip,
-    db: wrapSqliteDatabase(targetDb),
+    db: wrapTestDb(targetDb),
     dir: targetPaths.dir,
     workspaceRoot: targetPaths.workspaceRoot
   });
@@ -117,10 +116,10 @@ test('importing the same file twice adds nothing the second time', async () => {
   const zip = await exportOf(source, sourcePaths);
   const targetDb = freshDb();
   const targetPaths = folders();
-  const opts = { path: zip, db: wrapSqliteDatabase(targetDb), dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot };
+  const opts = { path: zip, db: wrapTestDb(targetDb), dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot };
   await applyImport(opts);
   const before = dump(targetDb, 'SELECT (SELECT COUNT(*) FROM items) i, (SELECT COUNT(*) FROM token_usage) u, (SELECT COUNT(*) FROM artifacts) a');
-  const preview = await previewImport(zip, wrapSqliteDatabase(targetDb));
+  const preview = await previewImport(zip, wrapTestDb(targetDb));
   assert.equal(preview.existingChats, 1);
   const result = await applyImport(opts);
   assert.equal(result.chats, 0);
@@ -137,7 +136,7 @@ test('into an app that has its own documents, ids shift and links follow', async
   seed(targetDb, 'other');
   seed(targetDb, 'other2');
   const targetPaths = folders();
-  await applyImport({ path: zip, db: wrapSqliteDatabase(targetDb), dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot });
+  await applyImport({ path: zip, db: wrapTestDb(targetDb), dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot });
   const art = dump(targetDb, "SELECT id FROM artifacts WHERE thread_id = 't1'")[0] as { id: number };
   assert.equal(art.id, 3);
   const cm = dump(targetDb, "SELECT doc_id FROM comments WHERE thread_id = 't1'")[0] as { doc_id: number };
@@ -161,7 +160,7 @@ test('a damaged export is refused before anything changes', async () => {
   const targetDb = freshDb();
   const targetPaths = folders();
   await assert.rejects(
-    () => applyImport({ path: badPath, db: wrapSqliteDatabase(targetDb), dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot }),
+    () => applyImport({ path: badPath, db: wrapTestDb(targetDb), dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot }),
     (e) => e instanceof Error
   );
   assert.equal((dump(targetDb, 'SELECT COUNT(*) n FROM threads')[0] as { n: number }).n, 0);
@@ -178,12 +177,12 @@ test('a file from a newer Pengy, or not from Pengy, says so', async () => {
     });
   const db = freshDb();
   const newer = await make('n.zip', { format: 'pengy-export', formatVersion: 99, dbSchemaVersion: 1, counts: {}, files: {} });
-  await assert.rejects(() => previewImport(newer, wrapSqliteDatabase(db)), /newer version/);
+  await assert.rejects(() => previewImport(newer, wrapTestDb(db)), /newer version/);
   const other = await make('o.zip', { hello: 1 });
-  await assert.rejects(() => previewImport(other, wrapSqliteDatabase(db)), ImportError);
+  await assert.rejects(() => previewImport(other, wrapTestDb(db)), ImportError);
   const text = join(mkdtempSync(join(tmpdir(), 'xfer-')), 't.zip');
   writeFileSync(text, 'not a zip');
-  await assert.rejects(() => previewImport(text, wrapSqliteDatabase(db)), /not a Pengy export/);
+  await assert.rejects(() => previewImport(text, wrapTestDb(db)), /not a Pengy export/);
 });
 
 test('a cancelled export leaves no file behind', async () => {
@@ -194,7 +193,7 @@ test('a cancelled export leaves no file behind', async () => {
   ctl.abort();
   const out = join(sourcePaths.root, 'out.zip');
   await assert.rejects(
-    () => exportAll({ db: wrapSqliteDatabase(source), dir: sourcePaths.dir, workspaceRoot: sourcePaths.workspaceRoot, appVersion: 't', out, signal: ctl.signal }),
+    () => exportAll({ db: wrapTestDb(source), dir: sourcePaths.dir, workspaceRoot: sourcePaths.workspaceRoot, appVersion: 't', out, signal: ctl.signal }),
     /cancelled/
   );
   assert.ok(!existsSync(out) && !existsSync(`${out}.part`));
@@ -208,7 +207,7 @@ test('paths inside the old workspace folder follow to the new one', async () => 
   const zip = await exportOf(source, sourcePaths);
   const targetDb = freshDb();
   const targetPaths = folders();
-  await applyImport({ path: zip, db: wrapSqliteDatabase(targetDb), dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot });
+  await applyImport({ path: zip, db: wrapTestDb(targetDb), dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot });
   assert.equal((dump(targetDb, 'SELECT workspace FROM threads')[0] as { workspace: string }).workspace, join(targetPaths.workspaceRoot, 'p1'));
 });
 
@@ -218,10 +217,10 @@ test('document links shift by the offset and nothing else changes', () => {
 });
 
 test('every table is exported, or listed as left out', async () => {
-  const db = await openAppDatabase(createSqliteBackend(':memory:'));
+  const db = await openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
   try {
     const rows = await db.introspection.getTables({ withInternalKyselyTables: true });
-    const searchTables = ['items_fts', 'artifacts_fts', 'thread_titles'];
+    const searchTables = ['items_fts', 'artifacts_fts', 'thread_titles_fts'];
     const names = rows.map((row) => row.name).filter((name) => !searchTables.some((table) => name.startsWith(`${table}_`)));
     assert.deepEqual(names.sort(), [...TABLES, ...NOT_EXPORTED, ...searchTables].sort());
   } finally {
@@ -275,7 +274,7 @@ test('links in documents and comments still point at the same rows after an impo
   const targetDb = freshDb();
   seedLinked(targetDb, 'other');
   const targetPaths = folders();
-  const options = { path: zip, db: wrapSqliteDatabase(targetDb), dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot };
+  const options = { path: zip, db: wrapTestDb(targetDb), dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot };
   await applyImport(options);
   const document = dump(targetDb, "SELECT id, markdown FROM artifacts WHERE thread_id = 't1'")[0] as { id: number; markdown: string };
   assert.equal(document.id, 2);

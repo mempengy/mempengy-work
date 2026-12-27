@@ -1,9 +1,8 @@
-import { insertWithId } from './persistence/insert';
+import { insertReturningId } from './storage';
 import type { Selectable } from 'kysely';
 import type { Comment, FileAnchor } from '../shared/ipc';
 import { toActor, type Actor } from '../shared/actor';
-import type { AppDb } from './persistence';
-import type { CommentsTable } from './persistence/schema';
+import type { AppDb, CommentsTable } from './domains';
 import { wordsOfAnchor } from './file-engine';
 import { DocBlockStore } from './doc-blocks';
 import { blocksOfSpan } from './comment-follow';
@@ -95,7 +94,7 @@ export class CommentStore {
     const found = anchor ?? (await this.anchorInDocument(threadId, docId, kept));
     const placed = await this.blocksOfQuote(threadId, docId, kept, found);
 
-    const { id } = await insertWithId(
+    const id = await insertReturningId(
       this.db,
       this.db.insertInto('comments').values({
         thread_id: threadId,
@@ -158,7 +157,7 @@ export class CommentStore {
       throw new Error(catalog.system.comments.noThread(parentId));
     }
 
-    const { id } = await insertWithId(
+    const id = await insertReturningId(
       this.db,
       this.db
         .insertInto('comments')
@@ -234,7 +233,7 @@ export class CommentStore {
 
     await this.db.transaction().execute(async (tx) => {
       const copy = async (row: (typeof rows)[number], parentId: number | null) => {
-        const inserted = await insertWithId(
+        return insertReturningId(
           tx,
           tx.insertInto('comments').values({
             thread_id: toThreadId,
@@ -250,8 +249,6 @@ export class CommentStore {
             created_at: row.created_at
           })
         );
-
-        return inserted.id;
       };
 
       for (const row of rows.filter((row) => row.parent_id === null)) {

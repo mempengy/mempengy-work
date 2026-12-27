@@ -1,8 +1,8 @@
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../../src/main/migrations';
+import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { ArtifactSession } from '../../src/main/agent/tools/artifact-session';
@@ -14,12 +14,11 @@ async function setup() {
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapSqliteDatabase(db));
+  const store = new ArtifactStore(wrapTestDb(db));
   const tools = Object.fromEntries(
-    artifactFlowTools(new ArtifactSession(store, new CommentStore(wrapSqliteDatabase(db)), undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' })).map((tool) => [
-      tool.name,
-      tool
-    ])
+    artifactFlowTools(new ArtifactSession(store, new CommentStore(wrapTestDb(db)), undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' })).map(
+      (tool) => [tool.name, tool]
+    )
   );
   const patch = async (ops: unknown[]) =>
     String(
@@ -28,7 +27,7 @@ async function setup() {
         { configurable: { thread_id: 't1' } }
       )
     );
-  const flow = (await store.create(
+  const flow = await store.create(
     't1',
     'Process',
     serializeFlow({
@@ -43,7 +42,7 @@ async function setup() {
       ]
     }),
     { kind: 'flow' }
-  ));
+  );
   const read = async () => parseFlow((await store.get('t1', flow.id))!.markdown);
 
   return { store, flow, patch, read };

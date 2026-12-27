@@ -21,14 +21,14 @@ import { GitHubProvider } from './server/github-provider';
 import { GitLabProvider } from './server/gitlab-provider';
 import { RepoCacheManager } from './server/repo-cache';
 import { ReviewRunner, type ActiveReviewContext } from './server/review-runner';
-import { migrationModules } from './server/migrations';
+import { migrations } from './server/migrations';
 import { CodeReviewStore, type CodeReviewDatabase } from './server/store';
 import { codeReview, codeReviewContract } from './shared';
 
 export const codeReviewMain: MainFeature = {
   manifest: codeReview,
   async setup(context) {
-    const db = await context.database<CodeReviewDatabase>(migrationModules);
+    const db = await context.database<CodeReviewDatabase>(migrations);
     const store = new CodeReviewStore(db);
     const auth = new ReviewAuthManager(context);
     const github = new GitHubProvider(auth);
@@ -61,11 +61,7 @@ export const codeReviewMain: MainFeature = {
       }
     };
 
-    const detectRemotePullForLocalDiff = async (input: {
-      repoPath: string;
-      baseRef: string;
-      headRef: string;
-    }): Promise<MatchedRemotePull | null> => {
+    const detectRemotePullForLocalDiff = async (input: { repoPath: string; baseRef: string; headRef: string }): Promise<MatchedRemotePull | null> => {
       if (!input.repoPath || input.headRef === WORKING_TREE_REF) {
         return null;
       }
@@ -293,7 +289,9 @@ export const codeReviewMain: MainFeature = {
         estimatedTokens: estimateDiffTokens(data.files)
       };
 
-      const fetchRemoteFile = data.diffRefs ? (filePath: string) => gitlab.fetchFileAtRef(input.serverId, input.projectPath, filePath, data.diffRefs!.headSha) : undefined;
+      const fetchRemoteFile = data.diffRefs
+        ? (filePath: string) => gitlab.fetchFileAtRef(input.serverId, input.projectPath, filePath, data.diffRefs!.headSha)
+        : undefined;
       const lookup =
         data.diffRefs && server && fetchRemoteFile
           ? createRemoteLookup({

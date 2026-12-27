@@ -54,7 +54,7 @@ async function setup() {
 test('a member runs in a role of its own: the rules with the persona named, then its hat, and the member tools', async () => {
   const { service, huddles, hooks, chat } = await setup();
   const [hat] = PRESET_HATS;
-  const huddle = (await service.start(chat, 'Price it', [hat.id]));
+  const huddle = await service.start(chat, 'Price it', [hat.id]);
   const [member] = huddles.members(huddle.id);
   const role = hooks.options?.(member.threadId)?.role;
   assert.ok(role?.prompt.includes('the facilitator, Pengo,'));
@@ -68,9 +68,9 @@ test('a member runs in a role of its own: the rules with the persona named, then
 test('Huddle mode adds its note until a huddle starts', async () => {
   const { threads, service, hooks, chat } = await setup();
   assert.deepEqual(hooks.notes?.(chat), []);
-  (await threads.setMode(chat, 'huddle', true));
+  await threads.setMode(chat, 'huddle', true);
   assert.deepEqual(hooks.notes?.(chat), [HUDDLE_MODE_NOTE]);
-  (await service.start(chat, 'Price it', [PRESET_HATS[0].id]));
+  await service.start(chat, 'Price it', [PRESET_HATS[0].id]);
   assert.deepEqual(hooks.notes?.(chat), []);
 });
 
@@ -85,11 +85,11 @@ test('an agent hears of the huddle only when it has the tool to start one, and o
 
 test('deleting a chat stops its huddle, so a member that ends on the way does not start the next one', async () => {
   const { service, huddles, chat, busy, started } = await setup();
-  const huddle = (await service.start(
+  const huddle = await service.start(
     chat,
     'Price it',
     PRESET_HATS.slice(0, 3).map((hat) => hat.id)
-  ));
+  );
   assert.equal(started.length, 1, 'one runs, two wait their turn');
   service.forget(chat);
   assert.equal(started.length, 1);
@@ -112,13 +112,13 @@ const listedUnder = (prompt: string, heading: string) =>
 test('a member is told its teammates and the experts not in the huddle, and the lists follow who joins', async () => {
   const context = await setup();
   const { service, chat } = context;
-  const huddle = (await service.start(chat, 'Price it', ['critic', 'legal']));
+  const huddle = await service.start(chat, 'Price it', ['critic', 'legal']);
   const before = promptOf(context, huddle.id, 'Critic');
   assert.deepEqual(listedUnder(before, 'The other experts'), ['Legal']);
   assert.deepEqual(listedUnder(before, 'Experts not in'), ['CFO', 'Researcher', 'Editor', 'Designer']);
   assert.match(before, /ask the facilitator for it by its full name/);
 
-  (await service.addMember(chat, 'finance'));
+  await service.addMember(chat, 'finance');
   const after = promptOf(context, huddle.id, 'Critic');
   assert.deepEqual(listedUnder(after, 'The other experts'), ['Legal', 'CFO']);
   assert.ok(!listedUnder(after, 'Experts not in').includes('CFO'));
@@ -127,7 +127,7 @@ test('a member is told its teammates and the experts not in the huddle, and the 
 test('a member of a closed huddle is told to name experts to the user', async () => {
   const context = await setup();
   const { service, chat } = context;
-  const huddle = (await service.start(chat, 'Price it', ['critic', 'legal']));
+  const huddle = await service.start(chat, 'Price it', ['critic', 'legal']);
 
   service.forceStop(huddle.id);
   const closed = promptOf(context, huddle.id, 'Critic');

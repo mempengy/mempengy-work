@@ -90,9 +90,7 @@ test('usage is kept in the live state although it is not saved', async () => {
 
   assert.deepEqual(sessions.snapshot(id).state.usage, { input: 10, limit: 100 });
   await sessions.flush(id);
-  const saved = (await transcripts.load(id))
-    .filter((i) => i.kind === 'event')
-    .map((i) => (i as { event: { type: string } }).event.type);
+  const saved = (await transcripts.load(id)).filter((i) => i.kind === 'event').map((i) => (i as { event: { type: string } }).event.type);
   assert.ok(!saved.includes('usage'));
   assert.ok(saved.includes('tool_end'));
 });

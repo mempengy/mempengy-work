@@ -4,8 +4,7 @@ import type { LLMResult } from '@langchain/core/outputs';
 import type { Selectable } from 'kysely';
 import type { TokenTotals, UsageReport } from '../shared/ipc';
 import { formatModelRef } from '../shared/model-ref';
-import type { AppDb } from './persistence';
-import type { TokenUsageTable } from './persistence/schema';
+import type { AppDb, TokenUsageTable } from './domains';
 
 type UsageRow = Selectable<TokenUsageTable>;
 

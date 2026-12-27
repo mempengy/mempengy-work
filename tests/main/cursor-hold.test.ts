@@ -15,18 +15,18 @@ async function setup() {
   let now = 1_000;
   const store = new ArtifactStore(appDb, () => now);
   const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
-  const { id } = (await store.create(chat, 'Brief', DOC));
+  const { id } = await store.create(chat, 'Brief', DOC);
   /** An agent's edit: each pair is the words and what they become. */
   const write = async (...changes: [string, string][]) =>
-    (await editText(
+    await editText(
       store,
       chat,
       id,
       changes.map(([oldText, newText]) => ({ oldText, newText }))
-    ));
+    );
   /** The cursor in the nth block that reads `text`, as the editor reports it: by the block's ID. */
   const hold = async (text: string | null, { nth = 0, key }: { nth?: number; key?: string } = {}) =>
-    (await store.holdCursor(chat, id, text === null ? null : { key: key ?? (await store.listBlocks(chat, id)).filter((block) => block.text === text)[nth].id }));
+    await store.holdCursor(chat, id, text === null ? null : { key: key ?? (await store.listBlocks(chat, id)).filter((block) => block.text === text)[nth].id });
   const wait = (ms: number) => (now += ms);
 
   return { store, chat, id, write, hold, wait };

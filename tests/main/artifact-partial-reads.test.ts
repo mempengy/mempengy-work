@@ -1,7 +1,7 @@
 // What keeps experts from sending whole documents over and over: several edits in one call, reading a part, and not repeating a text
 // that is still in view.
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
@@ -11,7 +11,7 @@ import { createTestDb } from '../support/db-fixture';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { migrateDatabase } from '../../src/main/migrations';
+import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { AgentService } from '../../src/main/agent/service';
@@ -27,9 +27,9 @@ async function setup() {
   const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapSqliteDatabase(db));
-  const tools = artifactTools(store, new CommentStore(wrapSqliteDatabase(db))) as unknown as StructuredToolInterface[];
-  const document = (await store.create('t1', 'Brief', BRIEF));
+  const store = new ArtifactStore(wrapTestDb(db));
+  const tools = artifactTools(store, new CommentStore(wrapTestDb(db))) as unknown as StructuredToolInterface[];
+  const document = await store.create('t1', 'Brief', BRIEF);
   const call = async (name: string, args: object) =>
     String(await tools.find((candidate) => candidate.name === name)!.invoke(args, { configurable: { thread_id: 't1' } }));
 
@@ -86,12 +86,12 @@ test('artifact_read gives the outline or only the named sections', async () => {
 
 test('a heading used twice gives both sections, and a canvas has none', async () => {
   const { store, call } = await setup();
-  const twice = (await store.create('t1', 'Twice', '# Twice\n\n## Notes\n\nOne.\n\n## Notes\n\nTwo.\n'));
+  const twice = await store.create('t1', 'Twice', '# Twice\n\n## Notes\n\nOne.\n\n## Notes\n\nTwo.\n');
   assert.match(
     await call('artifact_read', { artifact_id: twice.id, sections: ['Notes'] }),
     /\] ## Notes\n\n\[[^\]]+\] One\.\n\n\[[^\]]+\] ## Notes\n\n\[[^\]]+\] Two\.$/
   );
-  const canvas = (await store.create('t1', 'Page', '<p>Hi</p>', { kind: 'html' }));
+  const canvas = await store.create('t1', 'Page', '<p>Hi</p>', { kind: 'html' });
   assert.match(await call('artifact_read', { artifact_id: canvas.id, outline: true }), /^Error: .*has no sections/);
 });
 

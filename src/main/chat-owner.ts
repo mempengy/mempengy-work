@@ -1,5 +1,4 @@
-import type { AppDb } from './persistence';
-import type { ThreadKind } from './persistence/schema';
+import type { AppDb, ThreadKind } from './domains';
 
 /** The kinds of chat that work in another chat's documents, folder and project: it is their parent. */
 export const OWNED_KINDS: readonly ThreadKind[] = ['side', 'agent'];

@@ -1,16 +1,14 @@
 import { splitBlocks } from '../../shared/block-merge';
 import { positionsBetween } from '../../shared/position-keys';
 import { renderBlocks, newBlockId } from '../doc-blocks';
-import type { AppDb } from '../persistence/database';
+import type { AppDb } from '../domains';
 
 /**
  * A file carries the text of a document, not its blocks. The text arrives here once, so the documents and versions that came in
  * without blocks get new ones, each with an ID of its own. What is stored of a document is then what its blocks render to.
  */
 export async function buildImportedBlocks(db: AppDb): Promise<void> {
-  const existingBlocks = new Set(
-    (await db.selectFrom('doc_blocks').select('artifact_id').distinct().execute()).map((row) => row.artifact_id)
-  );
+  const existingBlocks = new Set((await db.selectFrom('doc_blocks').select('artifact_id').distinct().execute()).map((row) => row.artifact_id));
   const documents = (await db.selectFrom('artifacts').select(['id', 'markdown', 'revision']).where('kind', '=', 'doc').execute()).filter(
     (document) => !existingBlocks.has(document.id)
   );
@@ -34,12 +32,14 @@ export async function buildImportedBlocks(db: AppDb): Promise<void> {
         .execute();
     }
 
-    await db.updateTable('artifacts').set({ markdown: renderBlocks(pieces) }).where('id', '=', document.id).execute();
+    await db
+      .updateTable('artifacts')
+      .set({ markdown: renderBlocks(pieces) })
+      .where('id', '=', document.id)
+      .execute();
   }
 
-  const existingVersionBlocks = new Set(
-    (await db.selectFrom('doc_block_versions').select('version_id').distinct().execute()).map((row) => row.version_id)
-  );
+  const existingVersionBlocks = new Set((await db.selectFrom('doc_block_versions').select('version_id').distinct().execute()).map((row) => row.version_id));
   const versions = (
     await db
       .selectFrom('artifact_versions')

@@ -40,7 +40,7 @@ async function setup() {
   };
   const id = (await threads.create(null, 'm')).id;
   const turn = async (text: string, checkpoint: string | null) => {
-    (await sessions.user(id, text, { attachments: [], checkpointId: checkpoint }));
+    await sessions.user(id, text, { attachments: [], checkpointId: checkpoint });
     sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' });
   };
 
@@ -49,8 +49,8 @@ async function setup() {
 
 test('deleting a chat removes its side chats first, and everything that belonged to each', async () => {
   const { service, threads, log, id } = await setup();
-  const side = (await threads.clone(id, { title: 'Side chat' }));
-  (await threads.markSideChat(side.id, { type: 'chat', label: 'l', quote: 'q' }));
+  const side = await threads.clone(id, { title: 'Side chat' });
+  await threads.markSideChat(side.id, { type: 'chat', label: 'l', quote: 'q' });
   await service.delete(id);
   assert.ok(!(await threads.get(id)));
   assert.ok(!(await threads.get(side.id)));
@@ -88,7 +88,7 @@ test('rewinding to the first message empties the chat', async () => {
 test('a message with no saved checkpoint cannot be a starting point, and each action says so in its own words', async () => {
   const { service, id, turn, sessions, db } = await setup();
   await turn('one', null);
-  (await sessions.user(id, 'two', { attachments: [], checkpointId: null }));
+  await sessions.user(id, 'two', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' });
   // a row saved before checkpoints existed has none at all
   db.prepare("UPDATE items SET json = json_remove(json, '$.checkpointId') WHERE kind = 'user' AND json_extract(json, '$.text') = 'two'").run();
@@ -157,15 +157,15 @@ test('rewinding with files puts the files back before anything else is cut, and 
 test('forking a chat that ends with manual compactions drops them and forks from the pre-compaction checkpoint', async () => {
   const { service, log, id, turn, transcripts } = await setup();
   await turn('one', null);
-  (await transcripts.appendEvent(id, { type: 'run_start', threadId: id }));
-  (await transcripts.appendEvent(id, { type: 'compacted', summary: 'first summary', checkpointId: 'cp-before-compact' }));
-  (await transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'done' }));
-  (await transcripts.appendEvent(id, { type: 'run_start', threadId: id }));
-  (await transcripts.appendEvent(id, { type: 'compacted', summary: 'second summary', checkpointId: 'cp-after-first' }));
-  (await transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'done' }));
+  await transcripts.appendEvent(id, { type: 'run_start', threadId: id });
+  await transcripts.appendEvent(id, { type: 'compacted', summary: 'first summary', checkpointId: 'cp-before-compact' });
+  await transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'done' });
+  await transcripts.appendEvent(id, { type: 'run_start', threadId: id });
+  await transcripts.appendEvent(id, { type: 'compacted', summary: 'second summary', checkpointId: 'cp-after-first' });
+  await transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'done' });
 
   const forked = await service.fork(id);
-  const items = (await transcripts.load(forked.id));
+  const items = await transcripts.load(forked.id);
   assert.equal(items.filter((i) => i.kind === 'user').length, 1);
   assert.equal(items.filter((i) => i.kind === 'event' && i.event.type === 'compacted').length, 0);
   assert.ok(log.includes(`fork ${id}>${forked.id} cp-before-compact`));
@@ -183,13 +183,13 @@ test('forking also strips pre-existing trailing compactions that lack checkpoint
   const { d: deps } = service as unknown as { d: ThreadDeps };
   deps.agent.checkpointBeforeCompact = async () => 'cp-resolved-from-saver';
   await turn('one', null);
-  (await transcripts.appendEvent(id, { type: 'run_start', threadId: id }));
-  (await transcripts.appendEvent(id, { type: 'thought', ns: [], text: 'stray' }));
-  (await transcripts.appendEvent(id, { type: 'compacted', summary: 'legacy summary' }));
-  (await transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'done' }));
+  await transcripts.appendEvent(id, { type: 'run_start', threadId: id });
+  await transcripts.appendEvent(id, { type: 'thought', ns: [], text: 'stray' });
+  await transcripts.appendEvent(id, { type: 'compacted', summary: 'legacy summary' });
+  await transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'done' });
 
   const forked = await service.fork(id);
-  const items = (await transcripts.load(forked.id));
+  const items = await transcripts.load(forked.id);
   assert.equal(items.filter((i) => i.kind === 'user').length, 1);
   assert.equal(items.filter((i) => i.kind === 'event' && i.event.type === 'compacted').length, 0);
   assert.equal(items.filter((i) => i.kind === 'event' && i.event.type === 'thought').length, 0);
@@ -200,8 +200,8 @@ test("deleting a chat also deletes its huddle members' chats, the removed ones t
   const { transcripts, deps, threads, id, db } = await setup();
   const huddles = newHuddleStore(db);
   const huddle = huddles.create(id, 'Goal');
-  const critic = (await threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: id }));
-  const legal = (await threads.create(null, 'm', { title: 'Legal', projectId: null, parentId: id }));
+  const critic = await threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: id });
+  const legal = await threads.create(null, 'm', { title: 'Legal', projectId: null, parentId: id });
   const hat = { id: 'critic', name: 'Critic' } as never;
   huddles.addMember(huddle.id, critic.id, hat);
   huddles.addMember(huddle.id, legal.id, { id: 'legal', name: 'Legal' } as never);
@@ -222,14 +222,14 @@ test("deleting a chat also deletes its huddle members' chats, the removed ones t
 
 test('chats left behind by a deleted huddle are found, and forks of a deleted chat are not', async () => {
   const { threads, sessions, id, db } = await setup();
-  const parent = (await threads.create(null, 'm', { title: 'Parent' }));
-  const member = (await threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id }));
+  const parent = await threads.create(null, 'm', { title: 'Parent' });
+  const member = await threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id });
   const huddles = newHuddleStore(db);
   huddles.addMember(huddles.create(parent.id, 'price it').id, member.id, { id: 'critic', name: 'Critic' } as never);
-  const fork = (await threads.create(null, 'm', { title: 'A fork', projectId: null, parentId: parent.id }));
-  (await sessions.user(fork.id, 'Try another angle', { attachments: [], checkpointId: null }));
+  const fork = await threads.create(null, 'm', { title: 'A fork', projectId: null, parentId: parent.id });
+  await sessions.user(fork.id, 'Try another angle', { attachments: [], checkpointId: null });
   assert.deepEqual(await threads.orphanedAgentChats(), [], 'a member whose chat is still here is not orphaned');
-  (await threads.delete(parent.id));
+  await threads.delete(parent.id);
   void id;
   assert.deepEqual(await threads.orphanedAgentChats(), [member.id]);
 });
@@ -240,8 +240,8 @@ test('forking copies the huddles in the copied transcript with their members, fl
   const chatHats = new ChatHatStore(huddleDbOf(db), new HatStore(huddleDbOf(db)));
   const hatched = chatHats.create(id, { name: 'Tax Guru', initials: 'TG', color: 3, short: '', prompt: 'p' }, 5);
   const huddle = huddles.create(id, 'Goal');
-  const member = (await threads.create(null, 'm', { title: 'Tax Guru', projectId: null, parentId: id }));
-  (await sessions.user(member.id, 'brief', { attachments: [], checkpointId: null }));
+  const member = await threads.create(null, 'm', { title: 'Tax Guru', projectId: null, parentId: id });
+  await sessions.user(member.id, 'brief', { attachments: [], checkpointId: null });
   huddles.addMember(huddle.id, member.id, hatched);
   const msg = huddles.post({
     huddleId: huddle.id,
@@ -288,9 +288,9 @@ test('rewinding puts back who the user was talking to as of the message before',
   const huddles = { setFocus: (_threadId: string, hatId: string | null) => void set.push(hatId) } as HuddleStore;
   const hooks = huddleThreadHooks({ huddles, chatHats: { copyThread: () => new Map() }, transcripts, forget: () => undefined, drop: () => undefined });
   const svc = new ThreadService({ ...deps, hooks: [hooks] });
-  (await transcripts.appendUser(id, 'to Ada', { attachments: [], checkpointId: 'cp1', quiet: true, replyTo: 'Ada', focusHatId: 'hat-ada' }));
-  (await transcripts.appendUser(id, 'to anyone', { attachments: [], checkpointId: 'cp2' }));
-  (await transcripts.appendUser(id, 'later', { attachments: [], checkpointId: 'cp3' }));
+  await transcripts.appendUser(id, 'to Ada', { attachments: [], checkpointId: 'cp1', quiet: true, replyTo: 'Ada', focusHatId: 'hat-ada' });
+  await transcripts.appendUser(id, 'to anyone', { attachments: [], checkpointId: 'cp2' });
+  await transcripts.appendUser(id, 'later', { attachments: [], checkpointId: 'cp3' });
   await svc.rewind(id, 2);
   await svc.rewind(id, 1);
   await new Promise((resolve) => setImmediate(resolve));
@@ -301,7 +301,7 @@ test('rewinding puts back who the user was talking to as of the message before',
 test('a fork that a feature cannot follow leaves nothing behind, the chats copied for it included', async () => {
   const { deps, threads, id, turn } = await setup();
   await turn('one', null);
-  const owned = (await threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: id }));
+  const owned = await threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: id });
   const copies: string[] = [];
   const service = new ThreadService({
     ...deps,
@@ -317,7 +317,7 @@ test('a fork that a feature cannot follow leaves nothing behind, the chats copie
   await assert.rejects(service.fork(id), /disk full/);
   assert.equal(copies.length, 1);
   assert.ok(!(await threads.get(copies[0])));
-  assert.ok((await threads.get(owned.id)));
+  assert.ok(await threads.get(owned.id));
 });
 
 test('a feature that fails does not keep a chat from being deleted, and the next one is still told', async () => {

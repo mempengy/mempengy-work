@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService } from '../../src/main/agent/service';
 import { DatabaseSaver } from '../../src/main/agent/checkpointer';
-import { memoryDatabase } from '../../src/main/agent/agent-deps';
+import { openTestDb } from '../support/db-fixture';
 import { editTools } from '../../src/main/agent/tools/edit-tools';
 import { verificationForCurrentFiles, verificationMiddleware, verificationRequestId } from '../../src/main/agent/verification-middleware';
 import type { VerificationEvent } from '../../src/main/agent/verification';
@@ -194,7 +194,7 @@ test('event metadata works inside Command-style updates and request ids skip ste
 
 test('Work tool results do not receive verification metadata or snapshot scans', async () => {
   const workspace = mkdtempSync(join(tmpdir(), 'verification-work-'));
-  const checkpointer = new DatabaseSaver(memoryDatabase());
+  const checkpointer = new DatabaseSaver(openTestDb().appDb);
   let snapshotCalls = 0;
   const model = new Scripted([
     [{ content: '', tool_call_chunks: [{ id: 'write-1', name: 'write_file', args: JSON.stringify({ file_path: 'src/file.ts', content: 'ok' }), index: 0 }] }],
@@ -374,7 +374,7 @@ test('checkpoint restart, fork, and rewind restore only events before the select
     content: '',
     tool_call_chunks: [{ id, name, args: JSON.stringify(args), index: 0 }]
   });
-  const db = memoryDatabase();
+  const db = openTestDb().appDb;
   const firstSaver = await DatabaseSaver.open(db);
   const firstThread = 'verification-source';
   const firstModel = new Scripted(
@@ -486,7 +486,7 @@ test('an approval resume keeps the active request identity and writes its eviden
   ]);
   const threadId = 'verification-resume';
   const service = new AgentService({
-    checkpointer: new DatabaseSaver(memoryDatabase()),
+    checkpointer: new DatabaseSaver(openTestDb().appDb),
     resolveModel: () => model,
     tools: () => editTools(),
     snapshots: snapshots as never

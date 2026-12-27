@@ -1,12 +1,12 @@
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTestDb } from '../support/db-fixture';
 import JSZip from 'jszip';
-import { migrateDatabase } from '../../src/main/migrations';
+import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { officeTools } from '../../contrib/office/server/tools';
 import { buildDeck, numberFormat } from '../../contrib/office/common/engine/pptx';
@@ -20,7 +20,7 @@ async function setup(workspace = '') {
     db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES (?, 'T', 'm', 1, 1)").run(id);
   }
 
-  const store = new ArtifactStore(wrapSqliteDatabase(db));
+  const store = new ArtifactStore(wrapTestDb(db));
   const tools = Object.fromEntries(officeTools(store).map((tool) => [tool.name, tool]));
   /** Calls a tool as the agent would, in chat `thread`. */
   const call = async (name: string, args: Record<string, unknown>, thread = 't1') =>
@@ -196,7 +196,7 @@ test('a blank file the user starts is one the agent can read and fill in, and na
   const start = async (format: 'xlsx' | 'pptx', base: string) => {
     const bytes = await blankOffice(format);
 
-    return (await store.createFile('t1', await store.freeTitle('t1', base, 'file', format), { format, bytes, markdown: await textOf(bytes, format) }));
+    return await store.createFile('t1', await store.freeTitle('t1', base, 'file', format), { format, bytes, markdown: await textOf(bytes, format) });
   };
 
   const first = await start('xlsx', 'Untitled spreadsheet');
@@ -221,7 +221,7 @@ test('a blank file the user starts is one the agent can read and fill in, and na
   const deckFile = await start('pptx', 'Untitled presentation');
   assert.doesNotMatch(deckFile.markdown, /Click to add/i);
   assert.match(await call('office_outline', { artifact_id: deckFile.id }), /slide/i);
-  assert.equal((await store.freeTitle('t1', 'Untitled document', 'doc')), 'Untitled document'); // a Markdown document is a different kind
+  assert.equal(await store.freeTitle('t1', 'Untitled document', 'doc'), 'Untitled document'); // a Markdown document is a different kind
 });
 
 const zipOf = async (store: ArtifactStore) => JSZip.loadAsync((await store.getBytes('t1', 1))!);
@@ -279,7 +279,7 @@ test('office_pptx_replace_slide works on a deck it did not design, and refuses w
     Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
   );
   const { store, call } = await setup(dir);
-  (await store.createFile('t1', 'Mine', { format: 'pptx', bytes: await blankOffice('pptx'), markdown: '' }));
+  await store.createFile('t1', 'Mine', { format: 'pptx', bytes: await blankOffice('pptx'), markdown: '' });
   assert.match(await call('office_pptx_replace_slide', { slide: 1, spec: { layout: 'image', title: 'A dot', image: 'dot.png' } }), /theme clean/);
   const mediaParts = await partNames(store, 'ppt/media/');
   assert.equal(mediaParts.length, 1);
@@ -418,11 +418,11 @@ test('office_create fills a blank file the user started without being asked to r
   const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapSqliteDatabase(db));
+  const store = new ArtifactStore(wrapTestDb(db));
   const create = officeTools(store).find((tool) => tool.name === 'office_create')!;
   for (const format of ['pptx', 'xlsx'] as const) {
     const bytes = await blankOffice(format);
-    (await store.createFile('t1', 'Untitled', { format, bytes, markdown: await textOf(bytes, format) }));
+    await store.createFile('t1', 'Untitled', { format, bytes, markdown: await textOf(bytes, format) });
     const body = format === 'pptx' ? { slides: [{ layout: 'title', title: 'Hi' }] } : { sheets: [{ name: 'A', rows: [['x']] }] };
     assert.match(String(await create.invoke({ format, title: 'Untitled', ...body } as never, { configurable: { thread_id: 't1' } })), /^Replaced /);
   }

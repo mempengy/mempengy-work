@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AppDb } from '../src/main/persistence';
+import type { AppDb } from '../src/main/domains';
 import type { ThreadStore } from '../src/main/db';
 import type { TranscriptStore } from '../src/main/transcript-store';
 import { openStores } from '../tests/support/stores';
@@ -158,7 +158,12 @@ async function checkRewind({ saver, src, transcripts, appDb }: Fixture, forkMid:
   assert.equal(afterRewind.filter((i) => i.kind === 'user').length, 1);
   assert.equal(saver.latestCheckpointId(src.id), 'cp-1');
   // Sub-agent checkpoint from turn 1 should also be pruned
-  const subCount = await appDb.selectFrom('lg_checkpoints').select((eb) => eb.fn.countAll().as('n')).where('thread', '=', src.id).where('ns', '!=', '').executeTakeFirstOrThrow();
+  const subCount = await appDb
+    .selectFrom('lg_checkpoints')
+    .select((eb) => eb.fn.countAll().as('n'))
+    .where('thread', '=', src.id)
+    .where('ns', '!=', '')
+    .executeTakeFirstOrThrow();
   assert.equal(Number(subCount.n), 0);
 
   // Reopen the saver to check the persisted state against memory.

@@ -24,7 +24,7 @@ const base: Context = {
 
 async function setup() {
   const { db, threads } = openStores();
-  const parent = (await threads.create(null, 'm', { title: 'Chat' }));
+  const parent = await threads.create(null, 'm', { title: 'Chat' });
   const started: string[] = [];
   const service = new HuddleService({
     huddles: newHuddleStore(db),

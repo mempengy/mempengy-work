@@ -73,7 +73,7 @@ async function setup() {
     service: () => service,
     addressing: () => undefined
   });
-  const huddle = (await service.start(chat, 'Set the price', ['critic', 'finance']));
+  const huddle = await service.start(chat, 'Set the price', ['critic', 'finance']);
   const [critic, finance] = huddles.members(huddle.id).map((member) => member.threadId);
   const endTurn = (threadId: string) => {
     busy.delete(threadId);
@@ -81,7 +81,7 @@ async function setup() {
   };
 
   const finish = async (threadId: string, assumptions?: string[]) => {
-    (await service.done(threadId, 'Checked.', 'done', assumptions));
+    await service.done(threadId, 'Checked.', 'done', assumptions);
     endTurn(threadId);
   };
 
@@ -225,7 +225,7 @@ test('removing an expert withdraws its question, and the huddle that waited for 
   service.askUser(finance, DISCOUNT);
   await finish(critic);
   endTurn(chat);
-  (await service.remove(chat, 'CFO'));
+  await service.remove(chat, 'CFO');
   assert.equal(service.info(chat)!.questions.length, 0);
   assert.match(startsOf(chat).at(-1)!, /its question to the user is withdrawn/);
   endTurn(chat);
@@ -269,15 +269,15 @@ test('claims are kept while a member waits for the user or a colleague, and drop
   const { db, claims, service, critic, finance, endTurn } = await setup();
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
   const held = async () => (await claims.list(1)).map((claim) => claim.actor);
-  (await claims.claim(1, 'heading:Price', agentActor(finance), 60_000));
-  (await claims.claim(1, 'heading:Term', agentActor(critic), 60_000));
+  await claims.claim(1, 'heading:Price', agentActor(finance), 60_000);
+  await claims.claim(1, 'heading:Term', agentActor(critic), 60_000);
 
   service.askUser(finance, DISCOUNT);
   endTurn(finance);
   assert.deepEqual((await held()).sort(), [agentActor(critic), agentActor(finance)].sort());
   assert.equal(service.isWaiting(finance), true);
 
-  (await service.ask(critic, 'CFO', 'Which term?'));
+  await service.ask(critic, 'CFO', 'Which term?');
   endTurn(critic);
   assert.equal(service.isWaiting(critic), true, 'the one it asked can still answer');
   assert.ok((await held()).includes(agentActor(critic)));
@@ -286,19 +286,19 @@ test('claims are kept while a member waits for the user or a colleague, and drop
 test('a member that ends its run waiting for nothing lets its claims go', async () => {
   const { db, claims, service, finance, endTurn } = await setup();
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
-  (await claims.claim(1, 'heading:Price', agentActor(finance), 60_000));
+  await claims.claim(1, 'heading:Price', agentActor(finance), 60_000);
   endTurn(finance);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual((await claims.list(1)), []);
+  assert.deepEqual(await claims.list(1), []);
   assert.equal(service.isWaiting(finance), false);
 });
 
 test('removing a member that waits lets its claims go', async () => {
   const { db, claims, service, chat, finance, endTurn } = await setup();
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
-  (await claims.claim(1, 'heading:Price', agentActor(finance), 60_000));
+  await claims.claim(1, 'heading:Price', agentActor(finance), 60_000);
   service.askUser(finance, DISCOUNT);
   endTurn(finance);
-  (await service.remove(chat, 'CFO'));
-  assert.deepEqual((await claims.list(1)), []);
+  await service.remove(chat, 'CFO');
+  assert.deepEqual(await claims.list(1), []);
 });

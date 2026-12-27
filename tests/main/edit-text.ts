@@ -9,7 +9,7 @@ export interface Replacement {
 
 /** An agent's `replace` operations on a document, found by their words instead of by block ID. */
 export async function editText(store: ArtifactStore, threadId: string, docId: number | undefined, edits: Replacement[]) {
-  const blocks = (await store.listBlocks(threadId, docId));
+  const blocks = await store.listBlocks(threadId, docId);
   const texts = new Map(blocks.map((block) => [block.id, block.text]));
   const writes: BlockWrite[] = [];
   for (const { oldText, newText } of edits) {
@@ -23,7 +23,7 @@ export async function editText(store: ArtifactStore, threadId: string, docId: nu
     writes.push({ kind: 'update', id: holders[0].id, text: next, tight: holders[0].tight });
   }
 
-  return (await store.applyBlocks(threadId, docId, writes));
+  return await store.applyBlocks(threadId, docId, writes);
 }
 
 type Call = (name: string, args: Record<string, unknown>, thread: string) => Promise<string>;

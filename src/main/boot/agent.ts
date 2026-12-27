@@ -54,8 +54,7 @@ async function createTools(parts: AgentParts, invalidateAgents: () => void) {
 
   const featureList = ap?.featureList ?? mainFeatures;
   const windowOfSender =
-    ap?.windowOfSender ??
-    ((sender: unknown) => (electron ? (electron.BrowserWindow.fromWebContents(sender as WebContents) ?? undefined) : undefined));
+    ap?.windowOfSender ?? ((sender: unknown) => (electron ? (electron.BrowserWindow.fromWebContents(sender as WebContents) ?? undefined) : undefined));
   const send =
     ap?.send ??
     ((event: ContribEvent) => {
@@ -112,6 +111,7 @@ async function createTools(parts: AgentParts, invalidateAgents: () => void) {
     dataDir: join(paths.history, 'contrib'),
     cacheDir: join(paths.cache, 'contrib'),
     openDatabase: models.openFeature,
+    blobs: stores.rootBlobs,
     chat: (id) => {
       const cached = threads.cached(id);
 

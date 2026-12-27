@@ -73,10 +73,7 @@ test('signInGitLabWithToken rejects PAT whose x-oauth-scopes header lacks api an
   const { auth } = createFixture(fetchFn);
   auth.saveGitLabServer({ baseUrl: 'https://gitlab.internal', label: 'gitlab.internal' });
 
-  await assert.rejects(
-    () => auth.signInGitLabWithToken('gitlab.internal', 'glpat-limited'),
-    /missing required API scopes.*read_user/i
-  );
+  await assert.rejects(() => auth.signInGitLabWithToken('gitlab.internal', 'glpat-limited'), /missing required API scopes.*read_user/i);
   assert.equal(auth.getGitLabCredential('gitlab.internal'), null);
 });
 

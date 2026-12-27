@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../../support/db-fixture';
-import { migrateDatabase } from '../../../src/main/migrations';
+import { migrateDatabase } from '../../support/db-fixture';
 import { openStores } from '../../support/stores';
 import { BUDGET_STEP_TOKENS, DEFAULT_BUDGET_TOKENS, PRESET_HATS } from '../../../contrib/huddle/common/hats';
 import { newHuddleStore } from '../../support/huddle-db';
@@ -117,12 +117,12 @@ test('a thread counts its first message and its replies', async () => {
 
 test('a member resolves to its parent chat for documents, and stays out of the chat list and search', async () => {
   const { db, threads, transcripts } = openStores();
-  const parent = (await threads.create(null, 'm', { title: 'Parent chat' }));
-  const member = (await threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id }));
+  const parent = await threads.create(null, 'm', { title: 'Parent chat' });
+  const member = await threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id });
   const store = newHuddleStore(db);
   const huddle = store.create(parent.id, 'Review');
   store.addMember(huddle.id, member.id, CRITIC);
-  (await transcripts.appendEvent(member.id, { type: 'token', ns: [], text: 'pangolin notes' } as never));
+  await transcripts.appendEvent(member.id, { type: 'token', ns: [], text: 'pangolin notes' } as never);
   assert.equal(await threads.resourceThreadId(member.id), parent.id);
   assert.equal(await threads.resourceThreadId(parent.id), parent.id);
   const listed = (await threads.list()).map((thread) => thread.id);

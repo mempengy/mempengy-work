@@ -1,4 +1,4 @@
-import { wrapSqliteDatabase } from '../src/main/persistence/sqlite-dialect';
+import { migrateDatabase, wrapTestDb } from '../tests/support/db-fixture';
 // Run: npx tsx scripts/test-resume.ts  — interrupt, "restart the app", then resume from SQLite.
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AgentService } from '../src/main/agent/service';
 import { DatabaseSaver } from '../src/main/agent/checkpointer';
-import { migrateDatabase } from '../src/main/migrations';
 import type { AgentEvent } from '../src/shared/events';
 
 class Scripted extends BaseChatModel {
@@ -65,7 +64,7 @@ const log: AgentEvent[] = [];
 // "Session 1": run until the approval interrupt, then drop everything.
 let db = new DatabaseSync(dbPath);
 migrateDatabase(db);
-let svc = new AgentService({ resolveModel: () => new Scripted(script), checkpointer: await DatabaseSaver.open(wrapSqliteDatabase(db)) });
+let svc = new AgentService({ resolveModel: () => new Scripted(script), checkpointer: await DatabaseSaver.open(wrapTestDb(db)) });
 await svc.send(options, 'go', (e) => log.push(e));
 console.log('session1 events:', log.map((e) => e.type).join(','));
 console.log(
@@ -80,7 +79,7 @@ db = new DatabaseSync(dbPath);
 migrateDatabase(db);
 const m2 = new Scripted(script);
 m2.i = 1;
-svc = new AgentService({ resolveModel: () => m2, checkpointer: await DatabaseSaver.open(wrapSqliteDatabase(db)) });
+svc = new AgentService({ resolveModel: () => m2, checkpointer: await DatabaseSaver.open(wrapTestDb(db)) });
 const log2: AgentEvent[] = [];
 await svc.resume(options, [{ type: 'approve' }], (e) => log2.push(e));
 console.log('session2 events:', log2.map((e) => e.type).join(','));

@@ -1,10 +1,10 @@
 // Each way a claim used to let another member's change through, or failed to hold.
 import { replaceByTool } from './edit-text';
-import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { wrapTestDb } from '../support/db-fixture';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../../src/main/migrations';
+import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { CLAIM_TTL_MS, ClaimStore, locksOf } from '../../src/main/claims';
@@ -30,11 +30,11 @@ async function setup({ isHuddle = true } = {}) {
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapSqliteDatabase(db));
+  const store = new ArtifactStore(wrapTestDb(db));
   const clock = { now: 1_000_000 };
   const waiting = new Set<Actor>();
   const claims = new ClaimStore(
-    wrapSqliteDatabase(db),
+    wrapTestDb(db),
     (actor) => (actor === 'agent:m1' ? 'Critic' : 'Legal'),
     () => clock.now,
     (actor) => waiting.has(actor)
@@ -47,17 +47,17 @@ async function setup({ isHuddle = true } = {}) {
   const access = { store: claims, areRequired: () => isHuddle, changed: () => undefined };
   const tools = Object.fromEntries(
     [
-      ...artifactTools(store, new CommentStore(wrapSqliteDatabase(db)), { resourceThreadId, actorOf, claims: access }),
+      ...artifactTools(store, new CommentStore(wrapTestDb(db)), { resourceThreadId, actorOf, claims: access }),
       ...officeTools(store, resourceThreadId, undefined, { actorOf, claims: access }),
-      ...artifactFlowTools(new ArtifactSession(store, new CommentStore(wrapSqliteDatabase(db)), access, { resourceThreadId, actorOf })),
-      ...artifactHtmlTools(new ArtifactSession(store, new CommentStore(wrapSqliteDatabase(db)), access, { resourceThreadId, actorOf }))
+      ...artifactFlowTools(new ArtifactSession(store, new CommentStore(wrapTestDb(db)), access, { resourceThreadId, actorOf })),
+      ...artifactHtmlTools(new ArtifactSession(store, new CommentStore(wrapTestDb(db)), access, { resourceThreadId, actorOf }))
     ].map((each) => [each.name, each])
   );
   const call = async (name: string, args: Record<string, unknown>, thread: string) =>
     String(
       await (tools[name] as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread } })
     );
-  const doc = async () => (await store.create('t1', 'Brief', DOC));
+  const doc = async () => await store.create('t1', 'Brief', DOC);
   const claim = (artifactId: number, part: string, thread = 'm1') => call('artifact_claim', { artifact_id: artifactId, part }, thread);
   const edit = async (artifactId: number, oldText: string, newText: string, thread = 'm2') =>
     replaceByTool(call, store, { threadId: 't1', docId: artifactId, thread }, { oldText, newText });
@@ -141,7 +141,7 @@ test('a rename is refused while another member holds the page or the title, not 
 test('a claimed flow node is not changed by another member, by patch, rewrite or replacement', async () => {
   const { call, claim, store } = await setup();
   await call('flow_create', { title: 'Flow', nodes: FLOW_NODES, edges: [] }, 't1');
-  const [{ id }] = (await store.list('t1'));
+  const [{ id }] = await store.list('t1');
   await claim(id, 'node:a');
   const relabel = (nodeId: string, label: string) => ({ artifact_id: id, ops: [{ op: 'update_node', id: nodeId, changes: { label } }] });
   assert.match(await call('flow_patch', relabel('a', 'Begin'), 'm2'), HELD);
@@ -153,7 +153,7 @@ test('a claimed flow node is not changed by another member, by patch, rewrite or
 
 test('a canvas another member holds is not replaced by creating it again', async () => {
   const { call, claim, store } = await setup();
-  const canvas = (await store.create('t1', 'Mockup', HTML, { kind: 'html' }));
+  const canvas = await store.create('t1', 'Mockup', HTML, { kind: 'html' });
   await claim(canvas.id, 'page');
   const html = HTML.replace('Hi', 'Bye');
   assert.match(await call('html_create', { title: 'Mockup', html, replace: true }, 'm2'), HELD);
@@ -183,7 +183,8 @@ test('a claimed range or slide is not written by another member', async () => {
     { layout: 'bullets', title: 'Two', bullets: ['alpha'] }
   ];
   await call('office_create', { format: 'pptx', title: 'Deck', slides }, 't1');
-  const list186 = await store.list('t1'); const [book, deck] = ['xlsx', 'pptx'].map((format) => list186.find((each) => each.format === format)!.id);
+  const list186 = await store.list('t1');
+  const [book, deck] = ['xlsx', 'pptx'].map((format) => list186.find((each) => each.format === format)!.id);
 
   assert.match(await claim(book, 'range:Nope!A1'), /^Error.*Rev/);
   assert.match(await claim(deck, 'slide:9'), /^Error.*slide:1/);

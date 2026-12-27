@@ -7,11 +7,25 @@
 // Describing and running a feature.
 export { implement } from '../main/contrib-host/types';
 export type { FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature, SandboxHandle } from '../main/contrib-host/types';
-export type { FeatureDb } from '../main/contrib-host/feature-database';
-export { autoIdColumn, binaryColumnType } from '../main/persistence/migrator';
-export { col, defineSchema, type ColumnDef, type IndexDef, type MigrationModule, type SchemaDef, type TableDef } from '../main/persistence/schema-dsl';
-export { insertWithId } from '../main/persistence/insert';
-export type { AppDb, SqlDialect } from '../main/persistence';
+export {
+  col,
+  defineSchema,
+  insertReturningId,
+  type BlobMeta,
+  type BlobRecord,
+  type BlobStore,
+  type ColumnDef,
+  type FeatureDb,
+  type FullTextColumnDef,
+  type FullTextIndexDef,
+  type IndexDef,
+  type MigrationBuilder,
+  type MigrationFile,
+  type NamedMigrations,
+  type SchemaDef,
+  type TableDef
+} from '../main/storage';
+export type { AppDb } from '../main/domains';
 
 // Writing the agent's tools.
 export { safe, threadOf, workspaceOf } from '../main/agent/tools/tool-helpers';

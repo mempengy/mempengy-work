@@ -1,6 +1,7 @@
 import type { ImportShift } from '../transfer/shift';
 import { join } from 'node:path';
 import type { FeatureDb, FeatureMigrations, OpenFeatureDatabase } from './feature-database';
+import { storageRegistry, type BlobStore } from '../storage';
 import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '../../shared/contrib';
 import type { ContentHit } from '../../shared/ipc/chats';
@@ -22,6 +23,8 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   /** User-private OS cache root for disposable feature data, outside exports and OS backups. Defaults next to `dataDir` in tests. */
   cacheDir?: string;
   openDatabase: OpenFeatureDatabase;
+  /** Root blob store; each feature receives a scoped view (`blobs.scope('contrib:' + id)`). */
+  blobs?: BlobStore;
   /** The app's own stores, given to the features that have the `core-stores` capability. */
   core?: CoreAccess;
   /** The app window that a call from the window came from. */
@@ -57,6 +60,7 @@ function secretsInMemory(): FeatureContext['secrets'] {
 function contextFor(
   id: string,
   deps: HostDeps,
+  rootBlobs: BlobStore,
   opened: Map<string, Promise<FeatureDb<unknown>>>,
   hasCoreStores: boolean,
   sender: { current: unknown }
@@ -87,6 +91,7 @@ function contextFor(
 
       return db as Promise<FeatureDb<Schema>>;
     },
+    blobs: rootBlobs.scope(`contrib:${id}`),
     chat: deps.chat,
     resourceIdOf: deps.resourceIdOf,
     rootOf: deps.rootOf,
@@ -141,6 +146,7 @@ function guardedHooks(id: string, hooks: FeatureHooks): RunHooks {
 
 /** Sets up every feature once and gathers what each one contributes. */
 export async function createFeatureHost(features: readonly MainFeature[], deps: HostDeps) {
+  const rootBlobs = deps.blobs ?? (await storageRegistry.openBlobStore('memory:'));
   const databases = new Map<string, Promise<FeatureDb<unknown>>>();
   /** Who sent the call being answered, for `senderWindow`. Handlers start synchronously, so nothing else can change it before they read it. */
   const sender: { current: unknown } = { current: undefined };
@@ -150,7 +156,7 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
     setup
   } of features) {
     try {
-      const runtime = await setup?.(contextFor(id, deps, databases, capabilities.includes('core-stores'), sender));
+      const runtime = await setup?.(contextFor(id, deps, rootBlobs, databases, capabilities.includes('core-stores'), sender));
       running.push({ id, ...runtime });
     } catch (error) {
       console.warn(`[contrib] ${id}: setup failed:`, error);

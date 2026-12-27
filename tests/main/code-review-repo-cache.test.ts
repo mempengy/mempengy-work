@@ -217,7 +217,9 @@ test('GitHubProvider and GitLabProvider format blame like git blame --date=short
           repository: {
             object: {
               blame: {
-                ranges: [{ startingLine: 1, endingLine: 2, commit: { abbreviatedOid: 'deadbee', authoredDate: '2026-12-01T10:00:00Z', author: { name: 'Ada' } } }]
+                ranges: [
+                  { startingLine: 1, endingLine: 2, commit: { abbreviatedOid: 'deadbee', authoredDate: '2026-12-01T10:00:00Z', author: { name: 'Ada' } } }
+                ]
               }
             }
           }
@@ -293,8 +295,28 @@ test('GitHubProvider.findPullRequestByCommit matches open, merged, and diverged 
               object: {
                 associatedPullRequests: {
                   nodes: [
-                    { number: 10, state: 'CLOSED', title: 'Closed', url: 'https://github.com/o/r/pull/10', headRefOid: headSha, baseRefOid: 'b', headRefName: 'f', baseRefName: 'main', mergeCommit: null },
-                    { number: 12, state: 'OPEN', title: 'Active PR', url: 'https://github.com/o/r/pull/12', headRefOid: headSha, baseRefOid: 'b', headRefName: 'f', baseRefName: 'main', mergeCommit: null }
+                    {
+                      number: 10,
+                      state: 'CLOSED',
+                      title: 'Closed',
+                      url: 'https://github.com/o/r/pull/10',
+                      headRefOid: headSha,
+                      baseRefOid: 'b',
+                      headRefName: 'f',
+                      baseRefName: 'main',
+                      mergeCommit: null
+                    },
+                    {
+                      number: 12,
+                      state: 'OPEN',
+                      title: 'Active PR',
+                      url: 'https://github.com/o/r/pull/12',
+                      headRefOid: headSha,
+                      baseRefOid: 'b',
+                      headRefName: 'f',
+                      baseRefName: 'main',
+                      mergeCommit: null
+                    }
                   ]
                 }
               }
@@ -313,7 +335,17 @@ test('GitHubProvider.findPullRequestByCommit matches open, merged, and diverged 
               object: {
                 associatedPullRequests: {
                   nodes: [
-                    { number: 8, state: 'MERGED', title: 'Merged PR', url: 'https://github.com/o/r/pull/8', headRefOid: '9'.repeat(40), baseRefOid: 'b', headRefName: 'old', baseRefName: 'main', mergeCommit: { oid: mergeSha } }
+                    {
+                      number: 8,
+                      state: 'MERGED',
+                      title: 'Merged PR',
+                      url: 'https://github.com/o/r/pull/8',
+                      headRefOid: '9'.repeat(40),
+                      baseRefOid: 'b',
+                      headRefName: 'old',
+                      baseRefName: 'main',
+                      mergeCommit: { oid: mergeSha }
+                    }
                   ]
                 }
               }
@@ -332,7 +364,17 @@ test('GitHubProvider.findPullRequestByCommit matches open, merged, and diverged 
               object: {
                 associatedPullRequests: {
                   nodes: [
-                    { number: 15, state: 'OPEN', title: 'Upstream PR', url: 'https://github.com/o/r/pull/15', headRefOid: upstreamSha, baseRefOid: 'b', headRefName: 'feat', baseRefName: 'main', mergeCommit: null }
+                    {
+                      number: 15,
+                      state: 'OPEN',
+                      title: 'Upstream PR',
+                      url: 'https://github.com/o/r/pull/15',
+                      headRefOid: upstreamSha,
+                      baseRefOid: 'b',
+                      headRefName: 'feat',
+                      baseRefName: 'main',
+                      mergeCommit: null
+                    }
                   ]
                 }
               }
@@ -378,8 +420,28 @@ test('GitLabProvider.findMergeRequestByCommit matches opened, squash-merged, and
     if (u.includes(`/commits/${headSha}/merge_requests`)) {
       return new Response(
         JSON.stringify([
-          { id: 1, iid: 31, title: 'Closed MR', web_url: 'https://gitlab.com/g/p/-/merge_requests/31', state: 'closed', sha: headSha, source_branch: 'x', target_branch: 'main', updated_at: '' },
-          { id: 2, iid: 32, title: 'Open MR', web_url: 'https://gitlab.com/g/p/-/merge_requests/32', state: 'opened', sha: headSha, source_branch: 'x', target_branch: 'main', updated_at: '' }
+          {
+            id: 1,
+            iid: 31,
+            title: 'Closed MR',
+            web_url: 'https://gitlab.com/g/p/-/merge_requests/31',
+            state: 'closed',
+            sha: headSha,
+            source_branch: 'x',
+            target_branch: 'main',
+            updated_at: ''
+          },
+          {
+            id: 2,
+            iid: 32,
+            title: 'Open MR',
+            web_url: 'https://gitlab.com/g/p/-/merge_requests/32',
+            state: 'opened',
+            sha: headSha,
+            source_branch: 'x',
+            target_branch: 'main',
+            updated_at: ''
+          }
         ]),
         { status: 200 }
       );
@@ -388,7 +450,18 @@ test('GitLabProvider.findMergeRequestByCommit matches opened, squash-merged, and
     if (u.includes(`/commits/${squashSha}/merge_requests`)) {
       return new Response(
         JSON.stringify([
-          { id: 3, iid: 29, title: 'Squashed MR', web_url: 'https://gitlab.com/g/p/-/merge_requests/29', state: 'merged', sha: 'e'.repeat(40), squash_commit_sha: squashSha, source_branch: 'y', target_branch: 'main', updated_at: '' }
+          {
+            id: 3,
+            iid: 29,
+            title: 'Squashed MR',
+            web_url: 'https://gitlab.com/g/p/-/merge_requests/29',
+            state: 'merged',
+            sha: 'e'.repeat(40),
+            squash_commit_sha: squashSha,
+            source_branch: 'y',
+            target_branch: 'main',
+            updated_at: ''
+          }
         ]),
         { status: 200 }
       );
@@ -397,7 +470,17 @@ test('GitLabProvider.findMergeRequestByCommit matches opened, squash-merged, and
     if (u.includes(`/commits/${upstreamSha}/merge_requests`)) {
       return new Response(
         JSON.stringify([
-          { id: 4, iid: 40, title: 'Upstream MR', web_url: 'https://gitlab.com/g/p/-/merge_requests/40', state: 'opened', sha: upstreamSha, source_branch: 'z', target_branch: 'main', updated_at: '' }
+          {
+            id: 4,
+            iid: 40,
+            title: 'Upstream MR',
+            web_url: 'https://gitlab.com/g/p/-/merge_requests/40',
+            state: 'opened',
+            sha: upstreamSha,
+            source_branch: 'z',
+            target_branch: 'main',
+            updated_at: ''
+          }
         ]),
         { status: 200 }
       );

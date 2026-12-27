@@ -63,7 +63,7 @@ async function setup() {
     service: () => service,
     addressing: () => undefined
   });
-  const huddle = (await service.start(chat, 'Set the price', ['critic', 'finance']));
+  const huddle = await service.start(chat, 'Set the price', ['critic', 'finance']);
   const [critic, finance] = huddles.members(huddle.id).map((member) => member.threadId);
   const endTurn = (threadId: string) => {
     busy.delete(threadId);
@@ -71,7 +71,7 @@ async function setup() {
   };
 
   const finish = async (threadId: string, assumptions?: string[]) => {
-    (await service.done(threadId, 'Checked.', 'done', assumptions));
+    await service.done(threadId, 'Checked.', 'done', assumptions);
     endTurn(threadId);
   };
 
@@ -88,7 +88,7 @@ async function queueSetup() {
   const { db, claims, critic, finance, huddle, huddles } = world;
   db.exec("INSERT INTO artifacts (id, thread_id, title, markdown, version, updated_at) SELECT 1, id, 'Brief', '', 1, 1 FROM threads LIMIT 1");
   const [holder, waiter] = [agentActor(critic), agentActor(finance)];
-  const take = async (part: string, actor: typeof holder) => (await claims.claim(1, part, actor, 60_000));
+  const take = async (part: string, actor: typeof holder) => await claims.claim(1, part, actor, 60_000);
   const heldBy = async () => (await claims.list(1)).map((claim) => `${claim.actor === holder ? 'critic' : 'finance'} ${claim.part}`);
   const waitingFor = (threadId: string) => world.service.info(world.chat)!.members.find((member) => member.threadId === threadId)!.doing;
 
@@ -116,8 +116,8 @@ test('a refused member waits in line, and is woken holding the part when the hol
 test('a write that is refused puts the writer in line too', async () => {
   const { claims, take, holder, waiter, heldBy } = await queueSetup();
   await take('heading:Price', holder);
-  await assert.rejects(async () => (await claims.assertUntouched(1, waiter, () => true)), /in line/);
-  (await claims.releaseAll(holder));
+  await assert.rejects(async () => await claims.assertUntouched(1, waiter, () => true), /in line/);
+  await claims.releaseAll(holder);
   assert.deepEqual(await heldBy(), ['finance heading:Price']);
 });
 
@@ -136,8 +136,8 @@ test('a member in line cannot report itself done until it leaves the line, and t
   await assert.rejects(() => service.done(finance, 'Done.'), /still in line/);
   assert.throws(() => service.endFor(chat), /heading:Price|not weighed in/);
   assert.equal(await claims.line.leave(1, waiter, 'heading:Price'), true);
-  (await service.done(finance, 'Done.'));
-  (await claims.releaseAll(holder));
+  await service.done(finance, 'Done.');
+  await claims.releaseAll(holder);
   assert.deepEqual(await heldBy(), []);
 });
 
@@ -148,8 +148,8 @@ test('the user releases a lock: the next in line gets it, and the holder is told
   service.releaseClaim(chat, { artifactId: 1, part: 'heading:Price', actor: holder });
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(await heldBy(), ['finance heading:Price']);
-  await assert.rejects(async () => (await claims.assertUntouched(1, holder, () => false)), /released your lock/);
-  (await claims.assertUntouched(1, holder, () => false));
+  await assert.rejects(async () => await claims.assertUntouched(1, holder, () => false), /released your lock/);
+  await claims.assertUntouched(1, holder, () => false);
 });
 
 test('ending the huddle clears the line and gives nothing away', async () => {

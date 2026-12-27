@@ -7,14 +7,14 @@ import { compactionNote } from './internal-messages';
 import { cleanTitle, titlePrompt } from '../../shared/title';
 import { pinnedRepoMap } from './prompt-context';
 import { runInThread } from './providers/thread-context';
-import { type AgentDeps, type AgentParts, memoryDatabase, type ServiceDeps } from './agent-deps';
+import { type AgentDeps, type AgentParts, type ServiceDeps } from './agent-deps';
 import { blueprintFor, keyFor, personalInputs, resolveHelpers } from './agent-inputs';
 import { DelegationState } from './delegation-gate';
 import { HelperUsage } from './helper-usage';
 import { ORCHESTRATOR_OFF } from '../../shared/ipc';
 import { buildAgent, type BuiltAgent } from './agent-factory';
 import { NetworkApprovals } from './network-approvals';
-import { DatabaseSaver, type ThreadCheckpointer } from './checkpointer';
+import { InMemoryCheckpointer, type ThreadCheckpointer } from './checkpointer';
 import { seesImages, takesImagesInToolResults } from '../../shared/vision';
 import { contextLimit as limitOf } from './context';
 import { textOf } from './messages';
@@ -43,7 +43,7 @@ export class AgentService {
   private toldBuildFallback = new Set<string>();
 
   constructor(deps: AgentDeps = {}) {
-    this.checkpointer = deps.checkpointer ?? new DatabaseSaver(memoryDatabase());
+    this.checkpointer = deps.checkpointer ?? new InMemoryCheckpointer();
     const contextOverrides = deps.contextOverrides ?? (() => ({}));
     this.deps = {
       resolveModel: deps.resolveModel ?? ((id) => initChatModel(id) as Promise<BaseLanguageModel>),

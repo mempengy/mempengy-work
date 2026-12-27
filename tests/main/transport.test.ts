@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import { LocalBlobStore } from '../../src/main/persistence';
+import { storageRegistry } from '../../src/main/storage';
 import { connectorCallbackUrl, OAuthCallbackHub } from '../../src/main/agent/mcp-auth';
 import { createHeadlessFrameServer } from '../../src/main/frame-scheme';
 import { EventHub } from '../../src/main/platform';
@@ -15,7 +15,7 @@ describe('HTTP + WebSocket transport server', () => {
   it('serves discovery, bootstrap, auth-protected RPC, binary blobs, headless frames, and WebSocket events', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pengy-http-'));
     const events = new EventHub();
-    const blobs = new LocalBlobStore(dir);
+    const blobs = storageRegistry.createLazyBlobStore(`file:${dir}`);
     const frames = createHeadlessFrameServer();
     frames.serve(() => new Response('<h1>sandbox</h1>', { status: 200, headers: { 'content-type': 'text/html' } }));
     const oauthHub = new OAuthCallbackHub();
@@ -135,7 +135,9 @@ describe('HTTP + WebSocket transport server', () => {
       ).json()) as { ok: boolean; blobKey: string };
       assert.equal(upload.ok, true);
 
-      const downloaded = new Uint8Array(await (await fetch(`${running.url}/api/blobs/${upload.blobKey}`, { headers: { authorization: `Bearer ${token}` } })).arrayBuffer());
+      const downloaded = new Uint8Array(
+        await (await fetch(`${running.url}/api/blobs/${upload.blobKey}`, { headers: { authorization: `Bearer ${token}` } })).arrayBuffer()
+      );
       assert.deepEqual(downloaded, payload);
 
       // Binary RPC round-trip (staging blob arg resolved & cleaned up, binary response streamed)

@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestDb, type TestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../../src/main/migrations';
+import { createTestDb, migrateDatabase, type TestDb } from '../support/db-fixture';
 import { openStores } from '../support/stores';
 
 const names = (db: TestDb) => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((row) => row.name);
@@ -11,7 +10,19 @@ test('a new database gets every table including FTS5 indexes, and running again 
   const db = createTestDb();
   migrateDatabase(db);
   migrateDatabase(db);
-  for (const table of ['threads', 'items', 'items_fts', 'thread_titles', 'artifacts_fts', 'projects', 'workspaces', 'artifacts', 'comments', 'lg_checkpoints', 'blobs', '_feature_migrations']) {
+  for (const table of [
+    'threads',
+    'items',
+    'items_fts',
+    'thread_titles_fts',
+    'artifacts_fts',
+    'projects',
+    'workspaces',
+    'artifacts',
+    'comments',
+    'lg_checkpoints',
+    'token_usage'
+  ]) {
     assert.ok(names(db).includes(table), table);
   }
   assert.ok(columns(db, 'artifacts').includes('blob_key'));

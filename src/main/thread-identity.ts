@@ -1,6 +1,5 @@
 import { provisionalTitle } from '../shared/title';
-import type { AppDb } from './persistence/database';
-import type { ThreadKind, TitleSource } from './persistence/schema';
+import type { AppDb, ThreadKind, TitleSource } from './domains';
 
 /** The titles and the opening line older builds wrote. They are fixed here: a change to the app's wording must not change how old rows are read. */
 const OLD_DEFAULT_TITLE = 'New chat';
@@ -34,9 +33,7 @@ async function kindOf(db: AppDb, thread: { id: string; parent_thread_id: string 
     return 'side';
   }
 
-  const parent = thread.parent_thread_id
-    ? await db.selectFrom('threads').select('id').where('id', '=', thread.parent_thread_id).executeTakeFirst()
-    : undefined;
+  const parent = thread.parent_thread_id ? await db.selectFrom('threads').select('id').where('id', '=', thread.parent_thread_id).executeTakeFirst() : undefined;
 
   return parent ? 'agent' : 'chat';
 }

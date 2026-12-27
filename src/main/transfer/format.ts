@@ -41,10 +41,18 @@ export const ADDED_LATER: ReadonlySet<string> = new Set<string>();
 /** Claims expire by themselves, and the search index is rebuilt as rows are added. */
 // A file carries a document's text; the importing side builds its blocks (and those of its versions) from it, with IDs of its own.
 export const NOT_EXPORTED: readonly string[] = [
-  '_feature_migrations',
-  'kysely_migrations',
-  'kysely_migrations_lock',
-  'blobs',
+  'migrations_workspaces',
+  'migrations_workspaces_lock',
+  'migrations_threads',
+  'migrations_threads_lock',
+  'migrations_artifacts',
+  'migrations_artifacts_lock',
+  'migrations_comments',
+  'migrations_comments_lock',
+  'migrations_checkpoints',
+  'migrations_checkpoints_lock',
+  'migrations_usage',
+  'migrations_usage_lock',
   'doc_blocks',
   'doc_block_versions',
   'artifact_claim_waits',

@@ -1,5 +1,6 @@
 import type { FolderSnapshots } from './delegation-gate';
-import { openLocalDatabase } from '../persistence/sqlite-local';
+import { openAppDatabase, type AppDb } from '../domains';
+import { storageRegistry } from '../storage';
 import type { NetworkApprovals } from './network-approvals';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
@@ -126,4 +127,6 @@ export type PassedThroughDeps = Pick<
 >;
 
 /** A throwaway database with the app's tables, for runs that keep no history. */
-export const memoryDatabase = () => openLocalDatabase(':memory:').appDb;
+export async function memoryDatabase(): Promise<AppDb> {
+  return openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
+}

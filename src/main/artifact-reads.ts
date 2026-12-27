@@ -1,11 +1,12 @@
-import { insertWithId } from './persistence/insert';
+import { sql } from 'kysely';
+import { buildSearchSnippet, insertReturningId, storageRegistry, type BlobStore } from './storage';
+import type { AppDb } from './domains';
 import type { CursorBlock } from '../shared/cursor-block';
 import type { AnchorFollower } from './anchor-follow';
 import { CursorHolds } from './cursor-hold';
 import { DocBlockStore } from './doc-blocks';
 import type { Identified } from '../shared/block-ids';
 import { listedSql } from './db';
-import { InMemoryBlobStore, type AppDb, type BlobStore } from './persistence';
 import type { Artifact, ArtifactHit, ArtifactKind, ArtifactSummary, ArtifactVersion, FileFormat } from '../shared/ipc';
 import type { ThreadMode } from '../shared/events';
 import { HIT_START } from '../shared/search';
@@ -65,7 +66,7 @@ export class ArtifactReader {
   constructor(
     protected readonly db: AppDb,
     now: () => number = Date.now,
-    blobs: BlobStore = new InMemoryBlobStore()
+    blobs: BlobStore = storageRegistry.createLazyBlobStore('memory:')
   ) {
     this.cursors = new CursorHolds(now);
     this.blocks = new DocBlockStore(db);
@@ -104,8 +105,30 @@ export class ArtifactReader {
 
   /** Artifacts of the mode's chats that match `query`, a match in the title ahead of one in the text. Hidden chats are left out. */
   async search(query: string, mode: ThreadMode, limit = 8): Promise<ArtifactHit[]> {
-    const rows = await this.db.queries.searchArtifacts(this.db, query, mode, listedSql('t.kind'), limit);
-    return rows.map((row) => {
+    const bodyExpr = sql<string>`CASE WHEN a.kind IN ('doc', 'file') THEN a.markdown ELSE '' END`;
+    const match = this.db.primitives.fullTextMatch({ indexName: 'artifacts_fts', tableAlias: 'a', columns: [sql<string>`a.title`, bodyExpr] }, query);
+    if (!match) {
+      return [];
+    }
+
+    const result = await sql<{ threadId: string; id: number; kind: string; format: string | null; title: string; body: string }>`
+      SELECT a.thread_id AS ${sql.id('threadId')}, a.id, a.kind, a.format, a.title, ${bodyExpr} AS body
+      FROM artifacts a JOIN threads t ON t.id = a.thread_id
+      WHERE coalesce(t.mode, 'work') = ${mode} AND ${listedSql('t.kind')} AND ${match}
+      ORDER BY a.updated_at DESC, a.id DESC
+      LIMIT ${limit * 4}`.execute(this.db);
+
+    const ranked = result.rows
+      .map((row) => {
+        const titleMatched = buildSearchSnippet(row.title, query).includes(HIT_START);
+        const bodySnippet = buildSearchSnippet(row.body, query);
+
+        return { row, titleMatched, bodySnippet };
+      })
+      .sort((left, right) => Number(right.titleMatched) - Number(left.titleMatched))
+      .slice(0, limit);
+
+    return ranked.map(({ row, bodySnippet }) => {
       const kind = toKind(row.kind);
 
       return {
@@ -115,7 +138,7 @@ export class ArtifactReader {
         title: row.title,
         ...(kind === 'file' ? { format: toFormat(row.format) } : {}),
         // Heading marks are noise in a one-line snippet.
-        ...(row.snippet?.includes(HIT_START) ? { snippet: row.snippet.replace(/^#{1,6} /gm, '') } : {})
+        ...(bodySnippet.includes(HIT_START) ? { snippet: bodySnippet.replace(/^#{1,6} /gm, '') } : {})
       };
     });
   }
@@ -258,7 +281,7 @@ export class ArtifactReader {
       artifact.kind === 'file'
         ? ((await this.db.selectFrom('artifacts').select('blob_key').where('id', '=', artifact.id).executeTakeFirst())?.blob_key ?? null)
         : null;
-    const saved = await insertWithId(
+    const savedId = await insertReturningId(
       this.db,
       this.db.insertInto('artifact_versions').values({
         doc_id: artifact.id,
@@ -271,7 +294,7 @@ export class ArtifactReader {
       })
     );
     if (artifact.kind === 'doc') {
-      await this.blocks.snapshot(artifact.id, saved.id);
+      await this.blocks.snapshot(artifact.id, savedId);
     }
 
     const keep = await this.db

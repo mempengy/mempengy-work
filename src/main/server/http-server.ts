@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { EventChannel, IpcEvents } from '../../shared/ipc';
 import { decodeRpcValue, encodeRpcValue, isBlobArgRef, type HostDiscovery, type RpcRequest, type RpcResponse, type WebBootstrap } from '../../shared/transport';
-import type { BlobStore } from '../persistence/blob-store';
+import type { BlobStore } from '../storage';
 import type { EventHub } from '../platform/types';
 import { theme } from '../../themes/active';
 import { formatSessionCookie, isSecureRequest, readCookie, ServerAuth, SESSION_COOKIE_NAME } from './auth';

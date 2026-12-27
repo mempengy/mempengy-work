@@ -3,11 +3,13 @@
     "review_sessions": {
       "columns": {
         "id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true
         },
         "source": {
-          "type": "text",
+          "type": "string",
+          "length": 64,
           "notNull": true
         },
         "title": {
@@ -18,13 +20,15 @@
           "type": "text"
         },
         "host_id": {
-          "type": "text"
+          "type": "string",
+          "length": 191
         },
         "repo_slug": {
           "type": "text"
         },
         "external_id": {
-          "type": "text"
+          "type": "string",
+          "length": 191
         },
         "base_ref": {
           "type": "text",
@@ -35,7 +39,7 @@
           "notNull": true
         },
         "viewed_files": {
-          "type": "text",
+          "type": "json",
           "notNull": true,
           "default": "[]"
         },
@@ -56,19 +60,23 @@
     "local_threads": {
       "columns": {
         "id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true
         },
         "session_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true
         },
         "file_path": {
-          "type": "text",
+          "type": "string",
+          "length": 512,
           "notNull": true
         },
         "side": {
-          "type": "text",
+          "type": "string",
+          "length": 32,
           "notNull": true
         },
         "line_start": {
@@ -100,15 +108,18 @@
     "local_comments": {
       "columns": {
         "id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true
         },
         "thread_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true
         },
         "author_kind": {
-          "type": "text",
+          "type": "string",
+          "length": 64,
           "notNull": true
         },
         "body": {
@@ -137,25 +148,31 @@
     "private_notes": {
       "columns": {
         "id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true
         },
         "session_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true
         },
         "remote_thread_id": {
-          "type": "text"
+          "type": "string",
+          "length": 191
         },
         "parent_note_id": {
-          "type": "text"
+          "type": "string",
+          "length": 191
         },
         "file_path": {
-          "type": "text",
+          "type": "string",
+          "length": 512,
           "notNull": true
         },
         "side": {
-          "type": "text",
+          "type": "string",
+          "length": 32,
           "notNull": true
         },
         "line": {
@@ -163,11 +180,13 @@
           "notNull": true
         },
         "role": {
-          "type": "text",
+          "type": "string",
+          "length": 64,
           "notNull": true
         },
         "severity": {
-          "type": "text"
+          "type": "string",
+          "length": 64
         },
         "short_title": {
           "type": "text"
@@ -200,15 +219,18 @@
     "review_runs": {
       "columns": {
         "id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true
         },
         "session_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "notNull": true
         },
         "status": {
-          "type": "text",
+          "type": "string",
+          "length": 64,
           "notNull": true
         },
         "summary": {

@@ -7,16 +7,16 @@ import { col, defineSchema } from '../../../src/feature-api/main';
 export const schema = defineSchema({
   review_sessions: {
     columns: {
-      id: col.text({ primaryKey: true }),
-      source: col.text({ notNull: true }),
+      id: col.string(191, { primaryKey: true }),
+      source: col.string(64, { notNull: true }),
       title: col.text({ notNull: true }),
       repo_path: col.text(),
-      host_id: col.text(),
+      host_id: col.string(191),
       repo_slug: col.text(),
-      external_id: col.text(),
+      external_id: col.string(191),
       base_ref: col.text({ notNull: true }),
       head_ref: col.text({ notNull: true }),
-      viewed_files: col.text({ notNull: true, default: '[]' }),
+      viewed_files: col.json({ notNull: true, default: '[]' }),
       updated_at: col.bigint({ notNull: true })
     },
     indexes: [{ name: 'idx_review_sessions_updated', columns: ['updated_at'] }]
@@ -24,10 +24,10 @@ export const schema = defineSchema({
 
   local_threads: {
     columns: {
-      id: col.text({ primaryKey: true }),
-      session_id: col.text({ notNull: true }),
-      file_path: col.text({ notNull: true }),
-      side: col.text({ notNull: true }),
+      id: col.string(191, { primaryKey: true }),
+      session_id: col.string(191, { notNull: true }),
+      file_path: col.string(512, { notNull: true }),
+      side: col.string(32, { notNull: true }),
       line_start: col.integer({ notNull: true }),
       line_end: col.integer({ notNull: true }),
       resolved_at: col.bigint(),
@@ -38,9 +38,9 @@ export const schema = defineSchema({
 
   local_comments: {
     columns: {
-      id: col.text({ primaryKey: true }),
-      thread_id: col.text({ notNull: true }),
-      author_kind: col.text({ notNull: true }),
+      id: col.string(191, { primaryKey: true }),
+      thread_id: col.string(191, { notNull: true }),
+      author_kind: col.string(64, { notNull: true }),
       body: col.text({ notNull: true }),
       created_at: col.bigint({ notNull: true }),
       updated_at: col.bigint({ notNull: true })
@@ -50,15 +50,15 @@ export const schema = defineSchema({
 
   private_notes: {
     columns: {
-      id: col.text({ primaryKey: true }),
-      session_id: col.text({ notNull: true }),
-      remote_thread_id: col.text(),
-      parent_note_id: col.text(),
-      file_path: col.text({ notNull: true }),
-      side: col.text({ notNull: true }),
+      id: col.string(191, { primaryKey: true }),
+      session_id: col.string(191, { notNull: true }),
+      remote_thread_id: col.string(191),
+      parent_note_id: col.string(191),
+      file_path: col.string(512, { notNull: true }),
+      side: col.string(32, { notNull: true }),
       line: col.integer({ notNull: true }),
-      role: col.text({ notNull: true }),
-      severity: col.text(),
+      role: col.string(64, { notNull: true }),
+      severity: col.string(64),
       short_title: col.text(),
       body: col.text({ notNull: true }),
       suggested_reply: col.text(),
@@ -70,9 +70,9 @@ export const schema = defineSchema({
 
   review_runs: {
     columns: {
-      id: col.text({ primaryKey: true }),
-      session_id: col.text({ notNull: true }),
-      status: col.text({ notNull: true }),
+      id: col.string(191, { primaryKey: true }),
+      session_id: col.string(191, { notNull: true }),
+      status: col.string(64, { notNull: true }),
       summary: col.text({ notNull: true, default: '' }),
       error: col.text(),
       created_at: col.bigint({ notNull: true }),

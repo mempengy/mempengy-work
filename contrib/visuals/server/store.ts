@@ -1,11 +1,11 @@
 /**
- * Keeps what `show_image` and `show_frame` put in the chat, and serves it on the app's sandboxed page scheme. Each item is a snapshot
- * in the feature's data folder, so the chat still shows it after the originals change.
+ * Keeps what `show_image` and `show_frame` put in the chat, and serves it on the app's sandboxed page scheme.
+ * Binary assets live in the configured `BlobStore` and bundle metadata lives in the feature's own database.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
-import { dirname, extname, join } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import { extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { CONTENT_TYPES, frameCsp } from '../../../src/feature-api/main';
+import { CONTENT_TYPES, frameCsp, type BlobStore, type FeatureDb } from '../../../src/feature-api/main';
 import type { Shown } from '../common/shown';
 
 export const MAX_SHOWN_BYTES = 25 * 1024 * 1024;
@@ -15,50 +15,83 @@ const ID = /^[0-9a-f-]{36}$/;
 /** Tells the app how tall the page is. */
 const SIZER = `<script>(()=>{const send=()=>{const b=document.body;if(b)parent.postMessage({pengyHeight:Math.ceil(b.getBoundingClientRect().height)+16},'*')};addEventListener('load',()=>{send();new ResizeObserver(send).observe(document.body)})})()</script>`;
 
-interface Meta {
-  threadId: string;
-  files: string[];
+export interface VisualsShownTable {
+  id: string;
+  thread_id: string;
+  files_json: string;
+  created_at: number;
+}
+
+export interface VisualsDatabase {
+  visuals_shown: VisualsShownTable;
 }
 
 export class ShownStore {
-  constructor(private dir: string) {
-    mkdirSync(dir, { recursive: true });
-  }
+  constructor(
+    private readonly db: FeatureDb<VisualsDatabase>,
+    private readonly blobs: BlobStore,
+    private readonly ownerId = 'local'
+  ) {}
 
-  /** Copies the files in. `files` are [real path, name to serve it under]; the names have been checked to stay below the root. */
-  add(threadId: string, shown: Omit<Shown, 'id'>, files: [string, string][]): Shown {
+  /** Copies the files into BlobStore. `files` are [real path, name to serve it under]. */
+  async add(threadId: string, shown: Omit<Shown, 'id'>, files: [string, string][]): Promise<Shown> {
     const size = files.reduce((total, [from]) => total + statSync(from).size, 0);
     if (size > MAX_SHOWN_BYTES) {
       throw new Error(`These files are ${Math.ceil(size / 1024 / 1024)} MB together; the limit is ${MAX_SHOWN_BYTES / 1024 / 1024} MB.`);
     }
 
     const id = randomUUID();
-    const root = join(this.dir, id);
-    for (const [from, name] of files) {
-      const to = join(root, 'files', name);
-      mkdirSync(dirname(to), { recursive: true });
-      copyFileSync(from, to);
-    }
+    const fileMap: Record<string, string> = {};
+    const uploadedKeys: string[] = [];
+    try {
+      for (const [from, name] of files) {
+        const ext = extname(name).toLowerCase();
+        const bytes = new Uint8Array(readFileSync(from));
+        const blobKey = await this.blobs.put(bytes, {
+          ownerId: this.ownerId,
+          contentType: CONTENT_TYPES[ext] ?? 'application/octet-stream',
+          filename: name
+        });
+        fileMap[name] = blobKey;
+        uploadedKeys.push(blobKey);
+      }
 
-    writeFileSync(join(root, 'meta.json'), JSON.stringify({ threadId, files: files.map(([, name]) => name) } satisfies Meta));
+      await this.db.kysely
+        .insertInto('visuals_shown')
+        .values({
+          id,
+          thread_id: threadId,
+          files_json: JSON.stringify(fileMap),
+          created_at: Date.now()
+        })
+        .execute();
+    } catch (error) {
+      await Promise.all(uploadedKeys.map((key) => this.blobs.delete(key).catch(() => undefined)));
+      throw error;
+    }
 
     return { id, ...shown };
   }
 
-  private meta(id: string): Meta | undefined {
-    if (!ID.test(id) || !existsSync(join(this.dir, id, 'meta.json'))) {
+  private async filesOf(id: string): Promise<Record<string, string> | undefined> {
+    if (!ID.test(id)) {
+      return undefined;
+    }
+
+    const row = await this.db.kysely.selectFrom('visuals_shown').select('files_json').where('id', '=', id).executeTakeFirst();
+    if (!row) {
       return undefined;
     }
 
     try {
-      return JSON.parse(readFileSync(join(this.dir, id, 'meta.json'), 'utf8'));
+      return JSON.parse(row.files_json) as Record<string, string>;
     } catch {
       return undefined;
     }
   }
 
-  /** Answers a `com.mempengy.work.frame://` request. Only the names that were copied in are served, so no path can reach anything else. */
-  respond(url: string): Response {
+  /** Answers a `com.mempengy.work.frame://` request. Only the names copied in are served. */
+  async respond(url: string): Promise<Response> {
     let id = '';
     let name = '';
     try {
@@ -69,12 +102,19 @@ export class ShownStore {
       return new Response('Bad request', { status: 400 });
     }
 
-    if (!this.meta(id)?.files.includes(name)) {
+    const files = await this.filesOf(id);
+    const blobKey = files?.[name];
+    if (!blobKey) {
+      return new Response('Not found', { status: 404 });
+    }
+
+    const raw = await this.blobs.get(blobKey);
+    if (!raw) {
       return new Response('Not found', { status: 404 });
     }
 
     const ext = extname(name).toLowerCase();
-    let body: Buffer = readFileSync(join(this.dir, id, 'files', name));
+    let body: Buffer = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
     // Without a doctype the body stretches to the frame, so its height would say nothing about the content.
     if (ext === '.html' || ext === '.htm') {
       body = Buffer.concat([
@@ -97,11 +137,19 @@ export class ShownStore {
   }
 
   /** Removes what belonged to deleted chats, unless a fork or side chat still shows it. */
-  async prune(chatExists: (threadId: string) => boolean, stillShown: (id: string) => boolean | Promise<boolean>) {
-    for (const id of readdirSync(this.dir)) {
-      const meta = this.meta(id);
-      if (meta && !chatExists(meta.threadId) && !(await stillShown(id))) {
-        rmSync(join(this.dir, id), { recursive: true, force: true });
+  async prune(chatExists: (threadId: string) => boolean, stillShown: (id: string) => boolean | Promise<boolean>): Promise<void> {
+    const rows = await this.db.kysely.selectFrom('visuals_shown').select(['id', 'thread_id', 'files_json']).execute();
+    for (const row of rows) {
+      if (!chatExists(row.thread_id) && !(await stillShown(row.id))) {
+        let blobKeys: string[] = [];
+        try {
+          blobKeys = Object.values(JSON.parse(row.files_json) as Record<string, string>);
+        } catch {
+          blobKeys = [];
+        }
+
+        await Promise.all(blobKeys.map((key) => this.blobs.delete(key).catch(() => undefined)));
+        await this.db.kysely.deleteFrom('visuals_shown').where('id', '=', row.id).execute();
       }
     }
   }

@@ -1,5 +1,5 @@
 import type { Selectable } from 'kysely';
-import type { ArtifactsTable } from './persistence/schema';
+import type { ArtifactsTable } from './domains';
 import type { Artifact, ArtifactKind, Authorship, FileFormat } from '../shared/ipc';
 import { isArtifactKind } from '../shared/artifact-kinds';
 import { toActor, type Actor } from '../shared/actor';

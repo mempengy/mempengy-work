@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../../src/main/migrations';
-import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { migrateDatabase } from '../support/db-fixture';
+import { wrapTestDb } from '../support/db-fixture';
 import { ThreadStore } from '../../src/main/db';
 import { TranscriptStore } from '../../src/main/transcript-store';
 import { SessionStore } from '../../src/main/sessions';
@@ -11,7 +11,7 @@ import { chatTools } from '../../src/main/agent/tools/chat-tools';
 async function setup() {
   const db = createTestDb();
   migrateDatabase(db);
-  const appDb = wrapSqliteDatabase(db);
+  const appDb = wrapTestDb(db);
   const threads = new ThreadStore(appDb);
   const transcripts = new TranscriptStore(appDb, threads);
   const sessions = new SessionStore(threads, transcripts);

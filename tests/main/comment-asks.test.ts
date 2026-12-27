@@ -23,7 +23,7 @@ async function setup() {
     personaName: () => 'Pengy',
     blocks: () => blocks
   });
-  const asked = (await commentAsks.add(chat, document.id, { quote: 'High.' }, '@Pengy bring in an expert'));
+  const asked = await commentAsks.add(chat, document.id, { quote: 'High.' }, '@Pengy bring in an expert');
   blocks.push({ id: 1, kind: 'user', text: askMessage({ id: asked.id, quote: 'High.', body: asked.body }) });
   const did = async (name: string, args: Record<string, unknown>, output: string) =>
     blocks.push({ id: blocks.length + 1, kind: 'tool', callId: String(blocks.length), name, args, output, state: 'done', sub: false });
@@ -38,8 +38,8 @@ test('an agent that asked experts and said nothing gets one reply written from w
   did('huddle_add', { hat: 'finance' }, 'CFO joined the Huddle session.');
   did('huddle_tell', { member: 'CFO' }, 'Sent to CFO.');
   blocks.push({ id: 9, kind: 'user', text: '[Huddle] Legal posted in the Huddle chat:\nDone.' });
-  (await commentAsks.turnEnded(chat, 'done'));
-  (await commentAsks.turnEnded(chat, 'done'));
+  await commentAsks.turnEnded(chat, 'done');
+  await commentAsks.turnEnded(chat, 'done');
   assert.deepEqual(
     (await replies()).map((reply) => reply.body),
     ['PR left the Huddle session. CFO joined the Huddle session. Asked CFO.']
@@ -49,24 +49,24 @@ test('an agent that asked experts and said nothing gets one reply written from w
 test('an agent that replied itself gets no second reply', async () => {
   const { chat, comments, commentAsks, asked, did, replies } = await setup();
   did('huddle_tell', { member: 'CFO' }, 'Sent to CFO.');
-  (await comments.reply(chat, asked.id, 'I asked the CFO.', 'persona'));
-  (await commentAsks.turnEnded(chat, 'done'));
+  await comments.reply(chat, asked.id, 'I asked the CFO.', 'persona');
+  await commentAsks.turnEnded(chat, 'done');
   assert.equal((await replies()).length, 1);
 });
 
 test('what an agent does in a later turn is not reported as its answer', async () => {
   const { chat, commentAsks, did, replies } = await setup();
-  (await commentAsks.turnEnded(chat, 'done'));
+  await commentAsks.turnEnded(chat, 'done');
   did('huddle_tell', { member: 'CFO' }, 'Sent to CFO.');
-  (await commentAsks.turnEnded(chat, 'done'));
+  await commentAsks.turnEnded(chat, 'done');
   assert.equal((await replies()).length, 0);
 });
 
 test('a deleted reply leaves the thread and its other replies', async () => {
   const { chat, comments, commentAsks, asked, replies } = await setup();
-  const first = (await comments.reply(chat, asked.id, 'First.', 'user'));
-  (await comments.reply(chat, asked.id, 'Second.', 'user'));
-  (await commentAsks.delete(chat, first.id));
+  const first = await comments.reply(chat, asked.id, 'First.', 'user');
+  await comments.reply(chat, asked.id, 'Second.', 'user');
+  await commentAsks.delete(chat, first.id);
   assert.deepEqual(
     (await replies()).map((reply) => reply.body),
     ['Second.']
@@ -77,13 +77,13 @@ test('a deleted reply leaves the thread and its other replies', async () => {
 test('a reply of the agent that the user deleted is not put back', async () => {
   const { chat, commentAsks, blocks, asked, replies } = await setup();
   blocks.push({ id: 2, kind: 'text', text: 'Lowered it.', streaming: false });
-  (await commentAsks.turnEnded(chat, 'done'));
-  (await commentAsks.delete(chat, (await replies())[0].id));
-  (await commentAsks.turnEnded(chat, 'done'));
+  await commentAsks.turnEnded(chat, 'done');
+  await commentAsks.delete(chat, (await replies())[0].id);
+  await commentAsks.turnEnded(chat, 'done');
   assert.equal((await replies()).length, 0);
 
-  (await commentAsks.reply(chat, asked.id, '@Pengy try again'));
-  (await commentAsks.turnEnded(chat, 'done'));
+  await commentAsks.reply(chat, asked.id, '@Pengy try again');
+  await commentAsks.turnEnded(chat, 'done');
   assert.deepEqual(
     (await replies()).map((reply) => reply.body),
     ['@Pengy try again', 'Lowered it.']

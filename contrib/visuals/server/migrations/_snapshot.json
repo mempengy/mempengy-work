@@ -1,0 +1,34 @@
+{
+  "tables": {
+    "visuals_shown": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "files_json": {
+          "type": "json",
+          "notNull": true
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "visuals_shown_thread",
+          "columns": [
+            "thread_id"
+          ]
+        }
+      ]
+    }
+  }
+}

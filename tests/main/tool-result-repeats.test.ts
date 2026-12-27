@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { AgentService } from '../../src/main/agent/service';
 import { DatabaseSaver } from '../../src/main/agent/checkpointer';
-import { memoryDatabase } from '../../src/main/agent/agent-deps';
+import { openTestDb } from '../support/db-fixture';
 import type { AgentEvent, PermissionMode } from '../../src/shared/events';
 
 /** Calls a tool, then answers, and so on: one call each turn. */
@@ -48,7 +48,7 @@ function chatWithSkill(permission: PermissionMode = 'auto') {
   const userSkillsDir = mkdtempSync(join(tmpdir(), 'repeat-skills-'));
   mkdirSync(join(userSkillsDir, 'greet'));
   writeFileSync(join(userSkillsDir, 'greet', 'SKILL.md'), '---\nname: greet\ndescription: Says hello.\n---\nSay hello.\n');
-  const checkpointer = new DatabaseSaver(memoryDatabase());
+  const checkpointer = new DatabaseSaver(openTestDb().appDb);
   const counter = { calls: 0 };
   const peek = tool(async () => 'seen', { name: 'peek', description: 'Looks.', schema: z.object({}) });
   const options = { threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'repeat-')), model: 'x', permission, mode: 'work' as const };

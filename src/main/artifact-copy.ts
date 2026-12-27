@@ -1,6 +1,6 @@
-import { insertWithId } from './persistence/insert';
+import { insertReturningId } from './storage';
 import { newBlockId } from './doc-blocks';
-import type { AppDb } from './persistence';
+import type { AppDb } from './domains';
 
 /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */
 export async function copyArtifacts(db: AppDb, fromThreadId: string, toThreadId: string): Promise<Map<number, number>> {
@@ -12,8 +12,7 @@ export async function copyArtifacts(db: AppDb, fromThreadId: string, toThreadId:
 
   await db.transaction().execute(async (tx) => {
     for (const { id, ...document } of docs) {
-      const inserted = await insertWithId(tx, tx.insertInto('artifacts').values({ ...document, thread_id: toThreadId }));
-      const newId = inserted.id;
+      const newId = await insertReturningId(tx, tx.insertInto('artifacts').values({ ...document, thread_id: toThreadId }));
       docMap.set(id, newId);
       // Block IDs are unique across documents, so the copy gets IDs of its own.
       const blockIds = new Map<string, string>();
@@ -34,7 +33,7 @@ export async function copyArtifacts(db: AppDb, fromThreadId: string, toThreadId:
 
       const versions = await tx.selectFrom('artifact_versions').selectAll().where('doc_id', '=', id).orderBy('id', 'asc').execute();
       for (const { id: versionId, ...version } of versions) {
-        const copyVersion = await insertWithId(tx, tx.insertInto('artifact_versions').values({ ...version, doc_id: newId }));
+        const copyVersionId = await insertReturningId(tx, tx.insertInto('artifact_versions').values({ ...version, doc_id: newId }));
         const savedBlocks = await tx.selectFrom('doc_block_versions').selectAll().where('version_id', '=', versionId).execute();
         if (savedBlocks.length) {
           await tx
@@ -43,7 +42,7 @@ export async function copyArtifacts(db: AppDb, fromThreadId: string, toThreadId:
               // oxlint-disable-next-line no-unused-vars -- `id` is dropped so that each copy gets its own
               savedBlocks.map(({ id: _, ...block }) => ({
                 ...block,
-                version_id: copyVersion.id,
+                version_id: copyVersionId,
                 block_id: blockIds.get(block.block_id) ?? newBlockId()
               }))
             )

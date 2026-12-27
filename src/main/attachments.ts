@@ -1,5 +1,5 @@
 import { extractText, kindOf } from './agent/documents/documents';
-import { LocalBlobStore, type BlobStore } from './persistence';
+import { storageRegistry, type BlobStore } from './storage';
 import { classify, MAX_PER_MESSAGE, type Attachment } from '../shared/attachments';
 import { errorMessage } from '../shared/errors';
 
@@ -10,8 +10,11 @@ const ID = /^[0-9a-f-]{36}$/;
 export class AttachmentStore {
   private readonly blobs: BlobStore;
 
-  constructor(storeOrDir: BlobStore | string, private readonly ownerId = 'local') {
-    this.blobs = typeof storeOrDir === 'string' ? new LocalBlobStore(storeOrDir) : storeOrDir;
+  constructor(
+    storeOrDir: BlobStore | string,
+    private readonly ownerId = 'local'
+  ) {
+    this.blobs = typeof storeOrDir === 'string' ? storageRegistry.createLazyBlobStore(`file:${storeOrDir}`) : storeOrDir;
   }
 
   async add(name: string, mime: string, bytes: Uint8Array): Promise<Attachment> {

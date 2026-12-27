@@ -1,4 +1,4 @@
-import { localFeatureDatabases } from '../../src/main/persistence/sqlite-features';
+import { openFeatureDatabases } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -176,7 +176,7 @@ test('the contrib feature starts off, toggles via IPC, and declares read-only co
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
-    openDatabase: localFeatureDatabases(join(dir, 'databases')),
+    openDatabase: openFeatureDatabases(join(dir, 'databases')),
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf: () => null,

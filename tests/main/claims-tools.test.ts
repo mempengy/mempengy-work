@@ -1,9 +1,9 @@
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { wrapTestDb } from '../support/db-fixture';
 import { replaceByTool } from './edit-text';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../../src/main/migrations';
+import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { ClaimStore, locksOf } from '../../src/main/claims';
@@ -19,16 +19,16 @@ async function setup(areRequired: boolean) {
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapSqliteDatabase(db));
+  const store = new ArtifactStore(wrapTestDb(db));
   const names: Record<string, string> = { 'agent:m1': 'Critic', 'agent:m2': 'Legal' };
-  const claims = new ClaimStore(wrapSqliteDatabase(db), (actorId: Actor) => names[actorId] ?? 'Member');
+  const claims = new ClaimStore(wrapTestDb(db), (actorId: Actor) => names[actorId] ?? 'Member');
   store.locks = locksOf(claims, () => undefined);
   const options = {
     resourceThreadId: (id: string) => (id.startsWith('m') ? 't1' : id),
     actorOf: (id: string) => (id.startsWith('m') ? (`agent:${id}` as Actor) : ('persona' as Actor)),
     claims: { store: claims, areRequired: () => areRequired, changed: () => undefined }
   };
-  const comments = new CommentStore(wrapSqliteDatabase(db));
+  const comments = new CommentStore(wrapTestDb(db));
   const tools = Object.fromEntries(
     [...artifactTools(store, comments, options), ...artifactHtmlTools(new ArtifactSession(store, comments, options.claims, options))].map((tool) => [
       tool.name,
@@ -45,7 +45,7 @@ async function setup(areRequired: boolean) {
 
 test('a member claims a part through the tool, and a second claim is refused with the name', async () => {
   const { store, call } = await setup(false);
-  const doc = (await store.create('t1', 'Brief', '# Pricing\n\nText.\n'));
+  const doc = await store.create('t1', 'Brief', '# Pricing\n\nText.\n');
   assert.match(
     await call('artifact_claim', { artifact_id: doc.id, part: 'heading:Pricing' }, 'm1'),
     /^Claimed heading:Pricing of #\d+ "Brief" until \d\d:\d\d/
@@ -55,7 +55,7 @@ test('a member claims a part through the tool, and a second claim is refused wit
 
 test('artifact_read names who is editing each claimed part', async () => {
   const { store, call } = await setup(false);
-  const doc = (await store.create('t1', 'Brief', '# Pricing\n\nText.\n'));
+  const doc = await store.create('t1', 'Brief', '# Pricing\n\nText.\n');
   await call('artifact_claim', { artifact_id: doc.id, part: 'heading:Pricing' }, 'm1');
   const read = await call('artifact_read', { artifact_id: doc.id }, 'm2');
   assert.match(
@@ -66,7 +66,7 @@ test('artifact_read names who is editing each claimed part', async () => {
 
 test('while a huddle runs, a member must hold the page claim before it replaces a canvas', async () => {
   const { store, call } = await setup(true);
-  const canvas = (await store.create('t1', 'Mockup', HTML, { kind: 'html' }));
+  const canvas = await store.create('t1', 'Mockup', HTML, { kind: 'html' });
   const refused = await call('html_update', { artifact_id: canvas.id, title: 'Mockup', html: HTML }, 'm1');
   assert.match(refused, /Claim this page first with artifact_claim part page\./);
   await call('artifact_claim', { artifact_id: canvas.id, part: 'page' }, 'm1');
@@ -75,7 +75,7 @@ test('while a huddle runs, a member must hold the page claim before it replaces 
 
 test('without a huddle, a canvas is replaced without a claim, and the facilitator is not asked for one', async () => {
   const { store, call } = await setup(false);
-  const canvas = (await store.create('t1', 'Mockup', HTML, { kind: 'html' }));
+  const canvas = await store.create('t1', 'Mockup', HTML, { kind: 'html' });
   assert.match(await call('html_update', { artifact_id: canvas.id, title: 'Mockup', html: HTML }, 'm1'), /^Updated canvas/);
   const { store: s2, call: c2 } = await setup(true);
   const canvas2 = await s2.create('t1', 'Mockup', HTML, { kind: 'html' });
@@ -86,7 +86,7 @@ const BRIEF = '# Brief\n\n## Pricing\n\n[[pending: prices]]\n\n## Risks\n\n[[pen
 
 test('two members write their own sections of one document at the same time, and both land', async () => {
   const { store, call } = await setup(true);
-  const doc = (await store.create('t1', 'Brief', BRIEF));
+  const doc = await store.create('t1', 'Brief', BRIEF);
   await Promise.all([
     call('artifact_claim', { artifact_id: doc.id, part: 'heading:Pricing' }, 'm1'),
     call('artifact_claim', { artifact_id: doc.id, part: 'heading:Risks' }, 'm2')
@@ -100,7 +100,7 @@ test('two members write their own sections of one document at the same time, and
 
 test('a write to a section another member holds changes nothing', async () => {
   const { store, call } = await setup(true);
-  const doc = (await store.create('t1', 'Brief', '# Brief\n\n## Pricing\n\nTen.\n\n## Risks\n\nChurn.\n'));
+  const doc = await store.create('t1', 'Brief', '# Brief\n\n## Pricing\n\nTen.\n\n## Risks\n\nChurn.\n');
   await call('artifact_claim', { artifact_id: doc.id, part: 'heading:Pricing' }, 'm1');
   const before = (await store.get('t1', doc.id))!.markdown;
   const held = /heading:Pricing of #\d+ is being edited by Critic until/;
@@ -117,7 +117,7 @@ test('a write to a section another member holds changes nothing', async () => {
 
 test("a claim that overlaps another member's is refused, whether it is wider or spelled differently", async () => {
   const { store, call } = await setup(true);
-  const doc = (await store.create('t1', 'Brief', '# Brief\n\n## Pricing\n\n### Tiers\n\nTwo.\n\n## Risks\n\nChurn.\n'));
+  const doc = await store.create('t1', 'Brief', '# Brief\n\n## Pricing\n\n### Tiers\n\nTwo.\n\n## Risks\n\nChurn.\n');
   await call('artifact_claim', { artifact_id: doc.id, part: 'heading:Tiers' }, 'm1');
   for (const part of ['heading:Pricing', 'heading:tiers', 'page']) {
     assert.match(await call('artifact_claim', { artifact_id: doc.id, part }, 'm2'), /it overlaps/);

@@ -1,11 +1,11 @@
 import { HuddleRecords } from '../../contrib/huddle/server/records';
 import type { HuddleDatabase } from '../../contrib/huddle/server/db-types';
-import { migrationModules } from '../../contrib/huddle/server/migrations';
+import { schema as huddleSchema } from '../../contrib/huddle/server/schema';
 import { HuddleStore } from '../../contrib/huddle/server/store';
 import { openFeatureFixture, type TestDb, wrapFeatureDatabase } from './db-fixture';
 
 export function huddleFixture(): TestDb {
-  return openFeatureFixture<HuddleDatabase>(migrationModules).raw;
+  return openFeatureFixture<HuddleDatabase>(huddleSchema).raw;
 }
 
 const opened = new WeakMap<TestDb, HuddleRecords>();

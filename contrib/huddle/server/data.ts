@@ -1,5 +1,5 @@
 import type { Kysely, Selectable } from 'kysely';
-import { insertWithId, type FeatureDb, type ImportShift } from '../../../src/feature-api/main';
+import { insertReturningId, type FeatureDb, type ImportShift } from '../../../src/feature-api/main';
 import type { HuddleDatabase } from './db-types';
 
 type Row = Record<string, unknown>;
@@ -133,10 +133,8 @@ async function importMessages(kysely: Kysely<HuddleDatabase>, rows: Row[], huddl
       },
       ['id']
     );
-    const inserted = await insertWithId(kysely, kysely.insertInto('huddle_messages').values(moved as never));
-    if (inserted) {
-      messageIds.set(Number(row.id), inserted.id);
-    }
+    const insertedId = await insertReturningId(kysely, kysely.insertInto('huddle_messages').values(moved as never));
+    messageIds.set(Number(row.id), insertedId);
   }
 
   for (const row of mine) {

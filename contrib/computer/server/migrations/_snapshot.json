@@ -3,16 +3,17 @@
     "chat_access": {
       "columns": {
         "thread_id": {
-          "type": "text",
+          "type": "string",
+          "length": 191,
           "primaryKey": true
         },
         "is_allowed": {
-          "type": "integer",
+          "type": "boolean",
           "notNull": true,
           "default": 0
         },
         "apps": {
-          "type": "text",
+          "type": "json",
           "notNull": true,
           "default": "[]"
         }

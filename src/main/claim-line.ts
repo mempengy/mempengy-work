@@ -1,4 +1,4 @@
-import type { AppDb } from './persistence';
+import type { AppDb } from './domains';
 import { doPartsOverlap, type Part } from './agent/tools/claim-rules';
 import type { DocBlockStore } from './doc-blocks';
 import { NO_BLOCK } from '../shared/block-ids';
@@ -45,11 +45,7 @@ export class ClaimLine {
   ) {}
 
   private async all(): Promise<Wait[]> {
-    const rows = await this.db
-      .selectFrom('artifact_claim_waits')
-      .select(['artifact_id', 'part', 'block_id', 'actor'])
-      .orderBy('id', 'asc')
-      .execute();
+    const rows = await this.db.selectFrom('artifact_claim_waits').select(['artifact_id', 'part', 'block_id', 'actor']).orderBy('id', 'asc').execute();
 
     return rows.map((row) => ({ artifactId: row.artifact_id, part: row.part, blockId: row.block_id, actor: row.actor as Actor }));
   }

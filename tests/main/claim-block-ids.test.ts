@@ -1,9 +1,9 @@
 // Locks name blocks by the IDs the store gives them, so an exact change by block operations is judged exactly, not by a guess.
 import { test } from 'node:test';
-import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../../src/main/migrations';
+import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { CommentStore } from '../../src/main/comments';
 import { ClaimStore, locksOf } from '../../src/main/claims';
@@ -17,11 +17,11 @@ async function setup() {
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapSqliteDatabase(db));
-  const claims = new ClaimStore(wrapSqliteDatabase(db), () => 'Member');
+  const store = new ArtifactStore(wrapTestDb(db));
+  const claims = new ClaimStore(wrapTestDb(db), () => 'Member');
   store.locks = locksOf(claims, () => undefined);
   const tools = Object.fromEntries(
-    artifactTools(store, new CommentStore(wrapSqliteDatabase(db)), {
+    artifactTools(store, new CommentStore(wrapTestDb(db)), {
       resourceThreadId: (id) => (id.startsWith('m') ? 't1' : id),
       actorOf: (id) => (id.startsWith('m') ? (`agent:${id}` as Actor) : 'persona'),
       claims: { store: claims, areRequired: () => true, changed: () => undefined }
@@ -31,8 +31,8 @@ async function setup() {
     String(
       await (tools[name] as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread } })
     );
-  const doc = (await store.create('t1', 'Brief', DOC));
-  const [title, pricing, ten, risks, churn] = (await store.listBlocks('t1', doc.id));
+  const doc = await store.create('t1', 'Brief', DOC);
+  const [title, pricing, ten, risks, churn] = await store.listBlocks('t1', doc.id);
 
   return { store, claims, call, doc, blocks: { title, pricing, ten, risks, churn } };
 }
@@ -93,11 +93,11 @@ test('updating a heading block renames its lock; deleting it and writing an unre
 test('a lock stays on its block when the block moves, and the user is never refused by it', async () => {
   const { store, claims, call, doc, blocks } = await setup();
   await call('artifact_claim', { artifact_id: doc.id, part: 'heading:Risks' }, 'm1');
-  (await store.saveBlocks('t1', doc.id, [{ kind: 'insert', id: 'user-block', after: blocks.title.id, text: 'Intro by the user.' }]));
+  await store.saveBlocks('t1', doc.id, [{ kind: 'insert', id: 'user-block', after: blocks.title.id, text: 'Intro by the user.' }]);
   assert.deepEqual(
     (await claims.list(doc.id)).map((claim) => claim.blockId),
     [blocks.risks.id]
   );
-  (await store.saveBlocks('t1', doc.id, [{ kind: 'update', id: blocks.churn.id, text: 'Churn, edited by the user.' }]));
+  await store.saveBlocks('t1', doc.id, [{ kind: 'update', id: blocks.churn.id, text: 'Churn, edited by the user.' }]);
   assert.match((await store.get('t1', doc.id))!.markdown, /Churn, edited by the user\./);
 });

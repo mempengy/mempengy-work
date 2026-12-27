@@ -1,15 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../../src/main/migrations';
+import { migrateDatabase } from '../support/db-fixture';
 import { ThreadStore } from '../../src/main/db';
-import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { wrapTestDb } from '../support/db-fixture';
 
 test('sidebar pages preserve order across timestamp ties and exclude private threads', async (context) => {
   const db = createTestDb();
   context.after(() => db.close());
   migrateDatabase(db);
-  const threads = new ThreadStore(wrapSqliteDatabase(db));
+  const threads = new ThreadStore(wrapTestDb(db));
   for (let i = 0; i < 106; i++) {
     await threads.create(null, '', { title: `Meeting ${i}` });
   }
@@ -28,7 +28,7 @@ test('title search finds older chats by word prefixes and tracks renames, mode a
   const db = createTestDb();
   context.after(() => db.close());
   migrateDatabase(db);
-  const threads = new ThreadStore(wrapSqliteDatabase(db));
+  const threads = new ThreadStore(wrapTestDb(db));
   const oldest = await threads.create(null, '', { title: 'Café recipes' });
   await threads.create(null, '', { title: 'Cafe recipes', mode: 'code' });
   await threads.create(null, '', { title: 'Unrelated' });

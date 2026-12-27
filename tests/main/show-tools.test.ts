@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ShownStore } from '../../contrib/visuals/server/store';
+import { ShownStore, type VisualsDatabase } from '../../contrib/visuals/server/store';
+import { schema as visualsSchema } from '../../contrib/visuals/server/schema';
+import { storageRegistry } from '../../src/main/storage';
+import { openFeatureFixture } from '../support/db-fixture';
 import { frameCsp } from '../../src/main/frame-policy';
 import { showTools } from '../../contrib/visuals/server/tools';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
@@ -22,7 +25,8 @@ function setup() {
   const outside = mkdtempSync(join(tmpdir(), 'pengy-out-'));
   writeFileSync(join(outside, 'x.png'), 'x');
   symlinkSync(join(outside, 'x.png'), join(work, 'link.png'));
-  const store = new ShownStore(mkdtempSync(join(tmpdir(), 'pengy-store-')));
+  const { db } = openFeatureFixture<VisualsDatabase>(visualsSchema);
+  const store = new ShownStore(db, storageRegistry.createLazyBlobStore('memory:'));
   const [image, frame] = showTools(store);
   const run = async (tool: typeof image | typeof frame, args: object) => {
     const message = (await (tool as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(
@@ -42,13 +46,13 @@ test('a page is copied in with its files and served offline, and nothing else is
   const { show, text } = await run(frame, { title: 'Demo', path: 'out/index.html', files: ['out/lib/a b.js'], height: 9000 });
   assert.match(text, /^Shown to the user\. .*do not add a link, marker/);
   assert.equal(show!.height, 720);
-  const page = store.respond(shownUrl(show!));
+  const page = await store.respond(shownUrl(show!));
   assert.equal(page.status, 200);
   assert.equal(page.headers.get('content-security-policy'), frameCsp(show!.id));
   assert.match(await page.text(), /^<!doctype html><body>hi<\/body><script>.*pengyHeight/);
-  assert.equal(store.respond(shownUrl({ id: show!.id, entry: 'lib/a b.js' })).status, 200);
+  assert.equal((await store.respond(shownUrl({ id: show!.id, entry: 'lib/a b.js' }))).status, 200);
   for (const name of ['../meta.json', '%2e%2e%2fmeta.json', 'meta.json', 'secret.html']) {
-    assert.equal(store.respond(`com.mempengy.work.frame://${show!.id}/${name}`).status, 404, name);
+    assert.equal((await store.respond(`com.mempengy.work.frame://${show!.id}/${name}`)).status, 404, name);
   }
 });
 
@@ -76,18 +80,18 @@ test('what was shown lasts while any chat refers to it', async () => {
   const { threads, transcripts } = openStores();
   const chat = (await threads.create(null, 'm')).id;
   await transcripts.appendEvent(chat, { type: 'chat_view', feature: 'visuals', payload: JSON.stringify(show) });
-  const status = () => store.respond(shownUrl(show!)).status;
+  const status = async () => (await store.respond(shownUrl(show!))).status;
   await store.prune(
     () => false,
     (id) => transcripts.mentions(id)
   );
-  assert.equal(status(), 200);
+  assert.equal(await status(), 200);
   await threads.delete(chat);
   await store.prune(
     () => false,
     (id) => transcripts.mentions(id)
   );
-  assert.equal(status(), 404);
+  assert.equal(await status(), 404);
 });
 
 test('the event becomes a block in the chat that the visuals draw', async () => {

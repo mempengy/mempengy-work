@@ -32,7 +32,7 @@ function library() {
 test('what one library exports another brings in, once the file was looked at', async () => {
   const from = library();
   const chat = await from.threads.create(null, 'm');
-  (await from.artifacts.create(chat.id, 'Plan', '# Plan', { kind: 'doc', actor: 'user' }));
+  await from.artifacts.create(chat.id, 'Plan', '# Plan', { kind: 'doc', actor: 'user' });
   assert.deepEqual(
     (await from.artifacts.allDocuments()).map((document) => [document.title, document.markdown]),
     [['Plan', '# Plan\n']]

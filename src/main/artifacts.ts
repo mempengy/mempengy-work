@@ -1,4 +1,4 @@
-import { insertWithId } from './persistence/insert';
+import { insertReturningId } from './storage';
 import type { Artifact, ArtifactKind, FileFormat } from '../shared/ipc';
 import type { Actor } from '../shared/actor';
 import { splitBlocks } from '../shared/block-merge';
@@ -59,19 +59,19 @@ export class ArtifactStore extends ArtifactWriter {
     const born = this.born(opts);
     // A document's text comes in once, as the blocks it is made of; what is stored of it is what those blocks render to.
     const pieces = kind === 'doc' ? splitBlocks(markdown) : [];
-    const row = await insertWithId(
+    const id = await insertReturningId(
       this.db,
       this.db
         .insertInto('artifacts')
         .values({ thread_id: threadId, title: name, markdown: kind === 'doc' ? renderBlocks(pieces) : markdown, version: 1, kind, ...born })
     );
     if (pieces.length) {
-      await this.blocks.replaceWith(row.id, pieces, 1);
+      await this.blocks.replaceWith(id, pieces, 1);
     }
 
-    this.changed(threadId, row.id, 1, born.actor);
+    this.changed(threadId, id, 1, born.actor);
 
-    return this.need(threadId, row.id);
+    return this.need(threadId, id);
   }
 
   /** Agent write to an existing document: replaces the whole text and records the old text as a version. */
@@ -231,13 +231,13 @@ export class ArtifactStore extends ArtifactWriter {
       ownerId: 'local',
       filename: `${name}.${format}`
     });
-    const row = await insertWithId(
+    const id = await insertReturningId(
       this.db,
       this.db.insertInto('artifacts').values({ thread_id: threadId, title: name, markdown, version: 1, kind: 'file', format, blob_key: blobKey, ...born })
     );
-    this.changed(threadId, row.id, 1, born.actor);
+    this.changed(threadId, id, 1, born.actor);
 
-    return this.need(threadId, row.id);
+    return this.need(threadId, id);
   }
 
   /**

@@ -7,9 +7,9 @@ import { col, defineSchema } from '../../../src/feature-api/main';
 export const schema = defineSchema({
   chat_access: {
     columns: {
-      thread_id: col.text({ primaryKey: true }),
-      is_allowed: col.integer({ notNull: true, default: 0 }),
-      apps: col.text({ notNull: true, default: '[]' })
+      thread_id: col.string(191, { primaryKey: true }),
+      is_allowed: col.boolean({ notNull: true, default: 0 }),
+      apps: col.json({ notNull: true, default: '[]' })
     }
   }
 });

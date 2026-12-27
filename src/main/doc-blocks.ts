@@ -1,4 +1,4 @@
-import type { AppDb } from './persistence';
+import type { AppDb } from './domains';
 import { joinBlocks } from '../shared/block-merge';
 import type { BlockWrite } from '../shared/block-write';
 import { positionsBetween } from '../shared/position-keys';

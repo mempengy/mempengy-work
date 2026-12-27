@@ -78,7 +78,7 @@ test('a removed member does not start again when its run is stopped', async () =
   const { threadId } = memberOf('Legal');
   huddles.queue(threadId, huddles.post({ huddleId, from: 'user', to: threadId, rootId: null, artifactId: null, quote: '', body: 'late', depth: 0 }).id);
   starts.length = 0;
-  (await service.remove(chat, 'Legal'));
+  await service.remove(chat, 'Legal');
   assert.deepEqual(starts, []);
   assert.equal(huddles.member(threadId)!.status, 'removed');
 });

@@ -1,11 +1,10 @@
-import { compileMigrationSteps } from '../../src/main/persistence/sqlite-dialect';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTestDb } from '../support/db-fixture';
+import { openFeatureDatabases, openFeatureFixture } from '../support/db-fixture';
 import { codeReviewMain } from '../../contrib/code-review/main';
 import {
   estimateDiffTokens,
@@ -25,9 +24,8 @@ import {
   splitFileLines,
   WORKING_TREE_REF
 } from '../../contrib/code-review/server/git-provider';
-import { migrationModules } from '../../contrib/code-review/server/migrations';
-import { CodeReviewStore } from '../../contrib/code-review/server/store';
-import { wrapFeatureDatabase, localFeatureDatabases } from '../../src/main/persistence/sqlite-features';
+import { schema as codeReviewSchema } from '../../contrib/code-review/server/schema';
+import { CodeReviewStore, type CodeReviewDatabase } from '../../contrib/code-review/server/store';
 import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
 import { channelOf, type ContribEvent } from '../../src/shared/contrib';
 
@@ -113,12 +111,8 @@ test('mention-guard detects and strips dynamic persona names cleanly', () => {
 });
 
 test('CodeReviewStore persists sessions, local threads, private notes, and review runs', async () => {
-  const db = createTestDb();
-  for (const step of compileMigrationSteps(migrationModules)) {
-    db.exec(step);
-  }
-
-  const store = new CodeReviewStore(wrapFeatureDatabase(db));
+  const { db } = openFeatureFixture<CodeReviewDatabase>(codeReviewSchema);
+  const store = new CodeReviewStore(db);
   const session = await store.upsertSession({
     id: 'git:/repo:main..feat',
     source: 'git',
@@ -237,12 +231,8 @@ test('git-provider keeps every file of a diff longer than the 30,000 characters 
 });
 
 test('a reply to a finding keeps its link to the finding', async () => {
-  const db = createTestDb();
-  for (const step of compileMigrationSteps(migrationModules)) {
-    db.exec(step);
-  }
-
-  const store = new CodeReviewStore(wrapFeatureDatabase(db));
+  const { db } = openFeatureFixture<CodeReviewDatabase>(codeReviewSchema);
+  const store = new CodeReviewStore(db);
   const session = await store.upsertSession({
     id: 'git:/r:a..b',
     source: 'git',
@@ -302,7 +292,7 @@ test('codeReviewMain IPC host manages config, GitLab servers, and local git revi
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
-    openDatabase: localFeatureDatabases(join(dir, 'databases')),
+    openDatabase: openFeatureDatabases(join(dir, 'databases')),
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf: () => null,

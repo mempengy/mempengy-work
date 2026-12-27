@@ -5,8 +5,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HumanMessage } from '@langchain/core/messages';
-import { migrateDatabase } from '../../src/main/migrations';
-import { wrapSqliteDatabase } from '../../src/main/persistence/sqlite-dialect';
+import { migrateDatabase } from '../support/db-fixture';
+import { wrapTestDb } from '../support/db-fixture';
 import { UsageStore } from '../../src/main/usage';
 import { ProviderRegistry, createBuiltinProviders } from '../../src/main/agent/providers';
 import { Settings, type Cipher } from '../../src/main/settings';
@@ -16,7 +16,7 @@ const store = () => {
   const db = createTestDb();
   migrateDatabase(db);
 
-  return new UsageStore(wrapSqliteDatabase(db));
+  return new UsageStore(wrapTestDb(db));
 };
 
 const call = { threadId: 't1', provider: 'anthropic', model: 'm', input: 100, output: 10, cacheRead: 60, cacheWrite: 5, reported: true };
@@ -53,7 +53,7 @@ test('a budget counts a cached token at a tenth of an uncached one', async () =>
 test('calls older than a year are deleted, and newer ones kept', async () => {
   const db = createTestDb();
   migrateDatabase(db);
-  const usageStore = new UsageStore(wrapSqliteDatabase(db));
+  const usageStore = new UsageStore(wrapTestDb(db));
   const now = new Date(2026, 2, 10, 12);
   await usageStore.record(call, new Date(2025, 2, 8, 23, 59).getTime());
   await usageStore.record(call, new Date(2025, 2, 9, 0, 1).getTime());

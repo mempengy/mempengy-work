@@ -1,7 +1,6 @@
 import { MemorySaver, type BaseCheckpointSaver } from '@langchain/langgraph';
 import type { Selectable, Transaction } from 'kysely';
-import type { AppDb } from '../persistence';
-import type { AppDatabase, LgCheckpointsTable, LgWritesTable } from '../persistence/schema';
+import type { AppDatabase, AppDb, LgCheckpointsTable, LgWritesTable } from '../domains';
 import { isCompactionNote, typeOf } from './internal-messages';
 
 type CheckpointRow = Selectable<LgCheckpointsTable>;
@@ -38,18 +37,12 @@ export class DatabaseSaver extends MemorySaver {
   }
 
   private async hydrate(): Promise<void> {
-    const cpRows = await this.appDb
-      .selectFrom('lg_checkpoints')
-      .select(['thread', 'ns', 'id', 'checkpoint', 'metadata', 'parent'])
-      .execute();
+    const cpRows = await this.appDb.selectFrom('lg_checkpoints').select(['thread', 'ns', 'id', 'checkpoint', 'metadata', 'parent']).execute();
     for (const row of cpRows) {
       this.remember(row);
     }
 
-    const wRows = await this.appDb
-      .selectFrom('lg_writes')
-      .select(['thread', 'ns', 'checkpoint_id', 'task_id', 'idx', 'channel', 'value', 'path'])
-      .execute();
+    const wRows = await this.appDb.selectFrom('lg_writes').select(['thread', 'ns', 'checkpoint_id', 'task_id', 'idx', 'channel', 'value', 'path']).execute();
     for (const row of wRows) {
       this.rememberWrite(row);
     }
@@ -225,24 +218,14 @@ export class DatabaseSaver extends MemorySaver {
       const rows = await tx.selectFrom('lg_checkpoints').select(['ns', 'id']).where('thread', '=', threadId).execute();
       for (const row of rows) {
         if (row.ns !== '' || !keep.has(row.id)) {
-          await tx
-            .deleteFrom('lg_checkpoints')
-            .where('thread', '=', threadId)
-            .where('ns', '=', row.ns)
-            .where('id', '=', row.id)
-            .execute();
+          await tx.deleteFrom('lg_checkpoints').where('thread', '=', threadId).where('ns', '=', row.ns).where('id', '=', row.id).execute();
         }
       }
 
       const wrows = await tx.selectFrom('lg_writes').select(['ns', 'checkpoint_id']).distinct().where('thread', '=', threadId).execute();
       for (const row of wrows) {
         if (row.ns !== '' || !keep.has(row.checkpoint_id)) {
-          await tx
-            .deleteFrom('lg_writes')
-            .where('thread', '=', threadId)
-            .where('ns', '=', row.ns)
-            .where('checkpoint_id', '=', row.checkpoint_id)
-            .execute();
+          await tx.deleteFrom('lg_writes').where('thread', '=', threadId).where('ns', '=', row.ns).where('checkpoint_id', '=', row.checkpoint_id).execute();
         }
       }
     });
@@ -313,6 +296,62 @@ export class DatabaseSaver extends MemorySaver {
 
     for (const row of wRows) {
       this.rememberWrite({ ...row, thread: toThreadId });
+    }
+  }
+}
+
+/** Pure in-memory `ThreadCheckpointer` with zero database dependency (default for unit tests and ephemeral agents). */
+export class InMemoryCheckpointer extends MemorySaver implements ThreadCheckpointer {
+  private readonly latestRoot = new Map<string, string>();
+
+  override async put(...[config, checkpoint, metadata]: Parameters<MemorySaver['put']>) {
+    const out = await super.put(config, checkpoint, metadata);
+    const thread = config.configurable!.thread_id as string;
+    const ns = (config.configurable!.checkpoint_ns ?? '') as string;
+    if (ns === '') {
+      this.latestRoot.set(thread, checkpoint.id);
+    }
+
+    return out;
+  }
+
+  override async deleteThread(threadId: string) {
+    await super.deleteThread(threadId);
+    this.latestRoot.delete(threadId);
+  }
+
+  latestCheckpointId(threadId: string): string | null {
+    return this.latestRoot.get(threadId) ?? null;
+  }
+
+  async truncateTo(threadId: string, checkpointId: string | null) {
+    if (!checkpointId) {
+      await this.deleteThread(threadId);
+
+      return;
+    }
+
+    this.latestRoot.set(threadId, checkpointId);
+  }
+
+  async copyThread(fromThreadId: string, toThreadId: string, upToCheckpointId?: string | null) {
+    if (upToCheckpointId === null) {
+      return;
+    }
+
+    const source = this.storage[fromThreadId];
+    if (!source) {
+      return;
+    }
+
+    this.storage[toThreadId] = Object.create(null);
+    for (const [ns, checkpoints] of Object.entries(source)) {
+      this.storage[toThreadId][ns] = { ...checkpoints };
+    }
+
+    const latest = upToCheckpointId ?? this.latestRoot.get(fromThreadId);
+    if (latest) {
+      this.latestRoot.set(toThreadId, latest);
     }
   }
 }

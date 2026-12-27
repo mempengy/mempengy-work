@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { Transform, Writable, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { AppDb } from '../persistence';
+import type { AppDb } from '../domains';
 import yauzl from 'yauzl';
 import { ADDED_LATER, featureOfPath, FORMAT, FORMAT_VERSION, MANIFEST, safeEntryName, tablePath, TABLES, type Manifest } from './format';
 import type { Progress } from './export';

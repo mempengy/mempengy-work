@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSaver } from '../../src/main/agent/checkpointer';
 import { AgentService, type AgentDeps } from '../../src/main/agent/service';
-import { memoryDatabase } from '../../src/main/agent/agent-deps';
+import { openTestDb } from '../support/db-fixture';
 import { LocalUnsandboxedProvider } from '../../src/main/sandbox/local';
 import { SnapshotStore } from '../../src/main/snapshots';
 import { UsageStore } from '../../src/main/usage';
@@ -389,7 +389,7 @@ test('the outcome of the checks is kept in the transcript', async () => {
 
 test('after a restart there is no earlier state to compare with, so the checks run', async () => {
   const snapshots = new SnapshotStore(mkdtempSync(join(tmpdir(), 'gate-snapshots-')));
-  const deps: AgentDeps = { snapshots, allowedCommands: () => ['run_checks'], checkpointer: new DatabaseSaver(memoryDatabase()) };
+  const deps: AgentDeps = { snapshots, allowedCommands: () => ['run_checks'], checkpointer: new DatabaseSaver(openTestDb().appDb) };
   const first = chat({ builder: [write()], deps });
   await first.send({ permission: 'ask' });
   const second = chat({ lead: [], builder: [], deps, workspace: first.workspace });
@@ -436,7 +436,7 @@ test('a run whose helpers pass the ceiling pauses, and carries on when told to',
 });
 
 test('a chat’s totals by model match its recorded calls and leave out other chats', async () => {
-  const usage = new UsageStore(memoryDatabase());
+  const usage = new UsageStore(openTestDb().appDb);
   const call = (threadId: string, model: string, input: number) => ({
     threadId,
     provider: 'p',

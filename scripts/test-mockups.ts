@@ -3,8 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { a2uiLinkMarker, getAtPath, parseA2UI, parseA2UILink, resolveBinding, serializeA2UI, setAtPath } from '../contrib/a2ui/common/surface';
 import { buildMockupSrcDoc, htmlLinkMarker, MOCKUP_CSP, parseHtmlLink, validateHtml } from '../contrib/html/common/html';
 import { ArtifactStore } from '../src/main/artifacts';
-import { wrapSqliteDatabase } from '../src/main/persistence/sqlite-dialect';
-import { migrateDatabase } from '../src/main/migrations';
+import { migrateDatabase, wrapTestDb } from '../tests/support/db-fixture';
 
 let pass = 0;
 const ok = (name: string, fn: () => void) => {
@@ -141,8 +140,10 @@ ok('html validateHtml rejects blank input', () => {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
   db.exec("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 't', 'm', 1, 1)");
-  const store = new ArtifactStore(wrapSqliteDatabase(db));
-  const ui = await store.create('t1', 'Signup', JSON.stringify({ root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'Hi' } }] }), { kind: 'a2ui' });
+  const store = new ArtifactStore(wrapTestDb(db));
+  const ui = await store.create('t1', 'Signup', JSON.stringify({ root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'Hi' } }] }), {
+    kind: 'a2ui'
+  });
   const html = await store.create('t1', 'Signup', '<div>Mockup</div>', { kind: 'html' });
   assert.equal(ui.kind, 'a2ui');
   assert.equal(html.kind, 'html');

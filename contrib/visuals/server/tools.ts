@@ -33,10 +33,10 @@ type Result = [string, { chatView: { feature: string; payload: string } } | unde
 
 /** The reply the model reads, and beside it what the chat draws. */
 const showing =
-  <TArgs>(present: (args: TArgs, cfg: ToolConfig) => Shown) =>
+  <TArgs>(present: (args: TArgs, cfg: ToolConfig) => Shown | Promise<Shown>) =>
   async (args: TArgs, cfg: ToolConfig): Promise<Result> => {
     try {
-      const show = present(args, cfg);
+      const show = await present(args, cfg);
 
       return [
         'Shown to the user. It is already on screen at this point in the chat: do not add a link, marker or [[...]] for it.',

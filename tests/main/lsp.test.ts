@@ -1,4 +1,4 @@
-import { localFeatureDatabases } from '../../src/main/persistence/sqlite-features';
+import { openFeatureDatabases } from '../support/db-fixture';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -142,7 +142,7 @@ test('the language server feature offers its three tools by their prefixed names
   const host = await createFeatureHost([lspMain], {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
-    openDatabase: localFeatureDatabases(join(dir, 'databases')),
+    openDatabase: openFeatureDatabases(join(dir, 'databases')),
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf: () => null,

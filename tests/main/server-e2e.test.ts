@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import { LocalBlobStore } from '../../src/main/persistence';
+import { storageRegistry } from '../../src/main/storage';
 import { createNodePlatform } from '../../src/main/platform';
 import { bootCore } from '../../src/main/server/boot-core';
 import { startHttpServer } from '../../src/main/server/http-server';
@@ -15,7 +15,7 @@ describe('Full headless mempengy-server E2E', () => {
   it('boots real Mempengy Work core in plain Node.js and executes real RPC channels with live WS events', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pengy-server-e2e-'));
     const token = 'e2e-secret-token';
-    const blobs = new LocalBlobStore(join(dir, 'blobs'));
+    const blobs = storageRegistry.createLazyBlobStore(`file:${join(dir, 'blobs')}`);
     const { platform, events } = createNodePlatform({ appVersion: '0.1.0' });
     const core = await bootCore({ dataDir: dir, platform, events, blobs });
     const running = await startHttpServer(
@@ -137,9 +137,12 @@ describe('Full headless mempengy-server E2E', () => {
           assert.ok(preview.bytes instanceof Uint8Array, 'files:read must decode bytes back into a Uint8Array');
           assert.equal(new TextDecoder().decode(preview.bytes), '# Q4 Forecast\nRevenue up 20%');
 
-          const dlResponse = await fetch(`${running.url}/api/files/download?path=${encodeURIComponent('briefs/q4.md')}&threadId=${encodeURIComponent(thread.id)}`, {
-            headers: { authorization: `Bearer ${token}` }
-          });
+          const dlResponse = await fetch(
+            `${running.url}/api/files/download?path=${encodeURIComponent('briefs/q4.md')}&threadId=${encodeURIComponent(thread.id)}`,
+            {
+              headers: { authorization: `Bearer ${token}` }
+            }
+          );
           assert.equal(dlResponse.status, 200);
           assert.match(dlResponse.headers.get('content-disposition') ?? '', /attachment; filename="q4\.md"/);
           assert.deepEqual(new Uint8Array(await dlResponse.arrayBuffer()), uploadBytes);

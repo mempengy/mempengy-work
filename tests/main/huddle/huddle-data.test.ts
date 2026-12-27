@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type TestDb } from '../../support/db-fixture';
-import { wrapFeatureDatabase } from '../../../src/main/persistence/sqlite-features';
+import { wrapFeatureDatabase } from '../../support/db-fixture';
 import type { HuddleDatabase } from '../../../contrib/huddle/server/db-types';
 import { dropChatData, exportHuddleData, importHuddleData, sweepHuddleData } from '../../../contrib/huddle/server/data';
 import { huddleFixture as open } from '../../support/huddle-db';

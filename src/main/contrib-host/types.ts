@@ -1,6 +1,7 @@
 import type { ImportShift } from '../transfer/shift';
 /** What a `contrib/<feature>/main.ts` is given, and what it gives back. Features import their types from here. */
-import type { AppDb } from '../persistence';
+import type { AppDb } from '../domains';
+import type { BlobStore } from '../storage';
 import type { FeatureDb, FeatureMigrations } from './feature-database';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { Contract, FeatureManifest } from '../../shared/contrib';
@@ -96,6 +97,10 @@ export interface FeatureContext {
    * The feature owns cleanup of deleted chats and orphaned rows.
    */
   database<Schema = unknown>(migrations: FeatureMigrations): Promise<FeatureDb<Schema>>;
+  /**
+   * The feature's own scoped binary object store, backed by the app's configured BlobProvider.
+   */
+  blobs: BlobStore;
   /** The chat with this id, or undefined when there is none. Check ids that come from the window with it. */
   chat(threadId: string): { id: string; mode: ThreadMode; title: string } | undefined;
   /** The chat that owns what this one works on: its own id, or for a side chat or helper the chat it shares documents with. */

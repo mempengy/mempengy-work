@@ -1,15 +1,16 @@
-import { join } from 'node:path';
 import type { MainFeature } from '../../src/feature-api/main';
 import { visuals } from './shared';
-import { ShownStore } from './server/store';
+import { migrations } from './server/migrations';
+import { ShownStore, type VisualsDatabase } from './server/store';
 import { showTools } from './server/tools';
 
-/** Pictures and live pages in the chat reply, kept in the feature's data folder and served on the app's sandboxed page scheme. */
+/** Pictures and live pages in the chat reply, kept in BlobStore and served on the app's sandboxed page scheme. */
 export const visualsMain: MainFeature = {
   manifest: visuals,
-  setup(context) {
+  async setup(context) {
     const core = context.core!;
-    const store = new ShownStore(join(context.dataDir(), 'shown'));
+    const db = await context.database<VisualsDatabase>(migrations);
+    const store = new ShownStore(db, context.blobs);
     core.frames.serve((url) => store.respond(url));
 
     return {
