@@ -1,0 +1,63 @@
+// The workspace as the agent loop sees it: four families of operations, whether the folder is on this machine or on a compute runtime.
+// The signatures match the classes behind them today, so moving a tool onto this interface changes what it is given and nothing else.
+// Arguments and results stay plain data where that costs nothing; the two exceptions (an abort signal, a live process) are noted below.
+import type { FilesystemBackend } from 'deepagents';
+import type { JobInfo } from '@mempengy/shared/ipc';
+import type { JobStartOptions } from '../jobs';
+import type { ExecRequest, ExecResult, SandboxCallOptions, SandboxSettings } from '../sandbox';
+import type { AstQuery, AstSearchResult, FilesQuery, FilesResult, SearchResult, TextQuery } from '../search';
+
+/** Running one command to its end. */
+export interface WorkspaceExec {
+  /**
+   * `request.signal` ends the command when it aborts. It cannot cross a process boundary as data, so a remote workspace turns an abort
+   * into a cancel message for the request that is running.
+   */
+  execute(request: ExecRequest, workspace: string, settings: SandboxSettings, call?: SandboxCallOptions): Promise<ExecResult>;
+}
+
+/** Commands that outlive the call that started them. Only what the tools use; the process handle never leaves the machine that owns it. */
+export interface WorkspaceJobs {
+  start(threadId: string, cwd: string, command: string, options?: { name?: string } & JobStartOptions): JobInfo;
+  output(jobId: string, from?: number): { text: string; next: number; skipped: number };
+  list(threadId: string): JobInfo[];
+  get(jobId: string): JobInfo | undefined;
+  kill(jobId: string): void;
+  killThread(threadId: string): void;
+  finished(threadId: string): JobInfo[];
+  markTold(jobIds: string[]): void;
+  clearFinished(threadId: string): void;
+  isListenBlocked(jobId: string): boolean;
+  /** The TCP ports the chat's jobs are listening on. A list, not a `Set`, so it is plain data. */
+  listeningPorts(threadId: string): Promise<number[]>;
+}
+
+/** Looking through files. Paths are relative to the workspace root and never leave it. */
+export interface WorkspaceSearch {
+  text(root: string, query: TextQuery): Promise<SearchResult>;
+  files(root: string, query: FilesQuery): Promise<FilesResult>;
+  /** Structural search. Null when no ast-grep works on the machine. */
+  ast(root: string, query: AstQuery): Promise<AstSearchResult | null>;
+}
+
+/** Reading and changing files. This is the part of the file backend the file tools use, with the same names. */
+export type WorkspaceFiles = Pick<
+  FilesystemBackend,
+  'ls' | 'read' | 'readRaw' | 'write' | 'delete' | 'edit' | 'grep' | 'glob' | 'uploadFiles' | 'downloadFiles'
+>;
+
+/** What a file backend is for: the working folder and the project folders added to it, which are mounted at their own absolute paths. */
+export interface FilesScope {
+  workspace: string;
+  folders?: string[];
+  /** The added folders are read-only. */
+  isReadOnlyFolders?: boolean;
+}
+
+export interface Workspace {
+  readonly exec: WorkspaceExec;
+  readonly jobs: WorkspaceJobs;
+  readonly search: WorkspaceSearch;
+  /** The file backend for a scope. The loop adds its own routes (spilled history, skills) on top, and those stay on the loop's machine. */
+  files(scope: FilesScope): WorkspaceFiles;
+}
