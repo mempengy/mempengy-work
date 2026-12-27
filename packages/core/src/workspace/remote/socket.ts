@@ -19,6 +19,34 @@ export function linkOfSocket(socket: WebSocket): Link {
   };
 }
 
+/**
+ * Pings the other end, and closes the connection when nothing has come back for `silenceMs`. A connection can die without either side being
+ * told (a cable pulled, a laptop asleep, a NAT forgetting it): without this, requests would wait on it until a real timeout. Both ends use
+ * it, so each finds out on its own and the reconnect and grace-window rules take over.
+ */
+export function keepAlive(socket: WebSocket, { pingMs = 25_000, silenceMs = 70_000 }: { pingMs?: number; silenceMs?: number } = {}): void {
+  let lastHeardAt = Date.now();
+  const heard = () => {
+    lastHeardAt = Date.now();
+  };
+
+  socket.on('pong', heard);
+  socket.on('message', heard);
+  const timer = setInterval(() => {
+    if (Date.now() - lastHeardAt >= silenceMs) {
+      socket.terminate();
+
+      return;
+    }
+
+    if (socket.readyState === WebSocket.OPEN) {
+      socket.ping();
+    }
+  }, pingMs);
+  timer.unref?.();
+  socket.once('close', () => clearInterval(timer));
+}
+
 export interface DialOptions {
   /** `wss://hub.example.com/api/compute`. */
   url: string;
@@ -28,6 +56,8 @@ export interface DialOptions {
   agent?: Agent;
   /** How often to ping so NAT and proxy idle timers keep the connection, in ms. */
   pingMs?: number;
+  /** How long to hear nothing from the other end before the connection is taken as dead and closed, in ms. */
+  silenceMs?: number;
   /** Called with a plain-words reason when control turns the runtime away; compute then stops trying. */
   onRefused?: (reason: string) => void;
   onStatus?: (status: 'connected' | 'disconnected') => void;
@@ -61,13 +91,7 @@ export function dialControl(runtime: ComputeRuntime, options: DialOptions): { st
           options.onRefused?.(reason);
           isStopped = true;
         });
-        const ping = setInterval(() => {
-          if (socket.readyState === WebSocket.OPEN) {
-            socket.ping();
-          }
-        }, options.pingMs ?? 25_000);
-        ping.unref?.();
-        socket.once('close', () => clearInterval(ping));
+        keepAlive(socket, options);
       });
       // An answer that is not an upgrade (401 for a bad credential, 403) is not worth retrying quickly.
       socket.once('unexpected-response', (_request, response) => {

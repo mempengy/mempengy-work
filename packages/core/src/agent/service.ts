@@ -1,3 +1,4 @@
+import { LeaseHeldError, LeaseLostError, runWithLease, type RunLeases } from '../run-leases';
 import type { StructuredTool, StructuredToolInterface } from '@langchain/core/tools';
 import { currentOwnerId } from '../ownership';
 import { Command } from '@langchain/langgraph';
@@ -39,6 +40,9 @@ export class AgentService {
   private streams = new Map<string, ThreadStream>();
   private threadRepoMaps = new Map<string, string>(); // pinned per thread+workspace so new subfolders mid-chat never bust the prompt cache
   private aborts = new Map<string, AbortController>();
+  /** Runs stopped because the machine under them went away, not because the user stopped them. */
+  private lostRuns = new Set<string>();
+  private leases: RunLeases | undefined;
   private checkpointer: ThreadCheckpointer;
   private deps: ServiceDeps;
   /** Which delegated edits are under way, and what helpers have used. Kept here so that a rebuilt agent knows them too. */
@@ -48,6 +52,7 @@ export class AgentService {
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new InMemoryCheckpointer();
+    this.leases = deps.leases;
     const contextOverrides = deps.contextOverrides ?? (() => ({}));
     this.deps = {
       resolveModel: deps.resolveModel ?? ((id) => initChatModel(id) as Promise<BaseLanguageModel>),
@@ -147,6 +152,14 @@ export class AgentService {
 
   stop(threadId: string) {
     this.aborts.get(threadId)?.abort();
+  }
+
+  /** Ends a run because the machine under it went away (its computer dropped). It reads as cut off, and can be resumed. */
+  stopLost(threadId: string) {
+    if (this.aborts.has(threadId)) {
+      this.lostRuns.add(threadId);
+      this.stop(threadId);
+    }
   }
 
   /** Drop cached agents so the next run rebuilds with fresh credentials or settings. */
@@ -250,8 +263,52 @@ export class AgentService {
     const controller = new AbortController();
 
     return AsyncLocalStorageProviderSingleton.getInstance().run(undefined, () =>
-      runInThread(options.threadId, () => this.runDetached(options, input, emit, { compactNow, controller }), controller.signal)
+      runInThread(
+        options.threadId,
+        () => this.holdingLease(options.threadId, emit, controller, () => this.runDetached(options, input, emit, { compactNow, controller })),
+        controller.signal
+      )
     );
+  }
+
+  /**
+   * Runs `work` as the one run of the chat: it takes the chat's lease first and keeps it renewed, every write `work` makes carries the
+   * lease's epoch, and if the lease is lost (another server took the chat) the run is stopped and ends as cut off.
+   */
+  private async holdingLease(threadId: string, emit: Emit, controller: AbortController, work: () => Promise<void>): Promise<void> {
+    if (!this.leases) {
+      return work();
+    }
+
+    let held;
+    try {
+      held = await this.leases.hold(threadId, () => {
+        this.lostRuns.add(threadId);
+        controller.abort();
+      });
+    } catch (e) {
+      if (e instanceof LeaseHeldError) {
+        return emit({ type: 'error', message: e.message });
+      }
+
+      throw e;
+    }
+
+    try {
+      await runWithLease(held, work);
+    } finally {
+      await held.release();
+    }
+  }
+
+  /** A run ended by a throw: stopped (by the user, or cut off when the chat was taken or the computer went away), or failed. */
+  private endFailed(threadId: string, error: unknown, isAborted: boolean, emit: Emit) {
+    const isLost = this.lostRuns.delete(threadId) || error instanceof LeaseLostError;
+    if (isAborted || error instanceof LeaseLostError) {
+      emit({ type: 'run_end', threadId, reason: 'stopped', ...(isLost ? { cause: 'lost' as const } : {}) });
+    } else {
+      emit({ type: 'error', message: errorMessage(error) });
+    }
   }
 
   private async runDetached(
@@ -306,11 +363,7 @@ export class AgentService {
 
       emit({ type: 'run_end', threadId: options.threadId, reason: normalizer.interrupted ? 'interrupted' : 'done' });
     } catch (e) {
-      if (ac.signal.aborted) {
-        emit({ type: 'run_end', threadId: options.threadId, reason: 'stopped' });
-      } else {
-        emit({ type: 'error', message: errorMessage(e) });
-      }
+      this.endFailed(options.threadId, e, ac.signal.aborted, emit);
     } finally {
       release?.();
       // A queued message can start the next run as this one ends: only clear our own controller.

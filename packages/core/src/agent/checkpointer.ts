@@ -1,3 +1,4 @@
+import { fenced } from '../run-leases';
 import { MemorySaver, type BaseCheckpointSaver } from '@langchain/langgraph';
 import type { Selectable, Transaction } from 'kysely';
 import type { AppDatabase, AppDb, LgCheckpointsTable, LgWritesTable } from '../domains';
@@ -113,14 +114,16 @@ export class DatabaseSaver extends MemorySaver {
     const thread = config.configurable!.thread_id as string;
     const ns = (config.configurable!.checkpoint_ns ?? '') as string;
     const [checkpointBytes, metadataBytes, parent] = this.storage[thread][ns][checkpoint.id] as [Uint8Array, Uint8Array, string | undefined];
-    await this.saveCheckpoint(this.appDb, {
-      thread,
-      ns,
-      id: checkpoint.id,
-      checkpoint: buf(checkpointBytes),
-      metadata: buf(metadataBytes),
-      parent: parent ?? null
-    });
+    await fenced(this.appDb, thread, (tx) =>
+      this.saveCheckpoint(tx, {
+        thread,
+        ns,
+        id: checkpoint.id,
+        checkpoint: buf(checkpointBytes),
+        metadata: buf(metadataBytes),
+        parent: parent ?? null
+      })
+    );
     if (ns === '') {
       this.latestRoot.set(thread, checkpoint.id);
     }
@@ -153,22 +156,24 @@ export class DatabaseSaver extends MemorySaver {
     const ns = (config.configurable!.checkpoint_ns ?? '') as string;
     const cid = config.configurable!.checkpoint_id as string;
     const stored = this.writes[JSON.stringify([thread, ns, cid])] ?? {};
-    for (const [writeKey, [storedTaskId, channel, value, path]] of Object.entries(stored) as [string, [string, string, Uint8Array, string]][]) {
-      await this.appDb
-        .insertInto('lg_writes')
-        .values({
-          thread,
-          ns,
-          checkpoint_id: cid,
-          task_id: storedTaskId,
-          idx: Number(writeKey.slice(writeKey.lastIndexOf(',') + 1)),
-          channel,
-          value: buf(value),
-          path: path ?? ''
-        })
-        .onConflict((oc) => oc.doNothing())
-        .execute();
-    }
+    await fenced(this.appDb, thread, async (tx) => {
+      for (const [writeKey, [storedTaskId, channel, value, path]] of Object.entries(stored) as [string, [string, string, Uint8Array, string]][]) {
+        await tx
+          .insertInto('lg_writes')
+          .values({
+            thread,
+            ns,
+            checkpoint_id: cid,
+            task_id: storedTaskId,
+            idx: Number(writeKey.slice(writeKey.lastIndexOf(',') + 1)),
+            channel,
+            value: buf(value),
+            path: path ?? ''
+          })
+          .onConflict((oc) => oc.doNothing())
+          .execute();
+      }
+    });
   }
 
   override async deleteThread(threadId: string) {

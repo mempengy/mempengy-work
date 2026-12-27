@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ToolMessage } from 'langchain';
+import { editTools } from '@mempengy/core/agent/tools/edit-tools';
 import { showEditedLines } from '@mempengy/core/agent/edit-windows';
 import { RunnableLambda } from '@langchain/core/runnables';
 import { RuntimeRegistry } from '@mempengy/core/workspace/remote';
@@ -115,6 +116,62 @@ test('the changed lines are read back from compute, where the edit was made', as
     );
 
     assert.match(String(answered.content), /The changed lines now read:[\s\S]*const b = 20;/);
+  } finally {
+    remote.close();
+  }
+});
+
+test('compute lost in the middle of an edit through the tool: the model is told the outcome is unknown, and the file is whole either way', async () => {
+  const remote = makeRemoteWorkspace({ graceMs: 150 });
+  try {
+    const target = join(remote.folder, 'a.txt');
+    writeFileSync(target, 'one two three');
+    // The write takes a moment on compute, long enough for the connection to go away under it.
+    const files = remote.local.files.bind(remote.local);
+    remote.local.files = (scope) => {
+      const real = files(scope);
+
+      const slowed = Object.create(real) as typeof real;
+      slowed.edit = async (...args: Parameters<typeof real.edit>) => {
+        await sleep(600);
+
+        return (real.edit as (...input: unknown[]) => never)(...args);
+      };
+
+      slowed.write = async (...args: Parameters<typeof real.write>) => {
+        await sleep(600);
+
+        return (real.write as (...input: unknown[]) => never)(...args);
+      };
+
+      slowed.uploadFiles = async (...args: Parameters<typeof real.uploadFiles>) => {
+        await sleep(600);
+
+        return (real.uploadFiles as (...input: unknown[]) => never)(...args);
+      };
+
+      return slowed;
+    };
+
+    const multiEdit = editTools(remote.workspace.files)[0] as unknown as { invoke: (input: unknown, config: unknown) => Promise<string> };
+    const config = { configurable: { workspace: remote.folder, thread_id: 'chat-a' } };
+    const attempt = multiEdit.invoke({ path: '/a.txt', edits: [{ old_string: 'one', new_string: '1' }] }, config).then(
+      (text) => text,
+      (error: Error) => error.message
+    );
+    await sleep(200);
+    remote.drop();
+    const told = await attempt;
+    assert.match(told, /unknown whether it finished/);
+
+    await sleep(800);
+    const after = readFileSync(target, 'utf8');
+    assert.ok(after === 'one two three' || after === '1 two three', `the file is one of the two whole versions, not a mix: ${after}`);
+
+    // Compute is back (its record of what was read is gone): the model reads again and edits.
+    remote.reconnect();
+    await multiEdit.invoke({ path: '/a.txt', edits: [{ old_string: 'two', new_string: '2' }] }, config);
+    assert.match(readFileSync(target, 'utf8'), /2 three$/);
   } finally {
     remote.close();
   }

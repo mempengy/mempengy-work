@@ -1,0 +1,33 @@
+{
+  "tables": {
+    "run_leases": {
+      "columns": {
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "holder_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "epoch": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "expires_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      }
+    }
+  }
+}

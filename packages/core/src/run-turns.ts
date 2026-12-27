@@ -36,6 +36,12 @@ export interface RunDeps extends TurnRecorderDeps {
 export const WAKE_PREFACE =
   '(Automatic notice from the app, not a message from the user. Background work you started has ended: carry on with what it was for.)';
 
+/** For a run that was cut off by the machine under it. The model does not know how its last step ended: it must look before it acts. */
+export const RESUME_PREFACE =
+  '(Automatic notice from the app, not a message from the user. Your previous turn was cut off when the server or the computer you were working on went away. ' +
+  'The last action you took may or may not have finished, so check its result instead of assuming. Files you read before may have changed: read them again before you edit. ' +
+  'Then carry on with what you were doing.)';
+
 export const NO_MODEL = 'No model yet. Connect a provider in Settings.';
 
 /** How a turn ended for good, or undefined for an event that does not end it. */
@@ -107,7 +113,7 @@ export class RunTurns {
     };
   }
 
-  protected async prepareAndWake(opts: RunOptions, prep: { cancelled: boolean }, emit: (ev: AgentEvent) => void) {
+  protected async prepareAndWake(opts: RunOptions, prep: { cancelled: boolean }, emit: (ev: AgentEvent) => void, preface = WAKE_PREFACE) {
     const { threadId } = opts;
     let content: string;
     try {
@@ -117,7 +123,7 @@ export class RunTurns {
       }
 
       const { notes, told } = this.notesFor(threadId);
-      content = [WAKE_PREFACE, ...notes].join('\n');
+      content = [preface, ...notes].join('\n');
       told();
     } catch (e) {
       if (prep.cancelled) {

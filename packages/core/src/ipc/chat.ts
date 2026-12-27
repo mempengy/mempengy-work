@@ -55,6 +55,11 @@ export const chatHandlers = ({ jobs, sessions, runs, submission, sinkFor }: Deps
       sessions.resumeQueue(threadId);
       runs.resumeQueue(threadId);
     },
+    'agent:resumeLost': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.resumeLost(threadId);
+    },
     'agent:compact': async (_e, threadId) => {
       await sessions.assertOwned(threadId);
 

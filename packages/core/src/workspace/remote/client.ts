@@ -1,5 +1,6 @@
 // The control side of the executor channel: a `Workspace` whose every operation is sent to a compute runtime that dialed in.
 // It is generated from the op table, so a new operation needs no code here. Tools cannot tell it from the local workspace.
+import { currentLease } from '../../run-leases';
 import { randomUUID } from 'node:crypto';
 import { currentChatId } from '../../agent/file-stamps';
 import { decodeRpcValue, encodeRpcValue } from '@mempengy/shared/transport';
@@ -50,6 +51,8 @@ export interface RemoteRuntimeOptions {
   graceMs?: number;
   /** How long a request waits for a runtime that is not connected yet. */
   connectTimeoutMs?: number;
+  /** How long a request may take before compute gives it up. Unset: no limit (a command has its own timeout). */
+  requestDeadlineMs?: number;
 }
 
 export class RemoteRuntime {
@@ -63,11 +66,20 @@ export class RemoteRuntime {
   private graceTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly graceMs: number;
   private readonly connectTimeoutMs: number;
+  private readonly requestDeadlineMs: number | undefined;
 
   constructor(options: RemoteRuntimeOptions = {}) {
+    this.requestDeadlineMs = options.requestDeadlineMs;
     this.graceMs = options.graceMs ?? 30_000;
     this.connectTimeoutMs = options.connectTimeoutMs ?? 10_000;
     this.workspace = buildWorkspace((operation, args, extra) => this.call(operation, args, extra));
+  }
+
+  private readonly gaveUpListeners = new Set<(chatIds: string[]) => void>();
+
+  /** Told which chats had a request in flight when the connection did not come back inside the grace window. */
+  onGaveUp(listener: (chatIds: string[]) => void): void {
+    this.gaveUpListeners.add(listener);
   }
 
   /** Hears what compute reports on its own: a job started, printed or ended. */
@@ -188,9 +200,21 @@ export class RemoteRuntime {
     if (this.pending.size > 0 && !this.graceTimer) {
       this.graceTimer = setTimeout(() => {
         this.graceTimer = null;
+        const chatIds = new Set<string>();
         for (const [id, entry] of [...this.pending]) {
           this.pending.delete(id);
+          if (entry.frame.chatId) {
+            chatIds.add(entry.frame.chatId);
+          }
+
           entry.reject(new InterruptedError(entry.frame.op));
+        }
+
+        // The runs that were waiting on this computer cannot know how their last step ended: they are cut off, not failed.
+        if (chatIds.size > 0) {
+          for (const listener of this.gaveUpListeners) {
+            listener([...chatIds]);
+          }
         }
       }, this.graceMs);
       this.graceTimer.unref?.();
@@ -244,12 +268,30 @@ export class RemoteRuntime {
     });
   }
 
+  /** What compute needs to refuse this request if the run that sent it is no longer the chat's: its lease epoch, and when to give up. */
+  private fencing(): { epoch?: number; deadline?: number } {
+    const lease = currentLease();
+
+    return {
+      ...(lease ? { epoch: lease.epoch } : {}),
+      ...(this.requestDeadlineMs ? { deadline: Date.now() + this.requestDeadlineMs } : {})
+    };
+  }
+
   private async call(operation: OperationName, args: unknown[], { scope, signal }: { scope?: FilesScope; signal?: AbortSignal } = {}): Promise<unknown> {
     await this.waitUntilReady();
     const id = randomUUID();
     // The chat the call is made for. What a chat has read is recorded on compute, per chat, so the request must say which.
     const chatId = currentChatId();
-    const frame: RequestFrame = { type: 'request', id, op: operation, ...(scope ? { scope } : {}), ...(chatId ? { chatId } : {}), args: encodeRpcValue(args) };
+    const frame: RequestFrame = {
+      type: 'request',
+      id,
+      op: operation,
+      ...(scope ? { scope } : {}),
+      ...(chatId ? { chatId } : {}),
+      ...this.fencing(),
+      args: encodeRpcValue(args)
+    };
 
     return new Promise<unknown>((resolve, reject) => {
       this.pending.set(id, { frame, isRetryable: isRetryable(kindOfOperation(operation)), resolve, reject });

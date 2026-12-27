@@ -8,7 +8,7 @@ import { splitQuotes } from '@mempengy/shared/quotes';
 import { findTask, pendingApproval, pendingAsk } from '@mempengy/shared/transcript';
 import { errorMessage } from '@mempengy/shared/errors';
 import { editedPath } from '@mempengy/shared/policy';
-import { NO_MODEL, turnOutcome } from './run-turns';
+import { NO_MODEL, RESUME_PREFACE, turnOutcome } from './run-turns';
 import { RunSteering } from './run-steering';
 import { threadSandbox } from './thread-sandbox';
 import { Wakes } from './run-wakes';
@@ -169,6 +169,29 @@ export class RunCoordinator extends RunSteering {
         void this.prepareAndWake(opts, prep, emit);
       }
     });
+  }
+
+  /**
+   * Carries on a run that was cut off (the server restarted, another server took the chat, or the computer went away): a turn with no
+   * message from the user, telling the model that its last step may not have finished. Nothing happens for a chat that is not in that state.
+   */
+  resumeLost(threadId: string): boolean {
+    const { threads, settings, sessions } = this.deps;
+    const { state } = sessions.snapshot(threadId);
+    if (!threads.cached(threadId) || this.isBusy(threadId) || state.status !== 'stopped' || !state.isLost || !settings.activeModel) {
+      return false;
+    }
+
+    const emit = this.emitter(threadId);
+    const prep = { cancelled: false };
+    this.preparing.set(threadId, prep);
+    void this.optionsFor(threadId).then((options) => {
+      if (options && !prep.cancelled) {
+        void this.prepareAndWake(options, prep, emit, RESUME_PREFACE);
+      }
+    });
+
+    return true;
   }
 
   /** The user decided on a tool call the run was waiting on. */

@@ -2,7 +2,7 @@ export { API_VERSION, type ComputeFrame, type ControlFrame } from './frames';
 export { createLinkPair, type Link } from './link';
 export { ComputeUnavailableError, InterruptedError, RemoteError, RemoteRuntime, type RemoteRuntimeOptions } from './client';
 export { ComputeRuntime, type ComputeRuntimeOptions } from './server';
-export { dialControl, linkOfSocket, type DialOptions } from './socket';
+export { dialControl, keepAlive, linkOfSocket, type DialOptions } from './socket';
 export {
   createMemoryRuntimeStore,
   RuntimeRegistry,

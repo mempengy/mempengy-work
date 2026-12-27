@@ -1,3 +1,5 @@
+import { LeaseLostError, type RunLeases } from './run-leases';
+import { recoverLostRuns } from './session-recovery';
 import type { Attachment } from '@mempengy/shared/attachments';
 import { currentOwnerId, isUnscopedNow } from './ownership';
 import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, release, resume, take, type Queue, type Queued } from '@mempengy/shared/queue';
@@ -71,12 +73,15 @@ export class SessionStore {
   constructor(
     private threads: Pick<ThreadStore, 'get' | 'meta' | 'setQueue' | 'setUsage' | 'cachedResourceThreadId'>,
     private transcripts: Pick<TranscriptStore, 'orphanedRuns' | 'appendEvent' | 'appendUser' | 'load' | 'forget'>,
-    private maxIdle = MAX_IDLE
+    private maxIdle = MAX_IDLE,
+    private leases?: RunLeases
   ) {}
 
   private enqueueWrite(threadId: string, fn: () => Promise<void>): void {
     const prev = this.writeChains.get(threadId) ?? Promise.resolve();
-    const next = prev.then(fn, fn).finally(() => {
+    // A run whose chat was taken by another server writes nothing more: what it was saving is now the new holder's to say.
+    const guarded = () => fn().catch((e: unknown) => (e instanceof LeaseLostError ? undefined : Promise.reject(e)));
+    const next = prev.then(guarded, guarded).finally(() => {
       if (this.writeChains.get(threadId) === next) {
         this.writeChains.delete(threadId);
       }
@@ -115,16 +120,7 @@ export class SessionStore {
    * as stopped everywhere, and hold its queue (the user decides whether the waiting messages still make sense). Returns the chats fixed.
    */
   async recover(): Promise<string[]> {
-    const fixed = await this.transcripts.orphanedRuns();
-    for (const id of fixed) {
-      await this.transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'stopped' });
-      const { queue } = await this.threads.meta(id);
-      if (queue) {
-        await this.threads.setQueue(id, afterRun(queue, 'stopped'));
-      }
-    }
-
-    return fixed;
+    return recoverLostRuns({ threads: this.threads, transcripts: this.transcripts, leases: this.leases, isRunning: (id) => this.statusOf(id) === 'running' });
   }
 
   /** Ensure a chat's transcript and meta are loaded into memory from the database. */

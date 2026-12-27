@@ -63,6 +63,7 @@ const fakeSideChats = new Map<string, SideChatInfo[]>();
 
 export const chatAnswers: Answers = {
   'agent:compact': () => undefined,
+  'agent:resumeLost': () => false,
   'threads:list': async () => {
     const sideIds = new Set([...fakeSideChats.values()].flatMap((items) => items.map((item) => item.thread.id)));
 

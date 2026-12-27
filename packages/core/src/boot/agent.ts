@@ -203,6 +203,7 @@ export async function createAgent(parts: AgentParts) {
     return allowedCache.get(id) ?? [];
   };
   const agent: AgentService = new AgentService({
+    leases: models.leases,
     extension: features.privileged.agentExtension,
     resolveModel: (id, variant) => providers.resolveModel(id, variant),
     helperModels: () => settings.public().helperModels,

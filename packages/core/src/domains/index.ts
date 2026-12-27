@@ -5,6 +5,9 @@ import type { RowSecurityReport } from '../storage/contracts/rdbms';
 import { migrations as artifactsMigrations } from './artifacts/migrations';
 import { schema as artifactsSchema } from './artifacts/schema';
 import type { ArtifactsTables } from './artifacts/tables';
+import { migrations as leasesMigrations } from './leases/migrations';
+import { schema as leasesSchema } from './leases/schema';
+import type { LeasesTables } from './leases/tables';
 import { migrations as computeMigrations } from './compute/migrations';
 import { schema as computeSchema } from './compute/schema';
 import type { ComputeTables } from './compute/tables';
@@ -33,6 +36,7 @@ export type {
   DocBlockVersionsTable
 } from './artifacts/tables';
 export type { LgCheckpointsTable, LgWritesTable } from './checkpoints/tables';
+export type { RunLeasesTable } from './leases/tables';
 export type { ComputeRuntimesTable } from './compute/tables';
 export type { CommentsTable } from './comments/tables';
 export type { ChatModesTable, ItemsTable, SideChatsTable, ThreadKind, ThreadMetaTable, ThreadsTable, TitleSource } from './threads/tables';
@@ -40,7 +44,7 @@ export type { BlobUsageTable, TokenUsageTable } from './usage/tables';
 export type { ProjectsTable, WorkspacesTable } from './workspaces/tables';
 
 /** Union of all core domain tables. Each domain owns its own schema and migrations. */
-export type AppDatabase = WorkspacesTables & ThreadsTables & ArtifactsTables & CommentsTables & CheckpointsTables & UsageTables & ComputeTables;
+export type AppDatabase = WorkspacesTables & ThreadsTables & ArtifactsTables & CommentsTables & CheckpointsTables & UsageTables & ComputeTables & LeasesTables;
 
 export type AppDb = DatabaseHandle<AppDatabase> & {
   /** What the database did to keep users apart, on engines that can. A `bypasses` of true means the connection skips it. */
@@ -55,7 +59,8 @@ export const DOMAIN_SCHEMAS: readonly { readonly id: string; readonly schema: Sc
   { id: 'comments', schema: commentsSchema },
   { id: 'checkpoints', schema: checkpointsSchema },
   { id: 'usage', schema: usageSchema },
-  { id: 'compute', schema: computeSchema }
+  { id: 'compute', schema: computeSchema },
+  { id: 'leases', schema: leasesSchema }
 ];
 
 /**
@@ -79,7 +84,8 @@ export const DOMAIN_MIGRATIONS: readonly DomainMigrationSpec[] = [
   { id: 'comments', migrations: commentsMigrations },
   { id: 'checkpoints', migrations: checkpointsMigrations },
   { id: 'usage', migrations: usageMigrations },
-  { id: 'compute', migrations: computeMigrations }
+  { id: 'compute', migrations: computeMigrations },
+  { id: 'leases', migrations: leasesMigrations }
 ];
 
 /** Opens the application database and runs every domain's own migrations. */

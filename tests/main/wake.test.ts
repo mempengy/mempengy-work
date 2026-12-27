@@ -205,3 +205,25 @@ test('bash_start promises a notice only where one comes, and a job the agent saw
   await invoke('bash_status', { job_id: 'j1' }, true);
   assert.deepEqual(told, ['j1']);
 });
+
+test('a run that was cut off can be resumed once: the model is told its last step may not have finished, and the user sees no message', async () => {
+  const chat = await setup();
+  assert.equal(chat.runs.resumeLost(chat.id), false, 'nothing to resume in a chat that is idle');
+
+  chat.sessions.emit(chat.id, { type: 'run_start', threadId: chat.id });
+  chat.sessions.emit(chat.id, { type: 'run_end', threadId: chat.id, reason: 'stopped' });
+  assert.equal(chat.runs.resumeLost(chat.id), false, 'a run the user stopped is not resumed');
+
+  chat.sessions.emit(chat.id, { type: 'run_start', threadId: chat.id });
+  chat.sessions.emit(chat.id, { type: 'run_end', threadId: chat.id, reason: 'stopped', cause: 'lost' });
+  assert.equal(chat.sessions.snapshot(chat.id).state.isLost, true);
+  assert.equal(chat.runs.resumeLost(chat.id), true);
+  await settle();
+
+  assert.equal(chat.sent.length, 1);
+  assert.match(chat.sent[0], /cut off/);
+  assert.match(chat.sent[0], /read them again before you edit/);
+  assert.ok(!chat.blocks().some((kind) => kind === 'user'), 'no message from the user was added');
+  assert.equal(chat.sessions.snapshot(chat.id).state.isLost, undefined, 'a new run clears the cut-off notice');
+  assert.equal(chat.runs.resumeLost(chat.id), false, 'and it cannot be resumed twice');
+});

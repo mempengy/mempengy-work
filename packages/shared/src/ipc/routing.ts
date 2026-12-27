@@ -126,6 +126,7 @@ const attachmentPaths = (args: readonly unknown[]): IdPath[] => (Array.isArray(a
 export const coreRouting: { [Name in Channel]: ChannelRouting } = {
   'agent:answer': { destination: 'byId', ids: [0] },
   'agent:compact': { destination: 'byId', ids: [0] },
+  'agent:resumeLost': { destination: 'byId', ids: [0] },
   'agent:resume': { destination: 'byId', ids: [0] },
   'agent:send': { destination: 'byId', ids: [0], nestedIds: attachmentPaths },
   'agent:stop': { destination: 'byId', ids: [0] },

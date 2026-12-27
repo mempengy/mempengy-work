@@ -79,11 +79,19 @@ export class RuntimeRegistry {
     this.eventListener = listener;
   }
 
+  private gaveUpListener: ((chatIds: string[]) => void) | null = null;
+
+  /** Told which chats lost a computer mid-request, for any runtime. One listener: the server's runs. */
+  onGaveUp(listener: (chatIds: string[]) => void): void {
+    this.gaveUpListener = listener;
+  }
+
   private remember(record: StoredRuntime): void {
     this.records.set(record.runtimeId, record);
     if (!this.runtimes.has(record.runtimeId)) {
       const runtime = new RemoteRuntime(this.options);
       runtime.onEvent((channel, payload) => this.eventListener?.(runtime, this.records.get(record.runtimeId) ?? record, channel, payload));
+      runtime.onGaveUp((chatIds) => this.gaveUpListener?.(chatIds));
       this.runtimes.set(record.runtimeId, runtime);
     }
   }

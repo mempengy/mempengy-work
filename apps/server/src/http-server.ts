@@ -9,7 +9,7 @@ import { basename, extname, normalize, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { linkOfSocket, type ComputeEndpoint } from '@mempengy/core/workspace/remote';
+import { keepAlive, linkOfSocket, type ComputeEndpoint } from '@mempengy/core/workspace/remote';
 import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
 import {
   decodeRpcValue,
@@ -753,7 +753,10 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         return;
       }
 
-      wss.handleUpgrade(request, socket, head, (ws: WebSocket) => options.compute!.accept(runtime, linkOfSocket(ws)));
+      wss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
+        keepAlive(ws);
+        options.compute!.accept(runtime, linkOfSocket(ws));
+      });
 
       return;
     }

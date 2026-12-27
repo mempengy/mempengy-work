@@ -1,4 +1,6 @@
-import { Square } from 'lucide-preact';
+import { Square, Unplug } from 'lucide-preact';
+import { api } from '@/api';
+import { Button } from '../ui/button';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { chatSlots, isFeatureLive } from '@/chat-slots';
@@ -57,10 +59,19 @@ export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork, header
               onFork={id ? onFork : undefined}
               scrollRef={scroller}
             />
-            {st.status === 'stopped' && (
+            {st.status === 'stopped' && !st.isLost && (
               <div class="flex items-center gap-2 text-xs text-muted-foreground">
                 <Square size={10} fill="currentColor" />
                 {copy.chat.status.stopped}
+              </div>
+            )}
+            {st.status === 'stopped' && st.isLost && id && (
+              <div class="enter flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <Unplug size={12} />
+                {copy.chat.status.cutOff}
+                <Button variant="outline" size="xs" onClick={() => void api.agent.resumeLost(id)}>
+                  {copy.chat.status.resumeCutOff}
+                </Button>
               </div>
             )}
             {todos && <LiveTodos id={id} st={st} todos={todos} />}

@@ -62,7 +62,11 @@ export const NOT_EXPORTED: readonly string[] = [
   // The computers joined to this server and their keys: they belong to the server, not to a user's data, and a key must never be copied out.
   'compute_runtimes',
   'migrations_compute',
-  'migrations_compute_lock'
+  'migrations_compute_lock',
+  // Who is running each chat right now: a fact about this server and this moment, not data to move.
+  'run_leases',
+  'migrations_leases',
+  'migrations_leases_lock'
 ];
 export type TableName = (typeof TABLES)[number];
 

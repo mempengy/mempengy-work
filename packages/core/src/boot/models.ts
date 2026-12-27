@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { nodeIdIn, RunLeases } from '../run-leases';
 import type { MainFeature } from '../contrib-host/types';
 import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders, type ModelProvider } from '../agent/providers';
 import { createRejectedRequestFetch } from '../agent/providers/rejected-requests';
@@ -81,7 +82,10 @@ export function createModels(
   const usageStore = new UsageStore(appDb);
   usage = usageStore;
 
-  return { cipher, sandbox, settings, providers, providerAuth, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, usageStore };
+  // Who runs a chat. The name is kept in the config folder, so a restarted server takes back the chats it was running.
+  const leases = new RunLeases(appDb, { holderId: nodeIdIn(join(paths.config, 'node-id')) });
+
+  return { cipher, sandbox, settings, providers, providerAuth, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, usageStore, leases };
 }
 
 export type Models = ReturnType<typeof createModels>;

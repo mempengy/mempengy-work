@@ -1,3 +1,4 @@
+import { fenced } from './run-leases';
 import { sql } from 'kysely';
 import { provisionalTitle } from '@mempengy/shared/title';
 import type { AgentEvent, ThreadMode } from '@mempengy/shared/events';
@@ -428,6 +429,9 @@ export class TranscriptStore {
   }
 
   private async insert(threadId: string, kind: string, payload: unknown, at = Date.now()): Promise<number> {
-    return this.db.primitives.insertReturningId(this.db, this.db.insertInto('items').values({ thread_id: threadId, kind, json: JSON.stringify(payload), at }));
+    // A run that lost the chat to another server writes nothing more to its transcript.
+    return fenced(this.db, threadId, (tx) =>
+      this.db.primitives.insertReturningId(tx, tx.insertInto('items').values({ thread_id: threadId, kind, json: JSON.stringify(payload), at }))
+    );
   }
 }

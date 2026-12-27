@@ -74,6 +74,8 @@ export interface ChatIpc {
   /** Lifts the pause a stop or error put on the queue, and sends the next message if the agent is free. */
   'queue:resume': (threadId: string) => void;
   'agent:compact': (threadId: string) => void;
+  /** Carries on a run that was cut off by a restart or a lost computer. False when the chat is not in that state. */
+  'agent:resumeLost': (threadId: string) => boolean;
   'jobs:list': (threadId: string) => JobInfo[];
   'jobs:output': (id: string, from: number) => { text: string; next: number; skipped: number };
   'jobs:kill': (id: string) => void;

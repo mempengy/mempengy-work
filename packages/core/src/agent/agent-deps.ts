@@ -3,6 +3,7 @@ import { openAppDatabase, type AppDb } from '../domains';
 import { storageRegistry } from '../storage';
 import type { NetworkApprovals } from './network-approvals';
 import type { StructuredToolInterface } from '@langchain/core/tools';
+import type { RunLeases } from '../run-leases';
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import type { VerificationObservation } from './verification';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
@@ -75,6 +76,8 @@ export interface AgentDeps {
   extension?: AgentExtension;
   /** Told of every model call in a run, helpers and summaries included. The eval runner meters with it. */
   callbacks?: BaseCallbackHandler[];
+  /** Who may run a chat. A run takes the chat's lease first, and stops if it loses it. Without it nothing is held (one process, no database). */
+  leases?: RunLeases;
   /** Optional observer for bounded tool outcome metadata, used by offline evaluations. */
   onToolOutcome?: (observation: VerificationObservation) => void;
 }

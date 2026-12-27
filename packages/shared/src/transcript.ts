@@ -63,6 +63,8 @@ export interface TState {
   compactingAt?: number;
   /** When the current run started (ms). */
   runStartedAt?: number;
+  /** The last run was cut off by the machine under it, not stopped by the user: it can be resumed. */
+  isLost?: boolean;
   blocks: Block[];
   status: Status;
   seq: number;

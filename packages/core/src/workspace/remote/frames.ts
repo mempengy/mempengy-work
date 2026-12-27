@@ -37,7 +37,7 @@ export interface RequestFrame {
   args: unknown;
   runId?: string;
   chatId?: string;
-  /** The lease epoch of the loop that sent it. Carried now, checked once leases exist. */
+  /** The lease epoch of the run that sent it. Compute refuses a lower one than it has seen for the chat, and stops older work of the chat when a higher one arrives. */
   epoch?: number;
   /** Absolute time (ms) after which compute abandons the work. */
   deadline?: number;

@@ -384,3 +384,33 @@ Added after the first part:
 - Jobs on compute are reported to the server (`event` frames and a snapshot at each connection). The server's `JobManager` keeps a copy (`adopt`/`settle`), so the Jobs panel, the notices, "this job finished" notes and waking an idle chat work for remote jobs, and stopping, reading and clearing go to compute. A job that ends while the connection is down is found out about on reconnect; jobs a restarted compute no longer has end as failed.
 
 Known limits, on purpose: `exec.execute` returns its output whole (the local one does too; streaming is what jobs are for); ports a remote job listens on are not forwarded to the user's browser; `jobs:output` and `jobs:kill` by job id do not check who owns the job (true of local jobs as well); leases, fencing and `epoch` checks are step 3.
+
+## Step 3 as built
+
+What now exists, and where the design above was narrowed.
+
+**Leases.** Table `run_leases(thread_id, owner_id, holder_id, epoch, expires_at)` in its own domain (`domains/leases`). `RunLeases` (`run-leases.ts`) takes a chat's lease with a compare-and-set on the epoch, so two servers racing for one chat cannot both win; a taking raises the epoch. `hold()` renews on a timer (a third of the lease time, 30 s by default) and calls `onLost` when a renewal shows another holder, or when the database cannot be reached for as long as the lease lasts. A lease that was let go keeps its row and epoch, so the next taking is always higher. The server's name (`holder_id`) is kept in `config/node-id`, so a restarted server takes back what its earlier self held at once.
+
+**What carries the epoch.** `AgentService.run` takes the lease before a run starts and wraps the whole run in `runWithLease` (an `AsyncLocalStorage`, `currentLease()`). A chat held by another server refuses the run with a plain message and no `run_start`. Losing the lease aborts the run, and it ends as `run_end reason:'stopped' cause:'lost'`.
+
+**Fencing, by store.**
+
+- Checkpoints (`put`, `putWrites`) and transcript rows (`insert`, so events, user messages and flushed text) are written through `fenced()`: one transaction that first updates the lease row `WHERE epoch = mine`. Zero rows means someone took the chat, and the write is refused with `LeaseLostError`. The same statement locks the row, so a takeover waits for a write that has begun, on every engine (SQLite, Postgres, MySQL).
+- Artifact writes (`create`, `write`, `createFile`, `writeOffice`) check with `assertHeld` before they start. This is weaker: an artifact write is several statements, and a takeover between the check and the last statement is not caught. Left on purpose; making the whole artifact write one transaction is a change to that store, not to the fence.
+- `SessionStore` drops a refused write quietly, since what it was saving is the new holder's to say.
+- A write outside a run (a person's own action) has no lease and is never fenced.
+
+**Compute.** The request frame carries `epoch` (from the run's lease), `chatId`, and optionally `deadline`. `ComputeRuntime` remembers the highest epoch per chat (the last 10 000 chats), refuses a lower one with code `stale_epoch`, and when a higher one arrives it stops what the older run still has going for that chat. A request past its deadline is refused (`deadline_exceeded`), and one that is running is aborted when its deadline comes. `RemoteRuntime` takes `requestDeadlineMs`; unset means no limit, because a command has its own timeout.
+
+**Liveness.** `keepAlive()` (socket.ts) pings every 25 s and terminates a connection that has said nothing for 70 s. Both ends use it, so a connection that died without a close is found by each side on its own and the reconnect and grace rules take over.
+
+**Cut-off runs.** `run_end` got an optional `cause: 'lost'`; `reason: 'interrupted'` still means "paused for approval". Three things produce it: a lost lease, startup recovery (`SessionStore.recover` takes the lease of each orphaned run, so the old server cannot write after it, and skips a chat another server still holds), and a computer that does not come back inside the grace window (`RemoteRuntime.onGaveUp` → `RuntimeRegistry.onGaveUp` → `AgentService.stopLost`). The state carries `isLost`. The transcript shows "Pengy was cut off" with **Resume where Pengy left off**, which calls `agent:resumeLost`: a turn with no user message that tells the model its last step may not have finished and that it must read files again before editing.
+
+**Tests that cover it.** `run-leases.test.ts` (acquire, refuse, expiry, takeover, restart, renewal, fence), `run-failover.test.ts` (stale epoch and takeover on compute, deadline, giving up, silent connection, stale loop's transcript write refused, recovery with a live and an expired lease, a run losing its lease mid-way), `wake.test.ts` (resume once, only after a cut-off), `workspace-kill.test.ts` (compute lost mid-edit through the tool).
+
+**Left on purpose.**
+
+- Not tried against a real second server or a real database over a network; the two-server cases are two `RunLeases` objects on one database.
+- Lease renewal rides on the database the run already uses; a database outage longer than the lease time ends every run on that server.
+- A stopped run is not resumed automatically: the user presses the button.
+- `exec.execute` still returns whole output; a command killed by a takeover reports as aborted.

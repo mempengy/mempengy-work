@@ -66,7 +66,7 @@
   "packages/core/src/sandbox/types.ts": 7,
   "packages/core/src/search/ast-grep.ts": 5,
   "packages/core/src/search/ripgrep.ts": 3,
-  "packages/core/src/sessions.ts": 2,
+  "packages/core/src/sessions.ts": 1,
   "packages/core/src/snapshots.ts": 3,
   "packages/core/src/thread-service.ts": 2,
   "packages/core/src/transcript-store.ts": 1,

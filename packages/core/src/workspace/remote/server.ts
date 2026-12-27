@@ -18,10 +18,12 @@ export interface ComputeRuntimeOptions {
 
 export class ComputeRuntime {
   private link: Link | null = null;
-  private readonly running = new Map<string, { done: Promise<ResponseFrame>; abort: AbortController }>();
+  private readonly running = new Map<string, { done: Promise<ResponseFrame>; abort: AbortController; chatId?: string; epoch?: number }>();
   private readonly finished = new Map<string, { response: ResponseFrame; timer: ReturnType<typeof setTimeout> }>();
   private readonly graceMs: number;
   private readonly known = new Set<string>(operationNames());
+  /** The highest lease epoch seen for each chat: a request with a lower one is from a run that lost the chat. */
+  private readonly epochs = new Map<string, number>();
 
   constructor(
     private readonly local: Workspace,
@@ -137,16 +139,69 @@ export class ComputeRuntime {
     }
 
     const abort = new AbortController();
-    const done = this.run(frame, abort.signal).then((response) => {
-      this.running.delete(frame.id);
-      const timer = setTimeout(() => this.finished.delete(frame.id), this.graceMs);
-      timer.unref?.();
-      this.finished.set(frame.id, { response, timer });
-      this.send(response);
+    const refusal = this.refusalFor(frame);
+    if (refusal) {
+      this.finish(frame.id, refusal);
 
-      return response;
+      return;
+    }
+
+    const deadlineTimer = frame.deadline ? setTimeout(() => abort.abort(), Math.max(0, frame.deadline - Date.now())) : undefined;
+    deadlineTimer?.unref?.();
+    const done = this.run(frame, abort.signal).then((response) => {
+      clearTimeout(deadlineTimer);
+      this.running.delete(frame.id);
+
+      return this.finish(frame.id, response);
     });
-    this.running.set(frame.id, { done, abort });
+    this.running.set(frame.id, { done, abort, chatId: frame.chatId, epoch: frame.epoch });
+  }
+
+  private finish(id: string, response: ResponseFrame): ResponseFrame {
+    const timer = setTimeout(() => this.finished.delete(id), this.graceMs);
+    timer.unref?.();
+    this.finished.set(id, { response, timer });
+    this.send(response);
+
+    return response;
+  }
+
+  /**
+   * Fencing. A request from a run whose lease epoch is lower than one already seen for the chat is refused: that run lost the chat and
+   * must change nothing. A higher epoch takes the chat over: what the older run still has going here is stopped. A request past its
+   * deadline is refused too, since whoever sent it has given up on it.
+   */
+  private refusalFor(frame: RequestFrame): ResponseFrame | null {
+    const failure = (name: string, message: string): ResponseFrame => ({ type: 'response', id: frame.id, ok: false, error: { message, name, code: name } });
+    if (frame.deadline !== undefined && frame.deadline <= Date.now()) {
+      return failure('deadline_exceeded', 'The request was already past its deadline when it arrived.');
+    }
+
+    if (frame.chatId === undefined || frame.epoch === undefined) {
+      return null;
+    }
+
+    const highest = this.epochs.get(frame.chatId) ?? 0;
+    if (frame.epoch < highest) {
+      return failure('stale_epoch', 'Another server has taken over this chat, so this request was refused.');
+    }
+
+    if (frame.epoch > highest) {
+      for (const [, work] of this.running) {
+        if (work.chatId === frame.chatId && work.epoch !== undefined && work.epoch < frame.epoch) {
+          work.abort.abort();
+        }
+      }
+    }
+
+    // Remembered per chat, newest last, so a long-lived compute does not grow without bound.
+    this.epochs.delete(frame.chatId);
+    this.epochs.set(frame.chatId, frame.epoch);
+    if (this.epochs.size > 10_000) {
+      this.epochs.delete(this.epochs.keys().next().value as string);
+    }
+
+    return null;
   }
 
   private async run(frame: RequestFrame, signal: AbortSignal): Promise<ResponseFrame> {

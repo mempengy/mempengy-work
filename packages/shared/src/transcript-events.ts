@@ -256,6 +256,7 @@ const applyRunEnd: Handler<EventOf<'run_end'>> = (state, ev, at) => {
   endRun(state);
   closeText(state, at);
   state.status = runEndStatus(ev.reason);
+  state.isLost = ev.reason === 'stopped' && ev.cause === 'lost' ? true : undefined;
   if (ev.reason === 'stopped') {
     haltRunning(state, at, 'stopped');
   }
@@ -318,6 +319,7 @@ function applyFeatureEvent(state: TState, ev: Extract<AgentEvent, { type: 'featu
 
 const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
   run_start: (state, _, at) => {
+    state.isLost = undefined;
     state.status = 'running';
     state.runStartedAt = at;
   },

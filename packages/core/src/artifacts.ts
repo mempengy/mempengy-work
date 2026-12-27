@@ -1,3 +1,4 @@
+import { assertHeld } from './run-leases';
 import { insertReturningId } from './storage';
 import { currentOwnerId } from './ownership';
 import type { Artifact, ArtifactKind, FileFormat } from '@mempengy/shared/ipc';
@@ -51,6 +52,8 @@ export class ArtifactStore extends ArtifactWriter {
       throw new Error('Office files are made with createFile.');
     }
 
+    await assertHeld(this.db, threadId);
+
     const name = decodeReferences(title).trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || copy.system.artifacts.untitled;
     const same = (await this.list(threadId)).find((document) => document.kind === kind && document.title.toLowerCase() === name.toLowerCase());
     if (same) {
@@ -81,6 +84,7 @@ export class ArtifactStore extends ArtifactWriter {
     docId: number | undefined,
     { title, markdown, kind, ...opts }: { title?: string; markdown: string; kind?: ArtifactKind } & WriteOpts
   ): Promise<Artifact> {
+    await assertHeld(this.db, threadId);
     const cur = await this.need(threadId, docId);
     if (cur.kind === 'file' || kind === 'file') {
       throw new Error(`#${cur.id} is an Office file; its text cannot be rewritten as markdown.`);
@@ -218,6 +222,7 @@ export class ArtifactStore extends ArtifactWriter {
     { format, bytes, markdown, ...opts }: { format: FileFormat; bytes: Uint8Array; markdown: string } & WriteOpts
   ): Promise<Artifact> {
     checkBytes(bytes);
+    await assertHeld(this.db, threadId);
     const name = decodeReferences(title).trim() || copy.system.artifacts.untitled;
     const same = (await this.list(threadId)).find(
       (document) => document.kind === 'file' && document.format === format && document.title.toLowerCase() === name.toLowerCase()
@@ -313,6 +318,7 @@ export class ArtifactStore extends ArtifactWriter {
     { bytes, markdown, title, ...opts }: { bytes: Uint8Array; markdown: string; title?: string } & WriteOpts
   ): Promise<Artifact> {
     checkBytes(bytes);
+    await assertHeld(this.db, threadId);
     const cur = await this.need(threadId, docId);
     if (cur.kind !== 'file') {
       throw new Error(`#${cur.id} is not an Office file.`);

@@ -26,7 +26,7 @@ export function createSessions({
   agent: Agent['agent'];
   features: Agent['features'];
 }) {
-  const sessions = new SessionStore(models.threads, models.transcripts);
+  const sessions = new SessionStore(models.threads, models.transcripts, undefined, models.leases);
   // Every user's interrupted runs end here, so the start-up sweep sees all of them rather than only the local user's.
   void runUnscoped(() => sessions.recover()); // runs cut short by the last quit end as stopped before any window looks
   // Every change to a document or file tells the window, so an open editor shows what an agent (or a huddle member) wrote.
@@ -57,6 +57,12 @@ export interface RunParts {
 }
 
 export function createRuns({ models, stores, services, agent: { agent, features, workspace }, sessions }: RunParts) {
+  // A computer that does not come back in time cuts off the runs that were waiting on it: they end as cut off, ready to resume.
+  services.runtimes.onGaveUp((chatIds) => {
+    for (const chatId of chatIds) {
+      agent.stopLost(chatId);
+    }
+  });
   const { settings, threads, transcripts, providers } = models;
   const { snapshots } = stores;
   const { tracker } = workspace;

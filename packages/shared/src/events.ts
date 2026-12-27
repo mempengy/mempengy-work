@@ -70,7 +70,8 @@ export type AgentEvent =
   | { type: 'answered'; callId: string; answers: AskAnswer[] | null } // null: the user skipped
   | { type: 'interrupt'; requests: { call: ToolCall; allowed: string[]; description?: string }[] }
   | { type: 'decision'; decisions: Decision[] }
-  | { type: 'run_end'; threadId: string; reason: 'done' | 'interrupted' | 'stopped' }
+  /** `cause: 'lost'` marks a run cut off by the machine under it: the server restarted, another server took the chat, or the computer went away. It can be resumed. */
+  | { type: 'run_end'; threadId: string; reason: 'done' | 'interrupted' | 'stopped'; cause?: 'lost' }
   | { type: 'turn_changes'; changes: TurnChanges } // the files this turn changed in the workspace
   | { type: 'wake'; finished: FinishedWork[] } // background work ended while the agent was not looking, and it was told
   | { type: 'error'; message: string };

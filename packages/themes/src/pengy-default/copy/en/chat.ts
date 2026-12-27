@@ -126,6 +126,8 @@ export default {
     writing: 'Writing',
     summarizing: 'Summarizing our conversation',
     stopped: ' Stopped. Send a message to continue.',
+    cutOff: 'Pengy was cut off: the server restarted or the computer went away.',
+    resumeCutOff: 'Resume where Pengy left off',
     waitingForYou: 'Waiting for you',
     error: 'Error',
     workingShort: 'Working',
