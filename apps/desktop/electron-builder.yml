@@ -27,6 +27,14 @@ files:
     to: node_modules/@langchain/langgraph-sdk/dist/node_modules
     filter:
       - '**/*'
+  # CodeGraph's platform package carries its own dependencies (web-tree-sitter and the language grammars) in lib/node_modules, which
+  # the same copy helper skips: without them CodeGraph fails to load with "Cannot find module 'web-tree-sitter'". Each release builds
+  # on a machine of its own platform and architecture, which has only that platform package installed. asarUnpack below keeps these
+  # out of app.asar, where CodeGraph's unpacked code can require them and web-tree-sitter can read the grammar files.
+  - from: node_modules/@colbymchenry/codegraph-${platform}-${arch}/lib/node_modules
+    to: node_modules/@colbymchenry/codegraph-${platform}-${arch}/lib/node_modules
+    filter:
+      - '**/*'
   # Shipped by extraResources below instead.
   - '!node_modules/@betteroffice/fonts-*/**'
 # Better Office's native engines read the font packs from disk in Rust, which cannot see into app.asar. asarUnpack is not enough:

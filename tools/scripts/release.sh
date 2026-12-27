@@ -44,5 +44,13 @@ echo "==> Packaging with electron-builder..."
 # shellcheck disable=SC2086
 npx electron-builder --config apps/desktop/electron-builder.yml $SIGN_ARGS $EXTRA_ARGS
 
+# CodeGraph's own dependencies sit in a nested node_modules that electron-builder skips unless told otherwise (electron-builder.yml):
+# check that they reached the unpacked app, or CodeGraph fails to load there ("Cannot find module 'web-tree-sitter'").
+if [ -z "$(find release -path '*app.asar.unpacked/node_modules/@colbymchenry/codegraph-*/lib/node_modules/web-tree-sitter/package.json' -print -quit)" ]; then
+  echo "CodeGraph's web-tree-sitter is missing from the packaged app (app.asar.unpacked)." >&2
+  exit 1
+fi
+echo "==> CodeGraph's dependencies are in the packaged app."
+
 echo "==> Release artifacts in release/:"
 ls -lh release/
