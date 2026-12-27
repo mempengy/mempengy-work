@@ -1,6 +1,5 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { posix } from 'node:path';
 import { extractText, kindOf, MAX_FILE } from '../documents/documents';
 import { filesFailure, safe, type ToolConfig } from './tool-helpers';
 import { backendPathOf, filesScopeOf, rootFor } from '../roots';
@@ -18,24 +17,18 @@ async function documentText(files: Workspace['files'], cfg: ToolConfig, path: st
   const scope = filesScopeOf(cfg);
   const backendPath = backendPathOf(rootFor(scope.workspace, scope.folders, path), path);
   const backend = files(scope);
-  // A file that is far too big is turned away before it is read; the listing is only for that, so it may fail without harm.
-  const listing = await backend.ls(posix.dirname(backendPath));
-  const entry = listing.files?.find((candidate) => candidate.path === backendPath);
-  if ((entry?.size ?? 0) > MAX_FILE) {
+  const info = await backend.stat(backendPath);
+  if (!info || info.isDirectory) {
+    throw new Error(`No file at ${path}.`);
+  }
+
+  if (info.size > MAX_FILE) {
     throw new Error('That file is larger than 30 MB.');
   }
 
   const [download] = await backend.downloadFiles([backendPath]);
-  if (download?.error === 'invalid_path') {
-    throw new Error(`'${path}' is outside the workspace.`);
-  }
-
   if (!download?.content) {
     throw new Error(`No file at ${path}.`);
-  }
-
-  if (download.content.length > MAX_FILE) {
-    throw new Error('That file is larger than 30 MB.');
   }
 
   const text = await extractText(Buffer.from(download.content), kind);
@@ -56,7 +49,7 @@ export function documentTools(files: Workspace['files'] = filesFor) {
         try {
           return await documentText(files, cfg, path, offset);
         } catch (error) {
-          throw new Error(filesFailure(error, path).replace(/^Error: /, ''));
+          throw new Error(filesFailure(error, path, 'That path is outside the folder you are working in.').replace(/^Error: /, ''));
         }
       }),
       {

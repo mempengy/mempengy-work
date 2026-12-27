@@ -1,30 +1,45 @@
 import { CompositeBackend, type AnyBackendProtocol } from 'deepagents';
 
-/** A backend that can say whether a file changed since the chat last read it. The ones for the app's own folders cannot, and have nothing to say. */
-type MaybeFresh = AnyBackendProtocol & { checkFresh?: (path: string) => Promise<string | null> };
+/** What the backends for the user's own folders can say beyond the standard operations. The app's own folders (spilled history, skills) cannot, and have nothing to say. */
+interface Extras {
+  checkFresh?: (path: string) => Promise<string | null>;
+  stat?: (path: string) => Promise<{ size: number; isDirectory: boolean } | null>;
+}
+type Mounted = AnyBackendProtocol & Extras;
 
 /**
  * The project folder plus the app's own routes (spilled history, skills). The routes stay readable by their paths, but a listing of the
  * project does not show them: they are not part of the user's project, and the agent should not take them for folders it can work in.
  */
 export class ProjectBackend extends CompositeBackend {
-  private main: MaybeFresh;
-  private mounts: Record<string, MaybeFresh>;
+  private main: Mounted;
+  private mounts: Record<string, Mounted>;
 
-  constructor(main: MaybeFresh, routes: Record<string, MaybeFresh>) {
+  constructor(main: Mounted, routes: Record<string, Mounted>) {
     super(main, routes);
     this.main = main;
     this.mounts = routes;
   }
 
-  /** Asks the backend that holds the path, as the routing would. */
-  async checkFresh(path: string): Promise<string | null> {
+  /** The backend that holds the path, and the path as it knows it, as the routing would. */
+  private holderOf(path: string): { holder: Mounted; inner: string } {
     const prefix = Object.keys(this.mounts)
       .filter((route) => path.startsWith(route))
       .sort((first, second) => second.length - first.length)[0];
-    const holder = prefix ? this.mounts[prefix] : this.main;
 
-    return holder.checkFresh ? holder.checkFresh(prefix ? `/${path.slice(prefix.length)}` : path) : null;
+    return prefix ? { holder: this.mounts[prefix], inner: `/${path.slice(prefix.length)}` } : { holder: this.main, inner: path };
+  }
+
+  async checkFresh(path: string): Promise<string | null> {
+    const { holder, inner } = this.holderOf(path);
+
+    return holder.checkFresh ? holder.checkFresh(inner) : null;
+  }
+
+  async stat(path: string): Promise<{ size: number; isDirectory: boolean } | null> {
+    const { holder, inner } = this.holderOf(path);
+
+    return holder.stat ? holder.stat(inner) : null;
   }
 
   async ls(path: string) {

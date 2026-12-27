@@ -1,5 +1,6 @@
 import { FilesystemBackend } from 'deepagents';
-import { resolve } from 'node:path';
+import { realpath, stat } from 'node:fs/promises';
+import { resolve, sep } from 'node:path';
 import { inGitDir } from '@mempengy/shared/sensitive-paths';
 import { readFileSync, statSync } from 'node:fs';
 import { noteFile, staleMessage } from './file-stamps';
@@ -77,6 +78,28 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
   /** Why an edit of this file would be refused because it changed since this chat last read it, or null when it is fine to edit. */
   async checkFresh(filePath: string): Promise<string | null> {
     return staleMessage(this.real(filePath), filePath);
+  }
+
+  /** The size of a file, or null when there is nothing there. A path that leaves the folder, by `..` or by a link, throws, as the other operations do. */
+  async stat(filePath: string): Promise<{ size: number; isDirectory: boolean } | null> {
+    const resolved = this.resolvePath(filePath);
+    try {
+      const real = await realpath(resolved);
+      const rootReal = await realpath(this.root);
+      if (real !== rootReal && !real.startsWith(rootReal + sep)) {
+        throw new Error(`Path '${filePath}' resolves outside root directory`);
+      }
+
+      const info = await stat(real);
+
+      return { size: info.size, isDirectory: info.isDirectory() };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ENOTDIR') {
+        return null;
+      }
+
+      throw error;
+    }
   }
 
   /** A listing of a folder that does not exist is an error, not an empty folder: the model then knows the path was wrong. */
