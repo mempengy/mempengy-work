@@ -142,13 +142,7 @@ const SETTINGS_CHANGES = new Set<Channel>([
 /** The user's own saves of a document. Another window showing it reloads it, or says it changed when it has unsaved edits. */
 const DOC_SAVES = new Set<Channel>(['artifacts:save', 'artifacts:saveBlocks', 'artifacts:saveBytes']);
 
-function tellDocSaved<Result>(
-  BrowserWindow: typeof ElectronBrowserWindow,
-  sender: WebContents,
-  threadId: unknown,
-  docId: unknown,
-  result: Result
-): Result {
+function tellDocSaved<Result>(BrowserWindow: typeof ElectronBrowserWindow, sender: WebContents, threadId: unknown, docId: unknown, result: Result): Result {
   if (typeof threadId === 'string' && typeof docId === 'number') {
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.webContents !== sender) {

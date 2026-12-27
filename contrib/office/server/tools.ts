@@ -78,7 +78,9 @@ async function createFile(files: OfficeFiles, args: z.infer<typeof createSchema>
   try {
     const taskId = files.taskOf(cfg);
     // A title in use would swap out what the user may be editing. A file still blank (one the user just started) can be filled.
-    const named = (await store.list(taskId)).filter((doc) => doc.kind === 'file' && doc.format === format && doc.title.toLowerCase() === title.trim().toLowerCase());
+    const named = (await store.list(taskId)).filter(
+      (doc) => doc.kind === 'file' && doc.format === format && doc.title.toLowerCase() === title.trim().toLowerCase()
+    );
     refuseAmbiguous(named, format === 'xlsx' ? 'office_xlsx_write' : 'office_replace, office_pptx_edit or office_pptx_replace_slide');
     const same = named[0];
     const blank = !!same && (await files.isBlankFile(taskId, same.id, format));
@@ -91,17 +93,17 @@ async function createFile(files: OfficeFiles, args: z.infer<typeof createSchema>
     const markdown = await textOf(bytes, format);
     // Creating over a file replaces all of it.
     if (same) {
-      (await files.guard.assertFree(cfg, same.id, () => true));
+      await files.guard.assertFree(cfg, same.id, () => true);
     }
 
-    const artifact = (await store.createFile(taskId, title, {
+    const artifact = await store.createFile(taskId, title, {
       format,
       bytes,
       markdown,
       actor: files.actorFor(cfg),
       author: store.authorNamed(taskId, author),
       reauthor: blank
-    }));
+    });
     const made = (await store.list(taskId)).length > before;
     const lint = warnings.length
       ? `\nLayout problems to fix (use office_pptx_replace_slide or office_pptx_edit):\n- ${warnings.slice(0, 16).join('\n- ')}`
@@ -190,7 +192,7 @@ function previewTool(files: OfficeFiles) {
     async ({ artifact_id, page: asked, comment }, cfg) => {
       try {
         const { artifact, bytes } = await target(taskOf(cfg), artifact_id);
-        (await guard.renew(cfg, artifact.id));
+        await guard.renew(cfg, artifact.id);
         const view = await pinnedView(files, taskOf(cfg), artifact.id, { page: asked, comment });
         if (typeof view === 'string') {
           return view;

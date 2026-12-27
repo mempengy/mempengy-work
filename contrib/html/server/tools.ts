@@ -12,10 +12,10 @@ function htmlCreateTool(session: ArtifactSession) {
       const taskId = taskOf(cfg);
       const fills = await guardReplace(taskId, { title, kind: 'html', replace, edit: 'html_update or artifact_edit' });
       const before = (await store.list(taskId)).length;
-      const artifact = (await store.create(taskId, title, content, {
+      const artifact = await store.create(taskId, title, content, {
         kind: 'html',
         ...creating(cfg, taskId, author, fills)
-      }));
+      });
       const made = (await store.list(taskId)).length > before;
 
       return `${made ? 'Created' : 'Replaced'} canvas #${artifact.id} "${artifact.title}" (version ${artifact.version}). Link it in chat or a doc with ${htmlLinkMarker(artifact.id, artifact.title)} on its own line.`;
@@ -40,7 +40,7 @@ function htmlUpdateTool(session: ArtifactSession) {
   return tool(
     safe(async ({ artifact_id, title, html, base_version }, cfg) => {
       const taskId = taskOf(cfg);
-      const cur = (await store.resolve(taskId, artifact_id));
+      const cur = await store.resolve(taskId, artifact_id);
       if (!cur) {
         throw new Error('There is no canvas artifact yet. Call html_create first.');
       }
@@ -50,13 +50,13 @@ function htmlUpdateTool(session: ArtifactSession) {
       }
 
       await pageRule(cfg, cur.id);
-      const next = (await store.write(taskId, cur.id, {
+      const next = await store.write(taskId, cur.id, {
         title,
         markdown: validateHtml(html),
         kind: 'html',
         actor: actorFor(cfg),
         baseVersion: base_version
-      }));
+      });
 
       return `Updated canvas #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${htmlLinkMarker(next.id, next.title)} on its own line.`;
     }),

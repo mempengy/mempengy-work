@@ -13,7 +13,12 @@ export class HuddleTalk extends HuddleEnding {
    * The facilitator moderates: a short message of its own to one member, sent in its name. The chat does not show it; `isForChat` when
    * the member's answer belongs there, as when it passes on what the user asked.
    */
-  async direct(threadId: string, name: string, text: string, { isForChat = false, commentId }: { isForChat?: boolean; commentId?: number } = {}): Promise<void> {
+  async direct(
+    threadId: string,
+    name: string,
+    text: string,
+    { isForChat = false, commentId }: { isForChat?: boolean; commentId?: number } = {}
+  ): Promise<void> {
     const huddle = this.d.huddles.active(threadId);
     if (!huddle) {
       throw new Error(huddleCopy.errors.none);

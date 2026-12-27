@@ -28,12 +28,12 @@ function artifactCreateTool(session: ArtifactSession) {
       const fills = await guardReplace(taskId, { title, kind: 'doc', replace, edit: 'artifact_block or artifact_section' });
       const before = (await store.list(taskId)).length;
       const lost = session.lostComments();
-      const artifact = (await store.create(taskId, title, body, {
+      const artifact = await store.create(taskId, title, body, {
         kind: 'doc',
         ...creating(cfg, taskId, author, fills),
         baseVersion: base_version,
         onLost: lost.onLost
-      }));
+      });
       const made = (await store.list(taskId)).length > before;
       const left = pendingCount(artifact.markdown);
 
@@ -70,7 +70,7 @@ function artifactSectionTool(session: ArtifactSession) {
   return tool(
     safe(async ({ artifact_id, heading, markdown }, cfg) => {
       const taskId = taskOf(cfg);
-      const artifact = (await store.resolve(taskId, artifact_id));
+      const artifact = await store.resolve(taskId, artifact_id);
       if (!artifact) {
         throw new Error('There is no artifact yet.');
       }
@@ -78,12 +78,12 @@ function artifactSectionTool(session: ArtifactSession) {
       const lost = session.lostComments();
       const next =
         artifact.kind === 'doc'
-          ? (await store.applyBlocks(taskId, artifact.id, fillSectionWrites(await store.listBlocks(taskId, artifact.id), heading, markdown), {
+          ? await store.applyBlocks(taskId, artifact.id, fillSectionWrites(await store.listBlocks(taskId, artifact.id), heading, markdown), {
               actor: actorFor(cfg),
               onLost: lost.onLost
-            }))
-          : (await store.write(taskId, artifact.id, { markdown: fillSection(artifact.markdown, heading, markdown), actor: actorFor(cfg), onLost: lost.onLost }));
-      (await guard.takeChanged(cfg, artifact.markdown, next));
+            })
+          : await store.write(taskId, artifact.id, { markdown: fillSection(artifact.markdown, heading, markdown), actor: actorFor(cfg), onLost: lost.onLost });
+      await guard.takeChanged(cfg, artifact.markdown, next);
       const left = pendingCount(next.markdown);
 
       return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}).${renameNote(artifact.title, next.title)} Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}${lost.note()}${await lintNote(taskId, next)}`;
@@ -106,7 +106,7 @@ function artifactListTool(session: ArtifactSession) {
 
   return tool(
     safe(async (_i, cfg) => {
-      const docs = (await store.list(taskOf(cfg)));
+      const docs = await store.list(taskOf(cfg));
 
       return docs.length
         ? docs.map((doc) => `#${doc.id} [${doc.kind}] "${doc.title}" (version ${doc.version}${byLine(doc)})`).join('\n')
@@ -146,19 +146,19 @@ function artifactReadTool(session: ArtifactSession) {
   return tool(
     safe(async ({ artifact_id, outline, sections }, cfg) => {
       const taskId = taskOf(cfg);
-      const artifact = (await store.resolve(taskId, artifact_id));
+      const artifact = await store.resolve(taskId, artifact_id);
       if (!artifact) {
         return 'There is no artifact yet.';
       }
 
-      (await guard.renew(cfg, artifact.id));
-      const blocks = artifact.kind === 'doc' ? (await store.listBlocks(taskId, artifact.id)) : undefined;
+      await guard.renew(cfg, artifact.id);
+      const blocks = artifact.kind === 'doc' ? await store.listBlocks(taskId, artifact.id) : undefined;
       const text = partOf(artifact, { isOutline: outline, sections }, blocks);
       const note =
         artifact.kind === 'file'
           ? ` — text of a ${String(artifact.format).toUpperCase()} file; change the file with the tools of its group${artifact.format && toolGroupOfFile(artifact.format) ? ` (${toolGroupOfFile(artifact.format)})` : ''}`
           : '';
-      const live = claims ? (await claims.store.list(artifact.id)) : [];
+      const live = claims ? await claims.store.list(artifact.id) : [];
       const lines = live.map(
         (claim) => `Being edited: ${claim.part.replace(/^heading:/, '')} by ${claimName(claim.actor)} (${claims!.store.describeEnd(claim)}).`
       );
@@ -185,7 +185,7 @@ function artifactLintTool(session: ArtifactSession) {
   return tool(
     safe(async ({ artifact_id }, cfg) => {
       const taskId = taskOf(cfg);
-      const artifact = (await store.resolve(taskId, artifact_id));
+      const artifact = await store.resolve(taskId, artifact_id);
       if (!artifact) {
         return 'There is no artifact yet.';
       }
@@ -194,7 +194,7 @@ function artifactLintTool(session: ArtifactSession) {
         throw new Error(`Artifact #${artifact.id} "${artifact.title}" is a ${artifact.kind} artifact; only documents can be linted.`);
       }
 
-      const found = await lintDoc(artifact.markdown, (await store.list(taskId)));
+      const found = await lintDoc(artifact.markdown, await store.list(taskId));
 
       return found.length
         ? `Artifact #${artifact.id} "${artifact.title}" (version ${artifact.version}):\n${formatFindings(found)}`
@@ -225,12 +225,12 @@ function artifactEditTool(session: ArtifactSession) {
     safe(async ({ artifact_id, edits: given }: { artifact_id?: number; edits?: { old_text: string; new_text: string }[] }, cfg: ToolConfig) => {
       const edits = editsOf(given);
       const taskId = taskOf(cfg);
-      const target = (await store.resolve(taskId, artifact_id));
+      const target = await store.resolve(taskId, artifact_id);
       const lost = session.lostComments();
       const written = { edits, actor: actorFor(cfg), onLost: lost.onLost };
-      const artifact = (await store.edit(taskId, artifact_id, written));
+      const artifact = await store.edit(taskId, artifact_id, written);
       if (target) {
-        (await guard.takeChanged(cfg, target.markdown, artifact));
+        await guard.takeChanged(cfg, target.markdown, artifact);
       }
 
       const link = linkMarkerFor(artifact);
@@ -259,12 +259,12 @@ function artifactRenameTool(session: ArtifactSession) {
   return tool(
     safe(async ({ artifact_id, title }, cfg) => {
       const taskId = taskOf(cfg);
-      const cur = (await store.resolve(taskId, artifact_id));
+      const cur = await store.resolve(taskId, artifact_id);
       if (!cur) {
         return 'There is no artifact to rename.';
       }
 
-      const artifact = (await store.rename(taskId, cur.id, title, { actor: actorFor(cfg) }));
+      const artifact = await store.rename(taskId, cur.id, title, { actor: actorFor(cfg) });
 
       return `Renamed artifact #${artifact.id} to "${artifact.title}".`;
     }),

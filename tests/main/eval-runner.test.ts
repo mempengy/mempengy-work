@@ -269,11 +269,7 @@ test('a question task is judged on the answer, and a changed file fails it', asy
 test('an answer is judged on its final response after tool use', async () => {
   const result = await runTask(task('answer-from-code'), {
     model: 'm',
-    resolveModel: () =>
-      new Scripted([
-        [call('1', 'read_file', { path: 'src/client.js' })],
-        [say('3 calls. The loop stops after three tries.')]
-      ])
+    resolveModel: () => new Scripted([[call('1', 'read_file', { path: 'src/client.js' })], [say('3 calls. The loop stops after three tries.')]])
   });
   assert.equal(result.pass, false);
   assert.match(result.detail, /does not say 5 calls/);

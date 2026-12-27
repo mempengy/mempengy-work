@@ -1,5 +1,13 @@
 import type { FinishedWork } from '../../../src/feature-api/shared';
-import { type FeatureContext, type FeatureDb, type FeatureRuntime, type FirstPartyStartDeps, implement, type Settings, type ThreadStore } from '../../../src/feature-api/main';
+import {
+  type FeatureContext,
+  type FeatureDb,
+  type FeatureRuntime,
+  type FirstPartyStartDeps,
+  implement,
+  type Settings,
+  type ThreadStore
+} from '../../../src/feature-api/main';
 import { workerContract } from '../common/ipc';
 import { workerCopy } from '../copy';
 import { workerModelHooks, workerModelOf } from './build-model';

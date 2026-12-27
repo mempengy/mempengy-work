@@ -27,7 +27,9 @@ export interface WebTransportOptions {
  * Uses `POST /api/rpc` for JSON-RPC, `POST /api/rpc/binary` + `PUT /api/blobs` for binary channels,
  * and an exponential-backoff `WebSocket /api/events` for live delta pushes.
  */
-export function createWebTransport(options: WebTransportOptions = {}): PengyApi & { close(): void; readonly clientId: string; readonly bootstrap?: WebBootstrap } {
+export function createWebTransport(
+  options: WebTransportOptions = {}
+): PengyApi & { close(): void; readonly clientId: string; readonly bootstrap?: WebBootstrap } {
   const origin = typeof window !== 'undefined' && window.location ? window.location.origin : 'http://127.0.0.1:47800';
   const baseUrl = (options.baseUrl ?? origin).replace(/\/+$/, '');
   const token = options.token;
@@ -236,8 +238,7 @@ export function createWebTransport(options: WebTransportOptions = {}): PengyApi 
         return null;
       }
     },
-    invoke: <Name extends Channel>(channel: Name, ...args: Parameters<IpcInvoke[Name]>) =>
-      rpc(channel, args) as Promise<Awaited<ReturnType<IpcInvoke[Name]>>>,
+    invoke: <Name extends Channel>(channel: Name, ...args: Parameters<IpcInvoke[Name]>) => rpc(channel, args) as Promise<Awaited<ReturnType<IpcInvoke[Name]>>>,
     invokeContrib: (channel: ContribChannel, ...args: unknown[]) =>
       channel.startsWith('contrib:') ? rpc(channel, args) : Promise.reject(new Error(`Not a contrib channel: ${channel}`)),
     on: <Name extends EventChannel>(channel: Name, listener: (payload: IpcEvents[Name]) => void): (() => void) => {

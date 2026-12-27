@@ -267,14 +267,14 @@ export class ReviewRunner {
     const publicHistory = thread ? thread.comments.map((comment) => `${comment.author}: ${comment.body}`).join('\n') : '';
 
     const priorNotes = (await this.store.listPrivateNotes(sessionId)).filter(
-        (note) =>
-          note.id !== assistantNote.id &&
-          (input.parentNoteId
-            ? note.id === input.parentNoteId || note.parentNoteId === input.parentNoteId
-            : input.remoteThreadId
-              ? note.remoteThreadId === input.remoteThreadId
-              : note.filePath === input.filePath && note.line === input.line)
-      );
+      (note) =>
+        note.id !== assistantNote.id &&
+        (input.parentNoteId
+          ? note.id === input.parentNoteId || note.parentNoteId === input.parentNoteId
+          : input.remoteThreadId
+            ? note.remoteThreadId === input.remoteThreadId
+            : note.filePath === input.filePath && note.line === input.line)
+    );
 
     const messages: BaseMessage[] = [
       new SystemMessage(INLINE_QA_PROMPT),

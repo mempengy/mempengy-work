@@ -101,7 +101,8 @@ export const browserMain: MainFeature = {
       },
       workingTabFrame: (tabId) => manager?.workingFrame(tabId),
       ipc: implement(browserContract, {
-        open: async (threadId, tabId, url) => (isDesktop ? (await managerOrThrow()).open(threadId, tabId, url) : (await ensureHeadless()).open(threadId, tabId, url)),
+        open: async (threadId, tabId, url) =>
+          isDesktop ? (await managerOrThrow()).open(threadId, tabId, url) : (await ensureHeadless()).open(threadId, tabId, url),
         close: (tabId) => {
           manager?.close(tabId);
           void headless?.close(tabId);

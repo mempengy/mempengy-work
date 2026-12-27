@@ -33,7 +33,7 @@ function findHeadlessChrome(): string | null {
 }
 
 const PDF_CSP_META =
-  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\' data:; img-src data: blob:; font-src data:; script-src \'none\';" />';
+  "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; script-src 'none';\" />";
 
 function hardenHtmlForPdf(html: string, size?: { width: number; height: number }): string {
   const pageRule = size ? `<style>@page { size: ${size.width}in ${size.height}in; margin: 0; }</style>` : '';

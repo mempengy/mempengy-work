@@ -28,14 +28,8 @@ const textFile = await st.add('notes.md', '', txt);
 ok(i.kind === 'image' && textFile.kind === 'text', 'kinds');
 ok((await st.dataUrl(i.id))!.startsWith('data:image/png;base64,'), 'image data url');
 ok(readdirSync(dir).length === 4, 'bytes and metadata kept in the store folder');
-ok(
-  await throws(() => st.add('a.bin', 'application/octet-stream', Uint8Array.from([1, 0, 2]))),
-  'binary refused'
-);
-ok(
-  await throws(() => st.add('big.txt', 'text/plain', new Uint8Array(300 * 1024).fill(65))),
-  'large text refused'
-);
+ok(await throws(() => st.add('a.bin', 'application/octet-stream', Uint8Array.from([1, 0, 2]))), 'binary refused');
+ok(await throws(() => st.add('big.txt', 'text/plain', new Uint8Array(300 * 1024).fill(65))), 'large text refused');
 ok(classify('x.JPG', '', 10, new Uint8Array(0)).ok === true, 'image by extension');
 ok((await st.get('../../etc/passwd')) === undefined && (await st.dataUrl('nope')) === undefined, 'ids are validated');
 const resolved = await st.resolve([
@@ -71,7 +65,11 @@ ok(
 );
 const broken = await st.add('bad.pdf', '', new TextEncoder().encode('not really a pdf'));
 ok(((await st.content('', [broken])) as ContentPart[])[0].text.includes('Could not read this file'), 'unreadable document explained, not thrown');
-const longDoc = await st.add('long.docx', '', await writeDocx(Array.from({ length: 4000 }, (_, lineIndex) => `Line number ${lineIndex} of the report`).join('\n\n')));
+const longDoc = await st.add(
+  'long.docx',
+  '',
+  await writeDocx(Array.from({ length: 4000 }, (_, lineIndex) => `Line number ${lineIndex} of the report`).join('\n\n'))
+);
 ok(((await st.content('', [longDoc])) as ContentPart[])[0].text.includes('Cut at 50000 characters'), 'long document is cut with a pointer to read_document');
 ok(!classify('big.pdf', '', 31 * 1024 * 1024, new Uint8Array(0)).ok, 'oversized document refused');
 await st.remove(i.id);

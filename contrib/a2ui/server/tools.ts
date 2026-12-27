@@ -15,10 +15,10 @@ function a2uiCreateTool(session: ArtifactSession) {
       const taskId = taskOf(cfg);
       const fills = await guardReplace(taskId, { title, kind: 'a2ui', replace, edit: 'a2ui_update' });
       const before = (await store.list(taskId)).length;
-      const artifact = (await store.create(taskId, title, json, {
+      const artifact = await store.create(taskId, title, json, {
         kind: 'a2ui',
         ...creating(cfg, taskId, author, fills)
-      }));
+      });
       const made = (await store.list(taskId)).length > before;
 
       return `${made ? 'Created' : 'Replaced'} visual artifact #${artifact.id} "${artifact.title}" (version ${artifact.version}). Link it in chat or a doc with ${a2uiLinkMarker(artifact.id, artifact.title)} on its own line.`;
@@ -78,7 +78,7 @@ function a2uiUpdateTool(session: ArtifactSession) {
   return tool(
     safe(async ({ artifact_id, title, root, components, data: dataModel, base_version }, cfg) => {
       const taskId = taskOf(cfg);
-      const cur = (await store.resolve(taskId, artifact_id));
+      const cur = await store.resolve(taskId, artifact_id);
       if (!cur) {
         throw new Error('There is no A2UI artifact yet. Call a2ui_create first.');
       }
@@ -98,13 +98,13 @@ function a2uiUpdateTool(session: ArtifactSession) {
       // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
       const nextSurface = { root, components, data: dataModel ?? prevData };
       const json = serializeA2UI(nextSurface as A2UISurface);
-      const next = (await store.write(taskId, cur.id, {
+      const next = await store.write(taskId, cur.id, {
         title,
         markdown: json,
         kind: 'a2ui',
         actor: actorFor(cfg),
         baseVersion: base_version
-      }));
+      });
 
       return `Updated A2UI artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${a2uiLinkMarker(next.id, next.title)} on its own line.`;
     }),

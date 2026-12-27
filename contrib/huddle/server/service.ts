@@ -101,10 +101,7 @@ export class HuddleService extends HuddleQuestions {
       memberThreadId = thread.id;
     }
 
-    const docs =
-      (await this.d.artifacts.list(threadId))
-        .map((artifact) => `#${artifact.id} "${artifact.title}"`)
-        .join(', ') || 'none yet';
+    const docs = (await this.d.artifacts.list(threadId)).map((artifact) => `#${artifact.id} "${artifact.title}"`).join(', ') || 'none yet';
     // With the blind round off, the brief carries the floor so far, so the member reads the others before its first take.
     const so = this.options.blindRound
       ? ''

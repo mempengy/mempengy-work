@@ -13,10 +13,10 @@ function flowCreateTool(session: ArtifactSession) {
       const taskId = taskOf(cfg);
       const fills = await guardReplace(taskId, { title, kind: 'flow', replace, edit: 'flow_update' });
       const before = (await store.list(taskId)).length;
-      const artifact = (await store.create(taskId, title, json, {
+      const artifact = await store.create(taskId, title, json, {
         kind: 'flow',
         ...creating(cfg, taskId, author, fills)
-      }));
+      });
       const made = (await store.list(taskId)).length > before;
 
       return `${made ? 'Created' : 'Replaced'} flow artifact #${artifact.id} "${artifact.title}" (version ${artifact.version}). Link it in chat or a doc with ${flowLinkMarker(artifact.id, artifact.title)} on its own line.`;
@@ -43,7 +43,7 @@ function flowUpdateTool(session: ArtifactSession) {
   return tool(
     safe(async ({ artifact_id, title, direction, nodes, edges, reset_layout, base_version }, cfg) => {
       const taskId = taskOf(cfg);
-      const cur = (await store.resolve(taskId, artifact_id));
+      const cur = await store.resolve(taskId, artifact_id);
       if (!cur) {
         throw new Error('There is no flow artifact yet. Call flow_create first.');
       }
@@ -70,13 +70,13 @@ function flowUpdateTool(session: ArtifactSession) {
         return old && old.x !== undefined && old.y !== undefined ? { ...node, x: old.x, y: old.y } : node;
       });
       const json = serializeFlow({ direction, nodes: mergedNodes, edges });
-      const next = (await store.write(taskId, cur.id, {
+      const next = await store.write(taskId, cur.id, {
         title,
         markdown: json,
         kind: 'flow',
         actor: actorFor(cfg),
         baseVersion: base_version
-      }));
+      });
 
       return `Updated flow artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${flowLinkMarker(next.id, next.title)} on its own line.`;
     }),
@@ -103,7 +103,7 @@ function flowPatchTool(session: ArtifactSession) {
   return tool(
     safe(async ({ artifact_id, ops }, cfg) => {
       const taskId = taskOf(cfg);
-      const cur = (await store.resolve(taskId, artifact_id));
+      const cur = await store.resolve(taskId, artifact_id);
       if (!cur) {
         throw new Error('There is no flow artifact yet. Call flow_create first.');
       }
@@ -114,8 +114,8 @@ function flowPatchTool(session: ArtifactSession) {
 
       // Read, change and write with nothing in between, so the flow cannot change under the patch.
       const json = serializeFlow(applyFlowOps(parseFlow(cur.markdown), ops));
-      const next = (await store.write(taskId, cur.id, { markdown: json, kind: 'flow', actor: actorFor(cfg) }));
-      (await guard.takeChanged(cfg, cur.markdown, next));
+      const next = await store.write(taskId, cur.id, { markdown: json, kind: 'flow', actor: actorFor(cfg) });
+      await guard.takeChanged(cfg, cur.markdown, next);
 
       return `Patched flow artifact #${next.id} "${next.title}" with ${ops.length} change${ops.length === 1 ? '' : 's'} (version ${next.version}). Link it in chat or a doc with ${flowLinkMarker(next.id, next.title)} on its own line.`;
     }),

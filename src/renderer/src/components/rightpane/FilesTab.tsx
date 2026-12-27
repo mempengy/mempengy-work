@@ -164,7 +164,13 @@ export function FilesTab() {
                   input.value = '';
                 }}
               />
-              <Button variant="ghost" size="icon-xs" title={copy.pane.files.upload} aria-label={copy.pane.files.upload} onClick={() => fileInputRef.current?.click()}>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                title={copy.pane.files.upload}
+                aria-label={copy.pane.files.upload}
+                onClick={() => fileInputRef.current?.click()}
+              >
                 <Upload size={12} />
               </Button>
             </>

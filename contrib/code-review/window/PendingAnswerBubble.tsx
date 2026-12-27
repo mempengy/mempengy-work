@@ -32,7 +32,11 @@ export function PendingAnswerBubble({ answerKey, isIndented = false }: { answerK
       <div class="min-w-0 flex-1">
         <div class="text-[13px] font-semibold">{persona}</div>
         <div class="mt-0.5">
-          {streamed ? <CommentMarkdown text={streamed} isStreaming /> : <span class="text-[13px] text-muted-foreground">{copy.thread.isReplying(persona)}</span>}
+          {streamed ? (
+            <CommentMarkdown text={streamed} isStreaming />
+          ) : (
+            <span class="text-[13px] text-muted-foreground">{copy.thread.isReplying(persona)}</span>
+          )}
         </div>
       </div>
     </div>

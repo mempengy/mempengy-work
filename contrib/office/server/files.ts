@@ -149,7 +149,7 @@ export class OfficeFiles {
     const all = (await this.store.list(taskId)).filter((doc) => doc.kind === 'file');
     const onlyId = all.length === 1 ? all[0].id : undefined;
     const chosenId = id || onlyId;
-    const artifact = chosenId ? (await this.store.get(taskId, chosenId)) : null;
+    const artifact = chosenId ? await this.store.get(taskId, chosenId) : null;
     if (!artifact || artifact.kind !== 'file' || !artifact.format) {
       if (id) {
         throw new Error(`#${id} is not an Excel or PowerPoint file in this chat. Use artifact_list.`);
@@ -162,7 +162,7 @@ export class OfficeFiles {
       throw new Error(`This chat has several Office files, so pass artifact_id: ${all.map((doc) => `#${doc.id} "${doc.title}" (${doc.format})`).join(', ')}.`);
     }
 
-    const bytes = (await this.store.getBytes(taskId, artifact.id));
+    const bytes = await this.store.getBytes(taskId, artifact.id);
     if (!bytes) {
       throw new Error(`#${artifact.id} has no file stored.`);
     }
@@ -172,7 +172,7 @@ export class OfficeFiles {
 
   /** Nothing waits between this read and the write that follows, so the file's version cannot change in between. */
   private async assertUnchanged(taskId: string, artifact: OfficeArtifact): Promise<void> {
-    const now = (await this.store.get(taskId, artifact.id));
+    const now = await this.store.get(taskId, artifact.id);
     if (!now || now.version !== artifact.version) {
       throw new Error(CHANGED_MEANWHILE);
     }
@@ -225,15 +225,19 @@ export class OfficeFiles {
   }
 
   /** Stores a new version of a file, unless it would change what another agent holds. */
-  private async writeClaimed(cfg: ToolConfig, write: { taskId: string; artifactId: number; bytes: Uint8Array; markdown: string }, touched: Touched | undefined) {
+  private async writeClaimed(
+    cfg: ToolConfig,
+    write: { taskId: string; artifactId: number; bytes: Uint8Array; markdown: string },
+    touched: Touched | undefined
+  ) {
     const { taskId, artifactId, bytes, markdown } = write;
     if (touched) {
-      (await this.guard.assertFree(cfg, artifactId, touched.isTouched));
+      await this.guard.assertFree(cfg, artifactId, touched.isTouched);
     }
 
-    const next = (await this.store.writeOffice(taskId, artifactId, { bytes, markdown, actor: this.actorFor(cfg) }));
+    const next = await this.store.writeOffice(taskId, artifactId, { bytes, markdown, actor: this.actorFor(cfg) });
     if (touched) {
-      (await this.guard.take(cfg, next.id, touched.parts));
+      await this.guard.take(cfg, next.id, touched.parts);
     }
 
     return next;
@@ -317,7 +321,7 @@ export class OfficeFiles {
   /** Reads from the file without changing it. */
   readonly read = async <TResult>(cfg: ToolConfig, id: number | undefined, fn: (doc: Doc, artifact: Artifact) => TResult | Promise<TResult>) => {
     const { artifact, bytes } = await this.target(this.taskOf(cfg), id);
-    (await this.guard.renew(cfg, artifact.id));
+    await this.guard.renew(cfg, artifact.id);
     try {
       return await withDocument(bytes, artifact.format, (doc) => fn(doc, artifact));
     } catch (e) {

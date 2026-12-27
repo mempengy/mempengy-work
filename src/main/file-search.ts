@@ -124,8 +124,8 @@ export class FileSearch {
 
   private async folders(mode: ThreadMode): Promise<Folder[]> {
     const { projects, threads } = this.options;
-    const ofProjects = (await projects.tree())
-      .projects.filter((project) => project.mode === mode)
+    const ofProjects = (await projects.tree()).projects
+      .filter((project) => project.mode === mode)
       .flatMap((project): Folder[] => [
         { dir: projects.mainFolderOf(project), prefix: '', label: '', projectId: project.id, threadId: null },
         ...project.extraFolders.map((dir) => ({ dir, prefix: dir, label: basename(dir), projectId: project.id, threadId: null }))

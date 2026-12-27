@@ -226,13 +226,7 @@ function LivestreamSlot({ tabId, visible, title, isControlled }: { tabId: string
       )}
     >
       {frame ? (
-        <img
-          ref={imageRef}
-          src={frame.dataUrl}
-          alt={title}
-          draggable={false}
-          class="size-full select-none object-contain transition-opacity duration-200"
-        />
+        <img ref={imageRef} src={frame.dataUrl} alt={title} draggable={false} class="size-full select-none object-contain transition-opacity duration-200" />
       ) : (
         <div class="grid h-full place-items-center text-xs text-muted-foreground">{browserCopy.newTab}</div>
       )}

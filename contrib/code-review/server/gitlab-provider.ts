@@ -206,9 +206,7 @@ export class GitLabProvider {
     const matchesBase = (mr: GitLabMrDto) => Boolean(options.baseRef && mr.target_branch === options.baseRef);
 
     // 1. Exact open MR head match
-    const exactOpen = mrs
-      .filter((mr) => mr.state === 'opened' && mr.sha === headSha)
-      .sort((a, b) => Number(matchesBase(b)) - Number(matchesBase(a)))[0];
+    const exactOpen = mrs.filter((mr) => mr.state === 'opened' && mr.sha === headSha).sort((a, b) => Number(matchesBase(b)) - Number(matchesBase(a)))[0];
     if (exactOpen) {
       return {
         source: 'gitlab',

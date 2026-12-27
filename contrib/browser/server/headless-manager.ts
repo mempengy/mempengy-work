@@ -60,8 +60,7 @@ export class HeadlessBrowserService implements BrowserPage {
     private readonly isAllowedUrl: (from: string, to: string) => boolean | Promise<boolean> = () => true
   ) {
     this.stateObj = state;
-    this.send = <Result = unknown>(method: string, params?: object) =>
-      this.cdp.send<Result>(method, params ?? {}, this.stateObj.sessionId);
+    this.send = <Result = unknown>(method: string, params?: object) => this.cdp.send<Result>(method, params ?? {}, this.stateObj.sessionId);
   }
 
   get currentUrl(): string {
@@ -490,10 +489,7 @@ export class HeadlessBrowserManager implements BrowserToolManager {
       const requestUrl = requestInfo?.url ?? '';
       if (requestId) {
         const pages = service.stateObj.url ? [service.stateObj.url] : [];
-        void isRequestAllowed(
-          { url: requestUrl, pages, threadId: service.stateObj.threadId, isTopLevel: resourceType === 'Document' },
-          this.access
-        )
+        void isRequestAllowed({ url: requestUrl, pages, threadId: service.stateObj.threadId, isTopLevel: resourceType === 'Document' }, this.access)
           .then((allowed) =>
             allowed
               ? this.cdp?.send('Fetch.continueRequest', { requestId }, sessionId)
@@ -576,11 +572,7 @@ export class HeadlessBrowserManager implements BrowserToolManager {
     await cdp.send('Runtime.enable', {}, sessionId);
     await cdp.send('DOM.enable', {}, sessionId);
     await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }, sessionId);
-    await cdp.send(
-      'Emulation.setDeviceMetricsOverride',
-      { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT, deviceScaleFactor: 1, mobile: false },
-      sessionId
-    );
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT, deviceScaleFactor: 1, mobile: false }, sessionId);
 
     const state: HeadlessTabState = {
       id: tabId,

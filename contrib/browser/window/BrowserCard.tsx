@@ -1,14 +1,5 @@
 import type { RefObject } from 'preact';
-import {
-  usePaneId,
-  isPaneShown,
-  layoutOf,
-  frameKey,
-  lastFrames,
-  PreviewCard,
-  supportsNativeCapture,
-  useLiveStream
-} from '../../../src/feature-api/renderer';
+import { usePaneId, isPaneShown, layoutOf, frameKey, lastFrames, PreviewCard, supportsNativeCapture, useLiveStream } from '../../../src/feature-api/renderer';
 import { Globe } from 'lucide-preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { browserFrames, browserInfo, browserLabel, showBrowserTab, workingTabs, BROWSER_TAB } from './state';

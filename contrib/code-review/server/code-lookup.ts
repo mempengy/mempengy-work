@@ -1,12 +1,4 @@
-import {
-  blameLocalFile,
-  findFilesInRepo,
-  hasLocalCommit,
-  readLocalFileLines,
-  readLocalFileRange,
-  searchLocalRepo,
-  splitFileLines
-} from './git-provider';
+import { blameLocalFile, findFilesInRepo, hasLocalCommit, readLocalFileLines, readLocalFileRange, searchLocalRepo, splitFileLines } from './git-provider';
 
 const MAX_REMOTE_FILE_CACHE = 100;
 

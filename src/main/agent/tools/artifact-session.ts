@@ -69,7 +69,9 @@ export class ArtifactSession {
   /** Refuses a claim that covers some of what another agent already holds, under another name. */
   readonly assertNoOverlap = async (cfg: ToolConfig, artifactId: number, part: Part, blocks: Identified[]): Promise<void> => {
     const actor = this.actorFor(cfg);
-    const held = this.claims ? (await this.claims.store.list(artifactId)).find((claim) => claim.actor !== actor && doPartsOverlap(part, claim, blocks)) : undefined;
+    const held = this.claims
+      ? (await this.claims.store.list(artifactId)).find((claim) => claim.actor !== actor && doPartsOverlap(part, claim, blocks))
+      : undefined;
     if (held) {
       const { store } = this.claims!;
       const advice = (await store.line.join({ artifactId, ...part, actor }, held.actor)) || 'Claim another part.';
