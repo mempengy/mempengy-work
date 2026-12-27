@@ -40,6 +40,17 @@ export async function sendMessage(page: Page, text: string) {
   await composer(page).press('Enter');
 }
 
+/** Reloads the window and opens the chat again, as a user coming back to it would. Every chat in a spec is named "Test chat". */
+export async function reloadAndReopenChat(page: Page) {
+  await page.reload();
+  await page.getByRole('button', { name: 'Test chat' }).first().click();
+}
+
+export async function choosePermissionMode(page: Page, mode: 'Ask first' | 'Auto-approve edits' | 'Auto-approve everything') {
+  await page.getByRole('button', { name: /^Permissions:/ }).click();
+  await page.getByRole('menuitem', { name: new RegExp(`^${mode}`) }).click();
+}
+
 /** Opens a page of Settings from the sidebar's footer: a button on the Desktop, an item of the server's menu on the Website. */
 export async function openSettings(page: Page, section: string) {
   const serverMenu = page.getByRole('button', { name: /Mempengy Server/ });

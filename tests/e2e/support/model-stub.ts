@@ -35,7 +35,7 @@ export interface Reply {
   toolCalls?: { name: string; args: Record<string, unknown> }[];
   /** Answers with this HTTP status instead. */
   status?: number;
-  /** Sends nothing until this settles. */
+  /** The reply is not finished until this settles: its text is streamed first, so a run can be looked at midway. */
   hold?: Promise<void>;
 }
 
@@ -46,6 +46,12 @@ export interface Rule {
   /** How many requests the rule answers. Unlimited when left out. */
   times?: number;
 }
+
+/** Matches the request that a message the user typed starts. */
+export const userSays = (text: string) => (request: ModelRequest) => request.lastRole === 'user' && request.lastText === text;
+
+/** Matches the request that follows a tool call, by what the tool returned. */
+export const toolReturned = (text: string) => (request: ModelRequest) => request.lastRole === 'tool' && request.lastText.includes(text);
 
 function textOf(content: StubMessage['content']): string {
   if (typeof content === 'string') {
@@ -154,23 +160,23 @@ export class ModelStub {
 
     rule.used += 1;
     const reply = typeof rule.reply === 'function' ? rule.reply(request) : rule.reply;
-    await reply.hold;
     if (reply.status) {
       sendJson(outgoing, reply.status, { error: { message: 'Scripted failure' } });
 
       return;
     }
 
-    this.answer(outgoing, body, reply);
+    await this.answer(outgoing, body, reply);
   }
 
-  private answer(outgoing: ServerResponse, body: StubBody, reply: Reply) {
+  private async answer(outgoing: ServerResponse, body: StubBody, reply: Reply) {
     const toolCalls = toolCallsOf(reply, this.callCount);
     this.callCount += toolCalls.length;
     const finishReason = toolCalls.length ? 'tool_calls' : 'stop';
     const envelope = { id: 'chatcmpl-stub', created: 0, model: body.model };
     const message = { role: 'assistant', content: reply.text ?? '', ...(toolCalls.length ? { tool_calls: toolCalls } : {}) };
     if (!body.stream) {
+      await reply.hold;
       sendJson(outgoing, 200, { ...envelope, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: finishReason }], usage: USAGE });
 
       return;
@@ -181,6 +187,12 @@ export class ModelStub {
     chunk({ choices: [{ index: 0, delta: { role: 'assistant', content: '' }, finish_reason: null }] });
     for (const word of (reply.text ?? '').match(/\S+\s*/g) ?? []) {
       chunk({ choices: [{ index: 0, delta: { content: word }, finish_reason: null }] });
+    }
+
+    await reply.hold;
+    // The app may have stopped the run while the reply was held.
+    if (outgoing.destroyed) {
+      return;
     }
 
     if (toolCalls.length) {

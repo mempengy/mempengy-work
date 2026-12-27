@@ -2,7 +2,7 @@
  * The `test` every spec imports. A spec gets `app`, a window of the app in the mode its project names, already connected
  * to the model stub, and `stub`, which the spec scripts before it acts.
  */
-import { chromium, expect, test as base, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import { chromium, expect, test as base, type Browser, type BrowserContext, type ElectronApplication, type Page, type TestInfo } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,9 +14,14 @@ import { startServer } from './server';
 
 export type Mode = 'web' | 'desktop-local' | 'desktop-cloud';
 
-export interface AppUnderTest {
-  mode: Mode;
+interface Opened {
   page: Page;
+  /** The Electron app, on the Desktop. */
+  desktop?: ElectronApplication;
+}
+
+export interface AppUnderTest extends Opened {
+  mode: Mode;
 }
 
 /** What has to be undone, run newest first. */
@@ -31,7 +36,7 @@ interface Launch {
   record: (context: BrowserContext, page: Page) => Promise<void>;
 }
 
-async function openWeb({ stub, browser, dataDir, cleanups, record }: Launch): Promise<Page> {
+async function openWeb({ stub, browser, dataDir, cleanups, record }: Launch): Promise<Opened> {
   const server = await startServer(dataDir('server'));
   cleanups.push(server.stop);
   const context = await browser.newContext({ reducedMotion: 'reduce' });
@@ -41,21 +46,21 @@ async function openWeb({ stub, browser, dataDir, cleanups, record }: Launch): Pr
   await page.goto(`${server.url}/?token=${server.token}`);
   await connectStubModel(page, stub.url);
 
-  return page;
+  return { page };
 }
 
-async function openDesktopLocal({ stub, dataDir, cleanups, record }: Launch): Promise<Page> {
+async function openDesktopLocal({ stub, dataDir, cleanups, record }: Launch): Promise<Opened> {
   const desktop = await launchDesktop(dataDir('desktop'));
   cleanups.push(() => desktop.close());
   const page = await desktop.firstWindow();
   await record(desktop.context(), page);
   await connectStubModel(page, stub.url);
 
-  return page;
+  return { page, desktop };
 }
 
 /** The model is connected on the server only, so a reply proves the chat ran there. */
-async function openDesktopCloud(launch: Launch): Promise<Page> {
+async function openDesktopCloud(launch: Launch): Promise<Opened> {
   const { stub, dataDir, cleanups, record } = launch;
   const server = await startServer(dataDir('server'));
   cleanups.push(server.stop);
@@ -72,10 +77,10 @@ async function openDesktopCloud(launch: Launch): Promise<Page> {
   await record(desktop.context(), page);
   await connectDesktopToServer({ desktop, page, serverPage, server });
 
-  return page;
+  return { page, desktop };
 }
 
-const OPENERS: Record<Mode, (launch: Launch) => Promise<Page>> = {
+const OPENERS: Record<Mode, (launch: Launch) => Promise<Opened>> = {
   web: openWeb,
   'desktop-local': openDesktopLocal,
   'desktop-cloud': openDesktopCloud
@@ -122,8 +127,8 @@ export const test = base.extend<{ mode: Mode; stub: ModelStub; app: AppUnderTest
     };
 
     try {
-      const page = await OPENERS[mode]({ stub, browser, dataDir: (name) => join(scratch, name), cleanups, record });
-      await provide({ mode, page });
+      const opened = await OPENERS[mode]({ stub, browser, dataDir: (name) => join(scratch, name), cleanups, record });
+      await provide({ mode, ...opened });
       hasPassed = testInfo.status === testInfo.expectedStatus;
       if (hasPassed) {
         expect(
