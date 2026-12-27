@@ -59,6 +59,25 @@ function parseAnthropicRateHeaders(headers: Headers, now = Date.now()): UsageWin
  */
 const outputCap = (modelId: string): number | undefined => (modelId.startsWith('claude-haiku-5') ? 16_384 : undefined);
 
+/** The beta that lets a request say what to do with reasoning that follows history which has changed since. */
+export const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
+
+/**
+ * Models that refuse a request whose reasoning follows history that changed since it was written, and on which thinking is always on, so
+ * saying `adaptive` changes nothing else. On older models saying it would turn thinking on where it is off.
+ */
+const checksReasoningHistory = (modelId: string): boolean =>
+  /^claude-(opus|sonnet)-5-([5-9]|[1-9]\d)\b/.test(modelId) || /^claude-(fable|mythos)-5-[1-9]\d*\b/.test(modelId);
+
+/**
+ * A safety net for those models. The harness leaves out reasoning that no longer follows what is sent (see `stale-reasoning.ts`); should it
+ * miss one, the API drops that reasoning instead of refusing the request, and the chat goes on.
+ */
+const reasoningHistoryOptions = (modelId: string) =>
+  checksReasoningHistory(modelId)
+    ? { thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } }, betas: [THINKING_BINDING_BETA] }
+    : {};
+
 export class AnthropicProvider implements ModelProvider {
   readonly meta: ProviderMeta = {
     id: 'anthropic',
@@ -116,6 +135,7 @@ export class AnthropicProvider implements ModelProvider {
       modelProvider: 'anthropic',
       callbacks: ctx.callbacks,
       ...(maxTokens ? { maxTokens } : {}),
+      ...reasoningHistoryOptions(modelId),
       apiKey: ctx.apiKey,
       clientOptions: { fetch: tracked }
     })) as unknown as BaseLanguageModel;

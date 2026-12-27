@@ -14,12 +14,19 @@ import { textOf } from './messages';
 
 /** Start clearing once the history is this share of the window. Summarizing starts at 75%. */
 export const CLEAR_AT = 0.45;
-/** Never wait past this many tokens before clearing old results, even on huge (400k–1M) context windows. */
-export const CLEAR_MAX_TOKENS = 60_000;
+/**
+ * Never wait past this many tokens before clearing old results, even on huge (400k–1M) context windows. Kept results are read from the
+ * prompt cache at a tenth of the price or less, and every clearing restarts the cache from the first cleared result, so clearing early
+ * costs more than it saves.
+ */
+export const CLEAR_MAX_TOKENS = 120_000;
 /** The newest tool results are always kept whole. */
 export const KEEP_RECENT = 10;
-/** The cut-off moves in steps of this many results, so the part of the history that changes stays the same for several calls (the model's prompt cache survives). */
-export const STEP = 6;
+/**
+ * The cut-off moves in steps of this many results, so the history sent stays the same for many calls in between: each move restarts the
+ * prompt cache from the first newly cleared result and leaves the reasoning written before it out (see `stale-reasoning.ts`).
+ */
+export const STEP = 12;
 /** Results shorter than this are not worth a note. */
 export const MIN_CHARS = 600;
 

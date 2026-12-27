@@ -18,6 +18,7 @@ import type { ModelProfile, ProfileSettings } from './profiles';
 import { codeGuidanceMiddleware, RESEARCHER } from './prompts';
 import { subagentSteering } from './steering';
 import type { ShellNudge } from './extension';
+import { staleReasoning } from './stale-reasoning';
 import { BUILDER, EXPLORER, REVIEWER } from './subagents';
 import { onlyTools, READ_TOOLS } from './tool-filters';
 
@@ -77,7 +78,8 @@ function guardedHelpers({ blueprint, mode, tuning, model, guards, nudges }: Buil
       summarizerFor(blueprint, backend, { mode, model, limit: blueprint.contextLimit, tuning }),
       toolResultOrder(),
       subagentSteering(blueprint.modelIds?.chat),
-      ...(mode === 'code' ? [codeGuidanceMiddleware()] : [])
+      ...(mode === 'code' ? [codeGuidanceMiddleware()] : []),
+      staleReasoning()
     ],
     ...(blueprint.skillSources.length ? { skills: blueprint.skillSources } : {}),
     interruptOn
@@ -116,7 +118,8 @@ function builderHelpers(build: Build, backend: Backend, tools: StructuredTool[],
         helperSummarizer(blueprint, backend, { role: 'build', mode, model, tuning }),
         toolResultOrder(),
         subagentSteering(blueprint.modelIds?.build ?? blueprint.modelIds?.chat),
-        codeGuidanceMiddleware()
+        codeGuidanceMiddleware(),
+        staleReasoning()
       ],
       interruptOn
     }
@@ -150,7 +153,8 @@ export function subagentsFor(build: Build, backend: Backend, tools: StructuredTo
           helperSummarizer(blueprint, backend, { role: 'research', mode, model: build.model, tuning }),
           toolResultOrder(),
           subagentSteering(blueprint.modelIds?.research ?? blueprint.modelIds?.chat),
-          ...(mode === 'code' ? [codeGuidanceMiddleware()] : [])
+          ...(mode === 'code' ? [codeGuidanceMiddleware()] : []),
+          staleReasoning()
         ],
         interruptOn
       },
@@ -168,7 +172,8 @@ export function subagentsFor(build: Build, backend: Backend, tools: StructuredTo
               helperSummarizer(blueprint, backend, { role: 'explore', mode, model: build.model, tuning }),
               toolResultOrder(),
               subagentSteering(blueprint.modelIds?.explore ?? blueprint.modelIds?.chat),
-              codeGuidanceMiddleware()
+              codeGuidanceMiddleware(),
+              staleReasoning()
             ],
             interruptOn
           }))
