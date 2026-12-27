@@ -152,7 +152,7 @@ test('personal model credentials stay in their session and cannot be reused afte
   const shared = requestIdentity.run(first, () => keys.publicSettings(settings as never));
   assert.deepEqual(
     shared.models.map((entry) => [entry.provider, entry.source]),
-    [['desktop-openai', 'desktop']]
+    [['desktop-openai', 'byok']]
   );
   assert.deepEqual(
     shared.providers.map((provider) => provider.id),

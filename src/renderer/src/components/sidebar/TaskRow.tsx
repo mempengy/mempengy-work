@@ -12,7 +12,7 @@ import { runningJobs } from '@/jobs';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
-import { placeOf, placeStatus } from '@/state/library';
+import { isPlaceStale, placeOf } from '@/state/library';
 import { exportTarget } from '../ExportDialog';
 import { copy } from '../../../../themes/active';
 
@@ -180,7 +180,7 @@ interface TaskRowProps {
 
 function RowTitle({ t, depth, parentTitle }: { t: ThreadRow; depth: number; parentTitle?: string }) {
   // The cloud did not answer the last time its chats were read, so this row may be out of date.
-  const isStale = placeStatus.value[placeOf(t.id) ?? ''] === 'stale';
+  const isStale = isPlaceStale(placeOf(t.id));
 
   return (
     <span key={t.title} class="enter-soft min-w-0 flex-1">

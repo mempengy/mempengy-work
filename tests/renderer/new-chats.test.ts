@@ -431,6 +431,97 @@ test('launching with a cloud workspace active keeps it while the cloud has not l
   assert.equal(activeWorkspaceId.value, cloudWorkspace);
 });
 
+test('launching with a cloud workspace active goes back to it once the cloud has loaded', async (context) => {
+  const { initState } = await import('../../src/renderer/src/state/start');
+  const cloudWorkspace = encodePlaceId({ placeId: 'cloud-startup', id: 'space' });
+  const saved = new Map<string, string>([
+    ['pengy.activeWorkspaceId', cloudWorkspace],
+    ['pengy.activePlace', 'cloud-startup'],
+    ['pengy.draftPlaceId', 'cloud-startup']
+  ]);
+  const storage = globalThis.localStorage as unknown as { getItem: (key: string) => string | null; setItem: (key: string, value: string) => void };
+  context.mock.method(storage, 'getItem', (key: string) => saved.get(key) ?? null);
+  context.mock.method(storage, 'setItem', (key: string, value: string) => void saved.set(key, value));
+  const cloudLibrary = deferred<unknown>();
+  Object.assign(bridge, {
+    initialLibrary: async () => ({ tree: { workspaces: [workspace('home')], projects: [] }, page: { rows: [], more: false } })
+  });
+  context.mock.method(bridge, 'invoke', async (channel: string) => {
+    if (channel === 'places:list') {
+      return [{ id: 'cloud-startup', capabilities: [] }];
+    }
+
+    return channel === 'places:libraries' ? cloudLibrary.promise : undefined;
+  });
+  placeFilter.value = 'cloud-startup';
+  await initState(() => {});
+  // Until the cloud answers, its workspace can't be shown, but it is not forgotten either.
+  assert.equal(saved.get('pengy.activeWorkspaceId'), cloudWorkspace);
+  cloudLibrary.resolve([{ placeId: 'cloud-startup', tree: { workspaces: [workspace(cloudWorkspace)], projects: [] }, threads: [] }]);
+  for (let i = 0; i < 5; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  assert.equal(activeWorkspaceId.value, cloudWorkspace);
+  assert.equal(newChatIn(focusedPaneId.value).workspaceId, cloudWorkspace);
+  delete (bridge as { initialLibrary?: unknown }).initialLibrary;
+});
+
+test('when the open workspace goes away, its open project closes with it', async (context) => {
+  const { syncWorkspaceSelection } = await import('../../src/renderer/src/state/projects');
+  const { activeProjectId } = await import('../../src/renderer/src/state/library');
+  context.mock.method(bridge, 'invoke', async () => undefined);
+  activeProjectId.value = 'site';
+  syncWorkspaceSelection({ workspaces: [workspace('other')], projects: [] } as unknown as WorkspaceTree);
+  assert.deepEqual([activeWorkspaceId.value, activeProjectId.value], ['other', null]);
+});
+
+test('going back to a host shows its last settings at once, not none while they reload', async (context) => {
+  const { moveTo } = await import('../../src/renderer/src/state/library');
+  const pendingActivation = deferred<unknown>();
+  const cloudSettings = { onboarded: true, models: [] } as unknown as PublicSettings;
+  const localSettings = { onboarded: true, models: [{ id: 'local' }] } as unknown as PublicSettings;
+  context.mock.method(bridge, 'invoke', async () => pendingActivation.promise);
+  places.value = [{ id: 'cloud-settings', capabilities: [] }] as never;
+  settings.value = localSettings;
+  void moveTo({ placeId: 'cloud-settings', workspaceId: null, projectId: null });
+  // The cloud was never shown: nothing of this computer's stands in for its settings.
+  assert.equal(settings.value, null);
+  settings.value = cloudSettings;
+  void moveTo({ placeId: null, workspaceId: 'home', projectId: null });
+  assert.equal(settings.value, localSettings);
+  void moveTo({ placeId: 'cloud-settings', workspaceId: null, projectId: null });
+  assert.equal(settings.value, cloudSettings);
+});
+
+test('a pane kept open while its cloud was away closes once the cloud says the chat is gone', async (context) => {
+  const { connectOtherWindows } = await import('../../src/renderer/src/state/chats');
+  const { refreshPlace } = await import('../../src/renderer/src/state/library');
+  const { openPanes, setPaneThread } = await import('../../src/renderer/src/state/pane-workspace');
+  const cloudChat = encodePlaceId({ placeId: 'cloud-away', id: 'gone' });
+  Object.assign(bridge, { on: () => () => {} });
+  context.mock.method(bridge, 'invoke', async (channel: string) =>
+    channel === 'places:library' ? { placeId: 'cloud-away', tree: { workspaces: [], projects: [] }, threads: [] } : undefined
+  );
+  const stop = connectOtherWindows();
+  places.value = [{ id: 'cloud-away', capabilities: [] }] as never;
+  focusedPaneId.value = 'left';
+  setPaneThread('left', cloudChat);
+  activeId.value = cloudChat;
+  await refreshPlace('cloud-away');
+  for (let i = 0; i < 5; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  assert.equal(
+    openPanes.value.some(({ threadId }) => threadId === cloudChat),
+    false
+  );
+  assert.notEqual(activeId.value, cloudChat);
+  stop();
+  delete (bridge as { on?: unknown }).on;
+});
+
 test('reloading with an unavailable cloud keeps the chat open in its pane', async (context) => {
   const { resumePanes } = await import('../../src/renderer/src/state/start');
   const cloudChat = encodePlaceId({ placeId: 'cloud', id: 'chat' });

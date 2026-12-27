@@ -14,7 +14,9 @@ import {
   placeOf,
   workspaceForPlace,
   refreshThreads,
+  moveTo,
   setActiveWorkspace,
+  projectById,
   setOpenProject,
   showTree,
   places,
@@ -32,7 +34,14 @@ export function syncWorkspaceSelection(full: WorkspaceTree) {
   const isSavedWorkspaceLoading =
     selected === null && !!savedWorkspaceId && isPlaceLoading(placeOf(savedWorkspaceId)) && placeOf(savedWorkspaceId) === placeFilter.peek();
   if (selected !== savedWorkspaceId && !isSavedWorkspaceLoading) {
-    setActiveWorkspace(selected);
+    // The open workspace went away (or none was open). With no open project elsewhere, only the workspace differs; an open project in
+    // another workspace has to close with it, which moves the whole location.
+    const projectId = activeProjectId.peek();
+    if (projectId && projectById(projectId)?.workspaceId !== selected) {
+      void moveTo({ placeId: placeFilter.peek(), workspaceId: selected, projectId: null });
+    } else {
+      setActiveWorkspace(selected);
+    }
   }
 
   dropMissingProjects();

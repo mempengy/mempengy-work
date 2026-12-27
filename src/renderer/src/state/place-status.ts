@@ -2,12 +2,36 @@
 import { signal } from '@preact/signals';
 import type { PlaceLibrary } from '../../../shared/places';
 
+/** Keyed by cloud id only: this computer has no status. */
 export const placeStatus = signal<Record<string, string>>({});
+
+/** Whether the chats shown for a host are from before it stopped answering. This computer's never are. */
+export function isPlaceStale(placeId: string | null) {
+  return placeId !== null && placeStatus.value[placeId] === 'stale';
+}
 
 const knownPlaces = new Set<string>();
 
 export const loadedPlaces = new Set<string>();
 const removedPlaceListeners = new Set<(placeIds: string[]) => void>();
+const loadedPlaceListeners = new Set<(placeId: string) => void>();
+
+/** Lets state that waited on a cloud (panes kept open while it was away) act once its library has arrived. */
+export function onPlaceLoaded(listener: (placeId: string) => void) {
+  loadedPlaceListeners.add(listener);
+
+  return () => loadedPlaceListeners.delete(listener);
+}
+
+/** Records that a cloud's library arrived, and tells the listeners once the update that brought it is over. */
+export function markLoaded(placeId: string) {
+  loadedPlaces.add(placeId);
+  queueMicrotask(() => {
+    for (const listener of loadedPlaceListeners) {
+      listener(placeId);
+    }
+  });
+}
 
 /** Lets state that remembers a host (drafts) repoint itself when that host is removed. */
 export function onPlacesRemoved(listener: (placeIds: string[]) => void) {

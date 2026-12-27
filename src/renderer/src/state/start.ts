@@ -2,7 +2,7 @@
 import { api } from '../api';
 import { store } from '@/lib/store';
 import { resetNav } from '../history';
-import { changeNewChat, focusedNewChat, lastPicked } from './drafts';
+import { changeNewChat, focusedNewChat, lastPicked, setDraftProject } from './drafts';
 import {
   activeId,
   activeWorkspaceId,
@@ -10,8 +10,6 @@ import {
   appMode,
   beginPaging,
   fullTree,
-  isPlaceLoading,
-  setActiveWorkspace,
   projectById,
   placeFilter,
   placeOf,
@@ -24,6 +22,7 @@ import {
   threads
 } from './library';
 import { enterPane, newThread, openCodeFolder, selectThread } from './navigation';
+import { isChatGone } from './chats';
 import { guarded } from './notice';
 import { syncWorkspaceSelection } from './projects';
 import { batch } from '@preact/signals';
@@ -35,15 +34,14 @@ import { listenWebUrl, parseWebPath } from '../transport/web-url';
 /** After a reload the split panes are back where they were; a chat deleted meanwhile, in another window, is not. */
 export async function resumePanes() {
   // A cloud that is slow or offline has not said which chats it has, so its panes stay until it does.
-  const isMissing = (threadId: string) => !threadById(threadId) && !isPlaceLoading(placeOf(threadId));
   for (const { threadId } of openPanes.value) {
-    if (threadId && isMissing(threadId)) {
+    if (threadId && isChatGone(threadId)) {
       closePanesOf(threadId);
     }
   }
 
   const openId = activeId.value;
-  await enterPane(openId && !isMissing(openId) ? openId : null);
+  await enterPane(openId && !isChatGone(openId) ? openId : null);
 }
 
 function restoreDraft() {
@@ -79,19 +77,28 @@ async function startDraft(onDraftReady: () => void) {
   const savedProject = lastPicked().projectId;
   const activated = restoreDraft();
   void guarded(refreshPlaces()).then(() => {
-    // The cloud's workspaces have loaded: go back to the one the window was on.
+    // The user may have opened a chat meanwhile, which says where they are.
+    if (activeId.peek()) {
+      return;
+    }
+
+    if (savedProject && placeOf(savedProject) !== null && projectById(savedProject) && !focusedNewChat().projectId) {
+      changeNewChat({ projectId: savedProject, placeId: placeOf(savedProject) });
+      void setOpenProject(savedProject);
+
+      return;
+    }
+
+    // The cloud's workspaces have loaded: the draft goes back to the one the window was on.
     if (
       savedWorkspaceId &&
       activeWorkspaceId.peek() !== savedWorkspaceId &&
       placeOf(savedWorkspaceId) === placeFilter.peek() &&
       fullTree.peek().workspaces.some((workspace) => workspace.id === savedWorkspaceId)
     ) {
-      setActiveWorkspace(savedWorkspaceId);
-    }
-
-    if (savedProject && placeOf(savedProject) !== null && projectById(savedProject) && !activeId.peek() && !focusedNewChat().projectId) {
-      changeNewChat({ projectId: savedProject, placeId: placeOf(savedProject) });
-      void setOpenProject(savedProject);
+      const draftProjectId = focusedNewChat().projectId;
+      const projectId = projectById(draftProjectId)?.workspaceId === savedWorkspaceId ? draftProjectId : null;
+      void setDraftProject(projectId, workspaceTarget(placeFilter.peek(), savedWorkspaceId));
     }
   });
   onDraftReady();

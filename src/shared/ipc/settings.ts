@@ -24,8 +24,8 @@ export interface ModelEntry {
   vision?: boolean;
   /** Context window in tokens when reported by the provider. */
   contextWindow?: number;
-  /** A model run with a key shared from the user's desktop, not one the host configures. */
-  source?: 'desktop';
+  /** Who provides the model, as its provider's `source` says: `byok` is a key shared from the user's desktop. */
+  source?: ProviderMeta['source'];
 }
 
 /** Canonical order for effort-style variants; variants outside it sort last, alphabetically. */

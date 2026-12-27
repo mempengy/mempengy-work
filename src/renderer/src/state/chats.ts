@@ -32,6 +32,8 @@ import {
   setActiveThread,
   setOpenProject,
   nextChatAfter,
+  isPlaceLoading,
+  onPlaceLoaded,
   threadById,
   workspaceTree,
   type WorkspaceTarget
@@ -264,15 +266,25 @@ async function followOtherWindow(placeId: string | null = null) {
     await refreshThreads();
   }
 
+  await letGoOfGoneChats(focusedLocation);
+}
+
+/** An open chat its host no longer lists. A cloud still loading, or not answering, has not said, so its chats are not gone yet. */
+export function isChatGone(threadId: string) {
+  return !threadById(threadId) && !isPlaceLoading(placeOf(threadId));
+}
+
+/** Closes the panes of chats their host no longer lists, and leaves the focused one if it went too. A cloud still loading keeps its chats. */
+async function letGoOfGoneChats(focusedLocation?: WorkspaceTarget) {
   for (const { threadId } of openPanes.value) {
-    if (threadId && !threadById(threadId)) {
+    if (threadId && isChatGone(threadId)) {
       pruneNavThread(threadId);
       closePanesOf(threadId);
     }
   }
 
   const focused = activeId.value;
-  if (focused && !threadById(focused)) {
+  if (focused && isChatGone(focused)) {
     await leaveRemovedChat(focusedLocation ?? workspaceTarget(placeOf(focused)));
   }
 }
@@ -331,10 +343,19 @@ export function connectOtherWindows() {
       void followOtherWindowSettings();
     }
   });
+  // Panes kept open while their cloud was away close now if it no longer has their chat.
+  const offLoaded = onPlaceLoaded((placeId) => {
+    const focused = activeId.peek();
+    const isShowingPlace = (focused && placeOf(focused) === placeId) || openPanes.peek().some(({ threadId }) => threadId && placeOf(threadId) === placeId);
+    if (isShowingPlace) {
+      void guarded(letGoOfGoneChats());
+    }
+  });
   const onFocus = () => void reopenOwnProject();
   addEventListener('focus', onFocus);
 
   return () => {
+    offLoaded();
     offPlaces?.();
     offStatus?.();
     offLibrary?.();
