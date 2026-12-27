@@ -45,14 +45,17 @@ npm run start:server
 | `PENGY_PUBLIC_URL` | *(unset)* | Public `https://` origin; **required** for OAuth MCP connectors (`/oauth/connectors/callback`) |
 | `PENGY_DATABASE_URL` | *(unset — local SQLite)* | Optional `postgres://...` or `mysql://...` database URL |
 | `PENGY_CHROME_PATH` | auto-detected | Path to Chrome/Chromium for the live cloud browser and PDF export |
-| `PENGY_ALLOW_BYOK` | `false` | Enable session-only sharing of a Desktop OpenAI key over HTTPS |
+| `PENGY_ALLOW_BYOK` | `false` | Enable session-only sharing of Desktop API keys over HTTPS |
+| `PENGY_ALLOW_BYOK_HTTP` | `false` | Also accept keys over HTTP when `PENGY_ALLOW_BYOK=true` |
 | `PENGY_PROVIDERS_FILE` | *(unset)* | Path to a YAML file describing server-managed models and authorizers; `--providers` overrides it |
 
 ## Connecting Desktop
 
 In Desktop settings, choose Connect another cloud and enter the server origin. Sign in in the system browser and choose Open in Desktop app. The browser returns a one-time code bound to the initiating Desktop request. You can also start from the web sidebar on HTTPS and confirm the server in Desktop. After a server restart, sign in again from the affected cloud's sidebar banner.
 
-Set `PENGY_ALLOW_BYOK=true` to let Desktop users share a local OpenAI API key for the current session. This requires an HTTPS connection and an authenticated desktop session. In the cloud's provider settings, choose Use my desktop OpenAI key for this session, then select a personal model. The server keeps the key in memory and drops it on disconnect, sign-out or restart. Reconnect and resend the message if a run loses its key. This option is off by default.
+Set `PENGY_ALLOW_BYOK=true` to let Desktop users share saved provider API keys for the current session. In a cloud chat, open the model picker, choose **Use a desktop key…**, then select a provider and confirm. The server keeps keys in memory and drops them on disconnect, sign-out or restart. Reconnect and resend the message if a run loses its key.
+
+For local testing, start the server with `PENGY_ALLOW_BYOK=true PENGY_ALLOW_BYOK_HTTP=true npm run start:server` or set both variables in the Compose `.env` file. Restart the server and reconnect Desktop to refresh its capabilities. HTTP sends keys in plaintext. Keep the listener private. Desktop accepts HTTP origins only on loopback, such as `http://127.0.0.1:47800`. Both transports require an authenticated session with an active event connection.
 
 ## Server-managed models
 

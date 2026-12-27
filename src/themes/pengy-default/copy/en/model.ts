@@ -8,6 +8,7 @@ export default {
   useDesktopKeyHint: 'To use your own API key in this cloud chat, open the model picker and choose Use a desktop key…',
   chooseDesktopKey: 'Choose desktop key',
   desktopKeySessionOnly: 'Session only · never saved',
+  httpKeySharing: 'This connection sends your key over unencrypted HTTP.',
   desktopKeyNone: 'No desktop API keys connected',
   desktopKeySettings: 'Settings',
   desktopKeyShareConfirm: (provider: string, host: string) =>

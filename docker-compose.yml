@@ -14,6 +14,8 @@ services:
       PENGY_SERVER_NAME: ${PENGY_SERVER_NAME:-Mempengy Server}
       # Optional: public HTTPS URL required for OAuth MCP connectors (e.g. https://pengy.example.com).
       PENGY_PUBLIC_URL: ${PENGY_PUBLIC_URL:-}
+      PENGY_ALLOW_BYOK: ${PENGY_ALLOW_BYOK:-false}
+      PENGY_ALLOW_BYOK_HTTP: ${PENGY_ALLOW_BYOK_HTTP:-false}
       # Optional: PostgreSQL or MySQL URL. Omit to use zero-dependency SQLite in /data.
       PENGY_DATABASE_URL: ${PENGY_DATABASE_URL:-}
     volumes:

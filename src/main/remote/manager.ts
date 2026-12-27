@@ -103,14 +103,14 @@ export class RemoteManager {
     return remoteResult(id, channel, result);
   }
 
-  async shareKey(id: string, key: string, providerId = 'openai') {
+  async shareKey(id: string, key: string, providerId = 'openai', authKind: 'apiKey' | 'oauth' = 'apiKey') {
     const host = this.list().find((place) => place.id === id);
     if (!host?.capabilities.includes('byok')) {
       throw new Error('This cloud does not support personal API keys.');
     }
 
     await this.invoke(id, 'chat:attach', []);
-    await this.connections.get(id)!.shareKey(key, providerId);
+    await this.connections.get(id)!.shareKey(key, providerId, authKind);
   }
 
   async remove(id: string): Promise<void> {

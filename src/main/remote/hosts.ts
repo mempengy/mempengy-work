@@ -25,6 +25,16 @@ export function remoteOrigin(input: string): string {
   return url.origin;
 }
 
+/** Only offer key sharing on the transport the server allows. */
+function publicHost(host: RemoteHost): RemoteHost {
+  const capabilities = [...host.capabilities];
+  if (host.url.startsWith('http:') && !capabilities.includes('byokHttp')) {
+    return { ...host, capabilities: capabilities.filter((capability) => capability !== 'byok') };
+  }
+
+  return { ...host, capabilities };
+}
+
 /** Maintains stable host IDs independently of project and thread IDs on those hosts. */
 export class RemoteHosts {
   private readonly hosts: RemoteHost[];
@@ -37,7 +47,7 @@ export class RemoteHosts {
   }
 
   list(): RemoteHost[] {
-    return this.hosts.map((host) => ({ ...host, capabilities: [...host.capabilities] }));
+    return this.hosts.map(publicHost);
   }
 
   add(input: string, discovery: HostDiscovery, credential: string): RemoteHost {
@@ -64,7 +74,7 @@ export class RemoteHosts {
 
     this.hosts.push(host);
 
-    return { ...host, capabilities: [...host.capabilities] };
+    return publicHost(host);
   }
 
   credential(id: string): string | undefined {

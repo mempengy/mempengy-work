@@ -23,17 +23,25 @@ export const shellHandlers = ({ projects, remote, settings }: Deps) => {
 
       return settings
         .public()
-        .providers.filter((provider) => shareable.includes(provider.id) && settings.getCredential(provider.id)?.kind === 'apiKey')
+        .providers.filter((provider) => {
+          if (!shareable.includes(provider.id)) {
+            return false;
+          }
+
+          const credential = settings.getCredential(provider.id);
+
+          return !!credential && (credential.kind === 'apiKey' || credential.kind === 'oauth');
+        })
         .map((provider) => ({ id: provider.id, label: provider.label }));
     },
     'places:shareKey': async (_event, id, providerId = 'openai') => {
-      const host = remote?.list().find((place) => place.id === id);
       const credential = settings.getCredential(providerId);
-      if (!host || !remote || credential?.kind !== 'apiKey' || !host.url.startsWith('https://')) {
-        throw new Error('Connect an API key for this provider on your computer first.');
+      if (!remote || !credential) {
+        throw new Error('Connect this provider on your computer first.');
       }
 
-      await remote.shareKey(id, credential.apiKey, providerId);
+      const token = credential.kind === 'apiKey' ? credential.apiKey : credential.accessToken;
+      await remote.shareKey(id, token, providerId, credential.kind);
 
       return remote.invokeScoped(id, 'settings:get', []) as Promise<ReturnType<typeof settings.public>>;
     },

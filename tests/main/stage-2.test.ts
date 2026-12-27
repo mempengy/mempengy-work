@@ -26,6 +26,19 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { runInThread } from '../../src/main/agent/providers/thread-context';
 import { RemoteTransport } from '../../src/main/remote/transport';
 
+function pairDesktop(url: string) {
+  return signInWithBrowser(url, async (address) => {
+    const link = new URL(address);
+    const challenge = link.searchParams.get('challenge');
+    const issued = await fetch(`${url}/api/pairing/code?challenge=${challenge}`, { method: 'POST', headers: { authorization: 'Bearer access-code' } });
+    const { code } = (await issued.json()) as { code: string };
+    const callback = new URL(link.searchParams.get('desktopCallback')!);
+    callback.searchParams.set('state', link.searchParams.get('state')!);
+    callback.searchParams.set('code', code);
+    await fetch(callback);
+  });
+}
+
 test('desktop browser login binds a token-server session to the initiating desktop', async () => {
   const server = await startHttpServer({
     token: 'access-code',
@@ -34,22 +47,65 @@ test('desktop browser login binds a token-server session to the initiating deskt
     handlers: { 'test:ping': () => 'pong' }
   });
   try {
-    const session = await signInWithBrowser(server.url, async (address) => {
-      const link = new URL(address);
-      const challenge = link.searchParams.get('challenge');
-      const issued = await fetch(`${server.url}/api/pairing/code?challenge=${challenge}`, { method: 'POST', headers: { authorization: 'Bearer access-code' } });
-      const { code } = (await issued.json()) as { code: string };
-      const callback = new URL(link.searchParams.get('desktopCallback')!);
-      callback.searchParams.set('state', link.searchParams.get('state')!);
-      callback.searchParams.set('code', code);
-      await fetch(callback);
-    });
+    const session = await pairDesktop(server.url);
     const transport = new RemoteTransport(server.url, () => session);
     assert.equal(await transport.invoke('test:ping'), 'pong');
     await assert.rejects(transport.shareKey('secret'), /HTTPS/);
     transport.close();
   } finally {
     await server.close();
+  }
+});
+
+test('HTTP key sharing requires both flags and a live paired session', async () => {
+  const observed: string[] = [];
+  const keys = new DesktopKeys(async (request) => {
+    observed.push((request as Request).headers.get('x-api-key')!);
+
+    // oxlint-disable-next-line id-denylist -- Anthropic's model list uses the data field.
+    return Response.json({ data: [{ id: 'claude-test' }] });
+  });
+
+  for (const [allowByok, allowByokHttp] of [
+    [false, true],
+    [true, false],
+    [true, true]
+  ]) {
+    const server = await startHttpServer({
+      token: 'access-code',
+      events: new EventHub(),
+      blobs: storageRegistry.createLazyBlobStore('memory:'),
+      handlers: {},
+      desktopKeys: allowByok ? keys : undefined,
+      allowByokHttp
+    });
+    const session = await pairDesktop(server.url);
+    const transport = new RemoteTransport(server.url, () => session);
+    const share = (token: string) =>
+      fetch(`${server.url}/api/byok`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'x-pengy-client-id': 'test', 'content-type': 'application/json' },
+        body: JSON.stringify({ key: 'test-key', providerId: 'anthropic' })
+      });
+    try {
+      const disconnected = await share(session);
+      assert.equal(disconnected.status, 403);
+      await transport.connect();
+      const unpaired = await share('access-code');
+      assert.equal(unpaired.status, 403);
+      if (allowByok && allowByokHttp) {
+        await transport.shareKey('test-key', 'anthropic');
+        assert.deepEqual(observed, ['test-key']);
+      } else {
+        const blocked = await share(session);
+        assert.equal(blocked.status, 403);
+        await assert.rejects(transport.shareKey('test-key', 'anthropic'), /HTTPS/);
+        assert.deepEqual(observed, []);
+      }
+    } finally {
+      transport.close();
+      await server.close();
+    }
   }
 });
 

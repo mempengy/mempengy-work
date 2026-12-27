@@ -32,8 +32,10 @@ export interface HttpServerOptions {
   locateWorkspaceFile?: (path: string, threadId?: string) => Promise<string | null>;
   /** Optional HTTPS OAuth connector callback handler backing `GET /oauth/connectors/callback`. */
   handleOAuthCallback?: (url: URL) => { status: number; html: string };
-  /** Clear in-memory user-scoped credentials and authorization decisions after sign-out. */
   desktopKeys?: DesktopKeys;
+  /** Allow a paired Desktop session to share keys over HTTP when BYOK is enabled. */
+  allowByokHttp?: boolean;
+  /** Clear in-memory user-scoped credentials and authorization decisions after sign-out. */
   onLogout?: () => void;
   /** Optional directory containing the built Vite renderer (`out/renderer`). */
   staticDir?: string;
@@ -222,6 +224,20 @@ async function resolveBlobArgs(args: unknown[], blobs: BlobStore): Promise<{ res
   return { resolved, cleanupKeys };
 }
 
+function discoveryCapabilities(options: HttpServerOptions, allowByokHttp: boolean): string[] {
+  const capabilities = new Set(options.host?.capabilities ?? ['livestreamBrowser']);
+  capabilities.delete('byokHttp');
+  if (options.desktopKeys) {
+    capabilities.add('byok');
+  }
+
+  if (allowByokHttp) {
+    capabilities.add('byokHttp');
+  }
+
+  return [...capabilities];
+}
+
 /** Creates and starts the transport-agnostic HTTP + WebSocket server for Mempengy Work. */
 export async function startHttpServer(options: HttpServerOptions, port = 0, host = '127.0.0.1'): Promise<RunningHttpServer> {
   const auth = new ServerAuth(options.token, (generation) => {
@@ -243,12 +259,13 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     sessionSockets.delete(sessionId);
   };
 
+  const allowByokHttp = !!options.desktopKeys && options.allowByokHttp === true;
   const discovery: HostDiscovery = {
     name: options.host?.name ?? `${theme.brand.shortName} Server`,
     mode: options.host?.mode ?? 'server',
     auth: options.host?.auth ?? 'token',
     version: options.host?.version ?? '0.1.0',
-    capabilities: options.host?.capabilities ?? ['livestreamBrowser']
+    capabilities: discoveryCapabilities(options, allowByokHttp)
   };
   const hostInfo = { name: discovery.name, mode: discovery.mode, auth: discovery.auth };
 
@@ -410,22 +427,24 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       const user = serverUser(generation);
       if (pathname === '/api/byok' && request.method === 'POST') {
         const client = request.headers['x-pengy-client-id'];
-        if (!options.desktopKeys || !isSecurePairingRequest(request) || !generation || !bearer || !client || !sessionSockets.get(bearer)?.size) {
-          sendJson(response, 403, { error: 'A secure desktop session is required.' });
+        const isAllowedTransport = allowByokHttp || isSecurePairingRequest(request);
+        if (!options.desktopKeys || !isAllowedTransport || !generation || !bearer || !client || !sessionSockets.get(bearer)?.size) {
+          sendJson(response, 403, { error: 'Key sharing requires an active desktop session and an allowed connection.' });
 
           return;
         }
 
         try {
           const raw = await readBody(request, MAX_AUTH_BYTES);
-          const body = JSON.parse(raw.toString('utf8')) as { key?: unknown; providerId?: unknown };
+          const body = JSON.parse(raw.toString('utf8')) as { key?: unknown; providerId?: unknown; authKind?: unknown };
           if (typeof body.key !== 'string' || !body.key.trim()) {
             throw new Error('Invalid key');
           }
 
           const providerId = typeof body.providerId === 'string' && body.providerId.trim() ? body.providerId.trim() : 'openai';
+          const authKind = body.authKind === 'oauth' ? 'oauth' : 'apiKey';
           const keys = options.desktopKeys;
-          await requestIdentity.run(user, () => keys.connect(body.key as string, providerId));
+          await requestIdentity.run(user, () => keys.connect(body.key as string, providerId, authKind));
           sendJson(response, 200, { ok: true }, { 'cache-control': 'no-store' });
         } catch {
           sendJson(response, 400, { error: 'Could not connect your personal model provider.' });
@@ -495,6 +514,10 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         } catch (error) {
           const status = error instanceof PayloadTooLargeError ? 413 : 500;
           const message = error instanceof Error ? error.message : String(error);
+          if (status >= 500) {
+            console.error('[rpc] POST /api/rpc failed:', error);
+          }
+
           sendJson(response, status, { ok: false, error: message } satisfies RpcResponse);
         } finally {
           await Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined)));
@@ -524,6 +547,10 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         } catch (error) {
           const status = error instanceof PayloadTooLargeError ? 413 : 500;
           const message = error instanceof Error ? error.message : String(error);
+          if (status >= 500) {
+            console.error('[rpc] POST /api/rpc failed:', error);
+          }
+
           sendJson(response, status, { ok: false, error: message } satisfies RpcResponse);
         } finally {
           await Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined)));

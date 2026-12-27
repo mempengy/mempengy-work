@@ -38,6 +38,7 @@ function createUnderlyingProviders(): ModelProvider[] {
 interface KeySession {
   sourceProviderId: string;
   key: string;
+  authKind: 'apiKey' | 'oauth';
   models: ModelEntry[];
 }
 
@@ -105,6 +106,7 @@ class DesktopProviderAdapter implements ModelProvider {
 export class DesktopKeys {
   private readonly sessions = new Map<string, Map<string, KeySession>>();
   private readonly selectedBySession = new Map<string, string>();
+  private readonly variantsBySession = new Map<string, Record<string, string>>();
   private readonly adapters: Map<string, DesktopProviderAdapter>;
 
   constructor(private readonly send: typeof fetch = fetch) {
@@ -129,7 +131,7 @@ export class DesktopKeys {
     return this.adapters.get('openai')!.meta;
   }
 
-  async connect(key: string, sourceProviderId = 'openai') {
+  async connect(key: string, sourceProviderId = 'openai', authKind: 'apiKey' | 'oauth' = 'apiKey') {
     const adapter = this.adapters.get(sourceProviderId);
     if (!adapter) {
       throw new Error('This provider cannot be shared yet.');
@@ -142,7 +144,7 @@ export class DesktopKeys {
       this.sessions.set(generation, sessionMap);
     }
 
-    const entry: KeySession = { sourceProviderId, key, models: [] };
+    const entry: KeySession = { sourceProviderId, key, authKind, models: [] };
     sessionMap.set(sourceProviderId, entry);
     try {
       const models = await adapter.listModels({ apiKey: key, fetch: this.makeRequest(sourceProviderId) });
@@ -163,11 +165,13 @@ export class DesktopKeys {
   remove(session: string) {
     this.sessions.delete(session);
     this.selectedBySession.delete(session);
+    this.variantsBySession.delete(session);
   }
 
   clearCache() {
     this.sessions.clear();
     this.selectedBySession.clear();
+    this.variantsBySession.clear();
     for (const adapter of this.adapters.values()) {
       adapter.clearCache();
     }
@@ -177,30 +181,77 @@ export class DesktopKeys {
     return this.selectedBySession.get(getUser().sessionGeneration);
   }
 
+  private findSessionModel(generation: string, modelRef: string): ModelEntry | undefined {
+    const sessionMap = this.sessions.get(generation);
+    if (!sessionMap) {
+      return undefined;
+    }
+
+    for (const entry of sessionMap.values()) {
+      const prefix = desktopProviderId(entry.sourceProviderId);
+      const found = entry.models.find((model) => `${prefix}:${model.id}` === modelRef);
+      if (found) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+
+  setVariant(modelRef: string, variant: string): boolean {
+    if (!modelRef.startsWith('desktop-')) {
+      return false;
+    }
+
+    const generation = getUser().sessionGeneration;
+    const model = this.findSessionModel(generation, modelRef);
+    if (!model) {
+      throw new Error(EXPIRED_MESSAGE);
+    }
+
+    if (variant && !model.variants?.includes(variant)) {
+      throw new Error(`Model "${modelRef}" does not support variant "${variant}".`);
+    }
+
+    const next = { ...(this.variantsBySession.get(generation) ?? {}) };
+    if (variant) {
+      next[modelRef] = variant;
+    } else {
+      delete next[modelRef];
+    }
+
+    this.variantsBySession.set(generation, next);
+
+    return true;
+  }
+
+  selectVariant(modelRef: string, variant: string): boolean {
+    if (!modelRef.startsWith('desktop-')) {
+      const generation = getUser().sessionGeneration;
+      this.selectedBySession.delete(generation);
+
+      return false;
+    }
+
+    this.setVariant(modelRef, variant);
+    this.selectedBySession.set(getUser().sessionGeneration, modelRef);
+
+    return true;
+  }
+
   select(patch: SettingsPatch) {
     if (!patch.activeModel) {
       return false;
     }
 
     const generation = getUser().sessionGeneration;
-    const isDesktopRef = patch.activeModel.startsWith('desktop-');
-    if (!isDesktopRef) {
+    if (!patch.activeModel.startsWith('desktop-')) {
       this.selectedBySession.delete(generation);
 
       return false;
     }
 
-    const sessionMap = this.sessions.get(generation);
-    if (!sessionMap) {
-      throw new Error(EXPIRED_MESSAGE);
-    }
-
-    const hasModel = [...sessionMap.values()].some((entry) => {
-      const prefix = desktopProviderId(entry.sourceProviderId);
-
-      return entry.models.some((model) => `${prefix}:${model.id}` === patch.activeModel);
-    });
-    if (!hasModel) {
+    if (!this.findSessionModel(generation, patch.activeModel)) {
       throw new Error(EXPIRED_MESSAGE);
     }
 
@@ -224,12 +275,14 @@ export class DesktopKeys {
     }
 
     const selected = this.selectedBySession.get(generation);
+    const sessionVariants = this.variantsBySession.get(generation);
 
     return {
       ...settings,
       providers: settings.providers.filter((provider) => !provider.id.startsWith('desktop-') || activeDesktopIds.has(provider.id)),
       models: [...settings.models, ...extraModels],
       activeModel: selected ?? settings.activeModel,
+      activeVariants: sessionVariants ? { ...settings.activeVariants, ...sessionVariants } : settings.activeVariants,
       orchestrator: selected ? { ...settings.orchestrator, isOn: false } : settings.orchestrator
     };
   }
@@ -257,7 +310,7 @@ export class DesktopKeys {
         throw new Error(EXPIRED_MESSAGE);
       }
 
-      if (sourceProviderId === 'anthropic') {
+      if (sourceProviderId === 'anthropic' && session.authKind === 'apiKey') {
         request.headers.set('x-api-key', session.key);
       } else {
         request.headers.set('authorization', `Bearer ${session.key}`);

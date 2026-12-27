@@ -3,6 +3,7 @@ import WebSocket from 'ws';
 import { BINARY_RETURN_CHANNELS, decodeRpcValue, encodeRpcValue, type EventFrame, type RpcResponse } from '../../shared/transport';
 import type { EventChannel, IpcEvents } from '../../shared/ipc';
 import { remoteOrigin } from './hosts';
+import { discoverRemoteHost } from './pair';
 
 /** Main-process transport for one server. Credentials are sent in headers, never in the renderer or URL. */
 export class RemoteTransport {
@@ -174,7 +175,9 @@ export class RemoteTransport {
     }
 
     if (!response.ok) {
-      throw new Error(`Cloud request failed (${response.status})`);
+      const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+      const detail = typeof body?.error === 'string' && body.error ? `: ${body.error}` : '';
+      throw new Error(`Cloud request failed (${response.status})${detail}`);
     }
 
     if (binary) {
@@ -189,9 +192,13 @@ export class RemoteTransport {
     return decodeRpcValue(result.result);
   }
 
-  async shareKey(key: string, providerId = 'openai') {
-    if (!this.baseUrl.startsWith('https://')) {
-      throw new Error('Sharing a key requires HTTPS');
+  async shareKey(key: string, providerId = 'openai', authKind: 'apiKey' | 'oauth' = 'apiKey') {
+    if (this.baseUrl.startsWith('http:')) {
+      // Recheck the live policy before sending a key, even if the saved host allowed HTTP.
+      const { capabilities } = await discoverRemoteHost(this.baseUrl);
+      if (!capabilities.includes('byokHttp')) {
+        throw new Error('Sharing a key requires HTTPS unless the server enables HTTP key sharing.');
+      }
     }
 
     await this.connect();
@@ -199,7 +206,7 @@ export class RemoteTransport {
       method: 'POST',
       redirect: 'error',
       headers: { ...this.authHeaders(), 'content-type': 'application/json' },
-      body: JSON.stringify({ key, providerId }),
+      body: JSON.stringify({ key, providerId, authKind }),
       signal: AbortSignal.timeout(30000)
     });
     if (!response.ok) {

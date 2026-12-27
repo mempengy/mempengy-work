@@ -68,6 +68,27 @@ function loadOAuthThemeCss(appPath?: string): string {
     .replace(/\.dark\s*\{([\s\S]*?)\}/, '@media (prefers-color-scheme: dark) { :root { $1 } }');
 }
 
+function wrapDesktopKeySettingsHandlers(
+  handlers: CoreRuntime['handlers'],
+  desktopKeys: DesktopKeys,
+  getPublicSettings: () => ReturnType<DesktopKeys['publicSettings']>
+) {
+  const wrap = (channel: 'settings:update' | 'settings:setVariant' | 'settings:selectModelVariant', handle: (...args: unknown[]) => boolean) => {
+    const base = handlers[channel];
+    handlers[channel] = (senderId, ...args) => {
+      if (!handle(...args)) {
+        base(senderId, ...args);
+      }
+
+      return desktopKeys.publicSettings(getPublicSettings());
+    };
+  };
+
+  wrap('settings:update', (patch) => desktopKeys.select(patch as Parameters<DesktopKeys['select']>[0]));
+  wrap('settings:setVariant', (model, variant) => desktopKeys.setVariant(model as string, variant as string));
+  wrap('settings:selectModelVariant', (model, variant) => desktopKeys.selectVariant(model as string, variant as string));
+}
+
 /**
  * Boots the full Mempengy Work engine in plain Node.js with zero Electron imports.
  * Skips desktop-only features (`environments: ['desktop']` or `requiresWindow: true`).
@@ -166,14 +187,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   });
 
   if (desktopKeys) {
-    const update = handlers['settings:update'];
-    handlers['settings:update'] = (senderId, patch) => {
-      if (!desktopKeys.select(patch as Parameters<DesktopKeys['select']>[0])) {
-        update(senderId, patch);
-      }
-
-      return desktopKeys.publicSettings(models.settings.public());
-    };
+    wrapDesktopKeySettingsHandlers(handlers, desktopKeys, () => models.settings.public());
   }
 
   const getSettings = handlers['settings:get'];

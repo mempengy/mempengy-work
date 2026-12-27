@@ -71,6 +71,7 @@ export function DesktopKeyShare({ onClose: _onClose }: { onClose: () => void }) 
     return (
       <div class="enter m-1 rounded-lg border bg-sidebar p-2.5 text-xs">
         <p class="leading-relaxed text-foreground">{copy.model.desktopKeyShareConfirm(selectedProvider.label, host.name)}</p>
+        {host.url.startsWith('http:') && <p class="mt-1 text-warning">{copy.model.httpKeySharing}</p>}
         <div class="mt-2.5 flex items-center justify-end gap-1.5">
           <Button
             size="sm"

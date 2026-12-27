@@ -41,6 +41,20 @@ describe('remote hosts', () => {
       assert.throws(() => hosts.add('https://example.com/', discovery, 'another'));
       const reopened = new RemoteHosts(join(dir, 'hosts.json'), secrets);
       assert.deepEqual(reopened.list(), [host]);
+      const local = reopened.add('http://localhost:47800', { ...discovery, capabilities: ['byok'] }, 'local-token');
+      assert.ok(
+        !reopened
+          .list()
+          .find((item) => item.id === local.id)
+          ?.capabilities.includes('byok')
+      );
+      reopened.setCredential(local.id, 'new-token', { ...discovery, capabilities: ['byok', 'byokHttp'] });
+      assert.ok(
+        reopened
+          .list()
+          .find((item) => item.id === local.id)
+          ?.capabilities.includes('byok')
+      );
       reopened.remove(host.id);
       assert.equal(reopened.credential(host.id), undefined);
       assert.equal(secrets.has(`remote:${host.id}`), false);

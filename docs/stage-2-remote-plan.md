@@ -101,7 +101,7 @@ Merge configured headers and authorizer headers case-insensitively, with authori
 
 Adapt the existing `ProviderRegistry`, provider catalog, and chat-model construction to resolve the authenticated host user at request time. Existing model instances are cached, so do not embed a particular user's headers in a shared model instance. Model discovery and source badges expose only authorized metadata; local BYOK and server-managed models remain distinguishable. Preserve existing local provider behavior.
 
-Optional Desktop BYOK is forwarded over TLS to a server-side in-memory session store only when enabled by host policy. It is scoped to the authenticated user and relevant session, never persisted or placed in compute. On disconnect, expiry, or server restart, clear it; an affected run must pause or fail with a recoverable sign-in/reconnect explanation. After losing the key, reconnect it in Settings and resend the message. Managed-provider authorization does not silently gain access to BYOK credentials.
+Optional Desktop BYOK requires host opt-in and uses TLS by default. For local testing, `PENGY_ALLOW_BYOK_HTTP=true` additionally permits plaintext HTTP, which Desktop restricts to loopback origins. The server keeps keys in memory. It is scoped to the authenticated user and relevant session, never persisted or placed in compute. On disconnect, expiry, or server restart, clear it; an affected run must pause or fail with a recoverable sign-in/reconnect explanation. After losing the key, reconnect it in the model picker and resend the message. Managed-provider authorization does not silently gain access to BYOK credentials.
 
 ## Acceptance and verification
 
