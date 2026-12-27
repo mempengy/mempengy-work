@@ -1,21 +1,24 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import type { WorkspaceSearch } from '../../workspace';
-import { inWorkspace, relativeTo } from '../workspace-path';
+import { localContext, type WorkspaceContext, type WorkspaceSearch } from '../../workspace';
 import { foldersOf, rootFor } from '../roots';
 import type { ToolConfig } from './tool-helpers';
 
 const errorText = (e: unknown) => `Error: ${e instanceof Error ? e.message : String(e)}`;
 
 // One folder per search: the main one, or the added folder that `path` points into.
-const scope = (cfg: ToolConfig, path?: string): { workspace: string; path: string | undefined; note: string; added: boolean } => {
+const scope = async (
+  context: WorkspaceContext,
+  cfg: ToolConfig,
+  path?: string
+): Promise<{ workspace: string; path: string | undefined; note: string; added: boolean }> => {
   const main = cfg?.configurable?.workspace;
   if (!main) {
     throw new Error('This chat has no working folder.');
   }
 
   const at = rootFor(main, foldersOf(cfg), path);
-  const rel = at.path ? relativeTo(at.root, inWorkspace(at.root, at.path)) : undefined;
+  const rel = at.path ? await context.relativePath(at.root, at.path) : undefined;
 
   return {
     workspace: at.root,
@@ -25,14 +28,14 @@ const scope = (cfg: ToolConfig, path?: string): { workspace: string; path: strin
   };
 };
 
-function textSearchTool(search: WorkspaceSearch) {
+function textSearchTool(search: WorkspaceSearch, context: WorkspaceContext) {
   return tool(
     async (
       input: { pattern: string; path?: string; glob?: string; ignore_case?: boolean; fixed?: boolean; context?: number; limit?: number },
       cfg: ToolConfig
     ): Promise<string> => {
       try {
-        const { workspace, path, note } = scope(cfg, input.path);
+        const { workspace, path, note } = await scope(context, cfg, input.path);
         const found = await search.text(workspace, {
           pattern: input.pattern,
           path,
@@ -68,11 +71,11 @@ function textSearchTool(search: WorkspaceSearch) {
   );
 }
 
-function findFilesTool(search: WorkspaceSearch) {
+function findFilesTool(search: WorkspaceSearch, context: WorkspaceContext) {
   return tool(
     async (input: { glob?: string; pattern?: string; path?: string; limit?: number }, cfg: ToolConfig): Promise<string> => {
       try {
-        const { workspace, path, added } = scope(cfg, input.path);
+        const { workspace, path, added } = await scope(context, cfg, input.path);
         const listing = await search.files(workspace, { glob: input.glob ?? input.pattern, path, limit: input.limit });
         if (!listing.files.length) {
           return 'No files found.';
@@ -97,14 +100,14 @@ function findFilesTool(search: WorkspaceSearch) {
   );
 }
 
-function astSearchTool(search: WorkspaceSearch) {
+function astSearchTool(search: WorkspaceSearch, context: WorkspaceContext) {
   return tool(
     async (
       input: { pattern: string; lang?: string; path?: string; glob?: string; limit?: number },
       cfg: { configurable?: { workspace?: string } }
     ): Promise<string> => {
       try {
-        const { workspace, path, note } = scope(cfg, input.path);
+        const { workspace, path, note } = await scope(context, cfg, input.path);
         const found = await search.ast(workspace, { pattern: input.pattern, lang: input.lang, path, glob: input.glob, limit: input.limit });
         if (!found) {
           return 'Error: ast-grep is not available on this machine. Use search instead.';
@@ -138,6 +141,6 @@ function astSearchTool(search: WorkspaceSearch) {
 }
 
 /** Search the workspace for code: text by regular expression, and files by name. Read-only; paths are confined to the workspace. */
-export function searchTools(search: WorkspaceSearch) {
-  return [textSearchTool(search), findFilesTool(search), astSearchTool(search)];
+export function searchTools(search: WorkspaceSearch, context: WorkspaceContext = localContext) {
+  return [textSearchTool(search, context), findFilesTool(search, context), astSearchTool(search, context)];
 }

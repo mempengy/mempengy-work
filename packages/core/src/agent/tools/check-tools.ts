@@ -1,6 +1,6 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { checkDetectionSource, detectChecks } from '../../checks/detect';
+import { localContext } from '../../workspace';
 import { formatChecks, runChecks, type CheckReport, type CheckRunnerDeps } from '../../checks/run';
 import { foldersOf, rootFor, writableFoldersOf } from '../roots';
 import type { ToolConfig } from './tool-helpers';
@@ -27,6 +27,8 @@ async function checkTarget(deps: CheckToolDeps, cfg: ToolConfig, folder: string 
 
 /** `run_checks`: runs the project's own type check, lint and tests in the sandbox and reports what failed. */
 export function checkTools(deps: CheckToolDeps) {
+  const context = deps.context ?? localContext;
+
   return [
     tool(
       async (input: { only?: string[]; folder?: string }, cfg: ToolConfig): Promise<[string, { checkReport: CheckReport }]> => {
@@ -36,7 +38,7 @@ export function checkTools(deps: CheckToolDeps) {
         }
 
         const { cwd } = target;
-        const all = detectChecks(cwd);
+        const { source, checks: all } = await context.checks(cwd);
         if (!all.length) {
           const text =
             'No checks found. The project has no test, lint or typecheck script that I recognize. Run the right command with bash, or list them in .pengy/checks.json as {"checks":[{"name":"test","command":"..."}]}.';
@@ -60,8 +62,8 @@ export function checkTools(deps: CheckToolDeps) {
           skipsTests: !wanted,
           threadId: cfg?.configurable?.thread_id ? String(cfg.configurable.thread_id) : undefined,
           signal: cfg.signal,
-          source: checkDetectionSource(cwd),
-          ids: selected.map(({ index }) => `${checkDetectionSource(cwd)}:${index}`),
+          source,
+          ids: selected.map(({ index }) => `${source}:${index}`),
           scope: wanted ? 'subset' : 'all',
           unmatched
         });

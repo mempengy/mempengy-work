@@ -6,7 +6,7 @@ import type { ArtifactStore } from './artifacts';
 import type { CommentStore } from './comments';
 import type { ThreadStore } from './db';
 import type { TranscriptStore } from './transcript-store';
-import type { ChangeTracker } from './change-tracker';
+import type { WorkspaceTracker } from './workspace';
 import type { JobManager } from './jobs';
 import type { ProjectStore } from './projects';
 import type { SessionStore } from './sessions';
@@ -24,7 +24,7 @@ export interface ThreadDeps {
   agent: Pick<AgentService, 'stop' | 'forget' | 'rewindTo' | 'forkThread'> & Partial<Pick<AgentService, 'checkpointBeforeCompact'>>;
   jobs: Pick<JobManager, 'killThread'>;
   networkApprovals: Pick<NetworkApprovals, 'forget'>;
-  tracker: Pick<ChangeTracker, 'forget'>;
+  tracker: Pick<WorkspaceTracker, 'forget'>;
   projects: Pick<ProjectStore, 'forgetThread' | 'rootOf'>;
   snapshots: Pick<SnapshotStore, 'preview' | 'revert'>;
   artifacts: Pick<ArtifactStore, 'copyThread'>;
@@ -68,7 +68,7 @@ export class ThreadService {
     jobs.killThread(id);
     await agent.forget(id);
     networkApprovals.forget(id);
-    tracker.forget(id);
+    await tracker.forget(id);
     await projects.forgetThread(id);
     sessions.drop(id);
     await threads.delete(id);

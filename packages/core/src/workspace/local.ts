@@ -6,6 +6,13 @@ import { ProjectBackend } from '../agent/project-backend';
 import type { JobManager } from '../jobs';
 import type { SandboxManager } from '../sandbox';
 import type { SearchService } from '../search';
+import { inWorkspace, relativeTo } from '../agent/workspace-path';
+import { checkDetectionSource, detectChecks } from '../checks/detect';
+import { javaHomeFor } from '../checks/java';
+import { diagnosticsPlan, jsonSyntaxCheck } from '../diagnostics/plan';
+import { ChangeTracker, listTree } from '../change-tracker';
+import { gitChanges, gitState } from '../git-state';
+import type { SnapshotStore } from '../snapshots';
 import { readProject } from '../instructions';
 import { repoMap } from '../repo-map';
 import { resolveScopedInstructions } from './scoped-lookup';
@@ -15,6 +22,9 @@ export interface LocalWorkspaceParts {
   sandbox: SandboxManager;
   jobs: JobManager;
   search: SearchService;
+  snapshots: SnapshotStore;
+  /** Remembers what the agent changed. A new one when not given. */
+  tracker?: ChangeTracker;
 }
 
 /** The file backend for a scope: the working folder, with each added folder mounted at its own absolute path. */
@@ -34,6 +44,16 @@ export function filesFor(scope: FilesScope): WorkspaceFiles {
 
 /** What the folders on this machine say about themselves. */
 export const localContext: WorkspaceContext = {
+  checks: async (root) => ({ source: checkDetectionSource(root), checks: detectChecks(root) }),
+  javaHome: async (root) => javaHomeFor(root),
+  diagnose: async (root, path) => {
+    const absolute = inWorkspace(root, path);
+    const relativePath = relativeTo(root, absolute);
+    const plan = diagnosticsPlan(root, relativePath);
+
+    return { relativePath, plan, syntaxProblem: plan ? null : jsonSyntaxCheck(absolute, relativePath) };
+  },
+  relativePath: async (root, path) => relativeTo(root, inWorkspace(root, path)),
   realPath: async (path) => {
     try {
       return await realpath(path);
@@ -67,9 +87,17 @@ export function localSearch(search: SearchService): WorkspaceSearch {
   };
 }
 
-export function createLocalWorkspace({ sandbox, jobs, search }: LocalWorkspaceParts): Workspace {
+export function createLocalWorkspace({ sandbox, jobs, search, snapshots, tracker = new ChangeTracker() }: LocalWorkspaceParts): Workspace {
   return {
     context: localContext,
+    git: { state: (root) => gitState(root), changes: (root) => gitChanges(root) },
+    snapshots,
+    tracker: {
+      snapshot: async (threadId, root, path, folders) => tracker.snapshot(threadId, root, path, folders),
+      changes: async (threadId, root) => tracker.changes(threadId, root),
+      forget: async (threadId) => tracker.forget(threadId)
+    },
+    tree: { list: async (root) => listTree(root) },
     exec: {
       execute: (request, workspace, settings, call) => sandbox.execute(request, workspace, settings, call)
     },

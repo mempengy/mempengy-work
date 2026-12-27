@@ -4,7 +4,6 @@ import { blankFile, textOfFile, untitledFile } from '../file-engine';
 import { writeDocx } from '../agent/documents/docx-writer';
 import { writeArtifactPdf } from '../export/artifact-pdf';
 import { BLANK_DOC } from '@mempengy/shared/blank-doc';
-import { gitState } from '../git-state';
 import { installedApps, openInApp, repositoryUrl } from '../folder-actions';
 import { copy } from '@mempengy/themes/active';
 import { anchorFor } from '../anchor-follow';
@@ -43,7 +42,7 @@ const folderHandlers = ({ rootIfAny }: Deps) => {
 };
 
 /** The channels for the files and repository a chat works in. */
-const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker }: Deps) =>
+const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker, git }: Deps) =>
   ({
     'files:search': (_e, ...[query, mode, currentThreadId]) => fileSearch.find(query, mode, currentThreadId),
     'files:read': (_e, path, threadId) => files.read(path, threadId),
@@ -76,7 +75,7 @@ const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker }: D
     'git:state': async (_e, id) => {
       const root = await rootIfAny(id);
 
-      return root ? gitState(root) : null;
+      return root ? git.state(root) : null;
     },
     'git:changes': (_e, id) => files.gitChanges(id),
     'files:turnChange': (_e, ...[id, start, end, path]) => files.turnChange(id, start, end, path)

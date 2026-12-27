@@ -1,7 +1,6 @@
 // Running a project's checks and telling what failed, for the run_checks tool and for the checks after a delegated edit.
-import type { WorkspaceExec } from '../workspace';
+import { localContext, type WorkspaceContext, type WorkspaceExec } from '../workspace';
 import type { Check } from './detect';
-import { javaHomeFor } from './java';
 import { parseFailures, tailLines } from './parse';
 import { JVM_COMMAND } from '../sandbox/java-tmp';
 import { scrubbedEnv, type SandboxSettings } from '../sandbox';
@@ -17,6 +16,8 @@ export interface CheckRunnerDeps {
   /** Where the commands run. */
   exec: Pick<WorkspaceExec, 'execute'>;
   getSandboxSettings: (threadId?: string) => SandboxSettings;
+  /** What the project says about its checks and its JDK. Read from this machine's folders when not given. */
+  context?: Pick<WorkspaceContext, 'checks' | 'javaHome'>;
 }
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
@@ -28,11 +29,10 @@ const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
  * file or CI image) when one is installed: the machine's default may be newer than the project supports (Lombok fails to compile
  * under Java 26, for one). A JAVA_HOME the user set in .pengy/checks.json wins.
  */
-export function withCheckEnv(check: Check, cwd: string, dirs?: string[]): { command: string; note: string } {
+export function withCheckEnv(check: Check, jdk: { home: string; major: number } | null): { command: string; note: string } {
   const env = { ...check.env };
   let note = '';
   if (!env.JAVA_HOME && JVM_COMMAND.test(check.command)) {
-    const jdk = javaHomeFor(cwd, dirs);
     if (jdk) {
       env.JAVA_HOME = jdk.home;
       env.PATH = `${jdk.home}/bin:$PATH`;
@@ -57,7 +57,8 @@ export async function runCheck(
   { folders = [], threadId, signal }: { folders?: string[]; threadId?: string; signal?: AbortSignal } = {}
 ): Promise<Outcome & { exitCode: number | null }> {
   const started = Date.now();
-  const run = withCheckEnv(check, cwd);
+  const jdk = !check.env?.JAVA_HOME && JVM_COMMAND.test(check.command) ? await (deps.context ?? localContext).javaHome(cwd) : null;
+  const run = withCheckEnv(check, jdk);
   const result = await deps.exec.execute(
     { command: run.command, cwd, env: scrubbedEnv(), timeoutSec: CHECK_TIMEOUT_SEC, signal },
     cwd,

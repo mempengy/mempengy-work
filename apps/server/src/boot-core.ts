@@ -253,7 +253,13 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     ])
   ].filter((capability) => capability !== 'nativeBrowser');
 
-  const workspaceFiles = new WorkspaceFiles({ projects: stores.projects, snapshots: runs.snapshots, openFolder: () => models.settings.workspace });
+  const workspaceFiles = new WorkspaceFiles({
+    projects: stores.projects,
+    snapshots: runs.snapshots,
+    tree: agent.workspace.tree,
+    git: agent.workspace.git,
+    openFolder: () => models.settings.workspace
+  });
 
   // Cloud projects: auto-provision a cloud folder for Work projects, and clone remote Git URLs for Code projects.
   const baseCreateProject = handlers['projects:create'];

@@ -55,7 +55,7 @@ async function buildIpcDeps(parts: HandlerParts) {
   const { paths, models, stores, extensions, services, sessions } = parts;
   const { settings, providers, providerAuth, appDb, threads, transcripts } = models;
   const { artifacts, comments, projects, attachments } = stores;
-  const { agent, features } = parts.agent;
+  const { agent, features, workspace } = parts.agent;
   const { runs, submission, commentAsks, tracker, snapshots } = parts.runs;
   const privilegedIpc = features.privileged.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
   const threadService = createThreadService(parts);
@@ -67,7 +67,7 @@ async function buildIpcDeps(parts: HandlerParts) {
   const electron = tryElectron();
   const appVersion = parts.appVersion ?? (electron ? electron.app.getVersion() : '0.1.0');
   const connections = new ProviderConnections(settings, providers, providerAuth);
-  const files = new WorkspaceFiles({ projects, snapshots, openFolder: () => settings.workspace });
+  const files = new WorkspaceFiles({ projects, snapshots, tree: workspace.tree, git: workspace.git, openFolder: () => settings.workspace });
   const fileSearch = new FileSearch({ projects, threads, search: services.search });
   const transfer = new DataTransfer({
     db: appDb,
@@ -120,7 +120,8 @@ async function buildIpcDeps(parts: HandlerParts) {
     threadService,
     isNameTaken: features.privileged.isNameTaken,
     searchFeatures: features.search,
-    tracker
+    tracker,
+    git: workspace.git
   };
 
   return { ipcDeps, privilegedIpc, features };

@@ -12,7 +12,10 @@ const toolsFolder = 'packages/core/src/agent/tools';
  */
 const MACHINE_IMPORTS = [
   { name: 'the file system', pattern: /from\s+'(?:node:)?fs(?:\/promises)?'/ },
-  { name: 'the folder readers', pattern: /from\s+'(?:\.\.\/)+(?:repo-map|git-state|change-tracker)'/ },
+  {
+    name: 'the folder readers',
+    pattern: /from\s+'(?:\.\.?\/)+(?:repo-map|git-state|change-tracker|checks\/detect|checks\/java|diagnostics\/plan|workspace-path|file-stamps)'/
+  },
   { name: 'child processes', pattern: /from\s+'(?:node:)?child_process'/ },
   { name: 'the sandbox manager', pattern: /import[^;]*\bSandboxManager\b[^;]*from/ },
   { name: 'the job manager', pattern: /import[^;]*\bJobManager\b[^;]*from/ },
@@ -30,7 +33,10 @@ const LOOP_FILES = [
   'packages/core/src/agent/scoped-instructions.ts',
   'packages/core/src/agent/prompt-context.ts',
   'packages/core/src/agent/read-dedup.ts',
-  'packages/core/src/agent/file-path-normalizer.ts'
+  'packages/core/src/agent/file-path-normalizer.ts',
+  'packages/core/src/agent/diagnostics-middleware.ts',
+  'packages/core/src/agent/delegation-gate.ts',
+  'packages/core/src/checks/run.ts'
 ];
 
 const toolFiles = () => [

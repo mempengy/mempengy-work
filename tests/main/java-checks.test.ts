@@ -59,12 +59,12 @@ test('the newest installed JDK of that version is chosen', () => {
 test("a Java check runs on the project's JDK, and a user setting wins", () => {
   const { dirs } = jdks();
   const cwd = project({ 'pom.xml': '<java.version>17</java.version>' });
-  const run = withCheckEnv({ name: 'test', command: 'mvn -B -o -q test' }, cwd, dirs);
+  const run = withCheckEnv({ name: 'test', command: 'mvn -B -o -q test' }, javaHomeFor(cwd, dirs));
   assert.match(run.command, /^export JAVA_HOME='[^']*17\.0\.10-tem'\nexport PATH=".*\/17\.0\.10-tem\/bin:\$PATH"\nmvn -B -o -q test$/);
   assert.match(run.note, /JDK 17/);
   // Not a JVM command, or the user chose: nothing added.
-  assert.equal(withCheckEnv({ name: 'test', command: 'npm test' }, cwd, dirs).command, 'npm test');
-  const own = withCheckEnv({ name: 'test', command: 'mvn test', env: { JAVA_HOME: '/my/jdk' } }, cwd, dirs);
+  assert.equal(withCheckEnv({ name: 'test', command: 'npm test' }, javaHomeFor(cwd, dirs)).command, 'npm test');
+  const own = withCheckEnv({ name: 'test', command: 'mvn test', env: { JAVA_HOME: '/my/jdk' } }, javaHomeFor(cwd, dirs));
   assert.equal(own.command, "export JAVA_HOME='/my/jdk'\nmvn test");
   assert.equal(own.note, '');
 });
@@ -87,7 +87,7 @@ test('.pengy/checks.json can set env for all checks or one', () => {
       ['two', { A: '2', B: 'q' }]
     ]
   );
-  assert.equal(withCheckEnv(checks[1], cwd, []).command, "export A='2'\nexport B='q'\nmake b");
+  assert.equal(withCheckEnv(checks[1], null).command, "export A='2'\nexport B='q'\nmake b");
 });
 
 test('a JVM started in the sandbox gets the sandbox temp folder, other commands do not', () => {

@@ -50,7 +50,7 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
   const worksAlone = (id: string) => kindHas(threads.cached(id)?.kind, 'worksAlone');
   const resourceOf = (id: string) => threads.cachedResourceThreadId(id);
   const getSandboxSettings = threadSandbox(settings, threads);
-  const sandboxed = { exec: deps.workspace.exec, getSandboxSettings, rootOf };
+  const sandboxed = { exec: deps.workspace.exec, context: deps.workspace.context, getSandboxSettings, rootOf };
 
   return () => [
     ...shellTools({ ...sandboxed, networkApprovals }),
@@ -59,7 +59,7 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...askTools(),
     ...toolGroupTools(),
     ...documentTools(deps.workspace.files),
-    ...searchTools(deps.workspace.search),
+    ...searchTools(deps.workspace.search, deps.workspace.context),
     ...instructionTools(),
     ...settingsTools({ ...deps.extensions, worksAlone }),
     ...editTools(deps.workspace.files),

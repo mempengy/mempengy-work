@@ -3,8 +3,8 @@ import { ToolMessage } from '@langchain/core/messages';
 import { getConfig, getWriter, isGraphInterrupt } from '@langchain/langgraph';
 import { createMiddleware, type ToolCallHandler, type ToolCallRequest } from 'langchain';
 import { randomUUID } from 'node:crypto';
-import { checkDetectionSource, detectChecks } from '../checks/detect';
 import { formatChecks, runChecks, type CheckReport } from '../checks/run';
+import { localContext } from '../workspace';
 import type { ChecksResult } from '@mempengy/shared/events';
 import type { AgentBlueprint } from './agent-factory';
 import { mayRunChecks } from './helpers';
@@ -172,16 +172,18 @@ async function checkChanges(blueprint: AgentBlueprint, changed: string[], thread
   }
 
   if (refusal || !deps) {
-    const reports = changed.map((root) => {
-      const source = checkDetectionSource(root);
+    const reports = await Promise.all(
+      changed.map(async (root) => {
+        const { source, checks } = await (blueprint.context ?? localContext).checks(root);
 
-      return {
-        root,
-        scope: 'all' as const,
-        unmatched: [],
-        rows: detectChecks(root).map((check, index) => ({ id: `${root}#${source}:${index}`, name: check.name, status: 'skipped' as const, exitCode: null }))
-      };
-    });
+        return {
+          root,
+          scope: 'all' as const,
+          unmatched: [],
+          rows: checks.map((check, index) => ({ id: `${root}#${source}:${index}`, name: check.name, status: 'skipped' as const, exitCode: null }))
+        };
+      })
+    );
     const reason = refusal ?? 'commands cannot run here';
     const folders = changed.map((root) => `${root}: checks skipped (${reason})`);
 
@@ -199,9 +201,8 @@ async function checkChanges(blueprint: AgentBlueprint, changed: string[], thread
   const reports: CheckReport[] = [];
   const missing: string[] = [];
   for (const cwd of changed) {
-    const checks = detectChecks(cwd);
+    const { source, checks } = await (blueprint.context ?? localContext).checks(cwd);
     if (checks.length) {
-      const source = checkDetectionSource(cwd);
       const result = await runChecks(deps, checks, {
         cwd,
         folders,

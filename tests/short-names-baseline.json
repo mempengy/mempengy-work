@@ -43,7 +43,7 @@
   "packages/core/src/artifact-writer.ts": 16,
   "packages/core/src/artifacts.ts": 18,
   "packages/core/src/contrib-host/host.ts": 2,
-  "packages/core/src/diagnostics/index.ts": 3,
+  "packages/core/src/diagnostics/index.ts": 2,
   "packages/core/src/domains/checkpoints/migrations/0001_initial.ts": 1,
   "packages/core/src/domains/checkpoints/schema.ts": 1,
   "packages/core/src/git.ts": 2,

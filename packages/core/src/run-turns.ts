@@ -6,7 +6,7 @@ import type { NetworkApprovals } from './agent/network-approvals';
 import type { AgentService } from './agent/service';
 import type { AttachmentStore } from './attachments';
 import type { ThreadStore } from './db';
-import type { ChangeTracker } from './change-tracker';
+import type { WorkspaceTracker } from './workspace';
 import type { JobManager } from './jobs';
 import type { ProjectStore } from './projects';
 import type { SessionStore } from './sessions';
@@ -25,7 +25,7 @@ export interface RunDeps extends TurnRecorderDeps {
   networkApprovals: Pick<NetworkApprovals, 'allow' | 'allowListening'>;
   jobs: Pick<JobManager, 'finished' | 'markTold'>;
   projects: Pick<ProjectStore, 'foldersOf' | 'rootOf' | 'instructionsOf' | 'allowCommand' | 'projectOf'>;
-  tracker: Pick<ChangeTracker, 'snapshot'>;
+  tracker: Pick<WorkspaceTracker, 'snapshot'>;
   /** How long to wait after background work ends before waking the chat, so work that ends together is told together. */
   wakeDelayMs?: number;
   /** A turn ended for good (not paused for approval): how, and the chat's last message. */
@@ -174,7 +174,7 @@ export class RunTurns {
     }
 
     try {
-      this.deps.tracker.snapshot(
+      await this.deps.tracker.snapshot(
         this.deps.threads.cachedResourceThreadId(threadId),
         await this.deps.projects.rootOf(threadId),
         path,

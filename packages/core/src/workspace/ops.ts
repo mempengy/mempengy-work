@@ -1,7 +1,17 @@
 // Every operation a workspace offers, named once, with what kind of operation it is. A remote workspace and the dispatcher on the
 // compute side are both generated from this table, so a tool author never writes dispatch, retries or fencing. The type below fails
 // the build when an operation is added to a family without an entry here, or an entry is left behind after one is removed.
-import type { WorkspaceContext, WorkspaceExec, WorkspaceFiles, WorkspaceJobs, WorkspaceSearch } from './types';
+import type {
+  WorkspaceGit,
+  WorkspaceSnapshots,
+  WorkspaceTracker,
+  WorkspaceTree,
+  WorkspaceContext,
+  WorkspaceExec,
+  WorkspaceFiles,
+  WorkspaceJobs,
+  WorkspaceSearch
+} from './types';
 
 /**
  * - `read`: changes nothing, so a lost answer may be asked for again.
@@ -13,6 +23,10 @@ export type OperationKind = 'read' | 'write' | 'job' | 'stream';
 
 interface Families {
   context: WorkspaceContext;
+  git: WorkspaceGit;
+  snapshots: WorkspaceSnapshots;
+  tracker: WorkspaceTracker;
+  tree: WorkspaceTree;
   exec: WorkspaceExec;
   files: WorkspaceFiles;
   jobs: WorkspaceJobs;
@@ -22,6 +36,25 @@ interface Families {
 export type OperationName = { [Family in keyof Families]: `${Family}.${Extract<keyof Families[Family], string>}` }[keyof Families];
 
 export const OPERATION_KINDS: Record<OperationName, OperationKind> = {
+  // Taking a snapshot of the folder as it is now is safe to repeat: the same state gives the same tree.
+  'snapshots.track': 'read',
+  'snapshots.diff': 'read',
+  'snapshots.readAt': 'read',
+  'snapshots.preview': 'read',
+  'snapshots.available': 'read',
+  'snapshots.revert': 'write',
+  // Only the first snapshot of a file counts, so repeating it changes nothing.
+  'tracker.snapshot': 'read',
+  'tracker.changes': 'read',
+  'tracker.forget': 'read',
+  'git.state': 'read',
+  'git.changes': 'read',
+  'tree.list': 'read',
+
+  'context.checks': 'read',
+  'context.javaHome': 'read',
+  'context.diagnose': 'read',
+  'context.relativePath': 'read',
   'context.realPath': 'read',
   'context.repoMap': 'read',
   'context.projectNotes': 'read',

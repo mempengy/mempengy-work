@@ -1,6 +1,5 @@
 import { parseModelRef } from '@mempengy/shared/model-ref';
 import { runUnscoped } from '../ownership';
-import { ChangeTracker } from '../change-tracker';
 import { composeHooks } from '../run-hooks';
 import { CommentAsks } from '../comment-asks';
 import { MessageSubmission } from '../message-submission';
@@ -57,10 +56,10 @@ export interface RunParts {
   sessions: SessionStore;
 }
 
-export function createRuns({ models, stores, services, agent: { agent, features }, sessions }: RunParts) {
+export function createRuns({ models, stores, services, agent: { agent, features, workspace }, sessions }: RunParts) {
   const { settings, threads, transcripts, providers } = models;
   const { snapshots } = stores;
-  const tracker = new ChangeTracker();
+  const { tracker } = workspace;
   const hooks = composeHooks([...features.privileged.hooks, ...features.hooks]);
   const runs = new RunCoordinator({
     settings,

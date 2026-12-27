@@ -175,7 +175,7 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
 export async function createAgent(parts: AgentParts) {
   const { paths, models, stores, services, extensions } = parts;
   const { appDb, threads, settings, providers, sandbox } = models;
-  const workspace = createLocalWorkspace({ sandbox, jobs: services.jobs, search: services.search });
+  const workspace = createLocalWorkspace({ sandbox, jobs: services.jobs, search: services.search, snapshots: stores.snapshots });
   await stores.projects.ready();
   await threads.hydrateCache();
   const checkpointer = await DatabaseSaver.open(appDb);
@@ -223,12 +223,12 @@ export async function createAgent(parts: AgentParts) {
     snapshots: stores.snapshots,
     files: workspace.files,
     context: workspace.context,
-    diagnostics: { exec: workspace.exec, getSandboxSettings: threadSandbox(settings, threads) }
+    diagnostics: { exec: workspace.exec, context: workspace.context, getSandboxSettings: threadSandbox(settings, threads) }
   });
 
   // Only sweep after loading the full set of live chats.
   await features.sweepOrphans(new Set(threads.cachedIds()));
-  return { agent, features };
+  return { agent, features, workspace };
 }
 
 export type Agent = Awaited<ReturnType<typeof createAgent>>;

@@ -1,8 +1,11 @@
+import type { Check } from '../checks/detect';
+import type { DiagnosticsPlan } from '../diagnostics';
+import type { SnapshotStore } from '../snapshots';
 // The workspace as the agent loop sees it: four families of operations, whether the folder is on this machine or on a compute runtime.
 // The signatures match the classes behind them today, so moving a tool onto this interface changes what it is given and nothing else.
 // Arguments and results stay plain data where that costs nothing; the two exceptions (an abort signal, a live process) are noted below.
 import type { FilesystemBackend } from 'deepagents';
-import type { JobInfo } from '@mempengy/shared/ipc';
+import type { FileChange, FileNode, GitState, JobInfo } from '@mempengy/shared/ipc';
 import type { JobStartOptions } from '../jobs';
 import type { ExecRequest, ExecResult, SandboxCallOptions, SandboxSettings } from '../sandbox';
 import type { AstQuery, AstSearchResult, FilesQuery, FilesResult, SearchResult, TextQuery } from '../search';
@@ -81,7 +84,50 @@ export interface ScopedInstruction {
 }
 
 /** What the loop needs to know about the folder's contents when it builds a prompt or meets a path: all of it read where the files are. */
+/** Records of a folder's state turn by turn, kept so a turn can be shown, compared and reverted. */
+export type WorkspaceSnapshots = Pick<SnapshotStore, 'track' | 'diff' | 'readAt' | 'preview' | 'revert' | 'available'>;
+
+/** The first content of each file a chat changed, so the Files tab can show what changed. */
+export interface WorkspaceTracker {
+  snapshot(threadId: string, root: string, path: string, folders?: string[]): Promise<void>;
+  changes(threadId: string, root: string): Promise<FileChange[]>;
+  forget(threadId: string): Promise<void>;
+}
+
+/** What git says about a folder. */
+export interface WorkspaceGit {
+  state(root: string): Promise<GitState | null>;
+  changes(root: string): Promise<FileChange[]>;
+}
+
+/** The folder's files as a flat tree for the Files tab. */
+export interface WorkspaceTree {
+  list(root: string): Promise<FileNode[]>;
+}
+
+export interface FoundChecks {
+  /** `configured` when the project lists its own checks, `detected` when they were guessed from its files. */
+  source: 'configured' | 'detected';
+  checks: Check[];
+}
+
+/** What to run after an edit, or why nothing is run. `relativePath` is the file as the folder names it. */
+export interface FileDiagnosis {
+  relativePath: string;
+  plan: DiagnosticsPlan | null;
+  /** For a file with no command to run, the problem a built-in syntax check found, if any. */
+  syntaxProblem: string | null;
+}
+
 export interface WorkspaceContext {
+  /** The project's checks (type check, lint, tests) and where the list came from. */
+  checks(root: string): Promise<FoundChecks>;
+  /** The JDK the project asks for, when one is installed here. */
+  javaHome(root: string): Promise<{ home: string; major: number } | null>;
+  /** What to run after `path` was edited. Throws when the path is outside the folder. */
+  diagnose(root: string, path: string): Promise<FileDiagnosis>;
+  /** The path as the folder names it, after links are followed. Throws when it is outside the folder or inside .git. */
+  relativePath(root: string, path: string): Promise<string>;
   /** The real path of a folder, after links are followed; the path itself when it cannot be resolved. A model may name a file by it. */
   realPath(path: string): Promise<string>;
   /** A short map of the folder for the system prompt; empty when there is nothing to say. */
@@ -94,6 +140,10 @@ export interface WorkspaceContext {
 
 export interface Workspace {
   readonly context: WorkspaceContext;
+  readonly git: WorkspaceGit;
+  readonly snapshots: WorkspaceSnapshots;
+  readonly tracker: WorkspaceTracker;
+  readonly tree: WorkspaceTree;
   readonly exec: WorkspaceExec;
   readonly jobs: WorkspaceJobs;
   readonly search: WorkspaceSearch;
