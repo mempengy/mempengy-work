@@ -2,6 +2,8 @@
 
 This is the output of the spike that [Stage 3](./stage-3-hub-plan.md) asks for before 3.3 starts. It lists what the agent loop touches in-process, classifies each item, proposes where to cut, and estimates the work. It is a survey of the code at commit `9e3f47a`, not an audit: counts and names were read from the source, and anything not read is marked as such.
 
+> **Superseded in part.** The cut line below (`RunDeps.agent`, with the whole loop in compute) is replaced by the proposal in [stage-3-roles-and-topology-spike.md](./stage-3-roles-and-topology-spike.md), which cuts at a workspace executor. The survey table and the risks here still apply to it.
+
 ## Summary
 
 - **The cut can be narrow.** `RunCoordinator` already talks to the agent only through `Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>` (`RunDeps.agent`). Keep `RunCoordinator`, `SessionStore`, the queue, steering, wakes and approvals in the Control Plane. Run `AgentService` in the Compute Plane behind a `RuntimeAgent` proxy that implements that same `Pick`. The coordinator does not change.
