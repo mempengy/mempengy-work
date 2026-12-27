@@ -78,10 +78,7 @@ interface ModelAuthorizer {
     provider: { id: string; name: string };
     model: { id: string; upstreamModel: string; name: string };
     signal: AbortSignal;
-  }): Promise<
-    | { allowed: true; headers: Record<string, string>; cacheTtlSeconds: number }
-    | { allowed: false; cacheTtlSeconds: number }
-  >;
+  }): Promise<{ allowed: true; headers: Record<string, string>; cacheTtlSeconds: number } | { allowed: false; cacheTtlSeconds: number }>;
 }
 ```
 
