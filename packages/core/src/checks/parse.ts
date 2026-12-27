@@ -21,6 +21,11 @@ const PATTERNS: RegExp[] = [
 const DETAIL_LINE = /^(?:\s+\S|E\s+\S|[+\-]{1,3}\s|AssertionError|Expected:|Received:|Actual:|-->\s|\|\s|\[ERROR\]\s{2,}\S)/;
 
 const MAX = 30;
+/** Failures read before repeats are grouped, so a message repeated in many files is counted, not cut off. */
+const MAX_READ = 400;
+/** A message seen this many times or more is shown once, with where it is. */
+const GROUP_AT = 3;
+const GROUP_PLACES = 4;
 const MAX_DETAIL_LINES = 5;
 const MAX_DETAIL_CHARS = 240;
 
@@ -69,12 +74,48 @@ export function parseFailures(output: string): string[] {
     const { details, end } = detailsAfter(lines, i);
     i = end;
     found.push(details.length ? `${headline}\n${details.join('\n')}` : headline);
-    if (found.length >= MAX) {
+    if (found.length >= MAX_READ) {
       break;
     }
   }
 
-  return found;
+  return groupRepeated(found).slice(0, MAX);
+}
+
+/** Where a one-line failure is, and what it says: `a.ts(3,5): error TS2304: …`, `a.ts:3:5 - error …`, `a.py:3:5: E501 …`. */
+const LOCATED = /^(\S.*?(?:\(\d+,\d+\)|:\d+(?::\d+)?))(?::\s*|\s+-\s+|\s+)((?:error|warning|[A-Z]+\d+)\b.*)$/;
+
+/**
+ * The same message in many places (one renamed type, one lint rule) is shown once, with how many times and the first few places, so
+ * the report has room for the other failures. Failures with detail lines under them, and messages seen fewer times, stay as they are.
+ */
+export function groupRepeated(failures: readonly string[]): string[] {
+  const places = new Map<string, string[]>();
+  for (const failure of failures) {
+    const located = failure.includes('\n') ? null : LOCATED.exec(failure);
+    if (located) {
+      places.set(located[2], [...(places.get(located[2]) ?? []), located[1]]);
+    }
+  }
+
+  const shown = new Set<string>();
+
+  return failures.flatMap((failure) => {
+    const located = failure.includes('\n') ? null : LOCATED.exec(failure);
+    const where = located ? (places.get(located[2]) ?? []) : [];
+    if (!located || where.length < GROUP_AT) {
+      return [failure];
+    }
+
+    if (shown.has(located[2])) {
+      return [];
+    }
+
+    shown.add(located[2]);
+    const more = where.length - GROUP_PLACES;
+
+    return [`${located[2]} (${where.length} times: ${where.slice(0, GROUP_PLACES).join(', ')}${more > 0 ? ` and ${more} more` : ''})`];
+  });
 }
 
 /** The last lines of output, for a failure nothing above recognized. */

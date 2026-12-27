@@ -86,6 +86,7 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   search: [copy.chat.tools.search.done, copy.chat.tools.search.doing],
   find_files: [copy.chat.tools.find_files.done, copy.chat.tools.find_files.doing],
   ast_search: [copy.chat.tools.ast_search.done, copy.chat.tools.ast_search.doing],
+  code_outline: [copy.chat.tools.code_outline.done, copy.chat.tools.code_outline.doing],
   bash_start: [copy.chat.tools.bash_start.done, copy.chat.tools.bash_start.doing],
   bash_output: [copy.chat.tools.bash_output.done, copy.chat.tools.bash_output.doing],
   bash_status: [copy.chat.tools.bash_status.done, copy.chat.tools.bash_status.doing],
