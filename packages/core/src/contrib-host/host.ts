@@ -1,4 +1,6 @@
 import type { ImportShift } from '../transfer/shift';
+import { ownerDirectory } from '../owned-stores';
+import { currentOwnerId } from '../ownership';
 import { join } from 'node:path';
 import type { FeatureDb, FeatureMigrations, OpenFeatureDatabase } from './feature-database';
 import { storageRegistry, type BlobStore } from '../storage';
@@ -41,19 +43,39 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   personaName?: () => string;
 }
 
-/** Keys that last until the app quits, for a host made without a secret store. */
+/** Keys that last until the app quits, for a host made without a secret store. Each user has their own. */
 function secretsInMemory(): FeatureContext['secrets'] {
-  const keys = new Map<string, string>();
+  const keysByOwner = new Map<string, Map<string, string>>();
+  const keys = () => {
+    const ownerId = currentOwnerId();
+    let own = keysByOwner.get(ownerId);
+    if (!own) {
+      own = new Map();
+      keysByOwner.set(ownerId, own);
+    }
+
+    return own;
+  };
 
   return {
-    get: (name) => keys.get(name),
-    has: (name) => keys.has(name),
+    get: (name) => keys().get(name),
+    has: (name) => keys().has(name),
     set: (name, value) => {
-      keys.set(name, value.trim());
+      keys().set(name, value.trim());
     },
     remove: (name) => {
-      keys.delete(name);
+      keys().delete(name);
     }
+  };
+}
+
+/** The feature's keys, looked up for whoever is asking at each call. A feature is set up once, so a store bound then would be one user's for all. */
+function secretsOfCaller(id: string, open: (feature: string) => FeatureContext['secrets']): FeatureContext['secrets'] {
+  return {
+    get: (name) => open(id).get(name),
+    has: (name) => open(id).has(name),
+    set: (name, value) => open(id).set(name, value),
+    remove: (name) => open(id).remove(name)
   };
 }
 
@@ -69,7 +91,7 @@ function contextFor(
     senderWindow: () => deps.windowOfSender(sender.current),
     ...(hasCoreStores && deps.core ? { core: deps.core } : {}),
     settings: createSettingsFile(deps.settingsDir, id),
-    secrets: deps.secretsOf?.(id) ?? secretsInMemory(),
+    secrets: deps.secretsOf ? secretsOfCaller(id, deps.secretsOf) : secretsInMemory(),
     dataDir: () => {
       const dir = join(deps.dataDir, id);
       mkdirSync(dir, { recursive: true });
@@ -77,7 +99,7 @@ function contextFor(
       return dir;
     },
     cacheDir: () => {
-      const dir = join(deps.cacheDir ?? join(deps.dataDir, '.cache'), id);
+      const dir = ownerDirectory(join(deps.cacheDir ?? join(deps.dataDir, '.cache'), id));
       mkdirSync(dir, { recursive: true, mode: 0o700 });
 
       return dir;
