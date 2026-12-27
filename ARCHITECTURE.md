@@ -45,7 +45,7 @@ contrib/<id>/
 
 ### What the core gives a feature
 
-- **Main process.** `FeatureContext` (`src/main/contrib-host/types.ts`): settings, a data folder, a database of its own (`database(migrationModules)`), the chat's id, mode and folder, `push` for events, and the sandbox. It hands the core what it makes as a `FeatureRuntime`: tools, run hooks, IPC handlers, `onThreadDeleted`, `onThreadForked`, `search`, `exportData`, `importData`, `sweepOrphans`, `partRules`, `windows` and `fileEngine`.
+- **Main process.** `FeatureContext` (`src/main/contrib-host/types.ts`): settings, a data folder, a scoped blob store (`blobs`), a database of its own (`database(migrations)`), the chat's id, mode and folder, `push` for events, and the sandbox. It hands the core what it makes as a `FeatureRuntime`: tools, run hooks, IPC handlers, `onThreadDeleted`, `onThreadForked`, `search`, `exportData`, `importData`, `sweepOrphans`, `partRules`, `windows` and `fileEngine`.
 - **Window.** `RendererFeature` (`src/renderer/src/contrib-host/types.ts`): tabs (`FeatureTab`, which may be a native view), settings pages, tool wording and tool views, `artifactTypes`. The chat takes slots through `fillChatSlots` (`src/renderer/src/chat-slots.tsx`): a strip under the header, a live card under the rows, cards for approvals, tool icons, groups, and the places a turn worked in.
 - **One entry point.** A feature imports from the core only through `src/feature-api/` (`main.ts`, `renderer.ts`, `shared.ts`), which only re-exports, plus the design system's parts in `@/components/ui/`. The core may move anything behind it as long as those names keep working; a feature that needs another name asks for it in the same change. A feature that declares capabilities is not held to the facade yet, and shrinking what it reaches around it is the next step.
 - **One bus.** The core says what happened on `src/main/event-bus.ts` (`turnEnded`, `documentChanged`); a feature listens with `listen(bus)`. A new event is one line in `AppEvents` and one `emit`.
@@ -85,7 +85,8 @@ The browser page is a native `WebContentsView` laid over a slot in the window, a
 | Looking for                               | Go to                                                                                                             |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Start-up order and what depends on what   | `src/main/boot/`                                                                                                  |
-| The database tables and migrations        | `src/main/persistence/`, `src/main/migrations.ts`                                                                 |
+| Storage providers, contracts, and migrator | `src/main/storage/` (`contracts/`, `providers/{rdbms,blob}/`, `registry.ts`)                                      |
+| Core domain schemas and migrations        | `src/main/domains/<domain>/` (`schema.ts`, `tables.ts`, `migrations/`)                                            |
 | Agent tools                               | `src/main/agent/tools/`, `contrib/*/server/tools.ts`                                                              |
 | Model providers and per-model tuning      | `src/main/agent/providers/`, `src/main/agent/profiles/`                                                           |
 | Documents, comments and claims            | `src/main/artifacts.ts` and the `artifact-*`, `comment-*`, `claim*` files beside it                               |

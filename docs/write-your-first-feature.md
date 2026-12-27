@@ -106,7 +106,7 @@ Generate the initial migration from your schema:
 npm run make:migration -- dice
 ```
 
-This creates `contrib/dice/server/migrations/0001_initial.ts`, updates `_snapshot.json`, and generates `index.ts` exporting `migrationModules` with static imports (so it bundles cleanly into Electron and standalone server builds). For later schema changes, edit `server/schema.ts` and run `npm run make:migration -- dice` again—never edit a migration that has already shipped. Use `col.bigint({ notNull: true })` for epoch-millisecond timestamps so they fit in PostgreSQL and MySQL too.
+This creates `contrib/dice/server/migrations/0001_initial.ts`, updates `_snapshot.json`, and generates `index.ts` exporting `migrations` with static imports (so it bundles cleanly into Electron and standalone server builds). For later schema changes, edit `server/schema.ts` and run `npm run make:migration -- dice` again—never edit a migration that has already shipped. Use `col.string(191, ...)` for indexed/key string columns and `col.bigint({ notNull: true })` for epoch-millisecond timestamps so they fit in PostgreSQL and MySQL too.
 
 Next, write an async store using Kysely (`FeatureDb<DiceDatabase>`):
 
@@ -196,13 +196,13 @@ export function createDiceTools(context: FeatureContext, rolls: ReturnType<typeo
 import { implement, type MainFeature } from '../../src/feature-api/main';
 import { createDiceTools } from './server/tools';
 import { createRollStore, type DiceDatabase } from './server/store';
-import { migrationModules } from './server/migrations';
+import { migrations } from './server/migrations';
 import { dice, diceContract } from './shared';
 
 export const diceMain: MainFeature = {
   manifest: dice,
   async setup(context) {
-    const rolls = createRollStore(await context.database<DiceDatabase>(migrationModules));
+    const rolls = createRollStore(await context.database<DiceDatabase>(migrations));
 
     return {
       tools: () => createDiceTools(context, rolls),

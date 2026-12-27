@@ -481,11 +481,12 @@ the tests, and would not follow dark mode.
 
 ## Storing data
 
-| What                                          | Where                                                    | Cleared with chat data | In exports                          |
-| --------------------------------------------- | -------------------------------------------------------- | ---------------------- | ----------------------------------- |
-| The feature's settings                        | `context.settings`                                       | no                     | no                                  |
-| Data that belongs to chats                    | files in `context.dataDir()`                             | yes                    | yes (as files)                      |
-| Data that needs queries, indexes or many rows | the feature's own database via Kysely (`server/schema.ts` + `server/migrations/`) | yes                    | yes (as JSON, through `exportData`) |
+| What                                          | Where                                                                              | Cleared with chat data | In exports                          |
+| --------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------- | ----------------------------------- |
+| The feature's settings                        | `context.settings`                                                                 | no                     | no                                  |
+| Binary assets (images, frames, files)         | `context.blobs` (scoped to `contrib:<id>`)                                         | yes                    | via feature export/blobs            |
+| Small files that belong to chats              | files in `context.dataDir()`                                                       | yes                    | yes (as files)                      |
+| Data that needs queries, indexes or many rows | the feature's own database via Kysely (`server/schema.ts` + `server/migrations/`)  | yes                    | yes (as JSON, through `exportData`) |
 
 Use `readJson` and `writeJson` from `src/main/json-file`: `writeJson` replaces a file in one step, so a crash leaves the old one intact.
 `scratchpad/store.ts` is a small store to copy. For data that belongs to chats:
@@ -507,7 +508,7 @@ export const schema = defineSchema({
   note: {
     columns: {
       id: col.autoId(),
-      chat: col.text({ notNull: true }),
+      chat: col.string(191, { notNull: true }),
       body: col.text({ notNull: true }),
       created_at: col.bigint({ notNull: true }) // always use bigint for epoch-ms timestamps
     },
@@ -519,13 +520,14 @@ export const schema = defineSchema({
 2. **Generate migrations from the schema diff:**
 
 ```sh
-# Scans core + every contrib/*/server/schema.ts and writes numbered Kysely migrations
+# Scans every src/main/domains/*/schema.ts and contrib/*/server/schema.ts and writes DB-agnostic migrations
 npm run make:migration
 
-# Target one feature (optional custom name)
+# Target one feature or core domain (optional custom name)
 npm run make:migration -- notes --name add_priority
+npm run make:migration -- domain:threads --name add_flag
 
-# Create an empty custom migration (e.g. data backfill or dialect-specific index)
+# Create an empty custom migration
 npm run make:migration -- --empty notes backfill_defaults
 
 # CI check: fails if any schema.ts has unmigrated changes
@@ -537,14 +539,14 @@ This creates `server/migrations/0001_initial.ts` (and subsequent `0002_...ts` fi
 3. **Open and query via `FeatureDb<Schema>` (Kysely):**
 
 ```ts
-import { migrationModules } from './server/migrations';
+import { migrations } from './server/migrations';
 
 interface NotesDatabase {
   note: { id: number; chat: string; body: string; created_at: number };
 }
 
 async setup(context) {
-  const db = await context.database<NotesDatabase>(migrationModules);
+  const db = await context.database<NotesDatabase>(migrations);
   return {
     onThreadDeleted: async (chatId) => void await db.run(db.kysely.deleteFrom('note').where('chat', '=', chatId)),
     sweepOrphans: async (liveChatIds) => {

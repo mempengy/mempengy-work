@@ -1,28 +1,36 @@
-# Database migration plan
+# Storage & Database Migration Architecture
 
-Keep SQLite as the default local backend. Select the backend once at startup and pass the same typed, asynchronous database interface to core stores, features, checkpoints and transfer. A new SQL backend should require an adapter, configuration and contract tests. A non-SQL database would need a separate repository implementation because stores currently use Kysely queries.
+Keep SQLite and local filesystem blobs as the default local providers. Select RDBMS and Blob providers once at startup via `StorageRegistry` (`src/main/storage/registry.ts`) and pass the same typed, asynchronous database handle (`AppDb`) and scoped `BlobStore` to core domains, features, checkpoints, and transfer. Onboarding a new RDBMS or Blob provider only requires adding a folder under `src/main/storage/providers/{rdbms,blob}/<name>/` and registering it in `src/main/storage/providers/index.ts`.
 
 ## Current implementation
 
-- The desktop and server boot paths open one Kysely handle. The server accepts a `LibraryBackend` with a driver, schema capabilities, query implementations and a feature database factory. The default local backend keeps feature files separate.
-- The core and all four features expose migration modules and factories. The local adapter compiles the original statement sequence for existing feature files. Core startup uses the Kysely migration history. Archive compatibility still reads the legacy core version from `_feature_migrations`.
-- Checkpoint hydration, import and export use the shared handle. The local adapter owns the connection, search, thread ordering, JSON predicates and generated transcript IDs.
-- `npm run check:database` runs on pull requests and pushes to main. The check scans declarations, aliases, parameters, properties, destructuring and exports. A dedicated SQLite module or an attached `/** SQLite-specific: ... */` comment identifies an exception. The check also rejects driver imports in shared production code and SQLite exports in the shared feature API. It checks both generated migrations and the generator.
+- **Pluggable storage providers (`src/main/storage/`):**
+  - `contracts/`: pure interfaces for `RdbmsProvider`, `BlobProvider`, `BlobStore` (with `.scope(namespace)`), `QueryPrimitives`, `SchemaCompiler`, `MigrationBuilder`, and `SchemaDef` (`col.string`, `col.text`, `col.integer`, `col.bigint`, `col.boolean`, `col.json`, `col.binary`, `col.autoId`, and declarative `fullTextIndexes`).
+  - `providers/rdbms/{sqlite,postgres,mysql}/`: self-contained adapters (with `pg` and `mysql2` lazy-loaded on open). Providers contain zero domain table or column names.
+  - `providers/blob/{local,memory}/`: scoped filesystem and in-memory blob stores.
+- **Feature-owned, DB-agnostic migrations:**
+  - Core tables are split across 6 domains under `src/main/domains/{workspaces,threads,artifacts,comments,checkpoints,usage}/`, each owning its `schema.ts`, `tables.ts`, and `migrations/` with its own Kysely migration table (`migrations_<domain>`).
+  - Contrib features (`code-review`, `computer`, `huddle`, `visuals`, `worker`) each own `contrib/<id>/server/schema.ts` and `contrib/<id>/server/migrations/`.
+  - `npm run make:migration` discovers all `src/main/domains/*/schema.ts` and `contrib/*/server/schema.ts` targets uniformly and emits dialect-free `MigrationBuilder` files and `migrations: NamedMigrations` barrels.
+- **Boundary enforcement (`npm run check:database`):**
+  - Enforces that `node:sqlite`, `pg`, and `mysql2` are imported only inside their respective provider folders.
+  - Rejects concrete storage provider imports outside `src/main/storage/providers/` (and `tests/support/db-fixture.ts`).
+  - Rejects domain table/column names inside `src/main/storage/providers/` and raw SQL / dialect references inside migration files.
 
-## Running with a remote database
+## Running with remote storage
 
-Set `PENGY_DATABASE_URL` for the server to a PostgreSQL or MySQL URL containing a database name. With the variable unset, the server uses the local adapter. The server stores workspace files, attachments, settings and blobs under its data directory. Use a dedicated database and data directory for each installation.
+Set `PENGY_DATABASE_URL` for the server to a PostgreSQL or MySQL URL containing a database name, and optionally `PENGY_BLOB_URL` for a blob provider URL. With either variable unset, the server defaults to local SQLite and local filesystem blobs under its data directory.
 
-PostgreSQL uses one schema per feature. MySQL uses one database per feature, prefixed by the app database name. The database account needs permission to create these namespaces, migrate tables and indexes, and read and write data.
+PostgreSQL uses one schema per contrib feature (`contrib_<id>`). MySQL uses one database per contrib feature (`<db>_contrib_<id>`). The database account needs permission to create these namespaces, migrate tables and indexes, and read and write data.
 
-The host awaits setup, migration, import, export and shutdown. Feature code uses `await context.database(migrationModules)` and asynchronous Kysely operations. Inside `db.transaction(async (tx) => { ... })`, use the supplied transaction for every query. The huddle keeps a hydrated view for synchronous run hooks and serializes database writes. The host waits for pending writes after feature IPC and before closing the database.
+The host awaits setup, migration, import, export, and shutdown. Feature code uses `await context.database<Schema>(migrations)` for relational tables and `context.blobs` for binary objects. Inside `db.transaction(async (tx) => { ... })`, use the supplied transaction for every query. The huddle keeps a hydrated view for synchronous run hooks and serializes database writes. The host waits for pending writes after feature IPC and before closing the database.
 
 ## Verification
 
-Use disposable test databases. The restart tests perform startup cleanup and the transfer test imports records in both directions. Supply `PENGY_TEST_POSTGRES` and `PENGY_TEST_MYSQL` as connection URLs and run `node --import tsx --test tests/main/remote-database.test.ts`. Each backend runs independently. The transfer test requires both.
+Use disposable test databases. Supply `PENGY_TEST_POSTGRES` and `PENGY_TEST_MYSQL` as connection URLs and run `node --import tsx --test tests/main/remote-database.test.ts`. Each backend runs independently; the transfer test requires both.
 
-The integration suite covers core and feature migrations, generated IDs, checkpoint upserts, search, rollback, server restart and two-way transfer. The tests ran on PostgreSQL 19.0 and MySQL 8.4.10 over Unix sockets.
+The integration suite covers domain and feature migrations, generated IDs, checkpoint upserts, search, rollback, server restart, and two-way transfer.
 
 ## Operational limits
 
-Use one server process per database. The huddle view and its ID counters are process-local. MySQL DDL can commit before a failed migration finishes, so inspect the schema before retrying an interrupted upgrade. Remote search uses different matching and ranking rules from the local full-text index. Test the specific database versions and collations used in deployment.
+Use one server process per database. The huddle view and its ID counters are process-local. MySQL DDL can commit before a failed migration finishes, so inspect the schema before retrying an interrupted upgrade. Remote search uses different matching and ranking rules from the local SQLite FTS5 index. Test the specific database versions and collations used in deployment.
