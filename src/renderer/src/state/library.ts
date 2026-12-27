@@ -92,6 +92,16 @@ export function mergeTree(placeId: string | null, tree: WorkspaceTree) {
   };
 }
 
+const knownPlaces = new Set<string>();
+const removedPlaceListeners = new Set<(placeIds: string[]) => void>();
+
+/** Lets state that remembers a host (drafts) repoint itself when that host is removed. */
+export function onPlacesRemoved(listener: (placeIds: string[]) => void) {
+  removedPlaceListeners.add(listener);
+
+  return () => removedPlaceListeners.delete(listener);
+}
+
 export async function refreshPlaces() {
   if (window.pengy?.surface !== 'electron') {
     return;
@@ -104,8 +114,25 @@ export async function refreshPlaces() {
   }
 
   places.value = hosts;
-  if (placeFilter.peek() && !hosts.some((host) => host.id === placeFilter.peek())) {
-    setActivePlace('');
+  const isRemoved = (placeId: string | null) => !!placeId && !hosts.some((host) => host.id === placeId);
+  if (isRemoved(placeFilter.peek() || null) || isRemoved(currentPlace.peek())) {
+    // The host the user was on is gone, so everything about where they are goes back to this computer together.
+    void moveTo({ placeId: null, workspaceId: workspaceForPlace(null), projectId: null });
+  }
+
+  const removedPlaces = [...knownPlaces].filter(isRemoved);
+  for (const placeId of removedPlaces) {
+    knownPlaces.delete(placeId);
+  }
+
+  for (const host of hosts) {
+    knownPlaces.add(host.id);
+  }
+
+  if (removedPlaces.length) {
+    for (const listener of removedPlaceListeners) {
+      listener(removedPlaces);
+    }
   }
 
   const requestedTrees = new Map(treeRevisions);
@@ -307,29 +334,48 @@ export const shortPath = (path: string) => {
 
 let activationRevision = 0;
 
-/** Makes a project the open one (null: none): new chats start in it, and Settings and the skills list show its folder. A run always works in its own chat's folder. */
-export async function setOpenProject(projectId: string | null, target?: WorkspaceTarget) {
-  activeProjectId.value = projectId;
-  const owner = projectId ?? activeId.peek();
-  const ownerPlace = owner ? placeOf(owner) : placeFilter.peek() || null;
-  const place = target ? target.placeId : ownerPlace;
-  setActivePlace(place ?? '');
-  const workspaceId = projectById(projectId)?.workspaceId ?? target?.workspaceId ?? workspaceForPlace(place);
-  if (workspaceId !== activeWorkspaceId.peek()) {
-    setActiveWorkspace(workspaceId);
-  }
+/** Where the user is: the host, the workspace in it and the open project, always changed together. */
+export interface Location {
+  placeId: string | null;
+  workspaceId: string | null;
+  projectId: string | null;
+}
 
+/** The one place that moves the sidebar, the workspace, the open project and the host that calls go to. */
+export async function moveTo(location: Location) {
+  const { placeId, workspaceId, projectId } = location;
+  const hasPlaceChanged = currentPlace.peek() !== placeId;
   batch(() => {
-    if (currentPlace.peek() !== place) {
+    setActivePlace(placeId ?? '');
+    if (workspaceId !== activeWorkspaceId.peek()) {
+      setActiveWorkspace(workspaceId);
+    }
+
+    activeProjectId.value = projectId;
+    if (hasPlaceChanged) {
       settings.value = null;
     }
 
-    currentPlace.value = place;
-    hostCapabilities.value = capabilitiesForPlace(place);
+    currentPlace.value = placeId;
+    hostCapabilities.value = capabilitiesForPlace(placeId);
   });
   const request = ++activationRevision;
-  const result = await guarded(invokeAtPlace(place, 'projects:activate', projectId));
-  if (result && request === activationRevision && currentPlace.peek() === place && activeProjectId.peek() === projectId) {
+  const result = await guarded(invokeAtPlace(placeId, 'projects:activate', projectId));
+  if (result && request === activationRevision && currentPlace.peek() === placeId && activeProjectId.peek() === projectId) {
     setHostSettings(result);
   }
+}
+
+/** Makes a project the open one (null: none): new chats start in it, and Settings and the skills list show its folder. A run always works in its own chat's folder. */
+export async function setOpenProject(projectId: string | null, target?: WorkspaceTarget) {
+  const owner = projectId ?? activeId.peek();
+  const ownerPlace = owner ? placeOf(owner) : placeFilter.peek() || null;
+  const placeId = target ? target.placeId : ownerPlace;
+  const workspaceId = projectById(projectId)?.workspaceId ?? target?.workspaceId ?? workspaceForPlace(placeId);
+  await moveTo({ placeId, workspaceId, projectId });
+}
+
+/** The first chat in the same host and workspace as one that went away, so closing a chat never changes host. */
+export function nextChatAfter(removed: WorkspaceTarget): ThreadRow | undefined {
+  return threads.value.find((thread) => placeOf(thread.id) === removed.placeId && threadWorkspace(thread) === removed.workspaceId);
 }

@@ -13,7 +13,6 @@ import {
   placeOf,
   workspaceForPlace,
   refreshThreads,
-  setActivePlace,
   setActiveWorkspace,
   setOpenProject,
   showTree,
@@ -62,8 +61,6 @@ export async function createWorkspace(name: string, placeId: string | null) {
   }
 
   syncWorkspaceSelection(mergeTree(placeId, tree));
-  setActivePlace(placeId ?? '');
-  setActiveWorkspace(created.id);
   await newThread(null, true, workspaceTarget(placeId, created.id));
 
   return true;

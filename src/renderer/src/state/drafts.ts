@@ -2,7 +2,19 @@
 import { effect, signal } from '@preact/signals';
 import type { ThreadMode } from '../../../shared/events';
 import { store, windowStore } from '@/lib/store';
-import { activeId, activeThread, appMode, placeFilter, placeOf, projectById, setOpenProject, workspaceTarget, type WorkspaceTarget } from './library';
+import {
+  activeId,
+  activeThread,
+  appMode,
+  onPlacesRemoved,
+  placeFilter,
+  placeOf,
+  projectById,
+  setOpenProject,
+  workspaceForPlace,
+  workspaceTarget,
+  type WorkspaceTarget
+} from './library';
 import { focusedPaneId, keepPerPane, openPanes } from './pane-workspace';
 
 export const draftText = signal<string>(store.get('pengy.draftText') ?? '');
@@ -162,6 +174,15 @@ export async function setDraftProject(projectId: string | null, target = workspa
     await setOpenProject(projectId, draftTarget(focusedNewChat()));
   }
 }
+
+// A draft aimed at a removed cloud would fail on send, so it goes back to this computer.
+onPlacesRemoved((placeIds) => {
+  for (const [paneId, draft] of Object.entries(newChats.peek())) {
+    if (draft.placeId && placeIds.includes(draft.placeId)) {
+      changeNewChat({ placeId: null, workspaceId: workspaceForPlace(null), projectId: null }, paneId);
+    }
+  }
+});
 
 /** Incremented whenever the UI wants the chat composer focused (e.g. clicking New chat even when already on a draft). */
 export const composerFocusTick = signal(0);

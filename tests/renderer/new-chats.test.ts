@@ -320,8 +320,98 @@ test('workspace selection completes local paging and counts dangling chats in th
   assert.equal(activeId.value, 'plan');
   await selectThread('later');
   await switchWorkspace('home');
-  assert.equal(activeId.value, 'later');
+  // The open chat is in another workspace, so the view goes to a chat of the one picked.
+  assert.equal(activeId.value, 'dangling');
   assert.equal(activeWorkspaceId.value, 'home');
   await switchWorkspace('code-only');
-  assert.equal(activeId.value, 'later');
+  assert.equal(activeId.value, null);
+  assert.equal(activeWorkspaceId.value, 'code-only');
+});
+
+/** One cloud with one workspace and the given chats; deleting a chat takes it out of what the cloud reports. */
+function connectCloud(context: { mock: { method: (...args: never[]) => unknown } }, chatIds: string[]) {
+  const cloudWorkspace = encodePlaceId({ placeId: 'cloud', id: 'space' });
+  const cloudChats = chatIds.map((chatId) => ({
+    ...thread(encodePlaceId({ placeId: 'cloud', id: chatId }), 'work'),
+    workspaceId: cloudWorkspace
+  }));
+  const tree = { workspaces: [workspace(cloudWorkspace)], projects: [] } as unknown as WorkspaceTree;
+  (context.mock.method as (object: unknown, name: string, implementation: unknown) => unknown)(
+    bridge,
+    'invoke',
+    async (channel: string, ...args: unknown[]) => {
+      if (channel === 'places:list') {
+        return [{ id: 'cloud' }];
+      }
+
+      if (channel === 'places:libraries') {
+        return [{ placeId: 'cloud', tree, threads: [...cloudChats] }];
+      }
+
+      if (channel === 'threads:list') {
+        return [];
+      }
+
+      if (channel === 'threads:delete' || (channel === 'places:invoke' && args[1] === 'threads:delete')) {
+        const deletedId = String(channel === 'threads:delete' ? args[0] : args[2]);
+        const index = cloudChats.findIndex((chat) => chat.id === deletedId || chat.id.endsWith(`:${deletedId}`));
+        if (index >= 0) {
+          cloudChats.splice(index, 1);
+        }
+      }
+
+      return undefined;
+    }
+  );
+  places.value = [{ id: 'cloud' }] as never;
+  allThreads.value = [...allThreads.value, ...cloudChats];
+  showTree({ workspaces: [...fullTree.value.workspaces, workspace(cloudWorkspace)], projects: fullTree.value.projects } as unknown as WorkspaceTree);
+
+  return { cloudWorkspace, cloudChats };
+}
+
+test('deleting the last chat of a cloud stays on that cloud with a draft', async (context) => {
+  const { removeThread } = await import('../../src/renderer/src/state/chats');
+  const { cloudWorkspace, cloudChats } = connectCloud(context, ['only']);
+  focusedPaneId.value = 'left';
+  await selectThread(cloudChats[0].id);
+  assert.equal(currentPlace.value, 'cloud');
+  await removeThread(cloudChats[0].id);
+  assert.equal(activeId.value, null);
+  assert.equal(currentPlace.value, 'cloud');
+  assert.equal(placeFilter.value, 'cloud');
+  assert.equal(activeWorkspaceId.value, cloudWorkspace);
+});
+
+test('deleting a cloud chat with siblings opens a sibling, not a local chat', async (context) => {
+  const { removeThread } = await import('../../src/renderer/src/state/chats');
+  const { cloudChats } = connectCloud(context, ['first', 'second']);
+  const [first, second] = [cloudChats[0].id, cloudChats[1].id];
+  focusedPaneId.value = 'left';
+  await selectThread(first);
+  await removeThread(first);
+  assert.equal(activeId.value, second);
+  assert.equal(currentPlace.value, 'cloud');
+});
+
+test('switching workspace with a chat open moves the host and the project too', async (context) => {
+  const { cloudWorkspace, cloudChats } = connectCloud(context, ['one']);
+  focusedPaneId.value = 'left';
+  await selectThread('plan');
+  assert.equal(currentPlace.value, null);
+  await switchWorkspace(cloudWorkspace);
+  assert.equal(activeId.value, cloudChats[0].id);
+  assert.equal(currentPlace.value, 'cloud');
+  assert.equal(placeFilter.value, 'cloud');
+});
+
+test('removing the cloud the user is on lands on this computer', async (context) => {
+  const { cloudChats } = connectCloud(context, ['one']);
+  focusedPaneId.value = 'left';
+  await selectThread(cloudChats[0].id);
+  context.mock.method(bridge, 'invoke', async (channel: string) => (channel === 'places:list' || channel === 'threads:list' ? [] : undefined));
+  await refreshPlaces();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(currentPlace.value, null);
+  assert.equal(placeFilter.value, '');
 });
