@@ -1,0 +1,13 @@
+{
+  "name": "@mempengy/web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@mempengy/features": "*",
+    "@mempengy/shared": "*",
+    "@mempengy/ui": "*",
+    "preact": "^11.3.0"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@mempengy/feature-api",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@mempengy/core": "*",
+    "@mempengy/shared": "*",
+    "@mempengy/themes": "*",
+    "@mempengy/ui": "*"
+  }
+}

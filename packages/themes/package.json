@@ -1,0 +1,11 @@
+{
+  "name": "@mempengy/themes",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@mempengy/ui": "*",
+    "preact": "^11.3.0"
+  }
+}
