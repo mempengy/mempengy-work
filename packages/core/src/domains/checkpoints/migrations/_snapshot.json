@@ -1,0 +1,78 @@
+{
+  "tables": {
+    "lg_checkpoints": {
+      "columns": {
+        "thread": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "ns": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "checkpoint": {
+          "type": "binary",
+          "notNull": true
+        },
+        "metadata": {
+          "type": "binary",
+          "notNull": true
+        },
+        "parent": {
+          "type": "string",
+          "length": 191
+        }
+      },
+      "primaryKey": ["thread", "ns", "id"]
+    },
+    "lg_writes": {
+      "columns": {
+        "thread": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "ns": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "checkpoint_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "task_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "idx": {
+          "type": "integer",
+          "notNull": true
+        },
+        "channel": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "value": {
+          "type": "binary",
+          "notNull": true
+        },
+        "path": {
+          "type": "text",
+          "notNull": true
+        }
+      },
+      "primaryKey": ["thread", "ns", "checkpoint_id", "task_id", "idx"]
+    }
+  }
+}

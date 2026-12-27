@@ -1,0 +1,356 @@
+# Stage 3.3 revised design spike: roles, the workspace executor and deployment
+
+This revises the cut line of the [first 3.3 spike](./stage-3-compute-split-spike.md). It was written after a design discussion that proposed one artifact with several roles, a tool executor as the seam to the sandbox, and high availability built from shared state, run leases and replayable events. This note checks that against the code and turns it into a plan. It is a proposal, not a decision. It is a survey of the code at commit `1056ee5`: names and counts were read from the source, and what was not read is listed at the end.
+
+## Summary
+
+- **Three roles, one artifact.** `control` (auth, stores, the client API, keys), `loop` (the agent loop and run coordination) and `compute` (the workspace: shell, files, search, git, jobs, the headless browser). `all` means control and loop plus compute in the same process (a built-in `local` compute profile), and is what the single-user server and Desktop do today. Roles are a set, and where compute runs is a property of the compute profile, so a Hub with a provisioner configured can still run `all`. The topology is chosen by configuration, not by building different programs.
+- **The seam is a workspace executor, not `RunDeps.agent`.** The first spike cut at `AgentService` and pushed the whole loop into compute. That put the checkpointer, thread metadata, artifacts and the model keys on the far side, which is where most of its 12 to 16 weeks went. The workspace-touching code is four narrow families (exec, files, search, jobs), so cutting there keeps the loop beside the stores and sends only workspace work across.
+- **Security improves.** Compute holds no model keys, no BYOK keys, no connector tokens and no database access, and it never calls the Control Plane for data. Its one request is for a git credential, released per use after the user approves it. In the first spike's design a run token reached the same process that runs the user's shell.
+- **The estimate does not drop much.** First release (the executor, the compute role, leases, deployment) is 10 to 14 engineer-weeks, against 12 to 16 before. What changed is the content: the LLM proxy, the MCP gateway and the Control Plane clients (about 8 to 11 weeks in the old plan) leave the first release, and the executor work, which the old plan did not have, plus the deployment work that used to sit unestimated in 3.4 and 3.5, come in. A separate `loop` role and shared state are later increments.
+- **Cost the executor adds:** about 17 files in the agent, tools, checks, search and diagnostics code use `node:fs` directly, and prompt building reads workspace files (the repo map at run start, scoped instructions as paths are touched). Each becomes an executor call. This is the main uncertainty.
+- **High availability is designed in, shipped later.** The lease and fencing fields go into the executor protocol now, because they are costly to add afterwards. Failover means an interrupted turn that resumes from its checkpoint, not a live handoff, since tool calls are not idempotent.
+
+## Roles
+
+| Role      | Owns                                                                                                                                                | Holds                                                 | Scales by                                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------- |
+| `control` | Authentication and sessions, the stores (database, blobs), the client HTTP and WebSocket API, policy and admin, provisioning, the LLM and MCP keys. | All user data and all credentials.                    | Replicas behind a load balancer.             |
+| `loop`    | `RunCoordinator`, `AgentService`, prompts, model calls, checkpoints, the document, comment, chat and memory tools, and the lease for each run.      | The model keys needed for its runs.                   | Replicas; one holds each run's lease.        |
+| `compute` | One user's workspace: shell, files, search, git, LSP, background jobs, snapshots, the headless browser, stdio MCP servers.                          | The workspace and a runtime credential. Nothing else. | One runtime per workspace; sleeps when idle. |
+
+Rules:
+
+- **Direction of trust.** `control` and `loop` are trusted. `compute` is not: it runs the user's commands and whatever the model decides to run.
+- **Direction of calls.** Compute dials out to the Control Plane and then answers requests, like a server over that connection. It issues no requests of its own: only `hello`, heartbeat, result frames and pushed events (a job ended, a browser screencast frame), plus one narrow request, `credential.get`, for a git credential (see Git credentials). It cannot ask for data or models, and the only secret it can ask for is a git credential, per use and after approval.
+- **Co-location.** `loop` runs inside `control` in the first release (`roles: [control, loop]`). A separate `loop` process is a scaling option. Keeping it a role in the code and configuration avoids a rewrite later, and costs little now.
+- **Roles and placement are separate.** `roles` is the set of services one process runs. Where compute runs is a property of its profile: a built-in `local` profile runs it in this process or as child processes, and a provisioner module runs it elsewhere. `all` is shorthand for `[control, loop]` plus the `local` profile. A Hub can offer a `local` profile beside a Kubernetes one.
+- **Enforcement.** A test boots each role with only the dependencies it may use and fails on any import or call outside them. CI also runs the main suites against the split topology, not only `all`.
+
+## Topologies and presets
+
+A preset only fills in role and store defaults. Any value can be overridden.
+
+| Preset       | Roles and processes                                      | Compute                                    | State                           | Needs             |
+| ------------ | -------------------------------------------------------- | ------------------------------------------ | ------------------------------- | ----------------- |
+| `solo`       | One process, `roles: all`                                | In process                                 | SQLite, local files             | Nothing           |
+| `team`       | One Hub container, `roles: all`                          | Child processes, as the sandbox does today | SQLite or Postgres, a volume    | A volume          |
+| `docker`     | Hub container plus Postgres                              | One container per workspace (provisioner)  | Postgres, volume or S3          | The Docker socket |
+| `kubernetes` | Several control+loop replicas, optionally separate loops | One pod per workspace (provisioner)        | Postgres (shared), S3 for blobs | Helm chart        |
+
+Further provisioners (SLURM, MicroVM) are admin or community modules, as the plan says. A preset counts as supported only when its example passes a smoke test in CI: sign in, run a chat that uses the shell, kill the compute, see the turn marked interrupted and resume it.
+
+**Trust rule for the `local` profile.** With `local`, users' commands run as child processes in the Hub's own container, inside its trust domain: a command could read the Hub's environment, keys and database, and other users' workspaces. So `local` (the `solo` and `team` presets) is for one user, or a trusted group in one organization. A Hub with more than one user and a `local` profile refuses to start unless the config says `acknowledgeSharedTrust: true`, and `doctor` explains why. Untrusted users need a container provisioner. The Linux sandbox below narrows what a command can reach, but it is not a boundary between users.
+
+Configuration sketch (key names are proposals):
+
+```yaml
+roles: [control, loop] # or all, which adds the local compute profile; a compute-only process is [compute]
+preset: team # fills defaults; every key below overrides it
+state: { driver: postgres, url: env:PENGY_DATABASE_URL } # sessions, pairing, events, leases
+compute:
+  hubUrl: http://hub:47800 # how compute reaches the Hub; often internal, not the public sign-in URL
+  defaultProfile: standard
+  profiles:
+    local: { module: builtin:local } # compute in this process or as child processes
+    standard: { module: '@mempengy/provisioner-docker', options: { image: 'ghcr.io/…/compute', network: pengy } }
+```
+
+A compute runtime started by hand joins a Hub: `pengy-server --roles compute --join https://hub.example --token <single-use token>`. This is the same path a provisioner uses to start one, which keeps bring-your-own-machine and managed compute on one code path.
+
+### What a deployment looks like
+
+- **`docker`.** A Compose file with `hub` (`roles: [control, loop]`), `postgres` and optionally MinIO. The Hub mounts the Docker socket. When a user opens a workspace, the Docker provisioner starts a container from the compute image on the same network, with `HUB_URL` and a single-use join token in its environment. The container dials the Hub, exchanges the token for its runtime credential and starts answering requests.
+- **`kubernetes`.** The same flow. The Hub's service account creates a pod and a volume claim for each workspace, and a network policy lets the pod reach only the Hub service. [Appendix A](./stage-3-hub-plan.md#appendix-a-kubernetes-with-nfs-home-directories-and-oauth2) works through the RBAC and policy files.
+- **Where compute finds the Hub.** `compute.hubUrl` is the address compute uses. It is often internal (`http://hub:47800`, a cluster service name, a head-node address) and differs from the public sign-in URL.
+- **Docker socket.** Mounting it gives the Hub root-equivalent control of the host. The docs and the example recommend a socket proxy that allows only create, start, stop, list and remove, or rootless Docker. Kubernetes avoids this with a namespaced role.
+- **Bring your own machine.** No provisioner: an admin issues a join token and starts the runtime by hand. It uses the same channel.
+
+## The seam: the workspace executor
+
+### Where the workspace is touched
+
+Four families, each already a narrow class or interface:
+
+| Family     | Code today                                                                                                                                                                                                | Surface                                                                                                                              |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **exec**   | `SandboxManager.execute` over `SandboxProvider` (`sandbox/index.ts`, `sandbox/types.ts`). `SandboxProvider` is already a registry of engines, and its comment lists cloud providers as intended.          | `execute(req, policy)`, `spawn(req, policy)` with `ExecRequest {command, cwd, env, timeoutSec, maxOutputBytes, signal, interactive}` |
+| **files**  | The `deepagents` backend built in `agent/agent-factory.ts`: a `GuardedFilesystemBackend` for the workspace, composed by `ProjectBackend` with fixed routes for spilled history, skills and added folders. | `lsInfo`, `read`, `readRaw`, `grepRaw`, `globInfo`, `write`, `edit`, optional `uploadFiles` and `downloadFiles`                      |
+| **search** | `SearchService` (`search/`): ripgrep, a node fallback, ast-grep.                                                                                                                                          | `backend()`, `astGrep()`                                                                                                             |
+| **jobs**   | `JobManager` (`jobs.ts`), on top of `SandboxManager`.                                                                                                                                                     | `start`, `output(id, from)`, `list`, `get`, `kill`, `killThread`, `listeningPorts`, `onEnd`                                          |
+
+Because the backend already routes by path prefix, only the workspace route (and added folders) goes remote. The `/conversation_history/` and `/large_tool_results/` spill routes and the skills routes stay on the loop side. That removes the first spike's open question about skills delivery for reading. Running a script that lives in a skill is a separate case (see decisions).
+
+### Where the tool logic stays
+
+The tools in `agent/tools/` wrap those families with logic that has nothing to do with where the workspace is: permission and network approval (`permissions.ts`, `NetworkApprovals`), output shaping (`shapeShellOutput`, `BASH_MAX_CHARS`), stale-edit rules (`file-stamps.ts`), hints for failed edits, and progress events. That logic stays with the loop. This also dissolves two items the first spike marked "Redesign": `NetworkApprovals` and `allowedCommands` are synchronous reads, and they stay in-process with the loop, and the eight synchronous `threads.cached*` reads never cross a process boundary.
+
+### Placement by tool
+
+From `coreTools` (`core-tools.ts`) and the tool files. "Executor" means the tool runs in the loop and its workspace work goes through the executor.
+
+| Tools                                                                                                                                                                                   | Placement       | Notes                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bash`                                                                                                                                                                                  | Loop, exec      | Approval, sandbox choice and output shaping stay in the loop.                                                                                                                                                                                                                       |
+| `bash_start`, `bash_output`, `bash_status`, `bash_kill`                                                                                                                                 | Loop, jobs      | Jobs live in compute and die with it.                                                                                                                                                                                                                                               |
+| `run_checks`                                                                                                                                                                            | Loop, exec      | `checks/` detects and runs project checks; its file detection reads the workspace directly.                                                                                                                                                                                         |
+| `search`, `find_files`, `ast_search`                                                                                                                                                    | Loop, search    | Results capped on the compute side.                                                                                                                                                                                                                                                 |
+| `multi_edit` and the `deepagents` file tools (list, read, write, edit, glob, grep)                                                                                                      | Loop, files     | `GuardedFilesystemBackend` logic (stale-file guard, read-only folders) runs on the compute side, next to the files.                                                                                                                                                                 |
+| `read_document`                                                                                                                                                                         | Loop, files     | Reads and parses office and PDF files with `node:fs` directly. Parse on compute, send text.                                                                                                                                                                                         |
+| `artifact_create`, `artifact_edit`, `artifact_read`, `artifact_list`, `artifact_rename`, `artifact_section`, `artifact_lint`, `artifact_claim`, `artifact_release`, `artifact_comment*` | Loop            | Stores only. No change.                                                                                                                                                                                                                                                             |
+| `chat_list`, `chat_read`, `chat_search`                                                                                                                                                 | Loop            | Thread and transcript stores.                                                                                                                                                                                                                                                       |
+| `ask_user`, `exit_plan`, `use_tools`, `propose_instructions`                                                                                                                            | Loop            | No workspace.                                                                                                                                                                                                                                                                       |
+| `connector_*`, `plugin_*`, `marketplace_*`, `skill_*`, `extensions_list`                                                                                                                | Loop (settings) | Must not run in compute. The agent never changes the permission matrix.                                                                                                                                                                                                             |
+| Remote MCP tools                                                                                                                                                                        | Loop            | OAuth tokens stay in control.                                                                                                                                                                                                                                                       |
+| stdio MCP tools                                                                                                                                                                         | Compute         | They run user-chosen commands.                                                                                                                                                                                                                                                      |
+| Feature `browser`                                                                                                                                                                       | Compute         | A real browser must reach the workspace's dev server. `browser/server` has an Electron implementation and a headless one (`headless-manager.ts`, Chromium over CDP) behind one interface (`contract.ts`). The headless one moves to compute and pushes screencast frames as events. |
+| Features `worker`, `huddle`                                                                                                                                                             | Loop            | They start runs and hold claims; they use the executor for git worktrees. They share the user's runtime and workspace with the main chat, isolated by worktree directory. Only `worker/server/store.ts` uses `node:fs` and `execFile` directly; `huddle` has no direct use.         |
+| Feature `computer`                                                                                                                                                                      | Not in a Hub    | Controls the desktop windows of the machine it runs on.                                                                                                                                                                                                                             |
+| Features `flow`, `html`, `visuals`, `office`, `a2ui`                                                                                                                                    | Loop            | `core-stores` only. Any that render or export with a browser or a converter need a per-feature look.                                                                                                                                                                                |
+
+### Keeping dispatch out of tools
+
+Tools must not know whether the workspace is local or remote, and adding a tool must not mean writing dispatch. Tools already receive their dependencies as arguments (`shellTools({ sandboxManager, … })`, `jobTools(jobs, …)` and `searchTools(search)` in `core-tools.ts`), so swapping an implementation is wiring, not a rewrite.
+
+1. **A `Workspace` interface** with the four families (`exec`, `files`, `search`, `jobs`). Tools depend only on it.
+2. **One op table** declares every operation: its name, argument and result schemas, and a `kind` (`read`, `write`, `stream` or `job`). The `kind` decides the retry rule (reads may be retried, writes never) and the fencing check, so a tool author never handles at-most-once or epochs.
+3. **Generic dispatch, written once.** `RemoteWorkspace` on the loop side is a proxy generated from the table. The compute-side dispatcher is a loop over the same table that calls a `LocalWorkspace`. `LocalWorkspace` is also what `all` calls directly, so each primitive has one implementation.
+4. **Effect.** A tool built from primitives needs no change on either side. A new primitive is one table entry and one implementation, and the types fail the build if either half is missing.
+5. **Tools that must live in compute** (stdio MCP, the browser, language servers) use one generic `workspace.invoke(name, args)`. The feature ships a compute-side handler beside its tool definition, and the dispatcher is written once. The feature host needs a per-role entry point for this, which it does not have today.
+6. **Enforcement.** A boundary test in the style of `tests/database-boundary.test.ts` forbids `node:fs` and `SandboxManager` imports under `agent/tools/`. The 17 direct-filesystem files are the debt to clear, and the test keeps new tools from adding to it.
+
+### Direct filesystem uses to convert
+
+A grep of `node:fs` in `agent/`, `agent/tools/`, `agent/documents/`, `checks/`, `diagnostics/`, `search/`, `change-tracker.ts`, `git.ts` and `git-state.ts` finds 17 files with direct reads or stats. The ones the agent loop depends on:
+
+- `agent/scoped-instructions.ts` (nine hits): a code-mode middleware (`agent-factory.ts`) that finds `AGENTS.md` and similar files for the paths the agent touches, as it touches them. It cannot be fetched once at run start. Either it becomes an executor read per touched path, or the lookup runs on the compute side next to the file tools and returns the text. The second avoids a round trip per read.
+- `agent/tools/doc-tools.ts`, `agent/tools/edit-tools.ts`, `agent/file-path-normalizer.ts`, `agent/workspace-path.ts`, `agent/file-stamps.ts`, `agent/guarded-backend.ts`: path safety and file access. Moves to the compute side as the executor's files family.
+- `checks/detect.ts`, `checks/java.ts`, `diagnostics/index.ts`: project detection and language servers. Compute side.
+- `search/*`, `change-tracker.ts`, `git-state.ts`: compute side; results are small.
+- Prompt context: `agent/prompt-context.ts` calls `repoMap(dir)` (`repo-map.ts`), which reads the workspace when the prompt is built. One `workspace.context` executor call at run start can return the repo map. `git-state.ts` is read in places not traced here.
+
+Path confinement (`inWorkspace`, `workspace-path.ts`) must run on the compute side, where `realpath` can follow links that exist there. The loop must never trust a path check it did itself.
+
+## Executor protocol
+
+One connection per runtime, dialed out by compute, carrying request frames from the Control Plane side and reply frames from compute. The existing Stage 2 transport (`RemoteTransport`) already has HTTP RPC plus a reconnecting WebSocket, but streaming in both directions and binary chunks were not verified against it, so treat reuse as an open question.
+
+Every request carries:
+
+| Field                  | Meaning                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                   | Unique per request; replies and cancels refer to it.                                                                            |
+| `runId`, `chatId`      | For logging and per-run state (file stamps, job ownership).                                                                     |
+| `epoch`                | The lease epoch of the loop that sent it (see below). Compute rejects a lower epoch than the highest it has seen for that chat. |
+| `family`, `op`, `args` | For example `exec.run`, `fs.read`, `search.text`, `jobs.start`.                                                                 |
+| `deadline`             | Absolute time after which compute abandons the work.                                                                            |
+
+Behaviour:
+
+- **Streaming output.** `exec.run` and `jobs.output` return chunks `{id, stream: 'stdout' | 'stderr', offset, bytes}` and a final `{id, exitCode, truncated, blockedHint}`. `maxOutputBytes` is enforced in compute so a runaway command cannot flood the channel. `jobs.output(id, from)` already works by offset, which suits resumption.
+- **Large results.** Reads are paged (`offset`, `limit`, as `read` already is). Files over a size limit and binary content move in chunks, or by blob reference when a blob store is shared. The loop's own spill routes for oversized tool results stay local.
+- **Cancellation.** `cancel {id}` maps to `ExecRequest.signal`. Compute kills the process group and replies once. A lost connection does not cancel anything at once: execs and jobs keep running for a grace window, and a reconnect inside it resumes them (see Connectivity).
+- **At most once for anything that writes.** If the connection drops after a request was sent, the loop reports "interrupted, outcome unknown" to the model and does not resend `exec.run`, `fs.write`, `fs.edit` or `jobs.start`. Reads and searches may be retried. Compute remembers the last `id`s it executed so a replay after a reconnect is answered from memory.
+- **Version.** `hello {apiVersion, runtimeId, capabilities}` on connect. The Control Plane refuses an incompatible `apiVersion` and says why in plain words. `capabilities` lists the executor families and options the runtime offers, so older compute images keep working with newer control, within one version of skew.
+- **Authorization.** The runtime credential identifies one runtime, bound at spawn or join to one user and one workspace. Control dispatches to a runtime only for chats owned by that user. The credential authorizes this channel and nothing else.
+- **Exec is a job.** `exec.run` is implemented as a foreground job: compute starts it and buffers its output, and the loop reads it by offset, as `jobs.output(id, from)` already works. One mechanism then serves both, and a dropped connection does not lose output.
+- **Connectivity.** Compute needs outbound access only: one WebSocket over 443, with requests going down it and replies coming back up. No inbound port is needed, so a runtime can sit behind NAT. It pings every 20 to 30 seconds so NAT and proxy idle timers do not drop the connection, reconnects with backoff, and honours `HTTPS_PROXY`. `hubUrl` must be reachable from compute.
+- **Reconnect window.** For a grace window after a drop (30 seconds as a starting proposal), compute keeps running execs and jobs and keeps their output. A reconnect resumes streams from the last offset. Past the window, execs are killed and the loop reports "interrupted, outcome unknown".
+- **Pushed events.** Compute may push events up the channel without being asked: a job ended, and screencast frames from the browser feature (`headless-manager.ts` already hands frames to an `emitFrame` callback). These are one-way notifications; compute can report but not fetch. No inbound path into compute is needed. The headless browser reaches a dev server from inside compute, and the user sees the page through those frames. No feature found by a grep of `listeningPorts` users sends a user straight to a workspace port. Direct inbound listeners are not recommended: they add an attack surface on the side that runs untrusted code, need an address and TLS per runtime, fail across NAT, and still need the Hub to proxy traffic to enforce per-user access.
+
+## Leases, fencing and failure
+
+Nothing like a lease exists in the code today. `SessionStore.orphanedRuns` (and `TranscriptStore.orphanedRuns`) marks runs left open by a dead process as interrupted at startup, which is the single-process version of what is needed.
+
+**Design:**
+
+- **Run lease.** A row per chat: `(chatId, holderId, epoch, expiresAt)`. A loop takes it at run start with an atomic update that increments `epoch`, renews it on a heartbeat, and drops it at run end. Another loop may take an expired lease. That is the only way a run changes hands.
+- **Fencing.** Every write made on behalf of a run carries the run's `epoch`. The stores that accept loop writes (checkpoints, transcript and event appends, artifact versions, thread metadata) compare it with the current lease row in the same transaction and refuse a lower one. The executor does the same on the compute side. A loop that lost its lease, for example after a long pause, can then do no damage.
+- **Failover.** A new holder finds the chat's run open, marks the turn interrupted, and offers **Resume where Pengy left off** from the last checkpoint, as the plan describes. Tool calls are not idempotent (a shell command may have half run), so a live takeover that re-issues the pending call is not offered.
+- **Single process.** With SQLite and one process the lease is trivially held, and the fencing check costs one comparison. The protocol fields are present in every topology so nothing changes when a topology grows.
+
+**Failure matrix:**
+
+| What fails                             | What happens                                                                                                                                                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compute container dies mid-turn        | Executor channel closes; in-flight non-job requests fail with "interrupted, outcome unknown"; the turn is marked interrupted; resume from the checkpoint after the provisioner starts a new runtime. Jobs are lost. |
+| Loop process dies                      | Lease expires; another loop (or the same one after restart) marks the turn interrupted; compute sees no requests, and its heartbeat to control continues.                                                           |
+| Control replica dies                   | Windows reconnect to another replica and replay events from their last `seq`. Runs on that replica's loop follow the loop case.                                                                                     |
+| Network split between loop and compute | Same as compute dying from the loop's view; compute abandons requests past their `deadline` and stops accepting a lower epoch.                                                                                      |
+| Database unavailable                   | Writes fail; the run pauses at the next checkpoint write and the turn ends as interrupted. No in-memory-only continuation.                                                                                          |
+| Client socket drops                    | The client reconnects with its last `seq` and replays.                                                                                                                                                              |
+
+### Tests that matter
+
+- **Kill mid-edit.** Kill compute while the agent is part-way through a multi-file edit. Expect: the turn is marked interrupted; the model is told "outcome unknown"; on resume it re-reads before editing (the stale-edit guard state died with the runtime, so it must); the files end consistent, with the half-applied edit visible in the transcript and in git status.
+- **Kill the loop** during a long command, and **partition** loop from compute: no stale-epoch write lands.
+- **Reconnect inside the grace window** keeps a running command and its output.
+- **Per-preset smoke test** in CI, as above.
+
+## Events and replay
+
+What exists: `SessionStore` (`sessions.ts`) gives every event a per-chat `seq`, saves it to the transcript except for the `NOT_SAVED` and `TRANSIENT` types, folds it into live state, and sends it to attached windows. A window that reloads asks for a snapshot and carries on from there.
+
+Gaps for more than one process:
+
+- `seq` and the `highest` counter live in one process's memory, and a chat's live state while it is running or waiting for approval "exists nowhere else".
+- Sinks (attached windows) are in-process. The `EventBus` interface exists with an in-memory implementation only.
+
+Design:
+
+- **`seq` comes from the store that persists the event**, not from a process counter, so every replica agrees on order. Replay is "read the transcript after seq N". Live delivery is the `EventBus`. A window attaches with `afterSeq` and gets the missing events, then the live stream. Transient events (drafts, model status) are not replayed, as today.
+- **Live state of a busy chat** needs a home beyond one process's memory. Two options: route every window's traffic for a chat to the replica that holds the run's lease (sticky routing, small change, still a single point per chat), or keep a compact run-state record in shared state that any replica can serve a snapshot from. Recommendation: sticky routing first, shared record when a customer needs it.
+- Executor output chunks are not chat events. They have their own per-request offsets (see protocol), and the loop turns them into the same tool events it emits today.
+
+## Shared state
+
+Required once more than one control or loop process exists. The four interfaces in `apps/server/src/state/` (`SessionStore`, `PairingStore`, `EventBus`, `KeyStore`) have in-memory implementations only. Add leases and the chat run-state record to that set.
+
+**Proposal: Postgres as the only shared dependency.**
+
+- Sessions, pairing codes and leases are tables. `PairingStore.take` must stay atomic, and leases use the atomic increment above.
+- The event bus uses `LISTEN` and `NOTIFY`. A notification payload is limited in size, so publish the chat id and `seq`, and have receivers read the rows.
+- Blobs: local volume for `team`, S3 (done in 3.2) for `docker` and `kubernetes`.
+- No Redis, queue or etcd. This is the main thing that keeps a self-hosted deployment small.
+- `KeyStore` stays in memory by design (a BYOK key must never reach a database). With several replicas, a run that needs a BYOK key runs on the replica that holds the client's socket.
+- **Runtime affinity.** Compute connects through the load balancer and lands on any replica, and the loop that holds a run's lease may be on another. Relaying every output chunk between replicas wastes bandwidth. Instead, shared state records which replica holds each runtime's socket, and a run start that arrives elsewhere is forwarded once to that replica, which takes the lease. **Conflict:** a BYOK run must run where the key is. If that is not where the runtime's socket is, the executor frames must be relayed between replicas. So the relay path is needed anyway, and affinity makes it the exception. Not an issue in the first release, which has one replica.
+
+Nothing here was built or tested; Postgres `LISTEN` behaviour behind a pooler (such as PgBouncer in transaction mode) is a known problem and must be checked in the design.
+
+## Deployment
+
+- **Images.** The Dockerfile already skips the Electron binary (`ELECTRON_SKIP_BINARY_DOWNLOAD=1`) and installs Chromium and git in the single runtime image, so the server image does not carry Electron. What it does carry is everything for every role. Recommendation: `solo` and `team` keep one image. For `docker` and `kubernetes`, publish a separate compute image (workspace tooling, Chromium, git, language runtimes), because it is the image administrators extend with their own toolchains, and a control image without Chromium and build tools.
+- **One entry point.** `--roles` or `PENGY_ROLES`, defaulting to `all`. Heavy parts load only for the roles that use them, as the AWS SDK now does for S3.
+- **Fail fast, say why.** A `doctor` command and the same checks at startup: database and blob store reachable, compute can see each location path, provisioner usable, public URL matches the sign-in callbacks. Each failure is one plain sentence with a next step. `/healthz` and `/readyz` per role for Compose and Kubernetes.
+- **Upgrades.** Migrations run under a database lock in one instance while others wait. A `migrate` command is available as a separate job. Roles tolerate one version of protocol skew, so a rolling upgrade works.
+- **Join tokens.** Single-use, scoped to a user or pool, short-lived. A runtime exchanges one for its runtime credential on first connect. Never a long-lived secret.
+- **Examples.** A `compose.yaml` per preset and the Helm chart, each covered by the CI smoke test described above.
+
+## Linux sandbox
+
+Today the engines in `sandbox/` are Seatbelt (macOS) and an unsandboxed local runner; a code comment lists Linux engines as future work. On Linux, then, a command's network switch, read-only folders and denied read paths are not enforced by anything, and the network approvals that depend on them would not mean what they say. `SandboxManager` is already a fail-closed router over `SandboxProvider`s, so a Linux engine slots in beside Seatbelt using the same policy (network on or off, writable paths, denied read paths).
+
+- **Decision:** support a Linux sandbox. First engine: bubblewrap, behind `SandboxProvider`.
+- **Where it applies:** Desktop on Linux, `solo` and `team` on a VM or bare-metal host, and any compute image where the needed namespaces are allowed.
+- **Inside containers it may not work as is.** Bubblewrap needs unprivileged user namespaces, which the default Docker and Kubernetes seccomp profiles commonly block. Two ways out: the admin allows namespaces for compute pods (a custom seccomp profile or a runtime with user namespaces), or a Landlock engine is added as the fallback. Landlock is unprivileged and works inside containers on recent kernels (filesystem rules from 5.13, TCP port rules from 6.7), but it has no hostname-level network rules and cannot hide a path by mount. This is from memory and untested: bubblewrap is not installed in this environment.
+- **Container-isolated profiles.** A profile may declare `isolation: container`, meaning the container is the boundary. Then per-command network approval is replaced by the profile's network policy (egress proxy or `NetworkPolicy`), and the UI says network access is set by the administrator.
+- **`doctor`** reports which engine is active, and fails closed: with the sandbox on and no engine available, commands are refused unless the profile is container-isolated.
+
+## Git credentials
+
+Today git runs with prompts off (`GIT_TERMINAL_PROMPT=0`) and no credential mechanism, so private clones and pushes work only where the host already has git credentials. On a Hub the compute container has none, and must not hold any at rest. The `code-review` feature already has most of what is needed: GitHub device-flow sign-in, GitLab PKCE sign-in with dynamic client registration for self-hosted servers, token sign-in, refresh, and a per-user secret store. The design promotes that to one core service that both git and `code-review` use.
+
+**Credentials a user sets up in the Control Plane** (Settings, Git credentials; stored per user and encrypted, like other secrets):
+
+| Kind                                   | How the user adds it                     | What git receives                       |
+| -------------------------------------- | ---------------------------------------- | --------------------------------------- |
+| GitHub                                 | Device-flow sign-in, or a token          | Username `x-access-token` and the token |
+| GitLab (a server URL for self-managed) | PKCE sign-in, or a token                 | Username `oauth2` and the token         |
+| Username and password                  | Pasted host, username, password or token | Those values                            |
+
+A record has an id, a label, a kind, hosts, an optional path prefix (for example `acme/*`, so a personal token is not offered for other organizations' repositories), and refresh data. A user may add several. A project binds one, or leaves it on `auto`, which matches by host and then by longest path prefix.
+
+**On a Hub, sign-in changes.** GitHub's device flow works as is. GitLab's PKCE flow uses a loopback redirect (`127.0.0.1:43821`), which cannot reach a browser talking to a remote Hub, so the Hub needs its own callback route on the public URL, as MCP OAuth does.
+
+**Primary design: an injecting egress proxy.** This follows how this kind of cloud session works (its documentation describes "network secrets": a key saved per host, the proxy adding it to requests to that host, and a dummy value in the sandbox's environment, such as `GH_TOKEN=proxy-injected`). Compute's git traffic to named hosts goes through a proxy in the Control Plane that adds the credential. The token never enters compute, so a command, a malicious script or a prompt-injected model cannot read it. That removes the main residual risk below.
+
+- **Path.** The compute image sets `https_proxy` to the Control Plane's egress endpoint, reached over the executor channel (compute has no inbound path and needs no direct route to the Hub), and trusts a CA the Hub issues per deployment (`GIT_SSL_CAINFO`, `NODE_EXTRA_CA_CERTS`). The environment carries dummy values (`GH_TOKEN=proxy-injected`) so tools start.
+- **Rule per request.** The proxy identifies the runtime and its running `execId`, applies the same checks as the helper (run in flight, policy, matching credential, per-chat approval, rate limit), and adds the `Authorization` header for allowed hosts and paths only. Other hosts pass through without credentials, or are refused by network policy.
+- **Scope.** Works for HTTPS git and API calls (`gh`, `glab`, package registries). It does not cover SSH (rewritten to https), clients that pin certificates, or hosts the admin did not list.
+- **Cost.** TLS interception means operating a CA and hardening the proxy: 1 to 2 weeks on top of the credential service.
+- **What it does not prevent.** During a run a command can still make authenticated requests (it can push). It cannot read or keep the token, or use it after the run, and every use is audited.
+
+**The helper (fallback).** For clients the proxy cannot serve (pinned certificates, a tool that insists on a token in its own config), the compute image ships `pengy-git-credential` and its system git config sets `credential.helper` to it and `credential.useHttpPath` to `true`. SSH remotes are rewritten to https with `url.<base>.insteadOf`. When git asks for a credential, the helper talks to the runtime over a local socket. The runtime sends `credential.get {host, protocol, path, execId}` up the channel. This is the one request type compute may initiate, apart from `hello` and heartbeat.
+
+**What control checks before answering:**
+
+1. The runtime credential identifies a user, and `execId` (set by the runtime in `PENGY_EXEC_ID` for each command or job) belongs to a run in flight for that user. A process with no `execId`, or one whose run ended, gets nothing.
+2. Admin policy allows user git credentials and the host (`allowUserGitCredentials`, `allowedGitHosts`).
+3. A credential matches the host and path, or the project's binding.
+4. The user has approved it for this chat, like a network approval: the first use pauses the command and asks ("Let this chat use your GitHub credential for github.com/acme/*?"), with the choices this chat, this project, or deny. A run with no user present (a scheduled or worker run) uses only a project-level approval, otherwise the request is denied. No answer in two minutes is a denial.
+5. A rate limit per runtime.
+
+It then returns the username and secret for that one call. Tokens are refreshed in control. Nothing is written to the workspace: the helper's `store` is a no-op, no token goes into a remote URL, and an `erase` from git (the server rejected the credential) marks the record as needing sign-in again.
+
+**What "short-lived" means here (helper fallback only; with the proxy the token never leaves control).** The Hub never stores a token in compute and releases one only per use, to an approved chat. How long the token itself lives depends on what the user connected. A GitHub App user token (8 hours) or installation token (1 hour, limited to chosen repositories) expires quickly. A classic OAuth app token, a personal access token or a password does not, and the Hub can only release it per use. The settings page says which kind each credential is, and an admin can require GitHub App credentials.
+
+**Residual risks, stated plainly.** With the proxy, a command can still make authenticated requests during a run but cannot read or keep the token. With the helper fallback, while a run is active, any command in the workspace can run the helper and get a token, including a malicious script in a cloned repository or an instruction the model followed. The mitigations are the per-chat approval, narrow path prefixes, short token lifetimes where the provider allows, the rate limit, output redaction of issued tokens (an extension of `scrubbedEnv`), and an audit record (user, host, path, chat, run, time, outcome, never the secret).
+
+**Admin policy flags** (3.5): `allowUserGitCredentials`, `allowedGitHosts`, `requireGitApproval` (default on), `requireGitHubApp`.
+
+## On-demand compute
+
+A chat needs a computer only for shell, files, search, jobs, git, checks, the browser and stdio MCP. A web search, a research task, or work on documents needs none, so compute is not started until something asks for it.
+
+**Design (yours, with refinements marked).**
+
+- **`provision_compute` tool.** Creates the workspace and starts its runtime. It blocks until the runtime is ready, sending progress events ("Starting your workspace") that the UI shows, and returns a plain result: ready, or a typed failure the model can act on (no capacity, over quota, not permitted). It is idempotent per user and workspace, so two chats on one project, or the model calling it twice, get one runtime. It takes an optional `profile`, listing only the profiles the user may pick (`allowedFor`).
+- **Without compute, the workspace tools fail with a clear message.** For example: "No computer is attached to this project. Call provision_compute, then try again." The tool list stays the same whether or not compute is attached. This keeps the model's tool definitions stable, which is better for provider prompt caching than adding and removing tools between runs. (Refinement: the run's per-run context also states "compute: not attached", so the model usually calls `provision_compute` first and the failure is only the fallback.)
+- **Attaching is different from waking.** _Attached_ means the project has a runtime record and a volume. A sleeping runtime stays attached, and waking it needs no tool: the first workspace call wakes it. `provision_compute` is for the never-provisioned case, so only that case pays for an image pull and a volume.
+- **The failure is typed** (`no_compute`) so the loop guard does not count it as a repeated tool failure.
+- **Code projects attach automatically (settled).** A Code project exists to run commands, so its first workspace call attaches compute without a model round trip. A gate in front of the workspace tools (the same middleware seam as `onlyTools` and `withoutTools`) provisions first, then runs the call. The transcript shows the same `provision_compute` card whether the model or the harness started it: same events, wording, progress and approval (if the policy is `ask`). The user cannot tell which. The event records who started it (`model` or `harness`) for audit and debugging, and the UI does not show it. The model learns of it from the first workspace result, which begins with a line saying a workspace was started, and from the run context saying compute is attached. Several workspace calls in one model turn share one provisioning, because it is idempotent.
+- **Policy.** `agentMayProvision` is `always`, `ask` or `never`. With `ask`, the user approves in the normal approval flow, showing the profile and size. Per-user limits on concurrent runtimes apply in every case.
+- **Chats with no project** get a scratch workspace tied to the chat, with the same retention rules as other sleeping workspaces.
+- **Features that need compute** (`browser`, stdio MCP, `worker`, `huddle` git work) go through the same gate.
+- **What still works with no compute:** web, artifacts, chats, plans, settings, remote MCP, and reading attachments (they are blobs, read by the loop).
+
+## What the plan says that changes
+
+- **3.3, run token.** The plan has a run token that authorizes the LLM proxy, the MCP gateway and the artifact API from compute. In this design compute calls none of them, and the credential it holds authorizes only the executor channel. Rename it the runtime credential. The LLM proxy and MCP gateway belong to the separate-loop increment, not to the first release.
+- **3.3, client implementations** (artifacts, transcripts, usage, checkpoints over the transport) are needed only when `loop` is a separate process.
+- **3.4.** `spawn` still carries an opaque credential in `env`; its meaning changes as above. The reliability bullets (heartbeat, lease, resume) are implemented here in 3.3 for the loop side and in 3.4 for the provisioner side.
+- **The first spike** keeps its survey table and risks, and is marked as superseded for the cut line.
+
+## Estimate and order
+
+Rough, for one engineer who knows the code. The first spike's estimate was a guess in the same way; these are no better.
+
+| Step                                                                                                                                                                | Engineer-weeks | Main uncertainty                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------- |
+| 1. Executor seam: `Workspace` interface and op table, in-process implementation, tests across the four families, convert direct `node:fs` uses, prompt-context call | 3 to 4         | The 17 files; behaviour of path guards when moved                                                  |
+| 2. Remote executor and `compute` role: channel, streaming exec, files, search, jobs, dial-out, runtime credential                                                   | 3 to 4         | Streaming and binary over the transport; browser feature; screencast frame volume over the channel |
+| 3. Leases, fencing, heartbeat, interrupted-turn resume                                                                                                              | 2 to 3         | Fencing every write path                                                                           |
+| 4. Roles, presets, `--join`, `doctor`, health, image split, per-preset compose and CI smoke tests                                                                   | 2 to 3         | CI that runs Docker and kind                                                                       |
+| **First release**                                                                                                                                                   | **10 to 14**   |                                                                                                    |
+| 5. Linux sandbox engine (bubblewrap, `doctor` check, container behaviour; Landlock fallback if needed)                                                              | 2 to 3         | Namespaces inside containers; cannot be tested here                                                |
+| 6. Git credentials (core service, injecting proxy and CA, fallback helper, per-chat approvals, Hub sign-in routes, settings page, audit)                            | 3 to 5         | Hub-side GitLab sign-in; approval flow for unattended runs                                         |
+| 7. On-demand compute (`provision_compute`, gating, attach and wake states, scratch workspaces)                                                                      | 1 to 2         | Interaction with sleep and the provisioner states in 3.4                                           |
+| **First release with steps 5 to 7**                                                                                                                                 | **16 to 24**   |                                                                                                    |
+| Later: shared state (Postgres stores, event bus, replay `seq`, sticky routing)                                                                                      | 3 to 4         | `LISTEN` behind poolers                                                                            |
+| Later: separate `loop` role (LLM proxy, MCP gateway, Control Plane clients, versioned protocols)                                                                    | 6 to 9         | Checkpoint volume, streaming fidelity                                                              |
+
+Each step leaves the single-user server working. Step 1 is also useful on its own, because it makes the single-user server testable against a fake executor.
+
+## Decisions
+
+Decisions 1 to 12 were settled on 2026-12-27. Decisions 13 to 17 were added the same day after a second stress test. "You chose" marks an answer you gave; "Code" marks one the code decided; "Default" marks a recommendation nobody contested.
+
+| #   | Decision               | Outcome                                                                                                                                                                                                                                                                                         | Basis                        |
+| --- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| 1   | Seam                   | A workspace executor with four families (exec, files, search, jobs). Tool logic stays in the loop.                                                                                                                                                                                              | Design discussion            |
+| 2   | First-release topology | `control` and `loop` in one process, `compute` separate. A separate loop is a later increment.                                                                                                                                                                                                  | Design discussion            |
+| 3   | Path guards            | Run on the compute side, where links resolve on the real filesystem.                                                                                                                                                                                                                            | Default                      |
+| 4   | Skill scripts          | Copy per run, incrementally. The loop works out the enabled skill files and their hashes, as `SkillMirror` does for a local folder, and pushes changed files to a mirror root on compute, outside the workspace and read-only to the sandbox. The shell keeps using `$PENGY_SKILLS`.            | Code (`skill-mirror.ts`)     |
+| 5   | Jobs and sleep         | A runtime stays awake while a job or command runs. An admin sets a maximum awake time (proposed default 4 hours); past it the job is stopped and the user sees a notice.                                                                                                                        | You chose                    |
+| 6   | Features with `runs`   | Keep `worker` and `huddle`. They share the user's runtime and workspace. Convert `worker/server/store.ts`, the one file that uses the filesystem directly.                                                                                                                                      | You chose; Code              |
+| 7   | Images                 | One image for `solo` and `team`. A separate compute image for `docker` and `kubernetes`.                                                                                                                                                                                                        | Default                      |
+| 8   | Executor transport     | A dedicated channel. `RemoteTransport` is client-initiated HTTP RPC, with a WebSocket only for pushed events, binary replies returned whole, and no server-initiated requests or streaming, so it cannot carry this. Reuse its auth headers and backoff (1 second doubling to a 15 second cap). | Code (`remote/transport.ts`) |
+| 9   | Runtime affinity       | Forward a run start to the replica holding the runtime's socket, and relay frames as the fallback BYOK runs need. Built with shared state, not in the first release.                                                                                                                            | Default                      |
+| 10  | Inbound paths          | None. No `net` family and no inbound listeners. Compute pushes events, including screencast frames. Reopen if a user-facing port preview is wanted.                                                                                                                                             | You asked; Code              |
+| 11  | Feature entry points   | A per-role entry in the feature host. Compute-side handlers are reached through `workspace.invoke`.                                                                                                                                                                                             | Default                      |
+| 12  | Docker socket          | The Compose example puts a socket proxy in front of the socket (create, start, stop, list, remove only). The plain mount is documented as unsafe.                                                                                                                                               | You chose                    |
+| 13  | Linux sandbox          | Support it: a bubblewrap engine behind `SandboxProvider`, with Landlock as the fallback where containers block namespaces. See Linux sandbox.                                                                                                                                                   | You chose                    |
+| 14  | `local` profile trust  | One user or a trusted group only. More than one user needs `acknowledgeSharedTrust: true`; untrusted users need a container provisioner.                                                                                                                                                        | You confirmed                |
+| 15  | Git credentials        | A core service: credentials set up in the Control Plane (GitHub, GitLab, username and password), injected by an egress proxy so the token never enters compute, with a credential helper as the fallback; per-chat approval either way. See Git credentials.                                    | You asked for the design     |
+| 16  | On-demand compute      | A `provision_compute` tool; workspace tools fail with a clear message when none is attached. A Code project attaches automatically on its first workspace call, shown in the transcript exactly like a model call.                                                                              | You chose                    |
+| 17  | Kill-mid-edit test     | Required: kill compute during a multi-file edit and check the resume. See Tests that matter.                                                                                                                                                                                                    | You chose                    |
+
+## Not read, not verified
+
+- The main files of the contributed features beyond their manifests, in particular `office` and `html`. `browser/server` was sampled: it has an Electron implementation and a headless one over CDP behind one interface (`contract.ts`).
+- `thread-hooks`, the subagent and `task` tool internals, git tools, and `contrib-host` beyond `core-stores` and `runs` capabilities.
+- Whether `RemoteTransport` can carry streamed and binary frames in both directions.
+- How `JobManager.listeningPorts` is used. It appears in the browser feature's `guard`, `manager` and `access` files and in `boot/local-access.ts`; only the file names were read.
+- Postgres `LISTEN` and `NOTIFY` and advisory-lock behaviour in the intended deployments. No Postgres was available here.
+- The count of direct-filesystem sites is a grep of imports and common calls, not a call graph; the real number may differ.
+- All estimates.

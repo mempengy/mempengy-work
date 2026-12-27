@@ -1,0 +1,8 @@
+{
+  "packages/ui/src/components/settings/connectors.tsx": 3,
+  "packages/ui/src/components/settings/instructions.tsx": 1,
+  "packages/ui/src/components/settings/providers.tsx": 1,
+  "packages/ui/src/components/settings/skill-github.tsx": 2,
+  "packages/ui/src/components/settings/skill-new.tsx": 1,
+  "packages/ui/src/components/settings/skills.tsx": 1
+}

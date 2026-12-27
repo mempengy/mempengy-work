@@ -1,0 +1,21 @@
+{
+  "name": "@mempengy/shared",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@betteroffice/agents": "0.5.0",
+    "@betteroffice/pptx": "0.7.1",
+    "@betteroffice/pptx-native": "0.7.1",
+    "@dagrejs/dagre": "^3.1.5",
+    "@mempengy/themes": "*",
+    "@mempengy/ui": "*",
+    "@napi-rs/canvas": "0.1.100",
+    "jsonrepair": "^3.15.0",
+    "jszip": "^3.10.2",
+    "micromark-util-decode-string": "^2.0.1",
+    "pptxgenjs": "^4.0.1",
+    "zod": "^4.6.7"
+  }
+}

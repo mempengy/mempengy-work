@@ -1,0 +1,372 @@
+import type { Attachment } from '@mempengy/shared/attachments';
+import { currentOwnerId, isUnscopedNow } from './ownership';
+import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, release, resume, take, type Queue, type Queued } from '@mempengy/shared/queue';
+import type { AgentEvent } from '@mempengy/shared/events';
+import { foldItem, type ChatDelta, type ChatSnapshot, type LiveChat, type SessionItem } from '@mempengy/shared/session';
+import { fromItems, type Status, type TState } from '@mempengy/shared/transcript';
+import { randomUUID } from 'node:crypto';
+import type { ThreadStore } from './db';
+import type { TranscriptStore } from './transcript-store';
+
+/** Somewhere to send deltas: a window. Kept abstract so sessions can be tested without Electron. */
+export interface Sink {
+  send(delta: ChatDelta): void;
+  alive(): boolean;
+}
+
+/** Not saved: they describe the moment, and a chat rebuilt from its log goes without them. */
+const NOT_SAVED = new Set<AgentEvent['type']>([
+  'tool_draft',
+  'model_status',
+  'message_draft',
+  'artifact_draft',
+  'artifact_changed',
+  'usage',
+  'compacting',
+  'summary_token',
+  'title'
+]);
+/** Not part of the transcript at all: shown once to whoever is looking. */
+const TRANSIENT = new Set<AgentEvent['type']>(['tool_draft', 'model_status', 'message_draft', 'artifact_draft', 'artifact_changed', 'title']);
+
+/** A feature's event that describes the moment: shown once, kept nowhere. */
+const isMoment = (event: AgentEvent): boolean => event.type === 'feature' && !!event.isMoment;
+
+/** One chat's live state, owned by the main process. Windows only ever see copies of it. */
+class ChatSession {
+  lastUsed = Date.now();
+  /** Whose chat this is, taken from the request that opened it. Nobody else can read, drive or watch it. */
+  readonly ownerId = currentOwnerId();
+  constructor(
+    public state: TState,
+    public seq: number
+  ) {}
+
+  /** Working, or waiting on the user: its state exists nowhere else, so it stays in memory. */
+  get busy() {
+    return this.state.status === 'running' || this.state.status === 'approval';
+  }
+}
+
+/** Idle chats kept in memory; older ones are rebuilt from the log when next looked at. */
+const MAX_IDLE = 30;
+
+/**
+ * Holds every chat's authoritative state. Everything that happens in a chat goes through here: it is saved, folded into the
+ * state, and sent to the attached windows. A window that reloads asks for a snapshot and carries on from there.
+ */
+export class SessionStore {
+  private sessions = new Map<string, ChatSession>();
+  private sinks = new Set<Sink>();
+  private sinkOwners = new Map<Sink, string>();
+  /**
+   * The highest `seq` given out in any chat. A chat rebuilt after being dropped from memory starts from here, so its numbers are
+   * always above what a window has already seen and a window can tell something happened in between.
+   */
+  private highest = 0;
+
+  /** Per-thread FIFO chain for fire-and-forget DB writes so events/meta persist in exact order. */
+  private writeChains = new Map<string, Promise<void>>();
+
+  constructor(
+    private threads: Pick<ThreadStore, 'get' | 'meta' | 'setQueue' | 'setUsage' | 'cachedResourceThreadId'>,
+    private transcripts: Pick<TranscriptStore, 'orphanedRuns' | 'appendEvent' | 'appendUser' | 'load' | 'forget'>,
+    private maxIdle = MAX_IDLE
+  ) {}
+
+  private enqueueWrite(threadId: string, fn: () => Promise<void>): void {
+    const prev = this.writeChains.get(threadId) ?? Promise.resolve();
+    const next = prev.then(fn, fn).finally(() => {
+      if (this.writeChains.get(threadId) === next) {
+        this.writeChains.delete(threadId);
+      }
+    });
+    this.writeChains.set(threadId, next);
+  }
+
+  /** Wait for any pending background DB writes for a thread (or all threads) to settle. */
+  async flush(threadId?: string): Promise<void> {
+    if (threadId) {
+      await this.writeChains.get(threadId);
+
+      return;
+    }
+
+    await Promise.all([...this.writeChains.values()]);
+  }
+
+  /** How many chats are held in memory. */
+  get loaded() {
+    return this.sessions.size;
+  }
+
+  /** Checking for background work must not load transcripts or wake a chat waiting for approval. */
+  hasRunningChat() {
+    return [...this.sessions.values()].some((session) => session.state.status === 'running');
+  }
+
+  /** Live status of a chat if currently held in memory, without loading idle chats from disk. */
+  statusOf(threadId: string): Status | null {
+    return this.sessions.get(threadId)?.state.status ?? null;
+  }
+
+  /**
+   * Run once at startup. A run that was under way when the app quit has no end in its log: end it as stopped, so it reads
+   * as stopped everywhere, and hold its queue (the user decides whether the waiting messages still make sense). Returns the chats fixed.
+   */
+  async recover(): Promise<string[]> {
+    const fixed = await this.transcripts.orphanedRuns();
+    for (const id of fixed) {
+      await this.transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'stopped' });
+      const { queue } = await this.threads.meta(id);
+      if (queue) {
+        await this.threads.setQueue(id, afterRun(queue, 'stopped'));
+      }
+    }
+
+    return fixed;
+  }
+
+  /** Ensure a chat's transcript and meta are loaded into memory from the database. */
+  async ensure(threadId: string): Promise<ChatSnapshot> {
+    await this.flush(threadId);
+    let session = this.sessions.get(threadId);
+    if (session && !this.canSee(session)) {
+      throw new Error('Chat not found');
+    }
+
+    if (!session) {
+      // The chat must be this user's: the database narrows this lookup to their rows.
+      if (!(await this.threads.get(threadId))) {
+        throw new Error('Chat not found');
+      }
+
+      const [{ queue, usage }, items] = await Promise.all([this.threads.meta(threadId), this.transcripts.load(threadId)]);
+      // Re-check in case a live event created the session while awaiting.
+      session = this.sessions.get(threadId);
+      if (!session) {
+        session = new ChatSession({ ...fromItems(items), queue, usage }, this.highest);
+        this.sessions.set(threadId, session);
+        this.evict(threadId);
+      }
+    }
+
+    session.lastUsed = Date.now();
+
+    return { state: session.state, seq: session.seq };
+  }
+
+  /** Throws unless the chat is the current user's. For handlers that act on a chat by its id without otherwise reading it. */
+  async assertOwned(threadId: string): Promise<void> {
+    const session = this.sessions.get(threadId);
+    if (session ? !this.canSee(session) : !(await this.threads.get(threadId))) {
+      throw new Error('Chat not found');
+    }
+  }
+
+  /** A window starts listening. Returns the chats that are working now, so it can load them. Attaching twice is harmless. */
+  attach(sink: Sink): LiveChat[] {
+    this.sinks.add(sink);
+    this.sinkOwners.set(sink, currentOwnerId());
+
+    return [...this.sessions]
+      .filter(([, session]) => this.canSee(session) && (session.state.status === 'running' || session.state.status === 'approval'))
+      .map(([threadId, session]) => ({ threadId, status: session.state.status }));
+  }
+
+  detach(sink: Sink) {
+    this.sinks.delete(sink);
+    this.sinkOwners.delete(sink);
+  }
+
+  snapshot(threadId: string): ChatSnapshot {
+    const session = this.session(threadId);
+
+    return { state: session.state, seq: session.seq };
+  }
+
+  /** Something happened in a chat. `threadId` is the chat that works; an artifact draft is shown in the chat that owns the artifact. */
+  emit(threadId: string, event: AgentEvent) {
+    const session = this.session(threadId); // before saving: a session made now must not also replay this event
+    if (!NOT_SAVED.has(event.type) && !isMoment(event)) {
+      this.enqueueWrite(threadId, () => this.transcripts.appendEvent(threadId, event));
+    }
+
+    if (event.type === 'usage') {
+      const usage = { input: event.input, limit: event.limit };
+      this.enqueueWrite(threadId, () => this.threads.setUsage(threadId, usage));
+    }
+
+    if (TRANSIENT.has(event.type) || isMoment(event)) {
+      const target = event.type === 'artifact_draft' || event.type === 'artifact_changed' ? this.threads.cachedResourceThreadId(threadId) : threadId;
+      this.broadcast({ threadId: target, seq: this.sessions.get(target)?.seq ?? 0, at: Date.now(), transient: true, item: { kind: 'event', event } });
+
+      return;
+    }
+
+    this.apply(threadId, session, { kind: 'event', event });
+  }
+
+  /** The user sent a message. */
+  async user(
+    threadId: string,
+    text: string,
+    {
+      attachments,
+      checkpointId,
+      quiet = false,
+      replyTo,
+      focusHatId
+    }: { attachments: Attachment[]; checkpointId: string | null; quiet?: boolean; replyTo?: string; focusHatId?: string }
+  ): Promise<number> {
+    await this.ensure(threadId);
+    const session = this.session(threadId);
+    const id = await this.transcripts.appendUser(threadId, text, { attachments, checkpointId, quiet, replyTo, focusHatId });
+    this.apply(threadId, session, {
+      kind: 'user',
+      text,
+      ...(attachments.length ? { attachments } : {}),
+      ...(quiet ? { quiet } : {}),
+      ...(replyTo ? { replyTo } : {})
+    });
+
+    return id;
+  }
+
+  /** The chat was rewound: rebuild from the saved history, forget the context usage and the waiting messages, and tell the windows to replace what they have. */
+  async rewound(threadId: string): Promise<void> {
+    await this.flush(threadId);
+    const session = this.session(threadId);
+    await this.threads.setUsage(threadId, null);
+    await this.threads.setQueue(threadId, emptyQueue());
+    session.state = fromItems(await this.transcripts.load(threadId));
+    this.apply(threadId, session, { kind: 'reset', state: session.state });
+  }
+
+  // ---- Messages typed while the agent is busy. They are kept here, so a reload cannot lose them or stall them. ----
+
+  /** Returns false when the queue is full. */
+  enqueue(threadId: string, text: string, attachments: Attachment[], to?: string): boolean {
+    const queue = enqueue(this.queueOf(threadId), { id: randomUUID(), text: text.trim(), attachments, ...(to ? { to } : {}) });
+    if (!queue) {
+      return false;
+    }
+
+    this.setQueue(threadId, queue);
+
+    return true;
+  }
+
+  unqueue(threadId: string, id: string) {
+    this.setQueue(threadId, dequeue(this.queueOf(threadId), id));
+  }
+
+  /** A message for a sub-agent becomes one for the chat's agent. */
+  release(threadId: string, id: string) {
+    this.setQueue(threadId, release(this.queueOf(threadId), id));
+  }
+
+  /** One waiting message, taken off the queue wherever it is in it. Null if it is gone. */
+  take(threadId: string, id: string): Queued | null {
+    const taken = take(this.queueOf(threadId), id);
+    if (taken) {
+      this.setQueue(threadId, taken.rest);
+    }
+
+    return taken?.item ?? null;
+  }
+
+  clearQueue(threadId: string) {
+    this.setQueue(threadId, clearQueue());
+  }
+
+  resumeQueue(threadId: string) {
+    this.setQueue(threadId, resume(this.queueOf(threadId)));
+  }
+
+  /**
+   * The run just ended: a stop or error pauses the queue; otherwise this returns the next message to send, already taken off it.
+   * With `resumed`, the user lifted a pause: the agent is free after a stop or an error too, so the next message goes.
+   */
+  takeNext(threadId: string, resumed = false): Queued | null {
+    const status = this.session(threadId).state.status;
+    const queue = resumed ? this.queueOf(threadId) : afterRun(this.queueOf(threadId), status);
+    const free = resumed && (status === 'stopped' || status === 'error') ? 'idle' : status;
+    const next = nextToSend(queue, free);
+    this.setQueue(threadId, next ? next.rest : queue);
+
+    return next?.item ?? null;
+  }
+
+  private queueOf(threadId: string): Queue {
+    return this.session(threadId).state.queue ?? emptyQueue();
+  }
+
+  private setQueue(threadId: string, queue: Queue) {
+    const session = this.session(threadId);
+    if (queue === session.state.queue || (!session.state.queue && !queue.items.length && !queue.paused)) {
+      return;
+    }
+
+    this.enqueueWrite(threadId, () => this.threads.setQueue(threadId, queue));
+    this.apply(threadId, session, { kind: 'queue', queue });
+  }
+
+  /** The chat is gone. */
+  drop(threadId: string) {
+    this.enqueueWrite(threadId, async () => {
+      this.transcripts.forget(threadId);
+    });
+    this.sessions.delete(threadId);
+  }
+
+  private canSee(session: ChatSession): boolean {
+    return isUnscopedNow() || session.ownerId === currentOwnerId();
+  }
+
+  private session(threadId: string): ChatSession {
+    let session = this.sessions.get(threadId);
+    if (session && !this.canSee(session)) {
+      throw new Error('Chat not found');
+    }
+
+    if (!session) {
+      session = new ChatSession(fromItems([]), this.highest);
+      this.sessions.set(threadId, session);
+      this.evict(threadId);
+    }
+
+    session.lastUsed = Date.now();
+
+    return session;
+  }
+
+  /** Past the limit, the idle chats used longest ago leave memory. Never the one just asked for, never one that is working. */
+  private evict(keep: string) {
+    const idle = [...this.sessions].filter(([id, session]) => id !== keep && !session.busy).sort((left, right) => left[1].lastUsed - right[1].lastUsed);
+    for (const [id] of idle.slice(0, Math.max(0, idle.length + 1 - this.maxIdle))) {
+      this.sessions.delete(id);
+    }
+  }
+
+  private apply(threadId: string, session: ChatSession, item: SessionItem) {
+    const at = Date.now();
+    session.state = foldItem(session.state, item, at);
+    session.seq++;
+    this.highest = Math.max(this.highest, session.seq);
+    this.broadcast({ threadId, seq: session.seq, at, item });
+  }
+
+  private broadcast(delta: ChatDelta) {
+    // A delta goes to the windows of the chat's owner only.
+    const owner = this.sessions.get(delta.threadId)?.ownerId ?? currentOwnerId();
+    for (const sink of [...this.sinks]) {
+      if (!sink.alive()) {
+        this.sinks.delete(sink);
+        this.sinkOwners.delete(sink);
+      } else if (this.sinkOwners.get(sink) === owner) {
+        sink.send(delta);
+      }
+    }
+  }
+}

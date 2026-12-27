@@ -1,0 +1,85 @@
+{
+  "tables": {
+    "comments": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "references": {
+            "table": "threads",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "parent_id": {
+          "type": "integer",
+          "references": {
+            "table": "comments",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "quote": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "anchor": {
+          "type": "text"
+        },
+        "original_quote": {
+          "type": "text"
+        },
+        "pin": {
+          "type": "text"
+        },
+        "block_ids": {
+          "type": "json"
+        },
+        "block_text": {
+          "type": "text"
+        },
+        "body": {
+          "type": "text",
+          "notNull": true
+        },
+        "author": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "resolved": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "doc_id": {
+          "type": "integer",
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": [
+        {
+          "name": "comments_thread",
+          "columns": ["thread_id", "id"]
+        }
+      ]
+    }
+  }
+}

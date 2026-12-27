@@ -1,0 +1,29 @@
+{
+  "name": "@mempengy/features",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@betteroffice/pptx-react": "0.7.1",
+    "@betteroffice/xlsx-react": "0.7.1",
+    "@colbymchenry/codegraph": "1.6.7",
+    "@dagrejs/dagre": "^3.1.5",
+    "@langchain/core": "^1.5.6",
+    "@mempengy/core": "*",
+    "@mempengy/feature-api": "*",
+    "@mempengy/shared": "*",
+    "@mempengy/ui": "*",
+    "@preact/signals": "^2.12.0",
+    "@trycua/cua-driver": "0.82.1",
+    "@xyflow/react": "^13.1.0",
+    "electron": "^45.8.2",
+    "highlight.js": "^11.13.0",
+    "kysely": "^0.29.10",
+    "langchain": "^1.6.13",
+    "lucide-preact": "^1.94.0",
+    "preact": "^11.3.0",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
+  }
+}

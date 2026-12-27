@@ -1,0 +1,92 @@
+# Run from the repository root: `electron-builder --config apps/desktop/electron-builder.yml` (scripts/release.sh does). The project
+# directory stays the root, whose package.json is the packaging manifest (main: out/main/index.js, and every runtime dependency).
+appId: com.mempengy.work
+productName: Mempengy Work
+protocols:
+  - name: Mempengy Work
+    schemes:
+      - mempengy
+# No spaces (GitHub rewrites them in release files), and the architecture always in the name.
+artifactName: Mempengy-Work-${version}-${arch}.${ext}
+directories:
+  output: release
+  buildResources: apps/desktop/build
+files:
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - THIRD-PARTY-NOTICES.md
+  - package.json
+  # CodeGraph runs in the app's own Node; its platform package also carries a 117 MB Node binary and a CLI launcher this app never starts.
+  - '!node_modules/@colbymchenry/codegraph-*/node'
+  - '!node_modules/@colbymchenry/codegraph-*/node.exe'
+  - '!node_modules/@colbymchenry/codegraph-*/bin/**'
+  # @langchain/langgraph-sdk bundles p-retry/p-queue/etc. under dist/node_modules/.pnpm,
+  # which electron-builder's NodeModuleCopyHelper skips unconditionally ("node_modules").
+  - from: node_modules/@langchain/langgraph-sdk/dist/node_modules
+    to: node_modules/@langchain/langgraph-sdk/dist/node_modules
+    filter:
+      - '**/*'
+  # CodeGraph's platform package carries its own dependencies (web-tree-sitter and the language grammars) in lib/node_modules, which
+  # the same copy helper skips: without them CodeGraph fails to load with "Cannot find module 'web-tree-sitter'". Each release builds
+  # on a machine of its own platform and architecture, which has only that platform package installed. asarUnpack below keeps these
+  # out of app.asar, where CodeGraph's unpacked code can require them and web-tree-sitter can read the grammar files.
+  - from: node_modules/@colbymchenry/codegraph-${platform}-${arch}/lib/node_modules
+    to: node_modules/@colbymchenry/codegraph-${platform}-${arch}/lib/node_modules
+    filter:
+      - '**/*'
+  # Shipped by extraResources below instead.
+  - '!node_modules/@betteroffice/fonts-*/**'
+# Better Office's native engines read the font packs from disk in Rust, which cannot see into app.asar. asarUnpack is not enough:
+# the packages are found with require.resolve, which still answers with the app.asar path. Beside the archive, in
+# Resources/node_modules, Node's usual lookup finds them at their real path.
+extraResources:
+  # The built-in skills, outside app.asar so that they can be copied to where shell commands read them.
+  - from: skills
+    to: skills
+  - from: node_modules/@betteroffice
+    to: node_modules/@betteroffice
+    filter:
+      - 'fonts-*/**'
+asar: true
+asarUnpack:
+  - 'node_modules/@vscode/ripgrep-*/**'
+  - 'node_modules/@ast-grep/cli-*/**'
+  - 'node_modules/@colbymchenry/codegraph-*/**'
+  - 'node_modules/@napi-rs/canvas-*/**'
+  - 'node_modules/@betteroffice/pptx-native*/**'
+  - 'node_modules/@trycua/cua-driver*/**'
+  - 'node_modules/@ubjs/**'
+  - '**/*.node'
+mac:
+  category: public.app-category.developer-tools
+  icon: packages/themes/src/pengy-default/assets/icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: apps/desktop/build/entitlements.mac.plist
+  entitlementsInherit: apps/desktop/build/entitlements.mac.plist
+  # The `mempengy` shell command, which Settings links into the PATH.
+  extraResources:
+    - from: apps/desktop/build/bin
+      to: bin
+  # Lets a folder be dropped on the Dock icon, or opened with the app from Finder. `Alternate` leaves Finder the default.
+  extendInfo:
+    CFBundleDocumentTypes:
+      - CFBundleTypeName: Folder
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Alternate
+        LSItemContentTypes:
+          - public.folder
+  target:
+    - dmg
+    - zip
+dmg:
+  title: '${productName} ${version}'
+win:
+  icon: packages/themes/src/pengy-default/assets/icon.png
+  target:
+    - nsis
+linux:
+  icon: packages/themes/src/pengy-default/assets/icon.png
+  target:
+    - AppImage

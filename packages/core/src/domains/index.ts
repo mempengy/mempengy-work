@@ -1,0 +1,80 @@
+import { openDatabaseHandle, type DatabaseBackend, type DatabaseHandle, type DomainMigrationSpec, type SchemaDef } from '../storage';
+import { deriveOwnership, OwnerScopePlugin } from '../ownership';
+import { migrations as artifactsMigrations } from './artifacts/migrations';
+import { schema as artifactsSchema } from './artifacts/schema';
+import type { ArtifactsTables } from './artifacts/tables';
+import { migrations as checkpointsMigrations } from './checkpoints/migrations';
+import { schema as checkpointsSchema } from './checkpoints/schema';
+import type { CheckpointsTables } from './checkpoints/tables';
+import { migrations as commentsMigrations } from './comments/migrations';
+import { schema as commentsSchema } from './comments/schema';
+import type { CommentsTables } from './comments/tables';
+import { migrations as threadsMigrations } from './threads/migrations';
+import { schema as threadsSchema } from './threads/schema';
+import type { ThreadsTables } from './threads/tables';
+import { migrations as usageMigrations } from './usage/migrations';
+import { schema as usageSchema } from './usage/schema';
+import type { UsageTables } from './usage/tables';
+import { migrations as workspacesMigrations } from './workspaces/migrations';
+import { schema as workspacesSchema } from './workspaces/schema';
+import type { WorkspacesTables } from './workspaces/tables';
+
+export type {
+  ArtifactClaimWaitsTable,
+  ArtifactClaimsTable,
+  ArtifactsTable,
+  ArtifactVersionsTable,
+  DocBlocksTable,
+  DocBlockVersionsTable
+} from './artifacts/tables';
+export type { LgCheckpointsTable, LgWritesTable } from './checkpoints/tables';
+export type { CommentsTable } from './comments/tables';
+export type { ChatModesTable, ItemsTable, SideChatsTable, ThreadKind, ThreadMetaTable, ThreadsTable, TitleSource } from './threads/tables';
+export type { BlobUsageTable, TokenUsageTable } from './usage/tables';
+export type { ProjectsTable, WorkspacesTable } from './workspaces/tables';
+
+/** Union of all core domain tables. Each domain owns its own schema and migrations. */
+export type AppDatabase = WorkspacesTables & ThreadsTables & ArtifactsTables & CommentsTables & CheckpointsTables & UsageTables;
+
+export type AppDb = DatabaseHandle<AppDatabase>;
+
+/** Declarative schemas for all core domains in FK dependency order. */
+export const DOMAIN_SCHEMAS: readonly { readonly id: string; readonly schema: SchemaDef }[] = [
+  { id: 'workspaces', schema: workspacesSchema },
+  { id: 'threads', schema: threadsSchema },
+  { id: 'artifacts', schema: artifactsSchema },
+  { id: 'comments', schema: commentsSchema },
+  { id: 'checkpoints', schema: checkpointsSchema },
+  { id: 'usage', schema: usageSchema }
+];
+
+/**
+ * The agent's saved graph state is keyed by chat id alone, with no row of its own to carry an owner. It is reached only by a run, and a run
+ * starts only after the chat was found to be the caller's, so these two tables are left out of the per-query rule on purpose.
+ */
+const CHECKPOINT_TABLES = ['lg_checkpoints', 'lg_writes'];
+
+/** Which core tables belong to a user, and how. Every query on them is narrowed to the current owner. */
+export const APP_OWNERSHIP = deriveOwnership(
+  DOMAIN_SCHEMAS.map((domain) => domain.schema),
+  {},
+  CHECKPOINT_TABLES
+);
+
+/** Ordered core domain migrations (FK parents before children). Each domain maintains its own migration table. */
+export const DOMAIN_MIGRATIONS: readonly DomainMigrationSpec[] = [
+  { id: 'workspaces', migrations: workspacesMigrations },
+  { id: 'threads', migrations: threadsMigrations },
+  { id: 'artifacts', migrations: artifactsMigrations },
+  { id: 'comments', migrations: commentsMigrations },
+  { id: 'checkpoints', migrations: checkpointsMigrations },
+  { id: 'usage', migrations: usageMigrations }
+];
+
+/** Opens the application database and runs every domain's own migrations. */
+export async function openAppDatabase(backend: DatabaseBackend): Promise<AppDb> {
+  // Migrations run on the plain handle: they set up every user's tables and must not be narrowed to one user.
+  const handle = await openDatabaseHandle<AppDatabase>(backend, DOMAIN_MIGRATIONS);
+
+  return Object.assign(handle.withPlugin(new OwnerScopePlugin(APP_OWNERSHIP.map)), { primitives: handle.primitives, compiler: handle.compiler });
+}

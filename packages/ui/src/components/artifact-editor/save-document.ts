@@ -1,0 +1,90 @@
+import { api } from '@/api';
+import { markSeen } from '@/docs';
+import { tellDocSaved } from '../editor-state';
+import { ipcErrorMessage } from '@/lib/errors';
+
+import { diffTextBlocks } from '@mempengy/shared/block-write';
+import { readEditorBlocks } from '../doc-editor/block-sync';
+import type { Synced } from './synced';
+import type { DocContent } from './use-doc-content';
+
+type SaveJob = { content: DocContent; synced: Synced; text: Promise<string>; ids: string[]; id: string; docId: number };
+
+type SendJob = { synced: Synced; md: string; from: string; ids: string[]; id: string; docId: number };
+
+/** Sends the blocks that changed, under the IDs the editor and the store share. */
+async function sendText({ synced, md, from, ids, id, docId }: SendJob) {
+  const current = synced.blocks ? readEditorBlocks(md, ids, synced.titleId, () => crypto.randomUUID()) : null;
+  if (!current || !synced.blocks) {
+    synced.text = from; // try again with the next save
+    throw new Error('The editor and the document do not hold the same blocks, so nothing was saved.');
+  }
+
+  const saved = await api.artifacts.saveBlocks(id, docId, diffTextBlocks(synced.blocks, current.blocks)).catch((e) => {
+    synced.text = from;
+    throw e;
+  });
+  if (saved?.version === synced.version) {
+    synced.blocks = current.blocks;
+    synced.titleId = current.titleId;
+  }
+
+  return saved;
+}
+
+/** Writes the editor's text to the store, if it differs from what the two last agreed on. */
+async function writeText({ content, synced, text, ids, id, docId }: SaveJob) {
+  const md = await text;
+  const from = synced.text;
+  if (md === from) {
+    return;
+  }
+
+  synced.text = md;
+  const saved = await sendText({ synced, md, from, ids, id, docId });
+
+  tellDocSaved(id, docId, content.sync);
+  if (content.sync.current === synced) {
+    content.failed.current = false;
+    content.setSaveError('');
+    void content.loadComments(id, docId); // the edit may have moved what a comment is on
+  }
+
+  const list = await api.artifacts.list(id);
+  markSeen(id, list); // the title may have followed the first heading
+
+  if (!saved) {
+    return;
+  }
+
+  // The agent wrote while the user was typing: bring its changes, now merged with the user's, into the editor.
+  if (saved.version === synced.version) {
+    synced.stored = saved.markdown;
+  } else if (content.sync.current === synced) {
+    await content.show(saved);
+  }
+}
+
+/** Queues a save of what the editor holds now behind the ones already running. */
+export function queueSave(content: DocContent, id: string | null, docId: number) {
+  const synced = content.sync.current;
+  if (!id || !content.has) {
+    return synced.saving;
+  }
+
+  const text = content.read(); // read now: by the time it is this save's turn the editor may show another document
+  const ids = content.readIds();
+  synced.saving = synced.saving
+    .then(() => writeText({ content, synced, text, ids, id, docId }))
+    .catch((e) => {
+      console.error('Could not save the document', e);
+      if (content.sync.current !== synced) {
+        return;
+      } // another document is open by now
+
+      content.failed.current = synced.text !== '';
+      content.setSaveError(ipcErrorMessage(e));
+    });
+
+  return synced.saving;
+}

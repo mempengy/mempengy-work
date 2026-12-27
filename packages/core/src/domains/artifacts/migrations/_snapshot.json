@@ -1,0 +1,330 @@
+{
+  "tables": {
+    "artifacts": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "references": {
+            "table": "threads",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "title": {
+          "type": "text",
+          "notNull": true
+        },
+        "markdown": {
+          "type": "text",
+          "notNull": true
+        },
+        "version": {
+          "type": "integer",
+          "notNull": true
+        },
+        "revision": {
+          "type": "integer",
+          "notNull": true,
+          "default": 1
+        },
+        "updated_at": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "user_edited": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        },
+        "kind": {
+          "type": "string",
+          "length": 64,
+          "notNull": true,
+          "default": "doc"
+        },
+        "blob_key": {
+          "type": "string",
+          "length": 191
+        },
+        "format": {
+          "type": "string",
+          "length": 64
+        },
+        "actor": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "persona"
+        },
+        "created_at": {
+          "type": "bigint"
+        },
+        "author": {
+          "type": "string",
+          "length": 191
+        },
+        "author_name": {
+          "type": "text"
+        },
+        "editor": {
+          "type": "string",
+          "length": 191
+        },
+        "editor_name": {
+          "type": "text"
+        }
+      },
+      "indexes": [
+        {
+          "name": "artifacts_thread",
+          "columns": ["thread_id", "updated_at"]
+        }
+      ],
+      "fullTextIndexes": [
+        {
+          "name": "artifacts_fts",
+          "columns": [
+            "title",
+            {
+              "column": "markdown",
+              "as": "body",
+              "whenIn": {
+                "column": "kind",
+                "values": ["doc", "file"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "artifact_versions": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "doc_id": {
+          "type": "integer",
+          "notNull": true,
+          "references": {
+            "table": "artifacts",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "version": {
+          "type": "integer",
+          "notNull": true
+        },
+        "title": {
+          "type": "text",
+          "notNull": true
+        },
+        "markdown": {
+          "type": "text",
+          "notNull": true
+        },
+        "blob_key": {
+          "type": "string",
+          "length": 191
+        },
+        "at": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "actor": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "persona"
+        }
+      },
+      "indexes": [
+        {
+          "name": "artifact_versions_doc",
+          "columns": ["doc_id", "id"]
+        }
+      ]
+    },
+    "doc_blocks": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "artifact_id": {
+          "type": "integer",
+          "notNull": true,
+          "references": {
+            "table": "artifacts",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "position": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "text": {
+          "type": "text",
+          "notNull": true
+        },
+        "tight": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        },
+        "changed_in": {
+          "type": "integer",
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": [
+        {
+          "name": "doc_blocks_artifact",
+          "columns": ["artifact_id", "position"]
+        }
+      ]
+    },
+    "doc_block_versions": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "version_id": {
+          "type": "integer",
+          "notNull": true,
+          "references": {
+            "table": "artifact_versions",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "block_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "position": {
+          "type": "integer",
+          "notNull": true
+        },
+        "text": {
+          "type": "text",
+          "notNull": true
+        },
+        "tight": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": [
+        {
+          "name": "doc_block_versions_version",
+          "columns": ["version_id", "position"]
+        }
+      ]
+    },
+    "artifact_claim_waits": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "artifact_id": {
+          "type": "integer",
+          "notNull": true,
+          "references": {
+            "table": "artifacts",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "part": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "block_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "actor": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "artifact_claim_waits_place",
+          "columns": ["artifact_id", "actor", "part", "block_id"],
+          "unique": true
+        }
+      ]
+    },
+    "artifact_claims": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "artifact_id": {
+          "type": "integer",
+          "notNull": true,
+          "references": {
+            "table": "artifacts",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "part": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "block_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "actor": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "expires_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "artifact_claims_block",
+          "columns": ["artifact_id", "part", "block_id"],
+          "unique": true
+        }
+      ]
+    }
+  }
+}

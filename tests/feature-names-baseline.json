@@ -1,0 +1,33 @@
+{
+  "packages/core/src/agent/documents/documents.ts": {
+    "office": 9
+  },
+  "packages/core/src/agent/tools/doc-tools.ts": {
+    "office": 4
+  },
+  "packages/core/src/artifact-rows.ts": {
+    "office": 2
+  },
+  "packages/core/src/plugins/contents.ts": {
+    "lsp": 1
+  },
+  "packages/shared/src/attachments.ts": {
+    "office": 2
+  },
+  "packages/themes/src/pengy-default/copy/en/system.ts": {
+    "lsp": 1
+  },
+  "packages/ui/src/components/FilePreview.tsx": {
+    "office": 4
+  },
+  "packages/ui/src/components/file-format.ts": {
+    "office": 5
+  },
+  "packages/ui/src/dev/fake-demos.ts": {
+    "memory": 1,
+    "web": 2
+  },
+  "packages/ui/src/dev/fake-files.ts": {
+    "office": 10
+  }
+}

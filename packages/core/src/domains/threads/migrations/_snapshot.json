@@ -1,0 +1,208 @@
+{
+  "tables": {
+    "threads": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "title": {
+          "type": "text",
+          "notNull": true
+        },
+        "title_source": {
+          "type": "string",
+          "length": 64
+        },
+        "kind": {
+          "type": "string",
+          "length": 64
+        },
+        "workspace": {
+          "type": "text"
+        },
+        "model": {
+          "type": "text",
+          "notNull": true
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "updated_at": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "project_id": {
+          "type": "string",
+          "length": 191
+        },
+        "parent_thread_id": {
+          "type": "string",
+          "length": 191
+        },
+        "workspace_id": {
+          "type": "string",
+          "length": 191
+        },
+        "mode": {
+          "type": "string",
+          "length": 64,
+          "notNull": true,
+          "default": "work"
+        },
+        "plan": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        },
+        "permission": {
+          "type": "string",
+          "length": 64
+        },
+        "sandbox": {
+          "type": "boolean"
+        }
+      },
+      "indexes": [
+        {
+          "name": "threads_updated",
+          "columns": ["updated_at"]
+        },
+        {
+          "name": "threads_owner",
+          "columns": ["owner_id", "updated_at"]
+        }
+      ],
+      "fullTextIndexes": [
+        {
+          "name": "thread_titles_fts",
+          "columns": ["title"]
+        }
+      ]
+    },
+    "items": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "references": {
+            "table": "threads",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "kind": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "json": {
+          "type": "json",
+          "notNull": true
+        },
+        "at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "items_thread",
+          "columns": ["thread_id", "id"]
+        }
+      ],
+      "fullTextIndexes": [
+        {
+          "name": "items_fts",
+          "columns": [
+            {
+              "column": "json",
+              "as": "text",
+              "jsonField": "text"
+            }
+          ]
+        }
+      ]
+    },
+    "thread_meta": {
+      "columns": {
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true,
+          "references": {
+            "table": "threads",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "queue": {
+          "type": "json"
+        },
+        "usage": {
+          "type": "json"
+        }
+      }
+    },
+    "chat_modes": {
+      "columns": {
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "references": {
+            "table": "threads",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "feature": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        }
+      },
+      "primaryKey": ["thread_id", "feature"]
+    },
+    "side_chats": {
+      "columns": {
+        "thread_id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true,
+          "references": {
+            "table": "threads",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "source_type": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "source_label": {
+          "type": "text",
+          "notNull": true
+        },
+        "quote": {
+          "type": "text",
+          "notNull": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "paths": {
+      "@/*": ["./packages/ui/src/*"],
+      "react": ["./node_modules/preact/compat"],
+      "react-dom": ["./node_modules/preact/compat"],
+      "@mempengy/hub-sdk": ["./packages/hub-sdk/src/index.ts"],
+      "@mempengy/hub-sdk/*": ["./packages/hub-sdk/src/*"],
+      "@mempengy/model-authorizer-groups": ["./modules/model-authorizer-groups/src/index.ts"],
+      "@mempengy/model-authorizer-groups/package.json": ["./modules/model-authorizer-groups/package.json"],
+      "@mempengy/authenticator-token": ["./modules/authenticator-token/src/index.ts"],
+      "@mempengy/authenticator-token/package.json": ["./modules/authenticator-token/package.json"],
+      "@mempengy/authenticator-oidc": ["./modules/authenticator-oidc/src/index.ts"],
+      "@mempengy/authenticator-oidc/package.json": ["./modules/authenticator-oidc/package.json"],
+      "@mempengy/authenticator-oauth2": ["./modules/authenticator-oauth2/src/index.ts"],
+      "@mempengy/authenticator-oauth2/package.json": ["./modules/authenticator-oauth2/package.json"],
+      "@mempengy/authenticator-saml": ["./modules/authenticator-saml/src/index.ts"],
+      "@mempengy/authenticator-saml/package.json": ["./modules/authenticator-saml/package.json"],
+      "@mempengy/shared/*": ["./packages/shared/src/*"],
+      "@mempengy/themes/*": ["./packages/themes/src/*"],
+      "@mempengy/core/*": ["./packages/core/src/*"],
+      "@mempengy/ui/*": ["./packages/ui/src/*"],
+      "@mempengy/feature-api/*": ["./packages/feature-api/src/*"],
+      "@mempengy/features/*": ["./packages/features/src/*"],
+      "@mempengy/server/*": ["./apps/server/src/*"],
+      "@mempengy/desktop/*": ["./apps/desktop/src/*"],
+      "@mempengy/cli/*": ["./apps/cli/src/*"],
+      "@mempengy/web/*": ["./apps/web/src/*"]
+    }
+  },
+  "include": ["apps", "packages", "tools/build", "tests", "tools/evals"]
+}

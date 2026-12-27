@@ -1,0 +1,25 @@
+{
+  "name": "@mempengy/authenticator-saml",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mempengy authenticator for SAML 2.0: service provider metadata, signed responses, replay protection, groups from attributes.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "@node-saml/node-saml": "^5.0.0"
+  },
+  "peerDependencies": {
+    "@mempengy/hub-sdk": "^0.1.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

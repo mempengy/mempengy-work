@@ -1,0 +1,23 @@
+import type { AgentEvent } from '@mempengy/shared/events';
+import { contextLimit, summarizationFor, MIN_LIMIT } from '@mempengy/core/agent/context';
+import { applyEvent as apply, emptyState as init } from '@mempengy/shared/transcript';
+
+let bad = 0;
+const ok = (isPassing: boolean, label: string) => (isPassing ? console.log('ok  ', label) : (bad++, console.log('FAIL', label)));
+ok(contextLimit('anthropic:claude-sonnet-4') === 200_000, 'claude family');
+ok(contextLimit('opencode-go:glm-5.3-flash') === 128_000, 'glm family');
+ok(contextLimit('ollama:llama3') === 32_000, 'ollama is capped');
+ok(contextLimit('openrouter:unknown-thing') === 128_000, 'unknown gets default');
+ok(contextLimit('x:y', { 'x:y': 50_000 }) === 50_000, 'override wins');
+ok(contextLimit('x:y', { 'x:y': 1000 }) === MIN_LIMIT, 'override floor');
+const middleware = summarizationFor(100_000);
+ok(middleware.trigger[0].value === 75_000 && middleware.keep.value === 10_000, 'trigger 75%, keep 10%');
+const now = summarizationFor(100_000, 0.75, true);
+ok(now.trigger[0].value === 1 && now.keep.value === 1, 'a compaction the user asked for runs at any size and keeps the least');
+ok(middleware.trigger[0].value === 75_000 && middleware.keep.value === 10_000, 'and leaves the other limits alone');
+let state = init();
+state = apply(state, { type: 'usage', input: 5000, limit: 8000 } as AgentEvent);
+state = apply(state, { type: 'compacted' } as AgentEvent);
+ok(state.usage?.input === 5000 && state.blocks.some((block) => block.kind === 'compacted'), 'transcript keeps usage and marker');
+console.log(bad ? `${bad} failed` : 'context: all checks passed');
+process.exit(bad ? 1 : 0);

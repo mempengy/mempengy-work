@@ -1,0 +1,131 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import", "react", "unicorn"],
+  "categories": {
+    "correctness": "off"
+  },
+  "ignorePatterns": [".claude/**", "out/**", "release/**", "build/**"],
+  "rules": {
+    "no-unused-vars": "error",
+    "prefer-const": "error",
+    "no-var": "error",
+    "eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
+    "typescript/consistent-type-imports": "error",
+    "import/no-duplicates": "error",
+    "react/rules-of-hooks": "error",
+    "max-lines": [
+      "warn",
+      {
+        "max": 400
+      }
+    ],
+    "max-lines-per-function": [
+      "warn",
+      {
+        "max": 80
+      }
+    ],
+    "max-params": [
+      "warn",
+      {
+        "max": 4
+      }
+    ],
+    "max-depth": [
+      "warn",
+      {
+        "max": 3
+      }
+    ],
+    "no-nested-ternary": "warn",
+    "typescript/no-explicit-any": "warn",
+    "react/exhaustive-deps": "warn",
+    "@stylistic/padding-line-between-statements": [
+      "warn",
+      {
+        "blankLine": "always",
+        "prev": "import",
+        "next": "*"
+      },
+      {
+        "blankLine": "any",
+        "prev": "import",
+        "next": "import"
+      },
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": ["function", "class", "export"]
+      },
+      {
+        "blankLine": "always",
+        "prev": ["function", "class"],
+        "next": "*"
+      },
+      {
+        "blankLine": "always",
+        "prev": "multiline-block-like",
+        "next": "*"
+      },
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": "return"
+      },
+      {
+        "blankLine": "any",
+        "prev": "export",
+        "next": "export"
+      }
+    ],
+    "@stylistic/lines-between-class-members": [
+      "warn",
+      "always",
+      {
+        "exceptAfterSingleLine": true
+      }
+    ],
+    "curly": ["error", "all"],
+    "id-length": [
+      "warn",
+      {
+        "min": 2,
+        "properties": "never",
+        "exceptions": ["i", "j", "e", "_"]
+      }
+    ],
+    "id-denylist": ["warn", "data", "tmp", "temp", "obj", "val", "arr", "res", "ret", "info", "stuff", "thing"],
+    "no-else-return": "error",
+    "no-lonely-if": "error",
+    "no-unneeded-ternary": "error",
+    "react/self-closing-comp": "error",
+    "object-shorthand": "error",
+    "no-param-reassign": "error",
+    "no-sequences": "warn",
+    "no-multi-assign": "warn",
+    "prefer-template": "warn",
+    "unicorn/no-await-expression-member": "warn",
+    "complexity": [
+      "warn",
+      {
+        "max": 15
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["tests/**", "src/themes/*/copy/**"],
+      "rules": {
+        "max-lines": "off",
+        "max-lines-per-function": "off"
+      }
+    }
+  ],
+  "jsPlugins": ["@stylistic/eslint-plugin"]
+}

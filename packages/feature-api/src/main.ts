@@ -1,0 +1,115 @@
+/**
+ * What the main half of a feature may use from the core. This file only re-exports, so the core can move any of it as long as it keeps
+ * these names. A feature imports from here and from nowhere else in `src/`, unless its manifest declares capabilities (see
+ * `CAPABILITIES` in `src/shared/contrib.ts`). Add to it deliberately, one name at a time.
+ */
+
+// Describing and running a feature.
+export { implement } from '@mempengy/core/contrib-host/types';
+export type { FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature, SandboxHandle } from '@mempengy/core/contrib-host/types';
+export {
+  col,
+  defineSchema,
+  insertReturningId,
+  type BlobMeta,
+  type BlobRecord,
+  type BlobStore,
+  type ColumnDef,
+  type FeatureDb,
+  type FullTextColumnDef,
+  type FullTextIndexDef,
+  type IndexDef,
+  type MigrationBuilder,
+  type MigrationFile,
+  type NamedMigrations,
+  type SchemaDef,
+  type TableDef
+} from '@mempengy/core/storage';
+export type { AppDb } from '@mempengy/core/domains';
+
+// Writing the agent's tools.
+export { safe, threadOf, workspaceOf } from '@mempengy/core/agent/tools/tool-helpers';
+export type { ToolConfig } from '@mempengy/core/agent/tools/tool-helpers';
+export { authorArg, baseVersionArg, idArg, replaceArg, titleArg } from '@mempengy/core/agent/tools/artifact-args';
+export { assertWritable, foldersOf, rootFor, writableFoldersOf } from '@mempengy/core/agent/roots';
+export { inWorkspace, relativeTo } from '@mempengy/core/agent/workspace-path';
+
+// Serving files to pages.
+export { FILE_SCHEME } from '@mempengy/core/file-scheme';
+export { printHtmlToPdf } from '@mempengy/core/export/print-html';
+
+// Keeping files, and running git.
+export { readJson, readText, writeAtomic, writeJson } from '@mempengy/core/json-file';
+export { gitExec, gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS } from '@mempengy/core/git';
+export type { GitExecOptions, GitExecResult } from '@mempengy/core/git';
+
+// Models.
+export { CustomOpenAIProvider } from '@mempengy/core/agent/providers';
+export type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '@mempengy/core/agent/providers';
+export type { ModelInfo, ModelProfile, ProfileSettings } from '@mempengy/core/agent/profiles';
+
+// What the browser uses.
+export { CURSOR_PAINTER } from '@mempengy/core/agent-cursor';
+export { CONTENT_TYPES, frameCsp } from '@mempengy/core/frame-policy';
+export { thumbnail } from '@mempengy/core/thumbnail';
+
+// What the office uses.
+export { refuseAmbiguous } from '@mempengy/core/agent/tools/artifact-session';
+export { ClaimGuard } from '@mempengy/core/agent/tools/claim-guard';
+export type { ClaimAccess } from '@mempengy/core/agent/tools/claim-guard';
+export { PAGE_ONLY, placeless } from '@mempengy/core/agent/tools/claim-rules';
+export type { Part, PartRules } from '@mempengy/core/agent/tools/claim-rules';
+export { inFolders } from '@mempengy/core/agent/tools/doc-tools';
+export type { ArtifactStore } from '@mempengy/core/artifacts';
+export type { AnchoredComment, FileEngine, FollowedAnchor } from '@mempengy/core/file-engine';
+export { extractText } from '@mempengy/core/agent/documents/documents';
+
+// OAuth 2.0 flows (PKCE loopback & Device Authorization Grant).
+export {
+  DeviceAuthError,
+  isSafeAuthUrl,
+  pollDeviceToken,
+  refreshAccessToken,
+  startDeviceAuth,
+  type DeviceAuthorization,
+  type DeviceCodeFlowConfig,
+  type OAuthTokenResult
+} from '@mempengy/core/agent/providers/auth/device-code';
+export {
+  buildPkceAuthorizeUrl,
+  exchangePkceCode,
+  generatePkcePair,
+  listenForPkceCallback,
+  type PkceFlowConfig
+} from '@mempengy/core/agent/providers/auth/pkce';
+// What the a2ui uses.
+export { ArtifactSession } from '@mempengy/core/agent/tools/artifact-session';
+
+// What the computer uses.
+export { AGENT_CURSOR_COLOR, CURSOR_DRAG_MS, CURSOR_MOVE_MS } from '@mempengy/core/agent-cursor';
+export { KEEP_SCREENSHOTS } from '@mempengy/core/agent/screenshots';
+export type { FirstPartyStartDeps } from '@mempengy/core/first-party';
+export { markOverlay } from '@mempengy/core/overlay-windows';
+
+// What the flow uses.
+
+// What the html uses.
+
+// What the huddle uses.
+export type { AgentExtension } from '@mempengy/core/agent/extension';
+export { SILENT_MARKER } from '@mempengy/core/agent/silent';
+export { Changed } from '@mempengy/core/changes';
+export type { Wait } from '@mempengy/core/claim-line';
+export { ClaimStore, locksOf } from '@mempengy/core/claims';
+export type { CommentStore } from '@mempengy/core/comments';
+export type { ThreadStore } from '@mempengy/core/db';
+export { lineOfAnchor } from '@mempengy/core/file-engine';
+export type { FirstPartyFeature } from '@mempengy/core/first-party';
+export type { RunHooks, TurnOutcome, UserMessage } from '@mempengy/core/run-hooks';
+export type { Settings } from '@mempengy/core/settings';
+export type { SettingsFile } from '@mempengy/core/settings-file';
+export type { Fork, ThreadHooks } from '@mempengy/core/thread-hooks';
+export type { TranscriptStore } from '@mempengy/core/transcript-store';
+export type { ImportShift } from '@mempengy/core/transfer/shift';
+
+// What the worker uses.

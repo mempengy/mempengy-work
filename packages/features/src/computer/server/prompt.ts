@@ -1,0 +1,3 @@
+/** For chats that are offered the computer: it says the feature is there before any of its tools are loaded. */
+export const COMPUTER_NOTE =
+  'You can ask to see and control other apps on this Mac. When work needs a desktop app and no file, command, connector or browser tool can do it, call computer_request_access. High-risk apps (terminals, code editors, browsers, password managers, System Settings, other AI agents) need naming in its high_risk_apps. Do not use osascript, AppleScript, `open`, screencapture or unsandboxed commands to see or control apps instead. If access is refused or switched off, say so.';

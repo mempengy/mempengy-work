@@ -1,0 +1,28 @@
+{
+  "name": "@mempengy/hub-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Contract types, helpers and conformance checks for Mempengy server modules: authenticators, provisioners and model authorizers.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./authenticator": "./src/authenticator.ts",
+    "./provisioner": "./src/provisioner.ts",
+    "./model-authorizer": "./src/model-authorizer.ts",
+    "./context": "./src/context.ts",
+    "./errors": "./src/errors.ts",
+    "./json": "./src/json.ts",
+    "./version": "./src/version.ts",
+    "./testing": "./src/testing/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  }
+}

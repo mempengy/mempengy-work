@@ -1,0 +1,466 @@
+import { rememberForChat } from './agent/network-approvals';
+import type { Attachment } from '@mempengy/shared/attachments';
+import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions, ThreadMode } from '@mempengy/shared/events';
+import { chatModelOf } from '@mempengy/shared/ipc/settings';
+import { type RunOverrides, capped } from './run-hooks';
+import { forChat, type Queue } from '@mempengy/shared/queue';
+import { splitQuotes } from '@mempengy/shared/quotes';
+import { findTask, pendingApproval, pendingAsk } from '@mempengy/shared/transcript';
+import { errorMessage } from '@mempengy/shared/errors';
+import { editedPath } from '@mempengy/shared/policy';
+import { NO_MODEL, turnOutcome } from './run-turns';
+import { RunSteering } from './run-steering';
+import { threadSandbox } from './thread-sandbox';
+import { Wakes } from './run-wakes';
+
+export { type RunDeps } from './run-turns';
+export { MAX_WAKES } from './run-wakes';
+
+/**
+ * Starts, continues and stops the agent's runs. Every event a run produces goes to the chat's session, which saves it and
+ * shows it to the windows. Messages sent meanwhile join the run after its next tool calls; any still waiting when it ends
+ * are sent next, one at a time.
+ */
+export class RunCoordinator extends RunSteering {
+  /** Which chats start a turn when their background work ends, and when. */
+  private wakes = new Wakes(this.deps, {
+    hasNews: (threadId) => this.finishedWork(threadId).news.length > 0,
+    wake: (threadId) => this.wake(threadId)
+  });
+
+  /**
+   * A background job or worker of this chat ended. A run under way hears of it after its next tool calls; an idle chat starts
+   * a turn for it.
+   */
+  workFinished(threadId: string) {
+    if (!this.isBusy(threadId)) {
+      this.wakes.schedule(threadId);
+    }
+  }
+
+  /** Whether finished background work starts a turn here. */
+  canWake(threadId: string): boolean {
+    return this.wakes.canWake(threadId);
+  }
+
+  /** Chats whose last run is still being recorded. */
+  private ending = new Set<string>();
+
+  /** A message from the user starts a run. False when it cannot: the message is not in the chat then, which shows why. */
+  start(threadId: string, text: string, atts: Attachment[] = []): boolean {
+    const { threads, sessions, agent, attachments } = this.deps;
+    if (!this.hasModel(threadId)) {
+      return false;
+    }
+
+    this.wakes.reset(threadId);
+    const captured = this.snapshotHooked(threadId);
+    const model = captured.model;
+    const checkpointId = agent.latestCheckpointId(threadId);
+    const emit = this.emitter(threadId);
+    const previousModel = threads.cached(threadId)?.model;
+    if (previousModel && previousModel !== model) {
+      void threads.setModel(threadId, model);
+      emit({ type: 'model_change', from: previousModel, to: model });
+    }
+
+    const prep = { cancelled: false };
+    this.preparing.set(threadId, prep);
+    this.enqueueAction(threadId, async () => {
+      if (prep.cancelled) {
+        return;
+      }
+
+      const files = await attachments.resolve(atts);
+      if (prep.cancelled) {
+        return;
+      }
+
+      const itemId = await sessions.user(threadId, text, { attachments: files, checkpointId });
+      this.recorder.begin(threadId, itemId);
+      // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).
+      if (!this.titled.has(threadId) && (await threads.canRetitle(threadId))) {
+        this.titled.add(threadId);
+        const prompt = splitQuotes(text).question || files[0]?.name || text;
+        void this.generateTitle(threadId, { model, prompt }, emit);
+      }
+
+      if (prep.cancelled) {
+        return;
+      }
+
+      const opts = await this.optionsFor(threadId, captured);
+      if (opts && !prep.cancelled) {
+        await this.prepareAndSend({ ...opts, model }, { prep, itemId, text, files }, emit);
+      }
+    });
+
+    return true;
+  }
+
+  /** Everything between the user's message being recorded and the agent getting it. Whatever goes wrong here ends the run with an error. */
+  private async prepareAndSend(
+    opts: RunOptions,
+    { prep, itemId, text, files }: { prep: { cancelled: boolean }; itemId: number; text: string; files: Attachment[] },
+    emit: (ev: AgentEvent) => void
+  ) {
+    const { threadId } = opts;
+    let content: string | unknown[];
+    try {
+      content = await this.deps.attachments.content(text, files);
+      if (prep.cancelled) {
+        return;
+      }
+
+      const { notes, told } = this.notesFor(threadId);
+      if (notes.length) {
+        const note = notes.join('\n');
+        content = typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }];
+      }
+
+      await this.recorder.recordStart(threadId, itemId, opts);
+
+      if (prep.cancelled) {
+        return;
+      }
+
+      told();
+    } catch (e) {
+      // A stopped run has already ended, and a newer one may be getting ready.
+      if (prep.cancelled) {
+        return;
+      }
+
+      this.preparing.delete(threadId);
+
+      return this.fail(threadId, errorMessage(e));
+    }
+
+    this.preparing.delete(threadId);
+    await this.deps.agent.send(opts, content, emit);
+  }
+
+  /**
+   * Starts a turn with no message from the user, to tell the agent what finished. Never in a chat that was stopped or failed:
+   * that waits for the user.
+   */
+  private wake(threadId: string) {
+    const { settings, threads, sessions } = this.deps;
+    // The chat may have been deleted while the wake-up was waiting.
+    if (!threads.cached(threadId)) {
+      return;
+    }
+
+    const { status, queue } = sessions.snapshot(threadId).state;
+    const isFree = !this.isBusy(threadId) && !this.ending.has(threadId) && status === 'idle' && !queue?.paused;
+    const { news } = this.finishedWork(threadId);
+    if (!isFree || !news.length || !settings.activeModel) {
+      return;
+    }
+
+    const emit = this.emitter(threadId);
+    const prep = { cancelled: false };
+    this.preparing.set(threadId, prep);
+    this.wakes.count(threadId);
+    emit({ type: 'wake', finished: news });
+    void this.optionsFor(threadId).then((opts) => {
+      if (opts && !prep.cancelled) {
+        void this.prepareAndWake(opts, prep, emit);
+      }
+    });
+  }
+
+  /** The user decided on a tool call the run was waiting on. */
+  resume(threadId: string, decisions: Decision[]) {
+    const emit = this.emitter(threadId);
+    const requests = pendingApproval(this.deps.sessions.snapshot(threadId).state)?.requests ?? [];
+    const captured = this.snapshotHooked(threadId);
+    this.deps.hooks?.onAnswers?.(threadId, requests, decisions);
+    emit({ type: 'decision', decisions });
+    this.enqueueAction(threadId, async () => {
+      rememberForChat(this.deps.networkApprovals, { threadId, requests, decisions });
+      for (const decision of decisions) {
+        if (decision.type === 'approve' && decision.alwaysAllow) {
+          await this.deps.projects.allowCommand(threadId, decision.alwaysAllow);
+        }
+      }
+
+      const opts = await this.optionsFor(threadId, captured);
+      if (opts) {
+        await this.deps.agent.resume(opts, decisions, emit);
+      }
+    });
+  }
+
+  /** The user answered the agent's questions (null: skipped). */
+  answer(threadId: string, callId: string, answers: AskAnswer[] | null) {
+    const emit = this.emitter(threadId);
+    const captured = this.snapshotHooked(threadId);
+    emit({ type: 'answered', callId, answers });
+    this.enqueueAction(threadId, async () => {
+      const opts = await this.optionsFor(threadId, captured);
+      if (opts) {
+        await this.deps.agent.answer(opts, answers, emit);
+      }
+    });
+  }
+
+  /** A run waiting on the user is paused, so it is let go first (the approval rejected, the question skipped), then stopped. */
+  stop(threadId: string) {
+    this.sendingNow.delete(threadId);
+    this.wakes.cancel(threadId);
+    this.halt(threadId);
+  }
+
+  /** Whether a chat is between steps of a run, or has one going: a message sent now would start a second run. */
+  isBusy(threadId: string): boolean {
+    const status = this.deps.sessions.snapshot(threadId).state.status;
+
+    return this.preparing.has(threadId) || status === 'running' || status === 'approval';
+  }
+
+  /** A message for a sub-agent that is at work. False when it is not, or the queue is full. */
+  messageSubagent(threadId: string, task: string, text: string): boolean {
+    const { sessions } = this.deps;
+    const state = findTask(sessions.snapshot(threadId).state, task)?.state;
+    const isWorking = this.isBusy(threadId) && (state === 'running' || state === 'waiting');
+
+    return isWorking && !!text.trim() && sessions.enqueue(threadId, text, [], task);
+  }
+
+  /** A message a sub-agent never got is for the chat's agent from now on: it waits its turn, or goes now if the agent is free. */
+  releaseToChat(threadId: string, id: string) {
+    this.deps.sessions.release(threadId, id);
+    const { status } = this.deps.sessions.snapshot(threadId).state;
+    if (!this.isBusy(threadId) && status !== 'approval') {
+      this.sendTaken(threadId, id);
+    }
+  }
+
+  /** Stop what is running and send this waiting message now. The others stay as they were. */
+  sendNow(threadId: string, id: string): 'sent' | 'missingModel' | 'missingMessage' {
+    const st = this.deps.sessions.snapshot(threadId).state;
+    if (!st.queue?.items.some((item) => item.id === id)) {
+      return 'missingMessage';
+    }
+
+    if (!this.deps.settings.activeModel) {
+      return 'missingModel';
+    }
+
+    if (st.status !== 'running' && st.status !== 'approval') {
+      return this.sendTaken(threadId, id) ? 'sent' : 'missingMessage';
+    }
+
+    this.sendingNow.set(threadId, id);
+    this.halt(threadId);
+
+    return 'sent';
+  }
+
+  private halt(threadId: string) {
+    const prep = this.preparing.get(threadId);
+    if (prep) {
+      prep.cancelled = true;
+      this.preparing.delete(threadId);
+
+      return this.emitter(threadId)({ type: 'run_end', threadId, reason: 'stopped' });
+    }
+
+    const st = this.deps.sessions.snapshot(threadId).state;
+    if (st.status === 'approval') {
+      const asking = pendingAsk(st);
+      if (asking) {
+        this.answer(threadId, asking.callId, null);
+      }
+
+      const pending = pendingApproval(st);
+      if (pending) {
+        this.resume(
+          threadId,
+          pending.requests.map(() => ({ type: 'reject' as const, message: 'Stopped by the user.' }))
+        );
+      }
+
+      this.enqueueAction(threadId, async () => {
+        this.deps.agent.stop(threadId);
+      });
+
+      return;
+    }
+
+    this.deps.agent.stop(threadId);
+  }
+
+  /** Summarize the chat's earlier messages now. */
+  compact(threadId: string) {
+    if (!this.hasModel(threadId)) {
+      return;
+    }
+
+    void this.optionsFor(threadId).then((opts) => {
+      if (opts) {
+        void this.deps.agent.compact(opts, this.emitter(threadId));
+      }
+    });
+  }
+
+  /** The user lifted the pause on the waiting messages: send the next one. */
+  resumeQueue(threadId: string) {
+    this.drain(threadId, true);
+  }
+
+  /** What a feature changes about a chat's runs, over the chat's own choices. */
+  private hookedOptions(hooked: RunOverrides | undefined, { chosen, mode }: { chosen: PermissionMode | null | undefined; mode: ThreadMode }) {
+    const { settings } = this.deps;
+    // A feature that gave the chat a part or a model of its own keeps it: Orchestrator is for the app's own assistant.
+    const isOrchestrated = mode === 'code' && !!settings.orchestrator?.isOn && !hooked?.model && !hooked?.role;
+
+    return {
+      promptExtra: hooked?.promptExtra,
+      // An agent whose feature chose a model for it runs on that; the chat's model is the default.
+      model: hooked?.model || chatModelOf(settings, mode),
+      isOrchestrated,
+      permission: capped(hooked?.permission ?? chosen ?? settings.permissionMode, hooked?.permissionCap),
+      role: hooked?.role
+    };
+  }
+
+  private readonly actionChains = new Map<string, Promise<void>>();
+
+  private enqueueAction(threadId: string, fn: () => Promise<void>): void {
+    const prev = this.actionChains.get(threadId) ?? Promise.resolve();
+    const next = prev.then(fn, fn).finally(() => {
+      if (this.actionChains.get(threadId) === next) {
+        this.actionChains.delete(threadId);
+      }
+    });
+    this.actionChains.set(threadId, next);
+  }
+
+  /** Where the chat works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
+  private snapshotHooked(threadId: string) {
+    const row = this.deps.threads.cached(threadId);
+    const mode: ThreadMode = row?.mode ?? 'work';
+    const hooked = this.deps.hooks?.options?.(threadId);
+
+    return { mode, ...this.hookedOptions(hooked, { chosen: row?.permission, mode }) };
+  }
+
+  private modelFor(threadId: string): string {
+    return this.snapshotHooked(threadId).model;
+  }
+
+  /** Where the chat works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
+  private async optionsFor(threadId: string, captured?: ReturnType<RunCoordinator['snapshotHooked']>) {
+    const { projects, settings } = this.deps;
+    try {
+      const hookState = captured ?? this.snapshotHooked(threadId);
+      const added = await projects.foldersOf(threadId);
+      const folders = added.readOnly ? [] : added.folders;
+
+      return {
+        threadId,
+        ...hookState,
+        workspace: await projects.rootOf(threadId),
+        folders: added.folders,
+        readOnlyFolders: added.readOnly,
+        missingFolders: added.missing,
+        instructions: await projects.instructionsOf(threadId),
+        sandbox: threadSandbox(settings, this.deps.threads)(threadId),
+        steer: (task?: string) => (task ? this.steerSubagent(threadId, task) : this.steer(threadId, folders))
+      };
+    } catch (err) {
+      this.fail(threadId, errorMessage(err));
+
+      return null;
+    }
+  }
+
+  private emitter(threadId: string) {
+    return (ev: AgentEvent) => {
+      const edited = ev.type === 'tool_start' && editedPath(ev.call.name, ev.call.args);
+      if (edited) {
+        this.snapshotFile(threadId, edited);
+      }
+
+      this.deps.sessions.emit(threadId, ev);
+      this.deps.hooks?.onEvent?.(threadId, ev);
+      const outcome = turnOutcome(ev);
+      if (outcome) {
+        this.deps.onTurnEnd?.(threadId, outcome, this.lastText(threadId, ev));
+        // After the app's own end-of-turn work, which records what the chat last said: the hooks read it.
+        this.deps.hooks?.onTurnEnd?.(threadId, outcome);
+      }
+
+      if (ev.type === 'run_end' || ev.type === 'error') {
+        // Before the next waiting message is sent, so the summary stays with its own turn.
+        this.ending.add(threadId);
+        void this.recorder.end(threadId, ev).finally(() => {
+          this.ending.delete(threadId);
+          this.drain(threadId);
+        });
+      }
+    };
+  }
+
+  private hasModel(threadId: string): boolean {
+    if (!this.deps.settings.activeModel) {
+      this.fail(threadId, NO_MODEL);
+
+      return false;
+    }
+
+    return true;
+  }
+
+  private sendTaken(threadId: string, id: string): boolean {
+    if (!this.hasModel(threadId)) {
+      return false;
+    }
+
+    const item = this.deps.sessions.take(threadId, id);
+    if (item) {
+      this.start(threadId, item.text, item.attachments);
+    }
+
+    return !!item;
+  }
+
+  private fail(threadId: string, message: string) {
+    this.emitter(threadId)({ type: 'error', message });
+  }
+
+  private canDrain(threadId: string, queue: Queue | undefined, isReady: boolean) {
+    return !isReady || !queue || !forChat(queue).length || this.hasModel(threadId);
+  }
+
+  /** The run ended: send the message asked for now, or else the next one waiting unless a stop or error paused the queue. */
+  private drain(threadId: string, resumed = false) {
+    const st = this.deps.sessions.snapshot(threadId).state;
+    if (st.status !== 'running' && st.status !== 'approval') {
+      for (const i of st.queue?.items ?? []) {
+        this.handed.delete(i.id);
+      }
+
+      const now = this.sendingNow.get(threadId);
+      this.sendingNow.delete(threadId);
+      if (now && this.sendTaken(threadId, now)) {
+        return;
+      }
+    }
+
+    // Check before taking the message. The error path pauses the intact queue on the next drain.
+    if (!this.canDrain(threadId, st.queue, resumed || (st.status === 'idle' && !st.queue?.paused))) {
+      return;
+    }
+
+    const next = this.deps.sessions.takeNext(threadId, resumed);
+    if (next) {
+      this.start(threadId, next.text, next.attachments);
+    } else {
+      // Something may have finished after the run last looked.
+      this.wakes.schedule(threadId);
+    }
+  }
+}

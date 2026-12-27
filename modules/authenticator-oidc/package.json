@@ -1,0 +1,25 @@
+{
+  "name": "@mempengy/authenticator-oidc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mempengy authenticator for OpenID Connect: discovery, authorization code with PKCE, ID token validation, refresh and logout.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "jose": "^6.3.1"
+  },
+  "peerDependencies": {
+    "@mempengy/hub-sdk": "^0.1.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

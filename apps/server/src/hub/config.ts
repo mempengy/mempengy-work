@@ -1,0 +1,172 @@
+import { readFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { parse } from 'yaml';
+import type { StorageLimits } from '@mempengy/core/blob-quota';
+import { parseAttributeSpecs, type AttributeSpec } from './attributes';
+
+export interface AuthenticatorConfig {
+  id: string;
+  module: string;
+  displayName: string;
+  options: unknown;
+  attributes: Record<string, AttributeSpec>;
+  /** A session older than this is refreshed with the module. */
+  refreshAfterSeconds: number;
+  /** If set, a session whose claims are older than this is refreshed before use, and ends if it cannot be. */
+  maxClaimAgeSeconds?: number;
+}
+
+export interface HubConfig {
+  configDir: string;
+  /** The address browsers reach this Hub at. Callback URLs are built from it. */
+  publicUrl?: string;
+  modulesDir?: string;
+  allow?: string[];
+  authenticators: AuthenticatorConfig[];
+  /** Groups whose members are administrators. Everyone else is a member. */
+  adminGroups: string[];
+  /** What each user may store. */
+  storage: StorageLimits;
+}
+
+function record(value: unknown, label: string): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`Invalid ${label}`);
+  }
+
+  return value as Record<string, unknown>;
+}
+
+function text(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error(`Invalid ${label}`);
+  }
+
+  return value;
+}
+
+const SIZE_UNITS: Record<string, number> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4 };
+
+/** A size as a number of bytes, or as text such as `500 MB` or `2gb` (1 KB is 1024 bytes). Left out, there is no limit. */
+export function parseSize(value: unknown, label: string): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return Math.floor(value);
+  }
+
+  const match = typeof value === 'string' ? /^\s*(\d+(?:\.\d+)?)\s*(b|kb|mb|gb|tb)?\s*$/i.exec(value) : null;
+  if (!match || Number(match[1]) <= 0) {
+    throw new Error(`Invalid ${label}: write a size such as 500MB or 20GB`);
+  }
+
+  return Math.floor(Number(match[1]) * SIZE_UNITS[(match[2] ?? 'b').toLowerCase()]);
+}
+
+function parseStorage(value: unknown): StorageLimits {
+  const storage = value === undefined ? {} : record(value, 'storage');
+
+  return { quotaBytes: parseSize(storage.quota, 'storage.quota'), maxUploadBytes: parseSize(storage.maxUpload, 'storage.maxUpload') };
+}
+
+function seconds(value: unknown, label: string, fallback: number | undefined): number | undefined {
+  if (value === undefined) {
+    return fallback;
+  }
+
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 60 || value > 31 * 86400) {
+    throw new Error(`Invalid ${label}`);
+  }
+
+  return value;
+}
+
+/** Replaces each `{ env: NAME }` with that environment variable, so secrets stay out of the file. A missing variable is an error. */
+export function resolveEnvironmentReferences(value: unknown, environment: NodeJS.ProcessEnv = process.env): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => resolveEnvironmentReferences(item, environment));
+  }
+
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value);
+    if (entries.length === 1 && entries[0][0] === 'env' && typeof entries[0][1] === 'string') {
+      const found = environment[entries[0][1]];
+      if (found === undefined) {
+        throw new Error(`Environment variable ${entries[0][1]} is not set`);
+      }
+
+      return found;
+    }
+
+    return Object.fromEntries(entries.map(([key, item]) => [key, resolveEnvironmentReferences(item, environment)]));
+  }
+
+  return value;
+}
+
+/** Parses the Hub configuration. Throws with a message that is safe to show. */
+export function parseHubConfig(source: string, configDir: string): HubConfig {
+  let parsed: unknown;
+  try {
+    parsed = parse(source, { uniqueKeys: true });
+  } catch {
+    throw new Error('Invalid Hub configuration YAML');
+  }
+
+  const document = record(parsed, 'Hub configuration');
+  if (document.version !== 1) {
+    throw new Error('Invalid Hub configuration version');
+  }
+
+  const modules = document.modules === undefined ? {} : record(document.modules, 'modules');
+  if (modules.allow !== undefined && (!Array.isArray(modules.allow) || modules.allow.some((entry) => typeof entry !== 'string' || !entry.trim()))) {
+    throw new Error('Invalid modules.allow');
+  }
+
+  const definitions = document.authenticators === undefined ? {} : record(document.authenticators, 'authenticators');
+  const authenticators = Object.entries(definitions).map(([id, raw]): AuthenticatorConfig => {
+    if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(id)) {
+      throw new Error(`Invalid authenticator ID ${id}`);
+    }
+
+    const definition = record(raw, `authenticator ${id}`);
+
+    return {
+      id,
+      module: text(definition.module, `module of authenticator ${id}`),
+      displayName: definition.displayName === undefined ? id : text(definition.displayName, `displayName of authenticator ${id}`),
+      options: definition.options ?? {},
+      attributes: parseAttributeSpecs(definition.attributes),
+      refreshAfterSeconds: seconds(definition.refreshAfterSeconds, 'refreshAfterSeconds', 3600) as number,
+      maxClaimAgeSeconds: seconds(definition.maxClaimAgeSeconds, 'maxClaimAgeSeconds', undefined)
+    };
+  });
+
+  const roles = document.roles === undefined ? {} : record(document.roles, 'roles');
+  const admin = roles.admin === undefined ? {} : record(roles.admin, 'roles.admin');
+  const adminGroups = admin.groups ?? [];
+  if (!Array.isArray(adminGroups) || adminGroups.some((group) => typeof group !== 'string')) {
+    throw new Error('Invalid roles.admin.groups');
+  }
+
+  let publicUrl: string | undefined;
+  if (document.publicUrl !== undefined) {
+    publicUrl = new URL(text(document.publicUrl, 'publicUrl')).origin;
+  }
+
+  return {
+    configDir,
+    publicUrl,
+    modulesDir: document.modulesDir === undefined ? undefined : resolve(configDir, text(document.modulesDir, 'modulesDir')),
+    allow: modules.allow as string[] | undefined,
+    authenticators,
+    adminGroups: adminGroups as string[],
+    storage: parseStorage(document.storage)
+  };
+}
+
+export async function loadHubConfig(file: string): Promise<HubConfig> {
+  return parseHubConfig(await readFile(file, 'utf8'), dirname(resolve(file)));
+}
