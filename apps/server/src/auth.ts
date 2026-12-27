@@ -61,14 +61,20 @@ export class ServerAuth {
   constructor(
     private readonly expectedToken?: string,
     private readonly onExpire?: (generation: string) => void,
-    private readonly store: SessionStore = new InMemorySessionStore()
+    private readonly store: SessionStore = new InMemorySessionStore(),
+    /** In Hub mode only a live session signs anyone in: no access token, no query token. */
+    private readonly hasHub = false
   ) {}
 
   get requiresAuth(): boolean {
-    return Boolean(this.expectedToken);
+    return this.hasHub || Boolean(this.expectedToken);
   }
 
   verifyToken(candidate: string | undefined): boolean {
+    if (this.hasHub) {
+      return false;
+    }
+
     if (!this.expectedToken) {
       return true;
     }
@@ -76,11 +82,23 @@ export class ServerAuth {
     return typeof candidate === 'string' && candidate.length > 0 && safeEqual(candidate, this.expectedToken);
   }
 
-  async createSession(): Promise<string> {
+  async createSession(extra: Partial<Omit<SessionRecord, 'generation'>> = {}): Promise<string> {
     const id = randomBytes(32).toString('hex');
-    await this.store.put(id, { expiresAt: Date.now() + SESSION_MAX_AGE_SECONDS * 1000, generation: randomBytes(16).toString('hex') });
+    await this.store.put(id, { expiresAt: Date.now() + SESSION_MAX_AGE_SECONDS * 1000, ...extra, generation: randomBytes(16).toString('hex') });
 
     return id;
+  }
+
+  /** Replaces what is known about a live session, keeping its generation. False when the session is gone. */
+  async updateSession(sessionId: string, patch: Partial<Omit<SessionRecord, 'generation'>>): Promise<boolean> {
+    const record = await this.getSession(sessionId);
+    if (!record) {
+      return false;
+    }
+
+    await this.store.put(sessionId, { ...record, ...patch });
+
+    return true;
   }
 
   /** The live record for a session, or undefined. An expired record is deleted on the way. */
@@ -123,7 +141,7 @@ export class ServerAuth {
   }
 
   async isAuthorized(request: IncomingMessage, url: URL): Promise<boolean> {
-    if (!this.expectedToken) {
+    if (!this.requiresAuth) {
       return true;
     }
 
@@ -137,6 +155,10 @@ export class ServerAuth {
       const token = header.slice('Bearer '.length).trim();
 
       return this.verifyToken(token) || (await this.hasSession(token));
+    }
+
+    if (this.hasHub) {
+      return false;
     }
 
     const queryToken = url.searchParams.get('token') ?? undefined;

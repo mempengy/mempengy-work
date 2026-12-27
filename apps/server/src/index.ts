@@ -7,13 +7,36 @@ import { homedir } from 'node:os';
 import { storageRegistry } from '@mempengy/core/storage';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { bootCore } from './boot-core';
-import { startHttpServer } from './http-server';
+import { startHttpServer, type HttpServerOptions } from './http-server';
+import { loadHubConfig, type HubConfig } from './hub/config';
+import { createHubAuth } from './hub/registry';
 import { theme } from '@mempengy/themes/active';
 
 function argValue(flag: string): string | undefined {
   const index = process.argv.indexOf(flag);
 
   return index >= 0 ? process.argv[index + 1] : undefined;
+}
+
+async function loadOptionalHubConfig() {
+  const file = argValue('--hub-config') ?? process.env['PENGY_HUB_CONFIG'];
+
+  return file ? loadHubConfig(file) : undefined;
+}
+
+function hubFactory(config: HubConfig | undefined): HttpServerOptions['createHub'] {
+  return config ? (auth) => createHubAuth({ config, auth, sessionKey: process.env['PENGY_SESSION_KEY'] }) : undefined;
+}
+
+function printAccess(url: string, token: string, hubConfig: HubConfig | undefined) {
+  if (hubConfig) {
+    console.log(`[mempengy-server] Hub sign-in at ${hubConfig.publicUrl ?? url}/auth/login`);
+
+    return;
+  }
+
+  console.log(`[mempengy-server] Open in browser: ${url}/?token=${token}`);
+  console.log(`[mempengy-server] Dev token: ${token}`);
 }
 
 async function main() {
@@ -25,6 +48,7 @@ async function main() {
 
   mkdirSync(dataDir, { recursive: true });
   const blobs = await storageRegistry.openBlobStore(process.env.PENGY_BLOB_URL, { defaultDir: dataDir });
+  const hubConfig = await loadOptionalHubConfig();
   const state = createInMemoryState<KeySession>();
   const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });
 
@@ -53,13 +77,14 @@ async function main() {
       handleOAuthCallback: core.handleOAuthCallback,
       desktopKeys: core.desktopKeys,
       state,
+      createHub: hubFactory(hubConfig),
       allowByokHttp: process.env.PENGY_ALLOW_BYOK_HTTP === 'true',
       onLogout: core.clearModelAuthorizations,
       staticDir: existsSync(staticDir) ? staticDir : undefined,
       host: {
         name: process.env['PENGY_SERVER_NAME'] ?? `${theme.brand.shortName} Server`,
         mode: 'server',
-        auth: 'token',
+        auth: hubConfig ? 'hub' : 'token',
         version: platform.appVersion,
         capabilities: core.capabilities
       }
@@ -69,9 +94,9 @@ async function main() {
   );
 
   console.log(`[mempengy-server] Listening at ${running.url}`);
-  console.log(`[mempengy-server] Open in browser: ${running.url}/?token=${token}`);
+  printAccess(running.url, token, hubConfig);
+
   console.log(`[mempengy-server] Data dir: ${dataDir}`);
-  console.log(`[mempengy-server] Dev token: ${token}`);
   console.log(`[mempengy-server] Loaded ${Object.keys(core.handlers).length} RPC handlers`);
 
   const stop = async () => {

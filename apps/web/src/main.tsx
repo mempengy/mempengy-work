@@ -44,6 +44,26 @@ function mountApp(boot?: WebBootstrap) {
   render(<App />, document.getElementById('app')!);
 }
 
+/** Signs in with a `?token=` in the address, if there is one, and removes it from the address either way. */
+async function adoptUrlToken(boot: WebBootstrap): Promise<void> {
+  const urlToken = new URLSearchParams(window.location.search).get('token');
+  if (!urlToken) {
+    return;
+  }
+
+  if (boot.authenticated) {
+    stripQueryToken();
+
+    return;
+  }
+
+  const outcome = await loginWithToken(urlToken);
+  if (outcome.ok) {
+    boot.authenticated = true;
+    stripQueryToken();
+  }
+}
+
 async function bootstrap() {
   // When served by mempengy-server (no Electron preload), probe /api/bootstrap and establish a cookie session.
   if (!window.pengy && typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)) {
@@ -51,16 +71,13 @@ async function bootstrap() {
       const response = await fetch('/api/bootstrap', { method: 'GET', credentials: 'same-origin' });
       if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
         const boot = (await response.json()) as WebBootstrap;
-        const urlToken = new URLSearchParams(window.location.search).get('token');
+        await adoptUrlToken(boot);
 
-        if (!boot.authenticated && urlToken) {
-          const outcome = await loginWithToken(urlToken);
-          if (outcome.ok) {
-            boot.authenticated = true;
-            stripQueryToken();
-          }
-        } else if (boot.authenticated && urlToken) {
-          stripQueryToken();
+        if (!boot.authenticated && boot.host.auth === 'hub') {
+          // A Hub signs in on its own pages, never in the app's.
+          window.location.assign('/auth/login');
+
+          return;
         }
 
         if (!boot.authenticated) {

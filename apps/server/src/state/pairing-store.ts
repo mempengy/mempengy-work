@@ -3,6 +3,8 @@ export interface PairingEntry {
   expiresAt: number;
   /** PKCE challenge, when the client sent one. */
   challenge?: string;
+  /** The session that asked for the code. A paired device gets the same user. */
+  sessionId?: string;
 }
 
 /**

@@ -677,3 +677,7 @@ Differences and progress found while building 3.0 and the state interfaces:
   - `KeyStore` is synchronous and meant to stay in memory, because a BYOK key must never be written to a database. With several replicas, runs that need a key are pinned to the replica that holds the client's socket.
   - `EventBus` carries events between replicas. `BusEventHub` extends `EventHub`: it delivers locally as before and publishes each push, and it delivers what other replicas publish. Return values count local deliveries only. A `push` to a client on another replica returns false.
 - Not yet built: shared implementations of the four stores.
+
+### As built: authentication (step 3)
+
+Hub sign-in is in `apps/server/src/hub/` (config, `HubAuth`, routes, pages, throttle, secret box) with the token and OIDC authenticators in `modules/`. See [hub-authentication.md](hub-authentication.md). Not yet built: OAuth2 and SAML authenticators, and the Desktop sign-in UI that reads `authenticators` from discovery.
