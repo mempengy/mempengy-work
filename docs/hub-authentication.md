@@ -39,7 +39,47 @@ roles:
 | `@mempengy/authenticator-token`   | credentials | One shared access token (at least 16 characters), for small teams and bootstrapping. |
 | `@mempengy/authenticator-oidc`    | redirect    | OpenID Connect, code flow with PKCE, asymmetric ID-token algorithms only. |
 
-OAuth2 and SAML authenticators are still to come.
+| `@mempengy/authenticator-oauth2`  | redirect    | Plain OAuth 2.0 providers with no ID token (GitHub-style). Code flow with PKCE; identity is read from `userInfoUrl`. |
+| `@mempengy/authenticator-saml`    | redirect    | SAML 2.0 (HTTP-Redirect out, HTTP-POST back), built on `@node-saml/node-saml`. |
+
+### OAuth 2.0
+
+```yaml
+authenticators:
+  github:
+    module: '@mempengy/authenticator-oauth2'
+    displayName: GitHub
+    options:
+      authorizationUrl: https://github.com/login/oauth/authorize
+      tokenUrl: https://github.com/login/oauth/access_token
+      userInfoUrl: https://api.github.com/user
+      clientId: abc
+      clientSecret: { env: GITHUB_SECRET }
+      scopes: [read:user]
+      subjectClaim: id # a stable ID, never a login name or an email
+      nameClaim: name
+      userInfoHeaders: { user-agent: pengy-hub }
+```
+
+Without an ID token the only proof of identity is the user info answer fetched with the token the Hub just obtained, so it is only used over https. Groups come from `groupsClaim` in that document if the provider has one.
+
+### SAML
+
+```yaml
+authenticators:
+  corp-saml:
+    module: '@mempengy/authenticator-saml'
+    displayName: Corporate login
+    options:
+      entryPoint: https://idp.example.com/sso
+      idpIssuer: https://idp.example.com/entity
+      idpCert: { env: IDP_CERT } # PEM; a list lets the provider roll its key
+      groupsAttribute: groups
+```
+
+Give your identity provider the metadata at `${publicUrl}/auth/corp-saml/metadata` (entity ID is that address unless `entityId` is set; the assertion consumer address is `${publicUrl}/auth/corp-saml/callback`). The assertion must be signed, addressed to the entity ID, from `idpIssuer`, and answer a request this Hub made (`InResponseTo`); an assertion ID is accepted once. Only sign-ins started at the Hub work, not provider-initiated ones. A SAML session cannot be refreshed and ends after `sessionSeconds` (default 8 hours). Single logout is not supported; logout ends the Hub session only.
+
+The request and assertion memory is kept in the server process, so run one Hub instance per SAML authenticator until a shared store is added.
 
 ## Failure handling
 

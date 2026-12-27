@@ -1,0 +1,22 @@
+{
+  "name": "@mempengy/authenticator-oauth2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mempengy authenticator for plain OAuth 2.0 providers that have no ID token: authorization code with PKCE, identity read from a user info endpoint.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "@mempengy/hub-sdk": "^0.1.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

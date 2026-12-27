@@ -680,4 +680,4 @@ Differences and progress found while building 3.0 and the state interfaces:
 
 ### As built: authentication (step 3)
 
-Hub sign-in is in `apps/server/src/hub/` (config, `HubAuth`, routes, pages, throttle, secret box) with the token and OIDC authenticators in `modules/`. See [hub-authentication.md](hub-authentication.md). Not yet built: OAuth2 and SAML authenticators, and the Desktop sign-in UI that reads `authenticators` from discovery.
+Hub sign-in is in `apps/server/src/hub/` (config, `HubAuth`, routes, pages, throttle, secret box) with the token and OIDC authenticators in `modules/`. See [hub-authentication.md](hub-authentication.md). OAuth2 and SAML authenticators are bundled too (`modules/authenticator-oauth2`, `modules/authenticator-saml`; SAML replay memory is per process). Not yet built: the Desktop sign-in UI that reads `authenticators` from discovery.
