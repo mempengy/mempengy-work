@@ -1,6 +1,6 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
-import { InMemoryBlobStore } from '../../src/main/persistence';
+import { storageRegistry } from '../../src/main/storage';
 import { EventHub } from '../../src/main/platform';
 import { RemoteTransport } from '../../src/main/remote/transport';
 import { startHttpServer } from '../../src/main/server/http-server';
@@ -18,7 +18,7 @@ it('routes requests, binary arguments and events independently for two remote se
     startHttpServer({
       token,
       events,
-      blobs: new InMemoryBlobStore(),
+      blobs: storageRegistry.createLazyBlobStore('memory:'),
       handlers: {
         'test:echo': (_sender, value) => ({ name, value }),
         'artifacts:getBytes': () => new Uint8Array([1, 2, 3]),
@@ -66,7 +66,7 @@ it('keeps credentials in the main process while forwarding host-scoped events', 
   const server = await startHttpServer({
     token: 'private-credential',
     events,
-    blobs: new InMemoryBlobStore(),
+    blobs: storageRegistry.createLazyBlobStore('memory:'),
     handlers: {
       'chat:attach': () => [],
       'workspaces:list': () => ({ workspaces: [{ id: 'w', name: 'Work', createdAt: 1 }], projects: [] }),

@@ -165,10 +165,6 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     appVersion: platform.appVersion
   });
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-=======
   if (desktopKeys) {
     const update = handlers['settings:update'];
     handlers['settings:update'] = (senderId, patch) => {
@@ -180,7 +176,6 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     };
   }
 
->>>>>>> 61c5a86d (Complete Stage 2 desktop cloud routing, managed models and connector reauthentication)
   const getSettings = handlers['settings:get'];
   const activate = handlers['projects:activate'];
   handlers['projects:activate'] = async (senderId, ...args) => {
@@ -205,12 +200,6 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     return desktopKeys ? desktopKeys.publicSettings(models.settings.public()) : getSettings(senderId, ...args);
   };
 
-<<<<<<< HEAD
->>>>>>> 26e34637 (Add remote connection and managed model foundations)
-  const capabilities = [...new Set(['livestreamBrowser', ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])].filter(
-    (capability) => capability !== 'nativeBrowser'
-  );
-=======
   const managedIds = new Set(managedProviders.map((provider) => provider.meta.id));
   if (desktopKeys) {
     managedIds.add(desktopKeys.meta.id);
@@ -230,7 +219,6 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   const capabilities = [
     ...new Set(['livestreamBrowser', ...(desktopKeys ? ['byok'] : []), ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])
   ].filter((capability) => capability !== 'nativeBrowser');
->>>>>>> 61c5a86d (Complete Stage 2 desktop cloud routing, managed models and connector reauthentication)
 
   const workspaceFiles = new WorkspaceFiles({ projects: stores.projects, snapshots: runs.snapshots, openFolder: () => models.settings.workspace });
 

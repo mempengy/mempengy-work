@@ -18,7 +18,7 @@ import { loadManagedModels } from '../../src/main/server/managed-models';
 import { signInWithBrowser } from '../../src/main/remote/pair';
 import { startHttpServer } from '../../src/main/server/http-server';
 
-import { InMemoryBlobStore } from '../../src/main/persistence';
+import { storageRegistry } from '../../src/main/storage';
 import { ConnectorSignIn } from '../../src/main/agent/mcp-reauth';
 import { McpManager } from '../../src/main/agent/mcp';
 import { OAuthCallbackHub } from '../../src/main/agent/mcp-auth';
@@ -30,7 +30,7 @@ test('desktop browser login binds a token-server session to the initiating deskt
   const server = await startHttpServer({
     token: 'access-code',
     events: new EventHub(),
-    blobs: new InMemoryBlobStore(),
+    blobs: storageRegistry.createLazyBlobStore('memory:'),
     handlers: { 'test:ping': () => 'pong' }
   });
   try {
@@ -58,7 +58,7 @@ test('a remote connector opens the browser only for the initiating client', asyn
   const server = await startHttpServer({
     token: 'access-code',
     events,
-    blobs: new InMemoryBlobStore(),
+    blobs: storageRegistry.createLazyBlobStore('memory:'),
     handlers: { 'mcp:signin': () => platform.openExternal('https://example.org/authorize') }
   });
   const first = new RemoteTransport(server.url, () => 'access-code');
