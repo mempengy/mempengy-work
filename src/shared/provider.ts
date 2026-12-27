@@ -48,6 +48,8 @@ export interface ProviderMeta {
   auth: [ProviderAuthMethod, ...ProviderAuthMethod[]];
   /** Whether the provider accepts images directly inside tool result messages. */
   supportsToolResultImages: boolean;
+  /** Whether a key for this provider can be shared with a connected cloud, so it can run models there. */
+  isShareable: boolean;
   /** Whether this provider exposes usage / rate-limit windows. */
   supportsUsageLimits: boolean;
   /** Where the user manages their usage with this provider. The usage popover links to it. Must be https. */

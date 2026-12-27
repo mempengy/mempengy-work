@@ -147,6 +147,22 @@ test('personal model credentials stay in their session and cannot be reused afte
   await requestIdentity.run(first, () => keys.connect('personal-key'));
   assert.deepEqual(observed, ['Bearer personal-key']);
   const model = 'desktop-openai:gpt-test';
+  // What marks a model as one run with a shared key is the field it carries, and the providers the sharing made.
+  const settings = { providers: keys.providers.map((provider) => provider.meta), models: [], activeVariants: {}, orchestrator: {}, activeModel: '' };
+  const shared = requestIdentity.run(first, () => keys.publicSettings(settings as never));
+  assert.deepEqual(
+    shared.models.map((entry) => [entry.provider, entry.source]),
+    [['desktop-openai', 'desktop']]
+  );
+  assert.deepEqual(
+    shared.providers.map((provider) => provider.id),
+    ['desktop-openai']
+  );
+  // A provider that merely has the prefix in its name is not one of the adapters.
+  assert.equal(
+    requestIdentity.run(first, () => keys.select({ activeModel: 'desktop-lookalike:model' })),
+    false
+  );
   assert.ok(requestIdentity.run(first, () => keys.select({ activeModel: model })));
   assert.equal(
     requestIdentity.run(first, () => keys.selected),

@@ -50,6 +50,7 @@ export class OpenAIProvider implements ModelProvider {
     label: 'OpenAI',
     mark: 'AI',
     auth: [{ kind: 'apiKey', hint: 'sk-…' }],
+    isShareable: true,
     supportsToolResultImages: false,
     supportsUsageLimits: true
   };

@@ -34,7 +34,7 @@ describe('remote hosts', () => {
       };
       const secrets = new SecretStore(join(dir, 'secrets.json'), cipher);
       const hosts = new RemoteHosts(join(dir, 'hosts.json'), secrets);
-      const discovery = { name: 'Example', mode: 'server' as const, auth: 'token' as const, version: '1', capabilities: ['browser'] };
+      const discovery = { name: 'Example', mode: 'server' as const, auth: 'token' as const, version: '1', capabilities: ['livestreamBrowser' as const] };
       const host = hosts.add('https://example.com', discovery, 'private-token');
       assert.equal(hosts.credential(host.id), 'private-token');
       assert.doesNotMatch(readFileSync(join(dir, 'hosts.json'), 'utf8'), /private-token/);

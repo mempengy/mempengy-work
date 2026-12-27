@@ -206,3 +206,10 @@ test('every event says whether a window hears it from a cloud, and scoping leave
   const waiting = scopeRemoteEvent('cloud', 'mcp:waiting', { threadId: 'thread', name: 'n', waiting: true }) as { threadId: string };
   assert.equal(waiting.threadId, encodePlaceId({ placeId: 'cloud', id: 'thread' }));
 });
+
+test('only providers that say so can have their key shared with a cloud', async () => {
+  const { AnthropicProvider } = await import('../../src/main/agent/providers/anthropic');
+  const { OllamaProvider } = await import('../../src/main/agent/providers/ollama');
+  assert.equal(new AnthropicProvider().meta.isShareable, true);
+  assert.equal(new OllamaProvider().meta.isShareable, false);
+});

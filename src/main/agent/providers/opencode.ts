@@ -260,6 +260,7 @@ export class OpenCodeProvider implements ModelProvider {
         { kind: 'deviceCode', label: copy.system.providers.signInOpencode, supportsRefresh: true },
         { kind: 'apiKey', hint: isGo ? copy.system.providers.opencodeGoKey : copy.system.providers.opencodeZenKey }
       ],
+      isShareable: true,
       supportsToolResultImages: false,
       supportsUsageLimits: isGo
     };

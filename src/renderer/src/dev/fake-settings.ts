@@ -4,9 +4,33 @@ import { findModel, formatModelRef } from '../../../shared/model-ref';
 import type { Answers } from './fake-answers';
 
 const FAKE_PROVIDERS: ProviderMeta[] = [
-  { id: 'anthropic', label: 'Anthropic', mark: 'An', auth: [{ kind: 'apiKey', hint: 'sk-ant-…' }], supportsToolResultImages: true, supportsUsageLimits: true },
-  { id: 'openai', label: 'OpenAI', mark: 'AI', auth: [{ kind: 'apiKey', hint: 'sk-…' }], supportsToolResultImages: false, supportsUsageLimits: true },
-  { id: 'google', label: 'Google Gemini', mark: 'Gm', auth: [{ kind: 'apiKey', hint: 'AIza…' }], supportsToolResultImages: true, supportsUsageLimits: false },
+  {
+    id: 'anthropic',
+    label: 'Anthropic',
+    mark: 'An',
+    auth: [{ kind: 'apiKey', hint: 'sk-ant-…' }],
+    isShareable: true,
+    supportsToolResultImages: true,
+    supportsUsageLimits: true
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    mark: 'AI',
+    auth: [{ kind: 'apiKey', hint: 'sk-…' }],
+    isShareable: true,
+    supportsToolResultImages: false,
+    supportsUsageLimits: true
+  },
+  {
+    id: 'google',
+    label: 'Google Gemini',
+    mark: 'Gm',
+    auth: [{ kind: 'apiKey', hint: 'AIza…' }],
+    isShareable: true,
+    supportsToolResultImages: true,
+    supportsUsageLimits: false
+  },
   {
     id: 'openrouter',
     label: 'OpenRouter',
@@ -15,6 +39,7 @@ const FAKE_PROVIDERS: ProviderMeta[] = [
       { kind: 'pkce', label: 'Sign in with OpenRouter' },
       { kind: 'apiKey', hint: 'sk-or-…' }
     ],
+    isShareable: true,
     supportsToolResultImages: false,
     supportsUsageLimits: true
   },
@@ -26,6 +51,7 @@ const FAKE_PROVIDERS: ProviderMeta[] = [
       { kind: 'deviceCode', label: 'Sign in with OpenCode', supportsRefresh: true },
       { kind: 'apiKey', hint: 'OpenCode Go API key' }
     ],
+    isShareable: true,
     supportsToolResultImages: false,
     supportsUsageLimits: true
   },
@@ -37,6 +63,7 @@ const FAKE_PROVIDERS: ProviderMeta[] = [
       { kind: 'deviceCode', label: 'Sign in with OpenCode', supportsRefresh: true },
       { kind: 'apiKey', hint: 'OpenCode Zen API key' }
     ],
+    isShareable: true,
     supportsToolResultImages: false,
     supportsUsageLimits: false
   },
@@ -45,6 +72,7 @@ const FAKE_PROVIDERS: ProviderMeta[] = [
     label: 'Ollama (local)',
     mark: 'Ol',
     auth: [{ kind: 'url', defaultUrl: 'http://127.0.0.1:11434', label: 'Ollama address' }],
+    isShareable: false,
     supportsToolResultImages: false,
     supportsUsageLimits: false
   }

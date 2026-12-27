@@ -6,7 +6,7 @@ import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../themes/active';
 import { keepPerPane, keyedForPane, keyedOfPane, openPanes } from './state/pane-workspace';
 import { draftPlace, focusedNewChat, newChatIn } from './state/drafts';
-import { decodePlaceId } from '../../shared/place-id';
+import { placeOf } from './state/library';
 
 export type { Attachment };
 
@@ -25,7 +25,7 @@ export async function addFiles(key: string, files: File[]) {
   const separator = key.indexOf(' ');
   const paneId = key.slice(0, separator);
   const threadId = key.slice(separator + 1);
-  const placeId = threadId === '__new__' ? draftPlace(paneId ? newChatIn(paneId) : focusedNewChat()) : (decodePlaceId(threadId)?.placeId ?? null);
+  const placeId = threadId === '__new__' ? draftPlace(paneId ? newChatIn(paneId) : focusedNewChat()) : placeOf(threadId);
   for (const file of files) {
     if (pendingOf(key).length >= MAX_PER_MESSAGE) {
       notice.value = copy.app.tooManyFiles(MAX_PER_MESSAGE);
@@ -57,7 +57,7 @@ export function removePending(key: string, id: string) {
   }
 
   pendingByKey.value = { ...pendingByKey.value, [key]: cur.filter((item) => item.att.id !== id) };
-  void invokeAtPlace(decodePlaceId(id)?.placeId ?? null, 'attachments:remove', id);
+  void invokeAtPlace(placeOf(id), 'attachments:remove', id);
 }
 
 /** Files picked before the chat existed go with it once it is made. */
@@ -119,7 +119,7 @@ const thumbs = new Map<string, Promise<string | null>>();
 export const thumbOf = (id: string) => {
   let thumbnail = thumbs.get(id);
   if (!thumbnail) {
-    thumbs.set(id, (thumbnail = invokeAtPlace(decodePlaceId(id)?.placeId ?? null, 'attachments:data', id)));
+    thumbs.set(id, (thumbnail = invokeAtPlace(placeOf(id), 'attachments:data', id)));
   }
 
   return thumbnail;

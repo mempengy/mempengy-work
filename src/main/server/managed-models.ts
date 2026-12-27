@@ -241,6 +241,7 @@ export class ManagedModelProvider implements ModelProvider {
       source: 'server',
       mark: config.name.slice(0, 2).toUpperCase(),
       auth: [{ kind: 'url', defaultUrl: '' }],
+      isShareable: false,
       supportsToolResultImages: false,
       supportsUsageLimits: false
     };

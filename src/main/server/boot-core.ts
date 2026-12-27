@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mainFeatures } from '../../../contrib/main';
 import { CONTRIB_EVENT } from '../../shared/contrib';
+import type { HostCapability } from '../../shared/places';
 import { connectorCallbackUrl, OAuthCallbackHub } from '../agent/mcp-auth';
 import { createAgent } from '../boot/agent';
 import { createExtensions } from '../boot/extensions';
@@ -28,7 +29,7 @@ import { loadManagedModels } from './managed-models';
 
 export interface CoreRuntime {
   handlers: Record<string, (senderId: string, ...args: unknown[]) => unknown>;
-  capabilities: string[];
+  capabilities: HostCapability[];
   blobs: BlobStore;
   handleFrameRequest(pathname: string, search?: string): Promise<Response>;
   locateWorkspaceFile(path: string, threadId?: string): Promise<string | null>;
@@ -230,8 +231,12 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     };
   }
 
-  const capabilities = [
-    ...new Set(['livestreamBrowser', ...(desktopKeys ? ['byok'] : []), ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])
+  const capabilities: HostCapability[] = [
+    ...new Set<HostCapability>([
+      'livestreamBrowser',
+      ...(desktopKeys ? (['byok'] as const) : []),
+      ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])
+    ])
   ].filter((capability) => capability !== 'nativeBrowser');
 
   const workspaceFiles = new WorkspaceFiles({ projects: stores.projects, snapshots: runs.snapshots, openFolder: () => models.settings.workspace });

@@ -13,6 +13,12 @@ const seeing = (tools: Record<string, ContribTool>): Record<string, ContribTool>
     Object.entries(tools).map(([name, tool]) => [name, { ...tool, needsVision: true, ...(name === 'computer_list' ? {} : { shows: 'window' as const }) }])
   );
 
+declare module '../../src/shared/places' {
+  interface FeatureHostCapabilities {
+    computer: true;
+  }
+}
+
 export const computer: FeatureManifest = {
   id: 'computer',
   ipc: computerContract,

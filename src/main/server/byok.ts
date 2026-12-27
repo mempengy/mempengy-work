@@ -69,7 +69,7 @@ class DesktopProviderAdapter implements ModelProvider {
 
     const models = await this.base.listModels(context);
 
-    return models.map((model) => ({ ...model, provider: this.providerId }));
+    return models.map((model) => ({ ...model, provider: this.providerId, source: 'desktop' as const }));
   }
 
   async createChatModel(modelId: string, variant: string, context: ProviderRequestContext) {
@@ -108,6 +108,7 @@ export class DesktopKeys {
   private readonly selectedBySession = new Map<string, string>();
   private readonly variantsBySession = new Map<string, Record<string, string>>();
   private readonly adapters: Map<string, DesktopProviderAdapter>;
+  private readonly desktopProviderIds = new Set<string>();
 
   constructor(private readonly send: typeof fetch = fetch) {
     this.adapters = new Map();
@@ -118,6 +119,7 @@ export class DesktopKeys {
         (sourceId) => this.makeRequest(sourceId)
       );
       this.adapters.set(provider.meta.id, adapter);
+      this.desktopProviderIds.add(adapter.meta.id);
     }
   }
 
@@ -198,8 +200,13 @@ export class DesktopKeys {
     return undefined;
   }
 
+  /** A model reference is `provider:model`; it is a shared key's when that provider is one of the adapters this made. */
+  private isDesktopModel(modelRef: string) {
+    return this.desktopProviderIds.has(modelRef.slice(0, Math.max(0, modelRef.indexOf(':'))));
+  }
+
   setVariant(modelRef: string, variant: string): boolean {
-    if (!modelRef.startsWith('desktop-')) {
+    if (!this.isDesktopModel(modelRef)) {
       return false;
     }
 
@@ -226,7 +233,7 @@ export class DesktopKeys {
   }
 
   selectVariant(modelRef: string, variant: string): boolean {
-    if (!modelRef.startsWith('desktop-')) {
+    if (!this.isDesktopModel(modelRef)) {
       const generation = getUser().sessionGeneration;
       this.selectedBySession.delete(generation);
 
@@ -245,7 +252,7 @@ export class DesktopKeys {
     }
 
     const generation = getUser().sessionGeneration;
-    if (!patch.activeModel.startsWith('desktop-')) {
+    if (!this.isDesktopModel(patch.activeModel)) {
       this.selectedBySession.delete(generation);
 
       return false;
@@ -279,7 +286,7 @@ export class DesktopKeys {
 
     return {
       ...settings,
-      providers: settings.providers.filter((provider) => !provider.id.startsWith('desktop-') || activeDesktopIds.has(provider.id)),
+      providers: settings.providers.filter((provider) => provider.source !== 'byok' || activeDesktopIds.has(provider.id)),
       models: [...settings.models, ...extraModels],
       activeModel: selected ?? settings.activeModel,
       activeVariants: sessionVariants ? { ...settings.activeVariants, ...sessionVariants } : settings.activeVariants,

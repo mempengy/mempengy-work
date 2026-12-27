@@ -182,6 +182,7 @@ export class OpenAIChatGptProvider implements ModelProvider {
     label: 'ChatGPT',
     mark: 'GP',
     auth: [{ kind: 'pkce', label: copy.system.providers.signInChatgpt }],
+    isShareable: false,
     supportsToolResultImages: false,
     // The plan's limits are not in the API: the popover has no windows, only the link to where they are shown.
     supportsUsageLimits: true,

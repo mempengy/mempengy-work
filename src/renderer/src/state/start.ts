@@ -1,6 +1,5 @@
 /** What the window opens on. */
 import { api } from '../api';
-import { decodePlaceId } from '../../../shared/place-id';
 import { store } from '@/lib/store';
 import { resetNav } from '../history';
 import { changeNewChat, focusedNewChat, lastPicked } from './drafts';
@@ -90,7 +89,7 @@ async function startDraft(onDraftReady: () => void) {
       setActiveWorkspace(savedWorkspaceId);
     }
 
-    if (savedProject && decodePlaceId(savedProject) && projectById(savedProject) && !activeId.peek() && !focusedNewChat().projectId) {
+    if (savedProject && placeOf(savedProject) !== null && projectById(savedProject) && !activeId.peek() && !focusedNewChat().projectId) {
       changeNewChat({ projectId: savedProject, placeId: placeOf(savedProject) });
       void setOpenProject(savedProject);
     }

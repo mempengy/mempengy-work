@@ -185,6 +185,7 @@ test('ProviderRegistry supports heterogeneous custom providers, TTL caching, met
       label: 'Acme AI',
       mark: 'Ac',
       auth: [{ kind: 'apiKey', hint: 'acme-…' }],
+      isShareable: false,
       supportsToolResultImages: true,
       supportsUsageLimits: true
     },
