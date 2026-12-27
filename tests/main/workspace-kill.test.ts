@@ -5,6 +5,8 @@ import { mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { ToolMessage } from 'langchain';
+import { showEditedLines } from '@mempengy/core/agent/edit-windows';
 import { RunnableLambda } from '@langchain/core/runnables';
 import { RuntimeRegistry } from '@mempengy/core/workspace/remote';
 import { startHub } from '../support/compute-hub';
@@ -92,5 +94,28 @@ test('a compute process killed in the middle of a write leaves the file whole, a
   } finally {
     children.forEach((child) => child.kill('SIGKILL'));
     hub.close();
+  }
+});
+
+test('the changed lines are read back from compute, where the edit was made', async () => {
+  const remote = makeRemoteWorkspace();
+  try {
+    writeFileSync(join(remote.folder, 'a.ts'), 'const a = 1;\nconst b = 2;\n');
+    const files = remote.workspace.files({ workspace: remote.folder });
+    await files.edit('/a.ts', 'const b = 2;', 'const b = 20;', false);
+    const middleware = showEditedLines(remote.workspace.files) as unknown as {
+      wrapToolCall: (request: unknown, handler: () => Promise<ToolMessage>) => Promise<ToolMessage>;
+    };
+    const answered = await middleware.wrapToolCall(
+      {
+        toolCall: { id: 'call', name: 'edit_file', args: { file_path: '/a.ts', old_string: 'const b = 2;', new_string: 'const b = 20;' } },
+        runtime: { configurable: { workspace: remote.folder } }
+      },
+      async () => new ToolMessage({ content: "Successfully replaced 1 instance(s) of the string in '/a.ts'", tool_call_id: 'call', name: 'edit_file' })
+    );
+
+    assert.match(String(answered.content), /The changed lines now read:[\s\S]*const b = 20;/);
+  } finally {
+    remote.close();
   }
 });

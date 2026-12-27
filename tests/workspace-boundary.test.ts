@@ -36,6 +36,7 @@ const LOOP_FILES = [
   'packages/core/src/agent/file-path-normalizer.ts',
   'packages/core/src/agent/diagnostics-middleware.ts',
   'packages/core/src/agent/delegation-gate.ts',
+  'packages/core/src/agent/edit-windows.ts',
   'packages/core/src/checks/run.ts',
   'packages/core/src/workspace-files.ts',
   'packages/core/src/file-search.ts'

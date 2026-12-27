@@ -14,6 +14,7 @@ import { checkTools } from '@mempengy/core/agent/tools/check-tools';
 import { formatOutline } from '@mempengy/core/agent/tools/outline';
 import { searchTools } from '@mempengy/core/agent/tools/search-tools';
 import { SearchService } from '@mempengy/core/search';
+import { localSearch } from '@mempengy/core/workspace';
 import { codingPrompt } from '@mempengy/core/agent/prompts';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'harness-'));
@@ -175,7 +176,7 @@ test('run_checks with changed runs the narrowed test check under an id of its ow
     [CHANGED_FILES_COMMAND]: ['true', '@@pengy-section@@', 'pkg/a.go', '@@pengy-section@@', '@@pengy-section@@', ''].join('\n')
   };
   const deps = {
-    sandboxManager: {
+    exec: {
       execute: async (request: { command: string }) => {
         ran.push(request.command);
 
@@ -247,7 +248,7 @@ test('code_outline outlines a folder through the workspace search', async () => 
     'export class Store {\n  load(id: string) {\n    if (id) {\n      return 1;\n    }\n  }\n}\n\nexport function makeStore() {\n  return new Store();\n}\n'
   );
   write(workspace, 'src/util.py', 'class Box:\n    def open(self):\n        pass\n');
-  const outline = searchTools(new SearchService()).find((tool) => tool.name === 'code_outline')!;
+  const outline = searchTools(localSearch(new SearchService())).find((tool) => tool.name === 'code_outline')!;
   const out = String(
     await (outline as unknown as { invoke: (input: unknown, config: unknown) => Promise<string> }).invoke({ path: 'src' }, { configurable: { workspace } })
   );

@@ -307,7 +307,7 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const guards = [
     ...(blueprint.extension?.middleware?.(toolNames) ?? []),
     ...(mode === 'code'
-      ? [scopedInstructionsMiddleware(blueprint.isPlanning, blueprint.context), verificationMiddleware(blueprint.snapshots), showEditedLines()]
+      ? [scopedInstructionsMiddleware(blueprint.isPlanning, blueprint.context), verificationMiddleware(blueprint.snapshots), showEditedLines(blueprint.files)]
       : [])
   ];
   const nudges = blueprint.extension?.nudges?.(toolNames) ?? [];

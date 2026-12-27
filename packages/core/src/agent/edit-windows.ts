@@ -1,8 +1,7 @@
-import { readFile, stat } from 'node:fs/promises';
 import { createMiddleware } from 'langchain';
 import { textOf, toolMessagesOf } from './messages';
-import { rootFor } from './roots';
-import { inWorkspace } from './workspace-path';
+import { filesFor, type Workspace } from '../workspace';
+import { backendPathOf, filesScopeOf, rootFor } from './roots';
 
 /**
  * After an edit the model usually reads the file again to see what it now says, which costs a call and a full window. The edit's own
@@ -123,8 +122,8 @@ function editTarget(name: string, args: EditArgs): { path: string; replacements:
 
 const isFailure = (text: string) => /^(Error|Refused|Edit \d+:)/.test(text.trim());
 
-/** Adds the changed lines to a successful edit_file or multi_edit result. */
-export function showEditedLines() {
+/** Adds the changed lines to a successful edit_file or multi_edit result, read back through the workspace the edit was made in. */
+export function showEditedLines(files: Workspace['files'] = filesFor) {
   return createMiddleware({
     name: 'showEditedLines',
     wrapToolCall: async (request, handler) => {
@@ -141,10 +140,12 @@ export function showEditedLines() {
       }
 
       try {
-        const at = rootFor(config.workspace, config.folders ?? [], target.path);
-        const path = inWorkspace(at.root, at.path);
-        const fileStat = await stat(path);
-        const shown = fileStat.size <= MAX_FILE_CHARS ? editWindows(await readFile(path, 'utf8'), target.replacements) : '';
+        const scope = filesScopeOf(request.runtime);
+        const backendPath = backendPathOf(rootFor(scope.workspace, scope.folders, target.path), target.path);
+        const backend = files(scope);
+        const fileStat = await backend.stat(backendPath);
+        const [download] = fileStat && fileStat.size <= MAX_FILE_CHARS ? await backend.downloadFiles([backendPath]) : [];
+        const shown = download?.content ? editWindows(Buffer.from(download.content).toString('utf8'), target.replacements) : '';
         if (!shown) {
           return result;
         }
