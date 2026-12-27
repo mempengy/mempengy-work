@@ -268,6 +268,33 @@ roles:
     assert.match(cookiesOf(ok), /pengy_session=/);
   });
 
+  it('carries the page to return to through sign-in, and never to another site', async () => {
+    const desktop = '/?desktopCallback=http%3A%2F%2F127.0.0.1%3A5000%2Fcb&state=s&challenge=c';
+    const list = await fetch(`${base}/auth/login?returnTo=${encodeURIComponent(desktop)}`, { redirect: 'manual' });
+    const html = await list.text();
+    assert.ok(html.includes(`/auth/oidc/start?returnTo=${encodeURIComponent(desktop)}`));
+
+    const sendForm = async (returnTo: string) => {
+      const page = await fetch(`${base}/auth/token/start?returnTo=${encodeURIComponent(returnTo)}`);
+      const pageHtml = await page.text();
+      const csrf = /name="_csrf" value="([^"]+)"/.exec(pageHtml)![1];
+      const hidden = /name="returnTo" value="([^"]*)"/.exec(pageHtml)![1].replaceAll('&amp;', '&');
+
+      return fetch(`${base}/auth/token/login`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: cookiesOf(page) },
+        body: new URLSearchParams({ token: accessToken, _csrf: csrf, returnTo: hidden })
+      });
+    };
+    const ok = await sendForm(desktop);
+    assert.equal(ok.headers.get('location'), desktop);
+    for (const hostile of ['//evil.example/x', 'https://evil.example', '/\\evil.example', '/ok\r\nset-cookie: x=1']) {
+      const refused = await sendForm(hostile);
+      assert.equal(refused.headers.get('location'), '/', hostile);
+    }
+  });
+
   it('locks a client out after repeated wrong credentials with a retry time', async () => {
     let last: Response | undefined;
     for (let i = 0; i < 7; i++) {

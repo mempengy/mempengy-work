@@ -50,7 +50,7 @@ export async function discoverRemoteHost(server: string): Promise<HostDiscovery>
     typeof host.name !== 'string' ||
     !host.name.trim() ||
     (host.mode !== 'server' && host.mode !== 'hub') ||
-    (host.auth !== 'token' && host.auth !== 'oauth') ||
+    (host.auth !== 'token' && host.auth !== 'oauth' && host.auth !== 'hub') ||
     typeof host.version !== 'string' ||
     !Array.isArray(host.capabilities) ||
     host.capabilities.some((item) => typeof item !== 'string')

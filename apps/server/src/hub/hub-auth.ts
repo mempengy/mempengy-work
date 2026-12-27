@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { sanitizeReturnTo } from './return-to';
 import { AuthenticationError, type AuthFailureKind } from '@mempengy/hub-sdk/errors';
 import type { AuthCallbackRequest, AuthResult, Authenticator } from '@mempengy/hub-sdk/authenticator';
 import type { Json } from '@mempengy/hub-sdk/json';
@@ -157,7 +158,7 @@ export class HubAuth {
 
     const started = await this.guard(id, () => instance.begin!({ loginHint: request.loginHint }));
     const browserSecret = randomBytes(32).toString('base64url');
-    const returnTo = request.returnTo?.startsWith('/') && !request.returnTo.startsWith('//') ? request.returnTo : '/';
+    const returnTo = sanitizeReturnTo(request.returnTo);
     await this.options.loginState.put(hashOf(browserSecret), {
       authenticatorId: id,
       state: started.state,
