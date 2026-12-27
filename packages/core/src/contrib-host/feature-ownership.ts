@@ -1,5 +1,5 @@
 import type { Kysely } from 'kysely';
-import { OwnerScopePlugin, type OwnershipMap } from '../ownership';
+import { OwnerScopePlugin, runUnscoped, type OwnershipMap } from '../ownership';
 import { createFeatureDb, type FeatureDb, type FeatureMigrations, type OpenFeatureDatabase } from './feature-database';
 import type { MigrationBuilder } from '../storage/contracts/migration';
 
@@ -65,6 +65,9 @@ export async function openOwnedFeatureDatabase<Schema>(open: OpenFeatureDatabase
     const { owned } = await declaredTables(migrations);
     await addOwnerColumns(plain.kysely as Kysely<unknown>, owned);
     const map: OwnershipMap = Object.fromEntries(owned.map((table) => [table, { kind: 'owner', column: OWNER_COLUMN } as const]));
+
+    // The feature's own schema gets the same rule inside the database, behind the query rule below.
+    await runUnscoped(async () => plain.enforceRowSecurity?.(map));
 
     return createFeatureDb((plain.kysely as Kysely<Schema>).withPlugin(new OwnerScopePlugin(map)));
   } catch (error) {

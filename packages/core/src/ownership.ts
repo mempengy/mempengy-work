@@ -74,6 +74,11 @@ export function currentAudience(): { ownerId: string } | undefined {
   return current && 'ownerId' in current ? { ownerId: current.ownerId } : undefined;
 }
 
+/** What the database should be told about who is asking: an owner, or that the caller may see every owner's rows. */
+export function scopeSettings(): { ownerId: string; isUnscoped: boolean } {
+  return { ownerId: currentOwnerId(), isUnscoped: isUnscopedNow() };
+}
+
 /** The owner of the current request, or `local` when nothing set one. */
 export function currentOwnerId(): string {
   const current = scope.getStore();
