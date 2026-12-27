@@ -12,6 +12,7 @@ const toolsFolder = 'packages/core/src/agent/tools';
  */
 const MACHINE_IMPORTS = [
   { name: 'the file system', pattern: /from\s+'(?:node:)?fs(?:\/promises)?'/ },
+  { name: 'the folder readers', pattern: /from\s+'(?:\.\.\/)+(?:repo-map|git-state|change-tracker)'/ },
   { name: 'child processes', pattern: /from\s+'(?:node:)?child_process'/ },
   { name: 'the sandbox manager', pattern: /import[^;]*\bSandboxManager\b[^;]*from/ },
   { name: 'the job manager', pattern: /import[^;]*\bJobManager\b[^;]*from/ },
@@ -24,10 +25,18 @@ const MACHINE_IMPORTS = [
  */
 const NOT_YET_CONVERTED: Record<string, string[]> = {};
 
-const toolFiles = () => readdirSync(join(root, toolsFolder)).filter((file) => file.endsWith('.ts'));
+/** Loop-side files outside the tools that used to read the folder themselves, and now ask the workspace. */
+const LOOP_FILES = ['packages/core/src/agent/scoped-instructions.ts', 'packages/core/src/agent/prompt-context.ts'];
+
+const toolFiles = () => [
+  ...readdirSync(join(root, toolsFolder))
+    .filter((file) => file.endsWith('.ts'))
+    .map((file) => `${toolsFolder}/${file}`),
+  ...LOOP_FILES
+];
 
 const found = (file: string): string[] => {
-  const source = readFileSync(join(root, toolsFolder, file), 'utf8');
+  const source = readFileSync(join(root, file), 'utf8');
 
   return MACHINE_IMPORTS.filter(({ pattern }) => pattern.test(source)).map(({ name }) => name);
 };

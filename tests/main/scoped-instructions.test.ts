@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeF
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MAX_INSTRUCTIONS } from '@mempengy/core/instructions';
-import { resolveScopedInstructions } from '@mempengy/core/agent/scoped-instructions';
+import { resolveScopedInstructions } from '@mempengy/core/workspace/scoped-lookup';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'scoped-instructions-'));
 

@@ -4,7 +4,10 @@ import { ProjectBackend } from '../agent/project-backend';
 import type { JobManager } from '../jobs';
 import type { SandboxManager } from '../sandbox';
 import type { SearchService } from '../search';
-import type { FilesScope, Workspace, WorkspaceFiles, WorkspaceSearch } from './types';
+import { readProject } from '../instructions';
+import { repoMap } from '../repo-map';
+import { resolveScopedInstructions } from './scoped-lookup';
+import type { FilesScope, Workspace, WorkspaceContext, WorkspaceFiles, WorkspaceSearch } from './types';
 
 export interface LocalWorkspaceParts {
   sandbox: SandboxManager;
@@ -26,6 +29,13 @@ export function filesFor(scope: FilesScope): WorkspaceFiles {
 
   return new ProjectBackend(workspace, routes);
 }
+
+/** What the folders on this machine say about themselves. */
+export const localContext: WorkspaceContext = {
+  repoMap: (root) => repoMap(root),
+  projectNotes: async (root) => readProject(root)?.content ?? '',
+  scopedInstructions: async (workspace, folders, path, kind) => resolveScopedInstructions(workspace, folders, path, kind)
+};
 
 /** Search over this machine's files, by whichever backend the service found works. */
 export function localSearch(search: SearchService): WorkspaceSearch {
@@ -50,6 +60,7 @@ export function localSearch(search: SearchService): WorkspaceSearch {
 
 export function createLocalWorkspace({ sandbox, jobs, search }: LocalWorkspaceParts): Workspace {
   return {
+    context: localContext,
     exec: {
       execute: (request, workspace, settings, call) => sandbox.execute(request, workspace, settings, call)
     },

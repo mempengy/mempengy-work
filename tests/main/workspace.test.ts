@@ -49,14 +49,14 @@ test('every operation in the table exists on the local workspace, and every meth
   const { workspace, folder, close } = makeWorkspace();
   try {
     const files = workspace.files({ workspace: folder });
-    const families: Record<string, object> = { exec: workspace.exec, jobs: workspace.jobs, search: workspace.search, files };
+    const families: Record<string, object> = { context: workspace.context, exec: workspace.exec, jobs: workspace.jobs, search: workspace.search, files };
 
     for (const name of operationNames()) {
       const { family, method } = splitOperation(name);
       assert.equal(typeof (families[family] as Record<string, unknown>)[method], 'function', `${name} is in the table but not on the workspace`);
     }
 
-    for (const family of ['exec', 'jobs', 'search'] as const) {
+    for (const family of ['context', 'exec', 'jobs', 'search'] as const) {
       for (const method of Object.keys(families[family])) {
         assert.ok(operationNames().includes(`${family}.${method}` as OperationName), `${family}.${method} has no entry in the table`);
       }
@@ -176,6 +176,29 @@ test('a job read from the workspace is a copy: it does not change until it is re
 
     assert.equal(job.status, 'running');
     assert.equal(await isRunning(workspace, job.id), false);
+  } finally {
+    close();
+  }
+});
+
+test('context reports the folder map, the project notes and the nested instructions of a folder', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    mkdirSync(join(folder, 'src', 'feature'), { recursive: true });
+    writeFileSync(join(folder, 'AGENTS.md'), 'Root rules.');
+    writeFileSync(join(folder, 'src', 'feature', 'AGENTS.md'), 'Feature rules.');
+    writeFileSync(join(folder, 'src', 'feature', 'a.ts'), 'export {};\n');
+
+    assert.equal(await workspace.context.projectNotes(folder), 'Root rules.');
+    assert.equal(await workspace.context.projectNotes(join(folder, 'src')), '');
+    assert.match(await workspace.context.repoMap(folder), /<repo_map>/);
+
+    const nested = await workspace.context.scopedInstructions(folder, [], 'src/feature/a.ts', 'file');
+
+    assert.deepEqual(
+      nested.map((rule) => [rule.directory, rule.text]),
+      [[join('src', 'feature'), 'Feature rules.']]
+    );
   } finally {
     close();
   }

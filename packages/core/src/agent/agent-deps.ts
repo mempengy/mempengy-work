@@ -47,6 +47,8 @@ export interface AgentDeps {
   };
   /** Where the file tools read and write. The files of this machine when not given. */
   files?: Workspace['files'];
+  /** What the folders say about themselves (their map, their instructions). Read from this machine's folders when not given. */
+  context?: Workspace['context'];
   /** Sandbox access for checking edited files in code chats. */
   diagnostics?: AgentBlueprint['diagnostics'];
   /** Whether a chat is in plan mode. */
@@ -117,6 +119,7 @@ export type PassedThroughDeps = Pick<
   AgentDeps,
   | 'spillDir'
   | 'files'
+  | 'context'
   | 'holdExternalTools'
   | 'personal'
   | 'allowedCommands'

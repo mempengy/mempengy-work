@@ -1,7 +1,7 @@
 // Every operation a workspace offers, named once, with what kind of operation it is. A remote workspace and the dispatcher on the
 // compute side are both generated from this table, so a tool author never writes dispatch, retries or fencing. The type below fails
 // the build when an operation is added to a family without an entry here, or an entry is left behind after one is removed.
-import type { WorkspaceExec, WorkspaceFiles, WorkspaceJobs, WorkspaceSearch } from './types';
+import type { WorkspaceContext, WorkspaceExec, WorkspaceFiles, WorkspaceJobs, WorkspaceSearch } from './types';
 
 /**
  * - `read`: changes nothing, so a lost answer may be asked for again.
@@ -12,6 +12,7 @@ import type { WorkspaceExec, WorkspaceFiles, WorkspaceJobs, WorkspaceSearch } fr
 export type OperationKind = 'read' | 'write' | 'job' | 'stream';
 
 interface Families {
+  context: WorkspaceContext;
   exec: WorkspaceExec;
   files: WorkspaceFiles;
   jobs: WorkspaceJobs;
@@ -21,6 +22,10 @@ interface Families {
 export type OperationName = { [Family in keyof Families]: `${Family}.${Extract<keyof Families[Family], string>}` }[keyof Families];
 
 export const OPERATION_KINDS: Record<OperationName, OperationKind> = {
+  'context.repoMap': 'read',
+  'context.projectNotes': 'read',
+  'context.scopedInstructions': 'read',
+
   'exec.execute': 'job',
 
   'files.ls': 'read',

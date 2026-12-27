@@ -53,6 +53,8 @@ export interface AgentBlueprint {
   workspace: string;
   /** Where the file tools read and write the workspace and its added folders. The files of this machine when not given. */
   files?: Workspace['files'];
+  /** What the folders say about themselves. Read from this machine's folders when not given. */
+  context?: Workspace['context'];
   /** The part the agent plays: its prompt, its tools only, and no sub-agents. */
   role?: RunOptions['role'];
   /** The project's added folders, reached by their absolute paths. */
@@ -304,7 +306,9 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const toolNames = new Set(tools.map((tool) => tool.name));
   const guards = [
     ...(blueprint.extension?.middleware?.(toolNames) ?? []),
-    ...(mode === 'code' ? [scopedInstructionsMiddleware(blueprint.isPlanning), verificationMiddleware(blueprint.snapshots), showEditedLines()] : [])
+    ...(mode === 'code'
+      ? [scopedInstructionsMiddleware(blueprint.isPlanning, blueprint.context), verificationMiddleware(blueprint.snapshots), showEditedLines()]
+      : [])
   ];
   const nudges = blueprint.extension?.nudges?.(toolNames) ?? [];
   const build: Build = { blueprint, mode, tuning, model, guards, nudges };

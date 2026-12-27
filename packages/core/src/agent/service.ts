@@ -8,6 +8,7 @@ import type { EditDecision } from 'langchain';
 import { compactionNote } from './internal-messages';
 import { cleanTitle, titlePrompt } from '@mempengy/shared/title';
 import { pinnedRepoMap } from './prompt-context';
+import { localContext } from '../workspace';
 import { runInThread } from './providers/thread-context';
 import { type AgentDeps, type AgentParts, type ServiceDeps } from './agent-deps';
 import { blueprintFor, keyFor, personalInputs, resolveHelpers } from './agent-inputs';
@@ -200,7 +201,7 @@ export class AgentService {
   private async agentFor(options: RunOptions, compactNow: boolean): Promise<BuiltAgent & Pick<AgentParts, 'buildFallback'>> {
     const limit = this.deps.contextLimit(options.model);
     const externalTools = await this.deps.externalTools().catch(() => [] as StructuredToolInterface[]);
-    const map = options.mode === 'code' ? await pinnedRepoMap(this.threadRepoMaps, options) : '';
+    const map = options.mode === 'code' ? await pinnedRepoMap(this.threadRepoMaps, options, this.deps.context ?? localContext) : '';
     const { instructions, skillSources } = await personalInputs(this.deps, options, map);
     const { chosen, helpers, hasBuilder, buildFallback } = await resolveHelpers(this.deps, limit, options);
     const parts: AgentParts = {
