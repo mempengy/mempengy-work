@@ -1,5 +1,6 @@
+import { signal } from '@preact/signals';
 import { Cloud, ExternalLink, LogOut, Moon, Settings, Sun } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { sidebarOpen } from '@/layout';
 import { notice, settingsOpen } from '@/state';
 import { openInDesktop, signOutWebSession, webSession } from '../../transport/web-session';
 import { Button } from '../ui/button';
@@ -9,13 +10,16 @@ import { Mark, Peek } from '../../../../themes/active-visuals';
 import { copy, theme } from '../../../../themes/active';
 import { ConnectedClouds } from './ConnectedClouds';
 
+/** Plays the penguin peek easter egg over the sidebar footer line. */
+export const isBrandPeeking = signal(false);
+
 export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
-  const [peeking, setPeeking] = useState(false);
   const session = webSession.value;
 
   if (session) {
     return (
       <div class="relative border-t p-2.5">
+        {isBrandPeeking.value && sidebarOpen.value && <Peek onDone={() => (isBrandPeeking.value = false)} />}
         <Menu>
           <MenuTrigger asChild>
             <button
@@ -74,8 +78,8 @@ export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggle
     <div class="relative border-t p-3">
       <ConnectedClouds />
       <div class="flex items-center gap-2">
-        {peeking && <Peek onDone={() => setPeeking(false)} />}
-        <div class="group/mark flex min-w-0 flex-1 select-none items-center gap-2" onDblClick={() => setPeeking(true)}>
+        {isBrandPeeking.value && <Peek onDone={() => (isBrandPeeking.value = false)} />}
+        <div class="group/mark flex min-w-0 flex-1 select-none items-center gap-2" onDblClick={() => (isBrandPeeking.value = true)}>
           <div class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-foreground">
             <Mark size={20} blink={false} />
           </div>
