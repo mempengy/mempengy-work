@@ -1,13 +1,13 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
 import { errorMessage } from '@mempengy/shared/errors';
-import type { JobManager } from '../../jobs';
 import type { JobInfo } from '@mempengy/shared/ipc/chats';
 import { DEFAULT_SANDBOX_SETTINGS, type SandboxSettings } from '../../sandbox';
 import type { NetworkApprovals } from '../network-approvals';
 import { blockedHintMessage, withChatNetwork } from './shell-tools';
 import { threadOf, type ToolConfig } from './tool-helpers';
 import { writableFoldersOf } from '../roots';
+import type { WorkspaceJobs } from '../../workspace';
 
 const ago = (time: number) => `${Math.max(0, Math.round((Date.now() - time) / 1000))}s`;
 const line = (j: { id: string; name: string; status: string; exitCode: number | null; startedAt: number; endedAt: number | null }) =>
@@ -17,16 +17,16 @@ const line = (j: { id: string; name: string; status: string; exitCode: number | 
 export const MAX_WAIT_SEC = 50;
 
 /** Waits until `done()` is true, the time is up or the run is stopped. Polls, since a job has no completion event to subscribe to. */
-export async function waitUntil(done: () => boolean, seconds: number | undefined, signal?: AbortSignal, step = 250): Promise<void> {
+export async function waitUntil(done: () => boolean | Promise<boolean>, seconds: number | undefined, signal?: AbortSignal, step = 250): Promise<void> {
   const end = Date.now() + Math.min(Math.max(seconds ?? 0, 0), MAX_WAIT_SEC) * 1000;
-  while (!done() && Date.now() < end && !signal?.aborted) {
+  while (!(await done()) && Date.now() < end && !signal?.aborted) {
     await new Promise((resolve) => setTimeout(resolve, Math.min(step, Math.max(1, end - Date.now()))));
   }
 }
 
 /** A job the agent has seen end is not news to it any more. */
-function markSeen(jobs: JobManager, seen: { id: string; status: string }[]) {
-  jobs.markTold(seen.filter((job) => job.status !== 'running').map((job) => job.id));
+function markSeen(jobs: WorkspaceJobs, seen: { id: string; status: string }[]) {
+  return jobs.markTold(seen.filter((job) => job.status !== 'running').map((job) => job.id));
 }
 
 const waitArg = z.number().min(1).max(MAX_WAIT_SEC).optional();
@@ -59,7 +59,7 @@ export interface JobToolPolicy {
   networkApprovals?: Pick<NetworkApprovals, 'isAllowed'>;
 }
 
-function startJobTool(jobs: JobManager, rootOf: (threadId: string) => Promise<string | null> | string | null, policy: JobToolPolicy) {
+function startJobTool(jobs: WorkspaceJobs, rootOf: (threadId: string) => Promise<string | null> | string | null, policy: JobToolPolicy) {
   return tool(
     safeJobResult(async (input: { command: string; name?: string; network?: boolean; listen?: boolean; unsandboxed?: boolean }, config) => {
       const threadId = threadOf(config);
@@ -70,7 +70,7 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => Promise<st
 
       const sandbox = policy.getSandboxSettings?.(threadId) ?? DEFAULT_SANDBOX_SETTINGS;
       const args = withChatNetwork(!!policy.networkApprovals?.isAllowed(threadId), sandbox, input);
-      const j = jobs.start(threadId, cwd, args.command, {
+      const j = await jobs.start(threadId, cwd, args.command, {
         name: args.name,
         sandbox,
         call: { network: args.network, listen: args.listen, unsandboxed: args.unsandboxed, folders: writableFoldersOf(config) }
@@ -111,24 +111,25 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => Promise<st
   );
 }
 
-function jobStatusTool(jobs: JobManager) {
+function jobStatusTool(jobs: WorkspaceJobs) {
   return tool(
     safeJobResult<{ job_id?: string; wait_seconds?: number }>(async ({ job_id, wait_seconds }, config) => {
       const threadId = threadOf(config);
       if (job_id) {
-        const j = jobs.get(job_id);
-        if (!j || j.threadId !== threadId) {
+        const found = await jobs.get(job_id);
+        if (!found || found.threadId !== threadId) {
           throw new Error('No such job in this chat.');
         }
 
-        await waitUntil(() => j.status !== 'running', wait_seconds, config?.signal);
-        markSeen(jobs, [j]);
+        await waitUntil(async () => (await jobs.get(job_id))?.status !== 'running', wait_seconds, config?.signal);
+        const j = (await jobs.get(job_id)) ?? found;
+        await markSeen(jobs, [j]);
 
         return { text: line(j), artifact: { jobStatus: statusArtifact(j) } };
       }
 
-      const listed = jobs.list(threadId);
-      markSeen(jobs, listed);
+      const listed = await jobs.list(threadId);
+      await markSeen(jobs, listed);
 
       return {
         text: listed.length ? listed.map(line).join('\n') : 'No background jobs in this chat.',
@@ -144,20 +145,25 @@ function jobStatusTool(jobs: JobManager) {
   );
 }
 
-function jobOutputTool(jobs: JobManager) {
+function jobOutputTool(jobs: WorkspaceJobs) {
   return tool(
     safeJobResult<{ job_id: string; from?: number; wait_seconds?: number }>(async ({ job_id, from, wait_seconds }, config) => {
-      const j = jobs.get(job_id);
-      if (!j || j.threadId !== threadOf(config)) {
+      const found = await jobs.get(job_id);
+      if (!found || found.threadId !== threadOf(config)) {
         throw new Error('No such job in this chat.');
       }
 
       // Nothing new yet: wait for output or for the job to end.
-      await waitUntil(() => j.status !== 'running' || jobs.output(job_id, from ?? 0).text.length > 0, wait_seconds, config?.signal);
-      const output = jobs.output(job_id, from ?? 0);
-      markSeen(jobs, [j]);
+      await waitUntil(
+        async () => (await jobs.get(job_id))?.status !== 'running' || (await jobs.output(job_id, from ?? 0)).text.length > 0,
+        wait_seconds,
+        config?.signal
+      );
+      const output = await jobs.output(job_id, from ?? 0);
+      const j = (await jobs.get(job_id)) ?? found;
+      await markSeen(jobs, [j]);
       const text = output.text.length > 20_000 ? `...${output.text.slice(-20_000)}` : output.text;
-      const hint = jobs.isListenBlocked(job_id) ? blockedHintMessage('listen') : '';
+      const hint = (await jobs.isListenBlocked(job_id)) ? blockedHintMessage('listen') : '';
 
       return {
         text: `${output.skipped ? `[${output.skipped} earlier bytes were dropped]\n` : ''}${text || '(no new output)'}\n[status: ${j.status}${j.exitCode !== null ? `, exit ${j.exitCode}` : ''}; next offset ${output.next}]${hint}`,
@@ -179,16 +185,16 @@ function jobOutputTool(jobs: JobManager) {
   );
 }
 
-function killJobTool(jobs: JobManager) {
+function killJobTool(jobs: WorkspaceJobs) {
   return tool(
     safeJobResult<{ job_id: string }>(async ({ job_id }, config) => {
-      const j = jobs.get(job_id);
+      const j = await jobs.get(job_id);
       if (!j || j.threadId !== threadOf(config)) {
         throw new Error('No such job in this chat.');
       }
 
-      jobs.kill(job_id);
-      const stopped = jobs.get(job_id);
+      await jobs.kill(job_id);
+      const stopped = await jobs.get(job_id);
 
       return { text: `Stopping job ${job_id}.`, artifact: stopped ? { jobStatus: statusArtifact(stopped) } : {} };
     }),
@@ -205,6 +211,6 @@ function killJobTool(jobs: JobManager) {
  * Long commands that outlive one tool call: a build, a dev server, a test run. The command runs in the chat's folder
  * inside the configured sandbox. Output is read in pieces, by offset, so a chatty job never floods the conversation.
  */
-export function jobTools(jobs: JobManager, rootOf: (threadId: string) => Promise<string | null> | string | null, policy: JobToolPolicy = {}) {
+export function jobTools(jobs: WorkspaceJobs, rootOf: (threadId: string) => Promise<string | null> | string | null, policy: JobToolPolicy = {}) {
   return [startJobTool(jobs, rootOf, policy), jobStatusTool(jobs), jobOutputTool(jobs), killJobTool(jobs)];
 }

@@ -89,7 +89,7 @@ export interface AgentBlueprint {
   allowedCommands?: (threadId: string | undefined) => string[];
   networkApprovals?: NetworkApprovals;
   /** Runs checks on edited files in code chats; absent in tests. */
-  diagnostics?: Pick<DiagnosticsDeps, 'sandboxManager' | 'getSandboxSettings'>;
+  diagnostics?: Pick<DiagnosticsDeps, 'exec' | 'getSandboxSettings'>;
   /** Optional folder revisions for verification events. */
   snapshots?: Pick<SnapshotStore, 'track' | 'diff'>;
   /** Whether a chat is in plan mode right now, read on every tool call. */

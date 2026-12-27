@@ -1,3 +1,4 @@
+import { localSearch } from '@mempengy/core/workspace';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -105,7 +106,7 @@ test('SearchService.astGrep returns null when unavailable and ast_search tool ha
     () => ['/definitely/not/ast-grep']
   );
   assert.equal(await missing.astGrep(), null);
-  const astTool = searchTools(missing).find((tool) => tool.name === 'ast_search')!;
+  const astTool = searchTools(localSearch(missing)).find((tool) => tool.name === 'ast_search')!;
   const root = project();
   const out = await astTool.invoke({ pattern: 'fetch($$$)' }, { configurable: { workspace: root } });
   assert.match(String(out), /ast-grep is not available/);
@@ -115,7 +116,7 @@ test('SearchService.astGrep returns null when unavailable and ast_search tool ha
 
 test('ast_search tool runs end-to-end through SearchService', { skip: !hasSg }, async () => {
   const service = new SearchService();
-  const astTool = searchTools(service).find((tool) => tool.name === 'ast_search')!;
+  const astTool = searchTools(localSearch(service)).find((tool) => tool.name === 'ast_search')!;
   const root = project();
   const out = String(await astTool.invoke({ pattern: 'fetch($$$ARGS)', lang: 'ts' }, { configurable: { workspace: root } }));
   assert.match(out, /src\/a\.ts:4:/);

@@ -1,4 +1,5 @@
 // Running a project's checks and telling what failed, for the run_checks tool and for the checks after a delegated edit.
+import type { WorkspaceExec } from '../workspace';
 import type { Check } from './detect';
 import { javaHomeFor } from './java';
 import { parseFailures, tailLines } from './parse';
@@ -14,14 +15,8 @@ const COMPILE_CHECK = /^(typecheck|compile|build)$/i;
 const TEST_CHECK = /^tests?$/i;
 
 export interface CheckRunnerDeps {
-  sandboxManager: {
-    execute(
-      req: { command: string; cwd: string; env: Record<string, string>; timeoutSec?: number; signal?: AbortSignal },
-      workspace: string,
-      settings: SandboxSettings,
-      call?: object
-    ): Promise<ExecResult>;
-  };
+  /** Where the commands run. */
+  exec: Pick<WorkspaceExec, 'execute'>;
   getSandboxSettings: (threadId?: string) => SandboxSettings;
 }
 
@@ -64,7 +59,7 @@ export async function runCheck(
 ): Promise<Outcome & { exitCode: number | null }> {
   const started = Date.now();
   const run = withCheckEnv(check, cwd);
-  const result = await deps.sandboxManager.execute(
+  const result = await deps.exec.execute(
     { command: run.command, cwd, env: scrubbedEnv(), timeoutSec: CHECK_TIMEOUT_SEC, signal },
     cwd,
     deps.getSandboxSettings(threadId),

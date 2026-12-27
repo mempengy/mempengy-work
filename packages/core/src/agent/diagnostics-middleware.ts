@@ -1,3 +1,4 @@
+import type { WorkspaceExec } from '../workspace';
 import { createMiddleware, ToolMessage } from 'langchain';
 import { describeDiagnostics, diagnosticsPlan, jsonSyntaxCheck } from '../diagnostics';
 import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../sandbox';
@@ -10,14 +11,8 @@ const TIMEOUT_SEC = 25;
 const SLOW_MS = 15_000;
 
 export interface DiagnosticsDeps {
-  sandboxManager: {
-    execute(
-      req: { command: string; cwd: string; env: Record<string, string>; timeoutSec?: number },
-      workspace: string,
-      settings: SandboxSettings,
-      call?: object
-    ): Promise<ExecResult>;
-  };
+  /** Where the commands run. */
+  exec: Pick<WorkspaceExec, 'execute'>;
   getSandboxSettings: (threadId?: string) => SandboxSettings;
   /** Whether this chat may run project commands without asking, so a check never runs behind the user's back. */
   allowed: (threadId: string | undefined) => boolean;
@@ -45,7 +40,7 @@ function checkRunner(deps: DiagnosticsDeps, slow: Set<string>) {
     }
 
     const started = Date.now();
-    const run: Promise<ExecResult> = deps.sandboxManager
+    const run: Promise<ExecResult> = deps.exec
       .execute({ command, cwd: workspace, env: scrubbedEnv(), timeoutSec: TIMEOUT_SEC }, workspace, settings, { folders })
       .then((result) => {
         if (Date.now() - started > SLOW_MS || result.exitCode === null) {

@@ -69,7 +69,7 @@ const ok = async () => new ToolMessage({ content: 'Updated file /src/b.ts', tool
 test("after an edit the real tsc runs and the edited file's errors are appended", async () => {
   const dir = project();
   const mw = diagnosticsMiddleware({
-    sandboxManager: sandbox as never,
+    exec: sandbox as never,
     getSandboxSettings: () => ({ enabled: true, network: false }) as never,
     allowed: () => true
   }) as unknown as Middleware;
@@ -91,7 +91,7 @@ test('no check runs when the chat may not run commands unasked, the sandbox is o
   };
   const make = (allowed: boolean, enabled = true) =>
     diagnosticsMiddleware({
-      sandboxManager: spy as never,
+      exec: spy as never,
       getSandboxSettings: () => ({ enabled, network: false }) as never,
       allowed: () => allowed
     }) as unknown as Middleware;
@@ -118,7 +118,7 @@ test('parallel edits in the same workspace coalesce into a single diagnostic run
       })
   };
   const mw = diagnosticsMiddleware({
-    sandboxManager: spy as never,
+    exec: spy as never,
     getSandboxSettings: () => ({ enabled: true, network: false }) as never,
     allowed: () => true
   }) as unknown as Middleware;
@@ -139,7 +139,7 @@ test('JSON, plain JS, and shell files get instant syntax diagnostics', async () 
   writeFileSync(join(dir, 'ok.js'), 'function fine() { return 1 }\n');
   writeFileSync(join(dir, 'bad.sh'), 'if [ 1 -eq 1 ]; then\n  echo hi\n');
   const mw = diagnosticsMiddleware({
-    sandboxManager: sandbox as never,
+    exec: sandbox as never,
     getSandboxSettings: () => ({ enabled: true, network: false }) as never,
     allowed: () => true
   }) as unknown as Middleware;

@@ -13,7 +13,7 @@ function run(input: Record<string, unknown>) {
   };
   const bash = shellTools({
     networkApprovals: { isAllowed: () => false },
-    sandboxManager: sandboxManager as never,
+    exec: sandboxManager as never,
     getSandboxSettings: () => ({ enabled: true, network: false }),
     rootOf: () => '/w'
   })[0];
@@ -33,7 +33,7 @@ test('bash forwards the tool cancellation signal to sandbox execution', async ()
   let received: AbortSignal | undefined;
   const bash = shellTools({
     networkApprovals: { isAllowed: () => false },
-    sandboxManager: {
+    exec: {
       async execute(req: { signal?: AbortSignal }) {
         received = req.signal;
 

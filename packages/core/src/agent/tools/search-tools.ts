@@ -1,6 +1,6 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import type { SearchService } from '../../search';
+import type { WorkspaceSearch } from '../../workspace';
 import { inWorkspace, relativeTo } from '../workspace-path';
 import { foldersOf, rootFor } from '../roots';
 import type { ToolConfig } from './tool-helpers';
@@ -26,7 +26,7 @@ const scope = (cfg: ToolConfig, path?: string): { workspace: string; path: strin
   };
 };
 
-function textSearchTool(search: SearchService) {
+function textSearchTool(search: WorkspaceSearch) {
   return tool(
     async (
       input: { pattern: string; path?: string; glob?: string; ignore_case?: boolean; fixed?: boolean; context?: number; limit?: number },
@@ -34,8 +34,7 @@ function textSearchTool(search: SearchService) {
     ): Promise<string> => {
       try {
         const { workspace, path, note } = scope(cfg, input.path);
-        const backend = await search.backend();
-        const found = await backend.text(workspace, {
+        const found = await search.text(workspace, {
           pattern: input.pattern,
           path,
           glob: input.glob,
@@ -70,13 +69,12 @@ function textSearchTool(search: SearchService) {
   );
 }
 
-function findFilesTool(search: SearchService) {
+function findFilesTool(search: WorkspaceSearch) {
   return tool(
     async (input: { glob?: string; pattern?: string; path?: string; limit?: number }, cfg: ToolConfig): Promise<string> => {
       try {
         const { workspace, path, added } = scope(cfg, input.path);
-        const backend = await search.backend();
-        const listing = await backend.files(workspace, { glob: input.glob ?? input.pattern, path, limit: input.limit });
+        const listing = await search.files(workspace, { glob: input.glob ?? input.pattern, path, limit: input.limit });
         if (!listing.files.length) {
           return 'No files found.';
         }
@@ -100,7 +98,7 @@ function findFilesTool(search: SearchService) {
   );
 }
 
-function astSearchTool(search: SearchService) {
+function astSearchTool(search: WorkspaceSearch) {
   return tool(
     async (
       input: { pattern: string; lang?: string; path?: string; glob?: string; limit?: number },
@@ -108,12 +106,11 @@ function astSearchTool(search: SearchService) {
     ): Promise<string> => {
       try {
         const { workspace, path, note } = scope(cfg, input.path);
-        const backend = await search.astGrep();
-        if (!backend) {
+        const found = await search.ast(workspace, { pattern: input.pattern, lang: input.lang, path, glob: input.glob, limit: input.limit });
+        if (!found) {
           return 'Error: ast-grep is not available on this machine. Use search instead.';
         }
 
-        const found = await backend.search(workspace, { pattern: input.pattern, lang: input.lang, path, glob: input.glob, limit: input.limit });
         if (!found.matches) {
           return `No AST matches for ${JSON.stringify(input.pattern)}${path ? ` in ${path}` : ''}.${found.warning ? ` (${found.warning})` : ''}`;
         }
@@ -143,13 +140,12 @@ function astSearchTool(search: SearchService) {
 
 const OUTLINE_LIMIT = 400;
 
-function codeOutlineTool(search: SearchService) {
+function codeOutlineTool(search: WorkspaceSearch) {
   return tool(
     async (input: { path?: string; glob?: string; limit?: number }, config: ToolConfig): Promise<string> => {
       try {
         const { workspace, path, note } = scope(config, input.path);
-        const backend = await search.backend();
-        const found = await backend.text(workspace, { pattern: OUTLINE_PATTERN, path, glob: input.glob, limit: input.limit ?? OUTLINE_LIMIT });
+        const found = await search.text(workspace, { pattern: OUTLINE_PATTERN, path, glob: input.glob, limit: input.limit ?? OUTLINE_LIMIT });
         const outline = formatOutline(found.text);
         if (!outline.declarations) {
           return `No declarations found${path ? ` in ${path}` : ''}.`;
@@ -174,6 +170,6 @@ function codeOutlineTool(search: SearchService) {
 }
 
 /** Search the workspace for code: text by regular expression, and files by name. Read-only; paths are confined to the workspace. */
-export function searchTools(search: SearchService) {
+export function searchTools(search: WorkspaceSearch) {
   return [textSearchTool(search), findFilesTool(search), astSearchTool(search), codeOutlineTool(search)];
 }

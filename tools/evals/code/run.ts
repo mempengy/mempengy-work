@@ -24,6 +24,7 @@ import type { AppModels } from './models';
 import { LspService } from '@mempengy/features/lsp/service';
 import { SandboxManager, scrubbedEnv } from '@mempengy/core/sandbox';
 import { SearchService } from '@mempengy/core/search';
+import { localSearch } from '@mempengy/core/workspace';
 import type { AgentEvent } from '@mempengy/shared/events';
 import type { VerificationObservation } from '@mempengy/core/agent/verification';
 import { HELPER_ROLES, type HelperModels } from '@mempengy/shared/ipc/settings';
@@ -200,17 +201,17 @@ function createCodeAgent(
     callbacks: [meter],
     onToolOutcome: run.onToolOutcome,
     tools: () => [
-      ...shellTools({ networkApprovals: { isAllowed: () => false }, sandboxManager: sandbox, getSandboxSettings: settings, rootOf }),
+      ...shellTools({ networkApprovals: { isAllowed: () => false }, exec: sandbox, getSandboxSettings: settings, rootOf }),
       ...editTools(),
-      ...searchTools(search),
+      ...searchTools(localSearch(search)),
       ...lspTools(lsp, search),
       ...gitTools(),
       ...gitWriteTools(),
-      ...checkTools({ sandboxManager: sandbox, getSandboxSettings: settings, rootOf }),
+      ...checkTools({ exec: sandbox, getSandboxSettings: settings, rootOf }),
       ...askTools(),
       ...toolGroupTools()
     ],
-    diagnostics: { sandboxManager: sandbox, getSandboxSettings: settings },
+    diagnostics: { exec: sandbox, getSandboxSettings: settings },
     contextLimit: (id) => (id === options.model && task.contextLimit ? task.contextLimit : windowOf(id)),
     spillDir: spill,
     runBudget: options.runBudget

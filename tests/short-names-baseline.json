@@ -1,7 +1,7 @@
 {
   "apps/desktop/src/preload/index.ts": 1,
   "packages/core/src/agent/checkpointer.ts": 1,
-  "packages/core/src/agent/diagnostics-middleware.ts": 3,
+  "packages/core/src/agent/diagnostics-middleware.ts": 2,
   "packages/core/src/agent/guarded-backend.ts": 2,
   "packages/core/src/agent/history-limits.ts": 3,
   "packages/core/src/agent/mcp-auth.ts": 1,
@@ -42,7 +42,6 @@
   "packages/core/src/agent/workspace-path.ts": 1,
   "packages/core/src/artifact-writer.ts": 16,
   "packages/core/src/artifacts.ts": 18,
-  "packages/core/src/checks/run.ts": 1,
   "packages/core/src/contrib-host/host.ts": 2,
   "packages/core/src/diagnostics/index.ts": 3,
   "packages/core/src/domains/checkpoints/migrations/0001_initial.ts": 1,

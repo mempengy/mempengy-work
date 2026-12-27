@@ -85,7 +85,7 @@ function deps(results: Record<string, { code: number | null; output: string }>) 
   return {
     ran,
     d: {
-      sandboxManager: {
+      exec: {
         execute: async (req: { command: string }) => {
           ran.push(req.command);
           const result = results[req.command] ?? { code: 0, output: '' };
@@ -283,7 +283,7 @@ test('structured check outcomes retain duplicate positions and precise status', 
 
   const skipped = await runChecks(
     {
-      sandboxManager: {
+      exec: {
         execute: async ({ command }: { command: string }) => ({ output: '', exitCode: command === 'typecheck' ? 1 : 0, truncated: false, sandboxed: true })
       },
       getSandboxSettings: () => ({ enabled: true, network: false })
@@ -346,7 +346,7 @@ test('run_checks forwards the tool cancellation signal to the command runner', a
   const controller = new AbortController();
   let received: AbortSignal | undefined;
   const invokedTool = checkTools({
-    sandboxManager: {
+    exec: {
       async execute(request: { signal?: AbortSignal }) {
         received = request.signal;
 
