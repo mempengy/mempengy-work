@@ -20,6 +20,7 @@ import { malformedCalls } from './malformed-calls';
 import { normalizedFilePaths } from './file-path-normalizer';
 import { runNotes } from './run-notes';
 import { summarizerFor } from './history-limits';
+import { staleReasoning } from './stale-reasoning';
 import { type Build, editDiagnostics, subagentsFor, withSuffix } from './helpers';
 import { scopedInstructionsMiddleware } from './scoped-instructions';
 import type { DiagnosticsDeps } from './diagnostics-middleware';
@@ -336,7 +337,9 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
       ...runGuards(build),
       ...workChecks(build),
       ...historyLimits(build, backend),
-      ...(mode === 'code' ? [codeGuidanceMiddleware(subagents.map((subagent) => subagent.name)), projectDeduplicatedReads()] : [])
+      ...(mode === 'code' ? [codeGuidanceMiddleware(subagents.map((subagent) => subagent.name)), projectDeduplicatedReads()] : []),
+      // Last of those that change what is sent, so it sees exactly what the model reads.
+      staleReasoning()
     ],
     ...(blueprint.skillSources.length ? { skills: blueprint.skillSources } : {}),
     tools: [...tools, ...blueprint.externalTools],
