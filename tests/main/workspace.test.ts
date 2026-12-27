@@ -116,23 +116,39 @@ test('search finds text and files in the folder', async () => {
 test('jobs start a command, report its output and stop it', async () => {
   const { workspace, folder, close } = makeWorkspace();
   try {
-    const job = workspace.jobs.start('chat-1', folder, 'echo started; sleep 30', { sandbox: UNSANDBOXED });
+    const job = await workspace.jobs.start('chat-1', folder, 'echo started; sleep 30', { sandbox: UNSANDBOXED });
     assert.equal(job.status, 'running');
 
-    for (let attempt = 0; attempt < 50 && !workspace.jobs.output(job.id).text.includes('started'); attempt++) {
+    for (let attempt = 0; attempt < 50 && !(await workspace.jobs.output(job.id)).text.includes('started'); attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
-    assert.match(workspace.jobs.output(job.id).text, /started/);
-    assert.equal(workspace.jobs.list('chat-1').length, 1);
+    assert.match((await workspace.jobs.output(job.id)).text, /started/);
+    assert.equal((await workspace.jobs.list('chat-1')).length, 1);
     assert.deepEqual(await workspace.jobs.listeningPorts('chat-1'), []);
 
-    workspace.jobs.kill(job.id);
-    for (let attempt = 0; attempt < 50 && workspace.jobs.get(job.id)?.status === 'running'; attempt++) {
+    await workspace.jobs.kill(job.id);
+    for (let attempt = 0; attempt < 50 && (await workspace.jobs.get(job.id))?.status === 'running'; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
-    assert.notEqual(workspace.jobs.get(job.id)?.status, 'running');
+    assert.notEqual((await workspace.jobs.get(job.id))?.status, 'running');
+  } finally {
+    close();
+  }
+});
+
+test('a job read from the workspace is a copy: it does not change until it is read again', async () => {
+  const { workspace, folder, close } = makeWorkspace();
+  try {
+    const job = await workspace.jobs.start('chat-2', folder, 'sleep 30', { sandbox: UNSANDBOXED });
+    await workspace.jobs.kill(job.id);
+    for (let attempt = 0; attempt < 50 && (await workspace.jobs.get(job.id))?.status === 'running'; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    assert.equal(job.status, 'running');
+    assert.notEqual((await workspace.jobs.get(job.id))?.status, 'running');
   } finally {
     close();
   }

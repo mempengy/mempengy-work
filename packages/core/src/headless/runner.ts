@@ -22,6 +22,7 @@ import { createFeatureHost } from '../contrib-host/host';
 import type { MainFeature } from '../contrib-host/types';
 import { SandboxManager, scrubbedEnv } from '../sandbox';
 import { SearchService } from '../search';
+import { localSearch } from '../workspace';
 import type { AgentEvent, PermissionMode, SandboxConfig, ThreadMode } from '@mempengy/shared/events';
 import { HELPER_ROLES, type HelperModels } from '@mempengy/shared/ipc/settings';
 import { Meter, sumUsage, type ModelUsage } from './meter';
@@ -303,16 +304,16 @@ export async function runHeadless(options: HeadlessRunOptions): Promise<Headless
     resolveModel: options.resolveModel,
     callbacks: [meter],
     tools: () => [
-      ...shellTools({ networkApprovals: { isAllowed: () => false }, sandboxManager: sandbox, getSandboxSettings, rootOf }),
+      ...shellTools({ networkApprovals: { isAllowed: () => false }, exec: sandbox, getSandboxSettings, rootOf }),
       ...editTools(),
-      ...searchTools(search),
-      ...checkTools({ sandboxManager: sandbox, getSandboxSettings, rootOf }),
+      ...searchTools(localSearch(search)),
+      ...checkTools({ exec: sandbox, getSandboxSettings, rootOf }),
       ...documentTools(),
       ...instructionTools(),
       ...toolGroupTools(),
       ...features.tools()
     ],
-    diagnostics: { sandboxManager: sandbox, getSandboxSettings },
+    diagnostics: { exec: sandbox, getSandboxSettings },
     contextLimit: windowOf,
     spillDir,
     runBudget

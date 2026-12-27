@@ -3,7 +3,8 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import type { NetworkApprovals } from '../network-approvals';
 import { withPipefail } from '../../sandbox/pipefail';
-import { scrubbedEnv, type BlockedHint, type SandboxManager, type SandboxSettings } from '../../sandbox';
+import { scrubbedEnv, type BlockedHint, type ExecResult, type SandboxSettings } from '../../sandbox';
+import type { WorkspaceExec } from '../../workspace';
 import { shapeShellOutput } from '../../sandbox/local';
 import { writableFoldersOf } from '../roots';
 
@@ -73,7 +74,8 @@ export const MAX_TIMEOUT_SEC = 600;
 
 export interface ShellToolDeps {
   networkApprovals: Pick<NetworkApprovals, 'isAllowed'>;
-  sandboxManager: SandboxManager;
+  /** Where commands run. */
+  exec: WorkspaceExec;
   getSandboxSettings: (threadId?: string) => SandboxSettings;
   rootOf: (threadId: string) => Promise<string | null> | string | null;
 }
@@ -83,11 +85,7 @@ const shellFailure = (message: string): [string, { shellOutcome: ShellOutcome }]
   { shellOutcome: { exitCode: null, truncated: false, cancelled: false, executed: false, unsandboxed: false } }
 ];
 
-function shellResponse(
-  result: Awaited<ReturnType<SandboxManager['execute']>>,
-  config: ToolConfig,
-  unsandboxed: boolean
-): [string, { shellOutcome: ShellOutcome }] {
+function shellResponse(result: ExecResult, config: ToolConfig, unsandboxed: boolean): [string, { shellOutcome: ShellOutcome }] {
   const shaped = shapeShellOutput(result.output, BASH_MAX_CHARS);
   const parts = [shaped.text];
   if (result.exitCode !== null) {
@@ -125,7 +123,7 @@ async function runShell(deps: ShellToolDeps, input: ShellCommandArgs, config: To
   const chatId = threadId ? String(threadId) : undefined;
   const sandbox = deps.getSandboxSettings(chatId);
   const args = withChatNetwork(deps.networkApprovals.isAllowed(chatId), sandbox, input);
-  const result = await deps.sandboxManager.execute(
+  const result = await deps.exec.execute(
     {
       command: withPipefail(args.command),
       cwd,

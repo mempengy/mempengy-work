@@ -45,7 +45,7 @@ test('exit notes: 141 is explained as a cut-off pipe, not reported as a plain fa
 test('bash keeps its text response and exposes the real command outcome as an artifact', async () => {
   const bash = shellTools({
     networkApprovals: { isAllowed: () => false },
-    sandboxManager: {
+    exec: {
       async execute() {
         return { output: 'suite failed', exitCode: 2, truncated: true, sandboxed: true };
       }

@@ -1,3 +1,4 @@
+import { localSearch } from '@mempengy/core/workspace';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -41,7 +42,7 @@ class Quiet extends BaseChatModel {
 
 const toolsOffered = async (mode: 'code' | 'work') => {
   const model = new Quiet({});
-  const svc = new AgentService({ resolveModel: () => model, tools: () => searchTools(new SearchService()) });
+  const svc = new AgentService({ resolveModel: () => model, tools: () => searchTools(localSearch(new SearchService())) });
   await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'args-')), model: 'x', permission: 'auto', mode }, 'go', () => {});
 
   return model.bindings[0];
@@ -69,7 +70,7 @@ test('find_files accepts pattern as glob, so a misnamed argument no longer lists
   mkdirSync(join(dir, 'src'));
   writeFileSync(join(dir, 'src', 'a.properties'), 'x');
   writeFileSync(join(dir, 'src', 'b.java'), 'x');
-  const find = searchTools(new SearchService()).find((tool) => tool.name === 'find_files')!;
+  const find = searchTools(localSearch(new SearchService())).find((tool) => tool.name === 'find_files')!;
   const cfg = { configurable: { workspace: dir } };
   assert.equal(String(await find.invoke({ pattern: '**/*.properties' }, cfg as never)), 'src/a.properties');
   assert.equal(String(await find.invoke({ glob: '**/*.properties' }, cfg as never)), 'src/a.properties');
@@ -77,7 +78,7 @@ test('find_files accepts pattern as glob, so a misnamed argument no longer lists
 });
 
 test('arguments a tool does not declare are reported in its result', async () => {
-  const find = searchTools(new SearchService()).find((tool) => tool.name === 'find_files')!;
+  const find = searchTools(localSearch(new SearchService())).find((tool) => tool.name === 'find_files')!;
   assert.deepEqual(knownArguments((find as { schema: unknown }).schema)?.sort(), ['glob', 'limit', 'path', 'pattern']);
   const mw = ignoredArguments() as unknown as Middleware;
   const call = (args: object) =>

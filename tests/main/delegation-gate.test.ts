@@ -84,7 +84,7 @@ function chat({
     resolveModel: (id) => models[id as keyof typeof models],
     orchestrator: () => ({ isOn: true, design: 'p:design', build: 'p:build', explore: '' }),
     diagnostics: {
-      sandboxManager: {
+      exec: {
         execute: async ({ command }) => {
           commands.push(command);
 

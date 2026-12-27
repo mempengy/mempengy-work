@@ -4,7 +4,7 @@ import { ProjectBackend } from '../agent/project-backend';
 import type { JobManager } from '../jobs';
 import type { SandboxManager } from '../sandbox';
 import type { SearchService } from '../search';
-import type { FilesScope, Workspace, WorkspaceFiles } from './types';
+import type { FilesScope, Workspace, WorkspaceFiles, WorkspaceSearch } from './types';
 
 export interface LocalWorkspaceParts {
   sandbox: SandboxManager;
@@ -27,41 +27,46 @@ export function filesFor(scope: FilesScope): WorkspaceFiles {
   return new ProjectBackend(workspace, routes);
 }
 
+/** Search over this machine's files, by whichever backend the service found works. */
+export function localSearch(search: SearchService): WorkspaceSearch {
+  return {
+    text: async (root, query) => {
+      const backend = await search.backend();
+
+      return backend.text(root, query);
+    },
+    files: async (root, query) => {
+      const backend = await search.backend();
+
+      return backend.files(root, query);
+    },
+    ast: async (root, query) => {
+      const backend = await search.astGrep();
+
+      return backend ? backend.search(root, query) : null;
+    }
+  };
+}
+
 export function createLocalWorkspace({ sandbox, jobs, search }: LocalWorkspaceParts): Workspace {
   return {
     exec: {
       execute: (request, workspace, settings, call) => sandbox.execute(request, workspace, settings, call)
     },
     jobs: {
-      start: (threadId, cwd, command, options) => jobs.start(threadId, cwd, command, options),
-      output: (jobId, from) => jobs.output(jobId, from),
-      list: (threadId) => jobs.list(threadId),
-      get: (jobId) => jobs.get(jobId),
-      kill: (jobId) => jobs.kill(jobId),
-      killThread: (threadId) => jobs.killThread(threadId),
-      finished: (threadId) => jobs.finished(threadId),
-      markTold: (jobIds) => jobs.markTold(jobIds),
-      clearFinished: (threadId) => jobs.clearFinished(threadId),
-      isListenBlocked: (jobId) => jobs.isListenBlocked(jobId),
+      start: async (threadId, cwd, command, options) => structuredClone(jobs.start(threadId, cwd, command, options)),
+      output: async (jobId, from) => jobs.output(jobId, from),
+      list: async (threadId) => structuredClone(jobs.list(threadId)),
+      get: async (jobId) => structuredClone(jobs.get(jobId)),
+      kill: async (jobId) => jobs.kill(jobId),
+      killThread: async (threadId) => jobs.killThread(threadId),
+      finished: async (threadId) => structuredClone(jobs.finished(threadId)),
+      markTold: async (jobIds) => jobs.markTold(jobIds),
+      clearFinished: async (threadId) => jobs.clearFinished(threadId),
+      isListenBlocked: async (jobId) => jobs.isListenBlocked(jobId),
       listeningPorts: async (threadId) => [...(await jobs.listeningPorts(threadId))]
     },
-    search: {
-      text: async (root, query) => {
-        const backend = await search.backend();
-
-        return backend.text(root, query);
-      },
-      files: async (root, query) => {
-        const backend = await search.backend();
-
-        return backend.files(root, query);
-      },
-      ast: async (root, query) => {
-        const backend = await search.astGrep();
-
-        return backend ? backend.search(root, query) : null;
-      }
-    },
+    search: localSearch(search),
     files: filesFor
   };
 }

@@ -21,9 +21,7 @@ import type { ThreadStore } from './db';
 import type { TranscriptStore } from './transcript-store';
 import type { Status } from '@mempengy/shared/transcript';
 import type { FirstParty } from './first-party';
-import type { JobManager } from './jobs';
-import type { SandboxManager } from './sandbox';
-import type { SearchService } from './search';
+import type { Workspace } from './workspace';
 import type { Settings } from './settings';
 import { threadSandbox } from './thread-sandbox';
 
@@ -32,12 +30,11 @@ export interface CoreToolDeps {
   threads: Pick<ThreadStore, 'get' | 'summary' | 'listScoped' | 'cached' | 'cachedResourceThreadId' | 'cachedSandboxChoice' | 'setPlan'>;
   transcripts: Pick<TranscriptStore, 'load' | 'searchScoped'>;
   sessionStatus: (threadId: string) => Status | null;
-  sandbox: SandboxManager;
   networkApprovals: NetworkApprovals;
   artifacts: ArtifactStore;
   comments: CommentStore;
-  search: SearchService;
-  jobs: JobManager;
+  /** The machine the chat's files, commands, jobs and searches are on. */
+  workspace: Workspace;
   firstParty: FirstParty;
   rootOf: (threadId: string) => Promise<string | null> | string | null;
   /** What features say about the chats they made. */
@@ -53,7 +50,7 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
   const worksAlone = (id: string) => kindHas(threads.cached(id)?.kind, 'worksAlone');
   const resourceOf = (id: string) => threads.cachedResourceThreadId(id);
   const getSandboxSettings = threadSandbox(settings, threads);
-  const sandboxed = { sandboxManager: deps.sandbox, getSandboxSettings, rootOf };
+  const sandboxed = { exec: deps.workspace.exec, getSandboxSettings, rootOf };
 
   return () => [
     ...shellTools({ ...sandboxed, networkApprovals }),
@@ -62,13 +59,13 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...askTools(),
     ...toolGroupTools(),
     ...documentTools(),
-    ...searchTools(deps.search),
+    ...searchTools(deps.workspace.search),
     ...instructionTools(),
     ...settingsTools({ ...deps.extensions, worksAlone }),
     ...editTools(),
     ...chatTools({ threads, transcripts: deps.transcripts, worksAlone, sessionStatus: deps.sessionStatus, describeChat: deps.describeChat }),
     ...planTools({ isPlanning: (id) => !!threads.cached(id)?.plan, setPlanning: (id, on) => void threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
-    ...jobTools(deps.jobs, rootOf, { getSandboxSettings, networkApprovals, canWake: deps.canWake })
+    ...jobTools(deps.workspace.jobs, rootOf, { getSandboxSettings, networkApprovals, canWake: deps.canWake })
   ];
 }

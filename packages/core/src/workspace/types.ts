@@ -16,18 +16,19 @@ export interface WorkspaceExec {
   execute(request: ExecRequest, workspace: string, settings: SandboxSettings, call?: SandboxCallOptions): Promise<ExecResult>;
 }
 
-/** Commands that outlive the call that started them. Only what the tools use; the process handle never leaves the machine that owns it. */
+/** Commands that outlive the call that started them. Only what the tools use; the process handle never leaves the machine that owns it. Every call is async, since the jobs may be on another machine. */
 export interface WorkspaceJobs {
-  start(threadId: string, cwd: string, command: string, options?: { name?: string } & JobStartOptions): JobInfo;
-  output(jobId: string, from?: number): { text: string; next: number; skipped: number };
-  list(threadId: string): JobInfo[];
-  get(jobId: string): JobInfo | undefined;
-  kill(jobId: string): void;
-  killThread(threadId: string): void;
-  finished(threadId: string): JobInfo[];
-  markTold(jobIds: string[]): void;
-  clearFinished(threadId: string): void;
-  isListenBlocked(jobId: string): boolean;
+  start(threadId: string, cwd: string, command: string, options?: { name?: string } & JobStartOptions): Promise<JobInfo>;
+  output(jobId: string, from?: number): Promise<{ text: string; next: number; skipped: number }>;
+  list(threadId: string): Promise<JobInfo[]>;
+  /** A copy of the job as it is now. It does not change afterwards: ask again to see it end. */
+  get(jobId: string): Promise<JobInfo | undefined>;
+  kill(jobId: string): Promise<void>;
+  killThread(threadId: string): Promise<void>;
+  finished(threadId: string): Promise<JobInfo[]>;
+  markTold(jobIds: string[]): Promise<void>;
+  clearFinished(threadId: string): Promise<void>;
+  isListenBlocked(jobId: string): Promise<boolean>;
   /** The TCP ports the chat's jobs are listening on. A list, not a `Set`, so it is plain data. */
   listeningPorts(threadId: string): Promise<number[]>;
 }

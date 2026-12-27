@@ -19,7 +19,7 @@ import type { Models } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
 import { scrubbedEnv } from '../sandbox';
-import { createLocalWorkspace } from '../workspace';
+import { createLocalWorkspace, type Workspace } from '../workspace';
 import { threadSandbox } from '../thread-sandbox';
 
 export interface AgentPlatform {
@@ -48,7 +48,7 @@ export interface AgentParts {
   platform?: AgentPlatform;
 }
 
-async function createTools(parts: AgentParts, invalidateAgents: () => void) {
+async function createTools(parts: AgentParts, workspace: Workspace, invalidateAgents: () => void) {
   const { paths, models, stores, services, extensions } = parts;
   const { threads, settings, sandbox } = models;
   const electron = tryElectron();
@@ -157,13 +157,11 @@ async function createTools(parts: AgentParts, invalidateAgents: () => void) {
     threads,
     transcripts: models.transcripts,
     sessionStatus: parts.sessionStatus,
-    sandbox,
     artifacts: stores.artifacts,
     comments: stores.comments,
     firstParty: features.privileged,
     networkApprovals: services.networkApprovals,
-    search: services.search,
-    jobs: services.jobs,
+    workspace,
     rootOf: stores.rootOfThread,
     describeChat: (id) => features.privileged.describeChat(id) ?? features.describeChat(id),
     stopRun: parts.stopRun,
@@ -182,7 +180,7 @@ export async function createAgent(parts: AgentParts) {
   await threads.hydrateCache();
   const checkpointer = await DatabaseSaver.open(appDb);
   const { skills, plugins, mcp } = extensions;
-  const { features, appTools } = await createTools(parts, () => agent.invalidate());
+  const { features, appTools } = await createTools(parts, workspace, () => agent.invalidate());
   const contributedProfiles = parts.mainFeatures.flatMap((feature) => feature.profiles ?? []);
   const allowedCache = new Map<string, string[]>();
   const allowedCommands = (id: string | undefined) => {
@@ -224,7 +222,7 @@ export async function createAgent(parts: AgentParts) {
     isPlanning: (id) => !!threads.cached(id)?.plan,
     snapshots: stores.snapshots,
     files: workspace.files,
-    diagnostics: { sandboxManager: sandbox, getSandboxSettings: threadSandbox(settings, threads) }
+    diagnostics: { exec: workspace.exec, getSandboxSettings: threadSandbox(settings, threads) }
   });
 
   // Only sweep after loading the full set of live chats.
