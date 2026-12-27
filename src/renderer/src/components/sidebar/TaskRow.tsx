@@ -1,4 +1,4 @@
-import { Check, Download, Folder, GitFork, Layers, Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-preact';
+import { Check, CircleAlert, Download, Folder, GitFork, Layers, Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../../shared/ipc';
 import { api } from '@/api';
@@ -12,6 +12,7 @@ import { runningJobs } from '@/jobs';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
+import { placeOf, placeStatus } from '@/state/library';
 import { exportTarget } from '../ExportDialog';
 import { copy } from '../../../../themes/active';
 
@@ -178,9 +179,15 @@ interface TaskRowProps {
 }
 
 function RowTitle({ t, depth, parentTitle }: { t: ThreadRow; depth: number; parentTitle?: string }) {
+  // The cloud did not answer the last time its chats were read, so this row may be out of date.
+  const isStale = placeStatus.value[placeOf(t.id) ?? ''] === 'stale';
+
   return (
     <span key={t.title} class="enter-soft min-w-0 flex-1">
-      <span class="block truncate text-[13px]">{t.title}</span>
+      <span class="flex items-center gap-1 truncate text-[13px]">
+        {isStale && <CircleAlert size={12} class="shrink-0 text-muted-foreground" aria-label={copy.dialogs.workspace.hostUnavailable} />}
+        <span class="truncate">{t.title}</span>
+      </span>
       {t.parentId && depth === 0 && (
         <span class="block truncate text-[11px] text-muted-foreground/70">
           {parentTitle ? copy.sidebar.row.forkedFrom(parentTitle) : copy.sidebar.row.forked}

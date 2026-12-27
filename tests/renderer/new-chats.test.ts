@@ -349,6 +349,10 @@ function connectCloud(context: { mock: { method: (...args: never[]) => unknown }
         return [{ placeId: 'cloud', tree, threads: [...cloudChats] }];
       }
 
+      if (channel === 'places:library') {
+        return { placeId: 'cloud', tree, threads: [...cloudChats] };
+      }
+
       if (channel === 'threads:list') {
         return [];
       }
@@ -443,7 +447,13 @@ test('a cloud settings change does not reload the settings of this computer', as
   type Listener = (payload: unknown, origin: { placeId: string | null }) => void;
   const listeners = new Map<string, Listener>();
   const calls: string[] = [];
-  Object.assign(bridge, { on: (channel: string, listener: Listener) => (listeners.set(channel, listener), () => listeners.delete(channel)) });
+  Object.assign(bridge, {
+    on: (channel: string, listener: Listener) => {
+      listeners.set(channel, listener);
+
+      return () => listeners.delete(channel);
+    }
+  });
   context.mock.method(bridge, 'invoke', async (channel: string) => {
     calls.push(channel);
 
@@ -459,4 +469,40 @@ test('a cloud settings change does not reload the settings of this computer', as
   assert.deepEqual(calls, ['settings:get']);
   stop();
   delete (bridge as { on?: unknown }).on;
+});
+
+test('a local rename reads no cloud library', async (context) => {
+  const { renameThread } = await import('../../src/renderer/src/state/chats');
+  const calls: string[] = [];
+  context.mock.method(bridge, 'invoke', async (channel: string) => {
+    calls.push(channel);
+
+    return channel === 'threads:list' ? [thread('plan', 'work')] : undefined;
+  });
+  places.value = [{ id: 'cloud' }] as never;
+  await renameThread('plan', 'A new title');
+  assert.deepEqual(calls, ['threads:rename', 'threads:list']);
+});
+
+test('an unavailable cloud keeps its chats but marks them stale, until it answers again', async (context) => {
+  const { placeStatus, refreshPlace } = await import('../../src/renderer/src/state/library');
+  const remote = encodePlaceId({ placeId: 'cloud', id: 'remote' });
+  let reply: unknown = { placeId: 'cloud', error: 'Cloud is unavailable' };
+  context.mock.method(bridge, 'invoke', async () => reply);
+  places.value = [{ id: 'cloud' }] as never;
+  placeStatus.value = {};
+  allThreads.value = [thread(remote, 'work')];
+  await refreshPlace('cloud');
+  assert.equal(placeStatus.value.cloud, 'stale');
+  assert.deepEqual(
+    allThreads.value.map((row) => row.id),
+    [remote]
+  );
+  placeStatus.value = { cloud: 'sign-in-required' };
+  await refreshPlace('cloud');
+  assert.equal(placeStatus.value.cloud, 'sign-in-required');
+  placeStatus.value = { cloud: 'stale' };
+  reply = { placeId: 'cloud', tree: { workspaces: [], projects: [] }, threads: [] };
+  await refreshPlace('cloud');
+  assert.equal(placeStatus.value.cloud, 'connected');
 });

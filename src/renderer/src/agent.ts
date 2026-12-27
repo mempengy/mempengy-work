@@ -90,7 +90,7 @@ export function onDelta(delta: ChatDelta) {
 
   putState(id, foldItem(stateOf(id), delta.item, delta.at), delta.item.kind === 'event' && STREAMED_EVENTS.has(delta.item.event.type));
   if (delta.item.kind === 'event' && (delta.item.event.type === 'run_end' || delta.item.event.type === 'error')) {
-    void refreshThreads();
+    void refreshThreads(placeOf(id));
   }
 }
 
@@ -102,7 +102,7 @@ function showTransient(delta: ChatDelta) {
 
   const ev = delta.item.event;
   if (ev.type === 'title') {
-    void refreshThreads();
+    void refreshThreads(placeOf(delta.threadId));
   }
 
   chatSlots.onMoment?.(delta.threadId, ev);
@@ -144,10 +144,10 @@ function clearProgress(id: string, ev: AgentEvent) {
 }
 
 /** Marks the file list and the artifact views stale after the events that can change them. */
-function refreshViews(ev: AgentEvent) {
+function refreshViews(id: string, ev: AgentEvent) {
   // Approving the plan turns plan mode off in the main process, mid-run: fetch the chat list so the Plan toggle shows it at once, not at the end of the run.
   if (ev.type === 'tool_end' && ev.name === 'exit_plan') {
-    void refreshThreads();
+    void refreshThreads(placeOf(id));
   }
 
   if (ev.type === 'tool_end' || ev.type === 'run_end') {
@@ -171,7 +171,7 @@ function revealInPane(id: string, ev: AgentEvent) {
 /** What the rest of the interface does when a chat event goes by. */
 function react(id: string, ev: AgentEvent) {
   clearProgress(id, ev);
-  refreshViews(ev);
+  refreshViews(id, ev);
   revealInPane(id, ev);
   chatSlots.onEvent?.(id, ev);
 }
@@ -290,7 +290,7 @@ export async function submitMessage(id: string, text: string, attachments: Attac
   announceSend(id);
   await flushEditors(); // whoever reads it must see what the user just typed in a document
   const outcome = await api.chat.submit(id, text, attachments);
-  void refreshThreads(); // first message renames the thread
+  void refreshThreads(placeOf(id)); // first message renames the thread
 
   return outcome;
 }
@@ -303,7 +303,7 @@ export async function sendThreadMessage(id: string, text: string, attachments: A
   announceSend(id);
   await flushEditors(); // the agent must see what the user just typed
   await api.agent.send(id, text.trim(), attachments); // the chat shows the message once the main process confirms it
-  void refreshThreads(); // first message renames the thread
+  void refreshThreads(placeOf(id)); // first message renames the thread
 }
 
 /** Stop the run. At an approval prompt the run is paused, so reject the pending calls and stop before it goes on. */
@@ -340,7 +340,7 @@ export async function createSideChat(parentId: string, source: SideChatSource, u
 
     await flushEditors();
     const child = await api.threads.createSideChat(parentId, userIndex, source);
-    await refreshThreads();
+    await refreshThreads(placeOf(parentId));
     await ensureLoaded(child.id);
     openTab(parentId, { kind: 'sideChats' }, false);
     openTab(parentId, { kind: 'sideChat', id: child.id, title: child.title });
@@ -363,7 +363,7 @@ export async function rewindTo(threadId: string, userIndex: number, restoreFiles
     const result = await api.threads.rewind(threadId, userIndex, restoreFiles);
     await reloadThread(threadId);
     chatSlots.onRewound?.(threadId);
-    void refreshThreads();
+    void refreshThreads(placeOf(threadId));
     filesTick.value++;
 
     return result;
@@ -378,7 +378,7 @@ export async function rewindTo(threadId: string, userIndex: number, restoreFiles
 export async function forkThread(threadId: string, userIndex?: number) {
   try {
     const forked = await api.threads.fork(threadId, userIndex);
-    await refreshThreads();
+    await refreshThreads(placeOf(threadId));
     await selectThread(forked.id);
 
     return forked;

@@ -6,6 +6,8 @@ import { featurePageById } from '../contrib-host/registry';
 import { recordNav, startNav, stepNav, type NavEntry } from '../history';
 import { changeNewChat, composerFocusTick, draftTarget, focusedNewChat, resetNewChat, setDraftProject } from './drafts';
 import { currentPlace } from '../api';
+import { copy } from '../../../themes/active';
+import { notice } from './notice';
 import { settingsOpen } from './settings';
 import {
   activeId,
@@ -22,12 +24,11 @@ import {
   nextChatAfter,
   placeOf,
   placeFilter,
-  workspaceForPlace,
+  placeStatus,
   workspaceTarget,
   type WorkspaceTarget,
   threadWorkspace,
   setAppModeSilently,
-  setOpenProject,
   threadById,
   threads
 } from './library';
@@ -91,6 +92,10 @@ export async function selectThread(id: string, record = true) {
   }
 
   appPage.value = 'chat';
+  if (placeStatus.peek()[placeOf(id) ?? ''] === 'stale') {
+    notice.value = copy.dialogs.workspace.hostUnavailable;
+  }
+
   setActiveThread(id);
   if (record) {
     recordNav(currentEntry());

@@ -49,35 +49,48 @@ export function scopeState(scope: ScopeId, state: TState): TState {
 }
 
 const scopeTreeResult = (value: unknown, scope: ScopeId) => scopeTreeWith(scope, value as WorkspaceTree);
+
 const scopeCreatedTreeResult = (value: unknown, scope: ScopeId) => {
   const created = value as WorkspaceTree & { createdId: string };
 
   return { ...scopeTreeWith(scope, created), createdId: scope(created.createdId) };
 };
+
 const scopeThreadsResult = (value: unknown, scope: ScopeId) => (value as ThreadRow[]).map((thread) => scopeThreadWith(scope, thread));
+
 const scopeThreadResult = (value: unknown, scope: ScopeId) => scopeThreadWith(scope, value as ThreadRow);
+
 const scopeThreadPageResult = (value: unknown, scope: ScopeId) => {
   const page = value as { rows: ThreadRow[]; more: boolean };
 
   return { ...page, rows: page.rows.map((thread) => scopeThreadWith(scope, thread)) };
 };
+
 const scopeSideChatsResult = (value: unknown, scope: ScopeId) =>
   (value as { thread: ThreadRow }[]).map((entry) => ({ ...entry, thread: scopeThreadWith(scope, entry.thread) }));
+
 const scopeLiveChatsResult = (value: unknown, scope: ScopeId) => (value as LiveChat[]).map((chat) => ({ ...chat, threadId: scope(chat.threadId) }));
+
 const scopeJobsResult = (value: unknown, scope: ScopeId) =>
   (value as IpcEvents['jobs:event']['job'][]).map((job) => ({ ...job, id: scope(job.id), threadId: scope(job.threadId) }));
+
 const scopeContentHitsResult = (value: unknown, scope: ScopeId) =>
   (value as (ContentHit | ArtifactHit)[]).map((hit) => ({ ...hit, threadId: scope(hit.threadId) }));
+
 const scopeFileHitsResult = (value: unknown, scope: ScopeId) =>
   (value as FileHit[]).map((hit) => ({ ...hit, projectId: scopeOptional(scope, hit.projectId) ?? null, threadId: scopeOptional(scope, hit.threadId) ?? null }));
+
 const scopeAttachmentResult = (value: unknown, scope: ScopeId) => ({ ...(value as Attachment), id: scope((value as Attachment).id) });
+
 const scopeItemsResult = (value: unknown, scope: ScopeId) =>
   (value as ThreadItem[]).map((item) => (item.kind === 'user' ? { ...item, attachments: scopeAttachments(scope, item.attachments) } : item));
+
 const scopeRewindResult = (value: unknown, scope: ScopeId) => {
   const result = value as { text: string; attachments?: Attachment[] };
 
   return { ...result, attachments: scopeAttachments(scope, result.attachments) };
 };
+
 const scopeSnapshotResult = (value: unknown, scope: ScopeId) => {
   const snapshot = value as ChatSnapshot;
 
@@ -195,6 +208,7 @@ export const coreRouting: { [Name in Channel]: ChannelRouting } = {
   'places:connect': { destination: 'localOnly' },
   'places:invoke': { destination: 'localOnly' },
   'places:libraries': { destination: 'localOnly' },
+  'places:library': { destination: 'localOnly' },
   'places:list': { destination: 'localOnly' },
   'places:localProviders': { destination: 'localOnly' },
   'places:remove': { destination: 'localOnly' },

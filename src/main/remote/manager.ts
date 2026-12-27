@@ -71,25 +71,31 @@ export class RemoteManager {
   }
 
   async libraries(): Promise<PlaceLibrary[]> {
-    return Promise.all(
-      this.hosts.list().map(async (host): Promise<PlaceLibrary> => {
-        try {
-          const [tree, threads] = await Promise.race([
-            Promise.all([
-              this.invoke(host.id, 'workspaces:list', []) as Promise<WorkspaceTree>,
-              this.invoke(host.id, 'threads:list', []) as Promise<ThreadRow[]>
-            ]),
-            delay(5000, undefined, { ref: false }).then(() => {
-              throw new Error('Cloud request timed out');
-            })
-          ]);
+    return Promise.all(this.hosts.list().map((host) => this.libraryOf(host.id)));
+  }
 
-          return { placeId: host.id, tree: scopeWorkspaceTree(host.id, tree), threads: threads.map((thread) => scopeThread(host.id, thread)) };
-        } catch {
-          return { placeId: host.id, error: 'Cloud is unavailable' };
-        }
-      })
-    );
+  /** One cloud's library; a cloud that is slow or refuses answers with an error rather than failing the call. */
+  async library(id: string): Promise<PlaceLibrary> {
+    if (!this.hosts.list().some((host) => host.id === id)) {
+      throw new Error('Unknown cloud');
+    }
+
+    return this.libraryOf(id);
+  }
+
+  private async libraryOf(id: string): Promise<PlaceLibrary> {
+    try {
+      const [tree, threads] = await Promise.race([
+        Promise.all([this.invoke(id, 'workspaces:list', []) as Promise<WorkspaceTree>, this.invoke(id, 'threads:list', []) as Promise<ThreadRow[]>]),
+        delay(5000, undefined, { ref: false }).then(() => {
+          throw new Error('Cloud request timed out');
+        })
+      ]);
+
+      return { placeId: id, tree: scopeWorkspaceTree(id, tree), threads: threads.map((thread) => scopeThread(id, thread)) };
+    } catch {
+      return { placeId: id, error: 'Cloud is unavailable' };
+    }
   }
 
   async invoke(id: string, channel: string, args: unknown[]): Promise<unknown> {

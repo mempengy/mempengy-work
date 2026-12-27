@@ -89,7 +89,7 @@ export async function openFile(hit: FileHit) {
   }
 
   const created = await invokeAtPlace(placeOf(project.id), 'threads:create', undefined, project.id, project.workspaceId, project.mode);
-  await refreshThreads();
+  await refreshThreads(placeOf(project.id));
 
   return show(created.id, tab);
 }

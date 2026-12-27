@@ -11,6 +11,8 @@ export interface AppIpc {
   'places:connect': (id?: string, url?: string) => void;
   'places:list': () => Place[];
   'places:libraries': () => PlaceLibrary[];
+  /** One cloud's library, so a change there does not read every other cloud's. */
+  'places:library': (id: string) => PlaceLibrary;
   'places:invoke': (id: string, channel: string, args: unknown[]) => unknown;
   'places:remove': (id: string) => void;
   /** Execution surface (`electron` vs `web`), platform, and supported host capabilities. */
