@@ -53,6 +53,15 @@ app.kubernetes.io/name: mempengy-compute
 {{- printf "http://%s-hub.%s.svc:%d" (include "mempengy.fullname" .) .Release.Namespace (int .Values.service.port) -}}
 {{- end -}}
 
+{{/* "true" when the server starts computers as pods, so it needs the cluster API: from hub.compute.provisioner, or `rbac.provisioner` when the Hub config is your own (hub.rawConfig). */}}
+{{- define "mempengy.startsPods" -}}
+{{- if kindIs "bool" .Values.rbac.provisioner -}}
+{{- if .Values.rbac.provisioner -}}true{{- end -}}
+{{- else if eq (include "mempengy.provisioner" .) "kubernetes" -}}
+true
+{{- end -}}
+{{- end -}}
+
 {{- define "mempengy.provisioner" -}}
 {{- $compute := .Values.hub.compute | default dict -}}
 {{- default "none" $compute.provisioner -}}
@@ -149,7 +158,7 @@ app.kubernetes.io/name: mempengy-compute
 {{- fail "The SAML authenticator keeps its request and replay memory in one process. Run replicas: 1 with SAML, or sign in through OIDC when you need several replicas." -}}
 {{- end -}}
 {{- end -}}
-{{- if and (eq $provisioner "kubernetes") (not .Values.rbac.create) (not .Values.serviceAccount.name) -}}
+{{- if and (include "mempengy.startsPods" .) (not .Values.rbac.create) (not .Values.serviceAccount.name) -}}
 {{- fail "hub.compute.provisioner: kubernetes needs the right to create pods. Leave rbac.create: true, or grant it yourself to the service account named in serviceAccount.name." -}}
 {{- end -}}
 {{- if and (not .Values.secrets.create) (not .Values.secrets.existingSecret) -}}

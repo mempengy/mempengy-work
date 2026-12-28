@@ -49,7 +49,7 @@
       "properties": { "type": { "enum": ["ClusterIP", "NodePort", "LoadBalancer"] }, "port": { "type": "integer", "minimum": 1, "maximum": 65535 } }
     },
     "ingress": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "host": { "type": "string" }, "tls": { "type": "array" } } },
-    "rbac": { "type": "object", "properties": { "create": { "type": "boolean" } } },
+    "rbac": { "type": "object", "properties": { "create": { "type": "boolean" }, "provisioner": { "type": ["boolean", "null"] } } },
     "networkPolicy": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },
     "podDisruptionBudget": { "type": "object", "properties": { "enabled": { "type": ["boolean", "null"] } } }
   }

@@ -1,4 +1,4 @@
-{{- if and .Values.rbac.create (eq (include "mempengy.provisioner" .) "kubernetes") }}
+{{- if and .Values.rbac.create (include "mempengy.startsPods" .) }}
 # What the server needs to start a computer as a pod, in the namespace where computers run: nothing else.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

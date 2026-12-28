@@ -146,6 +146,9 @@ serviceAccount:
 # computers run, and nothing else. Turn it off to grant that yourself.
 rbac:
   create: true
+  # Whether the server starts computers as pods, so it needs the cluster API token and the Role. Left null it follows
+  # hub.compute.provisioner. Set it to true when the provisioner is chosen in hub.rawConfig or by PENGY_PROVISIONER instead.
+  provisioner: null
 
 # Limits what can talk to the server and to computers. Needs a network plugin that enforces NetworkPolicy.
 networkPolicy:
