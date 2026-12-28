@@ -1,7 +1,7 @@
 import { Suspense, lazy } from 'preact/compat';
 import type { OfficeFormat } from '@mempengy/shared/features/office/common/format';
 import { useEffect } from 'preact/hooks';
-import { personaName, useDocs, api, ArtifactMeta, artifactTick, usePaneThreadId, useCommentsStore } from '@mempengy/feature-api/renderer';
+import { personaName, useDocs, api, ArtifactMeta, artifactTick, usePaneThreadId, useCommentsStore, flushEditors, save } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { PaneStage } from './PaneStage';
 import { PptxHeader } from './PptxHeader';
@@ -49,6 +49,10 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
     await open(true);
   };
 
+  if (!(meta.format in PANES)) {
+    return <StoredFile tid={tid} docId={docId} title={meta.title} format={meta.format} bytes={shown.bytes} />;
+  }
+
   const format = meta.format as OfficeFormat;
   const Pane = PANES[format];
   // The pane on screen comes first; a newer file loads in a second one behind it, keyed so it stays mounted when it takes over.
@@ -86,6 +90,31 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
           </div>
         ))}
       </PaneStage>
+      <div class="flex h-6 shrink-0 items-center justify-end border-t bg-muted/30 px-3">
+        <ArtifactMeta docId={docId} align="end" side="top" />
+      </div>
+    </div>
+  );
+}
+
+/** A file kept from a computer, of a format the editors do not open: what it is, and a way to take it. */
+function StoredFile({ tid, docId, title, format, bytes }: { tid: string | null; docId: number; title: string; format: string; bytes: Uint8Array }) {
+  const { icon: Icon } = officeMeta(format);
+  const size = bytes.byteLength < 1024 * 1024 ? `${Math.max(1, Math.round(bytes.byteLength / 1024))} KB` : `${(bytes.byteLength / 1024 / 1024).toFixed(1)} MB`;
+  const download = async () => {
+    await flushEditors();
+    const fresh = tid ? await api.artifacts.getBytes(tid, docId) : null;
+    save(new Blob([(fresh ?? bytes) as BlobPart]), `${title.replace(/[^\w .-]+/g, '').trim() || 'file'}.${format}`);
+  };
+
+  return (
+    <div class="flex h-full flex-col">
+      <Centered icon={<Icon size={28} />} title={title} text={officeCopy.editor.storedFile(format, size)} />
+      <div class="flex justify-center pb-6">
+        <Button variant="outline" onClick={() => void download()}>
+          {officeCopy.editor.downloadFile}
+        </Button>
+      </div>
       <div class="flex h-6 shrink-0 items-center justify-end border-t bg-muted/30 px-3">
         <ArtifactMeta docId={docId} align="end" side="top" />
       </div>

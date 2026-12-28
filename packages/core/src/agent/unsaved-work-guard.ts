@@ -10,11 +10,11 @@ export const MAX_SAVE_REMINDERS = 2;
 const MARK = 'mempengy_unsaved_work';
 
 /** How many reminders went out since the user last spoke: they follow the last message that was not one. */
-function remindersSince(messages: BaseMessage[]): number {
+export function remindersSince(messages: BaseMessage[], mark = MARK): number {
   let count = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
-    if (message.additional_kwargs?.[MARK]) {
+    if (message.additional_kwargs?.[mark]) {
       count++;
     } else if (HumanMessage.isInstance(message) && message.additional_kwargs?.steered !== true) {
       break;

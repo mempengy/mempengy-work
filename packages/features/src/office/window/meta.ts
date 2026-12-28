@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText, Presentation } from 'lucide-preact';
+import { File, FileSpreadsheet, FileText, Presentation } from 'lucide-preact';
 import { copy } from '@mempengy/shared/feature-api/shared';
 import { copy as officeCopy } from '@mempengy/shared/features/office/copy';
 
@@ -8,5 +8,10 @@ export const officeMeta = (format?: string): { icon: typeof FileText; noun: stri
     return { icon: Presentation, noun: officeCopy.presentationNoun };
   }
 
-  return format === 'xlsx' ? { icon: FileSpreadsheet, noun: officeCopy.sheet.label } : { icon: FileText, noun: copy.editor.kind.document };
+  if (format === 'xlsx') {
+    return { icon: FileSpreadsheet, noun: officeCopy.sheet.label };
+  }
+
+  // Any other format is a file the agent kept from a computer, not a document.
+  return format && format !== 'docx' ? { icon: File, noun: format.toUpperCase() } : { icon: FileText, noun: copy.editor.kind.document };
 };

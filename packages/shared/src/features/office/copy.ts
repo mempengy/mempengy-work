@@ -47,6 +47,8 @@ export const copy = featureCopy('office', {
     saveError: (error: string | number | null | undefined) => `Could not save: ${error}`,
     commandFailed: (why: string) => `That change was not made. ${why}`.trim(),
     noFile: 'No file is stored for this artifact.',
+    storedFile: (format: string, size: string) => `${format.toUpperCase()} file, ${size}. It is kept as it was made, and cannot be edited here.`,
+    downloadFile: 'Download',
     blankSlide: 'Start with a blank slide',
     commentSlideHint: 'Use the comment button below the slide, then click what you want to point at.',
     commentCellHint: 'Select a cell and use the comment button to leave a comment.',

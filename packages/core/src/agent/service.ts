@@ -73,6 +73,7 @@ export class AgentService {
       networkApprovals: deps.networkApprovals ?? new NetworkApprovals(),
       isPlanning: deps.isPlanning,
       unsavedWork: deps.unsavedWork,
+      outputs: deps.outputs,
       snapshots: deps.snapshots,
       diagnostics: deps.diagnostics,
       personal: deps.personal,

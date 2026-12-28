@@ -11,19 +11,29 @@ import type { ThreadCheckpointer } from './checkpointer';
 import { projectNotesOf, promptContext } from './prompt-context';
 import { localContext } from '../workspace';
 import { unsavedWorkInstructions } from '../unsaved-work';
+import { outputsInstructions } from '../outputs-sync';
 
 /** The kinds of model an agent is given beside the chat's own. */
 const MODEL_ROLES = [...HELPER_ROLES, 'build'] as const;
+
+/** The user's standing instructions, and what a chat on a temporary computer is told about keeping its work and its files. */
+function standingInstructions(deps: ServiceDeps, options: RunOptions): string {
+  const temporary = options.mode === 'code' && options.threadId ? deps.unsavedWork?.(options.threadId) : undefined;
+  const keepsOutputs = !!options.threadId && !!deps.outputs?.(options.threadId);
+
+  return [deps.personal?.instructions() ?? '', temporary ? unsavedWorkInstructions(temporary.branch) : '', keepsOutputs ? outputsInstructions() : '']
+    .filter(Boolean)
+    .join('\n\n');
+}
 
 /** The user's own additions to the prompt and the skills. Both are part of what the agent is built from: when they change, so does the key. */
 export async function personalInputs(deps: ServiceDeps, options: RunOptions, map: string): Promise<Pick<AgentParts, 'instructions' | 'skillSources'>> {
   const projectNotes = await projectNotesOf(deps.context ?? localContext, options);
   const aboutUser = deps.personal?.aboutUser?.() ?? '';
   const profile = deps.personal?.profile ? profileBlock(deps.personal.profile()) : '';
-  const temporary = options.mode === 'code' && options.threadId ? deps.unsavedWork?.(options.threadId) : undefined;
   const instructions = promptContext(options, {
     profile,
-    standing: [deps.personal?.instructions() ?? '', temporary ? unsavedWorkInstructions(temporary.branch) : ''].filter(Boolean).join('\n\n'),
+    standing: standingInstructions(deps, options),
     map,
     aboutUser,
     projectNotes
@@ -153,6 +163,7 @@ export function blueprintFor(
     networkApprovals: deps.networkApprovals,
     isPlanning: deps.isPlanning,
     unsavedWork: deps.unsavedWork,
+    outputs: deps.outputs,
     diagnostics: deps.diagnostics,
     snapshots: deps.snapshots,
     delegation: parts.hasBuilder ? { state: kept.delegations, snapshots: deps.snapshots } : undefined,

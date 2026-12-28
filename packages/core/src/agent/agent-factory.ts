@@ -43,6 +43,8 @@ import { toolImages, type ImageSupport } from './tool-images';
 import { toolResultOrder } from './tool-results';
 import type { AgentExtension } from './extension';
 import type { UnsavedWorkChecker } from '../unsaved-work';
+import type { OutputsPublisher } from '../outputs-sync';
+import { outputsGuard } from './outputs-guard';
 import { unsavedWorkGuard } from './unsaved-work-guard';
 import { codeGuidanceMiddleware, codingPrompt, SKILL_SHELL_NOTE, systemPrompt, WRITE_TODOS_DESCRIPTION, WRITE_TODOS_PROMPT } from './prompts';
 import type { NetworkApprovals } from './network-approvals';
@@ -100,6 +102,8 @@ export interface AgentBlueprint {
   isPlanning?: (threadId: string) => boolean;
   /** Asks the computer of a chat that is temporary what it holds that is not saved; a model about to finish is sent back to save it. */
   unsavedWork?: (threadId: string) => UnsavedWorkChecker | undefined;
+  /** Stores the files a chat on a temporary computer leaves in its outputs folder; a model about to finish does it, and is told of any it could not keep. */
+  outputs?: (threadId: string) => OutputsPublisher | undefined;
   /** Orchestrator's hold on the editing helpers, set when the builder is offered. */
   delegation?: { state: DelegationState; snapshots?: FolderSnapshots };
   /** The user's standing instructions, project notes and memory, as they go into the prompt. */
@@ -307,7 +311,8 @@ function featureGuards(blueprint: AgentBlueprint, mode: ThreadMode, toolNames: S
       ? [scopedInstructionsMiddleware(blueprint.isPlanning, blueprint.context), verificationMiddleware(blueprint.snapshots), showEditedLines(blueprint.files)]
       : []),
     // A chat on a temporary computer is sent back to commit and push before it finishes.
-    ...(mode === 'code' && blueprint.unsavedWork ? [unsavedWorkGuard(blueprint.unsavedWork)] : [])
+    ...(mode === 'code' && blueprint.unsavedWork ? [unsavedWorkGuard(blueprint.unsavedWork)] : []),
+    ...(blueprint.outputs ? [outputsGuard(blueprint.outputs)] : [])
   ];
 }
 

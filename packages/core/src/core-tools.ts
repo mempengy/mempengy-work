@@ -17,7 +17,7 @@ import { searchTools } from './agent/tools/search-tools';
 import { settingsTools, type SettingsToolDeps } from './agent/tools/settings-tools';
 import { shellTools } from './agent/tools/shell-tools';
 import { toolGroupTools } from './agent/tool-groups';
-import type { ArtifactStore } from './artifacts';
+import { MAX_OFFICE_BYTES, type ArtifactStore } from './artifacts';
 import type { CommentStore } from './comments';
 import type { ThreadStore } from './db';
 import type { TranscriptStore } from './transcript-store';
@@ -26,6 +26,20 @@ import type { FirstParty } from './first-party';
 import type { Workspace } from './workspace';
 import type { Settings } from './settings';
 import { threadSandbox } from './thread-sandbox';
+
+/** A file of the chat's computer, refused before it is read when it is too large to keep. */
+async function readSized(panel: Workspace['panel'], path: string): Promise<Uint8Array> {
+  const found = await panel.stat(path);
+  if (!found || found.isDirectory) {
+    throw new Error('That is not a file.');
+  }
+
+  if (found.size > MAX_OFFICE_BYTES) {
+    throw new Error('That file is larger than 30 MB, which is the most that is kept.');
+  }
+
+  return panel.readBytes(path);
+}
 
 export interface CoreToolDeps {
   settings: Pick<Settings, 'sandbox'>;
@@ -60,7 +74,12 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
 
   return () => [
     ...shellTools({ ...sandboxed, networkApprovals }),
-    ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: firstParty.actorOf, claims: firstParty.claiming }),
+    ...artifactTools(artifacts, deps.comments, {
+      resourceThreadId: resourceOf,
+      actorOf: firstParty.actorOf,
+      claims: firstParty.claiming,
+      readComputerFile: (path) => readSized(deps.workspace.panel, path)
+    }),
     ...firstParty.tools(),
     ...askTools(),
     ...toolGroupTools(),

@@ -47,7 +47,7 @@ const SCRIPT = [
 ].join('\n');
 
 /** A value as one word for a shell. */
-const quoted = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
+export const quoted = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
 /** The shell command that lists the repositories under these folders. */
 export function unsavedWorkCommand(folders: string[]): string {
@@ -98,7 +98,7 @@ export function unsavedWorkInstructions(branch: string): string {
     `Keep your work on the branch ${branch} of each repository you change (create it the first time).`,
     `Commit after each change that works, and push with \`git push -u origin ${branch}\`.`,
     'Never push to any other branch, and never force-push.',
-    'Files outside a repository are not kept either: when you make something the user needs, say where it is and that it will be lost when the computer stops.'
+    'Files outside a repository are not kept either, except those in the outputs folder (see below): for anything else the user needs, say where it is and that it will be lost when the computer stops.'
   ].join(' ');
 }
 

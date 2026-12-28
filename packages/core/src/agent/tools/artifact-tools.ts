@@ -4,6 +4,7 @@ import type { CommentStore } from '../../comments';
 import { ArtifactSession, type ClaimAccess } from './artifact-session';
 import { artifactDocTools } from './artifact-doc-tools';
 import { artifactCollabTools } from './artifact-collab-tools';
+import { artifactPublishTool, type ReadComputerFile } from './artifact-publish-tool';
 
 export { authorArg } from './artifact-args';
 
@@ -14,10 +15,11 @@ export function artifactTools(
   {
     resourceThreadId = (id) => id,
     actorOf = () => 'persona',
-    claims
-  }: { resourceThreadId?: (threadId: string) => string; actorOf?: (threadId: string) => Actor; claims?: ClaimAccess } = {}
+    claims,
+    readComputerFile
+  }: { resourceThreadId?: (threadId: string) => string; actorOf?: (threadId: string) => Actor; claims?: ClaimAccess; readComputerFile?: ReadComputerFile } = {}
 ) {
   const session = new ArtifactSession(store, comments, claims, { resourceThreadId, actorOf });
 
-  return [...artifactDocTools(session), ...artifactCollabTools(session)];
+  return [...artifactDocTools(session), ...artifactCollabTools(session), ...(readComputerFile ? [artifactPublishTool(session, readComputerFile)] : [])];
 }

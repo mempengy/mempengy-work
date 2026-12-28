@@ -21,6 +21,8 @@ import type { Services } from './services';
 import type { Stores } from './stores';
 import { scrubbedEnv } from '../sandbox';
 import { branchOf, parseUnsavedWork, unsavedWorkCommand, type UnsavedWorkChecker } from '../unsaved-work';
+import { outputsCommand, parseOutputs, publishOutputs, type OutputsPublisher } from '../outputs-sync';
+import type { ArtifactStore } from '../artifacts';
 import { createLocalWorkspace, routeWorkspace, type Workspace } from '../workspace';
 import { currentOwnerId, LOCAL_OWNER_ID } from '../ownership';
 import { currentChatId } from '../agent/file-stamps';
@@ -226,6 +228,60 @@ function wireComputerFolders({ stores, services, hasLocalCompute }: AgentParts) 
   };
 }
 
+/** Whether the chat's computer is one the server started whose files go when it stops. */
+function isTemporaryChat(chatId: string, { threads, services }: { threads: ChatScopes; services: Services }): boolean {
+  const scope = scopeOfChat(threads, chatId);
+
+  return !!scope && services.runtimes.isStartedFor(scope.ownerId, scope.workspaceId) && !services.provisioning.keepsFilesOf(scope.ownerId);
+}
+
+/**
+ * Stores what a chat leaves in its outputs folder, for the same chats. The server reads each file over the computer's file access and
+ * writes it as the owner, under the owner's limits; what each file was when it was stored is kept here, so a file is stored again only when it changes.
+ */
+function outputsOf(
+  chatId: string,
+  {
+    threads,
+    services,
+    workspace,
+    artifacts,
+    seen
+  }: { threads: ThreadStore; services: Services; workspace: Workspace; artifacts: ArtifactStore; seen: Map<string, Map<string, string>> }
+): OutputsPublisher | undefined {
+  if (!isTemporaryChat(chatId, { threads, services })) {
+    return undefined;
+  }
+
+  const kept = seen.get(chatId) ?? new Map<string, string>();
+  seen.set(chatId, kept);
+
+  return {
+    publish: (folders) =>
+      publishOutputs(
+        {
+          seen: kept,
+          list: async (searched) => {
+            const cwd = searched[0];
+            const result = await workspace.exec.execute(
+              { command: outputsCommand(searched), cwd, env: scrubbedEnv(), timeoutSec: 60 },
+              cwd,
+              { enabled: true, network: false },
+              { network: false, folders: searched }
+            );
+
+            return result.exitCode === 0 ? parseOutputs(result.output, searched) : [];
+          },
+          read: (path) => workspace.panel.readBytes(path),
+          store: async ({ title, format, bytes, markdown }) => {
+            await artifacts.createFile(threads.cachedResourceThreadId(chatId), title, { format, bytes, markdown });
+          }
+        },
+        folders
+      )
+  };
+}
+
 /**
  * What a chat's computer holds that is not saved, when that computer is one the server started and its files go when it stops. Undefined
  * for a chat on a computer that keeps its files, which is most of them, so nothing is asked of those.
@@ -234,8 +290,7 @@ function unsavedWorkOf(
   chatId: string,
   { threads, services, workspace }: { threads: ChatScopes; services: Services; workspace: Workspace }
 ): UnsavedWorkChecker | undefined {
-  const scope = scopeOfChat(threads, chatId);
-  if (!scope || !services.runtimes.isStartedFor(scope.ownerId, scope.workspaceId) || services.provisioning.keepsFilesOf(scope.ownerId)) {
+  if (!isTemporaryChat(chatId, { threads, services })) {
     return undefined;
   }
 
@@ -259,6 +314,8 @@ export async function createAgent(parts: AgentParts) {
   const { paths, models, stores, services, extensions } = parts;
   const { appDb, threads, settings, providers, sandbox } = models;
   const codeAttach = createCodeAttach(services.provisioning, threads);
+  // What each chat's output files were when they were last stored, so the same file is not stored again at the end of every turn.
+  const publishedOutputs = new Map<string, Map<string, string>>();
   const local = createLocalWorkspace({ sandbox, jobs: services.jobs, search: services.search, snapshots: stores.snapshots });
   // A user whose compute runtime has dialed in is served by it; everyone else by this machine.
   await services.runtimes.load();
@@ -321,6 +378,7 @@ export async function createAgent(parts: AgentParts) {
     allowedCommands,
     isPlanning: (id) => !!threads.cached(id)?.plan,
     unsavedWork: (id) => unsavedWorkOf(id, { threads, services, workspace }),
+    outputs: (id) => outputsOf(id, { threads, services, workspace, artifacts: stores.artifacts, seen: publishedOutputs }),
     snapshots: stores.snapshots,
     files: workspace.files,
     context: workspace.context,
