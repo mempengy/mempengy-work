@@ -322,6 +322,11 @@ export class BrowserManager implements BrowserToolManager {
     }
   }
 
+  /** Whether a tab is in use: in a pane, held by the user, or worked in by the agent. */
+  isBusy(): boolean {
+    return [...this.tabs].some(([id, { svc }]) => svc.isShown || this.controlled.has(id) || this.working.has(id) || (this.busyN.get(id) ?? 0) > 0);
+  }
+
   service(id: string) {
     return this.tabs.get(id)?.svc;
   }

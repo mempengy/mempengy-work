@@ -113,6 +113,11 @@ export class BrowserService implements BrowserPage {
     return this.win === win;
   }
 
+  /** Whether the user has the page in a pane. */
+  get isShown() {
+    return this.isInPane;
+  }
+
   /** Puts the page in another window. */
   moveTo(win: BrowserWindow) {
     if (this.isIn(win)) {
