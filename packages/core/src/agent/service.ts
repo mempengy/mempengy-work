@@ -4,6 +4,7 @@ import { Command } from '@langchain/langgraph';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { initChatModel } from 'langchain/chat_models/universal';
 import type { AskAnswer, Decision, RunOptions } from '@mempengy/shared/events';
+import type { EditDecision } from 'langchain';
 import { compactionNote } from './internal-messages';
 import { cleanTitle, titlePrompt } from '@mempengy/shared/title';
 import { pinnedRepoMap } from './prompt-context';
@@ -26,6 +27,7 @@ import { StreamNormalizer, ThreadStream, type Emit, type StreamChunk } from './s
 import { errorMessage } from '@mempengy/shared/errors';
 
 export type { AgentDeps } from './agent-deps';
+export type AgentDecision = Exclude<Decision, { type: 'edit' }> | EditDecision;
 
 /**
  * Owns one deep agent per set of inputs and runs chats on them. Building an agent is `agent-factory`'s job, turning its stream
@@ -84,7 +86,7 @@ export class AgentService {
     return this.run(options, new Command({ resume: { answers } }), emit);
   }
 
-  resume(options: RunOptions, decisions: Decision[], emit: Emit) {
+  resume(options: RunOptions, decisions: AgentDecision[], emit: Emit) {
     return this.run(options, new Command({ resume: { decisions } }), emit);
   }
 

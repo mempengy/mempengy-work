@@ -12,6 +12,7 @@ import { NO_MODEL, turnOutcome } from './run-turns';
 import { RunSteering } from './run-steering';
 import { threadSandbox } from './thread-sandbox';
 import { Wakes } from './run-wakes';
+import type { AgentDecision } from './agent/service';
 
 export { type RunDeps } from './run-turns';
 export { MAX_WAKES } from './run-wakes';
@@ -174,6 +175,21 @@ export class RunCoordinator extends RunSteering {
   resume(threadId: string, decisions: Decision[]) {
     const emit = this.emitter(threadId);
     const requests = pendingApproval(this.deps.sessions.snapshot(threadId).state)?.requests ?? [];
+    const agentDecisions: AgentDecision[] = [];
+    for (const [index, decision] of decisions.entries()) {
+      if (decision.type !== 'edit') {
+        agentDecisions.push(decision);
+        continue;
+      }
+
+      const request = requests[index];
+      if (!request) {
+        return this.fail(threadId, 'The tool call you edited is no longer waiting for approval.');
+      }
+
+      agentDecisions.push({ type: 'edit', editedAction: { name: request.call.name, args: decision.args } });
+    }
+
     const captured = this.snapshotHooked(threadId);
     this.deps.hooks?.onAnswers?.(threadId, requests, decisions);
     emit({ type: 'decision', decisions });
@@ -187,7 +203,7 @@ export class RunCoordinator extends RunSteering {
 
       const opts = await this.optionsFor(threadId, captured);
       if (opts) {
-        await this.deps.agent.resume(opts, decisions, emit);
+        await this.deps.agent.resume(opts, agentDecisions, emit);
       }
     });
   }

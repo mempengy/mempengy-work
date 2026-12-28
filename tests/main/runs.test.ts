@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { RunCoordinator, type RunDeps } from '@mempengy/core/runs';
 import { SessionStore } from '@mempengy/core/sessions';
-import type { AgentEvent, Decision } from '@mempengy/shared/events';
+import type { AgentEvent } from '@mempengy/shared/events';
+import type { AgentDecision } from '@mempengy/core/agent/service';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -27,7 +28,7 @@ async function setup(
       calls.push(`send:${typeof content === 'string' ? content : '[parts]'}`);
       script(++sends, emit);
     },
-    resume: async (_o: unknown, decisions: Decision[], emit: (e: AgentEvent) => void) => {
+    resume: async (_o: unknown, decisions: AgentDecision[], emit: (e: AgentEvent) => void) => {
       calls.push(`resume:${decisions.map((decision) => decision.type).join(',')}`);
       emit({ type: 'run_end', threadId: id, reason: 'done' });
     },
@@ -163,6 +164,24 @@ test('a stop while waiting on an approval rejects it first, then stops the run',
   runs.stop(id);
   await tick();
   assert.deepEqual(calls, ['resume:reject,reject', 'stop']);
+});
+
+test('editing a huddle resumes the original tool with the chosen experts', async (context) => {
+  const { runs, sessions, id, deps } = await setup();
+  sessions.user(id, 'q', { attachments: [], checkpointId: null });
+  sessions.emit(id, { type: 'run_start', threadId: id });
+  const args = { goal: 'Check the price', hats: ['critic', 'finance', 'legal'], first_take: ['critic'] };
+  sessions.emit(id, {
+    type: 'interrupt',
+    requests: [{ call: { id: 'h', name: 'huddle_start', args }, allowed: ['approve', 'edit', 'reject'] }]
+  });
+  sessions.emit(id, { type: 'run_end', threadId: id, reason: 'interrupted' });
+
+  const edited = { ...args, hats: ['critic', 'finance'] };
+  const resume = context.mock.method(deps.agent, 'resume');
+  runs.resume(id, [{ type: 'edit', args: edited }]);
+  await tick();
+  assert.deepEqual(resume.mock.calls[0].arguments[1], [{ type: 'edit', editedAction: { name: 'huddle_start', args: edited } }]);
 });
 
 test('allowing the network for the chat is recorded before the run goes on; a plain approval or a rejection records nothing', async () => {

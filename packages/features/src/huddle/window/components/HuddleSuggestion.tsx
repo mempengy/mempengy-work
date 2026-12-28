@@ -226,7 +226,7 @@ function StartActions({ isEditing, picked, onToggleEditing, onStart, send }: Sta
       <Button variant="outline" size="sm" onClick={onToggleEditing}>
         {isEditing ? copy.common.done : huddleCopy.chatDialog.editHats}
       </Button>
-      <Button size="sm" disabled={picked.length === 0} onClick={onStart}>
+      <Button size="sm" disabled={picked.length < 2} onClick={onStart}>
         {huddleCopy.chatDialog.startLower}
       </Button>
     </div>
@@ -259,16 +259,12 @@ export function HuddleSuggestion({ threadId, call }: ApprovalSlotProps) {
   const toggle = (id: string) => setPicked((current) => toggleMember(current, id));
   const changed = picked.length !== hatIds.length || picked.some((id) => !hatIds.includes(id));
   const shown = editing ? known : picked.map((id) => known.find((hat) => hat.id === id)).filter((hat): hat is Hat => !!hat);
-  const firstTake = Array.isArray(call.args.first_take) && call.args.first_take.length ? (call.args.first_take as string[]) : null;
+  const proposedFirstTake = Array.isArray(call.args.first_take) ? call.args.first_take.filter((id: string) => picked.includes(id)) : [];
+  const firstTake = proposedFirstTake.length ? proposedFirstTake : picked.slice(0, 1);
   const send = (decisions: Decision[]) => void decideThread(threadId ?? paneThreadId, decisions);
   const adding = call.name !== 'huddle_start';
   const cost = Math.max(picked.length, 1) + 1;
-  const start = () =>
-    send([
-      changed
-        ? { type: 'edit', args: { ...call.args, hats: picked, first_take: firstTake ? firstTake.filter((id) => picked.includes(id)) : undefined } }
-        : { type: 'approve' }
-    ]);
+  const start = () => send([changed ? { type: 'edit', args: { ...call.args, hats: picked, first_take: firstTake } } : { type: 'approve' }]);
 
   return (
     <div class="overflow-hidden rounded-2xl border bg-card">
