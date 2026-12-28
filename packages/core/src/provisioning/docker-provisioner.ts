@@ -16,8 +16,6 @@ export interface DockerProvisionerOptions {
   profiles?: ComputeProfile[];
   /** Added to every container, such as `{ team: 'research' }`, so the administrator can find them. */
   labels?: Record<string, string>;
-  /** Keep each person's projects in a named volume that outlives the container. Default true. */
-  persistWorkspace?: boolean;
   /** Where each location's files are, by location id (`workspace`: the person's projects). Docker attaches `nfs` and `hostPath`, not `pvc`. */
   backing?: Record<string, BackingSource>;
   /** The location that is the person's home: `HOME` is set to it. */
@@ -90,23 +88,13 @@ export class DockerProvisioner implements ComputeProvisioner {
     return mounts;
   }
 
-  /** The engine's volumes for the person's projects: a generated named volume, a tmpfs they own, or none when their storage holds them. */
-  private projectsStorage(plan: StartPlan, digest: string) {
-    const { root, runAs, isOwnStorage } = plan;
-    if (isOwnStorage) {
+  /**
+   * Where the person's projects are when nothing of the administrator's holds them: the container's own scratch space, which goes with
+   * it. A container that runs as the person gets a tmpfs they own, since the image's folders belong to another user.
+   */
+  private projectsStorage({ root, runAs, isOwnStorage }: StartPlan) {
+    if (isOwnStorage || !runAs) {
       return {};
-    }
-
-    if (!runAs) {
-      return this.options.persistWorkspace === false ? {} : { Binds: [`${resourceNameOf('pengy-work', digest, 'files')}:${root}`] };
-    }
-
-    if (this.options.persistWorkspace !== false) {
-      // A volume the engine makes belongs to root, so the person could not write to it, and a quiet fallback would lose their files.
-      throw new ProvisionRefused(
-        'failed',
-        'Containers run as the person, so their projects need storage they own: set compute.backing.workspace, put workspaceRoot inside a location, or set persistWorkspace to false.'
-      );
     }
 
     return { Tmpfs: { [root]: `uid=${runAs.uid},gid=${runAs.gid},mode=0755` } };
@@ -118,7 +106,7 @@ export class DockerProvisioner implements ComputeProvisioner {
     const plan = planStart(request, this.options);
     const environment = computeEnvironment({ ...request, workspaceRoot: plan.root, home: plan.home });
     const mounts = this.mountsFor(request, plan.root);
-    const projects = this.projectsStorage(plan, digest);
+    const projects = this.projectsStorage(plan);
     const created = await callApi<{ Id: string }>(
       this.target,
       'POST',

@@ -52,7 +52,6 @@ export function createProvisioner(
         socketPath: settings.socketPath,
         baseUrl: settings.dockerUrl,
         profiles: settings.profiles,
-        persistWorkspace: settings.persistWorkspace,
         backing: settings.backing,
         homeLocation: settings.homeLocation,
         minUid: settings.minUid
@@ -70,9 +69,6 @@ export function createProvisioner(
         profiles: settings.profiles,
         nodeSelector: settings.nodeSelector,
         imagePullSecrets: settings.imagePullSecrets,
-        persistWorkspace: settings.persistWorkspace,
-        volumeSize: settings.volumeSize,
-        storageClass: settings.storageClass,
         backing: settings.backing,
         homeLocation: settings.homeLocation,
         minUid: settings.minUid

@@ -56,25 +56,21 @@ test('a container provisioner is refused without the image or the address a comp
   assert.deepEqual(provisionerSettings({}, { PENGY_COMPUTE_IMAGE: 'x:1', PENGY_COMPUTE_HUB_URL: 'http://h' }).image, 'x:1');
 });
 
-test('where projects live, whether they stay on a volume, and when a started computer stops are read, with defaults', () => {
+test('where projects live and when a started computer stops are read, with defaults', () => {
   const plain = parseHubConfig(`${BASE}compute: { provisioner: kubernetes, image: 'c:1', hubUrl: 'http://hub' }\n`, '/tmp');
-  assert.deepEqual(
-    [plain.compute.workspaceRoot, plain.compute.persistWorkspace, plain.compute.volumeSize, plain.compute.storageClass, plain.compute.idleExitMinutes],
-    [undefined, undefined, undefined, undefined, 30]
-  );
+  assert.deepEqual([plain.compute.workspaceRoot, plain.compute.idleExitMinutes], [undefined, 30]);
 
-  const set = parseHubConfig(
-    `${BASE}compute: { workspaceRoot: /projects, persistWorkspace: false, volumeSize: 20Gi, storageClass: fast, idleExitMinutes: 10 }\n`,
-    '/tmp'
-  );
-  assert.deepEqual(
-    [set.compute.workspaceRoot, set.compute.persistWorkspace, set.compute.volumeSize, set.compute.storageClass, set.compute.idleExitMinutes],
-    ['/projects', false, '20Gi', 'fast', 10]
-  );
+  const set = parseHubConfig(`${BASE}compute: { workspaceRoot: /projects, idleExitMinutes: 10 }\n`, '/tmp');
+  assert.deepEqual([set.compute.workspaceRoot, set.compute.idleExitMinutes], ['/projects', 10]);
   assert.equal(parseHubConfig(`${BASE}compute: { idleExitMinutes: 0 }\n`, '/tmp').compute.idleExitMinutes, 0, '0 means never');
   assert.throws(() => parseHubConfig(`${BASE}compute: { idleExitMinutes: -1 }\n`, '/tmp'), /idleExitMinutes/);
-  assert.throws(() => parseHubConfig(`${BASE}compute: { persistWorkspace: maybe }\n`, '/tmp'), /persistWorkspace/);
   assert.throws(() => parseHubConfig(`${BASE}compute: { workspaceRoot: '' }\n`, '/tmp'), /workspaceRoot/);
+});
+
+test('the volume settings are gone and say so, instead of being ignored', () => {
+  for (const removed of ['persistWorkspace: false', 'volumeSize: 20Gi', 'storageClass: fast']) {
+    assert.throws(() => parseHubConfig(`${BASE}compute: { ${removed} }\n`, '/tmp'), /is gone: a started computer's files are scratch space/, removed);
+  }
 });
 
 test('the workspace folder can come from the environment, and the config wins', () => {

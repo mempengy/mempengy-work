@@ -89,16 +89,8 @@ describe('the Docker provisioner', () => {
     ]);
     assert.equal(body.Labels.team, 'research');
     assert.doesNotMatch(JSON.stringify(body.Labels), /alice/);
-    assert.match(
-      (body.HostConfig.Binds as string[])[0],
-      /^pengy-work-[0-9a-f]{12}-files:\/workspace$/,
-      'the projects are on a volume that outlives the container'
-    );
     assert.doesNotMatch(JSON.stringify(body.HostConfig), /alice/);
-    assert.deepEqual(
-      { ...body.HostConfig, Binds: undefined },
-      { AutoRemove: true, NetworkMode: 'pengy', Memory: 2048 * 1024 * 1024, NanoCpus: 1.5e9, Binds: undefined }
-    );
+    assert.deepEqual(body.HostConfig, { AutoRemove: true, NetworkMode: 'pengy', Memory: 2048 * 1024 * 1024, NanoCpus: 1.5e9 });
     assert.equal(start.path, '/containers/abc123def456/start');
     assert.deepEqual(provisioner.profiles(), [{ id: 'large', label: 'Large' }]);
 
@@ -146,8 +138,7 @@ describe('the Kubernetes provisioner', () => {
 
     await provisioner.start(request);
 
-    const [volume, create] = api.calls;
-    assert.equal(volume.path, '/api/v1/namespaces/work/persistentvolumeclaims');
+    const [create] = api.calls;
     assert.equal(create.path, '/api/v1/namespaces/work/pods');
     assert.equal(create.authorization, 'Bearer service-account-token');
     const pod = create.body as {
@@ -255,12 +246,11 @@ describe('what goes wrong with a provisioner is said plainly', () => {
       ...request,
       profile: 'nope'
     });
-    assert.deepEqual((engine.calls[0].body as { HostConfig: { Binds: unknown[] } }).HostConfig.Binds.length, 1);
     assert.equal(
       Object.keys((engine.calls[0].body as { HostConfig: object }).HostConfig)
         .sort()
         .join(),
-      'AutoRemove,Binds',
+      'AutoRemove',
       'no memory or cpu limits'
     );
     await engine.close();
@@ -319,106 +309,50 @@ describe('what goes wrong with a provisioner is said plainly', () => {
   });
 });
 
-describe('the volume that keeps a person’s projects', () => {
+describe('a started computer’s files are scratch space', () => {
   const podOf = (calls: Recorded[]) =>
     calls.find((call) => call.path.endsWith('/pods'))?.body as {
       spec: {
         securityContext: Record<string, number>;
-        volumes: { name: string; emptyDir?: object; persistentVolumeClaim?: { claimName: string } }[];
+        volumes: { name: string; emptyDir?: object }[];
         containers: { volumeMounts: { name: string; mountPath: string }[] }[];
       };
     };
 
-  it('Kubernetes: makes one claim for the person, mounts it where projects live, and runs the pod as the image’s user', async () => {
+  it('Kubernetes: projects are on an emptyDir at the root, no claim is made, and the pod runs as the image’s user', async () => {
     const api = await fakeApi(0, () => ({ status: 201, body: {} }));
-    const provisioner = new KubernetesProvisioner({
-      image: 'c',
-      namespace: 'work',
-      baseUrl: `http://127.0.0.1:${api.port}`,
-      token: 't',
-      volumeSize: '20Gi',
-      storageClass: 'fast'
-    });
     try {
-      await provisioner.start({ ...request, workspaceRoot: '/projects' });
-      const claim = api.calls[0].body as { metadata: { name: string; labels: Record<string, string> }; spec: Record<string, unknown> };
-      assert.equal(api.calls[0].path, '/api/v1/namespaces/work/persistentvolumeclaims');
-      assert.match(claim.metadata.name, /^pengy-work-[0-9a-f]{12}-files$/);
-      assert.doesNotMatch(JSON.stringify(claim), /alice/);
-      assert.deepEqual(claim.spec, { accessModes: ['ReadWriteOnce'], resources: { requests: { storage: '20Gi' } }, storageClassName: 'fast' });
-
+      await new KubernetesProvisioner({ image: 'c', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' }).start({
+        ...request,
+        workspaceRoot: '/projects'
+      });
+      assert.equal(api.calls.length, 1, 'only the pod: nothing asks the cluster for storage');
+      assert.equal(api.calls[0].path, '/api/v1/namespaces/work/pods');
       const pod = podOf(api.calls);
       assert.deepEqual(
         pod.spec.volumes.find((volume) => volume.name === 'workspace'),
-        { name: 'workspace', persistentVolumeClaim: { claimName: claim.metadata.name } }
+        { name: 'workspace', emptyDir: {} }
       );
       assert.deepEqual(
         pod.spec.containers[0].volumeMounts.find((mount) => mount.name === 'workspace'),
         { name: 'workspace', mountPath: '/projects' }
       );
       assert.deepEqual(pod.spec.securityContext, { runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 });
+      assert.doesNotMatch(JSON.stringify(api.calls), /persistentVolumeClaim/);
     } finally {
       await api.close();
     }
   });
 
-  it('Kubernetes: the same person gets the same claim every start, and a claim that exists is not an error', async () => {
-    const api = await fakeApi(0, (call) =>
-      call.path.endsWith('/persistentvolumeclaims') ? { status: 409, body: { message: 'already exists' } } : { status: 201, body: {} }
-    );
-    const provisioner = new KubernetesProvisioner({ image: 'c', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
-    try {
-      await provisioner.start(request);
-      await provisioner.start(request);
-      const claims = api.calls
-        .filter((call) => call.path.endsWith('/persistentvolumeclaims'))
-        .map((call) => (call.body as { metadata: { name: string } }).metadata.name);
-      assert.equal(claims.length, 2);
-      assert.equal(claims[0], claims[1]);
-      assert.equal(api.calls.filter((call) => call.path.endsWith('/pods')).length, 2, 'both starts went on to make their pod');
-    } finally {
-      await api.close();
-    }
-  });
-
-  it('Kubernetes: a claim the cluster refuses stops the start before any pod is made', async () => {
-    const api = await fakeApi(0, () => ({ status: 403, body: { message: 'persistentvolumeclaims is forbidden' } }));
-    try {
-      await assert.rejects(
-        new KubernetesProvisioner({ image: 'c', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' }).start(request),
-        /persistentvolumeclaims is forbidden/
-      );
-      assert.equal(api.calls.length, 1);
-    } finally {
-      await api.close();
-    }
-  });
-
-  it('Kubernetes: with persistence off there is no claim and the projects go with the pod', async () => {
-    const api = await fakeApi(0, () => ({ status: 201, body: {} }));
-    try {
-      await new KubernetesProvisioner({ image: 'c', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't', persistWorkspace: false }).start(
-        request
-      );
-      assert.equal(api.calls.length, 1);
-      assert.deepEqual(
-        podOf(api.calls).spec.volumes.find((volume) => volume.name === 'workspace'),
-        { name: 'workspace', emptyDir: {} }
-      );
-    } finally {
-      await api.close();
-    }
-  });
-
-  it('Docker: the volume is named for the person and mounted where projects live; with persistence off there is none', async () => {
+  it('Docker: no volume is named or mounted, and the files go when the container does', async () => {
     const engine = await fakeApi(join(folder, 'volumes.sock'), () => ({ status: 201, body: { Id: 'v1' } }));
     try {
       await new DockerProvisioner({ image: 'c', socketPath: join(folder, 'volumes.sock') }).start({ ...request, workspaceRoot: '/projects' });
-      await new DockerProvisioner({ image: 'c', socketPath: join(folder, 'volumes.sock'), persistWorkspace: false }).start(request);
-      const [first, , second] = engine.calls.map((call) => call.body as { HostConfig?: { Binds?: string[] }; Env?: string[] });
-      assert.match(first.HostConfig?.Binds?.[0] ?? '', /^pengy-work-[0-9a-f]{12}-files:\/projects$/);
-      assert.ok(first.Env?.includes('PENGY_WORKSPACE_ROOT=/projects'));
-      assert.equal(second.HostConfig?.Binds, undefined);
+      const [created] = engine.calls.map((call) => call.body as { HostConfig?: Record<string, unknown>; Env?: string[] });
+      assert.equal(created.HostConfig?.['Binds'], undefined);
+      assert.equal(created.HostConfig?.['Mounts'], undefined);
+      assert.ok(created.Env?.includes('PENGY_WORKSPACE_ROOT=/projects'));
+      assert.ok(created.HostConfig?.['AutoRemove']);
     } finally {
       await engine.close();
     }

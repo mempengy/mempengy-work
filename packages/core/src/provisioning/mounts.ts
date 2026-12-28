@@ -131,7 +131,7 @@ export function homeOf(locations: MountedLocation[] | undefined, homeLocation: s
   return homeLocation ? locations?.find((location) => location.id === homeLocation)?.path : undefined;
 }
 
-/** Whether the person's projects already live inside a delivered location, so they need no volume of their own. */
+/** Whether the person's projects already live inside a delivered location, so they need no scratch space of their own. */
 export const isRootInLocations = (root: string, locations: MountedLocation[] | undefined): boolean =>
   (locations ?? []).some((location) => isInside(root, location.path));
 

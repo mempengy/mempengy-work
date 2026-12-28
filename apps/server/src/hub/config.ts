@@ -61,11 +61,8 @@ export interface ComputeStartConfig {
   namespace?: string;
   nodeSelector?: Record<string, string>;
   imagePullSecrets?: string[];
-  /** Where a started computer keeps projects (default `/workspace`), and whether they stay on a volume when it stops (default yes; kubernetes: size and class). */
+  /** Where a started computer keeps projects (default `/workspace`). It is scratch space that goes with the computer unless `backing.workspace` or a location holds it. */
   workspaceRoot?: string;
-  persistWorkspace?: boolean;
-  volumeSize?: string;
-  storageClass?: string;
   /**
    * How the provisioner backs each location, by the location's id, and the person's own projects under the key `workspace`. Which
    * one source: an NFS export, an existing volume claim, or a directory on the host. Paths and `subPath` may name the person.
@@ -192,6 +189,14 @@ function parseProfiles(value: unknown): ComputeStartConfig['profiles'] {
 
 function parseCompute(value: unknown): ComputeStartConfig {
   const compute = value === undefined ? {} : record(value, 'compute');
+  for (const removed of ['persistWorkspace', 'volumeSize', 'storageClass']) {
+    if (compute[removed] !== undefined) {
+      throw new Error(
+        `compute.${removed} is gone: a started computer's files are scratch space that goes with it. Keep work in git or blob storage, or give the computer storage with compute.backing.workspace.`
+      );
+    }
+  }
+
   const provisioner = compute.provisioner ?? 'none';
   if (provisioner !== 'none' && provisioner !== 'process' && provisioner !== 'docker' && provisioner !== 'kubernetes') {
     throw new Error('Invalid compute.provisioner: use none, process, docker or kubernetes.');
@@ -222,14 +227,6 @@ function parseCompute(value: unknown): ComputeStartConfig {
     }
 
     return raw as string | undefined;
-  };
-  const flag = (name: string) => {
-    const raw = compute[name];
-    if (raw !== undefined && typeof raw !== 'boolean') {
-      throw new Error(`Invalid compute.${name}`);
-    }
-
-    return raw as boolean | undefined;
   };
   const strings = (name: string) => {
     const raw = compute[name];
@@ -262,9 +259,6 @@ function parseCompute(value: unknown): ComputeStartConfig {
     nodeSelector: labels('nodeSelector'),
     imagePullSecrets: strings('imagePullSecrets'),
     workspaceRoot: text('workspaceRoot'),
-    persistWorkspace: flag('persistWorkspace'),
-    volumeSize: text('volumeSize'),
-    storageClass: text('storageClass'),
     backing: parseBacking(compute.backing),
     homeLocation: text('homeLocation'),
     minUid: compute.minUid === undefined ? undefined : count('minUid', 1000),

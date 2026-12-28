@@ -29,8 +29,7 @@ service:
   port: 47800
 
 # Lets the server start a computer as a pod for each person (hubConfig compute.provisioner: kubernetes, with compute.image and
-# compute.hubUrl). Gives the server's service account the right to create, get, list and delete pods, and to create and read the volume
-# of each person's projects, in this namespace, and nothing else. Home directories and shared mounts (hubConfig `locations` and
+# compute.hubUrl). Gives the server's service account the right to create, get, list and delete pods in this namespace, and nothing else. Home directories and shared mounts (hubConfig `locations` and
 # `compute.backing`) need no further permission: the pod names the NFS export or an existing claim, and the cluster mounts it.
 provisioner:
   enabled: false

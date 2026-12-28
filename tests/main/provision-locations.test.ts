@@ -123,12 +123,14 @@ describe('a pod that mounts the person’s home and runs as them', () => {
     await api.close();
   });
 
-  it('makes a claim for projects when nothing else holds them, and gives the person’s group the volume', async () => {
+  it('puts projects on scratch space when nothing else holds them, with no claim and no group on the volume', async () => {
     const api = await fakeApi(0);
     await new KubernetesProvisioner({ ...options(api.port), backing: { datasets: backing.datasets } }).start(start({ locations: [datasets] }));
 
-    assert.match(api.calls[0]!.path, /persistentvolumeclaims$/);
-    assert.deepEqual(podOf(api.calls).spec.securityContext, { runAsUser: 20001, runAsGroup: 20000, runAsNonRoot: true, fsGroup: 20000 });
+    assert.equal(api.calls.length, 1, 'only the pod');
+    const pod = podOf(api.calls);
+    assert.deepEqual(pod.spec.securityContext, { runAsUser: 20001, runAsGroup: 20000, runAsNonRoot: true });
+    assert.deepEqual(pod.spec.volumes.at(-1), { name: 'workspace', emptyDir: {} });
     await api.close();
   });
 
@@ -208,16 +210,15 @@ describe('a container that mounts the person’s home and runs as them', () => {
     await engine.close();
   });
 
-  it('refuses to give a person a volume they cannot write, and cannot attach a volume claim', async () => {
+  it('cannot attach a volume claim, and gives a person running as themselves scratch space they own', async () => {
     const socketPath = join(folder, 'refusing.sock');
     const engine = await fakeApi(socketPath);
     const provisioner = new DockerProvisioner({ image: 'compute:1', socketPath, backing: { home: { pvc: 'homes' } } });
-    await assert.rejects(provisioner.start(start({ locations: [] })), /need storage they own/);
     await assert.rejects(provisioner.start(start()), /cannot attach a volume claim/);
     assert.equal(engine.calls.length, 0);
     assert.equal(provisioner.serves({ id: 'home', name: 'h', path: '/h', access: 'read-write', visibleTo: [], delivery: ['mount'] }).mount, false);
 
-    const temporary = new DockerProvisioner({ image: 'compute:1', socketPath, persistWorkspace: false });
+    const temporary = new DockerProvisioner({ image: 'compute:1', socketPath });
     await temporary.start(start({ locations: [] }));
     assert.deepEqual((engine.calls[0]!.body as { HostConfig: Record<string, unknown> }).HostConfig['Tmpfs'], { '/workspace': 'uid=20001,gid=20000,mode=0755' });
     temporary.stopAll();

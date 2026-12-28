@@ -21,12 +21,7 @@ export interface KubernetesProvisionerOptions {
   imagePullSecrets?: string[];
   /** Where pods run, such as `{ pool: 'compute' }`. */
   nodeSelector?: Record<string, string>;
-  /** Keep each person's projects on a volume that outlives the pod. Default true; with false they are lost when the pod ends. */
-  persistWorkspace?: boolean;
-  /** The volume's size (default `5Gi`) and storage class (default: the cluster's). */
-  volumeSize?: string;
-  storageClass?: string;
-  /** Where each location's files are, by location id; `workspace` is where the person's projects go instead of a generated claim. */
+  /** Where each location's files are, by location id; `workspace` is where the person's projects go instead of the pod's scratch space. */
   backing?: Record<string, BackingSource>;
   /** The location that is the person's home: `HOME` is set to it. */
   homeLocation?: string;
@@ -38,16 +33,15 @@ export interface KubernetesProvisionerOptions {
 const SOURCES = ['nfs', 'pvc', 'hostPath'] as const;
 
 /**
- * The person's own ids when the sign-in gave them, so the filesystem decides what they may touch. There is no fsGroup for storage that
- * is theirs (network filesystems ignore it); a volume the cluster made is root's, so it needs the group. Without ids, the compute
- * image's user, for the same reason.
+ * The person's own ids when the sign-in gave them, so the filesystem decides what they may touch; there is no fsGroup, because network
+ * filesystems ignore it and the scratch space is writable by anyone. Without ids, the compute image's user.
  */
-function securityContextOf(runAs: RunAs | undefined, hasGeneratedVolume: boolean) {
+function securityContextOf(runAs: RunAs | undefined) {
   if (!runAs) {
     return { runAsUser: COMPUTE_USER, runAsGroup: COMPUTE_USER, fsGroup: COMPUTE_USER };
   }
 
-  return { runAsUser: runAs.uid, runAsGroup: runAs.gid, runAsNonRoot: true, ...(hasGeneratedVolume ? { fsGroup: runAs.gid } : {}) };
+  return { runAsUser: runAs.uid, runAsGroup: runAs.gid, runAsNonRoot: true };
 }
 
 function resourcesOf(profile: ComputeProfile | undefined) {
@@ -125,7 +119,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
   }
 
   /** The volumes and mounts for the person's locations, and for their projects unless those already sit inside a location. */
-  private storageFor(request: ProvisionStart, root: string, generated: string | undefined) {
+  private storageFor(request: ProvisionStart, root: string) {
     const volumes: Record<string, unknown>[] = [];
     const mounts: Record<string, unknown>[] = [];
     for (const [i, location] of (request.locations ?? []).entries()) {
@@ -144,7 +138,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
       const attached = projects
         ? attach('workspace', resolveSource(projects, request.identity, request.workspaceId), root, false)
         : {
-            volume: { name: 'workspace', ...(generated ? { persistentVolumeClaim: { claimName: generated } } : { emptyDir: {} }) },
+            volume: { name: 'workspace', emptyDir: {} },
             mount: { name: 'workspace', mountPath: root }
           };
       volumes.push(attached.volume);
@@ -159,11 +153,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
     const digest = createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex');
     const name = resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'));
     const plan = planStart(request, this.options);
-    const claim = this.options.persistWorkspace === false || plan.isOwnStorage ? undefined : resourceNameOf('pengy-work', digest, 'files');
-    const storage = this.storageFor(request, plan.root, claim);
-    if (claim) {
-      await this.ensureVolume(claim, digest);
-    }
+    const storage = this.storageFor(request, plan.root);
 
     await callApi(this.target, 'POST', `/api/v1/namespaces/${this.options.namespace}/pods`, {
       apiVersion: 'v1',
@@ -172,7 +162,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
       spec: {
         restartPolicy: 'Never',
         automountServiceAccountToken: false,
-        securityContext: securityContextOf(plan.runAs, !!claim),
+        securityContext: securityContextOf(plan.runAs),
         ...this.placement(),
         containers: [
           {
@@ -198,26 +188,6 @@ export class KubernetesProvisioner implements ComputeProvisioner {
       ...(this.options.imagePullSecrets?.length ? { imagePullSecrets: this.options.imagePullSecrets.map((secret) => ({ name: secret })) } : {}),
       ...(this.options.nodeSelector ? { nodeSelector: this.options.nodeSelector } : {})
     };
-  }
-
-  /** The person's volume, made the first time and found there after: it keeps their projects while no pod runs. */
-  private async ensureVolume(claim: string, digest: string): Promise<void> {
-    try {
-      await callApi(this.target, 'POST', `/api/v1/namespaces/${this.options.namespace}/persistentvolumeclaims`, {
-        apiVersion: 'v1',
-        kind: 'PersistentVolumeClaim',
-        metadata: { name: claim, labels: { ...this.options.labels, 'app.kubernetes.io/name': 'mempengy-workspace', 'mempengy/owner': digest.slice(0, 24) } },
-        spec: {
-          accessModes: ['ReadWriteOnce'],
-          resources: { requests: { storage: this.options.volumeSize || '5Gi' } },
-          ...(this.options.storageClass ? { storageClassName: this.options.storageClass } : {})
-        }
-      });
-    } catch (failure) {
-      if ((failure as { status?: number }).status !== 409) {
-        throw failure;
-      }
-    }
   }
 
   stopAll(): void {
