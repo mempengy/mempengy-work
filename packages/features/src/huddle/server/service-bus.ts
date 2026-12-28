@@ -46,7 +46,7 @@ export abstract class HuddleBus extends HuddleCore {
    */
   isBusy(elsewhere: ReadonlySet<string> = new Set()): boolean {
     return (
-      this.d.huddles.unfinished().some((huddle) => (huddle.status === 'running' || huddle.status === 'ending') && !elsewhere.has(huddle.id)) ||
+      this.d.huddles.unfinished().some((huddle) => this.isAtWork(huddle, elsewhere)) ||
       this.timers.size > 0 ||
       this.replying.size > 0 ||
       this.summarizing.size > 0 ||
@@ -54,6 +54,15 @@ export abstract class HuddleBus extends HuddleCore {
       this.consultations.hasWaiting() ||
       this.background.isBusy()
     );
+  }
+
+  /** Whether closing would cut off this huddle. One another server runs is not this one's to wait for, unless a run of it started here. */
+  private isAtWork({ id, threadId, status }: HuddleRow, elsewhere: ReadonlySet<string>): boolean {
+    if (status !== 'running' && status !== 'ending') {
+      return false;
+    }
+
+    return !elsewhere.has(id) || [threadId, ...this.d.huddles.members(id).map((member) => member.threadId)].some((chat) => this.d.runs.isBusy(chat));
   }
 
   /** Stops every timer and waits for what is under way. */

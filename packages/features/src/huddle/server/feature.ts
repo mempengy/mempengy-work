@@ -255,8 +255,9 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
       service = undefined;
       addressing = undefined;
       stopListening?.();
-      await closing?.settle();
+      // From here on, what is still on its way starts no run and says nothing.
       isClosed = true;
+      await closing?.settle();
       await database.close();
     }
   };
