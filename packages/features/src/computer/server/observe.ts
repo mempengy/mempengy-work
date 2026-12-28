@@ -2,7 +2,7 @@
 import { isOffLimitsApp, LIST_GRANT } from '@mempengy/shared/features/computer/common/rules';
 import { errorMessage } from '@mempengy/shared/feature-api/shared';
 import type { AppInfo, WindowInfo } from './driver';
-import { bundleIdOf, grant } from './guard';
+import { bundleIdOf, type AppGrants } from './guard';
 import { imageParts, untrusted, type Part } from './results';
 import { checkApp, mayUseApp, type ComputerDeps, type ComputerSession } from './session';
 import { lookAt } from './window-state';
@@ -22,7 +22,7 @@ function zoomWith({ deps, aim, shown }: Pick<ComputerSession, 'deps' | 'aim' | '
 }
 
 /** Listing apps and windows, for `computer_list` and for the answer to a request for access. */
-function createLists(deps: ComputerDeps) {
+function createLists(deps: ComputerDeps, grants: AppGrants) {
   /** The apps that may be named to the model, and the windows worth showing. */
   const survey = async () => {
     const found = await deps.driver.apps();
@@ -51,7 +51,7 @@ function createLists(deps: ComputerDeps) {
   };
 
   const list = async (_: unknown, threadId: string) => {
-    grant(threadId, LIST_GRANT);
+    grants.grant(threadId, LIST_GRANT);
     const { apps, windows } = await survey();
     const lines = apps.flatMap((app) => linesFor(app, windows, threadId));
 
@@ -100,8 +100,8 @@ function createOpening({ deps, shown }: Pick<ComputerSession, 'deps' | 'shown'>,
   };
 }
 
-export function createObservers({ deps, shown, show, stepFor, aim }: ComputerSession) {
-  const lists = createLists(deps);
+export function createObservers({ deps, grants, shown, show, stepFor, aim }: ComputerSession) {
+  const lists = createLists(deps, grants);
 
   const open = async ({ app: asked }: { app: string }, threadId: string) => {
     const app = bundleIdOf(asked, await deps.driver.apps());
@@ -110,7 +110,7 @@ export function createObservers({ deps, shown, show, stepFor, aim }: ComputerSes
     }
 
     checkApp(deps, threadId, app);
-    grant(threadId, app);
+    grants.grant(threadId, app);
     await show({ text: `Opening ${app.split('.').pop()}` });
     const result = await deps.driver.call('launch_app', { bundle_id: app });
     if (result.isError) {

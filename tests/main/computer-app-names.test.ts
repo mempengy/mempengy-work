@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ComputerDriver } from '@mempengy/features/computer/server/driver';
-import { ControlLock, granted } from '@mempengy/features/computer/server/guard';
+import { AppGrants, ControlLock } from '@mempengy/features/computer/server/guard';
 import type { ComputerDeps } from '@mempengy/features/computer/server/session';
 import { computerTools } from '@mempengy/features/computer/server/tools';
 
@@ -44,34 +44,35 @@ function setup(thread: string, more: Partial<ComputerDeps> = {}) {
       return { isError: false, effect: 2, images: [], data: { elements: [], tree_markdown: '' } };
     }
   };
-  const tools = computerTools({ driver, lock: new ControlLock(), worksAlone: () => false, ownPid: 99, settleDelays: [0, 0], ...more });
+  const grants = new AppGrants();
+  const tools = computerTools({ driver, grants, lock: new ControlLock(), worksAlone: () => false, ownPid: 99, settleDelays: [0, 0], ...more });
   const run = async (name: string, args: object) => {
     const wanted = tools.find((tool) => tool.name === name) as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> };
 
     return JSON.stringify(await wanted.invoke(args, { configurable: { thread_id: thread } }));
   };
 
-  return { run, calls };
+  return { run, calls, grants };
 }
 
 const allowsTerminal = { allowsApp: (_: string, app: string) => app === TERMINAL };
 const key = (app: string, window: number) => ({ app, window, key: 'tab' });
 
 test('a window can be named by its app’s name, and access is recorded under the id', async () => {
-  const { run, calls } = setup('names');
+  const { run, calls, grants } = setup('names');
   for (const app of [TEXT, 'TextEdit', 'textedit ']) {
     assert.match(await run('computer_key', key(app, 10)), /not confirmed/);
   }
 
   assert.equal(calls.filter((call) => call.name === 'press_key' || call.name === 'hotkey').length, 3);
-  assert.ok(granted('names', TEXT));
-  assert.ok(!granted('names', 'TextEdit'));
+  assert.ok(grants.granted('names', TEXT));
+  assert.ok(!grants.granted('names', 'TextEdit'));
   assert.match(await run('computer_key', key('Calculator', 10)), /does not belong/);
   assert.match(await run('computer_key', key('Text', 10)), /does not belong/);
 });
 
 test('a name opens no app that its id would not', async () => {
-  const { run, calls } = setup('risk');
+  const { run, calls, grants } = setup('risk');
   assert.match(await run('computer_key', key('Terminal', 20)), /com\.apple\.Terminal is a high-risk app/);
   assert.match(await run('computer_look', { app: 'terminal', window: 20 }), /high-risk/);
   assert.match(await run('computer_do', { app: 'Terminal', window: 20, steps: [{ action: 'key', key: 'tab' }] }), /high-risk/);
@@ -82,7 +83,7 @@ test('a name opens no app that its id would not', async () => {
   assert.match(await run('computer_open_app', { app: 'Mempengy' }), /off limits/);
   assert.match(await run('computer_key', key('Nameless', 40)), /off limits/);
   assert.equal(calls.length, 0);
-  assert.ok(!granted('risk', TERMINAL));
+  assert.ok(!grants.granted('risk', TERMINAL));
 
   const allowed = setup('risk-allowed', allowsTerminal);
   assert.match(await allowed.run('computer_key', key('Terminal', 20)), /not confirmed/);

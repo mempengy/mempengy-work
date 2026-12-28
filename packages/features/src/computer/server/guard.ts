@@ -6,15 +6,19 @@ import { isOffLimitsApp } from '@mempengy/shared/features/computer/common/rules'
 import type { AppInfo, ComputerDriver, WindowInfo } from './driver';
 import { theme } from '@mempengy/shared/feature-api/shared';
 
-/** What each chat has been allowed, for as long as Mempengy is running. A tool records it, and it only runs once allowed. */
-const grants = new Map<string, Set<string>>();
+/** What each chat has been allowed, for as long as its user's computer tools exist. A tool records it, and it only runs once allowed. */
+export class AppGrants {
+  private readonly appsByChat = new Map<string, Set<string>>();
 
-export const granted = (threadId: string | undefined, app: string): boolean => !!threadId && !!grants.get(threadId)?.has(app);
+  granted(threadId: string | undefined, app: string): boolean {
+    return !!threadId && !!this.appsByChat.get(threadId)?.has(app);
+  }
 
-export function grant(threadId: string, app: string): void {
-  const set = grants.get(threadId) ?? new Set<string>();
-  set.add(app);
-  grants.set(threadId, set);
+  grant(threadId: string, app: string): void {
+    const apps = this.appsByChat.get(threadId) ?? new Set<string>();
+    apps.add(app);
+    this.appsByChat.set(threadId, apps);
+  }
 }
 
 /** One chat controls the computer at a time. */
@@ -24,9 +28,27 @@ export class ControlLock {
   turn = 0;
   /** Why the holder may do nothing more until its turn ends. */
   private blockedBecause: string | null = null;
+  private isClosed = false;
   constructor(private onChange: (threadId: string | null) => void = () => {}) {}
 
+  /** Whether a chat has the computer. */
+  get isHeld(): boolean {
+    return this.holder !== null;
+  }
+
+  /** Lets go of the computer for good: nothing takes it through this lock again. */
+  close(): void {
+    this.isClosed = true;
+    if (this.holder) {
+      this.release(this.holder);
+    }
+  }
+
   acquire(threadId: string): void {
+    if (this.isClosed) {
+      throw new Error('Computer use has stopped.');
+    }
+
     if (this.holder === threadId) {
       if (this.blockedBecause) {
         throw new Error(this.blockedBecause);

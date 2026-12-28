@@ -5,7 +5,7 @@ import { threadOf, type ToolConfig } from '@mempengy/feature-api/main';
 import type { AccessState } from './access';
 import type { CursorAim, Point } from './cursor';
 import type { ComputerDriver, WindowInfo } from './driver';
-import { grant, targetWindow, type ControlLock } from './guard';
+import { AppGrants, targetWindow, type ControlLock } from './guard';
 import type { Step } from './overlay';
 import { actionText, SCREEN_LOCKED, untrusted, type Part } from './results';
 import { timePart, timeWhole, type CallTiming } from './timing';
@@ -31,6 +31,8 @@ export interface ComputerDeps {
   settleDelays?: number[];
   /** Told how long each call took, and on what. */
   onTiming?: (call: CallTiming) => void;
+  /** Where what each chat was allowed is recorded. New ones when not given. */
+  grants?: AppGrants;
 }
 
 type Config = ToolConfig & { configurable?: { ls_agent_type?: string }; toolCall?: { name?: string } };
@@ -263,6 +265,8 @@ export function createSession(given: ComputerDeps) {
   /** Each chat's stop signal, checked again after the overlay has taken its moment. */
   const signalled = new Map<string, AbortSignal>();
 
+  const grants = deps.grants ?? new AppGrants();
+
   /** What the user is shown must never stop the work. */
   const show = async (step: Step) => {
     try {
@@ -292,7 +296,7 @@ export function createSession(given: ComputerDeps) {
     const target = await targetWindow(deps.driver, args.app, args.window, deps.ownPid);
     // The call may have given a name, which the first check knows nothing about.
     checkApp(deps, threadId, target.bundleId);
-    grant(threadId, target.bundleId);
+    grants.grant(threadId, target.bundleId);
 
     return { ...target, ids: { pid: target.window.pid, window_id: target.window.windowId } };
   };
@@ -325,5 +329,5 @@ export function createSession(given: ComputerDeps) {
   const acting: Acting = { deps, shown, signalled, hasMoreFor, show, stepFor, aim, rememberCursor };
   const act = createAct(acting);
 
-  return { deps, shown, show, stepFor, guarded, picture, aim, at, act, acting };
+  return { deps, grants, shown, show, stepFor, guarded, picture, aim, at, act, acting };
 }
