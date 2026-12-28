@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { extname } from 'node:path';
+import { currentOwnerId } from './ownership';
 
 const TTL_MS = 60_000;
 const MAX_CHARS = 1800;
@@ -134,6 +135,10 @@ export function describeLayout(files: string[], rootNames: string[] = []): strin
   return lines.join('\n').slice(0, MAX_CHARS);
 }
 
+/**
+ * Recent maps, by user and folder. A map is read off the folder's contents, and two users of one process need not both be able to read a
+ * folder of the same path, so one user's map is never given to another.
+ */
 const cache = new Map<string, { at: number; text: string }>();
 
 /**
@@ -142,7 +147,8 @@ const cache = new Map<string, { at: number; text: string }>();
  * structure does, which keeps the agent (and the model's prompt cache) from being rebuilt after every new file.
  */
 export async function repoMap(root: string): Promise<string> {
-  const hit = cache.get(root);
+  const key = `${currentOwnerId()}\0${root}`;
+  const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL_MS) {
     return hit.text;
   }
@@ -169,7 +175,7 @@ export async function repoMap(root: string): Promise<string> {
   const text = layout
     ? `<repo_map>\nA quick layout of the project for orientation. It may be out of date; look at the files before relying on it.\n${layout}\n</repo_map>`
     : '';
-  cache.set(root, { at: Date.now(), text });
+  cache.set(key, { at: Date.now(), text });
 
   return text;
 }

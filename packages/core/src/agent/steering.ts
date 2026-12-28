@@ -1,3 +1,4 @@
+import { currentChatId } from './file-stamps';
 import { toolMessagesOf } from './messages';
 import { summaryText } from './summaries';
 import { createMiddleware, HumanMessage, ToolMessage } from 'langchain';
@@ -11,8 +12,11 @@ type SteeringRuntime = {
   writer?: (chunk: unknown) => void;
 };
 
-/** What each running sub-agent was sent, by the id of its `task` call, until its report is back. */
+/** What each running sub-agent was sent, by chat and the id of its `task` call, until its report is back. */
 const sentToSubagents = new Map<string, string[]>();
+
+/** Call ids come from the model, and some models count from the same number in every chat: only with the chat's id is one unique. */
+const sentKeyOf = (task: string) => `${currentChatId()}\0${task}`;
 
 /** The id of the `task` call whose sub-agent this is, or undefined in the chat's own agent. */
 const delegationId = () => getConfig().metadata?.lc_subagent_tool_call_id as string | undefined;
@@ -40,7 +44,8 @@ async function takeForSubagent(runtime: unknown): Promise<BaseMessage[] | undefi
     return;
   }
 
-  sentToSubagents.set(task, [...(sentToSubagents.get(task) ?? []), ...waiting.map((message) => String(message.content))]);
+  const key = sentKeyOf(task);
+  sentToSubagents.set(key, [...(sentToSubagents.get(key) ?? []), ...waiting.map((message) => String(message.content))]);
 
   return hand(waiting, writer);
 }
@@ -135,9 +140,10 @@ export function steering() {
     wrapToolCall: async (request, handler) => {
       const result = await handler(request);
       const id = request.toolCall.id;
-      const sent = id ? sentToSubagents.get(id) : undefined;
-      if (request.toolCall.name === 'task' && id && sent) {
-        sentToSubagents.delete(id);
+      const key = id ? sentKeyOf(id) : undefined;
+      const sent = key ? sentToSubagents.get(key) : undefined;
+      if (request.toolCall.name === 'task' && key && sent) {
+        sentToSubagents.delete(key);
         noteSteering(result, sent);
       }
 
