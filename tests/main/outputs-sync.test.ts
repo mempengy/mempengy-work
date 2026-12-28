@@ -2,7 +2,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -14,6 +14,8 @@ import { publishedPathOf } from '@mempengy/core/agent/tools/artifact-publish-too
 import { ArtifactStore } from '@mempengy/core/artifacts';
 import {
   formatOf,
+  freshComputerCommand,
+  freshComputerNote,
   outputsCommand,
   outputsInstructions,
   outputsProblemsNote,
@@ -248,6 +250,7 @@ describe('a model about to finish', () => {
       const asked: string[][] = [];
       const { model, workspace } = await run(
         {
+          isFreshComputer: async () => false,
           publish: async (folders) => {
             asked.push(folders);
 
@@ -266,6 +269,7 @@ describe('a model about to finish', () => {
   test('is told once about files that could not be kept, and the run still ends', async () => {
     let calls = 0;
     const { model } = await run({
+      isFreshComputer: async () => false,
       publish: async () => {
         calls++;
 
@@ -283,10 +287,60 @@ describe('a model about to finish', () => {
     assert.equal(kept.model.sent.length, 1);
     assert.doesNotMatch(text(kept.model.sent[0]), /`outputs` folder/);
     const broken = await run({
+      isFreshComputer: async () => false,
       publish: async () => {
         throw new Error('computer gone');
       }
     });
     assert.equal(broken.model.sent.length, 1);
+  });
+});
+
+describe('a computer that was started again', () => {
+  test('the first run for a chat on a start says fresh, the next ones say seen, and a hostile chat id stays a name', () => {
+    const root = mkdtempSync(join(tmpdir(), 'fresh-'));
+    const ask = (chatId: string) => execFileSync('sh', ['-c', freshComputerCommand(root, chatId)], { encoding: 'utf8' }).trim();
+
+    assert.equal(ask('chat-1'), 'fresh');
+    assert.equal(ask('chat-1'), 'seen');
+    assert.equal(ask('chat-2'), 'fresh', 'each chat has its own mark');
+    assert.equal(ask(`x'; touch ${root}/hacked; '`), 'fresh');
+    assert.equal(existsSync(join(root, 'hacked')), false);
+    assert.equal(existsSync(join(root, '.pengy/chats/chat1')), true);
+  });
+
+  test('the words name what is gone and, for code, the branch way back; for work, only what to redo', () => {
+    assert.match(freshComputerNote(true), /started again[\s\S]*outputs folder[\s\S]*clone the repository again/);
+    assert.match(freshComputerNote(false), /Make again what you still need/);
+    assert.doesNotMatch(freshComputerNote(false), /clone/);
+  });
+
+  async function twoRuns(isFresh: () => Promise<boolean>) {
+    const model = new Scripted({});
+    const publisher: OutputsPublisher = { isFreshComputer: isFresh, publish: async () => ({ published: [], problems: [] }) };
+    const service = new AgentService({ resolveModel: () => model, tools: () => [], outputs: () => publisher });
+    const workspace = mkdtempSync(join(tmpdir(), 'fresh-run-'));
+    const options = { threadId: 'T', workspace, model: 'x', permission: 'auto', mode: 'code' } as const;
+    await service.send(options, 'first', () => undefined);
+    const afterFirst = model.sent.length;
+    await service.send(options, 'second', () => undefined);
+
+    return { model, afterFirst };
+  }
+
+  const joined = (messages: BaseMessage[]) => messages.map((message) => JSON.stringify(message.content)).join('\n');
+
+  test('is told once on a later turn, and not on the first turn, where nothing could have been lost', async () => {
+    const { model, afterFirst } = await twoRuns(async () => true);
+
+    assert.doesNotMatch(joined(model.sent[afterFirst - 1]), /started again/);
+    assert.match(joined(model.sent[afterFirst]), /started again/);
+  });
+
+  test('is told nothing when the computer was not started again, or cannot be asked', async () => {
+    for (const isFresh of [async () => false, async () => Promise.reject(new Error('gone'))]) {
+      const { model, afterFirst } = await twoRuns(isFresh);
+      assert.doesNotMatch(joined(model.sent[afterFirst]), /started again/);
+    }
   });
 });

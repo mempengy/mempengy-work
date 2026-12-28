@@ -30,6 +30,11 @@ export interface OutputFile {
 /** What the server does for one chat: reads the folder and stores the files that are new or changed since the last time. */
 export interface OutputsPublisher {
   publish(folders: string[]): Promise<OutputsResult>;
+  /**
+   * Whether this chat's earlier turns ran on another start of the computer, so what they made is gone. The first call after a start
+   * says yes once and remembers it on the computer itself, so it holds across server restarts. False when it cannot tell.
+   */
+  isFreshComputer(): Promise<boolean>;
 }
 
 export interface OutputsResult {
@@ -139,6 +144,31 @@ export function outputsInstructions(): string {
     'When a turn ends, the files there are stored and appear among the chat\u2019s files; a changed file is stored as a new version.',
     `If your main folder is a git repository, add \`${OUTPUTS_FOLDER}/\` to its \`.git/info/exclude\` so it is not committed.`,
     'A file larger than 30 MB, or empty, is not kept.'
+  ].join(' ');
+}
+
+/** Where on the computer a chat's mark is kept: beside the projects, not in a repository, so it goes when the computer's files do. */
+export const FRESH_MARK_FOLDER = '.pengy/chats';
+
+/**
+ * Written for `sh`. It prints `fresh` the first time it runs for a chat on a start of the computer, and `seen` after. The chat's id is
+ * given as a word of its own and cut down to letters and digits, so nothing in it reaches the shell.
+ */
+export function freshComputerCommand(root: string, chatId: string): string {
+  const name = chatId.replace(/[^A-Za-z0-9]/g, '').slice(0, 64) || 'chat';
+
+  return [
+    `mark=${quoted(`${root.replace(/\/+$/, '')}/${FRESH_MARK_FOLDER}/${name}`)}`,
+    'if [ -e "$mark" ]; then echo seen; else mkdir -p "$(dirname "$mark")" && : > "$mark" && echo fresh; fi'
+  ].join('\n');
+}
+
+/** What the model is told when its earlier turns ran on a computer that is gone. */
+export function freshComputerNote(isCode: boolean): string {
+  return [
+    'This computer was started again since your earlier turns in this chat: what you made on it before is gone, repositories and the outputs folder included.',
+    'Files you kept as the chat\u2019s files are still there for the user.',
+    isCode ? 'Work you pushed is on your branch: clone the repository again and check it out if you need it.' : 'Make again what you still need.'
   ].join(' ');
 }
 

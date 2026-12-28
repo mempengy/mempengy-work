@@ -44,7 +44,7 @@ import { toolResultOrder } from './tool-results';
 import type { AgentExtension } from './extension';
 import type { UnsavedWorkChecker } from '../unsaved-work';
 import type { OutputsPublisher } from '../outputs-sync';
-import { outputsGuard } from './outputs-guard';
+import { freshComputerGuard, outputsGuard } from './outputs-guard';
 import { unsavedWorkGuard } from './unsaved-work-guard';
 import { codeGuidanceMiddleware, codingPrompt, SKILL_SHELL_NOTE, systemPrompt, WRITE_TODOS_DESCRIPTION, WRITE_TODOS_PROMPT } from './prompts';
 import type { NetworkApprovals } from './network-approvals';
@@ -312,7 +312,7 @@ function featureGuards(blueprint: AgentBlueprint, mode: ThreadMode, toolNames: S
       : []),
     // A chat on a temporary computer is sent back to commit and push before it finishes.
     ...(mode === 'code' && blueprint.unsavedWork ? [unsavedWorkGuard(blueprint.unsavedWork)] : []),
-    ...(blueprint.outputs ? [outputsGuard(blueprint.outputs)] : [])
+    ...(blueprint.outputs ? [freshComputerGuard(blueprint.outputs, mode === 'code'), outputsGuard(blueprint.outputs)] : [])
   ];
 }
 
