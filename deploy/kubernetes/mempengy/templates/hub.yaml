@@ -48,6 +48,8 @@ spec:
         - name: hub
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # `args` replaces the image's CMD (the program as well as its flags), so the program is named here.
+          command: [node, apps/server/dist/index.js]
           args:
             - --static-dir
             - apps/web/dist
