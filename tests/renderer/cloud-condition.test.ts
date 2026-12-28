@@ -42,3 +42,8 @@ test('the network error words are never what a person reads', () => {
   assert.doesNotMatch(`${title} ${body}`, /fetch failed/);
   assert.match(noticeText({ title, body }) ?? '', /Couldn’t reach/);
 });
+
+test('the new reachability messages still read as unreachable or slow in the connect dialog', () => {
+  assert.match(describeConnectError(new Error("Can't reach pengy.example.com. It may be offline."), 'pengy.example.com').title, /Couldn’t reach/);
+  assert.match(describeConnectError(new Error('pengy.example.com took too long to answer.'), 'pengy.example.com').title, /didn’t finish/);
+});

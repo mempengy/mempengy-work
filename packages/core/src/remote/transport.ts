@@ -3,6 +3,7 @@ import WebSocket from 'ws';
 import { BINARY_RETURN_CHANNELS, decodeRpcValue, encodeRpcValue, type EventFrame, type RpcResponse } from '@mempengy/shared/transport';
 import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
 import { remoteOrigin } from './hosts';
+import { cloudFetch } from './cloud-fetch';
 import { discoverRemoteHost } from './pair';
 
 /** Main-process transport for one server. Credentials are sent in headers, never in the renderer or URL. */
@@ -141,7 +142,7 @@ export class RemoteTransport {
           return encodeRpcValue(arg);
         }
 
-        const response = await fetch(`${this.baseUrl}/api/blobs`, {
+        const response = await cloudFetch(`${this.baseUrl}/api/blobs`, {
           method: 'PUT',
           redirect: 'error',
           headers: { ...this.authHeaders(), 'content-type': 'application/octet-stream' },
@@ -165,7 +166,7 @@ export class RemoteTransport {
       })
     );
     const binary = BINARY_RETURN_CHANNELS.has(channel);
-    const response = await fetch(`${this.baseUrl}/api/rpc${binary ? '/binary' : ''}`, {
+    const response = await cloudFetch(`${this.baseUrl}/api/rpc${binary ? '/binary' : ''}`, {
       method: 'POST',
       redirect: 'error',
       headers: { ...this.authHeaders(), 'content-type': 'application/json' },
@@ -209,7 +210,7 @@ export class RemoteTransport {
     }
 
     await this.connect();
-    const response = await fetch(`${this.baseUrl}/api/byok`, {
+    const response = await cloudFetch(`${this.baseUrl}/api/byok`, {
       method: 'POST',
       redirect: 'error',
       headers: { ...this.authHeaders(), 'content-type': 'application/json' },
@@ -222,7 +223,7 @@ export class RemoteTransport {
   }
 
   async signOut(): Promise<void> {
-    await fetch(`${this.baseUrl}/api/auth/logout`, {
+    await cloudFetch(`${this.baseUrl}/api/auth/logout`, {
       method: 'POST',
       redirect: 'error',
       headers: this.authHeaders(),

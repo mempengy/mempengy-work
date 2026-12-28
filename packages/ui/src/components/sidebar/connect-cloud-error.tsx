@@ -24,7 +24,7 @@ export function describeConnectError(error: unknown, host: string): ConnectError
     return { title: messages.certificateTitle, body: messages.certificateBody, detail: detail || null };
   }
 
-  if (/timed out|timeout|cancel|expired|aborted/.test(lower)) {
+  if (/timed out|timeout|took too long|cancel|expired|aborted/.test(lower)) {
     return { title: messages.timeoutTitle, body: messages.timeoutBody, detail: detail || null };
   }
 
@@ -32,7 +32,7 @@ export function describeConnectError(error: unknown, host: string): ConnectError
     return { title: messages.notCloudTitle(host), body: messages.notCloudBody, detail: detail || null };
   }
 
-  if (/fetch failed|enotfound|econnrefused|ehostunreach|enetunreach|econnreset|network|dns|socket/.test(lower)) {
+  if (/fetch failed|can.t reach|enotfound|econnrefused|ehostunreach|enetunreach|econnreset|network|dns|socket/.test(lower)) {
     return { title: messages.unreachableTitle(host), body: messages.unreachableBody, detail: detail || null };
   }
 

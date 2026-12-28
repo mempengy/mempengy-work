@@ -4,6 +4,7 @@ import type { HostDiscovery } from '@mempengy/shared/transport';
 import { HOST_CAPABILITIES, type HostCapability } from '@mempengy/shared/places';
 import { manifests } from '@mempengy/shared/features/registry';
 import { remoteOrigin } from './hosts';
+import { cloudFetch } from './cloud-fetch';
 
 export interface PairingRequest {
   server: string;
@@ -35,7 +36,7 @@ export function parsePairingLink(value: string): PairingRequest {
 }
 
 export async function discoverRemoteHost(server: string): Promise<HostDiscovery> {
-  const response = await fetch(`${remoteOrigin(server)}/.well-known/mempengy`, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+  const response = await cloudFetch(`${remoteOrigin(server)}/.well-known/mempengy`, { redirect: 'error', signal: AbortSignal.timeout(10000) });
   if (!response.ok) {
     throw new Error('Could not discover this cloud');
   }
@@ -70,7 +71,7 @@ export async function exchangePairingCode(request: PairingRequest): Promise<stri
     throw new Error('Pairing requires HTTPS');
   }
 
-  const response = await fetch(`${server}/api/pairing/exchange`, {
+  const response = await cloudFetch(`${server}/api/pairing/exchange`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ code: request.code }),
@@ -112,10 +113,10 @@ export async function signInWithOAuth(server: string, host: HostDiscovery, open:
     const code = await callback.result;
     const token = await exchangePkceCode(config, code, pair.verifier, {
       callbackUrl: callback.callbackUrl,
-      fetchFn: (input, init) => fetch(input, { ...init, redirect: 'error' }),
+      fetchFn: (input, init) => cloudFetch(String(input), { ...init, redirect: 'error' }),
       signal: AbortSignal.timeout(15000)
     });
-    const response = await fetch(`${server}/api/auth/session`, {
+    const response = await cloudFetch(`${server}/api/auth/session`, {
       headers: { authorization: `Bearer ${token.accessToken}` },
       redirect: 'error',
       signal: AbortSignal.timeout(10000)
@@ -142,7 +143,7 @@ export async function signInWithBrowser(server: string, open: (url: string) => P
     link.searchParams.set('challenge', pair.challenge);
     await open(link.href);
     const code = await callback.result;
-    const response = await fetch(`${server}/api/pairing/exchange`, {
+    const response = await cloudFetch(`${server}/api/pairing/exchange`, {
       method: 'POST',
       redirect: 'error',
       headers: { 'content-type': 'application/json' },
