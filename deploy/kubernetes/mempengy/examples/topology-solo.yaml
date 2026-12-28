@@ -1,4 +1,4 @@
-# One person, one pod. Everything runs in it, commands included, so it uses the `runtime` image (with a browser and build tools).
+# One person, one pod. Everything runs in it, commands included, which the image has a browser and build tools for.
 # No sign-in layer: the token in the Secret is the password. Reach it with `kubectl port-forward`, or add an ingress with TLS.
 #
 #   kubectl create secret generic mempengy --from-literal=PENGY_SERVER_TOKEN="$(openssl rand -hex 24)" \

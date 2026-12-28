@@ -25,8 +25,7 @@ services:
     build:
       context: ../..
       dockerfile: apps/server/Dockerfile
-      target: control
-    image: mempengy-work-control:latest
+    image: mempengy-work-server:latest
     restart: unless-stopped
     depends_on:
       postgres:
@@ -53,13 +52,14 @@ services:
     build:
       context: ../..
       dockerfile: apps/server/Dockerfile
-      target: compute
-    image: mempengy-work-compute:latest
+    image: mempengy-work-server:latest
     restart: unless-stopped
     depends_on:
       hub:
         condition: service_healthy
     environment:
+      PENGY_ROLES: compute
+      PENGY_ISOLATION: container
       PENGY_HUB_URL: http://hub:47800
       PENGY_JOIN_TOKEN: ${PENGY_JOIN_TOKEN:-}
     volumes:

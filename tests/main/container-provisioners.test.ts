@@ -83,6 +83,7 @@ describe('the Docker provisioner', () => {
     assert.equal(body.Image, 'compute:1');
     assert.deepEqual(body.Env.sort(), [
       'PENGY_HUB_URL=http://hub:47800',
+      'PENGY_ISOLATION=container',
       'PENGY_JOIN_TOKEN=pgj_secret',
       'PENGY_ROLES=compute',
       'PENGY_WORKSPACE_ROOT=/workspace'
@@ -160,7 +161,13 @@ describe('the Kubernetes provisioner', () => {
     assert.deepEqual(pod.spec.imagePullSecrets, [{ name: 'registry' }]);
     assert.equal(pod.spec.containers[0].imagePullPolicy, 'Always');
     assert.deepEqual(pod.spec.containers[0].resources, { limits: { memory: '2048Mi', cpu: '2' }, requests: { memory: '2048Mi', cpu: '2' } });
-    assert.deepEqual(pod.spec.containers[0].env.map(({ name }) => name).sort(), ['PENGY_HUB_URL', 'PENGY_JOIN_TOKEN', 'PENGY_ROLES', 'PENGY_WORKSPACE_ROOT']);
+    assert.deepEqual(pod.spec.containers[0].env.map(({ name }) => name).sort(), [
+      'PENGY_HUB_URL',
+      'PENGY_ISOLATION',
+      'PENGY_JOIN_TOKEN',
+      'PENGY_ROLES',
+      'PENGY_WORKSPACE_ROOT'
+    ]);
 
     provisioner.stopAll();
     await sleep(100);
@@ -339,7 +346,7 @@ describe('a started computer’s files are scratch space', () => {
         pod.spec.containers[0].volumeMounts.find((mount) => mount.name === 'workspace'),
         { name: 'workspace', mountPath: '/projects' }
       );
-      assert.deepEqual(pod.spec.securityContext, { runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 });
+      assert.deepEqual(pod.spec.securityContext, { runAsUser: 1001, runAsGroup: 1001, fsGroup: 1001 });
       assert.doesNotMatch(JSON.stringify(api.calls), /persistentVolumeClaim/);
     } finally {
       await api.close();

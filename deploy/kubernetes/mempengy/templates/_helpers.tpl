@@ -60,6 +60,15 @@ app.kubernetes.io/component: test
 {{- printf "http://%s-hub.%s.svc:%d" (include "mempengy.fullname" .) .Release.Namespace (int .Values.service.port) -}}
 {{- end -}}
 
+{{/* What a computer runs: the server's image, with whatever `computeImage` names in its place. */}}
+{{- define "mempengy.computeImage" -}}
+{{- printf "%s:%s" (.Values.computeImage.repository | default .Values.image.repository) (.Values.computeImage.tag | default .Values.image.tag | toString) -}}
+{{- end -}}
+
+{{- define "mempengy.computePullPolicy" -}}
+{{- .Values.computeImage.pullPolicy | default .Values.image.pullPolicy -}}
+{{- end -}}
+
 {{/* "true" when the server starts computers as pods, so it needs the cluster API: from hub.compute.provisioner, or `rbac.provisioner` when the Hub config is your own (hub.rawConfig). */}}
 {{- define "mempengy.startsPods" -}}
 {{- if kindIs "bool" .Values.rbac.provisioner -}}
@@ -111,8 +120,8 @@ true
 {{- $compute := deepCopy ($hub.compute | default dict) -}}
 {{- if $compute -}}
 {{- if ne (include "mempengy.provisioner" .) "none" -}}
-{{- if not $compute.image -}}{{- $_ := set $compute "image" (printf "%s:%s" .Values.computeImage.repository .Values.computeImage.tag) -}}{{- end -}}
-{{- if and (eq (include "mempengy.provisioner" .) "kubernetes") (not $compute.imagePullPolicy) -}}{{- $_ := set $compute "imagePullPolicy" .Values.computeImage.pullPolicy -}}{{- end -}}
+{{- if not $compute.image -}}{{- $_ := set $compute "image" (include "mempengy.computeImage" .) -}}{{- end -}}
+{{- if and (eq (include "mempengy.provisioner" .) "kubernetes") (not $compute.imagePullPolicy) -}}{{- $_ := set $compute "imagePullPolicy" (include "mempengy.computePullPolicy" .) -}}{{- end -}}
 {{- if not $compute.hubUrl -}}{{- $_ := set $compute "hubUrl" (include "mempengy.hubUrl" .) -}}{{- end -}}
 {{- end -}}
 {{- if and (eq (include "mempengy.provisioner" .) "kubernetes") (not $compute.namespace) -}}{{- $_ := set $compute "namespace" .Release.Namespace -}}{{- end -}}

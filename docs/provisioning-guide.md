@@ -65,7 +65,7 @@ All keys sit under `compute:` in the Hub config. Without a Hub config, the keys 
 | `agentMayProvision`  | `ask`                  | `PENGY_AGENT_MAY_PROVISION`    | `always`, `ask`, `never`. See section 6.                                                                                   |
 | `maxRuntimesPerUser` | `3`                    | `PENGY_MAX_RUNTIMES_PER_USER`  | How many computers one person may have (started or joined)                                                                 |
 | `readyTimeoutSec`    | `60`                   |                                | How long a start waits for the computer to connect. Raise it (for example `120`) where images are pulled cold.             |
-| `image`              |                        | `PENGY_COMPUTE_IMAGE`          | The compute image (Docker, Kubernetes). Build it from `apps/server/Dockerfile`, target `compute`.                          |
+| `image`              |                        | `PENGY_COMPUTE_IMAGE`          | The image a computer runs (Docker, Kubernetes): the server's own, or one built on it.                          |
 | `hubUrl`             |                        | `PENGY_COMPUTE_HUB_URL`        | The address a computer uses to reach the server. Often internal (`http://mempengy:47800`), not the public sign-in address. |
 | `network`            |                        | `PENGY_COMPUTE_NETWORK`        | Docker: the network the containers join (the server's own network)                                                         |
 | `socketPath`         | `/var/run/docker.sock` |                                | Docker: the engine's socket                                                                                                |
@@ -130,7 +130,7 @@ One container per computer of `compute.image`, on `compute.network`, with `AutoR
 compute:
   provisioner: docker
   agentMayProvision: always
-  image: mempengy-work-compute:latest
+  image: mempengy-work-server:latest
   hubUrl: http://hub:47800
   network: mempengy
   dockerUrl: http://docker-socket-proxy:2375
@@ -207,7 +207,7 @@ compute:
 - **`backing`** says where each location's files really are, by location id. Exactly one of `nfs: { server, path }`, `pvc` (an existing claim) or `hostPath`, plus an optional `subPath`. Paths may name the person and `{workspaceId}`. The key `workspace` backs the projects themselves instead of scratch space. The server never reads what backs a location.
 - **Provisioner support.** Kubernetes attaches `nfs`, `pvc` and `hostPath`. Docker attaches `nfs` (through the engine's `local` volume driver) and `hostPath`, not `pvc`. At start-up the server stops with a plain message if a location has no backing, is `scoped` but backed by one directory for everyone, is `read-only` but cannot be kept so, or the provisioner (such as `process`) cannot serve locations at all.
 - **Identity attributes** come from the sign-in (`attributes` under an authenticator): `string`, `path-segment` (one safe path segment: no slash, `..`, backslash or NUL), or `integer` (with `min`, `max`, `fallback`, `required`, `missingMessage`). Nothing comes from a client or from the model. A person who lacks a required attribute gets your `missingMessage` and no computer. Claims are re-read when a session refreshes; a running computer keeps its identity until it ends.
-- **Running as the person.** With `uid` and `gid` in the identity, the pod runs as them (`runAsUser`, `runAsGroup`, `runAsNonRoot`), the container with `User: uid:gid`. A `uid` without a `gid`, a value that is not a whole number, root, and anything below `minUid` are refused before anything is made. Without ids the computer runs as the image's user (10001). Supplementary groups are not passed.
+- **Running as the person.** With `uid` and `gid` in the identity, the pod runs as them (`runAsUser`, `runAsGroup`, `runAsNonRoot`), the container with `User: uid:gid`. A `uid` without a `gid`, a value that is not a whole number, root, and anything below `minUid` are refused before anything is made. Without ids the computer runs as the image's user (1001). Supplementary groups are not passed.
 - **Where projects go.** If `workspaceRoot` is inside a delivered location, or `backing.workspace` names storage, project files are on that storage. Otherwise they are scratch.
 
 **Not done**: `stage` delivery, Kerberos tickets, EOS and CephFS keyrings (use your site's CSI driver and name its claim with `pvc`), per-project mounts, and a browse check in the interface (`visibleTo` is applied when a computer starts, so a change of groups reaches a computer when it next starts). **Not verified** against a real NFS server, cluster or engine.
@@ -249,7 +249,7 @@ They apply to uploads, attachments and the `outputs/` artifacts. A quota is chec
 
 ## 12. The sandbox inside a computer
 
-Commands run in a sandbox when the person has it on. On Linux that is bubblewrap, which needs unprivileged user namespaces. Default Docker and Kubernetes seccomp profiles often block them; `doctor` and the engine label say so ("installed but cannot start a sandbox here"). You have two choices: allow user namespaces for compute pods, or set `PENGY_ISOLATION=container` in the compute image's environment (the image sets it). Then commands run as they are, the container is the boundary, the per-command network switch does nothing, and the network is whatever your `NetworkPolicy` or egress proxy allows. With the sandbox on and no engine, commands are refused. **Not verified** inside Docker or Kubernetes with their default profiles.
+Commands run in a sandbox when the person has it on. On Linux that is bubblewrap, which needs unprivileged user namespaces. Default Docker and Kubernetes seccomp profiles often block them; `doctor` and the engine label say so ("installed but cannot start a sandbox here"). You have two choices: allow user namespaces for compute pods, or set `PENGY_ISOLATION=container` in the computer's environment (the `docker` and `kubernetes` provisioners and the chart set it). Then commands run as they are, the container is the boundary, the per-command network switch does nothing, and the network is whatever your `NetworkPolicy` or egress proxy allows. With the sandbox on and no engine, commands are refused. **Not verified** inside Docker or Kubernetes with their default profiles.
 
 ## 13. Operating it
 

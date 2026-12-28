@@ -23,6 +23,8 @@ export function computeEnvironment(request: {
 }): Record<string, string> {
   return {
     PENGY_ROLES: 'compute',
+    // The computer is a container or a pod: where bubblewrap cannot start, that is the boundary.
+    PENGY_ISOLATION: 'container',
     PENGY_HUB_URL: request.hubUrl,
     PENGY_JOIN_TOKEN: request.joinToken,
     PENGY_WORKSPACE_ROOT: request.workspaceRoot || '/workspace',

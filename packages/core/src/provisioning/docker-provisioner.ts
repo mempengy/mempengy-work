@@ -6,7 +6,7 @@ import { isRootInLocations, planStart, resolveSource, serviceFor, type BackingSo
 import { ProvisionRefused, type ComputeProvisioner, type ProvisionStart } from './types';
 
 export interface DockerProvisionerOptions {
-  /** The compute image (the `compute` target of the server's Dockerfile). */
+  /** The image a computer runs: the server's own, or one built on it. */
   image: string;
   /** The engine: a unix socket (default `/var/run/docker.sock`) or, for a socket proxy, an http address. */
   socketPath?: string;
