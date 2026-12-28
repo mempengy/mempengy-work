@@ -46,6 +46,7 @@ async function fakeApi(listenOn: string | number, answer: (call: Recorded) => { 
     outgoing.writeHead(reply.status, { 'Content-Type': 'application/json' });
     outgoing.end(reply.body === undefined ? '' : JSON.stringify(reply.body));
   });
+  server.unref();
   await new Promise<void>((resolve) => (typeof listenOn === 'string' ? server.listen(listenOn, resolve) : server.listen(listenOn, '127.0.0.1', resolve)));
 
   return {
@@ -187,5 +188,108 @@ describe('the Kubernetes provisioner in a cluster', () => {
 
     assert.equal(inClusterOptions({ image: 'compute:1', namespace: 'work' }, { serviceAccountDir, environment }).namespace, 'work', 'a given namespace wins');
     assert.throws(() => inClusterOptions({ image: 'compute:1' }, { serviceAccountDir, environment: {} }), /Not running in a cluster/);
+  });
+});
+
+describe('what goes wrong with a provisioner is said plainly', () => {
+  it("Docker: a refused create names the engine's reason, and an engine that is not there says so", async () => {
+    const socketPath = join(folder, 'refuse-create.sock');
+    const engine = await fakeApi(socketPath, () => ({ status: 404, body: { message: 'No such image: compute:missing' } }));
+    await assert.rejects(new DockerProvisioner({ image: 'compute:missing', socketPath }).start(request), /No such image: compute:missing/);
+    assert.equal(engine.calls.length, 1, 'nothing was started or removed after a refused create');
+    await engine.close();
+
+    await assert.rejects(new DockerProvisioner({ image: 'compute:1', socketPath: join(folder, 'nobody-listens.sock') }).start(request), /ENOENT|ECONNREFUSED/);
+  });
+
+  it('Docker: an answer that is not JSON, and a created container with no id, are failures, not a quiet success', async () => {
+    const plain = await fakeApi(join(folder, 'plain.sock'), () => ({ status: 502 }));
+    await assert.rejects(new DockerProvisioner({ image: 'c', socketPath: join(folder, 'plain.sock') }).start(request), /status 502/);
+    await plain.close();
+
+    const noId = await fakeApi(join(folder, 'no-id.sock'), () => ({ status: 201, body: {} }));
+    await assert.rejects(new DockerProvisioner({ image: 'c', socketPath: join(folder, 'no-id.sock') }).start(request), /did not say which container/);
+    await noId.close();
+  });
+
+  it('Docker: stopping what is already gone is not a warning, and an http address (a socket proxy) works as the socket does', async () => {
+    const api = await fakeApi(0, (call) =>
+      call.path.includes('/stop') ? { status: 404, body: { message: 'No such container' } } : { status: 201, body: { Id: 'abc' } }
+    );
+    const warnings: string[] = [];
+    const original = console.warn;
+    console.warn = (message: string) => void warnings.push(message);
+    try {
+      const provisioner = new DockerProvisioner({ image: 'c', baseUrl: `http://127.0.0.1:${api.port}` });
+      await provisioner.start(request);
+      provisioner.stopAll();
+      await sleep(100);
+    } finally {
+      console.warn = original;
+    }
+
+    assert.deepEqual(warnings, []);
+    assert.equal(api.calls.at(-1)?.path, '/containers/abc/stop?t=5');
+    await api.close();
+  });
+
+  it('Docker: a profile that is not defined gives the container no limits', async () => {
+    const engine = await fakeApi(join(folder, 'no-profile.sock'), () => ({ status: 201, body: { Id: 'x1' } }));
+    await new DockerProvisioner({ image: 'c', socketPath: join(folder, 'no-profile.sock'), profiles: [{ id: 'large', label: 'L', memoryMb: 1024 }] }).start({
+      ...request,
+      profile: 'nope'
+    });
+    assert.deepEqual((engine.calls[0].body as { HostConfig: unknown }).HostConfig, { AutoRemove: true });
+    await engine.close();
+  });
+
+  it('Kubernetes: two starts make two differently named pods, and a pod that is already gone is not a warning', async () => {
+    const api = await fakeApi(0, (call) => (call.method === 'DELETE' ? { status: 404, body: { message: 'not found' } } : { status: 201, body: {} }));
+    const warnings: string[] = [];
+    const original = console.warn;
+    console.warn = (message: string) => void warnings.push(message);
+    try {
+      const provisioner = new KubernetesProvisioner({ image: 'c', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
+      await provisioner.start(request);
+      await provisioner.start(request);
+      const names = api.calls.map((call) => (call.body as { metadata: { name: string } }).metadata.name);
+      assert.notEqual(names[0], names[1]);
+      assert.equal(names[0].slice(0, 27), names[1].slice(0, 27), 'the same owner and workspace share the prefix, so they can be found together');
+
+      provisioner.stopAll();
+      await sleep(100);
+    } finally {
+      console.warn = original;
+      await api.close();
+    }
+
+    assert.deepEqual(warnings, []);
+    assert.equal(api.calls.filter((call) => call.method === 'DELETE').length, 2);
+  });
+
+  it("Kubernetes: the owner's id is in no field of the pod, and the join token only in its environment", async () => {
+    const api = await fakeApi(0, () => ({ status: 201, body: {} }));
+    await new KubernetesProvisioner({ image: 'c', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' }).start(request);
+    const pod = JSON.stringify(api.calls[0].body);
+
+    assert.doesNotMatch(pod, /alice|example\.com/);
+    assert.equal(pod.split('pgj_secret').length - 1, 1, 'the token is there once, in the environment');
+    await api.close();
+  });
+
+  it('Kubernetes in a cluster: an empty namespace is not a namespace, and an address that is given needs no cluster', () => {
+    const serviceAccountDir = mkdtempSync(join(folder, 'account-'));
+    writeFileSync(join(serviceAccountDir, 'namespace'), 'pengy');
+    writeFileSync(join(serviceAccountDir, 'token'), 'pod-token');
+    writeFileSync(join(serviceAccountDir, 'ca.crt'), 'certificate');
+
+    assert.equal(
+      inClusterOptions({ image: 'c', namespace: '' }, { serviceAccountDir, environment: { KUBERNETES_SERVICE_HOST: '10.0.0.1' } }).namespace,
+      'pengy'
+    );
+    assert.equal(
+      inClusterOptions({ image: 'c', baseUrl: 'https://api.example:6443' }, { serviceAccountDir, environment: {} }).baseUrl,
+      'https://api.example:6443'
+    );
   });
 });

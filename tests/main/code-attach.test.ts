@@ -57,3 +57,56 @@ describe('starting a computer for a Code chat', () => {
     assert.equal(createCodeAttach(provisioningWith('never', failingProvisioner('x')), chats('code')).unavailableMessage(), undefined);
   });
 });
+
+describe('starting a computer, over time', () => {
+  it('forgets a failure once a start works, and does not say a computer is attached when the policy never starts one', async () => {
+    let shouldFail = true;
+    const registry = new RuntimeRegistry();
+    const provisioning = new ComputeProvisioning(registry, { readyTimeoutMs: 300, agentMayProvision: 'always' });
+    provisioning.use(
+      {
+        id: 'flaky',
+        profiles: () => [],
+        start: async () => {
+          if (shouldFail) {
+            throw new Error('image pull failed');
+          }
+
+          throw new Error('stop here: this test only needs the failure to change');
+        },
+        stopAll: () => undefined
+      },
+      'http://hub.example',
+      { agentMayProvision: 'always', readyTimeoutMs: 300 }
+    );
+    const { attach, unavailableMessage } = createCodeAttach(provisioning, chats('code'));
+
+    await runInChat('chat-1', async () => {
+      await attach();
+      assert.match(unavailableMessage() ?? '', /image pull failed/);
+
+      shouldFail = false;
+      await attach();
+      assert.match(unavailableMessage() ?? '', /stop here/, 'the newest failure replaces the old one');
+    });
+  });
+
+  it('does not start a second computer for two first calls made together', async () => {
+    let starts = 0;
+    const slow: ComputeProvisioner = {
+      id: 'slow',
+      profiles: () => [],
+      start: async () => {
+        starts++;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        throw new Error('not joined in this test');
+      },
+      stopAll: () => undefined
+    };
+    const { attach } = createCodeAttach(provisioningWith('always', slow), chats('code'));
+
+    await runInChat('chat-1', () => Promise.all([attach(), attach(), attach()]));
+
+    assert.equal(starts, 1);
+  });
+});

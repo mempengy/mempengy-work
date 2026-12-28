@@ -290,3 +290,55 @@ test("a request for a computer's files is passed to the server that holds the co
     await second.close();
   }
 });
+
+test('a file request that stays on this server, or cannot be passed on, says so', { skip: !postgres }, async () => {
+  await storageRegistry.clearDatabase(postgres!);
+  const first = await openServer('node-c');
+  const second = await openServer('node-d');
+  try {
+    type Handlers = Record<string, (sender: string, ...args: unknown[]) => unknown>;
+    const make = (): Handlers => ({
+      'files:read': (_sender, path) => ({ name: String(path), size: 1, mtime: 1, bytes: new Uint8Array([7]) }),
+      'files:upload': () => ({ path: 'p', size: 1 }),
+      'files:tree': () => ['here'],
+      'jobs:list': () => ['job-on-this-server'],
+      'workspace:unrelated': () => 'untouched'
+    });
+    const deps = (server: typeof first, nodeFor: string | undefined, hasThread = true) =>
+      ({
+        cluster: server.cluster,
+        leases: server.leases,
+        threads: { get: async () => (hasThread ? { workspaceId: 'w' } : undefined) },
+        runtimes: { nodeFor: () => nodeFor }
+      }) as unknown as Deps;
+
+    // The computer is connected here: the handler answers itself, with no call to another server.
+    const local = make();
+    forwardWorkspaceChannels(deps(first, undefined), local);
+    assert.deepEqual(await local['files:tree']('', 'chat-1'), ['here']);
+    assert.equal(local['workspace:unrelated']('', 'x'), 'untouched', 'a channel that is not a workspace channel is left as it was');
+
+    // Not a thread id: nothing to look up, so it answers itself.
+    const noThread = make();
+    forwardWorkspaceChannels(deps(second, 'node-c'), noThread);
+    assert.deepEqual(await noThread['files:tree']('', undefined), ['here']);
+    assert.deepEqual(await noThread['files:tree']('', ''), ['here']);
+
+    // A file too large to pass between servers is refused before it is sent, and says why.
+    const asking = make();
+    forwardWorkspaceChannels(deps(second, 'node-c'), asking);
+    await assert.rejects(
+      Promise.resolve(asking['files:upload']('', 'big.bin', new Uint8Array(30 * 1024 * 1024), 'chat-1')),
+      /too large to pass between servers/
+    );
+
+    // Without a cluster nothing is wrapped.
+    const alone = make();
+    const original = alone['files:tree'];
+    forwardWorkspaceChannels({ threads: {}, runtimes: {} } as unknown as Deps, alone);
+    assert.equal(alone['files:tree'], original);
+  } finally {
+    await first.close();
+    await second.close();
+  }
+});

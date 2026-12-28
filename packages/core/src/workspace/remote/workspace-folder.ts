@@ -7,8 +7,11 @@ import { isAbsolute, parse } from 'node:path';
  * misleading "spawn /bin/sh ENOENT". So an absolute folder that is missing is made first. Where it cannot be made (no permission on a
  * laptop's root, say) nothing is hidden: the call then fails and says so.
  */
+/** Folders the kernel owns: making one inside them never works, and Node's recursive `mkdir` can spin there for ever. */
+const KERNEL_FOLDERS = /^\/(proc|sys|dev)(\/|$)/;
+
 export function ensureWorkspaceFolder(folder: unknown): void {
-  if (typeof folder !== 'string' || !isAbsolute(folder) || folder === parse(folder).root || existsSync(folder)) {
+  if (typeof folder !== 'string' || !isAbsolute(folder) || folder === parse(folder).root || KERNEL_FOLDERS.test(folder) || existsSync(folder)) {
     return;
   }
 
